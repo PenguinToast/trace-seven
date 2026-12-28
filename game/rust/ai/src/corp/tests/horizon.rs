@@ -4,6 +4,40 @@ use super::office::*;
 use trace7_rules::{Action, Phase, Side::Runner};
 
 #[test]
+fn extra_access_requires_the_taxed_event_and_eligible_opening_credits() {
+    let event = "the_makers_eye";
+    let mut t = Office::listed(&[(event, 2)]);
+    t.live("student_loans", "new");
+    t.add(event);
+    t.game.runner.credits = 2;
+    let extra = |t: &Office| {
+        let v = t.observe();
+        t.memory
+            .knowledge
+            .expected_extra_accesses(&v, Some(&t.opponent), "rd")
+    };
+    assert!(extra(&t) > 0.);
+    let mut copy = t.copy(event);
+    copy.faceup = true;
+    t.game.runner.discard.push(copy);
+    for cash in [2, 3, 4] {
+        t.game.runner.credits = cash;
+        assert_eq!(extra(&t) > 0., cash == 4);
+    }
+    t.game.runner.credits = 3;
+    t.rig("urban_art_vernissage");
+    assert_eq!(extra(&t), 0.);
+    t.rig("public_terminal");
+    assert!(extra(&t) > 0.);
+
+    // The Corp can estimate the holding even if this deal contains a
+    // different hidden card. The exact print in grip is never an input.
+    let chance = extra(&t);
+    t.game.runner.hand[0].id = trace7_rules::id("diesel").unwrap();
+    assert_eq!(extra(&t), chance);
+}
+
+#[test]
 fn office_funds_a_second_install_and_the_last_required_draw() {
     let mut t = Office::standard();
     t.game.turn = 3;

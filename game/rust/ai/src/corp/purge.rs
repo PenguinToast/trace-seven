@@ -105,37 +105,30 @@ impl Seat<'_> {
     /// Price the same public route before and after a basic purge. It
     /// changes counters and purge-sensitive attachments, never the
     /// Runner's ability to allocate grip, power or disposable programs.
-    fn purged_guard(&self, site: &Server, recovery: i64) -> Guard {
-        let mut view = self.view.clone();
-        let clear = |p: &mut Seen| {
+    pub(super) fn after_purge<T>(
+        &self,
+        site: &Server,
+        recovery: i64,
+        evaluate: impl FnOnce(&Seat<'_>) -> T,
+    ) -> T {
+        let mut changes = crate::runner::position::Balances::default();
+        for p in self.rig() {
             if trashed_by_purge(p) {
-                return false;
-            }
-            if let Some(reset) = self.breaker_after_purge(p, site, recovery) {
-                *p = reset;
-            }
-            true
-        };
-        view.rig.retain_mut(|p| {
-            p.hosted.retain_mut(clear);
-            clear(p)
-        });
-        for ice in view.servers.iter_mut().flat_map(|s| &mut s.ice) {
-            if !ice.hosted.is_empty() {
-                let previous = Self::hosted_strength(ice);
-                ice.hosted.retain_mut(clear);
-                ice.strength = ice
-                    .strength
-                    .map(|n| n + Self::hosted_strength(ice) - previous);
+                changes.remove(p);
+            } else {
+                let left = self.recovered_viruses(p, recovery);
+                if left != p.counters.virus {
+                    changes.change(p).virus = left;
+                }
             }
         }
-        let next = Seat {
-            view: &view,
-            estimates: Default::default(),
-            new_server: Server::default(),
-            ..*self
-        };
-        next.guard(next.server(&site.id), self.credits)
+        self.with_counters(&changes, &site.id, evaluate)
+    }
+
+    fn purged_guard(&self, site: &Server, recovery: i64) -> Guard {
+        self.after_purge(site, recovery, |next| {
+            next.guard(next.server(&site.id), self.credits)
+        })
     }
     pub(super) fn can_enter(&self, site: &Server, wall: Guard, purged: bool) -> bool {
         !wall.stop

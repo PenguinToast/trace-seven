@@ -4,6 +4,8 @@
 use super::*;
 use trace7_rules::cards::{Cost, selection::Aside};
 
+const CENTRALS: [&str; 3] = ["hq", "rd", "archives"];
+
 #[derive(Default)]
 pub(in crate::corp) struct Dive {
     chance: f64,
@@ -136,7 +138,7 @@ impl Seat<'_> {
         let bad = self.view.corp.bad_pub as f64;
         let mut routes = vec![f64::INFINITY; clicks];
         routes[0] = 0.;
-        for name in ["hq", "rd", "archives"] {
+        for name in CENTRALS {
             let site = self.view.servers.iter().find(|s| s.id == name)?;
             let outer = placed.filter(|p| p.site.id == name).map(|p| p.ice);
             let quote = |budget| {
@@ -198,7 +200,14 @@ impl Seat<'_> {
         let clicks = 4 + usize::from(extra);
         let routes = self.dive_routes(placed, clicks)?;
         let funds = (self.run_funding(self.server("hq")) - self.view.corp.bad_pub) as f64;
-        let event = i64::from(id.card().cost.unwrap_or_default());
+        // The three routes establish the event's printed prerequisite.
+        // Only the pool remainder competes with credits spent crossing ice.
+        let successful = trace7_rules::run::Visits::from(CENTRALS.map(str::to_owned));
+        let event = self.view.projected_event(
+            *id,
+            placed.map(|p| p.site.id.as_str()),
+            trace7_rules::play::EventWindow::AfterRuns(&successful),
+        )?;
         let mut out = Dive {
             chance,
             ..Dive::default()
@@ -208,9 +217,10 @@ impl Seat<'_> {
             .enumerate()
             .filter(|(_, v)| v.is_finite())
         {
-            let total = event + (spent - funds).max(0.).ceil() as i64;
+            let total = event.pool + (spent - funds).max(0.).ceil() as i64;
             for picks in 1..=2 {
-                let Some(spare) = clicks.checked_sub(n + picks) else {
+                let Some(spare) = clicks.checked_sub(n + usize::from(event.clicks) + picks - 1)
+                else {
                     continue;
                 };
                 if self.contest_bank(spare as i64) < total {

@@ -237,12 +237,97 @@ fn two_hantu_cannot_both_reserve_the_same_hivemind_counter() {
                 let mut traversal = crate::runner::alternatives::Traversal::default();
                 let plan = plan.unwrap();
                 for (left, layer) in [1, 0].into_iter().zip(ice.iter().rev()) {
-                    plan.commit(layer, seat, None, &mut traversal);
-                    let holder = traversal.installed.as_ref().unwrap();
-                    assert_eq!(holder.id, id("hivemind").ok());
-                    assert_eq!(holder.counters.virus, left);
+                    plan.commit(layer, &mut traversal);
+                    seat.with_counters(&traversal.counters, "rd", |next| {
+                        let holder = next.rig().find(|p| p.id == id("hivemind").ok()).unwrap();
+                        assert_eq!(holder.counters.virus, left);
+                        assert_eq!(next.counted_viruses(tool, false), left);
+                    });
                 }
             }
+        });
+    }
+}
+
+#[test]
+fn the_next_run_sees_both_the_empty_breaker_and_the_partly_spent_donor() {
+    let mut p = access_position(json!({
+        "runner":{"credits":8},
+        "servers":[{"id":"rd","ice":vec![json!({"id":"karuna","rezzed":true});2]}],
+        "rig":[{"id":"hantu","counters":{"virus":1}},
+               "progenitor",{"id":"hivemind","counters":{"virus":2}},
+               {"id":"cache","counters":{"virus":3}},"aumakua"]
+    }));
+    p.game.rig[2].host = Some(p.game.rig[1].uid);
+    for side in [Runner, Corp] {
+        inspect(&mut p, side, |seat| {
+            let ice = &seat.server("rd").ice;
+            let plan = seat.allocation(ice.iter().rev(), 0, None).unwrap();
+            let mut crossing = crate::runner::alternatives::Traversal::default();
+            for layer in ice.iter().rev() {
+                assert_eq!(plan.layer(layer).flatten().unwrap().virus, 1);
+                plan.commit(layer, &mut crossing);
+            }
+            seat.with_counters(&crossing.counters, "rd", |later| {
+                let tool = |name| later.rig().find(|p| p.id == id(name).ok()).unwrap();
+                assert_eq!(tool("hantu").counters.virus, 0);
+                assert_eq!(tool("hivemind").counters.virus, 1);
+                assert_eq!(later.virus_stock(tool("hivemind"), true), 1);
+                assert_eq!(tool("cache").counters.virus, 3);
+                assert_eq!(tool("aumakua").strength, Some(1));
+                let guards = &later.server("rd").ice;
+                let next = later.allocation(guards.iter().rev(), 0, None).unwrap();
+                assert_eq!(
+                    guards
+                        .iter()
+                        .filter(|layer| next.layer(layer).flatten().is_some())
+                        .count(),
+                    1
+                );
+            });
+            assert_eq!(seat.rig().map(|p| p.counters.virus).sum::<i64>(), 6);
+        });
+    }
+}
+
+#[test]
+fn an_ice_attachment_and_an_inner_breaker_share_one_donor() {
+    for (donor, funded) in [(1, 1), (2, 2)] {
+        let mut p = remote(
+            &["karuna", "ice_wall"],
+            json!([
+                {"id":"hantu","counters":{"virus":0}},
+                {"id":"botulus","counters":{"virus":0}},
+                {"id":"hivemind","counters":{"virus":donor}},
+                {"id":"cache","counters":{"virus":3}}
+            ]),
+            6,
+        );
+        p.game.rig[1].host = Some(p.game.server("remote1").unwrap().ice[1].uid);
+        inspect(&mut p, Runner, |seat| {
+            let layers = &seat.server("remote1").ice;
+            let plan = seat.allocation(layers.iter().rev(), 0, None).unwrap();
+            let mut crossing = crate::runner::alternatives::Traversal::default();
+            let mut crossed = 0;
+            for layer in layers.iter().rev() {
+                if plan.layer(layer).flatten().is_some() {
+                    plan.commit(layer, &mut crossing);
+                    crossed += 1;
+                }
+            }
+            assert_eq!(crossed, funded);
+            seat.with_counters(&crossing.counters, "remote1", |later| {
+                assert_eq!(
+                    later
+                        .rig()
+                        .find(|p| p.id == id("hivemind").ok())
+                        .unwrap()
+                        .counters
+                        .virus,
+                    0
+                );
+                assert_eq!(later.rig().map(|p| p.counters.virus).sum::<i64>(), 3);
+            });
         });
     }
 }
@@ -434,6 +519,24 @@ fn a_hosted_opener_unblocks_a_conditional_followup_without_credits() {
         0,
     );
     p.game.rig[1].host = Some(p.game.server("remote1").unwrap().ice[0].uid);
+    inspect(&mut p, Runner, |seat| {
+        let layer = &seat.server("remote1").ice[0];
+        let plan = seat.allocation(std::iter::once(layer), 0, None).unwrap();
+        let mut crossing = crate::runner::alternatives::Traversal::default();
+        plan.commit(layer, &mut crossing);
+        seat.with_counters(&crossing.counters, "remote1", |after| {
+            assert_eq!(after.server("remote1").ice[0].hosted[0].counters.virus, 0);
+            assert_eq!(
+                after
+                    .rig()
+                    .find(|p| p.id == id("poison_vial").ok())
+                    .unwrap()
+                    .counters
+                    .power,
+                2
+            );
+        });
+    });
     defense(&mut p, "remote1", Some(0.));
     contest(&mut p, true);
     assert_eq!(p.game.rig[1].virus, 0);

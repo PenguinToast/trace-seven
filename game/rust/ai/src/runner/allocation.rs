@@ -8,6 +8,7 @@ pub(crate) use tools::grant_fee;
 pub(crate) use tools::reduction;
 use tools::{Aid, Assist};
 use trace7_rules::cards::ability::Encounter;
+use viruses::Supply;
 pub(super) use viruses::shared_price;
 
 fn grip_boost(a: &trace7_rules::cards::Ability) -> bool {
@@ -108,6 +109,7 @@ impl Payment<'_> {
 pub(crate) struct Plan<'a> {
     layers: Vec<(&'a str, Option<Payment<'a>>)>,
     trashes: Vec<(&'a str, &'a str)>,
+    debits: Vec<Debit<'a>>,
     pub(super) spare_weaken: i64,
 }
 impl<'a> Plan<'a> {
@@ -115,82 +117,22 @@ impl<'a> Plan<'a> {
         self.trashes.iter().map(|&(_, tool)| tool)
     }
 
-    // Allocation reserves some tools for layers we can later bypass.
-    // Carry their loss forward only after paying the allocated price.
-    pub(super) fn commit(
-        &self,
-        layer: &Seen,
-        seat: &Seat<'_>,
-        install: Option<&Seen>,
-        result: &mut alternatives::Traversal,
-    ) {
+    // A later bypass can skip a quoted purchase. Only record costs of
+    // the layers actually paid, preserving the physical holder's UID.
+    pub(super) fn commit(&self, layer: &Seen, result: &mut alternatives::Traversal) {
         result.spent.extend(
             self.trashes
                 .iter()
                 .filter(|(ice, _)| *ice == layer.uid)
                 .map(|(_, tool)| (*tool).to_owned()),
         );
-        let Some(p) = self.layer(layer).flatten() else {
-            return;
-        };
-        if let Some((uid, _)) = p.grant {
-            // This copy cannot help another attack this turn.
+        if let Some((uid, _)) = self.layer(layer).flatten().and_then(|p| p.grant) {
             result.spent.push(uid.to_owned());
         }
-        let Some(uid) = p.tool else { return };
-        if !p.retire && p.virus == 0 && p.tool_power == 0 {
-            return;
-        }
-        let Some(tool) = seat.rig().chain(install).find(|q| q.uid == uid) else {
-            return;
-        };
-        if p.virus > 0 && rules(tool).is_some_and(viruses::can_spend_shared) {
-            return; // A shared payment need not touch this copy.
-        }
-        // A donor-only purchase leaves the breaker untouched. Carry the
-        // donor's remaining stock forward as the one changed installation.
-        let donor = (p.virus > 0)
-            .then(|| Seat::virus_donor(tool, seat.rig_with(install)))
-            .flatten();
-        let (tool, donor) = match donor {
-            Some(holder) if !p.retire && p.tool_power == 0 && tool.counters.virus == 0 => {
-                (holder, None)
-            }
-            _ => (tool, donor),
-        };
-        let uid = tool.uid.as_str();
-        // Keep one repriced copy in the downstream projection. Other
-        // spent balances also lose their old quote. Synthetic handles
-        // distinguish a remnant from the pre-encounter inventory.
-        let handle = format!("remaining:{uid}");
-        if p.retire {
-            if result.installed.as_ref().is_some_and(|q| q.uid == handle) {
-                result.installed = None;
-            }
-            return;
-        }
-        if result.installed.is_none() && result.spent.iter().any(|q| q == uid) {
-            return; // Lost the earlier balance, cannot recreate it.
-        }
-        result.spent.push(uid.to_owned());
-        let rest = result.installed.get_or_insert_with(|| {
-            let mut q = tool.clone();
-            q.uid = handle.clone();
-            Box::new(q)
-        });
-        let available = if rest.uid == handle {
-            rest.counters.virus
-        } else {
-            tool.counters.virus
-        };
-        if available < p.virus
-            && let Some(holder) = donor
-        {
-            result.spent.push(holder.uid.clone());
-        }
-        if rest.uid == handle {
-            rest.counters.power -= p.tool_power;
-            rest.counters.virus = (available - p.virus).max(0);
+        for debit in self.debits.iter().filter(|d| d.ice == layer.uid) {
+            let stock = result.counters.change(debit.holder);
+            stock.power -= debit.power;
+            stock.virus -= debit.virus;
         }
     }
 
@@ -206,7 +148,6 @@ impl<'a> Plan<'a> {
 struct Grant {
     aid: usize,
     name: &'static str,
-    virus: i64,
 }
 
 #[derive(Clone)]
@@ -217,15 +158,28 @@ struct Purchase {
     weaken: i64,
 }
 
+struct Debit<'a> {
+    ice: &'a str,
+    holder: &'a Seen,
+    virus: i64,
+    power: i64,
+}
+
 #[derive(Clone, Copy, Hash, PartialEq, Eq)]
 struct Balance {
     ending: retention::Ending,
     retired: bool,
     changed: bool,
     shared: bool,
-    donor: i64,
     power: i64,
-    virus: i64,
+    stock: Supply,
+}
+
+#[derive(Clone, Copy, Hash, PartialEq, Eq)]
+struct AidBalance {
+    uses: i64,
+    rate: i64,
+    stock: Supply,
 }
 
 #[derive(Default, Clone, Copy, PartialOrd, Ord, PartialEq, Eq)]
@@ -282,11 +236,11 @@ impl Exchange {
 #[derive(Clone, Hash, PartialEq, Eq)]
 struct Pool {
     viruses: i64,
-    aids: Vec<i64>,
+    aids: Vec<AidBalance>,
     remaining: Vec<Balance>,
     grip: i64,
     clicks: i64,
-    weaken: i64,
+    weaken: Supply,
 }
 struct Budget<'a> {
     launch_clicks: Option<i64>,
@@ -297,6 +251,88 @@ struct Budget<'a> {
 }
 
 impl<'a> Budget<'a> {
+    /// Realize the winning allocation on physical holders only once.
+    /// Reserve constrained costs before assigning unrestricted virus
+    /// costs, even when the latter occur on the outermost ice.
+    fn debits<I: Iterator<Item = &'a Seen>>(
+        &self,
+        steps: &[&'a str],
+        choices: &[Option<Purchase>],
+        rig: impl Fn() -> I,
+    ) -> Vec<Debit<'a>> {
+        let mut debits: Vec<Debit<'a>> = Vec::new();
+        let purchased = || {
+            steps
+                .iter()
+                .zip(choices)
+                .filter_map(|(&ice, p)| Some((ice, p.as_ref()?)))
+        };
+        let mut take = |ice: &'a str, holder: &'a Seen, virus: i64, power| {
+            let used: i64 = debits
+                .iter()
+                .filter(|d| d.holder.uid == holder.uid)
+                .map(|d| d.virus)
+                .sum();
+            let paid = virus.min(holder.counters.virus - used);
+            if paid > 0 || power > 0 {
+                debits.push(Debit {
+                    ice,
+                    holder,
+                    virus: paid,
+                    power,
+                });
+            }
+            virus - paid
+        };
+        let mut restricted = |ice, card: &'a Seen, virus, power| {
+            let left = take(ice, card, virus, power);
+            if left > 0
+                && let Some(donor) = Seat::virus_donor(card, rig())
+            {
+                take(ice, donor, left, 0);
+            }
+        };
+        for (ice, p) in purchased() {
+            for &(i, n) in &p.assistance.spend {
+                let aid = &self.aids[i];
+                if (aid.virus > 0 || aid.power > 0)
+                    && let Some(card) = rig().find(|q| q.uid == aid.uid)
+                {
+                    restricted(ice, card, aid.virus * n as i64, aid.power * n as i64);
+                }
+            }
+            if let Some(i) = p.tool
+                && !self.pool.remaining[i].shared
+                && (p.price.virus > 0 || p.price.power > 0)
+            {
+                restricted(ice, self.tools[i].0, p.price.virus, p.price.power);
+            }
+        }
+        for (ice, p) in purchased().filter(|(_, p)| p.weaken > 0) {
+            let sources = || rig().filter(|p| !p.suppressed && rules(*p).is_some_and(weakener));
+            let donor = sources().find_map(|p| Seat::virus_donor(p, rig()));
+            let mut left = p.weaken;
+            for holder in sources().chain(donor) {
+                left = take(ice, holder, left, 0);
+                if left == 0 {
+                    break;
+                }
+            }
+        }
+        for (ice, p) in purchased().filter(|(_, p)| {
+            p.price.virus > 0 && p.tool.is_some_and(|i| self.pool.remaining[i].shared)
+        }) {
+            let mut left = p.price.virus;
+            for holder in rig().filter(|p| p.counters.virus > 0) {
+                left = take(ice, holder, left, 0);
+                if left == 0 {
+                    break;
+                }
+            }
+        }
+        debits
+    }
+
     fn options(&self, seat: &Seat<'_>, ice: &Seen, cash: i64) -> Vec<Purchase> {
         let mut out = self.purchases(seat, ice, cash);
         for (aid, source) in self.aids.iter().enumerate() {
@@ -334,7 +370,8 @@ impl<'a> Budget<'a> {
                     if p.tool.is_none() || p.price.subtype {
                         continue;
                     }
-                    p.assistance.grant = Some(Grant { aid, name, virus });
+                    p.assistance.grant = Some(Grant { aid, name });
+                    p.assistance.virus += virus;
                     p.assistance.spend.push((aid, 1));
                     out.push(p);
                 }
@@ -353,7 +390,7 @@ impl<'a> Budget<'a> {
             }) {
             0
         } else {
-            self.pool.weaken.min(strength.max(0))
+            self.pool.weaken.available(0).min(strength.max(0))
         };
         if n > 0
             && let Some(weaken) = ice
@@ -591,19 +628,28 @@ impl<'a> Budget<'a> {
     }
 }
 impl Pool {
-    // Draw on local stock first. A negative local balance reserves that
-    // many counters on the unique donor, also for the other installed
-    // breakers. Unrestricted costs still use the whole physical pool.
-    fn viruses_for(&self, account: Balance) -> i64 {
-        if account.donor == 0 {
-            return account.virus;
-        }
-        let reserved = self.remaining.iter().map(|b| -b.virus.min(0)).sum::<i64>();
-        account.virus.max(0) + account.donor - reserved
+    fn reserved(&self) -> i64 {
+        self.weaken.reserved()
+            + self.aids.iter().map(|a| a.stock.reserved()).sum::<i64>()
+            + self
+                .remaining
+                .iter()
+                .map(|b| b.stock.reserved())
+                .sum::<i64>()
     }
 
     fn quote(&self, p: &Purchase) -> Option<BreakCost> {
         let mut price = p.price;
+        let mut reserved = self.reserved();
+        if !self.weaken.reserve(p.weaken, &mut reserved) {
+            return None;
+        }
+        for &(index, n) in &p.assistance.spend {
+            let aid = self.aids[index];
+            if aid.uses < n as i64 || !aid.stock.reserve(aid.rate * n as i64, &mut reserved) {
+                return None;
+            }
+        }
         if let Some(i) = p.tool {
             let account = self.remaining[i];
             if account.retired {
@@ -611,32 +657,27 @@ impl Pool {
             }
             price = account
                 .ending
-                .settle(price, account.power, self.viruses_for(account));
+                .settle(price, account.power, account.stock.available(reserved));
         }
         (p.assistance.clicks <= self.clicks
-            && p.weaken <= self.weaken
-            && price.virus + p.weaken + p.assistance.grant.map_or(0, |g| g.virus) <= self.viruses
+            && price.virus + p.weaken + p.assistance.virus <= self.viruses
             && price.grip <= self.grip
             && p.tool.is_none_or(|i| {
-                (self.remaining[i].shared || price.virus <= self.viruses_for(self.remaining[i]))
+                (self.remaining[i].shared
+                    || price.virus <= self.remaining[i].stock.available(reserved))
                     && (!price.subtype || !self.remaining[i].changed)
                     && price.power <= self.remaining[i].power
-            })
-            && p.assistance
-                .spend
-                .iter()
-                .all(|(i, n)| self.aids[*i] >= *n as i64))
+            }))
         .then_some(price)
     }
     fn change(&mut self, p: &Purchase, direction: i64) {
         self.grip -= direction * p.price.grip;
         self.clicks -= direction * p.assistance.clicks;
-        self.weaken -= direction * p.weaken;
-        self.viruses -=
-            direction * (p.weaken + p.price.virus + p.assistance.grant.map_or(0, |g| g.virus));
+        self.weaken.local -= direction * p.weaken;
+        self.viruses -= direction * (p.weaken + p.price.virus + p.assistance.virus);
         if let Some(i) = p.tool {
             if !self.remaining[i].shared {
-                self.remaining[i].virus -= direction * p.price.virus;
+                self.remaining[i].stock.local -= direction * p.price.virus;
             }
             if p.price.retire {
                 self.remaining[i].retired = direction > 0;
@@ -647,7 +688,9 @@ impl Pool {
             self.remaining[i].power -= direction * p.price.power;
         }
         for (i, n) in &p.assistance.spend {
-            self.aids[*i] -= direction * (*n as i64);
+            let aid = &mut self.aids[*i];
+            aid.uses -= direction * (*n as i64);
+            aid.stock.local -= direction * (*n as i64) * aid.rate;
         }
     }
 }
@@ -673,7 +716,10 @@ impl Search {
         }
         let Some((next, rest)) = menus.split_first() else {
             self.best = Some(sum);
-            self.spare_weaken = budget.weaken.min(budget.viruses);
+            self.spare_weaken = budget
+                .weaken
+                .available(budget.reserved())
+                .min(budget.viruses);
             self.choices.clone_from(&self.current);
             return;
         };
@@ -822,14 +868,18 @@ impl Seat<'_> {
                 viruses: rig().map(|p| p.counters.virus).sum(),
                 grip,
                 clicks: clicks.max(0),
-                weaken: 0,
+                weaken: Supply::default(),
                 remaining: Vec::new(),
                 aids: Vec::new(),
             },
         };
         let mut limited = false;
         if let Some(aid) = Aid::identity(&self.view.runner) {
-            budget.pool.aids.push(aid.uses as i64);
+            budget.pool.aids.push(AidBalance {
+                uses: aid.uses as i64,
+                rate: 0,
+                stock: Supply::default(),
+            });
             budget.aids.push(aid);
         }
         let mut sacrifice = false;
@@ -844,13 +894,19 @@ impl Seat<'_> {
             let Some(d) = rules(piece) else {
                 continue;
             };
+            let stock = Supply {
+                local: piece.counters.virus,
+                donor: Self::virus_donor(piece, rig()).map_or(0, |p| p.counters.virus),
+            };
             if weakener(d) {
-                budget.pool.weaken += piece.counters.virus;
+                budget.pool.weaken.local += stock.local;
+                budget.pool.weaken.donor = budget.pool.weaken.donor.max(stock.donor);
             }
             if let Some(aid) = Aid::active(
                 piece,
                 d,
                 self,
+                stock.available(0),
                 available.unwrap_or(self.view.runner.credits),
             ) {
                 // Every such breaker draws from one common set of sacrifices.
@@ -861,7 +917,11 @@ impl Seat<'_> {
                 {
                     continue;
                 }
-                budget.pool.aids.push(aid.uses as i64);
+                budget.pool.aids.push(AidBalance {
+                    uses: aid.uses as i64,
+                    rate: aid.virus,
+                    stock,
+                });
                 budget.aids.push(aid);
             }
             if !goal.allows(piece) || self.break_locked(&piece.uid) {
@@ -899,13 +959,12 @@ impl Seat<'_> {
                 retired: false,
                 changed: piece.encounter_subtype_spent,
                 shared,
-                donor: Self::virus_donor(piece, rig()).map_or(0, |p| p.counters.virus),
-                virus: piece.counters.virus,
+                stock,
                 power: piece.counters.power,
             });
         }
         let mut ordinary = budget.aids.is_empty()
-            && (!limited && budget.pool.weaken == 0 || budget.tools.is_empty());
+            && (!limited && budget.pool.weaken.available(0) == 0 || budget.tools.is_empty());
         let mut steps = Vec::new();
         let mut menus = Vec::new();
         let mut entry = 0;
@@ -921,7 +980,7 @@ impl Seat<'_> {
                 // Preserve printed rows on a proposal. Its public strength
                 // includes the server and advancement bonuses.
                 if ordinary
-                    && budget.pool.weaken == 0
+                    && budget.pool.weaken.available(0) == 0
                     && !rules(layer).is_some_and(|d| d.modifiers.contains(&Modifier::BreakWithGrip))
                     && self.extra_break_price().is_none()
                 {
@@ -961,7 +1020,7 @@ impl Seat<'_> {
                 continue;
             }
             if ordinary
-                && (budget.pool.weaken > 0 && !ice.hosted.is_empty()
+                && (budget.pool.weaken.available(0) > 0 && !ice.hosted.is_empty()
                     || rules(ice).is_some_and(|d| d.modifiers.contains(&Modifier::BreakWithGrip))
                     || matches!(
                         ice.printed_break(&self.view.runner),
@@ -1032,6 +1091,7 @@ impl Seat<'_> {
         let focus = self.view.focus.as_ref().map(|f| f.uid.as_str());
         Some(Plan {
             spare_weaken: search.spare_weaken,
+            debits: budget.debits(&steps, &search.choices, rig),
             trashes: steps
                 .iter()
                 .zip(&search.choices)

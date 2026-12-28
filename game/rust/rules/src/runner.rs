@@ -51,11 +51,11 @@ mod routes;
 pub mod stack;
 pub mod targets;
 pub(crate) use depths::heap_installable;
-pub(crate) use install::{InstallStage, after_program_trash};
 pub use install::{
-    PaidInstall, ProgramReview, conflicts, cost, enforce_memory, install_price, max_memory, memory,
-    needs_memory, printed_cost, replacement_options,
+    EventTerms, PaidInstall, ProgramReview, ProjectedEvent, conflicts, cost, enforce_memory,
+    install_price, max_memory, memory, needs_memory, printed_cost, replacement_options,
 };
+pub(crate) use install::{InstallStage, after_program_trash};
 pub use install::{Suspended as SuspendedInstall, memory_cost};
 pub(crate) use reactions::{agenda_accessed, bypassed};
 pub(crate) use returns::has_install;
@@ -133,7 +133,8 @@ impl State {
     pub(crate) fn forget_installation(&mut self, uid: Uid) {
         self.expiring_installs.retain(|&id| id != uid);
         // A later install of this copy is not the one leased until turn end.
-        self.delayed.retain(|d| d.program != Some(uid));
+        self.delayed
+            .retain(|d| d.program != Some(uid) && !d.removal.is_some_and(|t| t.uid == uid));
         self.return_programs.retain(|&(_, target)| target != uid);
         self.run_responses.retain(|&source| source != uid);
         self.last_passed.retain(|&ice| ice != uid);
@@ -356,6 +357,9 @@ pub struct State {
     pub mark: Option<String>,
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub mark_success: bool,
+    /// A later grant must not turn the second qualifying run into the first.
+    #[serde(skip_serializing_if = "crate::is_default")]
+    pub(crate) subroutine_success: bool,
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub installed_virus: bool,
     #[serde(default, skip_serializing_if = "crate::is_default")]
@@ -1004,6 +1008,7 @@ fn install_free_from(
         } else {
             crate::Location::Hand
         },
+        None,
         follow,
     )
 }
@@ -1093,34 +1098,11 @@ pub(crate) fn active_in<'a>(
     std::iter::once(&g.runner.identity)
         .filter(move |p| !status.suppressed(p.uid))
         .chain(rig.filter(move |p| p.faceup && !status.suppressed(p.uid)))
-        .chain(
-            g.hosted
-                .iter()
-                .filter(|p| g.active_guest(p) || g.active_condition(p)),
-        )
+        .chain(g.hosted.iter().filter(|p| g.active_condition(p)))
         .chain(g.current(Runner))
 }
 
 impl Game {
-    /// Hosted identities grant text without changing the host's type,
-    /// subtypes, or faction. Only the host holds a recurring balance.
-    fn active_guest(&self, guest: &Piece) -> bool {
-        self.public_guest(guest) && guest.host.is_some_and(|uid| !self.suppressed(uid))
-    }
-
-    fn public_guest(&self, guest: &Piece) -> bool {
-        guest.faceup
-            && guest.id.card().kind == Kind::Identity
-            && guest.host.is_some_and(|uid| {
-                self.rig.iter().any(|p| {
-                    p.uid == uid
-                        && p.faceup
-                        && definition(p.id)
-                            .is_some_and(|d| d.modifiers.contains(&Modifier::HostsIdentity))
-                })
-            })
-    }
-
     pub(crate) fn active_condition(&self, p: &Piece) -> bool {
         p.is_condition()
             && p.id.card().side == Runner
@@ -1130,27 +1112,24 @@ impl Game {
             && !self.suppressed(p.uid)
     }
 
-    pub(crate) fn credit_text(&self, p: &Piece) -> Option<&'static trace7_cards::Definition> {
-        let d = definition(p.id)?;
-        if d.modifiers.contains(&Modifier::HostsIdentity) {
-            let guest = self
-                .hosted
-                .iter()
-                .find(|q| q.host == Some(p.uid) && self.public_guest(q))?;
-            definition(guest.id)
-        } else {
-            Some(d)
-        }
-    }
-
     pub(crate) fn refresh_balance(&self, p: &Piece) -> Option<i16> {
-        let amount = self.credit_text(p)?.recurring_credits()?;
+        let amount = self.ability_text(p)?.recurring_credits()?;
         (!self.suppressed(p.uid)).then(|| p.credits.max(crate::bonus::refill(self, p, amount)))
     }
 }
 
 pub(crate) fn bonuses(g: &Game) -> impl Iterator<Item = Modifier> + '_ {
-    active(g).flat_map(modifiers).copied()
+    active_modifiers(g, g.rig.iter())
+}
+
+fn active_modifiers<'a>(
+    g: &'a Game,
+    rig: impl Iterator<Item = &'a Piece>,
+) -> impl Iterator<Item = Modifier> {
+    active_in(g, rig)
+        .filter_map(|p| g.ability_text(p))
+        .flat_map(|d| d.modifiers)
+        .copied()
 }
 
 pub fn hand_size(g: &Game) -> usize {
@@ -1206,7 +1185,12 @@ pub(crate) fn modifier_rewards<T>(
 ) -> Vec<(crate::Source, T)> {
     active(g)
         .filter_map(|p| {
-            let amount = modifiers(p).iter().copied().find_map(&reward)?;
+            let amount = g
+                .ability_text(p)?
+                .modifiers
+                .iter()
+                .copied()
+                .find_map(&reward)?;
             Some((crate::Source::from(p), amount))
         })
         .collect()
@@ -1595,7 +1579,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
         out.push(Action::RemoveTag);
     }
     for p in action_sources(g) {
-        if let Some(d) = definition(p.id) {
+        if let Some(d) = g.ability_text(p) {
             for ability in d.abilities {
                 let index = ability.id;
                 if allowed(g, p, ability) {
@@ -1714,9 +1698,7 @@ fn play(g: &mut Game, uid: Uid, price: i16, event: bool) -> Result<()> {
 
 fn use_ability(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
     let p = action_sources(g).find(|p| p.uid == uid).ok_or(INVALID)?;
-    let ability = definition(p.id)
-        .and_then(|d| d.ability(index))
-        .ok_or(INVALID)?;
+    let ability = g.printed_ability(p, index).ok_or(INVALID)?.ability;
     if !allowed(g, p, ability) {
         return Err(INVALID);
     }
@@ -1973,7 +1955,8 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
                 }
                 let a = g
                     .piece(source)
-                    .and_then(|p| definition(p.id)?.ability(index))
+                    .and_then(|p| g.printed_ability(p, index))
+                    .map(|text| text.ability)
                     .ok_or(INVALID)?;
                 if a.cost != Cost::TrashGrip {
                     return Err(INVALID);

@@ -134,7 +134,13 @@ impl Game {
                 runner::Pending::SpendVirus(payment) => {
                     let mut signed = payment.clone();
                     signed.bind_run_owner(Default::default());
+                    signed.batch = payment.batch.as_ref().map(crate::run::Batch::signed);
                     std::borrow::Cow::Owned(runner::Pending::SpendVirus(signed))
+                }
+                runner::Pending::InterfaceCost(payment) if payment.batch.is_some() => {
+                    let mut signed = payment.clone();
+                    signed.batch = payment.batch.as_ref().map(crate::run::Batch::signed);
+                    std::borrow::Cow::Owned(runner::Pending::InterfaceCost(signed))
                 }
                 other => std::borrow::Cow::Borrowed(other),
             });

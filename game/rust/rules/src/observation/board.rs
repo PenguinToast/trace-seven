@@ -539,7 +539,7 @@ impl Projection<'_> {
                 stats.ran_this_turn = g.active == Runner && !g.ran.is_empty();
                 stats.trash_resource_price = Some(g.trash_resource_price().into());
                 stats.successful_run = g.active == Runner && !g.successful.is_empty();
-                stats.event_adjustment = crate::runner::event_adjustment(g);
+                stats.event_terms = crate::runner::EventTerms::observe(g);
                 stats.trashable_access = g.trashable_access_visible_to(self.seat);
                 if g.active == Runner || g.run.is_some() {
                     stats.passage.breached_hq = g.breached.iter().any(|s| s == "hq");

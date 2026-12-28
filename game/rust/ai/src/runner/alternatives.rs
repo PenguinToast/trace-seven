@@ -13,6 +13,7 @@ use trace7_rules::cards::{Event, effects};
 #[derive(Default)]
 pub(super) struct Traversal {
     pub spent: Vec<String>,
+    pub counters: position::Balances,
     pub installed: Option<Box<Seen>>,
     pub tags: i64,
     /// Number of outer layers already crossed before a forced redirect.
@@ -25,6 +26,7 @@ pub(super) struct Traversal {
 pub(super) struct Arrival {
     pub replacement: Option<receipts::Change>,
     pub spent: Vec<String>,
+    pub counters: position::Balances,
     pub installed: Option<Box<Seen>>,
     pub wallet: Wallet,
     pub stopped: Option<(f64, Wallet)>,
@@ -321,7 +323,7 @@ impl Seat<'_> {
             }
             _ => {}
         }
-        self.with_rig(visit.wallet, &consumed, installed, |next| {
+        let arrive = |next: &Seat<'_>| {
             let r = &self.view.runner;
             let mut win = false;
             let mut claimed = None;
@@ -393,6 +395,7 @@ impl Seat<'_> {
                 let intact = a.kind == "run"
                     && visit.site.starts_with("remote")
                     && visit.installed.is_none()
+                    && visit.counters.is_empty()
                     && visit.spent.is_empty();
                 next.known_finish(after, points, Some((a, &visit.site, taken)), intact)
             });
@@ -426,7 +429,7 @@ impl Seat<'_> {
                         stopped,
                         &consumed[..prior_count],
                         visit.installed.as_deref(),
-                        remaining,
+                        |rig| rig.with_counters(&visit.counters, &visit.site, remaining),
                     )
                 } else {
                     remaining(next)
@@ -438,6 +441,9 @@ impl Seat<'_> {
                 .loss(loss)
                 .contest(prior + options)
                 .follow(finish)
+        };
+        self.with_rig(visit.wallet, &consumed, installed, |rig| {
+            rig.with_counters(&visit.counters, &visit.site, arrive)
         })
     }
 

@@ -72,8 +72,8 @@ impl Ending {
 }
 
 impl BreakCost {
-    pub(super) fn settled(self, tool: &Seen) -> Self {
-        Ending::of(tool).settle(self, tool.counters.power, tool.counters.virus)
+    pub(super) fn settled(self, tool: &Seen, viruses: i64) -> Self {
+        Ending::of(tool).settle(self, tool.counters.power, viruses)
     }
 }
 
@@ -106,13 +106,22 @@ impl Seat<'_> {
         clicks: i64,
         quote: impl FnOnce(&Seat<'_>, &Seen) -> T,
     ) -> T {
-        let mut ready = tool.clone();
-        ready.uid = format!("charged:{}", tool.uid);
-        ready.counters.virus += clicks;
+        let mut changes = position::Balances::default();
+        changes.change(tool).virus += clicks;
         let mut funds = self.balances();
         funds.clicks -= clicks;
-        self.with_rig(funds, &[tool.uid.as_str()], Some(&ready), |s| {
-            quote(s, &ready)
+        self.with_counters(&changes, "rd", |s| {
+            let ready = s
+                .rig()
+                .find(|p| p.uid == tool.uid)
+                .expect("charged installation");
+            let paid = Seat {
+                clicks: funds.clicks,
+                estimates: Default::default(),
+                new_server: Server::default(),
+                ..*s
+            };
+            quote(&paid, ready)
         })
     }
 
@@ -131,7 +140,7 @@ impl Seat<'_> {
             {
                 return false;
             }
-            let extra = layers as i64 - tool.counters.virus - 1;
+            let extra = layers as i64 - self.counted_viruses(tool, false) - 1;
             (1..=extra.min(spare)).any(|n| self.after_charge(tool, n, |ready, _| payable(ready, n)))
         })
     }
@@ -210,17 +219,19 @@ impl Seat<'_> {
                 });
             for (run, name) in approaches {
                 let site = self.server(name);
-                let stock = tool.counters.virus;
+                let stock = self.counted_viruses(tool, false);
                 let count =
                     (site.ice.len() as i64 - stock).min(self.clicks - runs::entry_clicks(run));
                 for n in 1..=count {
                     self.after_charge(tool, n, |ready, charged| {
                         let mut result = None;
                         let price = ready.quote_offer(run, name, 0, Launch::Now, Some(&mut result));
-                        let Some(mut visit) = result.filter(|v| v.succeeds && price > 0) else {
+                        let Some(visit) = result.filter(|v| v.succeeds && price > 0) else {
                             return;
                         };
-                        let used = visit.spent.contains(&charged.uid);
+                        let retired = visit.spent.contains(&charged.uid);
+                        let balance = visit.counters.get(&charged.uid);
+                        let used = retired || balance.is_some();
                         let standby = if !used && stock == 0 && n == 1 {
                             self.standby_value(tool, run, site)
                         } else {
@@ -229,11 +240,8 @@ impl Seat<'_> {
                         if !used && standby <= 0. {
                             return;
                         }
-                        let retained = visit
-                            .installed
-                            .as_ref()
-                            .is_some_and(|q| q.uid == format!("remaining:{}", charged.uid));
-                        if retained && visit.installed.as_ref().unwrap().counters.virus > 0 {
+                        let retained = !retired && balance.is_some();
+                        if !retired && balance.is_some_and(|s| s.virus > 0) {
                             return; // A smaller purchase already kept this copy.
                         }
                         // A spare click preserving the working breaker can
@@ -246,13 +254,6 @@ impl Seat<'_> {
                         } else {
                             standby
                         };
-                        // The standby saving already assumes this charge
-                        // was spent. Leave the original zero-counter copy in
-                        // the follow-up rig. A confirmed use has its own
-                        // settlement (remnant or trash) from the route.
-                        if used {
-                            visit.spent.push(tool.uid.clone());
-                        }
                         let value = self.arrival_value(
                             run,
                             &visit,

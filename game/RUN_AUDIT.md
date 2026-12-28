@@ -12,6 +12,12 @@ We set up positions in the engine and played through the animated Chromium table
 - Secret bids explain the stakes. Once both bids resolve, the match log shows both amounts, even for a pair of zeros.
 - Access shows the actual location, progress when known, alternative tools, additional costs and restrictions. The Runner can tell a second copy from the previous access. In Archives a missed steal leaves a private explanation without another confirmation. Public access effects can identify the card to the waiting player. Unrevealed R&D titles stay private.
 
+## What belongs to a run
+
+An ability that started the run has already resolved. Its instructions travel with that run. If Grim trashes Expert Schedule Analyzer, the Runner can still reveal HQ instead of breaching, or decline and breach normally. The run’s initiating card identifies the instruction, even in the heap. A new triggered ability on an installed card still requires an active observer.
+
+A payment or bonus that reads a specific installation has a shorter lifetime. When Red Team leaves play, its replacement cannot supply credits to the earlier run. When Conduit leaves, the run cannot read virus counters from a new installation of the same card. Once a breach has set its access count, later changes to those counters leave that count alone.
+
 ## When a pause helps
 
 - If the attacked remote loses its last card before success, both players finish the current paid ability window. **Pass priority** lets the other player respond. After two consecutive passes the run ends, neither successful nor unsuccessful. Smart drops any pending approach or jack-out choice. An upgrade in the root or any protecting ice keeps the remote in play. See [CR 4.6.8e](https://rules.nullsignal.games/#rule_remote_server_cease_to_exist) and the [movement checks](tests/engine/movementChoice.test.ts).

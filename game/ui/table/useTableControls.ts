@@ -1,3 +1,4 @@
+import { rigCard } from '../../engine/visitRig.ts'
 import { runIce } from '../../decisionLabels.ts'
 import { decisionId as identifyDecision } from '../../liveMove.ts'
 import { orderedScores } from './scoreOrder.ts'
@@ -244,9 +245,10 @@ export function useTableControls(
   const breaks = useBreakSelection(decisionId, instruction && !instruction.practice ? undefined : breakActions, chosen)
   const [gripDraft, setGrip] = useState<{ key: string; subs: number[] }>()
   const gripSource = gripDraft && canPickGrip && !snap.rewind && actions.find(a => a.key === gripDraft.key)
-  const grip = gripSource && gripSource.gripPump && v.rig.some(f => f.uid === gripSource.card) &&
+  const breaker = gripSource && gripSource.gripPump && rigCard(v, gripSource.card)
+  const grip = gripSource && breaker &&
     (!gripDraft.subs.length || gripSource.gripBreak && canBreak(gripSource.gripBreak, gripDraft.subs))
-    ? { source: gripSource, subs: gripDraft.subs } : undefined
+    ? { source: gripSource, breaker, subs: gripDraft.subs } : undefined
   const startGrip = (source: Action, subs: number[]) => {
     if (canPickGrip && !busy && !waiting && !snap.rewind)
       setGrip({ key: source.key, subs })

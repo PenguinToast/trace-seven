@@ -401,6 +401,14 @@ fn optional(rule: RunnerPile) -> bool {
     )
 }
 
+/// A temporary-program instruction belongs to its own activations, even
+/// when another copy grants the same text before the turn ends.
+fn offered(g: &Game, source: Uid, rule: RunnerPile) -> impl Iterator<Item = &Piece> {
+    available(g, rule).filter(move |p| {
+        rule != ExpiringInstall || g.removal_owner(p.uid).is_none_or(|uid| uid == source)
+    })
+}
+
 pub(crate) fn options(g: &Game, source: Uid, rule: RunnerPile, out: &mut Vec<Action>) {
     if rule == Trade {
         out.extend(g.trade_targets(source).map(|p| Action::Select(p.uid)));
@@ -437,7 +445,7 @@ pub(crate) fn options(g: &Game, source: Uid, rule: RunnerPile, out: &mut Vec<Act
         cards.sort_by_key(|p| p.id.name());
         out.extend(cards.into_iter().map(|p| Action::Select(p.uid)));
     } else {
-        out.extend(available(g, rule).map(|p| Action::Select(p.uid)));
+        out.extend(offered(g, source, rule).map(|p| Action::Select(p.uid)));
     }
     if optional(rule) {
         out.push(Action::Answer(false));
@@ -508,7 +516,7 @@ pub(super) fn begin(g: &mut Game, source: Uid, rule: RunnerPile) -> Result<()> {
     if grip_payment(rule).is_some_and(|n| g.runner.hand.len() < n) {
         return Err("Not enough cards in the grip");
     }
-    if available(g, rule).next().is_some() && remaining(g, rule) != Some(0) {
+    if offered(g, source, rule).next().is_some() && remaining(g, rule) != Some(0) {
         let owner = g
             .piece(source)
             .ok_or("Missing selection source")?
@@ -770,7 +778,7 @@ pub(super) fn resolve(g: &mut Game, source: Uid, rule: RunnerPile, action: Actio
             begin(g, source, rule)
         }
         Action::Answer(false) if optional(rule) => finish(g, source, rule),
-        Action::Select(uid) if available(g, rule).any(|p| p.uid == uid) => match rule {
+        Action::Select(uid) if offered(g, source, rule).any(|p| p.uid == uid) => match rule {
             PlayHeld => {
                 g.clear_viruses(source)?;
                 play_event(g, uid, false)

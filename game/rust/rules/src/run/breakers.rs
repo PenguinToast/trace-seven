@@ -1068,7 +1068,7 @@ pub(super) fn options(g: &Game, r: &Run, out: &mut Vec<Action>) {
     // Keep each card’s printed abilities together in active source order,
     // before the ice's own breaks and the rig's dynamic breaker actions.
     crate::runner::paid::paid_abilities_with(g, out, |p, out| {
-        let Some(card) = definition(p.id) else {
+        let Some(card) = g.ability_text(p) else {
             return;
         };
         if let Some(terms) = card.modifiers.iter().find_map(|&m| match m {
@@ -2665,7 +2665,8 @@ impl Game {
 fn ability(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
     let ability = g
         .piece(uid)
-        .and_then(|p| definition(p.id)?.ability(index))
+        .and_then(|p| g.printed_ability(p, index))
+        .map(|text| text.ability)
         .ok_or("Missing paid ability")?;
     bound_ability(g, uid, uid, index, ability)
 }

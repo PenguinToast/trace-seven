@@ -229,7 +229,7 @@ impl Game {
         &self,
     ) -> impl Iterator<Item = (&Piece, Option<&str>, IceAdjustment)> {
         runner::active(self).flat_map(move |source| {
-            definition(source.id)
+            self.ability_text(source)
                 .into_iter()
                 .flat_map(|d| d.modifiers)
                 .filter_map(move |m| {

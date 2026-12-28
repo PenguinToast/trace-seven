@@ -9,10 +9,10 @@ pub use trace7_cards as cards;
 mod access;
 mod activity;
 pub use activity::{
-    Activity, AdditionalRez, Cause, ClickChange, CounterKind, CounterPurpose, DamageType, EventId,
-    EventRef, ForcedPrompt, JournalEntry, Location, ModifierChange, Occurrence, Origin,
-    PaymentReason, Pool, Receipt, Rule, ScoreExit, ShuffleBatch, Source, TagPurpose, Transaction,
-    WagerGuess,
+    Activity, AdditionalRez, BreakActivation, Cause, ClickChange, CounterKind, CounterPurpose,
+    DamageType, EventId, EventRef, ForcedPrompt, JournalEntry, Location, ModifierChange,
+    Occurrence, Origin, PaymentReason, Pool, Receipt, Rule, ScoreExit, ShuffleBatch, Source,
+    TagPurpose, Transaction, WagerGuess,
 };
 mod behavior;
 mod bonus;

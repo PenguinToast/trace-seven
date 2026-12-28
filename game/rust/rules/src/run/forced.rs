@@ -439,10 +439,10 @@ impl Run {
     /// inherits no temporary effects, even from a suspended encounter.
     pub(crate) fn forget_installation(&mut self, piece: &Piece) {
         let uid = piece.uid;
-        // The virus bonus and end trigger belong to this installation.
+        // Virus bonuses and hosted payouts need this installation.
         // Retire its binding in the existing save field. Even earlier
         // readers see no live source. A breach already owns its quota.
-        if self.spec.extra_access == trace7_cards::Access::Virus && self.source == Some(uid) {
+        if self.uses_installation() && self.source == Some(uid) {
             self.source = None;
         }
         grants::forget_ice(self, uid);

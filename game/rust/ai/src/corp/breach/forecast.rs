@@ -367,12 +367,13 @@ impl Routes<'_, '_> {
             return None;
         }
         let mut setup = run_setup(self.seat, definition(id)?, Some(self))?;
-        // A direct entry already pays for the click starting the run.
-        setup.clicks = usize::from(trace7_rules::printed_play_clicks(id).saturating_sub(1));
-        setup.price = self
+        let event = self
             .seat
             .view
-            .opening_run_price(id, self.placed.map(|p| p.site.id.as_str()))?;
+            .opening_event(id, self.placed.map(|p| p.site.id.as_str()))?;
+        // A direct entry already pays for the click starting the run.
+        setup.clicks = usize::from(event.clicks.saturating_sub(1));
+        setup.price = event.pool;
         let wall = if setup.once {
             self.seat
                 .guard_for_run_after(path.site, self.bank, id, self.proposed(path.site))
@@ -407,11 +408,21 @@ impl Routes<'_, '_> {
             })
         });
         let direct = matches!(source, Install::Direct);
-        let (clicks, paid_target, search_fee) = match source {
-            Install::Direct => (1, true, None),
-            Install::Search(fee) => (usize::from(!midrun), true, Some(fee)),
-            Install::ToGrip => (2, true, None),
-            Install::Temporary => (1, false, None),
+        let (clicks, paid_target, search_fee, event_price) = match source {
+            Install::Direct => (1, true, None, 0),
+            Install::Search(fee) => (usize::from(!midrun), true, Some(fee), 0),
+            Install::ToGrip | Install::Temporary => {
+                let event = x
+                    .view
+                    .opening_event(id, self.placed.map(|p| p.site.id.as_str()))?;
+                let to_grip = matches!(source, Install::ToGrip);
+                (
+                    usize::from(event.clicks) + usize::from(to_grip),
+                    to_grip,
+                    None,
+                    event.pool,
+                )
+            }
         };
         let targets = x
             .opponent
@@ -462,7 +473,7 @@ impl Routes<'_, '_> {
                 let (tutor, used) = x.program_install_price(id, 0, old, None)?;
                 (tutor + i64::from(fee), Some(used))
             } else {
-                (i64::from(id.card().cost?), None)
+                (event_price, None)
             };
             if paid_target {
                 cost += x.program_install_price(target, 0, old, used)?.0;

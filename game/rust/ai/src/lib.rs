@@ -166,7 +166,7 @@ struct Menu {
 #[derive(Default)]
 struct Rig {
     prefix: usize,
-    rest: Vec<(RigSource, Option<usize>)>,
+    rest: Vec<(RigSource, Box<[usize]>)>,
 }
 
 #[derive(Clone, Copy)]
@@ -236,41 +236,47 @@ impl Seat<'_> {
     }
 
     fn visible_rig(&self) -> Rig {
-        let mut rig = Rig::default();
-        let visible = |p: &Seen| {
-            p.orientation != Some(trace7_rules::observation::Orientation::Facedown)
-                && printed(p).is_some_and(|c| !c.side.is_corp())
-        };
-        let mut collect = |source, p: &Seen| {
-            // Releasing a program removes its children too. A hidden
-            // host may still have a visible Runner installation.
-            if !self.retains(p) {
+        // A seat provides installed descendants in hosted. Held cards are
+        // outside the rig even if that seat sees their faces and counters.
+        fn collect(
+            seat: &Seat<'_>,
+            rig: &mut Rig,
+            source: RigSource,
+            p: &Seen,
+            path: &mut Vec<usize>,
+        ) {
+            if !seat.retains(p) {
                 return;
             }
-            if visible(p) {
-                if rig.rest.is_empty()
+            if p.orientation != Some(trace7_rules::observation::Orientation::Facedown)
+                && printed(p).is_some_and(|c| !c.side.is_corp())
+            {
+                if path.is_empty()
+                    && rig.rest.is_empty()
                     && matches!(source, RigSource::Installed(i) if i == rig.prefix)
                 {
                     rig.prefix += 1;
                 } else {
-                    rig.rest.push((source, None));
+                    rig.rest.push((source, path.clone().into_boxed_slice()));
                 }
             }
             for (i, child) in p.hosted.iter().enumerate() {
-                if self.retains(child) && visible(child) {
-                    rig.rest.push((source, Some(i)));
-                }
+                path.push(i);
+                collect(seat, rig, source, child, path);
+                path.pop();
             }
-        };
+        }
+        let mut rig = Rig::default();
+        let mut path = Vec::new();
         for (i, p) in self.view.rig.iter().enumerate() {
-            collect(RigSource::Installed(i), p);
+            collect(self, &mut rig, RigSource::Installed(i), p, &mut path);
         }
         if let Some(p) = self.projected_install {
-            collect(RigSource::Projected, p);
+            collect(self, &mut rig, RigSource::Projected, p, &mut path);
         }
         for (s, site) in self.view.servers.iter().enumerate() {
             for (i, ice) in site.ice.iter().enumerate() {
-                collect(RigSource::Ice(s, i), ice);
+                collect(self, &mut rig, RigSource::Ice(s, i), ice, &mut path);
             }
         }
         rig
@@ -280,13 +286,13 @@ impl Seat<'_> {
         let rig = self.estimates.rig.get_or_init(|| self.visible_rig());
         self.view.rig[..rig.prefix]
             .iter()
-            .chain(rig.rest.iter().map(|&(source, child)| {
-                let host = match source {
+            .chain(rig.rest.iter().map(|(source, path)| {
+                let host = match *source {
                     RigSource::Installed(i) => &self.view.rig[i],
                     RigSource::Projected => self.projected_install.unwrap(),
                     RigSource::Ice(s, i) => &self.view.servers[s].ice[i],
                 };
-                child.map_or(host, |i| &host.hosted[i])
+                path.iter().fold(host, |parent, &i| &parent.hosted[i])
             }))
     }
     fn installed(&self, id: &str) -> bool {

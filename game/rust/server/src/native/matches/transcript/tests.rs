@@ -465,6 +465,7 @@ fn a_rez_and_derez_in_one_decision_have_separate_receipts_even_if_the_board_is_u
         cause: Cause::Rule(Rule::Action),
     };
     let history = Activity {
+        break_activations: Vec::new(),
         clicks: vec![],
         modifiers: vec![],
         events: vec![
@@ -629,6 +630,7 @@ fn adjacent_unrelated_bank_loss_and_income_have_distinct_owners() {
         cause: Cause::Rule(Rule::Action),
     };
     let activity = Activity {
+        break_activations: Vec::new(),
         clicks: vec![],
         modifiers: vec![],
         events: vec![
@@ -685,6 +687,7 @@ fn hosted_payment_has_one_debit_and_no_private_bank_identity() {
             cause: Cause::Rule(Rule::Action),
         };
         let activity = Activity {
+            break_activations: Vec::new(),
             clicks: vec![],
             modifiers: vec![],
             events: vec![JournalEntry {
@@ -745,6 +748,7 @@ fn score_journal_retains_the_two_physical_copies_and_delayed_points() {
         cause: Cause::Rule(Rule::Action),
     };
     let activity = Activity {
+        break_activations: Vec::new(),
         clicks: vec![],
         modifiers: vec![],
         events: vec![
@@ -810,6 +814,7 @@ fn damage_identifies_lost_prints_but_only_the_runner_can_link_a_grip_handle() {
     let game = fixed_game("damage-privacy", "starter");
     let card = Source::from(&game.trusted_game().runner.hand[0]);
     let activity = Activity {
+        break_activations: Vec::new(),
         clicks: vec![],
         modifiers: vec![],
         events: vec![JournalEntry {
@@ -1325,6 +1330,7 @@ fn private_looks_surround_a_public_reveal_without_exposing_the_draw_handles() {
         },
     ];
     let history = Activity {
+        break_activations: Vec::new(),
         clicks: vec![],
         modifiers: vec![],
         events: facts
@@ -1514,6 +1520,7 @@ fn a_transfer_after_a_private_peek_resumes_each_seats_event_offset() {
     let game = fixed_game("peek-transfer", "starter");
     let card = Source::from(&game.trusted_game().runner.hand[0]);
     let history = |id, fact| Activity {
+        break_activations: Vec::new(),
         clicks: vec![],
         modifiers: vec![],
         events: vec![JournalEntry {
@@ -1589,6 +1596,7 @@ fn faceup_set_aside_is_public_but_a_grip_transfer_never_exposes_its_new_handle()
         fact,
     };
     let activity = Activity {
+        break_activations: Vec::new(),
         clicks: vec![],
         modifiers: vec![],
         events: vec![

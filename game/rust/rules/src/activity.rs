@@ -1142,9 +1142,19 @@ pub enum AdditionalRez {
     RemoveTag,
 }
 
+/// Membership in a selected break, independent of who paid or when
+/// the rows resolved. Both identifiers name real ability invocations.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BreakActivation {
+    pub request: u64,
+    pub activation: u64,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Activity {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub break_activations: Vec<BreakActivation>,
     pub events: Vec<JournalEntry>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub clicks: Vec<ClickChange>,
@@ -1154,13 +1164,17 @@ pub struct Activity {
 
 impl Activity {
     pub const EMPTY: Self = Self {
+        break_activations: Vec::new(),
         events: Vec::new(),
         clicks: Vec::new(),
         modifiers: Vec::new(),
     };
 
     pub fn is_empty(&self) -> bool {
-        self.events.is_empty() && self.clicks.is_empty() && self.modifiers.is_empty()
+        self.events.is_empty()
+            && self.clicks.is_empty()
+            && self.modifiers.is_empty()
+            && self.break_activations.is_empty()
     }
 
     pub fn transactions(&self) -> impl Iterator<Item = &Transaction> {

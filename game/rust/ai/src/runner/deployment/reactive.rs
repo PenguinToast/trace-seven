@@ -144,7 +144,7 @@ impl Seat<'_> {
             rows,
             EarlierBreaks::default(),
         )?;
-        let price = price.settled(tool);
+        let price = price.settled(tool, tool.counters.virus);
         let keep = !price.retire
             && (retention::Ending::of(tool) != retention::Ending::Keep
                 || !d

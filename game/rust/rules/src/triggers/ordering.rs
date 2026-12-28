@@ -517,7 +517,11 @@ impl Facts for Context<'_> {
     }
 
     fn expiring_install(&self) -> bool {
-        !self.game.runner_state.expiring_installs.is_empty()
+        self.game
+            .runner_state
+            .expiring_installs
+            .iter()
+            .any(|&uid| self.game.removal_owner(uid).is_none())
     }
 
     fn ice_in_hq(&self) -> bool {
@@ -858,7 +862,7 @@ impl Game {
 
 impl Game {
     pub(crate) fn split_start(&self, source: &Piece) -> &'static [trace7_cards::reactions::Part] {
-        definition(source.id)
+        self.ability_text(source)
             .and_then(|d| d.split_start)
             .filter(|s| {
                 (s.when)(&Context {
@@ -874,7 +878,8 @@ impl Game {
         source: &Piece,
         event: Event,
     ) -> Option<(&'static str, trace7_cards::ability::Text)> {
-        let part = definition(source.id)?
+        let part = self
+            .ability_text(source)?
             .split_start?
             .parts
             .iter()

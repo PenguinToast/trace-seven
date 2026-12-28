@@ -33,11 +33,10 @@ impl Trigger {
             RunEvent::Emit(event) | RunEvent::EncounterReaction(event) => {
                 Observer::for_event(event, self.uid, run_source)
             }
-            RunEvent::RunBypass => Observer::Run,
+            RunEvent::RunBypass | RunEvent::FollowUp => Observer::Run,
             RunEvent::BottomRd(_) | RunEvent::Income(_) | RunEvent::Trash(_) => Observer::Delayed,
             RunEvent::Source
             | RunEvent::BuyAccess(_)
-            | RunEvent::FollowUp
             | RunEvent::EncounterPrefix
             | RunEvent::EncounterSubtype(_) => Observer::Active,
         }
@@ -121,7 +120,7 @@ impl Run {
 
     pub(crate) fn follows(&self, g: &Game) -> bool {
         self.spec.follow_up.is_some_and(|next| {
-            self.active_source(g).is_some()
+            self.instruction_source(g).is_some()
                 && next.matches(&self.server, self.successful, self.unsuccessful(g))
                 && g.offers_follow_up(next)
         })
@@ -277,6 +276,14 @@ pub(super) fn scheduled(g: &mut Game) -> Option<Choice> {
     Some(choice)
 }
 
+impl Game {
+    /// Before granted identities could observe this event, only the
+    /// identity's use marker was saved. Preserve that evidence on reopen.
+    pub(crate) fn success_after_subroutine(&self, owner: &Piece) -> bool {
+        self.runner_state.subroutine_success || owner.used == Some(self.serial)
+    }
+}
+
 pub(super) fn success(g: &mut Game) -> Result<()> {
     // The reached server gets its suppression check first. If success
     // moves, all subsequent checks and history refer to the destination.
@@ -307,15 +314,9 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
         return Ok(());
     }
     let mut pending = Vec::new();
-    if let Some(uid) = g.claim_identity_occurrence(Side::Runner, Event::FirstMatchingSuccess, None)
-    {
-        pending.push(Trigger::new(
-            uid,
-            RunEvent::Emit(Event::FirstMatchingSuccess),
-        ));
-    }
     let run = active(g)?;
     let identity = &g.runner.identity;
+    let resolved = run.resolved_subroutine;
     let first_mark =
         !g.runner_state.mark_success && g.runner_state.mark.as_deref() == Some(run.server.as_str());
     let first_archives =
@@ -339,6 +340,7 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
     {
         pending.extend(routes::offer_access(g, run, p));
         for event in [
+            Event::FirstMatchingSuccess,
             Event::SuccessfulRun,
             Event::SuccessfulCentral,
             Event::FirstCentralSuccess,
@@ -352,7 +354,8 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
             Event::SuccessfulArchives,
             Event::FirstMarkSuccess,
         ] {
-            if (event != Event::SuccessfulCentral || central(&run.server))
+            if (event != Event::FirstMatchingSuccess || resolved && !g.success_after_subroutine(p))
+                && (event != Event::SuccessfulCentral || central(&run.server))
                 && (event != Event::FirstCentralSuccess || first_central)
                 && (event != Event::SuccessfulHq || run.server == "hq")
                 && (event != Event::SuccessfulRd || run.server == "rd")
@@ -382,7 +385,7 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
             pending.push(Trigger::new(p.uid, RunEvent::Source));
         }
     }
-    if let Some(source) = run.active_source(g)
+    if let Some(source) = run.instruction_source(g)
         && run.success_target(g)
         && g.matches_trigger(source, Event::OwnTargetSuccessful)
     {
@@ -391,7 +394,7 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
             RunEvent::Emit(Event::OwnTargetSuccessful),
         ));
     }
-    if let Some(source) = run.active_source(g)
+    if let Some(source) = run.instruction_source(g)
         && g.matches_trigger(source, Event::OwnRunSuccessful)
     {
         pending.push(Trigger::new(
@@ -405,7 +408,7 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
         .and_then(|r| r.continuation(run.source, run.spec.target))
         && next.gain_on_success > 0
         && run.success_target(g)
-        && let Some(source) = run.active_source(g)
+        && let Some(source) = run.instruction_source(g)
     {
         pending.push(Trigger::new(
             source.uid,
@@ -414,6 +417,12 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
     }
     let server = run.server.clone();
     g.runner_state.mark_success |= first_mark;
+    if resolved && !g.runner_state.subroutine_success {
+        g.runner_state.subroutine_success = true;
+        // Preserve the first-use marker for older identity-only readers,
+        // including a first occurrence while the identity was blank.
+        g.claim_identity_occurrence(Side::Runner, Event::FirstMatchingSuccess, None);
+    }
     let success = g.record_run_event(crate::Occurrence::SuccessfulRun(server.clone()));
     let grip = super::replacement::installed::grip_candidates(g, &server);
     g.successful.push(server);
@@ -664,7 +673,7 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
             ));
         }
     }
-    if let Some(source) = run.active_source(g)
+    if let Some(source) = run.instruction_source(g)
         && g.matches_trigger(source, Event::OwnRunEnded)
     {
         pending.push(Trigger::new(source.uid, RunEvent::Emit(Event::OwnRunEnded)));

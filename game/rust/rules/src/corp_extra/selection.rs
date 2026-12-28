@@ -189,9 +189,7 @@ pub(crate) fn swappable(g: &Game) -> impl Iterator<Item = &Piece> {
 }
 
 pub fn search_subtype(g: &Game, source: Uid, index: u8) -> Option<&'static str> {
-    let trace7_cards::orders::Rule::SearchSubtypes(types) =
-        definition(g.piece(source)?.id)?.order_rule?
-    else {
+    let trace7_cards::orders::Rule::SearchSubtypes(types) = orders::printed(g, source)? else {
         return None;
     };
     types.get(index as usize).copied()
@@ -199,7 +197,7 @@ pub fn search_subtype(g: &Game, source: Uid, index: u8) -> Option<&'static str> 
 
 fn search_targets(g: &Game, source: Uid, effect: Selection) -> impl Iterator<Item = &Piece> {
     use trace7_cards::orders::Rule;
-    let rule = g.piece(source).and_then(|p| definition(p.id)?.order_rule);
+    let rule = orders::printed(g, source);
     g.corp.deck.iter().filter(move |p| match (effect, rule) {
         (SearchMatching | SearchToHq | SearchToTop, Some(Rule::FindAndReveal { eligible, .. })) => {
             eligible(p.id.card())
@@ -708,7 +706,7 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
                 ice_only,
                 amount_limit,
                 ..
-            }) = g.piece(source).and_then(|p| definition(p.id)?.order_rule)
+            }) = orders::printed(g, source)
             else {
                 return;
             };
@@ -965,10 +963,8 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
         }
         Swap => out.extend(swappable(g).map(|q| Action::Select(q.uid))),
         SwapApproached => {
-            let Some(trace7_cards::orders::Rule::ReplaceIce { archives, .. }) = g
-                .piece(source)
-                .and_then(|p| definition(p.id))
-                .and_then(|d| d.order_rule)
+            let Some(trace7_cards::orders::Rule::ReplaceIce { archives, .. }) =
+                orders::printed(g, source)
             else {
                 return;
             };
@@ -1038,7 +1034,7 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
             if matches!(effect, TrashFromHq)
                 && !g.corp.hand.is_empty()
                 && matches!(
-                    g.piece(source).and_then(|p| definition(p.id)?.order_rule),
+                    orders::printed(g, source),
                     Some(trace7_cards::orders::Rule::TrashFromHq { optional: true, .. })
                 )
             {
@@ -1193,8 +1189,8 @@ fn swap_install(
     // Only abilities explicitly exchanging with HQ disclose the old
     // slot outside the Corp's view, even if the outgoing ice was public.
     let announces_hq = !archives
-        && g.piece(source)
-            .and_then(|p| definition(p.id))
+        && g.instruction_print(source)
+            .and_then(definition)
             .is_some_and(|d| {
                 !matches!(
                     d.order_rule,
@@ -1921,7 +1917,7 @@ pub(crate) fn apply(
             Some(Select(uid)),
         ) => {
             if matches!(
-                g.piece(source).and_then(|p| definition(p.id)?.order_rule),
+                orders::printed(g, source),
                 Some(trace7_cards::orders::Rule::Transfer {
                     amount_limit: Some(_),
                     ..
@@ -2149,7 +2145,7 @@ pub(crate) fn apply(
         }
         (TrashOrReveal, Some(Select(uid))) => {
             let Some(trace7_cards::orders::Rule::TrashOrReveal { trash, reveal, .. }) =
-                g.piece(source).and_then(|p| definition(p.id)?.order_rule)
+                orders::printed(g, source)
             else {
                 return Err("Missing HQ or Archives instructions");
             };
@@ -2357,10 +2353,8 @@ pub(crate) fn apply(
             Ok(())
         }
         (TrashFromHq, Some(Select(uid))) => {
-            let Some(trace7_cards::orders::Rule::TrashFromHq { effects, .. }) = g
-                .piece(source)
-                .and_then(|p| definition(p.id))
-                .and_then(|d| d.order_rule)
+            let Some(trace7_cards::orders::Rule::TrashFromHq { effects, .. }) =
+                orders::printed(g, source)
             else {
                 return Err("Missing HQ trash instruction");
             };

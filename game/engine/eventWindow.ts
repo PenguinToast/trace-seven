@@ -66,6 +66,7 @@ export function eventStream() {
   let logs: number | undefined
   return {
     actions: new Map<string, CardAction>(),
+    breakRequests: new Map<string, string>(),
     get: (id: EventId) => seen.get(id),
     get size() { return seen.size },
     // A wider window may recover a missing parent. Its first reference

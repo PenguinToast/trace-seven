@@ -199,11 +199,15 @@ spend to defend that server again. For a visible winning steal, the
 Runner can first visit unguarded HQ to unlock the event. It reassesses
 after that access, which may change its grip or funds.
 
-For a possible attack from a hidden grip, [`opening_run_price`](rust/rules/src/runner/install.rs)
+For a possible attack from a hidden grip, [`opening_event`](rust/rules/src/runner/install/price.rs)
 holds the visible board fixed apart from the proposed ice placement. It
-checks the known prerequisites and whether the Runner can survive the
-additional damage cost. The policy estimates the chance that the card is
-in hand. Only a live offer authorizes a play.
+checks known prerequisites, survival of additional damage and the price
+after recurring credits refresh. With Student Loans active and The Maker's
+Eye in the heap, another copy costs four credits. Public Terminal can
+cover one of those four before the run. A later play such as Deep Dive
+uses the same quote with the three successful central runs supplied by
+the route. The policy still has to estimate whether the Runner holds
+the card. Only a live offer authorizes a play.
 
 The [loop guard](rust/ai/src/visits.rs) remembers each seat's visible progress.
 For example, revealing an agenda can protect every copy of its title for
@@ -302,7 +306,9 @@ The Hard Runner [prices the destination](rust/ai/src/runner.rs) it expects to re
 
 For an upcoming breach, compare eligible initiators independently. Count a shared balance for the program using it, including when the program has no counters of its own. When a purge is possible, first apply protection to each physical holder. A donor on Progenitor can therefore keep one counter for several effects while supplying just one counter to spend. An ongoing run uses its actual source, and an access already awarded stays in that breach’s quota.
 
-A route reserves the same donor balance across all virus breakers. Two breakers cannot each plan to spend the last shared counter. When only the donor pays, the next run sees its remaining balance. The later-run forecast still carries just one updated installation, so it can underestimate a route that spent from two cards. The live game keeps each balance separately.
+A route reserves the same donor balance across all virus breakers. Two breakers cannot each plan to spend the last shared counter. The [allocation](rust/ai/src/runner/allocation.rs) assigns the selected costs to physical holders. It reserves restricted costs first, then allocates counters that can come from any installed card. A bypass skips the corresponding payment. Later runs retain the power and virus balances on every changed copy. Follow installed programs through nested hosts and ice. A visible card held outside play contributes no counters.
+
+The [projected position](rust/ai/src/runner/position.rs) applies the same procedure after a payment or a purge. It settles each holder’s stock before recalculating strength. For example, if Hivemind holds all six counters, Aumakua can still lose six strength when the Corp purges. If Progenitor protects Hivemind, one counter survives and every eligible program counts it. The Corp separately estimates how much a breaker can regrow in the clicks before the next run.
 
 ### Paying for access after the ice
 

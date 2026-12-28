@@ -14,6 +14,11 @@ impl Visits {
     pub fn servers(&self) -> &[String] {
         &self.servers
     }
+    pub(crate) fn all_centrals(&self) -> bool {
+        ["hq", "rd", "archives"]
+            .iter()
+            .all(|server| self.servers.iter().any(|s| s == server))
+    }
     pub fn len(&self) -> usize {
         self.servers.len() + self.unspecified
     }

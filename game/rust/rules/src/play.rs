@@ -5,10 +5,30 @@ use crate::{
     Game,
     cards::{self, Condition, Definition},
     corp_extra,
-    observation::Player,
+    observation::{Observation, Player},
     runner,
     tags::Tags,
 };
+
+/// Prefix of the Runner turn already priced by a caller. A prior play
+/// can leave a title in the heap even across a recurring-credit refresh.
+#[derive(Clone, Copy, Default)]
+pub enum EventWindow<'a> {
+    #[default]
+    Opening,
+    AfterRuns(&'a crate::run::Visits),
+    AfterPlay {
+        paid: runner::ProjectedEvent,
+        refreshed: bool,
+    },
+}
+
+impl EventWindow<'_> {
+    pub fn used(self, id: crate::PrintId) -> bool {
+        matches!(self, Self::AfterPlay { paid, .. } if paid.print == id)
+    }
+}
+pub(crate) use hand::current_block;
 pub use hand::{HandBlock, HandQuote};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -57,23 +77,7 @@ impl PlayForecast {
     }
 
     pub fn requirements(self, card: &Definition) -> Requirements {
-        let mut unknown = false;
-        // A known failure still rules out the play when a different condition
-        // is unknown. Never assume a hidden condition succeeded.
-        let failure = card.first_unmet(false, |c| {
-            match Position::Forecast(self).satisfies(c, card, None) {
-                Some(result) => result,
-                None => {
-                    unknown = true;
-                    true
-                }
-            }
-        });
-        match failure {
-            Some(c) => Requirements::Blocked(c),
-            None if unknown => Requirements::Unknown,
-            None => Requirements::Met,
-        }
+        Position::Forecast(self).requirements(card, false, None)
     }
 
     pub fn success_response(card: &Definition, threat: i64) -> bool {
@@ -101,11 +105,21 @@ impl Game {
         waive_additional: bool,
         incoming: Option<crate::Uid>,
     ) -> Option<Condition> {
-        d.first_unmet(waive_additional, |c| {
-            Position::Live(self)
-                .satisfies(c, d, incoming)
-                .expect("complete position")
-        })
+        match Position::Live(self).requirements(d, waive_additional, incoming) {
+            Requirements::Blocked(c) => Some(c),
+            Requirements::Met => None,
+            Requirements::Unknown => unreachable!("complete position"),
+        }
+    }
+}
+
+impl Observation {
+    pub(crate) fn event_requirements(
+        &self,
+        card: &Definition,
+        window: EventWindow<'_>,
+    ) -> Requirements {
+        Position::Event(self, window).requirements(card, false, None)
     }
 }
 
@@ -113,12 +127,49 @@ impl Game {
 enum Position<'a> {
     Live(&'a Game),
     Forecast(PlayForecast),
+    Event(&'a Observation, EventWindow<'a>),
 }
 
 impl Position<'_> {
+    fn requirements(
+        self,
+        card: &Definition,
+        waive_additional: bool,
+        incoming: Option<crate::Uid>,
+    ) -> Requirements {
+        let mut unknown = false;
+        // A known failure still rules out the play when a different condition
+        // is unknown. Never assume a hidden condition succeeded.
+        let failure = card.first_unmet(waive_additional, |c| {
+            self.satisfies(c, card, incoming).unwrap_or_else(|| {
+                unknown = true;
+                true
+            })
+        });
+        match failure {
+            Some(c) => Requirements::Blocked(c),
+            None if unknown => Requirements::Unknown,
+            None => Requirements::Met,
+        }
+    }
+
     fn satisfies(self, c: Condition, d: &Definition, incoming: Option<crate::Uid>) -> Option<bool> {
         let game = match self {
             Self::Live(g) => Some(g),
+            Self::Forecast(_) | Self::Event(..) => None,
+        };
+        let opening = crate::run::Visits::default();
+        let successful = match self {
+            Self::Live(g) => Some(&g.successful),
+            Self::Event(_, EventWindow::AfterRuns(successful)) => Some(successful),
+            Self::Event(
+                _,
+                EventWindow::Opening
+                | EventWindow::AfterPlay {
+                    refreshed: true, ..
+                },
+            ) => Some(&opening),
+            Self::Event(_, EventWindow::AfterPlay { .. }) => None,
             Self::Forecast(_) => None,
         };
         Some(match c {
@@ -153,8 +204,18 @@ impl Position<'_> {
                 game?.accessed_turn.and_then(|turn| turn.checked_add(1)) == Some(game?.serial)
             }
             Condition::StoleLastTurn(_) => game?.stolen_last_turn,
-            Condition::FirstAction => !game?.acted || game?.first_action_open,
-            Condition::AllCentrals | Condition::EachCentral => game?.all_centrals(),
+            Condition::FirstAction => match self {
+                Self::Event(_, phase) => matches!(
+                    phase,
+                    EventWindow::Opening
+                        | EventWindow::AfterPlay {
+                            refreshed: true,
+                            ..
+                        }
+                ),
+                _ => !game?.acted || game?.first_action_open,
+            },
+            Condition::AllCentrals | Condition::EachCentral => successful?.all_centrals(),
             Condition::OtherCardInHq => game?.corp.hand.len() >= 2,
             Condition::OtherCardsInHq(n, _) => game?.corp.hand.len() > usize::from(n),
             Condition::AfterFirstTurn => game?.turn >= 2,
@@ -174,12 +235,8 @@ impl Position<'_> {
                     .any(|p| g.runner_state.gained_virus.contains(&p.uid))
             }
             Condition::DamageCostAllowed => !game?.damage_cost_blocked(),
-            Condition::SuccessfulRun => !game?.successful.servers().is_empty(),
-            Condition::SuccessfulHq => game?
-                .successful
-                .servers()
-                .iter()
-                .any(|server| server == "hq"),
+            Condition::SuccessfulRun => !successful?.servers().is_empty(),
+            Condition::SuccessfulHq => successful?.servers().iter().any(|server| server == "hq"),
             Condition::InstalledKind(kind) => game?.pay_targets(kind).next().is_some(),
             Condition::HardwareOrProgramInstalled => {
                 game?.installed_hardware_or_programs().next().is_some()
@@ -188,22 +245,19 @@ impl Position<'_> {
                 (match self {
                     Self::Live(g) => i64::from(g.threat()),
                     Self::Forecast(f) => f.threat?,
+                    Self::Event(v, _) => v.corp.points.max(v.runner.points),
                 }) >= i64::from(n)
             }
-            Condition::RunnerTagged => self.tagged()?,
-            Condition::RunnerUntagged => !self.tagged()?,
-            Condition::AnyCentral(_) => game?
-                .successful
-                .servers()
-                .iter()
-                .any(|s| crate::run::central(s)),
-            Condition::MinimumLink(n, _) => runner::link(game?) >= n,
-            Condition::MinimumTags(n, _) => {
-                (match self {
-                    Self::Live(g) => g.effective_tags(),
-                    Self::Forecast(f) => f.tags?.effective,
-                }) >= u16::from(n)
+            Condition::RunnerTagged => self.tags()?.tagged,
+            Condition::RunnerUntagged => !self.tags()?.tagged,
+            Condition::AnyCentral(_) => {
+                successful?.servers().iter().any(|s| crate::run::central(s))
             }
+            Condition::MinimumLink(n, _) => match self {
+                Self::Event(v, _) => v.runner.link >= i64::from(n),
+                _ => runner::link(game?) >= n,
+            },
+            Condition::MinimumTags(n, _) => self.tags()?.effective >= u16::from(n),
             Condition::InterferenceLastTurn => game?.interference_last_turn,
             Condition::SuccessfulLastTurn => self.previous_success()?,
             Condition::CreditsBelow(n) => game?.corp.credits < n,
@@ -216,13 +270,7 @@ impl Position<'_> {
                 .any(|s| s == "hq"),
             Condition::RunnerScored => !game?.runner.scored.is_empty(),
             Condition::RunnerCreditsBelow(n, _) => game?.runner.credits < n,
-            Condition::RemovableTag => Tags::can_pay_play_cost(
-                match self {
-                    Self::Live(g) => g.runner.tags,
-                    Self::Forecast(f) => f.tags?.physical,
-                },
-                d,
-            ),
+            Condition::RemovableTag => Tags::can_pay_play_cost(self.tags()?.physical, d),
             Condition::TrashedCorpLastTurn => game?.trashed_corp_last_turn,
             Condition::TargetAvailable => {
                 let g = game?;
@@ -240,6 +288,7 @@ impl Position<'_> {
                 Self::Live(g) => g.ran_last_turn,
                 // A success implies a run. Its absence does not rule one out.
                 Self::Forecast(f) => f.previous_success.filter(|&ran| ran)?,
+                Self::Event(..) => return None,
             },
             Condition::UnsuccessfulLastTurn => {
                 game?.failed_run.and_then(|serial| serial.checked_add(1)) == Some(game?.serial)
@@ -248,17 +297,19 @@ impl Position<'_> {
         })
     }
 
-    fn tagged(self) -> Option<bool> {
-        Some(match self {
-            Self::Live(g) => g.is_tagged(),
-            Self::Forecast(f) => f.tags?.tagged,
-        })
+    fn tags(self) -> Option<Tags> {
+        match self {
+            Self::Live(g) => Some(g.tag_status()),
+            Self::Forecast(f) => f.tags,
+            Self::Event(v, _) => Some(v.runner.tags_with(v.runner.tags)),
+        }
     }
 
     fn previous_success(self) -> Option<bool> {
         Some(match self {
             Self::Live(g) => g.successful_last_turn,
             Self::Forecast(f) => f.previous_success?,
+            Self::Event(..) => return None,
         })
     }
 }

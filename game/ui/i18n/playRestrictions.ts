@@ -2,6 +2,12 @@ import { messages } from './messages.ts'
 
 // ca, de, es, fr, it, ja, ko, pl, pt, ru, zh-Hans, zh-Hant
 export const playRestrictions = messages({
+  'Cannot play Currents.': [
+    'No pots jugar Corrents.', 'Du kannst keine Strömungen spielen.', 'No puedes jugar Corrientes.',
+    'Vous ne pouvez pas jouer d’Actualités.', 'Non puoi giocare Correnti.', '時流をプレイできません。',
+    '시사 카드를 플레이할 수 없습니다.', 'Nie możesz zagrywać Trendów.', 'Você não pode jogar Correntes.',
+    'Нельзя разыгрывать Течения.', '不能打出时事牌。', '不能打出時事牌。',
+  ],
   'The Runner must be tagged.': [
     'El Runner ha de tenir una marca.', 'Der Runner muss markiert sein.', 'El Runner debe estar marcado.',
     'Le Runner doit être tagué.', 'Il Runner deve essere taggato.', 'ランナーにタグが必要です。',

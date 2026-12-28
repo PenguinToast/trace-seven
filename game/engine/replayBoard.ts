@@ -345,6 +345,7 @@ const viewShape = shape({
     scouted: opt(list(oneOf('hq', 'rd'), 2)),
     centralRuns: opt(list(oneOf('hq', 'rd', 'archives'), 3)),
   } satisfies Fields<HeistView>)),
+  breakActivations: opt(list(shape({ request: validOpaqueId, activation: validOpaqueId }))),
   receipts: opt(v => v === true), boardReceipts: opt(list(boardReceipt)), statChanges: opt(list(statChange)),
   archivesRevealed: opt(list(shape({ uid: token, id: card }))),
   resources: opt(list(shape({
@@ -379,6 +380,19 @@ function validCauses(v: View, stream?: Stream) {
   const end = logCount ?? 0
   const start = end - (logMessages?.length ?? 0)
   const size = events?.length ?? 0
+  if (v.breakActivations) {
+    // A payment belongs to one request. Permit a repeated observation of
+    // the same link across frames, never a reassignment or a chain.
+    const owners = stream?.breakRequests ?? new Map<string, string>()
+    const frame = new Set<string>()
+    for (const { activation, request } of v.breakActivations) {
+      if (frame.has(activation) || (owners.get(request) ?? request) !== request ||
+          (owners.get(activation) ?? request) !== request) return false
+      frame.add(activation)
+      owners.set(request, request)
+      owners.set(activation, request)
+    }
+  }
   if (resources?.some(r => r.transactionId !== undefined)) {
     const legs = new Set<string>()
     for (const { transactionId } of resources) {

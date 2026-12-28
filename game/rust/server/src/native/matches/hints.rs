@@ -269,6 +269,9 @@ impl<'a> Seat<'a> {
             .click_reason(None, count)
             .or_else(|| match quote.blocker? {
                 HandBlock::Requirement(condition) => requirement(condition),
+                HandBlock::CurrentLock(source) => {
+                    Some(named_reason(source, "Cannot play Currents."))
+                }
                 HandBlock::Ice => Some(msg("No eligible ice")),
                 HandBlock::Attachment => Some(msg("No eligible installed card")),
                 HandBlock::Memory => Some(msg("Exceeds your memory limit.")),

@@ -60,6 +60,10 @@ struct Pumps {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct Batch {
+    /// The first activation owns the request. Each subsequent activation
+    /// retains its own invocation for costs. Old paused batches have no link.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    request: Option<u64>,
     ice: Uid,
     source: CardBinding,
     activation: Action,
@@ -95,7 +99,7 @@ impl ResumeBreak {
         if !batch.can_resume(g) {
             return Ok(());
         }
-        g.advance(batch.activation.clone())?;
+        batch.activate(g)?;
         batch.finish(g)
     }
 }
@@ -259,7 +263,8 @@ fn reacts(g: &Game, ice: Uid) -> bool {
 /// and break has its own cost, funding decision, invocation and reactions.
 pub(super) fn full_break(g: &mut Game, action: &Action) -> Result<()> {
     let q = g.action_terms(action).full_break.ok_or(INVALID)?;
-    let batch = Batch {
+    let mut batch = Batch {
+        request: None,
         source: CardBinding::capture(g, q.source),
         ice: q.ice,
         activation: q.activation.clone(),
@@ -274,7 +279,7 @@ pub(super) fn full_break(g: &mut Game, action: &Action) -> Result<()> {
     };
     // Counter tools are printed abilities. Enter through the same action
     // boundary as a manual activation so each use owns its costs and rows.
-    g.advance(q.activation)?;
+    batch.activate(g)?;
     batch.finish(g)
 }
 
@@ -325,6 +330,34 @@ impl Game {
 }
 
 impl Batch {
+    /// A recording link authenticates no gameplay choice. Keep the same
+    /// authorization bytes in a headless game and on an older reader.
+    pub(crate) fn signed(&self) -> Self {
+        Self {
+            request: None,
+            ..self.clone()
+        }
+    }
+
+    pub(crate) fn activate(&mut self, g: &mut Game) -> Result<()> {
+        g.advance_with_break(self.activation.clone(), Some(self))
+    }
+
+    /// Called at the ordinary activation boundary, before any account or
+    /// holder choice. Resuming a payment never opens a second invocation.
+    pub(super) fn record_activation(&mut self, g: &mut Game) {
+        if let Some(activity) = &mut g.activity
+            && let Some(origin) = g.queue.origin()
+            && matches!(origin.cause, crate::Cause::Card(card) if card.uid == self.source.uid())
+        {
+            let request = *self.request.get_or_insert(origin.invocation);
+            activity.break_activations.push(crate::BreakActivation {
+                request,
+                activation: origin.invocation,
+            });
+        }
+    }
+
     pub(crate) fn new(g: &Game, action: &Action, target: &str, rows: Vec<usize>) -> Result<Self> {
         let run = active(g)?;
         let ice = run.ice.ok_or(INVALID)?;
@@ -367,6 +400,7 @@ impl Batch {
             })
             .collect::<Result<_>>()?;
         Ok(Self {
+            request: None,
             ice,
             source,
             activation: action.clone(),
@@ -620,7 +654,7 @@ impl Batch {
             if !self.can_resume(g) {
                 return Ok(());
             }
-            g.advance(self.activation.clone())?;
+            self.activate(g)?;
         }
     }
 }

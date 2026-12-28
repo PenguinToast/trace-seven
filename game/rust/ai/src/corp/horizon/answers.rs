@@ -4,12 +4,10 @@ use super::*;
 use trace7_rules::cards::Target;
 
 struct Funding {
-    id: PrintId,
-    run_event: bool,
+    quote: trace7_rules::runner::ProjectedEvent,
     route: Option<Guard>,
     before_install: bool,
     setup: i64,
-    price: i64,
     gain: i64,
     held: bool,
     copies: usize,
@@ -61,7 +59,7 @@ impl Answers {
         room: &Server,
         change: Layer<'_>,
         rez: i64,
-        spent: Option<PrintId>,
+        window: trace7_rules::play::EventWindow<'_>,
     ) -> Self {
         let mut events = Vec::new();
         for &id in list.keys().filter(|id| id.card().kind == Kind::Event) {
@@ -87,7 +85,7 @@ impl Answers {
             } else {
                 continue;
             };
-            let used = usize::from(spent == Some(id));
+            let used = usize::from(window.used(id));
             let held = seat
                 .memory
                 .known_hand()
@@ -101,31 +99,24 @@ impl Answers {
             if copies > 0 || held {
                 // A route event changes which encounters spend resources.
                 // Use the same purchase and bypass ordering as a central run.
-                let mut price = i64::from(id.card().cost.unwrap_or_default());
+                let proposed = matches!(change, Layer::Outside(_)).then_some(room.id.as_str());
+                let Some(event) = seat.view.projected_event(id, proposed, window) else {
+                    continue;
+                };
                 let route = if bypass {
                     let outer = match change {
                         Layer::Current => None,
                         Layer::Outside(ice) => Some(ice),
                         _ => continue,
                     };
-                    let Some(fee) = seat
-                        .view
-                        .opening_run_price(id, outer.map(|_| room.id.as_str()))
-                    else {
-                        continue;
-                    };
-                    price = fee;
                     Some(seat.guard_for_run_after(room, rez, id, outer))
                 } else {
                     None
                 };
                 events.push(Funding {
-                    id,
-                    run_event: id.card().has_subtype("run"),
+                    quote: event,
                     before_install,
-                    setup: i64::from(trace7_rules::printed_play_clicks(id))
-                        - i64::from(!before_install),
-                    price,
+                    setup: i64::from(event.clicks) - i64::from(!before_install),
                     route,
                     gain,
                     held,
@@ -152,11 +143,11 @@ impl Answers {
     /// into the next attack.
     pub(super) fn known_entries(
         &self,
-    ) -> impl Iterator<Item = (PrintId, Guard, i64, i64, i64)> + '_ {
+    ) -> impl Iterator<Item = (trace7_rules::runner::ProjectedEvent, Guard, i64, i64)> + '_ {
         self.events
             .iter()
             .filter(|e| e.held)
-            .filter_map(|e| Some((e.id, e.route?, e.setup, e.price, e.gain)))
+            .filter_map(|e| Some((e.quote, e.route?, e.setup, e.gain)))
     }
 
     // Return true if all the required cards are known to be held.
@@ -283,13 +274,13 @@ impl Answers {
                     funded.affordable(
                         if let Some(route) = event.route {
                             route
-                        } else if event.run_event {
+                        } else if event.quote.print.card().has_subtype("run") {
                             via.unwrap_or(guard)
                         } else {
                             guard
                         },
                         setup + event.setup,
-                        price - early + event.price,
+                        price - early + event.quote.pool,
                         grip - 1,
                     )
                 }) {

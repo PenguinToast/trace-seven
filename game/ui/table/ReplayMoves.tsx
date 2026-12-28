@@ -19,7 +19,7 @@ import { capitalize } from './presentation.ts'
 import { agendaPointMessage, isAward } from './agendaFeedback.ts'
 import type { ReplayFile } from './replayFile.ts'
 import { ReplayDownloads } from './replayExport.tsx'
-import { replayBreak, type BreakCaption } from './replayBreak.ts'
+import { breakCaptions, type BreakCaption } from './replayBreak.ts'
 import { Amount, SplitPrice, TotalPrice } from './BreakPayment.tsx'
 import type { References } from './boardReferences.ts'
 import { LessonContent } from './LessonText.tsx'
@@ -71,11 +71,14 @@ export function replayMove(tape: Tape, index: number, solver?: Side) {
     : typeof seat === 'object' && (seat.key === 'corp' || seat.key === 'corp decision') ? 'corp'
     : typeof seat === 'object' && (seat.key === 'runner' || seat.key === 'runner decision') ? 'runner'
     : before.decision
-  const broken = before && fact?.kind === 'break' ? replayBreak(fact, before, view) : undefined
-  const message = broken ? broken.message : !actor ? msg(solver ? 'Starting position' : 'Opening deal')
+  const broken = breakCaptions(tape).get(index)
+  const decision = !actor ? msg(solver ? 'Starting position' : 'Opening deal')
     : fact && fact.kind !== 'private' ? moveMessage(fact)
     : !fact && recorded.key === '@legacy' && (tape.perspective === actor || tape.perspective === 'omni') ? recorded
     : moveLabel(before, view, recorded)
+  // A later choice still needs its own caption, e.g. which donor paid.
+  const continued = broken && fact?.kind !== 'break'
+  const message = continued ? joinMessages([decision, broken.message]) : broken?.message ?? decision
   const turn = (before ?? view).turn
   const start = tape.views[0]
   const groupMessage = solver
@@ -83,7 +86,7 @@ export function replayMove(tape: Tape, index: number, solver?: Side) {
     : !turn ? msg('Setup') : msg('Turn {0}', turn)
   const score = before && (['corp', 'runner'] as const).find(s => view[s].points !== before[s].points)
   const change = score ? view[score].points - before[score].points : 0
-  return { index, group: english(groupMessage), groupMessage, actor, message, score, change, receipt: broken?.receipt }
+  return { index, group: english(groupMessage), groupMessage, actor, message, score, change, receipt: continued ? undefined : broken?.receipt }
 }
 
 export function ReplayBreak({ receipt, references }: {

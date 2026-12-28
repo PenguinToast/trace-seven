@@ -681,10 +681,10 @@ impl Knowledge {
             }) else {
                 continue;
             };
-            let Some(cost) = v.opening_run_price(print, None) else {
+            let Some(event) = v.opening_event(print, None) else {
                 continue;
             };
-            if cost > v.runner.credits {
+            if event.pool > v.runner.credits {
                 continue;
             }
             let chance = if self.held(print.name()) {

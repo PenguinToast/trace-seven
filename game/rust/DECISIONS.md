@@ -126,6 +126,17 @@ same lookup.
   [Observed offers](rules/src/observation/offers.rs) expose prices, targets,
   roles and effects within the seat's knowledge. An index selects a row in
   that same menu only.
+- [Play requirements](rules/src/play.rs) distinguish a known failure from a
+  condition the seat cannot establish. A [private hand quote](rules/src/play/hand.rs)
+  checks the actual copy, including any prohibition that survives a cost
+  waiver. The Corp can instead ask what a particular Runner event would
+  cost at the start of the next turn. [Event terms](rules/src/runner/install/price.rs)
+  supply public modifiers, named titles and repeat taxes. The forecast
+  checks the visible heap and never looks for the event in the hidden grip.
+  It floors the ordinary price before additional fees. The
+  [payment accounts](rules/src/pay/accounts.rs) distinguish the event's
+  total charge from the part owed by the pool after recurring credits
+  refresh. Credits granted by the run cannot fund the event that starts it.
 - [DecisionPoint](rules/src/turns/decision.rs) owns a simulation branch and
   its menu together. A move consumes the pair. There is no API for mutating
   the underlying game and then applying an old index. The executor keeps

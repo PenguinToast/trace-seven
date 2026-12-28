@@ -8,7 +8,7 @@ use super::*;
 /// first-encounter instruction to the next piece of ice.
 fn run_bypass(g: &Game, ice: Uid) -> Option<Trigger> {
     let r = g.run.as_ref()?;
-    let source = r.active_source(g)?;
+    let source = r.instruction_source(g)?;
     let notes = definition(source.id)?.run_notes;
     let automatic = notes.automatic_bypass(
         usize::from(r.encounters),

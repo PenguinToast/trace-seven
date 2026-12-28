@@ -26,6 +26,7 @@ pub const BOARD_FIELDS: &[&str] = &[
     "centralRuns",
     "choices",
     "receipts",
+    "breakActivations",
     "boardReceipts",
     "resources",
     "clickChanges",
@@ -332,6 +333,26 @@ pub(crate) fn sanitize(mut board: Value, audience: Audience, state: &Node) -> Re
         return Err(Error::Invalid);
     }
     fields(&mut board, BOARD_FIELDS)?;
+    if !audience.owns("runner") {
+        board
+            .as_object_mut()
+            .ok_or(Error::Invalid)?
+            .remove("breakActivations");
+    } else if let Some(links) = board.get_mut("breakActivations") {
+        for link in links.as_array_mut().ok_or(Error::Invalid)? {
+            fields(link, &["request", "activation"])?;
+            for key in ["request", "activation"] {
+                let token = link[key].as_str().ok_or(Error::Invalid)?;
+                if token.len() != 14
+                    || !token
+                        .bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
+                {
+                    return Err(Error::Invalid);
+                }
+            }
+        }
+    }
     events::verify_actions(&board)?;
     // Only an open grip can expose Runner hand cards to another viewer.
     // Verify the whole disclosure against this revision's owner annotation.

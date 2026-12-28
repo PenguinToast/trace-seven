@@ -156,7 +156,7 @@ pub(super) fn enter(g: &mut Game) -> Result<()> {
 impl Game {
     pub fn run_bypass(&self) -> Option<&'static trace7_cards::BypassLimit> {
         let r = self.run.as_ref()?;
-        let p = r.active_source(self)?;
+        let p = r.instruction_source(self)?;
         definition(p.id)?
             .run_notes
             .bypass_limit(r.encounters.into(), self.threat().into())

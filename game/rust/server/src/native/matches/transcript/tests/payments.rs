@@ -269,6 +269,7 @@ fn only_the_activation_cost_shares_the_click_even_when_a_later_debit_matches() {
         }),
     };
     let log = Activity {
+        break_activations: Vec::new(),
         clicks: vec![],
         modifiers: vec![],
         events: vec![
@@ -327,6 +328,7 @@ fn a_granted_rez_pays_for_the_exact_ice_even_if_another_copy_costs_the_same() {
         fact,
     };
     let log = Activity {
+        break_activations: Vec::new(),
         clicks: vec![],
         modifiers: vec![trace7_live::manual::ModifierChange::Settlement {
             debit: EventId::from_raw(1),

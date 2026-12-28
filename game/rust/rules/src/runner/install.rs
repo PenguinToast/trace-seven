@@ -7,9 +7,9 @@ use super::{Choice, INVALID, Pending, ask, modifiers};
 use crate::play::{HandBlock, HandQuote};
 use crate::{Action, Game, Kind, Phase, Piece, PrintId, Result, Side::Runner, Uid, definition};
 pub(super) use follow::FollowUp;
+pub use price::{EventTerms, ProjectedEvent, cost, printed_cost};
 use price::{InstallCharge, adjusted, contributes, first_install, first_install_amount};
 pub(super) use price::{Price, event_charge, price, technology};
-pub use price::{cost, printed_cost};
 pub(crate) use price::{event_adjustment, extra_cost};
 pub(super) use terms::Grant;
 pub use terms::Suspended;
@@ -276,11 +276,29 @@ pub(super) fn affordable(g: &Game, p: &Piece, funding: Funding) -> bool {
         && fundable(g, p, &[], None, funding)
 }
 
+impl Terms {
+    /// Standing hints use ordinary terms, while granted plays keep the
+    /// active terms. Both advertise the price before an optional sacrifice
+    /// and test the same minimum balance needed to enter the action.
+    pub(super) fn event_quote(&self, g: &Game, p: &Piece) -> HandQuote {
+        let price = self.price(g, p, None);
+        let funding = Funding::with_terms(g, p, self, 0, 0);
+        HandQuote::fixed(
+            price.discounted(0),
+            crate::bounded_stat(funding.required(&price)),
+            crate::pay::event(g, p.id),
+        )
+    }
+}
+
 impl Game {
     /// Compare reachable destinations before filtering them by price.
     /// Each candidate keeps its own memory, discounts and paying accounts.
     pub(crate) fn runner_hand_quote(&self, p: &Piece) -> HandQuote {
         let terms = Terms::default();
+        if p.id.card().kind == Kind::Event {
+            return terms.event_quote(self, p);
+        }
         let funding = Funding::with_terms(self, p, &terms, 0, 0);
         let quote = |incoming: &Piece| {
             let price = terms.price(self, incoming, None);
@@ -291,10 +309,6 @@ impl Game {
                     })?;
                     (budget.required, crate::bounded_stat(budget.available))
                 }
-                Kind::Event => (
-                    funding.required(&price),
-                    crate::pay::event(self, incoming.id),
-                ),
                 _ => (
                     funding.required(&price),
                     crate::pay::install(self, incoming.id),
@@ -399,17 +413,18 @@ pub(super) fn install_on_source(g: &mut Game, incoming: Piece) -> Result<()> {
 }
 
 pub(super) fn begin(g: &mut Game, incoming: Piece, from: crate::Location) -> Result<()> {
-    begin_with(g, incoming, from, None)
+    begin_with(g, incoming, from, None, None)
 }
 
 pub(super) fn begin_with(
     g: &mut Game,
     incoming: Piece,
     from: crate::Location,
+    sponsor: Option<Uid>,
     follow: Option<FollowUp>,
 ) -> Result<()> {
     g.runner_state
-        .select_install(incoming.uid, from, None, follow);
+        .select_install(incoming.uid, from, sponsor, follow);
     super::discount::detached_install(g, incoming)
 }
 
@@ -1194,7 +1209,7 @@ impl PaidInstall {
         let target = incoming.installation_id();
         g.rig.push(incoming);
         if let Some(follow) = follow_up {
-            follow.placed(g, target)?;
+            follow.placed(g, target, sponsor)?;
         }
         let receipt = g.record_install(source, source, from.clone(), None);
         charge.record(g, receipt, source.print);

@@ -1,11 +1,12 @@
 //! Explain an ordinary action from a particular copy in hand. A live
-//! offer still owns the choice. No funding accounts or modifier sources
-//! cross the boundary to the disabled control.
+//! offer still owns the choice. A public prohibition may name its print.
+//! Funding accounts and the physical sources of fees stay private.
 use crate::{Game, Kind, Piece, Side, cards::Condition, definition};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HandBlock {
     Requirement(Condition),
+    CurrentLock(crate::PrintId),
     Ice,
     Attachment,
     Memory,
@@ -57,6 +58,31 @@ impl HandQuote {
 }
 
 impl Game {
+    pub(crate) fn current_lock(&self) -> Option<crate::PrintId> {
+        self.corp_sources().find_map(|p| {
+            let print = self.ability_print(p);
+            definition(print)?
+                .modifiers
+                .contains(&crate::cards::Modifier::BlockRunnerCurrent)
+                .then_some(print)
+        })
+    }
+
+    /// A waiver only applies to additional costs. A continuous prohibition
+    /// still applies to a play granted by another card, from any zone.
+    pub(crate) fn play_block(
+        &self,
+        id: crate::PrintId,
+        d: &crate::cards::Definition,
+        incoming: Option<crate::Uid>,
+        waive_additional: bool,
+    ) -> Option<HandBlock> {
+        current_block(id, || self.current_lock()).or_else(|| {
+            self.play_restriction_for(d, waive_additional, incoming)
+                .map(HandBlock::Requirement)
+        })
+    }
+
     pub fn hand_quote(&self, p: &Piece) -> HandQuote {
         let mut quote = if p.id.card().side == Side::Runner {
             self.runner_hand_quote(p)
@@ -73,11 +99,20 @@ impl Game {
                     blocker: None,
                 });
         };
-        if let Some(condition) =
-            definition(p.id).and_then(|d| self.play_restriction_for(d, false, Some(p.uid)))
-        {
-            quote.blocker = Some(HandBlock::Requirement(condition));
-        }
+        quote.blocker = definition(p.id)
+            .and_then(|d| self.play_block(p.id, d, Some(p.uid), false))
+            .or(quote.blocker);
         quote
+    }
+}
+
+pub(crate) fn current_block(
+    id: crate::PrintId,
+    lock: impl FnOnce() -> Option<crate::PrintId>,
+) -> Option<HandBlock> {
+    if id.card().side == Side::Runner && id.card().has_subtype("current") {
+        lock().map(HandBlock::CurrentLock)
+    } else {
+        None
     }
 }

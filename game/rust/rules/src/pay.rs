@@ -9,7 +9,7 @@ use super::{Action, Game, Result, Side::Runner, Uid, definition, run::Choice};
 use crate::runner::discount::EventPayment;
 use crate::{PaymentReason, terms::same_offers};
 pub(crate) use accounts::Account;
-pub use accounts::{AccessFunding, CreditSource, Purpose, RedirectFunding, Source};
+pub use accounts::{AccessFunding, CreditSource, EventFunds, Purpose, RedirectFunding, Source};
 use accounts::{accounts, suggest};
 pub(crate) use quote::RunnerCharge;
 use quote::quote;
@@ -237,8 +237,7 @@ impl Game {
                     .filter(|p| p.rezzed),
             )
             .filter(|p| {
-                let Some(amount) = crate::definition(p.id).and_then(|d| d.recurring_credits())
-                else {
+                let Some(amount) = self.ability_text(p).and_then(|d| d.recurring_credits()) else {
                     return false;
                 };
                 // A rising variable allowance (e.g. more virus counters) is
@@ -777,7 +776,7 @@ impl Pending {
             self.cost,
             active,
             sources,
-            &self.batch,
+            self.batch.as_ref().map(crate::run::Batch::signed),
         )
     }
 

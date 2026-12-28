@@ -146,7 +146,6 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             run_notes: crate::RunNotes {
                 server_menu: true,
-                retain_source: true,
                 deferred_target: true,
                 instead: Some(crate::selection::Instead::PayForTagAccess),
                 ..crate::RunNotes::CHOOSE

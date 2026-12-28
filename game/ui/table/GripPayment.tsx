@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { breakCost } from '../../engine/breakPlan.ts'
 import { counter } from '../../engine/logMessages.ts'
 import { opaque, labeled, msg } from '../../engine/messages.ts'
-import type { Action, View } from '../../types.ts'
+import type { Action, Face, View } from '../../types.ts'
 import { CardChooser } from '../cards/CardChooser.tsx'
 import { StatGlyph } from '../cards/CardTokens.tsx'
 import { cardLabel, titleMessage } from '../cards/names.ts'
@@ -16,13 +16,12 @@ import type { TableShortcuts } from './useTableShortcuts.ts'
 
 // Draft privately before activating the ability. Closing the chooser leaves
 // the encounter and any selected subroutines exactly as they were.
-export function GripPayment({ board, source, subs, close, keyboard }: {
-  board: BoardControls; source: Action; subs: number[]; close: () => void; keyboard: TableShortcuts
+export function GripPayment({ board, source, breaker, subs, close, keyboard }: {
+  board: BoardControls; source: Action; breaker: Face; subs: number[]; close: () => void; keyboard: TableShortcuts
 }) {
   const { translate, title } = useLanguage()
   const [picked, pick] = useState<string[]>([])
   const { v } = board
-  const breaker = v.rig.find(f => f.uid === source.card)!
   const quote = subs.length ? source.gripBreak : undefined
   const ice = quote && runIce(v, quote.ice)
   const count = quote?.cards ?? 1

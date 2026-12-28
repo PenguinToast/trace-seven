@@ -59,8 +59,6 @@ pub struct RunNotes {
     /// affordable. Never shortcut the intervening payment or effect.
     pub commitment: Option<crate::ability::Text>,
     pub instead: Option<crate::selection::Instead>,
-    /// A run can remember an installed source even if it is trashed along the way.
-    pub retain_source: bool,
     pub redirect: Option<&'static Redirect>,
 }
 
@@ -97,7 +95,6 @@ impl RunNotes {
         deferred_target: false,
         commitment: None,
         instead: None,
-        retain_source: false,
         first_encounter: None,
         bypasses: &[],
         server_prompt: "Choose a server to run",

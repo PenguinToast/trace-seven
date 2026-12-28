@@ -55,7 +55,7 @@ impl Game {
         rig: impl Iterator<Item = &'a Piece>,
     ) -> impl Iterator<Item = (&'a Piece, Changes)> {
         crate::runner::active_in(self, rig).filter_map(move |p| {
-            let d = definition(p.id)?;
+            let d = self.ability_text(p)?;
             if d.system.is_some() && self.heist.is_none() {
                 return None;
             }

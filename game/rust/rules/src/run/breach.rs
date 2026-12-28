@@ -1043,7 +1043,8 @@ impl Run {
             return Some(n);
         }
         Some(
-            self.active_source(g)
+            self.source
+                .and_then(|uid| crate::runner::active(g).find(|p| p.uid == uid))
                 .map_or(0, |p| g.viruses(p).max(0) as usize),
         )
     }

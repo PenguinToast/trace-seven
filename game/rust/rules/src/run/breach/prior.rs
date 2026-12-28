@@ -60,7 +60,7 @@ impl Game {
             && r.single_access
             && r.access == Some(p.uid)
             && p.id.card().kind == Kind::Agenda
-            && let Some(source) = r.active_source(self)
+            && let Some(source) = r.instruction_source(self)
             && definition(source.id)
                 .is_some_and(|d| d.modifiers.contains(&Modifier::OtherRootAccess))
         {

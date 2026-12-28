@@ -456,6 +456,73 @@ fn the_last_rez_window_can_turn_a_free_purge_into_lethal_access_damage() {
 }
 
 #[test]
+fn purge_forecasts_the_whole_rig_before_valuing_hq() {
+    for (local, shared) in [(6, 0), (3, 3), (1, 5), (0, 6)] {
+        let mut t = Office::listed(&[("aumakua", 1), ("hivemind", 1)]);
+        t.live("lotus_field", "hq");
+        t.add("offworld_office");
+        t.game.runner.points = t.game.goal - 2;
+        t.game.runner.credits = 10;
+        let breaker = virus(&mut t, "aumakua", local);
+        virus(&mut t, "hivemind", shared);
+        let v = t.observe();
+        let x = crate::Seat::new(&v, &t.memory, t.context());
+        let strength = |clicks| {
+            x.after_purge(x.server("hq"), clicks, |seat| {
+                seat.rig()
+                    .find(|p| p.id == id("aumakua").ok())
+                    .unwrap()
+                    .strength
+            })
+        };
+        assert_eq!(trace7_rules::run::strength(&t.game, breaker), Some(6));
+        assert_eq!(strength(0), Some(0));
+        assert_eq!(strength(3), Some(3));
+        assert_eq!(t.pick().kind, "purge");
+        t.choose(|a| a.kind == "purge");
+        assert_eq!(trace7_rules::run::strength(&t.game, breaker), Some(0));
+    }
+}
+
+#[test]
+fn a_protected_donor_keeps_one_physical_counter_for_two_programs() {
+    let mut t = Office::listed(&[
+        ("aumakua", 1),
+        ("conduit", 1),
+        ("hivemind", 1),
+        ("progenitor", 1),
+        ("leprechaun", 1),
+    ]);
+    let outer = t.rig("leprechaun");
+    let host = t.rig("progenitor");
+    t.game.piece_mut(host).unwrap().host = Some(outer);
+    let donor = virus(&mut t, "hivemind", 3);
+    t.game.piece_mut(donor).unwrap().host = Some(host);
+    let breaker = virus(&mut t, "aumakua", 2);
+    let access = virus(&mut t, "conduit", 1);
+    let v = t.observe();
+    let x = crate::Seat::new(&v, &t.memory, t.context());
+    let top = x.rig().find(|p| p.id == id("leprechaun").ok()).unwrap();
+    x.with_rig(x.balances(), &[top.uid.as_str()], None, |seat| {
+        assert!(!seat.installed("hivemind"));
+        let tool = seat.rig().find(|p| p.id == id("aumakua").ok()).unwrap();
+        assert_eq!(seat.counted_viruses(tool, false), 2);
+        assert_eq!(tool.strength, Some(2));
+    });
+    x.after_purge(x.server("rd"), 0, |seat| {
+        let card = |name| seat.rig().find(|p| p.id == id(name).ok()).unwrap();
+        assert_eq!(card("hivemind").counters.virus, 1);
+        assert_eq!(card("aumakua").counters.virus, 0);
+        assert_eq!(card("aumakua").strength, Some(1));
+        assert_eq!(seat.counted_viruses(card("conduit"), false), 1);
+    });
+    t.choose(|a| a.kind == "purge");
+    assert_eq!(t.piece(donor).virus, 1);
+    assert_eq!(trace7_rules::run::strength(&t.game, breaker), Some(1));
+    assert_eq!(t.game.viruses(t.piece(access)), 1);
+}
+
+#[test]
 fn a_purge_only_defends_hq_if_the_breaker_cannot_regrow_before_the_run() {
     let mut t = Office::listed(&[("aumakua", 1)]);
     t.live("lotus_field", "hq");

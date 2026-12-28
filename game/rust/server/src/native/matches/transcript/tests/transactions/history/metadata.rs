@@ -432,6 +432,7 @@ fn decision_frame(game: &ManualMatch, history: &Activity) -> Frame {
 fn isolated_facts(facts: Vec<Fact>) -> Activity {
     use trace7_live::manual::{Origin, Rule};
     Activity {
+        break_activations: Vec::new(),
         clicks: vec![],
         modifiers: vec![],
         events: facts

@@ -783,7 +783,7 @@ pub enum Event {
     FirstTag,
     TraceSuccess,
     SuccessfulTraceDuringRun,
-    /// First successful run satisfying the identity's reaction predicate.
+    /// First successful run this turn in which a subroutine resolved.
     FirstMatchingSuccess,
     /// The last decision owed by a firing instruction has settled.
     OwnSubroutineResolved,

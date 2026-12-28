@@ -460,10 +460,7 @@ fn resource(p: &Piece) -> bool {
 }
 
 pub(crate) fn recovery_target(g: &Game, source: Uid, p: &Piece) -> bool {
-    let rule = g
-        .piece(source)
-        .and_then(|s| definition(s.id))
-        .and_then(|d| d.order_rule);
+    let rule = orders::printed(g, source);
     match rule {
         Some(trace7_cards::orders::Rule::SearchSubtypes(kinds)) => {
             kinds.iter().any(|kind| g.corp_has_type(p, kind))

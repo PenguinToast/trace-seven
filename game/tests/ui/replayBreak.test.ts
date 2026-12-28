@@ -7,10 +7,11 @@ import { moveMessage, playedMove, readPlaybackMove } from '../../engine/playback
 import { checkStoredBoard } from '../../engine/replayBoard.ts'
 import { runIce } from '../../decisionLabels.ts'
 import { authorMove, boardMove, decisionId, encounterRows } from '../../liveMove.ts'
+import { importReplay } from '../../ui/table/importReplay.ts'
 import { quotedPayment } from '../../ui/table/breakPayment.ts'
 import { summarizeChanges } from '../../ui/table/changeSummary.ts'
 import type { View } from '../../types.ts'
-import { replayBreak } from '../../ui/table/replayBreak.ts'
+import { breakCaptions, replayBreak } from '../../ui/table/replayBreak.ts'
 
 const samples = examples('replayBreak')
 
@@ -289,4 +290,29 @@ test('Selected-row recordings recover a trash or extra counter cost from the sam
   const b = recorded('boomerang', [1, 2])
   const { cardPayment: _card, ...trash } = b.move
   assert.match(english(replayBreak(trash, b.before, b.after).message), /#2–3 · Trash$/)
+})
+
+test('A later donor choice settles only its own request across saved frames', async () => {
+  const { move, before, after } = recorded('hantu', [1])
+  const request = after.boardReceipts![0].action!.key
+  const activation = after.resources![0].action!.key
+  assert.notEqual(request, activation)
+  const waiting = { ...before, breakActivations: [{ request, activation: request }] }
+  const picked = { kind: 'select' as const, actor: 'runner' as const, targets: [{ id: 'hivemind' }] }
+  async function replay(owner: string, debit = true, reassign = false) {
+    const w = playbackWriter({ version: 'prior', perspective: 'runner', branch: 0 })
+    w.append({ kind: 'opening' }, () => packBoard(before))
+    w.append(move, () => packBoard(waiting))
+    w.append(picked, () => packBoard({ ...after, boardReceipts: debit ? after.boardReceipts : [],
+      breakActivations: [{ request: owner, activation: reassign ? request : activation }] }))
+    const { tape } = await importReplay(new Blob([JSON.stringify(w.tape)]))
+    return breakCaptions(tape)
+  }
+  const valid = await replay(request)
+  assert(!valid.get(1)?.receipt)
+  assert.deepEqual(valid.get(2)?.receipt, replayBreak(move, before, after).receipt)
+  assert(valid.get(2)?.receipt)
+  assert(!(await replay('unrelated_0001')).has(2))
+  assert(!(await replay(request, false)).has(2))
+  await assert.rejects(replay('unrelated_0001', true, true))
 })

@@ -2,6 +2,32 @@
 //! printed costs. Evaluate each layer at its current or projected strength.
 use super::*;
 
+/// One restricted account. The unique donor is available to every eligible
+/// purchase. A negative local balance is a reservation on that donor.
+#[derive(Clone, Copy, Default, Hash, PartialEq, Eq)]
+pub(super) struct Supply {
+    pub local: i64,
+    pub donor: i64,
+}
+
+impl Supply {
+    pub fn reserved(self) -> i64 {
+        -self.local.min(0)
+    }
+
+    pub fn available(self, reserved: i64) -> i64 {
+        self.local.max(0) + (self.donor - reserved).max(0)
+    }
+
+    pub fn reserve(self, due: i64, reserved: &mut i64) -> bool {
+        if due > self.available(*reserved) {
+            return false;
+        }
+        *reserved += (due - self.local.max(0)).max(0);
+        true
+    }
+}
+
 pub(super) fn is_break(a: &trace7_rules::cards::Ability) -> bool {
     matches!(a.cost, Cost::AnyInstalledVirus)
         && matches!(a.encounter(), Some(Encounter::BreakType { .. }))

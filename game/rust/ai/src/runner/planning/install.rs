@@ -11,6 +11,7 @@ struct Installation<'a> {
     target: &'a Server,
     retired: Option<&'a Seen>,
     guard: Option<&'a Seen>,
+    viruses: i64,
     added: Option<PrintId>,
     grip: i16,
     core: i16,
@@ -24,16 +25,10 @@ impl Installation<'_> {
             .filter_map(|p| p.id)
             .chain(self.added)
     }
-    fn program(&self, seat: &Seat<'_>) -> Seen {
-        let bonus = definition(self.id)
-            .and_then(|d| d.strength)
-            .map_or(0, |f| f(self));
+    fn program(mut self, seat: &Seat<'_>) -> Seen {
         let mut tool = Seen {
             id: Some(self.id),
             installed_this_turn: true,
-            strength: Some(
-                i64::from(self.id.card().strength.unwrap_or_default()) + i64::from(bonus),
-            ),
             ..Default::default()
         };
         let released = self
@@ -46,6 +41,18 @@ impl Installation<'_> {
         tool.stealth = seat.projected_stealth(self.id, Some(&self.target.id), self.retired);
         tool.counters.power = rig::counted_power(self.id, space).unwrap_or_default();
         seat.install_counters(&mut tool, self.id);
+        self.viruses = tool.counters.virus
+            + Seat::virus_donor(
+                &tool,
+                seat.rig()
+                    .filter(|p| self.retired.is_none_or(|gone| gone.uid != p.uid)),
+            )
+            .map_or(0, |donor| donor.counters.virus);
+        let bonus = definition(self.id)
+            .and_then(|d| d.strength)
+            .map_or(0, |f| f(&self));
+        tool.strength =
+            Some(i64::from(self.id.card().strength.unwrap_or_default()) + i64::from(bonus));
         tool
     }
 }
@@ -167,7 +174,7 @@ impl Strength for Installation<'_> {
         (ice.counters.power as i16).saturating_add(loaded)
     }
     fn viruses(&self) -> i16 {
-        self.guard.map_or(0, |p| p.counters.virus as i16)
+        self.viruses.min(i64::from(i16::MAX)) as i16
     }
     fn advancement(&self) -> i16 {
         self.guard.map_or(0, Seen::ice_advancement)
@@ -247,6 +254,7 @@ fn forecast_guard_strength_distinguishes_tagged_status_from_tag_amounts() {
                 retired: None,
                 added: None,
                 guard: Some(&guard),
+                viruses: 0,
                 grip: 0,
                 core: 0,
             };
@@ -281,6 +289,7 @@ impl Seat<'_> {
             retired: None,
             added: None,
             guard: Some(ice),
+            viruses: ice.counters.virus,
             grip: self.view.runner.hand_size as i16,
             core: i16::from(self.view.runner.core),
         };
@@ -295,25 +304,44 @@ impl Seat<'_> {
         target: &Server,
         update: impl FnOnce(&mut Seen),
     ) -> Option<Seen> {
-        let id = original.id?;
-        let strength = definition(id)?.strength?;
-        let old = original.strength?;
-        let boost = |guard: &Seen| {
+        definition(original.id?)?.strength?;
+        original.strength?;
+        let shared = Self::virus_donor(original, self.rig()).map_or(0, |p| p.counters.virus);
+        let mut changed = original.clone();
+        self.reprice_counters(&mut changed, target, (shared, shared), update);
+        Some(changed)
+    }
+
+    pub(in crate::runner) fn reprice_counters(
+        &self,
+        card: &mut Seen,
+        target: &Server,
+        shared: (i64, i64),
+        update: impl FnOnce(&mut Seen),
+    ) {
+        let boost = |guard: &Seen, donor| {
+            let Some(id) = guard.id else { return 0 };
+            let Some(strength) = definition(id)
+                .and_then(|d| d.strength)
+                .filter(|_| !guard.suppressed)
+            else {
+                return 0;
+            };
             i64::from(strength(&Installation {
                 board: self.view,
                 id,
                 target,
                 added: None,
                 guard: Some(guard),
+                viruses: guard.counters.virus + donor,
                 retired: None,
                 grip: self.view.runner.hand_size as i16,
                 core: i16::from(self.view.runner.core),
             }))
         };
-        let mut changed = original.clone();
-        update(&mut changed);
-        changed.strength = Some(old + boost(&changed) - boost(original));
-        Some(changed)
+        let old = boost(card, shared.0);
+        update(card);
+        card.strength = card.strength.map(|n| n + boost(card, shared.1) - old);
     }
 
     pub(crate) fn armored_after(&self, ice: &Seen, target: &Server, counters: i64) -> Option<Seen> {
@@ -361,16 +389,11 @@ impl Seat<'_> {
     /// Paid breaks can depend on virus counters without spending any.
     /// Before a later attack, allow a clean central breach or an expose
     /// each spare click. A purge during the approach leaves no such time.
-    pub(crate) fn breaker_after_purge(
-        &self,
-        tool: &Seen,
-        site: &Server,
-        recovery: i64,
-    ) -> Option<Seen> {
-        if tool.counters.virus == 0 {
-            return None;
-        }
-        let id = tool.id?;
+    pub(crate) fn recovered_viruses(&self, tool: &Seen, recovery: i64) -> i64 {
+        let left = self.virus_stock(tool, true);
+        let Some(id) = tool.id.filter(|_| recovery > 0 && !tool.suppressed) else {
+            return left;
+        };
         let growth = |event| {
             effects(id, event)
                 .filter_map(|e| match e {
@@ -380,17 +403,9 @@ impl Seat<'_> {
                 .sum::<i64>()
         };
         let breach = growth(Event::CleanBreach) + crate::runner::boundary::virus_on_central(tool);
-        let counters = self.virus_stock(tool, true) + recovery * breach.max(growth(Event::Exposed));
-        if counters >= tool.counters.virus {
-            return None;
-        }
-        // Fixed-strength and shared-counter programs also lose spendable
-        // counters. Keep their other abilities available to the allocator.
-        let mut p = self
-            .counter_strength(tool, site, |p| p.counters.virus = counters)
-            .unwrap_or_else(|| tool.clone());
-        p.counters.virus = counters;
-        Some(p)
+        let gain = recovery * breach.max(growth(Event::Exposed));
+        let lost = self.counted_viruses(tool, false) - self.counted_viruses(tool, true);
+        left + gain.min(lost)
     }
 
     /// Variable stop counts use the card's own formula. In particular, a
@@ -415,6 +430,7 @@ impl Seat<'_> {
             retired: None,
             added: None,
             guard: Some(p),
+            viruses: p.counters.virus,
             grip: self.view.runner.hand_size as i16,
             core: i16::from(self.view.runner.core),
         });
@@ -492,6 +508,7 @@ impl Seat<'_> {
             target,
             retired: None,
             guard: Some(original),
+            viruses: self.counted_viruses(original, false),
             added: None,
             grip: self.view.runner.hand_size as i16,
             core: i16::from(self.view.runner.core),
@@ -525,6 +542,7 @@ impl Seat<'_> {
             retired,
             added: Some(id),
             guard: None,
+            viruses: 0,
             grip: self.view.runner.hand_size as i16,
             core: i16::from(self.view.runner.core),
         }
@@ -596,6 +614,7 @@ impl Seat<'_> {
                 retired: None,
                 added: Some(tool.id),
                 guard: None,
+                viruses: 0,
                 grip,
                 core: i16::from(r.core) + core,
             }

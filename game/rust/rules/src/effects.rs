@@ -1022,7 +1022,15 @@ impl Game {
     /// Delayed instructions were created by an earlier ability. Blanking
     /// its source cannot cancel that already scheduled part of the effect.
     pub(crate) fn can_trigger_from(&self, source: Uid, event: Event) -> bool {
-        event == Event::DelayedTurnEnd || !self.suppressed(source)
+        event == Event::DelayedTurnEnd
+            || !self.suppressed(source)
+            || self.run.as_ref().is_some_and(|r| {
+                r.source == Some(source)
+                    && matches!(
+                        crate::runner::Observer::for_event(event, source, r.source),
+                        crate::runner::Observer::Run
+                    )
+            })
     }
 
     pub(crate) fn trigger_instruction(

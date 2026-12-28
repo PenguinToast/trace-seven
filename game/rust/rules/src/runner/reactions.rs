@@ -20,12 +20,33 @@ pub(crate) struct Delayed {
     pub(crate) program: Option<Uid>,
     #[serde(skip_serializing_if = "Option::is_none")]
     play: Option<crate::Origin>,
+    /// The program's own installation is the lifetime of this instruction.
+    /// The granting identity or resource can be blanked or leave play.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) removal: Option<crate::InstallationId>,
 }
 
 impl Delayed {
     fn trigger(self, g: &Game, event: Event, subject: Option<Uid>) -> Option<Trigger> {
-        let piece = g.piece(self.source.uid)?;
-        let mut trigger = Trigger::new(g, piece, event, self.program.or(subject))?;
+        let mut trigger = if let Some(target) = self.removal {
+            // A single owner offers a choice of its expiring programs.
+            // Keep separate owners in the normal simultaneous order.
+            if event != Event::DelayedTurnEnd
+                || target.in_rig(g).is_none()
+                || g.runner_state
+                    .delayed
+                    .iter()
+                    .filter(|d| d.source.uid == self.source.uid)
+                    .find_map(|d| d.removal)
+                    != Some(target)
+            {
+                return None;
+            }
+            Trigger::bound(g, self.source.uid, event, None)
+        } else {
+            let piece = g.piece(self.source.uid)?;
+            Trigger::new(g, piece, event, self.program.or(subject))?
+        };
         trigger.delayed = Some(self);
         Some(trigger)
     }
@@ -122,23 +143,27 @@ impl Trigger {
         // a slot in the simultaneous order when it binds no instructions.
         if let Some(uid) = target
             && let Some(subject) = g.piece(uid)
-            && trace7_cards::effects_on(p.id, event, target, Some(subject.id))
+            && trace7_cards::effects_on(g.ability_print(p), event, target, Some(subject.id))
                 .next()
                 .is_none()
         {
             return None;
         }
-        Some(Self {
+        Some(Self::bound(g, p.uid, event, target))
+    }
+
+    fn bound(g: &Game, source: Uid, event: Event, target: Option<Uid>) -> Self {
+        Self {
             binding: Default::default(),
             delayed: None,
-            source: p.uid,
+            source,
             event,
             window: None,
             encounter: crate::run::EncounterOwner::reaction(g, event, target),
             target,
             parent: None,
             deferred: false,
-        })
+        }
     }
 
     fn resolve(self, g: &mut Game) -> Result<()> {
@@ -149,6 +174,22 @@ impl Trigger {
             g.piece_mut(self.source).ok_or(INVALID)?.used = Some(g.serial);
         }
         g.during_event(self.parent, |g| {
+            if let Some(Delayed {
+                source,
+                removal: Some(_),
+                ..
+            }) = self.delayed
+            {
+                return g.with_source(crate::Cause::CardOnly(source), |g| {
+                    g.effects(
+                        Runner,
+                        source.uid,
+                        &[Effect::RunnerPile(
+                            trace7_cards::selection::RunnerPile::ExpiringInstall,
+                        )],
+                    )
+                });
+            }
             g.schedule_trigger(
                 self.source,
                 self.event,
@@ -171,8 +212,33 @@ impl Game {
             source: card,
             program,
             play,
+            removal: None,
         });
         Ok(())
+    }
+
+    pub(super) fn delay_removal(
+        &mut self,
+        source: Uid,
+        target: crate::InstallationId,
+    ) -> Result<()> {
+        let source = self.piece(source).ok_or(INVALID)?.into();
+        self.runner_state.delayed.push(Delayed {
+            source,
+            program: None,
+            play: None,
+            removal: Some(target),
+        });
+        Ok(())
+    }
+
+    /// Legacy leases only recorded the program. Those still resolve
+    /// through the old discard-end trigger on the active card.
+    pub(crate) fn removal_owner(&self, uid: Uid) -> Option<Uid> {
+        self.runner_state
+            .delayed
+            .iter()
+            .find_map(|d| d.removal.filter(|t| t.uid == uid).map(|_| d.source.uid))
     }
 
     fn pending_runner_triggers(&self) -> &[Trigger] {
@@ -191,7 +257,7 @@ impl Game {
         source: &Piece,
         modifier: trace7_cards::Modifier,
     ) -> bool {
-        let Some(card) = crate::definition(source.id) else {
+        let Some(card) = self.ability_text(source) else {
             return false;
         };
         card.modifiers.contains(&modifier)
@@ -328,7 +394,9 @@ impl Game {
 
 pub(super) fn end_triggers(g: &mut Game) -> Result<()> {
     let pending = g.runner_end_triggers().collect();
-    g.runner_state.delayed.clear();
+    // The program picker still needs each original owner after a save.
+    // Leaving play retires a program's binding, including on removal.
+    g.runner_state.delayed.retain(|d| d.removal.is_some());
     queue(g, pending)
 }
 
@@ -1348,7 +1416,13 @@ impl Observer {
                 .iter()
                 .chain(&g.runner.removed)
                 .any(|p| p.uid == source),
-            Self::Active => active(g).any(|p| p.uid == source),
+            // Older orders stored the hosted identity's UID. Keep its
+            // signed choice while the same active card holds that guest.
+            Self::Active => active(g).any(|p| {
+                p.uid == source
+                    || g.hosted_identity(p)
+                        .is_some_and(|guest| guest.uid == source)
+            }),
         }
     }
 }

@@ -178,13 +178,9 @@ impl Funding {
     }
 }
 
-/// Direct and granted plays advertise the undiscounted choice. The
-/// actual payment is quoted after any optional grip cost has resolved.
 pub(crate) fn event_offer(g: &Game, p: &Piece) -> Option<i16> {
-    let price = install::price(g, p);
-    Funding::preview(g, p, 0, 0)
-        .covers(&price, pay::event(g, p.id))
-        .then(|| price.discounted(0))
+    let quote = g.runner_state.installation.event_quote(g, p);
+    quote.cost.filter(|_| quote.blocker.is_none())
 }
 
 /// Even when no credits can be discounted, the Runner may sacrifice a

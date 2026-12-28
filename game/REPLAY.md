@@ -133,6 +133,10 @@ Basic rules, continuous modifiers and cumulative objectives can have no single c
 
 The live AI uses the last successful run from turn state. Deck looks, changes of order and turn starts are typed observations. A look names the viewing seat, the deck and the ordered prints, without copy handles. Only that seat and an authorized full-information view receive it. The log and animation timeline use caption positions to arrange related text, payments and effects.
 
+A break request can span several decisions. The first activation supplies the request key. The Runner’s recording and the full recording carry `breakActivations` linking each subsequent pump or break to that request, including activations that pause for a choice of account. Each invocation still owns its individual debits. The link is optional on disk and excluded from decision signatures. An older paused payment can finish without it.
+
+For example, Hantu can wait for a choice between its own virus and Hivemind’s. Show the requested rows while waiting. At the decision that actually breaks them, keep the donor choice and show the receipt only if the linked activations, payments and rows agree. A missing link, remapped row or incomplete debit cannot be repaired from the next use of the same card. Older recordings can confirm a break within one decision.
+
 ### Reading event history
 
 On one branch and perspective, `eventCount` is the last visible event number. The `events` array is the contiguous tail ending there. After each move that emits events, the engine keeps the latest 18 or the whole move, whichever is larger. Captions alone never advance or shorten this window. The other seat’s private observations leave no gaps. Recorded frames preserve their own counts and tails, so the full history can be read one move at a time.

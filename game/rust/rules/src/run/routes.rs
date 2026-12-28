@@ -196,7 +196,7 @@ impl Run {
     }
 
     pub fn redirect_rule(&self, g: &Game) -> Option<Redirect> {
-        let source = self.active_source(g)?;
+        let source = self.instruction_source(g)?;
         let route = *definition(source.id)?.run_notes.redirect?;
         if matches!(
             route,

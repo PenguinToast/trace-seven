@@ -6,6 +6,14 @@ We set up card combinations in the engine and took actions at two animated Chrom
 
 ## Choosing which ability resolves next
 
+### Who owns borrowed text
+
+DJ Fenris gains the hosted identity’s text. Resolve its abilities on DJ Fenris. For example, Liza’s first successful central run draws two cards and gives the Runner one tag. If Desperado also triggers, the two sources in the order are Desperado and DJ Fenris. The identity stays hosted. Blanking the resource prevents a new trigger. It cannot erase a consequence already bound to a particular installation, such as removing a program installed through Kabonesa Wu at the end of the turn.
+
+The rules use [the same text lookup](rust/rules/src/current.rs) for this grant and the agenda copied by Media Blitz. The physical owner keeps its own type, counters, usage and public handle. [The grant tests](rust/rules/src/test_support/board/rig_rulings/resources/grants.rs) cover ordering, suppression, payment and reopening.
+
+### Resolving a group
+
 The timing heading identifies the shared event. Read the outcome beside each card, hover for its art, or select the art or info button for the full rules. Select the row to resolve it. With quick play on, a card with a single **Resolve** action also works directly on the board. An optional ability can still ask whether to pay its cost.
 
 A short highlight follows the current source into the decision panel and card picker. **During** identifies an enclosing effect. **Pending** names a single source. When there are several, expand the count for a list of titles and copy counts. Later effects can invalidate a pending ability. Only the seat that saw the order menu sees this reminder. Waiting players can see a public source. The match log names the card responsible for a nested draw. Only the drawing player sees which copies entered their hand.

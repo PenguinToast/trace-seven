@@ -1,3 +1,4 @@
+import { findRig } from '../../engine/visitRig.ts'
 import type { Language } from '../i18n/translator.ts'
 import { display } from '../i18n/slots.ts'
 import { catalogKey, type Translate } from '../i18n/messages.ts'
@@ -46,7 +47,7 @@ export function liveGoal(view: View, jeitinho: boolean, { t, title, names }: Pic
     const runs = view.heist!.centralRuns
     if (runs) {
       const count = scored.filter(c => c.id === 'jeitinho').length
-      const installed = view.rig.some(c => c.id === 'jeitinho')
+      const installed = findRig(view, c => c.id === 'jeitinho')
       if (runs.length === 3) {
         if (installed) return t(count === 2 ? '{card} · Win available at turn end' : '{card} ready at turn end', { card: title({ id: 'jeitinho' }) })
         if (count === 2 && view.actions.some(a => a.kind === 'play' && a.id === 'jeitinho'))

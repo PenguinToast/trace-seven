@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { board } from '../../ui/table/board.ts'
 import { arrangeEncounter, blockedEncounterOffers, damageRisk, distinctBreakEffect, encounterOffers } from '../../ui/table/encounterOffers.ts'
+import { rigCard } from '../../engine/visitRig.ts'
 import { breakCost, canBreak } from '../../engine/breakPlan.ts'
 import { catalogKey, english, msg } from '../../engine/messages.ts'
 import type { Action } from '../../types.ts'
@@ -31,6 +32,20 @@ test('Equal Savant prices retain the printed ability beside the number actually 
   const sage = ['barrier', 'code gate'].map(type => ({ ...activation(1, type), id: 'sage' }))
   assert.deepEqual(sage.map(a => english(distinctBreakEffect(a, sage, 1)!)),
     ['Break 1 · 1 selected · barrier', 'Break 1 · 1 selected · code gate'])
+})
+
+test('Grip costs resolve the installed copy through nested hosts and exclude stored copies', () => {
+  const v = samples.view('hosted-full-break-replaces-only/runner')
+  const host = v.rig[0]
+  const breaker = { ...host, uid: 'breaker', id: 'audrey_v2', hostedState: 'installed' as const }
+  const stored = { ...breaker, uid: 'stored', hostedState: 'held' as const }
+  const inner = { ...host, uid: 'inner', hostedState: 'installed' as const, hosted: [breaker] }
+  const rig = [{ ...host, hosted: [stored, inner] }, { ...breaker, uid: 'duplicate' }]
+  const nested = { ...v, rig }
+  assert.equal(rigCard(nested, breaker.uid), breaker)
+  assert.equal(rigCard(nested, stored.uid), undefined)
+  assert.equal(rigCard({ ...v, rig: rig.slice(1) }, breaker.uid), undefined)
+  for (const a of v.actions.filter(a => a.id === 'botulus')) assert.equal(rigCard(v, a.card)?.id, a.id)
 })
 
 test('A hosted full break replaces only its own printed activation, on the same copy', () => {

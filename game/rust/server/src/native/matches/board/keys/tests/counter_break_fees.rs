@@ -42,6 +42,14 @@ fn plan(game: &ManualMatch, offer: &Value, indices: &[usize]) -> Value {
 }
 
 fn play(m: &mut Match, game: &mut ManualMatch, request: &Value) -> Vec<Value> {
+    recorded_play(m, game, request).0
+}
+
+fn recorded_play(
+    m: &mut Match,
+    game: &mut ManualMatch,
+    request: &Value,
+) -> (Vec<Value>, Vec<trace7_live::manual::BreakActivation>) {
     let choice = Request::parse(Runner, request)
         .unwrap()
         .resolve(m, game, Runner)
@@ -65,6 +73,17 @@ fn play(m: &mut Match, game: &mut ManualMatch, request: &Value) -> Vec<Value> {
     let [corp, runner] = [Corp, Runner].map(|seat| {
         let mut view = board::view(game, seat);
         events.project(game, seat, Runner, kind, &mut view);
+        if seat == Runner && !activity.break_activations.is_empty() {
+            let g = game.trusted_game();
+            let links = view["breakActivations"].as_array().unwrap();
+            assert_eq!(links.len(), activity.break_activations.len());
+            for (link, part) in links.iter().zip(&activity.break_activations) {
+                assert_eq!(link["activation"], g.journal_action(part.activation));
+                assert_eq!(link["request"], g.journal_action(part.request));
+            }
+        } else {
+            assert!(view.get("breakActivations").is_none());
+        }
         view["events"]
             .as_array()
             .into_iter()
@@ -74,7 +93,7 @@ fn play(m: &mut Match, game: &mut ManualMatch, request: &Value) -> Vec<Value> {
             .collect::<Vec<_>>()
     });
     assert_eq!(corp, runner);
-    corp
+    (corp, activity.break_activations)
 }
 
 fn activate(m: &mut Match, game: &mut ManualMatch, offer: &Value) -> Vec<Value> {
@@ -352,6 +371,43 @@ fn the_previous_power_key_expires_after_e3_spends_the_last_credit() {
     );
     assert_eq!(game.trusted_game().runner.credits, 0);
     assert_eq!(game.trusted_game().rig[0].power, 2);
+}
+
+#[test]
+fn a_reopened_donor_decision_continues_the_signed_break_request() {
+    use crate::native::matches::selective::position;
+    let mut m = fixture();
+    let mut game = position(
+        "karuna",
+        json!([
+            {"id":"hantu","counters":{"virus":1}}, {"id":"hivemind","counters":{"virus":1}}
+        ]),
+        2,
+        false,
+        false,
+    );
+    let all = offer(&m, &game, full);
+    let (events, first) = recorded_play(&mut m, &mut game, &json!({"key":all["key"]}));
+    assert!(events.is_empty());
+    assert_eq!(first.len(), 1);
+    let root = first[0].activation;
+    assert_eq!(first[0].request, root);
+    let donor = offer(&m, &game, |v| v["id"] == "hivemind");
+    let (events, rest) = recorded_play(&mut m, &mut game, &json!({"key":donor["key"]}));
+    assert_eq!(rest.len(), 2);
+    assert_ne!(rest[0].activation, rest[1].activation);
+    assert!(
+        rest.iter()
+            .all(|a| a.request == root && a.activation != root)
+    );
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[0]["indices"], json!([0]));
+    assert_eq!(events[1]["indices"], json!([1]));
+    let g = game.trusted_game();
+    assert_eq!(
+        (g.runner.credits, g.rig[0].virus, g.rig[1].virus),
+        (0, 1, 0)
+    );
 }
 
 #[test]

@@ -1,3 +1,4 @@
+import { rigCard } from '../../engine/visitRig.ts'
 import type { useTableMotion } from './motion.tsx'
 import { display, type DisplayText, type LocalizedTitle } from '../i18n/slots.ts'
 import { cardLabel } from '../cards/names.ts'
@@ -249,7 +250,7 @@ export function AccessCommands({ v, actions, blocked, button }: {
         {group.map(a => {
           const uid = a.accessUid!
           const linked = temporary.find(c => c.card === uid)
-          const detail = sourceDetails(v, v.rig.find(f => f.uid === uid)!, language)
+          const detail = sourceDetails(v, rigCard(v, uid)!, language)
           return button(a, {
             number: copies.get(uid)!,
             detail: linked && temporary.length === 1 ? t('This run only') : detail || (temporary.length ? t('Stays installed') : ''),

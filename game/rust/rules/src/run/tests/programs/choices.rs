@@ -294,6 +294,71 @@ fn instead(g: &mut Game, name: &str) {
 }
 
 #[test]
+fn grim_cannot_erase_the_optional_hq_replacement_the_run_already_owns() {
+    let mut g = table();
+    install(&mut g, "grim");
+    let uid = install(&mut g, "expert_schedule_analyzer");
+    let other = install(&mut g, "corroder");
+    g.apply(Action::Ability { uid, index: 0 }).unwrap();
+    for _ in 0..20 {
+        if g.actions().contains(&Action::Select(uid)) {
+            break;
+        }
+        g.apply(Continue).unwrap();
+    }
+    for lost in [uid, other] {
+        let mut run = restore(&g);
+        run.apply(Action::Select(lost)).unwrap();
+        assert!(run.runner.discard.iter().any(|p| p.uid == lost));
+        for _ in 0..16 {
+            if run.prompt.is_some() {
+                break;
+            }
+            run.apply(Continue).unwrap();
+        }
+        let mut yes = restore(&run);
+        let expected = yes.corp.hand.iter().map(|p| p.id).collect::<Vec<_>>();
+        assert!(!expected.is_empty());
+        yes.apply(Action::Answer(true)).unwrap();
+        assert_eq!(yes.revealed, expected);
+        assert!(yes.breached.is_empty());
+        run.apply(Action::Answer(false)).unwrap();
+        assert_eq!(run.breached, ["hq"]);
+        assert!(run.revealed.is_empty());
+    }
+}
+
+#[test]
+fn a_new_installation_of_red_team_cannot_fund_the_prior_run() {
+    let mut g = table();
+    let uid = install(&mut g, "red_team");
+    g.piece_mut(uid).unwrap().credits = 12;
+    g.apply(Action::Ability { uid, index: 0 }).unwrap();
+    g.apply(Action::Runner(runner::Choice::Run("hq".into())))
+        .unwrap();
+    for reinstalled in [false, true] {
+        let mut run = g.clone();
+        if reinstalled {
+            let card = run.rig.pop().unwrap();
+            run.forget_installation(&card);
+            run.rig.push(card);
+        }
+        let mut run = restore(&run);
+        let before = run.runner.credits;
+        for _ in 0..16 {
+            if !run.breached.is_empty() {
+                break;
+            }
+            run.apply(Continue).unwrap();
+        }
+        assert_eq!(run.breached, ["hq"]);
+        let taken = if reinstalled { 0 } else { 3 };
+        assert_eq!(run.runner.credits, before + taken);
+        assert_eq!(run.piece(uid).unwrap().credits, 12 - taken);
+    }
+}
+
+#[test]
 fn an_optional_replacement_does_not_change_the_original_breach_on_decline() {
     let mut g = table();
     instead(&mut g, "expert_schedule_analyzer");

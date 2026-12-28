@@ -14,3 +14,15 @@ export function visitRig(v: View, visit: (card: Face, ice?: Face) => void) {
     for (const ice of s.ice)
       for (const f of ice.hosted ?? []) installed(f, ice)
 }
+
+// Only an installed copy can supply a breaker, a run ability or a
+// replacement. Card locations also include stored cards and private zones.
+export function findRig(v: View, match: (card: Face) => boolean): Face | undefined {
+  let found: Face | undefined
+  visitRig(v, card => { if (!found && match(card)) found = card })
+  return found
+}
+
+export function rigCard(v: View, uid?: string) {
+  return uid ? findRig(v, card => card.uid === uid) : undefined
+}

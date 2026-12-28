@@ -979,16 +979,17 @@ impl Run {
         self.no_jack_out || self.jack_until_encounter
     }
 
-    /// The initiating copy remains the historical cause even after it
-    /// leaves play. New instructions from an installed source still require
-    /// an active card unless the definition grants a lasting effect.
-    pub(crate) fn active_source<'a>(&self, g: &'a Game) -> Option<&'a Piece> {
-        let uid = self.source?;
-        let source = g.piece(uid)?;
-        (source.id.card().kind == Kind::Event
-            || definition(source.id).is_some_and(|d| d.run_notes.retain_source)
-            || crate::runner::active(g).any(|p| p.uid == uid))
-        .then_some(source)
+    /// The initiating ability already resolved. Its run instructions last
+    /// through this run, even when the printed source leaves play or is
+    /// blanked. Only reads of an installation's resources need the rig.
+    fn instruction_source<'a>(&self, g: &'a Game) -> Option<&'a Piece> {
+        g.piece(self.source?)
+    }
+
+    /// These effects address counters or credits on the original installation.
+    /// Retire that binding on uninstall, even if the same card returns.
+    fn uses_installation(&self) -> bool {
+        self.spec.extra_access == trace7_cards::Access::Virus || self.spec.take_on_success > 0
     }
 
     /// Public run budget, including credits on the event making this run.
@@ -2077,6 +2078,10 @@ pub fn actions(g: &Game, out: &mut Vec<Action>) {
 }
 
 pub fn apply(g: &mut Game, a: Action) -> Result<()> {
+    apply_with_break(g, a, None)
+}
+
+pub(crate) fn apply_with_break(g: &mut Game, a: Action, plan: Option<&mut Batch>) -> Result<()> {
     use Action::Encounter;
     use Window::*;
     // Pumps and granted abilities may be used in an ordinary paid window,
@@ -2129,6 +2134,9 @@ pub fn apply(g: &mut Game, a: Action) -> Result<()> {
                 g.start_rule(crate::Rule::Run);
             }
             _ => {}
+        }
+        if let Some(batch) = plan {
+            batch.record_activation(g);
         }
     }
     if crate::pay::reserve(g, &a)? {
@@ -2381,7 +2389,7 @@ pub(crate) fn end_from_card(g: &mut Game, source: Uid) -> Result<()> {
     let mut pending: Vec<_> = runner::active(g)
         .filter_map(|p| Trigger::new(g, p, Event::WouldEndRun, None))
         .collect();
-    if let Some(p) = r.active_source(g)
+    if let Some(p) = r.instruction_source(g)
         && !pending.iter().any(|e| e.source == p.uid)
     {
         pending.extend(Trigger::new(g, p, Event::WouldEndRun, None));

@@ -128,6 +128,14 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Hosted breakers, blocked Currents and replay payments · December 28, 2026
+
+The component walkthrough passed 45 Chromium and 35 WebKit profiles, including short landscape phones, all iPhone Duo layouts and mixed inputs. Three desktop WebKit profiles needed a repeat after allowing the panel to settle before inspecting the explanation. Repeated all 12 desktop profiles with that timing.
+
+Both action hands used Audrey v2 on Progenitor to boost alone, cancel and reopen the grip picker, and break both rows with the boost. The walkthrough checked the signed request and selected cards, a private explanation for a blocked Current, and seeking to the replay step that showed Hivemind and the completed Hantu break. The inputs used native seat views and a synthetic split replay. Commands were captured locally. Separate native tests exercised submission and reopening. A second walkthrough imported the actual three Runner views from the native driver for both Hantu and Hivemind payments. Both produced a receipt only after the choice. Neither disclosed the request links to the Corp. Only English was exercised in browsers. No physical devices or screen readers were tested.
+
+The [native board check](#native-board-check) decoded 28,855 boards, rendered 14,575 panels and verified 974 gameplay keys from 557 Rust tests. Both readers resumed the same authenticated Hantu payment in a separate two-way compatibility check using a pre-change build.
+
 ### Copied abilities, counters and puzzle recordings · December 28, 2026
 
 Exercised the decision panel and run reminder with synthetic Rust views on 45 Chromium and 35 WebKit profiles. Both hands passed, including short landscape phones, all ten iPhone Duo layouts, folds, safe areas and mixed pointers. Opened the run source for both seats and checked the shared access bonus. Spent a virus counter from each eligible holder in separate combined breaks and verified the submitted keys. Checked the purge count, a disabled play and its seven-credit explanation, the affordable play and the copied two-click ability.

@@ -1554,9 +1554,14 @@ mod tests {
         donor.hosted_side = Some(Runner);
         donor.counters.virus = 3;
         let mut host = card("progenitor");
-        host.hosted.push(donor.clone());
-        v.rig = vec![host, conduit.clone()];
         let memory = Memory::default();
+        // A viewer can see a held card without it being installed.
+        host.held = vec![donor.clone()].into_boxed_slice();
+        v.rig = vec![host, conduit.clone()];
+        let seat = Seat::new(&v, &memory, Context::default());
+        assert_eq!(seat.source_access(Access::Virus, conduit.id), 0);
+        assert_eq!(seat.rig().map(|p| p.counters.virus).sum::<i64>(), 0);
+        v.rig[0].hosted = std::mem::take(&mut v.rig[0].held).into_vec();
         let seat = Seat::new(&v, &memory, Context::default());
         assert_eq!(seat.source_access(Access::Virus, conduit.id), 3);
         assert_eq!(seat.counted_viruses(&conduit, true), 1);

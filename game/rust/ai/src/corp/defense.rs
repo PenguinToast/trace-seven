@@ -45,52 +45,6 @@ pub(super) fn marked_break(id: PrintId) -> Option<(usize, i64)> {
     })
 }
 
-fn hosted_breaks(seat: &Seat<'_>, ice: &Seen, rows: usize, next_turn: bool, purged: bool) -> bool {
-    rows > 0
-        && ice.hosted.iter().filter(|p| !p.suppressed).any(|tool| {
-            if seat.break_locked(&tool.uid) {
-                return false;
-            }
-            let Some(d) = rules(tool) else { return false };
-            let refill = if next_turn {
-                tool.id
-                    .into_iter()
-                    .flat_map(|id| effects(id, Event::TurnStarted))
-                    .filter_map(|e| {
-                        if let Effect::AddVirus(n) = e {
-                            Some(i64::from(n))
-                        } else {
-                            None
-                        }
-                    })
-                    .sum::<i64>()
-            } else {
-                0
-            };
-            d.abilities.iter().any(|a| {
-                let Cost::Virus(cost) = a.cost else {
-                    return false;
-                };
-                let Some(Encounter::Break {
-                    count,
-                    host_only: true,
-                    repeatable,
-                }) = a.encounter()
-                else {
-                    return false;
-                };
-                count > 0
-                    && (repeatable || rows <= usize::from(count))
-                    && rows.div_ceil(usize::from(count)) as i64 * i64::from(cost)
-                        <= if purged {
-                            refill
-                        } else {
-                            tool.counters.virus + refill
-                        }
-            })
-        })
-}
-
 pub(super) fn fee(p: &Seen) -> i64 {
     if p.rezzed {
         0
@@ -1969,28 +1923,27 @@ impl Seat<'_> {
                 .or_else(|| self.project_hq_stop(ice, change.proposed()))
                 .or_else(|| self.conditional_stop(ice, grip, change.proposed()));
             let ice = projected.as_ref().unwrap_or(ice);
-            let mut payment = attack_tools()
-                .filter(|tool| goal.allows(*tool) && !self.break_locked(&tool.uid))
-                .filter(|p| {
-                    !purged
-                        || !rules(*p)
-                            .and_then(|d| d.breaker)
-                            .is_some_and(|b| matches!(b.payment, BreakPayment::Virus(_)))
+            let breaking = |seat: &Seat<'_>, added: Option<&Seen>| {
+                seat.rig_with(added)
+                    .filter(|p| removed.is_none_or(|old| p.uid != old.uid))
+                    .filter(|tool| goal.allows(*tool) && !seat.break_locked(&tool.uid))
+                    .filter_map(|tool| {
+                        if proposed && !ice.rezzed {
+                            seat.install_break(tool, ice, site)
+                        } else {
+                            seat.attack_break(tool, ice, launch.grip, launch.event)
+                        }
+                    })
+                    .min()
+            };
+            let mut payment = if purged {
+                let released = removed.map(|p| p.uid.as_str());
+                self.with_rig(self.balances(), released.as_slice(), extra, |rig| {
+                    rig.after_purge(site, 0, |seat| breaking(seat, None))
                 })
-                .filter_map(|tool| {
-                    let reset = if purged {
-                        self.breaker_after_purge(tool, site, 0)
-                    } else {
-                        None
-                    };
-                    let tool = reset.as_ref().unwrap_or(tool);
-                    if proposed && !ice.rezzed {
-                        self.install_break(tool, ice, site)
-                    } else {
-                        self.attack_break(tool, ice, launch.grip, launch.event)
-                    }
-                })
-                .min();
+            } else {
+                breaking(self, extra)
+            };
             let mut ordinary = 0;
             let mut removed_for = None;
             if let Some(step) = allocation.as_ref().and_then(|plan| plan.layer(ice))
@@ -2071,13 +2024,13 @@ impl Seat<'_> {
             } else {
                 rows
             };
-            if hosted_breaks(
-                self,
-                ice,
-                targeted,
-                self.view.run.is_none() && self.view.active.is_corp(),
-                purged,
-            ) {
+            if targeted > 0
+                && self.hosted_coverage(
+                    ice,
+                    self.view.run.is_none() && self.view.active.is_corp(),
+                    purged,
+                ) >= targeted
+            {
                 single_use = true;
                 consider(entry, 0, false);
             }

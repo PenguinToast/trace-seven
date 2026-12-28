@@ -50,7 +50,7 @@ export function blockedEncounterOffers(v: View, ice: Face): BlockedBreak[] {
     for (const blocked of modes) {
       if (blocked.encounterAbility !== ice.uid &&
           (blocked.encounterBreak !== ice.uid || plans.has(JSON.stringify([uid, blocked.abilityMode])))) continue
-      const face = v.rig.find(f => f.uid === uid) ?? (places ??= cardLocations(v)).get(uid)?.face
+      const face = (places ??= cardLocations(v)).get(uid)?.face
       if (face?.id) result.push({ face, blocked })
     }
   }

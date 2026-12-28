@@ -265,6 +265,8 @@ fn district_99_observes_hardware_lost_to_damage_and_ignores_discard() {
     assert_eq!(piece(&g, hw).power, 1);
 }
 
+mod grants;
+
 fn host_guest(g: &mut Game, fenris: Uid, name: &str) -> Uid {
     runner::install_free(g, fenris).unwrap();
     play(g, |_, m| prefer(m, Action::Name(id(name).unwrap())));

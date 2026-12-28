@@ -1,9 +1,9 @@
+import { rigCard } from '../../engine/visitRig.ts'
 import { motionCard } from './motionText.ts'
 import type { BreakerBoost, View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { duration } from '../animationSpeed.ts'
 import type { StrengthChange } from './boardChanges.ts'
-import { cardLocations } from './choiceLabels.ts'
 import { visibleBox } from './motionElements.ts'
 import { clearOnInteraction } from './motionLifecycle.ts'
 import './strengthSync.css'
@@ -54,7 +54,7 @@ function shield(uid: string) {
 export function animateBoost(boosts: BreakerBoost[], view: View, moves: Animation[]) {
   const { source, ice, from } = boosts[0]
   const { to, matched } = boosts.at(-1)!
-  const card = view.rig.find(f => f.uid === source) ?? cardLocations(view).get(source)?.face
+  const card = rigCard(view, source)
   if (!card?.id || card.strength === undefined) return 0
   const breaker = shield(source), target = shield(ice)
   const box = visibleBox(breaker), edge = visibleBox(target)

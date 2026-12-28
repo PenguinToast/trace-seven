@@ -145,7 +145,7 @@ pub(crate) fn paid_abilities_with(
             // builders on the same copy. Keep their declared order within
             // the card, before any instructions from a granting source.
             if out.len() > start + 1
-                && let Some(def) = crate::definition(p.id)
+                && let Some(def) = g.ability_text(p)
                 && (def.break_mode.is_some() || def.pump_order.is_some())
             {
                 use crate::run::Choice;

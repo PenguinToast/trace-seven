@@ -837,8 +837,7 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
             CorpEffect::SelectCards(trace7_cards::Selection::Transfer { from, .. }) => {
                 match g
                     .prompt
-                    .and_then(|q| g.piece(q.source))
-                    .and_then(|p| definition(p.id)?.order_rule)
+                    .and_then(|q| crate::corp_extra::orders::printed(g, q.source))
                 {
                     Some(trace7_cards::orders::Rule::Transfer { purposes: true, .. }) => {
                         if from.is_some() {
@@ -974,15 +973,14 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
             }) => "",
             CorpEffect::Orders(AdvanceLocal)
                 if g.prompt
-                    .and_then(|p| g.piece(p.source))
-                    .and_then(|p| definition(p.id))
-                    .is_some_and(|d| {
+                    .and_then(|q| crate::corp_extra::orders::printed(g, q.source))
+                    .is_some_and(|rule| {
                         matches!(
-                            d.order_rule,
-                            Some(trace7_cards::orders::Rule::AdvanceLocal {
+                            rule,
+                            trace7_cards::orders::Rule::AdvanceLocal {
                                 targets: trace7_cards::orders::LocalCards::OtherRoot,
                                 ..
-                            })
+                            }
                         )
                     }) =>
             {
@@ -1102,9 +1100,7 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
                 let mut row = target(g, p, "select", "");
                 if let Some(trace7_cards::orders::Rule::ReplaceIce { verb, .. }) = g
                     .prompt
-                    .and_then(|d| g.piece(d.source))
-                    .and_then(|q| definition(q.id))
-                    .and_then(|d| d.order_rule)
+                    .and_then(|q| crate::corp_extra::orders::printed(g, q.source))
                 {
                     row["pickVerbMessage"] = msg(verb).fields;
                 }
@@ -1126,8 +1122,7 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
                 let mut row = target(g, p, "select", "");
                 row["pickByTitle"] = true.into();
                 if g.prompt
-                    .and_then(|q| g.piece(q.source))
-                    .and_then(|card| definition(card.id)?.order_rule)
+                    .and_then(|q| crate::corp_extra::orders::printed(g, q.source))
                     .is_some_and(|rule| {
                         matches!(
                             rule,
@@ -2166,8 +2161,7 @@ fn decline(g: &Game, effect: CorpEffect) -> Value {
         ) if !matches!(effect, SelectCards(trace7_cards::Selection::SearchMatching))
             || matches!(
                 g.prompt
-                    .and_then(|q| g.piece(q.source))
-                    .and_then(|p| definition(p.id)?.order_rule),
+                    .and_then(|q| crate::corp_extra::orders::printed(g, q.source)),
                 Some(trace7_cards::orders::Rule::FindAndReveal {
                     shuffle_only: true,
                     ..
@@ -2180,8 +2174,7 @@ fn decline(g: &Game, effect: CorpEffect) -> Value {
         SelectCards(trace7_cards::Selection::Transfer { .. }) => {
             if matches!(
                 g.prompt
-                    .and_then(|q| g.piece(q.source))
-                    .and_then(|p| definition(p.id)?.order_rule),
+                    .and_then(|q| crate::corp_extra::orders::printed(g, q.source)),
                 Some(trace7_cards::orders::Rule::Transfer { purposes: true, .. })
             ) {
                 row["pickPurpose"] = "removeAdvancement".into();
@@ -2796,10 +2789,8 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
             row
         }
         Effect::Corp(SelectCards(SwapApproached)) => {
-            let Some(trace7_cards::orders::Rule::ReplaceIce { decline, .. }) = g
-                .piece(prompt.source)
-                .and_then(|p| definition(p.id))
-                .and_then(|d| d.order_rule)
+            let Some(trace7_cards::orders::Rule::ReplaceIce { decline, .. }) =
+                crate::corp_extra::orders::printed(g, prompt.source)
             else {
                 return actions::answer(false);
             };

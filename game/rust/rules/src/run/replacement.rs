@@ -112,7 +112,7 @@ fn source_offer(g: &Game) -> Option<(Uid, RunOffer)> {
     {
         return None;
     }
-    let p = r.active_source(g)?;
+    let p = r.instruction_source(g)?;
     let source = p.uid;
     let d = definition(p.id)?;
     let offer = if let Some(rule) = d.run_notes.instead {

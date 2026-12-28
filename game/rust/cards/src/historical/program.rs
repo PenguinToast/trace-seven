@@ -60,7 +60,7 @@ fn temporary_power(
     Some(best)
 }
 
-const fn rd_run(replacement: Instead, retain_source: bool) -> Definition {
+const fn rd_run(replacement: Instead) -> Definition {
     Definition {
         abilities: const {
             &[click(
@@ -76,7 +76,6 @@ const fn rd_run(replacement: Instead, retain_source: bool) -> Definition {
         },
         run_notes: crate::RunNotes {
             instead: Some(replacement),
-            retain_source,
             ..crate::RunNotes::STANDARD
         },
         ..Definition::EMPTY
@@ -698,11 +697,8 @@ pub(crate) const CARDS: crate::Definitions = &[
             ..Definition::EMPTY
         },
     ),
-    (
-        "analog_dreamers",
-        &rd_run(Instead::ShuffleUnadvancedRoot, false),
-    ),
-    ("keyhole", &rd_run(Instead::TrashTopRd(3), true)),
+    ("analog_dreamers", &rd_run(Instead::ShuffleUnadvancedRoot)),
+    ("keyhole", &rd_run(Instead::TrashTopRd(3))),
     (
         "expert_schedule_analyzer",
         &Definition {

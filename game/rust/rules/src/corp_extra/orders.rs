@@ -156,7 +156,9 @@ pub fn deferred_order_print(g: &Game, source: Uid) -> Option<crate::PrintId> {
         .filter(|&print| deferred_order(print))
 }
 
-fn printed(g: &Game, source: Uid) -> Option<&'static Rule> {
+/// All selection phases use the text that issued the instruction. The
+/// grantor and the actor can be different physical cards.
+pub fn printed(g: &Game, source: Uid) -> Option<&'static Rule> {
     order_card(g, source)?.order_rule
 }
 

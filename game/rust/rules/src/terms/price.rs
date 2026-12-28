@@ -96,7 +96,7 @@ impl crate::Game {
         use trace7_cards::Modifier;
         let mut parts = Vec::new();
         for source in crate::runner::active(self) {
-            let Some(rule) = crate::definition(source.id) else {
+            let Some(rule) = self.ability_text(source) else {
                 continue;
             };
             for modifier in rule.modifiers {

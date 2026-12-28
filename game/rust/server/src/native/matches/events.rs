@@ -30,6 +30,7 @@ pub(super) struct Events<'a> {
     pub(super) anchors: [Anchors; 2],
     pub(super) log: [u64; 2],
     pub(super) counts: [u64; 2],
+    break_activations: &'a [trace7_live::manual::BreakActivation],
     pub(super) journal: &'a [JournalEntry],
     pub(super) clicks: &'a [trace7_live::manual::ClickChange],
     pub(super) modifiers: &'a [trace7_live::manual::ModifierChange],
@@ -400,6 +401,7 @@ impl<'a> Events<'a> {
             anchors: Default::default(),
             log: [0; 2],
             counts: [0; 2],
+            break_activations: &activity.break_activations,
             journal: &activity.events,
             clicks: &activity.clicks,
             modifiers: &activity.modifiers,
@@ -449,6 +451,22 @@ impl<'a> Events<'a> {
         kind: &str,
         view: &mut Value,
     ) -> super::receipts::Projection {
+        // The Runner alone knows which payments were requested together.
+        // Never group a peer's guesses by exposing a planned activation.
+        if !self.break_activations.is_empty() && self.audience.discloses(viewer, Side::Runner) {
+            let g = game.trusted_game();
+            view["breakActivations"] = Value::Array(
+                self.break_activations
+                    .iter()
+                    .map(|a| {
+                        serde_json::json!({
+                            "request": g.journal_action(a.request),
+                            "activation": g.journal_action(a.activation)
+                        })
+                    })
+                    .collect(),
+            );
+        }
         let mut report = transcript::render(game, viewer, actor, kind, self);
         report.project_result(self, game.trusted_game(), viewer, view);
         report.write(game.trusted_game(), view)

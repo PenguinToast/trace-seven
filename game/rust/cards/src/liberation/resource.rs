@@ -48,7 +48,6 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             turn_limits: &[TurnLimit::new("Remote run", Usage::Source)],
             run_notes: crate::RunNotes {
-                retain_source: true,
                 server_prompt: "Run a remote",
                 ..crate::RunNotes::STANDARD
             },

@@ -317,15 +317,15 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "ryo_phoenix_ono_out_of_the_ashes",
         &Definition {
-            turn_limits: &[TurnLimit::new("Credit and HQ trash", Usage::Source)],
+            turn_limits: &[TurnLimit::new(
+                "Credit and HQ trash",
+                Usage::SuccessfulAfterSubroutine,
+            )],
             order_rule: Some(&Rule::TrashFromHq {
                 optional: false,
                 prompt: crate::ability::Text::Key("Trash from HQ"),
                 effects: &[],
             }),
-            reactions: &[Reaction::when(Event::FirstMatchingSuccess, |g| {
-                g.resolved_subroutine()
-            })],
             triggers: &[when(Event::FirstMatchingSuccess, |_| {
                 Decision::Apply(|g| {
                     g.gain(Side::Runner, 1)?;

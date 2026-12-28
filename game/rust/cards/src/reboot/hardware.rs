@@ -86,7 +86,6 @@ pub(super) const CARDS: crate::Definitions = &[
         &Definition {
             credit_scope: crate::bonuses::CreditScope::Run,
             run_notes: crate::RunNotes {
-                retain_source: true,
                 ..crate::RunNotes::CHOOSE
             },
             hosted_credits: Some(|why| matches!(why, Spend::Run { .. })),

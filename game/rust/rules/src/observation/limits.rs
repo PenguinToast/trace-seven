@@ -1,4 +1,4 @@
-use crate::{Game, Piece, Side, definition};
+use crate::{Game, Piece, Side};
 
 pub fn turn_limits(g: &Game, p: &Piece, viewer: Side) -> Option<Vec<(&'static str, bool)>> {
     let rows: Vec<_> = visible(g, p, viewer).collect();
@@ -12,7 +12,7 @@ pub(super) fn visible<'a>(
     viewer: Side,
 ) -> impl Iterator<Item = (&'static str, bool)> + 'a {
     use trace7_cards::limits::Usage;
-    let limits = definition(p.id).map_or(&[][..], |d| d.turn_limits);
+    let limits = g.ability_text(p).map_or(&[][..], |d| d.turn_limits);
     limits.iter().filter_map(move |limit| {
         if !limit.visible(p.id.card().side, g.active) {
             return None;
@@ -60,6 +60,10 @@ pub(super) fn visible<'a>(
             Usage::StealOrTrash => g.stolen_this_turn || g.trashed_corp_this_turn,
             Usage::Equipped => g.runner_state.equipped.contains(&p.uid),
             Usage::SuccessfulMark => g.runner_state.mark_success,
+            Usage::SuccessfulAfterSubroutine => g.success_after_subroutine(p),
+            Usage::AccessTrash => {
+                g.runner_state.access_trash == Some(g.serial) || p.used == Some(g.serial)
+            }
             Usage::InstalledVirus => g.runner_state.installed_virus,
             Usage::MarkRunEnded => g.runner_state.mark_run_ended,
             Usage::InstalledSpend => g.runner_state.installed_spend,

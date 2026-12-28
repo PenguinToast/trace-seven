@@ -16,7 +16,12 @@ pub(in crate::runner) enum FollowUp {
 }
 
 impl FollowUp {
-    pub(super) fn placed(self, g: &mut Game, target: InstallationId) -> Result<()> {
+    pub(super) fn placed(
+        self,
+        g: &mut Game,
+        target: InstallationId,
+        sponsor: Option<Uid>,
+    ) -> Result<()> {
         // Put the follow-up below the install reactions. The lifetime
         // lists must already be active during those reactions.
         let next = match self {
@@ -42,6 +47,9 @@ impl FollowUp {
             }
             Self::RemoveAtTurnEnd => {
                 g.runner_state.expiring_installs.push(target.uid);
+                if let Some(source) = sponsor {
+                    g.delay_removal(source, target)?;
+                }
                 return Ok(());
             }
         };
@@ -146,7 +154,7 @@ mod tests {
             FollowUp::TrashAtRunEnd { source, attack },
         ] {
             let mut offered = g.clone();
-            follow.placed(&mut offered, target).unwrap();
+            follow.placed(&mut offered, target, None).unwrap();
             for changed in [false, true] {
                 let mut branch = restore(&offered);
                 if changed {

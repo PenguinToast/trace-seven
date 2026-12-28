@@ -431,8 +431,8 @@ impl Game {
                 };
                 pay::resume(self, amount, Some(&parts))?;
             }
-            Batch::Break(breaks) => {
-                self.advance(action)?;
+            Batch::Break(mut breaks) => {
+                self.advance_with_break(action, Some(&mut breaks))?;
                 breaks.finish(self)?;
             }
             Batch::Order(order) => {
@@ -508,6 +508,14 @@ impl Game {
     }
 
     pub(crate) fn advance(&mut self, action: Action) -> Result<()> {
+        self.advance_with_break(action, None)
+    }
+
+    pub(crate) fn advance_with_break(
+        &mut self,
+        action: Action,
+        plan: Option<&mut run::Batch>,
+    ) -> Result<()> {
         if let Action::Funding(amount) = action {
             return pay::resume(self, amount, None);
         }
@@ -578,7 +586,7 @@ impl Game {
             return self.respond(action);
         }
         if self.phase == Phase::Run {
-            return run::apply(self, action);
+            return run::apply_with_break(self, action, plan);
         }
         if self.phase == Phase::Replace {
             return self.replace(action);
@@ -847,6 +855,7 @@ impl Game {
         // End-of-turn instructions can still inspect the previous mark.
         self.runner_state.mark = None;
         self.runner_state.mark_success = false;
+        self.runner_state.subroutine_success = false;
         self.runner_state.installed_virus = false;
         self.runner_state.mark_run_ended = false;
         self.runner_state.installed_spend = false;

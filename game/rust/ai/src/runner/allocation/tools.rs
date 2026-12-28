@@ -24,13 +24,14 @@ enum Benefit<'a> {
         restriction: Restriction,
     },
     Reduce(i64),
-    Grant(i64),
+    Grant,
 }
 
 pub(super) struct Aid<'a> {
     pub uid: &'a str,
     mark: Option<&'a str>,
     pub power: i64,
+    pub virus: i64,
     pump: Option<(i64, i64, i64)>,
     pub uses: usize,
     pub clicks: i64,
@@ -61,7 +62,7 @@ pub(crate) fn grant_fee(d: &Definition) -> Option<(usize, i64)> {
 impl<'a> Aid<'a> {
     pub fn grant(&self) -> Option<i64> {
         match self.benefit {
-            Benefit::Grant(fee) => Some(fee),
+            Benefit::Grant => Some(self.virus),
             _ => None,
         }
     }
@@ -82,6 +83,7 @@ impl<'a> Aid<'a> {
                 uid: &player.identity_handle,
                 mark: None,
                 power: 0,
+                virus: 0,
                 pump: None,
                 uses: 1,
                 clicks: 0,
@@ -93,7 +95,13 @@ impl<'a> Aid<'a> {
             })
         })
     }
-    pub fn active(source: &'a Seen, d: &Definition, seat: &Seat<'_>, bank: i64) -> Option<Self> {
+    pub fn active(
+        source: &'a Seen,
+        d: &Definition,
+        seat: &Seat<'_>,
+        viruses: i64,
+        bank: i64,
+    ) -> Option<Self> {
         use trace7_rules::cards::ice::InterfaceCost;
         for m in d.modifiers {
             if let Modifier::ManualBreak(interface) = m
@@ -108,6 +116,7 @@ impl<'a> Aid<'a> {
                     uid: &source.uid,
                     mark: None,
                     power: 0,
+                    virus: 0,
                     pump: None,
                     uses,
                     clicks: 0,
@@ -131,6 +140,7 @@ impl<'a> Aid<'a> {
                 uid: &source.uid,
                 mark: None,
                 power: 0,
+                virus: 0,
                 pump: None,
                 uses: 1,
                 clicks: 0,
@@ -152,17 +162,18 @@ impl<'a> Aid<'a> {
                     .as_ref()
                     .is_some_and(|f| f.uid == source.uid)
                 && seat.view.run.as_ref().is_some_and(|r| r.ice.is_some());
-            if !prepaid && (source.used.get(index) == Some(&true) || source.counters.virus < fee) {
+            if !prepaid && (source.used.get(index) == Some(&true) || viruses < fee) {
                 return None;
             }
             return Some(Self {
                 uid: &source.uid,
                 mark: None,
                 power: 0,
+                virus: if prepaid { 0 } else { fee },
                 pump: None,
                 uses: 1,
                 clicks: 0,
-                benefit: Benefit::Grant(if prepaid { 0 } else { fee }),
+                benefit: Benefit::Grant,
             });
         }
         if disrupt::removes_ice(d) {
@@ -170,6 +181,7 @@ impl<'a> Aid<'a> {
                 uid: &source.uid,
                 mark: None,
                 power: 0,
+                virus: 0,
                 pump: None,
                 uses: 1,
                 clicks: 0,
@@ -181,6 +193,7 @@ impl<'a> Aid<'a> {
                 uid: &source.uid,
                 mark: None,
                 power: 0,
+                virus: 0,
                 pump: None,
                 uses: 1,
                 clicks: 0,
@@ -222,7 +235,7 @@ impl<'a> Aid<'a> {
                 Cost::TrashAndPay(0) => 1,
                 Cost::Click(_) if a.once => 1,
                 Cost::Power(n) => source.counters.power.checked_div(i64::from(n))?,
-                Cost::Virus(n) => source.counters.virus.checked_div(i64::from(n))?,
+                Cost::Virus(n) => viruses.checked_div(i64::from(n))?,
                 _ => return None,
             };
             (uses > 0 && count != BreakLimit::Fixed(0)).then_some(Self {
@@ -241,6 +254,11 @@ impl<'a> Aid<'a> {
                     None
                 },
                 power: if let Cost::Power(n) = a.cost {
+                    i64::from(n)
+                } else {
+                    0
+                },
+                virus: if let Cost::Virus(n) = a.cost {
                     i64::from(n)
                 } else {
                     0
@@ -304,7 +322,7 @@ impl<'a> Aid<'a> {
         };
         match self.benefit {
             // A trash only combines with reductions, never partial breaks.
-            Benefit::Trash(_) | Benefit::Grant(_) => false,
+            Benefit::Trash(_) | Benefit::Grant => false,
             Benefit::Reduce(_) => !locked(|m| matches!(m, Modifier::CannotLower)),
             Benefit::Break { restriction, .. } => {
                 if let Restriction::TraceBypass(_) = restriction {
@@ -339,6 +357,7 @@ impl<'a> Aid<'a> {
 pub(super) struct Assist {
     pub spend: Vec<(usize, usize)>,
     pub grant: Option<Grant>,
+    pub virus: i64,
     pub reduction: i64,
     pub tags: i64,
     pub clicks: i64,
@@ -376,7 +395,7 @@ impl Assist {
                     continue;
                 }
                 let (uses, width) = match t.benefit {
-                    Benefit::Trash(_) | Benefit::Grant(_) => continue,
+                    Benefit::Trash(_) | Benefit::Grant => continue,
                     Benefit::Reduce(_) => (
                         usize::from(ice.strength.unwrap_or(0) > options[j].reduction),
                         0,
@@ -407,12 +426,13 @@ impl Assist {
                 for n in 1..=uses {
                     let mut added = options[j].clone();
                     match t.benefit {
-                        Benefit::Trash(_) | Benefit::Grant(_) => continue,
+                        Benefit::Trash(_) | Benefit::Grant => continue,
                         Benefit::Reduce(strength) => added.reduction += strength,
                         Benefit::Break { .. } if t.conditional() => added.following += n * width,
                         Benefit::Break { .. } => added.any += n * width,
                     }
                     added.clicks += t.clicks * n as i64;
+                    added.virus += t.virus * n as i64;
                     added.spend.push((i, n));
                     options.push(added);
                 }

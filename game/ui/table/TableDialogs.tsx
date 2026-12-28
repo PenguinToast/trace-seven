@@ -1,3 +1,4 @@
+import { findRig } from '../../engine/visitRig.ts'
 import { decisionPrompt } from './prompts.ts'
 import { ArchivesExit } from '../cards/ArchivesExit.ts'
 import { cardLabel, title as originalTitle } from '../cards/names.ts'
@@ -279,7 +280,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
         </Modal>
       )}
       {grip && !covered && (
-        <GripPayment key={decisionId} board={controls.board} source={grip.source}
+        <GripPayment key={decisionId} board={controls.board} source={grip.source} breaker={grip.breaker}
           subs={grip.subs} close={closeGrip} keyboard={keyboard} />
       )}
       {picking && picks && !covered && (
@@ -349,7 +350,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
           <h2>{t('Replace installed card?')}</h2>
           <p>
             {t('Installing')} {(replace.id && cardLabel(title({ id: replace.id }))) || (focus && cardLabel(title(focus))) || t('this card')} {t('will trash')} {replace.replaces.map(name => {
-              const old = v.rig.find(f => f.id && originalTitle(f) === name)
+              const old = findRig(v, f => !!f.id && originalTitle(f) === name)
               return old ? cardLabel(title(old)) : translate(cardAlias(name))
             }).join(', ')}.
           </p>

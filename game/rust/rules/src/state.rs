@@ -94,6 +94,14 @@ pub fn printed_play_clicks(id: PrintId) -> u8 {
     }
 }
 
+pub(crate) fn event_clicks(id: PrintId, double_discount: impl FnOnce() -> bool) -> u8 {
+    if id.card().has_subtype("double") && double_discount() {
+        1
+    } else {
+        printed_play_clicks(id)
+    }
+}
+
 impl Game {
     /// One simultaneous window for all the accounts used to pay a cost.
     /// Queue the Corp order as well, so it cannot interrupt the active
@@ -414,7 +422,7 @@ impl Game {
             .chain(self.current(Side::Corp))
             .filter(|p| !self.suppressed(p.uid))
             .flat_map(|p| {
-                definition(p.id)
+                self.ability_text(p)
                     .into_iter()
                     .flat_map(|d| d.modifiers)
                     .filter_map(move |m| match *m {
@@ -428,29 +436,29 @@ impl Game {
         (id.card().cost.unwrap_or_default() + self.play_tax()).max(0)
     }
 
+    pub(crate) fn double_event_discount(&self) -> bool {
+        runner::bonuses(self).any(|m| m == cards::Modifier::DoubleEventDiscount)
+    }
+
     pub fn play_clicks(&self, id: PrintId) -> u8 {
         let c = id.card();
-        let printed = printed_play_clicks(id);
-        if c.has_subtype("double") {
-            if c.kind == Kind::Event
-                && runner::bonuses(self).any(|m| m == cards::Modifier::DoubleEventDiscount)
-            {
-                return 1;
-            }
-            if c.kind == Kind::Operation
-                && self.played_double != Some(self.serial)
-                && self.servers.iter().flat_map(|s| &s.root).any(|p| {
-                    p.rezzed
-                        && !self.suppressed(p.uid)
-                        && definition(p.id).is_some_and(|d| {
-                            d.modifiers.contains(&cards::Modifier::FirstDoubleDiscount)
-                        })
-                })
-            {
-                return 1;
-            }
+        if c.kind == Kind::Event {
+            return event_clicks(id, || self.double_event_discount());
         }
-        printed
+        if c.kind == Kind::Operation
+            && c.has_subtype("double")
+            && self.played_double != Some(self.serial)
+            && self.servers.iter().flat_map(|s| &s.root).any(|p| {
+                p.rezzed
+                    && !self.suppressed(p.uid)
+                    && definition(p.id).is_some_and(|d| {
+                        d.modifiers.contains(&cards::Modifier::FirstDoubleDiscount)
+                    })
+            })
+        {
+            return 1;
+        }
+        printed_play_clicks(id)
     }
     /// Printed play restrictions apply before payment on either side.
     pub(crate) fn can_play(&self, id: PrintId) -> bool {
@@ -480,20 +488,9 @@ impl Game {
         clicks: u8,
         waive_additional: bool,
     ) -> bool {
-        if id.card().side == Side::Runner
-            && id.card().has_subtype("current")
-            && self.corp_sources().any(|p| {
-                definition(p.id)
-                    .is_some_and(|d| d.modifiers.contains(&cards::Modifier::BlockRunnerCurrent))
-            })
-        {
-            return false;
-        }
         self.player(id.card().side).clicks >= clicks
-            && definition(id).is_some_and(|d| {
-                self.play_restriction_for(d, waive_additional, incoming)
-                    .is_none()
-            })
+            && definition(id)
+                .is_some_and(|d| self.play_block(id, d, incoming, waive_additional).is_none())
     }
 
     pub fn installed_hardware_or_programs(&self) -> impl Iterator<Item = &Piece> {
@@ -503,9 +500,7 @@ impl Game {
     }
 
     pub(crate) fn all_centrals(&self) -> bool {
-        ["hq", "rd", "archives"]
-            .iter()
-            .all(|id| self.successful.servers().iter().any(|server| server == id))
+        self.successful.all_centrals()
     }
 
     pub fn new(seed: &str, decks: [Deck; 2]) -> Result<Self> {
@@ -765,6 +760,7 @@ impl Game {
     pub fn bind(&mut self, seed: &str, formats: [&str; 2]) -> Result<()> {
         self.bind_recording(seed, formats)?;
         self.bind_run_owners()?;
+        self.bind_granted_uses();
         crate::trace::bind_reducers(self);
         self.bind_exposures();
         self.bind_source_costs();

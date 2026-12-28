@@ -95,7 +95,7 @@ struct Commitment {
     hosted: i64,
     /// Remaining grant for this probe's theft only, never the next room.
     temporary: i64,
-    event: Option<PrintId>,
+    event: Option<trace7_rules::runner::ProjectedEvent>,
 }
 
 impl Commitment {
@@ -351,7 +351,13 @@ impl Seat<'_> {
         ) {
             return 1.;
         }
-        let mut answers = answers::Answers::new(self, list, room, change, rez, prior.event);
+        let window = prior.event.map_or_else(Default::default, |paid| {
+            trace7_rules::play::EventWindow::AfterPlay {
+                paid,
+                refreshed: turns > 0,
+            }
+        });
+        let mut answers = answers::Answers::new(self, list, room, change, rez, window);
         if answers.consider(&attack, public, 0, None) {
             return 1.;
         }
@@ -391,7 +397,11 @@ impl Seat<'_> {
                     saved,
                     launch,
                 );
-                let price = i64::from(id.card().cost.unwrap_or_default())
+                let proposed = matches!(change, Layer::Outside(_)).then_some(room.id.as_str());
+                let Some(event) = self.view.projected_event(id, proposed, window) else {
+                    continue;
+                };
+                let price = event.pool
                     + (crate::encounter::LayerCost::enter(outer)
                         .with_break(fee)
                         .ordinary(0)

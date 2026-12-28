@@ -86,7 +86,7 @@ impl Ledger {
 
     fn provided<'a>(g: &'a Game, rig: impl Iterator<Item = &'a Piece>) -> Self {
         let mut result = Self::default();
-        for bonus in super::active_in(g, rig).flat_map(modifiers).copied() {
+        for bonus in super::active_modifiers(g, rig) {
             match bonus {
                 Modifier::VirusMemory(n) => result.virus += n,
                 Modifier::CaissaMemory(n) => result.chess += n,

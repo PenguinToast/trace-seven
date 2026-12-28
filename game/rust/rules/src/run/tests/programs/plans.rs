@@ -179,6 +179,7 @@ fn hantu_waits_for_the_physical_holder_before_pumping_and_charging_selected_rows
     let pick = |uid| Action::Runner(runner::Choice::Pick(uid));
     for count in 0..=2 {
         let mut game = g.clone();
+        game.begin_recording();
         match count {
             0 => game.apply(quote(&game, source)).unwrap(),
             1 => drop(selection(&mut game, source, &[1]).unwrap()),
@@ -188,6 +189,25 @@ fn hantu_waits_for_the_physical_holder_before_pumping_and_charging_selected_rows
         assert_eq!(strength(&game, source), Some(base));
         assert_eq!(game.runner.credits, 2);
         assert!(broken(&game).is_empty());
+        let request = game.activity().break_activations.first().map(|a| a.request);
+        assert_eq!(request.is_some(), count > 0);
+        if let Some(request) = request {
+            // A save written before receipt grouping signed the very same choice.
+            let mut old = serde_json::to_value(&game.runner_pending).unwrap();
+            let batch = old["SpendVirus"]["batch"].as_object_mut().unwrap();
+            assert_eq!(batch.remove("request").unwrap(), request);
+            let mut legacy = game.clone();
+            legacy.runner_pending = serde_json::from_value(old).unwrap();
+            assert_eq!(
+                serde_json::to_vec(&game.decision_scope()).unwrap(),
+                serde_json::to_vec(&legacy.decision_scope()).unwrap()
+            );
+            let mut resumed = restore(&legacy);
+            resumed.apply(pick(donor)).unwrap();
+            assert_eq!(resumed.runner.credits, 2 - count);
+            assert_eq!(resumed.piece(donor).unwrap().virus, 0);
+            assert_eq!(broken(&resumed).len(), count as usize);
+        }
         for pending in [restore(&game), game] {
             for uid in [source, donor] {
                 let mut paid = pending.clone();
@@ -214,6 +234,16 @@ fn hantu_waits_for_the_physical_holder_before_pumping_and_charging_selected_rows
                     .find(|e| matches!(e.fact, Occurrence::Boost { .. }))
                     .unwrap();
                 assert_eq!(boost.parent, Some(debit.id));
+                if let Some(request) = request {
+                    assert_eq!(boost.origin.invocation, request);
+                    let parts = &paid.activity().break_activations;
+                    assert_eq!(parts.len(), count as usize);
+                    assert!(
+                        parts
+                            .iter()
+                            .all(|a| a.request == request && a.activation != request)
+                    );
+                }
             }
         }
     }

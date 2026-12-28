@@ -283,8 +283,8 @@ pub struct Player {
     pub ran_this_turn: bool,
     /// At least one successful run so far, including remotes.
     pub successful_run: bool,
-    /// Public continuous modifiers before a particular event's own discount.
-    pub event_adjustment: i16,
+    /// Public play conditions and accounts, independent of any hidden grip.
+    pub event_terms: crate::runner::EventTerms,
     /// Corp-only turn history for advancement costs that depend on
     /// any installation from HQ, including installations of other cards.
     pub installed_hq: bool,

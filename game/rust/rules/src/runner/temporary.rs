@@ -140,7 +140,7 @@ pub(super) fn apply(
             card.faceup = true;
             g.shuffle(Runner);
             g.runner_state.return_to = Some((g.phase, g.side));
-            install::begin_with(g, card, crate::Location::Other, Some(follow))
+            install::begin_with(g, card, crate::Location::Other, None, Some(follow))
         }
         _ => Err(INVALID),
     }

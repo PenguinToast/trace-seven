@@ -158,7 +158,6 @@ pub(crate) const CARDS: crate::Definitions = &[
                 g.can_offer_run(Target::Hq)
             })],
             run_notes: crate::RunNotes {
-                retain_source: true,
                 bypasses: &[crate::BypassLimit {
                     label: "First ice bypass",
                     threat: 0,

@@ -254,6 +254,7 @@ impl Seat<'_> {
             *v = Some(alternatives::Arrival {
                 replacement: None,
                 spent: vec![],
+                counters: Default::default(),
                 installed: None,
                 wallet: race::Wallet {
                     cash: entry.cash,

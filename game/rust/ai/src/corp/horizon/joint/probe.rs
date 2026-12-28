@@ -81,24 +81,25 @@ impl Seat<'_> {
         if self.memory.known_hand().is_empty() {
             return None;
         }
-        let replies = answers::Answers::new(self, self.opponent?, site, layer, rez, None);
+        let replies =
+            answers::Answers::new(self, self.opponent?, site, layer, rez, Default::default());
         replies
             .known_entries()
-            .filter_map(|(id, g, n, price, gift)| {
+            .filter_map(|(event, g, n, gift)| {
                 self.funded_passage(
                     site,
                     g,
                     1,
                     Commitment {
-                        event: Some(id),
+                        event: Some(event),
                         clicks: n,
-                        delta: -price,
+                        delta: -event.pool,
                         temporary: gift,
                         ..Default::default()
                     },
                 )
             })
-            .min_by_key(|c| (c.clicks, -c.delta, c.event))
+            .min_by_key(|c| (c.clicks, -c.delta, c.event.map(|e| e.print)))
     }
     /// Wage clicks needed to enter with the full price are committed
     /// even on a miss. After launch no further wages are possible.
@@ -322,6 +323,21 @@ mod tests {
                 .remember_public(&[], &["inside_job", "inside_job"][..usize::from(n)]);
             t.game.runner.credits = 4;
             assert_eq!(after_probe(&t, &t.site(gate)), if n == 1 { 0. } else { 1. });
+            if n == 2 {
+                // Two launches leave two clicks for credit actions. A
+                // single recurring credit belongs to only the first play.
+                t.rig("public_terminal");
+                t.game.runner.credits = 0;
+                assert_eq!(after_probe(&t, &t.site(gate)), 0.);
+                t.game.runner.credits = 1;
+                assert_eq!(after_probe(&t, &t.site(gate)), 1.);
+                // The first event reaches the heap before the second play.
+                t.live("student_loans", "new");
+                t.game.runner.credits = 2;
+                assert_eq!(after_probe(&t, &t.site(gate)), 0.);
+                t.game.runner.credits = 3;
+                assert_eq!(after_probe(&t, &t.site(gate)), 1.);
+            }
         }
     }
 

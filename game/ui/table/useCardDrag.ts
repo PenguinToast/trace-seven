@@ -1,3 +1,4 @@
+import { rigCard } from '../../engine/visitRig.ts'
 import { useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent as Start } from 'react'
 import { flushSync } from 'react-dom'
 import { paneBounds } from '../paneBounds.ts'
@@ -108,7 +109,7 @@ export function useCardDrag(controls: BoardControls, arrange: (preview?: RigPrev
     const playable = !disabled && origin.hasAttribute('data-draggable')
     if (!reorder && !playable) return
     const uid = reorder?.uid ?? origin.dataset.uid!
-    const face = v[v.side].hand.find(f => f.uid === uid) ?? v.rig.find(f => f.uid === uid)
+    const face = v[v.side].hand.find(f => f.uid === uid) ?? rigCard(v, uid)
     const art = origin.querySelector<HTMLImageElement>('img.cardart')
     if (!face || (!art && !reorder)) return
     const mat = e.currentTarget, start = e.nativeEvent

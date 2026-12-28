@@ -912,6 +912,8 @@ export type ReceiptView = {
   // Signed changes from this decision, with seat-visible causes only.
   receipts?: true
   resources?: ResourceChange[]
+  /** Runner-visible links from a break request to actual ability invocations. */
+  breakActivations?: { request: string; activation: string }[]
   boardReceipts?: BoardReceipt[]
   statChanges?: StatChange[]
   clickChanges?: ClickChange[]

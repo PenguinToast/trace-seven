@@ -1,3 +1,4 @@
+import { rigCard } from '../../engine/visitRig.ts'
 import { display } from '../i18n/slots.ts'
 import { msg, serverName, type Message } from '../../engine/messages.ts'
 import { puzzleServerLimit } from '../../puzzles/types.ts'
@@ -306,7 +307,7 @@ export function Arena({ controls: live, intro, covered, stage }: Props) {
   // would resize the mat and move the destination under the finger.
   const selection = useMemo(() => {
     if (!drag) return
-    const chosen = v[v.side].hand.find(f => f.uid === drag) ?? v.rig.find(f => f.uid === drag)
+    const chosen = v[v.side].hand.find(f => f.uid === drag) ?? rigCard(v, drag)
     if (chosen) return { chosen, menu: board(v, actions, chosen, !!taught, live.menu) }
   }, [v, drag, actions, taught, live.menu])
   const controls = selection ? { ...live, ...selection } : live

@@ -141,6 +141,35 @@ fn a_first_action_cost_is_private_to_each_origin_and_expires_before_a_new_credit
 }
 
 #[test]
+fn the_current_prohibition_explains_only_the_runners_own_blocked_play() {
+    for active in [true, false] {
+        let live = Table::normal(
+            Runner,
+            json!({
+                "runner":{"credits":15,"hand":["employee_strike","sure_gamble"]},
+                "servers":[{"id":"remote1","root":[{"id":"the_news_now_hour","rezzed":active}]}]
+            }),
+        );
+        for t in [live.fork(), live] {
+            let v = player(&t, Runner);
+            let g = t.game.trusted_game();
+            let slot = g.handle(&g.runner.hand[0]);
+            let offered = |print| rows(&v["actions"]).iter().any(|a| a["id"] == print);
+            assert!(offered("sure_gamble"));
+            assert_eq!(offered("employee_strike"), !active);
+            assert!(player(&t, Corp)["unavailable"][&slot].is_null());
+            if active {
+                let a = disabled(&v, &slot, "play");
+                assert_eq!(a["reason"]["args"]["0"], name("the_news_now_hour"));
+                assert_eq!(a["reason"]["args"]["1"]["key"], "Cannot play Currents.");
+            } else {
+                assert!(v["unavailable"][&slot].is_null());
+            }
+        }
+    }
+}
+
+#[test]
 fn a_repeat_event_shows_the_same_tax_below_and_at_the_signed_threshold() {
     for balance in [4, 6, 7] {
         let live = Table::normal(

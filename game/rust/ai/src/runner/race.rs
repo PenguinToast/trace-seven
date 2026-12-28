@@ -337,7 +337,7 @@ impl Seat<'_> {
         sign * self.corp_race_gain(except, before, next, after)
     }
 
-    pub(super) fn with_rig<T>(
+    pub(crate) fn with_rig<T>(
         &self,
         after: Wallet,
         consumed: &[&str],
@@ -378,7 +378,7 @@ impl Seat<'_> {
             new_server: Server::default(),
             ..*self
         };
-        evaluate(&next)
+        next.with_stock_from(self, &Default::default(), "rd", evaluate)
     }
 
     /// Only the strongest conflicting contest counts. An advanced unknown

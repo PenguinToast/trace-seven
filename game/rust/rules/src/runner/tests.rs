@@ -73,6 +73,66 @@ fn a_standing_event_counts_only_active_taxes_and_credits_for_that_play() {
 }
 
 #[test]
+fn the_opening_forecast_prices_public_taxes_after_discounts_and_counts_each_account_once() {
+    let mut g = table();
+    let first = install(&mut g, "student_loans");
+    let second = install(&mut g, "student_loans");
+    install(&mut g, "ghosttongue");
+    let terminal = install(&mut g, "public_terminal");
+    let voice = install(&mut g, "prepaid_voicepad");
+    let other = install(&mut g, "urban_art_vernissage");
+    for uid in [first, second] {
+        g.piece_mut(uid).unwrap().rezzed = true;
+    }
+    for uid in [terminal, voice, other] {
+        g.piece_mut(uid).unwrap().credits = 1;
+    }
+    let print = id("jailbreak").unwrap();
+    g.runner.hand[0].id = print;
+    let mut copy = g.runner.hand.pop().unwrap();
+    copy.id = print;
+    copy.faceup = true;
+    g.runner.discard.push(copy);
+    let mut agenda = g.corp.deck.pop().unwrap();
+    agenda.id = id("reboot_oddly_specific_horoscope").unwrap();
+    g.named_cards.push((agenda.uid, print));
+    g.corp.scored.push(agenda);
+    g.runner.credits = 4;
+    let card = g.runner.hand[0].clone();
+    // Ordinary zero-credit price floors at zero. Two repeat taxes and
+    // the named title add seven. Installation credits cannot pay it.
+    assert_eq!(g.hand_quote(&card).cost, Some(7));
+    assert_eq!(
+        g.hand_quote(&card).blocker,
+        Some(crate::play::HandBlock::Credits {
+            required: 7,
+            available: 6,
+        })
+    );
+    for seat in [Side::Corp, Side::Runner] {
+        g.side = seat;
+        let v = g.observe(seat, &[]).unwrap();
+        let q = v.opening_event(print, None).unwrap();
+        assert_eq!((q.price, q.pool, q.clicks), (7, 5, 1));
+        let ordinary = v.opening_event(id("sure_gamble").unwrap(), None).unwrap();
+        assert_eq!(ordinary.price - ordinary.pool, 1);
+    }
+    g.runner.credits = 5;
+    assert_eq!(g.hand_quote(&card).blocker, None);
+    let play = Action::Play {
+        uid: card.uid,
+        cost: 7,
+    };
+    assert!(g.actions().contains(&play));
+    let mut restored = restore(&g);
+    restored.apply(play).unwrap();
+    assert_eq!(restored.runner.credits, 0);
+    assert_eq!(restored.piece(terminal).unwrap().credits, 0);
+    assert_eq!(restored.piece(voice).unwrap().credits, 0);
+    assert_eq!(restored.piece(other).unwrap().credits, 1);
+}
+
+#[test]
 fn trashing_another_card_is_required_only_when_the_full_price_is_unaffordable() {
     for (funds, optional) in [(3, false), (5, true)] {
         let mut g = table();

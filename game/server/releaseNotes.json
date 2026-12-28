@@ -2735,5 +2735,15 @@
       "In multiplayer, extra taps on Accept rematch are now ignored so you still return to the room automatically.",
       "If your browser translates the page, updates to glossary links on Home or to your opponent’s turn recap no longer reset the screen."
     ]
+  },
+  {
+    "id": "run-effects-and-hosted-cards",
+    "title": "Run effects and hosted cards",
+    "changes": [
+      "If a program starts a run and gets trashed along the way, you can still use its option to replace the breach.",
+      "DJ Fenris now triggers the hosted identity’s abilities on successful runs.",
+      "You can now choose cards to trash from your grip to boost a hosted icebreaker, including when breaking subroutines in the same move.",
+      "Runner replays now show the completed break when you choose which card pays for it."
+    ]
   }
 ]

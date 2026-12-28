@@ -441,7 +441,16 @@ impl Seat<'_> {
         {
             return deadline;
         }
-        let Some(p) = self.portfolio() else {
+        let Some(baseline) = self.portfolio() else {
+            return deadline;
+        };
+        // A changed counter position can alter every approach. Keep the
+        // original benchmark, but price future lanes from their new stock.
+        let p = if std::ptr::eq(self.view, next.view) {
+            baseline
+        } else if let Some(repriced) = next.portfolio() {
+            repriced
+        } else {
             return deadline;
         };
         // The static deadline sees the balances on the board before
@@ -471,7 +480,7 @@ impl Seat<'_> {
         if !future.is_finite() {
             return deadline;
         }
-        let delta = (future - p.before).clamp(-1., 1.);
+        let delta = (future - baseline.before).clamp(-1., 1.);
         // Compare the best *remaining* schedule with the identical
         // first payment, sampled cards and remaining clock but without
         // its new deposits, access growth or lost rez money. An income

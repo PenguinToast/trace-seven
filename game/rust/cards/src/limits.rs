@@ -69,6 +69,8 @@ pub enum Usage {
     SuccessfulCentral,
     SuccessfulServer(&'static str),
     SuccessfulMark,
+    SuccessfulAfterSubroutine,
+    AccessTrash,
     InstalledVirus,
     MarkRunEnded,
     InstalledSpend,

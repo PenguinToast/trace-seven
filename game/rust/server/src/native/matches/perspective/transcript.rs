@@ -455,6 +455,9 @@ pub(super) fn project(out: &mut Value, views: &[Value; 2], full: bool) {
             out["resultCause"] = json!({"kind":"hidden"});
         }
     }
+    if full && let Some(links) = runner.get("breakActivations") {
+        out["breakActivations"] = links.clone();
+    }
     let mut complete = corp["receipts"] == true && runner["receipts"] == true;
     if corp.get("resources").is_some() || runner.get("resources").is_some() {
         if let Some(rows) = resources(views, full) {

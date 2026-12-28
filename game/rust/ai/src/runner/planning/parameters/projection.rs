@@ -43,14 +43,21 @@ fn removes_host(program: PrintId, strength: Option<i64>, viruses: i16) -> bool {
 impl Seat<'_> {
     /// Observed ice strength includes its hosted programs. Preserve other
     /// modifiers when projecting a change to just those attachments.
-    pub(crate) fn hosted_strength(ice: &Seen) -> i64 {
+    pub(crate) fn hosted_strength(ice: &Seen, shared: impl Fn(&Seen) -> i64) -> i64 {
         let Some(face) = ice.print() else { return 0 };
         let fixed = !ice.suppressed
             && rules(ice).is_some_and(|d| d.modifiers.contains(&Modifier::CannotLower));
         ice.hosted
             .iter()
             .filter(|p| !p.suppressed)
-            .filter_map(|p| Some(offset(p.print()?, face, p.counters.virus as i16, fixed)))
+            .filter_map(|p| {
+                Some(offset(
+                    p.print()?,
+                    face,
+                    (p.counters.virus + shared(p)) as i16,
+                    fixed,
+                ))
+            })
             .sum()
     }
 
@@ -75,8 +82,8 @@ impl Seat<'_> {
                 .filter(|tool| !tool.suppressed)
                 .filter_map(|tool| {
                     let program = tool.print()?;
-                    let before = tool.counters.virus as i16;
-                    let after = if purge { 0 } else { before }
+                    let before = self.counted_viruses(tool, false) as i16;
+                    let after = self.counted_viruses(tool, purge) as i16
                         + effects(program, Event::TurnStarted)
                             .map(viruses)
                             .sum::<i16>();
@@ -126,6 +133,7 @@ impl<'a> Attachment<'a> {
             0
         };
         tool.counters.virus = i64::from(viruses);
+        let viruses = s.counted_viruses(&tool, false) as i16;
         let offset = if muted {
             0
         } else {
@@ -177,7 +185,9 @@ impl<'a> Attachment<'a> {
             }
         };
         if !self.removed && !self.tool.suppressed {
-            if host && hosted_breaks(rules(&self.tool)?, self.tool.counters.virus) >= rows {
+            if host
+                && hosted_breaks(rules(&self.tool)?, s.counted_viruses(&self.tool, false)) >= rows
+            {
                 consider(entry);
             }
             if host

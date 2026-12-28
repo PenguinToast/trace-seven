@@ -33,6 +33,37 @@ pub(super) fn hosted_breaks(rule: &Definition, counters: i64) -> usize {
 }
 
 impl Seat<'_> {
+    /// Each attachment can spend its own counters, plus one shared pool
+    /// for the entire ice. Count that pool only on the copy it helps most.
+    pub(crate) fn hosted_coverage(&self, ice: &Seen, next_turn: bool, purged: bool) -> usize {
+        let mut own = 0;
+        let mut shared = 0;
+        for tool in ice
+            .hosted
+            .iter()
+            .filter(|p| !p.suppressed && !self.break_locked(&p.uid))
+        {
+            let Some(d) = rules(tool) else { continue };
+            let refill = if next_turn {
+                tool.id
+                    .into_iter()
+                    .flat_map(|id| trace7_rules::cards::effects(id, Event::TurnStarted))
+                    .filter_map(|e| match e {
+                        Effect::AddVirus(n) => Some(i64::from(n)),
+                        _ => None,
+                    })
+                    .sum::<i64>()
+            } else {
+                0
+            };
+            let local = hosted_breaks(d, self.virus_stock(tool, purged) + refill);
+            own += local;
+            shared =
+                shared.max(hosted_breaks(d, self.counted_viruses(tool, purged) + refill) - local);
+        }
+        own + shared
+    }
+
     /// Across an open approach the redirect payment cannot be spent
     /// breaking ice first. Compare the resulting central samples, with
     /// the same allowance and paid-access budget as an ordinary arrival.
@@ -239,12 +270,7 @@ impl Seat<'_> {
                 _ => None,
             })
             .sum::<usize>();
-        let coverage = ice
-            .hosted
-            .iter()
-            .filter(|p| !p.suppressed && !self.break_locked(&p.uid))
-            .filter_map(|p| Some(hosted_breaks(rules(p)?, p.counters.virus)))
-            .sum::<usize>();
+        let coverage = self.hosted_coverage(ice, false, false);
         // A limited breaker can leave a harmless credit loss unbroken.
         // Reserve its value before deciding whether the access is affordable.
         let available = marked + coverage;

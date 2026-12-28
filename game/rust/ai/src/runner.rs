@@ -146,6 +146,7 @@ mod ordered;
 mod passage;
 pub(crate) use passage::encounters::payment_lock;
 mod planning;
+pub(crate) mod position;
 pub(crate) use planning::heap::HeapInstall;
 mod preparation;
 mod pressure;
@@ -505,12 +506,14 @@ impl Seat<'_> {
         strength: i64,
         rows: usize,
     ) -> Option<BreakCost> {
-        self.break_cost(tool, ice, strength, rows, EarlierBreaks::default())
-            .map(|price| price.settled(tool))
-            .filter(|price| {
-                price.power <= tool.counters.power
-                    && price.virus <= self.counted_viruses(tool, false)
-            })
+        let quote = self.break_cost(tool, ice, strength, rows, EarlierBreaks::default())?;
+        self.funded_break(tool, quote)
+    }
+
+    fn funded_break(&self, tool: &Seen, quote: BreakCost) -> Option<BreakCost> {
+        let available = self.counted_viruses(tool, false);
+        let quote = quote.settled(tool, available);
+        (quote.power <= tool.counters.power && quote.virus <= available).then_some(quote)
     }
 
     pub(crate) fn attack_break(
@@ -532,9 +535,7 @@ impl Seat<'_> {
             },
             grip,
         )?;
-        let quote = quote.settled(tool);
-        (quote.power <= tool.counters.power && quote.virus <= self.counted_viruses(tool, false))
-            .then_some((quote.credits, quote.grip))
+        self.funded_break(tool, quote).map(|q| (q.credits, q.grip))
     }
 
     fn break_cost(
@@ -1492,6 +1493,7 @@ impl Seat<'_> {
     ) -> Option<Approach> {
         if let Some(result) = result.as_deref_mut() {
             result.spent.clear();
+            result.counters = Default::default();
             result.installed = None;
             result.outside_archives = None;
             result.access_penalty = 0;
@@ -2017,7 +2019,7 @@ impl Seat<'_> {
             if let Some((uid, fee, tags)) = destruction {
                 if let Some(result) = result.as_deref_mut() {
                     if let Some(plan) = allocation.as_ref().filter(|_| allocated.is_some()) {
-                        plan.commit(ice, self, install, result);
+                        plan.commit(ice, result);
                     } else {
                         result.spent.push(uid.to_owned());
                     }
@@ -2222,7 +2224,7 @@ impl Seat<'_> {
                     unbroken = false;
                     if let Some(payment) = payment {
                         if let (Some(result), Some(plan)) = (result.as_deref_mut(), &allocation) {
-                            plan.commit(ice, self, install, result);
+                            plan.commit(ice, result);
                         }
                         entry.clicks -= payment.clicks;
                         if entry.clicks < 0 {
@@ -4114,6 +4116,7 @@ impl Seat<'_> {
                     )
                 }),
                 spent: traversal.spent,
+                counters: traversal.counters,
                 installed: traversal.installed,
                 wallet: transfer.apply(at_window),
                 site: breach.id.clone(),

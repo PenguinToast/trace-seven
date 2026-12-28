@@ -364,7 +364,9 @@ pub(super) fn apply(
                     g.shuffle(Runner);
                     crate::Location::Other
                 };
-                return install::begin_with(g, card, from, follow);
+                let sponsor =
+                    matches!(follow, Some(install::FollowUp::RemoveAtTurnEnd)).then_some(source);
+                return install::begin_with(g, card, from, sponsor, follow);
             }
             // Some searches set the selected copy aside while shuffling.
             // The transfer must use the resulting grip handle in either order.

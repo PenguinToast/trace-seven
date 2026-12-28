@@ -15,7 +15,11 @@ fn board() -> Office {
 fn observe<T>(t: &Office, held: bool, known: &[&str], check: impl FnOnce(Seat<'_>) -> T) -> T {
     let v = t.observe();
     let mut own = pool(&[("hedge_fund", 8), ("offworld_office", 2)]);
-    for p in v.hand.iter().chain(v.servers.iter().flat_map(|s| &s.ice)) {
+    for p in v
+        .hand
+        .iter()
+        .chain(v.servers.iter().flat_map(|s| s.root.iter().chain(&s.ice)))
+    {
         *own.entry(p.id.unwrap()).or_default() += 1;
     }
     let mut m = Memory::default();
@@ -25,6 +29,41 @@ fn observe<T>(t: &Office, held: bool, known: &[&str], check: impl FnOnce(Seat<'_
     ctx.own = Some(&own);
     check(Seat::new(&v, &m, ctx))
 }
+#[test]
+fn all_three_centrals_unlock_the_event_but_do_not_waive_its_repeat_tax() {
+    let mut t = board();
+    t.opponent = pool(&[("deep_dive", 2), ("sure_gamble", 7)]);
+    let mut earlier = t.copy("deep_dive");
+    earlier.faceup = true;
+    t.game.runner.discard.push(earlier);
+    t.live("student_loans", "new");
+    t.game.runner.credits = 3;
+    let reaches = |t: &Office| observe(t, true, &[], |x| x.deep_dive().is_some());
+    let id = trace7_rules::id("deep_dive").unwrap();
+    assert!(t.observe().opening_event(id, None).is_none());
+    let visits = trace7_rules::run::Visits::from(["hq", "rd", "archives"].map(str::to_owned));
+    let pool_due = |t: &Office| {
+        let event = t
+            .observe()
+            .projected_event(
+                id,
+                None,
+                trace7_rules::play::EventWindow::AfterRuns(&visits),
+            )
+            .unwrap();
+        assert_eq!(event.price, 4);
+        event.pool
+    };
+    assert_eq!(pool_due(&t), 4);
+    assert!(!reaches(&t));
+    t.rig("public_terminal");
+    assert_eq!(pool_due(&t), 4);
+    assert!(!reaches(&t));
+    t.rig("prepaid_voicepad");
+    assert_eq!(pool_due(&t), 3);
+    assert!(reaches(&t));
+}
+
 #[test]
 fn limit_the_eight_card_window_to_one_pick_without_a_fifth_click() {
     let mut t = board();

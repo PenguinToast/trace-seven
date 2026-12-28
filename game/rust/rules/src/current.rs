@@ -97,12 +97,53 @@ impl Game {
         Ok(())
     }
 
+    /// Resolve text on its physical owner. Only the print is borrowed.
+    /// Eligibility, counters, costs, usage and attribution stay on `p`.
+    /// Suppression is checked on that owner at the point of use.
     #[inline]
     pub fn ability_print(&self, p: &Piece) -> crate::PrintId {
         self.current
             .filter(|c| c.source == p.uid)
             .and_then(Active::agenda_text)
+            .or_else(|| self.hosted_identity(p).map(|guest| guest.id))
             .unwrap_or(p.id)
+    }
+
+    pub(crate) fn hosted_identity(&self, owner: &Piece) -> Option<&Piece> {
+        if self.hosted.is_empty()
+            || !owner.faceup
+            || !definition(owner.id)?
+                .modifiers
+                .contains(&Modifier::HostsIdentity)
+        {
+            return None;
+        }
+        self.hosted.iter().find(|guest| {
+            guest.host == Some(owner.uid)
+                && guest.faceup
+                && guest.id.card().kind == crate::Kind::Identity
+        })
+    }
+
+    pub(crate) fn ability_text(&self, owner: &Piece) -> Option<&'static trace7_cards::Definition> {
+        definition(self.ability_print(owner))
+    }
+
+    /// Older games spent a granted once-per-turn ability on the
+    /// identity supplying its text. Transfer that use to its host once
+    /// on reopen. Pending signed choices keep their saved source.
+    pub(crate) fn bind_granted_uses(&mut self) {
+        for index in 0..self.rig.len() {
+            if let Some(guest) = self.hosted_identity(&self.rig[index])
+                && guest.used == Some(self.serial)
+            {
+                let uid = guest.uid;
+                self.rig[index].used = Some(self.serial);
+                if let Some(guest) = self.hosted.iter_mut().find(|p| p.uid == uid) {
+                    guest.used = None;
+                }
+            }
+        }
     }
 
     pub fn copied_choice(&self) -> Option<(&Piece, crate::PrintId)> {

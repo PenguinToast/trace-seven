@@ -1,7 +1,8 @@
+import { rigCard } from '../../engine/visitRig.ts'
 import { cards } from '../../catalog.ts'
 import { programRunEffects } from '../../engine/gameplayMessages.ts'
 import { cardName, joinMessages, msg, serverName, type Message } from '../../engine/messages.ts'
-import type { Face, View } from '../../types.ts'
+import type { View } from '../../types.ts'
 
 // Short reminders of the printed ability, not predictions of what will
 // resolve. Full text is available on the ribbon. Never infer a source or
@@ -47,16 +48,8 @@ const reminders: Record<string, Message> = {
   window_of_opportunity: msg('Derez 1 ice · Corp may rez it for free at run end'),
 }
 
-function installed(cards: Face[], uid: string): Face | undefined {
-  for (const f of cards) {
-    if (f.uid === uid) return f
-    const child = f.hosted && installed(f.hosted, uid)
-    if (child) return child
-  }
-}
-
 export function runSourceFace(v: View, uid: string) {
-  return installed(v.rig, uid) ?? v.runner.other.find(f => f.uid === uid)
+  return rigCard(v, uid) ?? v.runner.other.find(f => f.uid === uid)
 }
 
 export function runReminder(v: View, { id, uid, virusAccess }: NonNullable<View['runSource']>, face = runSourceFace(v, uid)): Message | undefined {

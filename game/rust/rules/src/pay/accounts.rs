@@ -45,7 +45,7 @@ enum Method {
 
 impl CreditSource {
     pub(crate) fn declared(g: &Game, p: &Piece) -> Option<Self> {
-        let text = g.credit_text(p)?;
+        let text = g.ability_text(p)?;
         let recurring = text.bonuses.recurring;
         let method = if let Some(accepts) = recurring.map(|r| r.accepts).or(text.hosted_credits) {
             Method::Restricted(accepts)
@@ -103,6 +103,7 @@ impl CreditSource {
 #[derive(Clone, Copy)]
 enum Window<'a> {
     Live,
+    BeforeRun,
     Approach { site: &'a str, initiator: Uid },
     Breach { site: &'a str, successful: bool },
 }
@@ -127,7 +128,7 @@ impl Account {
         let Source::Card(uid) = self.source else {
             return CreditScope::Unspecified;
         };
-        let Some(text) = g.piece(uid).and_then(|p| g.credit_text(p)) else {
+        let Some(text) = g.piece(uid).and_then(|p| g.ability_text(p)) else {
             return CreditScope::Unspecified;
         };
         for modifier in text.modifiers {
@@ -196,6 +197,7 @@ impl Account {
         let source = CreditSource::declared(g, p)?;
         let mut a = source.runner(p, purpose)?;
         let (server, initiator, successful, encounter) = match window {
+            Window::BeforeRun => (None, None, false, None),
             Window::Live => (
                 g.active_run().map(|r| r.server.as_str()),
                 g.active_run().and_then(|r| r.source),
@@ -327,6 +329,47 @@ fn runner_banks(g: &Game) -> impl Iterator<Item = &Piece> {
     std::iter::once(&g.runner.identity)
         .chain(&g.rig)
         .chain(g.current(Runner))
+}
+
+/// Dedicated event accounts are used before an event can create a run.
+/// Keep stored credits separate when comparing two uses of a companion.
+#[derive(Clone, Copy, Debug, Default, Hash, PartialEq, Serialize)]
+pub struct EventFunds {
+    recurring: i16,
+    refreshed: i16,
+    stored: i16,
+}
+
+impl EventFunds {
+    pub(crate) fn observe(g: &Game, purpose: Purpose) -> Self {
+        let mut funds = Self::default();
+        for p in runner_banks(g) {
+            let Some(a) = Account::eligible(g, p, purpose, None, None, Window::BeforeRun) else {
+                continue;
+            };
+            if a.recurring {
+                funds.recurring = funds.recurring.saturating_add(a.total);
+                funds.refreshed = funds
+                    .refreshed
+                    .saturating_add(g.refresh_balance(p).unwrap_or(a.total));
+            } else {
+                funds.stored = funds.stored.saturating_add(a.total);
+            }
+        }
+        funds
+    }
+
+    pub fn recurring(self, refreshed: bool) -> i64 {
+        i64::from(if refreshed {
+            self.refreshed
+        } else {
+            self.recurring
+        })
+    }
+
+    pub fn available(self, refreshed: bool) -> i64 {
+        self.recurring(refreshed) + i64::from(self.stored)
+    }
 }
 
 /// Installed accounts only. The route must separately price passage
