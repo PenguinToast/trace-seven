@@ -125,7 +125,7 @@ impl Game {
         })
     }
 
-    pub(crate) fn ability_text(&self, owner: &Piece) -> Option<&'static trace7_cards::Definition> {
+    pub fn ability_text(&self, owner: &Piece) -> Option<&'static trace7_cards::Definition> {
         definition(self.ability_print(owner))
     }
 

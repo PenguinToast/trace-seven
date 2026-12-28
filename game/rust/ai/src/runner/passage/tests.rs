@@ -27,6 +27,26 @@ fn host(p: &mut Pilot) {
     p.game.rig[0].host = Some(p.game.server("hq").unwrap().ice.last().unwrap().uid);
 }
 
+#[test]
+fn projected_event_spends_only_the_needed_shared_credits_before_bypass() {
+    let mut p = table(
+        json!(["ice_wall"]),
+        json!(["net_mercur", "public_terminal"]),
+        &["inside_job"],
+    );
+    p.game.runner.credits = 0;
+    p.game.rig[0].credits = 2;
+    for (terminal, remaining) in [(0, 0), (1, 1)] {
+        p.game.rig[1].credits = terminal;
+        let v = p.observe();
+        let seat = Seat::new(&v, &p.memory, p.context());
+        let launch = attack(&seat, "inside_job");
+        assert_eq!((launch.left.hand, launch.left.clicks), (0, 3));
+        let arrival = launch.cross();
+        assert_eq!((arrival.left.cash, arrival.left.temporary), (0, remaining));
+    }
+}
+
 fn attack<'a>(seat: &'a Seat<'a>, via: &str) -> Route<'a> {
     Route::launch(
         seat,

@@ -124,6 +124,48 @@ fn trash(uid: Uid) -> Action {
 }
 
 #[test]
+fn losing_a_memory_chip_can_release_either_user_of_overlapping_slots() {
+    for pair in [
+        ["reboot_bishop", "magnum_opus"],
+        ["magnum_opus", "reboot_bishop"],
+    ] {
+        let mut b = table();
+        let chip = install(&mut b, "akamatsu_mem_chip", "");
+        let space = install(&mut b, "reboot_negative_space", "");
+        let users = pair.map(|name| install(&mut b, name, ""));
+        for name in ["corroder", "gordian_blade", "mimic", "corroder"] {
+            install(&mut b, name, "");
+        }
+        start(&mut b, Runner);
+        assert_eq!(
+            (runner::memory(&b.game), runner::max_memory(&b.game)),
+            (5, 5)
+        );
+        b.game.trash(chip).unwrap();
+        b.game.settle().unwrap();
+        assert_eq!(
+            (runner::memory(&b.game), runner::max_memory(&b.game)),
+            (5, 4)
+        );
+        assert!(!b.game.actions().contains(&trash(space)));
+        for uid in users {
+            // Either remaining user fits the two utility slots. The other
+            // four programs must use ordinary MU in both orders.
+            let mut branch = b.reopen();
+            exact(&mut branch, trash(uid));
+            assert!(has(&branch.game.runner.discard, uid));
+            assert!(installed(&branch, space));
+            assert_eq!(branch.game.rig.len(), 6);
+            for side in [Runner, Corp] {
+                let v = crate::view::view(&branch.game, side, &branch.game.actions());
+                assert_eq!(v["runner"]["memory"], 4);
+                assert_eq!(v["runner"]["maxMemory"], 4);
+            }
+        }
+    }
+}
+
+#[test]
 fn memory_loss_keeps_its_operation_resolving_until_the_last_required_program() {
     let (base, operation, rig) = memory_loss([
         "deep_red",

@@ -23,7 +23,7 @@ import { slots } from './shortcuts.ts'
 import type { TableShortcuts } from './useTableShortcuts.ts'
 import { cardLocations, rigCopies } from './choiceLabels.ts'
 import { breakPrice, fullBreakPrice } from './presentation.ts'
-import { quotedPayment, splitPrice, totalPrice, trashesBreaker } from './breakPayment.ts'
+import { paymentTotal, quotedPayment, splitPrice, totalPrice, trashesBreaker } from './breakPayment.ts'
 import { InlinePrice } from './BreakPayment.tsx'
 import './subroutines.css'
 
@@ -256,7 +256,7 @@ function CostHelp({ entries }: { entries: Prices['entries'] }) {
       {entries.map(({ a, name, price, payment, math }) => (
         <span className="costDetail" key={a.key}>
           <b>{name}</b>
-          {price && (!payment || typeof payment.boost === 'number' && typeof payment.breaks === 'number') && ' · ' + text(price)}
+          {price && (!payment || paymentTotal(payment).length === 1) && ' · ' + text(price)}
           {math && <span>{math}</span>}
         </span>
       ))}

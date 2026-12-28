@@ -11,6 +11,195 @@ fn hosted(name: &str) -> (Game, Uid, Uid) {
     (g, owner, guest)
 }
 
+/// Mixed solo games can name the Reboot identities with an Unlimited DJ.
+fn reboot_guest(name: &str) -> (Game, Uid, Uid) {
+    let mut g = setup();
+    g.formats = ["history:reboot-new_normal:".into(), "unlimited".into()];
+    g.runner.identity.id = id("gabriel_santiago_consummate_professional").unwrap();
+    let owner = add(&mut g, "dj_fenris");
+    let guest = host_guest(&mut g, owner, name);
+    pass(&mut g);
+    (g, owner, guest)
+}
+
+#[test]
+fn sonias_heap_permission_price_and_counter_share_the_active_host() {
+    let (mut g, owner, guest) = reboot_guest("reboot_sonia_nahar_steadfast_salvager");
+    let first = discard(&mut g, "unity");
+    let second = discard(&mut g, "unity");
+    let grip = add(&mut g, "unity");
+    let other = discard(&mut g, "corroder");
+    let install = |uid, cost| Action::Install {
+        uid,
+        cost,
+        server: None,
+    };
+    let offered = |g: &Game, card| {
+        g.actions()
+            .iter()
+            .any(|a| matches!(a, Action::Install { uid, .. } if *uid == card))
+    };
+    assert!(!offered(&g, other));
+    g.runner.credits = 7;
+    g.apply(install(first, 3)).unwrap();
+    pass(&mut g);
+    assert_eq!(g.runner.credits, 4);
+    assert_eq!(piece(&g, owner).power, 1);
+    assert_eq!(piece(&g, guest).power, 0);
+    assert_eq!(g.runner.identity.power, 0);
+    for mut branch in [restore(&g), g] {
+        assert!(branch.actions().contains(&install(grip, 3)));
+        let mut blocked = branch.clone();
+        blocked.runner_state.muted.push((owner, blocked.serial));
+        assert!(!offered(&blocked, second));
+        blocked.runner_state.muted.clear();
+        rez(&mut blocked, "blacklist", "new");
+        pass(&mut blocked);
+        assert!(blocked.heap_locked());
+        assert!(!offered(&blocked, second));
+        assert!(blocked.actions().contains(&install(grip, 3)));
+        let mut gone = branch.clone();
+        gone.return_to_hand(owner).unwrap();
+        pass(&mut gone);
+        assert!(!offered(&gone, second));
+        assert!(branch.apply(install(second, 3)).is_err());
+        branch.runner.credits = 3;
+        assert!(!offered(&branch, second));
+        branch.runner.credits = 4;
+        branch.begin_recording();
+        branch.apply(install(second, 4)).unwrap();
+        pass(&mut branch);
+        assert_eq!(branch.runner.credits, 0);
+        assert_eq!(piece(&branch, owner).power, 2);
+        assert_eq!(piece(&branch, guest).power, 0);
+        assert!(branch.activity().modifiers.iter().any(|change| matches!(change,
+            crate::ModifierChange::Price { source: Some(s), base: 3, paid: 4, amount: 1, .. }
+                if s.uid == owner
+        )));
+    }
+}
+
+#[test]
+fn an_install_grant_preserves_the_chosen_zone_and_its_additional_cost() {
+    let (mut g, owner, _) = reboot_guest("reboot_sonia_nahar_steadfast_salvager");
+    g.piece_mut(owner).unwrap().power = 1;
+    let hand = add(&mut g, "unity");
+    let heap = discard(&mut g, "unity");
+    g.runner.credits = 1;
+    cast(&mut g, "modded");
+    let pick = |uid| Action::Runner(runner::Choice::Pick(uid));
+    assert!(g.actions().contains(&pick(hand)));
+    assert!(g.actions().contains(&pick(heap)));
+    for (mut branch, chosen, remaining) in [(g.clone(), hand, 1), (restore(&g), heap, 0)] {
+        branch.apply(pick(chosen)).unwrap();
+        pass(&mut branch);
+        assert!(has(&branch.rig, chosen));
+        assert_eq!(branch.runner.credits, remaining);
+        assert_eq!(piece(&branch, owner).power, 1 + i16::from(chosen == heap));
+    }
+}
+
+#[test]
+fn horde_power_cycles_and_resumes_its_reward_on_the_host() {
+    let (mut g, owner, guest) = reboot_guest("reboot_the_horde_defiant_disenfrancistos");
+    let before = g.runner.credits;
+    let mut first = g.clone();
+    for _ in 0..2 {
+        first.apply(Action::Run("rd".into())).unwrap();
+        pass(&mut first);
+        assert_eq!(first.runner.credits, before + 2);
+        assert_eq!(piece(&first, owner).power, 1);
+        assert_eq!(piece(&first, guest).power, 0);
+    }
+    g.piece_mut(owner).unwrap().power = 5;
+    g.apply(Action::Run("rd".into())).unwrap();
+    drive(
+        &mut g,
+        |g| matches!(g.runner_pending, Some(runner::Pending::Modes(_))),
+        |_, _| None,
+    );
+    let gain = Action::Runner(runner::Choice::Mode(runner::Mode::Gain));
+    // An instruction already underway keeps its alternatives even when
+    // its owner no longer has the ability to trigger it again.
+    let mut changed = g.clone();
+    changed.piece_mut(guest).unwrap().faceup = false;
+    assert_eq!(
+        changed.ability_print(piece(&changed, owner)),
+        id("dj_fenris").unwrap()
+    );
+    assert_eq!(restore(&changed).actions(), g.actions());
+    // Isolate a lifecycle change during the reward. A Runner re-install
+    // can retain the very same UID and handle on the same turn.
+    let mut replacement = g.clone();
+    let original = piece(&replacement, owner);
+    let old = crate::Source::from(original);
+    let binding = crate::installation::InstalledTarget::from(original);
+    let prior = serde_json::to_vec(&old).unwrap();
+    assert_eq!(serde_json::to_vec(&binding).unwrap(), prior);
+    assert_eq!(
+        serde_json::from_slice::<crate::installation::InstalledTarget>(&prior).unwrap(),
+        binding
+    );
+    let mut card = replacement.take(owner).unwrap();
+    card.power = 3;
+    assert_eq!(crate::Source::from(&card), old);
+    assert_ne!(crate::installation::InstalledTarget::from(&card), binding);
+    replacement.rig.push(card);
+    let mut replacement = restore(&replacement);
+    replacement.apply(gain.clone()).unwrap();
+    pass(&mut replacement);
+    assert_eq!(replacement.runner.credits, before + 2);
+    assert_eq!(piece(&replacement, owner).power, 3);
+    for mut branch in [restore(&g), g] {
+        let menu = branch.actions();
+        assert_eq!(menu.len(), 5);
+        assert!(menu.contains(&gain));
+        assert_eq!(piece(&branch, owner).power, 6);
+        let private = view::view(&branch, Runner, &menu);
+        assert_eq!(private["focus"]["uid"], branch.uid(owner));
+        assert_eq!(private["actions"].as_array().unwrap().len(), 5);
+        let peer = view::view(&branch, Corp, &[]);
+        assert!(peer["actions"].as_array().unwrap().is_empty());
+        branch.apply(gain.clone()).unwrap();
+        pass(&mut branch);
+        assert_eq!(branch.runner.credits, before + 2);
+        assert_eq!(piece(&branch, owner).power, 0);
+        assert_eq!(piece(&branch, guest).power, 0);
+        assert!(branch.apply(gain.clone()).is_err());
+    }
+}
+
+#[test]
+fn a_legacy_mode_prompt_still_resolves_against_its_original_owner() {
+    let mut g = setup();
+    g.runner.identity.id = id("reboot_the_horde_defiant_disenfrancistos").unwrap();
+    g.runner.identity.power = 5;
+    let credits = g.runner.credits;
+    g.apply(Action::Run("rd".into())).unwrap();
+    drive(
+        &mut g,
+        |g| matches!(g.runner_pending, Some(runner::Pending::Modes(_))),
+        |_, _| None,
+    );
+    let signed = serde_json::to_vec(&g.decision_scope()).unwrap();
+    let Some(runner::Pending::Modes(progress)) = &mut g.runner_pending else {
+        unreachable!();
+    };
+    let old = serde_json::json!({
+        "source": g.runner.identity.uid, "passed": 0, "picked": progress.picked
+    });
+    assert_eq!(serde_json::to_value(*progress).unwrap(), old);
+    *progress = serde_json::from_value(old).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(serde_json::to_vec(&g.decision_scope()).unwrap(), signed);
+    assert_eq!(g.actions().len(), 5);
+    g.apply(Action::Runner(runner::Choice::Mode(runner::Mode::Gain)))
+        .unwrap();
+    pass(&mut g);
+    assert_eq!(g.runner.credits, credits + 2);
+    assert_eq!(g.runner.identity.power, 0);
+}
+
 #[test]
 fn the_host_orders_both_liza_instructions_once_across_reopening() {
     let (mut g, owner, guest) = hosted("liza_talking_thunder_prominent_legislator");
@@ -67,6 +256,15 @@ fn the_resource_owns_quetzals_break_and_turn_limit() {
     encounter(&mut g, ice);
     let action = ability(&g, owner).unwrap();
     assert!(ability(&g, guest).is_none());
+    let Action::Ability { index, .. } = action else {
+        unreachable!()
+    };
+    let effective = run::granted::ability(&g, owner, owner, index).unwrap();
+    let view = g.observe(Runner, std::slice::from_ref(&action)).unwrap();
+    let offer = &view.offers[0];
+    assert_eq!(offer.id, Some(piece(&g, owner).id));
+    assert_eq!(offer.copied_ability, Some((piece(&g, guest).id, index)));
+    assert_eq!(offer.direct_ability().unwrap().id, effective.id);
     for mut branch in [restore(&g), g] {
         branch.apply(action.clone()).unwrap();
         assert_eq!(piece(&branch, owner).used, Some(branch.serial));

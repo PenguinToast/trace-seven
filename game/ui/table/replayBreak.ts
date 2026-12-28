@@ -8,7 +8,7 @@ import { moveMessage, type PlaybackMove } from '../../engine/playbackMove.ts'
 import { boardEvents } from '../../logEvents.ts'
 import type { BoardEvent, CardAction, CardPayment, CounterCost, EventRef, ResourceChange, View } from '../../types.ts'
 import { boostKey, breakKeys, paymentKey, receiptKey } from '../../engine/recordedLinks.ts'
-import { splitPrice, totalPrice, type BreakPayment } from './breakPayment.ts'
+import { phaseCosts, splitPrice, totalPrice, type BreakPayment } from './breakPayment.ts'
 import { runSourceFace } from './runReminder.ts'
 
 type Break = Extract<PlaybackMove, { kind: 'break' }>
@@ -28,10 +28,12 @@ function rowNumbers(rows: number[]) {
   return '#' + ranges.join(',')
 }
 
+type Debit = { phase: 'boost' | 'break' | 'pending'; credits: number; counter?: CounterCost; clicks: number; cards: number }
+
 // The activation identifies the ability. Its receipts identify the accounts
 // it actually spent from, including viruses donated by a different card.
-function confirmedPayment(move: Break, events: readonly BoardEvent[], view: Evidence,
-  reference: (e: BoardEvent) => EventRef | undefined): Paid | undefined {
+function debits(move: Break, events: readonly BoardEvent[], view: Evidence,
+  reference: (e: BoardEvent) => EventRef | undefined, activations: readonly string[] = []): Debit[] | undefined {
   const { breaker, cardPayment, counterBoost, breakCounter } = move
   if (!breaker || !('id' in breaker)) return
   const current = new Map<EventRef, BoardEvent>()
@@ -42,7 +44,10 @@ function confirmedPayment(move: Break, events: readonly BoardEvent[], view: Evid
       current.set(ref, e)
     }
   }
-  const payments = new Map<string, { pump: boolean; credits: number; counters: number; clicks: number; cards: number }>()
+  // An authorized activation can be charged before it produces a result.
+  // Only an explicit request link can establish ownership during this gap.
+  const payments = new Map<string, Debit>()
+  for (const key of activations) payments.set(key, { phase: 'pending', credits: 0, clicks: 0, cards: 0 })
   const owned = (a?: CardAction) => a && a.uid === breaker.uid && a.id === breaker.id
   for (const e of events) {
     if (e.kind !== 'run' || (!e.boost && !e.break)) continue
@@ -51,8 +56,9 @@ function confirmedPayment(move: Break, events: readonly BoardEvent[], view: Evid
     const owner = e.boost ? (e.cause?.kind === 'event' ? current.get(e.cause.event) : undefined) : e
     if (!owner || owner.action?.key !== action.key) return
     const prior = payments.get(action.key)
-    if (prior && prior.pump !== !!e.boost) return
-    if (!prior) payments.set(action.key, { pump: !!e.boost, credits: 0, counters: 0, clicks: 0, cards: 0 })
+    const phase = e.boost ? 'boost' : 'break'
+    if (prior && prior.phase !== 'pending' && prior.phase !== phase) return
+    payments.set(action.key, { phase, credits: 0, clicks: 0, cards: 0 })
   }
   // Ignore unrelated changes. Reject a debit if only one of the event
   // and the receipt identifies this invocation.
@@ -85,31 +91,40 @@ function confirmedPayment(move: Break, events: readonly BoardEvent[], view: Evid
     if (paid === undefined) continue
     if (!paid) return
     if (d.kind === 'counter') {
-      if (d.counter !== (paid.pump ? counterBoost : breakCounter)?.type ||
-          (d.counter === 'power' && d.uid !== breaker.uid)) return
-      paid.counters -= d.amount
+      const type = d.counter
+      if ((type !== 'power' && type !== 'virus') || (type === 'power' && d.uid !== breaker.uid) ||
+          (paid.counter && paid.counter.type !== type)) return
+      const matches = (paid.phase !== 'break' && type === counterBoost?.type) ||
+        (paid.phase !== 'boost' && type === breakCounter?.type)
+      if (!matches) return
+      paid.counter = { type, count: (paid.counter?.count ?? 0) - d.amount }
     } else if (d.side === 'runner') {
-      if (paid.pump) return
+      if (paid.phase === 'boost') return
       paid.clicks -= d.amount
     }
   }
   for (const e of events) {
     if ((e.kind !== 'trash' && e.kind !== 'effect') || !e.cardPayment || !e.action || !payments.has(e.action.key)) continue
     const paid = charge(e.action, reference(e))
-    if (!paid || paid.pump || e.cardPayment.kind !== cardPayment?.kind) return
+    if (!paid || paid.phase === 'boost' || e.cardPayment.kind !== cardPayment?.kind) return
     if (e.cardPayment.kind === 'trashSelf' && (e.kind !== 'trash' || e.uid !== breaker.uid)) return
     paid.cards += e.cardPayment.kind === 'trashGrip' ? e.cardPayment.count : 1
   }
-  const all = [...payments.values()]
-  const boosts = all.filter(p => p.pump), breaks = all.filter(p => !p.pump)
+  return [...payments.values()]
+}
+
+function confirmedPayment(move: Break, all?: Debit[]): Paid | undefined {
+  if (!all || all.some(d => d.phase === 'pending')) return
+  const { cardPayment, counterBoost, breakCounter } = move
+  const boosts = all.filter(p => p.phase === 'boost'), breaks = all.filter(p => p.phase === 'break')
   const boost = boosts.reduce((n, p) => n + p.credits, 0)
   const cost = breaks.reduce((n, p) => n + p.credits, 0)
   const cards = cardPayment?.kind === 'trashGrip' ? cardPayment.count : Number(!!cardPayment)
   // Repeated uses of the same quoted activation pay the same rate. A
   // duplicate debit on one cannot stand in for a missing debit on another.
   if (!breaks.length || boost + cost !== (move.credits ?? 0) || (counterBoost && !boosts.length) ||
-      boosts.some(p => p.credits * boosts.length !== boost || p.counters * boosts.length !== (counterBoost?.count ?? 0)) ||
-      breaks.some(p => p.credits * breaks.length !== cost || p.counters * breaks.length !== (breakCounter?.count ?? 0) ||
+      boosts.some(p => p.credits * boosts.length !== boost || (p.counter?.count ?? 0) * boosts.length !== (counterBoost?.count ?? 0)) ||
+      breaks.some(p => p.credits * breaks.length !== cost || (p.counter?.count ?? 0) * breaks.length !== (breakCounter?.count ?? 0) ||
         p.clicks * breaks.length !== (move.clicks ?? 0) || p.cards * breaks.length !== cards)) return
   return { boost: boosts.length ? boost : undefined, cost, counters: breakCounter ? [breakCounter] : [], card: cardPayment }
 }
@@ -156,7 +171,9 @@ function legacyPayment(move: Break, events: readonly BoardEvent[], before: View,
       const down = runSourceFace(after, breaker.uid)?.hosted?.filter(f => f.facedown && up?.some(c => c.uid === f.uid))
       if (down?.length === 1) card = { kind: 'flipHostedCopy' }
     }
-    return { cost: credits || cost, counters, card }
+    if (cost !== (credits ?? 0) || move.clicks ||
+        (breakCounter && spent.filter(c => c.type === breakCounter.type).reduce((n, c) => n + c.count, 0) !== breakCounter.count)) return
+    return { cost, counters, card }
   }
   if (counterBoost && pumps !== counterBoost.count) return
   if (spent.some(c => c.type !== breakCounter?.type) ||
@@ -166,40 +183,72 @@ function legacyPayment(move: Break, events: readonly BoardEvent[], before: View,
 
 type Caption = { message: Message; receipt?: BreakCaption }
 
-// Legacy recordings only establish payment within one decision.
-export function replayBreak(move: Break, before: View, after: View): Caption {
-  return caption(move, before, after, boardEvents(before, after))
+function requested(move: Break): Caption {
+  return { message: msg('Requested · {0}', moveMessage({ ...move, credits: move.credits || undefined })) }
 }
 
-function caption(move: Break, before: View, after: View, events: BoardEvent[], linked?: Request): Caption {
+// Show only withdrawals witnessed so far. A smaller number of broken rows
+// proves neither how many activations were paid for nor what each cost.
+function progress(move: Break, rows: number[], paid: Debit[] | undefined, includeRequest: boolean): Caption {
+  const messages: Message[] = includeRequest ? [requested(move).message] : []
+  if (rows.length) messages.push(msg('Broke {0}', opaque(rowNumbers(rows))))
+  if (paid) {
+    const costs: Message[] = []
+    const credits = paid.reduce((n, p) => n + p.credits, 0)
+    const clicks = paid.reduce((n, p) => n + p.clicks, 0)
+    const cards = paid.reduce((n, p) => n + p.cards, 0)
+    if (credits) costs.push(msg('{0}₡', credits))
+    if (clicks) costs.push(named(clicks === 1 ? '{n} click' : '{n} clicks', { n: clicks }))
+    for (const type of ['power', 'virus'] as const) {
+      const count = paid.reduce((n, p) => p.counter?.type === type ? n + p.counter.count : n, 0)
+      if (count) costs.push(counter(count, type))
+    }
+    if (cards && move.cardPayment) costs.push(cardPaymentMessage(move.cardPayment.kind === 'trashGrip'
+      ? { kind: 'trashGrip', count: cards } : move.cardPayment))
+    if (costs.length) messages.push(msg('Paid so far · {0}', joinMessages(costs, ' + ')))
+  }
+  return { message: joinMessages(messages) }
+}
+
+// Legacy recordings only establish payment within one decision.
+export function replayBreak(move: Break, before: View, after: View): Caption {
+  return caption(move, before, after, boardEvents(before, after)) ?? requested(move)
+}
+
+function caption(move: Break, before: View, after: View, events: BoardEvent[], linked?: Request, initial = true): Caption | undefined {
   const { breaker, ice, credits, clicks, breakCounter, counterBoost } = move
-  const fallback = () => ({ message: moveMessage({ ...move, credits: credits || undefined }) })
   if (!breaker || !('id' in breaker) || !('id' in ice) ||
-      !breaker.uid || !ice.uid || ice.uid !== before.run?.ice) return fallback()
+      !breaker.uid || !ice.uid || ice.uid !== before.run?.ice) return
   const pending = new Set(move.subroutines)
-  if (!pending.size || pending.size !== move.subroutines.length) return fallback()
+  if (!pending.size || pending.size !== move.subroutines.length) return
   if (move.cardPayment !== undefined) {
-    if (!linked && !coversEvents(after, eventCursor(before))) return fallback()
+    if (!linked && !coversEvents(after, eventCursor(before))) return
     // The move names rows before activation. A resolution at the same
     // position after a remap might have broken a different instruction.
     for (const change of (linked ?? after).statChanges ?? [])
       if (change.stat === 'subroutines' && change.uid === ice.uid &&
-          move.subroutines.some(index => change.previousRows?.[index] !== index)) return fallback()
+          move.subroutines.some(index => change.previousRows?.[index] !== index)) return
   }
   for (const e of events) {
     if (e.kind !== 'run') continue
     if (e.boost && (e.boost.source !== breaker.uid || e.boost.ice !== ice.uid ||
-        pending.size < move.subroutines.length)) return fallback()
+        pending.size < move.subroutines.length)) return
     if (e.break) {
       if (e.break.source.uid !== breaker.uid || e.break.ice.uid !== ice.uid ||
-          e.break.source.id !== breaker.id || e.break.ice.id !== ice.id) return fallback()
-      for (const i of e.break.indices) if (!pending.delete(i)) return fallback()
+          e.break.source.id !== breaker.id || e.break.ice.id !== ice.id) return
+      for (const i of e.break.indices) if (!pending.delete(i)) return
     }
   }
-  if (pending.size) return fallback()
+  const charges = move.cardPayment === undefined ? undefined
+    : debits(move, events, linked ?? after, e => linked ? linked.refs.get(e) : eventRef(after, e), linked?.keys)
+  if (pending.size) {
+    const rows = move.subroutines.filter(i => !pending.has(i))
+    if (!rows.length && !charges?.some(d => d.credits || d.counter || d.clicks || d.cards)) return
+    return progress(move, rows, charges, initial)
+  }
   const paid = move.cardPayment === undefined
-    ? legacyPayment(move, events, before, after) : confirmedPayment(move, events, linked ?? after, e => linked ? linked.refs.get(e) : eventRef(after, e))
-  if (!paid) return fallback()
+    ? legacyPayment(move, events, before, after) : confirmedPayment(move, charges)
+  if (!paid) return
   const { boost, cost, counters, card } = paid
   const pieces = breaker.uid === ice.uid ? [ice] : [breaker, ice]
   const names = joinMessages(pieces.map(f => cardName(printedFace(cards[f.id], f.face))))
@@ -215,9 +264,8 @@ function caption(move: Break, before: View, after: View, events: BoardEvent[], l
     const message = joinMessages([names, action, ...counters.map(c => counter(c.count, c.type)), ...(flip ? [flip] : [])])
     return { message, receipt: { names, action, counters, flip } }
   }
-  if (card || clicks || boost + cost !== credits || !(counterBoost || boost)) return fallback()
-  if ((counterBoost && boost) || (breakCounter && cost)) return fallback()
-  const payment = { boost: counterBoost ?? boost, breaks: breakCounter ?? cost }
+  if (card || clicks || boost + cost !== credits || !(counterBoost || boost)) return
+  const payment = phaseCosts(boost, cost, counterBoost, breakCounter)
   const detail = joinMessages([splitPrice(payment), msg('{0}', indices)], ' ')
   return { message: joinMessages([names, totalPrice(payment), detail]), receipt: { names, indices, payment } }
 }
@@ -254,7 +302,7 @@ export function breakCaptions(tape: Tape) {
       if (!root || move.cardPayment === undefined) {
         captions.set(i, replayBreak(move, before, view))
       } else {
-        captions.set(i, { message: moveMessage(move) })
+        captions.set(i, requested(move))
         requests.set(root, { start: i, root, keys: [], refs: new Map(), move, events: [], boardReceipts: [], resources: [], statChanges: [], rows: 0 })
       }
     }
@@ -278,21 +326,41 @@ export function breakCaptions(tape: Tape) {
       const ref = eventRef(view, e)
       if (ref !== undefined) entry.refs.set(e, ref)
       entry.events.push(e)
-      if (e.kind === 'run' && e.break) {
-        entry.rows += e.break.indices.length
+      if ((e.kind === 'trash' || e.kind === 'effect') && e.cardPayment) touched.add(entry)
+      if (e.kind === 'run' && (e.boost || e.break)) {
+        entry.rows += e.break?.indices.length ?? 0
         touched.add(entry)
       }
     }
-    for (const d of view.resources ?? []) if (d.action) owners.get(d.action.key)?.resources.push(d)
-    for (const d of view.boardReceipts ?? []) if (d.action) owners.get(d.action.key)?.boardReceipts.push(d)
+    for (const d of view.resources ?? []) {
+      const entry = d.action && owners.get(d.action.key)
+      if (!entry) continue
+      entry.resources.push(d)
+      if (d.reason === 'paid' && d.amount < 0) touched.add(entry)
+    }
+    for (const d of view.boardReceipts ?? []) {
+      const entry = d.action && owners.get(d.action.key)
+      if (!entry) continue
+      entry.boardReceipts.push(d)
+      if ((d.kind === 'counter' || d.kind === 'clicks' || d.kind === 'clickCost') && d.amount < 0) touched.add(entry)
+    }
     for (const d of view.statChanges ?? []) if (d.stat === 'subroutines')
       for (const entry of requests.values()) if ('uid' in entry.move.ice && entry.move.ice.uid === d.uid) entry.statChanges.push(d)
+    // An intervening break can also resume its parent on this frame.
+    // Keep both owners' information, in the order of their outcomes.
+    const updates: Caption[] = []
     for (const entry of touched) {
+      const result = caption(entry.move, views[entry.start - 1], view, entry.events, entry, i === entry.start)
+      if (result) updates.push(result)
+      else if (i === entry.start) updates.push(requested(entry.move))
       if (entry.rows < entry.move.subroutines.length) continue
-      const result = caption(entry.move, views[entry.start - 1], view, entry.events, entry)
-      if (result.receipt) captions.set(i, result)
       requests.delete(entry.root)
       for (const key of entry.keys) owners.delete(key)
+    }
+    if (updates.length) {
+      if (move?.kind === 'break' && ![...touched].some(e => e.start === i))
+        updates.unshift(captions.get(i)!)
+      captions.set(i, updates.length === 1 ? updates[0] : { message: joinMessages(updates.map(u => u.message)) })
     }
   }
   byTape.set(tape, captions)

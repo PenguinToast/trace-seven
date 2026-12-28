@@ -261,7 +261,8 @@ impl Seat<'_> {
                 exposed,
             } => (turns, drawn, prior, exposed),
         };
-        let hand = runner.hand_size.saturating_sub(prior.cards as usize);
+        let spent = prior.cards as usize + prior.event.map_or(0, |e| e.cards);
+        let hand = runner.hand_size.saturating_sub(spent);
         let space = (runner.limit.max(0) as usize).saturating_sub(hand);
         let committed = prior.clicks;
         let preparation = (clicks * turns - committed).max(0);
@@ -291,7 +292,7 @@ impl Seat<'_> {
         };
         let attack = Attack {
             installs: if turns == 0 { text.map_or(0, |d| self.steal_rig_shortfall(d)) } else { 0 },
-            grip: (hand+drawn.min(space)) as i64 - i64::from(prior.event.is_some()),
+            grip: (hand+drawn.min(space)) as i64,
             reserve,
             draws,
             install_during_run:runner.active_identity.and_then(definition).is_some_and(|d|
@@ -357,15 +358,23 @@ impl Seat<'_> {
                 refreshed: turns > 0,
             }
         });
-        let mut answers = answers::Answers::new(self, list, room, change, rez, window);
-        if answers.consider(&attack, public, 0, None) {
+        let mut answers = answers::Answers::new(
+            self,
+            list,
+            room,
+            change,
+            rez,
+            window,
+            attack.grip..=launch.grip,
+        );
+        use answers::Setup;
+        if answers.choices(&attack, &[(public, 0)], Setup::Ready, None) {
             return 1.;
         }
 
         // An access lock expires when the run ends. Breaking and trashing
         // the outside ice on a first run can open an ordinary second run.
-        // Count the event like a one-click setup card, pay its full break,
-        // and require the remaining layers to allow access on the follow-up.
+        // Pay the event and break before checking the remaining layers.
         if let Some(outer) = change.layers(room).next()
             && let Some((fee, 0)) = self
                 .rig()
@@ -398,22 +407,22 @@ impl Seat<'_> {
                     launch,
                 );
                 let proposed = matches!(change, Layer::Outside(_)).then_some(room.id.as_str());
-                let Some(event) = self.view.projected_event(id, proposed, window) else {
+                let Some(event) = self.view.event_quote(id, proposed, window) else {
                     continue;
                 };
-                let price = event.pool
-                    + (crate::encounter::LayerCost::enter(outer)
-                        .with_break(fee)
-                        .ordinary(0)
-                        - self.view.corp.bad_pub)
-                        .max(0);
-                if answers.consider_install(
+                let price = (crate::encounter::LayerCost::enter(outer)
+                    .with_break(fee)
+                    .ordinary(0)
+                    - self.view.corp.bad_pub)
+                    .max(0);
+                if answers.choices(
                     &attack,
-                    follow_up,
+                    &[(follow_up, price)],
+                    Setup::Removal {
+                        copies: if held { 0 } else { copies },
+                        play: event,
+                    },
                     None,
-                    price,
-                    if held { 0 } else { copies },
-                    false,
                 ) {
                     return 1.;
                 }
@@ -454,6 +463,10 @@ impl Seat<'_> {
                 })
             .max(0);
             let price = self.install_payment(id, price, None, 0).0;
+            let setup = Setup::Install {
+                copies: if held { 0 } else { copies },
+                program: card.kind == Kind::Program,
+            };
             if hosted {
                 // One prospective card can be attached to only one layer.
                 // Its host and subtype changes must enable the *same* route.
@@ -476,7 +489,7 @@ impl Seat<'_> {
                         price,
                     ));
                 }
-                if answers.consider_any(&attack, &routes, Some(if held { 0 } else { copies })) {
+                if answers.choices(&attack, &routes, setup, None) {
                     return 1.;
                 }
                 continue;
@@ -511,14 +524,7 @@ impl Seat<'_> {
             if !guard.stop && card.kind == Kind::Program && copies > usize::from(held) {
                 targets.push((guard, i64::from(card.cost.unwrap_or_default())));
             }
-            if answers.consider_install(
-                &attack,
-                guard,
-                event_guard,
-                price,
-                if held { 0 } else { copies },
-                card.kind == Kind::Program,
-            ) {
+            if answers.choices(&attack, &[(guard, price)], setup, event_guard) {
                 return 1.;
             }
         }

@@ -71,11 +71,13 @@ impl Offer {
         }
     }
 
-    fn ability(&mut self, b: &Board<'_>, p: &Piece, index: usize) {
-        self.target(b, p.uid);
-        let Some(text) = b.g.printed_ability(p, index) else {
-            return;
-        };
+    fn direct_terms(
+        &mut self,
+        g: &crate::Game,
+        p: &Piece,
+        index: usize,
+    ) -> Option<crate::terms::PrintedAbility> {
+        let text = g.printed_ability(p, index)?;
         let ability = text.ability;
         if self.id == Some(p.id) {
             if p.id == text.print {
@@ -85,8 +87,17 @@ impl Offer {
             }
         }
         self.ability_terms(ability);
+        Some(text)
+    }
+
+    fn ability(&mut self, b: &Board<'_>, p: &Piece, index: usize) {
+        self.target(b, p.uid);
+        let Some(text) = self.direct_terms(b.g, p, index) else {
+            return;
+        };
+        let ability = text.ability;
         if !b.seat.is_corp()
-            && let Some(install) = definition(p.id).and_then(|d| d.heap_install)
+            && let Some(install) = text.definition.heap_install
             && ability.effects().contains(&Effect::Runner(
                 trace7_cards::RunnerEffect::InstallProgramFromHeap,
             ))

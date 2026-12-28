@@ -29,8 +29,10 @@ pub struct GripPump {
 pub struct Combo {
     pub ice: Uid,
     pub cards: usize,
-    pub per: BreakLimit,
-    pub viruses: u8,
+    // Preserve the existing signed representation. The rate on selection
+    // is authoritative for display and for every follow-up activation.
+    per: BreakLimit,
+    viruses: u8,
     pub selection: BreakTerms,
 }
 
@@ -47,29 +49,19 @@ impl Combo {
         let BreakPayment::Virus(viruses) = breaker.payment else {
             return None;
         };
-        let counters = g.viruses(p).checked_div(i16::from(viruses))?;
-        if amount <= 0 || counters <= 0 || !g.pump_can_help(p) || g.run_breaker_tax() > 0 {
+        if amount <= 0 || !g.pump_can_help(p) || g.preferred_break(p).is_some() {
             return None;
         }
-        let gap = i32::from(run::strength(g, ice)?) - i32::from(run::strength(g, p.uid)?);
-        if gap <= 0 {
+        let plan = run::plan_with_pump(g, p, breaker, amount)?;
+        let cards = usize::try_from(plan.times).ok()?;
+        if cards == 0 || cards > g.runner.hand.len() || plan.boost != 0 {
             return None;
         }
-        let cards = usize::try_from((gap - 1) / i32::from(amount) + 1).ok()?;
-        if cards > g.runner.hand.len() {
-            return None;
-        }
-        let per = breaker.break_count;
-        let capacity = per
-            .capacity(run.subs.len())
-            .saturating_mul(counters as usize);
-        let mut selection = g.break_terms(run, p.uid, capacity);
-        selection.rate.per = per;
-        selection.rate.payment = breaker.payment;
+        let selection = plan.selection(g, run, p.uid);
         (selection.max != 0).then_some(Self {
             ice,
             cards,
-            per,
+            per: plan.per,
             viruses,
             selection,
         })
@@ -136,29 +128,31 @@ impl GripPump {
             let quote = next.combo?;
             return (next.amount == self.amount
                 && quote.cards == remaining
-                && quote.per == q.per
-                && quote.viruses == q.viruses
+                && quote.selection.rate == q.selection.rate
                 && quote.selection.accepts(rows))
             .then_some(GripFollow::Activate);
         }
         let step = match *action {
-            Action::Encounter(Choice::Break { uid, cost: 0, .. }) if uid == p.uid => {
+            Action::Encounter(Choice::Break { uid, cost, .. })
+                if uid == p.uid && cost == q.selection.rate.credits =>
+            {
                 GripFollow::PickRows
             }
             Action::Encounter(Choice::FullBreak {
                 uid,
-                cost: 0,
+                cost,
                 boost: 0,
-            }) if uid == p.uid && run.subs.len() == 1 => GripFollow::Activate,
+            }) if uid == p.uid && cost == q.selection.rate.credits && run.subs.len() == 1 => {
+                GripFollow::Activate
+            }
             _ => return None,
         };
         let plan = run::break_plan(g, p.uid)?;
+        let live = plan.selection(g, run, p.uid);
         if g.preferred_break(p).is_some()
-            || plan.price != 0
-            || plan.boost != 0
-            || plan.payment != BreakPayment::Virus(q.viruses)
-            || plan.per != q.per
-            || !g.break_terms(run, p.uid, plan.max).accepts(rows)
+            || plan.times != 0
+            || live.rate != q.selection.rate
+            || !live.accepts(rows)
         {
             return None;
         }

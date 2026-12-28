@@ -205,26 +205,16 @@ impl Seat<'_> {
             .sum()
     }
 
-    /// Only event-specific balances reduce the price before a run.
-    /// They cannot also pay for entry, breaking or stealing. Quote
-    /// the refreshed balance only when valuing another recurring source.
+    /// Recurring event credits for valuation of another source.
     pub(crate) fn event_accounts(&self, run: bool, refreshed: bool) -> i64 {
-        self.view.runner.event_terms.funds(run).recurring(refreshed)
+        let funds = self.view.runner.event_terms.funds;
+        if refreshed { funds.refreshed() } else { funds }.recurring(run)
     }
 
-    /// Restricted money used *before* this event. These accounts cannot
-    /// also fund entry or an encounter. Never discount an initiation toll.
-    pub(crate) fn event_payment(&self, id: PrintId, charge: i64) -> i64 {
-        if charge <= 0 || id.card().kind != Kind::Event {
-            return 0;
-        }
-        let restricted = self
-            .view
-            .runner
-            .event_terms
-            .funds(id.card().has_subtype("run"))
-            .available(false);
-        charge.min(restricted)
+    /// Pay before the run starts using this turn's live balances.
+    pub(crate) fn event_payment(&self, id: PrintId, charge: i64) -> trace7_rules::pay::EventDebit {
+        let mut funds = self.view.runner.event_terms.funds;
+        funds.pay(id, charge)
     }
 
     /// Quote one immediate program installation. A previous installment

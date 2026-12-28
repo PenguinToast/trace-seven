@@ -331,44 +331,111 @@ fn runner_banks(g: &Game) -> impl Iterator<Item = &Piece> {
         .chain(g.current(Runner))
 }
 
-/// Dedicated event accounts are used before an event can create a run.
-/// Keep stored credits separate when comparing two uses of a companion.
-#[derive(Clone, Copy, Debug, Default, Hash, PartialEq, Serialize)]
-pub struct EventFunds {
+/// Credits with the same legal uses can share a balance in a forecast.
+/// A refresh restores the recurring allowance only.
+#[derive(Clone, Copy, Debug, Default, Hash, PartialEq, Eq, Serialize)]
+struct Balance {
     recurring: i16,
     refreshed: i16,
     stored: i16,
 }
 
+impl Balance {
+    fn add(&mut self, g: &Game, p: &Piece, a: Account) {
+        if a.recurring {
+            self.recurring = self.recurring.saturating_add(a.total);
+            self.refreshed = self
+                .refreshed
+                .saturating_add(g.refresh_balance(p).unwrap_or(a.total));
+        } else {
+            self.stored = self.stored.saturating_add(a.total);
+        }
+    }
+
+    fn spend(&mut self, mut due: i64) -> i64 {
+        for source in [&mut self.recurring, &mut self.stored] {
+            let paid = due.min(i64::from(*source));
+            *source -= paid as i16;
+            due -= paid;
+        }
+        due
+    }
+}
+
+/// Every eligible physical account enters exactly one class. A credit
+/// usable before and during a run must leave both budgets when spent.
+#[derive(Clone, Copy, Debug, Default, Hash, PartialEq, Eq, Serialize)]
+pub struct EventFunds {
+    run_only: Balance,
+    any_event: Balance,
+    shared: Balance,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct EventDebit {
+    pub pool: i64,
+    /// Already included in ordinary run funding.
+    pub shared: i64,
+}
+
 impl EventFunds {
-    pub(crate) fn observe(g: &Game, purpose: Purpose) -> Self {
+    pub(crate) fn observe(g: &Game) -> Self {
         let mut funds = Self::default();
         for p in runner_banks(g) {
-            let Some(a) = Account::eligible(g, p, purpose, None, None, Window::BeforeRun) else {
+            let eligible =
+                |purpose| Account::eligible(g, p, purpose, None, None, Window::BeforeRun);
+            // A run event can use every regular event account as well.
+            let Some(a) = eligible(Purpose::PlayRunEvent) else {
                 continue;
             };
-            if a.recurring {
-                funds.recurring = funds.recurring.saturating_add(a.total);
-                funds.refreshed = funds
-                    .refreshed
-                    .saturating_add(g.refresh_balance(p).unwrap_or(a.total));
+            let balance = if eligible(Purpose::Ordinary).is_some() {
+                &mut funds.shared
+            } else if eligible(Purpose::PlayEvent).is_some() {
+                &mut funds.any_event
             } else {
-                funds.stored = funds.stored.saturating_add(a.total);
-            }
+                &mut funds.run_only
+            };
+            balance.add(g, p, a);
         }
         funds
     }
 
-    pub fn recurring(self, refreshed: bool) -> i64 {
-        i64::from(if refreshed {
-            self.refreshed
-        } else {
-            self.recurring
-        })
+    pub fn refreshed(mut self) -> Self {
+        for b in [&mut self.run_only, &mut self.any_event, &mut self.shared] {
+            b.recurring = b.refreshed;
+        }
+        self
     }
 
-    pub fn available(self, refreshed: bool) -> i64 {
-        self.recurring(refreshed) + i64::from(self.stored)
+    pub fn recurring(self, run: bool) -> i64 {
+        i64::from(self.any_event.recurring)
+            + i64::from(self.shared.recurring)
+            + if run {
+                i64::from(self.run_only.recurring)
+            } else {
+                0
+            }
+    }
+
+    /// Reserve the narrowest accounts first. The caller still has to
+    /// cover the pool portion before receiving any proceeds of the play.
+    pub fn pay(&mut self, id: PrintId, price: i64) -> EventDebit {
+        let mut due = price.max(0);
+        if id.card().kind != Kind::Event {
+            return EventDebit {
+                pool: due,
+                shared: 0,
+            };
+        }
+        if id.card().has_subtype("run") {
+            due = self.run_only.spend(due);
+        }
+        due = self.any_event.spend(due);
+        let pool = self.shared.spend(due);
+        EventDebit {
+            pool,
+            shared: due - pool,
+        }
     }
 }
 

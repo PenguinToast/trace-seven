@@ -59,7 +59,7 @@ impl Game {
 
     fn power_amount(&self, source: Uid) -> Option<i16> {
         let p = self.piece(source)?;
-        let terms = definition(p.id)?.power_purchase?;
+        let terms = self.ability_text(p)?.power_purchase?;
         let budget = Budget {
             credits: pay::ability(self, source),
             strength: strength(self, source).unwrap_or_default(),

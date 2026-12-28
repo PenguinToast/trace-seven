@@ -164,6 +164,51 @@ fn restrictions_or_missing_counters_only_remove_the_break_shortcut() {
     }
 }
 
+#[test]
+fn grip_and_virus_payments_reserve_the_fee_for_each_pair() {
+    use crate::native::matches::selective::midway;
+    for credits in [0, 1, 2] {
+        let mut game = midway(
+            "spiderweb",
+            json!([{"id":"audrey_v2","counters":{"virus":2}}]),
+            credits,
+            false,
+        );
+        let (index, row) = pump(&game);
+        assert_eq!(row["gripPump"], 3);
+        if credits == 0 {
+            assert!(row.get("gripBreak").is_none());
+            continue;
+        }
+        assert_eq!(row["gripBreak"]["price"], 1);
+        assert_eq!(row["gripBreak"]["breakCounter"]["count"], 1);
+        let all = select(&game, &[0, 1, 2]);
+        if credits == 1 {
+            assert!(Sequence::new(&game, all, index).is_err());
+            assert_eq!(game.trusted_game().runner.hand.len(), 1);
+            assert_eq!(game.trusted_game().rig[0].virus, 2);
+            let pair = select(&game, &[0, 2]);
+            pay(&mut game, index, pair);
+        } else {
+            pay(&mut game, index, all);
+        }
+        let g = game.trusted_game();
+        assert_eq!(g.runner.credits, 0);
+        assert_eq!(g.rig[0].virus, 2 - credits);
+        assert!(g.runner.hand.is_empty());
+        assert_eq!(
+            g.run
+                .as_ref()
+                .unwrap()
+                .subs
+                .iter()
+                .map(|s| s.broken)
+                .collect::<Vec<_>>(),
+            [true, credits == 2, true]
+        );
+    }
+}
+
 // gripBreak:91
 #[test]
 fn each_pair_and_the_last_unpaired_row_spend_virus_without_using_credits() {

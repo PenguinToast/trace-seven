@@ -92,6 +92,131 @@ fn a_pending_heap_destination_preserves_host_waivers_and_memory_providers() {
 }
 
 #[test]
+fn forced_memory_cannot_drop_a_host_when_its_grant_is_worth_more_than_it_uses() {
+    let mut g = table();
+    let host = install(&mut g, "leprechaun");
+    let space = install(&mut g, "reboot_negative_space");
+    g.piece_mut(space).unwrap().host = Some(host);
+    let opus = install(&mut g, "magnum_opus");
+    let breakers = ["corroder", "mimic", "unity"].map(|name| install(&mut g, name));
+    assert_eq!(memory(&g), 4);
+    memory::reduce(&mut g, 2, 0, 0, 0);
+    let trash = |uid| Action::Runner(Choice::Trash(uid));
+    let legal = [opus, breakers[0], breakers[1], breakers[2]].map(trash);
+    assert_eq!(g.actions(), legal);
+    assert!(g.apply(trash(host)).is_err());
+
+    // Older versions offered the host without accounting for the lost
+    // utility slots. There is no legal completion of that tentative pick.
+    let Some(Pending::OverMemory { selected, .. }) = &mut g.runner_pending else {
+        panic!("missing forced trash");
+    };
+    selected.push(host);
+    let mut g = restore(&g);
+    assert_eq!(g.actions(), legal);
+    g.apply(trash(opus)).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.actions(), breakers.map(trash));
+    assert!(g.runner.discard.is_empty());
+    g.apply(trash(breakers[1])).unwrap();
+    assert_eq!(
+        g.runner.discard.iter().map(|p| p.uid).collect::<Vec<_>>(),
+        [opus, breakers[1]]
+    );
+    assert!(g.rig.iter().any(|p| p.uid == host));
+    assert_eq!((memory(&g), max_memory(&g)), (2, 2));
+}
+
+#[test]
+fn forced_memory_counts_the_loss_of_a_hosted_breaker_only_once() {
+    let mut g = table();
+    let host = install(&mut g, "baba_yaga");
+    let child = install(&mut g, "corroder");
+    g.piece_mut(child).unwrap().host = Some(host);
+    let other = ["mimic", "unity"].map(|name| install(&mut g, name));
+    memory::reduce(&mut g, 2, 0, 0, 0);
+    let trash = |uid| Action::Runner(Choice::Trash(uid));
+    let mut entire = restore(&g);
+    entire.apply(trash(host)).unwrap();
+    assert_eq!(entire.rig.iter().map(|p| p.uid).collect::<Vec<_>>(), other);
+    g.apply(trash(child)).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.actions(), other.map(trash));
+    assert!(g.apply(trash(host)).is_err());
+    g.apply(trash(other[0])).unwrap();
+    assert_eq!(
+        g.rig.iter().map(|p| p.uid).collect::<Vec<_>>(),
+        [host, other[1]]
+    );
+}
+
+#[test]
+fn forced_memory_matches_exhaustive_slot_assignments_and_minimal_trash_sets() {
+    // Assign each MU individually. A Bishop fits either restricted type,
+    // a Knight only chess and each of Magnum Opus's two MU only utility.
+    fn assign(units: &[u8], slots: u8) -> bool {
+        let Some((&first, rest)) = units.split_first() else {
+            return true;
+        };
+        (0..8).any(|i| slots & first & (1 << i) != 0 && assign(rest, slots ^ (1 << i)))
+    }
+    let mut base = table();
+    install(&mut base, "deep_red");
+    install(&mut base, "reboot_negative_space");
+    let programs = [
+        "reboot_bishop",
+        "knight",
+        "magnum_opus",
+        "mimic",
+        "corroder",
+    ]
+    .map(|name| install(&mut base, name));
+    for general in 0..=2 {
+        for chess in 0..=2 {
+            for utility in 0..=2 {
+                let mut g = base.clone();
+                let loss = 9 - general - chess - utility;
+                memory::reduce(&mut g, loss as u8, 0, 3 - chess, 2 - utility);
+                let any = (1 << general) - 1u8;
+                let red = ((1 << chess) - 1u8) << 2;
+                let space = ((1 << utility) - 1u8) << 4;
+                let permissions = [red | space, red, space, 0, 0];
+                let fits = |mask: u8| {
+                    let units: Vec<_> = [0, 1, 2, 2, 3, 4]
+                        .into_iter()
+                        .filter(|i| mask & (1 << i) == 0)
+                        .map(|i| permissions[i] | any)
+                        .collect();
+                    assign(&units, any | red | space)
+                };
+                let minimal: Vec<_> = (1..32u8)
+                    .filter(|&m| {
+                        fits(m) && (0..5).all(|i| m & (1 << i) == 0 || !fits(m ^ (1 << i)))
+                    })
+                    .collect();
+                for prior in (0..32u8).filter(|m| !fits(*m)) {
+                    let chosen: Vec<_> = programs
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(i, &uid)| (prior & (1 << i) != 0).then_some(uid))
+                        .collect();
+                    for (i, &uid) in programs.iter().enumerate() {
+                        let pick = 1 << i;
+                        let expected =
+                            prior & pick == 0 && minimal.iter().any(|&m| (prior | pick) & !m == 0);
+                        assert_eq!(
+                            memory::valid_trash(&g, &chosen, g.piece(uid).unwrap()),
+                            expected,
+                            "slots {general}/{chess}/{utility}, prior {prior:b}, pick {i}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn replacing_a_memory_provider_requires_the_full_install_to_fit_the_surviving_rig() {
     let keep = Action::Runner(Choice::Keep);
     let replace = |uid| Action::Runner(Choice::Replace(uid));

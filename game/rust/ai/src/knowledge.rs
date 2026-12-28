@@ -684,7 +684,7 @@ impl Knowledge {
             let Some(event) = v.opening_event(print, None) else {
                 continue;
             };
-            if event.pool > v.runner.credits {
+            if event.debit.pool > v.runner.credits {
                 continue;
             }
             let chance = if self.held(print.name()) {

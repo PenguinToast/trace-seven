@@ -15,6 +15,21 @@ impl Definition {
             .sum()
     }
 
+    /// Grip cards consumed in addition to the played card itself.
+    /// Damage in the instructions (or at the end of a run) happens later.
+    pub fn additional_grip_cost(&self) -> usize {
+        self.pay_extra
+            .iter()
+            .filter_map(|effect| match effect {
+                Effect::DamageCost(_, n)
+                | Effect::RunnerPile(crate::selection::RunnerPile::TrashGrip(n)) => {
+                    Some(usize::from(*n))
+                }
+                _ => None,
+            })
+            .sum()
+    }
+
     /// A score can be repeated after paying an additional cost or after
     /// resolving a full group. A partial group never earns the repeat.
     pub fn forfeits_to_repeat_score(&self) -> Option<usize> {

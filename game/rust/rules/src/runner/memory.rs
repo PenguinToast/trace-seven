@@ -6,7 +6,7 @@ use super::{
     modifiers,
 };
 use crate::{Game, Piece, Uid};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use trace7_cards::Modifier;
 
 fn size(g: &Game, p: &Piece) -> i16 {
@@ -48,27 +48,6 @@ struct Ledger {
     flexible: i16,
 }
 
-#[derive(Clone, Copy)]
-enum Pool {
-    Ordinary,
-    Virus,
-    Chess,
-    Utility,
-}
-
-fn category(p: &Piece) -> Pool {
-    let print = p.id.card();
-    if print.has_subtype("caissa") {
-        Pool::Chess
-    } else if print.has_subtype("virus") {
-        Pool::Virus
-    } else if print.has_subtype("icebreaker") {
-        Pool::Ordinary
-    } else {
-        Pool::Utility
-    }
-}
-
 impl Ledger {
     fn new(g: &Game) -> Self {
         Self::new_in(g, g.rig.iter())
@@ -86,7 +65,7 @@ impl Ledger {
 
     fn provided<'a>(g: &'a Game, rig: impl Iterator<Item = &'a Piece>) -> Self {
         let mut result = Self::default();
-        for bonus in super::active_modifiers(g, rig) {
+        for (_, bonus) in super::active_modifiers(g, rig) {
             match bonus {
                 Modifier::VirusMemory(n) => result.virus += n,
                 Modifier::CaissaMemory(n) => result.chess += n,
@@ -115,16 +94,19 @@ impl Ledger {
             return 0;
         }
         let before = self.overflow();
-        match category(p) {
-            Pool::Ordinary => return n,
-            Pool::Virus => self.virus -= n,
-            Pool::Utility => self.utility -= n,
-            Pool::Chess
-                if p.id.card().has_subtype("icebreaker") || p.id.card().has_subtype("virus") =>
-            {
-                self.chess -= n
+        let print = p.id.card();
+        if print.has_subtype("caissa") {
+            if print.has_subtype("icebreaker") || print.has_subtype("virus") {
+                self.chess -= n;
+            } else {
+                self.flexible += n;
             }
-            Pool::Chess => self.flexible += n,
+        } else if print.has_subtype("virus") {
+            self.virus -= n;
+        } else if print.has_subtype("icebreaker") {
+            return n;
+        } else {
+            self.utility -= n;
         }
         self.overflow() - before
     }
@@ -136,13 +118,15 @@ fn providers(g: &Game) -> impl Iterator<Item = &Piece> {
             removable(p, &[])
                 && (changes.memory != 0
                     || changes.link != 0
-                    || modifiers(p).iter().any(|m| {
-                        matches!(
-                            m,
-                            Modifier::VirusMemory(_)
-                                | Modifier::CaissaMemory(_)
-                                | Modifier::UtilityMemory(_)
-                        )
+                    || g.ability_text(p).is_some_and(|d| {
+                        d.modifiers.iter().any(|m| {
+                            matches!(
+                                m,
+                                Modifier::VirusMemory(_)
+                                    | Modifier::CaissaMemory(_)
+                                    | Modifier::UtilityMemory(_)
+                            )
+                        })
                     }))
         })
         .map(|(p, _)| p)
@@ -248,7 +232,7 @@ fn required(g: &Game, incoming: &Piece, providers: &[&Piece], id: Uid) -> bool {
 /// against the same surviving rig, including programs lost with a host.
 pub(super) fn retained<'a>(
     g: &'a Game,
-    removed: &'a [Uid],
+    removed: &[Uid],
     candidate: Option<Uid>,
 ) -> impl Iterator<Item = &'a Piece> + Clone {
     g.rig
@@ -520,69 +504,124 @@ pub fn unused_memory(g: &Game) -> i16 {
             .sum::<i16>()
 }
 
-#[derive(Default)]
-struct Group {
-    cap: i16,
-    required: i16,
-    smallest: Option<i16>,
-    available: Vec<i16>,
+/// Older saves could include a host whose loss also removed a grant
+/// needed by the survivors. Nothing has moved until the final choice.
+/// Keep the longest prefix the Runner can legally complete.
+pub(super) fn pending<'a>(g: &Game, mut selected: &'a [Uid]) -> &'a [Uid] {
+    while let Some((&last, earlier)) = selected.split_last() {
+        if g.rig
+            .iter()
+            .any(|p| p.uid == last && valid_trash(g, earlier, p))
+        {
+            break;
+        }
+        selected = earlier;
+    }
+    selected
 }
 
-/// CR 10.3.1e. Keep the largest minimum contribution for each attainable
-/// sum. Removing a card in a restricted pool can release at most the
-/// ordinary MU occupied by that whole pool.
+/// CR 10.3.1e. A selection is complete only if its survivors fit and
+/// restoring any one selected program (including its children and grants)
+/// would break the limit. A partial selection must have such a completion.
 pub(super) fn valid_trash(g: &Game, selected: &[Uid], candidate: &Piece) -> bool {
     if !removable(candidate, selected) || size(g, candidate) == 0 {
         return false;
     }
-    let mut groups: [Group; 4] = Default::default();
-    let mut ledger = Ledger::new(g);
-    for p in g.rig.iter().filter(|p| p.faceup) {
-        let n = size(g, p);
-        if n == 0 {
-            continue;
+    let mut removed = selected.to_vec();
+    removed.push(candidate.uid);
+    if fits(g, &removed) {
+        return restorations(&removed).all(|kept| !fits(g, &kept));
+    }
+
+    // Only sources of capacity and hosts can affect another program's
+    // presence or charge. Decide these first, before pooling like demands.
+    let grants: Vec<_> = providers(g).map(|p| p.uid).collect();
+    let dependent: Vec<_> = retained(g, &removed, None)
+        .filter(|p| removable(p, &[]) && size(g, p) > 0)
+        .filter(|p| {
+            grants.contains(&p.uid)
+                || g.rig.iter().any(|q| {
+                    q.uid != p.uid
+                        && q.host.is_some()
+                        && (grants.contains(&q.uid) || size(g, q) > 0)
+                        && super::program_hosts::leaving(g, q, &[], Some(p.uid))
+                })
+        })
+        .map(|p| p.uid)
+        .collect();
+    completions(g, &mut removed, &dependent, 0)
+}
+
+pub(super) fn fits(g: &Game, removed: &[Uid]) -> bool {
+    let rig = retained(g, removed, None);
+    usage(g, rig.clone(), None) <= super::install::limit_in(g, g.runner.hand.len(), rig, |_, _| {})
+}
+
+fn restorations(removed: &[Uid]) -> impl Iterator<Item = Vec<Uid>> {
+    removed
+        .iter()
+        .map(|uid| removed.iter().copied().filter(|v| v != uid).collect())
+}
+
+fn completions(g: &Game, removed: &mut Vec<Uid>, dependent: &[Uid], index: usize) -> bool {
+    if let Some(&uid) = dependent.get(index) {
+        if completions(g, removed, dependent, index + 1) {
+            return true;
         }
-        let group = &mut groups[category(p) as usize];
-        group.cap += ledger.reserve(p, n);
-        if p.uid == candidate.uid || selected.contains(&p.uid) {
-            group.required += n;
-            group.smallest = Some(group.smallest.map_or(n, |prior| prior.min(n)));
-        } else {
-            group.available.push(n);
+        removed.push(uid);
+        let possible = completions(g, removed, dependent, index + 1);
+        removed.pop();
+        return possible;
+    }
+
+    // In each rig, allocate the programs that must stay. An independent
+    // program can then be kept or omitted. If a solution omits redundant
+    // independent programs, restoring them until the set is minimal cannot
+    // make any of the required trashes redundant: they only consume MU.
+    let optional: Vec<_> = retained(g, removed, None)
+        .filter(|p| removable(p, &[]) && !dependent.contains(&p.uid) && size(g, p) > 0)
+        .collect();
+    let mut rigs = vec![retained(g, removed, None).collect::<Vec<_>>()];
+    rigs.extend(restorations(removed).map(|ids| retained(g, &ids, None).collect()));
+    let fixed = |rig: &[&Piece]| {
+        let all = rig.iter().copied();
+        let room = Room {
+            general: super::install::limit_in(g, g.runner.hand.len(), all.clone(), |_, _| {}),
+            pools: Ledger::new_in(g, all.clone()),
+        };
+        all.clone()
+            .filter(|p| p.faceup && !optional.iter().any(|q| p.uid == q.uid))
+            .try_fold(room, |room, p| room.keep(p, size_in(g, p, all.clone())))
+    };
+    let Some(surviving) = fixed(&rigs[0]) else {
+        return false;
+    };
+    let restored: Vec<_> = rigs[1..].iter().map(|rig| fixed(rig)).collect();
+    if restored.iter().all(Option::is_none) {
+        return true;
+    }
+    // Each distinct allocation matters once, irrespective of the number
+    // of program subsets reaching it or the order in which they were installed.
+    let mut states = BTreeSet::from([(surviving, restored)]);
+    for p in optional {
+        let sizes: Vec<_> = rigs
+            .iter()
+            .map(|rig| size_in(g, p, rig.iter().copied()))
+            .collect();
+        for (room, mut restored) in states.clone() {
+            let Some(kept) = room.keep(p, sizes[0]) else {
+                continue;
+            };
+            for (trial, &n) in restored.iter_mut().zip(&sizes[1..]) {
+                *trial = trial.and_then(|r| r.keep(p, n));
+            }
+            if restored.iter().all(Option::is_none) {
+                return true;
+            }
+            states.insert((kept, restored));
         }
     }
-    let need = groups.iter().map(|g| g.cap).sum::<i16>() - max_memory(g);
-    let mut totals = BTreeMap::from([(0, i16::MAX)]);
-    for group in groups {
-        if group.cap == 0 {
-            if group.required > 0 {
-                return false;
-            }
-            continue;
-        }
-        let mut subsets = BTreeMap::from([(group.required, group.smallest.unwrap_or(i16::MAX))]);
-        for amount in group.available {
-            for (n, least) in subsets.clone() {
-                if n < group.cap && n < need {
-                    let value = subsets.entry(n + amount).or_default();
-                    *value = (*value).max(least.min(amount));
-                }
-            }
-        }
-        let mut next = BTreeMap::new();
-        for (sum, least) in totals {
-            for (&n, &min) in &subsets {
-                let available = sum + n.min(group.cap);
-                let contribution = least.min(min - (n - group.cap).max(0));
-                if contribution > 0 && available - contribution < need {
-                    let value = next.entry(available).or_insert(0i16);
-                    *value = (*value).max(contribution);
-                }
-            }
-        }
-        totals = next;
-    }
-    totals.keys().any(|&n| n >= need)
+    false
 }
 
 /// Penalties are assigned to categories, never to the physical provider.
@@ -611,13 +650,9 @@ pub fn available_loss(g: &Game, n: u8) -> i16 {
 }
 
 pub fn utility_source(g: &Game) -> Option<crate::PrintId> {
-    super::active(g)
-        .find(|p| {
-            modifiers(p)
-                .iter()
-                .any(|m| matches!(m, Modifier::UtilityMemory(_)))
-        })
-        .map(|p| p.id)
+    super::modifier_sources(g)
+        .find(|(_, m)| matches!(m, Modifier::UtilityMemory(_)))
+        .map(|(p, _)| p.id)
 }
 
 pub(crate) fn loss_options(g: &Game, n: u8, out: &mut Vec<crate::Action>) {

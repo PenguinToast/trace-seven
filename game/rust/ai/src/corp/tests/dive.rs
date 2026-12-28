@@ -52,7 +52,7 @@ fn all_three_centrals_unlock_the_event_but_do_not_waive_its_repeat_tax() {
             )
             .unwrap();
         assert_eq!(event.price, 4);
-        event.pool
+        event.debit.pool
     };
     assert_eq!(pool_due(&t), 4);
     assert!(!reaches(&t));

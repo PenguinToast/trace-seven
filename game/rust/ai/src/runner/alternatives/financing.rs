@@ -57,9 +57,8 @@ impl Seat<'_> {
                 None => economy::Income::from_print(id, None),
             };
             let Some(e) = e else { continue };
-            // One event and one installation. Their dedicated
-            // accounts are disjoint. Mixed-use funds stay unspent.
-            let fee = e.cost - self.event_payment(id, e.cost);
+            // Installation sponsors exclude mixed-use funds.
+            let fee = self.event_payment(id, e.cost).pool;
             if e.draw != 0 || e.credits - e.cost <= e.clicks + 1 || self.credits - price >= fee {
                 continue;
             }

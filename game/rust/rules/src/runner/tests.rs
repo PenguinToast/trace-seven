@@ -113,9 +113,9 @@ fn the_opening_forecast_prices_public_taxes_after_discounts_and_counts_each_acco
         g.side = seat;
         let v = g.observe(seat, &[]).unwrap();
         let q = v.opening_event(print, None).unwrap();
-        assert_eq!((q.price, q.pool, q.clicks), (7, 5, 1));
+        assert_eq!((q.price, q.debit.pool, q.clicks), (7, 5, 1));
         let ordinary = v.opening_event(id("sure_gamble").unwrap(), None).unwrap();
-        assert_eq!(ordinary.price - ordinary.pool, 1);
+        assert_eq!(ordinary.price - ordinary.debit.pool, 1);
     }
     g.runner.credits = 5;
     assert_eq!(g.hand_quote(&card).blocker, None);

@@ -128,6 +128,14 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Mixed break costs and interrupted replays · December 28, 2026
+
+Exercised the decision panel and replay controls on 45 Chromium and 35 WebKit profiles, including short landscape phones, every iPhone Duo layout and mixed input. The right hand used English and the left hand used German. Repeated the walk after making the replay check wait for the selected language to load.
+
+Checked Revolver’s total and breakdown for all rows and one selected row, the submitted keys and row choice, and cancelling and committing Audrey’s grip payment with a fee and virus counters. Checked partial and complete replay captions, seeking and horizontal fit. The component walkthrough used native seat views, captured submissions and synthetic replay frames. It did not use physical devices, screen readers or a full match on each layout.
+
+Separate native tests covered signed execution, payment interruptions and cold reopening. The [native board check](#native-board-check) decoded 28,537 boards, rendered 14,411 panels and verified 970 gameplay keys from 550 Rust tests.
+
 ### Hosted breakers, blocked Currents and replay payments · December 28, 2026
 
 The component walkthrough passed 45 Chromium and 35 WebKit profiles, including short landscape phones, all iPhone Duo layouts and mixed inputs. Three desktop WebKit profiles needed a repeat after allowing the panel to settle before inspecting the explanation. Repeated all 12 desktop profiles with that timing.

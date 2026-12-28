@@ -74,6 +74,44 @@ impl Contest {
     }
 }
 
+#[test]
+fn projected_event_can_be_drawn_but_cannot_be_played_before_the_draw() {
+    let mut t = Contest::new("ice_wall", &[("inside_job", 1), ("sure_gamble", 7)]);
+    t.game.runner.credits = 2;
+    t.game.runner.deck[0].id = id("inside_job").unwrap();
+    let v = t.observe();
+    assert_eq!((v.runner.hand_size, v.runner.deck), (0, 8));
+    assert!(v.opening_event(id("inside_job").unwrap(), None).is_none());
+    let seat = Seat::new(&v, &t.memory, t.context());
+    let target = t.handle(t.target).unwrap();
+    let agenda = v.hand.iter().find(|p| p.uid == target).unwrap();
+    assert_eq!(
+        seat.contest_risk(seat.server(&t.room), Layer::Current, 12, agenda),
+        0.
+    );
+    t.risk(&[], 3. / 8.);
+    t.game.runner.deck.reverse();
+    t.risk(&[], 3. / 8.);
+    t.game.runner.credits = 0;
+    t.risk(&[], 1. / 8.);
+}
+
+#[test]
+fn projected_event_and_theft_spend_each_hosted_credit_once() {
+    for source in ["net_mercur", "public_terminal"] {
+        let mut t = Contest::new("ice_wall", &[("inside_job", 1), (source, 1)]);
+        t.target = t.add("napd_contract");
+        t.add("inside_job");
+        let uid = t.install(source);
+        t.game.piece_mut(uid).unwrap().credits = 1;
+        // Three credit actions, a two-credit bypass and a four-credit theft.
+        t.game.runner.credits = 1;
+        t.risk(&["inside_job"], 0.);
+        t.game.runner.credits = 2;
+        t.risk(&["inside_job"], 1.);
+    }
+}
+
 // revealRisk:25
 #[test]
 fn discounted_breaker_and_run_event_share_one_unknown_grip() {
@@ -249,6 +287,31 @@ fn removing_the_outer_wall_can_enable_a_second_run_for_access() {
     t.risk(&["knifed"], 1.);
     t.rez("wall_of_static");
     t.risk(&["knifed"], 0.);
+}
+
+#[test]
+fn projected_event_funding_expires_after_the_opening_run_spends_it() {
+    let mut t = Contest::new(
+        "wall_of_static",
+        &[
+            ("eater", 1),
+            ("knifed", 1),
+            ("overclock", 1),
+            ("public_terminal", 1),
+        ],
+    );
+    t.target = t.add("napd_contract");
+    t.install("eater");
+    t.install("public_terminal");
+    t.add("knifed");
+    t.add("overclock");
+    let held = ["knifed", "overclock"];
+    // Terminal covers Knifed. Two wages cover the break. Overclock's
+    // one-credit play cost must be paid before the five-credit grant.
+    t.game.runner.credits = 0;
+    t.risk(&held, 0.);
+    t.game.runner.credits = 1;
+    t.risk(&held, 1.);
 }
 
 #[test]

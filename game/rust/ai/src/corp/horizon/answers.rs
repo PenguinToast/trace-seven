@@ -2,10 +2,22 @@
 //! is an answer alone. Both are sampled from one hidden hand.
 use super::*;
 use trace7_rules::cards::Target;
+use trace7_rules::{pay::EventDebit, runner::ProjectedEvent};
+
+/// A preparatory run can open a later run. Its event competes for
+/// the same credits as a second event, unlike a breaker installation.
+#[derive(Clone, Copy)]
+pub(super) enum Setup {
+    Ready,
+    Install { copies: usize, program: bool },
+    Removal { copies: usize, play: ProjectedEvent },
+}
 
 struct Funding {
-    quote: trace7_rules::runner::ProjectedEvent,
-    route: Option<Guard>,
+    quote: ProjectedEvent,
+    /// A bypass changes encounters and a draw changes what the runner
+    /// can survive. Quote each reachable grip after playing the event.
+    route: Option<Vec<Guard>>,
     before_install: bool,
     setup: i64,
     gain: i64,
@@ -60,6 +72,7 @@ impl Answers {
         change: Layer<'_>,
         rez: i64,
         window: trace7_rules::play::EventWindow<'_>,
+        grips: std::ops::RangeInclusive<i64>,
     ) -> Self {
         let mut events = Vec::new();
         for &id in list.keys().filter(|id| id.card().kind == Kind::Event) {
@@ -100,16 +113,34 @@ impl Answers {
                 // A route event changes which encounters spend resources.
                 // Use the same purchase and bypass ordering as a central run.
                 let proposed = matches!(change, Layer::Outside(_)).then_some(room.id.as_str());
-                let Some(event) = seat.view.projected_event(id, proposed, window) else {
+                let Some(event) = seat.view.event_quote(id, proposed, window) else {
                     continue;
                 };
+                if *grips.end() < event.cards as i64 {
+                    continue;
+                }
                 let route = if bypass {
                     let outer = match change {
                         Layer::Current => None,
                         Layer::Outside(ice) => Some(ice),
                         _ => continue,
                     };
-                    Some(seat.guard_for_run_after(room, rez, id, outer))
+                    Some(
+                        grips
+                            .clone()
+                            .map(|n| {
+                                let grip = n - event.cards as i64;
+                                if grip < 0 {
+                                    Guard {
+                                        stop: true,
+                                        ..Guard::default()
+                                    }
+                                } else {
+                                    seat.guard_for_run_after(room, rez, id, outer, grip)
+                                }
+                            })
+                            .collect(),
+                    )
                 } else {
                     None
                 };
@@ -143,22 +174,11 @@ impl Answers {
     /// into the next attack.
     pub(super) fn known_entries(
         &self,
-    ) -> impl Iterator<Item = (trace7_rules::runner::ProjectedEvent, Guard, i64, i64)> + '_ {
+    ) -> impl Iterator<Item = (ProjectedEvent, Guard, i64, i64)> + '_ {
         self.events
             .iter()
             .filter(|e| e.held)
-            .filter_map(|e| Some((e.quote, e.route?, e.setup, e.gain)))
-    }
-
-    // Return true if all the required cards are known to be held.
-    pub(super) fn consider(
-        &mut self,
-        attack: &Attack,
-        guard: Guard,
-        price: i64,
-        tool: Option<usize>,
-    ) -> bool {
-        self.consider_any(attack, &[(guard, price)], tool)
+            .filter_map(|e| Some((e.quote, *e.route.as_ref()?.first()?, e.setup, e.gain)))
     }
 
     /// A search card is a single potential draw even if several different
@@ -196,9 +216,11 @@ impl Answers {
             if self.choices(
                 attack,
                 &choices,
-                Some(if held { 0 } else { copies }),
+                Setup::Install {
+                    copies: if held { 0 } else { copies },
+                    program: true,
+                },
                 None,
-                true,
             ) {
                 return true;
             }
@@ -206,44 +228,43 @@ impl Answers {
         false
     }
 
-    pub(super) fn consider_any(
+    /// Return true if all the required cards are known to be held.
+    pub(super) fn choices(
         &mut self,
         attack: &Attack,
         alternatives: &[(Guard, i64)],
-        tool: Option<usize>,
-    ) -> bool {
-        self.choices(attack, alternatives, tool, None, true)
-    }
-
-    pub(super) fn consider_install(
-        &mut self,
-        attack: &Attack,
-        guard: Guard,
+        preparation: Setup,
         via: Option<Guard>,
-        price: i64,
-        copies: usize,
-        program: bool,
     ) -> bool {
-        self.choices(attack, &[(guard, price)], Some(copies), via, program)
-    }
-
-    fn choices(
-        &mut self,
-        attack: &Attack,
-        alternatives: &[(Guard, i64)],
-        tool: Option<usize>,
-        via: Option<Guard>,
-        program: bool,
-    ) -> bool {
-        let install = i64::from(tool.is_some() && (!program || !attack.install_during_run));
-        let copies = tool.unwrap_or(0);
+        let (copies, clicks, cards, debit) = match preparation {
+            Setup::Ready => (0, 0, 0, EventDebit::default()),
+            Setup::Install { copies, program } => (
+                copies,
+                i64::from(!program || !attack.install_during_run),
+                1,
+                EventDebit::default(),
+            ),
+            Setup::Removal { copies, play } => (
+                copies,
+                i64::from(play.clicks),
+                play.cards as i64,
+                play.debit,
+            ),
+        };
+        let direct = Attack {
+            funding: attack.funding - debit.shared,
+            ..*attack
+        };
         let mut last = None;
         for (draws, group) in self.groups.iter_mut().enumerate().take(1 + attack.draws) {
-            let setup = draws as i64 + install;
-            let grip = attack.grip + draws as i64 - i64::from(tool.is_some());
+            let setup = draws as i64 + clicks;
+            let grip = attack.grip + draws as i64 - cards;
+            if grip < 0 {
+                continue;
+            }
             if alternatives
                 .iter()
-                .any(|&(guard, price)| attack.affordable(guard, setup, price, grip))
+                .any(|&(guard, price)| direct.affordable(guard, setup, price + debit.pool, grip))
             {
                 if copies == 0 {
                     return true;
@@ -255,33 +276,46 @@ impl Answers {
             for (i, event) in self.events.iter().enumerate() {
                 // This quote includes the installed rig only. Do not reuse
                 // its bypass after adding a hypothetical breaker or host.
-                if event.route.is_some() && tool.is_some() {
+                if event.route.is_some() && cards != 0 || grip < event.quote.cards as i64 {
                     continue;
                 }
+                // The two prints have different titles and their repeat
+                // taxes are fixed. Spend from the earlier play's remainder.
+                let (prep, play) = match preparation {
+                    Setup::Removal { mut play, .. } if !event.before_install => (
+                        debit,
+                        play.remaining.pay(event.quote.print, event.quote.price),
+                    ),
+                    Setup::Removal { play, .. } => {
+                        let mut funds = event.quote.remaining;
+                        (funds.pay(play.print, play.price), event.quote.debit)
+                    }
+                    _ => (debit, event.quote.debit),
+                };
                 if !alternatives.iter().any(|&(guard, price)| {
-                    // The event's fee must come from the bank. An
-                    // unrestricted payout can then pay setup. Only
-                    // its unspent part is left to cross and steal.
+                    // Pay from the pre-run accounts first. Only an
+                    // unrestricted payout can then pay for setup.
+                    let price = price + prep.pool;
                     let early = if event.before_install {
                         price.min(event.gain)
                     } else {
                         0
                     };
                     let funded = Attack {
-                        funding: attack.funding + event.gain - early,
+                        funding: attack.funding - prep.shared - play.shared + event.gain - early,
                         ..*attack
                     };
                     funded.affordable(
-                        if let Some(route) = event.route {
-                            route
+                        if let Some(route) = &event.route {
+                            route[draws]
                         } else if event.quote.print.card().has_subtype("run") {
                             via.unwrap_or(guard)
                         } else {
                             guard
                         },
                         setup + event.setup,
-                        price - early + event.quote.pool,
-                        grip - 1,
+                        price - early + play.pool,
+                        grip - event.quote.cards as i64,
                     )
                 }) {
                     continue;

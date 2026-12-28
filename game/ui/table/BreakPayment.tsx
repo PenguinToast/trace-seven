@@ -20,26 +20,34 @@ export function Amount({ value }: { value: BreakAmount }) {
   </span>
 }
 
+function Amounts({ parts }: { parts: BreakAmount[] }) {
+  return <>{parts.map((value, i) =>
+    <Fragment key={i}>{i > 0 && ' + '}<Amount value={value} /></Fragment>)}</>
+}
+
 export function SplitPrice({ payment }: { payment: BreakPayment }) {
   const { inline, t } = useLanguage()
-  if (typeof payment.boost !== 'number' && payment.boost.type === 'grip')
-    return <>{t('+{0} strength', { 0: payment.boost.gain })}</>
+  const first = payment.boost[0]
+  if (typeof first !== 'number' && first.type === 'grip')
+    return <>{t('+{0} strength', { 0: first.gain })}</>
+  if (payment.boost.length > 1 || payment.breaks.length > 1)
+    return <>{t('Strength')} <Amounts parts={payment.boost} /> · {t('Break')} <Amounts parts={payment.breaks} /></>
   return <>{inline(splitTemplate, {
-    0: <Amount key="boost" value={payment.boost} />,
-    1: <Amount key="break" value={payment.breaks} />,
+    0: <Amounts key="boost" parts={payment.boost} />,
+    1: <Amounts key="break" parts={payment.breaks} />,
   })}</>
 }
 
 export function TotalPrice({ payment }: { payment: BreakPayment }) {
-  return <>{paymentTotal(payment).map((value, i) =>
-    <Fragment key={i}>{i > 0 && ' + '}<Amount value={value} /></Fragment>)}</>
+  return <Amounts parts={paymentTotal(payment)} />
 }
 
 export function InlinePrice({ payment }: { payment: BreakPayment }) {
-  if (typeof payment.boost !== 'number' || typeof payment.breaks !== 'number')
+  const { boost, breaks } = payment
+  if (boost.length !== 1 || breaks.length !== 1 || typeof boost[0] !== 'number' || typeof breaks[0] !== 'number')
     return <strong className="boostFirst"><TotalPrice payment={payment} /></strong>
   return <span className="breakSum">
-    <span className="breakMath">{payment.boost}<span>+</span>{payment.breaks}<span>=</span></span>
+    <span className="breakMath">{boost[0]}<span>+</span>{breaks[0]}<span>=</span></span>
     <strong><TotalPrice payment={payment} /></strong>
   </span>
 }

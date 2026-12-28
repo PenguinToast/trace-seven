@@ -2766,5 +2766,15 @@
     "changes": [
       "Changing identities after installing a program with Kabonesa Wu no longer stalls the game at the end of your turn."
     ]
+  },
+  {
+    "id": "runner-choices-and-break-costs",
+    "title": "Runner choices and break costs",
+    "changes": [
+      "You can now boost strength and break subroutines in one step even when each break costs both credits and counters.",
+      "When a break is interrupted, replays now distinguish the requested subroutines from those actually broken.",
+      "After losing memory, you can now trash any valid set of programs regardless of installation order.",
+      "DJ Fenris now lets you install programs from the heap with Sonia Nahar and collect run rewards from The Horde."
+    ]
   }
 ]

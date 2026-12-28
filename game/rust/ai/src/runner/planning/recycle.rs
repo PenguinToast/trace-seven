@@ -575,7 +575,7 @@ impl Seat<'_> {
             return None;
         }
         let price = i64::from(id.card().cost?);
-        let event_cost = price - self.event_payment(id, price);
+        let event_cost = self.event_payment(id, price).pool;
         let v = self.view;
         let quote = |name: &str| {
             let site = self.server(name);

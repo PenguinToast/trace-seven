@@ -14,7 +14,7 @@ pub(crate) use price::{event_adjustment, extra_cost};
 pub(super) use terms::Grant;
 pub use terms::Suspended;
 pub(crate) use terms::Terms;
-use trace7_cards::Modifier;
+use trace7_cards::{Modifier, selection::GripInstall};
 
 use super::{discount::Funding, memory as pool, program_hosts as hosts};
 
@@ -64,28 +64,38 @@ fn max_with_install<'a>(
     )
 }
 
-/// A physical heap copy can be installed as an action while the heap is
-/// unlocked. Cards in the grip with the same print pay no heap surcharge.
-pub(super) fn heap_action(g: &Game, p: &Piece) -> bool {
-    p.id.card().kind == Kind::Program
-        && !g.suppressed(g.runner.identity.uid)
-        && modifiers(&g.runner.identity).iter().any(|m| {
-            matches!(*m, Modifier::HeapProgramFaction(faction) if p.id.card().faction == faction)
+/// A program may count as in the grip for an install while still being
+/// priced from the heap. Multiple permissions offer each physical copy once.
+pub(super) fn grip_sources(g: &Game, offer: Option<GripInstall>) -> impl Iterator<Item = &Piece> {
+    let reinstall = matches!(offer, Some(GripInstall::ReinstallProgram));
+    let factions: Vec<_> = super::bonuses(g)
+        .filter_map(|m| match m {
+            Modifier::HeapProgramFaction(faction) => Some(faction),
+            _ => None,
         })
-        && !g.heap_locked()
+        .collect();
+    let heap = if (!reinstall && factions.is_empty()) || g.heap_locked() {
+        &[]
+    } else {
+        g.runner.discard.as_slice()
+    };
+    g.runner.hand.iter().chain(heap.iter().filter(move |p| {
+        p.id.card().kind == Kind::Program
+            && (reinstall || factions.contains(&p.id.card().faction.as_str()))
+    }))
 }
 
 fn blocked(g: &Game, p: &Piece) -> bool {
-    if p.id.card().kind == Kind::Resource
-        && !p.id.card().has_subtype("virtual")
-        && !g.suppressed(g.runner.identity.uid)
-        && modifiers(&g.runner.identity).contains(&Modifier::VirtualResourcesOnly)
-    {
-        return true;
-    }
-    g.runner_state.install_prohibited==Some(g.serial) || g.run.as_ref().is_some_and(|r| r.no_install) || !g.suppressed(g.runner.identity.uid) && modifiers(&g.runner.identity).iter().any(|m| {
-        matches!(*m, Modifier::BlockInstallSubtype(subtype) if p.id.card().has_subtype(subtype))
-    })
+    let card = p.id.card();
+    g.runner_state.install_prohibited == Some(g.serial)
+        || g.run.as_ref().is_some_and(|r| r.no_install)
+        || super::bonuses(g).any(|m| match m {
+            Modifier::VirtualResourcesOnly => {
+                card.kind == Kind::Resource && !card.has_subtype("virtual")
+            }
+            Modifier::BlockInstallSubtype(subtype) => card.has_subtype(subtype),
+            _ => false,
+        })
 }
 
 /// Only programs that stay installed can fund or discount an install.
@@ -370,12 +380,15 @@ pub fn needs_memory(g: &Game, incoming: &Piece, replacing: &[Uid]) -> bool {
 
 pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
     match pending {
-        Pending::OverMemory { selected, .. } => out.extend(
-            g.rig
-                .iter()
-                .filter(|p| pool::valid_trash(g, selected, p))
-                .map(|p| Action::Runner(Choice::Trash(p.uid))),
-        ),
+        Pending::OverMemory { selected, .. } => {
+            let selected = pool::pending(g, selected);
+            out.extend(
+                g.rig
+                    .iter()
+                    .filter(|p| pool::valid_trash(g, selected, p))
+                    .map(|p| Action::Runner(Choice::Trash(p.uid))),
+            );
+        }
         Pending::Host { incoming } if !hosted(incoming) => {
             out.extend(
                 hosts::choices(g, incoming, 0).map(|(p, _)| Action::Runner(Choice::Host(p.uid))),
@@ -911,15 +924,17 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
                 mut selected,
             },
             Choice::Trash(uid),
-        ) if g
-            .rig
-            .iter()
-            .any(|p| p.uid == *uid && pool::valid_trash(g, &selected, p)) =>
-        {
-            selected.push(*uid);
-            let rig = pool::retained(g, &selected, None);
-            if pool::usage(g, rig.clone(), None) > limit_in(g, g.runner.hand.len(), rig, |_, _| {})
+        ) => {
+            selected.truncate(pool::pending(g, &selected).len());
+            if !g
+                .rig
+                .iter()
+                .any(|p| p.uid == *uid && pool::valid_trash(g, &selected, p))
             {
+                return Err(INVALID);
+            }
+            selected.push(*uid);
+            if !pool::fits(g, &selected) {
                 return ask(
                     g,
                     Pending::OverMemory {

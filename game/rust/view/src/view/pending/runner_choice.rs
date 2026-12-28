@@ -328,7 +328,7 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
             };
             let label = g
                 .piece(source)
-                .and_then(|p| definition(p.id)?.access_amounts?.amounts.get(*n as usize));
+                .and_then(|p| g.ability_text(p)?.access_amounts?.amounts.get(*n as usize));
             let mut row = if let Some(label) = label {
                 msg(label)
             } else if *n == 0 {
@@ -1268,7 +1268,7 @@ impl Board<'_> {
             Pending::AccessPower { source, cost } => {
                 let piece = g.piece(*source);
                 let prompt = if let Some((piece, terms)) =
-                    piece.and_then(|p| Some((p, definition(p.id)?.access_amounts?)))
+                    piece.and_then(|p| Some((p, g.ability_text(p)?.access_amounts?)))
                 {
                     let site = server(g.run.as_ref().map_or("rd", |run| run.breach_server()));
                     Message {
@@ -1324,7 +1324,7 @@ impl Board<'_> {
             }
             Pending::TradeProgram { source, .. } | Pending::HeapProgram { source } => {
                 let Some(card) = g.piece(*source) else { return };
-                let Some(terms) = crate::definition(card.id).and_then(|d| d.heap_install) else {
+                let Some(terms) = g.ability_text(card).and_then(|d| d.heap_install) else {
                     return;
                 };
                 let question = if matches!(p, Pending::TradeProgram { .. }) {
@@ -1644,7 +1644,7 @@ impl Board<'_> {
             }
             Pending::BuyPower { source, .. } => {
                 let Some(card) = g.piece(*source) else { return };
-                let Some(terms) = crate::definition(card.id).and_then(|d| d.power_purchase) else {
+                let Some(terms) = g.ability_text(card).and_then(|d| d.power_purchase) else {
                     return;
                 };
                 (msg(terms.prompt), Some(card))

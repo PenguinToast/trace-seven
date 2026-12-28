@@ -409,17 +409,31 @@ fn counter_payment_reopens_for_each_selected_or_automatic_break() {
     }
 }
 
-/// A counter quote cannot spend beyond available credits or hide a third payment in the strength boost.
 #[test]
-fn surcharge_requires_a_separate_pump_and_limits_the_selected_rows() {
+fn boost_and_surcharged_counter_break_share_the_manual_budget() {
     let (mut g, ice, uid) = midway("tsurugi", 3);
     encounter(&mut g, "hq");
     assert!(full(&g, uid).is_none());
+    let pump = Encounter(Choice::Pump {
+        uid,
+        amount: 3,
+        cost: 2,
+    });
+    let quote = &action(&g, &pump)["breakQuote"];
+    assert_eq!(quote["boost"], 2);
+    assert_eq!(quote["price"], 1);
+    assert_eq!(quote["breakCounter"]["count"], 1);
+    assert_eq!(quote["max"], 1);
+    let mut combined = restore(&g);
+    let target = g.uid(ice);
     assert!(
-        !g.actions()
-            .iter()
-            .any(|a| !action(&g, a)["breakQuote"].is_null())
+        combined
+            .apply_break(pump.clone(), &target, vec![1, 2])
+            .is_err()
     );
+    assert_eq!(combined.runner.credits, 3);
+    assert_eq!(combined.piece(uid).unwrap().power, 3);
+    combined.apply_break(pump, &target, vec![2]).unwrap();
     boost(&mut g, uid);
     let one = power(&g, uid).unwrap();
     assert_eq!(action(&g, &one)["breakQuote"]["max"], 1);
@@ -428,6 +442,19 @@ fn surcharge_requires_a_separate_pump_and_limits_the_selected_rows() {
     g.apply_break(one, &g.uid(ice), vec![2]).unwrap();
     assert_eq!(g.runner.credits, 0);
     assert_eq!(g.piece(uid).unwrap().power, 2);
+    assert_eq!(combined.runner.credits, 0);
+    assert_eq!(combined.piece(uid).unwrap().power, 2);
+    for branch in [&g, &combined] {
+        assert_eq!(
+            active(branch)
+                .unwrap()
+                .subs
+                .iter()
+                .map(|s| s.broken)
+                .collect::<Vec<_>>(),
+            [false, false, true, false]
+        );
+    }
     let g = restore(&g);
     assert!(full(&g, uid).is_none());
     assert!(!g.actions().iter().any(|a| {
@@ -464,7 +491,38 @@ fn extra_break_payment_stops_the_unaffordable_counter_plan() {
     assert!(g.apply_break(one, &target, vec![2]).is_err());
 }
 
-/// Audrey boosts explicitly under Midway, then chooses the virus source for each paid pair.
+#[test]
+fn a_new_fee_after_the_grip_payment_stops_only_the_shortcut() {
+    let mut g = table();
+    g.runner.credits = 2;
+    install(&mut g, "spiderweb");
+    let grid = install(&mut g, "midway_station_grid");
+    g.piece_mut(grid).unwrap().rezzed = false;
+    let uid = install(&mut g, "audrey_v2");
+    g.piece_mut(uid).unwrap().virus = 2;
+    encounter(&mut g, "hq");
+    let pump = Action::Ability { uid, index: 0 };
+    let first = g.action_terms(&pump).grip_pump.unwrap();
+    let card = g.runner.hand[0].uid;
+    g.apply(pump).unwrap();
+    g.apply(Action::Runner(Pick(card))).unwrap();
+    let rows = &[0, 2];
+    let original = power(&g, uid).unwrap();
+    assert!(first.follow(&g, &original, 0, rows).is_some());
+
+    // Isolate a price change while the rows, encounter and balances still fit.
+    g.piece_mut(grid).unwrap().rezzed = true;
+    let current = power(&g, uid).unwrap();
+    assert!(matches!(current, Encounter(Choice::Break { cost: 1, .. })));
+    assert!(first.follow(&g, &original, 0, rows).is_none());
+    assert!(first.follow(&g, &current, 0, rows).is_none());
+    assert_eq!(g.runner.discard.last().unwrap().uid, card);
+    assert_eq!(g.piece(uid).unwrap().virus, 2);
+    assert_eq!(g.runner.credits, 2);
+    assert!(g.run.as_ref().unwrap().subs.iter().all(|s| !s.broken));
+}
+
+/// Audrey can still boost explicitly and choose a virus source for each paid pair.
 #[test]
 fn audited_virus_batches_reopen_with_distinct_targets() {
     let mut g = table();
@@ -478,7 +536,11 @@ fn audited_virus_batches_reopen_with_distinct_targets() {
     encounter(&mut g, "hq");
     let pump = Action::Ability { uid, index: 0 };
     assert_eq!(action(&g, &pump)["gripPump"], 3);
-    assert!(action(&g, &pump)["gripBreak"].is_null());
+    let q = &action(&g, &pump)["gripBreak"];
+    assert_eq!(q["cards"], 1);
+    assert_eq!(q["price"], 1);
+    assert_eq!(q["max"], 3);
+    assert_eq!(q["breakCounter"]["count"], 1);
     g.apply(pump).unwrap();
     g.apply(Action::Runner(Pick(g.runner.hand[0].uid))).unwrap();
     let all = full(&g, uid).unwrap();

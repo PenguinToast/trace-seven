@@ -187,6 +187,19 @@ impl<Source, Ice, Row> BreakQuote<Source, Ice, Row> {
     }
 }
 
+impl run::BreakPlan {
+    pub(crate) fn selection(&self, g: &Game, run: &run::Run, uid: Uid) -> BreakTerms {
+        let mut terms = g.break_terms(run, uid, self.max);
+        terms.rate = BreakRate {
+            per: self.per,
+            credits: self.price,
+            payment: self.payment,
+            ..Default::default()
+        };
+        terms
+    }
+}
+
 impl Game {
     pub(crate) fn break_terms(&self, r: &run::Run, source: Uid, max: usize) -> BreakTerms {
         let limits = self.break_limits(source);
@@ -414,13 +427,7 @@ impl Game {
             && let Some(r) = &self.run
             && let Some(plan) = run::break_plan(self, uid)
         {
-            let mut terms = self.break_terms(r, uid, plan.max);
-            terms.rate = BreakRate {
-                per: plan.per,
-                credits: plan.price,
-                payment: plan.payment,
-                ..Default::default()
-            };
+            let mut terms = plan.selection(self, r, uid);
             terms.counter_pump = d.breaker.and_then(|b| b.pump.counter());
             terms.pump = Some((plan.times, plan.boost, plan.price, plan.per));
             t.breaks = Some(terms);
@@ -590,16 +597,10 @@ impl Game {
                     }) else {
                         return;
                     };
-                    let mut quote = self.break_terms(r, uid, plan.max);
+                    let mut quote = plan.selection(self, r, uid);
                     quote.full &= plan.full.is_some() || plan.payment == BreakPayment::Credits;
-                    quote.rate = BreakRate {
-                        credits: plan.price,
-                        per: plan.per,
-                        payment: plan.payment,
-                        fixed_batch: matches!(plan.per, BreakLimit::Fixed(2..))
-                            && run::breaker(self, p.id).is_some_and(|b| b.fixed_batch),
-                        ..Default::default()
-                    };
+                    quote.rate.fixed_batch = matches!(plan.per, BreakLimit::Fixed(2..))
+                        && run::breaker(self, p.id).is_some_and(|b| b.fixed_batch);
                     t.credits = Some(plan.price);
                     quote
                 };

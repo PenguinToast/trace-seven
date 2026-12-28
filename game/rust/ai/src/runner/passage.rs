@@ -168,8 +168,11 @@ impl<'a> Route<'a> {
                     .offers
                     .iter()
                     .find(|a| a.kind == "play" && a.card.as_ref() == Some(&piece.uid));
-                cash =
+                let price =
                     offered.map_or_else(|| i64::from(source.card().cost.unwrap_or_default()), cost);
+                let payment = self.actor.event_payment(source, price);
+                cash = payment.pool;
+                self.left.temporary -= payment.shared;
                 clicks = offered.map_or_else(
                     || {
                         crate::play_clicks(source)
@@ -179,7 +182,7 @@ impl<'a> Route<'a> {
                     },
                     runs::entry_clicks,
                 );
-                self.left.hand -= 1;
+                self.left.hand -= 1 + definition(source)?.additional_grip_cost() as i64;
                 clicks -= self.actor.memory.runs.event_refund(view, self.via);
             }
             if let Some(run) = self.instruction() {
@@ -582,8 +585,11 @@ impl Seat<'_> {
             let via =
                 a.id.filter(|&id| a.kind != "ability" || self.alternate(id).is_some());
             let route = Route::launch(self, site, via)?;
-            let funds =
-                accounts.ordinary - cost(a) + runs::run_plan(a).map_or(0, |p| i64::from(p.credits));
+            let funds = if a.kind == "play" {
+                route.left.cash + route.left.temporary
+            } else {
+                accounts.ordinary - cost(a) + runs::run_plan(a).map_or(0, |p| i64::from(p.credits))
+            };
             let may_die = route
                 .replies(&pool)
                 .filter_map(responses::Reply::payment)

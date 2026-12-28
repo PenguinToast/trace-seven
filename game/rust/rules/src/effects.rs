@@ -1,6 +1,7 @@
 //! Typed instructions and resumable choices. Store the remaining work, not
 //! a Rust return address, a function pointer, or the order of a registry.
 use super::*;
+use crate::installation::InstalledTarget;
 use Side::{Corp, Runner};
 use cards::payment::Payment;
 mod forfeit;
@@ -395,11 +396,11 @@ pub enum Task {
         row: u16,
         instruction: trace7_cards::ice::Template,
     },
-    /// Resolve against the selected installation after paying a cost. A
-    /// returning copy has a new handle, even when its private UID survives.
+    /// The effect can survive a cost or an intervening reward. A later
+    /// installation of the same physical copy cannot inherit it.
     InstalledEffect {
         source: Source,
-        target: Source,
+        target: InstalledTarget,
         #[serde(default)]
         owner: run::RunOwner,
         effect: Effect,
@@ -923,16 +924,16 @@ impl Game {
         effect: impl FnOnce(Uid) -> Effect,
     ) -> Result<()> {
         let source = Source::from(self.piece(source).ok_or("Missing effect source")?);
-        let target = self
+        let installed = self
             .installed()
             .find(|p| p.uid == target)
-            .map(Source::from)
+            .map(InstalledTarget::from)
             .ok_or("Missing installed target")?;
         self.queue.push(Task::InstalledEffect {
             source,
-            target,
+            target: installed,
             owner: run::RunOwner::current(self).unwrap_or_default(),
-            effect: effect(target.uid),
+            effect: effect(target),
         });
         Ok(())
     }
@@ -1486,7 +1487,7 @@ impl Game {
                         owner,
                         effect,
                     } => {
-                        if self.installed().any(|p| Source::from(p) == target)
+                        if self.installed().any(|p| InstalledTarget::from(p) == target)
                             && (!matches!(effect, Effect::OnPass { .. }) || owner.is_live(self))
                         {
                             self.instruction(source.print.card().side, source.uid, effect, None)?;

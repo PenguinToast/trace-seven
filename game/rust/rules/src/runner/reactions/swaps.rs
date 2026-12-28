@@ -6,7 +6,7 @@ use trace7_cards::selection::{ExchangeTerms, IceExchange, IceScope};
 
 impl Game {
     pub fn ice_exchange(&self, source: Uid) -> Option<&'static IceExchange> {
-        crate::definition(self.piece(source)?.id)?.ice_exchange
+        self.ability_text(self.piece(source)?)?.ice_exchange
     }
 
     pub(crate) fn available_exchange(&self, source: Uid) -> Option<ExchangeTerms> {

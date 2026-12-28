@@ -66,18 +66,9 @@ pub(crate) fn has_install(g: &Game, cards: GripInstall, discount: i16) -> bool {
 /// searches or payments. Keep the physical location through payment and
 /// installation so heap surcharges, discounts and reactions all use it.
 fn install_sources(g: &Game, cards: Option<GripInstall>) -> impl Iterator<Item = &Piece> {
-    let reinstall = matches!(cards, Some(GripInstall::ReinstallProgram));
     let top = matches!(cards, Some(GripInstall::RevealedTop { .. }));
-    let heap = g.runner.discard.iter().filter(move |p| {
-        if reinstall {
-            !g.heap_locked()
-        } else {
-            install::heap_action(g, p)
-        }
-    });
-    let grip = g.runner.hand.iter().chain(heap);
     (!top)
-        .then_some(grip)
+        .then(|| install::grip_sources(g, cards))
         .into_iter()
         .flatten()
         .chain(g.runner.deck.first().filter(|_| top))

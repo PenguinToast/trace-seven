@@ -783,12 +783,6 @@ impl<'a> Target<'a> {
         if times > pump_limit(g, p, b.pump) {
             return None;
         }
-        // A counter shortcut can include a strength purchase or a surcharge,
-        // but cannot consume a third payment. The standalone boost stays legal.
-        let counter = b.payment.counter().is_some();
-        if counter && times != 0 && g.run_breaker_tax() > 0 {
-            return None;
-        }
         let boost = times.checked_mul(b.pump_cost)?;
         let price = b.break_cost;
         let budget = money - boost;
@@ -834,9 +828,10 @@ impl<'a> Target<'a> {
         if max == 0 {
             return None;
         }
+        // The strength purchase and each subsequent activation are
+        // independent. The latter can cost both credits and counters.
         let full = (max == self.left
-            && (b.payment == BreakPayment::Credits || counter)
-            && !(counter && g.run.as_ref().is_some_and(|r| r.breaker_tax > 0)))
+            && (b.payment == BreakPayment::Credits || b.payment.counter().is_some()))
         .then(|| boost + price * self.left.div_ceil(rows) as i16);
         Some(BreakPlan {
             times,
@@ -907,7 +902,13 @@ pub fn break_plan(g: &Game, uid: Uid) -> Option<BreakPlan> {
         return Some(plan);
     }
     let b = g.preferred_break(p).or_else(|| breaker(g, p.id))?;
-    Target::new(g, g.run.as_ref()?)?.plan(g, p, b, amount(g, b.pump), crate::pay::ability(g, uid))
+    plan_with_pump(g, p, b, amount(g, b.pump))
+}
+
+/// A separate grip ability supplies its own gain. The breaker still
+/// determines eligible rows, surcharges and available counter payments.
+pub(crate) fn plan_with_pump(g: &Game, p: &Piece, b: Breaker, gain: i16) -> Option<BreakPlan> {
+    Target::new(g, g.run.as_ref()?)?.plan(g, p, b, gain, crate::pay::ability(g, p.uid))
 }
 
 fn payable_interaction(g: &Game, p: &Piece, a: &trace7_cards::Ability) -> bool {

@@ -855,7 +855,7 @@ impl Game {
     }
 
     pub fn rewards(&self, source: Uid) -> Option<trace7_cards::selection::Rewards> {
-        definition(self.piece(source)?.id)?.rewards
+        self.ability_text(self.piece(source)?)?.rewards
     }
 
     pub(crate) fn available_rewards(
@@ -1066,11 +1066,6 @@ impl Game {
 }
 
 fn playable_hand(g: &Game) -> impl Iterator<Item = &Piece> {
-    let from_heap = g
-        .runner
-        .discard
-        .iter()
-        .filter(|p| install::heap_action(g, p));
     let held = g.hosted.iter().filter(|p| {
         !p.is_condition()
             && p.host.is_some_and(|uid| {
@@ -1083,7 +1078,7 @@ fn playable_hand(g: &Game) -> impl Iterator<Item = &Piece> {
                 })
             })
     });
-    g.runner.hand.iter().chain(from_heap).chain(held)
+    install::grip_sources(g, None).chain(held)
 }
 
 pub(crate) fn active(g: &Game) -> impl Iterator<Item = &Piece> {
@@ -1119,17 +1114,22 @@ impl Game {
 }
 
 pub(crate) fn bonuses(g: &Game) -> impl Iterator<Item = Modifier> + '_ {
+    modifier_sources(g).map(|(_, m)| m)
+}
+
+/// The text may be borrowed. Counters, payments and their receipts all
+/// belong to the active copy supplying that text.
+pub(crate) fn modifier_sources(g: &Game) -> impl Iterator<Item = (&Piece, Modifier)> {
     active_modifiers(g, g.rig.iter())
 }
 
 fn active_modifiers<'a>(
     g: &'a Game,
     rig: impl Iterator<Item = &'a Piece>,
-) -> impl Iterator<Item = Modifier> {
+) -> impl Iterator<Item = (&'a Piece, Modifier)> {
     active_in(g, rig)
-        .filter_map(|p| g.ability_text(p))
-        .flat_map(|d| d.modifiers)
-        .copied()
+        .filter_map(|p| Some((p, g.ability_text(p)?.modifiers)))
+        .flat_map(|(p, modifiers)| modifiers.iter().map(move |&m| (p, m)))
 }
 
 pub fn hand_size(g: &Game) -> usize {

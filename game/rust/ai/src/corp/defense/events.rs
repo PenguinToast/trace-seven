@@ -53,7 +53,13 @@ impl Seat<'_> {
     }
 
     pub(in crate::corp) fn guard_for_run(&self, site: &Server, budget: i64, via: PrintId) -> Guard {
-        self.guard_for_run_after(site, budget, via, None)
+        let spent = if via.card().is_run_event() && self.view.run.is_none() {
+            1 + definition(via).map_or(0, |d| d.additional_grip_cost())
+        } else {
+            0
+        };
+        let grip = self.view.runner.hand_size.saturating_sub(spent) as i64;
+        self.guard_for_run_after(site, budget, via, None, grip)
     }
 
     pub(in crate::corp) fn guard_for_run_after(
@@ -62,6 +68,7 @@ impl Seat<'_> {
         budget: i64,
         via: PrintId,
         outer: Option<&Seen>,
+        grip: i64,
     ) -> Guard {
         let approaching = outer.into_iter().chain(site.ice.iter().rev());
         let changes = approaching
@@ -73,9 +80,6 @@ impl Seat<'_> {
             .map(|(ice, face)| face.as_ref().unwrap_or(ice));
         let route = self.event_route(site, layers, budget, via, 0);
         let event = via.card().is_run_event();
-        let grip = (self.view.runner.hand_size as i64
-            - i64::from(event && self.view.run.is_none()))
-        .max(0);
         route.evaluate(budget, |bank, layers| {
             self.defense_for_attack(
                 site,

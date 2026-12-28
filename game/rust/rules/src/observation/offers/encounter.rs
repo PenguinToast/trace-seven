@@ -3,10 +3,11 @@ use crate::run::{Choice, Grant, Window};
 use trace7_cards::Target;
 impl Offer {
     fn encounter_mode(&mut self, g: &crate::Game, uid: Uid, from: Uid, index: usize) {
-        if let Some(ability) = run::granted::ability(g, uid, from, index) {
-            if uid == from && self.id.is_some() {
-                self.ability_id = Some(ability.id);
+        if uid == from {
+            if let Some(owner) = g.piece(uid) {
+                self.direct_terms(g, owner, index);
             }
+        } else if let Some(ability) = run::granted::ability(g, uid, from, index) {
             self.ability_terms(ability);
         }
     }

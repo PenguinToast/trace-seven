@@ -96,6 +96,14 @@ their restrictions and which instructions to run. The physical source owns
 each use, hosted card and counter. The stolen agenda stays in the Runner’s
 score area. Requirements that explicitly depend on a score area still apply.
 
+The same distinction applies to [Runner abilities](rules/src/activity.rs).
+DJ Fenris can supply the text of a chosen identity. The text determines
+heap permissions, prices, triggers and instructions. The installation
+of DJ Fenris owns its counters and choices. A suspended choice keeps the
+borrowed instruction and the original owner. A new installation cannot
+inherit that choice. A card playable from the heap stays there until it
+moves, even if the permission treats it as a card in the grip.
+
 A pass remains part of the run after the ice leaves play. Its
 [installation reference](rules/src/run/grants.rs) retires, so the original
 pass still counts but cannot select a fresh installation of the same card.
@@ -294,6 +302,13 @@ remaining exceptions and tests for the next conversions.
   Smart timing ends an ordinary shortage as soon as the program fits.
   In an explicitly requested sequential review the Runner decides when
   to stop, even after a reconnect between picks.
+* A forced memory correction tests each proposed group against the rig
+  that would remain, including lost hosts, grants and restricted slots.
+  Every selected program must be necessary. Offer a next pick when some
+  valid group contains it and the picks so far. This permits either order
+  when restricted slots can be reassigned. Reopen an older partial choice
+  at its longest completable prefix. Voluntary replacement can still trash
+  extra programs.
 * A [batch plan](cards/src/batches.rs) supplies the prompt, pricing and
   follow-up instructions for a card. The [executor](rules/src/corp_extra/batches.rs)
   validates the group, moves physical copies and reports what happened.
@@ -324,6 +339,13 @@ payment from one that waits for a mandatory choice. The break interface
 uses that vocabulary. A break adds row eligibility, capacity and a rule
 for repeating the activation. Its summary keeps the strength purchase
 separate so it is charged only once. A quote never proves expenditure.
+
+[Selection](rules/src/run/breakers.rs) prices the chosen rows once using
+the live rate. A strength purchase can precede a break that spends both
+counters and credits. For example, a two-credit boost and two one-counter
+activations with a one-credit fee each require four credits and two
+counters. The grip shortcut uses the same calculation with cards for
+strength. Each instruction still pays separately and can be interrupted.
 
 For example, selecting two rows at one power counter per two rows buys
 one activation. An X-cost break with X = 2 and one additional power

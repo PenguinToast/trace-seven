@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use trace7_cards::selection::{BoardAction as Mode, BoardCard, BoardTarget, BoardTiming};
 
 pub fn rule(g: &Game, source: Uid) -> Option<&'static BoardTarget> {
-    definition(g.piece(source)?.id)?.board_target
+    pending_rule(g, source, None)
 }
 
 /// The effect survives its source. The print supplies the instruction
@@ -61,7 +61,7 @@ impl Paid {
 
 pub(super) fn pay(g: &mut Game, source: Uid, amount: i16, intended: Option<Source>) -> Result<()> {
     let paid = Paid {
-        print: g.ability_print(g.piece(source).ok_or(INVALID)?),
+        print: g.instruction_print(source).ok_or(INVALID)?,
         amount,
     };
     let action = paid.rule().ok_or(INVALID)?.action;
@@ -82,18 +82,20 @@ pub(super) fn pay(g: &mut Game, source: Uid, amount: i16, intended: Option<Sourc
     Ok(())
 }
 
+pub(crate) fn pending_print(g: &Game, source: Uid, paid: Option<Paid>) -> Option<crate::PrintId> {
+    paid.map(|payment| payment.print)
+        .or_else(|| g.instruction_print(source))
+}
+
 pub fn pending_rule(g: &Game, source: Uid, paid: Option<Paid>) -> Option<&'static BoardTarget> {
-    match paid {
-        Some(paid) => paid.rule(),
-        None => rule(g, source),
-    }
+    definition(pending_print(g, source, paid)?)?.board_target
 }
 
 /// Only installed, active sources can respond to the run that just ended.
 /// A later install cannot open a retroactive response.
 pub(crate) fn responses(g: &Game, server: &str) -> Vec<Uid> {
     super::active(g)
-        .filter(|p| matches!(definition(p.id).and_then(|d| d.board_target).map(|r| r.timing), Some(BoardTiming::Response(site)) if site == server))
+        .filter(|p| matches!(g.ability_text(p).and_then(|d| d.board_target).map(|r| r.timing), Some(BoardTiming::Response(site)) if site == server))
         .map(|p| p.uid)
         .collect()
 }
@@ -194,7 +196,7 @@ pub(crate) fn can_attach(g: &Game, source: &Piece, host: &Piece) -> bool {
         && host.faceup
         && source.uid != host.uid
         && (super::program_hosts::placement(g, source, host).is_some()
-            || definition(source.id)
+            || g.ability_text(source)
                 .and_then(|d| d.board_target)
                 .is_some_and(|r| {
                     matches!(r.action, Mode::RehostNonAi { .. })

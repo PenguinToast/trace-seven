@@ -4,6 +4,40 @@ use super::office::*;
 use trace7_rules::{Action, Phase, Side::Runner};
 
 #[test]
+fn projected_event_carries_stored_debits_through_a_refresh() {
+    use trace7_rules::{id, play::EventWindow};
+    let mut t = Office::standard();
+    let mercur = t.rig("net_mercur");
+    t.game.piece_mut(mercur).unwrap().credits = 2;
+    t.rig("public_terminal");
+    t.add("inside_job");
+    t.add("inside_job");
+    let v = t.observe();
+    let id = id("inside_job").unwrap();
+    let paid = v.opening_event(id, None).unwrap();
+    assert_eq!((paid.debit.pool, paid.debit.shared), (0, 1));
+    for (refreshed, pool) in [(false, 1), (true, 0)] {
+        let next = v
+            .projected_event(id, None, EventWindow::AfterPlay { paid, refreshed })
+            .unwrap();
+        assert_eq!((next.debit.pool, next.debit.shared), (pool, 1));
+    }
+}
+
+#[test]
+fn projected_event_sets_aside_the_cards_consumed_before_the_run() {
+    let mut t = Office::standard();
+    t.add("finality");
+    let id = trace7_rules::id("finality").unwrap();
+    let v = t.observe();
+    assert!(v.opening_event(id, None).is_none());
+    let quote = v.event_quote(id, None, Default::default()).unwrap();
+    assert_eq!(quote.cards, 2);
+    t.add("sure_gamble");
+    assert_eq!(t.observe().opening_event(id, None), Some(quote));
+}
+
+#[test]
 fn extra_access_requires_the_taxed_event_and_eligible_opening_credits() {
     let event = "the_makers_eye";
     let mut t = Office::listed(&[(event, 2)]);

@@ -4,34 +4,40 @@ import { counter } from '../../engine/logMessages.ts'
 import { joinMessages, msg } from '../../engine/messages.ts'
 import type { Action, CounterCost } from '../../types.ts'
 
-// Older recorded offers only name the explicit trash mode. The quote also
-// covers copied interfaces where the recipient has no such printed mode.
 export function trashesBreaker(a: Action) {
   if (a.breakQuote?.cardPayment) return a.breakQuote.cardPayment.kind === 'trashSelf'
   return a.breakQuote?.trashSelf || a.abilityMode === 'trash'
 }
 
-// Numbers are credits, regardless of which bank funds the ability.
-export type BreakAmount = number | CounterCost | { type: 'grip'; count: number; gain: number }
-export type BreakPayment = { boost: BreakAmount; breaks: number | CounterCost }
+// Keep the two instructions distinct. Each can have several cost components.
+// Both a quote and a receipt go through the same display arithmetic.
+type Grip = { type: 'grip'; count: number; gain: number }
+export type BreakAmount = number | CounterCost | Grip
+export type BreakPayment = { boost: BreakAmount[]; breaks: BreakAmount[] }
 export const splitTemplate = '{0} boost + {1} break'
 
+function components(credits: number, extra?: CounterCost | Grip): BreakAmount[] {
+  return extra ? credits ? [credits, extra] : [extra] : [credits]
+}
+
+export function phaseCosts(boost: number, breaks: number, strength?: CounterCost | Grip, payment?: CounterCost): BreakPayment {
+  return { boost: components(boost, strength), breaks: components(breaks, payment) }
+}
+
 export function quotedPayment(a: Action, selected: number): BreakPayment | undefined {
-  if (a.gripBreak && a.gripPump) {
-    const q = a.gripBreak
-    const breaks = breakCost(q, selected || q.eligible.length).breakCounter
-    if (breaks) return { boost: { type: 'grip', count: q.cards, gain: q.cards * a.gripPump }, breaks }
+  const grip = a.gripBreak
+  if (grip && a.gripPump) {
+    const cost = breakCost(grip, selected || grip.eligible.length)
+    return phaseCosts(0, cost.credits, { type: 'grip', count: grip.cards, gain: grip.cards * a.gripPump }, cost.breakCounter)
   }
   const q = selected ? a.breakQuote : undefined
   if (q?.otherCost || q?.otherCostMessage || q?.clicks) return
   const cost = q && breakCost(q, selected)
   const { counterBoost, breakCounter } = cost ?? a
-  const spend = q ? q.boost : a.boostCredits
+  const boost = q ? q.boost : a.boostCredits ?? 0
   const total = cost?.credits ?? a.creditCost
-  if (total == null) return
-  if (counterBoost) return { boost: counterBoost, breaks: total }
-  if (!spend || spend > total) return
-  return { boost: spend, breaks: breakCounter ?? total - spend }
+  if (total == null || (!boost && !counterBoost) || boost > total) return
+  return phaseCosts(boost, total - boost, counterBoost, breakCounter)
 }
 
 export function trashGrip(n: number) {
@@ -43,17 +49,27 @@ function amount(value: BreakAmount) {
     : value.type === 'grip' ? trashGrip(value.count) : counter(value.count, value.type)
 }
 
+export function amounts(parts: BreakAmount[]) {
+  return joinMessages(parts.map(amount), ' + ')
+}
+
 export function splitPrice({ boost, breaks }: BreakPayment) {
-  if (typeof boost !== 'number' && boost.type === 'grip')
-    return joinMessages([amount(boost), msg('+{0} strength', boost.gain), msg('Break'), amount(breaks)])
-  return msg(splitTemplate, amount(boost), amount(breaks))
+  const first = boost[0]
+  if (typeof first !== 'number' && first.type === 'grip')
+    return joinMessages([amounts(boost), msg('+{0} strength', first.gain), msg('Break'), amounts(breaks)])
+  if (boost.length > 1 || breaks.length > 1)
+    return joinMessages([joinMessages([msg('Strength'), amounts(boost)], ' '), joinMessages([msg('Break'), amounts(breaks)], ' ')])
+  return msg(splitTemplate, amounts(boost), amounts(breaks))
 }
 
 export function paymentTotal({ boost, breaks }: BreakPayment) {
-  if (typeof boost === 'number' && typeof breaks === 'number') return [boost + breaks]
-  return [boost, breaks].filter(part => part !== 0)
+  const parts = [...boost, ...breaks]
+  const credits = parts.reduce<number>((n, part) => typeof part === 'number' ? n + part : n, 0)
+  const total: BreakAmount[] = parts.filter(part => typeof part !== 'number')
+  if (credits || !total.length) total.splice(parts.findIndex(part => typeof part === 'number'), 0, credits)
+  return total
 }
 
 export function totalPrice(payment: BreakPayment) {
-  return joinMessages(paymentTotal(payment).map(amount), ' + ')
+  return amounts(paymentTotal(payment))
 }

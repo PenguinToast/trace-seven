@@ -19,17 +19,39 @@ use trace7_cards::{
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Modes {
     pub source: Uid,
+    /// Only borrowed instructions need a separate print. Native menus keep
+    /// their original signed scope and checkpoint encoding.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    borrowed: Option<crate::PrintId>,
     pub passed: u16,
     pub picked: Chosen<Mode>,
 }
 
 impl Modes {
+    fn start(g: &Game, source: Uid) -> Result<Self> {
+        let owner = g.piece(source).ok_or(INVALID)?;
+        let print = g.ability_print(owner);
+        Ok(Self {
+            source,
+            borrowed: (print != owner.id).then_some(print),
+            passed: u16::try_from(run::passed_count(g)).map_err(|_| INVALID)?,
+            picked: Chosen::EMPTY,
+        })
+    }
+
+    fn instruction(self, g: &Game) -> Option<&'static Menu> {
+        let print = self
+            .borrowed
+            .or_else(|| g.piece(self.source).map(|p| p.id))?;
+        definition(print)?.modes
+    }
+
     pub fn count(self) -> usize {
         self.picked.len()
     }
 
     pub fn menu(self, g: &Game) -> Option<&'static Menu> {
-        let menu = definition(g.piece(self.source)?.id)?.modes?;
+        let menu = self.instruction(g)?;
         (menu.recognizes(self.picked) && self.count() < menu.limit(self.passed.into()))
             .then_some(menu)
     }
@@ -233,17 +255,16 @@ pub(crate) fn threat_modes(g: &mut Game, source: Uid, threshold: u8) -> Result<(
     if g.corp.points.max(g.runner.points) >= i16::from(threshold) {
         return modes(g, source);
     }
-    let first = definition(g.piece(source).ok_or(INVALID)?.id)
-        .and_then(|d| d.modes?.choices.first())
+    let first = Modes::start(g, source)?
+        .instruction(g)
+        .and_then(|menu| menu.choices.first())
         .ok_or(INVALID)?;
     resolve_mode(g, source, first.reward)
 }
 
 pub(super) fn modes(g: &mut Game, source: Uid) -> Result<()> {
-    let passed = run::passed_count(g);
-    let menu = definition(g.piece(source).ok_or(INVALID)?.id)
-        .and_then(|d| d.modes)
-        .ok_or(INVALID)?;
+    let progress = Modes::start(g, source)?;
+    let menu = progress.instruction(g).ok_or(INVALID)?;
     if matches!(menu.count, trace7_cards::modes::Count::PowerCycle(_)) {
         let power = g.piece(source).ok_or(INVALID)?.power;
         g.add_power(source, 1)?;
@@ -253,20 +274,18 @@ pub(super) fn modes(g: &mut Game, source: Uid) -> Result<()> {
         {
             return resolve_mode(g, source, reward);
         }
-        // Draw, damage, and other interrupts finish before the reset.
-        g.effects(Runner, source, &[Effect::ClearPower])?;
+        // The reward survives an interrupt. Reset only the installation
+        // that earned it. The native identity has no rig lifetime.
+        if g.rig.iter().any(|p| p.uid == source) {
+            g.queue_on_installation(source, source, |_| Effect::ClearPower)?;
+        } else {
+            g.effects(Runner, source, &[Effect::ClearPower])?;
+        }
     }
-    if menu.limit(passed) == 0 {
+    if menu.limit(progress.passed.into()) == 0 {
         return Ok(());
     }
-    after(
-        g,
-        After::Modes(Modes {
-            source,
-            passed: u16::try_from(passed).map_err(|_| INVALID)?,
-            picked: Chosen::EMPTY,
-        }),
-    )
+    after(g, After::Modes(progress))
 }
 
 fn resolve_mode(g: &mut Game, source: Uid, reward: Reward) -> Result<()> {
@@ -318,7 +337,7 @@ pub fn rd_access(g: &mut Game) -> Result<()> {
 
 fn numbered_access(g: &Game, uid: Uid) -> bool {
     g.piece(uid)
-        .and_then(|p| definition(p.id)?.access_amounts)
+        .and_then(|p| g.ability_text(p)?.access_amounts)
         .is_some()
 }
 
@@ -407,26 +426,16 @@ pub(crate) fn heap_installable(g: &Game, uid: Uid) -> bool {
 }
 
 pub(crate) fn install_from_discard(g: &mut Game, mut batch: Vec<Uid>) -> Result<()> {
-    let id = &g.runner.identity;
-    let Some(kinds) = definition(id.id).and_then(|d| {
-        d.modifiers.iter().find_map(|m| {
-            if let trace7_cards::Modifier::InstallDiscarded(kinds) = m {
-                Some(kinds)
-            } else {
-                None
-            }
-        })
+    let Some((source, kinds)) = super::modifier_sources(g).find_map(|(p, m)| match m {
+        trace7_cards::Modifier::InstallDiscarded(kinds) => Some((p.uid, kinds)),
+        _ => None,
     }) else {
         return Ok(());
     };
-    if g.suppressed(id.uid) {
-        return Ok(());
-    }
     batch.retain(|uid| {
         g.piece(*uid)
             .is_some_and(|p| kinds.contains(&p.id.card().kind))
     });
-    let source = id.uid;
     offer_batch(g, source, batch, 0, true, None)
 }
 
@@ -475,7 +484,7 @@ fn offer_batch(
 fn heap_targets(g: &Game, source: Uid) -> impl Iterator<Item = &Piece> {
     let terms = g
         .piece(source)
-        .and_then(|p| crate::definition(p.id))
+        .and_then(|p| g.ability_text(p))
         .and_then(|d| d.heap_install);
     let unlocked = !g.heap_locked();
     g.runner.discard.iter().filter(move |p| {
@@ -486,7 +495,7 @@ fn heap_targets(g: &Game, source: Uid) -> impl Iterator<Item = &Piece> {
 pub(super) fn install_from_heap(g: &mut Game, source: Uid) -> Result<()> {
     let terms = g
         .piece(source)
-        .and_then(|p| crate::definition(p.id))
+        .and_then(|p| g.ability_text(p))
         .and_then(|d| d.heap_install)
         .ok_or(INVALID)?;
     g.runner_state.offer_install_discount(terms.discount);

@@ -1,7 +1,7 @@
 //! Price tags at the point of the run where they are acquired, using
 //! only the runner's visible route or the corporation's available bank.
 use super::office::{Office, pool};
-use crate::{Offer, Seat, corp::defense::Guard};
+use crate::{Seat, corp::defense::Guard};
 use trace7_rules::{
     Action,
     Side::{Corp, Runner},
@@ -16,12 +16,10 @@ fn runner(t: &mut Office, site: &str, event: Option<&str>) -> i64 {
     match event {
         None => seat.run(site, 0),
         Some(name) => seat.offered_route(
-            &Offer {
-                kind: "play",
-                id: Some(id(name).unwrap()),
-                click_cost: 1,
-                ..Default::default()
-            },
+            v.offers
+                .iter()
+                .find(|a| a.kind == "play" && a.id == id(name).ok())
+                .expect("the Runner can play the event"),
             site,
         ),
     }
@@ -193,6 +191,9 @@ fn a_visible_repeatable_pass_tag_stop_cannot_protect_its_own_server() {
 #[test]
 fn breaking_every_row_does_not_prevent_an_encounter_tag() {
     let mut t = Office::new();
+    // Finality spends itself and one other card before the encounter.
+    t.add("finality");
+    t.add("sure_gamble");
     t.live("funhouse", "rd");
     t.rig("buzzsaw");
     let source = t.live("b_1001", "new");
@@ -205,6 +206,7 @@ fn breaking_every_row_does_not_prevent_an_encounter_tag() {
     let p = t.game.server_mut(&site).unwrap().root.remove(0);
     t.game.corp.discard.push(p);
     assert_ne!(runner(&mut t, "rd", None), 0);
+    assert!(runner(&mut t, "rd", Some("finality")) > 0);
 }
 
 #[test]

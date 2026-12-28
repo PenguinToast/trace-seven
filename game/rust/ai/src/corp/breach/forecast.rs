@@ -75,8 +75,9 @@ fn strongest<T>(
 #[derive(Default, Clone, Copy)]
 pub(super) struct Setup {
     /// Installing during an encounter can be clickless but still spends a card.
-    pub(super) spends_card: bool,
+    pub(super) cards: usize,
     pub(super) price: i64,
+    pub(super) shared: i64,
     pub(super) clicks: usize,
     pub(super) gift: i64,
     pub(super) event: Option<usize>,
@@ -136,7 +137,6 @@ fn run_setup(x: &Seat<'_>, d: &Definition, route: Option<&Routes<'_, '_>>) -> Op
         .count(runner.max_memory - runner.memory, 0) as usize;
     let once = d.run_notes.automatic.is_some() || !d.run_notes.bypasses.is_empty();
     (extra > 0 || run.credits != 0 || once).then_some(Setup {
-        spends_card: true,
         event: Some(extra),
         gift: i64::from(run.credits),
         once,
@@ -246,7 +246,8 @@ impl Attack<'_, '_> {
             &self.rig
         };
         let clicks = self.rig.clicks.saturating_sub(setup.clicks);
-        let funded = x.funds_after_setup(path.site, setup.retired.and_then(|i| x.view.rig.get(i)));
+        let funded = x.funds_after_setup(path.site, setup.retired.and_then(|i| x.view.rig.get(i)))
+            - setup.shared;
         let bad = x.view.corp.bad_pub as f64;
         let (fee, gates) = wall.gate.unwrap_or_default();
         // A crew can remove one defender permanently. The removal is not
@@ -373,10 +374,17 @@ impl Routes<'_, '_> {
             .opening_event(id, self.placed.map(|p| p.site.id.as_str()))?;
         // A direct entry already pays for the click starting the run.
         setup.clicks = usize::from(event.clicks.saturating_sub(1));
-        setup.price = event.pool;
+        setup.price = event.debit.pool;
+        setup.shared = event.debit.shared;
+        setup.cards = event.cards;
         let wall = if setup.once {
-            self.seat
-                .guard_for_run_after(path.site, self.bank, id, self.proposed(path.site))
+            self.seat.guard_for_run_after(
+                path.site,
+                self.bank,
+                id,
+                self.proposed(path.site),
+                (self.seat.view.runner.hand_size - event.cards) as i64,
+            )
         } else {
             wall
         };
@@ -408,9 +416,9 @@ impl Routes<'_, '_> {
             })
         });
         let direct = matches!(source, Install::Direct);
-        let (clicks, paid_target, search_fee, event_price) = match source {
-            Install::Direct => (1, true, None, 0),
-            Install::Search(fee) => (usize::from(!midrun), true, Some(fee), 0),
+        let (clicks, paid_target, search_fee, play) = match source {
+            Install::Direct => (1, true, None, None),
+            Install::Search(fee) => (usize::from(!midrun), true, Some(fee), None),
             Install::ToGrip | Install::Temporary => {
                 let event = x
                     .view
@@ -420,7 +428,7 @@ impl Routes<'_, '_> {
                     usize::from(event.clicks) + usize::from(to_grip),
                     to_grip,
                     None,
-                    event.pool,
+                    Some(event),
                 )
             }
         };
@@ -473,7 +481,7 @@ impl Routes<'_, '_> {
                 let (tutor, used) = x.program_install_price(id, 0, old, None)?;
                 (tutor + i64::from(fee), Some(used))
             } else {
-                (event_price, None)
+                (play?.debit.pool, None)
             };
             if paid_target {
                 cost += x.program_install_price(target, 0, old, used)?.0;
@@ -487,7 +495,8 @@ impl Routes<'_, '_> {
                 .map_or(defense::Layer::Current, |p| p.change(path.site));
             let guard = x.prepared_defense(path.site, self.bank, change, tools, 0);
             let setup = Setup {
-                spends_card: true,
+                cards: play.map_or(1, |e| e.cards),
+                shared: play.map_or(0, |e| e.debit.shared),
                 price: cost,
                 clicks,
                 retired: spare,

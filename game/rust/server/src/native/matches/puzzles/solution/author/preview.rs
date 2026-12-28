@@ -145,6 +145,9 @@ pub(super) fn caption(menu: &Menu<'_>, step: &Step, choice: &BoardChoice) -> Opt
                         "0":{"key":"#{0}","args":{"0":n+1}}
                     }})
                 }));
+                if cost.credits > 0 {
+                    parts.push(json!({"key":"{0}₡","args":{"0":cost.credits}}));
+                }
                 if let Some((kind, n)) = cost.break_counter {
                     parts.push(counter_message(n, kind));
                 }

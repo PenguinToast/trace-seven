@@ -1,7 +1,5 @@
 import { runIce } from '../../decisionLabels.ts'
 import { useState } from 'react'
-import { breakCost } from '../../engine/breakPlan.ts'
-import { counter } from '../../engine/logMessages.ts'
 import { opaque, labeled, msg } from '../../engine/messages.ts'
 import type { Action, Face, View } from '../../types.ts'
 import { CardChooser } from '../cards/CardChooser.tsx'
@@ -10,7 +8,7 @@ import { cardLabel, titleMessage } from '../cards/names.ts'
 import { pickDraft } from '../cards/pickDraft.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { cardChoices } from './board.ts'
-import { trashGrip } from './breakPayment.ts'
+import { amounts, quotedPayment, trashGrip } from './breakPayment.ts'
 import type { BoardControls } from './useTableControls.ts'
 import type { TableShortcuts } from './useTableShortcuts.ts'
 
@@ -25,7 +23,7 @@ export function GripPayment({ board, source, breaker, subs, close, keyboard }: {
   const quote = subs.length ? source.gripBreak : undefined
   const ice = quote && runIce(v, quote.ice)
   const count = quote?.cards ?? 1
-  const cost = quote && breakCost(quote, subs.length).breakCounter
+  const cost = quote && quotedPayment(source, subs.length)?.breaks
   const verb = quote ? 'Trash & break' : 'Trash'
   const view: View = {
     ...v, phase: 'choice', focus: breaker,
@@ -48,7 +46,7 @@ export function GripPayment({ board, source, breaker, subs, close, keyboard }: {
     feedback={<div className="gripPayment">
       <span>{translate(msg('Strength {0}', strength))} → {strength + count * source.gripPump!}
         {source.terms?.detail && ' · ' + translate(source.terms.detail)}</span>
-      {cost && <b><StatGlyph kind={cost.type} /> {translate(counter(cost.count, cost.type))}</b>}
+      {cost && <b>{cost.map(c => typeof c !== 'number' && c.type !== 'grip' && <StatGlyph key={c.type} kind={c.type} />)} {translate(amounts(cost))}</b>}
       {ice && <span>{cardLabel(title(ice))} · {translate(msg('Break {0}', opaque(subs.map(i => '#' + (i + 1)).join(', '))))}</span>}
     </div>} />
 }

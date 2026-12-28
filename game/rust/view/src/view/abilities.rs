@@ -395,8 +395,7 @@ fn pump_offer(g: &Game, p: &Piece, pump: PumpOffer, row: &mut Value) {
     row["gripPump"] = pump.amount.into();
     if let Some(q) = pump.combo {
         row["gripBreak"] = q.selection.attach(
-            json!({"ice":g.uid(q.ice),"boost":0, "per":q.selection.wire_capacity(),"cards":q.cards,
-            "breakCounter":{"type":"virus","count":q.viruses}}),
+            json!({"ice":g.uid(q.ice),"boost":0, "per":q.selection.wire_capacity(),"cards":q.cards}),
         );
     }
 }

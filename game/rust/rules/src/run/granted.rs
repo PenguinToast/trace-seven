@@ -41,7 +41,7 @@ pub(crate) fn copies(recipient: &Piece, program: &Piece) -> bool {
 /// the program itself contributes its printed abilities.
 pub fn ability(g: &Game, uid: Uid, from: Uid, index: usize) -> Option<&'static Ability> {
     if uid == from {
-        return definition(g.piece(uid)?.id)?.ability(index);
+        return Some(g.printed_ability(g.piece(uid)?, index)?.ability);
     }
     let installed = |id| g.rig.iter().find(|p| p.uid == id && p.faceup);
     let recipient = installed(uid)?;

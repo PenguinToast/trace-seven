@@ -137,6 +137,8 @@ A break request can span several decisions. The first activation supplies the re
 
 For example, Hantu can wait for a choice between its own virus and Hivemind’s. Show the requested rows while waiting. At the decision that actually breaks them, keep the donor choice and show the receipt only if the linked activations, payments and rows agree. A missing link, remapped row or incomplete debit cannot be repaired from the next use of the same card. Older recordings can confirm a break within one decision.
 
+[Break captions](ui/table/replayBreak.ts) distinguish the submitted quote, the rows that actually broke and the amount paid so far. A boost can spend credits before a single row breaks. Each frame includes only evidence visible through that frame. If an interrupt finishes and resumes its parent in the same frame, keep both results under their own requests. The [cost display](ui/table/breakPayment.ts) uses the same breakdown for quotes and confirmed receipts, including break fees paid alongside counters.
+
 ### Reading event history
 
 On one branch and perspective, `eventCount` is the last visible event number. The `events` array is the contiguous tail ending there. After each move that emits events, the engine keeps the latest 18 or the whole move, whichever is larger. Captions alone never advance or shorten this window. The other seat’s private observations leave no gaps. Recorded frames preserve their own counts and tails, so the full history can be read one move at a time.

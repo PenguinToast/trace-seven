@@ -2654,14 +2654,17 @@ impl Seat<'_> {
         let cross_access = self.replaces_with_remote_access(success_source);
         // All launchers supply the gross event price in the action
         // phase. Later target and confirmation prompts follow payment.
-        let event_spend = if self.view.phase == "action" {
+        let (event_spend, shared) = if self.view.phase == "action"
+            && let Some(id) = via
+        {
             let bill = match launch {
                 Launch::FromHeap { purchase } => fee - purchase.unwrap_or_default(),
                 _ => fee,
             };
-            via.map_or(0, |id| self.event_payment(id, bill))
+            let debit = self.event_payment(id, bill);
+            (bill - debit.pool, debit.shared)
         } else {
-            0
+            (0, 0)
         };
         let fee = fee - event_spend;
         let (fee, extra, due) = match via {
@@ -2713,7 +2716,7 @@ impl Seat<'_> {
         let cash = cash - toll.credits;
         let clicks = clicks + toll.clicks;
         let raid = self.raid_run(target, via, access, cash, self.clicks - clicks);
-        let ordinary = self.runner_accounts(target).ordinary;
+        let ordinary = self.runner_accounts(target).ordinary - shared;
         let budget = cash + self.view.corp.bad_pub + funds + raid.temporary + ordinary;
         let event = self.view.phase == "action"
             && !matches!(launch, Launch::FromHeap { purchase: None })
@@ -2725,7 +2728,14 @@ impl Seat<'_> {
             - i64::from(setup.install.is_some())
             - i64::from(event))
         .max(0);
+        let additional = if event {
+            via.and_then(definition)
+                .map_or(0, |d| d.additional_grip_cost() as i64)
+        } else {
+            0
+        };
         let grip = grip
+            - additional
             - setup
                 .install
                 .and_then(Visible::print)
@@ -3032,7 +3042,8 @@ impl Seat<'_> {
         let spent = (budget - after.credits).max(0);
         if breach.id != target.id {
             let remaining = (ordinary - spent).max(0);
-            after.credits += (self.runner_accounts(breach).ordinary - spent).max(0) - remaining;
+            after.credits +=
+                (self.runner_accounts(breach).ordinary - shared - spent).max(0) - remaining;
         }
         // Keep independent rewards for success when a pass effect
         // prevents buying or stealing any of the accessed cards.

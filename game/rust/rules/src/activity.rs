@@ -1444,9 +1444,9 @@ impl Game {
                 } if !self.runner_state.equipped.contains(source) => {
                     Some(ForcedPrompt::RunnerInstall)
                 }
-                Pending::BoardTarget { source, .. } => {
-                    Some(ForcedPrompt::BoardTarget(self.piece(*source)?.id))
-                }
+                Pending::BoardTarget { source, paid } => Some(ForcedPrompt::BoardTarget(
+                    crate::runner::targets::pending_print(self, *source, *paid)?,
+                )),
                 Pending::HostFromPile {
                     source,
                     area: Some(_),
@@ -1492,7 +1492,7 @@ impl Game {
                     Some(ForcedPrompt::TrashInstalled(n))
                 }
                 Effect::RunnerPile(RunnerPile::Trade) => {
-                    Some(ForcedPrompt::Trade(self.piece(request.source)?.id))
+                    Some(ForcedPrompt::Trade(self.instruction_print(request.source)?))
                 }
                 Effect::ToGrip(trace7_cards::selection::ToGrip::Installed { .. }) => {
                     Some(ForcedPrompt::ReturnCardToGrip)

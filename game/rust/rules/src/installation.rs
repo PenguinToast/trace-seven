@@ -101,6 +101,27 @@ impl CardVersion {
     }
 }
 
+/// An effect bound to one installed copy must match its original print,
+/// handle and lifetime. Older Corp targets already saved the first three
+/// fields (uid, print, handle). Their handles rotate on installation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InstalledTarget {
+    uid: Uid,
+    print: crate::PrintId,
+    #[serde(flatten)]
+    version: CardVersion,
+}
+
+impl From<&Piece> for InstalledTarget {
+    fn from(piece: &Piece) -> Self {
+        Self {
+            uid: piece.uid,
+            print: piece.id,
+            version: piece.version(),
+        }
+    }
+}
+
 /// Signed interface payments and saved boosts use the older field name.
 #[derive(Serialize, Deserialize)]
 #[serde(remote = "CardVersion")]

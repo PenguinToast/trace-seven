@@ -1,7 +1,7 @@
 //! Pile selections and installed-card questions share eligibility, payment,
 //! and the same continuation, including early answers at turn start.
 use super::{Choice, Pending};
-use crate::{Action, Effect, Game, Piece, Result, Side::Runner, Source, Uid, definition};
+use crate::{Action, Effect, Game, Piece, Result, Side::Runner, Source, Uid};
 use serde::Serialize;
 use std::borrow::Cow;
 use trace7_cards::selection::{
@@ -20,7 +20,7 @@ pub(crate) struct TradeTerms {
 
 impl Game {
     pub fn trade(&self, source: Uid) -> Option<&'static Trade> {
-        definition(self.piece(source)?.id)?.trade
+        self.ability_text(self.piece(source)?)?.trade
     }
 
     /// Bind the same physical source, payment and benefit to a private

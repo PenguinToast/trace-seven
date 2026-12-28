@@ -199,15 +199,15 @@ impl Seat<'_> {
             });
         let clicks = 4 + usize::from(extra);
         let routes = self.dive_routes(placed, clicks)?;
-        let funds = (self.run_funding(self.server("hq")) - self.view.corp.bad_pub) as f64;
         // The three routes establish the event's printed prerequisite.
-        // Only the pool remainder competes with credits spent crossing ice.
+        // Reserve shared credits for the play before pricing those routes.
         let successful = trace7_rules::run::Visits::from(CENTRALS.map(str::to_owned));
         let event = self.view.projected_event(
             *id,
             placed.map(|p| p.site.id.as_str()),
             trace7_rules::play::EventWindow::AfterRuns(&successful),
         )?;
+        let funds = (self.runner_accounts(self.server("hq")).ordinary - event.debit.shared) as f64;
         let mut out = Dive {
             chance,
             ..Dive::default()
@@ -217,7 +217,7 @@ impl Seat<'_> {
             .enumerate()
             .filter(|(_, v)| v.is_finite())
         {
-            let total = event.pool + (spent - funds).max(0.).ceil() as i64;
+            let total = event.debit.pool + (spent - funds).max(0.).ceil() as i64;
             for picks in 1..=2 {
                 let Some(spare) = clicks.checked_sub(n + usize::from(event.clicks) + picks - 1)
                 else {
@@ -230,7 +230,8 @@ impl Seat<'_> {
                     let Some(d) = definition(id) else { return true };
                     let bill = i64::from(d.steal_clicks);
                     if bill > spare as i64
-                        || crate::prizes::steal_cards(d) as usize >= self.view.runner.hand_size
+                        || crate::prizes::steal_cards(d) as usize + event.cards
+                            > self.view.runner.hand_size
                     {
                         return false;
                     }

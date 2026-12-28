@@ -222,7 +222,7 @@ pub use breach::viewed_access;
 pub use breach::{StealQuote, access_visible, finish_access};
 pub(crate) use breach::{collect_access_trash, complete_steal, continue_access, pay_printed};
 pub use breakers::{BreakPlan, break_plan, tool_plan};
-pub(crate) use breakers::{PaidInteraction, select};
+pub(crate) use breakers::{PaidInteraction, plan_with_pump, select};
 pub use breakers::{breaker, pump_options};
 pub use encounter::AfterHit;
 pub(crate) use encounter::fire_printed;

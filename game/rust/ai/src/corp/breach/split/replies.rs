@@ -133,6 +133,8 @@ struct Run<'a> {
     price: Spend,
     // The run purse expires. Recurring accounts can only be spent once.
     accounts: i64,
+    // An event can spend a shared account before either run.
+    shared: i64,
     install: i64,
     income: i64,
     denial: f64,
@@ -244,12 +246,13 @@ impl Turn<'_> {
         let rig = self.rig(wall.purged || prior.purged);
         let site = route.pile.site;
         let first = prior.price.clicks == 0;
+        let shared = prior.shared + setup.shared;
         let funding = if let Some(i) = setup.retired {
             self.seat
                 .funds_after_setup(route.via.site, self.seat.view.rig.get(i))
         } else {
             route.funds
-        };
+        } - shared;
         let grip = wall.grip + wall.mandatory_damage();
         let max = if self.seat.view.run.is_some()
             || !route.via.direct
@@ -323,7 +326,7 @@ impl Turn<'_> {
                                 } else {
                                     reserve.saved
                                 }
-                                + i64::from(setup.spends_card),
+                                + setup.cards as i64,
                             clicks: turns + reserve.clicks as i64,
                         };
                         let Some(&cash) = self.bank.get(
@@ -362,6 +365,7 @@ impl Turn<'_> {
                                 denial,
                                 price,
                                 accounts: funding,
+                                shared,
                                 install: setup.price,
                                 income: route.income,
                                 entry: (leg - setup.gift).max(0),
@@ -454,7 +458,7 @@ impl Turn<'_> {
             if self.seat.view.run.is_none()
                 && first.pile.site.id == "rd"
                 && first.via.direct
-                && !setup.spends_card
+                && setup.cards == 0
                 && a.access == 1
                 && a.prior_power == 0
                 && !a.purged
@@ -490,7 +494,7 @@ impl Turn<'_> {
         };
         // A stop can draw a purchase the Corp needs elsewhere. Model
         // one failed direct attempt, not a free transfer of rez money.
-        if wall.stop && wall.paid > 0 && !setup.spends_card && !wall.single_use {
+        if wall.stop && wall.paid > 0 && setup.cards == 0 && !wall.single_use {
             return follow(Run {
                 price: Spend {
                     clicks: first.via.clicks as i64,

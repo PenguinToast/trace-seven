@@ -341,6 +341,44 @@ fn both_revolver_paths_publish_one_paid_break_at_each_reopened_funding_choice() 
 }
 
 #[test]
+fn signed_boost_then_two_mixed_breaks_match_manual_play_after_reopening() {
+    for path in ["full", "selected", "manual"] {
+        let mut m = fixture();
+        let mut game = midway("karuna", json!([revolver()]), 4, false);
+        let pump = offer(&m, &game, |v| v["dynamic"] == "pump");
+        let all = offer(&m, &game, full);
+        assert_eq!(all["boostCredits"], 2);
+        assert_eq!(all["creditCost"], 4);
+        assert_eq!(all["breakCounter"], json!({"type":"power","count":2}));
+        game = restore(&game);
+        let request = match path {
+            "full" => json!({"key":all["key"]}),
+            "selected" => plan(&game, &pump, &[0, 1]),
+            _ => {
+                assert!(activate(&mut m, &mut game, &pump).is_empty());
+                assert_eq!(game.trusted_game().runner.credits, 2);
+                assert_eq!(game.trusted_game().rig[0].power, 3);
+                let power = offer(&m, &game, |v| v["abilityMode"] == "power");
+                plan(&game, &power, &[0, 1])
+            }
+        };
+        let (events, links) = recorded_play(&mut m, &mut game, &request);
+        assert_eq!(
+            events
+                .iter()
+                .map(|e| e["indices"].clone())
+                .collect::<Vec<_>>(),
+            [json!([0]), json!([1])]
+        );
+        assert_eq!(links.len(), if path == "manual" { 2 } else { 3 });
+        assert!(links.iter().all(|l| l.request == links[0].activation));
+        let g = game.trusted_game();
+        assert_eq!(g.runner.credits, 0);
+        assert_eq!(g.rig[0].power, 1);
+    }
+}
+
+#[test]
 fn the_previous_power_key_expires_after_e3_spends_the_last_credit() {
     let mut m = fixture();
     let mut game = midway(
@@ -422,7 +460,12 @@ fn audrey_projects_one_break_batch_per_selected_virus_payment_after_restore() {
         false,
     );
     let pump = offer(&m, &game, |v| v["gripPump"].is_number());
-    assert!(pump["gripBreak"].is_null());
+    let quote = &pump["gripBreak"];
+    assert_eq!(quote["cards"], 1);
+    assert_eq!(quote["price"], 1);
+    assert_eq!(quote["per"], 2);
+    assert_eq!(quote["max"], 3);
+    assert_eq!(quote["breakCounter"], json!({"type":"virus","count":1}));
     activate(&mut m, &mut game, &pump);
     let card = offer(&m, &game, |v| v["pickPurpose"] == "trash");
     activate(&mut m, &mut game, &card);

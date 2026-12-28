@@ -18,7 +18,8 @@ impl Seat<'_> {
         }
         let clicks = self.runner_turn_clicks();
         let income = self.runner_window_at(self.view.runner.credits, clicks, 1);
-        let accounts = self.runner_accounts(site).ordinary;
+        let shared = setup.event.map_or(0, |e| e.debit.shared);
+        let accounts = self.runner_accounts(site).ordinary - shared;
         wall.passages()
             .filter_map(|(spent, toll)| {
                 let path = Commitment::passage(
@@ -34,6 +35,7 @@ impl Seat<'_> {
                     clicks: duration + earned,
                     delta,
                     earned,
+                    hosted: path.hosted + shared,
                     event: setup.event,
                     ..path
                 })
@@ -81,8 +83,16 @@ impl Seat<'_> {
         if self.memory.known_hand().is_empty() {
             return None;
         }
-        let replies =
-            answers::Answers::new(self, self.opponent?, site, layer, rez, Default::default());
+        let grip = self.view.runner.hand_size as i64;
+        let replies = answers::Answers::new(
+            self,
+            self.opponent?,
+            site,
+            layer,
+            rez,
+            Default::default(),
+            grip..=grip,
+        );
         replies
             .known_entries()
             .filter_map(|(event, g, n, gift)| {
@@ -93,7 +103,7 @@ impl Seat<'_> {
                     Commitment {
                         event: Some(event),
                         clicks: n,
-                        delta: -event.pool,
+                        delta: -event.debit.pool,
                         temporary: gift,
                         ..Default::default()
                     },
@@ -111,7 +121,7 @@ impl Seat<'_> {
         live: bool,
     ) -> Option<(Commitment, Commitment)> {
         let r = &self.view.runner;
-        let grip = r.hand_size as i64 - i64::from(path.event.is_some());
+        let grip = r.hand_size as i64 - path.event.map_or(0, |e| e.cards as i64);
         let clicks = self.runner_turn_clicks();
         let spare = clicks - path.clicks - cost.clicks;
         if cost.cards > grip || spare < 0 {

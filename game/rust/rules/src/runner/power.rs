@@ -1,9 +1,9 @@
 //! Buy a quantity of counters as one payment.
 use super::{Choice, INVALID, Pending, finish, interrupt};
-use crate::{Action, Game, Result, Uid, definition, pay};
+use crate::{Action, Game, Result, Uid, pay};
 
 pub(super) fn purchase(g: &mut Game, source: Uid) -> Result<()> {
-    definition(g.piece(source).ok_or(INVALID)?.id)
+    g.ability_text(g.piece(source).ok_or(INVALID)?)
         .and_then(|d| d.power_purchase)
         .ok_or(INVALID)?;
     interrupt(g, Pending::BuyPower { source })

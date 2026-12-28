@@ -98,19 +98,12 @@ fn additional(g: &Game, p: &Piece, terms: &Terms, parts: Option<&mut Adjustments
         total.apply(source, fee.amount(p.id, repeated));
     }
     if terms.from_heap(p.uid) || g.runner.discard.iter().any(|q| q.uid == p.uid) {
-        for source in runner::active(g) {
-            for &m in modifiers(source) {
-                if let Modifier::FromHeapDiscount(n) = m {
-                    total.apply(source, -n);
-                }
+        for (source, m) in runner::modifier_sources(g) {
+            match m {
+                Modifier::FromHeapDiscount(n) => total.apply(source, -n),
+                Modifier::HeapInstallTaxPerPower if !event => total.apply(source, source.power),
+                _ => (),
             }
-        }
-        let identity = &g.runner.identity;
-        if !event
-            && !g.suppressed(identity.uid)
-            && modifiers(identity).contains(&Modifier::HeapInstallTaxPerPower)
-        {
-            total.apply(identity, identity.power);
         }
     }
     if repeated {
@@ -289,11 +282,9 @@ fn event_modifiers(g: &Game, total: &mut Subtotal<'_>) {
     for (source, amount) in g.play_tax_sources() {
         total.apply(source, amount);
     }
-    for source in runner::active(g) {
-        for &m in g.ability_text(source).into_iter().flat_map(|d| d.modifiers) {
-            if let Modifier::EventDiscount(n) = m {
-                total.apply(source, -n);
-            }
+    for (source, m) in runner::modifier_sources(g) {
+        if let Modifier::EventDiscount(n) = m {
+            total.apply(source, -n);
         }
     }
 }
@@ -312,16 +303,14 @@ fn install_discounts(g: &Game, id: PrintId, total: &mut Subtotal<'_>) {
     if !(program || id.card().kind == Kind::Hardware && first_equipment) {
         return;
     }
-    for source in runner::active(g) {
-        for &modifier in modifiers(source) {
-            let amount = match modifier {
-                Modifier::ProgramDiscount(n) if program => n,
-                Modifier::FirstProgramDiscount(n) if program && first_program => n,
-                Modifier::FirstHardwareOrProgramDiscount(n) if first_equipment => n,
-                _ => continue,
-            };
-            total.apply(source, -amount);
-        }
+    for (source, modifier) in runner::modifier_sources(g) {
+        let amount = match modifier {
+            Modifier::ProgramDiscount(n) if program => n,
+            Modifier::FirstProgramDiscount(n) if program && first_program => n,
+            Modifier::FirstHardwareOrProgramDiscount(n) if first_equipment => n,
+            _ => continue,
+        };
+        total.apply(source, -amount);
     }
 }
 
@@ -427,8 +416,7 @@ pub struct EventTerms {
     fees: Vec<Fee>,
     current_lock: Option<PrintId>,
     double_discount: bool,
-    ordinary_funds: crate::pay::EventFunds,
-    run_funds: crate::pay::EventFunds,
+    pub funds: crate::pay::EventFunds,
 }
 
 impl EventTerms {
@@ -440,7 +428,6 @@ impl EventTerms {
     }
 
     pub(crate) fn observe(g: &Game) -> Self {
-        use crate::pay::{EventFunds, Purpose};
         Self {
             adjustment: event_adjustment(g),
             fees: named_taxes(g)
@@ -449,44 +436,31 @@ impl EventTerms {
                 .collect(),
             current_lock: g.current_lock(),
             double_discount: g.double_event_discount(),
-            ordinary_funds: EventFunds::observe(g, Purpose::PlayEvent),
-            run_funds: EventFunds::observe(g, Purpose::PlayRunEvent),
-        }
-    }
-    pub fn funds(&self, run: bool) -> crate::pay::EventFunds {
-        if run {
-            self.run_funds
-        } else {
-            self.ordinary_funds
+            funds: crate::pay::EventFunds::observe(g),
         }
     }
 
-    /// A run event spends run-only credits first. After a refresh, only
-    /// the stored part of the earlier payment remains unavailable.
-    fn available(&self, id: PrintId, window: EventWindow<'_>) -> i64 {
-        let run = id.card().has_subtype("run");
-        let funds = self.funds(run).available(true);
-        let EventWindow::AfterPlay { paid, refreshed } = window else {
-            return funds;
-        };
-        let prior = self.funds(paid.print.card().has_subtype("run"));
-        let used = paid.price - paid.pool;
-        let returned = if refreshed {
-            prior.recurring(true)
-        } else {
-            (prior.available(true) - funds).max(0)
-        };
-        (funds - (used - returned).max(0)).max(0)
+    fn available(&self, window: EventWindow<'_>) -> crate::pay::EventFunds {
+        match window {
+            EventWindow::AfterPlay {
+                paid,
+                refreshed: true,
+            } => paid.remaining.refreshed(),
+            EventWindow::AfterPlay { paid, .. } => paid.remaining,
+            _ => self.funds.refreshed(),
+        }
     }
 }
 
-/// The price is paid before any credits granted by the event exist.
-/// Only the part drawn from the pool reduces later buying power.
+/// A play removes the event and any damage cost from grip. Keep the
+/// actual split and remaining accounts for later steps in this branch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ProjectedEvent {
     pub print: PrintId,
     pub price: i64,
-    pub pool: i64,
+    pub debit: crate::pay::EventDebit,
+    pub remaining: crate::pay::EventFunds,
+    pub cards: usize,
     pub clicks: u8,
 }
 
@@ -507,6 +481,22 @@ impl crate::observation::Observation {
         proposed_ice: Option<&str>,
         window: EventWindow<'_>,
     ) -> Option<ProjectedEvent> {
+        let grip = match window {
+            EventWindow::AfterPlay { paid, .. } => self.runner.hand_size.checked_sub(paid.cards)?,
+            _ => self.runner.hand_size,
+        };
+        let quote = self.event_quote(id, proposed_ice, window)?;
+        (grip >= quote.cards).then_some(quote)
+    }
+
+    /// For searches with hypothetical draws, reserve the quoted cards
+    /// at the play step. No current grip size or hidden title is assumed.
+    pub fn event_quote(
+        &self,
+        id: PrintId,
+        proposed_ice: Option<&str>,
+        window: EventWindow<'_>,
+    ) -> Option<ProjectedEvent> {
         use crate::play::{Requirements, current_block};
         let d = definition(id)?;
         let runner = &self.runner;
@@ -514,18 +504,6 @@ impl crate::observation::Observation {
         if id.card().kind != Kind::Event
             || current_block(id, || terms.current_lock).is_some()
             || matches!(self.event_requirements(d, window), Requirements::Blocked(_))
-        {
-            return None;
-        }
-        let damage = d
-            .pay_extra
-            .iter()
-            .filter_map(|e| match e {
-                crate::Effect::DamageCost(_, n) => Some(usize::from(*n)),
-                _ => None,
-            })
-            .sum::<usize>();
-        if runner.hand_size <= damage + usize::from(matches!(window, EventWindow::AfterPlay { .. }))
         {
             return None;
         }
@@ -558,11 +536,13 @@ impl crate::observation::Observation {
             additional,
         };
         let price = i64::from(price.discounted(0));
-        let funds = terms.available(id, window);
+        let mut remaining = terms.available(window);
         Some(ProjectedEvent {
             print: id,
             price,
-            pool: (price - funds).max(0),
+            debit: remaining.pay(id, price),
+            remaining,
+            cards: 1 + d.additional_grip_cost(),
             clicks: crate::state::event_clicks(id, || terms.double_discount),
         })
     }
