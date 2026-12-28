@@ -1500,6 +1500,44 @@ fn do_not_claim_a_deckout_through_a_visible_free_recycler() {
 }
 
 #[test]
+fn wait_for_the_last_draw_only_if_the_scored_return_has_no_target() {
+    for name in ["hades_fragment", "reboot_hades_fragment"] {
+        let mut p = access_position(json!({
+            "clicks":1, "corp":{"scored":[name],"discard":["hedge_fund"]},
+            "servers":[{"id":"remote1","root":["project_atlas"]}]
+        }));
+        p.game.corp.deck.clear();
+        p.opponent = list(json!({(name):1,"project_atlas":1,"hedge_fund":1}));
+        inspect(&p, |s| {
+            assert!(!s.visible_recycler());
+            assert!(s.protect_last_draw().is_none());
+        });
+        assert_eq!(p.pick().server.as_deref(), Some("remote1"));
+        p.game.corp.discard.clear();
+        assert_eq!(p.pick().kind, "credit");
+    }
+}
+
+#[test]
+fn milling_the_last_card_supplies_the_return_but_forcing_a_draw_wins_now() {
+    let mut p = access_position(json!({
+        "clicks":1, "corp":{"scored":["hades_fragment"],"deck":["hedge_fund"]},
+        "runner":{"tags":1,"hand":["fisk_investment_seminar"]}, "rig":["data_leak_reversal"]
+    }));
+    p.game.corp.deck.truncate(1);
+    p.game.corp.discard.clear();
+    p.opponent = list(json!({"hades_fragment":1,"hedge_fund":1}));
+    let seminar = p.game.runner.hand.pop().unwrap();
+    inspect(&p, |s| {
+        assert!(s.mill_this_turn());
+        assert!(s.exhaust_rd().is_none());
+    });
+    p.game.runner.hand.push(seminar);
+    assert_eq!(step(&mut p).id, Some(print("fisk_investment_seminar")));
+    assert_eq!(p.game.winner, Some(trace7_rules::Side::Runner));
+}
+
+#[test]
 fn protect_an_empty_rd_instead_of_offering_the_corp_an_access_trigger() {
     for practice in [true, false] {
         let mut p = access_position(json!({

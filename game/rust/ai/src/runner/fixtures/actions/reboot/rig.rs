@@ -418,6 +418,34 @@ fn convert_a_zero_point_asset_and_keep_the_actual_agenda() {
     assert!(scored(&p, agenda));
 }
 
+#[test]
+fn ordinary_income_is_not_worth_selling_scoring_progress() {
+    for practice in [false, true] {
+        let mut p = setup(json!({"clicks":1,"rig":["data_dealer"],
+            "runner":{"credits":0,"scored":["project_beale"]}}));
+        p.practice = practice;
+        let dealer = |a: &Offer| a.kind == "ability" && a.id == id("data_dealer").ok();
+        assert!(p.observe().offers.iter().any(dealer));
+        assert!(!dealer(&p.pick()));
+    }
+}
+
+#[test]
+fn forfeit_the_copy_with_no_effective_points_even_when_the_titles_match() {
+    for practice in [false, true] {
+        let mut p = setup(json!({"clicks":1,"rig":["data_dealer"],
+            "runner":{"credits":0,"scored":["project_beale","project_beale"]}}));
+        p.practice = practice;
+        let worth_two = p.game.runner.scored[0].uid;
+        p.game.runner.scored[1].score_value = Some(0);
+        p.game.runner.points = 2;
+        finish_turn(&mut p);
+        assert_eq!(p.game.runner.credits, 9);
+        assert_eq!(p.game.runner.points, 2);
+        assert!(scored(&p, worth_two));
+    }
+}
+
 // rebootRig:154
 #[test]
 fn an_encounter_heap_install_opens_the_guarded_central() {

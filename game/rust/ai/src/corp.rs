@@ -51,7 +51,7 @@ pub(super) use score::{
 mod resources;
 mod roots;
 mod support;
-pub(crate) use support::placement_play;
+pub(crate) use support::{placement_play, replenishes_at_start};
 pub(crate) use supporting_assets::end_with_tag;
 mod supporting_assets;
 #[cfg(test)]

@@ -407,7 +407,10 @@ impl Seat<'_> {
             self.memory.knowledge.known_hq().count()
         };
         let first = self.access_width(rd, Access::None, None) as usize;
+        // A route that shuffles the pile cannot promise a second
+        // sample using this size and the original known cards.
         if size == 0
+            || self.changes_known_pile(site, None)
             || size < known
             || rd && size == known
             || rd

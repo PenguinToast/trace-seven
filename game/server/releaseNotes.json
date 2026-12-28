@@ -2663,5 +2663,13 @@
       "Icebreaker abilities now tell you when a strength boost ends if it lasts longer than the encounter or expires immediately.",
       "In puzzles, selecting every subroutine now counts as Break all when you use the same ability and pay the same cost."
     ]
+  },
+  {
+    "id": "hard-runner-endgame",
+    "title": "Runner endgame decisions",
+    "changes": [
+      "In Hard Skirmish, the Runner bot now avoids trading agenda points for credits but still sells zero-point cards.",
+      "In Hard Skirmish, the Runner bot now checks whether the Corp can refill R&D before its mandatory draw and avoids runs that would put cards back."
+    ]
   }
 ]

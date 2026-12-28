@@ -111,6 +111,21 @@ fn value(b: Budget, limit: i64, events: &[Income]) -> i64 {
 }
 
 impl Seat<'_> {
+    /// A plain cash bid can spend a scored card only when the payment
+    /// preserves the Runner's score. Other extra costs need their own plan.
+    pub(super) fn ordinary_income_cost(&self, ability: &trace7_rules::cards::Ability) -> bool {
+        use trace7_rules::{Side, cards::Forfeit};
+        match ability.extra.map(|cost| cost.effects) {
+            None => true,
+            Some([Effect::Forfeit(Forfeit::Cost(Side::Runner))]) => self
+                .view
+                .runner
+                .forfeitable_agendas()
+                .any(|card| card.score_points.is_some_and(|points| points <= 0)),
+            _ => false,
+        }
+    }
+
     /// Price exactly one branch, after the event's card and fee leave
     /// the hand and pool. Revisit the same trade at the live question.
     pub(crate) fn choose_refill(&self, credits: i16, cards: u8, fee: Option<i64>) -> Economy {

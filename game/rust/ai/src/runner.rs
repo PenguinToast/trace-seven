@@ -3506,13 +3506,14 @@ impl Seat<'_> {
             && self.view.phase == "action"
             && plan.is_none_or(|p| !p.suppress_root && p.gain_after == 0)
             && replacement.is_none()
-            && at_breach.would_sustain_hq(
-                breach,
-                access::Funding {
-                    cards: arrival.cards + drawn,
-                    ..arrival
-                },
-            )
+            && (self.would_sustain_rd(breach, returned, quota, via)
+                || at_breach.would_sustain_hq(
+                    breach,
+                    access::Funding {
+                        cards: arrival.cards + drawn,
+                        ..arrival
+                    },
+                ))
             && Self::free_run_trash(via).is_none()
             && !self.independent_run_reward(success_site, via, plan)
         {
@@ -4248,7 +4249,11 @@ impl Seat<'_> {
         for effect in ability.effects() {
             match effect {
                 Effect::Draw(n) if *n >= 2 && self.hand.len() < 4 => best = best.max(109),
-                Effect::Gain(n) if i64::from(*n) - cost(action) > 1 && self.credits < 6 => {
+                Effect::Gain(n)
+                    if i64::from(*n) - cost(action) > 1
+                        && self.credits < 6
+                        && self.ordinary_income_cost(ability) =>
+                {
                     best = best.max(104)
                 }
                 _ => (),

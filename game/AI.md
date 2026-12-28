@@ -80,6 +80,18 @@ can pay for removal, survive the reactions and cover the next start
 window. The approach and access spend the trash fee before reserving
 pool credits for repeatable net damage prevention.
 
+A scored agenda or a Current copying it can put a card from Archives
+back in R&D before the mandatory draw. Hard checks for an available
+card, including one the proposed mill would trash. The start-of-turn
+ability cannot prevent an immediate forced draw or move a prize during
+the run.
+
+When an income ability costs a scored card, the Runner considers it
+ordinary income only if a legal payment preserves or improves its score.
+Once a forfeit is required, the Runner compares the effective points
+of the offered copies. Cards with the same title can be worth different
+amounts.
+
 Some upgrades let the Corp return cards from HQ to R&D on access.
 When the cards left in HQ and R&D together fit in one Corp hand, Hard
 prioritizes trashing a known installed copy. Counting both zones keeps
@@ -114,6 +126,13 @@ survives one return. The same uncertainty applies when planning a winning
 run or saving credits for a steal. Emptying HQ this way can undo the
 mandatory draw every turn. Hard discounts a matching credit loss while
 still valuing a delayed score, installed targets and income from success.
+
+When the remaining cards in HQ and R&D fit in one hand, a blind R&D
+run through a return can keep replacing the Corp's mandatory draw.
+Hard prefers to wait when safe. It still considers bypasses, root
+cards, independent rewards and an access wide enough to cover a known
+agenda after the shuffle. The repeat-run planner cannot rely on the
+original size or order of a pile that the encounter can change.
 
 Before spending clicks on a break, [check the whole route](rust/ai/src/runner/directives.rs).
 A bioroid's printed break can cost more clicks than the Runner would

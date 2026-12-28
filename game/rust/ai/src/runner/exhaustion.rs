@@ -64,6 +64,22 @@ impl Seat<'_> {
             })
     }
 
+    // A scored ability (or its copy on a Current) can cover the mandatory
+    // draw, but cannot move a prize during the Runner's turn. A mill puts
+    // cards into Archives even when the pile is currently empty.
+    fn can_refill_before_draw(&self, milled: i64) -> bool {
+        let corp = &self.view.corp;
+        self.visible_recycler()
+            || (milled > 0 || !corp.discard.is_empty())
+                && corp
+                    .scored
+                    .iter()
+                    .filter(|p| !p.suppressed)
+                    .filter_map(|p| p.id)
+                    .chain(corp.active_current)
+                    .any(crate::corp::replenishes_at_start)
+    }
+
     // End and start windows occur before the mandatory draw. Reserve
     // grip for known hits, spending only uncommitted clicks to refill.
     fn reaches_mandatory_draw(&self, grip: i64, spare: i64) -> bool {
@@ -137,6 +153,42 @@ impl Seat<'_> {
         corp.deck + corp.hand_size as i64 <= corp.limit
     }
 
+    // Waiting only helps if the Corp needs this run to replace a draw.
+    fn can_wait_out_refill(&self) -> bool {
+        self.view.mission.is_none()
+            && self.view.heist.is_none()
+            && !self.can_refill_before_draw(0)
+            && !self.threat_before_draw()
+            && self.can_wait(self.hand.len() as i64, self.credits)
+    }
+
+    /// A shuffle can make the same few cards look like a fresh sample
+    /// every turn. Use the actual passage, so a bypass still works.
+    pub(super) fn would_sustain_rd(
+        &self,
+        site: &Server,
+        returned: usize,
+        quota: ProjectedAccess,
+        via: Option<PrintId>,
+    ) -> bool {
+        if site.id != "rd" || returned == 0 || !site.root.is_empty() || !self.one_hand_left() {
+            return false;
+        }
+        // Shuffling loses the order, but a full breach still covers a
+        // known agenda in R&D or one leaving a completely emptied HQ.
+        let memory = &self.memory.knowledge;
+        let covers_agenda = self.access_width(true, quota, via)
+            >= self.view.corp.deck + returned as i64
+            && (memory
+                .depths()
+                .iter()
+                .flatten()
+                .any(|id| id.card().kind == Kind::Agenda)
+                || returned == self.view.corp.hand_size
+                    && memory.known_hq().any(|id| id.card().kind == Kind::Agenda));
+        !covers_agenda && self.can_wait_out_refill()
+    }
+
     /// A recurring start-of-turn return works even if the Runner waits.
     /// An access trigger needs another visit. Prioritize it when the Corp
     /// can cycle the entire remaining pool through one hand. Moving cards
@@ -159,8 +211,6 @@ impl Seat<'_> {
         if site.id != "hq"
             || corp.hand_size == 0
             || !self.one_hand_left() && corp.deck > corp.hand_size as i64
-            || self.view.mission.is_some()
-            || self.view.heist.is_some()
         {
             return false;
         }
@@ -180,9 +230,7 @@ impl Seat<'_> {
                 .is_none()
         });
         leaves_refill
-            && !self.visible_recycler()
-            && !self.threat_before_draw()
-            && self.can_wait(self.hand.len() as i64, self.credits)
+            && self.can_wait_out_refill()
             && !self
                 .memory
                 .knowledge
@@ -245,7 +293,7 @@ impl Seat<'_> {
     /// With R&D already empty the Runner can win without giving the Corp
     /// an encounter, success or access trigger. Reassess after every click.
     pub(super) fn protect_last_draw(&self) -> Option<usize> {
-        let recycling = self.visible_recycler();
+        let recycling = self.can_refill_before_draw(0);
         if self.view.corp.deck > 0 && !recycling {
             return None;
         }
@@ -298,14 +346,14 @@ impl Seat<'_> {
         if let Some(i) = self.force_last_draw() {
             return Some(i);
         }
-        if deck == 0
-            || deck > self.clicks && !draws().any(|(_, n)| n + self.clicks >= deck)
-            || self.visible_recycler()
-        {
+        if deck == 0 || deck > self.clicks && !draws().any(|(_, n)| n + self.clicks >= deck) {
             return None;
         }
         let mill = self.mill_setup();
         for (i, n) in draws() {
+            if self.can_refill_before_draw(deck - n) {
+                continue;
+            }
             let a = &menu[i];
             let (clicks, cash) = if n == deck {
                 (0, 0)
@@ -335,6 +383,7 @@ impl Seat<'_> {
         }
         let (i, clicks, cash) = mill?;
         (self.credits >= cash
+            && !self.can_refill_before_draw(deck)
             && self.reaches_mandatory_draw(
                 self.hand.len() as i64 - clicks,
                 self.clicks - clicks - deck,
@@ -528,7 +577,7 @@ impl Seat<'_> {
         let draw = n.min(r.deck).min(r.draw_limit.map_or(n, |cap| cap as i64));
         Some(if deck < n {
             500
-        } else if deck == n && !self.visible_recycler() {
+        } else if deck == n && !self.can_refill_before_draw(0) {
             460
         } else if self.mill_installed() && r.tagged()
             || draw >= 3 && self.hand.len() as i64 <= r.limit
@@ -560,7 +609,9 @@ impl Seat<'_> {
             return Some(0);
         }
         if Self::tagged_activation(ability) {
-            if self.reaches_mandatory_draw(grip, self.clicks - deck) && !self.visible_recycler() {
+            if self.reaches_mandatory_draw(grip, self.clicks - deck)
+                && !self.can_refill_before_draw(deck)
+            {
                 return Some(460);
             }
             let tags = self.view.runner.tags;
@@ -571,7 +622,7 @@ impl Seat<'_> {
             }
             return Some(0);
         }
-        Some(if deck == 1 && !self.visible_recycler() {
+        Some(if deck == 1 && !self.can_refill_before_draw(1) {
             400
         } else {
             61

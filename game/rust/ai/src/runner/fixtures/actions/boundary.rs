@@ -140,6 +140,59 @@ fn hard_does_not_refill_a_dwindling_rd_for_lamprey_alone() {
 }
 
 #[test]
+fn a_blind_rd_run_should_not_supply_the_next_mandatory_draw() {
+    let mut p = super::historical_damage::listed_position(
+        json!({
+            "clicks":1, "runner":{"credits":10},
+            "corp":{"hand":["hedge_fund","hedge_fund"]},
+            "rig":["r_d_interface"],
+            "servers":[{"id":"rd","ice":[{"id":"miraju","rezzed":true}]},
+                       {"id":"hq","ice":[{"id":"ice_wall","rezzed":true}]}]
+        }),
+        &[
+            ("miraju", 1),
+            ("ice_wall", 1),
+            ("project_atlas", 2),
+            ("hedge_fund", 3),
+        ],
+    );
+    p.game.corp.deck.truncate(3);
+    assert_eq!(route_value(&p, "rd"), 0);
+    assert_ne!(p.pick().server.as_deref(), Some("rd"));
+
+    // The same pool still circulates after one return, but empty HQ
+    // cannot add another card to R&D.
+    let extra = p.game.corp.hand.pop().unwrap();
+    p.game.corp.deck.push(extra);
+    assert_eq!(route_value(&p, "rd"), 0);
+    p.game.corp.deck.push(p.game.corp.hand.pop().unwrap());
+    assert!(route_value(&p, "rd") > 0);
+}
+
+#[test]
+fn a_known_rd_agenda_can_survive_a_shuffle_with_full_coverage_or_a_bypass() {
+    let mut p = super::historical_damage::listed_position(
+        json!({
+            "clicks":1, "runner":{"credits":10,"hand":["inside_job"]},
+            "corp":{"hand":["hedge_fund"]},
+            "rig":["r_d_interface"],
+            "servers":[{"id":"rd","ice":[{"id":"miraju","rezzed":true}]}]
+        }),
+        &[("miraju", 1), ("project_atlas", 1), ("hedge_fund", 2)],
+    );
+    p.game.runner.points = p.game.goal - 2;
+    p.game.corp.deck.truncate(2);
+    p.memory.knowledge.remember_public(&["project_atlas"], &[]);
+    assert_eq!(route_value(&p, "rd"), 0);
+    let v = p.observe();
+    let s = Seat::new(&v, &p.memory, p.context());
+    let event = v.offers.iter().find(|a| a.kind == "play").unwrap();
+    assert!(s.offered_route(event, "rd") > 0);
+    p.game.corp.deck.truncate(1);
+    assert!(route_value(&p, "rd") > 0);
+}
+
+#[test]
 fn a_central_read_survives_a_bypass_but_not_an_unbroken_shuffle() {
     for site in ["hq", "rd"] {
         let mut p = super::historical_damage::listed_position(

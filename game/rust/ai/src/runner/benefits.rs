@@ -252,14 +252,6 @@ impl Seat<'_> {
         if v.phase != "choice" {
             return None;
         }
-        if let Some((i, _)) = menu
-            .iter()
-            .enumerate()
-            .filter(|(_, a)| a.pick_purpose == Some("forfeit") && !a.unselect)
-            .min_by_key(|(_, a)| printed(*a).and_then(|p| p.points).unwrap_or(0))
-        {
-            return Some(i);
-        }
         // Only the replacement decision commits to this search and its
         // follow-up. A subsequent choice can still focus the same event.
         if let Some(value) = menu

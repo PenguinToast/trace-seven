@@ -568,7 +568,7 @@ impl Seat<'_> {
     }
 }
 
-fn replenishes_at_start(id: PrintId) -> bool {
+pub(crate) fn replenishes_at_start(id: PrintId) -> bool {
     effects(id, Event::TurnStarted).any(|effect| {
         matches!(
             effect,

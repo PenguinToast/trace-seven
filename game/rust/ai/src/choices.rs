@@ -693,6 +693,20 @@ impl Seat<'_> {
             return Some(score);
         }
         let purpose = a.pick_purpose.unwrap_or_default();
+        if !self.corp() && purpose == "forfeit" && !a.unselect {
+            // Only an optional forfeit offers a decline. A committed cost
+            // still needs the least valuable legal copy, even at a loss.
+            if a.mode.as_deref() == Some("decline") {
+                return Some(0);
+            }
+            let points = self
+                .view
+                .runner
+                .forfeitable_agendas()
+                .find(|card| a.card.as_ref() == Some(&card.uid))
+                .and_then(|card| card.score_points)?;
+            return Some(1 - 10 * i64::from(points));
+        }
         if !self.corp()
             && let Some(value) = self.store_choice(a)
         {
