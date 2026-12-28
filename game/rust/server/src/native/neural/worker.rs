@@ -209,25 +209,25 @@ impl Worker {
         let [Some(corp), Some(runner)] = identities else {
             return Err(UNAVAILABLE.into());
         };
-        let frame = serde_json::to_vec(&Request {
-            view,
-            history: &saved.external,
-            own: ctx.own.ok_or(UNAVAILABLE)?,
-            opponent: ctx.opponent.ok_or(UNAVAILABLE)?,
-            identities: [corp, runner],
-            roll: ctx.roll,
-        })
-        .map_err(|_| UNAVAILABLE)?;
-        if frame.len() > 8 * 1024 * 1024 {
-            return Err(UNAVAILABLE.into());
-        }
-        let bytes = self.exchange(&frame).map_err(|_| UNAVAILABLE)?;
-        let reply: Choice = serde_json::from_slice(&bytes).map_err(|_| UNAVAILABLE)?;
-        if reply.index >= view.offers.len() {
-            return Err(UNAVAILABLE.into());
-        }
-        let mut memory = Memory::default();
-        memory.external = reply.history;
-        Ok((reply.index, memory))
+        let next = saved
+            .external_decision(view, |menu, history| {
+                let frame = serde_json::to_vec(&Request {
+                    view: menu,
+                    history,
+                    own: ctx.own.ok_or(UNAVAILABLE)?,
+                    opponent: ctx.opponent.ok_or(UNAVAILABLE)?,
+                    identities: [corp, runner],
+                    roll: ctx.roll,
+                })
+                .map_err(|_| UNAVAILABLE)?;
+                if frame.len() > 8 * 1024 * 1024 {
+                    return Err(UNAVAILABLE.into());
+                }
+                let bytes = self.exchange(&frame).map_err(|_| UNAVAILABLE)?;
+                let reply: Choice = serde_json::from_slice(&bytes).map_err(|_| UNAVAILABLE)?;
+                Ok((reply.index, reply.history))
+            })
+            .map_err(|_| UNAVAILABLE)?;
+        Ok((next.index, next.memory))
     }
 }

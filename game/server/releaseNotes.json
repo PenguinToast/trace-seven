@@ -2752,5 +2752,12 @@
     "changes": [
       "When estimating icebreaker strength in Hard Skirmish, bots now count faceup hosted programs and ignore facedown cards."
     ]
+  },
+  {
+    "id": "repeated-encounters-and-virus-counters",
+    "title": "Virus counters and repeated encounters",
+    "changes": [
+      "Bots can now stop repeating the same ice encounter even if the Runner gains a virus counter each time an upgrade is trashed."
+    ]
   }
 ]

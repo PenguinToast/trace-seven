@@ -5,7 +5,7 @@ use crate::{Observation, Offer, Player, Seen};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::hash::{DefaultHasher, Hash, Hasher};
-use trace7_rules::cards::{Effect, Subroutine, definition, ice::Outside};
+use trace7_rules::cards::{Effect, Event, Subroutine, definition, effects, ice::Outside};
 
 mod copies;
 mod replacement;
@@ -235,8 +235,8 @@ pub(crate) fn access_ice(v: &Observation, a: &Offer) -> bool {
     v.side.is_corp() && reinstall(v, a).is_some()
 }
 
-// Separate renewable credit and power from the rest of the physical board.
-// Credits earned on one card cannot compensate for draining a different card.
+// Keep each renewable balance separate. Income on one card cannot
+// compensate for draining another, even when both have the same title.
 fn piece(p: &Seen, renewed: bool, amounts: &mut Vec<i64>, h: &mut DefaultHasher) {
     if amounts.is_empty() {
         p.hash(h);
@@ -259,8 +259,22 @@ fn piece(p: &Seen, renewed: bool, amounts: &mut Vec<i64>, h: &mut DefaultHasher)
     if let Some(types) = &p.modified_ice_types {
         types.hash(h);
     }
-    (p.counters.advancement, p.counters.virus, p.counters.agenda).hash(h);
     amounts.extend([p.counters.credit, p.counters.power]);
+    // Reinstalling a trashed upgrade can pay the same virus reward on
+    // every lap. Other virus counters can change ice strength or trigger
+    // a purge at a threshold, so keep those in the exact comparison.
+    if !p.suppressed
+        && p.faceup_runner_install()
+        && p.id.is_some_and(|id| {
+            effects(id, Event::InstalledCorpTrashed).any(|e| matches!(e, Effect::AddVirus(1..)))
+        })
+    {
+        // Distinguish this slot layout from older saved two-balance cards.
+        (p.counters.advancement, "trash-virus", p.counters.agenda).hash(h);
+        amounts.push(p.counters.virus);
+    } else {
+        (p.counters.advancement, p.counters.virus, p.counters.agenda).hash(h);
+    }
     p.hosted.len().hash(h);
     for child in &p.hosted {
         piece(child, false, amounts, h);
@@ -829,6 +843,45 @@ impl LoopGuard {
     }
 }
 
+impl crate::Memory {
+    /// A separately built policy can predate the current loop guard. Let
+    /// it choose among the remaining offers so its opaque history records
+    /// the actual choice. The game always receives the original menu index.
+    pub fn external_decision(
+        &self,
+        view: &Observation,
+        select: impl FnOnce(&Observation, &str) -> Result<(usize, String), String>,
+    ) -> Result<crate::Decision, String> {
+        let allowed = self.visits.allowed(view);
+        let mut narrowed;
+        let menu = if allowed.contains(&false) {
+            narrowed = view.clone();
+            let mut keep = allowed.iter().copied();
+            narrowed.offers.retain(|_| keep.next() == Some(true));
+            &narrowed
+        } else {
+            view
+        };
+        let (pick, external) = select(menu, &self.external)?;
+        let index = allowed
+            .iter()
+            .enumerate()
+            .filter_map(|(i, &keep)| keep.then_some(i))
+            .nth(pick)
+            .ok_or("Invalid selected offer")?;
+        let mut visits = self.visits.clone();
+        visits.record(view, index);
+        Ok(crate::Decision {
+            index,
+            memory: Self {
+                external,
+                visits,
+                ..Self::default()
+            },
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -843,6 +896,38 @@ mod tests {
             answer: Some(yes),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn external_history_and_committed_index_follow_the_same_allowed_offer() {
+        let mut v = position(Side::Runner, "choice");
+        v.offers = vec![answer("optional", true), answer("optional", false)];
+        let mut memory = crate::Memory::default();
+        for visit in 0..2 {
+            let play = memory
+                .external_decision(&v, |menu, _| {
+                    assert_eq!(menu.offers, v.offers);
+                    Ok((0, visit.to_string()))
+                })
+                .unwrap();
+            assert_eq!(play.index, 0);
+            memory = serde_json::from_slice(&serde_json::to_vec(&play.memory).unwrap()).unwrap();
+        }
+        assert!(
+            memory
+                .external_decision(&v, |_, _| Ok((1, "bad".into())))
+                .is_err()
+        );
+        let play = memory
+            .external_decision(&v, |menu, prior| {
+                assert_eq!(prior, "1");
+                assert_eq!(menu.offers, v.offers[1..]);
+                Ok((0, "declined".into()))
+            })
+            .unwrap();
+        assert_eq!(play.index, 1);
+        assert_eq!(play.memory.external, "declined");
+        assert_eq!(v.offers.len(), 2);
     }
 
     #[test]

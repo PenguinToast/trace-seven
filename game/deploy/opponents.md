@@ -15,9 +15,11 @@ Changing the binary requires a game release.
 The [server adapter](../rust/server/src/native/neural/worker.rs) opens
 verified weights through a versioned C interface. A decision contains the acting seat's
 observation, legal offers, authorized registrations, a private random
-sample when applicable and opaque history for that branch. The library
-returns one offer index and updated history. Only the game validates
-and commits a move. Check both seats and saved history with the matching
+sample when applicable and opaque history for that branch. The game applies
+its [loop guard](../rust/AI.md) before inference. The library returns an
+index into the offered subset and updated history. The game validates that
+index, maps it to the full menu and commits both histories with the move.
+Check both seats and saved history with the matching
 library before changing this interface. The v1 observation includes a
 signed integer `event_adjustment` on both players, even at zero. The
 server derives it from the same event terms used by the rules.

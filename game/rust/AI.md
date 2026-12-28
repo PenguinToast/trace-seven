@@ -32,12 +32,20 @@ For example, two copies of a revealed agenda offer the same pair of
 numbers regardless of the gaps between them or any unoffered duplicates.
 
 The [loop guard](ai/src/visits.rs) compares repeated encounters from each
-seat separately. A run event can keep accumulating power while the same
-upgrade returns to the server. Track credit and power balances per card
-on resolving events as well as installed cards. Spending a counter or
-moving another card into HQ can make the next encounter different. A
-growing balance alone cannot keep the bot in the same breach forever.
+seat separately. When the Corp keeps reinstalling an upgrade, a run event
+can gain power on each encounter and a program can gain a virus counter
+each time the upgrade is trashed. Track credits, power and these trash
+rewards per visible copy. Spending a counter or moving another card into
+HQ can make the next encounter different. A growing reward alone cannot
+keep the bot in the same breach forever. Compare other virus counts
+exactly because they can weaken ice or trigger a purge.
 The guard recommends an existing exit and leaves the legal menu intact.
+
+The [Neural adapter](server/src/native/neural/worker.rs) also applies the
+guard before requesting a choice. It sends eligible offers in their original
+order and maps the reply back to the full menu. The policy therefore records
+the move it chose, even when the library predates a new loop check. A saved
+branch carries the guard alongside the library's private history.
 
 When ice can install a card from Archives, each lap of a run can replace
 a facedown card on another server with an equivalent copy. At a decision

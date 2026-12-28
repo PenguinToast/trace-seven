@@ -17,6 +17,26 @@ const lockdown = ['Confinament', 'Absperrung', 'Bloqueo', 'Urgence', 'Lockdown',
 const sameOrder = (s: string) => [s, s, s, s, s, s, s, s, s, s, s, s] as const
 
 export const table = messages({
+  'Virus counters and repeated encounters': [
+    'Comptadors de virus i enfrontaments repetits', 'Virusmarker und wiederholte Begegnungen', 'Fichas de virus y encuentros repetidos',
+    'Pions Virus et rencontres répétées', 'Segnalini virus e incontri ripetuti', 'ウイルスカウンターとエンカウントの繰り返し',
+    '바이러스 카운터와 반복 대면', 'Znaczniki wirusów i powtarzające się interakcje z lodem', 'Contadores de vírus e encontros repetidos',
+    'Жетоны вирусов и повторные встречи со льдом', '病毒指示物与重复遭遇', '病毒指示物與重複遭遇',
+  ],
+  'Bots can now stop repeating the same ice encounter even if the Runner gains a virus counter each time an upgrade is trashed.': [
+    'Ara la IA pot sortir del bucle d’enfrontaments amb el mateix gel encara que el Runner guanyi un comptador de virus cada cop que es destrueix una millora.',
+    'Die KI kann jetzt die Schleife aus Begegnungen mit derselben ICE durchbrechen, auch wenn der Runner jedes Mal einen Virusmarker erhält, wenn ein Upgrade zerstört wird.',
+    'Ahora la IA puede salir del bucle de encuentros con el mismo hielo aunque el Runner gane una ficha de virus cada vez que se destruye una mejora.',
+    'L’IA peut désormais sortir de la boucle de rencontres avec la même glace, même si le Runner gagne un pion Virus chaque fois qu’une extension est effacée.',
+    'Ora l’IA può interrompere gli incontri ripetuti con lo stesso ICE anche se il Runner ottiene un segnalino virus ogni volta che una miglioria viene eliminata.',
+    '強化がトラッシュされるたびにランナーがウイルスカウンターを1個得る場合でも、AIが同じアイスとのエンカウントの繰り返しから抜け出せるようになりました。',
+    '개선이 폐기될 때마다 러너가 바이러스 카운터를 1개씩 얻더라도 이제 AI는 같은 아이스와의 반복 대면을 멈출 수 있습니다.',
+    'SI potrafi teraz przerwać pętlę interakcji z tym samym lodem, nawet jeśli Runner zyskuje znacznik wirusa za każdym razem, gdy kasowane jest rozszerzenie.',
+    'Agora a IA pode sair do ciclo de encontros com o mesmo gelo mesmo que o Runner ganhe um contador de vírus a cada upgrade destruído.',
+    'Теперь ИИ может прервать цикл встреч с одним и тем же льдом, даже если Бегущий получает жетон вируса каждый раз, когда сносят улучшение.',
+    '即使每销毁一张升级，潜袭者都会获得一枚病毒指示物，AI 现在也能跳出反复遭遇同一层防火墙的循环。',
+    '即使每銷毀一張升級，潛襲者都會獲得一枚病毒指示物，AI 現在也能跳出反覆遭遇同一層防火牆的循環。',
+  ],
   'Rematches and browser translation': [
     'Revenges i traducció del navegador',
     'Revanchen und Browserübersetzung',

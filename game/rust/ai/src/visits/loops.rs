@@ -402,13 +402,13 @@ fn portal_repetitions_stop_on_sustainable_income_but_continue_for_a_funded_break
 }
 
 #[test]
-fn raindrops_power_does_not_keep_reopening_the_same_ganked_access() {
+fn growing_power_and_virus_rewards_do_not_keep_reopening_the_same_access() {
     use Action::{Answer, Continue, Encounter, Select};
     use trace7_rules::run::Choice::{Central, Decline, Root, Steal};
 
     for advance in [false, true] {
         let mut p = Pilot::open(json!({
-            "side":"runner","clicks":4,
+            "side":"runner","clicks":4,"rig":["gravedigger"],
             "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,
                 "deck":vec!["hedge_fund";8],"hand":["project_atlas"],
                 "discard":[{"id":"ipo","faceup":true}]},
@@ -448,6 +448,7 @@ fn raindrops_power_does_not_keep_reopening_the_same_ganked_access() {
                         .find(|p| p.id == id("raindrops_cut_stone").ok())
                         .unwrap();
                     let power = event.counters.power;
+                    assert_eq!(v.rig[0].counters.virus, visits);
                     if let Some((handle, prior)) = last.replace((root.uid.clone(), power)) {
                         assert_ne!(handle, root.uid);
                         assert_eq!(power, prior + 2);
@@ -460,6 +461,13 @@ fn raindrops_power_does_not_keep_reopening_the_same_ganked_access() {
                     assert_eq!(guard.redirect(&v, no), None);
                     assert_eq!(allowed[yes], !stop, "visit {visits}, moved {moved}");
                     assert_eq!(guard.redirect(&v, yes), stop.then_some(no));
+                    if stop {
+                        // A cost on one card still matters even if the event
+                        // continues to gain power on every encounter.
+                        let mut spent = v.clone();
+                        spent.rig[0].counters.virus = 0;
+                        assert_eq!(guard.redirect(&spent, yes), None);
+                    }
                     if moved {
                         break;
                     }
@@ -512,11 +520,19 @@ fn raindrops_power_does_not_keep_reopening_the_same_ganked_access() {
 #[test]
 fn repeated_access_ignores_reinstalled_handles_and_rewards_but_still_pursues_lethal_damage() {
     for damage in [false, true] {
-        for reward in [None, Some("yakov_erikovich_avdakov"), Some("alix_t4lb07")] {
+        for reward in [
+            None,
+            Some("yakov_erikovich_avdakov"),
+            Some("alix_t4lb07"),
+            Some("gravedigger"),
+        ] {
             let yakov = reward == Some("yakov_erikovich_avdakov");
+            let mut rig = vec![];
             let mut root = vec![json!("project_atlas")];
             let mut servers = vec![];
-            if let Some(name) = reward {
+            if reward == Some("gravedigger") {
+                rig.push("gravedigger");
+            } else if let Some(name) = reward {
                 let bonus = json!({"id":name,"rezzed":true});
                 if yakov {
                     root.push(bonus);
@@ -540,7 +556,7 @@ fn repeated_access_ignores_reinstalled_handles_and_rewards_but_still_pursues_let
                 vec![]
             };
             let mut p = Pilot::open(json!({
-                "side":"runner","clicks":4,"servers":servers,
+                "side":"runner","clicks":4,"servers":servers,"rig":rig,
                 "corp":{"identity":identity,"credits":30,"deck":vec!["hedge_fund";8],"scored":scored},
                 "runner":{"identity":"the_catalyst_convention_breaker","credits":0,"deck":vec!["sure_gamble";8],"hand":vec!["diesel";4]}
             }));
@@ -612,6 +628,9 @@ fn repeated_access_ignores_reinstalled_handles_and_rewards_but_still_pursues_let
             }
             if reward == Some("alix_t4lb07") {
                 assert_eq!(p.game.server("remote2").unwrap().root[0].power, count);
+            }
+            if reward == Some("gravedigger") {
+                assert_eq!(p.game.rig[0].virus, count);
             }
             if damage {
                 assert_eq!(p.game.winner, Some(Corp));
