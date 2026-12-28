@@ -202,6 +202,11 @@ remaining exceptions and tests for the next conversions.
   Even one Runner reaction to a score waits for the Corp's reactions.
   Check the original copy in its required zone before starting the ability.
   An ability that trashes itself can still finish its remaining instructions.
+  A temporary program's [turn-end removal](rules/src/runner/reactions.rs)
+  belongs to that installation. Changing identities leaves the removal
+  in the order under the original identity's public handle. Returning
+  the program to the grip first ends the obligation, even if the Runner
+  later reinstalls the same copy.
 * A [Corp search](rules/src/corp_extra/selection.rs) uses the card's
   eligibility check for both the menu and the decision to open it. An empty
   stage advances to the next search without a prompt. The last stage

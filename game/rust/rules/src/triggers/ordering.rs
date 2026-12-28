@@ -742,7 +742,27 @@ impl Game {
         })
     }
 
+    /// An order can outlive the identity that granted a temporary install.
+    /// Only the public face and original handle are needed to display and
+    /// validate that slot. Never put the old identity back on the board.
+    pub fn order_piece(&self, uid: Uid) -> Option<std::borrow::Cow<'_, Piece>> {
+        use std::borrow::Cow;
+        if let Some(card) = self.piece(uid) {
+            return Some(Cow::Borrowed(card));
+        }
+        let source = self.removal_source(uid)?;
+        if source.print.card().kind != crate::Kind::Identity {
+            return None;
+        }
+        let mut identity = Piece::issued(uid, source.print);
+        identity.handle = source.handle;
+        Some(Cow::Owned(identity))
+    }
+
     pub(crate) fn trigger_available(&self, uid: Uid, event: Event) -> bool {
+        if event == Event::DelayedTurnEnd && self.removal_source(uid).is_some() {
+            return true;
+        }
         self.piece(uid).is_some_and(|source| {
             definition(self.ability_print(source))
                 .and_then(|d| d.reaction(event))

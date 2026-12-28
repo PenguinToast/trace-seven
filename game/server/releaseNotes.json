@@ -2759,5 +2759,12 @@
     "changes": [
       "Bots can now stop repeating the same ice encounter even if the Runner gains a virus counter each time an upgrade is trashed."
     ]
+  },
+  {
+    "id": "kabonesa-wu-identity-change",
+    "title": "Changing Runner identities",
+    "changes": [
+      "Changing identities after installing a program with Kabonesa Wu no longer stalls the game at the end of your turn."
+    ]
   }
 ]

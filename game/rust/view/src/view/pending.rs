@@ -90,13 +90,14 @@ pub(super) fn location(g: &Game, uid: Uid) -> Option<Message> {
 /// Reorder only the review list. Action indices still follow the current
 /// trigger order, and missing sources never contribute a card handle.
 fn order_review(g: &Game, order: &[Uid], learn: bool) -> Value {
+    let handle = |uid| g.order_piece(uid).map(|p| g.handle(&p)).unwrap_or_default();
     let prior = if learn { g.previous_order(g.side) } else { &[] };
     let mut cards = Vec::with_capacity(order.len());
     let mut changed = Vec::new();
     let mut remaining = order.to_vec();
     for source in prior {
         if let Some(i) = remaining.iter().position(|uid| *uid == source.uid) {
-            let handle = g.uid(remaining.remove(i));
+            let handle = handle(remaining.remove(i));
             if source.changed(g) {
                 changed.push(handle.clone());
             }
@@ -107,7 +108,7 @@ fn order_review(g: &Game, order: &[Uid], learn: bool) -> Value {
     let previous = !prior.is_empty();
     let mut added = Vec::new();
     for uid in remaining {
-        let handle = g.uid(uid);
+        let handle = handle(uid);
         if previous {
             added.push(handle.clone());
         }
@@ -124,8 +125,8 @@ pub(super) fn reaction(g: &Game, seat: Side, v: &mut DecisionView) {
         v.reaction["queued"] = Value::Array(
             queued
                 .filter_map(|(uid, subject)| {
-                    let p = g.piece(uid)?;
-                    let mut row = json!({"uid":g.handle(p),"id":p.id.name()});
+                    let p = g.order_piece(uid)?;
+                    let mut row = json!({"uid":g.handle(&p),"id":p.id.name()});
                     if let Some(print) = subject {
                         row["subject"] = print.name().into();
                     }

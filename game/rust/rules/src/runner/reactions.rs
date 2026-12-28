@@ -241,6 +241,14 @@ impl Game {
             .find_map(|d| d.removal.filter(|t| t.uid == uid).map(|_| d.source.uid))
     }
 
+    /// The installed program keeps its obligation even if the identity
+    /// that granted the install is no longer in the game.
+    pub(crate) fn removal_source(&self, owner: Uid) -> Option<crate::Source> {
+        self.runner_state.delayed.iter().find_map(|d| {
+            (d.source.uid == owner && d.removal?.in_rig(self).is_some()).then_some(d.source)
+        })
+    }
+
     fn pending_runner_triggers(&self) -> &[Trigger] {
         match self.runner_pending.as_ref() {
             Some(Pending::Order { remaining } | Pending::CounterRewards { remaining, .. }) => {

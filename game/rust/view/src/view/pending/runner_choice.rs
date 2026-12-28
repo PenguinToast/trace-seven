@@ -573,7 +573,7 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
                 return Value::Null;
             };
             let key = trigger.order_window().map(crate::OrderWindow::key);
-            g.piece(*uid).map_or(Value::Null, |p| {
+            g.order_piece(*uid).as_deref().map_or(Value::Null, |p| {
                 let public = trigger.public_subject(g);
                 let title = public.map(|p| p.id).or_else(|| {
                     if matches!(a, Choice::OrderPart(..)) && trigger.event == RunnerCardDrawn {

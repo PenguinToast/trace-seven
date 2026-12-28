@@ -39,7 +39,7 @@ struct Slot {
 
 impl Slot {
     fn valid(&self, g: &Game) -> bool {
-        g.piece(self.uid).is_some_and(|p| {
+        g.order_piece(self.uid).as_deref().is_some_and(|p| {
             p.id == self.id
                 && p.version() == self.version
                 && p.installed == self.installed
@@ -166,13 +166,13 @@ impl Game {
             {
                 return Err(INVALID);
             }
-            let p = self.piece(uid).ok_or(INVALID)?;
+            let p = self.order_piece(uid).ok_or(INVALID)?;
             let amount = if income {
                 if event != Some(Event::TurnStarted) {
                     return Err(INVALID);
                 }
                 Some(
-                    self.order_quote(p, Event::TurnStarted)
+                    self.order_quote(&p, Event::TurnStarted)
                         .and_then(|q| q.income)
                         .filter(|&n| n > 0)
                         .ok_or(INVALID)?,

@@ -420,3 +420,87 @@ fn noise_mills_the_top_copy_facedown() {
     assert!(has(&b.game.corp.discard, top));
     assert!(!piece(&b, top).faceup);
 }
+
+fn change_identity_after_installing(program: &str) -> (Board, Uid, String) {
+    let mut b = with_identity("kabonesa_wu_netspace_thrillseeker");
+    let wu = b.game.runner.identity.uid;
+    let original = b.game.uid(wu);
+    let copy = top(&mut b, program);
+    roots::activate(&mut b, wu);
+    resolve(&mut b, |b, a| {
+        card(b, a, copy).or_else(|| a.iter().position(|r| r["mode"] == "barrier"))
+    });
+    assert!(installed(&b, copy));
+    play(&mut b, "rebirth");
+    exact(
+        &mut b,
+        Action::Name(id("ele_smoke_scovak_cynosure_of_the_net").unwrap()),
+    );
+    resolve(&mut b, |_, _| None);
+    assert!(b.game.piece(wu).is_none());
+    (b, copy, original)
+}
+
+#[test]
+fn rebirth_does_not_cancel_a_temporary_installation() {
+    let (b, copy, _) = change_identity_after_installing("corroder");
+    for mut branch in [b.reopen(), b] {
+        runner::turn_end(&mut branch.game).unwrap();
+        settle(&mut branch);
+        resolve(&mut branch, |b, a| card(b, a, copy));
+        assert!(has(&branch.game.runner.removed, copy));
+        assert!(!installed(&branch, copy));
+    }
+}
+
+#[test]
+fn rebirth_keeps_the_choice_between_return_and_removal() {
+    let (mut b, copy, wu) = change_identity_after_installing("chameleon");
+    runner::turn_end(&mut b.game).unwrap();
+    settle(&mut b);
+    let rows = b.offers();
+    assert_eq!(rows.len(), 2);
+    let i = rows.iter().position(|r| r["card"] == wu).unwrap();
+    assert_eq!(rows[i]["id"], "kabonesa_wu_netspace_thrillseeker");
+    assert_eq!(rows[i]["trigger"], "turnEnd");
+    let order = &frame(&b, Runner)["reaction"]["order"]["cards"];
+    assert_eq!(order[i], wu);
+    assert!(frame(&b, Corp)["reaction"]["order"].is_null());
+    let obs = b.game.observe(Runner, &b.game.actions()).unwrap();
+    assert_eq!(obs.offers[i].card.as_ref(), Some(&wu));
+    assert_eq!(
+        obs.offers[i].id,
+        Some(id("kabonesa_wu_netspace_thrillseeker").unwrap())
+    );
+    for first in [i, 1 - i] {
+        let mut branch = b.reopen();
+        branch.choose_index(first, None);
+        resolve(&mut branch, |_, _| None);
+        assert_eq!(has(&branch.game.runner.removed, copy), first == i);
+        assert_eq!(has(&branch.game.runner.hand, copy), first != i);
+    }
+}
+
+#[test]
+fn rebirth_keeps_a_scheduled_removal_through_an_intervening_question() {
+    let (mut b, copy, wu) = change_identity_after_installing("corroder");
+    let taka = install(&mut b, "trickster_taka", "");
+    edit(&mut b, taka).credits = 3;
+    runner::turn_end(&mut b.game).unwrap();
+    settle(&mut b);
+    let mut order = b.game.actions();
+    assert_eq!(order.len(), 2);
+    order.sort_by_key(|a| *a != Action::Runner(runner::Choice::Order(taka)));
+    b.game
+        .apply_order(&order, crate::TriggerPlan::Order)
+        .unwrap();
+    assert_eq!(frame(&b, Runner)["reaction"]["queued"][0]["uid"], wu);
+    assert!(frame(&b, Corp)["reaction"]["queued"].is_null());
+    for mut branch in [b.reopen(), b] {
+        exact(&mut branch, Action::Answer(false));
+        resolve(&mut branch, |b, a| card(b, a, copy));
+        assert!(has(&branch.game.runner.discard, taka));
+        assert!(has(&branch.game.runner.removed, copy));
+        assert!(!branch.game.has_schedule());
+    }
+}

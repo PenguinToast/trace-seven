@@ -926,7 +926,17 @@ impl Offer {
                 };
                 self.pick(b, *uid, purpose);
             }
-            Order(uid) | OrderPart(uid, _) => self.target(b, *uid),
+            Order(uid) | OrderPart(uid, _) => {
+                if let Some(source) = g
+                    .ordered_runner_trigger(c)
+                    .and_then(|t| t.original_source())
+                {
+                    self.id = Some(source.print);
+                    self.card = Some(g.journal_handle(source));
+                } else {
+                    self.target(b, *uid);
+                }
+            }
             Resource(c) => {
                 use runner::resource::{Choice, Question};
                 let Some(Pending::Resource(q)) = pending else {

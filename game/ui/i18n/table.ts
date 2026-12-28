@@ -17,6 +17,26 @@ const lockdown = ['Confinament', 'Absperrung', 'Bloqueo', 'Urgence', 'Lockdown',
 const sameOrder = (s: string) => [s, s, s, s, s, s, s, s, s, s, s, s] as const
 
 export const table = messages({
+  'Changing Runner identities': [
+    'Canvi d’identitat del Runner', 'Wechsel der Runner-Identität', 'Cambio de identidad del Runner',
+    'Changement d’identité du Runner', 'Cambio di identità del Runner', 'ランナーのID変更',
+    '러너 ID 변경', 'Zmiana tożsamości Runnera', 'Mudança de identidade do Runner',
+    'Смена роли Бегущего', '更换潜袭者特性', '更換潛襲者身分',
+  ],
+  'Changing identities after installing a program with Kabonesa Wu no longer stalls the game at the end of your turn.': [
+    'Si instal·les un programa amb Kabonesa Wu i després canvies d’identitat, la partida ja no es bloqueja al final del teu torn.',
+    'Wenn du mit Kabonesa Wu ein Programm installierst und danach die Identität wechselst, bleibt das Spiel am Ende deines Zuges nicht mehr hängen.',
+    'Si instalas un programa con Kabonesa Wu y luego cambias de identidad, la partida ya no se bloquea al final de tu turno.',
+    'Si vous installez un programme avec Kabonesa Wu puis changez d’identité, la partie ne se bloque plus à la fin de votre tour.',
+    'Se installi un programma con Kabonesa Wu e poi cambi identità, la partita non si blocca più alla fine del tuo turno.',
+    'Kabonesa Wu の能力でプログラムをインストールした後にIDを変更しても、自分のターン終了時にゲームが止まらなくなりました。',
+    'Kabonesa Wu의 능력으로 프로그램을 설치한 뒤 ID를 바꿔도 이제 내 차례가 끝날 때 게임이 멈추지 않습니다.',
+    'Jeśli zainstalujesz program dzięki zdolności karty Kabonesa Wu, a następnie zmienisz tożsamość, gra nie zablokuje się już na koniec twojej tury.',
+    'Se você instalar um programa com Kabonesa Wu e depois mudar de identidade, a partida não trava mais no fim do seu turno.',
+    'Если установить программу с помощью способности Kabonesa Wu, а затем сменить роль, игра больше не зависает в конце вашего хода.',
+    '使用 Kabonesa Wu 的能力安装程序后再更换特性，游戏不再卡在你的回合结束时。',
+    '使用 Kabonesa Wu 的能力安裝程式後再更換身分，遊戲不再卡在你的回合結束時。',
+  ],
   'Virus counters and repeated encounters': [
     'Comptadors de virus i enfrontaments repetits', 'Virusmarker und wiederholte Begegnungen', 'Fichas de virus y encuentros repetidos',
     'Pions Virus et rencontres répétées', 'Segnalini virus e incontri ripetuti', 'ウイルスカウンターとエンカウントの繰り返し',

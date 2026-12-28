@@ -517,12 +517,16 @@ pub(super) fn begin(g: &mut Game, source: Uid, rule: RunnerPile) -> Result<()> {
         return Err("Not enough cards in the grip");
     }
     if offered(g, source, rule).next().is_some() && remaining(g, rule) != Some(0) {
-        let owner = g
-            .piece(source)
-            .ok_or("Missing selection source")?
-            .id
-            .card()
-            .side;
+        // The removal belongs to the original grant, even after a
+        // change of identity. Older installs only have a live source.
+        let owner = match rule {
+            ExpiringInstall => g.removal_source(source).map(|s| s.print),
+            _ => None,
+        }
+        .or_else(|| g.piece(source).map(|p| p.id))
+        .ok_or("Missing selection source")?
+        .card()
+        .side;
         let actor = match rule {
             AgendaOrPeek(_) => Corp,
             ReturnHostedHq { .. } => g.active,
