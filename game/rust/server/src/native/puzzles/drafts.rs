@@ -1,5 +1,6 @@
 //! Drafts and immutable publications. A recording depends on its action menu.
-//! Never advance its timing or pool without replaying every branch.
+//! A missing pin on a recording selects the original edition. Even a
+//! winning replay with today's menus can have selected different actions.
 use super::*;
 use crate::native::spans::Span;
 use serde_json::json;
@@ -9,31 +10,31 @@ const MISSING: &str = "This puzzle is no longer available.";
 const INCOMPLETE: &str = "Complete the puzzle and record a winning solution before sharing.";
 const CHANGED: &str = "This draft changed. Reopen it before saving.";
 pub(super) const TIMING: u64 = trace7_live::manual::CURRENT_TIMING as u64;
+// Until all replicas understand edition 13, only stamp edition 12.
+pub(super) const WRITE_TIMING: u64 = 12;
 pub(super) const POOL: u64 = trace7_live::manual::CURRENT_CARD_POOL as u64;
 
-fn recording(p: &Value) -> bool {
-    lines(p).any(|line| {
-        ["moves", "replies", "decisions"]
-            .iter()
-            .any(|k| line[*k].as_array().is_some_and(|array| !array.is_empty()))
-    })
+fn commands(line: &Value) -> [&Value; 3] {
+    [&line["moves"], &line["replies"], &line["decisions"]]
 }
 
-/// An absent timing version is metadata on an old recording. Keep the
-/// underlying publication intact and normalize only a verified read.
-pub(super) fn upgrade_recording(p: &mut Value) {
-    if p.get("solutionVersion").is_none()
-        && recording(p)
-        && crate::native::matches::check_scripts(p, true).is_ok()
-    {
-        p["solutionVersion"] = TIMING.into();
+fn recording(p: &Value) -> bool {
+    lines(p)
+        .flat_map(commands)
+        .any(|v| v.as_array().is_some_and(|array| !array.is_empty()))
+}
+
+/// Only a single blank line has no recorded timing to preserve. An
+/// editor replay must not invent a missing pool pin either.
+pub(in crate::native) fn start_recording(p: &mut Value) {
+    if !recording(p) && lines(p).nth(1).is_none() {
+        p["solutionVersion"] = json!(WRITE_TIMING);
     }
 }
 
 pub(super) fn migrate(p: &mut Value) {
-    upgrade_recording(p);
     if p.is_object() && !recording(p) {
-        p["solutionVersion"] = json!(TIMING);
+        p["solutionVersion"] = json!(WRITE_TIMING);
         if p.get("solutionPool").is_none() {
             p["solutionPool"] = json!(POOL);
         }
@@ -103,11 +104,7 @@ pub(super) fn author_input(request: &Value) -> Result<Value, String> {
         puzzle["moves"] = json!([]);
     }
     check_format(&puzzle)?;
-    // Starting a single empty line updates its timing only. Unlike loading a
-    // saved draft, an editor replay must not invent a missing pool pin.
-    if !recording(&puzzle) && lines(&puzzle).nth(1).is_none() {
-        puzzle["solutionVersion"] = json!(TIMING);
-    }
+    start_recording(&mut puzzle);
     Ok(puzzle)
 }
 
@@ -295,18 +292,24 @@ pub(super) async fn write(
     } else {
         let old: Value = row.try_get("definition").map_err(db_error)?;
         let mut puzzle = normalized(p)?;
-        if puzzle.get("solutionPool").is_none()
-            && let Some(pool) = old.get("solutionPool")
-        {
-            puzzle["solutionPool"] = pool.clone();
+        for key in ["solutionPool", "solutionVersion"] {
+            if puzzle.get(key).is_none()
+                && let Some(pin) = old.get(key)
+                && (key == "solutionPool" || recording(&old))
+            {
+                puzzle[key] = pin.clone();
+            }
         }
         validate(&puzzle, Some(&old))?;
-        if puzzle.get("solutionVersion") != old.get("solutionVersion") {
-            let mut migrated = old.clone();
-            upgrade_recording(&mut migrated);
-            if puzzle == migrated {
-                puzzle = old;
-            }
+        // Older editors could return an inferred timing pin after opening
+        // a complete legacy recording. Keep the original on a resave or
+        // description edit, including when the only commands are replies.
+        if old.get("solutionVersion").is_none()
+            && puzzle.get("solutionVersion").is_some()
+            && recording(&old)
+            && lines(&old).map(commands).eq(lines(&puzzle).map(commands))
+        {
+            puzzle.as_object_mut().unwrap().remove("solutionVersion");
         }
         tx.execute(
             "UPDATE puzzle_drafts SET definition=$2,revision=revision+1,updated=now()

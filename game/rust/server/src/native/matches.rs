@@ -24,7 +24,9 @@ mod perspective;
 mod plan;
 mod playback;
 mod puzzles;
-pub(super) use puzzles::{author_play, check_scripts, diagnostic_options, valid_solver_move};
+pub(super) use puzzles::{
+    author_play, check_scripts, diagnostic_options, printed_puzzle, valid_solver_move,
+};
 #[cfg(test)]
 pub(super) use puzzles::{sample_position, solved_shortcut, solver_key};
 pub(super) mod profile;

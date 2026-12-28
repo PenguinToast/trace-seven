@@ -58,7 +58,7 @@ impl Pair {
 /// The earliest printed books omitted automatic payments and one install.
 /// Recover those instructions only for an exact first-party edition. A draft,
 /// an edited puzzle or an unknown ID must still validate its own commands.
-pub(in crate::native::matches::puzzles) fn catalog(p: &Value) -> &Value {
+pub(in crate::native) fn catalog(p: &Value) -> &Value {
     use std::sync::OnceLock;
     static BOOKS: OnceLock<Vec<Value>> = OnceLock::new();
     let timing = trace7_live::manual::CURRENT_TIMING as u64;

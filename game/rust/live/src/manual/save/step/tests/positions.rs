@@ -657,3 +657,63 @@ fn charge_targets_reopen_with_the_same_signed_lifetime_and_decline() {
         ));
     }
 }
+
+#[test]
+fn choosing_a_rig_protector_survives_reopen_without_repaying_the_corp_action() {
+    use Side::{Corp, Runner};
+    use trace7_rules::{Phase, id, runner::Choice};
+    let mut g = starter("test").game;
+    g.active = Corp;
+    g.side = Corp;
+    g.phase = Phase::Action;
+    g.corp.clicks = 3;
+    g.corp.credits = 5;
+    g.runner.tags = 1;
+    let [host, hosted, loose, target] = [
+        "off_campus_apartment",
+        "fall_guy",
+        "fall_guy",
+        "daily_casts",
+    ]
+    .map(|print| {
+        let mut p = g.runner.deck.pop().unwrap();
+        p.faceup = true;
+        p.id = id(print).unwrap();
+        let uid = p.uid;
+        g.rig.push(p);
+        uid
+    });
+    g.rig[1].host = Some(host);
+    let mut game = ManualMatch::interactive(g);
+    apply(&mut game, Action::trash(target));
+    let pick = |uid| Action::Runner(Choice::Pick(uid));
+    let signed = |game: &ManualMatch| {
+        let mut bytes = Vec::new();
+        game.write_decision(&mut bytes);
+        bytes
+    };
+    let scope = signed(&game);
+    assert!(game.menu(Corp).is_empty());
+    assert_eq!(signed(&reconnect(&game)), scope);
+    for (chosen, kept) in [(hosted, loose), (loose, hosted)] {
+        let mut branch = reconnect(&game);
+        apply(&mut branch, pick(chosen));
+        assert!(branch.game.runner.discard.is_empty());
+        assert_eq!(
+            branch.menu(Runner),
+            &[pick(target), Action::Runner(Choice::Pass)]
+        );
+        let mut resumed = reconnect(&branch);
+        assert_eq!(signed(&resumed), signed(&branch));
+        assert_ne!(signed(&resumed), scope);
+        apply(&mut resumed, pick(target));
+        let cold = reconnect(&resumed);
+        assert_eq!((cold.game.corp.clicks, cold.game.corp.credits), (2, 3));
+        assert_eq!(cold.game.runner.discard.len(), 1);
+        assert_eq!(cold.game.runner.discard[0].uid, chosen);
+        for uid in [host, kept, target] {
+            assert!(cold.game.rig.iter().any(|p| p.uid == uid));
+        }
+        assert!(!cold.game.has_bound_protection());
+    }
+}

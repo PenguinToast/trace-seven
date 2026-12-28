@@ -205,14 +205,15 @@ impl Writer<'_> {
             {
                 let from = a.labels(target.print);
                 let to = b.labels(target.print);
-                if from != to {
+                let previous = b.previous_rows(a);
+                if from != to || previous.iter().enumerate().any(|(i, old)| *old != Some(i)) {
                     // Applying and lifting a replacement both belong to
                     // the face-up copy that supplied the alternate rows.
                     let cause = changed_source(a.replaced_by, b.replaced_by)
                         .or_else(|| changed_source(old.host_suppressor, new.host_suppressor))
                         .or_else(|| b.changed_grant(a, target.print).map(Attribution::Template))
                         .unwrap_or(Attribution::Card(target));
-                    emit(StatField::Subroutines, from, to, Some(cause));
+                    emit(StatField::Subroutines(previous), from, to, Some(cause));
                 }
             }
         }

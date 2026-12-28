@@ -157,7 +157,7 @@ fn prepared_pump_cannot_choose_break_targets_or_reuse_a_stale_counter_quote() {
     assert!(g.actions().contains(&a));
     let before = serde_json::to_vec(&g.click_terms(&a)).unwrap();
     let terms = g.action_terms(&a);
-    assert!(!terms.secondary);
+    assert!(terms.counts_for_priority());
     assert!(!terms.preparable(&g));
     assert_eq!(
         terms.breaks.unwrap().max,

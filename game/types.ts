@@ -187,10 +187,20 @@ export type MovePlan<Row = number> = PlainMove | {
 
 export type CounterCost = { type: import('./engine/gameplayMessages.ts').PumpCounter; count: number }
 
+export type CardPayment = { kind: 'trashSelf' } | { kind: 'flipHostedCopy' } | { kind: 'trashGrip'; count: number }
+
+export function validCardPayment(v: unknown): v is CardPayment {
+  if (!v || typeof v !== 'object' || !Object.hasOwn(v, 'kind') || !('kind' in v)) return false
+  if (v.kind === 'trashGrip') return Object.keys(v).length === 2 && 'count' in v && Object.hasOwn(v, 'count') &&
+    typeof v.count === 'number' && Number.isSafeInteger(v.count) && v.count > 0 && v.count <= 512
+  return Object.keys(v).length === 1 && (v.kind === 'trashSelf' || v.kind === 'flipHostedCopy')
+}
+
 export type BreakQuote = {
   // Strength counters are paid once. Break counters are paid per batch.
   counterBoost?: CounterCost
-  breakCounter?: CounterCost
+  // A quoted amount never chooses a particular virus donor.
+  breakCounter?: CounterCost & { from?: 'installed' }
   ice: string
   eligible: number[]
   native?: number[]
@@ -202,6 +212,7 @@ export type BreakQuote = {
   clicks?: number
   // The breaker itself is a cost, including when it copies an interface.
   trashSelf?: true
+  cardPayment?: CardPayment
   // A specialty ability authorizes just one activation. Its cost can
   // include counters, trashing a card, or credits per selected row.
   otherCost?: string
@@ -440,6 +451,7 @@ export type DrawEvent = {
 // the owning caption in this viewer's log. CardAction identifies the cause.
 export type ActionLink<Owner = number> = { owner: Owner; role: 'cost' | 'result' }
 export type TrashEvent = Partial<ActionLink> & {
+  cardPayment?: CardPayment
   kind: 'trash'
   side: Side
   // Source zone and server before moving. Older recordings only have side.
@@ -602,7 +614,7 @@ export type PlayEvent =
 // the same card pays twice or grants several effects in one decision.
 export const effectTypes = ['payment', 'funding', 'gain', 'board', 'runEnd', 'handLimit', 'audit', 'system', 'tags', 'badPub', 'damage'] as const
 export type EffectType = typeof effectTypes[number]
-export type EffectEvent = { kind: 'effect'; type: EffectType }
+export type EffectEvent = { kind: 'effect'; type: EffectType; cardPayment?: CardPayment }
 export type SeatEvent = EffectEvent | PlayEvent | DamageHit | DrawEvent | TrashEvent | SabotageEvent | InstallEvent | ReturnEvent
   | { kind: 'peek'; side: Side; deck: Side; count: number }
 // One public invocation, shared across perspectives and independent of captions.
@@ -628,7 +640,8 @@ export type StatChange = { action?: CardAction; side: Side; uid?: string; cause:
   | { stat: 'strength' | 'advancement' | 'suppression' | 'faceup' | 'handSize' | 'maxMemory' | 'points' | 'goal'; from: number; to: number }
   | { stat: 'mission'; from: MissionView; to: MissionView }
   | { stat: 'iceTypes'; from: string[]; to: string[] }
-  | { stat: 'subroutines'; from: Message[]; to: Message[] }
+  // Each new slot points to its former slot, or null for an added row.
+  | { stat: 'subroutines'; from: Message[]; to: Message[]; previousRows?: (number | null)[] }
 )
 export type ModifierPart = { label: Message; amount: number; until?: 'run' }
 

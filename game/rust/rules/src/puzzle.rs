@@ -29,9 +29,23 @@ fn one() -> u16 {
     1
 }
 
+/// Before edition 13, copied abilities used the donor's selector. Both
+/// playback and live scripted replies must keep that meaning. Only playback
+/// also needs the exact windows in which the author recorded explicit passes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum GrantPlayback {
+    /// Original saved attempts have no edition marker.
+    #[default]
+    LegacyAttempt,
+    LegacyRecording,
+    Current,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Objective {
     pub solver: Side,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    grant_playback: GrantPlayback,
     /// One number per priority window. Several opponent offers can
     /// belong to the same approach even across a checkpoint.
     #[serde(default)]
@@ -69,6 +83,32 @@ impl Objective {
 }
 
 impl Game {
+    pub(crate) fn grant_playback(&self) -> GrantPlayback {
+        self.objective
+            .as_ref()
+            .map_or(GrantPlayback::Current, |o| o.grant_playback)
+    }
+
+    /// An editor key identifies the playable position and offer. Which
+    /// explicit passes an old recording needs to reach it is playback
+    /// policy. Persist that policy in saves but keep it out of this key.
+    pub fn author_position(&self) -> std::borrow::Cow<'_, Self> {
+        use std::borrow::Cow;
+        if self
+            .objective
+            .as_ref()
+            .is_some_and(|o| o.grant_playback != GrantPlayback::default())
+        {
+            let mut current = self.clone();
+            if let Some(o) = current.objective.as_mut() {
+                o.grant_playback = GrantPlayback::default();
+            }
+            Cow::Owned(current)
+        } else {
+            Cow::Borrowed(self)
+        }
+    }
+
     pub(crate) fn check_puzzle_expiry(&mut self) {
         if self
             .objective

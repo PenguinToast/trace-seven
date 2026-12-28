@@ -549,6 +549,8 @@ pub enum Occurrence {
         faceup: bool,
         #[serde(default, skip_serializing_if = "crate::is_default")]
         prevented_draw: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        payment: Option<crate::terms::CardPayment>,
         /// The trash moved this installation straight into its owner's deck.
         /// The subsequent shuffle has no public discard-pile origin.
         #[serde(default, skip_serializing_if = "crate::is_default")]
@@ -872,6 +874,8 @@ pub enum Occurrence {
     },
     /// The same physical card became a different public print.
     Flipped(Source),
+    /// Public price, without the identity of the facedown copy.
+    HostedCopyPaid,
     MarkIdentified(String),
     /// One placement transfers counters. Its donor need not be the active ability.
     AdvancementMoved {
@@ -2146,6 +2150,7 @@ mod tests {
                 by: Some(Corp),
                 faceup: true,
                 prevented_draw: false,
+                payment: None,
                 into_deck: false,
             }
         );

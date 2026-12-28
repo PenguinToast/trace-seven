@@ -495,6 +495,116 @@ fn recording_every_row_and_the_full_button_agree_for_solver_and_opponent() {
 }
 
 #[test]
+fn appending_to_an_unversioned_copy_line_keeps_both_explicit_passes() {
+    let mut p = starter();
+    p.as_object_mut().unwrap().remove("solutionVersion");
+    p["rig"] = json!([{"id":"baba_yaga","hosted":["corroder"]},"cybersolutions_mem_chip"]);
+    p["servers"][1]["ice"] = json!(["ice_wall"]);
+    p["moves"] = json!([
+        {"actor":"runner","kind":"run","server":"remote1"},
+        {"actor":"runner","kind":"pass"},
+        {"actor":"runner","kind":"pass"}
+    ]);
+    let before = record(&p);
+    assert_eq!(before["validCount"], 3);
+    let button = key(&before, |a| {
+        a["dynamic"] == "pump" && a["id"] == "baba_yaga"
+    });
+    let appended = apply(&mut p, json!({"key":button}));
+    assert_eq!(appended["validCount"], 4);
+    assert_eq!(appended["view"]["runner"]["credits"], 4);
+    assert!(appended.get("solutionVersion").is_none());
+    assert_eq!(record(&p)["view"], appended["view"]);
+}
+
+#[test]
+fn the_same_recorded_pump_can_identify_different_copied_abilities_by_edition() {
+    let mut recorded = None;
+    for version in [12, CURRENT_TIMING] {
+        let mut p = starter();
+        p["solutionVersion"] = version.into();
+        p["runner"]["credits"] = json!(10);
+        p["rig"] =
+            json!([{"id":"baba_yaga","hosted":["corroder","paperclip"]},"cybersolutions_mem_chip"]);
+        p["servers"][1]["ice"] = json!(["wall_of_static"]);
+        let mut b = run(&mut p);
+        if version == 12 {
+            for _ in 0..2 {
+                let pass = key(&b, |a| a["kind"] == "continue");
+                b = apply(&mut p, json!({"key":pass}));
+            }
+        }
+        let corroder = |a: &Value| {
+            a["id"] == "baba_yaga" && a["dynamic"] == "pump" && a["encounterBreak"].is_null()
+        };
+        for _ in 0..3 {
+            let boost = key(&b, corroder);
+            b = apply(&mut p, json!({"key":boost}));
+        }
+        // At strength 3, Baba Yaga matches the ice and Paperclip does
+        // not. An old "pump" opens Paperclip's X choice. A new "pump"
+        // immediately spends one credit on Corroder.
+        assert_eq!(b["view"]["runner"]["credits"], 7);
+        let button = if version == 12 {
+            key(&b, |a| {
+                a["id"] == "baba_yaga" && a["encounterBreak"].is_string()
+            })
+        } else {
+            key(&b, corroder)
+        };
+        let after = apply(&mut p, json!({"key":button}));
+        let step = p["moves"].as_array().unwrap().last().unwrap();
+        assert_eq!(step["mode"], "pump");
+        assert_eq!(recorded.get_or_insert_with(|| step.clone()), step);
+        assert_eq!(
+            after["view"]["runner"]["credits"],
+            if version == 12 { 7 } else { 6 }
+        );
+        assert_eq!(record(&p)["view"], after["view"]);
+    }
+}
+
+#[test]
+fn copied_boost_records_the_recipient_mode_and_reopens_old_scripts() {
+    for print in ["corroder", "paperclip"] {
+        let mut p = starter();
+        p["rig"] = json!([{"id":"baba_yaga","hosted":[print]},"cybersolutions_mem_chip"]);
+        p["servers"][1]["ice"] = json!(["ice_wall"]);
+        let encounter = run(&mut p);
+        let button = key(&encounter, |a| {
+            a["dynamic"] == "pump" && a["id"] == "baba_yaga"
+        });
+        let after = apply(&mut p, json!({"key":button}));
+        assert_eq!(p["moves"][1]["mode"], "pump");
+        assert_eq!(record(&p)["view"], after["view"]);
+        // A pre-13 script also recorded explicit passes for Corroder.
+        p["solutionVersion"] = json!(12);
+        let offset = if print == "corroder" { 2 } else { 0 };
+        if print == "corroder" {
+            p["moves"][1].as_object_mut().unwrap().remove("mode");
+            for _ in 0..offset {
+                p["moves"]
+                    .as_array_mut()
+                    .unwrap()
+                    .insert(1, json!({"actor":"runner","kind":"pass"}));
+            }
+        } else {
+            p["moves"][1]["mode"] = json!("break");
+        }
+        let reopened = record(&p);
+        assert_eq!(reopened["validCount"], 2 + offset);
+        assert_eq!(
+            reopened["view"]["runner"]["credits"],
+            after["view"]["runner"]["credits"]
+        );
+        assert_eq!(reopened["view"]["phase"], after["view"]["phase"]);
+        assert_eq!(reopened["view"]["rig"], after["view"]["rig"]);
+        p["moves"][1 + offset]["mode"] = json!("unrelated");
+        assert_eq!(record(&p)["validCount"], 1 + offset);
+    }
+}
+
+#[test]
 fn two_equal_prices_on_one_breaker_preserve_the_printed_activation() {
     use trace7_live::manual::{Action as Offered, RunChoice};
     // Rainbow is both a code gate and a sentry with a single row. Savant's

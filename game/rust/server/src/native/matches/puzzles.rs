@@ -28,7 +28,7 @@ mod moments;
 mod solution;
 #[cfg(test)]
 pub(in crate::native) use solution::diagnostic_line;
-pub(in crate::native) use solution::{author_play, diagnostic_options};
+pub(in crate::native) use solution::{author_play, catalog as printed_puzzle, diagnostic_options};
 
 /// A public address identifies a publication, not a shuffle seed. Only
 /// authenticated community snapshots carry an author and a separate seed.

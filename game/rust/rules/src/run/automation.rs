@@ -102,6 +102,7 @@ pub(crate) fn prepare_offer(g: &mut Game, mut a: Action) -> Result<Action> {
             intent.intervened = match a {
                 Action::Ability { uid, .. }
                 | Action::Rez { uid, .. }
+                | Action::Encounter(Choice::Granted { uid, .. })
                 | Action::Encounter(Choice::Pump { uid, .. }) => g.piece(uid).map(Into::into),
                 _ => None,
             };

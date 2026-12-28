@@ -311,6 +311,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
                 by: Some(Runner),
                 faceup: true,
                 prevented_draw: false,
+                payment: None,
                 into_deck: false,
             });
             card.faceup = true;

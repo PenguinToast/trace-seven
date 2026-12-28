@@ -240,7 +240,7 @@ impl Board<'_> {
             dynamic_ability: terms.dynamic_ability,
             boost_duration: terms.boost_duration,
             early_answer: terms.early_answer,
-            secondary: terms.secondary,
+            secondary: terms.priority != crate::terms::Priority::Ordinary,
             click_cost: terms.clicks.unwrap_or_default().into(),
             credit_cost: terms.credits.unwrap_or_default().into(),
             counters_spent: terms.full_break.as_ref().map_or(0, |q| {

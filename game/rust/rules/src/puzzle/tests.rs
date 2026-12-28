@@ -20,6 +20,82 @@ fn position(goal: Value) -> Game {
 }
 
 #[test]
+fn only_an_older_recording_preserves_the_extra_pass_for_a_copied_pump() {
+    use crate::{
+        priority,
+        run::{Choice, Grant},
+    };
+    for (version, recording, stops) in [
+        (12, true, true),
+        (12, false, false),
+        (crate::CURRENT_TIMING, true, false),
+        (crate::CURRENT_TIMING, false, false),
+    ] {
+        let position: Position = serde_json::from_value(json!({
+            "id":"copies","side":"runner","clicks":3,"target":{"kind":"points"},
+            "solutionVersion":version,
+            "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,"deck":["hedge_fund"]},
+            "runner":{"identity":"the_catalyst_convention_breaker","credits":5},
+            "rig":[{"id":"baba_yaga","hosted":["corroder"]},"cybersolutions_mem_chip"],
+            "servers":[{"id":"rd","ice":["ice_wall"]}]
+        })).unwrap();
+        let mut game = if recording {
+            position.open_recording()
+        } else {
+            position.open()
+        }
+        .unwrap();
+        let mut windows = vec![];
+        for _ in 0..12 {
+            let menu = game.actions();
+            if game.side == Runner
+                && let Some(window @ ("initiation" | "approach-ice")) = game.window()
+            {
+                let pump = menu
+                    .iter()
+                    .find(|a| {
+                        matches!(
+                            a,
+                            Action::Encounter(Choice::Granted {
+                                grant: Grant::Boost { .. },
+                                ..
+                            })
+                        )
+                    })
+                    .unwrap();
+                let mut saved: Game =
+                    serde_json::from_value(serde_json::to_value(&game).unwrap()).unwrap();
+                saved.bind("puzzle/copies", ["puzzle"; 2]).unwrap();
+                assert_eq!(saved.actions(), menu);
+                assert_eq!(priority::smart_stop(&saved, Runner, window, &menu), stops);
+                let mut script = saved.observe(Runner, &menu).unwrap();
+                saved.recorded_grant_modes(&menu, &mut script.offers);
+                let i = menu.iter().position(|a| a == pump).unwrap();
+                assert_eq!(
+                    script.offers[i].playback_ability_mode(),
+                    (version == crate::CURRENT_TIMING).then_some("pump")
+                );
+                assert!(!saved.action_terms(pump).preparable(&saved));
+                saved.apply(pump.clone()).unwrap();
+                assert_eq!(saved.runner.credits, 4);
+                windows.push(window);
+            }
+            if game.window() == Some("encounter-ice") {
+                break;
+            }
+            let run = Action::Run("rd".into());
+            game.apply(if menu.contains(&run) {
+                run
+            } else {
+                Action::Continue
+            })
+            .unwrap();
+        }
+        assert_eq!(windows, ["initiation", "approach-ice"]);
+    }
+}
+
+#[test]
 fn unversioned_complete_image_preserves_the_first_naming_menu_on_restore() {
     let input = json!({
         "id":"names","side":"corp","clicks":3,"target":{"kind":"points"},

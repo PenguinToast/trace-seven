@@ -71,9 +71,6 @@ pub(super) fn check(input: &Value, ignored: &mut BTreeSet<String>) -> Result<Val
         return Err(err("intel"));
     }
     matches::check_scripts(&p, true).map_err(|_| format!("{id} · {}", diagnostic(&p)))?;
-    if p.get("solutionVersion").is_none() {
-        p["solutionVersion"] = drafts::TIMING.into();
-    }
     Ok(p)
 }
 
@@ -85,10 +82,9 @@ pub(super) async fn get(db: &Client, id: &str) -> Result<Option<Value>, String> 
     else {
         return Ok(None);
     };
-    let mut p: Value = row
+    let p: Value = row
         .try_get(0)
         .map_err(|_| "Could not decode the puzzle definition")?;
-    drafts::upgrade_recording(&mut p);
     Ok(Some(p))
 }
 
@@ -109,7 +105,10 @@ pub(super) async fn import(
     if added == 1 {
         return Ok(true);
     }
-    if get(db, id).await?.as_ref() != Some(&p) {
+    // Only the exact first-party editions recognized for demonstration
+    // playback are interchangeable. Export the stored original unchanged.
+    if get(db, id).await?.as_ref().map(matches::printed_puzzle) != Some(matches::printed_puzzle(&p))
+    {
         return Err(format!(
             "Already published a different puzzle as {id}. Use a new ID."
         ));
@@ -211,6 +210,24 @@ async fn execute(mut args: impl Iterator<Item = String>) -> Result<(), String> {
         eprintln!("Ignored unknown puzzle fields {}", json!(ignored));
     }
     Ok(())
+}
+
+#[test]
+fn successful_replay_does_not_rewrite_an_unversioned_recording() {
+    let mut p = shipped()
+        .unwrap()
+        .into_iter()
+        .find(|p| p["id"] == "pocket-change")
+        .unwrap();
+    p["id"] = "legacy-copy".into();
+    p["solutionVersion"] = drafts::TIMING.into();
+    let mut ignored = BTreeSet::new();
+    assert_eq!(check(&p, &mut ignored).unwrap(), p);
+    p.as_object_mut().unwrap().remove("solutionVersion");
+    let mut reopened = check(&p, &mut ignored).unwrap();
+    assert_eq!(reopened, p);
+    drafts::migrate(&mut reopened);
+    assert_eq!(reopened, p);
 }
 
 #[test]

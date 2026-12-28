@@ -2562,11 +2562,12 @@ fn trash_protection_checks_the_discard_type_and_reoffers_after_a_saved_decline()
     let mut g = table();
     let payment = g.runner.hand[0].uid;
     g.runner.hand[0].id = id("unity").unwrap();
-    install(&mut g, "sacrificial_construct");
+    let construct = install(&mut g, "sacrificial_construct");
     install(&mut g, "dummy_box");
     let target = install(&mut g, "corroder");
     g.trash_by(Side::Corp, target).unwrap();
     g.settle().unwrap();
+    g.apply(Action::Runner(Choice::Pick(construct))).unwrap();
     g.apply(Action::Runner(Choice::Pass)).unwrap();
     let mut g = restore(&g);
     g.apply(Action::Runner(Choice::Pick(target))).unwrap();

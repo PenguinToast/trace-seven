@@ -9,7 +9,7 @@ use trace7_catalog::PrintId;
 /// Run grants are append-only. Their ordinal distinguishes two grants of
 /// the same template, even if one was added during a nested encounter.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub(super) enum RowOrigin {
+pub enum RowOrigin {
     #[default]
     Variable,
     Printed(usize),

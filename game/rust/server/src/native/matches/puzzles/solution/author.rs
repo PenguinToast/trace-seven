@@ -511,6 +511,11 @@ fn play(request: &Value, mut def: Value, diagnostic: Option<&mut Vec<Value>>) ->
         return Err(INVALID.into());
     }
     let side = Side::deserialize(&def["side"]).map_err(|_| INVALID)?;
+    // Choose the timing before replaying. Appending to an older line must
+    // not reinterpret explicit passes already present on any branch.
+    if input.mode == Mode::Record && def["solutionVersion"].is_null() {
+        crate::native::puzzles::start_recording(&mut def);
+    }
     let selected = lines(&def).nth(input.line).ok_or(INVALID)?;
     let defense = selected["defense"] == true;
     let mut editor = Editor::open(&def, selected, side)?;
@@ -566,13 +571,6 @@ fn play(request: &Value, mut def: Value, diagnostic: Option<&mut Vec<Value>>) ->
     }
     let mut out = json!({"view":view,"moves":editor.moves,"validCount":editor.states.len(),"verified":verified,
         "solutionVersion":def["solutionVersion"],"error":error.map(|e|json!({"key":e}))});
-    if input.mode == Mode::Record
-        && input.action.is_some()
-        && out["error"].is_null()
-        && def["solutionVersion"].is_null()
-    {
-        out["solutionVersion"] = trace7_live::manual::CURRENT_TIMING.into();
-    }
     if input.include_log && input.mode == Mode::Record {
         out["log"] = json!(editor.logs[viewer as usize]);
     }

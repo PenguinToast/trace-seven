@@ -348,7 +348,7 @@ fn movement_promotes_a_boost_only_in_the_combined_display() {
             .unwrap();
         let action = &legal[at];
         assert_eq!(combined_movement(g), combined);
-        assert!(g.action_terms(action).secondary);
+        assert!(!g.action_terms(action).counts_for_priority());
         assert!(g.observe(Runner, &legal).unwrap().offers[at].secondary);
         assert_eq!(
             crate::view::action(g, action)["secondary"] == true,

@@ -54,6 +54,42 @@ pub enum Cost {
 }
 
 impl Cost {
+    /// Credit component of the quote. Funding restrictions and when the
+    /// player commits are still determined by the original cost.
+    pub fn credits(self) -> Option<i16> {
+        match self {
+            Self::Pay(n)
+            | Self::Stealth(n)
+            | Self::TrashAndPay(n)
+            | Self::ClickAndPay(n)
+            | Self::ClickThenPay(n)
+            | Self::Expend { credits: n, .. } => Some(n),
+            _ => None,
+        }
+    }
+
+    pub fn counter(self) -> Option<(&'static str, u8)> {
+        use Cost::*;
+        match self {
+            Power(n) | ClickPower(n) | ClickPowerAndTrash(n) => Some(("power", n)),
+            Virus(n) | ClickVirus(n) => Some(("virus", n)),
+            AnyInstalledVirus => Some(("virus", 1)),
+            Agenda(n) | ClickAgenda(n) => Some(("agenda", n)),
+            Advancement(n) | ClickAdvance(n) | TrashAndAdvance(n) => Some(("advancement", n)),
+            _ => None,
+        }
+    }
+
+    pub fn trashes_self(self) -> bool {
+        matches!(
+            self,
+            Self::TrashAndPay(_)
+                | Self::ClickAndTrash(_)
+                | Self::ClickPowerAndTrash(_)
+                | Self::TrashAndAdvance(_)
+        )
+    }
+
     pub fn clicks(self) -> Option<u8> {
         match self {
             Self::Click(n) | Self::ClickAndTrash(n) | Self::Expend { clicks: n, .. } => Some(n),
@@ -235,17 +271,24 @@ impl Edge {
     }
 }
 
-#[derive(Clone, Copy, Debug, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum AdditionalCost {
     OncePerRun,
     FlipHostedCopy,
-    Power(crate::Class),
+    Power { class: crate::Class, count: u8 },
 }
 
 impl AdditionalCost {
+    pub const fn minimum(self) -> Cost {
+        match self {
+            Self::Power { count, .. } => Cost::Power(count),
+            Self::OncePerRun | Self::FlipHostedCopy => Cost::Pay(1),
+        }
+    }
+
     pub const fn class(self, primary: crate::Class) -> crate::Class {
         match self {
-            Self::Power(class) => class,
+            Self::Power { class, .. } => class,
             _ => primary,
         }
     }
@@ -815,6 +858,12 @@ pub(crate) const fn action(
         pass_coverage: None,
         warning: None,
     }
+}
+
+/// X is chosen from the priced menu. The unbound ability checks the
+/// minimum credit or counter requirement before enumerating legal values.
+pub(crate) const fn per_row(extra: AdditionalCost, quote: fn(Counters) -> Offer) -> Ability {
+    encounter(extra.minimum(), Encounter::PerRow(extra), quote)
 }
 
 pub(crate) const fn encounter(

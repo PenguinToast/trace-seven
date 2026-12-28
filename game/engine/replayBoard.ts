@@ -9,7 +9,7 @@ import { cards } from '../catalog.ts'
 import { recordedToken as token, validCardAction, validEffectCause, validEventRef } from './effectCause.ts'
 import { eventByRef, type eventStream } from './eventWindow.ts'
 import { rowIds } from './breakPlan.ts'
-import { effectTypes, validOpaqueId } from '../types.ts'
+import { effectTypes, validCardPayment, validOpaqueId } from '../types.ts'
 import { trashOwner } from './recordedLinks.ts'
 import { english, readMessageData, validMessageData } from './messages.ts'
 import { playbackVersion, replayFormatVersion, type Tape } from '../protocol.ts'
@@ -113,8 +113,9 @@ const player = shape({
 // checks run after shape validation, when both fields are available.
 const counterCost = opt(shape({ type: oneOf('power', 'virus'), count: ordinal }))
 const breakQuote = {
-  trashSelf: opt(v => v === true), fixedBatch: opt(v => v === true),
-  counterBoost: counterCost, breakCounter: counterCost,
+  trashSelf: opt(v => v === true), cardPayment: opt(validCardPayment), fixedBatch: opt(v => v === true),
+  counterBoost: counterCost,
+  breakCounter: opt(shape({ type: oneOf('power', 'virus'), count: ordinal, from: opt(oneOf('installed')) })),
   ice: token, eligible: list(count), native: opt(list(count)), nativeLimit: opt(count), max: count,
   boost: integer, price: integer, per: integer, clicks: opt(integer), otherCost: opt(text), otherCostMessage: opt(object), exact: opt(count),
 }
@@ -182,7 +183,7 @@ const transfer: Rule = (v, budget) => object(v) && transferShape(v, budget) &&
   (v.id === undefined || (v.side === 'runner' && v.from === 'hand' && v.destination === 'discard'))
 const psiBid = (n: unknown) => n === 0 || n === 1 || n === 2
 const events = {
-  effect: event({ type: oneOf(...effectTypes) }),
+  effect: event({ cardPayment: opt(validCardPayment), type: oneOf(...effectTypes) }),
   score: award, steal: award, mulligan: simple,
   addToScore: event({ side, id: card, uid: token, from: opt(token), points: integer }),
   reveal: event({ side, source: opt(card), ids: opt(list(card)), from: opt(oneOf('deck', 'hand', 'discard', 'installed', 'aside')) }),
@@ -197,7 +198,7 @@ const events = {
   resolve: event({ side, id: card, uid: token, owner: opt(ordinal), ownerEvent: opt(validEventRef), destination: oneOf('discard', 'removed') }),
   forfeit: event({ side, id: card, uid: opt(token), points: opt(integer) }),
   remove: event({ ...movement, from: opt(token) }),
-  trash: event({ ...movement, from: opt(token), removed: opt(bool), destination: opt(oneOf('deck')), facedown: opt(bool), owner: opt(ordinal), role: opt(oneOf('cost', 'result')) }),
+  trash: event({ ...movement, cardPayment: opt(validCardPayment), from: opt(token), removed: opt(bool), destination: opt(oneOf('deck')), facedown: opt(bool), owner: opt(ordinal), role: opt(oneOf('cost', 'result')) }),
   sabotage: event({ side: oneOf('corp'), hq: count, rd: count, source: opt(card), ids: opt(list(card)) }),
   install: event({ ...movement, host: opt(token), handUid: opt(token), source: opt(card) }),
   return: event({ side, uid: token, destination: oneOf('hand', 'deck'), id: opt(card), handUid: opt(token), source: opt(card) }),
@@ -244,15 +245,22 @@ const boardReceipt = byKind({
   mark: receipt({ server: token }),
   transfer: receipt({ side, eventAt: ordinal, offset: ordinal }),
 } satisfies Record<BoardReceipt['kind'], Rule>)
-const stat = (value: Rule, uid: Rule = token) =>
-  shape({ stat: token, side, uid, from: value, to: value, cause: validEffectCause, action: opt(validCardAction) } satisfies Fields<StatChange>)
+const stat = (value: Rule, uid: Rule = token, fields: Record<string, Rule> = {}) =>
+  shape({ stat: token, side, uid, from: value, to: value, cause: validEffectCause, action: opt(validCardAction), ...fields } satisfies Fields<StatChange>)
+const subroutines = stat(list(validMessageData), token, { previousRows: opt(list(v => v === null || count(v))) })
+function validRowChange(change: StatChange) {
+  if (change.stat !== 'subroutines' || !change.previousRows) return true
+  const slots = change.previousRows.filter(i => i !== null)
+  return change.previousRows.length === change.to.length &&
+    slots.every(i => i < change.from.length) && new Set(slots).size === slots.length
+}
 const missionState = shape({ id: token, progress: list(integer), targets: list(token) })
 const playerStat = stat(integer, v => v === undefined)
 const cardStat = stat(integer)
 const statChange = byKind({
   handSize: playerStat, maxMemory: playerStat, goal: playerStat, points: playerStat,
   strength: cardStat, advancement: cardStat, suppression: cardStat, faceup: cardStat,
-  mission: stat(missionState, v => v === undefined), iceTypes: stat(list(text)), subroutines: stat(list(validMessageData)),
+  mission: stat(missionState, v => v === undefined), iceTypes: stat(list(text)), subroutines,
 } satisfies Record<StatChange['stat'], Rule>, 'stat')
 const cascade = shape({
   event: opt(validEventRef), action: opt(validCardAction), seq: count, ice: piece, complete: bool, standalone: opt(bool), owner: opt(v => ordinal(v) || v === 'legacy'),
@@ -489,7 +497,7 @@ function validCauses(v: View, stream?: Stream) {
       (e.action && e.kind === 'play' && (e.action.kind !== 'play' || e.action.id !== e.id || e.action.uid !== e.uid))) &&
     !boardReceipts?.some(r => (!r.at && !r.event) || !validLink(r.event) || !consistent(r.action)) &&
     !cascades?.some(c => !validLink(c.event) || !consistent(c.action)) &&
-    !statChanges?.some(({ cause, action }) => !consistent(action, cause) || !linked(cause, end)) &&
+    !statChanges?.some(c => !validRowChange(c) || !consistent(c.action, c.cause) || !linked(c.cause, end)) &&
     !resources?.some(({ cause, owner, action, fundingEvent }) => {
       if (!consistent(action, cause) || !validLink(fundingEvent)) return true
       const funding = target(fundingEvent)

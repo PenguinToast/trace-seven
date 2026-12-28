@@ -1,7 +1,7 @@
 import { cardLabel } from '../cards/names.ts'
 import { catalogKey } from '../i18n/messages.ts'
 import type { NativeDisabled } from '../disabled.ts'
-import { arrangeEncounter, type BlockedBreak } from './encounterOffers.ts'
+import { arrangeEncounter, distinctBreakEffect, type BlockedBreak } from './encounterOffers.ts'
 import { AbilityGrid } from './AbilityGrid.tsx'
 import { retainPanelScroll } from './observeLayout.ts'
 import { english, joinMessages, msg } from '../../engine/messages.ts'
@@ -288,8 +288,9 @@ function sharesBreakVerb({ entries }: Prices, other: Action[]) {
 }
 
 function BreakButtons({ controls, prices, keyboard, disabled, other, heading, blocked = [] }: ButtonProps & { prices: Prices; blocked?: BlockedBreak[] }) {
-  const { text, label, locale } = useLanguage()
-  const { n, verb, entries } = prices
+  const { text, label, locale, translate } = useLanguage()
+  const { n, entries } = prices
+  const alternatives = n ? entries.map(entry => entry.a) : other
   const extra = other.map(a => ({ a, ...prices.source(a) }))
   const waiting = blocked.map(({ face, blocked }) => ({ blocked, ...prices.source({ card: face.uid, id: face.id }) }))
   type Entry = typeof entries[number] | typeof extra[number] | typeof waiting[number]
@@ -316,6 +317,7 @@ function BreakButtons({ controls, prices, keyboard, disabled, other, heading, bl
         const { a } = entry
         if ('fullKey' in entry) {
           const { name, amount, reserve, price, math } = entry
+          const verb = translate(distinctBreakEffect(a, alternatives, n) ?? prices.effect)
           return (
             <AbilityButton key={key} controls={controls} face={face} copy={copy} shared={!!shared} verb={verb}
               price={<span className="quoteSlot">

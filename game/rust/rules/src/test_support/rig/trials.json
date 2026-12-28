@@ -40,7 +40,11 @@
     "offers": [{"direct":{"moves":2,"rows":2,"counter":true},"one":{"moves":1,"rows":2,"counter":true},"max":{"moves":1,"rows":0,"counter":true}},{"direct":{"moves":2,"rows":2},"one":{"moves":1,"rows":2}},{"direct":{"moves":1,"rows":0,"counter":true}}]
   },
   {
-    "prints": ["slap_vandal","baba_yaga","chameleon","yusuf"],
+    "prints": ["yusuf"],
+    "offers": [{"direct":{"moves":2,"rows":6,"counter":true},"one":{"moves":1,"rows":6,"counter":true}}]
+  },
+  {
+    "prints": ["slap_vandal","baba_yaga","chameleon"],
     "offers": [{"direct":{"moves":2,"rows":6},"one":{"moves":1,"rows":6}}]
   },
   {
@@ -101,7 +105,7 @@
   },
   {
     "prints": ["musaazi"],
-    "offers": [{"direct":{"moves":2,"rows":2},"one":{"moves":1,"rows":2}}]
+    "offers": [{"direct":{"moves":2,"rows":2,"counter":true},"one":{"moves":1,"rows":2,"counter":true}}]
   },
   {
     "prints": ["paperclip"],

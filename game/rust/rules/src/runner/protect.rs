@@ -135,7 +135,7 @@ pub(crate) fn intercept(g: &mut Game, actor: Side, uid: Uid, firing_ice: Option<
     {
         return false;
     }
-    let target = CardBinding::Copy(target.uid);
+    let target = CardBinding::from(target.installation_id());
     if let Some(Task::ProtectRig(batch)) = g.queue.last_mut()
         && batch.actor == actor
         && batch.firing_ice == firing_ice
@@ -179,7 +179,7 @@ impl Batch {
                     g.rig
                         .iter()
                         .find(|p| p.uid == uid)
-                        .map(|p| CardBinding::Copy(p.uid))
+                        .map(|p| p.installation_id().into())
                 })
                 .collect(),
             skipped: Vec::new(),
@@ -216,7 +216,7 @@ impl Batch {
                 .rig
                 .iter()
                 .filter(|p| p.faceup && installed(p.id))
-                .map(|p| CardBinding::Copy(p.uid))
+                .map(|p| p.installation_id().into())
                 .collect(),
             skipped: Vec::new(),
             payout: None,
@@ -250,12 +250,6 @@ impl Batch {
                 Some((p.installation_id(), cost))
             })
             .collect();
-        // During the reader rollout a new batch still belongs to a server
-        // that may only understand physical copies and print-wide skips.
-        // A restored installation-bound batch retains its richer choices.
-        if !self.bound() {
-            eligible.truncate(1);
-        }
         match eligible.as_slice() {
             [] => self.finish(g),
             &[(source, cost)] => self.protect_with(g, source, cost),
@@ -275,11 +269,7 @@ impl Batch {
 
     fn protect_with(self, g: &mut Game, source: InstallationId, cost: Cost) -> Result<()> {
         let offer = Offer {
-            source: if self.bound() {
-                source.into()
-            } else {
-                CardBinding::Copy(source.uid)
-            },
+            source: source.into(),
             cost,
             batch: self,
             step: Step::Protect,
@@ -412,12 +402,9 @@ impl Offer {
         let source = self.source.in_rig(g).ok_or(INVALID)?;
         let (target, payment) = match (self.step, choice) {
             (Step::Protect, Choice::Pass) => {
-                let decline = if self.batch.bound() {
-                    Declined::Installation(source.installation_id())
-                } else {
-                    Declined::Legacy(source.id)
-                };
-                self.batch.skipped.push(decline);
+                self.batch
+                    .skipped
+                    .push(Declined::Installation(source.installation_id()));
                 return self.batch.offer(g);
             }
             (Step::Protect, Choice::Pick(target))

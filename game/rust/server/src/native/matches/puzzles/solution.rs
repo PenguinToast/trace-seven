@@ -12,7 +12,8 @@ mod books;
 mod legacy;
 #[cfg(test)]
 mod wire_tests;
-pub(super) use legacy::{catalog, legacy_question};
+pub(in crate::native) use legacy::catalog;
+pub(super) use legacy::legacy_question;
 #[cfg(test)]
 mod locations;
 pub(super) mod menu;

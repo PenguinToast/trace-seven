@@ -248,11 +248,13 @@ For a new solution, use both version fields from a [new editor position](puzzles
 | Field | Controls | For a new JSON solution |
 | --- | --- | --- |
 | `solutionPool` | Available designs and public choices for every recorded line | Use [`currentCardPool`](engine/poolVersion.ts) |
-| `solutionVersion` | Recording format for timing, payment and priority prompts | Use [`currentTimingVersion`](engine/timing.ts) |
+| `solutionVersion` | Recording format for timing, payment and priority prompts | Let the [Rust author](rust/server/src/native/puzzles/drafts.rs) stamp the current edition when recording starts |
 
 Keep the original values when editing a recording. Even one opponent reply on an alternative line counts. An omitted pool on a recording selects the original pool. An unrecorded draft with no pin adopts the current pool when opened. A client that omits the field on a later save preserves the existing pin. The [validator](rust/server/src/native/puzzles/setup.rs) accepts explicit pool numbers from 4 through the current pool. Leave an original unversioned recording unpinned. The pins apply to rehearsing the solution. Players starting a new attempt get the current pool.
 
-The checker executes every recorded defense and solution under current rules. Timing versions and any existing `resumeTiming` markers describe the recording. They do not select an old engine. Reopening a complete recording can update its version once the server verifies all lines. Its moves, published edition and share link remain intact. If a rules fix makes a move illegal, repair the line in the editor and check it again before publishing.
+The checker executes every recorded defense and solution under current rules. Timing versions and any existing `resumeTiming` markers describe the recording. Reopening or extending a recorded line preserves its timing, including an omitted version. A move can still be legal under a newer edition while selecting a different ability. The published edition and share link remain intact. If a rules fix makes a move illegal, repair the line in the editor and check it again before publishing.
+
+Edition 13 treats a copied strength boost like a printed boost on its recipient. Earlier recorded solutions can contain explicit passes during initiation or approach that Smart now skips. The reader preserves those stops while playing back the old solution. Fresh attempts use current timing. The browser leaves the edition off a blank line and keeps the edition from the first offer, even when the opponent moves first. The server uses that edition to read and write selectors for copied abilities. For instance, a one-credit pump can refer to different programs hosted on the same Baba Yaga.
 
 The solution walkthrough shows a queued answer at the step where the solver chose it, once the engine confirms it took effect. A canceled or unused answer appears as a priority pass. Opponent decisions stay private.
 

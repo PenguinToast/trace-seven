@@ -94,9 +94,11 @@ pub(crate) const CARDS: crate::Definitions = &[
             reactions: &[Reaction::when(Event::FullBreak, |facts| {
                 facts.encountering_subtype("code gate")
             })],
-            abilities: &[encounter(
-                Cost::Power(1),
-                Encounter::PerRow(crate::ability::AdditionalCost::Power(Class::Barrier)),
+            abilities: &[crate::ability::per_row(
+                crate::ability::AdditionalCost::Power {
+                    class: Class::Barrier,
+                    count: 1,
+                },
                 |_| Offer {
                     badge: Badge::Hidden,
                     ..Offer::new(Key("Break all"))

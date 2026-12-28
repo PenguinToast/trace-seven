@@ -1,9 +1,9 @@
 import { examples } from './examples.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { english } from '../../engine/messages.ts'
+import { english, msg } from '../../engine/messages.ts'
 import { packBoard, playbackWriter, restorePlayback } from '../../engine/playback.ts'
-import { playedMove } from '../../engine/playbackMove.ts'
+import { moveMessage, playedMove, readPlaybackMove } from '../../engine/playbackMove.ts'
 import { checkStoredBoard } from '../../engine/replayBoard.ts'
 import { runIce } from '../../decisionLabels.ts'
 import { authorMove, boardMove, decisionId, encounterRows } from '../../liveMove.ts'
@@ -146,10 +146,124 @@ test('Break payments follow the same event through replay and motion, even witho
   }
 })
 
+test('Modern break quotes survive a pause and receipts require the same activation', () => {
+  const { move, before, after } = recorded('boomerang', [1, 2])
+  const quoted = { ...move, cardPayment: { kind: 'trashSelf' as const } }
+  const action = { kind: 'ability' as const, key: 'payment', id: 'boomerang', uid: before.rig[0].uid }
+  const paid = { ...after, events: after.events!.map(e => e.kind === 'trash'
+    ? { ...e, action, cardPayment: quoted.cardPayment }
+    : e.kind === 'run' && e.break ? { ...e, action } : e) }
+  assert.match(english(moveMessage(readPlaybackMove(quoted))), /#2, #3 · Trash$/)
+  const paused = replayBreak(quoted, before, { ...paid, events: paid.events.filter(e => e.kind !== 'run') })
+  assert.match(english(paused.message), /Trash$/)
+  assert(!paused.receipt)
+  assert(replayBreak(quoted, before, paid).receipt)
+  const unrelated = { ...paid, events: paid.events.map(e => e.kind === 'trash'
+    ? { ...e, action: { ...action, key: 'other' } } : e) }
+  assert(!replayBreak(quoted, before, unrelated).receipt)
+  assert.doesNotMatch(english(replayBreak({ ...move, cardPayment: null }, before, unrelated).message), /Trash/)
+  assert.throws(() => readPlaybackMove({ ...move, cardPayment: { kind: 'trashGrip', count: -1 } }))
+  assert.throws(() => readPlaybackMove({ ...move, cardPayment: { kind: 'trashSelf', uid: 'secret' } }))
+})
+
+test('A selected mixed fee needs both debits and every selected row from the same activation', () => {
+  const { move, before, after } = recorded('lobisomem', [1, 2])
+  assert.equal(move.cardPayment, null)
+  const quoted = { ...move, breakCounter: { type: 'power' as const, count: 1 } }
+  const counter = after.boardReceipts![0]
+  assert(counter.kind === 'counter' && counter.action)
+  const receipt = (patch: Partial<View>) => replayBreak(quoted, before, { ...after, ...patch }).receipt
+  assert(receipt({}))
+  assert(!receipt({ resources: [] }))
+  assert(!receipt({ resources: after.resources!.map(d => ({ ...d, amount: -1 })) }))
+  assert(!receipt({ boardReceipts: [] }))
+  assert(!receipt({ boardReceipts: [{ ...counter, uid: 'other-copy' }] }))
+  assert(!receipt({ boardReceipts: [{ ...counter, event: 1 }] }))
+  assert(!receipt({ boardReceipts: [{ ...counter, action: { ...counter.action, key: 'another' } }] }))
+  const end = msg('End the run.'), hit = msg('{0} core damage', 1)
+  const edit = { stat: 'subroutines', uid: before.run!.ice, side: 'corp', cause: { kind: 'hidden' } } as const
+  assert(receipt({ statChanges: [{ ...edit, from: [end, end, end], to: [hit, hit, hit], previousRows: [0, 1, 2] }] }))
+  assert(!receipt({ statChanges: [{ ...edit, from: [end, end, end], to: [hit, end, end, end], previousRows: [null, 0, 1, 2] }] }))
+  const partial = { ...after, events: after.events!.map(e => e.kind === 'run' && e.break
+    ? { ...e, break: { ...e.break, indices: [1] } } : e) }
+  const result = replayBreak(quoted, before, partial)
+  assert(!result.receipt)
+  assert.match(english(result.message), /#2, #3 · 2₡ · 1 power counter/)
+})
+
+// One unboosted row, with a separate debit on the break's event.
+function singleBreak(id: 'yusuf' | 'always_be_running') {
+  const before = samples.view('recorded/before', 0)
+  const breaker = { id, uid: before.rig[0].uid }
+  const donor = { id: 'hivemind', uid: 'donor_account_1' }
+  before.rig = [breaker, donor]
+  const ice = { id: 'palisade', uid: before.run!.ice! }
+  const action = { ...breaker, kind: 'ability' as const, key: 'activation_001' }
+  const move = { kind: 'break' as const, actor: 'runner' as const, breaker, ice, credits: 0, cardPayment: null, subroutines: [0] }
+  const eventId = 'break_event_01'
+  const after: View = { ...before, eventCount: before.eventCount! + 1, resources: [], boardReceipts: [],
+    events: [{ action, kind: 'run', side: 'runner', eventId, at: 0,
+      break: { source: breaker, ice, indices: [0], full: true, live: 0 } }] }
+  return { before, after, move, donor, debit: { action, event: eventId, at: 0 } }
+}
+
+test('Shared and chosen virus donors pay for the recorded activation', () => {
+  const { move, before, after } = recorded('hantu', [1])
+  const spend = after.boardReceipts![0]
+  assert(spend.kind === 'counter' && spend.action)
+  const donation = { ...spend, uid: 'other-virus-source' }
+  assert(replayBreak(move, before, { ...after, boardReceipts: [donation] }).receipt)
+  assert(!replayBreak(move, before, { ...after, boardReceipts: [] }).receipt)
+  const debit = after.resources![0]
+  assert(debit.cause?.kind === 'event' && debit.action)
+  const other = { ...donation, event: debit.cause.event, action: debit.action }
+  assert(!replayBreak(move, before, { ...after, boardReceipts: [other] }).receipt)
+
+  const row = singleBreak('yusuf')
+  const selected = { ...row.move, breakCounter: { type: 'virus' as const, count: 1 } }
+  const paid = { ...row.after, boardReceipts: [{ ...donation, ...row.debit, uid: row.donor.uid }] }
+  assert(replayBreak(selected, row.before, paid).receipt)
+  assert(!replayBreak(selected, row.before, { ...paid, boardReceipts: [donation] }).receipt)
+})
+
+test('Break clicks need an explicit debit, and one counter activation cannot cover a second one', () => {
+  const { move, before, after } = recorded('revolver', [0, 1])
+  const [a, b] = after.boardReceipts!
+  assert(a.kind === 'counter' && b.kind === 'counter')
+  assert(!replayBreak(move, before, { ...after, boardReceipts: [a, a] }).receipt)
+  const row = singleBreak('always_be_running')
+  const selected = { ...row.move, clicks: 2 }
+  const click = { ...row.debit, kind: 'clicks' as const, side: 'runner' as const, amount: -2 }
+  const paid = { ...row.after, boardReceipts: [click] }
+  assert(replayBreak(selected, row.before, paid).receipt)
+  assert(!replayBreak(selected, row.before, { ...paid, boardReceipts: [] }).receipt)
+})
+
 test('Matryoshka reports only a copy that actually flipped on the same host', () => {
-  const { move, before, after } = recorded('matryoshka', [0, 1])
+  const { move: { cardPayment: _, ...move }, before, after } = recorded('matryoshka', [0, 1])
   assert.match(english(replayBreak(move, before, after).message), /2₡ · flip one copy/)
   assert.doesNotMatch(english(replayBreak(move, before, { ...after, rig: before.rig }).message), /flip/)
+})
+
+test('Matryoshka can settle a card-owned withdrawal only with the matching flip and break', () => {
+  const { move, before, after } = recorded('matryoshka', [0, 1])
+  const quoted = { ...move, cardPayment: { kind: 'flipHostedCopy' as const } }
+  const result = after.events!.findLast(e => e.kind === 'run' && e.break)!
+  const action = result.action!
+  const cause = { kind: 'card' as const, id: action.id, uid: action.uid }
+  const flip = { kind: 'effect' as const, type: 'board' as const, at: 0, action, cause,
+    eventId: 'paid_copy_0001', cardPayment: quoted.cardPayment }
+  const events = [flip, { ...result, eventId: 'break_event_01' }]
+  const debit = { ...after.resources![0], action, owner: 'payment' as const, cause }
+  const paid: View = { ...after, eventCount: before.eventCount! + 2, events, resources: [debit] }
+  const receipt = (patch: Partial<View>) => replayBreak(quoted, before, { ...paid, ...patch }).receipt
+  assert(receipt({}))
+  assert(receipt({ resources: [{ ...debit, owner: result.at, cause: { kind: 'event', event: 'break_event_01' } }] }))
+  assert(!receipt({ resources: [{ ...debit, cause: { ...cause, uid: 'different-copy' } }] }))
+  assert(!receipt({ resources: [{ ...debit, action: { ...action, key: 'other-payment' } }] }))
+  assert(!receipt({ resources: [{ ...debit, action: undefined }] }))
+  assert(!receipt({ resources: [] }))
+  assert(!receipt({ events: [flip], eventCount: before.eventCount! + 1 }))
 })
 
 test('Selective breaks keep the selected rows and distinguish counters for strength from counters for breaking', () => {
@@ -170,7 +284,9 @@ test('Selective breaks keep the selected rows and distinguish counters for stren
 
 test('Selected-row recordings recover a trash or extra counter cost from the same breaker', () => {
   const a = recorded('lobisomem', [1, 2])
-  assert.match(english(replayBreak(a.move, a.before, a.after).message), /2₡ · 1 power counter/)
+  const { cardPayment: _, ...power } = a.move
+  assert.match(english(replayBreak(power, a.before, a.after).message), /2₡ · 1 power counter/)
   const b = recorded('boomerang', [1, 2])
-  assert.match(english(replayBreak(b.move, b.before, b.after).message), /#2–3 · Trash$/)
+  const { cardPayment: _card, ...trash } = b.move
+  assert.match(english(replayBreak(trash, b.before, b.after).message), /#2–3 · Trash$/)
 })

@@ -2686,5 +2686,13 @@
     "changes": [
       "During a match, you can now find Concede under Settings → Table. Rewinding closes the confirmation dialog."
     ]
+  },
+  {
+    "id": "protection-and-break-costs",
+    "title": "Protection and break costs",
+    "changes": [
+      "When several cards can prevent a trash, you can choose which copy to use. Declining one copy leaves the others available.",
+      "When you select subroutines, break buttons now distinguish abilities with the same price. Replays show card and counter costs."
+    ]
   }
 ]

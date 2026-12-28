@@ -355,6 +355,17 @@ export function canKeepAll(a: Action) {
   return !!plan && !plan.minimum && !plan.required?.length
 }
 
+// Only Rust can certify that installed sources are interchangeable.
+// A group affects presentation alone. The original offers keep their keys.
+export function sourceGroups(interchangeable: View['interchangeable']) {
+  if (!interchangeable?.length) return
+  const first = new Map(interchangeable.flatMap(group => group.map(uid => [uid, group[0]] as const)))
+  return (a: Action) => {
+    const source = a.trigger ? a.card : a.accessUid ?? (a.kind === 'select' ? a.card : undefined)
+    return source && first.get(source)
+  }
+}
+
 // Only an explicit card selection can open the chooser. An ordinary turn
 // with playable cards in Archives or the heap must stay on the board.
 export function cardChoices(v: View, actions: Action[]) {
@@ -362,6 +373,7 @@ export function cardChoices(v: View, actions: Action[]) {
   const locations = cardLocations(v)
   const items: { a: Action; face: Face; zone: string; onBoard: boolean; copies: Action[] }[] = []
   const groups = new Map<string, typeof items[number]>()
+  const sources = sourceGroups(v.interchangeable)
   for (const a of actions) {
     if (!isCardPick(a)) continue
     const spot = a.card ? locations.get(a.card) : undefined
@@ -373,9 +385,13 @@ export function cardChoices(v: View, actions: Action[]) {
     // Group only matching offers, including visibility, price and destination.
     const objective = v.heist && a.id && (a.id === v.heist.systemTarget?.id ||
       (v.heist.project && cards[a.id]?.type === 'agenda'))
+    // An access or trigger can refer to a card other than its own source.
+    let id = item.onBoard && !a.trigger && !a.accessUid ? sources?.(a) : undefined
     if (a.pickByTitle && a.id && !item.onBoard && !objective) {
       const { card, key, ...offer } = a
-      const id = JSON.stringify([item.zone, face.facedown, offer])
+      id = JSON.stringify([item.zone, face.facedown, offer])
+    }
+    if (id) {
       const first = groups.get(id)
       if (first) {
         first.copies.push(a)

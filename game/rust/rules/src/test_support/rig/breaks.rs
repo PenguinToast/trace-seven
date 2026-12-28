@@ -169,23 +169,25 @@ fn check(start: &Board, index: usize, selected: Option<&[usize]>) -> Trial {
             "{print}: ordinary break"
         );
     }
-    let fixed = if selected.is_some() && !q["otherCostMessage"].is_null() {
-        a["creditCost"].as_u64().unwrap_or_default()
-    } else {
-        0
-    };
     let reward = match print {
         "bukhgalter" if rows.len() == count => 2,
         "makler" if rows.len() == count => 1,
         _ => 0,
     };
-    let price = if fixed > 0 { fixed } else { cost };
     assert_eq!(
         cash(start) - cash(&b),
-        price as i16 - reward,
+        cost as i16 - reward,
         "{print}: price of {selected:?}"
     );
-    if !counter.is_null() {
+    let donor = matches!(print, "yusuf" | "musaazi");
+    if donor {
+        assert_eq!(
+            counter,
+            &json!({"type":"virus","count":1,"from":"installed"})
+        );
+        let held = |s: &Board| s.game.rig.iter().map(|p| p.virus).sum::<i16>();
+        assert_eq!(held(start) - held(&b), batches as i16, "{print}");
+    } else if !counter.is_null() {
         let held = |s: &Board| {
             installed(s, print).map_or(0, |p| match counter["type"].as_str().unwrap() {
                 "virus" => p.virus,

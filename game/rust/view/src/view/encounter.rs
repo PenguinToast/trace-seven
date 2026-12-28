@@ -738,10 +738,22 @@ impl BreakQuote for crate::terms::BreakTerms {
 
     fn attach(&self, mut terms: Value) -> Value {
         let selection = self;
-        if self.rate.payment == BreakPayment::TrashSelf
-            || matches!(self.rate.ability, Some(trace7_cards::Cost::TrashAndPay(_)))
-        {
+        let cost = self.rate.activation_cost();
+        terms["price"] = cost.credits.unwrap_or_default().into();
+        if let Some(clicks) = cost.clicks.filter(|n| *n > 0) {
+            terms["clicks"] = clicks.into();
+        }
+        if cost.card == Some(crate::terms::CardPayment::TrashSelf) {
             terms["trashSelf"] = true.into();
+        }
+        if let Some(payment) = cost.card {
+            terms["cardPayment"] = json!(payment);
+        }
+        if let Some((kind, count)) = cost.counter {
+            terms["breakCounter"] = json!({"type":kind,"count":count});
+            if self.rate.any_installed_counter() {
+                terms["breakCounter"]["from"] = "installed".into();
+            }
         }
         if selection.printed.len() > selection.limit {
             terms["native"] = json!(selection.printed);
@@ -886,7 +898,7 @@ fn manual_interface(
             && let Some(ice) = q.ice
         {
             row["breakQuote"] = q.attach(json!({
-                    "ice":g.uid(ice), "boost":0, "price":q.rate.credits, "per":q.wire_capacity(),
+                    "ice":g.uid(ice), "boost":0,  "per":q.wire_capacity(),
                     "otherCostMessage":price.fields,
             }));
         }
@@ -898,8 +910,9 @@ fn combined_terms(
     g: &Game,
     duration: Option<run::BoostDuration>,
     fixed: Option<(i16, i16)>,
-) -> (Message, Value, i16) {
-    let (base, boost) = fixed.unwrap_or_default();
+    minimum: i16,
+) -> (Message, Value) {
+    let (_, boost) = fixed.unwrap_or_default();
     let extra = g.run_breaker_tax();
     let variable = |key: &'static str| Message {
         fields: json!({"key":key, "args":{"0":"X"}}),
@@ -913,7 +926,7 @@ fn combined_terms(
     };
     let effect = amount("+{0} strength").join(" · ", amount("Break up to {0}"));
     let price = if fixed.is_some() {
-        number("{0}₡", base + extra)
+        number("{0}₡", minimum)
     } else if extra > 0 {
         variable("{0}₡").join(" + ", number("{0}₡", extra))
     } else {
@@ -927,18 +940,19 @@ fn combined_terms(
         effect
     };
     let label = abilities::pair("{cost} · {effect}", "cost", &price, "effect", &desc);
-    (label, terms, base.max(1).saturating_add(extra))
+    (label, terms)
 }
 
 pub fn combined_pump_offer(game: &Game, p: &Piece, fixed: Option<(i16, i16)>) -> (Value, i16) {
-    let (_, terms, fee) = combined_terms(game, Some(game.pump_duration(p.uid)), fixed);
+    let fee = game.combined_boost_minimum(fixed);
+    let (_, terms) = combined_terms(game, Some(game.pump_duration(p.uid)), fixed, fee);
     (terms, fee)
 }
 
 /// The combined movement menu presents every boost in the foreground.
 /// The underlying offer and its value to the player stay the same.
-pub(super) fn secondary_boost(g: &Game, secondary: bool) -> bool {
-    secondary && !run::combined_movement(g)
+pub(super) fn secondary_boost(g: &Game, priority: crate::terms::Priority) -> bool {
+    priority != crate::terms::Priority::Ordinary && !run::combined_movement(g)
 }
 
 fn pump(g: &Game, p: &Piece, cost: i16, amount: i16, terms: &crate::terms::ActionTerms) -> Value {
@@ -948,9 +962,9 @@ fn pump(g: &Game, p: &Piece, cost: i16, amount: i16, terms: &crate::terms::Actio
     }
     // A negative change weakens the ice rather than boosting the breaker.
     let secondary = if amount < 0 {
-        terms.secondary
+        terms.priority != crate::terms::Priority::Ordinary
     } else {
-        secondary_boost(g, terms.secondary)
+        secondary_boost(g, terms.priority)
     };
     if secondary {
         row["secondary"] = true.into();
@@ -975,11 +989,14 @@ fn pump_fields(
             _ => None,
         })
     }) {
-        let (label, terms, fee) = combined_terms(g, quote.boost_duration, fixed);
+        let Some(fee) = quote.credits else {
+            return Value::Null;
+        };
+        let (label, terms) = combined_terms(g, quote.boost_duration, fixed, fee);
         let mut row = actions::link(g, p, label.action("ability"));
         row["terms"] = terms;
         row["creditCost"] = fee.into();
-        if let Some((ice, _, _)) = g.combined_break_target(p.uid) {
+        if let Some(ice) = quote.combined_target {
             row["encounterBreak"] = g.uid(ice).into();
             if quote.dynamic_ability == Some(crate::terms::DynamicAbility::Break) {
                 row["breakCount"] = amount.max(1).into();
@@ -1079,20 +1096,17 @@ fn pump_fields(
     }
     if let Some(q) = selection
         && let Some(ice) = q.ice
-        && let Some((times, boost, price, _)) = q.pump
+        && let Some((times, boost, _, _)) = q.pump
     {
         row["breakQuote"] = q.attach(json!({
                 "ice":g.uid(ice), "boost":boost,
-                "price":price, "per":q.wire_capacity(),
+                 "per":q.wire_capacity(),
         }));
         if let Some(kind) = counter {
             row["breakQuote"]["counterBoost"] = json!({"type":kind,"count":times});
         }
         if let Some(id) = definition(p.id).and_then(|d| d.break_mode?.id) {
             row["breakMode"] = id.into();
-        }
-        if let Some((kind, n)) = q.rate.payment.counter() {
-            row["breakQuote"]["breakCounter"] = json!({"type":kind,"count":n});
         }
     }
     row
@@ -1138,7 +1152,7 @@ fn activate(
     let selection = terms.breaks.as_ref();
     let rate = selection.map_or(rate, |q| q.rate);
     let mut row = break_offer(g, p, ice, rate, selection);
-    if source != ice && terms.secondary {
+    if source != ice && terms.priority == crate::terms::Priority::DuplicateBreak {
         row["secondary"] = true.into();
     }
     actions::link(g, p, row)
@@ -1156,10 +1170,10 @@ fn break_offer(
     let price = rate.credits;
     let clicks = rate.clicks;
     let per = selection.map_or_else(|| rate.capacity(ANY_NUMBER), BreakQuote::wire_capacity);
-    let counter = rate.payment.counter();
-    let extra = match rate.payment {
-        BreakPayment::TrashSelf => Some(msg("Trash this card")),
-        _ => counter.map(|(kind, n)| counter_cost(usize::from(n), kind)),
+    let activation = rate.activation_cost();
+    let extra = match activation.card {
+        Some(crate::terms::CardPayment::TrashSelf) => Some(msg("Trash this card")),
+        _ => activation.counter.map(|(kind, n)| counter_cost(n, kind)),
     };
     let cost = match extra {
         Some(extra) if price > 0 => Message {
@@ -1198,7 +1212,7 @@ fn break_offer(
             })
     };
     row["terms"] = json!({"effect":effect.fields,"cost":cost.fields});
-    if clicks == 0 && (price > 0 || counter.is_none() && rate.payment != BreakPayment::TrashSelf) {
+    if clicks == 0 && (price > 0 || activation.counter.is_none() && activation.card.is_none()) {
         row["creditCost"] = price.into();
     }
     if rate.payment != BreakPayment::Credits
@@ -1214,18 +1228,12 @@ fn break_offer(
     }
     row["breakCount"] = live_count.unwrap_or(per).into();
     if let Some(q) = selection {
-        let mut quote = q.attach(json!({"ice":g.uid(ice),"boost":0,"price":price,"per":per}));
-        if let Some((kind, count)) = counter {
-            quote["breakCounter"] = json!({"type":kind,"count":count});
-        }
+        let mut quote = q.attach(json!({"ice":g.uid(ice),"boost":0,"per":per}));
         if rate.payment == BreakPayment::TrashSelf {
             quote["otherCostMessage"] = cost.fields;
         }
         if rate.fixed_batch && matches!(rate.per, BreakLimit::Fixed(2..)) {
             quote["fixedBatch"] = true.into();
-        }
-        if clicks > 0 {
-            quote["clicks"] = clicks.into();
         }
         row["breakQuote"] = quote;
     }
@@ -1439,15 +1447,13 @@ fn per_row(
     };
     let p = g.piece(uid)?;
     let ability = run::granted::ability(g, uid, from, index)?;
-    let trace7_cards::ability::Encounter::PerRow(extra) = ability.encounter()? else {
-        return None;
-    };
+    let extra = q.rate.additional?;
     let ice = q.ice?;
     let effect = number("Break {0}", count as i64);
     let price = abilities::row_cost(Some(cost), extra);
     let terms = json!({"effect":effect.fields,"cost":price.fields});
     let quoted = q.attach(json!({
-        "ice":g.uid(ice),"boost":0,"price":cost,"per":count,"exact":count,
+        "ice":g.uid(ice),"boost":0,"per":count,"exact":count,
         "otherCostMessage":price.fields,
     }));
     let mut row = effect.join(" · ", price).action("ability");
@@ -1485,27 +1491,7 @@ fn granted(
             false,
             selection,
         ),
-        Grant::Boost { cost, amount } => {
-            if g.simple_granted_pump(source) {
-                let effect = number("+{0} strength", amount);
-                let price = number("{0}₡", cost);
-                let duration = terms.boost_duration;
-                let mut terms = json!({"effect":effect.fields,"cost":price.fields});
-                let desc = if let Some(detail) = duration.and_then(boost_detail).map(msg) {
-                    terms["detail"] = detail.fields.clone();
-                    abilities::pair("{effect} · {detail}", "effect", &effect, "detail", &detail)
-                } else {
-                    effect
-                };
-                let mut row = abilities::pair("{cost} · {effect}", "cost", &price, "effect", &desc)
-                    .action("ability");
-                row["terms"] = terms;
-                row["creditCost"] = cost.into();
-                row
-            } else {
-                pump(g, source, cost, amount, terms)
-            }
-        }
+        Grant::Boost { cost, amount } => pump(g, source, cost, amount, terms),
         Grant::Break { .. } => {
             let q = selection?;
             break_offer(g, source, q.ice?, q.rate, Some(q))
@@ -1714,7 +1700,7 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
                     return Value::Null;
                 };
                 let quote = q.attach(
-                    json!({"ice":g.uid(ice.uid),"boost":0,"price":0,"per":q.wire_capacity(),
+                    json!({"ice":g.uid(ice.uid),"boost":0,"per":q.wire_capacity(),
                 "otherCostMessage":cost.fields}),
                 );
                 let mut row = effect.join(" · ", cost).action("ability");

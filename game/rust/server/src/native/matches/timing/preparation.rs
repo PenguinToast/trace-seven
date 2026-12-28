@@ -478,7 +478,14 @@ impl Timing {
                         || p.quote
                             .is_some_and(|quote| Some(quote) == approach::signature(g, menu))
                 })
-                .and_then(|play| play.resolve(g, menu));
+                .and_then(|play| play.resolve(g, menu))
+                // A stored activation can outlive an older timing policy.
+                // A direct response is a manual choice made in this window.
+                .filter(|&i| {
+                    p.when == When::Direct
+                        || menu[i] == Action::Continue
+                        || g.action_terms(&menu[i]).preparable(g)
+                });
             answer = Some(selected.map_or(Decision::Stop, Decision::Pass));
         }
         answer
@@ -517,6 +524,76 @@ mod tests {
         assert_eq!(choice.resolve(&replaced, &menu), None);
         menu.push(menu[moved].clone());
         assert_eq!(choice.resolve(g, &menu), None);
+    }
+
+    #[test]
+    fn a_signed_copied_boost_must_still_be_preparable_after_reopening() {
+        use trace7_live::manual::RunChoice;
+        use trace7_rules::run::Grant;
+        let mut game = ManualMatch::from_puzzle(&json!({
+            "id":"copied","side":"runner","target":{"kind":"points"},"clicks":3,
+            "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,"deck":["hedge_fund"]},
+            "runner":{"identity":"the_catalyst_convention_breaker","credits":5},
+            "rig":[{"id":"baba_yaga","hosted":["corroder"]},"cybersolutions_mem_chip"],
+            "servers":[{"id":"rd","ice":["ice_wall"]}]
+        })).unwrap();
+        let mut timing = Timing::smart();
+        timing.configure(&mut game);
+        let mut checked = Vec::new();
+        for _ in 0..12 {
+            let g = game.trusted_game();
+            let side = g.side;
+            let menu = game.menu(side);
+            if side == Runner
+                && let Some(window @ ("initiation" | "approach-ice" | "encounter-ice")) = g.window()
+            {
+                let i = menu
+                    .iter()
+                    .position(|a| {
+                        matches!(
+                            a,
+                            Action::Encounter(RunChoice::Granted {
+                                grant: Grant::Boost { .. },
+                                ..
+                            })
+                        )
+                    })
+                    .unwrap();
+                let expected = approach::signature(g, menu);
+                let mut without = menu.to_vec();
+                without.remove(i);
+                let useful = window == "encounter-ice";
+                assert_eq!(expected != approach::signature(g, &without), useful);
+                timing.0[Runner as usize].prepared = Some(Prepared {
+                    when: When::Pass,
+                    window: window.into(),
+                    serial: g.serial,
+                    quote: expected,
+                    play: Some(Play::Activate(Offer::new(g, &menu[i]))),
+                    follow_up: false,
+                });
+                let mut restored: Timing =
+                    serde_json::from_value(serde_json::to_value(&timing).unwrap()).unwrap();
+                let decision = if useful {
+                    Decision::Pass(i)
+                } else {
+                    Decision::Stop
+                };
+                assert_eq!(restored.prepared_step(&game), Some(decision));
+                assert_eq!(restored.prepared_step(&game), None);
+                checked.push(window);
+                if useful {
+                    break;
+                }
+            }
+            let i = menu
+                .iter()
+                .position(|a| *a == Action::Run("rd".into()))
+                .or_else(|| menu.iter().position(|a| *a == Action::Continue))
+                .unwrap();
+            game.apply(side, game.revision(), i).unwrap();
+        }
+        assert_eq!(checked, ["initiation", "approach-ice", "encounter-ice"]);
     }
 
     #[test]

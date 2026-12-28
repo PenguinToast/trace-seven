@@ -90,7 +90,7 @@ fn bounded_stat(value: i32) -> i16 {
 
 /// Edition written on exported solution lines. Existing recordings retain
 /// their metadata, while any game being played uses the current rules.
-pub const CURRENT_TIMING: u8 = 12;
+pub const CURRENT_TIMING: u8 = 13;
 
 // Most copies are in a deck or hand. Omit inactive counters and flags
 // without changing named-field compatibility for individual cards.

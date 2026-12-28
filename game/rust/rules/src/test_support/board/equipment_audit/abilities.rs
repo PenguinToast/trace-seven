@@ -12,6 +12,13 @@ fn always_be_running_spends_two_clicks_on_one_subroutine_once() {
     b.game.runner.clicks = 1;
     assert!(!offered(&b, directive));
     b.game.runner.clicks = 4;
+    let offers = b.offers();
+    let action = offers
+        .iter()
+        .find(|a| a["id"] == "always_be_running")
+        .unwrap();
+    assert_eq!(action["breakQuote"]["clicks"], 2);
+    assert_eq!(action["breakQuote"]["price"], 0);
     choose(&mut b, directive);
     if b.offers().iter().any(|a| a["subIndex"] == 0) {
         b.choose(|a| a["subIndex"] == 0);

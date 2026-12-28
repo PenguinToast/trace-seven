@@ -485,6 +485,10 @@ async fn importing_strips_draft_metadata_rejects_invalid_positions_and_keeps_the
     replicas(async |db, left, right| {
         let player = left.peer("a").await;
         let mut p = definition(&db, OFFICIAL).await;
+        let mut original = p.clone();
+        original.as_object_mut().unwrap().remove("solutionVersion");
+        assert!(!import(&db, &original).await);
+        assert_eq!(definition(&db, OFFICIAL).await, p);
         let key = "alternate-line";
         p["id"] = key.into();
         p["title"] = "Alternate line".into();
@@ -522,9 +526,11 @@ async fn importing_strips_draft_metadata_rejects_invalid_positions_and_keeps_the
         .unwrap();
         let mut old = p.clone();
         old.as_object_mut().unwrap().remove("solutionVersion");
-        assert_eq!(catalog::get(&db, key).await.unwrap().unwrap(), p);
+        assert_eq!(catalog::get(&db, key).await.unwrap().unwrap(), old);
         assert!(!import(&db, &old).await);
-        assert!(!import(&db, &p).await);
+        // A renamed and edited copy cannot claim first-party equivalence.
+        rejected(&db, &p, "different puzzle").await;
+        assert_eq!(definition(&db, key).await, old);
         let listing = player.send("puzzles", json!({})).await;
         let item = listing
             .as_array()

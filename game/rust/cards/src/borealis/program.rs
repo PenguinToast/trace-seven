@@ -56,11 +56,9 @@ pub(crate) const CARDS: crate::Definitions = &[
                 .requires(Requirement::CopyInGrip)
                 .ordered(0)
                 .identified(0),
-                encounter(
-                    Cost::Pay(1),
-                    Encounter::PerRow(crate::ability::AdditionalCost::FlipHostedCopy),
-                    |_| Offer::new(Key("Break any number")),
-                )
+                crate::ability::per_row(crate::ability::AdditionalCost::FlipHostedCopy, |_| {
+                    Offer::new(Key("Break any number"))
+                })
                 .requires(Requirement::FaceupHostedCopy)
                 .ordered(1)
                 .identified(1),

@@ -109,7 +109,11 @@ export function useRecorder({ draft, change, simulate }: RecorderProps) {
   }
 
   function recording(next: PuzzleLine[], chosen: number, steps: PuzzleLine['moves']) {
-    return withLines(draft, next.map((l,i) => i === chosen ? { ...l, moves: steps } : l))
+    // An opponent reply may be recorded before the first solver action.
+    // Keep the edition that produced that offer, even on a new branch.
+    const start = mode === 'record' && lines.length === 1 && !hasRecording(lines[0]) && board?.solutionVersion != null
+      ? { ...draft, solutionVersion: board.solutionVersion } : draft
+    return withLines(start, next.map((l,i) => i === chosen ? { ...l, moves: steps } : l))
   }
 
   function previewReply(reply: NonNullable<AuthorInput['reply']>, ready: (preview: ReplyOffer['preview']) => void) {

@@ -122,7 +122,14 @@ pub(super) fn row_cost(
     let other = match extra {
         AdditionalCost::OncePerRun => msg("once per run"),
         AdditionalCost::FlipHostedCopy => msg("flip one copy"),
-        AdditionalCost::Power(_) => counter("{n} power counter", 1),
+        AdditionalCost::Power { count, .. } => counter(
+            if count == 1 {
+                "{n} power counter"
+            } else {
+                "{n} power counters"
+            },
+            count,
+        ),
     };
     Message {
         fields: json!({"key":"{0}₡ + {1}","args":{"0":value, "1":other.fields}}),
@@ -381,14 +388,14 @@ pub fn ability_terms(ability: &Ability, print: PrintId, counters: Counters) -> V
 fn pump_offer(g: &Game, p: &Piece, pump: PumpOffer, row: &mut Value) {
     row["dynamic"] = "pump".into();
     let terms = g.ability_pump_terms(p, pump);
-    if encounter::secondary_boost(g, terms.secondary) {
+    if encounter::secondary_boost(g, terms.priority) {
         row["secondary"] = true.into();
     }
     let Some(pump) = terms.grip else { return };
     row["gripPump"] = pump.amount.into();
     if let Some(q) = pump.combo {
         row["gripBreak"] = q.selection.attach(
-            json!({"ice":g.uid(q.ice),"boost":0,"price":0, "per":q.selection.wire_capacity(),"cards":q.cards,
+            json!({"ice":g.uid(q.ice),"boost":0, "per":q.selection.wire_capacity(),"cards":q.cards,
             "breakCounter":{"type":"virus","count":q.viruses}}),
         );
     }
@@ -519,7 +526,6 @@ pub(super) fn offer(
         && let Some(ice) = selection.ice
     {
         let count = selection.per_activation();
-        let mut credits = 0;
         let payment = selection.rate.ability.unwrap_or(ability.cost);
         if matches!(ability.encounter(), Some(Encounter::BreakType { .. })) {
             let effect = number(
@@ -551,7 +557,6 @@ pub(super) fn offer(
             row["terms"]["cost"] = cost.fields.clone();
             row["labelMessage"] = effect.join(" · ", cost).fields;
             row["creditCost"] = n.into();
-            credits = n;
         }
         if let Cost::Stealth(n) = payment {
             let effect = number(
@@ -567,19 +572,17 @@ pub(super) fn offer(
             row = effect.join(" · ", price).action("ability");
             row["terms"] = terms;
             row["creditCost"] = n.into();
-            credits = n;
         }
         row["breakCount"] = count.into();
-        if let Some((kind, n)) = selection.rate.payment.counter() {
+        if selection.rate.payment.counter().is_some() {
             row["breakQuote"] = selection.attach(json!({
-                "ice":g.uid(ice),"boost":0,"price":0,"per":selection.wire_capacity(),
-                "breakCounter":{"type":kind,"count":n}
+                "ice":g.uid(ice),"boost":0,"per":selection.wire_capacity(),
             }));
             return row;
         }
         let cost = &row["terms"]["cost"];
         row["breakQuote"] = selection.attach(json!({
-            "ice":g.uid(ice),"boost":0,"price":credits,"per":count,
+            "ice":g.uid(ice),"boost":0,"per":count,
             "otherCostMessage":cost,
         }));
     }

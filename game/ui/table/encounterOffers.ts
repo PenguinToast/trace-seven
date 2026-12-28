@@ -1,5 +1,7 @@
 import { cards } from '../../catalog.ts'
+import { joinMessages, msg } from '../../engine/messages.ts'
 import type { Action, Face, UnavailableAction, View } from '../../types.ts'
+import { buttonTerms } from './buttonTerms.ts'
 import { cardLocations } from './choiceLabels.ts'
 
 export type BlockedBreak = { face: Face; blocked: UnavailableAction }
@@ -65,6 +67,18 @@ export function encounterOffers(panel: Action[], quick: Action[], fullGrip: (a: 
   const other = all.filter(a => !full.includes(a) &&
     !(a.fullBreakActivation && covered.has(a.card) && (live === 1 || (!inspecting && a.breakQuote))))
   return { full, other }
+}
+
+// On the final row, two different activations can cost the same and
+// break the same number of rows. Keep the printed effect distinct from
+// the selected count used for pricing and submitting the command.
+export function distinctBreakEffect(a: Action, alternatives: readonly Action[], selected: number) {
+  if (!a.card || !alternatives.some(b => b.card === a.card && b.key !== a.key && b.breakQuote)) return
+  if (!selected) return a.dynamic === 'auto-pump-and-break' ? msg('Break all') : undefined
+  if (!a.breakQuote || !a.terms) return
+  // Ice subtype can be the sole difference between two interfaces.
+  const { effect, detail } = buttonTerms(a.terms)
+  return joinMessages([effect, msg('{0} selected', selected), ...(detail ? [detail] : [])])
 }
 
 // A confirmation and a numbered menu can both prevent damage. Keep

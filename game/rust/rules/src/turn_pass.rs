@@ -160,9 +160,8 @@ impl Game {
                         counters: counters(p),
                     });
                 }
-                Action::Rez { .. }
-                | Action::Score(_)
-                | Action::Encounter(crate::run::Choice::Pump { .. }) => (),
+                Action::Rez { .. } | Action::Score(_) => (),
+                Action::Encounter(c) if !priority::smart_interaction(self, c, "start-window") => (),
                 _ => return None,
             }
         }

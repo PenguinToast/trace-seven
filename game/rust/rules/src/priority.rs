@@ -12,7 +12,7 @@ use crate::{
     Action, Event, Game, Piece, Side, Uid,
     cards::eligibility::{Pass, RunnerTiming, Window},
     definition,
-    run::{Choice, Window as RunWindow},
+    run::{Choice, Grant, Window as RunWindow},
 };
 use serde::{Deserialize, Serialize};
 
@@ -894,6 +894,16 @@ pub(crate) fn smart_ability(g: &Game, uid: Uid, index: usize, window: &str) -> b
         return false;
     };
     let ability = def.ability(index);
+    smart_activation(g, p, def, ability, window)
+}
+
+fn smart_activation(
+    g: &Game,
+    p: &Piece,
+    def: &trace7_cards::Definition,
+    ability: Option<&trace7_cards::Ability>,
+    window: &str,
+) -> bool {
     if ability
         .and_then(|a| a.useful_when)
         .is_some_and(|target| !corp::useful_target(g, p, target))
@@ -913,7 +923,7 @@ pub(crate) fn smart_ability(g: &Game, uid: Uid, index: usize, window: &str) -> b
         return g.install_window(window, choices.map(|(p, _)| p));
     }
     if let Some(discount) = ability.and_then(|a| a.release_discount()) {
-        return crate::runner::holding::can_release(g, uid, discount);
+        return crate::runner::holding::can_release(g, p.uid, discount);
     }
     // A pump is available whenever another reason opens the window.
     // Deciding whether to pause must never inspect private grip identities.
@@ -927,6 +937,44 @@ pub(crate) fn smart_ability(g: &Game, uid: Uid, index: usize, window: &str) -> b
     let mut facts = window_facts(g, p, window);
     facts.mode = ability.and_then(|a| a.mode?.id);
     check(&facts)
+}
+
+/// The same public stop governs fresh priority and the coverage of a
+/// previous pass. Use the printed timing with the activating recipient.
+pub(crate) fn smart_interaction(g: &Game, choice: Choice, window: &str) -> bool {
+    match choice {
+        // A pass in a recorded line is an explicit command. Dropping
+        // its window would consume it at the next actual decision.
+        Choice::Granted { .. }
+            if g.grant_playback() == crate::puzzle::GrantPlayback::LegacyRecording =>
+        {
+            true
+        }
+        Choice::Pump { uid, .. }
+        | Choice::Granted {
+            from: uid,
+            grant: Grant::Boost { .. },
+            ..
+        } => {
+            g.piece(uid)
+                .and_then(|p| definition(p.id))
+                .is_some_and(|d| !d.timing.ice_removal.is_empty())
+                && g.can_affect_ice()
+        }
+        Choice::Granted {
+            uid,
+            from,
+            grant: Grant::Ability(index),
+        } => {
+            let ability = crate::run::granted::ability(g, uid, from, index);
+            let print = g.piece(from).and_then(|p| definition(p.id));
+            match (g.piece(uid), print, ability) {
+                (Some(p), Some(def), Some(a)) => smart_activation(g, p, def, Some(a), window),
+                _ => true,
+            }
+        }
+        _ => true,
+    }
 }
 
 /// A Corp pass just before approaching a rezzed ice should suppress only
@@ -1051,12 +1099,7 @@ fn smart_reason(g: &Game, side: Side, window: &str, actions: &[Action]) -> Optio
             _ if prior.is_some_and(|p| p.matches(a)) => false,
             Action::Continue => false,
             _ if side == g.side && g.early_answer(a) => false,
-            Action::Encounter(Choice::Pump { uid, .. }) => {
-                g.piece(*uid)
-                    .and_then(|p| definition(p.id))
-                    .is_some_and(|d| !d.timing.ice_removal.is_empty())
-                    && g.can_affect_ice()
-            }
+            Action::Encounter(c) => smart_interaction(g, *c, window),
             Action::Ability { uid, index } => smart_ability(g, *uid, *index, window),
             _ if window == "response" && side == g.active => true,
             Action::Rez { uid, .. } => smart_rez(g, *uid, window),

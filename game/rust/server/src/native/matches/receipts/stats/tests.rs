@@ -369,6 +369,7 @@ fn an_attachment_owns_the_loss_of_ice_text() {
                 let prior = change["from"].as_array().unwrap();
                 assert_eq!(prior.len(), 3);
                 assert_eq!(change["to"], Value::Array(prior[..2].to_vec()));
+                assert_eq!(change["previousRows"], json!([0, 1]));
             }
         }
     }

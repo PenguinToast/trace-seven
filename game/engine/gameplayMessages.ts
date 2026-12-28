@@ -1,5 +1,15 @@
 import { opaque, cardAlias, catalogKey, creditMessage, joinMessages, labeled, msg, named, type Message } from './messages.ts'
 
+import type { CardPayment } from '../types.ts'
+
+export function cardPaymentMessage(payment: CardPayment) {
+  switch (payment.kind) {
+    case 'trashSelf': return msg('Trash')
+    case 'flipHostedCopy': return msg('flip one copy')
+    case 'trashGrip': return payment.count === 1 ? msg('Trash a card from the grip') : msg('Trash {0} cards from your grip', payment.count)
+  }
+}
+
 // Show the same consequence when starting a run and on its source ribbon.
 export const programRunEffects = {
   baker: msg('At Archives, may pay 1 stealth ₡ to switch to HQ or R&D'),

@@ -2,6 +2,8 @@
 //! instructions share the same prices, restrictions and physical targets.
 //! None of these values belongs in a player-visible checkpoint.
 mod click;
+mod cost;
+pub use cost::{ActivationCost, CardPayment};
 mod encounter;
 mod grip;
 mod modes;
@@ -53,6 +55,32 @@ pub enum DynamicAbility {
     Break,
 }
 
+/// Why an otherwise legal action should (or should not) count for advance
+/// instructions. A player may always take these actions manually. The view
+/// can promote any of them without changing this decision.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Priority {
+    #[default]
+    Ordinary,
+    NoCurrentBenefit,
+    DuplicateBreak,
+    Warning,
+}
+
+impl Priority {
+    fn for_effect(useful: bool) -> Self {
+        if useful {
+            Self::Ordinary
+        } else {
+            Self::NoCurrentBenefit
+        }
+    }
+
+    fn signed_flag<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_bool(*self != Self::Ordinary)
+    }
+}
+
 #[derive(Default, Debug, Serialize)]
 pub struct ActionTerms {
     /// Authenticated by offer_terms through click_terms. Bind the resolved
@@ -65,6 +93,9 @@ pub struct ActionTerms {
     /// Effective lifetime in this position. Never a client commitment.
     #[serde(skip)]
     pub boost_duration: Option<run::BoostDuration>,
+    /// Live ice for an optional break following this boost, if available.
+    #[serde(skip)]
+    pub combined_target: Option<crate::Uid>,
     pub credits: Option<i16>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub price: Option<Box<PriceQuote>>,
@@ -73,7 +104,8 @@ pub struct ActionTerms {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub grip_pump: Option<Box<GripPump>>,
     pub clicks: Option<u8>,
-    pub secondary: bool,
+    #[serde(rename = "secondary", serialize_with = "Priority::signed_flag")]
+    pub priority: Priority,
     pub early_answer: bool,
     ability: Option<Cost>,
     mode: Option<&'static str>,
@@ -94,12 +126,16 @@ impl ActionTerms {
         self.hq_cost.as_deref().map(HandCost::count)
     }
 
+    /// A pass covers useful priority actions and never an early trigger answer.
+    pub fn counts_for_priority(&self) -> bool {
+        self.priority == Priority::Ordinary && !self.early_answer
+    }
+
     /// Only a printed ability or a rez may be prepared. A single
     /// subroutine permits an ordinary activation, never a batch answer.
     pub fn preparable(&self, game: &Game) -> bool {
         self.activation
-            && !self.secondary
-            && !self.early_answer
+            && self.counts_for_priority()
             && (self.breaks.is_none() || game.run.as_ref().is_some_and(|r| r.subs.len() == 1))
     }
 }
@@ -171,7 +207,6 @@ impl Game {
                         definition(self.ability_print(p)).and_then(|d| d.ability(*index))
                 {
                     self.activation_terms(p, a, &mut t);
-                    t.secondary |= self.ability_warning(p, a).is_some();
                 }
             }
             Action::Rez { uid, cost } => {
@@ -247,22 +282,18 @@ impl Game {
         let cost = self.break_ability_cost(a);
         t.ability = Some(cost);
         t.mode = a.mode.and_then(|m| m.id);
-        t.clicks = a.cost.clicks();
-        t.credits = match cost {
-            Cost::Pay(n)
-            | Cost::Stealth(n)
-            | Cost::TrashAndPay(n)
-            | Cost::ClickAndPay(n)
-            | Cost::ClickThenPay(n)
-            | Cost::Expend { credits: n, .. } => Some(n),
-            _ => None,
-        };
+        let amount = ActivationCost::printed(cost);
+        t.clicks = amount.clicks;
+        t.credits = amount.credits;
         t.boost_duration = self.ability_boost_duration(p, a);
         if let Some(pump) = a.pump {
             t.dynamic_ability = Some(DynamicAbility::Pump);
             let terms = self.ability_pump_terms(p, pump);
-            t.secondary = terms.secondary;
+            t.priority = terms.priority;
             t.grip_pump = terms.grip;
+        }
+        if self.ability_warning(p, a).is_some() {
+            t.priority = Priority::Warning;
         }
         if let Some(per) = a.encounter().and_then(Encounter::break_limit)
             && let Some(run) = &self.run

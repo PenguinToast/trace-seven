@@ -277,6 +277,25 @@ through a restored position.
 
 ### From payment to a result
 
+An [activation cost](rules/src/terms/cost.rs) measures the components
+of one use. The printed [Cost](cards/src/ability.rs) still distinguishes
+a stealth credit from a credit with unrestricted funding, and an immediate
+payment from one that waits for a mandatory choice. The break interface
+uses that vocabulary. A break adds row eligibility, capacity and a rule
+for repeating the activation. Its summary keeps the strength purchase
+separate so it is charged only once. A quote never proves expenditure.
+
+For example, selecting two rows at one power counter per two rows buys
+one activation. An X-cost break with X = 2 and one additional power
+counter costs two credits and one counter. A fee modifies the credits
+once per purchase. Paying to trash the source consumes it even if no
+target survives. The payment and the later result have separate events
+under the same invocation. The [board quote](view/src/view/encounter.rs)
+uses that same activation cost for clicks, credits, counters and cards.
+For Yusuf, the amount is one virus counter. The account is a separate
+decision made at payment. A receipt identifies the donor only after that
+choice.
+
 * A [break activation](rules/src/run/breakers.rs) owns its paid follow-up,
   including copied text. Its encounter owns announced rows. Losing a row
   after announcement never substitutes another. Only surviving breaks
@@ -334,6 +353,14 @@ still applies across windows. `plan/queued.rs`, `plan/respond.rs` and
 `timing/preparation.rs` under `matches/` reuse that offer digest. Preparation
 builds browser rows alongside its typed options. It checks the submitted
 key against those options and resolves the play against the live menu.
+
+[Boost terms](rules/src/terms/encounter.rs) use the installed recipient
+for strength and duration. The granting copy identifies the text. A pump
+that expires immediately stays legal as a manual action. Smart can pass it
+and a prepared action must still be eligible when its window arrives.
+The priority decision and the presentation of a secondary control are
+separate projections of the terms. Old puzzle lines retain their explicit
+passes under [recorded timing](../PUZZLES.md).
 
 ### Which orders matter
 

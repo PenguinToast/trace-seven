@@ -128,6 +128,12 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Protection choices and encounter costs · December 28, 2026
+
+Exercised the React decision panel on 45 Chromium and 35 WebKit profiles, including short landscape phones, all ten iPhone Duo layouts, mixed pointers, folds and safe areas. Selected both Savant abilities on Rainbow and a two-row batch on Orion, checked visible and accessible labels, credit amounts and the exact submitted keys and rows after offer reordering. Chose the hosted and loose Fall Guys, checked the confirmation and tested Protect, Decline and declining the batch. Selected a copied boost on Baba Yaga. Exercised the recording hook with a simulated author response to check that an opponent opening keeps its timing edition and a legacy line stays unpinned.
+
+Checked the first inserted row of two identical Wetwork Refit grants and rendered both a self-trash and a hosted flip in the replay control. Used Rust-projected synthetic positions, combining separate payment and result frames for the receipt check. These were emulated component tests. Physical devices, screen readers and full rooms on each profile were outside the check.
+
 ### Conceding a match · December 28, 2026
 
 The [concession walkthrough](tests/audit/concede.mjs) passed on all 45 Chromium and 35 WebKit profiles, including short landscapes, all ten Duo layouts, both mixed inputs, hinges and safe areas. Two players used a disposable Rust game. The Runner searched the Traditional Chinese guide, opened Concede through table settings and received an opponent move while confirming. The prompt stayed open until the opponent undid that move. Cancel left the game playable, and confirming from Match or Menu awarded the Corp the win.

@@ -1,4 +1,5 @@
 import type { Action, Face, Server, Side, View } from '../../types.ts'
+import { sourceGroups } from './board.ts'
 import { centrals, serverOrder } from './presentation.ts'
 
 // Lay copies beside the first one, preserving arrival order inside
@@ -29,9 +30,9 @@ export const copyKey = (card: Face) => card.id && !card.facedown && !card.hosted
 // Compact the decision panel only. Board shortcuts and saved menus still
 // address the original copies, including during inspection and replay.
 export function sourceChoices(actions: Action[], interchangeable: View['interchangeable']) {
-  if (!interchangeable?.length) return { shown: actions }
-  const first = new Map(interchangeable.flatMap(group => group.map(uid => [uid, group[0]] as const)))
-  const groups = copyGroups(actions, a => first.get((a.trigger ? a.card : a.accessUid) ?? ''))
+  const source = sourceGroups(interchangeable)
+  if (!source) return { shown: actions }
+  const groups = copyGroups(actions, source)
   return {
     shown: groups.map(group => group[0]),
     counts: new Map(groups.filter(group => group.length > 1).map(group => [group[0], group.length])),

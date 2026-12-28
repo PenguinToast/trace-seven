@@ -192,13 +192,12 @@ mod tests {
             .unwrap();
             Runtime::load(&image).map(|r| r.timing.version)
         };
-        for version in [0, 10, 11, trace7_rules::CURRENT_TIMING] {
+        // 12 was the last image writer. New native puzzle timing editions
+        // are independent and must not expand this historical format.
+        for version in [0, 10, 11, 12] {
             assert_eq!(load(json!(version)), Ok(version));
         }
-        assert_eq!(
-            load(json!(trace7_rules::CURRENT_TIMING + 1)),
-            Err(ImageError::Unsupported)
-        );
+        assert_eq!(load(json!(13)), Err(ImageError::Unsupported));
         assert_eq!(load(json!(-1)), Err(ImageError::Invalid));
         assert_eq!(load(json!("12")), Err(ImageError::Invalid));
     }

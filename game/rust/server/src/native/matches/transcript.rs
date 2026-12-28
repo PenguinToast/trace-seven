@@ -1698,11 +1698,15 @@ fn fact(
             faceup,
             by,
             prevented_draw,
+            payment,
             into_deck,
         } => {
             let side = card.print.card().side;
             let uid = w.subject_uid(entry, *card);
             let mut event = json!({"kind":"trash","side":side,"zone":from.zone()});
+            if let Some(payment) = payment {
+                event["cardPayment"] = json!(payment);
+            }
             if *into_deck {
                 event["destination"] = "deck".into();
             } else if w.removed_on_trash(entry.id, *card) {
@@ -1848,6 +1852,10 @@ fn fact(
             w.detail(json!({"kind":"mark","server":id}));
             return;
         }
+        Fact::HostedCopyPaid => (
+            row("other", Some(Side::Runner), language::msg("flip one copy")),
+            json!({"kind":"effect","type":"board","cardPayment":trace7_live::manual::CardPayment::FlipHostedCopy}),
+        ),
         Fact::Flipped(card) => {
             let line = row("other", Some(card.print.card().side), title(*card));
             w.record(entry, line, json!({"kind":"effect","type":"board"}));

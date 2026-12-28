@@ -65,6 +65,45 @@ fn continuing_after_the_toll_is_a_deliberate_damage_choice() {
 }
 
 #[test]
+fn a_second_wetwork_refit_inserts_the_first_row_without_exposing_grant_ids() {
+    let check = |t: &Table, previous: Value, removed: usize, added: usize| {
+        for seat in ["corp", "runner", "public", "omni"] {
+            let view = t.frames.last().unwrap().view(seat);
+            let change = cards(&view["statChanges"])
+                .iter()
+                .find(|c| c["stat"] == "subroutines")
+                .unwrap();
+            assert_eq!(change["previousRows"], previous, "{seat}: {change}");
+            assert_eq!(
+                &cards(&change["to"])[added..],
+                &cards(&change["from"])[removed..]
+            );
+        }
+    };
+    let mut data = setup(Runner);
+    data["active"] = "corp".into();
+    data["clicks"] = 3.into();
+    data["corp"]["hand"] = json!(["wetwork_refit", "wetwork_refit"]);
+    data["runner"]["hand"] = json!(["hush"]);
+    data["servers"] = json!([{"id":"hq","ice":[
+        {"id":"eli_1_0","rezzed":true}, {"id":"viktor_1_0","rezzed":true}
+    ]}]);
+    let mut t = Table::position(data);
+    for previous in [json!([null, 0, 1]), json!([null, 0, 1, 2])] {
+        choose(&mut t, |a| {
+            a["kind"] == "play" && a["id"] == "wetwork_refit"
+        });
+        choose(&mut t, |a| a["id"] == "eli_1_0");
+        check(&t, previous, 0, 1);
+    }
+    t.step(Action::Credit);
+    t.step(Action::EndTurn);
+    choose(&mut t, |a| a["id"] == "hush");
+    choose(&mut t, |a| a["id"] == "eli_1_0");
+    check(&t, json!([2, 3]), 2, 0);
+}
+
+#[test]
 fn the_encounter_row_survives_the_pass_and_matches_its_replacement_in_the_cascade() {
     use trace7_rules::runner::Choice;
     for bankhar in [true, false] {
@@ -78,6 +117,8 @@ fn the_encounter_row_survives_the_pass_and_matches_its_replacement_in_the_cascad
         if bankhar {
             data["active"] = "corp".into();
             data["clicks"] = 1.into();
+            // Both snapshots must show the ice to disclose the edit.
+            data["servers"][0]["ice"][0] = json!({"id":"palisade","rezzed":true});
         }
         let mut t = Table::position(data);
         if bankhar {
@@ -97,6 +138,15 @@ fn the_encounter_row_survives_the_pass_and_matches_its_replacement_in_the_cascad
         assert!(row["subEffect"].get("end").is_none(), "{row}");
         if bankhar {
             assert_eq!(row["subEffect"]["damage"], 1);
+            // A rewrite keeps the printed row, even when its instruction changes.
+            let changed = t
+                .frames
+                .iter()
+                .flat_map(|frame| cards(&frame.seats[1]["statChanges"]))
+                .find(|c| c["stat"] == "subroutines")
+                .unwrap();
+            assert_eq!(changed["previousRows"], json!([0]));
+            assert_ne!(changed["from"], changed["to"]);
         }
         let hand = t.game.trusted_game().runner.hand.len();
         until(&mut t, |t| t.game.trusted_game().phase_name() == "movement");

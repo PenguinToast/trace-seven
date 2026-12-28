@@ -72,7 +72,7 @@ impl ManualMatch {
     /// An edited draft can have a different position at the same revision.
     /// Bind author choices to the game, excluding menu order and projections.
     pub fn write_position(&self, out: impl Write) {
-        ciborium::into_writer(&self.game, out).expect("typed position");
+        ciborium::into_writer(self.game.author_position().as_ref(), out).expect("typed position");
     }
 
     pub fn write_offer(&self, action: &Action, out: &mut Vec<u8>) {

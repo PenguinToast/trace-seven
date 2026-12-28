@@ -2,9 +2,36 @@ import { examples } from './examples.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { board } from '../../ui/table/board.ts'
-import { arrangeEncounter, blockedEncounterOffers, damageRisk, encounterOffers } from '../../ui/table/encounterOffers.ts'
+import { arrangeEncounter, blockedEncounterOffers, damageRisk, distinctBreakEffect, encounterOffers } from '../../ui/table/encounterOffers.ts'
+import { breakCost, canBreak } from '../../engine/breakPlan.ts'
+import { catalogKey, english, msg } from '../../engine/messages.ts'
+import type { Action } from '../../types.ts'
 
 const samples = examples('encounterOffers')
+
+test('Equal Savant prices retain the printed ability beside the number actually selected', () => {
+  const activation = (per: number, type: string): Action => ({
+    key: 'activation-' + type, kind: 'ability', label: 'Identical', card: 'one-copy', id: 'savant',
+    terms: { effect: msg('Break {0}', per), cost: msg('{0}₡', 2), detail: msg(catalogKey(type)) },
+    breakQuote: { ice: 'rainbow', eligible: [0], boost: 0, price: 2, per, max: 1, fixedBatch: true },
+  })
+  const single = activation(1, 'sentry'), pair = activation(2, 'code gate')
+  const quick = { ...single, key: 'quick', dynamic: 'auto-pump-and-break', breakQuote: undefined }
+  assert.equal(english(distinctBreakEffect(quick, [single], 0)!), 'Break all')
+  const selection = [0]
+  for (const actions of [[pair, single], [single, pair]]) {
+    for (const action of actions) {
+      assert.ok(canBreak(action.breakQuote!, selection))
+      assert.equal(breakCost(action.breakQuote!, selection.length).credits, 2)
+      assert.equal(english(distinctBreakEffect(action, actions, selection.length)!),
+        action === pair ? 'Break 2 · 1 selected · code gate' : 'Break 1 · 1 selected · sentry')
+    }
+  }
+  assert.equal(distinctBreakEffect(single, [single, { ...pair, card: 'other-copy' }], 1), undefined)
+  const sage = ['barrier', 'code gate'].map(type => ({ ...activation(1, type), id: 'sage' }))
+  assert.deepEqual(sage.map(a => english(distinctBreakEffect(a, sage, 1)!)),
+    ['Break 1 · 1 selected · barrier', 'Break 1 · 1 selected · code gate'])
+})
 
 test('A hosted full break replaces only its own printed activation, on the same copy', () => {
   const v = samples.view('hosted-full-break-replaces-only/runner')

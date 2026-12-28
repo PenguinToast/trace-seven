@@ -161,9 +161,10 @@ must still be the same installation when the batch finishes.
 
 Bit 12 of the [save](live/src/manual/save.rs) protects these references.
 The reader also accepts earlier physical UIDs and preserves print-wide
-declines already committed in older games. During the reader rollout new
-batches keep that earlier encoding and offer order. A restored source
-choice or installation-bound batch retains its original semantics.
+declines already committed in older games. Release #403 (`1574c6507`)
+is the earliest rollback that can resume new protection batches. It
+writes the earlier encoding when starting a batch but preserves the
+semantics of any existing source choice or installation-bound batch.
 
 ### One activation with multiple costs
 

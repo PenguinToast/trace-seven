@@ -528,6 +528,70 @@ fn hidden_multi_click_source_is_not_reconstructed_from_the_next_public_handle() 
 }
 
 #[test]
+fn both_seats_can_attribute_a_card_cost_before_or_after_target_selection() {
+    for (ice, tool, payment) in [
+        ("pharos", json!("boomerang"), "trashSelf"),
+        (
+            "whitespace",
+            json!({"id":"matryoshka","hosted":["matryoshka"]}),
+            "flipHostedCopy",
+        ),
+    ] {
+        for shortcut in [true, false] {
+            let mut t = Table::new(encounter(ice, json!([tool]), 20));
+            let g = t.game.trusted_game();
+            let action = t
+                .game
+                .menu(Runner)
+                .iter()
+                .find(|a| g.action_terms(a).breaks.is_some_and(|q| q.accepts(&[0, 1])))
+                .unwrap()
+                .clone();
+            let r = g.run.as_ref().unwrap();
+            let target = g.uid(r.ice.unwrap());
+            let handles = [0, 1].map(|i| g.row_handle(r.row_id(i).unwrap()));
+            t.submit(
+                action,
+                binding(&t.game),
+                shortcut.then_some((&target, &handles)),
+            );
+            let keys = t.last().each_ref().map(|v| {
+                let events = v["events"].as_array().unwrap();
+                let paid: Vec<_> = events
+                    .iter()
+                    .filter(|e| e["cardPayment"]["kind"] == payment)
+                    .collect();
+                assert_eq!(paid.len(), 1, "{events:?}");
+                paid[0]["action"]["key"].as_str().unwrap().to_string()
+            });
+            if !shortcut {
+                // The exact two-row payment automatically includes the only
+                // remaining eligible row. The up-to-two payment still asks.
+                let choices = if payment == "trashSelf" { 2 } else { 1 };
+                for index in 0..choices {
+                    t.apply(Action::Encounter(RunChoice::Sub(index)));
+                    assert!(t.last().iter().all(|v| !v["events"].as_array().is_some_and(
+                        |events| events.iter().any(|e| e.get("cardPayment").is_some())
+                    )));
+                }
+            }
+            let run = t.game.trusted_game().run.as_ref().unwrap();
+            assert!(run.subs[0].broken && run.subs[1].broken);
+            for (seat, v) in t.last().iter().enumerate() {
+                let events = v["events"].as_array().unwrap();
+                let result = events
+                    .iter()
+                    .find(|e| !e["break"].is_null())
+                    .unwrap_or_else(|| {
+                        panic!("missing break for {payment} shortcut {shortcut}: {events:?}")
+                    });
+                assert_eq!(result["action"]["key"], keys[seat]);
+            }
+        }
+    }
+}
+
+#[test]
 fn the_hosted_virus_pays_once_before_pausing_to_select_a_subroutine() {
     let game = ManualMatch::from_puzzle(&json!({
         "id":"quoted","target":{"kind":"points"},"side":"runner","clicks":4,

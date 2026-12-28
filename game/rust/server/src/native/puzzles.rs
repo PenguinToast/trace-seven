@@ -7,7 +7,7 @@ mod drafts;
 pub(super) mod edition;
 mod listing;
 mod setup;
-pub(super) use drafts::confirmed;
+pub(super) use drafts::{confirmed, start_recording};
 pub(super) use setup::server as valid_server;
 #[cfg(test)]
 pub(super) fn validate_draft(puzzle: &Value) -> Result<Value, String> {

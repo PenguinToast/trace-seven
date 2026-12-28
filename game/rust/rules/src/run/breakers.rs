@@ -270,13 +270,11 @@ pub(super) fn bound_pumps(g: &Game, p: &Piece, from: &Piece, out: &mut Vec<Actio
         if let Modifier::BoostAndBreak { fixed } = *m
             && g.payable_combined_boost(from)
         {
-            let (price, amount) = fixed.unwrap_or_default();
-            let cost = if amount == 0 {
-                0
-            } else {
-                price.saturating_add(g.run_breaker_tax())
-            };
-            if crate::pay::ability(g, p.uid) >= price.max(1).saturating_add(g.run_breaker_tax()) {
+            let minimum = g.combined_boost_minimum(fixed);
+            if crate::pay::ability(g, p.uid) >= minimum {
+                // Variable activations retain their amount prompt. The
+                // minimum only decides if the player may open it.
+                let (cost, amount) = fixed.map_or((0, 0), |(_, n)| (minimum, n));
                 out.push(Action::Encounter(Choice::Pump {
                     uid: p.uid,
                     cost,
@@ -904,8 +902,8 @@ fn payable_interaction(g: &Game, p: &Piece, a: &trace7_cards::Ability) -> bool {
 impl Game {
     /// Strength can unlock a second printed interface even if the
     /// program's ordinary break ability cannot target this subtype.
-    pub(crate) fn has_per_row_interface(&self, p: &Piece, ice: &Piece) -> bool {
-        let Some(card) = definition(p.id) else {
+    pub(crate) fn has_per_row_interface(&self, p: &Piece, from: &Piece, ice: &Piece) -> bool {
+        let Some(card) = definition(from.id) else {
             return false;
         };
         let Some(b) = card.breaker else {
@@ -1214,6 +1212,14 @@ impl Game {
 }
 
 impl Game {
+    /// A combined activation pays the break surcharge once. For a
+    /// variable activation the smallest allowed declaration is X = 1.
+    pub fn combined_boost_minimum(&self, fixed: Option<(i16, i16)>) -> i16 {
+        fixed
+            .map_or(1, |(price, _)| price)
+            .saturating_add(self.run_breaker_tax())
+    }
+
     pub(crate) fn payable_combined_boost(&self, program: &Piece) -> bool {
         let Some(r) = self
             .run
@@ -1235,7 +1241,7 @@ impl Game {
         self.bound_break_target(source, source)
     }
 
-    fn bound_break_target(&self, source: Uid, from: Uid) -> Option<(Uid, usize, i16)> {
+    pub(crate) fn bound_break_target(&self, source: Uid, from: Uid) -> Option<(Uid, usize, i16)> {
         let p = self.piece(source)?;
         let r = self.run.as_ref()?;
         let target = Target::new(self, r)?;
@@ -1525,15 +1531,9 @@ impl PaidActivation {
     }
 }
 
-/// An ordinary copied pump pays a standalone ability cost. The recipient
-/// gains strength, but the granted instruction can extend its duration.
-pub(super) fn granted_pump(
-    g: &mut Game,
-    uid: Uid,
-    from: Uid,
-    cost: i16,
-    amount: i16,
-) -> Result<()> {
+/// A printed BoostSelf has its own standalone payment even when the host
+/// also has a counter- or stealth-funded pump.
+fn granted_pump(g: &mut Game, uid: Uid, from: Uid, cost: i16, amount: i16) -> Result<()> {
     let owner = BoostOwner::capture(g, uid)?;
     let checkpoint = g.before_cost();
     let debit = crate::pay::ability_payment(g, uid, cost, false)?;
@@ -1609,6 +1609,10 @@ pub(super) fn bound_pump(g: &mut Game, uid: Uid, from: Uid, cost: i16, n: i16) -
             return Ok(());
         }
         debit
+    } else if uid != from {
+        // Copies have always recorded an ability debit. Keep the same
+        // receipt as a paid BoostSelf while using the recipient's accounts.
+        crate::pay::ability_payment(g, uid, cost, false)?
     } else {
         crate::pay::pump(g, uid, cost, n)?
     };
@@ -2065,16 +2069,14 @@ pub(super) fn per_row(
 ) -> Result<()> {
     use trace7_cards::ability::AdditionalCost;
     let id = g.piece(from).ok_or("Missing interface")?.id;
-    let Some(Interaction::PerRow(extra)) =
-        super::granted::ability(g, uid, from, index).and_then(|a| a.encounter())
-    else {
+    let Some(extra) = g.per_row_cost(uid, from, index) else {
         return Err("Missing variable break");
     };
     let selection = PaidInteraction::selection(g, BreakLimit::Fixed(count), true)?;
     let checkpoint = g.before_cost();
     pay_break(g, uid, cost)?;
     match extra {
-        AdditionalCost::Power(_) => g.spend_power(uid, 1)?,
+        AdditionalCost::Power { count, .. } => g.spend_power(uid, count)?,
         AdditionalCost::OncePerRun => current(g)?.activated.push(uid),
         AdditionalCost::FlipHostedCopy => {
             let copy = g
@@ -2083,6 +2085,7 @@ pub(super) fn per_row(
                 .find(|p| p.host == Some(uid) && p.faceup && p.id == id)
                 .ok_or("No faceup hosted copy")?;
             copy.faceup = false;
+            g.record_occurrence(crate::Occurrence::HostedCopyPaid);
         }
     }
     selection.finish(g, checkpoint, uid)

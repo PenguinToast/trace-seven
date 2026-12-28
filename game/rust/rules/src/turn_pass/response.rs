@@ -96,7 +96,8 @@ impl ResponsePass {
                     }
                     abilities.push((card.handle, index));
                 }
-                Action::Continue | Action::Encounter(crate::run::Choice::Pump { .. }) => (),
+                Action::Continue => (),
+                Action::Encounter(c) if !priority::smart_interaction(g, c, "response") => (),
                 _ => return None,
             }
         }
@@ -273,9 +274,8 @@ impl Game {
                             )
                         })
                 }
-                Action::Ability { .. }
-                | Action::Continue
-                | Action::Encounter(crate::run::Choice::Pump { .. }) => true,
+                Action::Ability { .. } | Action::Continue => true,
+                Action::Encounter(c) => !priority::smart_interaction(self, c, "start-window"),
                 _ => false,
             })
             && ResponsePass::quote(self, offers, true).as_ref() == self.response_pass.as_deref()

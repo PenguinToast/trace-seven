@@ -1209,12 +1209,20 @@ pub enum BreakPayment {
 }
 
 impl BreakPayment {
-    pub fn counter(self) -> Option<(&'static str, u8)> {
+    /// Project a printed interface onto the same cost as a paid ability.
+    /// The live credit price (which may include a fee) is quoted separately.
+    /// Once per encounter constrains use and consumes no physical resource.
+    pub fn cost(self) -> crate::Cost {
         match self {
-            Self::Power(n) => Some(("power", n)),
-            Self::Virus(n) => Some(("virus", n)),
-            _ => None,
+            Self::Power(n) => crate::Cost::Power(n),
+            Self::Virus(n) => crate::Cost::Virus(n),
+            Self::TrashSelf => crate::Cost::TrashAndPay(0),
+            Self::Credits | Self::OncePerEncounter => crate::Cost::Pay(0),
         }
+    }
+
+    pub fn counter(self) -> Option<(&'static str, u8)> {
+        self.cost().counter()
     }
 }
 

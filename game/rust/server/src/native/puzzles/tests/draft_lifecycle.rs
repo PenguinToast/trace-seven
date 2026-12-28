@@ -60,14 +60,15 @@ async fn only_unrecorded_drafts_get_a_new_pool_pin_and_edits_cannot_drop_it() {
         let old = create(&author, &empty).await;
         let mut first = author.send(OPEN, address(&old)).await;
         assert_eq!(first["puzzle"]["solutionPool"], CURRENT_CARD_POOL);
+        assert_eq!(first["puzzle"]["solutionVersion"], 12);
         first["puzzle"]["moves"] = recorded["moves"].clone();
         let saved = author.send(SAVE, edit(&first, &first["puzzle"])).await;
         recorded["title"] = "Revised".into();
+        recorded.as_object_mut().unwrap().remove("solutionVersion");
         let edited = author.send(SAVE, edit(&saved, &recorded)).await;
-        assert_eq!(
-            author.send(OPEN, address(&edited)).await["puzzle"]["solutionPool"],
-            CURRENT_CARD_POOL
-        );
+        let reopened = author.send(OPEN, address(&edited)).await;
+        assert_eq!(reopened["puzzle"]["solutionPool"], CURRENT_CARD_POOL);
+        assert_eq!(reopened["puzzle"]["solutionVersion"], 12);
         empty["alternatives"] = json!([{"moves":recorded["moves"]}]);
         let fork = create(&author, &empty).await;
         assert!(
@@ -90,11 +91,12 @@ async fn reopening_an_unversioned_recording_leaves_the_publication_link_and_snap
         let draft = create(&author, &old).await;
         let shared = publish(&author, &draft, "link").await;
         let mut reopened = author.send(OPEN, address(&shared)).await;
-        assert_eq!(reopened["puzzle"], recorded);
-        let resaved = author
-            .send(SAVE, edit(&reopened, &reopened["puzzle"]))
-            .await;
+        assert_eq!(reopened["puzzle"], old);
+        // A previous release could have returned the same recording with
+        // an inferred pin while the stored definition was unversioned.
+        let resaved = author.send(SAVE, edit(&reopened, &recorded)).await;
         assert_eq!(resaved["publication"], shared["publication"]);
+        assert_eq!(author.send(OPEN, address(&resaved)).await["puzzle"], old);
         reopened["puzzle"]["title"] = "Revised".into();
         let updated = author.send(SAVE, edit(&resaved, &reopened["puzzle"])).await;
         assert_eq!(updated["publication"]["current"], false);
@@ -106,10 +108,7 @@ async fn reopening_an_unversioned_recording_leaves_the_publication_link_and_snap
             .await
             .unwrap();
         assert_eq!(row.get::<_, Value>(0), old);
-        assert_eq!(
-            row.get::<_, Value>(1)["solutionVersion"],
-            recorded["solutionVersion"]
-        );
+        assert_eq!(row.get::<_, Value>(1), reopened["puzzle"]);
     })
     .await
 }

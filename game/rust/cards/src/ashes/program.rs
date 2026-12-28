@@ -27,9 +27,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                 id: Some("virtual"),
                 order: Some(0),
             }),
-            abilities: &[encounter(
-                Cost::Pay(1),
-                Encounter::PerRow(crate::ability::AdditionalCost::OncePerRun),
+            abilities: &[crate::ability::per_row(
+                crate::ability::AdditionalCost::OncePerRun,
                 |_| Offer::new(Key("Break any number")),
             )
             .requires(Requirement::OncePerRunAtThreat {

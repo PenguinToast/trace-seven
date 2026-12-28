@@ -42,9 +42,14 @@ fn slot(s: &str) -> Option<usize> {
 
 impl<'a> Menu<'a> {
     pub(in super::super) fn new(game: &'a ManualMatch, side: Side) -> Option<Self> {
-        let seat = game.observation(side).ok()?;
+        let mut seat = game.observation(side).ok()?;
         let g = game.trusted_game();
-        (seat.offers.len() == game.menu(side).len()).then(|| Self {
+        let actions = game.menu(side);
+        if seat.offers.len() != actions.len() {
+            return None;
+        }
+        g.recorded_grant_modes(actions, &mut seat.offers);
+        Some(Self {
             game,
             seat,
             keys: Default::default(),
@@ -712,6 +717,11 @@ impl Menu<'_> {
         }
         let g = self.game.trusted_game();
         let terms = g.action_terms(&self.actions()[i]);
+        let omitted = break_counter.is_none()
+            && terms
+                .breaks
+                .as_ref()
+                .is_some_and(|q| q.rate.omitted_counter());
         let price = if let Some(full) = terms.full_break {
             if !self.public_card(breaker, full.source) {
                 return false;
@@ -739,7 +749,7 @@ impl Menu<'_> {
         };
         step.credits.is_none_or(|n| n == price.credits)
             && step.clicks.is_none_or(|n| usize::from(n) == price.clicks)
-            && same_counter(break_counter, price.break_counter)
+            && (omitted || same_counter(break_counter, price.break_counter))
             && same_counter(counter_boost, price.counter_boost)
     }
 }

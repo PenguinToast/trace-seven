@@ -157,6 +157,77 @@ impl Game {
         )
     }
 
+    /// Previous signatures included a display bit, and puzzle selectors
+    /// included the old copied mode. Reconstruct just that encoding here.
+    /// Never use it to offer, price, prepare or execute an activation.
+    fn historical_copy(
+        &self,
+        action: &Action,
+    ) -> Option<(super::Priority, Option<super::DynamicAbility>)> {
+        use trace7_cards::Modifier;
+        let Action::Encounter(run::Choice::Granted { uid, from, grant }) = *action else {
+            return None;
+        };
+        match grant {
+            run::Grant::Break { .. } => Some((super::Priority::Ordinary, None)),
+            run::Grant::Ability(index) => {
+                let p = self.piece(uid)?;
+                let pump = run::granted::ability(self, uid, from, index)?.pump?;
+                // The old priority flag recognized only a native interface.
+                if !run::granted::copies(p, self.piece(from)?)
+                    || crate::definition(p.id)?.breaker.is_some()
+                {
+                    return None;
+                }
+                Some((
+                    self.ability_pump_priority(p, pump, false),
+                    Some(super::DynamicAbility::Pump),
+                ))
+            }
+            run::Grant::Boost { cost, amount } => {
+                let d = crate::definition(self.piece(from)?.id)?;
+                if d.breaker.is_some_and(|b| {
+                    b.pump.counter().is_none() && b.pump != trace7_cards::Pump::Fixed(0)
+                }) && !d.modifiers.iter().any(|m| {
+                    matches!(
+                        m,
+                        Modifier::ManualPump(_)
+                            | Modifier::BoostAndBreak { .. }
+                            | Modifier::MixedStealthPump { .. }
+                            | Modifier::StealthPump(_)
+                    )
+                }) {
+                    return Some((super::Priority::Ordinary, None));
+                }
+                let old = self.action_terms(&Action::Encounter(run::Choice::Pump {
+                    uid: from,
+                    cost,
+                    amount,
+                }));
+                Some((old.priority, old.dynamic_ability))
+            }
+            _ => None,
+        }
+    }
+
+    /// Project only the private script menu into its recording edition.
+    /// Use one edition for the entire group before recording or matching.
+    /// A mode can uniquely identify different activations across editions.
+    pub fn recorded_grant_modes(
+        &self,
+        actions: &[Action],
+        offers: &mut [crate::observation::Offer],
+    ) {
+        if self.grant_playback() == crate::puzzle::GrantPlayback::Current {
+            return;
+        }
+        for (action, offer) in actions.iter().zip(offers) {
+            if let Some((_, old)) = self.historical_copy(action) {
+                offer.dynamic_ability = old;
+            }
+        }
+    }
+
     /// Include the actual payment, even on effect selections whose cost
     /// depends on a target or an intervening reaction.
     pub fn offer_terms<'a>(&'a self, action: &'a Action) -> impl Serialize + 'a {
@@ -188,11 +259,15 @@ impl Game {
             None
         };
         let steal = self.steal_terms(action);
+        let mut click = self.click_terms(action);
+        if let Some((old, _)) = self.historical_copy(action) {
+            click.price.priority = old;
+        }
         (
             self.choice_contract(action),
             source.map(Source::from),
             self.activation_offer(action, source),
-            self.click_terms(action).canonical(self),
+            click.canonical(self),
             pay::offered_payment(self, action),
             review,
             mode,

@@ -48,6 +48,7 @@ pub struct Rows {
 
 #[derive(Clone)]
 struct Instruction {
+    origin: run::RowOrigin,
     row: Row,
     replacement: Option<&'static Assignment>,
     no_end: bool,
@@ -56,8 +57,9 @@ struct Instruction {
 impl Rows {
     fn capture(g: &Game, ice: &Piece) -> Self {
         let run = g.run.as_ref().filter(|r| r.ice == Some(ice.uid));
-        let labels: Vec<_> = run::displayed_subroutines(g, ice)
-            .map(|(slot, row)| Instruction {
+        let labels: Vec<_> = run::displayed_layout(g, ice)
+            .map(|(origin, row, slot)| Instruction {
+                origin,
                 row,
                 replacement: slot.and_then(|i| replacement(g, ice, i)),
                 no_end: run.is_some_and(|r| r.row_end_prevented(slot)),
@@ -75,9 +77,19 @@ impl Rows {
     pub fn changed(&self, other: &Self) -> bool {
         self.labels.len() != other.labels.len()
             || self.labels.iter().zip(&other.labels).any(|(a, b)| {
-                a.no_end != b.no_end || a.replacement.is_some() != b.replacement.is_some()
+                a.origin != b.origin
+                    || a.no_end != b.no_end
+                    || a.replacement.is_some() != b.replacement.is_some()
             })
     }
+
+    /// Match physical grants, then disclose only the old visible position of
+    /// each surviving row. A new grant has no previous position.
+    pub fn previous_rows(&self, before: &Self) -> Vec<Option<usize>> {
+        let mut previous = run::row_matcher(before.labels.iter().map(|r| r.origin));
+        self.labels.iter().map(|r| previous(r.origin)).collect()
+    }
+
     /// Encounter grants with their own named template use its print.
     /// Live variable counts, shared operation instructions and self-grants
     /// are attributed to the physical ice. A label alone cannot distinguish

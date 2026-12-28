@@ -402,7 +402,17 @@ fn breaks(game: &ManualMatch, played: &Value) -> Vec<ManualMatch> {
             && quote.ice == Some(ice)
             && breaker(quote.source)
             && let Some(cost) = quote.cost(&subs)
-            && same_cost(played, cost)
+            && same_cost(
+                played,
+                if quote.rate.omitted_counter() && played.get("breakCounter").is_none() {
+                    BreakCost {
+                        break_counter: None,
+                        ..cost
+                    }
+                } else {
+                    cost
+                },
+            )
         {
             batches.push((i, action, quote.source, cost));
         }
@@ -491,6 +501,7 @@ pub(super) fn printed_break(game: &ManualMatch, played: &Value) -> Option<Manual
                 played,
                 BreakCost {
                     credits: total,
+                    card: None,
                     clicks: 0,
                     break_counter: None,
                     counter_boost: None,

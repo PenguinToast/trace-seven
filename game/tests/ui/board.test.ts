@@ -2,6 +2,7 @@ import { examples } from './examples.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { abilityLabel, abilityMessage, board, cardChoices, corpShortcut, hostDrop, playDrop } from '../../ui/table/board.ts'
+import { sourceChoices } from '../../ui/table/duplicateGroups.ts'
 import { cardIntent } from '../../ui/table/cardIntent.ts'
 import { basicOffers } from '../../ui/table/basicOffers.ts'
 import { installCostAfter } from '../../engine/installLocation.ts'
@@ -272,6 +273,31 @@ test('A hand offer keeps its alternative, a required payment opens the picker an
   assert(picks.automatic && picks.offBoard && !picks.offer)
   assert.deepEqual(picks.items.map(({zone, a}) => [zone, a.key]), [['Grip', grip.uid], ['Heap', heap.uid]])
   assert.deepEqual(picks.alternatives, [decline])
+})
+
+test('A protection picker groups only interchangeable rig sources and retains all signed copies', () => {
+  const a = { uid: 'a', id: 'fall_guy' }
+  const b = { uid: 'b', id: 'fall_guy' }
+  const v = { ...samples.view('hand-offer-keeps-its-alternative/runner'), phase: 'choice', rig: [a, b] }
+  const actions = [a, b].map(p => ({ kind: 'select', card: p.uid, id: p.id, key: 'pick.' + p.uid, label: 'Fall Guy' }))
+  const decline = { key: 'skip', kind: 'choice', label: 'Decline' }
+  const raw = [...actions, decline]
+  const interchangeable = [['b', 'a']]
+  const grouped = cardChoices({ ...v, interchangeable }, raw)!
+  const panel = sourceChoices(raw, interchangeable)
+  assert.deepEqual(panel.shown, [actions[0], decline])
+  assert.equal(panel.counts?.get(actions[0]), 2)
+  const other = { ...decline, card: 'a' }
+  assert.deepEqual(sourceChoices([...actions, other], interchangeable).shown, [actions[0], other])
+  assert.equal(grouped.items.length, 1)
+  assert.deepEqual(grouped.items[0].copies, actions)
+  assert.deepEqual(grouped.alternatives, [decline])
+  assert.deepEqual(cardChoices(v, raw)!.items.map(i => i.a), actions)
+  const host = { uid: 'host', id: 'off_campus_apartment', hosted: [a] }
+  const hosted = cardChoices({ ...v, rig: [host, b] }, raw)!
+  assert.deepEqual(hosted.items.map(i => i.a), actions)
+  assert.notEqual(hosted.items[0].zone, hosted.items[1].zone)
+  assert.deepEqual(hosted.alternatives, [decline])
 })
 
 test('An installed target gets a direct offer only when its identity is visible to the choosing seat', () => {

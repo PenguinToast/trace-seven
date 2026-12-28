@@ -518,6 +518,7 @@ fn a_facedown_trash_preserves_the_installed_slot_but_never_the_opposing_hand_han
             by: Some(Corp),
             faceup: false,
             prevented_draw: false,
+            payment: None,
             into_deck: false,
         })
         .collect(),

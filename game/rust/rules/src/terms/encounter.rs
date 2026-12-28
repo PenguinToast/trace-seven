@@ -1,9 +1,9 @@
 //! Paid interactions exposed during runs. Eligibility and ordering are
 //! calculated before rendering, including choices granted by another card.
-use super::{ActionTerms, DynamicAbility};
+use super::{ActionTerms, ActivationCost, CardPayment, DynamicAbility, Priority};
 
 pub struct PumpTerms {
-    pub secondary: bool,
+    pub priority: Priority,
     pub grip: Option<Box<super::GripPump>>,
 }
 use crate::{
@@ -13,7 +13,7 @@ use crate::{
 use serde::Serialize;
 use trace7_cards::{
     Modifier,
-    ability::PumpOffer,
+    ability::{AdditionalCost, Encounter, PumpOffer},
     ice::{BreakLimit, BreakPayment, InterfaceCost},
 };
 
@@ -29,9 +29,44 @@ pub struct BreakRate {
     pub exact: bool,
     pub ability: Option<trace7_cards::Cost>,
     pub grip: u8,
+    /// The signed action already binds the ability, including its grant.
+    #[serde(skip)]
+    pub additional: Option<AdditionalCost>,
 }
 
 impl BreakRate {
+    /// The amount is fixed even when the payer is chosen at activation.
+    pub fn any_installed_counter(self) -> bool {
+        self.ability == Some(trace7_cards::Cost::AnyInstalledVirus)
+    }
+
+    /// Earlier recordings omitted the counter on a variable break or
+    /// when its donor was still to be chosen.
+    pub fn omitted_counter(self) -> bool {
+        matches!(self.additional, Some(AdditionalCost::Power { .. }))
+            || self.any_installed_counter()
+    }
+
+    /// The effective amount for ONE activation. Capacity and repetition
+    /// belong to the break instruction, not to the payment itself.
+    pub fn activation_cost(self) -> ActivationCost {
+        let printed = self
+            .ability
+            .or_else(|| self.additional.map(AdditionalCost::minimum))
+            .unwrap_or_else(|| self.payment.cost());
+        let mut cost = ActivationCost::printed(printed);
+        cost.credits = Some(self.credits);
+        if self.clicks > 0 {
+            cost.clicks = Some(self.clicks);
+        }
+        if self.grip > 0 {
+            cost.card = Some(CardPayment::TrashGrip(usize::from(self.grip)));
+        } else if self.additional == Some(AdditionalCost::FlipHostedCopy) {
+            cost.card = Some(CardPayment::FlipHostedCopy);
+        }
+        cost
+    }
+
     pub fn capacity(self, rows: usize) -> usize {
         self.per.capacity(rows)
     }
@@ -65,6 +100,8 @@ pub struct BreakCost {
     pub clicks: usize,
     pub counter_boost: Option<(&'static str, usize)>,
     pub break_counter: Option<(&'static str, usize)>,
+    #[serde(skip)]
+    pub card: Option<CardPayment>,
 }
 
 /// A full shortcut commits to all currently live rows and its first
@@ -94,19 +131,26 @@ impl<Source, Ice, Row> BreakQuote<Source, Ice, Row> {
         }
         let activations = rows.len().div_ceil(self.rate.capacity(self.max));
         let (pumps, boost, _, _) = self.pump.unwrap_or_default();
-        let credits = self
-            .rate
+        let cost = self.rate.activation_cost();
+        let credits = cost
             .credits
+            .unwrap_or(0)
             .checked_mul(i16::try_from(activations).ok()?)?
             .checked_add(boost)?;
         Some(BreakCost {
             credits,
-            clicks: usize::from(self.rate.clicks) * activations,
-            break_counter: self
-                .rate
-                .payment
-                .counter()
-                .map(|(kind, n)| (kind, activations * usize::from(n))),
+            clicks: usize::from(cost.clicks.unwrap_or(0)).checked_mul(activations)?,
+            break_counter: match cost.counter {
+                Some((kind, n)) => Some((kind, n.checked_mul(activations)?)),
+                None => None,
+            },
+            card: match cost.card {
+                Some(CardPayment::TrashGrip(n)) => {
+                    Some(CardPayment::TrashGrip(n.checked_mul(activations)?))
+                }
+                Some(_) if activations > 1 => return None,
+                card => card,
+            },
             counter_boost: self
                 .counter_pump
                 .filter(|_| pumps > 0)
@@ -220,11 +264,25 @@ impl Game {
         }) || self.requirement_met(p, trace7_cards::ability::Requirement::FaceupHostedCopy))
             && self.breaker_restriction(p).is_none()
             && self.break_limits(p.uid).total > 0
-            && (self.has_per_row_interface(p, ice)
+            && (self.pump_interface(p, p, ice)
                 || self
-                    .preferred_break(p)
-                    .or_else(|| run::breaker(self, p.id))
-                    .is_some_and(|b| b.class.subtype().is_none_or(|t| self.ice_has_type(ice, t))))
+                    .rig
+                    .iter()
+                    .any(|from| run::granted::copies(p, from) && self.pump_interface(p, from, ice)))
+    }
+
+    // A strength increase belongs to the recipient. Any of its active
+    // interfaces can use it, including one copied from a different program.
+    fn pump_interface(&self, p: &Piece, from: &Piece, ice: &Piece) -> bool {
+        let alternate = if p.uid == from.uid {
+            self.preferred_break(p)
+        } else {
+            None
+        };
+        self.has_per_row_interface(p, from, ice)
+            || alternate
+                .or_else(|| run::breaker(self, from.id))
+                .is_some_and(|b| b.class.subtype().is_none_or(|t| self.ice_has_type(ice, t)))
     }
 
     pub fn pump_can_help(&self, p: &Piece) -> bool {
@@ -234,12 +292,12 @@ impl Game {
         })
     }
 
-    fn weaken_secondary(&self) -> bool {
+    fn weaken_can_help(&self) -> bool {
         self.run
             .as_ref()
             .and_then(|r| r.ice)
             .and_then(|uid| run::strength(self, uid))
-            .is_none_or(|s| s <= 0)
+            .is_some_and(|s| s > 0)
     }
 
     pub fn ability_boost_duration(
@@ -252,7 +310,7 @@ impl Game {
 
     pub fn ability_pump_terms(&self, p: &Piece, pump: PumpOffer) -> PumpTerms {
         PumpTerms {
-            secondary: self.ability_pump_secondary(p, pump),
+            priority: self.ability_pump_priority(p, pump, self.pump_can_help(p)),
             grip: match pump {
                 PumpOffer::Grip(amount) => Some(super::GripPump::new(self, p, amount)),
                 _ => None,
@@ -260,13 +318,18 @@ impl Game {
         }
     }
 
-    fn ability_pump_secondary(&self, p: &Piece, pump: PumpOffer) -> bool {
+    pub(super) fn ability_pump_priority(
+        &self,
+        p: &Piece,
+        pump: PumpOffer,
+        helps_break: bool,
+    ) -> Priority {
         let active = self
             .run
             .as_ref()
             .filter(|r| r.phase == Window::EncounterIce);
         if active.is_none() && matches!(pump, PumpOffer::Stored) {
-            return false;
+            return Priority::Ordinary;
         }
         if matches!(pump, PumpOffer::Grip(_)) {
             // This is the actor's private menu. Never use the grip to infer
@@ -277,66 +340,55 @@ impl Game {
                 .iter()
                 .any(|c| self.matches_trigger(c, crate::Event::GripOrDeckTrash))
             {
-                return false;
+                return Priority::Ordinary;
             }
             if active.and_then(|r| r.ice).is_some()
                 && let Some(b) = run::breaker(self, p.id)
                 && let BreakPayment::Virus(n) = b.payment
                 && self.viruses(p) < i16::from(n)
             {
-                return true;
+                return Priority::NoCurrentBenefit;
             }
         }
-        !self.pump_can_help(p)
+        Priority::for_effect(helps_break)
     }
 
-    pub fn simple_granted_pump(&self, p: &Piece) -> bool {
-        definition(p.id).is_some_and(|d| {
-            d.breaker.is_some_and(|b| {
-                b.pump.counter().is_none() && b.pump != trace7_cards::Pump::Fixed(0)
-            }) && !d.modifiers.iter().any(|m| {
-                matches!(
-                    m,
-                    Modifier::ManualPump(_)
-                        | Modifier::BoostAndBreak { .. }
-                        | Modifier::MixedStealthPump { .. }
-                        | Modifier::StealthPump(_)
-                )
-            })
-        })
-    }
-
-    fn pump_terms(&self, uid: Uid, cost: i16, amount: i16, t: &mut ActionTerms) {
-        let Some(p) = self.piece(uid) else { return };
+    fn pump_terms(&self, uid: Uid, from: Uid, cost: i16, amount: i16, t: &mut ActionTerms) {
+        let (Some(p), Some(print)) = (self.piece(uid), self.piece(from)) else {
+            return;
+        };
         t.dynamic_ability = Some(DynamicAbility::Pump);
-        t.boost_duration = (amount >= 0).then(|| self.pump_duration(uid));
+        t.boost_duration = (amount >= 0).then(|| {
+            if from == uid {
+                self.pump_duration(uid)
+            } else {
+                self.granted_pump_duration(uid, from)
+            }
+        });
         t.activation = true;
         t.credits = Some(cost);
-        t.secondary = !self.pump_can_help(p);
-        if let Some(terms) = self.manual_interface(uid, true) {
+        let useful = self.pump_can_help(p);
+        t.priority = Priority::for_effect(useful);
+        if let Some(terms) = self.manual_interface(from, true) {
             t.credits = Some(self.interface_fee(terms, true));
             return;
         }
-        let Some(d) = definition(p.id) else { return };
+        let Some(d) = definition(print.id) else {
+            return;
+        };
         for m in d.modifiers {
             match m {
                 Modifier::BoostAndBreak { fixed } => {
-                    t.credits = Some(
-                        fixed
-                            .unwrap_or_default()
-                            .0
-                            .max(1)
-                            .saturating_add(self.run_breaker_tax()),
-                    );
-                    if self
-                        .combined_break_target(uid)
-                        .is_some_and(|(_, _, gap)| gap <= 0)
-                    {
+                    t.credits = Some(self.combined_boost_minimum(*fixed));
+                    if let Some((ice, _, gap)) = self.bound_break_target(uid, from) {
+                        t.combined_target = Some(ice);
+                        t.priority = Priority::Ordinary;
                         // A combined activation can already break at this
                         // strength. Puzzle and replay addresses use that
                         // offered mode, even for a variable boost.
-                        t.dynamic_ability = Some(DynamicAbility::Break);
-                        t.secondary = false;
+                        if gap <= 0 {
+                            t.dynamic_ability = Some(DynamicAbility::Break);
+                        }
                     }
                     return;
                 }
@@ -348,13 +400,15 @@ impl Game {
             }
         }
         if amount < 0 {
-            t.secondary = self.weaken_secondary();
+            t.priority = Priority::for_effect(self.weaken_can_help());
             return;
         }
         if d.breaker.is_some_and(|b| b.pump.counter().is_some()) {
             t.credits = None;
         }
-        if !t.secondary
+        // Only a native pump can promise a follow-up native break plan.
+        if uid == from
+            && useful
             && run::stealth_cost(self, &Action::Encounter(Choice::Pump { uid, cost, amount }))
                 .is_none()
             && let Some(r) = &self.run
@@ -451,13 +505,48 @@ impl Game {
         }
     }
 
+    pub(crate) fn per_row_cost(&self, uid: Uid, from: Uid, index: usize) -> Option<AdditionalCost> {
+        match run::granted::ability(self, uid, from, index)?.encounter()? {
+            Encounter::PerRow(extra) => Some(extra),
+            _ => None,
+        }
+    }
+
+    fn per_row_terms(
+        &self,
+        uid: Uid,
+        from: Uid,
+        index: usize,
+        cost: i16,
+        count: usize,
+        t: &mut ActionTerms,
+    ) {
+        let Some(additional) = self.per_row_cost(uid, from, index) else {
+            return;
+        };
+        t.activation = true;
+        t.dynamic_ability = Some(DynamicAbility::Break);
+        t.credits = Some(cost);
+        if let Some(r) = &self.run {
+            let mut q = self.break_terms(r, uid, count);
+            q.rate = BreakRate {
+                credits: cost,
+                per: BreakLimit::Fixed(count),
+                exact: true,
+                additional: Some(additional),
+                ..Default::default()
+            };
+            t.breaks = Some(q);
+        }
+    }
+
     pub(super) fn encounter_terms(&self, c: Choice, t: &mut ActionTerms) {
         use Choice::*;
         match c {
-            Pump { uid, cost, amount } => self.pump_terms(uid, cost, amount, t),
+            Pump { uid, cost, amount } => self.pump_terms(uid, uid, cost, amount, t),
             HostAccess { cost, .. } => t.credits = Some(cost),
             Granted { uid, from, grant } => {
-                let (Some(host), Some(source)) = (self.piece(uid), self.piece(from)) else {
+                let Some(host) = self.piece(uid) else {
                     return;
                 };
                 match grant {
@@ -466,34 +555,19 @@ impl Game {
                             self.activation_terms(host, a, t);
                         }
                     }
-                    Grant::Boost { cost, amount } => {
-                        if self.simple_granted_pump(source) {
-                            t.activation = true;
-                            t.credits = Some(cost);
-                        } else {
-                            self.pump_terms(from, cost, amount, t);
-                            t.breaks = None;
-                        }
-                        t.boost_duration =
-                            (amount >= 0).then(|| self.granted_pump_duration(uid, from));
-                    }
+                    Grant::Boost { cost, amount } => self.pump_terms(uid, from, cost, amount, t),
                     Grant::Interface => self.interface_terms(uid, from, t),
                     Grant::Break { cost, count } => {
                         t.activation = true;
+                        t.dynamic_ability = Some(DynamicAbility::Break);
                         t.credits = Some(cost);
                         if let Some(r) = &self.run {
                             t.breaks = run::granted_break_terms(self, r, uid, from, cost, count);
                         }
                     }
-                    Grant::PerRow { cost, count, index } => self.encounter_terms(
-                        PerRow {
-                            uid,
-                            index,
-                            cost,
-                            count,
-                        },
-                        t,
-                    ),
+                    Grant::PerRow { cost, count, index } => {
+                        self.per_row_terms(uid, from, index, cost, count, t)
+                    }
                 }
             }
             Break { uid, cost, .. } | Alternate { uid, cost } => {
@@ -529,28 +603,20 @@ impl Game {
                     t.credits = Some(plan.price);
                     quote
                 };
-                t.secondary = matches!(c, Break { .. })
+                if matches!(c, Break { .. })
                     && quote.rate.payment == BreakPayment::Credits
-                    && r.subs.iter().filter(|s| !s.broken && !s.fired).count() == 1;
+                    && r.subs.iter().filter(|s| !s.broken && !s.fired).count() == 1
+                {
+                    t.priority = Priority::DuplicateBreak;
+                }
                 t.breaks = Some(quote);
             }
             PerRow {
-                uid, cost, count, ..
-            } => {
-                t.activation = true;
-                t.dynamic_ability = Some(DynamicAbility::Break);
-                t.credits = Some(cost);
-                if let Some(r) = &self.run {
-                    let mut q = self.break_terms(r, uid, count);
-                    q.rate = BreakRate {
-                        credits: cost,
-                        per: BreakLimit::Fixed(count),
-                        exact: true,
-                        ..Default::default()
-                    };
-                    t.breaks = Some(q);
-                }
-            }
+                uid,
+                cost,
+                count,
+                index,
+            } => self.per_row_terms(uid, uid, index, cost, count, t),
             Interface(uid) => self.interface_terms(uid, uid, t),
             GripBreak | CreditBreak(_) | ClickBreak(_) => {
                 let Some(r) = &self.run else { return };

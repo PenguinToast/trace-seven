@@ -47,7 +47,7 @@ pub(super) fn signature(g: &Game, menu: &[Action]) -> Option<[u8; 32]> {
         let price = g.action_terms(action);
         // An approach pass never commits to a trigger, even when the two
         // offers happen to share a decision.
-        if price.secondary || price.early_answer {
+        if !price.counts_for_priority() {
             continue;
         }
         terms.push(Offer::new(g, action));

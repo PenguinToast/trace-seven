@@ -1317,6 +1317,7 @@ impl Game {
                 by: Some(by),
                 faceup: true,
                 prevented_draw: false,
+                payment: None,
                 into_deck: false,
             });
             self.resolved_by(movement);
@@ -1352,6 +1353,7 @@ impl Game {
                 by: Some(by),
                 faceup: true,
                 prevented_draw: false,
+                payment: None,
                 into_deck: false,
             });
             self.resolved_by(movement);
@@ -3547,6 +3549,17 @@ impl Game {
         let trash = if self.activity.is_some() {
             self.piece(uid).map(|p| Occurrence::Trash {
                 from: self.location_before_move(uid),
+                payment: match cause {
+                    TrashCause::TrashAbility => Some(crate::terms::CardPayment::TrashSelf),
+                    TrashCause::GripBatch { .. } => Some(crate::terms::CardPayment::TrashGrip(1)),
+                    TrashCause::Cost
+                        if actor == Some(Side::Runner)
+                            && self.runner.hand.iter().any(|p| p.uid == uid) =>
+                    {
+                        Some(crate::terms::CardPayment::TrashGrip(1))
+                    }
+                    _ => None,
+                },
                 card: Source::from(p),
                 by: actor,
                 faceup: reveal || p.faceup || p.rezzed || p.id.card().side == Side::Runner,

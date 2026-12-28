@@ -443,6 +443,168 @@ fn suppressing_ice_keeps_printed_subroutines_and_moves_with_the_attachment() {
 }
 
 #[test]
+fn borrowed_boost_stays_manual_until_it_can_help_the_recipient() {
+    use crate::terms::{DynamicAbility, Priority};
+    let mut g = table();
+    install(&mut g, "ice_wall");
+    let uid = install(&mut g, "baba_yaga");
+    let from = install(&mut g, "corroder");
+    let other = install(&mut g, "gordian_blade");
+    for child in [from, other] {
+        g.piece_mut(child).unwrap().host = Some(uid);
+    }
+    let copy = |from| {
+        Encounter(Choice::Granted {
+            uid,
+            from,
+            grant: Grant::Boost { cost: 1, amount: 1 },
+        })
+    };
+    let pump = copy(from);
+    g.apply(Action::Run("hq".into())).unwrap();
+    for window in [Window::Initiation, Window::ApproachIce] {
+        pass(&mut g, window);
+        assert!(g.actions().contains(&pump));
+        let terms = g.action_terms(&pump);
+        assert_eq!(terms.priority, Priority::NoCurrentBenefit);
+        assert_eq!(terms.dynamic_ability, Some(DynamicAbility::Pump));
+        assert!(!terms.preparable(&g));
+        assert!(!crate::priority::smart_stop(
+            &g,
+            Runner,
+            g.window().unwrap(),
+            std::slice::from_ref(&pump)
+        ));
+        assert_eq!(action(&g, &pump)["dynamic"], "pump");
+        assert_eq!(action(&g, &pump)["secondary"], true);
+        // A key issued before copied timing was corrected still names the
+        // same physical activation, at the same price.
+        let signed = serde_json::to_value(g.offer_terms(&pump)).unwrap();
+        assert_eq!(signed[3][0]["price"]["secondary"], false);
+        assert_ne!(
+            signed,
+            serde_json::to_value(g.offer_terms(&copy(other))).unwrap()
+        );
+        let mut manual = restore(&g);
+        manual.apply(pump.clone()).unwrap();
+        assert_eq!(manual.runner.credits, g.runner.credits - 1);
+        assert_eq!(strength(&manual, uid), Some(0));
+        assert_eq!(strength(&manual, from), Some(2));
+    }
+    pass(&mut g, Window::EncounterIce);
+    // Even the decoder's boost can now help the recipient's barrier break.
+    for choice in [&pump, &copy(other)] {
+        let terms = g.action_terms(choice);
+        assert!(terms.preparable(&g));
+        assert!(terms.breaks.is_none());
+        assert!(action(&g, choice)["secondary"].is_null());
+    }
+    g.apply(pump.clone()).unwrap();
+    let g = restore(&g);
+    assert_eq!(strength(&g, uid), Some(1));
+    assert!(!g.action_terms(&pump).preparable(&g));
+    let break_one = Encounter(Choice::Granted {
+        uid,
+        from,
+        grant: Grant::Break {
+            cost: 1,
+            count: BreakLimit::Fixed(1),
+        },
+    });
+    assert!(g.actions().contains(&break_one));
+    assert_eq!(
+        g.action_terms(&break_one).dynamic_ability,
+        Some(DynamicAbility::Break)
+    );
+}
+
+#[test]
+fn a_copied_printed_boost_preserves_its_own_threshold_and_use_limit() {
+    let mut g = table();
+    install(&mut g, "hadrians_wall");
+    let uid = install(&mut g, "baba_yaga");
+    let from = install(&mut g, "pressure_spike");
+    g.piece_mut(from).unwrap().host = Some(uid);
+    encounter(&mut g, "hq");
+    let printed = Encounter(Choice::Granted {
+        uid,
+        from,
+        grant: Grant::Ability(0),
+    });
+    let ordinary = Encounter(Choice::Granted {
+        uid,
+        from,
+        grant: Grant::Boost { cost: 2, amount: 3 },
+    });
+    g.corp.points = 3;
+    assert!(!g.actions().contains(&printed));
+    g.corp.points = 4;
+    assert!(g.actions().contains(&printed));
+    assert!(g.action_terms(&printed).counts_for_priority());
+    assert_eq!(action(&g, &printed)["abilityMode"], "threat-pump");
+    let signed = serde_json::to_value(g.offer_terms(&printed)).unwrap();
+    assert_eq!(signed[3][0]["price"]["secondary"], true);
+    assert_ne!(
+        signed,
+        serde_json::to_value(g.offer_terms(&ordinary)).unwrap()
+    );
+    let before = g.runner.credits;
+    g.apply(printed.clone()).unwrap();
+    let g = restore(&g);
+    assert_eq!(strength(&g, uid), Some(9));
+    assert_eq!(g.runner.credits, before - 2);
+    assert!(!g.actions().contains(&printed));
+    assert!(g.actions().contains(&ordinary));
+}
+
+#[test]
+fn combined_copy_checks_the_recipient_before_and_after_paying() {
+    use crate::terms::DynamicAbility;
+    let mut g = table();
+    let ice = install(&mut g, "ice_wall");
+    let uid = install(&mut g, "baba_yaga");
+    let from = install(&mut g, "paperclip");
+    g.piece_mut(from).unwrap().host = Some(uid);
+    encounter(&mut g, "hq");
+    let copy = Encounter(Choice::Granted {
+        uid,
+        from,
+        grant: Grant::Boost { cost: 0, amount: 0 },
+    });
+    let check = |game: &Game, role, mode| {
+        assert!(game.actions().contains(&copy));
+        let quote = game.action_terms(&copy);
+        assert_eq!(quote.dynamic_ability, Some(role));
+        assert_eq!(quote.combined_target, Some(ice));
+        assert_eq!(quote.credits, Some(1));
+        let seat = game.observe(Runner, std::slice::from_ref(&copy)).unwrap();
+        assert_eq!(seat.offers[0].playback_ability_mode(), Some(mode));
+        let row = action(game, &copy);
+        assert_eq!(row["encounterBreak"], game.uid(ice));
+        assert_eq!(row["dynamic"] == "pump", role == DynamicAbility::Pump);
+        assert_eq!(row["breakCount"] == 1, role == DynamicAbility::Break);
+    };
+    assert_eq!(strength(&g, uid), Some(0));
+    assert_eq!(strength(&g, from), Some(1));
+    check(&g, DynamicAbility::Pump, "pump");
+    let before = g.runner.credits;
+    g.apply(copy.clone()).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.runner.credits, before);
+    g.apply(Action::Runner(runner::Choice::Amount(1))).unwrap();
+    let mut decline = restore(&g);
+    decline.apply(Encounter(Choice::Done)).unwrap();
+    assert_eq!(decline.runner.credits, before - 1);
+    assert_eq!(strength(&decline, uid), Some(1));
+    assert!(!active(&decline).unwrap().subs[0].broken);
+    check(&decline, DynamicAbility::Break, "break");
+    let mut take = restore(&g);
+    take.apply(Encounter(Choice::Sub(0))).unwrap();
+    assert_eq!(take.runner.credits, before - 1);
+    assert_eq!(active(&take).unwrap().subs[0].by, Some(uid));
+}
+
+#[test]
 fn a_combined_activation_changes_mode_when_it_can_already_break() {
     for (wall, mode) in [("ice_wall", "break"), ("palisade", "pump")] {
         let mut g = table();

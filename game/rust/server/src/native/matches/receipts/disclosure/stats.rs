@@ -3,13 +3,12 @@
 use super::*;
 use trace7_live::manual::ModifierChange;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
 pub(in super::super) enum StatField {
     Suppression,
     Advancement,
     Strength,
     IceTypes,
-    Subroutines,
+    Subroutines(Vec<Option<usize>>),
 }
 
 impl Writer<'_> {
@@ -23,7 +22,7 @@ impl Writer<'_> {
         let before = self.events.prior.as_ref()?.card(target)?;
         let after = self.events.after.card(target)?;
         let side = target.print.card().side;
-        if stat == StatField::Suppression {
+        if matches!(stat, StatField::Suppression) {
             if before.suppressed_by.is_some() == after.suppressed_by.is_some() {
                 return None;
             }
@@ -35,11 +34,13 @@ impl Writer<'_> {
             StatField::Advancement => "advancement",
             StatField::Strength => "strength",
             StatField::IceTypes => "iceTypes",
-            StatField::Subroutines => "subroutines",
+            StatField::Subroutines(_) => "subroutines",
         };
-        Some(
-            json!({"stat":name, "side":side, "uid":self.g.journal_handle(target), "from":from,"to":to}),
-        )
+        let mut row = json!({"stat":name, "side":side, "uid":self.g.journal_handle(target), "from":from,"to":to});
+        if let StatField::Subroutines(previous) = stat {
+            row["previousRows"] = json!(previous);
+        }
+        Some(row)
     }
 
     /// Stat snapshots live across decisions. A public play in this move

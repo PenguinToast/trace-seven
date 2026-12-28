@@ -28,8 +28,12 @@ pub enum Grant {
     },
 }
 
-fn copies_breakers(p: &Piece) -> bool {
-    definition(p.id).is_some_and(|d| d.modifiers.contains(&Modifier::CopyHostedBreakers))
+pub(crate) fn copies(recipient: &Piece, program: &Piece) -> bool {
+    program.faceup
+        && program.host == Some(recipient.uid)
+        && definition(recipient.id)
+            .is_some_and(|d| d.modifiers.contains(&Modifier::CopyHostedBreakers))
+        && program.id.card().has_subtype("icebreaker")
 }
 
 /// Resolve by the recipient, physical source and print-scoped ability ID.
@@ -45,17 +49,14 @@ pub fn ability(g: &Game, uid: Uid, from: Uid, index: usize) -> Option<&'static A
     let d = definition(source.id)?;
     let host = source.host?;
     if host == uid {
-        return if copies_breakers(recipient) && source.id.card().has_subtype("icebreaker") {
+        return if copies(recipient, source) {
             d.ability(index)
         } else {
             d.granted_ability(index)
         };
     }
     let program = installed(host)?;
-    if copies_breakers(recipient)
-        && program.host == Some(uid)
-        && program.id.card().has_subtype("icebreaker")
-    {
+    if copies(recipient, program) {
         d.granted_ability(index)
     } else {
         None
@@ -199,14 +200,13 @@ pub(crate) fn offers(g: &Game, recipient: &Piece, out: &mut Vec<Action>) {
     if !recipient.id.card().has_subtype("icebreaker") {
         return;
     }
-    let copy = copies_breakers(recipient);
     let mut binding = None;
     for from in g
         .rig
         .iter()
         .filter(|p| p.faceup && p.host == Some(recipient.uid))
     {
-        let program = copy && from.id.card().has_subtype("icebreaker");
+        let program = copies(recipient, from);
         if !program && !definition(from.id).is_some_and(|d| !d.grants_host.is_empty()) {
             continue;
         }
@@ -236,25 +236,7 @@ pub(super) fn activate(g: &mut Game, uid: Uid, from: Uid, grant: Grant) -> Resul
                 crate::runner::paid::resolve_bound(g, uid, index, a)
             }
         }
-        Grant::Boost { cost, amount } => {
-            let Some(d) = definition(print) else {
-                return Err("Missing booster");
-            };
-            if d.breaker.is_none_or(|b| b.pump.counter().is_some())
-                || d.modifiers.iter().any(|m| {
-                    matches!(
-                        m,
-                        Modifier::StealthPump(_)
-                            | Modifier::MixedStealthPump { .. }
-                            | Modifier::ManualPump(_)
-                            | Modifier::BoostAndBreak { .. }
-                    )
-                })
-            {
-                return breakers::bound_pump(g, uid, from, cost, amount);
-            }
-            breakers::granted_pump(g, uid, from, cost, amount)
-        }
+        Grant::Boost { cost, amount } => breakers::bound_pump(g, uid, from, cost, amount),
         Grant::Break { cost, count } => {
             let b = breakers::breaker(g, print).ok_or("Missing granted interface")?;
             if b.payment == BreakPayment::Credits {

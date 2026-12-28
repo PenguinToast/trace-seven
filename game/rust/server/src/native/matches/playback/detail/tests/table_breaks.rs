@@ -99,8 +99,26 @@ fn every_selected_row_and_secondary_fee_survives_resumption() {
                 assert_eq!(quote["breakCounter"], json!({"type":"power","count":2}));
                 assert_eq!(quote["credits"], 2);
             }
-            "lobisomem" | "matryoshka" => assert_eq!(quote["credits"], 2, "{card}: {quote}"),
-            "boomerang" => assert_eq!(quote["credits"], 0, "{quote}"),
+            "lobisomem" => {
+                assert_eq!(quote["credits"], 2);
+                assert_eq!(quote["breakCounter"], json!({"type":"power","count":1}));
+            }
+            "matryoshka" => {
+                assert_eq!(quote["credits"], 2);
+                assert_eq!(quote["cardPayment"], json!({"kind":"flipHostedCopy"}));
+            }
+            "boomerang" => {
+                assert_eq!(quote["credits"], 0);
+                assert_eq!(quote["cardPayment"], json!({"kind":"trashSelf"}));
+                let message = record(
+                    &game,
+                    &choice(&game, Some(&rows), |a| g.action_terms(a).breaks.is_some()),
+                )
+                .message();
+                let caption = super::super::super::messages::english(&message).unwrap();
+                assert!(caption.ends_with(" · Trash"), "{caption}");
+                assert!(!caption.contains("0₡"));
+            }
             _ => unreachable!(),
         }
     }

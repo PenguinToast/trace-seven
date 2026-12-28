@@ -70,7 +70,7 @@ export function statFeedback(view: View, change: StatChange, name?: Message): Bo
   const { side, uid, cause, stat, from, to } = change
   if (stat === 'mission') return { side, target: 'mission', ...labeled(msg('Objective updated')), standalone: 'mission' }
   const effect = stat === 'iceTypes' ? iceTypes(to) : stat === 'subroutines'
-    ? subroutineSummary(from, to) : statLabel(stat, from, to)
+    ? subroutineSummary(change) : statLabel(stat, from, to)
   const target = uid ? 'card' : stat === 'handSize' ? 'hand' : stat === 'maxMemory' ? 'memory' : 'score'
   const body = name ? join([name, effect]) : effect
   const source = statSource(change)

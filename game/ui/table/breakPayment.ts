@@ -1,3 +1,4 @@
+import { cardPaymentMessage } from '../../engine/gameplayMessages.ts'
 import { breakCost } from '../../engine/breakPlan.ts'
 import { counter } from '../../engine/logMessages.ts'
 import { joinMessages, msg } from '../../engine/messages.ts'
@@ -6,6 +7,7 @@ import type { Action, CounterCost } from '../../types.ts'
 // Older recorded offers only name the explicit trash mode. The quote also
 // covers copied interfaces where the recipient has no such printed mode.
 export function trashesBreaker(a: Action) {
+  if (a.breakQuote?.cardPayment) return a.breakQuote.cardPayment.kind === 'trashSelf'
   return a.breakQuote?.trashSelf || a.abilityMode === 'trash'
 }
 
@@ -33,7 +35,7 @@ export function quotedPayment(a: Action, selected: number): BreakPayment | undef
 }
 
 export function trashGrip(n: number) {
-  return n === 1 ? msg('Trash a card from the grip') : msg('Trash {0} cards from your grip', n)
+  return cardPaymentMessage({ kind: 'trashGrip', count: n })
 }
 
 function amount(value: BreakAmount) {

@@ -2,6 +2,8 @@ import { examples } from './examples.ts'
 import type { View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { eventRef } from '../../engine/eventWindow.ts'
+import { msg } from '../../engine/messages.ts'
+import { positionBudget, view as validView } from '../../engine/replayBoard.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as L from '../../engine/logMessages.ts'
@@ -10,6 +12,7 @@ import { boardEvents } from '../../logEvents.ts'
 import { tableSounds } from '../../ui/audio/table.ts'
 import { motionTargets } from '../../ui/table/motionTargets.ts'
 import { boardChanges } from '../../ui/table/boardChanges.ts'
+import { subroutineChange } from '../../ui/table/subroutineChanges.ts'
 import { summarizeChanges } from '../../ui/table/changeSummary.ts'
 
 const samples = examples('boardChanges')
@@ -209,6 +212,45 @@ test('Leech weakens the ice once, while a pump and the end of the encounter keep
     assert.deepEqual(rolls(weakened, pumped), [])
     assert.deepEqual(rolls(pumped, passed), [])
   }
+})
+
+test('Identical granted instructions follow the receipt through insertions, removals and rewrites', () => {
+  const ice = { id: 'eli_1_0', uid: '86UT8AlWwvFZes', rezzed: true }
+  const core = msg('{0} core damage', 1), end = msg('End the run.')
+  const one = [core, end, end], two = [core, ...one]
+  const stat = { side: 'corp', uid: ice.uid, cause: { kind: 'hidden' }, stat: 'subroutines' } as const
+  const addition = { ...stat, from: one, to: two, previousRows: [null, 0, 1, 2] }
+  const add = subroutineChange(ice, ice, false, addition)!
+  assert.deepEqual(add.incoming, [0])
+  assert.deepEqual(add.shifted, [1, 2, 3])
+  const remove = subroutineChange(ice, ice, false, { ...stat, from: two, to: one, previousRows: [1, 2, 3] })!
+  assert.deepEqual(remove.removed.map(r => r.index), [0])
+  assert.deepEqual(remove.shifted, [0, 1, 2])
+  const mixed = subroutineChange(ice, ice, false, { ...stat, from: [end], to: [core, core], previousRows: [null, 0] })!
+  assert.deepEqual(mixed.incoming, [0, 1])
+  assert.deepEqual(mixed.removed, [])
+  assert.equal(mixed.caption, '+1 subroutine · 1 changed')
+
+  // A skipped frame or an older recording can still identify the duplicate
+  // by its encounter handle. Without either, retain the legacy approximation.
+  const face = (ids: string[]) => ({ ...ice, subs: ids.map(rowId => ({
+    rowId, label: 'Same', labelMessage: core, broken: false, fired: false,
+  })) })
+  const older = 'aaaaaaaaaaaaaa', newer = 'bbbbbbbbbbbbbb'
+  const before = face([older]), after = face([newer, older])
+  const legacy = { ...stat, from: [core], to: [core, core] }
+  assert.deepEqual(subroutineChange(before, after, false)?.incoming, [0])
+  assert.deepEqual(subroutineChange(before, after, false, legacy)?.incoming, [0])
+  assert.deepEqual(subroutineChange(ice, ice, false, legacy)?.incoming, [1])
+
+  const sample = samples.frame('hush-removes-all-four-gained/liveRows').runner
+  const check = (previousRows: (number | null)[]) => validView(structuredClone({
+    ...sample, statChanges: [{ ...addition, previousRows }],
+  }), positionBudget())
+  assert.ok(check(addition.previousRows))
+  assert.ok(!check([null, 0, 0, 1]))
+  assert.ok(!check([null, 0, 1, 3]))
+  assert.ok(!check([null, 0, 1]))
 })
 
 test('Hush removes all four gained instructions, including a broken one, and renumbers the printed one', () => {

@@ -223,7 +223,7 @@ fn one_approach_only_and_a_new_rez_reopens_the_install_or_its_bluff() {
         t.rez("palisade");
         t.window(Runner, "approach-ice");
         assert_eq!(t.ability(ARTIST), available);
-        assert!(t.g().action_terms(t.pump()).secondary);
+        assert!(!t.g().action_terms(t.pump()).counts_for_priority());
     }
     assert_eq!(real.corp(), bluff.corp());
     real.install();

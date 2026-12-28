@@ -1,6 +1,6 @@
 //! Puzzles describe an existing board. Issue each physical card exactly
 //! once in deterministic print order, then move it to its authored zone.
-use super::{Objective, Target, one};
+use super::{GrantPlayback, Objective, Target, one};
 use crate::{Deck, Game, Kind, Phase, Piece, Player, PrintId, Result, Side};
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -274,11 +274,11 @@ impl Position {
 
     /// A player's new attempt uses today's menus even for an old solution.
     pub fn open(self) -> Result<Game> {
-        self.place(crate::CURRENT_CARD_POOL)
+        self.place(crate::CURRENT_CARD_POOL, GrantPlayback::LegacyAttempt)
     }
 
-    /// Preserve the names available to the author. The recorded timing
-    /// version is metadata only and cannot change current game rules.
+    /// Preserve the names and explicit priority passes available to the
+    /// author. Eligibility and resolution always use today's rules.
     pub fn open_recording(self) -> Result<Game> {
         let pool = self
             .solution_pool
@@ -289,10 +289,10 @@ impl Position {
         {
             return Err(UNSUPPORTED);
         }
-        self.place(pool)
+        self.place(pool, GrantPlayback::LegacyRecording)
     }
 
-    fn place(self, pool: u8) -> Result<Game> {
+    fn place(self, pool: u8, legacy: GrantPlayback) -> Result<Game> {
         let mut g = Game::inventory(&format!("puzzle/{}", self.id), self.decks()?, 0)?;
         g.pool_version = pool;
         let solver_serial = 2 * FIRST_TURN - u32::from(self.side == Side::Corp);
@@ -303,6 +303,11 @@ impl Position {
         g.phase = Phase::Response;
         g.objective = Some(Objective {
             solver: self.side,
+            grant_playback: if self.solution_version.is_some_and(|version| version >= 13) {
+                GrantPlayback::Current
+            } else {
+                legacy
+            },
             approach: 0,
             target: self.target,
             progress: 0,

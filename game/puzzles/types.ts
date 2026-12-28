@@ -3,7 +3,7 @@ import type { CardPosition } from './locations.ts'
 import type { PlaybackMove } from '../engine/playbackMove.ts'
 import type { AbilityUse } from '../engine/abilityIdentity.ts'
 import { serverZones } from '../engine/state.ts'
-import { currentTimingVersion, type InitialTiming } from '../engine/timing.ts'
+import type { InitialTiming } from '../engine/timing.ts'
 import type { ArchivesOffer, Side, View } from '../types.ts'
 
 export function isCommunityPuzzle(id: string) {
@@ -11,7 +11,6 @@ export function isCommunityPuzzle(id: string) {
 }
 
 export const puzzleStartTurn = 5
-export const currentSolutionVersion = currentTimingVersion
 export const puzzleServerLimit = 24
 export const puzzleIntelLimit = 24
 export const puzzleInstallLimit = 30

@@ -10,7 +10,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use trace7_live::manual::breaker;
 use trace7_live::manual::{
-    Action, ManualMatch, RunChoice,
+    Action, CardPayment, ManualMatch, RunChoice,
     view::{counter_message, printed_title},
 };
 
@@ -57,6 +57,9 @@ pub(in super::super) enum Detail {
         counter_boost: Option<Counters>,
         #[serde(skip_serializing_if = "Option::is_none")]
         break_counter: Option<Counters>,
+        // Explicit null means this quote does not consume a card. Only
+        // recordings predating structured card costs omit the field.
+        card_payment: Option<CardPayment>,
     },
 }
 
@@ -196,6 +199,7 @@ impl Detail {
             },
             counter_boost: payment.counter_boost.map(counters),
             break_counter: payment.break_counter.map(counters),
+            card_payment: payment.card,
         })
     }
 
@@ -295,6 +299,8 @@ impl Detail {
                 credits,
                 counter_boost,
                 break_counter,
+                clicks,
+                card_payment,
                 ..
             } => {
                 let rows = join(
@@ -308,11 +314,30 @@ impl Detail {
                     printed_title(ice.id),
                     json!({"key":"Break {0}", "args":{"0":rows}}),
                 ];
-                if *credits > 0 || break_counter.is_none() {
+                if *credits > 0
+                    || (break_counter.is_none()
+                        && counter_boost.is_none()
+                        && card_payment.is_none()
+                        && clicks.unwrap_or(0) == 0)
+                {
                     parts.push(json!({"key":"{0}₡", "args":{"0":credits}}));
+                }
+                if let Some(n) = clicks.filter(|&n| n != 0) {
+                    let key = if n == 1 { "{n} click" } else { "{n} clicks" };
+                    parts.push(json!({"key":key,"args":{"n":n}}));
                 }
                 for c in [break_counter, counter_boost].into_iter().flatten() {
                     parts.push(counter_message(c.count, c.kind));
+                }
+                if let Some(card) = card_payment {
+                    parts.push(match card {
+                        CardPayment::TrashSelf => json!({"key":"Trash"}),
+                        CardPayment::TrashGrip(1) => json!({"key":"Trash a card from the grip"}),
+                        CardPayment::TrashGrip(n) => {
+                            json!({"key":"Trash {0} cards from your grip","args":{"0":n}})
+                        }
+                        CardPayment::FlipHostedCopy => json!({"key":"flip one copy"}),
+                    });
                 }
                 join(parts, " · ")
             }

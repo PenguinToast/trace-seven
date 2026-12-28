@@ -199,29 +199,35 @@ fn new_sub(next: &mut u64, origin: grants::RowOrigin, row: Row) -> Result<Sub> {
 /// Live refresh and historical projection must agree, but only live refresh
 /// may allocate new row identities. The common unchanged layout is linear
 /// and requires no extra storage.
+pub fn row_matcher<'a>(
+    before: impl Iterator<Item = grants::RowOrigin> + 'a,
+) -> impl FnMut(grants::RowOrigin) -> Option<usize> + 'a {
+    use std::collections::{HashMap, VecDeque};
+    let mut before = before.enumerate().peekable();
+    let mut unmatched = None;
+    move |origin| {
+        if unmatched.is_none()
+            && let Some((index, _)) = before.next_if(|&(_, row)| row == origin)
+        {
+            return Some(index);
+        }
+        let slots = unmatched.get_or_insert_with(|| {
+            let mut slots = HashMap::<_, VecDeque<usize>>::new();
+            for (index, row) in before.by_ref() {
+                slots.entry(row).or_default().push_back(index);
+            }
+            slots
+        });
+        slots.get_mut(&origin).and_then(VecDeque::pop_front)
+    }
+}
+
 fn align<'a>(
     saved: &'a [Sub],
     desired: impl Iterator<Item = (grants::RowOrigin, Row)> + 'a,
 ) -> impl Iterator<Item = (grants::RowOrigin, Row, Option<usize>)> + 'a {
-    use std::collections::{HashMap, VecDeque};
-    let mut unmatched = None;
-    desired.enumerate().map(move |(i, (origin, row))| {
-        let index = if saved.is_empty() {
-            None
-        } else if unmatched.is_none() && saved.get(i).is_some_and(|s| s.origin == origin) {
-            Some(i)
-        } else {
-            let slots = unmatched.get_or_insert_with(|| {
-                let mut slots = HashMap::<_, VecDeque<usize>>::new();
-                for (index, sub) in saved.iter().enumerate().skip(i) {
-                    slots.entry(sub.origin).or_default().push_back(index);
-                }
-                slots
-            });
-            slots.get_mut(&origin).and_then(VecDeque::pop_front)
-        };
-        (origin, row, index)
-    })
+    let mut previous = row_matcher(saved.iter().map(|s| s.origin));
+    desired.map(move |(origin, row)| (origin, row, previous(origin)))
 }
 
 pub(crate) fn refresh_rows(g: &mut Game) -> Result<()> {
@@ -997,13 +1003,22 @@ pub fn displayed_subroutines<'a>(
     g: &'a Game,
     p: &'a Piece,
 ) -> impl Iterator<Item = (Option<usize>, Row)> + 'a {
+    displayed_layout(g, p).map(|(_, row, index)| (index, row))
+}
+
+/// Receipts compare the same visible layout even outside an encounter, when
+/// there are no live row handles. Keep the physical origin server-side.
+pub fn displayed_layout<'a>(
+    g: &'a Game,
+    p: &'a Piece,
+) -> impl Iterator<Item = (grants::RowOrigin, Row, Option<usize>)> + 'a {
     let live = current_ice(g, p);
     let status = live.map_or(&[][..], |r| r.subs.as_slice());
     // A pass reaction and the movement window still show the encounter's
     // broken/fired rows. Its temporary grants expire for gameplay, but the
     // display retains their identities until the Runner moves inward.
     let retain = !status.is_empty() || live.is_some_and(|r| r.phase.name() == "encounter-ice");
-    align(status, layout(g, p, retain)).map(|(_, row, index)| (index, row))
+    align(status, layout(g, p, retain))
 }
 
 fn current_ice<'a>(g: &'a Game, p: &Piece) -> Option<&'a Run> {
