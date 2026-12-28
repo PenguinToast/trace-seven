@@ -42,6 +42,13 @@ and spend each acceleration card at most once across both agendas.
 The [follow-up tests](rust/ai/src/corp/tests/score_again.rs) also check
 when an early advance would expose the agenda without speeding up a win.
 
+Before [saving for a later score](rust/ai/src/corp/horizon/lane.rs),
+Hard Corp checks how many successful HQ runs the visible rig can afford
+when the Runner lets optional effects fire and pays only required costs.
+If those runs could drain the whole bank, advancing a protected agenda
+keeps progress across turns. A funded stop on HQ or a newly exposed
+steal can still justify waiting.
+
 On its last click, Hard Corp can [draw a known agenda](rust/ai/src/corp/breach/forecast.rs)
 even with a full HQ if stealing it from R&D would win without an extra payment.
 The strongest forecast attack on either central must drop from certain victory
@@ -103,6 +110,12 @@ it would leave the upgrade installed. It still considers known agendas,
 separate run rewards and urgent threats. The Runner can avoid triggering
 the refill by waiting, so the upgrade alone never rules out a win on
 the next mandatory draw.
+
+An ice subroutine can also [return cards from HQ to R&D](rust/ai/src/runner/selective.rs)
+before access. Hard Runner values a credit-only break at the cost of
+replacing the spare credits. It first sets aside the full break price,
+the remaining known approach, any known steal cost and its cash reserve.
+A broken, fired or replaced subroutine cannot trigger this decision.
 
 The [visit planner](rust/ai/src/runner/closing/visits.rs) counts attacks and
 breaches separately. A failed HQ run leaves first-breach access available.

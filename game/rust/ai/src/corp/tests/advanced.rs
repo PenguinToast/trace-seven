@@ -682,3 +682,42 @@ fn keep_a_long_agenda_hidden_until_advancing_speeds_up_the_score() {
         assert_eq!(t.game.piece(uid).unwrap().advancement, exposed);
     }
 }
+
+#[test]
+fn invest_in_a_safe_score_when_hq_runs_can_take_the_entire_bank() {
+    for (sapphires, protected, expected) in [
+        (0, false, "advance"),
+        (3, false, "advance"),
+        (3, true, "credit"),
+    ] {
+        let mut t = Office::listed(&[("lamprey", 1)]);
+        t.game.runner.deck.clear();
+        t.rig("lamprey");
+        t.live("vanilla", "new");
+        let room = t.game.servers.last().unwrap().id.clone();
+        let uid = t.put("ikawah_project", &room);
+        t.game.corp.credits = 1;
+        t.game.corp.clicks = 2;
+        t.game.corp.points = t.game.goal - 2;
+        // The Runner can let the Corp draw, recover and shuffle cards on
+        // every encounter. None of these rows costs money to pass.
+        t.game.runner.credits = 6;
+        for _ in 0..sapphires {
+            t.live("next_sapphire", "hq");
+        }
+        if protected {
+            t.live("vanilla", "hq");
+        }
+        // With no HQ stop, even two credit clicks leave the entire
+        // three-credit pool vulnerable. A counter stays on the agenda.
+        assert_eq!(
+            t.act().kind,
+            expected,
+            "{sapphires} layers, stop {protected}"
+        );
+        assert_eq!(
+            t.game.piece(uid).unwrap().advancement,
+            i16::from(!protected)
+        );
+    }
+}

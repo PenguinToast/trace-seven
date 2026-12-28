@@ -22,6 +22,8 @@ pub(super) fn effect<S: Serializer>(row: &Consequence, s: S) -> Result<S::Ok, S:
         #[serde(flatten)]
         preview: &'a Consequence,
         advance: bool,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        return_hq_to_rd: bool,
         net_damage: bool,
         pay_instead: Option<i64>,
         requires_subtype: Option<&'static str>,
@@ -30,6 +32,7 @@ pub(super) fn effect<S: Serializer>(row: &Consequence, s: S) -> Result<S::Ok, S:
     Terms {
         preview: row,
         advance: row.advance,
+        return_hq_to_rd: row.return_hq_to_rd,
         net_damage: row.net_damage,
         pay_instead: row.pay_instead,
         requires_subtype: row.requires_subtype,

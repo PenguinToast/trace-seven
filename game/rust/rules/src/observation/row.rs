@@ -18,6 +18,9 @@ pub struct Consequence {
     /// Risk depends on which installed cards could receive advancement.
     #[serde(skip)]
     pub advance: bool,
+    /// Firing can move cards out of HQ and replenish R&D before access.
+    #[serde(skip)]
+    pub return_hq_to_rd: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub tag: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -144,7 +147,7 @@ pub fn consequence(id: PrintId, row: Row) -> Option<Consequence> {
                 credit_loss: Some(i64::from(n)),
                 ..Default::default()
             },
-            Risk::None => return None,
+            Risk::None | Risk::ReturnHqToRd => return None,
             Risk::Credits => Consequence {
                 credit: true,
                 ..Default::default()
@@ -612,6 +615,10 @@ impl super::Row {
                 effect.requires_subtype = Some(kind);
             }
             effect.copy_sub = matches!(sub.instruction, Subroutine::Copy(_));
+            effect.return_hq_to_rd = matches!(
+                sub.instruction,
+                Subroutine::Dynamic(trace7_cards::ice::Risk::ReturnHqToRd, _)
+            );
             if let Subroutine::Resolve(effects) = sub.instruction {
                 use trace7_cards::{CorpEffect, Effect};
                 effect.advance = effects

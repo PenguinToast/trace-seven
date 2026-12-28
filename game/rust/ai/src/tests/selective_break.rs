@@ -32,9 +32,10 @@ fn encounter(ice: &str, tool: &str, root: &str, archived: bool) -> (Game, Action
             g.apply(Action::Run("hq".into())).unwrap();
             continue;
         }
-        if let Some(pump) = menu
-            .iter()
-            .find(|a| matches!(a, Action::Encounter(Choice::Pump { .. })))
+        if g.phase_name() == "encounter-ice"
+            && let Some(pump) = menu
+                .iter()
+                .find(|a| matches!(a, Action::Encounter(Choice::Pump { .. })))
             && g.observe(g.side, &menu)
                 .unwrap()
                 .run
@@ -54,6 +55,30 @@ fn hard() -> Context<'static> {
     Context {
         level: ARCHITECT,
         ..Default::default()
+    }
+}
+
+#[test]
+fn spare_cash_can_stop_an_hq_return_without_spending_the_last_credits() {
+    let (mut g, _) = encounter(
+        "next_sapphire",
+        "zu_13_key_master",
+        "shackleton_grid",
+        false,
+    );
+    for (cash, protect) in [(10, false), (60, true)] {
+        g.runner.credits = cash;
+        let menu = g.actions();
+        let view = g.observe(Runner, &menu).unwrap();
+        // Interrupt 0 taxed all three breaks. Both balances can legally
+        // cover that price, but only one leaves money for the breach.
+        let full = view.offers.iter().find(|a| a.auto_break).unwrap();
+        assert_eq!(full.credit_cost, 10);
+        let choice = decide(&view, &Memory::default(), hard()).unwrap();
+        assert_eq!(view.offers[choice.index].auto_break, protect);
+        if !protect {
+            assert_eq!(menu[choice.index], Action::Continue);
+        }
     }
 }
 

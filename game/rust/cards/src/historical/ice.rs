@@ -392,7 +392,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     crate::orders::Batch::RecoverFromArchives(p.rezzed_subtype("next") as u16),
                 )))
             }),
-            Dynamic(Risk::None, |p| {
+            Dynamic(Risk::ReturnHqToRd, |p| {
                 Some(Effect::Corp(CorpEffect::Batch(
                     crate::orders::Batch::ShuffleHand {
                         max: Some(p.rezzed_subtype("next") as u16),

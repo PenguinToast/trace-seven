@@ -684,6 +684,7 @@ pub enum Penalty {
 #[derive(Clone, Copy, Debug)]
 pub enum Risk {
     CreditLoss(u8),
+    ReturnHqToRd,
     Trash,
     None,
     Credits,

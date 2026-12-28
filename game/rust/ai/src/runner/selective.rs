@@ -331,6 +331,51 @@ impl Seat<'_> {
         }
     }
 
+    /// Cycling HQ before access can hide a prize and undo the Corp's next
+    /// mandatory draw. Value a credit-only break against the cash left
+    /// after the known approach and steal, without spending the reserve.
+    pub(crate) fn prevent_hq_return(&self, action: &Offer, fee: i64, worth: f64) -> bool {
+        use trace7_rules::cards::ice::{AfterBreak, BreakPayment};
+        let Some(run) = &self.view.run else {
+            return false;
+        };
+        let Some(ice) = &run.ice else { return false };
+        if self.level != ARCHITECT
+            || self.corp()
+            || run.temporary
+            || run.no_spend
+            || run.no_access
+            || !ice.rezzed
+            || ice.suppressed
+            || !ice
+                .subs
+                .iter()
+                .any(|row| row.unresolved() && row.effect.return_hq_to_rd)
+            || !rules(action).and_then(|d| d.breaker).is_some_and(|b| {
+                b.payment == BreakPayment::Credits && b.after_break == AfterBreak::Done
+            })
+        {
+            return false;
+        }
+        let site = self.server(&run.server);
+        let Some(slot) = site.ice.iter().position(|p| p.uid == ice.uid) else {
+            return false;
+        };
+        let inner = &site.ice[..slot];
+        let mut wallet = self.encounter_wallet(site);
+        // Charge the whole quote to the pool. A restricted credit might
+        // belong to a different breaker on the remaining route.
+        wallet.cash -= fee;
+        if wallet.cash < self.money_goal() || inner.iter().any(|p| !p.rezzed) {
+            return false;
+        }
+        let steal = self.known_steal_cost(site).unwrap_or_default();
+        self.float_finish(site, inner, wallet, steal)
+            .is_some_and(|left| {
+                left.cash >= self.money_goal() && self.cash_price(left.cash + fee, fee) <= worth
+            })
+    }
+
     /// At a mid-subroutine escape offer the first hit is already reflected
     /// in the grip. Price the rest against the same funds and inner layers
     /// used when considering leaving a row unbroken.

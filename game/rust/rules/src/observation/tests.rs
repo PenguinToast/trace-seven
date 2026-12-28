@@ -340,6 +340,37 @@ fn seat_terms_keep_tactical_information_out_of_previews_and_signed_quotes() {
 }
 
 #[test]
+fn hq_return_is_a_visible_policy_term_only_on_the_original_instruction() {
+    use trace7_cards::ice::{Row, RowLabel};
+    let mut g = table();
+    let uid = install(&mut g, "next_sapphire");
+    let v = g.observe(Runner, &g.actions()).unwrap();
+    let ice = &v.servers.iter().find(|s| s.id == "hq").unwrap().ice[0];
+    let effects: Vec<_> = ice.subs.iter().map(|r| r.effect.return_hq_to_rd).collect();
+    assert_eq!(effects, [false, false, true]);
+    let policy = serde_json::to_value(&ice.subs[2]).unwrap();
+    assert_eq!(policy["effect"]["returnHqToRd"], true);
+
+    let print = ice.id.unwrap();
+    let row = Row {
+        label: RowLabel::Printed(2),
+        instruction: crate::definition(print).unwrap().ice.unwrap().subs[2],
+    };
+    assert!(super::row::consequence(print, row).is_none());
+    let replaced = super::Row::visible(print, row, Some(1));
+    assert!(!replaced.effect.return_hq_to_rd);
+    assert_eq!(replaced.effect.damage, Some(1));
+
+    g.piece_mut(uid).unwrap().rezzed = false;
+    let hidden = g.observe(Runner, &g.actions()).unwrap();
+    assert!(
+        hidden.servers.iter().find(|s| s.id == "hq").unwrap().ice[0]
+            .subs
+            .is_empty()
+    );
+}
+
+#[test]
 fn actor_learns_subroutine_consequences_only_when_the_ice_is_visible() {
     let mut g = table();
     let uid = install(&mut g, "palisade");

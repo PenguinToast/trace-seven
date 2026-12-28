@@ -215,6 +215,16 @@ impl Seat<'_> {
             .corp_reply_at(self.credits, clicks, 1)
             .bank(clicks - need);
         let delayed = need > clicks || bank < need;
+        let earn = |n| self.corp_reply_at(self.credits, self.clicks, 0).bank(n);
+        // Banking only preserves progress if the credits survive the
+        // Runner's turn. Keep a safe advance when the visible rig can
+        // drain even a full turn of wages through successful HQ runs.
+        if delayed
+            && self.can_drain_savings(earn(self.clicks))
+            && self.reveal_risk(site, Layer::Current, earn(self.clicks - 1) - 1, 0, target) == 0.
+        {
+            return None;
+        }
         // Do not assume a probe will consume this reserve. Waiting
         // for it only helps if today's advance would open the score.
         if !delayed {
@@ -223,7 +233,6 @@ impl Seat<'_> {
                 return None;
             }
             let early = (need - 3).max(1);
-            let earn = |n| self.corp_reply_at(self.credits, self.clicks, 0).bank(n);
             let face = earn(self.clicks - early) - early;
             if self.reveal_risk(site, defense::Layer::Current, face.max(0), 0, target)
                 <= self.reveal_risk(site, defense::Layer::Current, earn(self.clicks), 0, target)

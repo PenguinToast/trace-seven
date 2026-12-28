@@ -665,6 +665,25 @@ impl Seat<'_> {
         self.breaches_after_install(site, wall, None)
     }
 
+    /// A Runner draining HQ can accept optional hits instead of buying
+    /// every break. Only count repeat trips the visible rig can sustain.
+    pub(super) fn can_drain_savings(&self, bank: i64) -> bool {
+        let loss = self.success_drain("hq", bank);
+        if loss == 0 || !self.arrival_succeeds("hq") {
+            return false;
+        }
+        let runs = 1 + (bank - 1) / loss;
+        if runs > self.runner_turn_clicks() {
+            return false;
+        }
+        let hq = self.server("hq");
+        let wall = self.guard(hq, bank).mandatory_cost();
+        !wall.purged
+            && (runs == 1 || !wall.single_use)
+            && runs * (wall.grip + wall.mandatory_damage()) <= self.view.runner.hand_size as i64
+            && self.funded_breaches(hq, wall) >= runs as usize
+    }
+
     fn breaches_after_install(
         &self,
         site: &Server,

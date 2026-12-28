@@ -2694,5 +2694,13 @@
       "When several cards can prevent a trash, you can choose which copy to use. Declining one copy leaves the others available.",
       "When you select subroutines, break buttons now distinguish abilities with the same price. Replays show card and counter costs."
     ]
+  },
+  {
+    "id": "hard-skirmish-long-games",
+    "title": "Bots push to finish long games",
+    "changes": [
+      "In Hard Skirmish, the Runner bot now spends spare credits to break subroutines that let the Corp refill R&D from HQ.",
+      "In Hard Skirmish, the Corp bot now advances a protected agenda when repeated runs on HQ could drain every credit it saves."
+    ]
   }
 ]

@@ -775,8 +775,14 @@ impl Seat<'_> {
             return if cover { 210 - price.min(35) * 2 } else { 0 };
         }
         let risk = self.encounter_risk(action);
-        if self.level > APPRENTICE && (risk == 0 || price * 5 > risk && risk < 60) {
-            return 0;
+        if self.level > APPRENTICE && risk < 60 {
+            let worth = risk as f64 / 5.;
+            if risk == 0
+                || price as f64 > worth
+                    && (counters > 0 || !self.prevent_hq_return(action, price, worth))
+            {
+                return 0;
+            }
         }
         210 - price.min(35) * 2 - counters.min(12)
     }
