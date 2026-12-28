@@ -260,7 +260,7 @@ impl Seat<'_> {
     ) -> Option<(i64, i64)> {
         let b = definition(id)?.breaker?;
         if !matches!(b.payment, BreakPayment::Credits)
-            || b.trash_after_run
+            || b.trash_after_run()
             || self.installed(id.name())
         {
             return None;

@@ -302,6 +302,136 @@ fn multilingual_deltas_authenticate_the_exact_encoded_length_and_content() {
 }
 
 #[test]
+fn a_paid_mayfly_break_requires_the_reader_to_keep_its_follow_up() {
+    use trace7_rules::run::Choice as Ice;
+    let mut game = ManualMatch::from_puzzle(&serde_json::json!({
+        "id":"guard", "side":"runner", "clicks":4, "target":{"kind":"points"},
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":4},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":4},
+        "rig":["mayfly"],
+        "servers":[{"id":"hq","ice":["zed_1_0"],"root":[{"id":"tyrs_hand","rezzed":true}]}]
+    }))
+    .unwrap();
+    let binding = Binding {
+        seed: "puzzle/guard",
+        formats: ["puzzle"; 2],
+        ..at(0)
+    };
+    let reopen = |game: &ManualMatch| {
+        let saved = snapshot(game, &());
+        assert_ne!(saved.requires & (1 << 7), 0);
+        let (_, frame) = binding.save_step(game, &(), None).unwrap();
+        let (cold, ()) = binding.resume_step(&frame).unwrap();
+        same(game, &cold);
+        cold
+    };
+    let run = Action::Run("hq".into());
+    for _ in 0..16 {
+        if game.menu(Side::Runner).contains(&run) {
+            break;
+        }
+        apply(&mut game, Action::Continue);
+    }
+    apply(&mut game, run);
+    for _ in 0..16 {
+        let printed = game
+            .menu(Side::Runner)
+            .iter()
+            .find(|a| matches!(a, Action::Encounter(Ice::Break { .. })))
+            .cloned();
+        if let Some(printed) = printed {
+            apply(&mut game, printed);
+            break;
+        }
+        apply(&mut game, Action::Continue);
+    }
+    let mut paid = reopen(&game);
+    apply(&mut paid, Action::Encounter(Ice::Sub(0)));
+    let mut guard = reopen(&paid);
+    let mayfly = guard
+        .game
+        .rig
+        .iter()
+        .find(|p| p.id.name() == "mayfly")
+        .unwrap()
+        .uid;
+    assert_eq!(guard.game.side, Side::Corp);
+
+    // Model a reader that drops the new confirmation terms. The
+    // authenticated envelope must no longer agree with its position.
+    let mut stored = Value::serialized(&snapshot(&guard, &())).unwrap();
+    let queue = field(field(&mut stored, "game"), "queue");
+    let confirm = field(queue, "pending")
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .map(|entry| field(entry, "task"))
+        .find(|task| {
+            task.as_map()
+                .is_some_and(|m| m.iter().any(|(k, _)| k.as_text() == Some("ConfirmBreak")))
+        })
+        .unwrap();
+    field(confirm, "ConfirmBreak")
+        .as_map_mut()
+        .unwrap()
+        .retain(|(k, _)| k.as_text() != Some("resolution"));
+    let (bytes, _) = binding
+        .seal(cbor(&stored).unwrap(), None, MAX_DELTAS)
+        .unwrap();
+    let stripped = binding.open_step(&bytes, None).unwrap();
+    assert!(matches!(
+        binding.resume_step::<()>(&stripped),
+        Err(Failure::Unsupported)
+    ));
+
+    apply(
+        &mut guard,
+        Action::CorpChoice(trace7_rules::corp_extra::orders::Choice::Amount(0)),
+    );
+    assert_eq!(snapshot(&guard, &()).requires & (1 << 7), 0);
+    assert_eq!(guard.game.runner.credits, 3);
+    for _ in 0..16 {
+        if guard
+            .menu(Side::Runner)
+            .contains(&Action::Encounter(Ice::JackOut))
+        {
+            break;
+        }
+        apply(&mut guard, Action::Continue);
+    }
+    apply(&mut guard, Action::Encounter(Ice::JackOut));
+    // Manual timing exposes run-end priority before the delayed trash.
+    for _ in 0..16 {
+        if guard.game.run.is_none() {
+            break;
+        }
+        apply(&mut guard, Action::Continue);
+    }
+    assert!(guard.game.run.is_none());
+    assert!(guard.game.runner.discard.iter().any(|p| p.uid == mayfly));
+}
+
+#[test]
+fn older_turn_boosts_survive_checkpoint_reopening_without_a_new_requirement() {
+    let game = starter("test");
+    let mut stored = Value::serialized(&snapshot(&game, &())).unwrap();
+    let legacy = Value::serialized(&[(1u32, 2i16)]).unwrap();
+    add(
+        field(field(&mut stored, "game"), "runner_state"),
+        "turn_pump",
+        legacy.clone(),
+    );
+    let (cold, ()) = at(0).resume_step(&key(&stored)).unwrap();
+    let mut roundtrip = Value::serialized(&snapshot(&cold, &())).unwrap();
+    assert_eq!(
+        field(&mut roundtrip, "requires"),
+        field(&mut stored, "requires")
+    );
+    let state = field(field(&mut roundtrip, "game"), "runner_state");
+    assert_eq!(*field(state, "turn_pump"), legacy);
+}
+
+#[test]
 fn a_bank_can_pay_for_its_own_sacrifice_across_two_checkpoints() {
     use trace7_rules::{run::Choice as Ice, runner::Choice as Runner};
 

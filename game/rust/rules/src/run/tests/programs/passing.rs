@@ -1109,13 +1109,30 @@ fn choosing_a_new_host_pays_only_after_a_fresh_legal_target() {
 fn both_players_commit_to_drawing_before_either_sees_the_card() {
     let mut g = table();
     let source = install(&mut g, "umbrella");
+    let host = install(&mut g, "baba_yaga");
+    g.piece_mut(source).unwrap().host = Some(host);
     let ice = install(&mut g, "enigma");
     encounter(&mut g, "hq");
     assert!(full(&g, source).is_none());
     let before = (g.runner.hand.len(), g.corp.hand.len());
-    g.trigger_on(source, crate::Event::Break, Some(ice))
-        .unwrap();
-    g.settle().unwrap();
+    // The host copies the paid text including the conditional draw, but
+    // not Umbrella's separate restriction on interfacing without a trojan.
+    current(&mut g).unwrap().breaks.strengthen(host, 2).unwrap();
+    g.apply(Encounter(Choice::Granted {
+        uid: host,
+        from: source,
+        grant: Grant::Break {
+            cost: 2,
+            count: BreakLimit::Fixed(3),
+        },
+    }))
+    .unwrap();
+    let mut g = restore(&g);
+    g.apply(Encounter(Choice::Sub(0))).unwrap();
+    g.apply(Encounter(Choice::Done)).unwrap();
+    assert_eq!(active(&g).unwrap().ice, Some(ice));
+    assert_eq!(active(&g).unwrap().subs[0].by, Some(host));
+    assert_eq!(g.runner.credits, 10);
     assert_eq!(g.side, Runner);
     g.apply(Action::Answer(true)).unwrap();
     let mut decline = restore(&g);

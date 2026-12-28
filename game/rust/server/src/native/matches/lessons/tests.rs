@@ -109,6 +109,7 @@ fn has(pile: &Value, id: &str) -> bool {
 
 impl Walk {
     fn open(key: &str) -> Self {
+        crate::native::KEY.get_or_init(|| [42; 32]);
         let script = find(key).unwrap();
         let role = if script.side == Corp {
             trace7_command::Side::Corp
@@ -157,15 +158,15 @@ impl Walk {
         let primary = step
             .target(&seat)
             .unwrap_or_else(|| panic!("{} step {n} in {}", script.key, seat.phase));
-        let instruction = step.instruction(
-            &seat,
-            (0..seat.offers.len()).rev().map(|i| (i, i.to_string())),
-            &script.steps,
-            n,
-        );
+        let signed = SignedMenu::new(&self.session, &self.game, seat.side);
+        let mut keys = (0..seat.offers.len())
+            .map(|i| signed.key(i))
+            .collect::<Vec<_>>();
+        let instruction =
+            step.instruction(&seat, keys.iter().cloned().enumerate(), &script.steps, n);
         if seat.side == script.side {
-            let cue = instruction.unwrap();
-            assert_eq!(cue["key"], primary.to_string());
+            let cue = instruction.as_ref().unwrap();
+            assert_eq!(cue["key"], keys[primary]);
             for field in ["title", "text"] {
                 assert!(cue[field].as_str().is_some_and(|s| !s.is_empty()));
             }
@@ -173,16 +174,21 @@ impl Walk {
             assert!(instruction.is_none());
             assert_eq!(self.session.guided_bot(&seat).unwrap(), Some(primary));
         }
-        // Matching needs only typed offers. When two physical copies have
-        // the same printed rule the cue may select either one.
+        // Reordering the menu must preserve every term, including the
+        // physical copy, the chosen breaker activation and the signed key.
+        let picked = seat.offers[primary].clone();
         seat.offers.reverse();
+        keys.reverse();
         let alternate = step.target(&seat).unwrap();
-        let a = &seat.offers[alternate];
-        let b = &seat.offers[seat.offers.len() - primary - 1];
+        assert_eq!(seat.offers[alternate], picked);
         assert_eq!(
-            (a.kind, a.id, &a.server, &a.mode, a.access, a.answer),
-            (b.kind, b.id, &b.server, &b.mode, b.access, b.answer)
+            step.instruction(&seat, keys.into_iter().enumerate(), &script.steps, n),
+            instruction
         );
+        if seat.side != script.side {
+            let opponent = self.session.guided_bot(&seat).unwrap().unwrap();
+            assert_eq!(seat.offers[opponent], picked);
+        }
         seat.offers.reverse();
         (seat, primary)
     }

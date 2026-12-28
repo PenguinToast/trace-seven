@@ -35,9 +35,9 @@ impl Binding {
 impl Game {
     /// Project only the event and its local rank among this source's
     /// currently offered parts. The global IDs could disclose past windows.
-    pub(crate) fn trigger_part(
+    pub fn trigger_part<'a>(
         &self,
-        menu: &[Action],
+        menu: impl IntoIterator<Item = &'a Action>,
         action: &Action,
     ) -> Option<(Option<Event>, usize)> {
         fn part(a: &Action) -> Option<(Uid, InstructionId)> {
@@ -51,7 +51,7 @@ impl Game {
         let (source, id) = part(action)?;
         let (_, _, event) = self.order_binding(action)?;
         let rank = menu
-            .iter()
+            .into_iter()
             .filter_map(part)
             .filter(|(uid, sibling)| *uid == source && sibling.0 < id.0)
             .count();

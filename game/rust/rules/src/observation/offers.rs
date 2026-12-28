@@ -238,6 +238,7 @@ impl Board<'_> {
             trigger: g.order_binding(a).is_some(),
             trash_from_hq: terms.trash_from_hq().unwrap_or_default(),
             dynamic_ability: terms.dynamic_ability,
+            boost_duration: terms.boost_duration,
             early_answer: terms.early_answer,
             secondary: terms.secondary,
             click_cost: terms.clicks.unwrap_or_default().into(),

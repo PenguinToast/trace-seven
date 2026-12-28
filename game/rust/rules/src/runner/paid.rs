@@ -194,11 +194,11 @@ pub(super) fn pay_program_trade(
 /// A printed strength ability and a breaker pump buy the same increase.
 /// Capture its owner before any cost reaction can replace the program.
 pub(super) fn effects(g: &mut Game, source: Uid, ability: &Ability) -> Result<()> {
-    if let [crate::Effect::Runner(trace7_cards::RunnerEffect::Boost(amount))] = ability.effects() {
+    if let Some(amount) = ability.self_boost() {
         let owner = crate::run::BoostOwner::capture(g, source)?;
         g.queue.push(crate::effects::Task::BoostAfterPayment {
             source,
-            amount: *amount,
+            amount,
             owner: Some(owner),
         });
         return Ok(());

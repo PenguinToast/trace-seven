@@ -552,6 +552,23 @@ impl Game {
     /// seats may arrange just the ready instructions. A suspended parent,
     /// a previously deferred slot or a separate run list cannot join them.
     pub fn order_occurrences(&self) -> impl Iterator<Item = (Uid, Event)> + '_ {
+        self.order_instructions()
+            .map(|(_, uid, event)| (uid, event))
+    }
+
+    /// Smart may hide individual instructions, including one of several
+    /// from the same card. Preserve the pending order of those still shown.
+    pub fn offered_order<'a>(&self, actions: impl Iterator<Item = &'a Action>) -> Vec<Uid> {
+        let offered = actions
+            .filter_map(|a| self.order_binding(a).map(|(key, _, _)| key))
+            .collect::<std::collections::HashSet<_>>();
+        self.order_instructions()
+            .filter(|&(id, _, _)| offered.contains(&OrderKey::Occurrence(id)))
+            .map(|(_, uid, _)| uid)
+            .collect()
+    }
+
+    fn order_instructions(&self) -> impl Iterator<Item = (InstructionId, Uid, Event)> + '_ {
         let runner = match (self.phase, &self.runner_pending) {
             (crate::Phase::Runner, Some(crate::runner::Pending::Order { remaining })) => {
                 remaining.as_slice()
@@ -560,12 +577,12 @@ impl Game {
         };
         self.corp_instructions()
             .iter()
-            .map(|t| (t.source, t.event))
+            .map(|t| (t.binding.id, t.source, t.event))
             .chain(
                 runner
                     .iter()
                     .filter(|t| t.ready(self))
-                    .map(|t| (t.source, t.event)),
+                    .map(|t| (t.binding.id, t.source, t.event)),
             )
     }
 

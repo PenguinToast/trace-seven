@@ -408,6 +408,8 @@ pub struct Ability {
     pub warning: Option<ActivationWarning>,
     /// Strategic income opt-in bound to this stable ability identity.
     pub payout: Option<crate::economy::Payout>,
+    /// Opt in to pump timing and shortcuts independently of display terms.
+    pub pump: Option<PumpOffer>,
     activation: Activation,
     pub quote: fn(Counters) -> Offer,
 }
@@ -433,6 +435,37 @@ impl Ability {
             [Effect::Load(n), Effect::TakeAll] => Payout::TakeAllPlus(*n),
             [effect, ..] => Payout::Fixed(effect.credit_gain().expect("No income instruction")),
             _ => panic!("No income instruction"),
+        });
+        self
+    }
+
+    /// A direct increase belongs to the activating program. Increases to
+    /// a chosen breaker and power counters have different rules.
+    pub const fn self_boost(&self) -> Option<i16> {
+        match self.activation {
+            Activation::Resolve([Effect::Runner(crate::RunnerEffect::Boost(amount))])
+            | Activation::ResolveWithLimit([Effect::Runner(crate::RunnerEffect::Boost(amount))]) => {
+                Some(*amount)
+            }
+            Activation::Encounter(Encounter::BoostSelf(amount)) => Some(amount),
+            _ => None,
+        }
+    }
+
+    /// Preserve the printed Smart timing opt-in. The cost and effect,
+    /// including the amount bought by one grip card, are declared once.
+    pub(crate) const fn pump(mut self) -> Self {
+        self.pump = Some(match (self.cost, self.self_boost()) {
+            (Cost::TrashGrip, Some(amount)) => PumpOffer::Grip(amount),
+            (_, Some(_)) => PumpOffer::Boost,
+            _ if matches!(
+                self.activation,
+                Activation::Resolve([Effect::Runner(crate::RunnerEffect::Power(_))])
+            ) =>
+            {
+                PumpOffer::Stored
+            }
+            _ => panic!("Pump requires a printed strength or power instruction"),
         });
         self
     }
@@ -770,6 +803,7 @@ pub(crate) const fn action(
         cost,
         quote,
         payout: None,
+        pump: None,
         activation: Activation::Resolve(effects),
         single_click: false,
         mode: None,
@@ -905,11 +939,11 @@ pub enum QuickTarget {
     PumpToBreak,
 }
 
-/// Strength offers have different lifetimes even when they share the
-/// pump action on the board.
+/// Payment and storage for abilities using the pump shortcut. Their
+/// actual lifetime depends on the recipient and live rules window.
 #[derive(Clone, Copy, Debug)]
 pub enum PumpOffer {
-    Encounter,
+    Boost,
     Grip(i16),
     Stored,
 }
@@ -931,7 +965,6 @@ pub struct Offer {
     pub quick: Option<Quick>,
     pub blocked_at_ice: Option<QuickTarget>,
     pub dynamic: Option<&'static str>,
-    pub pump: Option<PumpOffer>,
     /// Expose a separate credit quote for clients planning a paid ability.
     /// Some activations present the price only in their localized terms.
     pub quote_credits: bool,
@@ -953,7 +986,6 @@ impl Offer {
             quick: None,
             blocked_at_ice: None,
             dynamic: None,
-            pump: None,
             quote_credits: true,
         }
     }

@@ -917,7 +917,7 @@ pub(crate) fn smart_ability(g: &Game, uid: Uid, index: usize, window: &str) -> b
     }
     // A pump is available whenever another reason opens the window.
     // Deciding whether to pause must never inspect private grip identities.
-    let pump = ability.is_some_and(|a| (a.quote)(g.ability_counters(p)).pump.is_some());
+    let pump = ability.is_some_and(|a| a.pump.is_some());
     if !pump && window == "response" && p.id.card().side == g.active {
         return true;
     }

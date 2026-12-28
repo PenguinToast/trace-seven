@@ -96,7 +96,11 @@ fn menu(game: &ManualMatch, keys: &[Vec<u8>], limit: usize) -> Vec<Input> {
         }
         for count in 2..=singles.len() {
             permutations(&singles, count, &mut vec![], &mut |p| {
-                if game.check_order(g.side, p, TriggerPlan::Order).is_ok() {
+                let actions: Vec<_> = p.iter().map(|&i| offered[i].clone()).collect();
+                if game
+                    .check_order(g.side, &actions, TriggerPlan::Order)
+                    .is_ok()
+                {
                     out.push(Input::Order(p.to_vec()));
                 }
             });
@@ -253,7 +257,10 @@ impl Walk<'_> {
                     Input::Picks(p) => {
                         next.apply_picks(seat, rev, p.iter().map(|&i| copy(&offered[i])).collect())
                     }
-                    Input::Order(p) => next.apply_order(seat, rev, p, TriggerPlan::Order),
+                    Input::Order(p) => {
+                        let actions: Vec<_> = p.iter().map(|&i| offered[i].clone()).collect();
+                        next.apply_order(seat, rev, &actions, TriggerPlan::Order)
+                    }
                 };
                 result.unwrap_or_else(|e| panic!("offered choice rejected at {path}: {e}"));
                 if self.lethal_hit && depth == 0 {

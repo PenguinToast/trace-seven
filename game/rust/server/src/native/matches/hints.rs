@@ -130,6 +130,7 @@ fn requirement(c: Condition) -> Option<Value> {
 }
 
 struct Seat<'a> {
+    encountered_ice: Option<&'a Value>,
     view: &'a Value,
     player: &'a Value,
     phase: &'a str,
@@ -603,6 +604,7 @@ pub(super) fn explain(view: &Value, game: &Game) -> Option<Value> {
     let priority = view["decision"] == side;
     let player = &view[side];
     let mut seat = Seat {
+        encountered_ice: super::board::encountered_ice(view).filter(|ice| ice["rezzed"] == true),
         view,
         player,
         phase,
@@ -663,8 +665,12 @@ pub(super) fn explain(view: &Value, game: &Game) -> Option<Value> {
                 seat.runner_card(slot, p, print, None);
             }
         }
+        let mut current = seat.encountered_ice;
         for server in rows(&view["servers"]) {
             for ice in rows(&server["ice"]) {
+                if current.is_some_and(|p| p["uid"] == ice["uid"]) {
+                    current = None;
+                }
                 for hosted in rows(&ice["hosted"]) {
                     if let Some((slot, print)) = printed(hosted)
                         && !print.card().side.is_corp()
@@ -675,6 +681,9 @@ pub(super) fn explain(view: &Value, game: &Game) -> Option<Value> {
                 }
                 seat.ice_ability(ice);
             }
+        }
+        if let Some(ice) = current {
+            seat.ice_ability(ice);
         }
         seat.access();
     }

@@ -4,9 +4,8 @@ use super::*;
 
 impl Editor {
     pub(super) fn record_archives(&mut self, choice: BoardChoice, req: &Input) -> Result<()> {
-        let initial = choice.index;
         let mut next = choice.into_archive_steps(&self.game)?;
-        let mut index = next(&self.game).filter(|i| *i == initial).ok_or(STALE)?;
+        let mut index = next(&self.game).ok_or(STALE)?;
         loop {
             if self.moves.len() >= 300 {
                 return Err("A solution can have up to 300 decisions.".into());

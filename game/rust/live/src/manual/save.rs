@@ -190,6 +190,9 @@ fn capabilities(g: &Game) -> u64 {
         | (u64::from(g.runner_state.installation_ids) << 4)
         | (u64::from(g.runner_state.paid_moves) << 5)
         | (u64::from(g.runner_state.interface_payments) << 6)
+        | (u64::from(g.has_bound_break()) << 7)
+        | (u64::from(g.has_bound_exposure()) << 8)
+        | (u64::from(g.has_scoped_turn_pumps()) << 9)
 }
 
 pub struct Binding<'a> {

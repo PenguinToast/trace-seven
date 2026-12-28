@@ -214,11 +214,11 @@ pub(crate) const CARDS: crate::Definitions = &[
                     cue: Some("charge"),
                     stores: Some("power"),
                     label: Label::Custom(Key("Pay 2 credits to place 1 power counter")),
-                    pump: Some(crate::ability::PumpOffer::Stored),
                     blocked_at_ice: Some(crate::ability::QuickTarget::PumpToBreak),
                     ..Offer::new(Key("Add 1 power counter"))
                 },
-            )],
+            )
+            .pump()],
             ..Definition::EMPTY
         },
     ),

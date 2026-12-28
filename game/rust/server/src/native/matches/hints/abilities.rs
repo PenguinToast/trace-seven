@@ -377,7 +377,7 @@ impl<'a> Seat<'a> {
         }
         match a.encounter() {
             Some(Encounter::BreakExcept) => {
-                let ice = self.encountered_ice()?;
+                let ice = self.encountered_ice?;
                 let source = self.game.rig.iter().find(|p| self.game.handle(p) == slot)?;
                 if self.game.break_exceptions(source.uid).next().is_none()
                     || self.break_restriction(piece, ice).is_some()
@@ -386,7 +386,7 @@ impl<'a> Seat<'a> {
                 }
             }
             Some(Encounter::ManualBreak(accepts)) => {
-                let ice = self.encountered_ice()?;
+                let ice = self.encountered_ice?;
                 let (_, id) = printed(ice)?;
                 if !accepts(id.card(), ice["strength"].as_i64()? as i16)
                     || self.break_restriction(piece, ice).is_some()
@@ -400,7 +400,7 @@ impl<'a> Seat<'a> {
                 | Encounter::Sweep
                 | Encounter::BreakType { .. },
             ) => {
-                let ice = self.encountered_ice()?;
+                let ice = self.encountered_ice?;
                 let accepts = |class: trace7_live::manual::cards::Class| {
                     class
                         .subtype()
@@ -433,7 +433,7 @@ impl<'a> Seat<'a> {
                 }
             }
             Some(Encounter::BreakEdge(edge)) => {
-                let ice = self.encountered_ice()?;
+                let ice = self.encountered_ice?;
                 let rows = ice["subs"].as_array()?;
                 if edge
                     .index(rows.len())
@@ -454,7 +454,7 @@ impl<'a> Seat<'a> {
                 if host_only && host.is_none_or(|h| self.view["run"]["ice"] != h["uid"]) {
                     return Some(msg("Only on the ice hosting this card."));
                 }
-                if let Some(reason) = self.break_restriction(piece, self.encountered_ice()?) {
+                if let Some(reason) = self.break_restriction(piece, self.encountered_ice?) {
                     return Some(reason);
                 }
             }
@@ -471,13 +471,13 @@ impl<'a> Seat<'a> {
                 }
             }
             Some(Encounter::WeakenIfStrong(_)) => {
-                let required = self.encountered_ice()?["strength"].as_i64()?;
+                let required = self.encountered_ice?["strength"].as_i64()?;
                 if piece["strength"].as_i64()? < required {
                     return Some(amount("Requires strength {0}.", required as u64));
                 }
             }
             Some(Encounter::TrashIce { maximum }) => {
-                if self.encountered_ice()?["strength"].as_i64()? > i64::from(maximum) {
+                if self.encountered_ice?["strength"].as_i64()? > i64::from(maximum) {
                     return Some(
                         json!({"key":"Requires ice with strength {0} or less.","args":{"0":maximum}}),
                     );
@@ -488,7 +488,7 @@ impl<'a> Seat<'a> {
                 | Encounter::PreventEnd(class)
                 | Encounter::Bypass { class, .. }),
             ) => {
-                let ice = self.encountered_ice()?;
+                let ice = self.encountered_ice?;
                 let (_, id) = printed(ice)?;
                 if class
                     .subtype()
@@ -522,7 +522,7 @@ impl<'a> Seat<'a> {
                 }
             }
             Some(Encounter::Infect(class)) => {
-                let ice = self.encountered_ice()?;
+                let ice = self.encountered_ice?;
                 if class
                     .subtype()
                     .is_some_and(|kind| !super::breakers::has_type(ice, kind))
@@ -531,7 +531,7 @@ impl<'a> Seat<'a> {
                 }
             }
             Some(Encounter::SwapAdjacent(class)) => {
-                let ice = self.encountered_ice()?;
+                let ice = self.encountered_ice?;
                 if class
                     .subtype()
                     .is_some_and(|kind| !super::breakers::has_type(ice, kind))
@@ -662,9 +662,16 @@ impl<'a> Seat<'a> {
             else {
                 continue;
             };
-            let terms = view::ability_terms(a, print, counters);
+            let mut terms = view::ability_terms(a, print, counters);
             if terms.is_null() {
                 continue;
+            }
+            if let Some(detail) = self
+                .game
+                .ability_boost_duration(source, a)
+                .and_then(view::boost_detail)
+            {
+                terms["detail"] = msg(detail);
             }
             let ice = &self.view["run"]["ice"];
             let highlight = self.priority

@@ -62,12 +62,7 @@ impl Seat<'_> {
             msg("Requires priority in a paid ability window.")
         };
         let mut detail = msg("Requires a stealth credit.");
-        if self.phase != "encounter-ice" && self.view["run"]["phase"] != "encounter-ice" {
-            let duration = msg(if self.game.pump_lasts(p.uid) {
-                "this run"
-            } else {
-                "expires immediately"
-            });
+        if let Some(duration) = view::boost_detail(self.game.pump_duration(p.uid)).map(msg) {
             detail = json!({"key":"@join","args":{"0":detail,"1":duration,"separator":" · "}});
         }
         let quoted = |n: i16| {
@@ -86,6 +81,11 @@ impl Seat<'_> {
         self.add(slot, "pump", terms, reason);
     }
 
+    fn pump_detail(&self, slot: &str) -> Option<Value> {
+        let p = self.game.rig.iter().find(|p| self.game.handle(p) == slot)?;
+        view::boost_detail(self.game.pump_duration(p.uid)).map(msg)
+    }
+
     fn stealth_boost(&mut self, slot: &str, breaker: Breaker, amount: i16, order: Option<u8>) {
         if self
             .menu()
@@ -102,24 +102,15 @@ impl Seat<'_> {
             terms["cue"] = "weaken".into();
             if self.phase != "encounter-ice" {
                 reason = Some(msg("Only while encountering ice."));
-            } else if let Some(ice) = self.encountered_ice()
+            } else if let Some(ice) = self.encountered_ice
                 && breaker.class.subtype().is_some_and(|ty| !has_type(ice, ty))
             {
                 reason = Some(msg("Wrong ice subtype."));
             }
         } else {
             terms["effect"] = json!({"key":"+{0} strength","args":{"0":amount}});
-            if self.phase != "encounter-ice" && self.view["run"]["phase"] != "encounter-ice" {
-                let lasts = self
-                    .game
-                    .rig
-                    .iter()
-                    .any(|p| self.game.handle(p) == slot && self.game.pump_lasts(p.uid));
-                terms["detail"] = msg(if lasts {
-                    "this run"
-                } else {
-                    "expires immediately"
-                });
+            if let Some(duration) = self.pump_detail(slot) {
+                terms["detail"] = duration;
             }
         }
         let reason = self.closed_ability().or(reason).unwrap_or_else(|| {
@@ -155,16 +146,6 @@ impl Seat<'_> {
                 self.break_offer(slot, ice, Interface::Grip);
             }
         }
-    }
-
-    pub(super) fn encountered_ice(&self) -> Option<&Value> {
-        let run = &self.view["run"];
-        let server = rows(&self.view["servers"])
-            .iter()
-            .find(|s| s["id"] == run["server"])?;
-        let position = run["position"].as_u64()?.checked_sub(1)?;
-        let ice = rows(&server["ice"]).get(usize::try_from(position).ok()?)?;
-        (ice["rezzed"] == true).then_some(ice)
     }
 
     pub(super) fn break_restriction(&self, piece: &Value, ice: &Value) -> Option<Value> {
@@ -209,7 +190,7 @@ impl Seat<'_> {
                 msg("Only while encountering ice.")
             });
         }
-        let Some(ice) = self.encountered_ice() else {
+        let Some(ice) = self.encountered_ice else {
             return blocked(msg("Only while encountering ice."));
         };
         let (slot, _) = printed(ice)?;
@@ -440,7 +421,7 @@ impl Seat<'_> {
             } else if !pump && self.phase != "encounter-ice" {
                 msg("Only while encountering ice.")
             } else if !pump
-                && let Some(ice) = self.encountered_ice()
+                && let Some(ice) = self.encountered_ice
                 && breaker(self.game, print)
                     .and_then(|b| b.class.subtype())
                     .is_some_and(|kind| !has_type(ice, kind))
@@ -455,7 +436,7 @@ impl Seat<'_> {
             {
                 msg("No subroutines left to break.")
             } else if !pump
-                && let Some(ice) = self.encountered_ice()
+                && let Some(ice) = self.encountered_ice
                 && let (Some(strength), Some(required)) =
                     (piece["strength"].as_u64(), ice["strength"].as_u64())
                 && strength < required
@@ -471,7 +452,7 @@ impl Seat<'_> {
                     amount("Trash {0} cards from your grip", n.into())
                 }
             } else if !pump
-                && let Some(ice) = self.encountered_ice()
+                && let Some(ice) = self.encountered_ice
                 && let Some(reason) = self.break_restriction(piece, ice)
             {
                 reason
@@ -482,7 +463,8 @@ impl Seat<'_> {
             } else {
                 msg("Requires priority in a paid ability window.")
             };
-            let fields = view::interface_quote(self.game, terms, pump);
+            let duration = pump.then(|| self.game.pump_duration(uid));
+            let fields = view::interface_quote(self.game, terms, duration);
             let both = self.game.manual_interface(uid, !pump).is_some();
             let hint = self.add(slot, if pump { "pump" } else { "break" }, fields, reason);
             if let Some(ice) = target {
@@ -567,7 +549,7 @@ impl Seat<'_> {
                     reason
                 } else if self.phase != "encounter-ice" {
                     msg("Only while encountering ice.")
-                } else if let Some(ice) = self.encountered_ice()
+                } else if let Some(ice) = self.encountered_ice
                     && b.class.subtype().is_some_and(|kind| !has_type(ice, kind))
                 {
                     msg("Wrong ice subtype.")
@@ -633,17 +615,8 @@ impl Seat<'_> {
             return;
         };
         let mut terms = json!({"effect":amount("+{0} strength", boost),"cost":counter.map_or_else(||credits(price),|(_,c)|c)});
-        if self.phase != "encounter-ice" && self.view["run"]["phase"] != "encounter-ice" {
-            let lasts = self
-                .game
-                .rig
-                .iter()
-                .any(|p| self.game.handle(p) == slot && self.game.pump_lasts(p.uid));
-            terms["detail"] = msg(if lasts {
-                "this run"
-            } else {
-                "expires immediately"
-            });
+        if let Some(duration) = self.pump_detail(slot) {
+            terms["detail"] = duration;
         }
         self.add(slot, "pump", terms, reason);
     }

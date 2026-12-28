@@ -1121,7 +1121,38 @@ pub struct Breaker {
     pub target_strength: StrengthRule,
     pub pump_cost: i16,
     pub pump: Pump,
-    pub trash_after_run: bool,
+    #[serde(default)]
+    pub after_break: AfterBreak,
+}
+
+/// The rest of the printed paid ability. A program that copies the ability
+/// gains these instructions, even though it does not gain triggered abilities.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AfterBreak<T = ()> {
+    #[default]
+    Done,
+    PreventAccess,
+    TrashAfterRun(T),
+    OfferBothDrawIfBroken,
+}
+
+impl Breaker {
+    pub fn trash_after_run(self) -> bool {
+        matches!(self.after_break, AfterBreak::TrashAfterRun(()))
+    }
+}
+
+impl AfterBreak {
+    /// Only a self-reference needs the installation that paid. Other
+    /// instructions survive even if it leaves play while paying.
+    pub fn bind<T>(self, source: T) -> AfterBreak<T> {
+        match self {
+            Self::Done => AfterBreak::Done,
+            Self::PreventAccess => AfterBreak::PreventAccess,
+            Self::OfferBothDrawIfBroken => AfterBreak::OfferBothDrawIfBroken,
+            Self::TrashAfterRun(()) => AfterBreak::TrashAfterRun(source),
+        }
+    }
 }
 
 /// Maximum rows covered by one activation, independent of payment and

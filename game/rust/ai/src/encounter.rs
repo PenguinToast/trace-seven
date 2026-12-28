@@ -1,5 +1,6 @@
 //! Evaluate projected consequences, never the localized text or row order.
 use super::*;
+use trace7_rules::cards::ice::AfterBreak;
 use trace7_rules::cards::{CorpEffect, Event, Selection, effects};
 use trace7_rules::observation::row::Sequence;
 
@@ -62,7 +63,8 @@ impl BreakGoal {
     pub(crate) fn allows(self, tool: &impl Visible) -> bool {
         matches!(self, Self::Pass)
             || !rules(tool)
-                .is_some_and(|d| d.ai.iter().any(|h| matches!(h, Hint::BreakPreventsAccess)))
+                .and_then(|d| d.breaker)
+                .is_some_and(|b| b.after_break == AfterBreak::PreventAccess)
     }
 }
 
@@ -1191,6 +1193,14 @@ impl Seat<'_> {
             .chain(self.hand.iter().filter_map(|p| p.id))
             .filter_map(definition)
             .any(|d| {
+                if d.breaker.is_some_and(|b| {
+                    matches!(
+                        b.after_break,
+                        AfterBreak::PreventAccess | AfterBreak::OfferBothDrawIfBroken
+                    )
+                }) {
+                    return true;
+                }
                 d.triggers.iter().any(|t| {
                     matches!(
                         t.on,

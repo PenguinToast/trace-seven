@@ -242,6 +242,14 @@ impl Game {
             .is_none_or(|s| s <= 0)
     }
 
+    pub fn ability_boost_duration(
+        &self,
+        p: &Piece,
+        a: &trace7_cards::Ability,
+    ) -> Option<run::BoostDuration> {
+        a.self_boost().map(|_| self.pump_duration(p.uid))
+    }
+
     pub fn ability_pump_terms(&self, p: &Piece, pump: PumpOffer) -> PumpTerms {
         PumpTerms {
             secondary: self.ability_pump_secondary(p, pump),
@@ -301,6 +309,7 @@ impl Game {
     fn pump_terms(&self, uid: Uid, cost: i16, amount: i16, t: &mut ActionTerms) {
         let Some(p) = self.piece(uid) else { return };
         t.dynamic_ability = Some(DynamicAbility::Pump);
+        t.boost_duration = (amount >= 0).then(|| self.pump_duration(uid));
         t.activation = true;
         t.credits = Some(cost);
         t.secondary = !self.pump_can_help(p);
@@ -465,6 +474,8 @@ impl Game {
                             self.pump_terms(from, cost, amount, t);
                             t.breaks = None;
                         }
+                        t.boost_duration =
+                            (amount >= 0).then(|| self.granted_pump_duration(uid, from));
                     }
                     Grant::Interface => self.interface_terms(uid, from, t),
                     Grant::Break { cost, count } => {

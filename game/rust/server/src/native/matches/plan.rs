@@ -51,11 +51,11 @@ pub(super) enum Plan {
     #[serde(skip)]
     Archives(archives::Order),
     Funding(Vec<(String, i16)>),
-    // Menu indices expire at the end of this request. The recording
-    // stores the authenticated ordered physical references instead.
+    // The signed request becomes ordinary actions before validation,
+    // recording, comparison or execution.
     #[serde(skip)]
     Triggers {
-        indices: Vec<usize>,
+        actions: Vec<Action>,
         kind: TriggerPlan,
     },
 }
@@ -183,31 +183,46 @@ impl Plan {
         kind: TriggerPlan,
     ) -> Result<Self> {
         let menu = game.menu(side);
-        let mut seen = std::collections::HashSet::new();
-        if indices.first() != Some(&index)
-            || indices.iter().any(|&i| i >= menu.len() || !seen.insert(i))
-        {
+        let first = menu.get(index).ok_or(INVALID)?;
+        let actions = indices
+            .into_iter()
+            .map(|i| menu.get(i).cloned().ok_or(INVALID))
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        if actions.first() != Some(first) {
             return Err(INVALID.into());
         }
         if let Some(left) = game.trusted_game().picks_remaining() {
-            if kind != TriggerPlan::Collect || indices.len() > left {
+            if kind != TriggerPlan::Collect || actions.len() > left {
                 return Err(INVALID.into());
             }
-            let mut picks = Vec::with_capacity(indices.len());
-            for i in indices {
-                let Action::Select(uid) = menu[i] else {
+            let mut picks = Vec::with_capacity(actions.len());
+            for action in actions {
+                let Action::Select(uid) = action else {
                     return Err(INVALID.into());
                 };
+                if picks.contains(&uid) {
+                    return Err(INVALID.into());
+                }
                 picks.push(uid);
             }
             Ok(Self::Picks(picks))
         } else {
-            Ok(Self::Triggers { indices, kind })
+            Ok(Self::Triggers { actions, kind })
         }
     }
 }
 
 impl Choice {
+    /// Both requests were resolved against this menu. Compare their effects,
+    /// including every ordered trigger, while the local offsets are valid.
+    pub(super) fn same_as(&self, other: &Self, game: &ManualMatch, side: Side) -> bool {
+        let menu = game.menu(side);
+        let Some(action) = menu.get(self.index) else {
+            return false;
+        };
+        menu.get(other.index) == Some(action) && self.plan == other.plan
+    }
+
     pub(super) fn planned(
         game: &ManualMatch,
         side: Side,
@@ -232,7 +247,6 @@ impl Choice {
     }
 }
 
-#[derive(PartialEq, Eq)]
 pub(super) struct Choice {
     pub index: usize,
     plan: Plan,
@@ -346,9 +360,9 @@ impl Choice {
         }
     }
 
-    pub(super) fn group(&self) -> Option<(&[usize], TriggerPlan)> {
+    pub(super) fn group(&self) -> Option<(&[Action], TriggerPlan)> {
         match &self.plan {
-            Plan::Triggers { indices, kind } => Some((indices, *kind)),
+            Plan::Triggers { actions, kind } => Some((actions, *kind)),
             _ => None,
         }
     }
@@ -381,8 +395,8 @@ impl Choice {
             Plan::ReverseGroups => return Ok(game.apply_reverse_groups(side, generation, index)?),
             Plan::Picks(ids) => return Ok(game.apply_picks(side, generation, ids)?),
             Plan::KeepTurnPass => return Ok(game.apply_kept_pass(side, generation, index)?),
-            Plan::Triggers { indices, kind } => {
-                return Ok(game.apply_order(side, generation, &indices, kind)?);
+            Plan::Triggers { actions, kind } => {
+                return Ok(game.apply_order(side, generation, &actions, kind)?);
             }
             Plan::Review(target) => {
                 return Ok(game.apply_review(side, generation, index, target.as_deref())?);
@@ -411,7 +425,7 @@ impl Choice {
             }
             Plan::Install(ids) => game.check_install(side, self.index, ids)?,
             Plan::Break { ice, subs } => game.check_break(side, self.index, ice, subs)?,
-            Plan::Triggers { indices, kind } => game.check_order(side, indices, *kind)?,
+            Plan::Triggers { actions, kind } => game.check_order(side, actions, *kind)?,
             Plan::Picks(ids) => game.trusted_game().check_picks(ids)?,
             // Validated on construction by planned().
             Plan::Target(_) | Plan::Single => {}

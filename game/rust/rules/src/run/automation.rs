@@ -162,6 +162,10 @@ impl Game {
             return None;
         }
         let run = self.run.as_ref()?;
+        let first_pending = || {
+            let next = run.offered_instructions(self).next()?.order();
+            menu.iter().position(|a| *a == Action::Encounter(next))
+        };
         // The same public grouping that can combine buttons can also
         // choose the first reaction. Never imply an answer to that reaction
         // or combine repeats of one copy, hidden orders or distinct terms.
@@ -180,7 +184,7 @@ impl Game {
                 .first()
                 .is_some_and(|group| group.len() == menu.len())
         {
-            return Some(0);
+            return first_pending();
         }
         match run.phase {
             // A chosen HQ payment can commit its last mandatory card only
@@ -192,11 +196,8 @@ impl Game {
             {
                 Some(0)
             }
-            Bypass
-                if run.focus.is_none() && (menu.len() == 1 || equivalent_bypasses(self, run)) =>
-            {
-                Some(0)
-            }
+            Bypass if run.focus.is_none() && menu.len() == 1 => Some(0),
+            Bypass if run.focus.is_none() && equivalent_bypasses(self, run) => first_pending(),
             // Defer unavailable optional tolls while another instruction
             // can still enable them. Keep every source pending. Only the
             // Corp policy may use its own funds and HQ to pick the order.

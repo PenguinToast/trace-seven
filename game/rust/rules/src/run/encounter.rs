@@ -2,7 +2,7 @@
 //! Subroutine choices keep the current row marked fired until they resume.
 mod offer;
 
-use super::breakers::{live, long_pump};
+use super::breakers::{live, retain_run_boosts};
 use super::*;
 use trace7_cards::ice::{AfterDamage, Penalty};
 use trace7_cards::{Ice, Subroutine, ice::Row};
@@ -606,21 +606,8 @@ pub(super) fn leave(g: &mut Game) -> Result<()> {
     } else {
         r.ice.filter(|&uid| g.installed().any(|p| p.uid == uid))
     };
+    retain_run_boosts(g)?;
     let r = current(g)?;
-    let mut boosts = std::mem::take(&mut r.boosts);
-    boosts.retain(|&(uid, n)| {
-        if long_pump(g, uid) {
-            return true;
-        }
-        if g.attached_modifier(uid, trace7_cards::Modifier::HostRetainsBoost)
-            && let Some(run) = g.run.as_mut()
-        {
-            run.retained_boosts.push((uid, n));
-        }
-        false
-    });
-    let r = current(g)?;
-    r.boosts = boosts;
     r.breaks.encounter_bonus.clear();
     r.weakened = 0;
     r.zero_intrinsic = false;

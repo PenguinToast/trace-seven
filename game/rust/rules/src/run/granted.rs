@@ -253,15 +253,14 @@ pub(super) fn activate(g: &mut Game, uid: Uid, from: Uid, grant: Grant) -> Resul
             {
                 return breakers::bound_pump(g, uid, from, cost, amount);
             }
-            let retained = d.modifiers.contains(&Modifier::RunLongStrength);
-            breakers::granted_pump(g, uid, cost, amount, retained)
+            breakers::granted_pump(g, uid, from, cost, amount)
         }
         Grant::Break { cost, count } => {
             let b = breakers::breaker(g, print).ok_or("Missing granted interface")?;
             if b.payment == BreakPayment::Credits {
-                return breakers::BreakFee::activate(g, uid, from, cost, count, b.fixed_batch);
+                return breakers::BreakFee::activate(g, uid, from, cost, count, b);
             }
-            let selection = breakers::PaidInteraction::selection(g, count, b.fixed_batch)?;
+            let selection = breakers::PaidInteraction::printed(g, uid, count, b)?;
             let checkpoint = g.before_cost();
             pay::ability_pay(g, uid, cost)?;
             selection.finish_interface(g, checkpoint, uid, b.payment)

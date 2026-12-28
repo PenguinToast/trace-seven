@@ -1330,15 +1330,6 @@ impl Actions for Resolution<'_> {
         crate::prevention::interrupt::prevent_stop(self.game, self.source)
     }
 
-    fn prevent_access(&mut self) -> Result<()> {
-        self.game
-            .run
-            .as_mut()
-            .ok_or("Missing run")?
-            .breaks
-            .no_access = true;
-        Ok(())
-    }
     fn skip_next_subroutines(&mut self, count: u8) -> Result<()> {
         self.game
             .run

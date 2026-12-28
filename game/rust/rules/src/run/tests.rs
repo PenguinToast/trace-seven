@@ -689,6 +689,51 @@ fn mestnichestvo_spends_only_on_acceptance_and_caps_the_loss_at_the_pool() {
 }
 
 #[test]
+fn smart_bypass_orders_the_pending_copy_even_if_joint_decline_is_displayed_first() {
+    let mut g = table();
+    install(&mut g, "palisade");
+    let copies = [(); 2].map(|_| {
+        let uid = install(&mut g, "malandragem");
+        g.piece_mut(uid).unwrap().power = 2;
+        uid
+    });
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::Bypass);
+    configure(&mut g, [false; 2]);
+    g.run.as_mut().unwrap().manual = false;
+    let mut menu = g.actions();
+    assert!(
+        menu.iter()
+            .any(|a| matches!(a, Encounter(Choice::SkipBypasses(_))))
+    );
+    for _ in 0..menu.len() {
+        menu.rotate_right(1);
+        let i = g.automatic_run_choice(&menu).unwrap();
+        assert_eq!(menu[i], Encounter(Choice::Order(copies[0])));
+    }
+    g.apply(Encounter(Choice::Order(copies[0]))).unwrap();
+    assert_eq!(g.run.as_ref().unwrap().focus, Some(copies[0]));
+    assert!(g.actions().contains(&Encounter(Choice::BypassPower)));
+}
+
+#[test]
+fn smart_archives_follows_the_breach_when_the_menu_is_reordered() {
+    let mut g = table();
+    g.corp.discard = g.corp.hand.split_off(1);
+    let first = g.corp.discard[0].uid;
+    g.apply(Action::Run("archives".into())).unwrap();
+    pass(&mut g, Window::SelectAccess);
+    let mut menu = g.actions();
+    assert!(menu.len() > 1);
+    configure(&mut g, [false; 2]);
+    for _ in 0..menu.len() {
+        menu.rotate_left(1);
+        let selected = g.automatic_run_choice(&menu).unwrap();
+        assert_eq!(menu[selected], Encounter(Choice::Archives(first)));
+    }
+}
+
+#[test]
 fn smart_archives_and_explicit_access_have_identical_domain_facts() {
     use crate::Occurrence::{Accessed, ArchivesFlipped, RemainingArchives};
     let mut g = table();

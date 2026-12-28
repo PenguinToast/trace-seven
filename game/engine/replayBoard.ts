@@ -131,7 +131,7 @@ const action = shape({
   trashFromHQ: opt(count), poolAfter: opt(count), creditCost: opt(v => v === null || integer(v)), breakCount: opt(integer),
   encounterBreak: opt(token), breakMode: opt(text), abilityMode: opt(text),
   clickCost: opt(integer), singleClick: opt(v => v === true), cardPick: opt(bool), pickGain: opt(count), pickVerb: opt(text), pickVerbMessage: opt(object),
-  knownTarget: opt(card), pickPurpose: opt(token), trigger: opt(token), triggerSubject: opt(token),
+  knownTarget: opt(card), pickPurpose: opt(token), trigger: opt(token), triggerSubject: opt(token), triggerPart: opt(count),
   triggerText: opt(text), triggerMessage: opt(object), triggerIncome: opt(count), defaultDecline: opt(bool),
   amountOffer: opt(shape({
     value: count, pay: opt(count), heading: opt(object), preview: opt(object),

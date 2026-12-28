@@ -196,7 +196,7 @@ fn umbrella_gets_active_consent_first_and_deals_both_cards_together() {
             .map(|i| g.run.as_ref().unwrap().row_id(i).unwrap())
             .collect();
         g.begin_recording();
-        run::confirm_break(&mut g, ice, p, rows).unwrap();
+        run::confirm_break(&mut g, ice, p, rows, None).unwrap();
         let mut order = Vec::new();
         play(&mut g, |g, m| {
             if m.contains(&Answer(true)) {

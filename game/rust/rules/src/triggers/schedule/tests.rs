@@ -246,7 +246,36 @@ fn a_split_turn_start_schedule_identifies_each_part_across_a_nested_deposit() {
         assert!(manual.apply(interest.clone()).is_err());
         manual.apply(deposit.clone()).unwrap();
         assert!(manual.actions().contains(&Action::Deposit(3)));
-        let review = view(&g, side, &menu)["reaction"]["order"].clone();
+        // The two parts of one fund keep their own visible rank, even
+        // when the player gets the same legal menu in a different order.
+        let ordered = [deposit.clone(), income.clone(), interest.clone()];
+        let before = view(&g, side, &ordered);
+        let reverse = view(
+            &g,
+            side,
+            &[interest.clone(), income.clone(), deposit.clone()],
+        );
+        assert_eq!(before["actions"][0]["triggerPart"], 0);
+        assert_eq!(before["actions"][2]["triggerPart"], 1);
+        assert!(before["actions"][1]["triggerPart"].is_null());
+        assert_eq!(before["actions"][0], reverse["actions"][2]);
+        assert_eq!(before["actions"][2], reverse["actions"][0]);
+        assert_eq!(before["reaction"], reverse["reaction"]);
+        let ready = view(&g, side, &[income.clone(), interest.clone()]);
+        let flipped = view(&g, side, &[interest.clone(), income.clone()]);
+        assert_eq!(ready["reaction"], flipped["reaction"]);
+        assert_eq!(ready["actions"][1]["triggerPart"], 0);
+        assert_eq!(
+            ready["reaction"]["order"]["cards"]
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
+        let peer = view(&g, side.other(), &ordered);
+        assert_eq!(peer["actions"], serde_json::json!([]));
+        assert!(peer["reaction"]["order"].is_null());
+        let review = &before["reaction"]["order"];
         assert_eq!(review["previous"], false);
         assert_eq!(review["cards"].as_array().unwrap().len(), 3);
         assert_eq!(

@@ -539,7 +539,7 @@ impl Batch {
         let row = &run.subs[index];
         (row.broken && row.by == Some(self.source.uid()))
             || g.queue.iter().skip(self.base).any(|task| {
-                matches!(task, crate::effects::Task::ConfirmBreak { ice, source, rows }
+                matches!(task, crate::effects::Task::ConfirmBreak { ice, source, rows, .. }
                     if *ice == self.ice && *source == self.source.uid() && rows.contains(&id))
             })
     }

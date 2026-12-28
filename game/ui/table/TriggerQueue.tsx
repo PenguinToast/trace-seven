@@ -9,29 +9,11 @@ import { Glyph } from '../icons.tsx'
 import { richText } from '../shared.tsx'
 import { compactName } from '../cards/names.ts'
 import { TriggerAbility, TriggerOrder } from './TriggerOrder.tsx'
+import { triggerPayouts, triggerSequence } from './triggerSequence.ts'
 import { orderDescription, triggerPlaces } from './Reaction.tsx'
-import { rigCopies, sourceDetails } from './choiceLabels.ts'
+import { cardLocations, rigCopies, sourceDetails } from './choiceLabels.ts'
 
 export type TriggerEntry = { a: Action; face: Face; name: LocalizedTitle; count?: number; copy?: number; detail: string; place: string }
-
-// A remembered list identifies cards. A batch may offer the same card
-// once per target, in menu order. Draft and submit the distinct wire keys.
-function orderedKeys(entries: TriggerEntry[], cards: string[]) {
-  if (entries.length !== cards.length) return
-  const keys = new Map<string, string[]>()
-  for (const { a, face } of entries) {
-    const group = keys.get(face.uid)
-    if (group) group.push(a.key)
-    else keys.set(face.uid, [a.key])
-  }
-  const result: string[] = []
-  for (const uid of cards) {
-    const key = keys.get(uid)?.shift()
-    if (!key) return
-    result.push(key)
-  }
-  return result
-}
 
 // Eligibility, amounts and consequences come from the current menu.
 // Share a description only when the effects actually read alike.
@@ -103,37 +85,39 @@ export function TriggerQueue({ board, actions, counts, face, label }: {
       </div>
     </div>
   }
-  const payouts = entries.filter(e => e.a.triggerIncome)
-  const combine = payouts.length >= 2
-  const income = groups(payouts)
-  const total = payouts.reduce((sum, e) => sum + e.a.triggerIncome!, 0)
   const order = v.reaction?.order
-  const sequence = order && orderedKeys(entries, order.cards)
-  const collect = translate(payouts.length < entries.length ? msg('Collect {0}₡ first', total) : msg('Collect {0}₡', total))
-  // Numbers on the art identify copies, regardless of the drafted order.
-  // Keep Corp locations in the payout summary when only one copy pays.
-  const sources = income.map(group => {
-    const { name, count, a } = group[0]
-    const partial = entries.some(e => e.a.id === a.id && !e.a.triggerIncome)
-    const labels = group.map(e => partial && e.place ? e.place : e.copy ? '#' + e.copy : '')
-    return name + (count ? ' ×' + count : '') + (labels.every(Boolean) ? ' ' + labels.join(' + ') : group.length > 1 ? ' ×' + group.length : '')
-  }).join(' · ')
-  const bulk = combine && <section aria-label={t('Credit payouts')} className="triggerPayouts">
-    <div>
-      <button data-collect aria-label={text(collect + ' · ' + sources)}
-        onClick={() => pressed(payouts[0].a.key, false, { pickKeys: payouts.map(e => e.a.key) })}>
-        <span>{richText(collect)}{income.length > 1 && ' · ' + payouts.length + ' ' + t('payouts')}</span>
-        <small>{sources}</small>
-      </button>
-      {!sequence && <button data-hint={!show && payouts.some(e => control(e.a)['data-hint']) || undefined} aria-expanded={show} onClick={() => setShow(!show)}>
-        {show ? t('Hide') : t('Pick one')} <Glyph name="chevron" />
-      </button>}
-    </div>
-    {show && !sequence && income.map(renderGroup)}
-  </section>
+  const sequence = order && triggerSequence(actions, order.cards)
+  function bulk(payouts: TriggerEntry[]) {
+    if (payouts.length < 2) return null
+    const income = groups(payouts)
+    const total = payouts.reduce((sum, e) => sum + e.a.triggerIncome!, 0)
+    const collect = translate(payouts.length < entries.length ? msg('Collect {0}₡ first', total) : msg('Collect {0}₡', total))
+    const sources = income.map(group => {
+      const { name, count, a } = group[0]
+      const partial = entries.some(e => e.a.id === a.id && !e.a.triggerIncome)
+      const labels = group.map(e => partial && e.place ? e.place : e.copy ? '#' + e.copy : '')
+      return name + (count ? ' ×' + count : '') + (labels.every(Boolean) ? ' ' + labels.join(' + ') : group.length > 1 ? ' ×' + group.length : '')
+    }).join(' · ')
+    return <section aria-label={t('Credit payouts')} className="triggerPayouts">
+      <div>
+        <button data-collect aria-label={text(collect + ' · ' + sources)}
+          onClick={() => pressed(payouts[0].a.key, false, { pickKeys: payouts.map(e => e.a.key) })}>
+          <span>{richText(collect)}{income.length > 1 && ' · ' + payouts.length + ' ' + t('payouts')}</span>
+          <small>{sources}</small>
+        </button>
+        {!sequence && <button data-hint={!show && payouts.some(e => control(e.a)['data-hint']) || undefined} aria-expanded={show} onClick={() => setShow(!show)}>
+          {show ? t('Hide') : t('Pick one')} <Glyph name="chevron" />
+        </button>}
+      </div>
+      {show && !sequence && income.map(renderGroup)}
+    </section>
+  }
+  const compact = !sequence && bulk(triggerPayouts(entries, cardLocations(v).keys()))
   return <div className="triggerQueue">
     {order && sequence
-      ? <TriggerOrder key={JSON.stringify([board.decisionId, sequence])} entries={entries} initial={sequence} order={order} board={board}>{bulk}</TriggerOrder>
-      : <>{bulk}{groups(combine ? entries.filter(e => !e.a.triggerIncome) : entries).map(renderGroup)}</>}
+      ? <TriggerOrder key={JSON.stringify([board.decisionId, sequence])} entries={entries} initial={sequence} order={order} board={board}>
+        {rows => bulk(triggerPayouts(rows))}
+      </TriggerOrder>
+      : <>{compact}{groups(compact ? entries.filter(e => !e.a.triggerIncome) : entries).map(renderGroup)}</>}
   </div>
 }

@@ -381,7 +381,7 @@ fn descent_stays_in_archives_and_hammer_shares_its_non_killer_limit() {
         let limit = g.break_limits(source);
         if let Some((i, _)) = r.subs.iter().enumerate().find(|(_, s)| limit.eligible(s)) {
             let row = r.row_id(i).unwrap();
-            run::confirm_break(&mut g, ice, source, vec![row]).unwrap();
+            run::confirm_break(&mut g, ice, source, vec![row], None).unwrap();
             settle(&mut g);
         }
     }

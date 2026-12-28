@@ -434,7 +434,7 @@ impl Seat<'_> {
                         let rule = rules(t)?.breaker?;
                         if rule.payment != BreakPayment::Credits
                             || rule.fixed_batch
-                            || rule.trash_after_run
+                            || rule.trash_after_run()
                         {
                             return None;
                         }

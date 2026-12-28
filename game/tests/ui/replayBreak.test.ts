@@ -6,7 +6,7 @@ import { packBoard, playbackWriter, restorePlayback } from '../../engine/playbac
 import { playedMove } from '../../engine/playbackMove.ts'
 import { checkStoredBoard } from '../../engine/replayBoard.ts'
 import { runIce } from '../../decisionLabels.ts'
-import { authorMove, boardMove, encounterRows } from '../../liveMove.ts'
+import { authorMove, boardMove, decisionId, encounterRows } from '../../liveMove.ts'
 import { quotedPayment } from '../../ui/table/breakPayment.ts'
 import { summarizeChanges } from '../../ui/table/changeSummary.ts'
 import type { View } from '../../types.ts'
@@ -37,6 +37,11 @@ test('Live breaks bind the chosen row copies, including grip payments and forced
   assert.deepEqual(authorMove(view, 'G', { gripBreak: { ...plan.breakPlan, cards: ['A'] } }),
     { key: 'G', plan: { gripBreak: { ...receipt, cards: ['A'] } } })
   const before = encounterRows(view)
+  const scope = { id: 'draft', branch: 1, revision: 4 }
+  const actions = ['boost', 'break'].map(key => ({ kind: 'dynamic-ability', label: key, key }))
+  const draft = decisionId(scope, { ...view, actions })
+  assert.equal(decisionId(scope, { ...view, actions: [...actions].reverse() }), draft)
+  assert.notEqual(decisionId(scope, { ...view, actions: actions.slice(1) }), draft)
   const stored = { ...packBoard(view), actions: [] }
   checkStoredBoard(stored)
   assert.deepEqual(encounterRows(stored), before)
@@ -44,6 +49,7 @@ test('Live breaks bind the chosen row copies, including grip payments and forced
     assert.throws(() => boardMove(view, 'K', { breakPlan: { ice, subs } }), /selection/)
   const replacement = { ...grant, rowId: 'grant_row_0002' }
   face.subs[1] = replacement
+  assert.notEqual(decisionId(scope, { ...view, actions }), draft)
   assert.notDeepEqual(encounterRows(view), before)
   assert.deepEqual(wire.breakPlan, receipt)
   face.subs[1] = printed

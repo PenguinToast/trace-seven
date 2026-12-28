@@ -262,7 +262,7 @@ fn zer0_cost_cannot_be_reduced_by_optional_damage_prevention() {
 fn full_break(g: &mut Game, ice: Uid, breaker: Uid) {
     let r = g.run.as_ref().unwrap();
     let rows = (0..r.subs.len()).map(|i| r.row_id(i).unwrap()).collect();
-    run::confirm_break(g, ice, breaker, rows).unwrap();
+    run::confirm_break(g, ice, breaker, rows, None).unwrap();
 }
 
 #[test]

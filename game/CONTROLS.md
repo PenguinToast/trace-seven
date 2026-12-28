@@ -310,6 +310,10 @@ When the Runner is tagged, Predictive Planogram starts with **Both effects** sel
 
 ### Breaking subroutines
 
+When a strength boost expires immediately or lasts beyond the encounter, the ability shows its duration. The same duration appears while you choose cards from the grip. A refresh that only rearranges buttons keeps your selected subroutines. A new set of rows requires a fresh selection.
+
+If the Corp prevents a break, the activation stays paid. Only subroutines that actually break count toward rewards. An instruction that applies just for using the ability still takes effect.
+
 When raising strength costs credits, counters or cards, the encounter button shows the boost and break costs. ↑ marks the strength cost. For example, **↑4 + 3 = 7₡** means 4₡ to raise strength and 3₡ to break the subroutines. Tap **↑ Strength + Break** or **ⓘ** beside **Break all** for each breaker's costs. Selecting numbered rows changes **Break all** to the number you’ll break. Cost help stays on that line, and **Let subroutines fire** is disabled until you clear the selection. Breakers keep their order and any additional payment options appear last. Mixed payments keep the symbol for each amount. The badge on the card keeps the total. Replays show the split when the recorded payments confirm it, including credits spent from cards. Open **Moves** to see names shortened in the replay controls.
 
 If **Audrey v2** needs strength, choose her in the encounter panel to see the subroutines, required grip cards and virus counters. Inspect cards or cancel without paying. When the cost is one grip card, tap its tile to trash it and break immediately. For several cards, tap them in payment order. The corner numbers show which goes first. Tap the count to review or remove a card, then confirm **Trash & break**. To boost only, open Audrey on the rig and activate her strength ability. Both paths use the same card chooser. If another decision interrupts a boost, resolve it and choose what to do next. Unspent cards and counters stay where they are. Replays show each completed activation and choice separately.
@@ -556,7 +560,7 @@ During access, copies with different counters, hosted cards, temporary effects o
 
 Choosing an order leaves all decisions and payments to you. During a nested prompt, **Next** shows the remaining sequence. **Stop order** leaves the current ability open and clears any unsubmitted picks. The game stops following an order if the set of available triggers changes. Only turn starts remember your order for later. **Repeat last order** uses the sequence you actually played in this match. The list flags new, missing or changed abilities.
 
-In a busy turn-start menu, **Collect** shows the credit total and the copies that will pay out first. Other abilities stay in the queue, including a final payout that trashes its card. Check effects like Bladderwort before collecting. You can tap an effect in the list or the corresponding card on the board. After an individual selection, expand **Pending** to see what remains. The [trigger walkthroughs](REACTION_AUDIT.md) include a turn with 16 abilities.
+In a busy turn-start menu, **Collect** shows the credit total and the copies that will pay out first. Reorder the list before collecting to change which payout resolves first. Other abilities stay in the queue, including a final payout that trashes its card. Check effects like Bladderwort before collecting. You can tap an effect in the list or the corresponding card on the board. After an individual selection, expand **Pending** to see what remains. The [trigger walkthroughs](REACTION_AUDIT.md) include a turn with 16 abilities.
 
 ### Damage
 

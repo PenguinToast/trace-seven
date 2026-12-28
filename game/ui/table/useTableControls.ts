@@ -1,5 +1,5 @@
 import { runIce } from '../../decisionLabels.ts'
-import { encounterRows } from '../../liveMove.ts'
+import { decisionId as identifyDecision } from '../../liveMove.ts'
 import { orderedScores } from './scoreOrder.ts'
 import { decisionPrompt } from './prompts.ts'
 import { eventRewind } from '../../engine/eventWindow.ts'
@@ -90,11 +90,7 @@ export function useTableControls(
 ) {
   const { view, brief: b } = snap
   const side = view.side
-  // A reconnect can replace the legal choices at this revision. A partial
-  // pick or bid belongs to the offer whose buttons the player used.
-  const decisionId = useMemo(() => JSON.stringify([
-    b.id, b.branch, b.revision, view.actions.map(a => a.key), encounterRows(view),
-  ]), [b.id, b.branch, b.revision, view])
+  const decisionId = useMemo(() => identifyDecision(b, view), [b.id, b.branch, b.revision, view])
   const learning = b.runId === 'lessons'
   const [tutorial, setTutorial] = useStored(learning ? 'coaching' : 'campaign-tips', learning)
   const instruction = command && snap.instruction
@@ -449,19 +445,26 @@ export function useTableControls(
 
   // Reset before React commits the new decision. Measuring it once with
   // the previous selection still active produces the wrong landing slots.
-  const [selectionView, setSelectionView] = useState(v)
-  if (selectionView !== v) {
-    setSelectionView(v)
-    setGrip(undefined)
-    setReplace(undefined)
+  const [selectionFrame, setSelectionFrame] = useState({ v, decisionId, planning, live })
+  const selectionView = selectionFrame.v
+  if (selectionView !== v || selectionFrame.decisionId !== decisionId) {
+    setSelectionFrame({ v, decisionId, planning, live })
+    // A refreshed projection can reorder the same signed choices. Preserve
+    // the player's draft only within the same live seat and planning mode.
+    const retained = live && selectionFrame.live && !snap.rewind && v.side === selectionView.side &&
+      planning === selectionFrame.planning && decisionId === selectionFrame.decisionId
+    if (!retained) {
+      setGrip(undefined)
+      setReplace(undefined)
+      cancel()
+      if (followed && followed.uid === selected?.uid) setSelected(followed)
+    }
     // A selected card's inspector belongs to this view. Don't reopen it
     // on the next prompt's focus after a move or a replay seek.
     if (selected && popup === 'detail') open('')
     // Puzzle results stay on the board so the solver can step back. A bot
     // or another tab can end play while a live match dialog is open.
     if (v.winner && (popup === 'timing' || popup === 'exit')) open('')
-    cancel()
-    if (followed && followed.uid === selected?.uid) setSelected(followed)
     // Let an open score drawer receive a change just like the rail.
     // Never retain a printing from a previous projection or hide a prompt.
     const score = zone?.score

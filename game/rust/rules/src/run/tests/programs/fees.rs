@@ -219,6 +219,56 @@ fn a_copied_break_funds_its_ability_then_its_fee_and_keeps_the_selected_row() {
 }
 
 #[test]
+fn a_paid_copy_keeps_its_conditional_draw_when_the_grantor_leaves() {
+    use super::plans::{broken, decline_damage};
+    use super::selective::{begin, spend_overclock};
+    let mut g = table();
+    install(&mut g, "enigma");
+    let host = install(&mut g, "baba_yaga");
+    let from = install(&mut g, "umbrella");
+    g.piece_mut(from).unwrap().host = Some(host);
+    begin(&mut g, true, true);
+    current(&mut g).unwrap().breaks.strengthen(host, 2).unwrap();
+    let before = g.runner.credits;
+    g.apply(Encounter(Choice::Granted {
+        uid: host,
+        from,
+        grant: Grant::Break {
+            cost: 4,
+            count: BreakLimit::Fixed(3),
+        },
+    }))
+    .unwrap();
+    // Pay the base from the pool, then the whole fee from Overclock.
+    // Only the fee should open a Shackleton decision.
+    spend_overclock(&mut g, 2, 0);
+    let mut g = restore(&g);
+    spend_overclock(&mut g, 2, 2);
+    let mut copy = g.take(from).unwrap();
+    copy.host = None;
+    g.runner.discard.push(copy);
+    let mut g = restore(&g);
+    decline_damage(&mut g);
+    assert_eq!(
+        g.actions(),
+        [Encounter(Choice::Sub(0)), Encounter(Choice::Sub(1))]
+    );
+    g.apply(Encounter(Choice::Sub(1))).unwrap();
+    let mut g = restore(&g);
+    g.apply(Encounter(Choice::Done)).unwrap();
+    assert_eq!(g.runner.credits, before - 2);
+    assert_eq!(broken(&g), [1]);
+    assert_eq!(active(&g).unwrap().subs[1].by, Some(host));
+    let hands = (g.runner.hand.len(), g.corp.hand.len());
+    g.apply(Action::Answer(false)).unwrap();
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(
+        (g.runner.hand.len(), g.corp.hand.len()),
+        (hands.0, hands.1 + 1)
+    );
+}
+
+#[test]
 fn only_an_unpaid_copied_break_fee_still_needs_both_installations() {
     use super::plans::{broken, decline_damage};
     use super::selective::{begin, spend_overclock};

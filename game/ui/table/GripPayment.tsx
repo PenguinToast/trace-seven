@@ -19,7 +19,7 @@ import type { TableShortcuts } from './useTableShortcuts.ts'
 export function GripPayment({ board, source, subs, close, keyboard }: {
   board: BoardControls; source: Action; subs: number[]; close: () => void; keyboard: TableShortcuts
 }) {
-  const { translate, t, title } = useLanguage()
+  const { translate, title } = useLanguage()
   const [picked, pick] = useState<string[]>([])
   const { v } = board
   const breaker = v.rig.find(f => f.uid === source.card)!
@@ -48,7 +48,7 @@ export function GripPayment({ board, source, subs, close, keyboard }: {
     draft={draft?.canCommit ? { ...draft, labelMessage: msg(verb) } : draft}
     feedback={<div className="gripPayment">
       <span>{translate(msg('Strength {0}', strength))} → {strength + count * source.gripPump!}
-        {v.window !== 'encounter-ice' && ' · ' + t('expires immediately')}</span>
+        {source.terms?.detail && ' · ' + translate(source.terms.detail)}</span>
       {cost && <b><StatGlyph kind={cost.type} /> {translate(counter(cost.count, cost.type))}</b>}
       {ice && <span>{cardLabel(title(ice))} · {translate(msg('Break {0}', opaque(subs.map(i => '#' + (i + 1)).join(', '))))}</span>}
     </div>} />

@@ -319,7 +319,7 @@ fn ordinary_encounter_bonuses_do_not_consume_the_first_pump_of_the_turn() {
     });
     assert_eq!(strength(&b, blade), base + 5);
     // Both bonuses are encounter-only. An ordinary pump is still eligible.
-    assert!(b.game.pump_lasts(other));
+    assert_eq!(b.game.pump_duration(other), crate::run::BoostDuration::Run);
     complete(&mut b, &[]);
     assert_eq!(strength(&b, blade), base);
 }

@@ -34,8 +34,8 @@ use cards::Board;
 pub use cards::stats;
 use encounter::BreakQuote;
 pub use encounter::{
-    combined_pump_offer, cost_message, counter_message, interface_detail, interface_quote,
-    steal_declined, strength_requirement, trash_shortfall,
+    boost_detail, combined_pump_offer, cost_message, counter_message, interface_detail,
+    interface_quote, steal_declined, strength_requirement, trash_shortfall,
 };
 use message::{Message, credit_count, msg, nested, number, printed, server};
 pub use message::{identity_title, kind_label, printed_title, server_label, server_message};

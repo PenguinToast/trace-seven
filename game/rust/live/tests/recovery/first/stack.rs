@@ -27,6 +27,7 @@ impl Question<'_> {
                 row.by = None;
             }
             stack.push(Task::ConfirmBreak {
+                resolution: None,
                 ice,
                 source: ice,
                 rows,

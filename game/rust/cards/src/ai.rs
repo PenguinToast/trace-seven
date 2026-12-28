@@ -114,8 +114,6 @@ pub enum Hint {
     StackFundedRun,
     /// Remove this installed tool on encounter to reduce ice strength.
     RemoveToWeaken(i16),
-    /// Using this tool to break a subroutine forfeits access this run.
-    BreakPreventsAccess,
     /// Forfeit this scored agenda to remove that many remaining Runner
     /// clicks, provided the full amount is available.
     ForfeitToDenyClicks(u8),

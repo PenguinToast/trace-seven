@@ -16,8 +16,8 @@ pub use movement::{Movement, MovementChoice};
 mod batch;
 pub use batch::ResumeBreak;
 pub(crate) use batch::{click_break_count, granted_break_terms};
-pub(crate) use breakers::BreakFee;
-pub use breakers::{BoostOwner, PaidActivation};
+pub use breakers::{BoostDuration, BoostOwner, BreakResolution, PaidActivation};
+pub(crate) use breakers::{BreakFee, TurnPump};
 mod delayed;
 mod forced;
 pub(crate) use forced::{encounter_copy, encounter_ice, fire_captured, fire_external};
@@ -2649,6 +2649,7 @@ pub fn resume(g: &mut Game) -> Result<bool> {
             let mut passed = std::mem::take(&mut current(g)?.passed_ice);
             passed.retain(|&uid| uid != grants::RETIRED && g.installed().any(|p| p.uid == uid));
             g.runner_state.last_passed = passed;
+            g.end_pump_run();
             g.run = current(g)?.suspended.take().map(|r| *r);
             if g.run.is_none() {
                 g.after_action()?;

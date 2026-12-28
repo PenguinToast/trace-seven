@@ -2654,5 +2654,14 @@
       "During a run, reducing a trace with Flip Switch now counts as using hardware even when you have several copies installed.",
       "When you record an opponent’s payment in the puzzle editor, it now remembers which copy of a card you spent credits from."
     ]
+  },
+  {
+    "id": "breaking-subroutines",
+    "title": "Icebreaker strength and effects",
+    "changes": [
+      "If the Corp prevents every break, the Runner no longer gets rewards for breaking a subroutine.",
+      "Icebreaker abilities now tell you when a strength boost ends if it lasts longer than the encounter or expires immediately.",
+      "In puzzles, selecting every subroutine now counts as Break all when you use the same ability and pay the same cost."
+    ]
   }
 ]

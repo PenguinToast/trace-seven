@@ -38,9 +38,22 @@ enum Actor {
 }
 
 #[derive(Serialize, Deserialize)]
+enum Action {
+    // These cues have always instructed the learner to break every row.
+    // Keep the original spelling in the pinned lesson signature.
+    #[serde(
+        rename(serialize = "dynamic-ability", deserialize = "break-all"),
+        alias = "dynamic-ability"
+    )]
+    BreakAll,
+    #[serde(untagged)]
+    Kind(String),
+}
+
+#[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Selector {
-    kind: Option<String>,
+    kind: Option<Action>,
     id: Option<String>,
     server: Option<String>,
     focus: Option<String>,
@@ -61,7 +74,12 @@ impl Selector {
         let eq = |expected: &Option<String>, actual: Option<&str>| {
             expected.as_deref().is_none_or(|s| actual == Some(s))
         };
-        eq(&self.kind, Some(a.kind))
+        let action = match &self.kind {
+            Some(Action::BreakAll) => a.auto_break,
+            Some(Action::Kind(kind)) => kind == a.kind,
+            None => true,
+        };
+        action
             && eq(&self.id, a.id.map(|i| i.name()))
             && eq(&self.server, a.server.as_deref())
             && eq(&self.focus, v.focus.as_ref().and_then(print))
@@ -160,13 +178,42 @@ impl Step {
     }
 
     pub fn target(&self, v: &Observation) -> Option<usize> {
-        v.offers.iter().position(|a| {
-            if self.allow == Some(Alternative::RetryArchives) && v.run.is_none() {
-                a.kind == "run" && a.server.as_deref() == Some("archives")
-            } else {
-                self.pick.matches(v, a)
+        let mut matches = v
+            .offers
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| {
+                if self.allow == Some(Alternative::RetryArchives) && v.run.is_none() {
+                    a.kind == "run" && a.server.as_deref() == Some("archives")
+                } else {
+                    self.pick.matches(v, a)
+                }
+            })
+            .peekable();
+        let (index, first) = matches.next()?;
+        if matches.peek().is_none() {
+            return Some(index);
+        }
+        // A print-only cue may refer to identical copies in the acting
+        // player's hand. Use that hand's own order to identify the copy.
+        // Different actions, prices or unresolved copies need a precise cue.
+        let mut copies = std::collections::BTreeMap::new();
+        for (i, offer) in std::iter::once((index, first)).chain(matches) {
+            let mut same_copy = offer.clone();
+            same_copy.card.clone_from(&first.card);
+            if first.id.is_none() || same_copy != *first {
+                return None;
             }
-        })
+            let handle = offer.card.as_deref()?;
+            let slot = v
+                .hand
+                .iter()
+                .position(|card| card.uid == handle && card.id == first.id)?;
+            if copies.insert(slot, i).is_some() {
+                return None;
+            }
+        }
+        copies.into_values().next()
     }
 
     pub fn accepts(&self, v: &Observation, a: &Offer) -> bool {
@@ -195,7 +242,7 @@ impl Step {
     ) -> Option<Value> {
         // The learner may see only a subset of the engine's legal choices.
         // Each signed key is paired with the offer that produced it.
-        let target = self.target(v)?;
+        let target = &v.offers[self.target(v)?];
         let mut primary = None;
         let mut alternatives = Vec::new();
         for (i, key) in visible {
@@ -203,7 +250,7 @@ impl Step {
             if self.accepts(v, offer) {
                 alternatives.push(key.clone());
             }
-            if i == target {
+            if offer == target {
                 primary = Some(key);
             }
         }
@@ -225,6 +272,7 @@ impl Step {
             out["keep"] = json!(self.keep);
         }
         if self.allow.is_some() {
+            alternatives.sort_unstable();
             out["alternatives"] = json!(alternatives);
         }
         board::omit_nulls(&mut out);

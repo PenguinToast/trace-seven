@@ -19,6 +19,32 @@ pub(super) fn view(game: &ManualMatch, side: Side) -> Value {
     manual::view::recorded(game.trusted_game(), side)
 }
 
+/// Resolve the displayed encounter in this seat's projection. Traversal
+/// position can still point at the parent run during a forced encounter.
+pub(super) fn encountered_ice(view: &Value) -> Option<&Value> {
+    fn find<'a>(card: &'a Value, uid: &str) -> Option<&'a Value> {
+        if card["uid"] == uid {
+            return Some(card);
+        }
+        card["hosted"].as_array()?.iter().find_map(|p| find(p, uid))
+    }
+
+    let run = &view["run"];
+    let uid = run["ice"].as_str()?;
+    let ice = find(&run["temporaryIce"], uid).or_else(|| {
+        view["servers"].as_array()?.iter().find_map(|server| {
+            ["ice", "root"].into_iter().find_map(|zone| {
+                server[zone]
+                    .as_array()?
+                    .iter()
+                    .find_map(|card| find(card, uid))
+            })
+        })
+    })?;
+    let print = manual::id(ice["id"].as_str()?).ok()?;
+    (print.card().kind == manual::Kind::Ice).then_some(ice)
+}
+
 pub(super) fn caption(a: &Value) -> String {
     default_caption(a["kind"].as_str().unwrap_or_default())
 }

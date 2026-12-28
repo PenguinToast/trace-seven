@@ -116,15 +116,13 @@ pub enum Task {
     // Previously saved cost prompts have already recorded the announcement.
     RunnerPlayed(Uid),
     Expose(Uid),
-    CompleteExposure {
-        target: Uid,
-        prevented: bool,
-        follow: runner::Exposure,
-    },
+    CompleteExposure(Box<runner::ExposureAttempt>),
     ConfirmBreak {
         ice: Uid,
         source: Uid,
         rows: Vec<run::RowId>,
+        #[serde(default)]
+        resolution: Option<run::BreakResolution>,
     },
     DerezReaction(Uid),
     DerezBatch {
@@ -271,8 +269,10 @@ pub enum Task {
     GainBadPublicity(u8),
     ReportBreak {
         source: Uid,
-        broken: usize,
+        broken: std::num::NonZeroUsize,
         printed: usize,
+        #[serde(default)]
+        resolution: Option<run::BreakResolution>,
     },
     ApproachCorp(Uid),
     CompleteJackOut,
@@ -1541,17 +1541,13 @@ impl Game {
                         }
                     }
                     Task::Expose(uid) => self.expose(uid)?,
-                    Task::CompleteExposure {
-                        target,
-                        prevented: false,
-                        follow,
-                    } => self.complete_exposure(target, follow)?,
-                    Task::CompleteExposure {
-                        prevented: true, ..
-                    } => (),
-                    Task::ConfirmBreak { ice, source, rows } => {
-                        crate::run::confirm_break(self, ice, source, rows)?
-                    }
+                    Task::CompleteExposure(attempt) => attempt.resolve(self)?,
+                    Task::ConfirmBreak {
+                        ice,
+                        source,
+                        rows,
+                        resolution,
+                    } => crate::run::confirm_break(self, ice, source, rows, resolution)?,
                     Task::AfterRigTrash { source, targets } => {
                         pile::batch::after_rig_trash(self, source, targets)?;
                     }
@@ -1916,7 +1912,8 @@ impl Game {
                         source,
                         broken,
                         printed,
-                    } => run::report_break(self, source, broken, printed)?,
+                        resolution,
+                    } => run::report_break(self, source, broken, printed, resolution)?,
                     Task::ApproachCorp(ice) => run::approach_corp(self, ice)?,
                     Task::ForcedStop { source, prevented } => {
                         if !prevented && self.run.is_some() {

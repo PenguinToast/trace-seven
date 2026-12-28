@@ -72,9 +72,17 @@ impl Timing {
             (Side::Runner, "movement") if run.position <= 1 || seat.smart("inward") => {
                 menu.iter().position(|a| *a == Action::Continue)?
             }
-            (Side::Corp, "approach-ice") => menu
-                .iter()
-                .position(|a| matches!(a, Action::Rez { uid, .. } if Some(*uid)==run.ice))?,
+            (Side::Corp, "approach-ice") => {
+                let mut options = menu
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, a)| matches!(a, Action::Rez { uid, .. } if Some(*uid) == run.ice));
+                let (i, _) = options.next()?;
+                if options.next().is_some() {
+                    return None;
+                }
+                i
+            }
             _ => return None,
         };
         let next = g.preview_approach(&menu[i])?;
@@ -106,7 +114,7 @@ impl Timing {
         if requested {
             let (_, expected) = self
                 .approach_offer(game)
-                .filter(|(i, _)| *i == index)
+                .filter(|(i, _)| game.menu(g.side).get(*i) == Some(action))
                 .ok_or(INVALID)?;
             self.0[g.side as usize].approach = Some(expected);
         }

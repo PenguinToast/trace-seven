@@ -952,7 +952,7 @@ impl Seat<'_> {
                 let Some(b) = incoming.breaker else { continue };
                 if self.level != ARCHITECT
                     || self.opponent.is_none()
-                    || b.trash_after_run
+                    || b.trash_after_run()
                     || !site.ice.iter().any(|p| {
                         p.rezzed && matches_class(p, b.class) && self.row_price(p).is_none()
                     })

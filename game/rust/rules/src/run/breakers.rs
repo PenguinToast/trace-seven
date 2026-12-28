@@ -4,13 +4,17 @@ mod amounts;
 mod fee;
 mod pumps;
 pub(crate) use fee::BreakFee;
-pub use pumps::BoostOwner;
-pub(super) use pumps::PaidWindow;
+pub(crate) use pumps::TurnPump;
+pub use pumps::{BoostDuration, BoostOwner};
+pub(super) use pumps::{PaidWindow, Retention};
 
 use super::encounter::ice;
 use super::*;
+use std::num::NonZeroUsize;
 use trace7_cards::ice::{AlternateQuote, BreakLimit, BreakPayment};
 use trace7_cards::{Breaker, Class, Cost, Modifier, Pump, ability::Encounter as Interaction};
+
+type AfterBreak = trace7_cards::ice::AfterBreak<crate::InstallationId>;
 
 /// Only printed effects requesting a fact populate it. A target lock
 /// follows both physical copies, even when the ice changes position.
@@ -106,6 +110,8 @@ pub(super) struct Selection {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     payment: Option<crate::activity::Scope>,
     source: Uid,
+    #[serde(default)]
+    after: Option<AfterBreak>,
     left: usize,
     rows: Vec<RowId>,
     #[serde(default)]
@@ -300,10 +306,7 @@ pub fn pump_options(g: &Game, out: &mut Vec<Action>) {
                         index: ability.id,
                     };
                     if let Some(i) = out.iter().position(|a| *a == choice)
-                        && matches!(
-                            (ability.quote)(g.ability_counters(p)).pump,
-                            Some(trace7_cards::ability::PumpOffer::Encounter)
-                        )
+                        && matches!(ability.pump, Some(trace7_cards::ability::PumpOffer::Boost))
                     {
                         out[i..].rotate_left(1);
                     }
@@ -1137,7 +1140,13 @@ fn boost(r: &mut Run, uid: Uid, n: i16) {
 }
 
 impl Game {
-    pub(crate) fn pay_mixed_boost(&mut self, source: Uid, cost: i16, amount: i16) -> Result<()> {
+    pub(crate) fn pay_mixed_boost(
+        &mut self,
+        source: Uid,
+        from: Uid,
+        cost: i16,
+        amount: i16,
+    ) -> Result<()> {
         use crate::effects::Task;
         self.passed = false;
         record_program_use(self, source);
@@ -1164,11 +1173,12 @@ impl Game {
             }
             checkpoint.defer(
                 g,
-                Task::BoostAfterPayment {
+                Task::PaidActivation(Box::new(PaidActivation {
                     source,
-                    amount,
-                    owner,
-                },
+                    effect: PaidEffect::pump(g, source, from, amount, debit),
+                    boost: owner,
+                    plan: None,
+                })),
             );
         });
         Ok(())
@@ -1269,6 +1279,7 @@ impl Game {
         r.breaking = Some(Selection {
             payment,
             source,
+            after: Some(AfterBreak::Done),
             left: n,
             rows: Vec::new(),
             exact: false,
@@ -1303,6 +1314,16 @@ enum PaidEffect {
     Encounter(PaidInteraction),
     RunPump(i16, Option<crate::EventRef>),
     BreakFee(Box<BreakFee>),
+}
+
+impl PaidEffect {
+    fn pump(g: &Game, uid: Uid, from: Uid, amount: i16, payment: Option<crate::EventRef>) -> Self {
+        if uid != from && pumps::printed_run_pump(g, from) {
+            Self::RunPump(amount, payment)
+        } else {
+            Self::Pump(amount, payment)
+        }
+    }
 }
 
 impl Game {
@@ -1431,6 +1452,11 @@ impl PaidActivation {
             }
             PaidEffect::Encounter(paid) => {
                 if !paid.is_current(g) {
+                    if paid.owner.is_live(g)
+                        && let Instruction::BoundSelection { after, .. } = paid.instruction
+                    {
+                        return finish_ability(g, uid, bound_follow_up(g, uid, after), false);
+                    }
                     return Ok(());
                 }
                 if let Instruction::Select(count) | Instruction::BoundSelection { count, .. } =
@@ -1476,18 +1502,14 @@ impl PaidActivation {
 pub(super) fn granted_pump(
     g: &mut Game,
     uid: Uid,
+    from: Uid,
     cost: i16,
     amount: i16,
-    retained: bool,
 ) -> Result<()> {
     let owner = BoostOwner::capture(g, uid)?;
     let checkpoint = g.before_cost();
     let debit = crate::pay::ability_payment(g, uid, cost, false)?;
-    let effect = if retained {
-        PaidEffect::RunPump(amount, debit)
-    } else {
-        PaidEffect::Pump(amount, debit)
-    };
+    let effect = PaidEffect::pump(g, uid, from, amount, debit);
     PaidActivation::finish(g, checkpoint, uid, effect, Some(owner))
 }
 
@@ -1524,7 +1546,7 @@ pub(super) fn bound_pump(g: &mut Game, uid: Uid, from: Uid, cost: i16, n: i16) -
             .any(|m| matches!(m, Modifier::MixedStealthPump { .. }))
     {
         if cost > 0 {
-            return g.pay_mixed_boost(uid, cost, n);
+            return g.pay_mixed_boost(uid, from, cost, n);
         }
         return crate::runner::interrupt(
             g,
@@ -1568,7 +1590,7 @@ pub(super) fn bound_pump(g: &mut Game, uid: Uid, from: Uid, cost: i16, n: i16) -
         g,
         checkpoint,
         uid,
-        PaidEffect::Pump(n, payment),
+        PaidEffect::pump(g, uid, from, n, payment),
         Some(owner),
     )
 }
@@ -1592,15 +1614,9 @@ impl Game {
     }
 
     pub(crate) fn expire_pump(&mut self, uid: Uid) {
-        if !self.runner_state.turn_pump.is_empty()
-            && !self.attached_modifier(uid, Modifier::HostTurnPump)
-        {
-            self.runner_state.turn_pump.retain(|&(p, _)| p != uid);
-        }
-        if self.run.is_some()
-            && !self.attached_modifier(uid, Modifier::HostRetainsBoost)
-            && let Some(run) = self.run.as_mut()
-        {
+        let retains_run = self.attached_modifier(uid, Modifier::HostRetainsBoost);
+        self.detach_pump(uid, retains_run);
+        if !retains_run && let Some(run) = self.run.as_mut() {
             run.including_suspended(|r| r.retained_boosts.retain(|&(p, _)| p != uid));
         }
     }
@@ -1609,20 +1625,14 @@ impl Game {
     /// A host that extends increases to the end of the turn applies to both.
     pub(crate) fn grant_encounter_bonus(&mut self, uid: Uid, amount: i16) -> Result<()> {
         if amount > 0 && self.attached_modifier(uid, Modifier::HostTurnPump) {
-            active(self)?;
-            apply_boost(self, uid, amount);
+            let owner = active(self)?.encounter_owner();
+            measure_boost(self, uid, amount, None, |g| {
+                g.extend_bonus(uid, amount, owner)
+            });
             Ok(())
         } else {
             current(self)?.breaks.encounter_bonus(uid, amount)
         }
-    }
-
-    pub fn pump_lasts(&self, uid: Uid) -> bool {
-        self.run.is_some()
-            && (long_pump(self, uid)
-                || self.first_boost_available(uid)
-                || self.attached_modifier(uid, Modifier::HostRetainsBoost)
-                || self.attached_modifier(uid, Modifier::HostTurnPump))
     }
 
     pub(crate) fn note_boost(&mut self, uid: Uid) {
@@ -1637,7 +1647,8 @@ impl Game {
 
 pub(crate) fn apply_boost(g: &mut Game, uid: Uid, n: i16) {
     // A card effect can increase strength without paying a printed pump.
-    measure_boost(g, uid, n, None, |g| increase(g, uid, n));
+    let duration = g.pump_duration(uid);
+    measure_boost(g, uid, n, None, |g| increase(g, uid, n, duration, None));
 }
 
 fn measure_boost<T>(
@@ -1689,48 +1700,45 @@ fn measure_boost<T>(
     result
 }
 
-fn increase(g: &mut Game, uid: Uid, n: i16) {
+fn increase(g: &mut Game, uid: Uid, n: i16, duration: BoostDuration, paid_in: Option<PaidWindow>) {
     if n > 0 {
         g.note_boost(uid);
-        if g.attached_modifier(uid, Modifier::HostTurnPump) {
-            g.runner_state.turn_pump.push((uid, n));
-            return;
+    }
+    match duration {
+        BoostDuration::Immediate => {}
+        BoostDuration::Turn => g.extend_pump(uid, n, paid_in, false),
+        BoostDuration::Run | BoostDuration::Encounter => {
+            let host_only = duration == BoostDuration::Run
+                && g.pump_retention(uid) == Some(Retention::Attachment)
+                && !g.pump_encounter(paid_in);
+            if let Some(r) = &mut g.run {
+                if host_only {
+                    r.retained_boosts.push((uid, n));
+                } else {
+                    boost(r, uid, n);
+                }
+            }
         }
     }
-    let retained = long_pump(g, uid);
-    if !retained
-        && g.run
-            .as_ref()
-            .is_some_and(|r| r.phase != Window::EncounterIce)
-        && g.attached_modifier(uid, Modifier::HostRetainsBoost)
-        && let Some(run) = g.run.as_mut()
-    {
-        run.retained_boosts.push((uid, n));
-        return;
-    }
-    if let Some(r) = &mut g.run
-        && (r.phase == Window::EncounterIce || retained)
-    {
-        boost(r, uid, n);
-    }
 }
 
-/// Leaving an encounter through a redirect or run end skips the normal
-/// pass. Run-long boosts still belong to this run until its reactions close.
+/// A pass, redirect and run end all retire the same encounter layer.
+/// Long boosts still belong to this run until its reactions close.
 pub(super) fn retain_run_boosts(g: &mut Game) -> Result<()> {
+    g.end_pump_encounter(active(g)?.encounter_owner());
     let mut boosts = std::mem::take(&mut current(g)?.boosts);
-    boosts.retain(|(uid, _)| long_pump(g, *uid));
+    boosts.retain(|&(uid, n)| match g.pump_retention(uid) {
+        Some(Retention::Independent) => true,
+        Some(Retention::Attachment) => {
+            if let Some(run) = g.run.as_mut() {
+                run.retained_boosts.push((uid, n));
+            }
+            false
+        }
+        None => false,
+    });
     current(g)?.boosts = boosts;
     Ok(())
-}
-
-pub(super) fn long_pump(g: &Game, uid: Uid) -> bool {
-    g.run
-        .as_ref()
-        .is_some_and(|r| r.breaks.first_boost == Some(uid))
-        || g.piece(uid)
-            .and_then(|p| definition(p.id))
-            .is_some_and(|d| d.modifiers.contains(&Modifier::RunLongStrength))
 }
 
 impl Game {
@@ -1770,7 +1778,7 @@ impl Game {
                 printed += usize::from(!row.granted);
             }
         }
-        after_activation(self, source, indices, printed)
+        after_activation(self, source, AfterBreak::Done, indices, printed)
     }
 }
 
@@ -1795,6 +1803,7 @@ pub(super) fn select_ending(g: &mut Game, source: Uid) -> Result<()> {
     r.breaking = Some(Selection {
         payment,
         source,
+        after: Some(AfterBreak::Done),
         left: 1,
         rows: Vec::new(),
         exact: false,
@@ -1814,10 +1823,16 @@ pub(crate) fn select(g: &mut Game, source: Uid, limit: BreakLimit) -> Result<()>
         && g.piece(source)
             .and_then(|p| breaker(g, p.id))
             .is_some_and(|b| b.fixed_batch);
-    select_rows(g, source, count, exact)
+    select_rows(g, source, count, exact, AfterBreak::Done)
 }
 
-fn select_rows(g: &mut Game, source: Uid, count: usize, exact: bool) -> Result<()> {
+fn select_rows(
+    g: &mut Game,
+    source: Uid,
+    count: usize,
+    exact: bool,
+    after: AfterBreak,
+) -> Result<()> {
     let limits = g.break_limits(source);
     let left = count.min(limits.total);
     let payment = g.queue.suspend();
@@ -1829,22 +1844,23 @@ fn select_rows(g: &mut Game, source: Uid, count: usize, exact: bool) -> Result<(
         .enumerate()
         .filter(|(_, s)| limits.eligible(s));
     // A payment reaction can remove the final eligible row before the
-    // Runner gets a choice. Keep the debit and return to the encounter.
+    // Runner gets a choice. Keep the debit and finish the paid ability.
     let Some((i, first)) = choices.next() else {
-        return Ok(());
+        return finish_ability(g, source, after, false);
     };
     // Exact purchases must use all paid rows if possible. A signed plan
     // has already checked each target, but an open choice can have fewer.
     if choices.next().is_none() {
         break_row(first, source, no_end);
         let printed = usize::from(!first.granted);
-        return after_activation(g, source, vec![i], printed);
+        return after_activation(g, source, after, vec![i], printed);
     }
     r.open(Window::Break);
     r.focus = Some(source);
     r.breaking = Some(Selection {
         payment,
         source,
+        after: Some(after),
         left,
         rows: Vec::with_capacity(left),
         exact,
@@ -1914,7 +1930,8 @@ fn select_row(g: &mut Game, index: Option<usize>) -> Result<()> {
         }
     }
     g.queue.resume(selection.payment);
-    after_activation(g, selection.source, indices, printed)
+    let after = bound_follow_up(g, selection.source, selection.after);
+    after_activation(g, selection.source, after, indices, printed)
 }
 
 fn pay_interface(g: &mut Game, uid: Uid, payment: BreakPayment) -> Result<Option<crate::EventRef>> {
@@ -1960,17 +1977,17 @@ fn printed_break(
                 .ok_or("Missing breaker")?,
         )
     };
-    let exact = matches!(count, BreakLimit::Fixed(2..)) && printed.is_some_and(|b| b.fixed_batch);
-    let selection = PaidInteraction::selection(g, count, exact)?;
+    let selection = if let Some(b) = printed {
+        PaidInteraction::printed(g, uid, count, b)?
+    } else {
+        PaidInteraction::selection(g, count, false)?
+    };
     let checkpoint = g.before_cost();
     if let Some(cost) = charge {
         pay_break(g, uid, cost)?;
     }
     if let Some(b) = printed {
         record_program_use(g, uid);
-        if b.trash_after_run {
-            current(g)?.defer_trash(uid, uid, None);
-        }
         return selection.finish_interface(g, checkpoint, uid, b.payment);
     }
     selection.finish(g, checkpoint, uid)
@@ -2102,9 +2119,59 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
     Ok(())
 }
 
+/// A guard or per-row toll can suspend the break. The rows belong to one
+/// encounter, whereas the rest of the ability can still affect its run.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct BreakResolution {
+    encounter: EncounterOwner,
+    after: AfterBreak,
+}
+
+impl Game {
+    /// An older checkpoint reader assumes that any delayed trash has
+    /// already been registered and cannot recover a copied instruction.
+    /// Require the new reader only while this state is actually pending.
+    pub fn has_bound_break(&self) -> bool {
+        use crate::effects::Task;
+        std::iter::successors(self.run.as_ref(), |r| r.suspended.as_deref())
+            .any(|r| r.breaking.as_ref().is_some_and(|s| s.after.is_some()))
+            || self.queue.iter().any(|task| match task {
+                Task::ConfirmBreak { resolution, .. } | Task::ReportBreak { resolution, .. } => {
+                    resolution.is_some()
+                }
+                Task::PaidActivation(paid) => {
+                    matches!(&paid.effect, PaidEffect::Encounter(p) if p.has_follow_up())
+                }
+                _ => false,
+            })
+            || matches!(&self.runner_pending, Some(crate::runner::Pending::SpendVirus(p)) if p.has_bound_break())
+    }
+}
+
+impl BreakResolution {
+    /// Older guards identify only the physical ice. New guards also own
+    /// the encounter that announced these exact rows.
+    pub(crate) fn can_confirm(g: &Game, ice: Uid, resolution: Option<Self>) -> bool {
+        g.interaction_target(ice).is_some() && resolution.is_none_or(|r| r.encounter.is_current(g))
+    }
+
+    fn finish(self, g: &mut Game, source: Uid, broke_any: bool) -> Result<()> {
+        if self.encounter.owner.is_live(g) {
+            finish_ability(g, source, self.after, broke_any)?;
+        }
+        Ok(())
+    }
+}
+
 /// A single paid activation may break multiple rows, including a batch
 /// with an early Done. A full break buys one activation per printed batch.
-fn after_activation(g: &mut Game, source: Uid, indices: Vec<usize>, printed: usize) -> Result<()> {
+fn after_activation(
+    g: &mut Game,
+    source: Uid,
+    after: AfterBreak,
+    indices: Vec<usize>,
+    printed: usize,
+) -> Result<()> {
     if !indices.is_empty() {
         let ice = active(g)?.ice;
         let guards = ice
@@ -2137,17 +2204,28 @@ fn after_activation(g: &mut Game, source: Uid, indices: Vec<usize>, printed: usi
                 row.no_end = false;
                 row.by = None;
             }
-            g.queue
-                .push(crate::effects::Task::ConfirmBreak { ice, source, rows });
+            let encounter = run.encounter_owner();
+            g.queue.push(crate::effects::Task::ConfirmBreak {
+                ice,
+                source,
+                rows,
+                resolution: Some(BreakResolution { encounter, after }),
+            });
             return g.queue_guards(guards);
         }
     }
-    charge_and_report(g, source, indices, printed)
+    charge_and_report(g, source, after, indices, printed)
 }
 
-pub(crate) fn confirm_break(g: &mut Game, ice: Uid, source: Uid, rows: Vec<RowId>) -> Result<()> {
-    if g.interaction_target(ice).is_none() {
-        return Ok(());
+pub(crate) fn confirm_break(
+    g: &mut Game,
+    ice: Uid,
+    source: Uid,
+    rows: Vec<RowId>,
+    resolution: Option<BreakResolution>,
+) -> Result<()> {
+    if !BreakResolution::can_confirm(g, ice, resolution) {
+        return resolution.map_or(Ok(()), |r| r.finish(g, source, false));
     }
     let run = current(g)?;
     let mut indices = Vec::with_capacity(rows.len());
@@ -2162,47 +2240,95 @@ pub(crate) fn confirm_break(g: &mut Game, ice: Uid, source: Uid, rows: Vec<RowId
             printed += usize::from(!s.granted);
         }
     }
-    charge_and_report(g, source, indices, printed)
+    let after = bound_follow_up(g, source, resolution.map(|r| r.after));
+    charge_and_report(g, source, after, indices, printed)
 }
 
-fn charge_and_report(g: &mut Game, source: Uid, indices: Vec<usize>, printed: usize) -> Result<()> {
-    let broken = indices.len();
-    if let Some(ice) = active(g)?.ice {
-        // A break may immediately move the breaker or ICE. Capture the
-        // settled rows and physical copies before notifying any observers.
-        if broken > 0 && g.activity.is_some() {
-            let source = g
-                .queue
-                .source(source)
-                .or_else(|| g.piece(source).map(Into::into))
-                .ok_or("Missing breaker")?;
-            let (paid, clicks) = g.queue.take_break_price(source);
-            let r = active(g)?;
-            let target = g.piece(ice).ok_or("Missing ice")?.into();
-            let broken = g.record_occurrence(crate::Occurrence::Broken {
-                source,
-                ice: target,
-                indices,
-                paid,
-                clicks,
-                live: r.subs.iter().filter(|s| live(s)).count(),
-                full: r.subs.iter().all(|s| s.broken),
-            });
-            if paid > 0 {
-                g.settle_payment(crate::PaymentReason::Break, broken);
+// Older saves carried only the paying source. They already enrolled delayed
+// self-trash. Never bind that cost to a new installation, or guess which of
+// several hosted breakers supplied an old copied ability.
+fn bound_follow_up(g: &Game, source: Uid, after: Option<AfterBreak>) -> AfterBreak {
+    after.unwrap_or_else(|| {
+        let Some(piece) = g.piece(source) else {
+            return AfterBreak::Done;
+        };
+        definition(piece.id)
+            .and_then(|d| d.breaker)
+            .filter(|b| !b.trash_after_run())
+            .map_or(AfterBreak::Done, |b| {
+                b.after_break.bind(piece.installation_id())
+            })
+    })
+}
+
+/// These instructions belong to the paid activation. Only an explicit
+/// condition in its text depends on the number of surviving targets.
+fn finish_ability(g: &mut Game, source: Uid, after: AfterBreak, broke_any: bool) -> Result<()> {
+    match after {
+        AfterBreak::PreventAccess => current(g)?.breaks.no_access = true,
+        AfterBreak::TrashAfterRun(program) => {
+            if program.in_rig(g).is_some() {
+                current(g)?.defer_trash(source, program.uid, None);
             }
         }
+        AfterBreak::OfferBothDrawIfBroken if broke_any => {
+            g.effects(Side::Runner, source, &[crate::Effect::OfferBothDraw(None)])?
+        }
+        AfterBreak::OfferBothDrawIfBroken | AfterBreak::Done => {}
     }
-    if broken > 0
-        && let Some((agenda, fee)) = active(g)?.grip_fee
+    Ok(())
+}
+
+fn charge_and_report(
+    g: &mut Game,
+    source: Uid,
+    after: AfterBreak,
+    indices: Vec<usize>,
+    printed: usize,
+) -> Result<()> {
+    let Some(broken) = NonZeroUsize::new(indices.len()) else {
+        return finish_ability(g, source, after, false);
+    };
+    if let Some(ice) = active(g)?.ice
+        && g.activity.is_some()
     {
+        // A break may immediately move the breaker or ICE. Capture the
+        // settled rows and physical copies before notifying any observers.
+        let source = g
+            .queue
+            .source(source)
+            .or_else(|| g.piece(source).map(Into::into))
+            .ok_or("Missing breaker")?;
+        let (paid, clicks) = g.queue.take_break_price(source);
+        let r = active(g)?;
+        let target = g.piece(ice).ok_or("Missing ice")?.into();
+        let broken = g.record_occurrence(crate::Occurrence::Broken {
+            source,
+            ice: target,
+            indices,
+            paid,
+            clicks,
+            live: r.subs.iter().filter(|s| live(s)).count(),
+            full: r.subs.iter().all(|s| s.broken),
+        });
+        if paid > 0 {
+            g.settle_payment(crate::PaymentReason::Break, broken);
+        }
+    }
+    let resolution = BreakResolution {
+        encounter: active(g)?.encounter_owner(),
+        after,
+    };
+    if let Some((agenda, fee)) = active(g)?.grip_fee {
         let n = broken
+            .get()
             .checked_mul(usize::from(fee))
             .ok_or("Grip cost limit")?;
         g.queue.push(crate::effects::Task::ReportBreak {
             source,
             broken,
             printed,
+            resolution: Some(resolution),
         });
         return g.effects(
             Side::Corp,
@@ -2212,13 +2338,33 @@ fn charge_and_report(g: &mut Game, source: Uid, indices: Vec<usize>, printed: us
             )],
         );
     }
-    report_break(g, source, broken, printed)
+    report_break(g, source, broken, printed, Some(resolution))
 }
 
-pub(crate) fn report_break(g: &mut Game, source: Uid, broken: usize, printed: usize) -> Result<()> {
-    if broken > 0
-        && g.piece(source)
-            .is_some_and(|p| p.id.card().has_subtype("icebreaker"))
+pub(crate) fn report_break(
+    g: &mut Game,
+    source: Uid,
+    broken: NonZeroUsize,
+    printed: usize,
+    resolution: Option<BreakResolution>,
+) -> Result<()> {
+    let resolution = match resolution {
+        Some(r) => r,
+        None => BreakResolution {
+            encounter: active(g)?.encounter_owner(),
+            after: bound_follow_up(g, source, None),
+        },
+    };
+    if resolution.encounter.is_current(g) {
+        notify_break(g, source, broken, printed)?;
+    }
+    resolution.finish(g, source, true)
+}
+
+fn notify_break(g: &mut Game, source: Uid, broken: NonZeroUsize, printed: usize) -> Result<()> {
+    let broken = broken.get();
+    if g.piece(source)
+        .is_some_and(|p| p.id.card().has_subtype("icebreaker"))
     {
         let used = &mut current(g)?.used_breakers;
         if !used.contains(&source) {
@@ -2227,14 +2373,12 @@ pub(crate) fn report_break(g: &mut Game, source: Uid, broken: usize, printed: us
     }
     // Every partial break can trigger additional breaks, including one paid
     // for by hardware or the Runner identity instead of an icebreaker.
-    if broken > 0 && active(g)?.subs.iter().any(live) {
+    if active(g)?.subs.iter().any(live) {
         crate::runner::notify_on(g, Event::PartialBreak, active(g)?.ice)?;
     }
     if let Some(ice) = active(g)?.ice {
-        if broken > 0 {
-            g.trigger_rezzed_roots(Event::Break)?;
-        }
-        if broken > 0 && g.is_tagged() {
+        g.trigger_rezzed_roots(Event::Break)?;
+        if g.is_tagged() {
             let income: Vec<_> = g
                 .server(&active(g)?.server)
                 .into_iter()
@@ -2279,11 +2423,9 @@ pub(crate) fn report_break(g: &mut Game, source: Uid, broken: usize, printed: us
         if g.active == Side::Runner {
             queue_rows(g);
         }
-        if broken > 0 {
-            let first = !std::mem::replace(&mut current(g)?.breaks.activated, true);
-            if !crate::resource::full_break(g, first.then_some(ice))? && first {
-                crate::runner::notify_host(g, Event::FirstHostBreak, ice)?;
-            }
+        let first = !std::mem::replace(&mut current(g)?.breaks.activated, true);
+        if !crate::resource::full_break(g, first.then_some(ice))? && first {
+            crate::runner::notify_host(g, Event::FirstHostBreak, ice)?;
         }
         if g.active == Side::Corp {
             queue_rows(g);
@@ -2365,7 +2507,7 @@ pub(super) fn bound_ability(
     // The host pays for its own increase. Keep the same recipient,
     // duration and payment receipt as an ordinary granted pump.
     if let (Cost::Pay(cost), Interaction::BoostSelf(amount)) = (ability.cost, interaction) {
-        return granted_pump(g, uid, cost, amount, false);
+        return granted_pump(g, uid, grantor, cost, amount);
     }
     // A target choice must not spend a power counter until a legal target is confirmed.
     if let (Cost::Power(cost), Interaction::BoostBreaker { amount, allow_ai }) =
@@ -2465,15 +2607,37 @@ enum Instruction {
     BreakRow(RowId),
     Select(BreakLimit),
     TrashIce,
-    DerezPower { grantor: Uid, index: usize },
-    Derez { return_source: bool },
-    Bypass { lose_clicks: bool },
+    DerezPower {
+        grantor: Uid,
+        index: usize,
+    },
+    Derez {
+        return_source: bool,
+    },
+    Bypass {
+        lose_clicks: bool,
+    },
     Weaken(i16),
-    BoundSelection { count: BreakLimit, exact: bool },
-    CheckPower { handle: u64, spent: i16 },
+    BoundSelection {
+        count: BreakLimit,
+        exact: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        after: Option<AfterBreak>,
+    },
+    CheckPower {
+        handle: u64,
+        spent: i16,
+    },
 }
 
 impl PaidInteraction {
+    pub(crate) fn has_follow_up(&self) -> bool {
+        matches!(
+            self.instruction,
+            Instruction::BoundSelection { after: Some(_), .. }
+        )
+    }
+
     pub(crate) fn bind_run_owner(&mut self, id: RunOwner) {
         self.owner = id;
     }
@@ -2494,8 +2658,27 @@ impl PaidInteraction {
         Ok(Self::new(
             run,
             run.ice.ok_or("Missing ice")?,
-            Instruction::BoundSelection { count, exact },
+            Instruction::BoundSelection {
+                count,
+                exact,
+                after: None,
+            },
         ))
+    }
+
+    pub(super) fn printed(g: &Game, uid: Uid, count: BreakLimit, b: Breaker) -> Result<Self> {
+        let exact = b.fixed_batch && matches!(count, BreakLimit::Fixed(2..));
+        Self::selection(g, count, exact)?.with_text(g, uid, b)
+    }
+
+    fn with_text(mut self, g: &Game, uid: Uid, b: Breaker) -> Result<Self> {
+        let Instruction::BoundSelection { after, .. } = &mut self.instruction else {
+            return Err("Missing printed break");
+        };
+        let source = g.piece(uid).ok_or("Missing breaker")?.installation_id();
+        let instruction = b.after_break.bind(source);
+        *after = (instruction != AfterBreak::Done).then_some(instruction);
+        Ok(self)
     }
 
     pub(super) fn enqueue(self, g: &mut Game, source: Uid, plan: Option<super::Batch>) {
@@ -2634,7 +2817,7 @@ impl PaidInteraction {
                         }
                     }
                 }
-                after_activation(g, uid, indices, printed)?;
+                after_activation(g, uid, AfterBreak::Done, indices, printed)?;
             }
             Instruction::BreakRow(id) => {
                 let limits = g.break_limits(uid);
@@ -2647,13 +2830,18 @@ impl PaidInteraction {
                 if limits.eligible(row) {
                     break_row(row, uid, no_end);
                     let printed = usize::from(!row.granted);
-                    after_activation(g, uid, vec![index], printed)?;
+                    after_activation(g, uid, AfterBreak::Done, vec![index], printed)?;
                 }
             }
             Instruction::Select(n) => select(g, uid, n)?,
-            Instruction::BoundSelection { count, exact } => {
+            Instruction::BoundSelection {
+                count,
+                exact,
+                after,
+            } => {
                 let allowed = count.capacity(active(g)?.subs.len());
-                select_rows(g, uid, allowed, exact)?;
+                let after = bound_follow_up(g, uid, after);
+                select_rows(g, uid, allowed, exact, after)?;
             }
             Instruction::TrashIce => g.trash_encountered_ice()?,
             Instruction::DerezPower { grantor, index } => {

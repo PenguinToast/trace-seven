@@ -165,7 +165,7 @@ impl State {
             }
             *source != uid
         });
-        self.turn_pump.retain(|&(target, _)| target != uid);
+        self.turn_pump.retain(|p| p.target != uid);
         self.equipped.retain(|&source| source != uid);
     }
 
@@ -238,7 +238,7 @@ pub struct State {
     pub(crate) turn_strength: Vec<(Uid, i16)>,
     /// Boosts extended by an attachment are not independent turn bonuses.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) turn_pump: Vec<(Uid, i16)>,
+    pub(crate) turn_pump: Vec<crate::run::TurnPump>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub equipped: Vec<Uid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2127,12 +2127,12 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
                 finish(g)?;
                 g.pay_combined_boost(source, from, n + fee, n)
             }
-            Pending::VariablePump { source, .. } => {
+            Pending::VariablePump { source, from } => {
                 let Choice::Amount(n) = *choice else {
                     return Err(INVALID);
                 };
                 finish(g)?;
-                g.pay_mixed_boost(source, n, n)
+                g.pay_mixed_boost(source, from, n, n)
             }
             Pending::BuyPower { source } => power::resume(g, source, choice),
             Pending::SelectForStorage { .. } | Pending::InstallHeld { .. } => {
@@ -2778,88 +2778,9 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
     }
 }
 
-impl Game {
-    pub fn can_expose(&self, target: &Piece) -> bool {
-        target.id.card().side == Side::Corp
-            && !target.rezzed
-            && !target.faceup
-            && self.installed().any(|p| p.uid == target.uid)
-            && !self
-                .local_modifiers(target, target.id.card().kind == Kind::Ice)
-                .any(|m| matches!(m, Modifier::NoExposeHere))
-    }
+mod exposure;
+pub use exposure::{Exposure, ExposureAttempt};
 
-    /// Keep the installed physical copy facedown and record the Runner's
-    /// knowledge. Subsequent installs reset that memory through detach.
-    pub fn expose(&mut self, uid: Uid) -> Result<()> {
-        self.attempt_exposure(uid, Exposure::None)
-    }
-
-    pub(crate) fn attempt_exposure(&mut self, uid: Uid, follow: Exposure) -> Result<()> {
-        if !self.piece(uid).is_some_and(|p| self.can_expose(p)) {
-            return Ok(());
-        }
-        let guards: Vec<_> = self
-            .servers
-            .iter()
-            .flat_map(|s| &s.root)
-            .filter(|p| {
-                !self.suppressed(p.uid)
-                    && definition(p.id).is_some_and(|d| {
-                        d.modifiers
-                            .iter()
-                            .any(|m| matches!(m, trace7_cards::Modifier::PreventExposure(_)))
-                    })
-            })
-            .map(|p| p.uid)
-            .collect();
-        if guards.is_empty() {
-            return self.complete_exposure(uid, follow);
-        }
-        self.queue.push(crate::effects::Task::CompleteExposure {
-            target: uid,
-            prevented: false,
-            follow,
-        });
-        self.queue_guards(guards)
-    }
-
-    pub(crate) fn complete_exposure(&mut self, uid: Uid, follow: Exposure) -> Result<()> {
-        if self.piece(uid).is_some_and(|p| self.can_expose(p)) {
-            match follow {
-                Exposure::None => (),
-                Exposure::Reward(source, reward) => {
-                    self.effects(Runner, source, &[Effect::Gain(reward)])?
-                }
-                Exposure::Return(source, class) => self.effects(
-                    Runner,
-                    source,
-                    &[Effect::Predict(
-                        trace7_cards::selection::Prediction::ReturnMatch(uid, class),
-                    )],
-                )?,
-                Exposure::Trigger(source) => {
-                    self.trigger_on(source, Event::OwnExposure, Some(uid))?
-                }
-            }
-            let p = self.piece_mut(uid).ok_or(INVALID)?;
-            p.remember_installation();
-            let print = p.id;
-            self.reveal_one(Runner, print, Some(crate::Location::Installed(None)));
-            self.trigger(uid, Event::Exposed)?;
-            notify_on(self, Event::Exposed, Some(uid))?;
-        }
-        Ok(())
-    }
-}
-
-#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
-pub enum Exposure {
-    None,
-    Reward(Uid, i16),
-    Return(Uid, trace7_cards::Class),
-    Trigger(Uid),
-}
 pub fn run_start(g: &mut Game) -> Result<()> {
     reactions::run_start(g)
 }

@@ -577,11 +577,13 @@ mod tests {
         play(&mut g, "system_seizure");
         start(&mut g, "archives", None, trace7_cards::Run::ANY).unwrap();
         let before = strength(&g, first).unwrap();
-        assert!(g.pump_lasts(first) && g.pump_lasts(other));
+        use crate::run::BoostDuration::{Immediate, Run};
+        assert_eq!(g.pump_duration(first), Run);
+        assert_eq!(g.pump_duration(other), Run);
         boost(&mut g, first, 2);
         let mut g = restore(&g);
-        assert!(g.pump_lasts(first));
-        assert!(!g.pump_lasts(other));
+        assert_eq!(g.pump_duration(first), Run);
+        assert_eq!(g.pump_duration(other), Immediate);
         boost(&mut g, first, 2);
         assert_eq!(strength(&g, first), Some(before + 4));
     }

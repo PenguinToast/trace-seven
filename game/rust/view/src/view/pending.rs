@@ -458,13 +458,30 @@ pub fn expose_order<'a>(
     v: &mut Value,
     actions: impl Iterator<Item = &'a Action>,
 ) {
-    if seat != g.side || g.order_occurrences().next().is_none() {
+    if seat != g.side {
         return;
     }
-    let offered: Vec<_> = actions
-        .filter_map(|action| g.ordered_source(action))
-        .collect();
-    if !offered.is_empty() && offered.len() != g.order_occurrences().count() {
+    let count = g.order_occurrences().count();
+    if count == 0 && !g.run.as_ref().is_some_and(|r| r.order_key().is_some()) {
+        return;
+    }
+    let visible = actions.collect::<Vec<_>>();
+    // The source alone cannot tell two instructions apart. Project only
+    // the local rank among this seat's visible siblings, just as for bots.
+    if let Some(rows) = v["actions"].as_array_mut() {
+        for (row, action) in rows.iter_mut().zip(&visible) {
+            if row["trigger"].is_string()
+                && let Some((_, part)) = g.trigger_part(visible.iter().copied(), action)
+            {
+                row["triggerPart"] = part.into();
+            }
+        }
+    }
+    if count == 0 {
+        return;
+    }
+    let offered = g.offered_order(visible.into_iter());
+    if !offered.is_empty() && offered.len() != count {
         v["reaction"]["order"] = order_review(g, &offered, learn_order(g));
     }
 }

@@ -369,7 +369,6 @@ pub(super) fn init(m: &mut Match) -> Result<()> {
 
 /// A scripted timing control consumes a recorded instruction but never
 /// selects an action, advances policy memory or spends a game resource.
-#[derive(PartialEq, Eq)]
 pub(super) enum Reply {
     Move(BoardChoice),
     Control(Control),

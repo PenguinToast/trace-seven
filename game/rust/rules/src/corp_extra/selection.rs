@@ -52,29 +52,28 @@ impl Game {
         Some((site, price))
     }
 
-    pub fn exposure_target(&self) -> Option<Uid> {
-        self.queue.iter().rev().find_map(|task| match task {
-            crate::effects::Task::CompleteExposure {
-                target,
-                prevented: false,
-                ..
-            } => Some(*target),
-            _ => None,
-        })
-    }
-    fn pending_break(&self) -> Option<(Uid, &[run::RowId])> {
-        self.queue.iter().rev().find_map(|task| match task {
-            crate::effects::Task::ConfirmBreak { source, rows, .. } => {
-                Some((*source, rows.as_slice()))
+    fn pending_break(&self) -> Option<(usize, Uid, &[run::RowId])> {
+        // Select the innermost activation before checking eligibility. A
+        // stale inner break must never expose an outer activation's rows.
+        for (slot, task) in self.queue.iter().enumerate().rev() {
+            if let crate::effects::Task::ConfirmBreak {
+                ice,
+                source,
+                rows,
+                resolution,
+            } = task
+            {
+                return run::BreakResolution::can_confirm(self, *ice, *resolution)
+                    .then_some((slot, *source, rows));
             }
-            _ => None,
-        })
+        }
+        None
     }
 
     fn break_targets(&self) -> impl Iterator<Item = usize> + '_ {
         self.pending_break()
             .into_iter()
-            .flat_map(|(_, rows)| rows)
+            .flat_map(|(_, _, rows)| rows)
             .filter_map(|&id| {
                 let r = self.run.as_ref()?;
                 let i = r.row_index(id)?;
@@ -86,7 +85,7 @@ impl Game {
     /// The rows are unbroken until the interrupt resolves. The source may
     /// have trashed itself to pay for this exact group of breaks.
     pub fn breaking_card(&self, row: usize) -> Option<&Piece> {
-        let (source, rows) = self.pending_break()?;
+        let (_, source, rows) = self.pending_break()?;
         if !rows.contains(&self.run.as_ref()?.row_id(row)?) {
             return None;
         }
@@ -98,12 +97,7 @@ impl Game {
             .installed()
             .find(|p| p.uid == source && !self.suppressed(source))?;
         definition(p.id)?.modifiers.iter().find_map(|m| match m {
-            trace7_cards::Modifier::PreventExposure(n)
-                if self
-                    .exposure_target()
-                    .and_then(|u| self.piece(u))
-                    .is_some_and(|target| self.can_expose(target)) =>
-            {
+            trace7_cards::Modifier::PreventExposure(n) if self.exposure_guard(source).is_some() => {
                 Some(ExposureCost(*n))
             }
             trace7_cards::Modifier::ProtectBreakHere(_)
@@ -388,7 +382,9 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
                 g.break_targets()
                     .map(|n| Action::CorpChoice(super::orders::Choice::Amount(n as i16))),
             );
-            if !out.is_empty() {
+            // An already open guard can still be declined when its last
+            // target has disappeared. Never create an empty new offer.
+            if !out.is_empty() || g.prompt.is_some_and(|p| p.effect == rule(ProtectBreak)) {
                 out.push(Action::Answer(false));
             }
         }
@@ -1554,21 +1550,7 @@ pub(crate) fn apply(
             g.begin_rez(source, cost)
         }
         (ExposureCost(cost), Some(Action::CorpChoice(super::orders::Choice::Amount(paid)))) => {
-            let stopped = g
-                .queue
-                .iter_mut()
-                .rev()
-                .find_map(|task| match task {
-                    crate::effects::Task::CompleteExposure { prevented, .. } => Some(prevented),
-                    _ => None,
-                })
-                .ok_or("Exposure has ended")?;
-            *stopped = true;
-            if paid == 0 {
-                g.trash_by(Corp, source)
-            } else {
-                g.pay(Corp, cost)
-            }
+            g.prevent_exposure(source, cost, paid)
         }
         (ProtectBreak, Some(Action::CorpChoice(super::orders::Choice::Amount(index)))) => {
             let id = g
@@ -1576,15 +1558,11 @@ pub(crate) fn apply(
                 .as_ref()
                 .and_then(|r| r.row_id(index as usize))
                 .ok_or("Missing protected subroutine")?;
-            let rows = g
-                .queue
-                .iter_mut()
-                .rev()
-                .find_map(|task| match task {
-                    crate::effects::Task::ConfirmBreak { rows, .. } => Some(rows),
-                    _ => None,
-                })
-                .ok_or("No pending break")?;
+            let (slot, _, _) = g.pending_break().ok_or("No pending break")?;
+            let Some(crate::effects::Task::ConfirmBreak { rows, .. }) = g.queue.get_mut(slot)
+            else {
+                return Err("No pending break");
+            };
             let i = rows
                 .iter()
                 .position(|&row| row == id)

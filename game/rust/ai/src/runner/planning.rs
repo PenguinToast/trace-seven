@@ -814,7 +814,7 @@ impl Seat<'_> {
                 // supply of counters on both halves of the line.
                 rules(*p).and_then(|d| d.breaker).is_some_and(|b| {
                     retention::Ending::of(p) == retention::Ending::Keep
-                        && !b.trash_after_run
+                        && !b.trash_after_run()
                         && b.pump.counter().is_none()
                         && matches!(
                             b.payment,

@@ -331,7 +331,12 @@ impl Plan {
             // Two lines can agree on the end-turn action but discard different copies.
             let compatible = choices
                 .iter()
-                .filter(|c| c.3 == choices[i].3)
+                .filter(|c| match (&c.3, &choices[i].3) {
+                    (Some(Reply::Move(a)), Some(Reply::Move(b))) => a.same_as(b, game, g.side),
+                    (Some(Reply::Control(a)), Some(Reply::Control(b))) => a == b,
+                    (None, None) => true,
+                    _ => false,
+                })
                 .map(|c| (c.0, c.1))
                 .collect();
             (choices[i].3.take(), choices[i].2, compatible)

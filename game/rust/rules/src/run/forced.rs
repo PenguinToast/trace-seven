@@ -146,6 +146,17 @@ enum Caller<'a> {
 }
 
 impl Run {
+    /// An attachment carries a suspended encounter's ordinary increase
+    /// through a nested encounter. Leave the original in its own frame so
+    /// removing the attachment there cannot erase the parent's increase.
+    pub(super) fn host_boosts(&self, uid: Uid) -> i16 {
+        self.retained_boosts
+            .iter()
+            .chain(self.forced.iter().flat_map(|frame| &frame.boosts))
+            .filter_map(|&(id, n)| (id == uid).then_some(n))
+            .sum()
+    }
+
     fn caller(&self) -> Option<Caller<'_>> {
         if let Some(row) = self.external.last()
             && row.encounters == self.forced.len()
@@ -290,7 +301,7 @@ fn enter(g: &mut Game, uid: Uid, temporary: Option<Box<EncounterCopy>>) -> Resul
     let mut short = Vec::new();
     let mut long = Vec::new();
     for boost in std::mem::take(&mut current(g)?.boosts) {
-        if breakers::long_pump(g, boost.0) {
+        if g.pump_retention(boost.0) == Some(breakers::Retention::Independent) {
             long.push(boost);
         } else {
             short.push(boost);

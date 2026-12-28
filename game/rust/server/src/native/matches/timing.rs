@@ -296,22 +296,13 @@ impl Timing {
         offers: &mut [Value],
     ) {
         debug_assert_eq!(game.menu(side).len(), offers.len());
-        let mut ordered = Vec::new();
-        let g = game.trusted_game();
-        let ordering = g.order_occurrences().next().is_some();
         view["actions"] = Value::Array(
             self.player_indices(game, side)
-                .map(|i| {
-                    if ordering {
-                        ordered.push(&game.menu(side)[i]);
-                    }
-                    offers[i].take()
-                })
+                .map(|i| offers[i].take())
                 .collect(),
         );
-        if ordering {
-            trace7_live::manual::view::expose_order(g, side, view, ordered.into_iter());
-        }
+        let visible = self.player_indices(game, side).map(|i| &game.menu(side)[i]);
+        trace7_live::manual::view::expose_order(game.trusted_game(), side, view, visible);
     }
 
     pub(super) fn pause(&self, game: &ManualMatch, side: Side) -> Option<priority::Pause> {

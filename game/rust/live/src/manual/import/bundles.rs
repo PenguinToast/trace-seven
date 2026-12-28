@@ -704,15 +704,10 @@ fn names(game: &ManualMatch, played: &Value) -> Option<ManualMatch> {
         .as_array()?
         .iter()
         .map(|r| {
-            unique(
-                game.menu(g.side)
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(i, a)| match a {
-                        Action::Name(id) if refs::print(r, *id) => Some(i),
-                        _ => None,
-                    }),
-            )
+            unique(game.menu(g.side).iter().filter_map(|a| match a {
+                Action::Name(id) if refs::print(r, *id) => Some(a.clone()),
+                _ => None,
+            }))
         })
         .collect::<Option<Vec<_>>>()?;
     let mut next = game.clone();
@@ -726,12 +721,12 @@ fn triggers(game: &ManualMatch, played: &Value, plan: TriggerPlan) -> Option<Man
     let mut selected = Vec::new();
     let mut credits = 0i64;
     for target in played["targets"].as_array()? {
-        let (index, source) = unique(game.menu(g.side).iter().enumerate().filter_map(|(i, a)| {
+        let (action, source) = unique(game.menu(g.side).iter().filter_map(|a| {
             let uid = g.ordered_source(a)?;
             let source = g.piece(uid)?;
-            refs::matches(g, target, source).then_some((i, source))
+            refs::matches(g, target, source).then_some((a, source))
         }))?;
-        selected.push(index);
+        selected.push(action.clone());
         if plan == TriggerPlan::Collect {
             credits += i64::from(
                 g.order_quote(source, trace7_rules::cards::Event::TurnStarted)?
@@ -752,21 +747,19 @@ fn archives(game: &ManualMatch, played: &Value) -> Option<ManualMatch> {
     let g = game.trusted_game();
     let mut selected = Vec::new();
     for tool in played["tools"].as_array()? {
-        selected.push(unique(game.menu(g.side).iter().enumerate().filter_map(
-            |(i, a)| match a {
-                Action::Encounter(Run::SkipFaceup(uid)) if refs::card(g, tool, *uid) => Some(i),
-                _ => None,
-            },
-        ))?);
+        selected.push(unique(game.menu(g.side).iter().filter_map(|a| match a {
+            Action::Encounter(Run::SkipFaceup(uid)) if refs::card(g, tool, *uid) => Some(a.clone()),
+            _ => None,
+        }))?);
     }
     if let Some(targets) = played.get("targets") {
         for target in targets.as_array()? {
-            selected.push(unique(game.menu(g.side).iter().enumerate().filter_map(
-                |(i, a)| match a {
-                    Action::Encounter(Run::Archives(uid)) if refs::card(g, target, *uid) => Some(i),
-                    _ => None,
-                },
-            ))?);
+            selected.push(unique(game.menu(g.side).iter().filter_map(|a| match a {
+                Action::Encounter(Run::Archives(uid)) if refs::card(g, target, *uid) => {
+                    Some(a.clone())
+                }
+                _ => None,
+            }))?);
         }
     }
     let mut next = game.clone();

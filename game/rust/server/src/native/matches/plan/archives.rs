@@ -107,7 +107,9 @@ impl Order {
                 .ok_or(INVALID)?;
             entries.push((slot, source.as_deref()));
         }
-        if entries.first().map(|e| e.0) != Some(index) {
+        let menu = game.menu(Runner);
+        let signed = menu.get(index).ok_or(INVALID)?;
+        if entries.first().and_then(|e| menu.get(e.0)) != Some(signed) {
             return Err(INVALID.into());
         }
         Self::checked(g, cards, entries)
@@ -390,18 +392,14 @@ impl Sequence {
                 .iter()
                 .position(|a| *a == Action::Answer(take.is_some()));
         }
-        if let Some(first) = menu
-            .first()
-            .and_then(|a| g.archives_replacement_source(a, card))
+        // Resolve a single live trigger. A joint decline button never
+        // stands for one source, even when it is displayed first.
+        if menu
+            .iter()
+            .any(|a| g.archives_replacement_source(a, card).is_some())
         {
-            let preferred = p
-                .tool
-                .filter(|t| t.replace == replacing)
-                .map_or(first, |t| t.source);
             let mut selected = None;
             for (i, a) in menu.iter().enumerate() {
-                // A duplicate-title decline is a shortcut over these
-                // same triggers, never itself an additional effect.
                 if matches!(
                     a,
                     Action::Runner(trace7_live::manual::RunnerChoice::SkipArchiveCopies(_))
@@ -409,20 +407,18 @@ impl Sequence {
                     continue;
                 }
                 let source = g.archives_replacement_source(a, card)?;
-                if !p
+                let rank = p
                     .quoted
                     .tools
                     .iter()
-                    .any(|t| t.replace == replacing && t.source == source)
-                {
-                    return None;
-                }
-                if source == preferred {
-                    selected = Some(i);
+                    .position(|t| t.replace == replacing && t.source == source)?;
+                let priority = (p.tool.is_none_or(|t| t.source != source), rank);
+                if selected.is_none_or(|(best, _)| priority < best) {
+                    selected = Some((priority, i));
                 }
             }
             self.expected = Check::Enter(card);
-            return selected.or(Some(0));
+            return selected.map(|(_, i)| i);
         }
         if replacing {
             return None;

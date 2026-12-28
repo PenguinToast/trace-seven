@@ -63,9 +63,9 @@ impl BreakFee {
         from: Uid,
         total: i16,
         count: BreakLimit,
-        exact: bool,
+        breaker: Breaker,
     ) -> Result<()> {
-        let after = PaidInteraction::selection(g, count, exact)?;
+        let after = PaidInteraction::selection(g, count, breaker.fixed_batch)?;
         let cost = g.run_breaker_tax();
         let checkpoint = g.before_cost();
         if cost == total {
@@ -94,7 +94,7 @@ impl BreakFee {
             crate::pay::ability_pay(g, uid, base)?;
             return crate::pay::break_fee(g, Box::new(fee));
         }
-        after.finish(g, checkpoint, uid)
+        after.with_text(g, uid, breaker)?.finish(g, checkpoint, uid)
     }
 
     pub(crate) fn valid(&self, g: &Game, batch: Option<&crate::run::Batch>) -> bool {
@@ -140,7 +140,13 @@ impl BreakFee {
 
     pub(crate) fn pay(&self, g: &mut Game) -> Result<()> {
         let checkpoint = self.group.clone().unwrap_or_else(|| g.before_cost());
+        // Both old and new split bills still own the exact grantor until
+        // this final debit. Carry only its paid instructions past that point.
+        let breaker = definition(self.grantor.print)
+            .and_then(|d| d.breaker)
+            .ok_or("Missing granted interface")?;
+        let paid = self.after.with_text(g, self.source.uid, breaker)?;
         pay_break(g, self.source.uid, self.cost)?;
-        self.after.finish(g, checkpoint, self.source.uid)
+        paid.finish(g, checkpoint, self.source.uid)
     }
 }

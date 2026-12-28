@@ -189,7 +189,7 @@ fn confirm_live(g: &mut Game, p: Uid) {
         .filter(|(_, s)| !s.broken && !s.fired)
         .map(|(i, _)| r.row_id(i).unwrap())
         .collect();
-    run::confirm_break(g, ice, p, ids).unwrap();
+    run::confirm_break(g, ice, p, ids, None).unwrap();
     settle(g);
 }
 
@@ -792,7 +792,7 @@ fn gold_farmer_taxes_each_broken_row_unless_active_runner_trashes_it_first() {
                 let rows = (start..start + batch)
                     .map(|i| r.row_id(i).unwrap())
                     .collect();
-                run::confirm_break(&mut g, ice, p, rows).unwrap();
+                run::confirm_break(&mut g, ice, p, rows, None).unwrap();
                 play(&mut g, |_, m| prefer(m, Answer(true)));
             }
             assert!(has(&g.corp.discard, ice));

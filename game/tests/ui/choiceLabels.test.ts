@@ -6,9 +6,37 @@ import traditional from '../../data/languages/zh-Hant.json' with { type: 'json' 
 import { language } from '../../ui/i18n/translator.ts'
 import { cardLocations, choiceLabels, fundingName, identityChoice, pickCompletion, pickedCards, pickVerb, rigCopies } from '../../ui/table/choiceLabels.ts'
 import { cardChoices } from '../../ui/table/board.ts'
+import { triggerPayouts, triggerSequence } from '../../ui/table/triggerSequence.ts'
 
 const samples = examples('choiceLabels')
 const zh = language('zh-Hant', traditional)
+
+test('An order binds each instruction on a repeated source regardless of menu order', () => {
+  const fund = { kind: 'choice', label: 'Fund', card: 'fund' }
+  const deposit = { ...fund, key: 'deposit', triggerPart: 0 }
+  const interest = { ...fund, key: 'interest', triggerPart: 1 }
+  const income = { kind: 'choice', label: 'Collect', card: 'campaign', key: 'income' }
+  const order = ['fund', 'campaign', 'fund']
+  for (const offered of [[deposit, interest, income], [income, interest, deposit]]) {
+    assert.deepEqual(triggerSequence(offered, order), ['deposit', 'income', 'interest'])
+    assert.deepEqual(triggerSequence(offered, ['campaign', 'fund', 'fund']), ['income', 'deposit', 'interest'])
+  }
+  assert.equal(triggerSequence([{ ...fund, key: 'a' }, income, { ...fund, key: 'b' }], order), undefined)
+  assert.equal(triggerSequence([deposit, income, { ...interest, triggerPart: 0 }], order), undefined)
+  assert.equal(triggerSequence([deposit, income, interest], ['fund', 'fund', 'missing']), undefined)
+})
+
+test('Collect follows the dragged payout order and compact menus use visible board copies', () => {
+  const payout = (card: string) => ({ a: { kind: 'choice', label: 'Collect', key: 'pay-' + card, card, triggerIncome: 2 } })
+  const one = payout('one')
+  const two = payout('two')
+  const question = { a: { kind: 'choice', label: 'Deposit', key: 'ask', card: 'fund' } }
+  const rows = [two, question, one]
+  assert.deepEqual(triggerPayouts(rows), [two, one])
+  assert.deepEqual(triggerPayouts(rows, ['one', 'fund', 'two']), [one, two])
+  assert.deepEqual(triggerPayouts(rows.reverse(), ['one', 'fund', 'two']), [one, two])
+  assert.deepEqual(triggerPayouts(rows, ['one']), [])
+})
 
 test('Rig copy labels match payment and pick targets despite gaps and reordered offers', () => {
   const first = { uid: 'sUaCutnJ_P4ii2', id: 'cezve' }

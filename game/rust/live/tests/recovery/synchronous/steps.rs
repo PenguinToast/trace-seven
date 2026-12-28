@@ -437,6 +437,7 @@ impl Step {
                 }
                 return vec![
                     Task::ConfirmBreak {
+                        resolution: None,
                         source: breaker.unwrap(),
                         ice,
                         rows: rows.into_iter().map(|i| r.row_id(i).unwrap()).collect(),

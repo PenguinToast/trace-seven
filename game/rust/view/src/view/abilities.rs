@@ -380,26 +380,6 @@ pub fn ability_terms(ability: &Ability, print: PrintId, counters: Counters) -> V
 
 fn pump_offer(g: &Game, p: &Piece, pump: PumpOffer, row: &mut Value) {
     row["dynamic"] = "pump".into();
-    let active = g
-        .run
-        .as_ref()
-        .filter(|r| r.phase == crate::run::Window::EncounterIce);
-    if active.is_none() {
-        if matches!(pump, PumpOffer::Stored) {
-            return;
-        }
-        let detail = msg(if g.pump_lasts(p.uid) {
-            "this run"
-        } else {
-            "expires immediately"
-        });
-        row["terms"]["detail"] = detail.fields.clone();
-        let label = Message {
-            fields: row["labelMessage"].take(),
-        }
-        .join(" · ", detail);
-        row["labelMessage"] = label.fields;
-    }
     let terms = g.ability_pump_terms(p, pump);
     if encounter::secondary_boost(g, terms.secondary) {
         row["secondary"] = true.into();
@@ -500,7 +480,19 @@ pub(super) fn offer(
     {
         row = equipment_offer(g, p, n, ability.once);
     }
-    if let Some(pump) = offer.pump {
+    if let Some(detail) = g
+        .ability_boost_duration(p, ability)
+        .and_then(encounter::boost_detail)
+        .map(msg)
+    {
+        row["terms"]["detail"] = detail.fields.clone();
+        let label = Message {
+            fields: row["labelMessage"].take(),
+        }
+        .join(" · ", detail);
+        row["labelMessage"] = label.fields;
+    }
+    if let Some(pump) = ability.pump {
         pump_offer(g, p, pump, &mut row);
     }
     // A counter shortcut promises a single printed action with a local spend.

@@ -450,7 +450,7 @@ fn flux_capacitor_and_orca_both_charge_a_multi_counter_vial() {
     let rows = (0..2)
         .map(|i| g.run.as_ref().unwrap().row_id(i).unwrap())
         .collect();
-    run::confirm_break(&mut g, ice, p, rows).unwrap();
+    run::confirm_break(&mut g, ice, p, rows, None).unwrap();
     play(&mut g, |g, m| {
         target(g, m, vial).or_else(|| prefer(m, Answer(true)))
     });

@@ -108,11 +108,13 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "umbrella",
         &Definition {
-            breaker: Some(fixed(Class::CodeGate, 2, 3, 0, 0)),
+            breaker: Some(Breaker {
+                after_break: crate::ice::AfterBreak::OfferBothDrawIfBroken,
+                ..fixed(Class::CodeGate, 2, 3, 0, 0)
+            }),
             breaker_target: Some(|target| {
                 (!target.hosts("trojan")).then_some("Requires a trojan on this ice.")
             }),
-            triggers: &[on(Event::Break, Effect::OfferBothDraw(None))],
             ..Definition::EMPTY
         },
     ),
@@ -220,11 +222,11 @@ pub(crate) const CARDS: crate::Definitions = &[
                 &[Effect::Runner(RunnerEffect::Boost(3))],
                 |_| Offer {
                     label: Label::Custom(Key("Trash 1 grip card for +3 strength")),
-                    pump: Some(crate::ability::PumpOffer::Grip(3)),
                     badge: Badge::Hidden,
                     ..Offer::new(Number("+{0} strength", 3))
                 },
             )
+            .pump()
             .ordered(1)],
             ..Definition::EMPTY
         },
@@ -240,10 +242,10 @@ pub(crate) const CARDS: crate::Definitions = &[
                     label: Label::Custom(Key("Pay 2 credits for +9 strength")),
                     cost: Some(Number("{0}₡", 2)),
                     badge: Badge::Hidden,
-                    pump: Some(crate::ability::PumpOffer::Encounter),
                     ..Offer::new(Number("+{0} strength", 9))
                 },
             )
+            .pump()
             .named("threat-pump")
             .requires(Requirement::OncePerRunAtThreat {
                 minimum: 4,

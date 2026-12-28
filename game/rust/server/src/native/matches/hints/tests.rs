@@ -59,6 +59,33 @@ fn combined_window_uses_the_seats_own_responses_and_shows_affordability() {
 }
 
 #[test]
+fn disabled_pump_quotes_the_live_attachment_even_before_a_run() {
+    let mut game = runner();
+    let breaker = install(&mut game, "cleaver", 0);
+    let uid = game.rig.last().unwrap().uid;
+    let hardware = install(&mut game, "gebrselassie", 0);
+    let mut view = json!({
+        "turn":game.turn,"side":"runner","active":"runner","decision":"runner",
+        "phase":"action","window":"response","runner":{"credits":1},
+        "rig":[{"uid":breaker,"id":"cleaver"},{"uid":hardware,"id":"gebrselassie"}]
+    });
+    for (host, expected) in [
+        (None, "expires immediately"),
+        (Some(uid), "until the end of this turn"),
+    ] {
+        game.rig.last_mut().unwrap().host = host;
+        view["rig"][1]["host"] = json!(host.map(|_| &breaker));
+        let hints = explain(&view, &game).unwrap();
+        let pump = rows(&hints[&breaker])
+            .iter()
+            .find(|hint| hint["kind"] == "pump")
+            .unwrap();
+        assert_eq!(pump["terms"]["detail"], msg(expected));
+        assert_eq!(pump["reason"], short(credits(2), credits(1)));
+    }
+}
+
+#[test]
 fn a_pending_discount_cannot_change_other_hand_prices() {
     let mut game = runner();
     game.runner_state.offer_install_discount(3);
@@ -294,6 +321,7 @@ fn runner_payment_and_strength_use_only_disclosed_run_values() {
     view["accessing"]["from"] = "archives".into();
     assert!(explain(&view, &game).is_none());
     view["phase"] = "encounter-ice".into();
+    view["run"]["ice"] = "rd_ice_0".into();
     view["rig"] = json!([{"uid":breaker,"id":"cleaver","strength":3}]);
     view["servers"] = json!([{"id":"rd","ice":[{
         "uid":"rd_ice_0","rezzed":true,"id":"bran_1_0","strength":6,"subs":[{"broken":false,"fired":false}]
@@ -313,6 +341,66 @@ fn runner_payment_and_strength_use_only_disclosed_run_values() {
     install(&mut game, "mantle", 1);
     assert!(explain(&view, &game).is_none());
     assert!(explain(&access, &game).is_none());
+}
+
+#[test]
+fn access_encounter_uses_only_the_seats_public_temporary_ice() {
+    let mut game = runner();
+    let breaker = install(&mut game, "cleaver", 0);
+    game.corp.deck[0].id = id("chrysalis").unwrap();
+    let original = game.handle(&game.corp.deck[0]);
+    game.apply(Action::Run("rd".into())).unwrap();
+    for _ in 0..24 {
+        if game.phase_name() == "encounter-ice" {
+            break;
+        }
+        game.apply(Action::Continue).unwrap();
+    }
+    let runner = view::view(&game, Side::Runner, &game.actions());
+    assert_eq!(runner["run"]["temporaryIce"]["id"], "chrysalis");
+    assert_ne!(runner["run"]["ice"], original);
+    let hints = explain(&runner, &game).unwrap();
+    assert!(
+        rows(&hints[&breaker])
+            .iter()
+            .any(|h| h["reason"] == msg("Wrong ice subtype.")),
+        "{:?}",
+        hints[&breaker]
+    );
+    for side in [Side::Runner, Side::Corp] {
+        let recorded = view::recorded(&game, side);
+        let ice = super::super::board::encountered_ice(&recorded).unwrap();
+        assert_eq!(ice["uid"], runner["run"]["ice"]);
+        assert!(
+            !explain(&recorded, &game)
+                .unwrap_or_default()
+                .to_string()
+                .contains(&original)
+        );
+    }
+}
+
+#[test]
+fn a_forced_encounter_follows_the_visible_copy_even_when_hosted_off_server() {
+    let mut game = runner();
+    let breaker = install(&mut game, "cleaver", 0);
+    let mut v = json!({
+        "turn":game.turn,"side":"runner","decision":"runner","active":"runner","phase":"encounter-ice",
+        "runner":{"credits":1},"rig":[{"uid":breaker,"id":"cleaver","strength":3}],
+        "run":{"server":"hq","position":1,"ice":"actual","phase":"encounter-ice"},
+        "servers":[{"id":"hq","ice":[{"id":"ice_wall","uid":"parent","rezzed":true,"strength":8}]},
+            {"id":"rd","ice":[{"id":"bran_1_0","uid":"actual","rezzed":true,"strength":6,
+                "subs":[{"broken":false,"fired":false}]}]}]
+    });
+    let reason = |view: &Value| explain(view, &game).unwrap()[&breaker][0]["reason"].clone();
+    assert_eq!(reason(&v), amount("Requires strength {0}.", 6));
+    let ice = v["servers"][1]["ice"].take();
+    v["servers"][1]["root"] = json!([{"uid":"asset","hosted":ice}]);
+    assert_eq!(reason(&v), amount("Requires strength {0}.", 6));
+    v["servers"][1]["root"][0]["hosted"][0]["id"] = Value::Null;
+    assert_eq!(reason(&v), msg("Only while encountering ice."));
+    v["run"]["ice"] = "gone".into();
+    assert_eq!(reason(&v), msg("Only while encountering ice."));
 }
 
 #[test]

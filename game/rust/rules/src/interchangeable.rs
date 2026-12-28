@@ -56,11 +56,8 @@ impl Game {
                 .return_programs
                 .iter()
                 .any(|&(s, t)| s == uid || t == uid)
-            || state
-                .turn_strength
-                .iter()
-                .chain(&state.turn_pump)
-                .any(|&(s, _)| s == uid)
+            || state.turn_strength.iter().any(|&(s, _)| s == uid)
+            || state.turn_pump.iter().any(|p| p.target == uid)
             || self.run.as_ref().is_some_and(|r| {
                 r.source == Some(uid)
                     || r.used_breakers.contains(&uid)
@@ -122,7 +119,11 @@ impl Game {
             return Vec::new();
         }
         match self.phase {
-            Phase::Runner if matches!(menu[0], Action::Runner(runner::Choice::Order(_))) => {
+            Phase::Runner
+                if menu
+                    .iter()
+                    .any(|a| matches!(a, Action::Runner(runner::Choice::Order(_)))) =>
+            {
                 let Some(runner::Pending::Order { remaining }) = &self.runner_pending else {
                     return vec![];
                 };
@@ -143,7 +144,7 @@ impl Game {
                         .map(|t| (t.source, ())),
                 )
             }
-            Phase::Choice if matches!(menu[0], Action::Select(_)) => {
+            Phase::Choice if menu.iter().any(|a| matches!(a, Action::Select(_))) => {
                 let Some(Task::Triggers { event, subject, .. }) = self.queue.last() else {
                     return vec![];
                 };
@@ -184,7 +185,9 @@ impl Game {
                         }),
                     );
                 }
-                if !matches!(menu[0], Action::Encounter(run::Choice::Order(_)))
+                if !menu
+                    .iter()
+                    .any(|a| matches!(a, Action::Encounter(run::Choice::Order(_))))
                     || run.order_key().is_none()
                 {
                     return vec![];

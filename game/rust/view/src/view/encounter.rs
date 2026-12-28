@@ -801,8 +801,35 @@ fn interface_terms(
     (effect, price, detail)
 }
 
-pub fn interface_quote(game: &Game, terms: trace7_cards::ice::Interface, pump: bool) -> Value {
-    let (effect, price, detail) = interface_terms(game, terms, pump);
+/// The ordinary encounter duration is implicit. Every other lifetime
+/// uses the same localized terms in active and disabled offers.
+pub fn boost_detail(duration: run::BoostDuration) -> Option<&'static str> {
+    use run::BoostDuration::*;
+    match duration {
+        Immediate => Some("expires immediately"),
+        Encounter => None,
+        Run => Some("this run"),
+        Turn => Some("until the end of this turn"),
+    }
+}
+
+fn with_duration(detail: Option<Message>, duration: Option<run::BoostDuration>) -> Option<Message> {
+    let Some(duration) = duration.and_then(boost_detail).map(msg) else {
+        return detail;
+    };
+    Some(match detail {
+        Some(detail) => detail.join(" · ", duration),
+        None => duration,
+    })
+}
+
+pub fn interface_quote(
+    game: &Game,
+    terms: trace7_cards::ice::Interface,
+    duration: Option<run::BoostDuration>,
+) -> Value {
+    let (effect, price, detail) = interface_terms(game, terms, duration.is_some());
+    let detail = with_duration(detail, duration);
     let mut fields = json!({"effect":effect.fields,"cost":price.fields});
     if let Some(message) = detail {
         fields["detail"] = message.fields;
@@ -810,12 +837,19 @@ pub fn interface_quote(game: &Game, terms: trace7_cards::ice::Interface, pump: b
     fields
 }
 
-fn manual_interface(g: &Game, p: &Piece, pump: bool, selection: Option<&BreakTerms>) -> Value {
+fn manual_interface(
+    g: &Game,
+    p: &Piece,
+    duration: Option<run::BoostDuration>,
+    selection: Option<&BreakTerms>,
+) -> Value {
+    let pump = duration.is_some();
     use trace7_cards::ice::InterfaceCost;
     let Some(terms) = g.manual_interface(p.uid, pump) else {
         return Value::Null;
     };
     let (effect, price, detail) = interface_terms(g, terms, pump);
+    let detail = with_duration(detail, duration);
     let mut fields = json!({"effect":effect.fields,"cost":price.fields});
     let single = !pump && matches!(terms.cost, InterfaceCost::TrashGrip(_));
     let fee = g.interface_fee(terms, pump);
@@ -828,24 +862,7 @@ fn manual_interface(g: &Game, p: &Piece, pump: bool, selection: Option<&BreakTer
         } else {
             effect
         };
-        let mut label = abilities::pair("{cost} · {effect}", "cost", &price, "effect", &desc);
-        if pump
-            && !g
-                .run
-                .as_ref()
-                .is_some_and(|r| r.phase == Window::EncounterIce)
-        {
-            let duration = msg(if g.pump_lasts(p.uid) {
-                "this run"
-            } else {
-                "expires immediately"
-            });
-            fields["detail"] = match detail {
-                Some(d) => d.join(" · ", duration.clone()).fields,
-                None => duration.fields.clone(),
-            };
-            label = label.join(" · ", duration);
-        }
+        let label = abilities::pair("{cost} · {effect}", "cost", &price, "effect", &desc);
         label.action("ability")
     };
     row["terms"] = fields;
@@ -871,7 +888,11 @@ fn manual_interface(g: &Game, p: &Piece, pump: bool, selection: Option<&BreakTer
     actions::link(g, p, row)
 }
 
-fn combined_terms(g: &Game, p: &Piece, fixed: Option<(i16, i16)>) -> (Message, Value, i16) {
+fn combined_terms(
+    g: &Game,
+    duration: Option<run::BoostDuration>,
+    fixed: Option<(i16, i16)>,
+) -> (Message, Value, i16) {
     let (base, boost) = fixed.unwrap_or_default();
     let extra = g.run_breaker_tax();
     let variable = |key: &'static str| Message {
@@ -893,27 +914,18 @@ fn combined_terms(g: &Game, p: &Piece, fixed: Option<(i16, i16)>) -> (Message, V
         variable("{0}₡")
     };
     let mut terms = json!({"effect":effect.fields,"cost":price.fields});
-    let desc = if g
-        .run
-        .as_ref()
-        .is_some_and(|r| r.phase == Window::EncounterIce)
-    {
-        effect
-    } else {
-        let detail = msg(if g.pump_lasts(p.uid) {
-            "this run"
-        } else {
-            "expires immediately"
-        });
+    let desc = if let Some(detail) = duration.and_then(boost_detail).map(msg) {
         terms["detail"] = detail.fields.clone();
         abilities::pair("{effect} · {detail}", "effect", &effect, "detail", &detail)
+    } else {
+        effect
     };
     let label = abilities::pair("{cost} · {effect}", "cost", &price, "effect", &desc);
     (label, terms, base.max(1).saturating_add(extra))
 }
 
 pub fn combined_pump_offer(game: &Game, p: &Piece, fixed: Option<(i16, i16)>) -> (Value, i16) {
-    let (_, terms, fee) = combined_terms(game, p, fixed);
+    let (_, terms, fee) = combined_terms(game, Some(game.pump_duration(p.uid)), fixed);
     (terms, fee)
 }
 
@@ -949,7 +961,7 @@ fn pump_fields(
 ) -> Value {
     let selection = quote.breaks.as_ref();
     if g.manual_interface(p.uid, true).is_some() {
-        return manual_interface(g, p, true, None);
+        return manual_interface(g, p, quote.boost_duration, None);
     }
     if let Some(fixed) = definition(p.id).and_then(|d| {
         d.modifiers.iter().find_map(|m| match *m {
@@ -957,7 +969,7 @@ fn pump_fields(
             _ => None,
         })
     }) {
-        let (label, terms, fee) = combined_terms(g, p, fixed);
+        let (label, terms, fee) = combined_terms(g, quote.boost_duration, fixed);
         let mut row = actions::link(g, p, label.action("ability"));
         row["terms"] = terms;
         row["creditCost"] = fee.into();
@@ -990,18 +1002,8 @@ fn pump_fields(
             number("{0}₡", cost)
         };
         let mut detail = msg("Requires a stealth credit.");
-        if g.run
-            .as_ref()
-            .is_none_or(|r| r.phase != Window::EncounterIce)
-        {
-            detail = detail.join(
-                " · ",
-                msg(if g.pump_lasts(p.uid) {
-                    "this run"
-                } else {
-                    "expires immediately"
-                }),
-            );
+        if let Some(duration) = quote.boost_duration.and_then(boost_detail).map(msg) {
+            detail = detail.join(" · ", duration);
         }
         let desc = abilities::pair("{effect} · {detail}", "effect", &effect, "detail", &detail);
         let label = abilities::pair("{cost} · {effect}", "cost", &price, "effect", &desc);
@@ -1050,16 +1052,7 @@ fn pump_fields(
     } else {
         effect.join(" · ", price)
     };
-    if !g
-        .run
-        .as_ref()
-        .is_some_and(|r| r.phase == Window::EncounterIce)
-    {
-        let detail = msg(if g.pump_lasts(p.uid) {
-            "this run"
-        } else {
-            "expires immediately"
-        });
+    if let Some(detail) = quote.boost_duration.and_then(boost_detail).map(msg) {
         terms["detail"] = detail.fields.clone();
         if stealth_only || counter.is_some() {
             label = label.join(" · ", detail)
@@ -1523,25 +1516,12 @@ fn granted(
             selection,
         ),
         Grant::Boost { cost, amount } => {
-            let d = definition(source.id)?;
             if g.simple_granted_pump(source) {
                 let effect = number("+{0} strength", amount);
                 let price = number("{0}₡", cost);
+                let duration = terms.boost_duration;
                 let mut terms = json!({"effect":effect.fields,"cost":price.fields});
-                let retained = d
-                    .modifiers
-                    .contains(&trace7_cards::Modifier::RunLongStrength);
-                let desc = if retained
-                    || !g
-                        .run
-                        .as_ref()
-                        .is_some_and(|r| r.phase == Window::EncounterIce)
-                {
-                    let detail = msg(if retained || g.pump_lasts(uid) {
-                        "this run"
-                    } else {
-                        "expires immediately"
-                    });
+                let desc = if let Some(detail) = duration.and_then(boost_detail).map(msg) {
                     terms["detail"] = detail.fields.clone();
                     abilities::pair("{effect} · {detail}", "effect", &effect, "detail", &detail)
                 } else {
@@ -1578,7 +1558,7 @@ fn granted(
             row["breakQuote"] = selection;
             row
         }
-        Grant::Interface => manual_interface(g, source, false, selection),
+        Grant::Interface => manual_interface(g, source, None, selection),
         Grant::PerRow { index, .. } => per_row(g, uid, from, index, selection)?,
     };
     // A second-level attachment is granted through the hosted program.
@@ -1710,7 +1690,7 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
         PerRow { uid, index, .. } => per_row(g, uid, uid, index, selection).unwrap_or(Value::Null),
         Interface(uid) => g
             .piece(uid)
-            .map_or(Value::Null, |p| manual_interface(g, p, false, selection)),
+            .map_or(Value::Null, |p| manual_interface(g, p, None, selection)),
         Alternate { uid, cost } => {
             let mut row = activate(
                 g,

@@ -60,6 +60,30 @@ test('authoring binds a partial break to the offered row and reopens its portabl
   assert.deepEqual(reopened.view, result.view)
 })
 
+test('the signed editor reopens all selected rows and Break all as the same paid activation', async t => {
+  const db = await testDB(t)
+  const { peer } = await localServer(t, { PATH: '/usr/bin:/bin', DATABASE_URL: db.url }, db)
+  const author = await peer('author')
+  const puzzle = { ...sample('runner', key => key), id: 'draft-fixture' }
+  const record = action => author.send('puzzleAuthorPlay', { mode: 'record', puzzle, action })
+  const start = await record()
+  const run = start.view.actions.find(a => a.kind === 'run' && a.server === 'remote1')
+  const { moves, view } = await record(authorMove(start.view, run.key))
+  const ice = v => v.servers.find(s => s.id === 'remote1').ice[0]
+  const direct = view.actions.find(a => a.id === 'cleaver' && a.breakQuote)
+  const full = view.actions.find(a => a.card === direct.card && a.dynamic === 'auto-pump-and-break')
+  const plan = { breakPlan: { ice: ice(view).uid, subs: [0, 1] } }
+  for (const command of [authorMove(view, direct.key, plan), authorMove(view, full.key)]) {
+    puzzle.moves = moves
+    const result = await record(command)
+    assert.equal(result.validCount, 2, JSON.stringify(result.error))
+    assert.equal(result.view.runner.credits, view.runner.credits - 1)
+    assert.deepEqual(ice(result.view).subs.map(r => r.broken), [true, true])
+    puzzle.moves = result.moves
+    assert.deepEqual((await record()).view, result.view)
+  }
+})
+
 test('only a server-verified line can produce a public or link-only edition', async t => {
   const db = await testDB(t)
   const { peer } = await localServer(t, { PATH: '/usr/bin:/bin', DATABASE_URL: db.url }, db)

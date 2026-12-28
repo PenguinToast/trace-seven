@@ -513,7 +513,7 @@ impl Seat<'_> {
         if let Some(score) = a.id.and_then(|id| self.access_charged_breaker(id, price)) {
             return score;
         }
-        if breaker.trash_after_run {
+        if breaker.trash_after_run() {
             return self.priced(if missing { 43 } else { 12 }, price);
         }
         if missing {
@@ -585,7 +585,7 @@ pub(super) fn declared_breaker(
             target_strength: Default::default(),
             pump_cost: 0,
             pump: Pump::Fixed(0),
-            trash_after_run: false,
+            after_break: Default::default(),
         })
     })
 }

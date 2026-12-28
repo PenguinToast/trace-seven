@@ -76,13 +76,7 @@ async fn compare_order(db: &mut Client, s: &Session, start: &Value) {
             .unwrap()
             .resolve(&m, &game, Corp)
             .unwrap();
-        choice
-            .group()
-            .unwrap()
-            .0
-            .iter()
-            .map(|&i| game.menu(Corp)[i].clone())
-            .collect::<Vec<_>>()
+        choice.group().unwrap().0.to_vec()
     };
     let ordered = resolve(keys(start));
     let mut displayed = start.clone();

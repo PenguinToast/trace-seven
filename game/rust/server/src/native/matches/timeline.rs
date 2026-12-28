@@ -180,11 +180,8 @@ impl Command {
         if let Some(picks) = choice.picks() {
             return Ok(Self::Picks(picks.to_vec()));
         }
-        if let Some((indices, plan)) = choice.group() {
-            let actions = indices
-                .iter()
-                .map(|&i| menu.get(i).cloned().ok_or(INVALID))
-                .collect::<std::result::Result<Vec<_>, _>>()?;
+        if let Some((actions, plan)) = choice.group() {
+            let actions = actions.to_vec();
             return Ok(match plan {
                 TriggerPlan::Order => Self::Order(actions),
                 TriggerPlan::Collect => Self::Collect(actions),

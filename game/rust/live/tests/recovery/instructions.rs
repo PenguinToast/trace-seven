@@ -419,6 +419,15 @@ impl Body {
                 .expect("printed ability")
                 .effects()
                 .to_vec(),
+            // The frozen Umbrella pauses predate moving the draw from a
+            // generic break trigger onto the successful paid ability.
+            Self::Trigger(Event::Break)
+                if def.breaker.is_some_and(|b| {
+                    matches!(b.after_break, cards::ice::AfterBreak::OfferBothDrawIfBroken)
+                }) =>
+            {
+                vec![Effect::OfferBothDraw(None)]
+            }
             Self::Trigger(event) => {
                 assert!(def.triggers.iter().any(|t| t.on == *event));
                 let print = subject.map(|u| g.piece(u).unwrap().id);
@@ -908,7 +917,8 @@ pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) ->
         run.grip_fee = Some((source, u8::try_from(usize::from(total) / n).unwrap()));
         stack.push(Task::ReportBreak {
             source: breaker,
-            broken: n,
+            resolution: None,
+            broken: std::num::NonZeroUsize::new(n).unwrap(),
             printed: n,
         });
     }

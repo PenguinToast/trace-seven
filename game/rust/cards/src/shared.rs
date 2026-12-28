@@ -117,7 +117,7 @@ pub(crate) const fn breaker(class: Class, pump_cost: i16, pump: Pump) -> Breaker
         target_strength: crate::ice::StrengthRule::Normal,
         pump_cost,
         pump,
-        trash_after_run: false,
+        after_break: crate::ice::AfterBreak::Done,
     }
 }
 

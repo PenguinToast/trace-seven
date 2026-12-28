@@ -67,15 +67,7 @@ fn focused_ice(view: &Value) -> Option<&Value> {
 
 #[cfg(test)]
 pub(super) fn current_ice(view: &Value) -> Option<&Value> {
-    if view["run"]["temporaryIce"].is_object() {
-        return Some(&view["run"]["temporaryIce"]);
-    }
-    let uid = view["run"]["ice"].as_str()?;
-    view["servers"]
-        .as_array()?
-        .iter()
-        .flat_map(|s| s["ice"].as_array().into_iter().flatten())
-        .find(|ice| ice["uid"] == uid)
+    board::encountered_ice(view)
 }
 
 /// Historical puzzle authors could update timing while extending an older line.
@@ -327,8 +319,9 @@ fn played_move(
     choice: &BoardChoice,
 ) -> Result<Value> {
     let actor = game.trusted_game().side;
-    if let Some((indices, trace7_live::manual::TriggerPlan::Order)) = choice.group() {
-        let offers = indices.iter().map(|&i| view["actions"][i].clone());
+    if let Some((actions, trace7_live::manual::TriggerPlan::Order)) = choice.group() {
+        let offers =
+            trace7_live::manual::view::action_offers(game.trusted_game(), actions).into_iter();
         return playback::Group::capture(view, offers, playback::Batch::Order)
             .map(|g| g.movement(actor.name()))
             .ok_or_else(|| UNAVAILABLE.into());

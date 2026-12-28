@@ -307,6 +307,10 @@ impl Payment {
         }
     }
 
+    pub(crate) fn has_bound_break(&self) -> bool {
+        matches!(self.then, Then::Ability(paid) if paid.has_follow_up())
+    }
+
     pub(crate) fn shared_pool(&self) -> bool {
         self.pool == Pool::Shared
     }

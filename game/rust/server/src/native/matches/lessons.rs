@@ -296,10 +296,12 @@ impl Match {
         };
         let step = guide.step().ok_or(INCOMPATIBLE)?;
         let v = game.observation(side)?;
-        let index = guide.pick(&v)?;
+        let menu = game.menu(side);
+        let expected = menu.get(guide.pick(&v)?).ok_or(INCOMPATIBLE)?;
+        let selected = menu.get(choice.index).ok_or(INVALID)?;
         let option = v.offers.get(choice.index).ok_or(INVALID)?;
         let allowed = step.accepts(&v, option);
-        if choice.index != index && !allowed {
+        if selected != expected && !allowed {
             if side != guide.lesson.side {
                 return Err(INCOMPATIBLE.into());
             }

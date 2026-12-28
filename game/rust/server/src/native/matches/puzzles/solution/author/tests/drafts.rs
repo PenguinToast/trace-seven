@@ -411,6 +411,141 @@ fn broken(b: &Value) -> Vec<usize> {
         .collect()
 }
 
+fn every_row(b: &Value, key: &Value) -> Value {
+    let ice = &remote(&b["view"])["ice"][0];
+    let rows = ice["subs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| &row["rowId"])
+        .collect::<Vec<_>>();
+    json!({"key":key, "plan":{"breakPlan":{"ice":ice["uid"],"subs":rows}}})
+}
+
+#[test]
+fn recording_every_row_and_the_full_button_agree_for_solver_and_opponent() {
+    let mut p = starter();
+    let mut opponent = p.clone();
+    let encounter = run(&mut p);
+    let direct = |b: &Value| every_row(b, &key(b, |a| a["breakQuote"].is_object()));
+    let full = |b: &Value| json!({"key":key(b, |a| a["dynamic"] == "auto-pump-and-break")});
+    assert_ne!(direct(&encounter)["key"], full(&encounter)["key"]);
+    let mut shortcut = p.clone();
+    let quick = apply(&mut shortcut, full(&encounter));
+    let mut b = apply(&mut p, direct(&encounter));
+    assert_eq!(p["moves"], shortcut["moves"]);
+    let recorded = &p["moves"][1];
+    assert_eq!(recorded["subroutines"], json!([0, 1]));
+    assert_eq!(recorded["credits"], 1);
+    assert!(recorded.get("variant").is_none());
+    assert_eq!(b["view"]["runner"]["credits"], 4);
+    assert_eq!(broken(&b), [0, 1]);
+    assert_eq!(b["view"], quick["view"]);
+    assert_eq!(b["view"], record(&p)["view"]);
+
+    opponent["side"] = "corp".into();
+    opponent["active"] = "runner".into();
+    opponent["target"]["kind"] = "score".into();
+    let capture =
+        |p: &Value| author_play(&json!({"mode":"record","capture":true}), p.clone()).unwrap();
+    let opening = capture(&opponent);
+    opponent["decisions"] = json!([{"at":opening["offer"]["step"]["at"],"move":p["moves"][0]}]);
+    let mut pause = capture(&opponent);
+    // The Corp owns the pass before this Runner encounter. Record it
+    // explicitly so a reopened reply starts from the same decision.
+    if pause["view"]["side"] == "corp" {
+        assert_eq!(pause["view"]["actions"].as_array().unwrap().len(), 1);
+        let pass = key(&pause, |a| a["kind"] == "continue");
+        pause = author_play(
+            &json!({"mode":"record","capture":true,"action":{"key":pass}}),
+            opponent.clone(),
+        )
+        .unwrap();
+        opponent["moves"] = pause["moves"].clone();
+    }
+    assert_eq!(pause["view"]["side"], "runner");
+    assert_eq!(pause["steps"][0]["rule"], 0);
+    for action in [direct(&pause), full(&pause)] {
+        let preview = author_play(
+            &json!({"mode":"record","stop":1,"reply":action}),
+            opponent.clone(),
+        )
+        .unwrap();
+        assert_eq!(&preview["offer"]["preview"]["move"], recorded);
+        assert_eq!(preview["view"], pause["view"]);
+    }
+    opponent["decisions"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"at":pause["offer"]["step"]["at"],"move":recorded}));
+    let resumed = capture(&opponent);
+    assert_eq!(resumed["steps"][1]["rule"], 1);
+    assert_eq!(resumed["view"]["runner"]["credits"], 4);
+    assert_eq!(broken(&resumed), [0, 1]);
+
+    for _ in 0..4 {
+        let next = key(&b, |a| a["kind"] == "continue" || a["access"] == "steal");
+        b = apply(&mut p, json!({"key":next}));
+        if b["verified"] == true {
+            break;
+        }
+    }
+    assert_eq!(b["verified"], true);
+    verify(&p);
+}
+
+#[test]
+fn two_equal_prices_on_one_breaker_preserve_the_printed_activation() {
+    use trace7_live::manual::{Action as Offered, RunChoice};
+    // Rainbow is both a code gate and a sentry with a single row. Savant's
+    // fixed pair can break that last row and costs as much as the single.
+    let mut p = starter();
+    p["rig"] = json!(["savant", "cybersolutions_mem_chip"]);
+    p["servers"][1]["ice"] = json!(["rainbow"]);
+    let b = run(&mut p);
+    let mut editor = Editor::open(&p, &p, Side::Runner).unwrap();
+    editor
+        .play(&Input::deserialize(&json!({"mode":"record"})).unwrap())
+        .unwrap();
+    let game = &editor.game;
+    let menu = Menu::new(game, Side::Runner).unwrap();
+    let actions = game.menu(Side::Runner);
+    let button = key(&b, |a| a["dynamic"] == "auto-pump-and-break");
+    let full = &actions[menu.key_index(button.as_str().unwrap()).unwrap()];
+    let terms = game.trusted_game().action_terms(full).full_break.unwrap();
+    let mut quick = p.clone();
+    apply(&mut quick, json!({"key":button}));
+    let mut distinct = 0;
+    for (action, signed) in actions.iter().zip(menu.offer_keys()) {
+        if !matches!(
+            action,
+            Offered::Encounter(RunChoice::Break { .. } | RunChoice::Alternate { .. })
+        ) {
+            continue;
+        }
+        let mut chosen = p.clone();
+        let result = apply(&mut chosen, every_row(&b, &json!(signed)));
+        let record = &chosen["moves"][1];
+        assert_eq!(record["credits"], 2);
+        assert!(record["variant"].is_string());
+        assert_eq!(result["view"]["runner"]["credits"], 3);
+        assert_eq!(broken(&result), [0]);
+        assert_eq!(result["view"], self::record(&chosen)["view"]);
+        let restored = Step::deserialize(record).unwrap().offered(&menu).unwrap();
+        if terms.activation() == action {
+            assert_eq!(record, &quick["moves"][1]);
+            assert_eq!(&actions[restored.index], full);
+        } else {
+            assert_ne!(record, &quick["moves"][1]);
+            assert_eq!(&actions[restored.index], action);
+        }
+        distinct += 1;
+    }
+    assert_eq!(distinct, 2);
+    quick["moves"][1].as_object_mut().unwrap().remove("variant");
+    assert_eq!(record(&quick)["validCount"], 1);
+}
+
 #[test]
 fn partial_breaks_preserve_the_last_copy_price_and_selected_rows_after_replay() {
     let mut p = starter();

@@ -344,16 +344,23 @@ fn evaluate(
         .filter(|(uid, _)| *uid == card.uid)
         .map(|&(_, n)| n)
         .sum();
-    if !g.runner_state.turn_pump.is_empty()
-        && g.attached_modifier(card.uid, trace7_cards::Modifier::HostTurnPump)
+    for pump in g
+        .runner_state
+        .turn_pump
+        .iter()
+        .filter(|p| p.target == card.uid)
     {
-        turn += g
-            .runner_state
-            .turn_pump
-            .iter()
-            .filter(|&&(uid, _)| uid == card.uid)
-            .map(|&(_, n)| n)
-            .sum::<i16>();
+        let source = match pump.duration(g, attack) {
+            Some(super::BoostDuration::Turn) => {
+                turn += pump.amount;
+                continue;
+            }
+            Some(super::BoostDuration::Run) => Source::Run,
+            Some(super::BoostDuration::Encounter) => Source::Encounter,
+            _ => continue,
+        };
+        total += i32::from(pump.amount);
+        observe(source, pump.amount);
     }
     for &(_, source) in g
         .power_boosts
@@ -431,19 +438,10 @@ fn evaluate(
             observe(Source::Encounter, n);
             total += i32::from(n);
         }
-        if !run.retained_boosts.is_empty()
-            && g.attached_modifier(card.uid, trace7_cards::Modifier::HostRetainsBoost)
-        {
-            let amount = run
-                .retained_boosts
-                .iter()
-                .filter(|&&(uid, _)| uid == card.uid)
-                .map(|&(_, n)| n)
-                .sum::<i16>();
-            if amount != 0 {
-                observe(Source::Run, amount);
-                total += i32::from(amount);
-            }
+        let retained = run.host_boosts(card.uid);
+        if retained != 0 && g.attached_modifier(card.uid, Modifier::HostRetainsBoost) {
+            observe(Source::Run, retained);
+            total += i32::from(retained);
         }
         if let Some(&(_, count)) = run
             .breaks
@@ -498,7 +496,7 @@ fn evaluate(
                 .map_or(0, |(_, n)| *n)
         };
         if delta != 0 {
-            let source = if super::breakers::long_pump(g, card.uid) {
+            let source = if g.pump_retention(card.uid).is_some() {
                 Source::Run
             } else {
                 Source::Encounter

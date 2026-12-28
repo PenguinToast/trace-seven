@@ -2,6 +2,7 @@ import { runIce } from './decisionLabels.ts'
 import { rowIds } from './engine/breakPlan.ts'
 import { InvalidPick } from './engine/errors.ts'
 import qualifiers from './data/moveQualifiers.json' with { type: 'json' }
+import type { Brief } from './protocol.ts'
 import type { MovePlan, RowId, View } from './types.ts'
 
 type Encounter = Pick<View, 'run' | 'servers'>
@@ -11,6 +12,14 @@ type Encounter = Pick<View, 'run' | 'servers'>
 export function encounterRows(view: Encounter) {
   const ice = runIce(view)
   if (ice?.subs) return [ice.uid, ...ice.subs.map(row => row.rowId)]
+}
+
+// A reconnect may return the same offers in a different display order.
+// The keys form a set. Rows remain ordered because a draft addresses them.
+export function decisionId(brief: Pick<Brief, 'id' | 'branch' | 'revision'>, view: Encounter & Pick<View, 'actions'>) {
+  return JSON.stringify([
+    brief.id, brief.branch, brief.revision, view.actions.map(a => a.key).sort(), encounterRows(view),
+  ])
 }
 
 function targets(view: Encounter, ice: string | undefined, indices: number[]): RowId[] {

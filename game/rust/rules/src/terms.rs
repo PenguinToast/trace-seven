@@ -62,6 +62,9 @@ pub struct ActionTerms {
     /// A classification of existing terms, not another price or effect.
     #[serde(skip)]
     pub dynamic_ability: Option<DynamicAbility>,
+    /// Effective lifetime in this position. Never a client commitment.
+    #[serde(skip)]
+    pub boost_duration: Option<run::BoostDuration>,
     pub credits: Option<i16>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub price: Option<Box<PriceQuote>>,
@@ -254,7 +257,8 @@ impl Game {
             | Cost::Expend { credits: n, .. } => Some(n),
             _ => None,
         };
-        if let Some(pump) = (a.quote)(self.ability_counters(p)).pump {
+        t.boost_duration = self.ability_boost_duration(p, a);
+        if let Some(pump) = a.pump {
             t.dynamic_ability = Some(DynamicAbility::Pump);
             let terms = self.ability_pump_terms(p, pump);
             t.secondary = terms.secondary;

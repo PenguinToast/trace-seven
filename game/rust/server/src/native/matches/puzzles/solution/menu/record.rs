@@ -91,30 +91,45 @@ impl Menu<'_> {
         if let Some(n) = offer.deck_position {
             return Some(format!("top.{n}"));
         }
-        let n = self
-            .pick_ranks(i)?
-            .iter()
-            .position(|(_, position)| *position == i)?;
+        let n = self.pick_rank(i)?;
         Some(format!("pick.{}", n + 1))
+    }
+
+    fn names_offer(&self, step: &Step, i: usize) -> bool {
+        self.index(step)
+            .is_some_and(|resolved| self.represents(step, resolved, i))
     }
 
     pub(in super::super) fn record(&self, i: usize) -> Option<Step> {
         let simple = self.command(i, false)?;
-        if self.index(&simple) == Some(i) {
+        if self.names_offer(&simple, i) {
             return Some(simple);
         }
-        let mut detailed = self.command(i, true)?;
-        if self.index(&detailed) == Some(i) {
+        self.identify(i, self.command(i, true)?)
+    }
+
+    fn identify(&self, i: usize, mut detailed: Step) -> Option<Step> {
+        if self.names_offer(&detailed, i) {
             return Some(detailed);
         }
         // Some offers (including name choices) have no physical copy.
         // Disambiguate only if the typed offers themselves are distinct.
-        let count = self.candidates(&detailed).count();
-        if count < 2 {
+        let group = self.candidates(&detailed).collect::<Vec<_>>();
+        if group.len() < 2 {
             return None;
         }
-        detailed.variant = Some(variant_token(count, &self.signed(i)));
-        (self.index(&detailed) == Some(i)).then_some(detailed)
+        // Even if another ability has exactly the same price, the full
+        // button and the rows for its activation still name one variant.
+        let mut aliases = group
+            .iter()
+            .copied()
+            .filter(|&full| self.break_alias(&detailed, full, i));
+        let canonical = aliases.next().unwrap_or(i);
+        if aliases.next().is_some() {
+            return None;
+        }
+        detailed.variant = Some(variant_token(group.len(), &self.signed(canonical)));
+        self.names_offer(&detailed, i).then_some(detailed)
     }
 
     pub(in super::super) fn partial_break(
@@ -126,7 +141,7 @@ impl Menu<'_> {
         if self.seat.run.as_ref()?.ice.as_ref()?.uid != ice {
             return None;
         }
-        self.break_command(i, Some(rows))
+        self.identify(i, self.break_command(i, Some(rows))?)
     }
 
     fn break_command(&self, i: usize, rows: Option<Vec<usize>>) -> Option<Step> {

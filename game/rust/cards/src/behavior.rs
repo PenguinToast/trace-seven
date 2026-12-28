@@ -413,7 +413,6 @@ pub trait Actions {
     fn encountered_strength(&self) -> Option<i16>;
     fn trash_encountered_ice(&mut self) -> Result;
     fn return_encountered_ice(&mut self) -> Result;
-    fn prevent_access(&mut self) -> Result;
     fn prevent_run_end(&mut self) -> Result;
     fn skip_next_subroutines(&mut self, count: u8) -> Result;
 }

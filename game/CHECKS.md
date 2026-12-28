@@ -128,6 +128,12 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Icebreaker choices and trigger order · December 27, 2026
+
+Exercised the React table controls with synthetic offers and a First breach editor projection on all 45 Chromium and 35 WebKit profiles, including short landscapes, all Duo layouts, folds, safe areas and mixed pointers. Compared an immediate, run-long and turn-long boost, a mixed stealth requirement and disabled explanations. Cancelled and confirmed one-card and two-card grip payments, including a combined break. Selected both rows across a reversed menu, tried Break all separately and verified that changing branches cleared the draft.
+
+Repeated an order, tapped numbers to change the sequence, collected the payout subsequence with two separate instructions from one source and exercised the compact Pick one controls. WebKit initially cancelled a tap when the drag style disabled the touched handle. Both engines passed after keeping the number active. The matrix used English with reduced motion, browser touch emulation and mouse. It did not cover physical phones or screen readers.
+
 ### Install costs and puzzle payments · December 27, 2026
 
 All 80 [responsive profiles](#responsive-ui-checks) passed in 45 Chromium and 35 WebKit runs, including short landscapes, mixed input and every iPhone Duo layout. The table showed 3, 2, 0 credits as layers were removed and kept a mandatory 1-credit surcharge when position costs were waived. Checked reselection, confirmation, cancellation and deferred prices. Also checked the printing retained after an Archives reveal.

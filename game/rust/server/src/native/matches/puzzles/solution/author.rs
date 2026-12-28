@@ -185,7 +185,7 @@ impl Action {
         let index = menu.key_index(&self.key).ok_or(STALE)?;
         let step = recording(menu, &self.key, &self.plan).ok_or(INVALID)?;
         let choice = step.offered(menu)?;
-        if choice.index != index {
+        if !menu.represents(&step, choice.index, index) {
             return Err(STALE.into());
         }
         Ok((step, choice))
@@ -339,7 +339,7 @@ impl Editor {
                         .filter_map(|(j, o)| {
                             // An existing reply may select rows, a host or a
                             // split that the first button alone cannot express.
-                            if j == choice.index
+                            if o == selected
                                 && let Some(recorded) = recorded
                             {
                                 return Some(json!({"key":keys[j],"move":recorded,"caption":step["caption"]}));

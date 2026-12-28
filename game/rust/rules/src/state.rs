@@ -756,6 +756,7 @@ impl Game {
         self.bind_recording(seed, formats)?;
         self.bind_run_owners()?;
         crate::trace::bind_reducers(self);
+        self.bind_exposures();
         self.bind_source_costs();
         crate::pay::validate_pending(self)?;
         self.refresh_prevention()?;

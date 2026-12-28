@@ -23,7 +23,7 @@ pub(super) fn capture(def: &Value, view: &Value, index: usize, plan: &Value) -> 
     assert!(menu.key_index(&format!("{key}x")).is_none());
     let step = super::super::recording(&menu, key, plan.as_object().unwrap())?;
     let offered = step.offered(&menu).ok()?;
-    assert_eq!(offered.index, index);
+    assert!(menu.represents(&step, offered.index, index));
     let mut result = json!(step);
     board::omit_nulls(&mut result);
     Some(result)

@@ -134,7 +134,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "mayfly",
         &Definition {
             breaker: Some(Breaker {
-                trash_after_run: true,
+                after_break: crate::ice::AfterBreak::TrashAfterRun(()),
                 ..breaker(Class::Any, 1, Pump::Fixed(1))
             }),
             ..Definition::EMPTY

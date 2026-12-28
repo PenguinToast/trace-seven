@@ -456,40 +456,36 @@ impl ManualMatch {
         Ok(())
     }
 
-    fn order_actions(&self, seat: Side, indices: &[usize]) -> Result<Vec<Action>, &'static str> {
-        indices
-            .iter()
-            .map(|&i| {
-                self.menu(seat)
-                    .get(i)
-                    .cloned()
-                    .ok_or("Invalid or stale input")
-            })
-            .collect()
+    fn validate_order(&self, seat: Side, actions: &[Action]) -> Result<(), &'static str> {
+        let offered = self.menu(seat);
+        if actions.is_empty() || actions.iter().any(|a| !offered.contains(a)) {
+            return Err("Invalid or stale input");
+        }
+        Ok(())
     }
 
     pub fn check_order(
         &self,
         seat: Side,
-        indices: &[usize],
+        actions: &[Action],
         plan: TriggerPlan,
     ) -> Result<(), &'static str> {
-        self.game
-            .check_order(&self.order_actions(seat, indices)?, plan)
+        self.validate_order(seat, actions)?;
+        self.game.check_order(actions, plan)
     }
 
     pub fn apply_order(
         &mut self,
         seat: Side,
         generation: u64,
-        indices: &[usize],
+        actions: &[Action],
         plan: TriggerPlan,
     ) -> Result<(), &'static str> {
         if self.revision() != generation {
             return Err("Invalid or stale input");
         }
-        let actions = self.order_actions(seat, indices)?;
-        self.menu = self.game.apply_order(&actions, plan)?;
+        self.validate_order(seat, actions)?;
+        self.menu = self.game.apply_order(actions, plan)?;
         Ok(())
     }
 

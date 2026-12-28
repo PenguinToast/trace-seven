@@ -489,6 +489,7 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
     g.complete_mission_breach();
     g.complete_raid_breach();
     if let Some(resume) = active(g)?.interrupted {
+        g.end_pump_run();
         g.run = current(g)?.suspended.take().map(|r| *r);
         g.phase = resume.phase;
         g.side = resume.side;

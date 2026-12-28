@@ -48,7 +48,7 @@ function rowAt(list: HTMLOListElement, _x: number, y: number) {
 }
 
 export function TriggerOrder({ board, entries, initial, order, children }: {
-  board: BoardControls; entries: TriggerEntry[]; initial: string[]; order: Order; children?: ReactNode
+  board: BoardControls; entries: TriggerEntry[]; initial: string[]; order: Order; children: (rows: TriggerEntry[]) => ReactNode
 }) {
   const { t } = useLanguage()
   const hint = useId()
@@ -95,7 +95,7 @@ export function TriggerOrder({ board, entries, initial, order, children }: {
       onClick={() => board.pressed(sequence[0], false, { orderKeys: sequence })}>
       {repeat && <Glyph name="retry" />} {t(repeat ? 'Repeat last order' : 'Use shown order')}
     </button>
-    {children}
+    {children(rows)}
     <small id={hint} role="status" hidden={picked === undefined}>{picked === undefined
       ? t('Drag or tap numbers to reorder.')
       : t('Choose a position for {0}.', { 0: display(label(rows[picked])) })}</small>

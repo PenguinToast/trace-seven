@@ -164,10 +164,7 @@ impl<'a> Menu<'a> {
         if kind != "pick" || a.deck_position.is_some() {
             return false;
         }
-        let Some(copies) = self.pick_ranks(which) else {
-            return false;
-        };
-        copies.len() > 1 && copies.get(position).is_some_and(|v| v.1 == which)
+        self.pick_rank(which) == Some(position)
     }
     fn candidates<'m>(&'m self, step: &'m Step) -> impl Iterator<Item = usize> + 'm {
         self.seat
@@ -192,7 +189,9 @@ impl<'a> Menu<'a> {
                 (matches_price && self.matches(&step.command, i, o)).then_some(i)
             })
     }
-    fn pick_ranks(&self, which: usize) -> Option<Vec<(Vec<u8>, usize)>> {
+    // A private rank orders unique signed offers, independently of how
+    // the picker groups or sorts the buttons. Preserve older pick.N slots.
+    fn pick_rank(&self, which: usize) -> Option<usize> {
         let a = &self.seat.offers[which];
         let mut copies = self
             .seat
@@ -206,10 +205,32 @@ impl<'a> Menu<'a> {
                     && row.credit_cost == a.credit_cost
                     && row.click_cost == a.click_cost
             })
-            .map(|(i, _)| (self.signed(i), i))
+            .map(|(i, _)| self.signed(i))
             .collect::<Vec<_>>();
-        copies.sort_unstable_by(|a, b| a.0.cmp(&b.0));
-        (copies.len() > 1 && copies.windows(2).all(|w| w[0].0 != w[1].0)).then_some(copies)
+        copies.sort_unstable();
+        if copies.len() < 2 || copies.windows(2).any(|w| w[0] == w[1]) {
+            return None;
+        }
+        copies.binary_search(&self.signed(which)).ok()
+    }
+
+    // The full shortcut is an alias only for the precise activation the
+    // rules will execute. Both offers must match this step's ice, ordered
+    // rows and cost in matches_break. A second ability on the same copy
+    // can have identical costs and still be a different commitment.
+    fn break_alias(&self, step: &Step, full: usize, direct: usize) -> bool {
+        matches!(step.command, Command::Break { .. })
+            && self
+                .game
+                .trusted_game()
+                .action_terms(&self.actions()[full])
+                .full_break
+                .is_some_and(|terms| terms.activation() == &self.actions()[direct])
+    }
+
+    pub(super) fn represents(&self, step: &Step, resolved: usize, request: usize) -> bool {
+        self.actions()[resolved] == self.actions()[request]
+            || self.break_alias(step, resolved, request)
     }
     pub(in super::super) fn index(&self, step: &Step) -> Option<usize> {
         if step.actor != self.seat.side {
@@ -221,19 +242,13 @@ impl<'a> Menu<'a> {
             let Some(other) = hits.next() else {
                 return Some(first);
             };
-            if !matches!(step.command, Command::Break { .. }) || hits.next().is_some() {
+            if hits.next().is_some() {
                 return None;
             }
-            // A direct quote and its automatic shortcut can describe the
-            // same debit on the same copy. Any other ambiguity fails closed.
-            let g = self.game.trusted_game();
-            let a = g.action_terms(&self.actions()[first]);
-            let b = g.action_terms(&self.actions()[other]);
-            return match (a.full_break, b.full_break) {
-                (Some(full), None) if b.breaks?.source == full.source => Some(first),
-                (None, Some(full)) if a.breaks?.source == full.source => Some(other),
-                _ => None,
-            };
+            if self.break_alias(step, first, other) {
+                return Some(first);
+            }
+            return self.break_alias(step, other, first).then_some(other);
         };
         let second = hits.next()?;
         let group = [first, second].into_iter().chain(hits).collect::<Vec<_>>();

@@ -268,6 +268,39 @@ and its scenarios. Add an engine primitive when a missing operation needs
 access to private state or a new interruption boundary. Verify both paths
 through a restored position.
 
+### From payment to a result
+
+* A [break activation](rules/src/run/breakers.rs) owns its paid follow-up,
+  including copied text. Its encounter owns announced rows. Losing a row
+  after announcement never substitutes another. Only surviving breaks
+  count toward rewards. When every break is prevented, Eater still
+  restricts access and Mayfly still owes its delayed trash. Umbrella offers
+  no draw. A later successful break can still earn the first-break reward.
+  A delayed self-trash follows only the bound installation.
+* A [strength increase](rules/src/run/breakers/pumps.rs) takes its printed
+  lifetime from the activated ability and any extension from its recipient
+  and window. Quote that rule for legal and disabled controls, including
+  the grip picker. Evaluate it again when the paid instruction resolves.
+  An attachment can stop extending a bonus while the original encounter
+  still owns it. Permanent counters are a separate instruction.
+* Disabled actions read the encountered ice by the seat's projected
+  handle. It can name temporary ice during access, a hosted card or ice
+  on another server. Traversal position can belong to the parent. A hidden
+  or missing face supplies no extra information.
+* An [exposure](rules/src/runner/exposure.rs) owns the original target,
+  eligible guard installations, prevention and success effect. Find the
+  nearest attempt before testing whether it is still open. Its remaining
+  guards unwind before the parent resumes. If the ice is returned after
+  reactions to the reveal, return only that installation. Older pauses
+  bind installations on first live load.
+
+The [checkpoint](live/src/manual/save.rs) derives required reader features
+from pending break instructions, guarded exposures and boosts that still
+have both an original lifetime and a turn extension. A reader that would
+drop those terms must decline the position. These requirements expire
+with the state they protect. Old saves without a copied instruction or
+the underlying lifetime of a turn boost keep their old interpretation.
+
 ## Authorizing live moves
 
 [Decision scope and offer terms](rules/src/terms/offer.rs) separate the
@@ -282,6 +315,26 @@ still applies across windows. `plan/queued.rs`, `plan/respond.rs` and
 `timing/preparation.rs` under `matches/` reuse that offer digest. Preparation
 builds browser rows alongside its typed options. It checks the submitted
 key against those options and resolves the play against the live menu.
+
+### Which orders matter
+
+Permuting a menu must preserve the choices, automatic decision, payments
+and resulting position. An offset can locate an offer in one immutable
+menu. Resolve it to an action before comparing requests or carrying a
+choice into another decision.
+
+| Decision | Identity and owner | Reordering check |
+| --- | --- | --- |
+| Direct, prepared, queued or early response | The acting seat authorizes one offer. A future action must still match when its own window opens. | Changing the cost, effect, seat or parent invalidates the shortcut. Sorting buttons leaves it usable. |
+| Ordered triggers and Collect | The rules bind each pending instruction. The seat sees a source and, for repeated instructions, a relative part among visible siblings. The server accepts ordered actions. | A repeated source needs distinct parts. Collect follows the payout subsequence of the reviewed order. Each binding is rechecked after an interruption. |
+| Smart and Archives | The pending group or breach supplies the order of equivalent choices. The requested tool takes priority among live quoted tools. | Moving a joint decline to the top cannot replace a single reaction. An unresolved choice still stops play. |
+| Lesson and puzzle | Match the action, copy, targets and terms. Guided identical hand copies use the first eligible hand slot. | Reverse the menu. Ambiguity between different activations must remain unresolved. |
+| Live draft | The [client](../liveMove.ts) compares match, branch, revision, the set of signed keys and the ordered row handles. | Refreshing an unchanged decision preserves the pick. Changing a grant or moving to a new decision clears it. |
+
+Printed ability numbers, row order, positions in a deck or server and
+explicit player order carry meaning. Moving the top card of R&D changes
+an access. Moving its button does not. Even a singleton needs a rule or
+a player policy authorizing automatic selection.
 
 One offer takes at most one selection. In a [MovePlan](../types.ts) the
 field itself identifies the selection. For example, `{}` supplies no
@@ -307,6 +360,13 @@ an effect that moves a card or gives another player a decision after
 each pick.
 
 ## Portable puzzles
+
+Selecting all eligible rows with the same ability at the same price and
+using the full shortcut are one solution. Compare the activation in the
+rules' full-break terms. Another ability on the same breaker can have
+identical costs and different follow-up text. Preserve the selected
+activation in that case. Private picks rank distinct signed offers
+independently of the menu. Never guess between indistinguishable offers.
 
 In `matches/puzzles/solution/`, `author.rs` reconstructs the supplied position
 and script prefix. Its keys detect stale editor requests. The author may see

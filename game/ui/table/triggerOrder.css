@@ -25,7 +25,9 @@
 }
 .triggerOrder li[data-drop=after]::before { inset: auto 0 -4px; }
 .triggerOrder ol:has([data-drag]) { cursor: grabbing; user-select: none; }
-.triggerOrder ol:has([data-drag]) button { pointer-events: none; }
+/* Keep the pressed handle hit-testable through pointerup. WebKit cancels
+   the touch if its target disappears as the drag indicator turns on. */
+.triggerOrder ol:has([data-drag]) button:not(.triggerNumber) { pointer-events: none; }
 .table .triggerOrder li > button { padding: 5px; min-height: 48px; font-size: 1rem; overflow-wrap: anywhere; }
 .table .triggerOrder li .triggerNumber {
   justify-content: center;

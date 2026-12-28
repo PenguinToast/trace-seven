@@ -57,50 +57,51 @@ impl Game {
     }
 
     pub(super) fn automatic_archive_selection(&self, r: &Run, menu: &[Action]) -> Option<usize> {
+        // Resolve in breach order. A request can present the same legal
+        // accesses in any order without changing which physical card is next.
+        if r.choices.len() != menu.len() {
+            return None;
+        }
         let mut first = None;
         let mut blocked = None;
         let mut independent = true;
         let mut many = false;
-        for (i, a) in menu.iter().enumerate() {
-            let order = match *a {
-                Action::Encounter(Choice::Archives(uid)) => self.archive_order(r, self.piece(uid)?),
-                Action::Encounter(Choice::Root(_)) => AccessOrder::Choose,
+        for &choice in &r.choices {
+            let order = match choice {
+                Choice::Archives(uid) => {
+                    let card = self.piece(uid)?;
+                    let order = self.archive_order(r, card);
+                    // Keep missed agendas ahead of the ordinary public tail
+                    // so each gets its own private explanation.
+                    if order == AccessOrder::Deferred && card.id.card().kind == Kind::Agenda {
+                        blocked.get_or_insert(choice);
+                    }
+                    order
+                }
+                Choice::Root(_) => AccessOrder::Choose,
                 _ => return None,
             };
             if order == AccessOrder::Deferred {
-                // A missed agenda gets its own private explanation. Once
-                // no decisions remain, keep those checks ahead of the
-                // ordinary public tail so the tail can be grouped.
-                if blocked.is_none()
-                    && matches!(*a,Action::Encounter(Choice::Archives(uid))
-                    if self.piece(uid).is_some_and(|p|p.id.card().kind==Kind::Agenda))
-                {
-                    blocked = Some(i);
-                }
                 continue;
             }
             independent &= order == AccessOrder::Independent;
             many |= first.is_some();
-            first.get_or_insert(i);
+            first.get_or_insert(choice);
         }
-        let Some(i) = first else {
-            return Some(blocked.unwrap_or(0));
+        let next = match first {
+            None => blocked.or_else(|| r.choices.first().copied())?,
+            Some(choice) if independent => choice,
+            Some(_) if many => return None,
+            // Leave the last public pick open to assign a host or replacement.
+            Some(Choice::Archives(uid))
+                if r.continuing_picks
+                    && self.corp.discard.iter().any(|p| p.uid == uid && p.faceup) =>
+            {
+                return None;
+            }
+            Some(choice) => choice,
         };
-        if independent {
-            return Some(i);
-        }
-        if many {
-            return None;
-        }
-        // A Quick selection deliberately keeps even the final public pick
-        // open so the Runner can assign the last host or replacement.
-        if r.continuing_picks
-            && matches!(menu[i],Action::Encounter(Choice::Archives(uid))
-            if self.corp.discard.iter().any(|p|p.uid==uid && p.faceup))
-        {
-            return None;
-        }
-        Some(i)
+        menu.iter().position(|a| *a == Action::Encounter(next))
     }
 
     pub(crate) fn deferred_discard(&self, uid: Uid) -> bool {

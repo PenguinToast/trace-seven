@@ -876,6 +876,8 @@ pub struct Offer {
     pub auto_break: bool,
     pub break_quote: Option<Box<ObservedBreak>>,
     pub pump_strength: i64,
+    #[serde(skip)]
+    pub boost_duration: Option<crate::run::BoostDuration>,
     pub counters_spent: i64,
     /// Subtype mask offered when an ice may gain a set of subtypes.
     pub ice_types: Option<u8>,

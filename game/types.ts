@@ -316,6 +316,8 @@ export type Action = {
   trigger?: string
   // The public card that distinguishes repeated triggers of one source.
   triggerSubject?: string
+  // Relative order of one source's simultaneous instructions visible to this seat.
+  triggerPart?: number
   triggerText?: string
   triggerMessage?: Message
   triggerIncome?: number

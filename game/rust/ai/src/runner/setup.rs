@@ -247,7 +247,7 @@ impl Seat<'_> {
                 || self.replaces_with_remote_access(a.id)
                     && self.view.servers.iter().all(|site|site.root.is_empty())
                 || d.breaker.is_some_and(|b| {
-                    b.payment == BreakPayment::Credits && !b.trash_after_run && d.bypass.is_none()
+                    b.payment == BreakPayment::Credits && !b.trash_after_run() && d.bypass.is_none()
                 }))
             && self.view.offers.iter().any(|o| {
                 o.id == a.id && o.card != a.card && o.pick_purpose == a.pick_purpose && !o.unselect
@@ -331,7 +331,7 @@ impl Seat<'_> {
                 ice.id.is_some() && matches_class(ice, b.class) && self.row_price(ice).is_none()
             }) {
                 100
-            } else if b.trash_after_run {
+            } else if b.trash_after_run() {
                 20
             } else {
                 60
