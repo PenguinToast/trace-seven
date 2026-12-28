@@ -458,13 +458,16 @@ export function useTableControls(
 
   // Reset before React commits the new decision. Measuring it once with
   // the previous selection still active produces the wrong landing slots.
-  const [selectionFrame, setSelectionFrame] = useState({ v, decisionId })
+  const motion = useTableMotion(snap, review, stackCopies, groupRig, rigOrder)
+  const { timeline } = motion
+  const [selectionFrame, setSelectionFrame] = useState({ v, decisionId, timeline })
   const selectionView = selectionFrame.v
-  if (selectionView !== v || selectionFrame.decisionId !== decisionId) {
-    setSelectionFrame({ v, decisionId })
+  const changedTimeline = selectionFrame.timeline !== timeline
+  if (selectionView !== v || selectionFrame.decisionId !== decisionId || changedTimeline) {
+    setSelectionFrame({ v, decisionId, timeline })
     // A refreshed projection can reorder the same signed choices. Preserve
     // the player's draft only within the same live seat and planning mode.
-    const retained = live && !snap.rewind && decisionId === selectionFrame.decisionId
+    const retained = live && !snap.rewind && !changedTimeline && decisionId === selectionFrame.decisionId
     if (!retained) {
       setGrip(undefined)
       setReplace(undefined)
@@ -480,14 +483,16 @@ export function useTableControls(
     if (selected && popup === 'detail') open('')
     // Puzzle results stay on the board so the solver can step back. A bot
     // or another tab can end play while a live match dialog is open.
-    if (v.winner && (popup === 'timing' || popup === 'exit')) open('')
+    if (v.winner && popup === 'timing') open('')
+    // Concession survives intervening plays, but must never borrow the
+    // branch stamp of a different game or a rewind in another tab.
+    if ((changedTimeline || v.winner) && (popup === 'exit' || popup === 'abandon')) open('')
     // Let an open score drawer receive a change just like the rail.
     // Never retain a printing from a previous projection or hide a prompt.
     const score = zone?.score
     inspect(score && !v.winner && selectionView.side === v.side && !eventRewind(selectionView, v) &&
       !(decisionPrompt(v) && onMove) ? { title: zone.title, score, faces: orderedScores(v[score].scored) } : undefined)
   }
-  const motion = useTableMotion(snap, review, stackCopies, groupRig, rigOrder)
   const siteRow = useRef<HTMLDivElement>(null)
   const gestures = useBoardGestureTips(v, decisionId, siteRow, learn, seenTips)
 

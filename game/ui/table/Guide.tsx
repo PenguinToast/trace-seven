@@ -73,6 +73,7 @@ const topics = {
   symbols: topic('What do the symbols on my cards mean?', 'tokens counters power virus strength credits advancement suppression hosted once per turn once per run first time checkmark arrows chevrons'),
   replace: topic('Replacing cards and playing from Archives', 'trash installed replacement discard heap ice root'),
   controls: topic('Slow down, inspect or take back a move', 'settings animation speed motion timing priority pause respond shortcuts keyboard keys undo rewind chat multiplayer heist menu right click double right-click solo lessons skirmish match opponent moves step by step next auto'),
+  concede: topic('Concede', 'surrender resign forfeit quit match leave end game 投降'),
 }
 
 function DefinitionRow({ term }: { term: Definition }) {
@@ -111,7 +112,8 @@ export function Guide({ mission, chapter, goal = 7, firstTip }: { mission?: Miss
     const titles = page === topics.reading ? examples.map(e => e.card)
       : page === topics.ice ? iceExamples : []
     const labels = page === topics.piles ? [t('Opponent’s hand'), t('Sabotage')]
-      : page === topics.controls ? [t('Opponent moves'), t('Step by step'), t('Next move'), t('Auto')] : []
+      : page === topics.controls ? [t('Opponent moves'), t('Step by step'), t('Next move'), t('Auto')]
+      : page === topics.concede ? [t('Concede match'), t('Concede heist')] : []
     const localized = normalize([t(page.title), ...labels, ...titles.map(id => card(cards[id]).title)].join(' '))
     return parts.every(word => page.index.includes(' ' + word) || localized.includes(word))
   }))
@@ -328,6 +330,11 @@ function Topics({ goal, show }: { goal: number; show: Set<ReturnType<typeof topi
         <p><LessonText>Undo takes back one decision immediately. Its arrow opens Rewind. When you can’t undo directly, select Rewind in the same spot. Choose the first decision to undo. Set Timing before replaying to catch a skipped window.</LessonText></p>
         <p><LessonText>On desktop, Chat starts open below the match log. Select its header to close or reopen it. Drag the divider to resize or move it to an edge to collapse a panel. Press Escape during a drag to cancel. Double-click the divider to reset the split.</LessonText></p>
         <p><LessonText>In multiplayer and Heist, you can rewind your own decisions instantly until a draw, reveal, random result or opponent’s move. In multiplayer, your opponent sees how far you rewound. Choose Request rewind to go back further with their approval. In Heist, earlier decisions and finished raids are final.</LessonText></p>
+      </details>
+      <details hidden={!show.has(topics.concede)}>
+        <summary>{t(topics.concede.title)}</summary>
+        <p><b>{t('Settings')} → {t('Table')} → {t('Concede')}</b></p>
+        <p>{t('This records a loss.')} {t('Use the back arrow to leave and resume later.')}</p>
       </details>
     </>
   )

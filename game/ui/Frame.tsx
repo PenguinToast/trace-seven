@@ -171,9 +171,10 @@ function HomeButton({ home, go }: { home: boolean; go: Navigation['go'] }) {
   </button>
 }
 
-function SettingsPanel({ conn, audio, nav, table, viewing }: Pick<SessionFrame, 'conn' | 'audio' | 'nav'> & {
+function SettingsPanel({ conn, audio, nav, table, viewing, setSlot }: Pick<SessionFrame, 'conn' | 'audio' | 'nav'> & {
   table: boolean
   viewing: boolean
+  setSlot: (slot: HTMLElement | null) => void
 }) {
   const { t } = useLanguage()
   const [onTable, select] = useState(table)
@@ -185,7 +186,10 @@ function SettingsPanel({ conn, audio, nav, table, viewing }: Pick<SessionFrame, 
       <button aria-pressed={!onTable} onClick={() => select(false)}>{t('General')}</button>
       <button aria-pressed={onTable} onClick={() => select(true)}>{t('Table')}</button>
     </div>
-    {onTable ? <TableOptions viewing={viewing} shortcuts={() => edit(true)} /> : (
+    {onTable ? <>
+      <TableOptions viewing={viewing} shortcuts={() => edit(true)} />
+      {table && !viewing && <div ref={setSlot} />}
+    </> : (
       <Settings animation={conn.animation} audio={audio}>
         {conn.accountId && <JoinPushSettings key={conn.accountId} accountId={conn.accountId} online={conn.online} />}
       </Settings>
@@ -219,7 +223,10 @@ export function Frame({
   const art = useCardArt()
   const locationMat = mat && isLocationMat(mat)
   const [slot, setSlot] = useState<HTMLElement | null>(null)
-  const header = useMemo(() => ({ slot, settings: () => open('settings') }), [slot, open])
+  const [settingsSlot, setSettingsSlot] = useState<HTMLElement | null>(null)
+  const header = useMemo(() => ({
+    slot, settingsSlot, settings: (show: boolean) => open(show ? 'settings' : undefined),
+  }), [slot, settingsSlot, open])
   const rain = mat !== 'Plain' && (!locationMat || mat === 'Mumbad')
   return <TablePreferencesProvider>
     <div ref={art.bindPreview} className={'screen ' + page + 'Page'} data-location-mat={locationMat || undefined} style={mat && playmatStyle(mat)}>
@@ -258,7 +265,7 @@ export function Frame({
             <Guide mission={shown?.mission?.id} chapter={guideChapter} goal={shown?.[shown.side].goal}
               firstTip={popup === 'tips' ? guideTip : undefined} />
           ) : (
-            <SettingsPanel conn={conn} audio={audio} nav={nav} table={!!shown}
+            <SettingsPanel conn={conn} audio={audio} nav={nav} table={!!shown} setSlot={setSettingsSlot}
               viewing={!!shown && (route.page !== 'table' || !!route.viewing || position?.move !== undefined)} />
           )}
         </Modal>

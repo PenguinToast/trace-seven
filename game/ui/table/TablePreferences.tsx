@@ -25,7 +25,11 @@ export function TablePreferencesProvider({ children }: { children: ReactNode }) 
   return <TablePreferences value={usePreferences()}>{children}</TablePreferences>
 }
 
-export const TableHeader = createContext<{ slot: HTMLElement | null; settings: () => void } | null>(null)
+export const TableHeader = createContext<{
+  slot: HTMLElement | null
+  settingsSlot: HTMLElement | null
+  settings: (show: boolean) => void
+} | null>(null)
 
 // Keep the command with its table so a replay, spectator or result page
 // cannot open a stale menu. Standalone tables have no app bar.

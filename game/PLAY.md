@@ -145,7 +145,7 @@ Full rooms, invite-only rooms and games in progress use a **15-minute** window f
 
 If you lose your connection while making a move, leave the tab open. When you reconnect, the game checks whether the move went through and retries a missing move if the board is unchanged. If the board changed, check the latest position before choosing again.
 
-To concede during either player’s turn, open **Match** (**Menu** on small screens), choose **Concede** and confirm with **Concede match**. Your opponent wins even if they moved while you were confirming. A rewind cancels a pending concession from the earlier position. Use the back arrow to leave the table and resume later.
+To concede during either player’s turn, open **Match** (**Menu** on small screens) or **Settings → Table**. Choose **Concede** and confirm with **Concede match**. Your opponent wins even if they moved while you were confirming. A rewind closes the confirmation and you’ll need to choose **Concede** again. Use the back arrow to leave the table and resume later.
 
 Waiting rooms close after **24 hours without seated player activity**. Taking or leaving a seat, changing sides or decks, changing readiness and sending room chat as a player all count. For a public room with an open seat, using any screen while connected also counts. For other waiting rooms, a seated player keeping the room visible also counts. A spectator cannot renew the room they watch. Closing removes the seats, invite and waiting room chat. Started matches and replays are unaffected. Accepting a rematch starts a fresh waiting period.
 

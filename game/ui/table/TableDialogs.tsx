@@ -4,6 +4,7 @@ import { cardLabel, title as originalTitle } from '../cards/names.ts'
 import { catalogKey } from '../i18n/messages.ts'
 import { pending } from '../disabled.ts'
 import { useContext, useLayoutEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { accountTimingMatch } from '../../protocol.ts'
 import { AccountStorage } from '../storage.ts'
 import { PaceSetting } from '../SettingsHelp.tsx'
@@ -105,6 +106,26 @@ function TimingDialog({ match, controls }: Props) {
   )
 }
 
+// Both menus open the live table's confirmation. Settings has no command
+// of its own and must not keep one after the player leaves the table.
+function MatchExit({ match, controls }: Props) {
+  const { t } = useLanguage()
+  const header = useContext(TableHeader)
+  const { snap, waiting } = match
+  if (!match.command || match.editor || match.review || snap.spectator || controls.covered || snap.view.winner) return null
+  function confirm(action: 'exit' | 'abandon') {
+    if (header?.settingsSlot) header.settings(false)
+    controls.board.open(action)
+  }
+  return <div className="row matchExit">
+    <button aria-haspopup="dialog" disabled={pending(controls.busy || waiting)} onClick={() => confirm('exit')}>
+      {t(snap.brief.heist ? 'Concede heist' : 'Concede')}
+    </button>
+    {snap.brief.heist && match.navigation?.afterAbandon &&
+      <button aria-haspopup="dialog" disabled={pending(!!waiting)} onClick={() => confirm('abandon')}>{t('Abandon heist')}</button>}
+  </div>
+}
+
 function MatchMenu({ match, controls, keyboard }: Props & { keyboard: TableShortcuts }) {
   const language = useLanguage()
   const { t } = language
@@ -149,7 +170,7 @@ function MatchMenu({ match, controls, keyboard }: Props & { keyboard: TableShort
       {navigation && <h3>{t('Match controls')}</h3>}
       <div className="matchControls">
         {!navigation && <button aria-haspopup="dialog" onClick={() => {
-          if (header) { close(); header.settings() }
+          if (header) { close(); header.settings(true) }
           else open('table-settings')
         }}><Glyph name="settings" /> {t('Table settings')}</button>}
         {!navigation && !directLog && <button aria-haspopup="dialog" onClick={log}><Glyph name="log" /> {t('Match log')}</button>}
@@ -201,21 +222,14 @@ function MatchMenu({ match, controls, keyboard }: Props & { keyboard: TableShort
           {commandLabels(v, [emptyPurge], undefined, false, language)(emptyPurge).label}
         </button>
       )}
-      {command && !v.winner && (
-        <div className="row matchExit">
-          <button disabled={pending(controls.busy || match.waiting)} onClick={() => open('exit')}>
-            {t(b.heist ? 'Concede heist' : 'Concede')}
-          </button>
-          {b.heist && match.navigation?.afterAbandon &&
-            <button disabled={pending(!!match.waiting)} onClick={() => open('abandon')}>{t('Abandon heist')}</button>}
-        </div>
-      )}
+      <MatchExit match={match} controls={controls} />
     </Modal>
   )
 }
 
 export function TableDialogs({ match, controls, changes, keyboard }: Props & { changes: Feedback; keyboard: TableShortcuts }) {
   const { title, t, translate } = useLanguage()
+  const header = useContext(TableHeader)
   const { snap, chapter, review, waiting } = match
   const lesson = exercise(snap.brief)
   const { brief: b } = snap
@@ -377,7 +391,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
               : 'If you found new signatures, you can still keep one.')}
             {' '}{t(b.heist && snap.botError ? 'Your replay will be saved.' : 'Use the back arrow to leave and resume later.')}
           </p>
-          <button onClick={() => pressed('concede')}>{t(b.heist ? 'Concede heist' : 'Concede match')}</button>
+          <button disabled={pending(busy || waiting)} onClick={() => pressed('concede')}>{t(b.heist ? 'Concede heist' : 'Concede match')}</button>
         </Modal>
       )}
       {popup === 'timing' && <TimingDialog match={match} controls={controls} />}
@@ -416,6 +430,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
         <TableOptions shortcuts={() => open('shortcuts')} />
       </Modal>}
       {(popup === 'match' || popup === 'menu') && <MatchMenu match={match} controls={controls} keyboard={keyboard} />}
+      {header?.settingsSlot && createPortal(<MatchExit match={match} controls={controls} />, header.settingsSlot)}
     </>
   )
 }

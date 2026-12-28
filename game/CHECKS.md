@@ -128,6 +128,12 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Conceding a match · December 28, 2026
+
+The [concession walkthrough](tests/audit/concede.mjs) passed on all 45 Chromium and 35 WebKit profiles, including short landscapes, all ten Duo layouts, both mixed inputs, hinges and safe areas. Two players used a disposable Rust game. The Runner searched the Traditional Chinese guide, opened Concede through table settings and received an opponent move while confirming. The prompt stayed open until the opponent undid that move. Cancel left the game playable, and confirming from Match or Menu awarded the Corp the win.
+
+Repeated the 80 profiles as the Corp with the left hand selected and confirmed through Settings. Four WebKit interactions timed out during parallel runs and passed separately at 812×320, 540×720, 720×540 and 768×1024. In a separate Skirmish, the confirmation stayed open across cover, inner screen and desktop resizes. Escape sent no move and keyboard confirmation sent one. Heist settings passed the same 80 profiles, including canceling Abandon before confirming Concede. All checks ran headless with emulated displays. Physical devices were not tested.
+
 ### Break payments, live drafts and trash destinations · December 27, 2026
 
 Exercised the React controls on 45 Chromium and 35 WebKit profiles, including short landscapes, every iPhone Duo layout, folds, safe areas and mixed pointers. Reordered the same choices, changed the active decision, reopened replacement and run warnings, and checked prepared actions, responses, grip payments and selected rows. Used taps, clicks, keyboard confirmation and a resize round trip.

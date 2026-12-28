@@ -17,6 +17,26 @@ const lockdown = ['Confinament', 'Absperrung', 'Bloqueo', 'Urgence', 'Lockdown',
 const sameOrder = (s: string) => [s, s, s, s, s, s, s, s, s, s, s, s] as const
 
 export const table = messages({
+  'Conceding a match': [
+    'Rendir-se en una partida', 'Eine Partie aufgeben', 'Rendirse en una partida',
+    'Abandonner une partie', 'Arrendersi in una partita', '対戦での投了',
+    '대전에서 항복하기', 'Poddawanie partii', 'Conceder uma partida',
+    'Как сдаться в матче', '对局中认输', '對局中認輸',
+  ],
+  'During a match, you can now find Concede under Settings → Table. Rewinding closes the confirmation dialog.': [
+    'Durant la partida, ara trobaràs «Rendeix-te» a Configuració → Taula. En retrocedir, es tanca el diàleg de confirmació.',
+    'Während einer Partie findest du „Aufgeben“ jetzt unter Einstellungen → Spieltisch. Beim Zurückspulen schließt sich das Bestätigungsfenster.',
+    'Durante la partida, ahora encontrarás «Rendirse» en Ajustes → Mesa. Al retroceder, se cierra el diálogo de confirmación.',
+    'En cours de partie, vous trouverez désormais « Abandonner » dans Paramètres → Table. Revenir en arrière ferme la fenêtre de confirmation.',
+    'Durante la partita ora trovi «Arrenditi» in Impostazioni → Tavolo. Quando riavvolgi la partita, la finestra di conferma si chiude.',
+    '対戦中は「設定 → テーブル」にも「投了する」が表示されるようになりました。対戦を巻き戻すと確認画面が閉じます。',
+    '이제 대전 중 설정 → 테이블에서도 ‘항복’을 선택할 수 있습니다. 대전을 되감으면 확인 창이 닫힙니다.',
+    'Podczas partii opcję „Poddaj się” znajdziesz teraz w sekcji Ustawienia → Stół. Przewinięcie partii wstecz zamyka okno potwierdzenia.',
+    'Durante a partida, agora você encontra a opção “Conceder” em Configurações → Mesa. Ao retroceder, a janela de confirmação se fecha.',
+    'Во время матча кнопка «Сдаться» теперь доступна в разделе «Настройки → Стол». При перемотке назад окно подтверждения закрывается.',
+    '现在对局时，你也可以在“设置 → 牌桌”中选择“认输”。回退对局时，确认窗口会关闭。',
+    '現在對局時，你也可以在「設定 → 牌桌」中選擇「認輸」。倒轉對局時，確認視窗會關閉。',
+  ],
   'Break costs and access rewards': [
     'Costos de ruptura i recompenses d’accés', 'Kosten beim Brechen und Belohnungen beim Zugriff',
     'Costes de ruptura y recompensas de acceso', 'Coûts de neutralisation et récompenses d’accès',

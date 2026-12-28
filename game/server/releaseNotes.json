@@ -2679,5 +2679,12 @@
       "During encounters, copied break abilities now show the full cost. Quick Play lets you review a break that would trash your breaker.",
       "When you trash a card during access, you now get the rewards even if the Corp shuffles it into R&D."
     ]
+  },
+  {
+    "id": "conceding-a-match",
+    "title": "Conceding a match",
+    "changes": [
+      "During a match, you can now find Concede under Settings → Table. Rewinding closes the confirmation dialog."
+    ]
   }
 ]
