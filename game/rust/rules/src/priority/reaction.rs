@@ -109,14 +109,15 @@ pub(crate) fn take_reaction(g: &mut Game, menu: &[Action]) -> Result<bool> {
                 _ => None,
             }
         }
-        Phase::Runner => {
-            let Some(runner::Pending::Order { remaining }) = &g.runner_pending else {
-                return Ok(false);
-            };
-            runner_order(g, remaining)
+        Phase::Runner => match g.runner_pending.as_ref() {
+            Some(runner::Pending::ProtectWith(sources)) => {
+                sources.automatic_source(g, menu).map(Action::Runner)
+            }
+            Some(runner::Pending::Order { remaining }) => runner_order(g, remaining)
                 .and_then(|i| remaining.iter().filter(|t| !t.deferred).nth(i))
-                .map(|t| Action::Runner(t.order()))
-        }
+                .map(|t| Action::Runner(t.order())),
+            _ => None,
+        },
         _ => None,
     };
     let Some(action) = selected.filter(|a| menu.contains(a)) else {

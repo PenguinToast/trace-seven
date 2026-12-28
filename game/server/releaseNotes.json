@@ -2702,5 +2702,12 @@
       "In Hard Skirmish, the Runner bot now spends spare credits to break subroutines that let the Corp refill R&D from HQ.",
       "In Hard Skirmish, the Corp bot now advances a protected agenda when repeated runs on HQ could drain every credit it saves."
     ]
+  },
+  {
+    "id": "grouped-trash-protection",
+    "title": "Fewer protection prompts",
+    "changes": [
+      "When only interchangeable copies can prevent a trash, Smart timing now lets you protect a card or skip all copies without choosing one first."
+    ]
   }
 ]

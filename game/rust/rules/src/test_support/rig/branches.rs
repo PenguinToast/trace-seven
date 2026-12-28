@@ -177,6 +177,28 @@ fn one_joint_decline_preserves_both_interchangeable_sources_and_their_target() {
         if archives {
             b.pass();
         }
+        let menu = b.game.actions();
+        let runner = crate::view::view(&b.game, Side::Runner, &menu);
+        assert_eq!(runner["reaction"]["source"], card);
+        assert_eq!(runner["reaction"]["pending"], json!([card]));
+        let corp = crate::view::view(&b.game, Side::Corp, &menu);
+        assert!(corp["reaction"]["pending"].is_null());
+        if matches!(card, "engolo" | "laamb" | "panchatantra") {
+            // A hold exposes the single answer alongside the shortcut.
+            // Smart shows only the joint decline. Manual keeps just one.
+            let no = Action::Answer(false);
+            let index = menu.iter().position(|a| *a == no).unwrap();
+            let row = &runner["actions"][index];
+            assert!(row["answer"] == false || row["mode"] == "decline");
+            assert!(!b.game.automation().useful_offer(&no));
+            let mut manual = b.reopen();
+            manual.game.manual_windows[Side::Runner as usize] = true;
+            let g = &manual.game;
+            assert!(g.automation().useful_offer(&no));
+            assert_eq!(g.actions(), g.legal_actions());
+            let shown = crate::view::view(g, Side::Runner, &g.actions());
+            assert!(shown["reaction"]["pending"].is_null());
+        }
         b.mode(if archives {
             "skip-card"
         } else {
@@ -245,6 +267,8 @@ fn a_saved_joint_decline_is_scoped_to_the_deciding_seat_and_the_current_copies()
     // never let an old decline remove the interrupted continuation.
     g.rig[1].used = Some(g.serial);
     assert!(!g.actions().contains(&skip));
+    let runner = crate::view::view(g, Side::Runner, &g.actions());
+    assert!(runner["reaction"]["pending"].is_null());
     assert!(g.apply(skip).is_err());
     assert_eq!(g.runner.credits, 10);
     assert_eq!(g.rig.len(), 2);

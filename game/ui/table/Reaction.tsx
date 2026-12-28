@@ -79,7 +79,10 @@ export function repeatedOffer(view: View, actions: Action[]) {
   if (!skip) return
   const count = 1 + pending.length
   return {
-    count,
+    // Several trashes can repeat one physical source. Only a group of
+    // copies replaces that source's individual slot number.
+    copies: skip.mode !== 'skip-trashes',
+    suffix: ' ×' + count,
     label(a: Action) {
       // One source can react repeatedly to a trash batch. Keep the
       // individual cost and effect visible instead of calling it a copy.

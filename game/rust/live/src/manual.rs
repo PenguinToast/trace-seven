@@ -162,7 +162,14 @@ impl ManualMatch {
         let runner = &mut self.game.runner_state;
         runner.review_programs = policy.review_programs;
         runner.always_review_programs = policy.always_review_programs;
+        // Runner joint declines are interactive shortcuts on both kinds
+        // of question. A timing change must rebuild them just as reopening
+        // would, without advancing the source or answering the prompt.
         let changed = self.smart_turn_preview() != preview
+            || matches!(self.game.phase, Phase::Runner | Phase::Choice)
+                && self.game.side == Side::Runner
+                && self.game.manual_windows[Side::Runner as usize]
+                    != previous[Side::Runner as usize]
             || matches!(self.game.phase, Phase::Run | Phase::End)
                 && self.game.manual_windows != previous;
         if changed {

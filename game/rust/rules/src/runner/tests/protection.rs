@@ -142,6 +142,113 @@ fn smart_groups_only_identical_unthreatened_protectors() {
     assert!(next.rig.iter().any(|p| p.uid == b));
 }
 
+fn joint(menu: &[Action]) -> Action {
+    menu.iter()
+        .find(|a| matches!(a, Action::Runner(Choice::SkipProtectionCopies { .. })))
+        .unwrap()
+        .clone()
+}
+
+#[test]
+fn smart_only_chooses_the_interchangeable_source_and_waits_for_consent() {
+    let mut g = table();
+    g.manual_windows = [false; 2];
+    let a = install(&mut g, "fall_guy");
+    let b = install(&mut g, "fall_guy");
+    let (a, b) = (a.min(b), a.max(b));
+    let target = install(&mut g, "daily_casts");
+    g.trash_by(Corp, target).unwrap();
+    g.settle().unwrap();
+    let mut manual = restore(&g);
+    manual.manual_windows = [true; 2];
+    let sources = manual.resolve_forced().unwrap();
+    assert_eq!(sources, [pick(a), pick(b), PASS]);
+    assert_eq!(
+        view(&manual, Runner, &sources)["actions"][2]["labelMessage"]["key"],
+        "Skip all"
+    );
+    manual.apply(pick(b)).unwrap();
+    assert_eq!(manual.actions(), [pick(target), PASS]);
+    assert_eq!(
+        view(&manual, Runner, &manual.actions())["actions"][1]["labelMessage"]["key"],
+        "Skip one"
+    );
+    manual.apply(pick(target)).unwrap();
+    assert_eq!(manual.runner.discard[0].uid, b);
+
+    g.rig.sort_by_key(|p| std::cmp::Reverse(p.uid));
+    let menu = g.resolve_forced().unwrap();
+    let skip = joint(&menu);
+    assert!(g.runner.discard.is_empty());
+    assert_eq!(menu, [pick(target), PASS, skip.clone()]);
+    assert!(!g.automation().useful_offer(&PASS));
+    let shown = view(&g, Runner, &menu);
+    assert_eq!(shown["reaction"]["pending"], json!(["fall_guy"]));
+    assert_eq!(shown["actions"][2]["mode"], "skip-window");
+    assert!(view(&g, Corp, &menu)["reaction"]["pending"].is_null());
+    assert!(view(&g, Runner, &[])["reaction"]["pending"].is_null());
+    let mut yes = restore(&g);
+    yes.apply(pick(target)).unwrap();
+    assert_eq!(yes.runner.discard.len(), 1);
+    assert_eq!(yes.runner.discard[0].uid, a);
+    assert!(yes.rig.iter().any(|p| p.uid == target));
+
+    let mut one = restore(&g);
+    one.apply(PASS).unwrap();
+    assert_eq!(one.actions(), [pick(target), PASS]);
+    assert!(one.automation().useful_offer(&PASS));
+    one.apply(pick(target)).unwrap();
+    assert_eq!(one.runner.discard[0].uid, b);
+    let mut changed = restore(&g);
+    changed.piece_mut(b).unwrap().incarnation += 1;
+    assert!(changed.apply(skip.clone()).is_err());
+    changed.manual_windows = [true; 2];
+    assert_eq!(changed.actions(), [pick(target), PASS]);
+    let mut no = restore(&g);
+    no.apply(skip).unwrap();
+    assert!(no.runner_pending.is_none());
+    assert_eq!(no.runner.discard.len(), 1);
+    assert_eq!(no.runner.discard[0].uid, target);
+}
+
+#[test]
+fn declining_one_group_leaves_other_protectors_and_refreshes_after_a_payment() {
+    let mut g = table();
+    g.manual_windows = [false; 2];
+    let a = install(&mut g, "fall_guy");
+    let b = install(&mut g, "fall_guy");
+    let other = install(&mut g, "dummy_box");
+    g.runner.hand.truncate(1);
+    g.runner.hand[0].id = id("telework_contract").unwrap();
+    let payment = g.runner.hand[0].uid;
+    let first = install(&mut g, "daily_casts");
+    let last = install(&mut g, "telework_contract");
+    protect::Batch::selected(&g, Corp, vec![first, last])
+        .offer(&mut g)
+        .unwrap();
+    let menu = g.resolve_forced().unwrap();
+    assert_eq!(menu.len(), 4);
+    assert!(
+        [pick(a), pick(b), pick(other), PASS]
+            .iter()
+            .all(|a| menu.contains(a))
+    );
+    g.apply(pick(b)).unwrap();
+    let skip = joint(&g.actions());
+    assert!(view(&g, Runner, &g.actions())["reaction"]["pending"].is_null());
+    g.apply(skip).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.actions(), [pick(first), pick(last), PASS]);
+    g.apply(pick(first)).unwrap();
+    assert!(g.actions().contains(&pick(payment)));
+    g.apply(pick(payment)).unwrap();
+    let menu = g.actions();
+    assert_eq!(menu, [pick(last), PASS, joint(&menu)]);
+    assert_eq!(g.runner.discard.len(), 1);
+    assert_eq!(g.runner.discard[0].uid, payment);
+    assert!(g.rig.iter().any(|p| p.uid == first));
+}
+
 #[test]
 fn the_chosen_hardware_protector_owns_the_manual_split_until_it_finishes() {
     let mut g = table();

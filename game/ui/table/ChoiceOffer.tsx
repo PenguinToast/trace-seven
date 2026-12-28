@@ -30,11 +30,11 @@ export function ChoiceOffer({ board, picks, show }: {
     </button>
   )
 
-  const { a, face } = items[0]
+  const { a, face, copies } = items[0]
   const { install, move, dialog } = pickIntent(v, a, board.editInstall)
   const hint = install && translate(install.hintMessage)
   const copy = rigCopies(hand ? v[v.side].hand : v.rig).get(face.uid)
-  return <ChoiceTile compact face={face} art={art(face)} copy={copy} destructive={isTrashPick(v, a)}
+  return <ChoiceTile compact face={face} art={art(face)} copy={copy} copies={copies.length} destructive={isTrashPick(v, a)}
     action={a} inspect={() => board.open('offerCard')}
     button={{ ...board.control(a), ...board.preview.link(undefined, face.uid),
       'data-review-pick': board.canReviewPrograms(a) || undefined,

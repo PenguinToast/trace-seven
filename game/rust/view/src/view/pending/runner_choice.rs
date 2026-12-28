@@ -897,6 +897,12 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
             let mut row = msg(
                 if let Some(Pending::RunBoost { ref selected, .. }) = g.runner_pending {
                     if selected.is_empty() { "None" } else { "Done" }
+                } else if matches!(g.runner_pending, Some(Pending::ProtectWith(_))) {
+                    "Skip all"
+                } else if let Some(Pending::Protection(offer)) = &g.runner_pending
+                    && offer.has_alternative(g)
+                {
+                    "Skip one"
                 } else if trash_on_skip {
                     "Trash"
                 } else if search {
@@ -1100,6 +1106,9 @@ impl Board<'_> {
                         }
                         Cost::Hardware(n) if crate::pay::ability(g, source.uid) >= n => {
                             number("Pay {0}₡ or trash this card to protect hardware?", n)
+                        }
+                        _ if offer.repeated(g).is_some() => {
+                            nested("Trash {0} to protect a card?", printed(source.id))
                         }
                         _ => protection_prompt(g, "Trash {0} to protect a card?", source),
                     },

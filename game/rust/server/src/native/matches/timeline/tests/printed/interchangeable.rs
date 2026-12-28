@@ -7,6 +7,35 @@ fn handle(t: &Table, at: usize) -> String {
 }
 
 #[test]
+fn switching_timing_rebuilds_the_signed_protection_shortcut_without_answering() {
+    let mut t = Table::normal(
+        Corp,
+        json!({"runner":{"tags":1},"rig":["fall_guy","fall_guy","daily_casts"]}),
+    );
+    let target = handle(&t, 2);
+    // Both copies can also trash themselves for credits before the Corp acts.
+    t.act("continue");
+    t.take(|a| a["kind"] == "trash-resource" && a["card"] == target);
+    let smart = player(&t, Runner);
+    assert_eq!(smart["reaction"]["pending"], json!(["fall_guy"]));
+    assert_eq!(rows(&smart["actions"]).len(), 2);
+    assert!(player(&t, Corp)["reaction"]["pending"].is_null());
+    let skip = t.offer(|a| a["mode"] == "skip-window");
+    let protect = t.offer(|a| a["card"] == target);
+    t.game.set_priority([false, true], false, false);
+    t.stale(&skip);
+    assert_eq!(t.offer(|a| a["card"] == target), protect);
+    t.resume();
+    t.timing.configure(&mut t.game);
+    assert_eq!(t.offer(|a| a["mode"] == "skip-window"), skip);
+    t.private_shortcut(&skip, "Fall Guy");
+    let g = t.game.trusted_game();
+    assert_eq!(g.runner.discard.len(), 1);
+    assert_eq!(g.runner.discard[0].id.name(), "daily_casts");
+    assert_eq!((g.corp.credits, g.corp.clicks), (3, 2));
+}
+
+#[test]
 fn grouping_two_turns_of_bypasses_never_merges_the_signed_actions() {
     let mut t = Table::open(
         Runner,

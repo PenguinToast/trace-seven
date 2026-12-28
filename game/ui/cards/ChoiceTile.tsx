@@ -87,9 +87,13 @@ type Props = ({ title: LocalizedTitle; action?: never } | { title?: never; actio
 
 // The owner decides what a tap does. Inspection must never pay a cost or
 // change a selection, even on a disabled or already committed card.
-export function ChoiceTile({ face, art, reveal, title, action, copies, copy, marked, destructive, discard, row, compact,
+export function ChoiceTile({ face, art, reveal, title, action, copies, copy: slot, marked, destructive, discard, row, compact,
   matches, button, inspect, children }: Props) {
   const language = useLanguage()
+  // The first signed action represents the group. Its slot number would
+  // make both the offer and the inspection control sound like one copy.
+  const grouped = copies != null && copies > 1
+  const copy = grouped ? undefined : slot
   const number = copy ? ' #' + copy : ''
   const seen = seenStatus(face, language)
   const print = readingFace(face)
@@ -118,14 +122,14 @@ export function ChoiceTile({ face, art, reveal, title, action, copies, copy, mar
         </span>}
         <span className="choiceCaption">
           <strong>{action ? richText(language.label(action)) : title}
-            {copies != null && copies > 1 && <span className="pickCopies" role="img" aria-label={copies + ' ' + language.t('copies')}>×{copies}</span>}
+            {grouped && <span className="pickCopies" role="img" aria-label={copies + ' ' + language.t('copies')}>×{copies}</span>}
             {copy && <span className="srOnly">{number}</span>}
           </strong>
           {children}
         </span>
       </button>
       {(art || seen) && <button className={'bare choiceInspect ' + (discard ? 'inspectDiscard' : 'pickInfo')}
-        aria-label={language.t('Inspect') + ' ' + language.title(print) + number} aria-description={seen} aria-haspopup="dialog"
+        aria-label={language.t('Inspect') + ' ' + language.title(print) + (grouped ? ' ×' + copies : number)} aria-description={seen} aria-haspopup="dialog"
         onClick={inspect}><Glyph name="info" /></button>}
     </div>
   )

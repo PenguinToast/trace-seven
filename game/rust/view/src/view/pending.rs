@@ -450,18 +450,32 @@ fn learn_order(g: &Game) -> bool {
     }
 }
 
-/// The reorder control must contain precisely the instructions on the
-/// deciding seat's menu. A held menu can differ from an ordinary Smart one.
+/// Order and joint decline controls describe only the deciding seat's
+/// visible menu. A held menu can differ from an ordinary Smart one.
 pub fn expose_order<'a>(
     g: &Game,
     seat: Side,
     v: &mut Value,
-    actions: impl Iterator<Item = &'a Action>,
+    mut actions: impl Iterator<Item = &'a Action>,
 ) {
     if seat != g.side {
         return;
     }
     let count = g.order_occurrences().count();
+    if count == 0 && matches!(g.phase, Phase::Choice | Phase::Runner) {
+        // A joint decline has already checked which siblings are identical.
+        // Count them like the pending bypasses and Archives tools. Keep
+        // the parent and any scheduled continuation on the same banner.
+        if g.funding.is_none()
+            && g.prevention.is_none()
+            && let Some((source, copies)) = actions.find_map(|a| g.repeated_copies(a))
+            && let Some(p) = g.piece(source)
+        {
+            v["reaction"]["source"] = p.id.name().into();
+            v["reaction"]["pending"] = json!(vec![p.id.name(); copies - 1]);
+        }
+        return;
+    }
     if count == 0 && !g.run.as_ref().is_some_and(|r| r.order_key().is_some()) {
         return;
     }
@@ -2621,8 +2635,8 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
             }
             row
         }
-        Effect::OfferRunSubtype(_)
-        | Effect::Predict(trace7_cards::selection::Prediction::Number(_)) => {
+        Effect::OfferRunSubtype(_) => actions::decline(),
+        Effect::Predict(trace7_cards::selection::Prediction::Number(_)) => {
             msg("Decline").action("choice")
         }
         Effect::OnPass {

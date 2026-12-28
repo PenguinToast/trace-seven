@@ -1,14 +1,43 @@
 //! Consent to decline a group of equivalent optional reactions.
 use super::CorpInstruction;
-use crate::{Action, Effect, Game, Side::Corp};
+use crate::{Action, Effect, Game, Phase, Side::Corp, Uid, runner};
+use trace7_cards::reactions::Decline;
 
 impl Game {
+    /// For a direct question, count the current source and the interchangeable
+    /// copies covered by its offered decline. Ordering choices and repeated
+    /// trashes observed by a single card have different scopes.
+    pub fn repeated_copies(&self, action: &Action) -> Option<(Uid, usize)> {
+        match (self.phase, action) {
+            (
+                Phase::Choice,
+                Action::CorpChoice(crate::corp_extra::orders::Choice::SkipWindow {
+                    source,
+                    scope: Decline::Copies(_),
+                    remaining,
+                }),
+            ) => Some((*source, 1 + remaining.len())),
+            (Phase::Choice, Action::Runner(runner::Choice::SkipEncounterCopies(uid))) => self
+                .joint_encounter_copies()
+                .filter(|(source, _)| source == uid),
+            (
+                Phase::Runner,
+                Action::Runner(runner::Choice::SkipProtectionCopies { source, .. }),
+            ) => {
+                let Some(runner::Pending::Protection(offer)) = &self.runner_pending else {
+                    return None;
+                };
+                (offer.source() == *source).then_some((*source, offer.repeated(self)?))
+            }
+            _ => None,
+        }
+    }
+
     /// Check both the order picker and the individual question. An
     /// interruption can leave an unrelated window below the current one.
     pub(crate) fn matching_window(
         &self,
     ) -> Option<(trace7_cards::reactions::Decline, &[CorpInstruction])> {
-        use trace7_cards::reactions::Decline;
         let prompt = self.prompt?;
         let (_, remaining) = self.pending_corp_group()?;
         if self.side != Corp

@@ -1661,6 +1661,14 @@ impl Game {
     /// A repeated decline is a shortcut over separate legal replies.
     /// Manual timing must still let each physical copy answer separately.
     pub(crate) fn runner_declines(&self, out: &mut Vec<Action>) {
+        if let Some(Pending::Protection(offer)) = &self.runner_pending
+            && self.phase == crate::Phase::Runner
+        {
+            if let Some(skip) = offer.joint_decline(self) {
+                out.push(Action::Runner(skip));
+            }
+            return;
+        }
         if self.phase == crate::Phase::Choice {
             if let Some(source) = self.joint_encounter_decline()
                 && out.contains(&Action::Answer(false))
@@ -1705,7 +1713,7 @@ impl Game {
     // A direct question can represent several interchangeable copies. Only
     // its own immediately pending siblings can be skipped, never a nested
     // encounter or a different source's compulsory trigger.
-    pub(crate) fn joint_encounter_decline(&self) -> Option<Uid> {
+    pub(crate) fn joint_encounter_copies(&self) -> Option<(Uid, usize)> {
         let prompt = self.prompt?;
         if prompt.event != Some(Event::EncounteredIce)
             || self.side != Runner
@@ -1717,7 +1725,11 @@ impl Game {
             return None;
         };
         encounter_copies(self, remaining, prompt.source, true)?;
-        Some(prompt.source)
+        Some((prompt.source, 1 + remaining.len()))
+    }
+
+    pub(crate) fn joint_encounter_decline(&self) -> Option<Uid> {
+        self.joint_encounter_copies().map(|(source, _)| source)
     }
 
     pub fn archives_order_focus(&self) -> Option<Uid> {

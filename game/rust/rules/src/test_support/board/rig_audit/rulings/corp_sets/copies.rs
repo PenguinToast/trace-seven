@@ -244,8 +244,24 @@ fn spending_one_dividend_then_selecting_an_ice_reoffers_a_joint_decline_for_the_
     install(&mut b, "palisade", "rd");
     end(&mut b);
     until(&mut b, &[], joint_offer);
+    let menu = b.game.actions();
+    let corp = crate::view::view(&b.game, Corp, &menu);
+    assert_eq!(corp["reaction"]["source"], "sericulture_expansion");
+    assert_eq!(
+        corp["reaction"]["pending"],
+        serde_json::json!(["sericulture_expansion", "sericulture_expansion"])
+    );
+    let runner = crate::view::view(&b.game, Runner, &menu);
+    assert!(runner["reaction"]["pending"].is_null());
     repeated(&mut b, true);
+    let selecting = crate::view::view(&b.game, Corp, &b.game.actions());
+    assert!(selecting["reaction"]["pending"].is_null());
     take(&mut b, target);
+    let next = crate::view::view(&b.game, Corp, &b.game.actions());
+    assert_eq!(
+        next["reaction"]["pending"],
+        serde_json::json!(["sericulture_expansion"])
+    );
     repeated(&mut b, false);
     assert!(!joint_offer(&b));
     assert_eq!(piece(&b, target).advancement, 2);

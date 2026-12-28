@@ -232,12 +232,7 @@ impl Batch {
         self.targets.iter().find(|t| t.uid() == uid)?.in_rig(g)
     }
 
-    pub(crate) fn offer(mut self, g: &mut Game) -> Result<()> {
-        self.targets.retain(|target| {
-            target
-                .in_rig(g)
-                .is_some_and(|p| p.faceup && (self.actor != Side::Corp || g.resource_trashable(p)))
-        });
+    fn eligible(&self, g: &Game) -> Vec<(InstallationId, Cost)> {
         let mut eligible: Vec<_> = g
             .rig
             .iter()
@@ -250,13 +245,42 @@ impl Batch {
                 Some((p.installation_id(), cost))
             })
             .collect();
+        // The menu and any joint decline bind installations in the same
+        // stable order even if the player rearranges the rig.
+        eligible.sort_unstable_by_key(|(source, _)| source.uid);
+        eligible
+    }
+
+    fn groups(&self, g: &Game, eligible: &[(InstallationId, Cost)]) -> Vec<Vec<Uid>> {
+        // A suspended outer batch or a threat to the protector itself
+        // can distinguish otherwise identical installations.
+        if !g.group_sources(Side::Runner)
+            || g.queue.iter().any(|t| matches!(t, Task::ProtectRig(_)))
+        {
+            return vec![];
+        }
+        g.groups(
+            None,
+            eligible.iter().map(|(source, cost)| {
+                let threatened = self.targets.iter().any(|t| t.uid() == source.uid);
+                (source.uid, (*cost, threatened.then_some(source.uid)))
+            }),
+        )
+    }
+
+    pub(crate) fn offer(mut self, g: &mut Game) -> Result<()> {
+        self.targets.retain(|target| {
+            target
+                .in_rig(g)
+                .is_some_and(|p| p.faceup && (self.actor != Side::Corp || g.resource_trashable(p)))
+        });
+        let eligible = self.eligible(g);
         match eligible.as_slice() {
             [] => self.finish(g),
             &[(source, cost)] => self.protect_with(g, source, cost),
             _ => {
                 // Bind consent to the installations and prices, never their
                 // order on the board. No target or payment has been chosen.
-                eligible.sort_unstable_by_key(|(source, _)| source.uid);
                 let sources = Sources {
                     batch: self,
                     eligible,
@@ -314,12 +338,15 @@ impl Sources {
         target.in_rig(g)
     }
 
-    /// A protector that is itself threatened is never interchangeable.
-    pub(crate) fn group_terms(&self) -> impl Iterator<Item = (Uid, (Cost, Option<Uid>))> + '_ {
-        self.eligible.iter().map(|(source, cost)| {
-            let threatened = self.batch.targets.iter().any(|t| t.uid() == source.uid);
-            (source.uid, (*cost, threatened.then_some(source.uid)))
-        })
+    pub(crate) fn groups(&self, g: &Game) -> Vec<Vec<Uid>> {
+        self.batch.groups(g, &self.eligible)
+    }
+
+    pub(crate) fn automatic_source(&self, g: &Game, menu: &[Action]) -> Option<Choice> {
+        let groups = g.interchangeable(Side::Runner, menu);
+        let group = groups.first()?;
+        (group.len() == self.eligible.len() && group.len() + 1 == menu.len())
+            .then(|| Choice::Pick(group[0]))
     }
 
     pub(super) fn options(&self, g: &Game, out: &mut Vec<Action>) {
@@ -351,6 +378,53 @@ impl Sources {
 impl Offer {
     pub fn source(&self) -> Uid {
         self.source.uid()
+    }
+
+    pub fn has_alternative(&self, g: &Game) -> bool {
+        self.batch
+            .eligible(g)
+            .iter()
+            .any(|(id, _)| id.uid != self.source())
+    }
+
+    /// Only the target question can decline a group. Once payment starts
+    /// the exact source and target own it, even if other copies remain.
+    fn copies(&self, g: &Game) -> Option<(Vec<InstallationId>, bool)> {
+        if !matches!(self.step, Step::Protect)
+            || !matches!(self.source, CardBinding::Installed { .. })
+            || !g.group_sources(Side::Runner)
+        {
+            return None;
+        }
+        let eligible = self.batch.eligible(g);
+        let current = self.source.in_rig(g)?.installation_id();
+        if eligible.len() < 2 || !eligible.contains(&(current, self.cost)) {
+            return None;
+        }
+        let group = self
+            .batch
+            .groups(g, &eligible)
+            .into_iter()
+            .find(|ids| ids.contains(&current.uid))?;
+        let all = group.len() == eligible.len();
+        let others = eligible
+            .into_iter()
+            .filter_map(|(id, _)| (id != current && group.contains(&id.uid)).then_some(id))
+            .collect();
+        Some((others, all))
+    }
+
+    pub fn repeated(&self, g: &Game) -> Option<usize> {
+        let (others, all) = self.copies(g)?;
+        all.then_some(others.len() + 1)
+    }
+
+    pub(super) fn joint_decline(&self, g: &Game) -> Option<Choice> {
+        let (others, _) = self.copies(g)?;
+        Some(Choice::SkipProtectionCopies {
+            source: self.source(),
+            others,
+        })
     }
 
     pub(crate) fn price(&self, _: &Game, action: &Action) -> Option<(Uid, i16)> {
@@ -398,10 +472,18 @@ impl Offer {
     }
 
     pub(super) fn apply(mut self, g: &mut Game, choice: &Choice) -> Result<()> {
+        if let Choice::SkipProtectionCopies { others, .. } = choice {
+            if self.joint_decline(g).as_ref() != Some(choice) {
+                return Err(INVALID);
+            }
+            self.batch
+                .skipped
+                .extend(others.iter().copied().map(Declined::Installation));
+        }
         (g.phase, g.side) = self.resume;
         let source = self.source.in_rig(g).ok_or(INVALID)?;
         let (target, payment) = match (self.step, choice) {
-            (Step::Protect, Choice::Pass) => {
+            (Step::Protect, Choice::Pass | Choice::SkipProtectionCopies { .. }) => {
                 self.batch
                     .skipped
                     .push(Declined::Installation(source.installation_id()));

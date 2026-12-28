@@ -49,12 +49,22 @@ impl Automation<'_> {
         // A single indistinguishable copy has no meaningful decline of
         // its own when the menu offers a decline for this exact group.
         // Keep the individual answer legal for manual play and recovery.
+        if *action == Action::Runner(runner::Choice::Pass)
+            && let Some(runner::Pending::Protection(offer)) = &self.game.runner_pending
+            && offer.repeated(self.game).is_some()
+        {
+            return false;
+        }
         if *action == Action::Answer(false)
-            && self.smart(Side::Corp)
-            && matches!(
-                self.game.matching_window(),
-                Some((trace7_cards::reactions::Decline::Copies(_), _))
-            )
+            && self.game.phase == Phase::Choice
+            && self.smart(self.game.side)
+            && match self.game.side {
+                Side::Runner => self.game.joint_encounter_decline().is_some(),
+                Side::Corp => matches!(
+                    self.game.matching_window(),
+                    Some((trace7_cards::reactions::Decline::Copies(_), _))
+                ),
+            }
         {
             return false;
         }

@@ -22,7 +22,7 @@ import { ArchivesFlipCount, QuickArchives } from './QuickArchives.tsx'
 import { ChoiceTile, useFullArt } from './ChoiceTile.tsx'
 import { Details, Modal, richText, text } from '../shared.tsx'
 import { cardStats } from './cardStats.ts'
-import { ReactionPath } from '../table/Reaction.tsx'
+import { ReactionPath, repeatedOffer } from '../table/Reaction.tsx'
 import { CurrentResources } from '../table/ChangeFeedback.tsx'
 import { InstallPreference } from '../table/InstallPreference.tsx'
 import { InstallPickActions } from '../table/InstallPick.tsx'
@@ -247,10 +247,12 @@ export function CardChooser({
   const pool = items.some(({ a }) => a.installCost != null) && t('{0}₡ in pool', { 0: view[view.side].credits })
   const showCount = !draft && !steps && !payment && (flipChoices || wholePool?.ids.length !== count) &&
     (!table || searchable || count > 3 || count !== results.length || flipChoices)
+  const repeated = repeatedOffer(view, alternatives)
   const sourceButton = (face: Face) =>
-    <ChoiceSource key={face.uid} face={face} reacting={!!view.reaction?.source} inspect={() => inspect(face)} />
+    <ChoiceSource key={face.uid} face={face} reacting={!!view.reaction?.source}
+      suffix={face.uid === source?.uid ? repeated?.suffix : undefined} inspect={() => inspect(face)} />
   function optionLabel(a: Action) {
-    const completion = pickCompletion(view, a)
+    const completion = repeated?.label(a) ?? pickCompletion(view, a)
     return completion ? translate(completion) : actionLabel(a)
   }
   return showSheet(
@@ -261,7 +263,7 @@ export function CardChooser({
             {source?.id && source.uid !== signature?.uid && sourceButton(source)}
             {pool && <span className="pickPool">{richText(pool)}</span>}
           </div>}
-          <ReactionPath view={view} named={signature?.id ?? source?.id} />
+          <ReactionPath view={view} named={signature?.id ?? source?.id} counted={!!repeated} />
           {steps && <PickSteps steps={steps} />}
           <h2>{ordering ? t('Arrange the top of R&D') : richText(prompt)}
             {items[0]?.a.pickPurpose === 'access' && <ArchivesFlipCount view={view} />}

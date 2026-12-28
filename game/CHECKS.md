@@ -128,6 +128,14 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Repeated protection and reaction prompts · December 28, 2026
+
+Exercised the React table on all 45 Chromium and 35 WebKit profiles with the right hand in English and the left hand in German. Included short landscape phones, all ten iPhone Duo layouts, safe areas, folds and mixed pointers. Checked the copy count and accessible labels in the compact offer and picker, opened the inspector and log, and resized with the picker open. Verified the submitted keys for Protect, individual and group skips, a different protector, hosted copies, Manual timing, multiple targets, a grouped search and both seats’ repeated reactions. Checked encounter-specific skips separately.
+
+All 160 profile and hand combinations passed, covering 3,040 commands. Another 84 commands covered encounters and held prompts, including Protect, Skip one and Skip all this time together at 568×320 and 594×368. Retried interrupted Chromium cases and two locator timeouts with locally cached artwork. These checks used emulated input and synthetic decisions. They did not cover physical devices, screen readers or a full room per profile.
+
+Separately passed the Runner’s opening paid ability window and used the Corp’s trash action on Daily Casts with two Fall Guys installed. Switched timing during the signed decision, reopened it and checked the rendered controls in both modes. Manual kept the numbered source and Skip one. Smart showed Fall Guy ×2, Protect and Skip all this time. Verified the saved group decline from both seats and the resulting trash.
+
 ### Protection choices and encounter costs · December 28, 2026
 
 Exercised the React decision panel on 45 Chromium and 35 WebKit profiles, including short landscape phones, all ten iPhone Duo layouts, mixed pointers, folds and safe areas. Selected both Savant abilities on Rainbow and a two-row batch on Orion, checked visible and accessible labels, credit amounts and the exact submitted keys and rows after offer reordering. Chose the hosted and loose Fall Guys, checked the confirmation and tested Protect, Decline and declining the batch. Selected a copied boost on Baba Yaga. Exercised the recording hook with a simulated author response to check that an opponent opening keeps its timing edition and a legacy line stays unpinned.

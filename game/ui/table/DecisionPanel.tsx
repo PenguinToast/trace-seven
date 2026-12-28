@@ -292,7 +292,7 @@ function DecisionDesk({ match, controls, changes, keyboard, pendingHand }: Retur
   // confirms a play. The card and its counters are still one tap away.
   const lessonSource = instruction && !guide?.back && focus && !access && !cascadeFocus && reading?.card !== focus.id
   const effects = !guide && !chosen ? v.effectChoices : undefined
-  const repeated = compactSource && !offer ? repeatedOffer(v, list) : undefined
+  const repeated = compactSource ? repeatedOffer(v, list) : undefined
   const pending = ordering ? list.filter(a => a.trigger) : list
   const queue = ordering && !chosen && !guide && pending.every(a => a.id && a.card)
   // Submitting an order requires a key for every trigger, including
@@ -366,7 +366,7 @@ function DecisionDesk({ match, controls, changes, keyboard, pendingHand }: Retur
       a.pickPurpose === 'hostOnIce' && menu.cards.has(a))
     ? msg('Choose highlighted ice as the host') : undefined
   const targetPrompt = hostPrompt ?? picks?.prompt
-  const headingCopy = heading && locations?.get(heading.uid)?.copy
+  const headingCopy = heading && !repeated?.copies ? locations?.get(heading.uid)?.copy : undefined
   const pair = !chosen && upfrontPair(focus?.id, commandsShown)
   const genericEffect = layout === 'effects' && (repeatTitle || !prompt ||
     (focus && prompt?.key === '@card' && english(prompt) === printedTitle(focus)))
@@ -446,7 +446,7 @@ function DecisionDesk({ match, controls, changes, keyboard, pendingHand }: Retur
       const spot = locations?.get(origin.uid)
       const face = spot?.face.id === origin.id ? spot!.face : origin
       const count = counts?.get(a)
-      const number = count ? undefined : copy?.number ?? spot?.copy
+      const number = count || (repeated?.copies && origin.uid === focus?.uid) ? undefined : copy?.number ?? spot?.copy
       const sourceName = compactName(face, title(face))
       const context = description && !number ? trigger : undefined
       const name = context ? label : sourceName + (count ? ' ×' + count : '')
@@ -627,7 +627,7 @@ function DecisionDesk({ match, controls, changes, keyboard, pendingHand }: Retur
             <IdentitySignature key={signature.uid} face={signature} inspect={() => open('signature')} />
           ) : compactSource ? (
             <ChoiceSource key={focus.uid} face={focus} copy={headingCopy} onBoard reacting={!!v.reaction?.source}
-              suffix={repeated && ' ×' + repeated.count} icon={decidingEarly ? 'launch' : 'info'}
+              suffix={repeated?.suffix} icon={decidingEarly ? 'launch' : 'info'}
               inspect={() => open('detail')} />
           ) : basicTurn && !instruction && !waiting && !snap.independent && b.runId !== 'lessons' ? (
             <>
@@ -860,12 +860,12 @@ function DecisionDesk({ match, controls, changes, keyboard, pendingHand }: Retur
         <fieldset className="commands" disabled={commandsDisabled}
           data-moving={moving || undefined}
           data-skip-break={!!skipBreak || undefined}
-          data-offer={offer && list.length === 1 && list[0].mode === 'decline' || undefined}
+          data-offer={offer && list.length === 1 && (list[0].mode === 'decline' || isDeclineRestMode(list[0].mode)) || undefined}
           data-prevention={!!incoming && list.every(a => a.pickPurpose === 'preventDamage') || undefined}
           data-secret={!!psi || undefined}
           data-effects={!!effects || undefined}
           data-order={ordering || undefined}
-          data-repeat={!!repeated || undefined}
+          data-repeat={!!repeated && !offer || undefined}
           data-confirmation={!!sharedFace && !repeated && simpleConfirmation(commandsShown) || undefined}
           data-pair={!ordering && !effects && list.length === 2 && list.every(a => a.kind === 'choice' && !origins.has(a)) || undefined}>
           {retryEncounter && <button onClick={() => pressed('undo')}>

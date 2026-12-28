@@ -121,11 +121,7 @@ impl Game {
         if self.phase == Phase::Runner
             && let Some(runner::Pending::ProtectWith(sources)) = &self.runner_pending
         {
-            // A suspended outer batch can still distinguish these copies.
-            if self.queue.iter().any(|t| matches!(t, Task::ProtectRig(_))) {
-                return vec![];
-            }
-            return self.groups(None, sources.group_terms());
+            return sources.groups(self);
         }
         match self.phase {
             Phase::Runner
@@ -207,7 +203,7 @@ impl Game {
         }
     }
 
-    fn groups<T: Eq>(
+    pub(crate) fn groups<T: Eq>(
         &self,
         subject: Option<Uid>,
         offers: impl Iterator<Item = (Uid, T)>,

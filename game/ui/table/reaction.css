@@ -111,7 +111,7 @@
 }
 .table .desk .commands[data-repeat] > button[data-skip] { flex: 1.4 1 0; }
 .table .desk .commands[data-repeat] > button[data-skip]:nth-child(n+3) { flex-basis: 100%; }
-.table .commands > button[data-skip] { grid-column: 1 / -1; }
+.table .commands:not([data-offer]) > button[data-skip] { grid-column: 1 / -1; }
 .reactionPath summary { cursor: pointer; }
 .reactionPath details > div { margin-top: 3px; }
 

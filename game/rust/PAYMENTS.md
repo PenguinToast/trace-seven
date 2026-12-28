@@ -159,12 +159,24 @@ prompt declines only that installation for this attempt. Passing on the
 source list declines the entire remaining batch. An unprevented target
 must still be the same installation when the batch finishes.
 
+Smart uses the same [source groups](rules/src/interchangeable.rs) for
+the picker, automatic source selection and joint declines. It advances
+only the source choice when one group covers the menu. The target and
+payment still need consent. The group shortcut binds the selected source
+and the other installations it covers. It never changes the meaning of a
+saved single pass. A successful payment resets the declines before the
+next offer. Threatened sources and suspended outer batches can distinguish
+copies, so they keep their individual choices.
+
 Bit 12 of the [save](live/src/manual/save.rs) protects these references.
 The reader also accepts earlier physical UIDs and preserves print-wide
 declines already committed in older games. Release #403 (`1574c6507`)
 is the earliest rollback that can resume new protection batches. It
 writes the earlier encoding when starting a batch but preserves the
 semantics of any existing source choice or installation-bound batch.
+Once a player records a group decline, use release #407 (`cca0a7176`)
+or later for rollback. That reader understands the signed group action
+in match history even though it does not offer the shortcut itself.
 
 ### One activation with multiple costs
 
