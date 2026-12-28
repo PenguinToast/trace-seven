@@ -814,6 +814,10 @@ pub enum Choice {
     Reveal(Uid),
     Decline,
     Install(bool),
+    SkipProtectionCopies {
+        source: Uid,
+        others: Vec<crate::InstallationId>,
+    },
 }
 
 pub(crate) fn ask(g: &mut Game, pending: Pending) -> Result<()> {

@@ -671,6 +671,9 @@ fn skip_copies(a: &Action) -> Option<(u32, &'static str)> {
         Action::Encounter(RunChoice::SkipBypasses(uid))
         | Action::Runner(RunnerChoice::SkipEncounterCopies(uid)) => (uid, "skip-encounter"),
         Action::Runner(RunnerChoice::SkipArchiveCopies(uid)) => (uid, "skip-card"),
+        Action::Runner(RunnerChoice::SkipProtectionCopies { source, .. }) => {
+            (source, "skip-window")
+        }
         Action::CorpChoice(CorpChoice::SkipWindow { source, scope, .. }) => (
             source,
             match scope {

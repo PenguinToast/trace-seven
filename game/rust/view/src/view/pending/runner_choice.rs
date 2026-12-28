@@ -546,13 +546,17 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
             row
         }
         Choice::Resource(c) => resource::offer(g, *c),
-        Choice::SkipEncounterCopies(uid) | Choice::SkipArchiveCopies(uid) => {
+        Choice::SkipEncounterCopies(uid)
+        | Choice::SkipArchiveCopies(uid)
+        | Choice::SkipProtectionCopies { source: uid, .. } => {
             let Some(p) = g.piece(*uid) else {
                 return Value::Null;
             };
             skip_copies(
                 p,
-                if matches!(a, Choice::SkipArchiveCopies(_)) {
+                if matches!(a, Choice::SkipProtectionCopies { .. }) {
+                    DeclineScope::Window
+                } else if matches!(a, Choice::SkipArchiveCopies(_)) {
                     DeclineScope::Card
                 } else {
                     DeclineScope::Encounter

@@ -674,7 +674,11 @@ impl Offer {
                 self.mode("decline");
                 self.pick_purpose = Some("replace");
             }
-            Decline | Pass | SkipEncounterCopies(_) | SkipArchiveCopies(_) => self.mode("decline"),
+            Decline
+            | Pass
+            | SkipEncounterCopies(_)
+            | SkipArchiveCopies(_)
+            | SkipProtectionCopies { .. } => self.mode("decline"),
             Confirm(yes) => {
                 self.answer = Some(*yes);
                 match pending {

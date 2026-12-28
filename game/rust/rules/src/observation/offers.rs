@@ -281,7 +281,9 @@ impl Board<'_> {
         // remain active through several more accesses or encounters.
         if let Encounter(run::Choice::SkipBypasses(uid) | run::Choice::SkipFaceup(uid))
         | Runner(
-            runner::Choice::SkipEncounterCopies(uid) | runner::Choice::SkipArchiveCopies(uid),
+            runner::Choice::SkipEncounterCopies(uid)
+            | runner::Choice::SkipArchiveCopies(uid)
+            | runner::Choice::SkipProtectionCopies { source: uid, .. },
         ) = a
             && let Some(source) = g.public_piece(*uid)
         {
