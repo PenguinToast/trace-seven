@@ -127,12 +127,20 @@ run or saving credits for a steal. Emptying HQ this way can undo the
 mandatory draw every turn. Hard discounts a matching credit loss while
 still valuing a delayed score, installed targets and income from success.
 
-When the remaining cards in HQ and R&D fit in one hand, a blind R&D
-run through a return can keep replacing the Corp's mandatory draw.
-Hard prefers to wait when safe. It still considers bypasses, root
-cards, independent rewards and an access wide enough to cover a known
-agenda after the shuffle. The repeat-run planner cannot rely on the
-original size or order of a pile that the encounter can change.
+Blind runs on HQ or R&D can keep replacing the Corp's mandatory draw.
+Hard prefers to wait when safe if the remaining cards fit in one hand
+or HQ holds at least as many cards as R&D. It still considers bypasses,
+root cards and independent rewards. If the Corp can return fewer cards
+than the number of known agendas in HQ, the Runner still has a chance
+to steal one, even if their titles differ. In R&D, a full breach can
+reach a known agenda despite the shuffle. The repeat-run planner cannot
+rely on the original size or order of a pile that the encounter can change.
+
+With both lists available, Hard still races a possible winning score.
+A possible score that falls short of a win can still justify contesting
+that remote. On its own it no longer makes a blind refill worthwhile.
+When R&D is already empty, Hard checks for any score that can resolve
+before the draw.
 
 Before spending clicks on a break, [check the whole route](rust/ai/src/runner/directives.rs).
 A bioroid's printed break can cost more clicks than the Runner would

@@ -132,13 +132,28 @@ impl Seat<'_> {
         }) {
             return true;
         }
-        site.id.starts_with("remote")
-            && site.root.iter().any(|p| {
+        if !site.id.starts_with("remote")
+            || !site.root.iter().any(|p| {
                 !p.cannot_score
                     && self.may_hold_agenda(p)
                     && (self.opponent.is_some() || p.counters.advancement > 0)
             })
-            && (self.opponent.is_none() || self.score_window(site).ready > 0.)
+        {
+            return false;
+        }
+        if self.opponent.is_none() {
+            return true;
+        }
+        let window = self.score_window(site);
+        if self.view.corp.deck == 0 {
+            // A score before the mandatory draw can change the outcome.
+            window.ready > 0.
+        } else {
+            // The forecast also includes clicks *after* the draw. A
+            // possible nonwinning score still merits contesting this
+            // remote, but it needn't justify refilling R&D elsewhere.
+            window.wins > 0.
+        }
     }
 
     fn threat_before_draw(&self) -> bool {
@@ -153,6 +168,13 @@ impl Seat<'_> {
         corp.deck + corp.hand_size as i64 <= corp.limit
     }
 
+    // Repeated returns can cycle the whole pool through one hand, or
+    // at least double a dwindling R&D while HQ is still full.
+    fn can_cycle_hq(&self) -> bool {
+        let corp = &self.view.corp;
+        corp.hand_size > 0 && (self.one_hand_left() || corp.deck <= corp.hand_size as i64)
+    }
+
     // Waiting only helps if the Corp needs this run to replace a draw.
     fn can_wait_out_refill(&self) -> bool {
         self.view.mission.is_none()
@@ -162,31 +184,44 @@ impl Seat<'_> {
             && self.can_wait(self.hand.len() as i64, self.credits)
     }
 
-    /// A shuffle can make the same few cards look like a fresh sample
-    /// every turn. Use the actual passage, so a bypass still works.
-    pub(super) fn would_sustain_rd(
+    /// An encounter can replace the next draw on the way to either
+    /// central. Check what survives before projecting away card titles.
+    pub(super) fn would_sustain_on_passage(
         &self,
         site: &Server,
         returned: usize,
         quota: ProjectedAccess,
         via: Option<PrintId>,
     ) -> bool {
-        if site.id != "rd" || returned == 0 || !site.root.is_empty() || !self.one_hand_left() {
+        if returned == 0 || !site.root.is_empty() || !self.can_cycle_hq() {
             return false;
         }
-        // Shuffling loses the order, but a full breach still covers a
-        // known agenda in R&D or one leaving a completely emptied HQ.
         let memory = &self.memory.knowledge;
-        let covers_agenda = self.access_width(true, quota, via)
-            >= self.view.corp.deck + returned as i64
-            && (memory
-                .depths()
-                .iter()
-                .flatten()
-                .any(|id| id.card().kind == Kind::Agenda)
-                || returned == self.view.corp.hand_size
-                    && memory.known_hq().any(|id| id.card().kind == Kind::Agenda));
-        !covers_agenda && self.can_wait_out_refill()
+        let agenda_in_reach = match site.id.as_str() {
+            // HQ is sampled at random. The Runner can still know an
+            // agenda remains without knowing which one the Corp kept.
+            "hq" => {
+                memory
+                    .known_hq()
+                    .filter(|id| id.card().kind == Kind::Agenda)
+                    .count()
+                    > returned
+            }
+            // Shuffling loses the order, but a full breach still covers a
+            // known agenda in R&D or one leaving a completely emptied HQ.
+            "rd" => {
+                self.access_width(true, quota, via) >= self.view.corp.deck + returned as i64
+                    && (memory
+                        .depths()
+                        .iter()
+                        .flatten()
+                        .any(|id| id.card().kind == Kind::Agenda)
+                        || returned == self.view.corp.hand_size
+                            && memory.known_hq().any(|id| id.card().kind == Kind::Agenda))
+            }
+            _ => return false,
+        };
+        !agenda_in_reach && self.can_wait_out_refill()
     }
 
     /// A recurring start-of-turn return works even if the Runner waits.
@@ -206,12 +241,8 @@ impl Seat<'_> {
     /// A blind sample can keep the same cards circulating. Before the
     /// Corp moves them, even a larger pool is at risk when returning HQ
     /// can at least double R&D. Save up for removal on the way in.
-    pub(super) fn would_sustain_hq(&self, site: &Server, funds: access::Funding) -> bool {
-        let corp = &self.view.corp;
-        if site.id != "hq"
-            || corp.hand_size == 0
-            || !self.one_hand_left() && corp.deck > corp.hand_size as i64
-        {
+    pub(super) fn would_sustain_on_access(&self, site: &Server, funds: access::Funding) -> bool {
+        if site.id != "hq" || !self.can_cycle_hq() {
             return false;
         }
         let leaves_refill = site.root.iter().any(|card| {

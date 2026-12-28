@@ -3506,8 +3506,8 @@ impl Seat<'_> {
             && self.view.phase == "action"
             && plan.is_none_or(|p| !p.suppress_root && p.gain_after == 0)
             && replacement.is_none()
-            && (self.would_sustain_rd(breach, returned, quota, via)
-                || at_breach.would_sustain_hq(
+            && (self.would_sustain_on_passage(breach, returned, quota, via)
+                || at_breach.would_sustain_on_access(
                     breach,
                     access::Funding {
                         cards: arrival.cards + drawn,
