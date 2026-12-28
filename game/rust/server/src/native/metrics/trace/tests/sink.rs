@@ -27,9 +27,17 @@ pub(in crate::native) async fn sink() -> (TcpListener, Arc<Metrics>) {
     (listener, metrics)
 }
 
-pub(in crate::native) async fn upload(listener: &TcpListener) -> (TcpStream, String, Vec<u8>) {
+async fn upload(listener: &TcpListener) -> (TcpStream, String, Vec<u8>) {
+    timeout(Duration::from_secs(4), next_upload(listener))
+        .await
+        .expect("export stalled")
+}
+
+// The continuous collector may be idle between scheduled exports. Bound
+// each transfer once it arrives, independently of that idle time.
+pub(in crate::native) async fn next_upload(listener: &TcpListener) -> (TcpStream, String, Vec<u8>) {
+    let (mut stream, _) = listener.accept().await.unwrap();
     timeout(Duration::from_secs(4), async {
-        let (mut stream, _) = listener.accept().await.unwrap();
         let mut bytes = Vec::new();
         let split = loop {
             assert!(bytes.len() < 16384);

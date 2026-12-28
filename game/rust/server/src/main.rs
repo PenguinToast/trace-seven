@@ -113,6 +113,8 @@ async fn serve() -> io::Result<()> {
         }
         result = &mut signal => return result,
     }
+    #[cfg(feature = "native-metrics")]
+    let telemetry = application.app.telemetry.as_ref().map(|m| m.start());
     println!("Netrunner • http://{local}");
 
     let mut clients = JoinSet::new();
@@ -170,10 +172,31 @@ async fn serve() -> io::Result<()> {
         // Complete accepted commands before closing any remaining peers
         // and releasing PostgreSQL session locks.
         application.task.await??;
-        sockets.shutdown().await;
-        while clients.join_next().await.is_some() {}
+        finish_connections(
+            &sockets,
+            clients,
+            #[cfg(feature = "native-metrics")]
+            telemetry,
+        )
+        .await;
         Ok::<_, io::Error>(())
     })
     .await??;
     Ok(())
+}
+
+// The dispatcher can finish before a peer completes its close handshake.
+// Keep the exporter alive for the last socket and HTTP observations, within
+// the same shutdown deadline as the connections themselves.
+async fn finish_connections(
+    sockets: &Sockets,
+    mut clients: JoinSet<()>,
+    #[cfg(feature = "native-metrics")] telemetry: Option<native::metrics::Worker>,
+) {
+    sockets.shutdown().await;
+    while clients.join_next().await.is_some() {}
+    #[cfg(feature = "native-metrics")]
+    if let Some(worker) = telemetry {
+        worker.stop().await;
+    }
 }

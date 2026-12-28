@@ -301,8 +301,6 @@ pub(crate) async fn run(
     #[cfg(feature = "native-metrics")]
     let state = state.monitor(telemetry);
     let state = Arc::new(state);
-    #[cfg(feature = "native-metrics")]
-    let telemetry = state.telemetry.as_ref().map(metrics::Metrics::start);
     let mail = account::mail::reports::start();
     let _neural = neural::start();
     let _retention = matches::retention::start(state.clone());
@@ -338,10 +336,6 @@ pub(crate) async fn run(
     }
     if let Some(worker) = mail {
         worker.close().await;
-    }
-    #[cfg(feature = "native-metrics")]
-    if let Some(worker) = telemetry {
-        worker.stop().await;
     }
     Ok(())
 }

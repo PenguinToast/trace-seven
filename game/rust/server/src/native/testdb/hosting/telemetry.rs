@@ -19,7 +19,7 @@ async fn collect(
     loop {
         let (mut stream, headers, body) = tokio::select! {
             _=&mut stop=>break,
-            batch=sink::upload(&listener)=>batch,
+            batch=sink::next_upload(&listener)=>batch,
         };
         if headers.starts_with("post /v1/metrics ") {
             assert!(headers.contains("content-type: application/x-protobuf"));
@@ -244,11 +244,11 @@ fn verify(
     }
     let closed = spans
         .iter()
-        .find(|s| s["name"] == "ws.close" && attrs(s)["board_state"] == "playing")
+        .find(|s| s["name"] == "ws.close" && attrs(s)["close_reason"] == "abnormal")
         .unwrap();
     let old = attrs(closed);
     assert_eq!(old["match_id"], game);
-    assert_eq!(old["close_reason"], "abnormal");
+    assert_eq!(old["board_state"], "playing");
     assert_eq!(old["ack_revision"], old["match_revision"]);
     assert_eq!(old["socket_id"].as_str().unwrap().len(), 20);
     let resumes: Vec<_> = spans
@@ -268,6 +268,16 @@ fn verify(
     assert_eq!(resumes[1]["match_id"], game);
     assert_eq!(resumes[1]["ack_revision"], old["ack_revision"]);
     assert_eq!(resumes[1]["elapsed_ms"], "1456");
+    let mut restarts = spans
+        .iter()
+        .filter(|s| s["name"] == "ws.close")
+        .map(|s| attrs(s))
+        .filter(|a| a["close_reason"] == "restart");
+    let last = restarts.next().expect("missing final peer close");
+    assert_eq!(last["socket_id"], resumes[1]["socket_id"]);
+    assert_eq!(last["pending_count"], "0");
+    assert!(restarts.next().is_none());
+    verify_final_connections(metrics);
     let browser: Vec<_> = spans
         .iter()
         .filter(|s| s["name"] == "browser.error")
@@ -458,6 +468,44 @@ fn verify(
     }
 }
 
+fn verify_final_connections(metrics: &[u8]) {
+    use opentelemetry_proto::tonic::{
+        collector::metrics::v1::ExportMetricsServiceRequest,
+        metrics::v1::{metric::Data, number_data_point::Value::AsInt},
+    };
+    use prost::Message as _;
+    // The collector concatenates uploads. Each adds a ResourceMetrics
+    // message, so an earlier zero at startup cannot mask an open peer.
+    let batch = ExportMetricsServiceRequest::decode(metrics).unwrap();
+    let last = batch.resource_metrics.last().unwrap();
+    let data = |name: &str| {
+        last.scope_metrics
+            .iter()
+            .flat_map(|s| &s.metrics)
+            .find(|m| m.name == name)
+            .unwrap()
+            .data
+            .as_ref()
+            .unwrap()
+    };
+    let Data::Gauge(active) = data("trace7_websocket_connections") else {
+        panic!()
+    };
+    assert_eq!(active.data_points[0].value, Some(AsInt(0)));
+    let Data::Sum(closes) = data("trace7_websocket_closes_total") else {
+        panic!()
+    };
+    let count: i64 = closes
+        .data_points
+        .iter()
+        .map(|p| match p.value {
+            Some(AsInt(n)) => n,
+            _ => panic!("expected an integer socket count"),
+        })
+        .sum();
+    assert_eq!(count, 2);
+}
+
 #[tokio::test]
 #[ignore = "requires checkout-local PostgreSQL"]
 async fn server_exports_bounded_diagnostics_for_auth_commit_rollback_and_history() {
@@ -472,7 +520,7 @@ async fn command_stream(db: Client, mut left: Node) {
     state.bind_metrics(&m);
     state.telemetry = Some(m.clone());
     let worker = m.start();
-    let api = Local::new(left, true);
+    let (api, server) = Local::start(left, true);
     let mut fault = json!({"source":"error","kind":"TypeError","route":"home",
         "frames":[{"module":"00abcde12345","line":1,"column":20}]});
     for (origin, expected) in [(proxy(HOST, IP), 400), (site(HOST), 204)] {
@@ -675,8 +723,19 @@ async fn command_stream(db: Client, mut left: Node) {
     send(&mut player, json!({"browserError":fault})).await;
     // Reports have no reply and must leave the next game command usable.
     ok(&mut player, "playSpeed", "after", json!({"speed":1})).await;
-    player.close(None).await.unwrap();
-    worker.stop().await;
+    // This peer never negotiated handoff. It stays connected until the
+    // server closes the remaining sockets after processing accepted work.
+    server.sockets.drain().await;
+    server.app.stop().await;
+    server.task.await.unwrap();
+    tokio::join!(
+        crate::finish_connections(&server.sockets, tokio::task::JoinSet::new(), Some(worker)),
+        async {
+            let frame = player.next().await.unwrap().unwrap();
+            assert!(matches!(frame, Message::Close(Some(c)) if u16::from(c.code) == 1012));
+            player.flush().await.unwrap();
+        }
+    );
     stop.send(()).unwrap();
     let (metrics, traces) = collected.await.unwrap();
     verify(

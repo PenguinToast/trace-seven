@@ -3,6 +3,7 @@
 mod contention;
 pub(super) use contention::{Active, Component, Waiting};
 mod export;
+pub(crate) use export::Worker;
 pub(super) mod game;
 pub(super) mod observe;
 mod otlp;

@@ -623,7 +623,15 @@ traces can include socket correlation keys and verified match IDs.
 Keep credentials, headers, raw commands, SQL and private
 links out of traces. Inspect a trace before sharing it.
 
-Each request can contribute up to 32 spans. A `truncated=1` root indicates omitted child spans. Every five seconds the exporter can send one batch of up to 256 spans (512 KiB). Ordinary samples leave 64 spans free. Rejected or disconnected writes, retries, replays and slow commits can use the first 32 of those. The last 32 are reserved for errors and failed deliveries. At most one batch can be in flight while the next fills. Full queues discard whole traces. Exports have a 1.8-second deadline and no retries. The shutdown flush runs in parallel with metrics, with up to 400 ms to finish.
+Each request can contribute up to 32 spans. A `truncated=1` root indicates omitted child spans. Every five seconds the exporter can send one batch of up to 256 spans (512 KiB). Ordinary samples leave 64 spans free. Rejected or disconnected writes, retries, replays and slow commits can use the first 32 of those. The last 32 are reserved for errors and failed deliveries. At most one batch can be in flight while the next fills. Full queues discard whole traces. Exports have a 1.8-second deadline and no retries.
+
+During a rolling restart, the exporter stays up until the last WebSocket
+closes and the HTTP tasks finish. That lets the retiring server report
+late close handshakes and the final connection count. Traces and metrics
+flush in parallel for up to 400 ms within the six-second shutdown deadline.
+If the deadline expires or the collector stalls, the last observations
+can still be missing. Check the new server’s signed reconnects and board
+acknowledgements when assessing player impact.
 
 ### Is Tempo caught up?
 
