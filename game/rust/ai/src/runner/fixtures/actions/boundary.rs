@@ -140,6 +140,70 @@ fn hard_does_not_refill_a_dwindling_rd_for_lamprey_alone() {
 }
 
 #[test]
+fn a_blind_hq_run_should_not_supply_the_next_mandatory_draw() {
+    let mut p = super::historical_damage::listed_position(
+        json!({
+            "clicks":1, "runner":{"credits":10,"hand":["inside_job"]},
+            "corp":{"hand":["project_atlas","hostile_takeover","hedge_fund"]},
+            "servers":[{"id":"hq","ice":[{"id":"miraju","rezzed":true}]},
+                       {"id":"rd","ice":[{"id":"ice_wall","rezzed":true}]}]
+        }),
+        &[
+            ("miraju", 1),
+            ("ice_wall", 1),
+            ("project_atlas", 1),
+            ("hostile_takeover", 1),
+            ("hedge_fund", 3),
+        ],
+    );
+    p.game.corp.deck.truncate(4);
+    assert!(route_value(&p, "hq") > 0);
+    // The Corp can sustain the cycle even with more than a hand left
+    // if the Runner keeps returning cards as fast as the Corp draws.
+    p.game.corp.deck.truncate(3);
+    assert_eq!(route_value(&p, "hq"), 0);
+    p.game.corp.deck.truncate(1);
+    assert_eq!(route_value(&p, "hq"), 0);
+    let v = p.observe();
+    let seat = Seat::new(&v, &p.memory, p.context());
+    let event = v.offers.iter().find(|a| a.kind == "play").unwrap();
+    assert!(seat.offered_route(event, "hq") > 0);
+
+    // One return can hide either title, but not both agendas.
+    p.memory.knowledge.remember_public(&[], &["project_atlas"]);
+    assert_eq!(route_value(&p, "hq"), 0);
+    p.memory
+        .knowledge
+        .remember_public(&[], &["project_atlas", "hostile_takeover"]);
+    assert!(route_value(&p, "hq") > 0);
+}
+
+#[test]
+fn a_remote_bluff_only_justifies_racing_a_refill_at_game_point() {
+    let mut p = super::historical_damage::listed_position(
+        json!({
+            "clicks":1, "runner":{"credits":10},
+            "corp":{"hand":["project_atlas","hedge_fund","hedge_fund"]},
+            "servers":[{"id":"hq","ice":[{"id":"miraju","rezzed":true}]},
+                       {"id":"remote1","root":[{"id":"cerebral_overwriter",
+                                                "counters":{"advancement":3}}]}]
+        }),
+        &[
+            ("miraju", 1),
+            ("project_atlas", 2),
+            ("hedge_fund", 3),
+            ("cerebral_overwriter", 1),
+        ],
+    );
+    p.game.corp.deck.truncate(1);
+    // The same hidden card could be a two-point agenda in either case.
+    p.game.corp.points = p.game.goal - 3;
+    assert_eq!(route_value(&p, "hq"), 0);
+    p.game.corp.points += 1;
+    assert!(route_value(&p, "hq") > 0);
+}
+
+#[test]
 fn a_blind_rd_run_should_not_supply_the_next_mandatory_draw() {
     let mut p = super::historical_damage::listed_position(
         json!({
