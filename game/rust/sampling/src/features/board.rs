@@ -54,6 +54,11 @@ impl<'a> Board<'a> {
             None
         };
         let id = f.id.or(f.seen_id).or(remembered);
+        // Retain the owner's print and the physical slot for costs. Existing
+        // models read column 19 bit 1 to exclude inactive installations.
+        let hosted_runner = zone == 17 && f.hosted_side == Some(Side::Runner);
+        let facedown = (zone == 13 || hosted_runner)
+            && f.orientation == Some(trace7_rules::observation::Orientation::Facedown);
         let t = &f.counters;
         let live = || f.subs.iter().filter(|s| !s.broken && !s.fired);
         let run = seat.run.as_ref();
@@ -65,7 +70,7 @@ impl<'a> Board<'a> {
                 at.order,
                 1,
                 f.rezzed as i32,
-                (f.facedown_in_archives || f.id.is_none()) as i32,
+                (facedown || f.facedown_in_archives || f.id.is_none()) as i32,
                 t.advancement as i32,
                 t.credit as i32,
                 t.power as i32,
@@ -79,7 +84,7 @@ impl<'a> Board<'a> {
                     .is_some_and(|x| x.uid == f.uid) as i32,
                 0,
                 f.used.iter().any(|x| *x) as i32,
-                f.installed_this_turn as i32 + 2 * f.suppressed as i32,
+                f.installed_this_turn as i32 + 2 * (facedown || f.suppressed) as i32,
                 at.host,
                 at.server,
                 f.advancement.unwrap_or_default() as i32,
@@ -93,6 +98,7 @@ impl<'a> Board<'a> {
                 |types| types.contains(ty),
             ) as i32;
         }
+        row[26] = i32::from(hosted_runner);
         row[27] = run.is_some_and(|r| r.source_handle.as_ref() == Some(&f.uid)) as i32;
         row[31] = f.hosted.len() as i32;
         if let Some(id) = id.filter(|_| zone == 16) {

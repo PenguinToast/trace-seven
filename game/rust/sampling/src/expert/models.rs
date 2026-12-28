@@ -57,7 +57,8 @@ pub fn features(v: &Observation) -> [f64; 77] {
     let roots = || v.servers.iter().flat_map(|s| &s.root);
     let remotes = || v.servers.iter().filter(|s| remote(s));
     let kind = |p: &Card| p.id.map(|id| id.card().kind);
-    let classes = || v.rig.iter().filter_map(breaker);
+    let tools: Vec<_> = v.faceup_rig(None).filter(|p| !p.suppressed).collect();
+    let classes = || tools.iter().copied().filter_map(breaker);
     let guard = |id: &str| {
         let Some(s) = v.servers.iter().find(|s| s.id == id) else {
             return [0.; 3];
@@ -129,8 +130,7 @@ pub fn features(v: &Observation) -> [f64; 77] {
             "swift",
         ]
         .map(|name| {
-            bit(v
-                .rig
+            bit(tools
                 .iter()
                 .any(|p| p.id.is_some_and(|id| id.name() == name)))
         }),

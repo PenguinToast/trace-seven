@@ -315,6 +315,30 @@ pub struct Player {
 }
 
 impl Observation {
+    /// Installed Runner cards that retain their printed types, even if
+    /// blanked. Held cards are outside the rig. Removing a host in a
+    /// forecast also removes its installed descendants.
+    pub fn faceup_rig(&self, removed: Option<&str>) -> impl Iterator<Item = &Card> {
+        let on_ice = self
+            .servers
+            .iter()
+            .flat_map(|s| &s.ice)
+            .flat_map(|p| &p.hosted);
+        let mut roots = self.rig.iter().chain(on_ice);
+        let mut children = Vec::new();
+        std::iter::from_fn(move || {
+            loop {
+                let card = children.pop().or_else(|| roots.next())?;
+                if removed == Some(card.uid.as_str()) {
+                    continue;
+                }
+                children.extend(card.hosted.iter().rev());
+                return Some(card);
+            }
+        })
+        .filter(|p| p.faceup_runner_install())
+    }
+
     pub fn damage_attempted(&self, kind: trace7_cards::behavior::Damage) -> bool {
         self.damage_attempts & crate::prevention::attempt_bit(kind) != 0
     }
@@ -501,6 +525,16 @@ pub struct Card {
 }
 
 impl Card {
+    /// For an installed card or a proposed faceup install (no orientation yet).
+    /// Knowing a facedown card's print does not give it any printed types.
+    pub fn faceup_runner_install(&self) -> bool {
+        self.orientation != Some(Orientation::Facedown)
+            && self
+                .id
+                .or(self.seen_id)
+                .is_some_and(|id| id.card().side == Side::Runner)
+    }
+
     pub fn current_ice_types(&self) -> impl Iterator<Item = &str> {
         let current = self.modified_ice_types.as_deref().unwrap_or_else(|| {
             self.id

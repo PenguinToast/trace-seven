@@ -414,6 +414,41 @@ fn a_sweep_needs_distinct_sacrifices_and_preserves_the_payoff() {
 }
 
 #[test]
+fn projected_strength_counts_faceup_installs_including_hosted_copies() {
+    let mut t = rig(Some(APEX));
+    let facedown = face_down(&mut t);
+    let host = t.rig("leprechaun");
+    let copy = t.rig("mimic");
+    for (up, hosted, expected) in [(false, false, 1), (true, false, 2), (true, true, 2)] {
+        let p = t.game.piece_mut(copy).unwrap();
+        p.faceup = up;
+        p.host = hosted.then_some(host);
+        for side in [Runner, Corp] {
+            t.game.side = side;
+            let view = t.observe();
+            let seat = Seat::new(&view, &t.memory, t.context());
+            let removed = view
+                .rig
+                .iter()
+                .find(|p| p.id == id("leprechaun").ok())
+                .unwrap();
+            for (name, bonus) in [("echelon", 0), ("maven", 1)] {
+                let installed = seat.project_install(id(name).unwrap(), seat.server("hq"), None);
+                assert_eq!(
+                    installed.strength,
+                    Some(expected + bonus),
+                    "{side:?} {name}"
+                );
+                let swapped =
+                    seat.project_install(id(name).unwrap(), seat.server("hq"), Some(removed));
+                assert_eq!(swapped.strength, Some(if hosted { 1 } else { expected }));
+            }
+        }
+    }
+    assert!(t.game.public_piece(facedown).is_none());
+}
+
+#[test]
 fn a_facedown_install_can_pay_one_break_without_becoming_a_breaker_or_revealing_its_print() {
     let mut t = rig(Some(APEX));
     let hunger = t.rig("endless_hunger");

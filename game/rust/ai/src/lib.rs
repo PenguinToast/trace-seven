@@ -248,9 +248,7 @@ impl Seat<'_> {
             if !seat.retains(p) {
                 return;
             }
-            if p.orientation != Some(trace7_rules::observation::Orientation::Facedown)
-                && printed(p).is_some_and(|c| !c.side.is_corp())
-            {
+            if p.faceup_runner_install() {
                 if path.is_empty()
                     && rig.rest.is_empty()
                     && matches!(source, RigSource::Installed(i) if i == rig.prefix)

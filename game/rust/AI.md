@@ -620,6 +620,22 @@ one use per shield, limited by available stock and only after the
 last opportunity to pay for a break. This can undercount protection
 across separate hits. Recheck the rig after each actual payment.
 
+Keep three questions separate when [forecasting an install](ai/src/runner/planning/install.rs).
+A facedown card is still a physical copy the Runner can sacrifice. Only
+[faceup installations](rules/src/observation.rs) contribute printed types
+to strength, including programs hosted on another card. Removing a host
+also removes its descendants from the forecast. A blanked faceup breaker
+still counts for strength but cannot supply an active break ability.
+
+The [sampler](sampling/src/features/board.rs) keeps the observing seat's
+print and the original board slot, even for a facedown installation.
+In the 32-column rows, column 6 marks a back, column 19 keeps the
+installed-this-turn flag and sets the inactive bit (2) for facedown
+Runner installs or blanked cards, and column 26 marks hosted Runner
+installs. These are zero-based indices. [Expert features](sampling/src/expert/models.rs)
+count active tools separately from physical rig size. Neither estimate
+grants permission to break a subroutine. Use the legal menu for that.
+
 A [paid trash](ai/src/runner/access.rs) carries damage from active
 observers to the next card in an ordered breach, even for trashing
 from a pile. The departing observer fires before removal. Later trashes

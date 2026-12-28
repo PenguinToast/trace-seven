@@ -886,7 +886,7 @@ impl Seat<'_> {
         let added = match bank {
             Some(Bank::Defense { site, .. } | Bank::Launch(site, _)) => install
                 // A changed attack face with the same UID is not an installation.
-                .filter(|p| p.uid.is_empty() || !self.view.rig.iter().any(|q| q.uid == p.uid))
+                .filter(|p| p.uid.is_empty() || !self.view.faceup_rig(None).any(|q| q.uid == p.uid))
                 .and_then(|p| Some((p, p.id?, site))),
             _ => None,
         };

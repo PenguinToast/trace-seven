@@ -19,9 +19,7 @@ struct Installation<'a> {
 impl Installation<'_> {
     fn installed(&self) -> impl Iterator<Item = PrintId> + '_ {
         self.board
-            .rig
-            .iter()
-            .filter(|p| self.retired.is_none_or(|gone| gone.uid != p.uid))
+            .faceup_rig(self.retired.map(|p| p.uid.as_str()))
             .filter_map(|p| p.id)
             .chain(self.added)
     }

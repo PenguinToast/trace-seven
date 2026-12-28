@@ -2745,5 +2745,12 @@
       "You can now choose cards to trash from your grip to boost a hosted icebreaker, including when breaking subroutines in the same move.",
       "Runner replays now show the completed break when you choose which card pays for it."
     ]
+  },
+  {
+    "id": "skirmish-icebreaker-strength",
+    "title": "Icebreaker strength in Skirmish",
+    "changes": [
+      "When estimating icebreaker strength in Hard Skirmish, bots now count faceup hosted programs and ignore facedown cards."
+    ]
   }
 ]

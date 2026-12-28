@@ -42,6 +42,67 @@ fn view(g: &Game) -> Observation {
 }
 
 #[test]
+fn a_known_facedown_breaker_occupies_a_slot_without_covering_a_sentry() {
+    let mut g = fixture(Runner);
+    let mimic = id("mimic").unwrap();
+    let mut ice = g.corp.deck.pop().unwrap();
+    ice.id = id("architect").unwrap();
+    ice.rezzed = true;
+    g.server_mut("hq").unwrap().ice.push(ice);
+    let mut copy = g.runner.deck.pop().unwrap();
+    copy.id = mimic;
+    copy.faceup = false;
+    copy.installed = g.serial;
+    g.rig.push(copy);
+    for side in [Runner, Corp] {
+        g.side = side;
+        let v = view(&g);
+        let encoded = encode(&v, &Context::default()).unwrap();
+        let row = encoded.board.iter().find(|r| r[1] == 13).unwrap();
+        assert_eq!(row[0], print((side == Runner).then_some(mimic)));
+        assert_eq!(row[6], 1);
+        assert_eq!(row[19] & 2, 2);
+        let model = crate::expert::models::features(&v);
+        assert_eq!(model[20], 1. / 9.);
+        assert_eq!(model[24], 0.);
+        assert_eq!(model[42], 1. / 3.);
+    }
+
+    g.side = Runner;
+    let mut second = g.runner.deck.pop().unwrap();
+    second.id = mimic;
+    second.faceup = true;
+    second.installed = g.serial;
+    g.rig.push(second);
+    let mut v = view(&g);
+    for suppressed in [false, true] {
+        v.rig[1].suppressed = suppressed;
+        let encoded = encode(&v, &Context::default()).unwrap();
+        let copies: Vec<_> = encoded.board.iter().filter(|r| r[1] == 13).collect();
+        assert_eq!(copies.len(), 2);
+        assert!(copies.iter().all(|r| r[0] == print(Some(mimic))));
+        assert_eq!(copies[1][6], 0);
+        assert_eq!(copies[1][19], if suppressed { 3 } else { 1 });
+        let model = crate::expert::models::features(&v);
+        assert_eq!(model[24], if suppressed { 0. } else { 1. });
+        assert_eq!(model[42], if suppressed { 1. / 3. } else { 0. });
+    }
+    let mut host = g.runner.deck.pop().unwrap();
+    host.id = id("dinosaurus").unwrap();
+    host.faceup = true;
+    g.rig[1].host = Some(host.uid);
+    g.rig.push(host);
+    let hosted = view(&g);
+    let encoded = encode(&hosted, &Context::default()).unwrap();
+    let child = encoded.board.iter().find(|r| r[1] == 17).unwrap();
+    assert_eq!(
+        (child[0], child[26], child[19] & 2),
+        (print(Some(mimic)), 1, 0)
+    );
+    assert_eq!(crate::expert::models::features(&hosted)[24], 1.);
+}
+
+#[test]
 fn remembered_roots_require_the_same_public_handles_and_hide_swaps_and_deck_order() {
     let mut g = fixture(Runner);
     let v = view(&g);
