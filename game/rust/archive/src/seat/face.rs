@@ -115,6 +115,23 @@ pub fn filter_face(value: &mut Value) -> Result<(), Error> {
     Ok(())
 }
 
+/// The source has already been disclosed to this audience. Preserve its
+/// public breach contribution without copying controls or private costs.
+pub fn filter_run_source(source: &mut Value) -> Result<(), Error> {
+    let source = source.as_object_mut().ok_or(Error::Invalid)?;
+    for key in ["id", "uid"] {
+        if !source.get(key).is_some_and(Value::is_string) {
+            return Err(Error::Invalid);
+        }
+    }
+    source.retain(|key, value| match key.as_str() {
+        "id" | "uid" => true,
+        "virusAccess" => value.as_u64().is_some(),
+        _ => false,
+    });
+    Ok(())
+}
+
 /// Discard private control data before returning the encounter card to
 /// the caller's normal face traversal. A run path can be explicitly absent.
 pub fn filter_run(run: &mut Value) -> Result<Option<&mut Value>, Error> {

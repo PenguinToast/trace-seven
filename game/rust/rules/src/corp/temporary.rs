@@ -57,7 +57,7 @@ impl Game {
     pub(crate) fn temporary_rez_targets(&self, source: Uid) -> impl Iterator<Item = Uid> + '_ {
         let kind = self
             .piece(source)
-            .and_then(|p| definition(p.id))
+            .and_then(|p| definition(self.ability_print(p)))
             .and_then(|d| {
                 d.modifiers.iter().find_map(|m| match m {
                     cards::Modifier::TemporaryRezSubtype(kind) => Some(*kind),

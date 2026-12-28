@@ -302,9 +302,8 @@ impl Intent {
                 index: Some(*index),
                 mode: g
                     .piece(*uid)
-                    .and_then(|p| trace7_live::manual::cards::definition(g.ability_print(p)))
-                    .and_then(|d| d.ability(*index))
-                    .and_then(|a| a.mode?.id),
+                    .and_then(|p| g.printed_ability(p, *index))
+                    .and_then(|text| text.ability.mode?.id),
                 price: price(),
             },
             Action::Discard(uid) => pick(card(*uid), Some("discard")),

@@ -1298,10 +1298,10 @@ pub(super) fn restore_run(
         let mut restored: Game = serde_json::from_value(image).unwrap();
         restored.bind(seed, [&g.formats[0], &g.formats[1]]).unwrap();
         *g = restored;
-        let generated = sandbox.run.expect("encounter lost");
+        let mut generated = sandbox.run.expect("encounter lost");
         assert_eq!(generated.ice, r.ice);
         assert_eq!(generated.subs.len(), rows.len(), "encounter layout");
-        r.subs = generated.subs;
+        r.subs = std::mem::take(&mut generated.subs);
         for (row, (broken, fired)) in r.subs.iter_mut().zip(rows) {
             row.broken = broken;
             row.fired = fired;

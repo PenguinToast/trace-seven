@@ -34,6 +34,47 @@ fn hold(g: &mut Game, name: &str) {
 }
 
 #[test]
+fn a_copied_click_shortfall_belongs_to_the_current_and_only_the_corp_sees_it() {
+    let mut g = runner();
+    g.active = Corp;
+    g.side = Corp;
+    g.corp.clicks = 3;
+    g.corp.credits = 8;
+    // Leave a real copy decision. A single target can resolve automatically.
+    for name in ["government_contracts", "hostile_takeover"] {
+        let mut agenda = g.corp.deck.pop().unwrap();
+        agenda.id = id(name).unwrap();
+        agenda.faceup = true;
+        g.runner.scored.push(agenda);
+    }
+    let stolen = g.handle(&g.runner.scored[0]);
+    let target = g.runner.scored[0].uid;
+    in_hand(&mut g, 0, "media_blitz");
+    let uid = g.corp.hand[0].uid;
+    g.apply(Action::Play { uid, cost: 2 }).unwrap();
+    g.apply(Action::Select(target)).unwrap();
+    for _ in 0..2 {
+        if g.phase == Phase::Action {
+            break;
+        }
+        g.apply(Action::Continue).unwrap();
+    }
+    assert_eq!(g.phase, Phase::Action);
+    let slot = g.handle(g.copied_agenda().unwrap());
+    let (offered, blocked) = quotes(&g, Corp, &slot);
+    assert_eq!(offered.len(), 1);
+    assert!(blocked.is_empty());
+    g.corp.clicks = 1;
+    let (legal, blocked) = quotes(&g, Corp, &slot);
+    assert!(legal.is_empty());
+    assert_eq!(blocked.len(), 1);
+    assert_eq!(blocked[0]["reason"], short(clicks(2), clicks(1)));
+    assert_eq!(blocked[0]["terms"], offered[0]["terms"]);
+    assert!(quotes(&g, Runner, &slot).1.is_empty());
+    assert!(quotes(&g, Corp, &stolen).1.is_empty());
+}
+
+#[test]
 fn a_blocked_tag_mode_has_the_same_terms_after_a_tag_and_is_private() {
     let mut g = runner();
     g.phase = Phase::Response;

@@ -256,7 +256,7 @@ pub(super) fn scheduled(g: &mut Game) -> Option<Choice> {
     // awaiting its own reaction. A trashed copy no longer participates,
     // even though its UID still exists in the heap.
     if matches!(run.phase, Window::Success | Window::RunEnd) && g.side == Side::Runner {
-        run.pending.retain(|t| {
+        run.active.current.pending.retain(|t| {
             let observer = t.observer(run.source);
             matches!(observer, Observer::Delayed)
                 || t.uid == g.runner.identity.uid
@@ -649,7 +649,7 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
             pending.push(trash.trigger());
         }
         if run.successful
-            && run.breaks.remembered(p.uid)
+            && run.active.history.remembered(p.uid)
             && g.matches_trigger(p, Event::SuccessfulRunAfterBreak)
         {
             pending.push(Trigger::new(
@@ -792,7 +792,7 @@ pub(crate) fn open_run_end(g: &mut Game) -> Result<()> {
     run.open(Window::RunEnd);
     let expired = std::mem::take(&mut run.credits);
     let ended = run.trigger_parent;
-    run.breaks.encounter_bonus.clear();
+    run.allowances.encounter_bonus.clear();
     run.added_types.clear();
     run.card_types.clear();
     run.weakened = 0;

@@ -126,7 +126,10 @@ fn cost(op: &str, p: &Value) -> u32 {
                 .unwrap_or(&line["moves"])
                 .as_array()
                 .map_or(0, Vec::len);
-            2 + (count / 20).min(20) as u32
+            let replayed = p["cursor"]
+                .as_u64()
+                .map_or(count, |n| count.min(n as usize));
+            2 + (replayed / 20).min(20) as u32
         }
         "solo" | "rewind" | "rematch" | "swapRematch" | "history" | "replay" | "linkedReplay" => 20,
         "followLobby" | "lobbyChat" | "spectate" | "spectatorChat" | "setPlayerPrivacy" => 5,

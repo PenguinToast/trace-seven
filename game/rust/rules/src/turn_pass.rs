@@ -53,6 +53,19 @@ enum Offer {
     RootRez(u8),
 }
 
+impl Offer {
+    fn ability(p: &Piece, text: crate::terms::PrintedAbility) -> Self {
+        Self::Ability {
+            source: p.handle,
+            print: text.print,
+            index: text.ability.id,
+            cost: text.ability.cost,
+            used: p.used,
+            counters: counters(p),
+        }
+    }
+}
+
 mod corp;
 pub(crate) use corp::CorpResponse;
 mod response;
@@ -126,8 +139,8 @@ impl Game {
                         continue;
                     }
                     let p = self.piece(uid)?;
-                    let ability = definition(p.id)?.ability(index)?;
-                    match ability.pass_coverage? {
+                    let text = self.printed_ability(p, index)?;
+                    match text.ability.pass_coverage? {
                         PassCoverage::Counters => (),
                         PassCoverage::StackInstall => installs = true,
                         // Neither is covered by a persistent turn pass.
@@ -151,14 +164,7 @@ impl Game {
                             }
                         }
                     }
-                    offers.push(Offer::Ability {
-                        source: p.handle,
-                        print: p.id,
-                        index,
-                        cost: ability.cost,
-                        used: p.used,
-                        counters: counters(p),
-                    });
+                    offers.push(Offer::ability(p, text));
                 }
                 Action::Rez { .. } | Action::Score(_) => (),
                 Action::Encounter(c) if !priority::smart_interaction(self, c, "start-window") => (),

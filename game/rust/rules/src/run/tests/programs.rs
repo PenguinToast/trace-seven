@@ -693,6 +693,54 @@ fn previously_broken_ice_restricts_only_the_same_program_copy() {
 }
 
 #[test]
+fn nested_breaks_retain_the_target_lock_but_restore_the_parents_first_break() {
+    let mut g = table();
+    let inner = install(&mut g, "rototurret");
+    let outer = install(&mut g, "rototurret");
+    let first = install(&mut g, "mongoose");
+    let second = install(&mut g, "mongoose");
+    encounter(&mut g, "hq");
+    let original = active(&g).unwrap().row_id(0).unwrap();
+    encounter_ice(&mut g, inner).unwrap();
+    g.settle().unwrap();
+    g.apply(full(&g, first).unwrap()).unwrap();
+
+    // The old reader expects the live facts under breaks but the parent's
+    // allowance beside its rows. A run-wide target is never suspended.
+    let saved = serde_json::to_value(active(&g).unwrap()).unwrap();
+    assert_eq!(saved["breaks"]["activated"], true);
+    assert_eq!(
+        saved["breaks"]["targets"],
+        serde_json::json!([[first, inner]])
+    );
+    let parent = &saved["forced"][0];
+    assert_eq!(parent["activated"], false);
+    assert_eq!(parent["index"], 1);
+    assert!(parent.get("breaks").is_none());
+    assert!(parent.get("targets").is_none());
+
+    for mut branch in [restore(&g), g] {
+        for _ in 0..12 {
+            if !active(&branch).unwrap().forced_encounter() {
+                break;
+            }
+            branch.apply(Continue).unwrap();
+        }
+        let run = active(&branch).unwrap();
+        assert_eq!((run.ice, run.row_id(0)), (Some(outer), Some(original)));
+        assert!(!run.allowances.activated);
+        assert!(run.subs.iter().all(|row| !row.broken));
+        branch.trash(inner).unwrap();
+        branch.settle().unwrap();
+        let saved = serde_json::to_value(active(&branch).unwrap()).unwrap();
+        assert_eq!(saved["breaks"]["targets"], serde_json::json!([[first, 0]]));
+        let branch = restore(&branch);
+        assert!(full(&branch, first).is_none());
+        assert!(full(&branch, second).is_some());
+    }
+}
+
+#[test]
 fn skip_next_ice_does_not_break_or_fire_its_rows() {
     let mut g = table();
     install(&mut g, "hadrians_wall");

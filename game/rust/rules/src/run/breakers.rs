@@ -29,28 +29,43 @@ pub(crate) struct History {
     pub(super) event_bonuses: Vec<(Uid, i16)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) grip_boosts: Vec<(Uid, i16)>,
+    targets: Vec<(Uid, InstallationRef)>,
+    pub(crate) no_access: bool,
+    pub(crate) skip_next: u8,
+    pub(super) block_next: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct Allowances {
     /// A bonus granted by another card does not inherit the duration of
     /// the receiving breaker's printed pump.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) encounter_bonus: Vec<(Uid, i16)>,
-    targets: Vec<(Uid, Uid)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) used: Vec<Uid>,
-    pub(crate) no_access: bool,
-    pub(crate) skip_next: u8,
     pub(super) skip: u8,
-    pub(super) block_next: bool,
     pub(super) blocked: bool,
     #[serde(default)]
     pub(super) activated: bool,
 }
 
-impl History {
+impl ActiveEncounter {
     pub(super) fn begin_encounter(&mut self) {
-        self.used.clear();
-        self.activated = false;
+        let local = &mut self.current.allowances;
+        local.used.clear();
+        local.activated = false;
+        local.skip = std::mem::take(&mut self.history.skip_next);
+        local.blocked = std::mem::take(&mut self.history.block_next);
     }
+}
 
+impl Allowances {
+    pub(super) fn grant(&mut self, uid: Uid, amount: i16) -> Result<()> {
+        History::grant(&mut self.encounter_bonus, uid, amount)
+    }
+}
+
+impl History {
     pub(crate) fn strengthen_by_grip(&mut self, uid: Uid) -> Result<()> {
         Self::grant(&mut self.grip_boosts, uid, 1)
     }
@@ -61,10 +76,6 @@ impl History {
 
     pub(crate) fn strengthen(&mut self, uid: Uid, amount: i16) -> Result<()> {
         Self::grant(&mut self.bonuses, uid, amount)
-    }
-
-    pub(crate) fn encounter_bonus(&mut self, uid: Uid, amount: i16) -> Result<()> {
-        Self::grant(&mut self.encounter_bonus, uid, amount)
     }
 
     fn grant(bonuses: &mut Vec<(Uid, i16)>, uid: Uid, amount: i16) -> Result<()> {
@@ -87,9 +98,7 @@ impl History {
         self.event_bonuses.retain(|&(p, _)| p != uid);
         self.grip_boosts.retain(|&(p, _)| p != uid);
         self.targets.retain_mut(|(source, target)| {
-            if *target == uid {
-                *target = grants::RETIRED;
-            }
+            target.retire(uid);
             *source != uid
         });
     }
@@ -99,6 +108,7 @@ impl History {
     }
 
     pub(crate) fn remember(&mut self, uid: Uid, ice: Uid) {
+        let ice = InstallationRef::bind(ice);
         if !self.targets.contains(&(uid, ice)) {
             self.targets.push((uid, ice));
         }
@@ -177,10 +187,10 @@ pub(super) fn amount(g: &Game, pump: Pump) -> i16 {
     }
 }
 
-pub(super) fn pump_limit(p: &Piece, pump: Pump) -> i16 {
+pub(super) fn pump_limit(g: &Game, p: &Piece, pump: Pump) -> i16 {
     match pump {
         Pump::Power(_) => p.power,
-        Pump::Virus(_) => p.virus,
+        Pump::Virus(_) => g.viruses(p),
         Pump::Fixed(_) | Pump::Icebreakers => i16::MAX,
     }
 }
@@ -316,7 +326,7 @@ pub fn pump_options(g: &Game, out: &mut Vec<Action>) {
         special_pumps(g, p, out);
         let money = crate::pay::ability(g, p.uid);
         let gain = amount(g, b.pump);
-        if gain > 0 && b.pump_cost <= money && pump_limit(p, b.pump) > 0 {
+        if gain > 0 && b.pump_cost <= money && pump_limit(g, p, b.pump) > 0 {
             out.push(Action::Encounter(Choice::Pump {
                 uid: p.uid,
                 cost: b.pump_cost,
@@ -398,10 +408,11 @@ impl trace7_cards::BreakTarget for Position<'_> {
     }
     fn broke_other_ice(&self) -> bool {
         self.game.run.as_ref().is_some_and(|r| {
-            r.breaks
+            r.active
+                .history
                 .targets
                 .iter()
-                .any(|&(uid, ice)| uid == self.program.uid && ice != self.ice)
+                .any(|&(uid, ice)| uid == self.program.uid && ice.uid() != Some(self.ice))
         })
     }
     fn marked(&self) -> bool {
@@ -640,7 +651,7 @@ impl Game {
         if let Some(reason) = self.program_restriction(program) {
             return Some(reason);
         }
-        if self.run.as_ref()?.breaks.used.contains(&program.uid) {
+        if self.run.as_ref()?.allowances.used.contains(&program.uid) {
             return Some("Already used this encounter.");
         }
         let reason = definition(program.id)?.breaker_target?;
@@ -769,7 +780,7 @@ impl<'a> Target<'a> {
         } else {
             0
         };
-        if times > pump_limit(p, b.pump) {
+        if times > pump_limit(g, p, b.pump) {
             return None;
         }
         // A counter shortcut can include a strength purchase or a surcharge,
@@ -797,7 +808,20 @@ impl<'a> Target<'a> {
                 } else {
                     g.viruses(p)
                 };
-                rows.saturating_mul(usize::try_from(balance.checked_div(n.into())?).ok()?)
+                // Reserve pumps first if the two printed costs draw on the
+                // same counters. The shortcut cannot sell a counter twice.
+                let reserved = if matches!(
+                    (b.pump, b.payment),
+                    (Pump::Power(_), BreakPayment::Power(_))
+                        | (Pump::Virus(_), BreakPayment::Virus(_))
+                ) {
+                    times
+                } else {
+                    0
+                };
+                rows.saturating_mul(
+                    usize::try_from((balance - reserved).checked_div(n.into())?).ok()?,
+                )
             }
             BreakPayment::TrashSelf | BreakPayment::OncePerEncounter => {
                 if times > 0 {
@@ -888,7 +912,7 @@ pub fn break_plan(g: &Game, uid: Uid) -> Option<BreakPlan> {
 
 fn payable_interaction(g: &Game, p: &Piece, a: &trace7_cards::Ability) -> bool {
     match g.break_ability_cost(a) {
-        Cost::AnyInstalledVirus => g.rig.iter().any(|q| q.faceup && q.virus > 0),
+        Cost::AnyInstalledVirus => crate::runner::virus::rig_holders(g).next().is_some(),
         Cost::Click(n) => g.runner.clicks >= n,
         Cost::Virus(n) => g.viruses(p) >= i16::from(n),
         Cost::Power(n) => p.power >= i16::from(n),
@@ -1067,7 +1091,7 @@ pub(super) fn options(g: &Game, r: &Run, out: &mut Vec<Action>) {
         // Printed counter and trash interfaces appear with card abilities.
         if let Some(b) = card.breaker
             && b.pump.counter().is_some()
-            && pump_limit(p, b.pump) > 0
+            && pump_limit(g, p, b.pump) > 0
         {
             out.push(Action::Encounter(Choice::Pump {
                 uid: p.uid,
@@ -1586,12 +1610,30 @@ pub(super) fn bound_pump(g: &mut Game, uid: Uid, from: Uid, cost: i16, n: i16) -
     let payment = if let Some(text) = g.piece(from).and_then(|p| definition(p.id)?.breaker)
         && text.pump.counter().is_some()
     {
-        let payment = match text.pump {
-            Pump::Power(_) => BreakPayment::Power(1),
-            Pump::Virus(_) => BreakPayment::Virus(1),
+        match text.pump {
+            Pump::Power(_) => g.spend_power_for(uid, 1, None)?,
+            Pump::Virus(_) => {
+                use crate::runner::virus::{Debit, Then, debit};
+                match debit(g, uid, 1, Then::Done)? {
+                    Debit::Paid(receipt) => receipt,
+                    Debit::Choose(payment) => {
+                        // Park the ordinary paid instruction below the prompt,
+                        // just as for a break waiting on its last counter.
+                        let paid = PaidActivation {
+                            source: uid,
+                            effect: PaidEffect::pump(g, uid, from, n, None),
+                            boost: Some(owner),
+                            plan: None,
+                        };
+                        checkpoint.defer(g, crate::effects::Task::PaidActivation(Box::new(paid)));
+                        g.passed = false;
+                        record_program_use(g, uid);
+                        return payment.choose_for_pump(g, checkpoint);
+                    }
+                }
+            }
             _ => return Err("Invalid counter source"),
-        };
-        pay_interface(g, uid, payment)?
+        }
     } else if super::stealth_cost(
         g,
         &Action::Encounter(Choice::Pump {
@@ -1628,6 +1670,38 @@ pub(super) fn bound_pump(g: &mut Game, uid: Uid, from: Uid, cost: i16, n: i16) -
 }
 
 impl Game {
+    /// Bind the physical debit to the pump waiting at this cost checkpoint.
+    /// Its source and timing must still be valid before spending a counter.
+    pub(crate) fn pay_virus_pump(
+        &mut self,
+        source: Uid,
+        holder: Uid,
+        checkpoint: &crate::pay::Checkpoint,
+    ) -> Result<()> {
+        use crate::effects::Task;
+        let Some(Task::PaidActivation(paid)) = self.queue.iter().nth(checkpoint.depth()) else {
+            return Err("Missing pending pump");
+        };
+        if paid.source != source
+            || !paid.boost.is_some_and(|owner| owner.current(self, source))
+            || !matches!(
+                paid.effect,
+                PaidEffect::Pump(_, None) | PaidEffect::RunPump(_, None)
+            )
+        {
+            return Err("Invalid pending pump");
+        }
+        let receipt = self.change_virus_for(holder, -1, None)?;
+        let Some(Task::PaidActivation(paid)) = self.queue.iter_mut().nth(checkpoint.depth()) else {
+            return Err("Missing pending pump");
+        };
+        match &mut paid.effect {
+            PaidEffect::Pump(_, parent) | PaidEffect::RunPump(_, parent) => *parent = receipt,
+            _ => return Err("Invalid pending pump"),
+        }
+        Ok(())
+    }
+
     fn first_boost_available(&self, uid: Uid) -> bool {
         !self.runner_state.boost_granted
             && self
@@ -1663,7 +1737,7 @@ impl Game {
             });
             Ok(())
         } else {
-            current(self)?.breaks.encounter_bonus(uid, amount)
+            current(self)?.allowances.grant(uid, amount)
         }
     }
 
@@ -1671,7 +1745,7 @@ impl Game {
         if self.first_boost_available(uid) {
             self.runner_state.boost_granted = true;
             if let Some(r) = &mut self.run {
-                r.breaks.first_boost = Some(uid);
+                r.active.history.first_boost = Some(uid);
             }
         }
     }
@@ -2004,13 +2078,13 @@ fn pay_interface(g: &mut Game, uid: Uid, payment: BreakPayment) -> Result<Option
     match payment {
         BreakPayment::Credits => Ok(None),
         BreakPayment::Power(n) => g.spend_power_for(uid, n, None),
-        BreakPayment::Virus(n) => g.change_virus_for(uid, -i16::from(n), None),
+        BreakPayment::Virus(_) => Err("A virus payment needs its continuation"),
         BreakPayment::OncePerEncounter => {
             let r = current(g)?;
-            if r.breaks.used.contains(&uid) {
+            if r.allowances.used.contains(&uid) {
                 return Err("Already used this encounter.");
             }
-            r.breaks.used.push(uid);
+            r.allowances.used.push(uid);
             Ok(None)
         }
         BreakPayment::TrashSelf => g.trash_for_ability(uid).map(|_| None),
@@ -2212,9 +2286,7 @@ impl Game {
             else {
                 continue;
             };
-            let Some(run) = std::iter::successors(self.run.as_ref(), |r| r.suspended.as_deref())
-                .find(|r| r.interrupted.is_none_or(|i| index >= i.pending))
-            else {
+            let Some(run) = owner::queued_run(self.run.as_ref(), index) else {
                 continue;
             };
             let mut paid = PaidInteraction::new(run, ice, Instruction::BreakExcept(except));
@@ -2373,7 +2445,7 @@ fn bound_follow_up(g: &Game, source: Uid, after: Option<AfterBreak>) -> AfterBre
 /// condition in its text depends on the number of surviving targets.
 fn finish_ability(g: &mut Game, source: Uid, after: AfterBreak, broke_any: bool) -> Result<()> {
     match after {
-        AfterBreak::PreventAccess => current(g)?.breaks.no_access = true,
+        AfterBreak::PreventAccess => current(g)?.active.history.no_access = true,
         AfterBreak::TrashAfterRun(program) => {
             if program.in_rig(g).is_some() {
                 current(g)?.defer_trash(source, program.uid, None);
@@ -2531,7 +2603,7 @@ fn notify_break(g: &mut Game, source: Uid, broken: NonZeroUsize, printed: usize)
         if g.active == Side::Runner {
             queue_rows(g);
         }
-        let first = !std::mem::replace(&mut current(g)?.breaks.activated, true);
+        let first = !std::mem::replace(&mut current(g)?.allowances.activated, true);
         if !crate::resource::full_break(g, first.then_some(ice))? && first {
             crate::runner::notify_host(g, Event::FirstHostBreak, ice)?;
         }

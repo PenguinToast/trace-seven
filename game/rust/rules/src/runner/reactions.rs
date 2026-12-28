@@ -692,7 +692,7 @@ pub(super) fn full_break(g: &mut Game, source: Option<Uid>, first_host: Option<U
         .filter(|_| g.runner_state.outer_broken.replace(g.serial) != Some(g.serial));
     let mut pending = Vec::new();
     if let Some(r) = &g.run
-        && !r.breaks.matched_break
+        && !r.active.history.matched_break
         && let Some(event) = r.source.and_then(|id| g.piece(id))
         && let Some(class) =
             crate::definition(event.id).and_then(|d| d.run_notes.first_matching_break)
@@ -701,7 +701,7 @@ pub(super) fn full_break(g: &mut Game, source: Option<Uid>, first_host: Option<U
         && let Some(t) = Trigger::new(g, event, Event::OwnFirstMatchingBreak, Some(ice.uid))
     {
         pending.push(t);
-        g.run.as_mut().ok_or(INVALID)?.breaks.matched_break = true;
+        g.run.as_mut().ok_or(INVALID)?.active.history.matched_break = true;
     }
     // When one activation breaks every row, both events open a single
     // reaction window. A paid choice from either group may change the other.

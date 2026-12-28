@@ -138,19 +138,8 @@ pub(crate) fn movable_upgrades(g: &Game) -> impl Iterator<Item = &Piece> {
     })
 }
 
-/// The active instruction supplies the choices. The physical source still
-/// supplies its counters, location, owner and the identity of its receipts.
-fn order_print(g: &Game, source: Uid) -> Option<crate::PrintId> {
-    let p = g.piece(source)?;
-    if p.id.card().kind == Kind::Ice {
-        g.instruction_print(source)
-    } else {
-        Some(g.ability_print(p))
-    }
-}
-
 fn order_card(g: &Game, source: Uid) -> Option<&'static cards::Definition> {
-    definition(order_print(g, source)?)
+    definition(g.instruction_print(source)?)
 }
 
 pub fn deferred_order(print: crate::PrintId) -> bool {
@@ -163,7 +152,8 @@ pub fn deferred_order(print: crate::PrintId) -> bool {
 /// A returned prefix belongs to the instruction that chose it, including
 /// when another piece borrowed that instruction for this encounter.
 pub fn deferred_order_print(g: &Game, source: Uid) -> Option<crate::PrintId> {
-    order_print(g, source).filter(|&print| deferred_order(print))
+    g.instruction_print(source)
+        .filter(|&print| deferred_order(print))
 }
 
 fn printed(g: &Game, source: Uid) -> Option<&'static Rule> {

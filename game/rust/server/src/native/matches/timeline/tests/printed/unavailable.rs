@@ -141,6 +141,44 @@ fn a_first_action_cost_is_private_to_each_origin_and_expires_before_a_new_credit
 }
 
 #[test]
+fn a_repeat_event_shows_the_same_tax_below_and_at_the_signed_threshold() {
+    for balance in [4, 6, 7] {
+        let live = Table::normal(
+            Runner,
+            json!({
+                "runner":{"credits":balance,"hand":["sure_gamble"],"discard":["sure_gamble"]},
+                "servers":[{"id":"remote1","root":[{"id":"student_loans","rezzed":true}]}]
+            }),
+        );
+        for mut t in [live.fork(), live] {
+            let g = t.game.trusted_game();
+            let slot = g.handle(&g.runner.hand[0]);
+            let v = player(&t, Runner);
+            assert!(player(&t, Corp)["unavailable"][&slot].is_null());
+            if balance < 7 {
+                assert!(!t.menu().iter().any(|a| a["card"] == slot));
+                let row = disabled(&v, &slot, "play");
+                let fee = json!({"key":"{0}₡","args":{"0":7}});
+                assert!(mentions(&row["terms"]["cost"], &fee));
+                assert_eq!(row["reason"]["args"]["0"], fee);
+                assert_eq!(row["reason"]["args"]["1"]["args"]["0"], balance);
+            } else {
+                assert!(v["unavailable"][&slot].is_null());
+                let play = t.offer(|a| a["kind"] == "play" && a["card"] == slot);
+                assert_eq!(play["creditCost"], 7);
+                t.apply(&play);
+                t.stale(&play);
+                t.resume();
+                let runner = &t.game.trusted_game().runner;
+                assert_eq!(runner.credits, 9);
+                assert_eq!(runner.clicks, 3);
+                assert_eq!(runner.discard.len(), 2);
+            }
+        }
+    }
+}
+
+#[test]
 fn a_discounted_host_means_selecting_a_destination_before_committing_an_install_price() {
     let t = Table::normal(
         Runner,

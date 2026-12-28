@@ -249,8 +249,8 @@ fn board_stop(g: &Game, side: Side, window: &str) -> bool {
     // A swap may be impossible given the actual types in HQ. Offer the
     // same timing stop regardless, so the opponent cannot infer them.
     if side == Side::Corp
-        && g.corp.scored.iter().any(|p| {
-            definition(p.id)
+        && g.corp_agenda_text().any(|p| {
+            definition(g.ability_print(p))
                 .and_then(|d| d.timing.smart_bluff)
                 .is_some_and(|bluff| bluff(&window_facts(g, p, window)))
         })
@@ -1124,7 +1124,7 @@ fn private_timing(g: &Game, side: Side, mode: Mode, window: &str) -> bool {
     let ice = run.and_then(|r| r.ice).and_then(|uid| g.piece(uid));
     if mode == Mode::Able {
         let bluff = |p: &Piece| {
-            definition(p.id)
+            definition(g.ability_print(p))
                 .and_then(|d| d.timing.smart_bluff)
                 .is_some_and(|test| test(&window_facts(g, p, window)))
         };

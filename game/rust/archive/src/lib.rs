@@ -26,8 +26,8 @@ pub use state::Node;
 /// These describe shape only. A viewer must already be authorized for each fact.
 pub mod board_fields {
     pub use super::seat::{
-        BOARD_FIELDS, PLAYER_FIELDS, SERVER_FIELDS, filter_face, filter_run, public_grip,
-        transcript_row,
+        BOARD_FIELDS, PLAYER_FIELDS, SERVER_FIELDS, filter_face, filter_run, filter_run_source,
+        public_grip, transcript_row,
     };
 }
 

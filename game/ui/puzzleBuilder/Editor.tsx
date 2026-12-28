@@ -221,7 +221,7 @@ export function Editor(props: Props) {
     </div>
   </aside>
 
-  const solution = dialog === 'solution' && <Solution rec={rec} draft={draft}
+  const solution = dialog === 'solution' && <Solution rec={rec} draft={rec.working}
     close={close} edit={toEditor} share={share} download={download}
     inspect={(step, index, intent) => {
       open('')
@@ -287,7 +287,7 @@ export function Editor(props: Props) {
       {dialog === 'zones' ? <Zones puzzle={draft} change={change} close={close} zone={zone} setZone={setZone} slot={slot} setSlot={setSlot} />
         : dialog === 'goal' ? <Goal puzzle={draft} change={change} />
         : dialog === 'notes' ? <Notes puzzle={draft} change={change} /> : dialog === 'capture' ? chooser
-        : dialog === 'reply' && offer ? <Replies rec={rec} draft={draft} form={reply} set={setReply} close={close}
+        : dialog === 'reply' && offer ? <Replies rec={rec} draft={rec.working} form={reply} set={setReply} close={close}
             cancel={cancelBranch} /> : solution}
       {!pending && ['zones', 'goal', 'notes'].includes(dialog) &&
         <div className="pbDone"><button onClick={close} className="pbPrimary">{t('Done')}</button></div>}

@@ -331,11 +331,31 @@ impl Seat<'_> {
         if tool.hosted_side.is_none() {
             return 0;
         }
-        self.rig()
+        let host = self
+            .rig()
             .find(|parent| !parent.suppressed && parent.hosted.iter().any(|p| p.uid == tool.uid))
             .and_then(rules)
-            .and_then(|d| d.program_host)
-            .map_or(0, |h| count.min(i64::from(h.protected_virus)))
+            .and_then(|d| d.program_host);
+        trace7_rules::runner::retained_viruses(count, host)
+    }
+
+    pub(crate) fn virus_donor<'a>(
+        tool: &Seen,
+        rig: impl Iterator<Item = &'a Seen>,
+    ) -> Option<&'a Seen> {
+        trace7_rules::runner::virus_donor(
+            tool.id?,
+            rig.filter(|p| !p.suppressed && p.uid != tool.uid && p.counters.virus > 0)
+                .filter_map(|p| Some((p.id?, p))),
+        )
+    }
+
+    /// A shared balance counts for each eligible effect. It still belongs
+    /// to just one holder when valuing income or the counters purged.
+    pub(crate) fn counted_viruses(&self, tool: &Seen, purged: bool) -> i64 {
+        let own = self.virus_stock(tool, purged);
+        let donor = Self::virus_donor(tool, self.rig());
+        own + donor.map_or(0, |p| self.virus_stock(p, purged))
     }
 
     /// Paid breaks can depend on virus counters without spending any.

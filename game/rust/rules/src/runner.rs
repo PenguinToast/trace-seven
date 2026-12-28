@@ -34,6 +34,7 @@ pub(crate) mod virus;
 pub(crate) use reactions::{
     access_left, access_trash, check_host_costs, derezzed, enforce_hosts, passed_ice,
 };
+pub use virus::{retained_viruses, virus_donor};
 mod returns;
 pub(crate) use reactions::{
     Observer, TrashBatch, after_break, encounter_triggers, interrupt, notify_host, notify_on,
@@ -1900,7 +1901,8 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
                     g.run
                         .as_mut()
                         .ok_or(INVALID)?
-                        .breaks
+                        .active
+                        .history
                         .strengthen(target, amount)?;
                     selected.push(target);
                     if cloud && boost_choices(g, &selected).next().is_some() {
@@ -1921,12 +1923,12 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
                     RunBoost::TurnStrength(n) => g.runner_state.turn_strength.push((target, n)),
                     RunBoost::Strength(n) => {
                         if let Some(run) = g.run.as_mut() {
-                            run.breaks.strengthen(target, n)?;
+                            run.active.history.strengthen(target, n)?;
                         }
                     }
                     RunBoost::Grip => {
                         if let Some(run) = g.run.as_mut() {
-                            run.breaks.strengthen_by_grip(target)?;
+                            run.active.history.strengthen_by_grip(target)?;
                         }
                     }
                     // Previous saves opened the breaker choice before
@@ -2217,10 +2219,7 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
 /// discard interrupts, the checkpoint retains the precise search rule.
 pub(crate) fn search_stack(g: &mut Game, next: After) -> Result<()> {
     if !g
-        .corp
-        .scored
-        .iter()
-        .chain(g.copied_agenda())
+        .corp_agenda_text()
         .any(|p| g.matches_trigger(p, Event::SearchedStack))
     {
         return after(g, next);
@@ -2266,7 +2265,7 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
         }
         RunnerEffect::StrengthenByGrip(target) => {
             if let Some(run) = g.run.as_mut() {
-                run.breaks.strengthen_by_grip(target)?;
+                run.active.history.strengthen_by_grip(target)?;
             }
             Ok(())
         }

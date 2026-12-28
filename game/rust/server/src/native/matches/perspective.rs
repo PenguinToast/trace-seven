@@ -129,12 +129,6 @@ fn incoming_damage<'a>(
     Ok(Some(announced))
 }
 
-#[derive(Deserialize, Serialize, PartialEq)]
-struct RunSource<'a> {
-    uid: &'a str,
-    id: &'a str,
-}
-
 fn public_hand(side: &str, views: &[Value; 2]) -> Result<Value, String> {
     let [corp, runner] = views.each_ref().map(|v| v[side]["hand"].as_array());
     let (corp, runner) = (corp.ok_or(INVALID)?, runner.ok_or(INVALID)?);
@@ -280,6 +274,9 @@ pub(super) fn recorded_seat(mut seat: Value) -> Result<Value, String> {
     fields.remove("earlyChoice");
     fields.remove("movementChoice");
     fields.remove("interchangeable");
+    if let Some(source) = fields.get_mut("runSource") {
+        trace7_archive::board_fields::filter_run_source(source).map_err(|_| INVALID)?;
+    }
     Ok(seat)
 }
 
@@ -379,9 +376,11 @@ pub(super) fn with_history(
     // grip visibility, to expose a run's originating card.
     if let Some(value) = runner.get("runSource")
         && corp.get("runSource") == Some(value)
-        && let Ok(source) = RunSource::deserialize(value)
     {
-        out["runSource"] = json!(source);
+        let mut source = value.clone();
+        if trace7_archive::board_fields::filter_run_source(&mut source).is_ok() {
+            out["runSource"] = source;
+        }
     }
     // Access may outlive Runner priority, e.g. a Corp reaction on R&D.
     if let Some(value) = runner.get("accessing")
@@ -489,6 +488,29 @@ mod tests {
     }
 
     // corpCopies:36
+    #[test]
+    fn shared_run_source_keeps_the_award_and_discards_controls() {
+        let mut views = recording();
+        for board in &mut views {
+            board["runSource"] =
+                json!({"id":"conduit","uid":"program","virusAccess":2,"key":"private"});
+        }
+        for perspective in ["public", "omni", "runner", "corp"] {
+            let projected = project(&views, perspective).unwrap();
+            assert_eq!(
+                projected["runSource"],
+                json!({"id":"conduit","uid":"program","virusAccess":2})
+            );
+        }
+        views[1]["runSource"]["virusAccess"] = 3.into();
+        assert!(
+            project(&views, "public")
+                .unwrap()
+                .get("runSource")
+                .is_none()
+        );
+    }
+
     #[test]
     fn identical_trigger_groups_are_private_to_the_acting_player() {
         let mut views = recording();

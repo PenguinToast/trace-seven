@@ -122,13 +122,13 @@ fn a_proposed_hq_install_changes_the_same_event_quote_for_the_defender_and_runne
     install(&mut b, "whitespace", "hq");
     b.game.side = Corp;
     let before = b.game.observe(Corp, &[]).unwrap();
-    let standing = i64::from(b.game.runner_hand_cost(id));
+    let standing = i64::from(b.game.runner_hand_cost(piece(&b, tailgate)));
     assert!(standing > 0);
     assert_eq!(before.opening_run_price(id, None), Some(standing));
     assert_eq!(before.opening_run_price(id, Some("rd")), Some(standing));
     b.game.side = Runner;
     install(&mut b, "palisade", "hq");
-    let price = i64::from(b.game.runner_hand_cost(id));
+    let price = i64::from(b.game.runner_hand_cost(piece(&b, tailgate)));
     assert_eq!(price, standing - 1);
     assert_eq!(before.opening_run_price(id, Some("hq")), Some(price));
     assert_eq!(

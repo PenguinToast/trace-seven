@@ -173,22 +173,44 @@ fn conduit_locks_multiaccess_at_breach_and_a_lost_source_cannot_extend_the_next_
     let mut g = table();
     let source = rig(&mut g, "conduit");
     g.begin_recording();
-    g.piece_mut(source).unwrap().virus = 2;
+    let donor = rig(&mut g, "hivemind");
+    g.piece_mut(donor).unwrap().virus = 2;
     activate(&mut g, source);
+    assert_eq!(g.run.as_ref().unwrap().virus_access(&g), Some(2));
     drive(&mut g, |g| at(g, Window::Access), |_, _| None);
-    g.piece_mut(source).unwrap().virus = 0;
+    g.piece_mut(donor).unwrap().virus = 0;
+    assert_eq!(g.viruses(g.piece(source).unwrap()), 0);
     let recorded = access_count(&g);
     g = restore(&g);
+    assert_eq!(g.run.as_ref().unwrap().virus_access(&g), Some(2));
     g.begin_recording();
     drive(&mut g, done, |_, m| {
         prefer(m, Answer(false)).or_else(|| prefer(m, Encounter(Choice::Leave)))
     });
     assert_eq!(recorded + access_count(&g), 3);
 
-    g.piece_mut(source).unwrap().virus = 2;
+    g.piece_mut(donor).unwrap().virus = 2;
     activate(&mut g, source);
     g.trash(source).unwrap();
     settle(&mut g);
-    drive(&mut g, done, |_, m| prefer(m, Encounter(Choice::Leave)));
-    assert_eq!(recorded + access_count(&g), 4);
+    assert_eq!(g.run.as_ref().unwrap().virus_access(&g), Some(0));
+    // The historical initiator is still the same physical card. Even
+    // getting that exact copy back before the breach cannot revive it.
+    let mut reinstalled = restore(&g);
+    let heap = &mut reinstalled.runner.discard;
+    let index = heap.iter().position(|p| p.uid == source).unwrap();
+    let mut card = heap.remove(index);
+    card.faceup = true;
+    card.virus = 1;
+    reinstalled.rig.push(card);
+    assert_eq!(reinstalled.viruses(reinstalled.piece(source).unwrap()), 3);
+    assert_eq!(
+        reinstalled.run.as_ref().unwrap().virus_access(&reinstalled),
+        Some(0)
+    );
+    for game in [&mut g, &mut reinstalled] {
+        game.begin_recording();
+        drive(game, done, |_, m| prefer(m, Encounter(Choice::Leave)));
+        assert_eq!(access_count(game), 1);
+    }
 }

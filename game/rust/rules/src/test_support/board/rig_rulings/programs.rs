@@ -152,7 +152,7 @@ fn devas_test_live_rows_distinct_subtypes_and_printed_rez_cost() {
         encounter(&mut g, ice);
         let source = crate::Source::from(g.piece(p).unwrap());
         let r = g.run.as_mut().unwrap();
-        r.breaks.strengthen(p, 10).unwrap();
+        r.active.history.strengthen(p, 10).unwrap();
         match name {
             "vamadeva" => r.subs[0].broken = true,
             "sadyojata" => r.added_types.push((source, ice, "code gate".into())),
@@ -214,7 +214,13 @@ fn flashbang_must_match_janus_strength_before_derezzing_it() {
     let ice = rez(&mut g, "janus_1_0", "hq");
     encounter(&mut g, ice);
     assert!(ability(&g, p).is_none());
-    g.run.as_mut().unwrap().breaks.strengthen(p, 10).unwrap();
+    g.run
+        .as_mut()
+        .unwrap()
+        .active
+        .history
+        .strengthen(p, 10)
+        .unwrap();
     activate(&mut g, p);
     settle(&mut g);
     assert!(!piece(&g, ice).rezzed);

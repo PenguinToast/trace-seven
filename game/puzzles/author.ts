@@ -10,6 +10,8 @@ import type { PublishedPuzzle, Puzzle, PuzzleDecision, PuzzleLine, PuzzleMoment,
 export type AuthorInput = {
   puzzle: Puzzle & Partial<PuzzleLine> & { alternatives?: PuzzleLine[] }
   mode: 'edit' | 'preview' | 'record'
+  // Number of solver moves to rehearse on the selected recording.
+  cursor?: number
   moves?: PuzzleMove[]
   line?: number
   // Only the interactive board needs the transcript, not background line checks.
@@ -54,6 +56,7 @@ export type AuthorResult = {
   log?: StructuredLog[]
   solutionVersion?: Puzzle['solutionVersion']
   moves: PuzzleMove[]
+  cursor?: number
   validCount: number
   verified: boolean
   steps?: OpponentStep[]

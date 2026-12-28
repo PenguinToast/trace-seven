@@ -308,12 +308,10 @@ fn evaluate(
     }
     let attack = ctx.attack();
     if breaker && attack.is_some_and(|r| r.derezzed_ice) {
-        for source in &g.corp.scored {
-            for modifier in definition(source.id).into_iter().flat_map(|d| d.modifiers) {
-                if let Modifier::BreakerStrengthAfterIceDerez(delta) = *modifier {
-                    total += i32::from(delta);
-                    observe(Source::Contributor(source), delta);
-                }
+        for (source, modifier) in g.agenda_modifiers() {
+            if let Modifier::BreakerStrengthAfterIceDerez(delta) = modifier {
+                total += i32::from(delta);
+                observe(Source::Contributor(source), delta);
             }
         }
     }
@@ -387,7 +385,10 @@ fn evaluate(
             observe(Source::Run, *n);
         }
         for source in g.corp_sources() {
-            for modifier in definition(source.id).into_iter().flat_map(|d| d.modifiers) {
+            for modifier in definition(g.ability_print(source))
+                .into_iter()
+                .flat_map(|d| d.modifiers)
+            {
                 let delta = match *modifier {
                     Modifier::IceStrengthPerCredits { minimum, step }
                         if g.corp.credits >= minimum =>
@@ -430,7 +431,7 @@ fn evaluate(
     }
     if let Some(run) = attack {
         if let Some(&(_, n)) = run
-            .breaks
+            .allowances
             .encounter_bonus
             .iter()
             .find(|(id, _)| *id == card.uid)
@@ -444,7 +445,8 @@ fn evaluate(
             total += i32::from(retained);
         }
         if let Some(&(_, count)) = run
-            .breaks
+            .active
+            .history
             .grip_boosts
             .iter()
             .find(|(id, _)| *id == card.uid)
@@ -454,7 +456,8 @@ fn evaluate(
             total += i32::from(n);
         }
         if let Some(&(_, n)) = run
-            .breaks
+            .active
+            .history
             .event_bonuses
             .iter()
             .find(|(id, _)| *id == card.uid)
@@ -463,7 +466,13 @@ fn evaluate(
             observe(Source::Contributor(event), n);
             total += i32::from(n);
         }
-        if let Some(&(_, n)) = run.breaks.bonuses.iter().find(|(id, _)| *id == card.uid) {
+        if let Some(&(_, n)) = run
+            .active
+            .history
+            .bonuses
+            .iter()
+            .find(|(id, _)| *id == card.uid)
+        {
             observe(Source::Run, n);
             total += i32::from(n);
         }

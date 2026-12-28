@@ -400,8 +400,8 @@ fn corp_cards(g: &Game, seat: Side, choices: &mut Vec<Value>) {
         choices.push(json!({"source":g.handle(p), "id":p.id,
                 "server":central.id(), "effectMessage":msg(hint).fields}));
     }
-    if let Some(p) = g.copied_agenda() {
-        let target = message::printed(g.ability_print(p));
+    if let Some((p, chosen)) = g.copied_choice() {
+        let target = message::printed(chosen);
         let effect = msg("Copy agenda text");
         choices.push(json!({"source":g.handle(p),"id":p.id,"effectMessage":effect.fields,"valueMessage":target.fields}));
     }

@@ -2,7 +2,7 @@ import type { Action, Face, View } from '../../types.ts'
 
 // The projection nests installed trojans on ice. A card held under another
 // card is outside the installed play area and won't be affected by a purge.
-export function virusCount(v: Pick<View, 'rig' | 'servers'>) {
+export function virusCount(v: Pick<View, 'rig' | 'servers' | 'runner' | 'corp'>) {
   function count(faces: Face[]): number {
     let total = 0
     for (const face of faces) {
@@ -12,7 +12,8 @@ export function virusCount(v: Pick<View, 'rig' | 'servers'>) {
     }
     return total
   }
-  return v.servers.reduce((n, s) => n + count(s.ice) + count(s.root), count(v.rig))
+  const identities = count([v.runner.identity, v.corp.identity])
+  return v.servers.reduce((n, s) => n + count(s.ice) + count(s.root), identities + count(v.rig))
 }
 
 export function basicOffers(v: View, actions: Action[]) {

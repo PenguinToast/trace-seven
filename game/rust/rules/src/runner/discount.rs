@@ -70,8 +70,8 @@ impl Incoming {
     }
 }
 
-fn source(g: &Game) -> Option<(Uid, i16)> {
-    if g.runner_state.free_install() {
+fn source(g: &Game, terms: &install::Terms) -> Option<(Uid, i16)> {
+    if terms.free() {
         return None;
     }
     g.rig
@@ -127,7 +127,8 @@ fn eligible_sacrifices(
 pub(crate) fn covers_grip_cost(g: &Game, incoming: Option<Uid>, required: u8) -> bool {
     let required = usize::from(required);
     other_cards(g, incoming) >= required
-        || source(g).is_some() && eligible_sacrifices(g, incoming, required).next().is_some()
+        || source(g, &g.runner_state.installation).is_some()
+            && eligible_sacrifices(g, incoming, required).next().is_some()
 }
 
 /// A preview can count a possible sacrifice. Only actual credits can
@@ -141,11 +142,21 @@ pub(super) struct Funding {
 
 impl Funding {
     pub(super) fn preview(g: &Game, p: &Piece, discount: i16, reserved: i16) -> Self {
+        Self::with_terms(g, p, &g.runner_state.installation, discount, reserved)
+    }
+
+    pub(super) fn with_terms(
+        g: &Game,
+        p: &Piece,
+        terms: &install::Terms,
+        discount: i16,
+        reserved: i16,
+    ) -> Self {
         let mut funding = Self {
             reduction: discount,
             credit_change: -reserved,
         };
-        if let Some((_, amount)) = source(g)
+        if let Some((_, amount)) = source(g, terms)
             && let Some(income) = candidates(g, p).map(|(_, funds)| funds).max()
         {
             funding.reduction = funding.reduction.saturating_add(amount);
@@ -157,7 +168,13 @@ impl Funding {
     }
 
     pub(super) fn covers(self, price: &install::Price, credits: i16) -> bool {
-        price.discounted(self.reduction) <= credits.saturating_add(self.credit_change)
+        self.required(price) <= i32::from(credits)
+    }
+
+    /// A possible grip reward can lower the threshold for entering the
+    /// action. It isn't an account that the Runner already has available.
+    pub(super) fn required(self, price: &install::Price) -> i32 {
+        i32::from(price.discounted(self.reduction)) - i32::from(self.credit_change)
     }
 }
 
@@ -173,7 +190,7 @@ pub(crate) fn event_offer(g: &Game, p: &Piece) -> Option<i16> {
 /// Even when no credits can be discounted, the Runner may sacrifice a
 /// card before paying. Defer credit allocation until that choice closes.
 pub(crate) fn available(g: &Game, piece: &Piece) -> Option<(Uid, i16)> {
-    source(g).filter(|_| candidates(g, piece).next().is_some())
+    source(g, &g.runner_state.installation).filter(|_| candidates(g, piece).next().is_some())
 }
 
 pub(crate) fn from_pile(
@@ -238,19 +255,19 @@ fn offer(g: &mut Game, incoming: Incoming, destination: Destination) -> Result<(
 
 /// Only real counters are eligible. Shared counters contribute to an active
 /// program's abilities but must be removed from their physical holder.
-pub(super) fn virus(g: &Game, p: &Piece) -> Option<i16> {
-    if g.runner_state.installation.virus_answered(p.uid) || g.runner_state.free_install() {
+pub(super) fn virus(g: &Game, p: &Piece, terms: &install::Terms) -> Option<i16> {
+    if terms.virus_answered(p.uid) || terms.free() {
         return None;
     }
     definition(p.id)?.modifiers.iter().find_map(|m| match *m {
-        Modifier::InstallForVirus(n) if g.installed().any(|q| q.virus > 0) => Some(n),
+        Modifier::InstallForVirus(n) if super::virus::installed(g).next().is_some() => Some(n),
         _ => None,
     })
 }
 
 fn install_offer(g: &mut Game, incoming: Incoming, deferred: bool) -> Result<()> {
     let piece = incoming.piece(g).ok_or(INVALID)?;
-    let Some(amount) = virus(g, piece) else {
+    let Some(amount) = virus(g, piece, &g.runner_state.installation) else {
         let piece = incoming.take(g)?;
         return install::after_discount(g, piece, deferred);
     };
@@ -293,11 +310,7 @@ impl Payment {
 
     pub(super) fn options(&self, g: &Game, out: &mut Vec<Action>) {
         if self.is_virus() {
-            out.extend(
-                g.installed()
-                    .filter(|p| p.virus > 0)
-                    .map(|p| Action::Runner(Choice::Pick(p.uid))),
-            );
+            out.extend(super::virus::installed(g).map(|p| Action::Runner(Choice::Pick(p.uid))));
         } else if let Some(target) = self.target(g) {
             out.extend(candidates(g, target).map(|(p, _)| Action::Runner(Choice::Pick(p.uid))));
         }
@@ -311,7 +324,7 @@ impl Payment {
         if self.is_virus() {
             match *choice {
                 Choice::Pass if self.optional => (),
-                Choice::Pick(uid) if g.installed().any(|p| p.uid == uid && p.virus > 0) => {
+                Choice::Pick(uid) if super::virus::installed(g).any(|p| p.uid == uid) => {
                     g.change_virus(uid, -1)?;
                     let source = self.incoming.piece(g).map(crate::Source::from);
                     g.runner_state.installation.reduce(source, self.amount);

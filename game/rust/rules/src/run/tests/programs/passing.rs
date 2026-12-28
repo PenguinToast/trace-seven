@@ -1460,7 +1460,12 @@ fn both_players_commit_to_drawing_before_either_sees_the_card() {
     let before = (g.runner.hand.len(), g.corp.hand.len());
     // The host copies the paid text including the conditional draw, but
     // not Umbrella's separate restriction on interfacing without a trojan.
-    current(&mut g).unwrap().breaks.strengthen(host, 2).unwrap();
+    current(&mut g)
+        .unwrap()
+        .active
+        .history
+        .strengthen(host, 2)
+        .unwrap();
     g.apply(Encounter(Choice::Granted {
         uid: host,
         from: source,

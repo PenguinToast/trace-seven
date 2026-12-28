@@ -84,17 +84,14 @@ impl Game {
         let mut frame = self.run.as_mut();
         let mut frames = Vec::new();
         while let Some(r) = frame {
-            let base = r.interrupted.map_or(0, |i| i.pending);
-            let index = r.active_encounter();
-            frames.push((&mut r.owner, r.interrupted.is_some(), base, index));
+            frames.push((&mut r.owner, r.interrupted.is_some()));
             frame = r.suspended.as_deref_mut();
         }
         id.visit = id
             .visit
-            .checked_sub(frames.iter().filter(|(_, inner, ..)| !inner).count())
+            .checked_sub(frames.iter().filter(|(_, inner)| !inner).count())
             .ok_or("Missing run visit")?;
-        let mut pending = self.queue.iter_mut().enumerate().peekable();
-        while let Some((owner, inner, _, encounter)) = frames.pop() {
+        while let Some((owner, inner)) = frames.pop() {
             if inner {
                 id.window += 1;
             } else {
@@ -102,9 +99,10 @@ impl Game {
                 id.window = 0;
             }
             *owner = id;
-            let next = frames.last().map_or(usize::MAX, |(_, _, depth, _)| *depth);
-            while let Some((_, task)) = pending.next_if(|(i, _)| *i < next) {
-                task.bind_run_owner(id, encounter);
+        }
+        for (index, task) in self.queue.iter_mut().enumerate() {
+            if let Some(run) = queued_run(self.run.as_ref(), index) {
+                task.bind_run_owner(run, index);
             }
         }
         self.run_clock = Some(id);
@@ -118,8 +116,16 @@ impl Game {
     }
 }
 
+/// The first window whose queue includes this instruction owns it.
+/// Within that window a forced encounter can suspend its caller again.
+pub(super) fn queued_run(run: Option<&Run>, task: usize) -> Option<&Run> {
+    std::iter::successors(run, |r| r.suspended.as_deref())
+        .find(|r| r.interrupted.is_none_or(|i| task >= i.pending))
+}
+
 impl crate::effects::Task {
-    fn bind_run_owner(&mut self, id: RunOwner, index: u16) {
+    fn bind_run_owner(&mut self, run: &Run, task: usize) {
+        let id = run.owner;
         match self {
             Self::AfterIceDamage { owner, .. }
             | Self::InstalledEffect { owner, .. }
@@ -130,7 +136,7 @@ impl crate::effects::Task {
             Self::ResumeBypasses { encounter, .. } => {
                 *encounter = Some(EncounterOwner {
                     owner: id,
-                    encounter: index,
+                    encounter: run.queued_encounter(task),
                 });
             }
             Self::PaidActivation(paid) => paid.bind_run_owner(id),

@@ -28,6 +28,13 @@ fn install(game: &mut Game, print: &str, balance: i16) -> String {
     slot
 }
 
+fn in_hand(game: &mut Game, index: usize, name: &str) -> String {
+    let print = id(name).unwrap();
+    let owner = print.card().side;
+    game.player_mut(owner).hand[index].id = print;
+    game.handle(&game.player(owner).hand[index])
+}
+
 #[test]
 fn combined_window_uses_the_seats_own_responses_and_shows_affordability() {
     let mut game = runner();
@@ -88,16 +95,37 @@ fn disabled_pump_quotes_the_live_attachment_even_before_a_run() {
 #[test]
 fn a_pending_discount_cannot_change_other_hand_prices() {
     let mut game = runner();
+    let program = in_hand(&mut game, 0, "cleaver");
     game.runner_state.offer_install_discount(3);
     let view = json!({
         "turn":game.turn, "side":"runner","active":"runner","decision":"runner",
-        "phase":"choice","runner":{"hand":[{"uid":"program","id":"cleaver"}]}
+        "phase":"choice","runner":{"hand":[{"uid":program,"id":"cleaver"}]}
     });
     let printed = id("cleaver").unwrap().card().cost.unwrap();
     assert_eq!(
-        explain(&view, &game).unwrap()["program"][0]["terms"]["cost"]["args"]["1"],
+        explain(&view, &game).unwrap()[&program][0]["terms"]["cost"]["args"]["1"],
         credits(printed as u64)
     );
+}
+
+#[test]
+fn a_hand_shortage_uses_only_accounts_eligible_for_this_event() {
+    let mut game = runner();
+    let slot = in_hand(&mut game, 0, "sure_gamble");
+    install(&mut game, "prepaid_voicepad", 1);
+    install(&mut game, "public_terminal", 1);
+    game.runner.credits = 3;
+    let view = view::view(&game, Side::Runner, &game.actions());
+    let hints = explain(&view, &game).unwrap();
+    assert_eq!(hints[&slot][0]["reason"], short(credits(5), credits(4)));
+    game.runner.credits += 1;
+    let view = view::view(&game, Side::Runner, &game.actions());
+    assert!(
+        rows(&view["actions"])
+            .iter()
+            .any(|a| a["card"] == slot && a["creditCost"] == 5)
+    );
+    assert!(explain(&view, &game).is_none_or(|hints| hints[&slot].is_null()));
 }
 
 #[test]
@@ -105,19 +133,23 @@ fn success_expires_for_carmen_but_not_last_turn_operations() {
     let mut game = boosted();
     game.active = Side::Runner;
     game.turn = 4;
+    game.runner.credits = 1;
+    game.corp.credits = 1;
+    let program = in_hand(&mut game, 0, "carmen");
+    let op = in_hand(&mut game, 0, "public_trail");
     let mut view = json!({
         "turn":4, "side":"runner","active":"runner","decision":"runner","phase":"action",
         "corp":{"credits":1,"clicks":3,
-            "hand":[{"uid":"op","id":"public_trail"}]},
+            "hand":[{"uid":op,"id":"public_trail"}]},
         "runner":{"clicks":2,"credits":1,
-            "hand":[{"uid":"program","id":"carmen"}]}
+            "hand":[{"uid":program,"id":"carmen"}]}
     });
     for (successful, price) in [(false, 5), (true, 3)] {
         game.successful.clear();
         if successful {
             game.successful.push("hq".into());
         }
-        let row = &explain(&view, &game).unwrap()["program"][0];
+        let row = &explain(&view, &game).unwrap()[&program][0];
         assert_eq!(row["reason"], short(credits(price), credits(1)));
         assert_eq!(row["terms"]["cost"]["args"]["1"], credits(price));
     }
@@ -129,19 +161,21 @@ fn success_expires_for_carmen_but_not_last_turn_operations() {
     view["active"] = "corp".into();
     view["decision"] = "corp".into();
     assert_eq!(
-        explain(&view, &game).unwrap()["program"][0]["terms"]["cost"]["args"]["1"],
+        explain(&view, &game).unwrap()[&program][0]["terms"]["cost"]["args"]["1"],
         credits(5)
     );
     view["side"] = "corp".into();
     assert_eq!(
-        explain(&view, &game).unwrap()["op"][0]["reason"],
+        explain(&view, &game).unwrap()[&op][0]["reason"],
         short(credits(4), credits(1))
     );
     game.successful_last_turn = false;
     for name in ["public_trail", "complete_image"] {
+        let op = in_hand(&mut game, 0, name);
+        view["corp"]["hand"][0]["uid"] = json!(op);
         view["corp"]["hand"][0]["id"] = name.into();
         assert_eq!(
-            explain(&view, &game).unwrap()["op"][0]["reason"],
+            explain(&view, &game).unwrap()[&op][0]["reason"],
             msg("Play only if the Runner made a successful run during their last turn.")
         );
     }
@@ -166,11 +200,12 @@ fn first_program_discount_stacks_with_run_success_and_expires_on_install() {
     {
         piece.id = id(print).unwrap();
     }
+    let program = game.handle(&game.runner.hand[2]);
     let view = json!({
         "turn":2,"side":"runner","active":"runner","decision":"runner","phase":"response",
         "rig":[{"uid":"rig_0","id":"dzmz_optimizer"}],
         "corp":{},
-        "runner":{"hand":[{"uid":"program","id":"carmen"}]}
+        "runner":{"hand":[{"uid":program,"id":"carmen"}]}
     });
     for (card, price) in [("dzmz_optimizer", 2), ("mayfly", 3)] {
         game.phase = Phase::Action;
@@ -181,7 +216,7 @@ fn first_program_discount_stacks_with_run_success_and_expires_on_install() {
         game.apply(action).unwrap();
         let hints = explain(&view, &game).unwrap();
         assert_eq!(
-            hints["program"][0]["terms"]["cost"]["args"]["1"],
+            hints[&program][0]["terms"]["cost"]["args"]["1"],
             credits(price)
         );
     }
@@ -189,29 +224,30 @@ fn first_program_discount_stacks_with_run_success_and_expires_on_install() {
 
 #[test]
 fn slots_are_seat_scoped_and_legal_copies_stay_enabled() {
-    let game = runner();
+    let mut game = runner();
+    let one = in_hand(&mut game, 0, "sure_gamble");
+    let two = in_hand(&mut game, 1, "sure_gamble");
+    let variable = in_hand(&mut game, 2, "carmen");
     let mut view = json!({
         "turn":game.turn,"side":"runner","active":"runner","decision":"runner","phase":"action",
         "corp":{"hand":[{"uid":"other","id":"hedge_fund"}]},
         "runner":{"clicks":1,"credits":1,"hand":[
-            {"uid":"one","id":"sure_gamble"},{"uid":"two","id":"sure_gamble"},
-            {"uid":"unknown"},{"uid":"variable","id":"carmen"}
+            {"uid":one,"id":"sure_gamble"},{"uid":two,"id":"sure_gamble"},
+            {"uid":"unknown"},{"uid":variable,"id":"carmen"},
+            {"uid":"expired","id":"sure_gamble"}
         ]},
-        "actions":[{"kind":"select","card":"two","key":"signed"}]
+        "actions":[{"kind":"select","card":two,"key":"signed"}]
     });
     let hints = explain(&view, &game).unwrap();
     assert_eq!(hints.as_object().unwrap().len(), 2);
-    assert_eq!(hints["one"][0]["reason"], short(credits(5), credits(1)));
-    assert_eq!(hints["one"][0]["terms"]["cost"]["args"]["0"], clicks(1));
-    assert!(hints["one"][0].get("key").is_none());
+    assert_eq!(hints[&one][0]["reason"], short(credits(5), credits(1)));
+    assert_eq!(hints[&one][0]["terms"]["cost"]["args"]["0"], clicks(1));
+    assert!(hints[&one][0].get("key").is_none());
     // Exact prices require no identity information in the public projection.
-    assert_eq!(
-        hints["variable"][0]["reason"],
-        short(credits(5), credits(1))
-    );
+    assert_eq!(hints[&variable][0]["reason"], short(credits(5), credits(1)));
     view["phase"] = "response".into();
     assert_eq!(
-        explain(&view, &game).unwrap()["one"][0]["reason"],
+        explain(&view, &game).unwrap()[&one][0]["reason"],
         msg("Only as an action on your turn.")
     );
     view["side"] = "omni".into();
@@ -445,17 +481,18 @@ fn activated_modes_and_hosted_breaks_have_independent_requirements() {
 
 #[test]
 fn double_play_cost_and_fixed_strength_are_not_single_click_or_pump_offers() {
-    let game = runner();
+    let mut game = runner();
+    let event = in_hand(&mut game, 0, "lucky_find");
     let view = json!({
         "turn":game.turn,"side":"runner","decision":"runner","active":"runner","phase":"action",
         "runner":{"credits":8,"clicks":1,
-            "hand":[{"id":"lucky_find","uid":"event"}]},
+            "hand":[{"id":"lucky_find","uid":event}]},
         "corp":{},
         "rig":[{"uid":"fixed","id":"morning_star"}],
     });
     let hints = explain(&view, &game).unwrap();
-    assert_eq!(hints["event"][0]["reason"], short(clicks(2), clicks(1)));
-    assert_eq!(hints["event"][0]["terms"]["cost"]["args"]["0"], clicks(2));
+    assert_eq!(hints[&event][0]["reason"], short(clicks(2), clicks(1)));
+    assert_eq!(hints[&event][0]["terms"]["cost"]["args"]["0"], clicks(2));
     assert_eq!(hints["fixed"].as_array().unwrap().len(), 1);
     assert_eq!(
         hints["fixed"][0]["terms"]["effect"],

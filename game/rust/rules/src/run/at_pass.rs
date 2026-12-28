@@ -68,9 +68,9 @@ impl Game {
         }
         let by_type = passed.rezzed || run.bypassed == Some(ice);
         if by_type {
-            for p in &self.corp.scored {
+            for p in self.corp_agenda_text() {
                 if p.used != Some(self.serial)
-                    && crate::definition(p.id).is_some_and(|d| {
+                    && crate::definition(self.ability_print(p)).is_some_and(|d| {
                         d.modifiers.iter().any(|m| {
                             matches!(m,
                             trace7_cards::Modifier::FirstPassOf(kinds)

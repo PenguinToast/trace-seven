@@ -161,7 +161,8 @@ fn three_disposable_bypasses_work_below_strength_while_flashbang_derezzes_for_si
         g.run
             .as_mut()
             .unwrap()
-            .breaks
+            .active
+            .history
             .strengthen(card, if derez { 5 } else { -10 })
             .unwrap();
         g.runner.credits = 10;

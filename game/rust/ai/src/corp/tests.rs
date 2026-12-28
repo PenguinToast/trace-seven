@@ -1714,6 +1714,11 @@ fn purge_a_cheap_winning_breach_before_installing_another_layer() {
     };
     let choice = |v: &Observation| decide(v, &Memory::default(), ctx).unwrap().index;
     assert_eq!(choice(&v), 1);
+    let mut hive = card("hivemind", "donor");
+    hive.counters.virus = 2;
+    v.rig[0].counters.virus = 2;
+    v.rig.push(hive);
+    assert_eq!(choice(&v), 1, "the same four extra accesses are at stake");
     // Holding the same board but no winning steal, improve R&D first.
     v.runner.points = 0;
     assert_eq!(choice(&v), 0);

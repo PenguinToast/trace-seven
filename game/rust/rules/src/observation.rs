@@ -551,6 +551,7 @@ pub struct Run {
     pub rezzed_on_approach: bool,
     pub source: Option<PrintId>,
     pub source_handle: Option<String>,
+    pub virus_access: Option<usize>,
     pub phase: &'static str,
     pub server: String,
     pub position: usize,
@@ -870,6 +871,10 @@ pub struct Offer {
     /// Permanent print-scoped ID for a visible, directly offered ability.
     /// A grant sourced from another card has no ID on this print.
     pub ability_id: Option<usize>,
+    /// A Current can carry another print's text without acquiring its ID.
+    /// Keep the existing native selector and card handle on the physical card.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub copied_ability: Option<(PrintId, usize)>,
     pub ability_mode: Option<&'static str>,
     pub dynamic_ability: Option<crate::terms::DynamicAbility>,
     pub ability_order: Option<u8>,
@@ -903,7 +908,10 @@ impl Offer {
     }
 
     pub fn direct_ability(&self) -> Option<&'static trace7_cards::Ability> {
-        crate::definition(self.id?)?.ability(self.ability_id?)
+        let (print, index) = self
+            .copied_ability
+            .or_else(|| Some((self.id?, self.ability_id?)))?;
+        crate::definition(print)?.ability(index)
     }
 
     /// Resolve an initiating action by its printed ability identity. A

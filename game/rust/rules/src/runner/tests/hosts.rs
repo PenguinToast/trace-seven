@@ -206,6 +206,13 @@ fn a_shared_host_counts_once_and_must_fit_for_both_icebreaker_discounts() {
     memory::reduce(&mut g, 1, 0, 0, 0);
     let incoming = &g.runner.hand[0];
     assert!(!install::affordable(&g, incoming, Default::default()));
+    assert_eq!(
+        g.hand_quote(incoming).blocker,
+        Some(crate::play::HandBlock::Credits {
+            required: 4,
+            available: 2
+        })
+    );
     g.runner.credits = 4;
     assert!(install::affordable(
         &g,

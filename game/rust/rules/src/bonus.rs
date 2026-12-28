@@ -153,7 +153,7 @@ impl Game {
         self.runner_sources(self.runner.hand.len())
             .map(|(p, b)| (p, b.hand))
             .chain(self.corp_sources().filter_map(|p| {
-                let hand = definition(p.id)?
+                let hand = definition(self.ability_print(p))?
                     .modifiers
                     .iter()
                     .filter_map(|m| match m {

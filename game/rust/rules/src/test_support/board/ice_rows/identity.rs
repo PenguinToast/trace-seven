@@ -241,7 +241,8 @@ fn printed_fixed_price_interfaces_match_their_type_and_charge_once_for_the_last_
                 g.run
                     .as_mut()
                     .unwrap()
-                    .breaks
+                    .active
+                    .history
                     .strengthen(tool, diff)
                     .unwrap();
             }

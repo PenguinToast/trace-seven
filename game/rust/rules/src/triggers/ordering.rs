@@ -660,8 +660,7 @@ impl Facts for Context<'_> {
             .and_then(|uid| g.runner.resolving.iter().find(|p| p.uid == uid && p.faceup));
         [&g.corp.identity, &g.runner.identity]
             .into_iter()
-            .chain(g.scored_agendas(crate::Side::Corp))
-            .chain(g.copied_agenda())
+            .chain(g.corp_agenda_text())
             .chain(installed)
             .chain(g.rig.iter().filter(|p| p.faceup))
             .chain(run_event)

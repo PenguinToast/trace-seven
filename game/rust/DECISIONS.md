@@ -88,6 +88,30 @@ a pick. [Live games](live/src/manual.rs) use the rules generation as their
 only revision. Check [both signed menus](server/src/native/matches/plan/tests/parity.rs)
 against ordinary actions and a cold checkpoint at that revision.
 
+## What a copy owns
+
+A Current that copies an agenda still occupies the Current zone. Its
+[active text](rules/src/corp/scoring.rs) determines which abilities to offer,
+their restrictions and which instructions to run. The physical source owns
+each use, hosted card and counter. The stolen agenda stays in the Runner’s
+score area. Requirements that explicitly depend on a score area still apply.
+
+A pass remains part of the run after the ice leaves play. Its
+[installation reference](rules/src/run/grants.rs) retires, so the original
+pass still counts but cannot select a fresh installation of the same card.
+Only the compatibility reader and writer translate a retired reference to
+the historical zero. A live Corp identity can still have UID zero.
+
+During a [forced encounter](rules/src/run/forced.rs) the caller lends
+priority to a child and suspends its entire encounter together. Ending the
+child restores the caller’s row identities, unspent allowances and trigger
+parent. Run-wide boosts and the fact that a row broke survive the handoff.
+A separately fired subroutine borrows priority without starting an encounter.
+When loading a save that predates explicit owners, [recovery](rules/src/run/owner.rs)
+uses the queue depth of each suspension to find the run and then the
+encounter that issued the instruction. A bypass and a paid break use the
+same lookup.
+
 ## From rules to an acting seat
 
 - [Game::legal_actions](rules/src/turns.rs) enumerates the current priority

@@ -239,23 +239,24 @@ pub(crate) fn steal_reactions(
     Ok(())
 }
 
-fn paid_sources(g: &Game) -> impl Iterator<Item = &Piece> {
+/// The same Corp cards supply click actions and paid abilities. A Current
+/// bearing agenda text remains in play even if the stolen agenda moves.
+pub(crate) fn ability_sources(g: &Game) -> impl Iterator<Item = &Piece> {
     std::iter::once(&g.corp.identity).chain(
         g.corp_targets()
             .filter(|p| p.rezzed && !g.suppressed(p.uid))
-            .chain(g.scored_sources())
-            .chain(g.copied_agenda()),
+            .chain(g.agenda_ability_sources()),
     )
 }
 
 pub(crate) fn paid_options(g: &Game, out: &mut Vec<Action>) {
-    for source in paid_sources(g) {
+    for source in ability_sources(g) {
         crate::eligibility::offer(g, source, out);
     }
 }
 
 fn paid_ability(g: &Game, uid: Uid, index: usize) -> Option<&'static trace7_cards::Ability> {
-    let source = paid_sources(g).find(|p| p.uid == uid)?;
+    let source = ability_sources(g).find(|p| p.uid == uid)?;
     crate::eligibility::paid(g, source, index)
 }
 
@@ -345,9 +346,7 @@ pub mod selection;
 
 impl Game {
     pub fn has_purge_effect(&self) -> bool {
-        self.runner.identity.virus > 0
-            || self.corp.identity.virus > 0
-            || self.installed().any(|p| p.virus > 0)
+        crate::runner::virus::board(self).next().is_some()
             || self
                 .current(crate::Side::Runner)
                 .is_some_and(|p| self.matches_trigger(p, Event::Purged))
@@ -361,7 +360,7 @@ impl Game {
                 .any(|p| p.is_condition() && self.matches_trigger(p, Event::Purged))
             || (!self.purged
                 && self
-                    .scored_agendas(Corp)
+                    .corp_agenda_text()
                     .any(|p| self.matches_trigger(p, Event::Purged)))
     }
 
@@ -373,19 +372,7 @@ impl Game {
         if click_cost > 0 {
             self.spend(Corp, click_cost)?;
         }
-        // Compute the simultaneous removals against the original hosted
-        // position, in the public order of Corp slots, rig and identities.
-        let removals = self
-            .corp_targets()
-            .chain(&self.rig)
-            .chain([&self.corp.identity, &self.runner.identity])
-            .filter(|p| p.virus > 0)
-            .filter_map(|p| {
-                let keep = crate::runner::program_hosts::rules(self, p)
-                    .map_or(0, |host| host.protected_virus);
-                (p.virus > keep).then_some((crate::Source::from(p), p.virus - keep))
-            })
-            .collect::<Vec<_>>();
+        let removals = crate::runner::virus::purge_removals(self);
         let mut removed = 0i16;
         for &(card, n) in &removals {
             let holder = self.piece_mut(card.uid).ok_or("Missing virus holder")?;

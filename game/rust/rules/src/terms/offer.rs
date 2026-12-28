@@ -318,8 +318,8 @@ impl Game {
         let (print, ability, grantor) = match *action {
             Action::Ability { index, .. }
             | Action::Encounter(run::Choice::PerRow { index, .. }) => {
-                let print = self.ability_print(p);
-                (print, Some(crate::definition(print)?.ability(index)?), None)
+                let text = self.printed_ability(p, index)?;
+                (text.print, Some(text.ability), None)
             }
             Action::Encounter(run::Choice::Granted { uid, from, grant }) => {
                 let card = self.piece(from)?;

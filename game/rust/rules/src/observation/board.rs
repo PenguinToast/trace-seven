@@ -640,6 +640,7 @@ impl Projection<'_> {
                 .ice
                 .is_some_and(|uid| encounter.rezzed_on_approach.contains(&uid)),
             source_handle: source.map(|p| g.handle(p)),
+            virus_access: source.and_then(|_| r.virus_access(g)),
             phase: live.displayed_phase().name(),
             source: source.map(|p| p.id),
             server: r.server.clone(),
@@ -651,7 +652,7 @@ impl Projection<'_> {
                 .and_then(|uid| g.piece(uid))
                 .map(|p| self.ice_slot(p, self.observed(p, Zone::Installed))),
             central_access: r.central_access,
-            no_access: r.breaks.no_access || r.access_limit == Some(0),
+            no_access: r.active.history.no_access || r.access_limit == Some(0),
             no_steal: r.locked && !r.single_access,
             prevent_success: r.prevent_success,
             broke_subroutine: r.broke_subroutine || encounter.subs.iter().any(|row| row.broken),

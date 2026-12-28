@@ -149,6 +149,22 @@ test('only a server-verified line can produce a public or link-only edition', as
   assert.equal(finish.verified, true, JSON.stringify(finish.error))
   puzzle.moves = finish.moves
   assert.deepEqual(puzzle.moves.map(m => m.kind), ['advance', 'score'])
+  // Seeking to the opening of an existing recording keeps its edition.
+  // Repeating the first action can be compared directly to the old prefix.
+  for (const solutionVersion of [undefined, 12, initial.solutionVersion]) {
+    const prior = { ...puzzle, solutionVersion }
+    const seek = (cursor, action) => send('puzzleAuthorPlay', { puzzle: prior, mode: 'record', cursor, action })
+    const start = await seek(0)
+    assert.equal(start.cursor, 0)
+    assert.equal(start.solutionVersion, solutionVersion)
+    assert.equal(start.validCount, 0)
+    const redo = await seek(0, {key: find(start, 'advance')})
+    assert.equal(redo.solutionVersion, solutionVersion)
+    assert.deepEqual(redo.moves, puzzle.moves.slice(0, 1))
+    assert.deepEqual(redo.moves, (await seek(1)).moves)
+    assert.equal((await seek(2)).verified, true)
+    await assert.rejects(seek(3))
+  }
   const saved = await send('savePuzzleDraft', { ...current(created), puzzle })
   const linked = await publish(saved, 'link')
   const edition = linked.publication.id

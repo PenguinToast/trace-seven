@@ -371,7 +371,7 @@ impl Game {
             (Side::Corp, Cost::Pay(n)) => n > 0 && self.corp.credits >= n,
             (Side::Corp, Cost::RemoveTag) => self.can_pay_tags(1),
             (Side::Runner, Cost::AnyInstalledVirus) => {
-                self.rig.iter().any(|p| p.faceup && p.virus > 0)
+                crate::runner::virus::rig_holders(self).next().is_some()
             }
             (Side::Corp, Cost::TrashGrip) => !self.corp.hand.is_empty(),
             (Side::Runner, Cost::TrashGrip) => !self.runner.hand.is_empty(),
@@ -386,8 +386,8 @@ impl Game {
 }
 
 pub(crate) fn paid(game: &Game, source: &Piece, index: usize) -> Option<&'static Ability> {
-    definition(game.ability_print(source))?
-        .ability(index)
+    game.printed_ability(source, index)
+        .map(|text| text.ability)
         .filter(|a| game.can_pay_ability(source, a))
 }
 

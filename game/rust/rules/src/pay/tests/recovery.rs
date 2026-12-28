@@ -825,6 +825,34 @@ fn taxed_install_can_use_sacrifice_income_but_must_wait_for_it() {
 }
 
 #[test]
+fn the_hand_threshold_excludes_credits_on_a_program_that_has_to_leave() {
+    let (mut g, uid, _) = taxed_install("gordian_blade");
+    loaded(&mut g, "sahasrara", 2);
+    g.runner.credits = 4;
+    let offered = |g: &Game| {
+        g.actions()
+            .iter()
+            .any(|a| matches!(a, Action::Install { uid: card, cost: 7, .. } if *card == uid))
+    };
+    let blocker = |g: &Game| g.hand_quote(g.piece(uid).unwrap()).blocker;
+    assert!(offered(&g));
+    assert!(blocker(&g).is_none());
+    runner::memory::reduce(&mut g, 3, 0, 0, 0);
+    let mut g = restore(&g);
+    assert!(!offered(&g));
+    assert_eq!(
+        blocker(&g),
+        Some(crate::play::HandBlock::Credits {
+            required: 7,
+            available: 5
+        })
+    );
+    g.runner.credits = 6;
+    assert!(offered(&g));
+    assert!(blocker(&g).is_none());
+}
+
+#[test]
 fn taxed_install_counts_only_payers_that_fit_alongside_the_new_program() {
     let (mut g, uid, bank) = taxed_install("hyperdriver");
     g.piece_mut(bank).unwrap().credits = 0;
@@ -853,12 +881,22 @@ fn taxed_install_cannot_stack_virus_and_grip_discounts_against_the_tax() {
     let ice = put(&mut g, "wall_of_static");
     g.piece_mut(ice).unwrap().virus = 1;
     g.runner.credits = 1;
+    let quote = g.hand_quote(g.piece(uid).unwrap());
+    assert_eq!(quote.cost, Some(3));
+    assert_eq!(
+        quote.blocker,
+        Some(crate::play::HandBlock::Credits {
+            required: 3,
+            available: 2
+        })
+    );
     assert!(
         !g.actions()
             .iter()
             .any(|a| matches!(a, Action::Install { uid: target, .. } if *target == uid))
     );
     g.runner.credits = 2;
+    assert!(g.hand_quote(g.piece(uid).unwrap()).blocker.is_none());
     start_install(&mut g, uid);
     g.apply(Action::Runner(runner::Choice::Pass)).unwrap();
     let mut g = restore(&g);

@@ -21,6 +21,27 @@ pub use click::{ClickTerms, ServerInstall};
 use serde::Serialize;
 use trace7_cards::{Ability, Cost, ability::Encounter};
 
+/// Resolve a stable ability ID against the text currently on a card. An
+/// action, its costs and its effects still belong to the physical source.
+/// This is a lookup in the parent position, never another saved copy of text.
+pub struct PrintedAbility {
+    pub print: crate::PrintId,
+    pub definition: &'static trace7_cards::Definition,
+    pub ability: &'static Ability,
+}
+
+impl Game {
+    pub fn printed_ability(&self, source: &Piece, index: usize) -> Option<PrintedAbility> {
+        let print = self.ability_print(source);
+        let definition = definition(print)?;
+        Some(PrintedAbility {
+            print,
+            definition,
+            ability: definition.ability(index)?,
+        })
+    }
+}
+
 /// Revalidate a frozen set of alternatives without giving display order
 /// any authority. The usual unchanged path allocates nothing. If a source
 /// moves, consume each remaining offer once so duplicates cannot stand in
@@ -203,10 +224,9 @@ impl Game {
             }
             Action::Ability { uid, index } => {
                 if let Some(p) = self.piece(*uid)
-                    && let Some(a) =
-                        definition(self.ability_print(p)).and_then(|d| d.ability(*index))
+                    && let Some(text) = self.printed_ability(p, *index)
                 {
-                    self.activation_terms(p, a, &mut t);
+                    self.activation_terms(p, text.ability, &mut t);
                 }
             }
             Action::Rez { uid, cost } => {

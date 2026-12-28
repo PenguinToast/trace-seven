@@ -207,6 +207,47 @@ fn unlisted_runners_pay_the_quoted_grip_and_virus_cost_to_pass_a_stop() {
 }
 
 #[test]
+fn two_hantu_cannot_both_reserve_the_same_hivemind_counter() {
+    for donor in 0..=2 {
+        let mut p = access_position(json!({
+            "runner":{"credits":8},
+            "servers":[{"id":"rd","ice":vec![json!({"id":"karuna","rezzed":true});2]}],
+            "rig":[{"id":"hantu","counters":{"virus":0}},{"id":"hantu","counters":{"virus":0}},
+                {"id":"hivemind","counters":{"virus":donor}},{"id":"cache","counters":{"virus":3}}]
+        }));
+        inspect(&mut p, Runner, |seat| {
+            let ice = &seat.server("rd").ice;
+            let tool = seat.rig().find(|p| p.id == id("hantu").ok()).unwrap();
+            assert_eq!(
+                seat.breaker_quote_at(tool, &ice[0], 3, 2).map(|p| p.virus),
+                (donor > 0).then_some(1)
+            );
+            let plan = seat.allocation(ice.iter().rev(), 0, None);
+            let funded = ice
+                .iter()
+                .filter(|layer| {
+                    plan.as_ref()
+                        .and_then(|p| p.layer(layer))
+                        .flatten()
+                        .is_some_and(|p| p.virus == 1)
+                })
+                .count();
+            assert_eq!(funded, donor);
+            if donor == 2 {
+                let mut traversal = crate::runner::alternatives::Traversal::default();
+                let plan = plan.unwrap();
+                for (left, layer) in [1, 0].into_iter().zip(ice.iter().rev()) {
+                    plan.commit(layer, seat, None, &mut traversal);
+                    let holder = traversal.installed.as_ref().unwrap();
+                    assert_eq!(holder.id, id("hivemind").ok());
+                    assert_eq!(holder.counters.virus, left);
+                }
+            }
+        });
+    }
+}
+
+#[test]
 fn two_encounters_cannot_share_the_same_discard_or_counter() {
     for (grip, virus, stop) in [(1, 2, true), (2, 2, false), (2, 1, true)] {
         let mut p = access_position(json!({

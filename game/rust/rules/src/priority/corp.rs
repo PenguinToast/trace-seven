@@ -14,13 +14,13 @@ pub(super) fn lethal_counters(
     use trace7_cards::{Cost, Effect};
     let run = g.run.as_ref()?;
     if actions.len() < 2
-        || (g.corp.scored.len() < 2 && run.phase != crate::run::Window::EncounterIce)
+        || (run.phase != crate::run::Window::EncounterIce && g.corp_agenda_text().nth(1).is_none())
     {
         return None;
     }
     let mut grip = g.runner.hand.len();
     let mut last = None;
-    for source in g.corp.scored.iter().filter(|p| p.agenda > 0) {
+    for source in g.corp_agenda_text().filter(|p| p.agenda > 0) {
         let hit = actions
             .iter()
             .enumerate()
@@ -31,7 +31,7 @@ pub(super) fn lethal_counters(
                 if *uid != source.uid || prior.is_some_and(|p| p.matches(a)) {
                     return None;
                 }
-                let ability = definition(g.ability_print(source))?.ability(*index)?;
+                let ability = g.printed_ability(source, *index)?.ability;
                 match (ability.requirement, ability.cost, ability.effects()) {
                     (Some(Requirement::OncePerRun), Cost::Agenda(_), [Effect::Damage(_, n)]) => {
                         Some((i, usize::from(*n)))

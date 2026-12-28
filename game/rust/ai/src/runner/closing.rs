@@ -723,15 +723,18 @@ impl Seat<'_> {
     /// Before launch use the best available copy. During play only the
     /// actual public initiator can contribute its virus counters.
     pub(super) fn source_access(&self, access: Access, via: Option<PrintId>) -> i64 {
-        let source = self
-            .view
-            .run
-            .as_ref()
-            .and_then(|r| r.source_handle.as_ref());
+        let run = self.view.run.as_ref();
         let viruses = if access == Access::Virus {
+            if let Some(n) = run.filter(|r| r.source == via).and_then(|r| r.virus_access) {
+                return n as i64;
+            }
             self.rig()
-                .filter(|p| !p.suppressed && p.id == via && source.is_none_or(|uid| uid == &p.uid))
-                .map(|p| p.counters.virus)
+                .filter(|p| {
+                    !p.suppressed
+                        && p.id == via
+                        && run.is_none_or(|r| r.source_handle.as_ref() == Some(&p.uid))
+                })
+                .map(|p| self.counted_viruses(p, false))
                 .max()
                 .unwrap_or_default()
         } else {
@@ -1541,6 +1544,28 @@ mod tests {
                 "{name} {open} {closed} {covered}"
             );
         }
+    }
+
+    #[test]
+    fn shared_access_counts_the_donor_once_and_protects_only_its_own_stock() {
+        let mut v = position(Runner, "action");
+        let conduit = card("conduit");
+        let mut donor = card("hivemind");
+        donor.hosted_side = Some(Runner);
+        donor.counters.virus = 3;
+        let mut host = card("progenitor");
+        host.hosted.push(donor.clone());
+        v.rig = vec![host, conduit.clone()];
+        let memory = Memory::default();
+        let seat = Seat::new(&v, &memory, Context::default());
+        assert_eq!(seat.source_access(Access::Virus, conduit.id), 3);
+        assert_eq!(seat.counted_viruses(&conduit, true), 1);
+        assert_eq!(seat.virus_stock(&conduit, false), 0);
+        assert_eq!(seat.counted_viruses(&donor, false), 3);
+        assert_eq!(seat.virus_stock(&donor, true), 1);
+        v.rig[0].hosted[0].suppressed = true;
+        let seat = Seat::new(&v, &memory, Context::default());
+        assert_eq!(seat.source_access(Access::Virus, conduit.id), 0);
     }
 
     #[test]

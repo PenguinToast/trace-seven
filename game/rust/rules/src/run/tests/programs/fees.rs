@@ -112,7 +112,12 @@ fn a_copied_break_funds_its_ability_then_its_fee_and_keeps_the_selected_row() {
     g.piece_mut(from).unwrap().host = Some(host);
     let account = bank(&mut g);
     encounter(&mut g, "hq");
-    current(&mut g).unwrap().breaks.strengthen(host, 2).unwrap();
+    current(&mut g)
+        .unwrap()
+        .active
+        .history
+        .strengthen(host, 2)
+        .unwrap();
     let activation = Encounter(Choice::Granted {
         uid: host,
         from,
@@ -228,7 +233,12 @@ fn a_paid_copy_keeps_its_conditional_draw_when_the_grantor_leaves() {
     let from = install(&mut g, "umbrella");
     g.piece_mut(from).unwrap().host = Some(host);
     begin(&mut g, true, true);
-    current(&mut g).unwrap().breaks.strengthen(host, 2).unwrap();
+    current(&mut g)
+        .unwrap()
+        .active
+        .history
+        .strengthen(host, 2)
+        .unwrap();
     let before = g.runner.credits;
     g.apply(Encounter(Choice::Granted {
         uid: host,
@@ -283,7 +293,8 @@ fn only_an_unpaid_copied_break_fee_still_needs_both_installations() {
     begin(&mut start, true, true);
     current(&mut start)
         .unwrap()
-        .breaks
+        .active
+        .history
         .strengthen(host, 2)
         .unwrap();
     let activation = Encounter(Choice::Granted {

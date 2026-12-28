@@ -109,6 +109,10 @@ impl Run {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub(super) struct Active {
+    /// The contribution already included in the quota, including zero.
+    /// Older saves remember only the remaining accesses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    virus_access: Option<usize>,
     // A new installation can be chosen even if the same physical card
     // already appeared earlier in this breach. Key by installation handle.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -986,7 +990,17 @@ impl Game {
     }
 }
 
-fn additional(g: &Game, run: &Run, server: &str, mut bonus: impl FnMut(&Piece, usize)) -> usize {
+struct AccessBonus {
+    total: usize,
+    virus: Option<usize>,
+}
+
+fn additional(
+    g: &Game,
+    run: &Run,
+    server: &str,
+    mut bonus: impl FnMut(&Piece, usize),
+) -> AccessBonus {
     let mut quota = 0;
     if matches!(server, "hq" | "rd") {
         quota += g.next_pile_access();
@@ -1005,21 +1019,35 @@ fn additional(g: &Game, run: &Run, server: &str, mut bonus: impl FnMut(&Piece, u
             }
         }
     }
-    quota += match run.spec.extra_access {
-        Access::None | Access::Bottom => 0,
-        Access::Extra(_) | Access::UnusedMemory(_) => 0,
-        Access::Virus => run.source.and_then(|uid| g.piece(uid)).map_or(0, |p| {
-            let amount = g.viruses(p).max(0) as usize;
-            if amount > 0 {
-                bonus(p, amount);
-            }
-            amount
-        }),
-    };
-    quota
+    let virus = run.virus_access(g);
+    if let Some(n) = virus.filter(|&n| n > 0)
+        && let Some(source) = run.source.and_then(|uid| g.piece(uid))
+    {
+        bonus(source, n);
+        quota += n;
+    }
+    AccessBonus {
+        total: quota,
+        virus,
+    }
 }
 
 impl Run {
+    /// Count shared counters on the initiating copy until breach. A change
+    /// during access cannot retroactively change that breach's award.
+    pub fn virus_access(&self, g: &Game) -> Option<usize> {
+        if self.spec.extra_access != Access::Virus {
+            return None;
+        }
+        if let Some(n) = self.active_breach.as_ref().and_then(|b| b.virus_access) {
+            return Some(n);
+        }
+        Some(
+            self.active_source(g)
+                .map_or(0, |p| g.viruses(p).max(0) as usize),
+        )
+    }
+
     /// Quote the ordinary breach before buying pile accesses. At success
     /// the quota is still pending. During a breach it has already been
     /// added to remaining. Never inspect HQ or R&D identities here.
@@ -1036,7 +1064,7 @@ impl Run {
         let mut covered = self.remaining;
         if self.active_breach.is_none() {
             covered += 1
-                + additional(g, self, site, |_, _| {})
+                + additional(g, self, site, |_, _| {}).total
                 + usize::from(run_bonus(g, self, self.successful));
         }
         let limit = self.access_limit.map_or(size, |n| n.min(size));
@@ -1131,7 +1159,7 @@ pub(crate) fn needs_access_credits(g: &Game) -> bool {
                 let quota = (1
                     + delayed
                     + marked
-                    + additional(g, run, &s.id, |_, _| {})
+                    + additional(g, run, &s.id, |_, _| {}).total
                     + usize::from(run_bonus(g, run, true))
                     + extra)
                     .min(central_pile(g, &s.id).len());
@@ -1162,11 +1190,12 @@ pub(super) fn begin_at(
     }
     let run = active(g)?;
     let mut passive = Vec::new();
-    quota += additional(g, run, run.breach_server(), |card, n| {
+    let bonus = additional(g, run, run.breach_server(), |card, n| {
         if g.activity.is_some() {
             passive.push((crate::Source::from(card), n));
         }
     });
+    quota += bonus.total;
     if matches!(run.breach_server(), "hq" | "rd") {
         let n = run_bonus(g, run, run.successful);
         quota += usize::from(n);
@@ -1212,7 +1241,10 @@ pub(super) fn begin_at(
         .iter()
         .any(|p| p.faceup && g.matches_trigger(p, Event::CleanBreach));
     let run = current(g)?;
-    run.active_breach = Some(Active::default());
+    run.active_breach = Some(Active {
+        virus_access: bonus.virus,
+        ..Active::default()
+    });
     run.one_other = one_other;
     run.prior_access = None;
     run.clean_breach = observed;
@@ -1326,7 +1358,10 @@ pub(super) fn next(g: &mut Game) -> Result<()> {
         return finish(g);
     }
     if let Some(left) = r.direct_accesses {
-        if left == 0 || r.breaks.no_access || r.access_limit.is_some_and(|max| r.index >= max) {
+        if left == 0
+            || r.active.history.no_access
+            || r.access_limit.is_some_and(|max| r.index >= max)
+        {
             return finish(g);
         }
         let mut choices = Vec::new();
@@ -1353,7 +1388,7 @@ pub(super) fn next(g: &mut Game) -> Result<()> {
         r.choices = choices;
         return Ok(());
     }
-    if r.breaks.no_access || r.access_limit.is_some_and(|max| r.index >= max) {
+    if r.active.history.no_access || r.access_limit.is_some_and(|max| r.index >= max) {
         return complete(g);
     }
     let mut choices = Vec::new();
@@ -2126,7 +2161,7 @@ fn a_second_save_preserves_stacked_central_bonuses_and_a_spent_ice_rez() {
         game = restore(&game);
         let run = game.run.as_ref().unwrap();
         for (central, n) in [("hq", 5), ("rd", 5), ("archives", 1)] {
-            assert_eq!(1 + additional(&game, run, central, |_, _| {}), n);
+            assert_eq!(1 + additional(&game, run, central, |_, _| {}).total, n);
         }
         let mut options = Vec::new();
         game.rez_options(&mut options, Some(uid));

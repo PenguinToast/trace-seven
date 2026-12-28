@@ -226,13 +226,13 @@ pub(crate) const CARDS: crate::Definitions = &[
             ai: &[crate::ai::Hint::ShuffleFromRunnerScore],
             scoring: Some(&crate::behavior::Scoring {
                 score_effect: Some(Side::Runner),
-                ability_area: Some(Side::Runner),
+                abilities: crate::behavior::AgendaAbilities::OnlyInRunnerScore,
                 ..crate::behavior::Scoring::DEFAULT
             }),
             triggers: &[
                 on(Event::Stolen, Effect::Tag(1)),
                 when(Event::Activated, |_| {
-                    Decision::Apply(|g| g.shuffle_from_score())
+                    Decision::Apply(|g| g.shuffle_self_into_rd())
                 }),
             ],
             abilities: &[action(

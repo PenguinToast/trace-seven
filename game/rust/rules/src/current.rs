@@ -14,6 +14,15 @@ pub struct Active {
     remove_on_expiry: bool,
 }
 
+impl Active {
+    fn agenda_text(self) -> Option<crate::PrintId> {
+        // A converted agenda remains a valid choice, but it lost its
+        // original text when added to the score area (CR 10.1.3).
+        self.copied
+            .filter(|print| print.card().kind == crate::Kind::Agenda)
+    }
+}
+
 impl Game {
     pub fn current(&self, owner: Side) -> Option<&Piece> {
         let active = self.current.filter(|c| c.owner == owner)?;
@@ -92,12 +101,16 @@ impl Game {
     pub fn ability_print(&self, p: &Piece) -> crate::PrintId {
         self.current
             .filter(|c| c.source == p.uid)
-            .and_then(|c| c.copied)
+            .and_then(Active::agenda_text)
             .unwrap_or(p.id)
     }
 
+    pub fn copied_choice(&self) -> Option<(&Piece, crate::PrintId)> {
+        Some((self.current(Side::Corp)?, self.current?.copied?))
+    }
+
     pub fn copied_agenda(&self) -> Option<&Piece> {
-        self.current?.copied?;
+        self.current?.agenda_text()?;
         self.current(Side::Corp)
     }
 
@@ -398,6 +411,29 @@ mod tests {
             assert!(hidden.facedown_in_archives);
             assert_eq!((hidden.id, hidden.seen_id), (None, None));
             assert_eq!(public.id, Some(id("pad_campaign").unwrap()));
+        }
+    }
+
+    #[test]
+    fn a_converted_agenda_can_be_selected_without_reactivating_its_previous_text() {
+        let mut g = table();
+        let mut card = g.corp.hand.pop().unwrap();
+        let target = card.uid;
+        card.id = id("director_haas").unwrap();
+        card.faceup = true;
+        card.score_value = Some(2);
+        g.add_to_score_area(card, Runner, false).unwrap();
+        play(&mut g, "media_blitz");
+        g.apply(Action::Select(target)).unwrap();
+        let g = restore(&g);
+        assert_eq!(g.corp_clicks(), 3);
+        assert_eq!(g.runner.points, 2);
+        assert!(g.copied_agenda().is_none());
+        for side in [Runner, Corp] {
+            assert_eq!(
+                view(&g, side, &[])["choices"][0]["valueMessage"]["args"]["0"],
+                "Director Haas"
+            );
         }
     }
 

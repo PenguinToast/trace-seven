@@ -1,5 +1,7 @@
 use super::*;
 
+mod copied;
+
 fn activate(print: &str, mut sites: Value) -> Board {
     let mut agenda = setup(print)["servers"][0].take();
     agenda["id"] = "remote4".into();

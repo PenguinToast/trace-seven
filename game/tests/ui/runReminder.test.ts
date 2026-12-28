@@ -17,6 +17,13 @@ test('Both seats see only the running Conduit’s bonus, matching the actual bre
       assert.equal(other.counters?.virus, 4)
       assert.equal(source.counters?.virus, 2)
       assert.equal(v.runSource?.uid, source.uid)
+      // Shared counters and a locked award can disagree with the live card.
+      for (const virusAccess of [0, 3]) {
+        const runSource: NonNullable<typeof v.runSource> = { ...v.runSource!, virusAccess }
+        assert.deepEqual(runReminder({ ...v, runSource }, runSource), virusAccess
+          ? { key: 'On R&D breach, access +{0} from virus counters', args: { 0: 3 } }
+          : { key: 'No bonus access yet · May add 1 virus when a successful R&D run ends' })
+      }
       assert.deepEqual(runReminder(v, v.runSource!), {
         key: 'On R&D breach, access +{0} from virus counters', args: { 0: 2 },
       })

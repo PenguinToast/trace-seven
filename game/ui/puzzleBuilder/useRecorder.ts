@@ -21,7 +21,15 @@ export function useRecorder({ draft, change, simulate }: RecorderProps) {
   const [index, setIndex] = useState(0)
   const [capture, setCapture] = useState(false)
   const review = reviews[index]
-  const lines = authorLines(draft)
+  // A full review can expand an old implicit install into a separate
+  // decision. Every cursor, timeline and fork uses the server's sequence.
+  // Keep the stored script intact until the author changes the line.
+  const saved = authorLines(draft)
+  const lines = saved.map((line, i) => {
+    const moves = reviews[i]?.moves
+    return moves && moves.length > line.moves.length ? { ...line, moves } : line
+  })
+  const working = lines.some((line, i) => line !== saved[i]) ? withLines(draft, lines) : draft
   const verified = lines.some(line => !line.defense) && lines.every((_, i) => reviews[i]?.verified)
   const [error, fail] = useState<string | Message>()
   const [busy, setBusy] = useState(false)
@@ -79,7 +87,7 @@ export function useRecorder({ draft, change, simulate }: RecorderProps) {
 
   function edit(value: Puzzle, undo = false) {
     const old = withLines(draft, [{ moves: [] }])
-    const next = withLines({ ...value, moves: [], solutionVersion: draft.solutionVersion }, lines)
+    const next = withLines({ ...value, moves: [], solutionVersion: draft.solutionVersion }, saved)
     setHistory(undo ? history.slice(0, -1) : [...history.slice(-69), old])
     change(next)
     invalidate()
@@ -108,20 +116,29 @@ export function useRecorder({ draft, change, simulate }: RecorderProps) {
     return show(next)
   }
 
-  function recording(next: PuzzleLine[], chosen: number, steps: PuzzleLine['moves']) {
+  function recording(next: PuzzleLine[]) {
     // An opponent reply may be recorded before the first solver action.
     // Keep the edition that produced that offer, even on a new branch.
     const start = mode === 'record' && lines.length === 1 && !hasRecording(lines[0]) && board?.solutionVersion != null
       ? { ...draft, solutionVersion: board.solutionVersion } : draft
-    return withLines(start, next.map((l,i) => i === chosen ? { ...l, moves: steps } : l))
+    return withLines(start, next)
+  }
+
+  // A server from before cursor support replays the entire recording.
+  // Never treat that board (or an action appended there) as a prefix.
+  async function rehearse(input: AuthorInput, position: number, length: number) {
+    if (position >= length) return simulate(input)
+    const result = await simulate({ ...input, cursor: position })
+    if (result.cursor !== position) throw Error('This draft changed. Reopen it before saving.')
+    return result
   }
 
   function previewReply(reply: NonNullable<AuthorInput['reply']>, ready: (preview: ReplyOffer['preview']) => void) {
     if (busy || !board?.offer) return Promise.resolve()
     const stop = board.steps?.length ?? 0
-    const puzzle = recording(lines, index, lines[index].moves.slice(0, cursor))
+    const puzzle = recording(lines)
     return request(async current => {
-      const result = await simulate({ puzzle, mode: 'record', line: index, stop, reply })
+      const result = await rehearse({ puzzle, mode: 'record', line: index, stop, reply }, cursor, lines[index].moves.length)
       if (!current()) return
       if (result.error) return fail(result.error)
       // An older server can show this menu but cannot authorize the
@@ -137,16 +154,16 @@ export function useRecorder({ draft, change, simulate }: RecorderProps) {
     const next = seek.lines ?? lines
     const moves = next[chosen].moves
     return request(async current => {
-      const puzzle = recording(next, chosen, moves.slice(0, position))
+      const puzzle = recording(next)
       // Both Record buttons and a fork at the starting position should let
       // the author direct the opponent before Architect takes the first move.
       const newLine = seek.lines ? chosen >= lines.length : mode !== 'record'
       const captureOpening = newLine && !moves.length && openingSide(draft) !== draft.side && seek.stop === undefined
-      const r = await simulate({ puzzle, mode: 'record', line: chosen, action, includeLog: true,
-        stop: seek.stop, capture: seek.capture ?? (captureOpening || (!!action && capture)) })
+      const r = await rehearse({ puzzle, mode: 'record', line: chosen, action, includeLog: true,
+        stop: seek.stop, capture: seek.capture ?? (captureOpening || (!!action && capture)) }, position, moves.length)
       if (!current()) return
       if (captureOpening && seek.capture === undefined) setCapture(true)
-      let updated = seek.lines ? recording(next, chosen, moves) : undefined
+      let updated = seek.lines ? puzzle : undefined
       let full = !action && position === moves.length && !r.offer
       if (action && r.moves.length > position) {
         const { solutionVersion } = r
@@ -156,9 +173,10 @@ export function useRecorder({ draft, change, simulate }: RecorderProps) {
           !!r.view.winner && r.moves.length < moves.length
         )
         if (split) setPrevious({ draft, index })
-        if (split || r.moves.length >= moves.length) {
-          updated = { ...recording(next, chosen, r.moves), solutionVersion }
-          full = true
+        full = split || r.moves.length >= moves.length
+        if (split || r.moves.length > moves.length) {
+          updated = withLines({ ...puzzle, solutionVersion },
+            next.map((line, i) => i === chosen ? { ...line, moves: r.moves } : line))
         }
       }
       // A solver edit can create or resolve a duplicate of another win.
@@ -188,5 +206,5 @@ export function useRecorder({ draft, change, simulate }: RecorderProps) {
     return play(lines[i].moves.length, undefined, { index: i, lines: next })
   }
 
-  return { mode, board, review, reviews, verified, lines, index, capture, setCapture, cursor, branch, previous, history, busy: pendingRequest(busy), error, fail, edit, play, previewReply, setDefense, show, restore, finishEdits }
+  return { mode, board, review, reviews, verified, working, lines, index, capture, setCapture, cursor, branch, previous, history, busy: pendingRequest(busy), error, fail, edit, play, previewReply, setDefense, show, restore, finishEdits }
 }

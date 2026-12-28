@@ -108,14 +108,6 @@ pub(super) fn validate(g: &Game, source: Uid, bid: Bid, offered: bool) -> Result
     Ok(())
 }
 
-fn agenda_modifiers(g: &Game) -> impl Iterator<Item = &'static Modifier> + '_ {
-    g.corp
-        .scored
-        .iter()
-        .filter_map(|p| definition(p.id))
-        .flat_map(|d| d.modifiers)
-}
-
 pub fn link(g: &Game, bid: Bid) -> i16 {
     if bid.ignore_link { 0 } else { runner::link(g) }
 }
@@ -133,9 +125,9 @@ pub(super) fn begin(g: &mut Game, source: Uid, mut bid: Bid) -> Result<()> {
 
 pub(super) fn begin_at(g: &mut Game, source: Uid, mut bid: Bid) -> Result<()> {
     if bid.row.is_some() {
-        for modifier in agenda_modifiers(g) {
+        for (_, modifier) in g.agenda_modifiers() {
             if let Modifier::SubroutineTraceBonus(n) = modifier {
-                bid.base = bid.base.saturating_add(*n);
+                bid.base = bid.base.saturating_add(n);
             }
         }
     }
@@ -152,8 +144,9 @@ pub(super) fn begin_at(g: &mut Game, source: Uid, mut bid: Bid) -> Result<()> {
             }
         }
     }
-    bid.ignore_link =
-        !g.traced && agenda_modifiers(g).any(|m| *m == Modifier::IgnoreFirstTraceLink);
+    bid.ignore_link = !g.traced
+        && g.agenda_modifiers()
+            .any(|(_, m)| m == Modifier::IgnoreFirstTraceLink);
     bid.runner_first = g.active_run().is_some()
         && g.current_modifiers()
             .any(|m| m == Modifier::ReverseTraceDuringRun);
@@ -314,16 +307,10 @@ pub(super) fn commit(g: &mut Game, source: Uid, bid: Bid, side: Side, n: i16) ->
     let debit = pay::pay_trace(g, n)?;
     // The payment can increase the Corp's available bid in a reversed trace.
     let income: Vec<_> = g
-        .corp
-        .scored
-        .iter()
-        .filter_map(|p| {
-            definition(p.id)?.modifiers.iter().find_map(|m| match m {
-                Modifier::IncomePerTraceCredits(step) => {
-                    n.checked_div(*step).map(|gain| (p.uid, gain))
-                }
-                _ => None,
-            })
+        .agenda_modifiers()
+        .filter_map(|(p, m)| match m {
+            Modifier::IncomePerTraceCredits(step) => n.checked_div(step).map(|gain| (p.uid, gain)),
+            _ => None,
         })
         .collect();
     for (uid, gain) in income {

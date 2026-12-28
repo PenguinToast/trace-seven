@@ -3,8 +3,7 @@ use super::*;
 #[test]
 fn only_the_activated_conduit_appears_during_all_three_accesses() {
     let mut data = setup(Runner);
-    data["rig"] =
-        json!([{"id":"conduit","counters":{"virus":4}},{"id":"conduit","counters":{"virus":2}}]);
+    data["rig"] = json!([{"id":"conduit","counters":{"virus":4}},"conduit",{"id":"hivemind","counters":{"virus":2}}]);
     let mut t = Table::position(data);
     let g = t.game.trusted_game();
     let source = g.rig[1].uid;
@@ -26,7 +25,8 @@ fn only_the_activated_conduit_appears_during_all_three_accesses() {
                     .iter()
                     .find(|p| p["uid"] == id)
                     .unwrap();
-                assert_eq!(source["counters"]["virus"], 2);
+                assert!(source["counters"]["virus"].as_u64().unwrap_or_default() == 0);
+                assert_eq!(board["runSource"]["virusAccess"], 2);
             }
             t.apply(leave);
         } else {

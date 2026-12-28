@@ -363,6 +363,9 @@ impl Board<'_> {
         }
         if let Some(p) = r.source.and_then(|uid| g.public_piece(uid)) {
             run.source = json!({"id":p.id.name(),"uid":g.handle(p)});
+            if let Some(n) = r.virus_access(g) {
+                run.source["virusAccess"] = n.into();
+            }
         }
         if (r.replaced
             || r.single_access

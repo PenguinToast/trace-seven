@@ -297,7 +297,9 @@ impl Seat<'_> {
         use trace7_rules::cards::ability::Cost;
         if self.opponent.is_none()
             || !self.view.active.is_corp()
-            || !self.rig().any(|p| p.counters.virus >= 4)
+            // The actual width check below includes shared and protected
+            // counters. No individual program needs to hold four.
+            || !self.rig().any(|p| p.counters.virus > 0)
             || self.view.servers.iter().any(|s| s.root.iter().any(agenda))
             || self.hand.iter().any(agenda)
             || self.purge_loss() > 0
@@ -399,7 +401,7 @@ impl Seat<'_> {
                     if let Effect::AddVirus(n) = e { Some(i64::from(n)) } else {None}
                 ).sum::<i64>();
                 effects(id, Event::TurnStarted).any(|e| matches!(e,
-                    Effect::Runner(RunnerEffect::DerezHostAt(n)) if p.counters.virus + growth >= i64::from(n)))
+                    Effect::Runner(RunnerEffect::DerezHostAt(n)) if self.counted_viruses(p, false) + growth >= i64::from(n)))
             })).filter_map(|ice| printed(ice)?.cost.map(i64::from)).max().unwrap_or(0)
     }
 

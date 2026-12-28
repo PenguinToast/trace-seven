@@ -128,6 +128,12 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Copied abilities, counters and puzzle recordings · December 28, 2026
+
+Exercised the decision panel and run reminder with synthetic Rust views on 45 Chromium and 35 WebKit profiles. Both hands passed, including short landscape phones, all ten iPhone Duo layouts, folds, safe areas and mixed pointers. Opened the run source for both seats and checked the shared access bonus. Spent a virus counter from each eligible holder in separate combined breaks and verified the submitted keys. Checked the purge count, a disabled play and its seven-credit explanation, the affordable play and the copied two-click ability.
+
+Exercised the puzzle recorder with simulated replies. Repeating an opening kept the rest of the solution, a replacement could be undone, and a historical implicit install occupied the right step. A server that omitted the requested cursor left the draft unchanged. Separate socket tests exercised the real editor. The layout checks used emulated browsers and individual components in English. They did not cover physical devices, screen readers or a full match per layout.
+
 ### Repeated protection and reaction prompts · December 28, 2026
 
 Exercised the React table on all 45 Chromium and 35 WebKit profiles with the right hand in English and the left hand in German. Included short landscape phones, all ten iPhone Duo layouts, safe areas, folds and mixed pointers. Checked the copy count and accessible labels in the compact offer and picker, opened the inspector and log, and resized with the picker open. Verified the submitted keys for Protect, individual and group skips, a different protector, hosted copies, Manual timing, multiple targets, a grouped search and both seats’ repeated reactions. Checked encounter-specific skips separately.

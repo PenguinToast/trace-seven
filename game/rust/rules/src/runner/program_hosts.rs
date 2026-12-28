@@ -305,12 +305,6 @@ impl Game {
             })
     }
 
-    pub fn has_attachment_target(&self) -> bool {
-        self.rig
-            .iter()
-            .any(|p| p.faceup && p.id.card().has_subtype("icebreaker"))
-    }
-
     pub(crate) fn check_host_capacity(&mut self, id: crate::PrintId) -> Result<()> {
         let Some(rules) = definition(id)
             .and_then(|d| d.program_host)

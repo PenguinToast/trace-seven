@@ -44,20 +44,13 @@ impl CorpResponse {
             match *action {
                 Action::Ability { uid, index } => {
                     let p = g.piece(uid)?;
-                    let d = definition(p.id)?;
-                    if start && !d.timing.carry_from_start
+                    let text = g.printed_ability(p, index)?;
+                    if start && !text.definition.timing.carry_from_start
                         || !priority::smart_ability(g, uid, index, "response")
                     {
                         continue;
                     }
-                    offers.push(Offer::Ability {
-                        source: p.handle,
-                        print: p.id,
-                        index,
-                        cost: d.ability(index)?.cost,
-                        used: p.used,
-                        counters: counters(p),
-                    });
+                    offers.push(Offer::ability(p, text));
                 }
                 // Neither the presence nor the price of a facedown purge
                 // can be part of the authorization seen by the Runner.

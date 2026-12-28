@@ -494,7 +494,7 @@ fn free_retry_bypasses_the_previous_encounter_only_once() {
     g.apply(Action::Answer(true)).unwrap();
     assert_eq!(active(&g).unwrap().retry_ice, Some(ice));
     pass(&mut g, Window::Movement);
-    assert_eq!(active(&g).unwrap().passed_ice, vec![ice]);
+    assert_eq!(active(&g).unwrap().passed_ice, [InstallationRef::bind(ice)]);
     assert!(active(&g).unwrap().spec.follow_up.is_none());
     assert_eq!(g.runner.clicks, 3);
 }

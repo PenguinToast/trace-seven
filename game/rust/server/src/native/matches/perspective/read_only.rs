@@ -66,7 +66,7 @@ impl ReadOnly {
             object(access)?.retain(|k, _| matches!(k.as_str(), "id" | "from" | "index" | "total"));
         }
         if let Some(source) = board.get_mut("runSource") {
-            object(source)?.retain(|k, _| matches!(k.as_str(), "id" | "uid"));
+            trace7_archive::board_fields::filter_run_source(source).map_err(|_| INVALID)?;
         }
         for seat in ["corp", "runner"] {
             let player = object(board.get_mut(seat).ok_or(INVALID)?)?;

@@ -1,8 +1,56 @@
 //! Run-long rows follow one installation, even if the ice changes servers.
 //! Rows granted on subsequent encounters are visible only on the encountered ice.
 use super::*;
+use std::num::NonZeroU32;
 use trace7_cards::ice::Row;
 use trace7_catalog::PrintId;
+
+/// A run can retain a fact about an installation after that installation
+/// has left play. Retiring its reference preserves the slot (and therefore
+/// row ordinals, pass counts and target locks) without a selectable target.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum InstallationRef {
+    Live(NonZeroU32),
+    Retired,
+}
+
+impl InstallationRef {
+    pub(super) fn bind(uid: Uid) -> Self {
+        Self::Live(NonZeroU32::new(uid).expect("an installation cannot be the Corp identity"))
+    }
+
+    pub(super) fn uid(self) -> Option<Uid> {
+        match self {
+            Self::Live(uid) => Some(uid.get()),
+            Self::Retired => None,
+        }
+    }
+
+    pub(super) fn retire(&mut self, uid: Uid) {
+        if self.uid() == Some(uid) {
+            *self = Self::Retired;
+        }
+    }
+}
+
+// Named saves encode a retired reference as zero, the Corp identity's UID.
+// The identity can neither be installed nor supply an installation-bound row.
+impl Serialize for InstallationRef {
+    fn serialize<S: serde::Serializer>(
+        &self,
+        serializer: S,
+    ) -> std::result::Result<S::Ok, S::Error> {
+        self.uid().unwrap_or_default().serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for InstallationRef {
+    fn deserialize<D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> std::result::Result<Self, D::Error> {
+        Ok(NonZeroU32::new(Uid::deserialize(deserializer)?).map_or(Self::Retired, Self::Live))
+    }
+}
 
 /// Provenance used to reconcile a changing layout. Copies from the same
 /// origin retain order, so variable rows disappear last-in, first-out.
@@ -14,22 +62,18 @@ pub enum RowOrigin {
     Variable,
     Printed(usize),
     Grant(usize),
-    Source(Uid),
+    Source(InstallationRef),
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize, Debug)]
 pub(super) enum Grant {
     /// Fixed when this encounter starts, including across nested encounters.
-    Prefix(Uid, u16, PrintId),
-    Borrowed(Uid, trace7_cards::ice::Template),
-    Target(Uid, PrintId),
-    Other(Uid, PrintId),
+    Prefix(InstallationRef, u16, PrintId),
+    Borrowed(InstallationRef, trace7_cards::ice::Template),
+    Target(InstallationRef, PrintId),
+    Other(InstallationRef, PrintId),
     Next(PrintId),
 }
-
-/// UID zero belongs to the Corp identity. It can never be an installed
-/// target, or an installation supplying rows to a live encounter.
-pub(super) const RETIRED: Uid = 0;
 
 /// CR 1.12.1. A new installation cannot revive an old grant. Keep slots
 /// because later ordinals identify rows in live and suspended encounters.
@@ -43,9 +87,7 @@ pub(super) fn forget_ice(run: &mut Run, uid: Uid) {
             Grant::Other(source, _) => source,
             Grant::Next(_) => continue,
         };
-        if *bound == uid {
-            *bound = RETIRED;
-        }
+        bound.retire(uid);
     }
     run.run_types.retain(|(ice, _)| *ice != uid);
 }
@@ -70,7 +112,7 @@ pub(crate) fn inherit(g: &mut Game, target: Uid, donor: Uid) -> Result<()> {
             if template.lookup().is_none() {
                 return Err("Unknown source template");
             }
-            Ok(Grant::Borrowed(target, template))
+            Ok(Grant::Borrowed(InstallationRef::bind(target), template))
         })
         .collect::<Result<Vec<_>>>()?;
     let kinds: Vec<_> = ICE_TYPES
@@ -99,14 +141,18 @@ pub(super) fn entering(run: &mut Run, uid: Uid) {
     run.copies = std::mem::take(&mut run.next_copies);
     for grant in &mut run.grants {
         if let Grant::Next(by) = *grant {
-            *grant = Grant::Target(uid, by);
+            *grant = Grant::Target(InstallationRef::bind(uid), by);
         }
     }
 }
 
 pub(super) fn add_prefix(g: &mut Game, ice: Uid, by: PrintId) -> Result<()> {
     let r = current(g)?;
-    r.grants.push(Grant::Prefix(ice, r.encounter_index, by));
+    r.grants.push(Grant::Prefix(
+        InstallationRef::bind(ice),
+        r.encounter_index,
+        by,
+    ));
     encounter::refresh_rows(g)
 }
 
@@ -124,7 +170,9 @@ pub(super) fn prefixes<'a>(
             .enumerate()
             .filter_map(move |(i, grant)| match *grant {
                 Grant::Prefix(target, index, by)
-                    if encountering && target == ice.uid && index == run.active_encounter() =>
+                    if encountering
+                        && target.uid() == Some(ice.uid)
+                        && index == run.active_encounter() =>
                 {
                     supplied_by(by).map(|row| (RowOrigin::Grant(i), row))
                 }
@@ -149,7 +197,7 @@ pub(super) fn prefixes<'a>(
             .enumerate()
             .rev()
             .filter_map(move |(i, grant)| match *grant {
-                Grant::Borrowed(target, template) if target == ice.uid => {
+                Grant::Borrowed(target, template) if target.uid() == Some(ice.uid) => {
                     Some((RowOrigin::Grant(i), template.borrowed()?))
                 }
                 _ => None,
@@ -161,14 +209,14 @@ pub(super) fn prefixes<'a>(
         if source.host == Some(ice.uid) && source.faceup
             && d.modifiers.contains(&trace7_cards::Modifier::PrefixOnHost)
         {
-            return Some((RowOrigin::Source(source.uid),row));
+            return Some((RowOrigin::Source(InstallationRef::bind(source.uid)),row));
         }
         if !ice.rezzed || !source.rezzed || g.suppressed(source.uid) {
             return None;
         }
         d.modifiers.iter().any(|m| {
             matches!(*m, trace7_cards::Modifier::PrefixOnIce(subtype) if g.ice_has_type(ice, subtype))
-        }).then_some((RowOrigin::Source(source.uid),row))
+        }).then_some((RowOrigin::Source(InstallationRef::bind(source.uid)),row))
     })).filter(move |_| enabled)
 }
 
@@ -188,7 +236,7 @@ pub(super) fn rows(
                     .iter()
                     .enumerate()
                     .filter_map(move |(i, grant)| match *grant {
-                        Grant::Target(target, by) if target == uid => {
+                        Grant::Target(target, by) if target.uid() == Some(uid) => {
                             supplied_by(by).map(|row| (RowOrigin::Grant(i), row))
                         }
                         _ => None,
@@ -198,7 +246,7 @@ pub(super) fn rows(
                     .iter()
                     .enumerate()
                     .filter_map(move |(i, grant)| match *grant {
-                        Grant::Other(source, by) if encountering && source != uid => {
+                        Grant::Other(source, by) if encountering && source.uid() != Some(uid) => {
                             supplied_by(by).map(|row| (RowOrigin::Grant(i), row))
                         }
                         _ => None,
@@ -212,7 +260,8 @@ pub(super) fn rows(
             {
                 return None;
             }
-            supplied_by(source.id).map(|row| (RowOrigin::Source(source.uid), row))
+            supplied_by(source.id)
+                .map(|row| (RowOrigin::Source(InstallationRef::bind(source.uid)), row))
         }))
 }
 
@@ -261,8 +310,10 @@ pub(crate) fn grant_rows(g: &mut Game, uid: Uid, by: PrintId, count: usize) -> R
         return Err("Missing granted subroutine");
     }
     let r = current(g)?;
-    r.grants
-        .extend(std::iter::repeat_n(Grant::Target(uid, by), count));
+    r.grants.extend(std::iter::repeat_n(
+        Grant::Target(InstallationRef::bind(uid), by),
+        count,
+    ));
     if r.ice == Some(uid) && r.phase.name() == "encounter-ice" {
         encounter::refresh_rows(g)?;
     }
@@ -274,7 +325,7 @@ pub(super) fn future(g: &mut Game, source: Uid, next_only: bool) -> Result<()> {
     current(g)?.grants.push(if next_only {
         Grant::Next(by)
     } else {
-        Grant::Other(source, by)
+        Grant::Other(InstallationRef::bind(source), by)
     });
     Ok(())
 }

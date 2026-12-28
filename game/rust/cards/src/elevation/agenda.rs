@@ -96,7 +96,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             scoring: Some(&crate::behavior::Scoring {
                 active: |_, n| n > 0,
-                ability_area: None,
+                abilities: crate::behavior::AgendaAbilities::AlsoInRunnerScore,
                 ..crate::behavior::Scoring::DEFAULT
             }),
             triggers: &[

@@ -2787,7 +2787,11 @@ impl Game {
             Effect::Interrupt(rule) => crate::prevention::interrupt::offer(self, source, rule)?,
             Effect::RunInstruction(rule) => run::instructions::start(self, source, rule)?,
             Effect::ReplaceBreach(cards::selection::Instead::PayForTagAccess) => {
-                if self.run.as_ref().is_some_and(|r| r.breaks.no_access) {
+                if self
+                    .run
+                    .as_ref()
+                    .is_some_and(|r| r.active.history.no_access)
+                {
                     run::finish(self)?;
                 } else {
                     self.ask(Runner, Runner, source, effect)?;
@@ -2812,7 +2816,7 @@ impl Game {
                         .iter()
                         .filter(|p| p.faceup && p.id.card().has_subtype("icebreaker"))
                     {
-                        run.breaks.strengthen_event(p.uid, n)?;
+                        run.active.history.strengthen_event(p.uid, n)?;
                     }
                 }
             }
@@ -3267,7 +3271,7 @@ impl Game {
             Effect::PreventBreach => {
                 if let Some(run) = &mut self.run {
                     run.prevent_breach = true;
-                    run.breaks.no_access = true;
+                    run.active.history.no_access = true;
                 }
             }
             Effect::RedirectOutside(site) => run::reroute::outside(self, site)?,

@@ -140,8 +140,8 @@ pub(super) fn continue_outside(g: &mut Game) -> Result<()> {
     r.bypassed = None;
     r.added_types.clear();
     r.card_types.clear();
-    r.breaks.encounter_bonus.clear();
-    r.breaks.blocked = false;
+    r.allowances.encounter_bonus.clear();
+    r.allowances.blocked = false;
     r.weakened = 0;
     r.zero_intrinsic = false;
     r.open(Window::Inward);

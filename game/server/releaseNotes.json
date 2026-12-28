@@ -2709,5 +2709,16 @@
     "changes": [
       "When only interchangeable copies can prevent a trash, Smart timing now lets you protect a card or skip all copies without choosing one first."
     ]
+  },
+  {
+    "id": "copied-agendas-and-card-costs",
+    "title": "Copied agendas and card costs",
+    "changes": [
+      "The Corp can now use click abilities copied from stolen agendas.",
+      "When you inspect a card in hand, the credit requirement now accounts for extra costs and which credits you can spend.",
+      "You can now spend shared virus counters to boost an icebreaker’s strength and choose which card pays.",
+      "The run reminder now counts shared virus counters for extra accesses. The purge button includes counters on identities.",
+      "In the puzzle editor, repeating the first move of an older solution now keeps the rest of the line."
+    ]
   }
 ]

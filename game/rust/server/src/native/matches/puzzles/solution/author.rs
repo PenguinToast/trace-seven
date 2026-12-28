@@ -198,6 +198,7 @@ struct Input {
     mode: Mode,
     #[serde(default)]
     line: usize,
+    cursor: Option<usize>,
     stop: Option<usize>,
     #[serde(default)]
     capture: bool,
@@ -519,6 +520,17 @@ fn play(request: &Value, mut def: Value, diagnostic: Option<&mut Vec<Value>>) ->
     let selected = lines(&def).nth(input.line).ok_or(INVALID)?;
     let defense = selected["defense"] == true;
     let mut editor = Editor::open(&def, selected, side)?;
+    // The complete recording owns timing and card-pool identity. Seek in
+    // the editor's working copy only, after translating historical steps.
+    if let Some(cursor) = input.cursor {
+        if input.mode != Mode::Record
+            || request.get("moves").is_some()
+            || cursor > editor.moves.len()
+        {
+            return Err(INVALID.into());
+        }
+        editor.moves.truncate(cursor);
+    }
     let mut error = None;
     let mut verified = false;
     if input.mode == Mode::Record {
@@ -571,6 +583,9 @@ fn play(request: &Value, mut def: Value, diagnostic: Option<&mut Vec<Value>>) ->
     }
     let mut out = json!({"view":view,"moves":editor.moves,"validCount":editor.states.len(),"verified":verified,
         "solutionVersion":def["solutionVersion"],"error":error.map(|e|json!({"key":e}))});
+    if let Some(cursor) = input.cursor {
+        out["cursor"] = json!(cursor);
+    }
     if input.include_log && input.mode == Mode::Record {
         out["log"] = json!(editor.logs[viewer as usize]);
     }

@@ -22,7 +22,7 @@ pub use trace7_rules::{
     Activity, AdditionalRez, Cause, ClickChange, CounterKind, CounterPurpose, DamageType, EventId,
     Finish, JournalEntry, Location, ModifierChange, Occurrence, Origin, Outcome, PaymentReason,
     Pool, Receipt, Rule, ScoreExit, ShuffleBatch, Source, TagPurpose, Transaction, WagerGuess,
-    mission::MissionView, terms::CardPayment,
+    mission::MissionView, play::HandBlock, terms::CardPayment,
 };
 use trace7_rules::{Deck, Uid, definition};
 pub use trace7_rules::{corp_extra::orders::Choice as CorpChoice, run::Window as RunWindow};

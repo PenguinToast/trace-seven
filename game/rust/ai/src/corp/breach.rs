@@ -133,18 +133,21 @@ impl Seat<'_> {
             best = source_bonus(run, 0);
         }
         for card in self.rig().filter(|p| !p.suppressed) {
-            let viruses = self.virus_stock(card, purged);
             let Some(id) = card.id else { continue };
             let Some(def) = definition(id) else { continue };
             if let Some(current) = live {
                 if current.source_handle.as_ref() == Some(&card.uid)
                     && let Some(run) = current.instruction.as_ref()
                 {
+                    let viruses = current
+                        .virus_access
+                        .filter(|_| !purged)
+                        .map_or_else(|| self.counted_viruses(card, purged), |n| n as i64);
                     best = best.max(source_bonus(run, viruses));
                 }
             } else {
                 for (_, step) in def.run_abilities() {
-                    best = best.max(source_bonus(step.run, viruses));
+                    best = best.max(source_bonus(step.run, self.counted_viruses(card, purged)));
                 }
             }
         }

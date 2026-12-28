@@ -508,7 +508,8 @@ impl Seat<'_> {
         self.break_cost(tool, ice, strength, rows, EarlierBreaks::default())
             .map(|price| price.settled(tool))
             .filter(|price| {
-                price.power <= tool.counters.power && price.virus <= tool.counters.virus
+                price.power <= tool.counters.power
+                    && price.virus <= self.counted_viruses(tool, false)
             })
     }
 
@@ -532,7 +533,7 @@ impl Seat<'_> {
             grip,
         )?;
         let quote = quote.settled(tool);
-        (quote.power <= tool.counters.power && quote.virus <= tool.counters.virus)
+        (quote.power <= tool.counters.power && quote.virus <= self.counted_viruses(tool, false))
             .then_some((quote.credits, quote.grip))
     }
 
@@ -4234,7 +4235,7 @@ impl Seat<'_> {
                         Access::Virus => self
                             .rig()
                             .find(|p| action.card.as_deref() == Some(&p.uid))
-                            .map_or(0, |p| p.counters.virus),
+                            .map_or(0, |p| self.counted_viruses(p, false)),
                         _ => 0,
                     };
                     let access_value = if self.level == ARCHITECT { 15 } else { 19 };

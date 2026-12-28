@@ -1,5 +1,6 @@
 //! One evaluator for printed play conditions. A forecast supplies only
 //! facts that the deciding seat can know or explicitly hypothesize.
+mod hand;
 use crate::{
     Game,
     cards::{self, Condition, Definition},
@@ -8,6 +9,7 @@ use crate::{
     runner,
     tags::Tags,
 };
+pub use hand::{HandBlock, HandQuote};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Requirements {

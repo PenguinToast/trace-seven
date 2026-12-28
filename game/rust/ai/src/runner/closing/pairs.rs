@@ -445,7 +445,7 @@ impl Seat<'_> {
         let source = if access == Access::Virus {
             self.rig()
                 .find(|p| Some(&p.uid) == a.card.as_ref())
-                .map_or(0, |p| p.counters.virus)
+                .map_or(0, |p| self.counted_viruses(p, false))
         } else {
             self.source_access(access, via)
         };

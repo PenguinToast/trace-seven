@@ -1077,10 +1077,15 @@ impl Actions for Resolution<'_> {
         Ok(())
     }
 
-    fn shuffle_from_score(&mut self) -> Result<()> {
+    fn shuffle_self_into_rd(&mut self) -> Result<()> {
         let g = &mut self.game;
-        let side = g.score_owner(self.source).ok_or("Missing scored card")?;
-        let mut card = g.take_scored(side, self.source)?;
+        let mut card = if let Some(side) = g.score_owner(self.source) {
+            g.take_scored(side, self.source)?
+        } else if g.copied_agenda().is_some_and(|p| p.uid == self.source) {
+            g.detach(self.source)?
+        } else {
+            return Err("Missing shuffle source");
+        };
         card.faceup = false;
         g.rotate(&mut card);
         g.corp.deck.insert(0, card);
@@ -1301,12 +1306,12 @@ impl Actions for Resolution<'_> {
 
     fn add_run_strength(&mut self, amount: i16) -> Result<()> {
         let run = self.game.run.as_mut().ok_or("Missing run")?;
-        run.breaks.strengthen(self.source, amount)
+        run.active.history.strengthen(self.source, amount)
     }
     fn remember_encountered_ice(&mut self) -> Result<()> {
         let run = self.game.run.as_mut().ok_or("Missing run")?;
         if let Some(ice) = run.ice {
-            run.breaks.remember(self.source, ice);
+            run.active.history.remember(self.source, ice);
         }
         Ok(())
     }
@@ -1335,7 +1340,8 @@ impl Actions for Resolution<'_> {
             .run
             .as_mut()
             .ok_or("Missing run")?
-            .breaks
+            .active
+            .history
             .skip_next = count;
         Ok(())
     }

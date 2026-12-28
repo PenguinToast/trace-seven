@@ -99,10 +99,21 @@ impl SuspendedPriority {
 pub(super) struct Outer {
     #[serde(flatten)]
     priority: SuspendedPriority,
+    #[serde(flatten, with = "SuspendedEncounter")]
+    pub(super) encounter: EncounterState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    temporary: Option<Box<EncounterCopy>>,
+}
+
+/// Pre-existing saves use different names for suspended fields and
+/// store the five encounter-only breaker allowances at frame level.
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "EncounterState")]
+struct SuspendedEncounter {
     ice: Option<Uid>,
     pending: Vec<Trigger>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) trigger_parent: Option<crate::EventRef>,
+    trigger_parent: Option<crate::EventRef>,
     schedule: Option<crate::triggers::Schedule>,
     subs: Vec<Sub>,
     copies: u16,
@@ -114,25 +125,36 @@ pub(super) struct Outer {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     card_types: Vec<(Uid, Kind)>,
     boosts: Vec<(Uid, i16)>,
-    bonuses: Vec<(Uid, i16)>,
     zero_intrinsic: bool,
     weakened: i16,
-    protected: bool,
+    #[serde(rename = "protected")]
+    printed_protected: bool,
     #[serde(default)]
     matching_stack: u8,
-    full_break: bool,
+    #[serde(rename = "full_break")]
+    full_break_triggered: bool,
+    #[serde(flatten, with = "SuspendedAllowances")]
+    allowances: breakers::Allowances,
+    #[serde(rename = "advanced")]
+    advanced_before_removal: Option<Uid>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    spent_trash: Vec<Uid>,
+    #[serde(rename = "prevented")]
+    encounter_prevented: bool,
+    #[serde(rename = "index")]
+    encounter_index: u16,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "breakers::Allowances")]
+struct SuspendedAllowances {
+    #[serde(rename = "bonuses")]
+    encounter_bonus: Vec<(Uid, i16)>,
     skip: u8,
     blocked: bool,
     activated: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     used: Vec<Uid>,
-    advanced: Option<Uid>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    spent_trash: Vec<Uid>,
-    prevented: bool,
-    index: u16,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    temporary: Option<Box<EncounterCopy>>,
 }
 
 /// The two existing frame stacks interleave. A fired instruction owns
@@ -152,7 +174,7 @@ impl Run {
     pub(super) fn host_boosts(&self, uid: Uid) -> i16 {
         self.retained_boosts
             .iter()
-            .chain(self.forced.iter().flat_map(|frame| &frame.boosts))
+            .chain(self.forced.iter().flat_map(|frame| &frame.encounter.boosts))
             .filter_map(|&(id, n)| (id == uid).then_some(n))
             .sum()
     }
@@ -231,7 +253,10 @@ impl Run {
         let phase = self
             .borrowed_window()
             .unwrap_or_else(|| self.displayed_phase());
-        let ice = self.forced.first().map_or(self.ice, |outer| outer.ice);
+        let ice = self
+            .forced
+            .first()
+            .map_or(self.ice, |outer| outer.encounter.ice);
         (phase, ice)
     }
 
@@ -298,47 +323,28 @@ fn standalone(
 
 fn enter(g: &mut Game, uid: Uid, temporary: Option<Box<EncounterCopy>>) -> Result<()> {
     let priority = SuspendedPriority::take(g)?;
-    let mut short = Vec::new();
-    let mut long = Vec::new();
-    for boost in std::mem::take(&mut current(g)?.boosts) {
-        if g.pump_retention(boost.0) == Some(breakers::Retention::Independent) {
-            long.push(boost);
-        } else {
-            short.push(boost);
-        }
-    }
+    // Run-long pumps remain live. A host's conditional extension reads
+    // the original from its own frame, so never duplicate that increase.
+    let (long, short) = std::mem::take(&mut current(g)?.boosts)
+        .into_iter()
+        .partition(|&(program, _)| {
+            g.pump_retention(program) == Some(breakers::Retention::Independent)
+        });
     let r = current(g)?;
-    r.boosts = long;
-    let index = r.active_encounter();
+    r.encounter_index = r.active_encounter();
+    r.boosts = short;
+    let encounter = std::mem::replace(
+        &mut r.active.current,
+        EncounterState {
+            ice: Some(uid),
+            boosts: long,
+            ..EncounterState::default()
+        },
+    );
     r.forced.push(Outer {
         priority,
+        encounter,
         temporary,
-        ice: r.ice.replace(uid),
-        index,
-        pending: std::mem::take(&mut r.pending),
-        trigger_parent: r.trigger_parent.take(),
-        schedule: r.schedule.take(),
-        subs: std::mem::take(&mut r.subs),
-        copies: r.copies,
-        bypassed: r.bypassed.take(),
-        assigned: std::mem::take(&mut r.assigned),
-        no_end: r.no_end.take(),
-        added_types: std::mem::take(&mut r.added_types),
-        card_types: std::mem::take(&mut r.card_types),
-        boosts: short,
-        bonuses: std::mem::take(&mut r.breaks.encounter_bonus),
-        zero_intrinsic: std::mem::take(&mut r.zero_intrinsic),
-        weakened: std::mem::take(&mut r.weakened),
-        protected: r.printed_protected,
-        matching_stack: r.matching_stack,
-        full_break: r.full_break_triggered,
-        skip: r.breaks.skip,
-        blocked: r.breaks.blocked,
-        activated: r.breaks.activated,
-        used: std::mem::take(&mut r.breaks.used),
-        advanced: r.advanced_before_removal,
-        spent_trash: std::mem::take(&mut r.spent_trash),
-        prevented: std::mem::take(&mut r.encounter_prevented),
     });
     g.side = Side::Runner;
     g.passed = false;
@@ -347,39 +353,20 @@ fn enter(g: &mut Game, uid: Uid, temporary: Option<Box<EncounterCopy>>) -> Resul
 
 pub(super) fn resume(g: &mut Game) -> Result<()> {
     let r = g.run.as_mut().ok_or("Missing run")?;
-    let outer = r.forced.pop().ok_or("Missing outer encounter")?;
-    let seat = outer.priority.restore(r);
-    r.ice = outer.ice;
-    r.pending = outer.pending;
-    r.trigger_parent = outer.trigger_parent;
-    r.schedule = outer.schedule;
+    let Outer {
+        priority,
+        mut encounter,
+        temporary,
+    } = r.forced.pop().ok_or("Missing outer encounter")?;
+    let seat = priority.restore(r);
     r.broke_subroutine |= r.subs.iter().any(|s| s.broken);
-    r.subs = outer.subs;
-    r.assigned = outer.assigned;
-    r.copies = outer.copies;
-    r.bypassed = outer.bypassed;
-    r.no_end = outer.no_end;
-    r.added_types = outer.added_types;
-    r.card_types = outer.card_types;
-    r.boosts.extend(outer.boosts);
-    r.breaks.encounter_bonus = outer.bonuses;
-    r.zero_intrinsic = outer.zero_intrinsic;
-    r.weakened = outer.weakened;
-    r.printed_protected = outer.protected;
-    r.matching_stack = outer.matching_stack;
-    r.full_break_triggered = outer.full_break;
-    r.breaks.skip = outer.skip;
-    r.breaks.blocked = outer.blocked;
-    r.breaks.activated = outer.activated;
-    r.breaks.used = outer.used;
-    r.advanced_before_removal = outer.advanced;
-    r.spent_trash = outer.spent_trash;
-    r.encounter_prevented = outer.prevented;
-    r.encounter_index = outer.index;
+    r.boosts.append(&mut encounter.boosts);
+    encounter.boosts = std::mem::take(&mut r.boosts);
+    r.active.current = encounter;
     r.apply_replacement(&g.servers);
     // A temporary face owns its own grants, even when its physical card
     // never moved. Drop them after restoring any suspended effects.
-    if let Some(copy) = outer.temporary {
+    if let Some(copy) = temporary {
         g.forget_installation(&copy.face);
     }
     return_priority(g, seat)
@@ -395,34 +382,21 @@ fn return_priority(g: &mut Game, (side, passed): (Side, bool)) -> Result<()> {
     Ok(())
 }
 
-/// The live encounter and suspended frames store the same effects in
-/// different places. Borrow just the installation-bound part of each.
-/// Preserve any fired or broken instruction and its original row ID.
-struct EncounterEffects<'a> {
-    assigned: &'a mut Vec<Uid>,
-    added_types: &'a mut Vec<(crate::Source, Uid, std::borrow::Cow<'static, str>)>,
-    card_types: &'a mut Vec<(Uid, Kind)>,
-    boosts: &'a mut Vec<(Uid, i16)>,
-    bonuses: &'a mut Vec<(Uid, i16)>,
-    used: &'a mut Vec<Uid>,
-    spent_trash: &'a mut Vec<Uid>,
-    subs: &'a mut [Sub],
-}
-
-impl EncounterEffects<'_> {
-    fn forget(self, uid: Uid) {
+impl EncounterState {
+    /// Preserve any fired or broken instruction and its original row ID.
+    fn forget(&mut self, uid: Uid) {
         self.assigned.retain(|&source| source != uid);
         self.added_types.retain(|(_, ice, _)| *ice != uid);
         self.card_types.retain(|&(ice, _)| ice != uid);
         self.boosts.retain(|&(p, _)| p != uid);
-        self.bonuses.retain(|&(p, _)| p != uid);
-        self.used.retain(|&p| p != uid);
+        self.allowances.encounter_bonus.retain(|&(p, _)| p != uid);
+        self.allowances.used.retain(|&p| p != uid);
         self.spent_trash.retain(|&source| source != uid);
-        for row in self.subs {
+        for row in &mut self.subs {
             // A host or root can supply a new row before the suspended
             // encounter refreshes. It must not inherit the old row's state.
-            if row.origin == grants::RowOrigin::Source(uid) {
-                row.origin = grants::RowOrigin::Source(grants::RETIRED);
+            if let grants::RowOrigin::Source(source) = &mut row.origin {
+                source.retire(uid);
             }
         }
     }
@@ -435,12 +409,12 @@ impl Run {
         self.including_suspended(|r| {
             // Bravado still counts the old pass. En Passant can only target
             // the new installation if it too is passed, earning its own slot.
-            if let Some(passed) = r.passed_ice.iter_mut().find(|p| **p == uid) {
-                *passed = grants::RETIRED;
+            for passed in &mut r.passed_ice {
+                passed.retire(uid);
             }
-            for ice in std::iter::once(&mut r.ice).chain(r.forced.iter_mut().map(|f| &mut f.ice)) {
-                if *ice == Some(uid) {
-                    *ice = None;
+            for encounter in r.encounter_states_mut() {
+                if encounter.ice == Some(uid) {
+                    encounter.ice = None;
                 }
             }
         });
@@ -449,35 +423,43 @@ impl Run {
     /// The encounter remembers that its ice was advanced, even if the
     /// counters leave while a different encounter is resolving.
     pub(crate) fn advanced_ice_left(&mut self, uid: Uid) {
-        if self.ice == Some(uid) {
-            self.advanced_before_removal = Some(uid);
-        }
-        for outer in &mut self.forced {
-            if outer.ice == Some(uid) {
-                outer.advanced = Some(uid);
+        for encounter in self.encounter_states_mut() {
+            if encounter.ice == Some(uid) {
+                encounter.advanced_before_removal = Some(uid);
             }
         }
+    }
+
+    fn encounter_states_mut(&mut self) -> impl Iterator<Item = &mut EncounterState> {
+        std::iter::once(&mut self.active.current)
+            .chain(self.forced.iter_mut().map(|frame| &mut frame.encounter))
     }
 
     /// A physical card can return with the same UID. Its new installation
     /// inherits no temporary effects, even from a suspended encounter.
     pub(crate) fn forget_installation(&mut self, piece: &Piece) {
         let uid = piece.uid;
+        // The virus bonus and end trigger belong to this installation.
+        // Retire its binding in the existing save field. Even earlier
+        // readers see no live source. A breach already owns its quota.
+        if self.spec.extra_access == trace7_cards::Access::Virus && self.source == Some(uid) {
+            self.source = None;
+        }
         grants::forget_ice(self, uid);
         // A delayed trash follows its target. An unchosen active Runner
         // reaction follows its source. Both can be waiting in an outer frame.
         self.trash_on_end.retain(|t| t.target != uid);
+        let source = self.source;
         let keep = |t: &Trigger| match t.event {
             RunEvent::Trash(target) => target != uid,
             _ => {
                 t.uid != uid
                     || piece.id.card().side != Side::Runner
-                    || !matches!(t.observer(self.source), crate::runner::Observer::Active)
+                    || !matches!(t.observer(source), crate::runner::Observer::Active)
             }
         };
-        self.pending.retain(keep);
         self.corp_end.retain(keep);
-        self.breaks.forget_installation(uid);
+        self.active.history.forget_installation(uid);
         for target in [
             &mut self.last_encountered,
             &mut self.retry_ice,
@@ -508,30 +490,9 @@ impl Run {
         self.retained_boosts.retain(|&(p, _)| p != uid);
         self.marked_programs.retain(|&program| program != uid);
         self.used_breakers.retain(|&program| program != uid);
-        EncounterEffects {
-            assigned: &mut self.assigned,
-            added_types: &mut self.added_types,
-            card_types: &mut self.card_types,
-            boosts: &mut self.boosts,
-            bonuses: &mut self.breaks.encounter_bonus,
-            used: &mut self.breaks.used,
-            spent_trash: &mut self.spent_trash,
-            subs: &mut self.subs,
-        }
-        .forget(uid);
-        for frame in &mut self.forced {
-            frame.pending.retain(keep);
-            EncounterEffects {
-                assigned: &mut frame.assigned,
-                added_types: &mut frame.added_types,
-                card_types: &mut frame.card_types,
-                boosts: &mut frame.boosts,
-                bonuses: &mut frame.bonuses,
-                used: &mut frame.used,
-                spent_trash: &mut frame.spent_trash,
-                subs: &mut frame.subs,
-            }
-            .forget(uid);
+        for encounter in self.encounter_states_mut() {
+            encounter.pending.retain(keep);
+            encounter.forget(uid);
         }
     }
 
@@ -545,7 +506,7 @@ impl Run {
             || self
                 .forced
                 .iter()
-                .any(|r| active(r.priority.phase, &r.assigned))
+                .any(|r| active(r.priority.phase, &r.encounter.assigned))
     }
 
     pub fn temporary_ice(&self) -> Option<&Piece> {
@@ -593,7 +554,10 @@ impl Run {
         self.forced
             .iter()
             .find(|outer| task < outer.priority.depth)
-            .map_or_else(|| self.active_encounter(), |outer| outer.index)
+            .map_or_else(
+                || self.active_encounter(),
+                |outer| outer.encounter.encounter_index,
+            )
     }
 
     pub(crate) fn active_encounter(&self) -> u16 {

@@ -45,14 +45,11 @@ impl Default for Terms {
 
 impl State {
     pub fn install_discount(&self) -> i16 {
-        match self.installation.grant {
-            Grant::Discount(n) => n.saturating_add(self.installation.earned()),
-            Grant::Waive => 0,
-        }
+        self.installation.discount()
     }
 
     pub(crate) fn free_install(&self) -> bool {
-        matches!(self.installation.grant, Grant::Waive)
+        self.installation.free()
     }
 
     pub(in crate::runner) fn offer_grant(&mut self, grant: Grant) {
@@ -96,6 +93,17 @@ impl State {
 }
 
 impl Terms {
+    pub(in crate::runner) fn free(&self) -> bool {
+        matches!(self.grant, Grant::Waive)
+    }
+
+    pub(super) fn discount(&self) -> i16 {
+        match self.grant {
+            Grant::Discount(n) => n.saturating_add(self.earned()),
+            Grant::Waive => 0,
+        }
+    }
+
     pub(in crate::runner) fn from_heap(&self, uid: Uid) -> bool {
         self.selected
             .as_ref()

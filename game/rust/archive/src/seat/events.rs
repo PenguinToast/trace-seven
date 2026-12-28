@@ -342,7 +342,7 @@ pub(super) fn project(board: &mut Value, audience: Audience) -> Result<(), Error
         scalars(access, ACCESS)?;
     }
     if let Some(source) = board.get_mut("runSource") {
-        scalars(source, CARD)?;
+        super::filter_run_source(source)?;
     }
     for card in rows(board.get_mut("archivesRevealed"))? {
         scalars(card, CARD)?;

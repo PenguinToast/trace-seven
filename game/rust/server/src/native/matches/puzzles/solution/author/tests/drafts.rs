@@ -50,6 +50,32 @@ pub(super) fn apply(p: &mut Value, action: Value) -> Value {
 }
 
 #[test]
+fn an_implicit_install_has_a_separate_step_when_seeking_an_older_recording() {
+    let mut draft = shipped("leapfrog");
+    draft["title"] = "An edited recording".into();
+    draft["solutionVersion"] = 5.into();
+    let expected = draft["moves"].clone();
+    let implicit = draft["moves"].as_array_mut().unwrap().remove(3);
+    assert_eq!(implicit["card"]["id"], "flux_capacitor");
+    let review = record(&draft);
+    assert_eq!(review["moves"], expected);
+    for cursor in [0usize, 3, 4, 5] {
+        let prefix =
+            author_play(&json!({"mode":"record", "cursor":cursor}), draft.clone()).unwrap();
+        assert_eq!(prefix["validCount"], cursor, "{:?}", prefix["error"]);
+        assert_eq!(prefix["solutionVersion"], 5);
+        assert_eq!(
+            prefix["moves"],
+            json!(&expected.as_array().unwrap()[..cursor])
+        );
+        let mut explicit = draft.clone();
+        explicit["moves"] = expected.clone();
+        let same = author_play(&json!({"mode":"record", "cursor":cursor}), explicit).unwrap();
+        assert_eq!(prefix["view"], same["view"]);
+    }
+}
+
+#[test]
 fn editing_permits_both_seats_but_preview_and_record_hide_unseen_cards() {
     let p = sample(Side::Runner);
     for mode in ["edit", "preview", "record"] {

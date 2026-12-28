@@ -370,15 +370,15 @@ impl<'a> Board<'a> {
     pub fn hand_visible(&self, owner: Side) -> impl Fn(&Piece) -> bool {
         let g = self.g;
         let open_grip = owner == Side::Runner
-            && (g.corp.scored.iter().any(|p| {
-                definition(p.id)
-                    .is_some_and(|d| d.modifiers.contains(&trace7_cards::Modifier::ShowGrip))
-            }) || (g.is_tagged()
-                && definition(g.corp.identity.id).is_some_and(|d| {
-                    d.modifiers
-                        .contains(&trace7_cards::Modifier::OpenGripWhileTagged)
-                })
-                && !g.suppressed(g.corp.identity.uid)));
+            && (g
+                .agenda_modifiers()
+                .any(|(_, m)| m == trace7_cards::Modifier::ShowGrip)
+                || (g.is_tagged()
+                    && definition(g.corp.identity.id).is_some_and(|d| {
+                        d.modifiers
+                            .contains(&trace7_cards::Modifier::OpenGripWhileTagged)
+                    })
+                    && !g.suppressed(g.corp.identity.uid)));
         // Slot numbers cannot correlate a private copy across a shuffle.
         let seen = g
             .run

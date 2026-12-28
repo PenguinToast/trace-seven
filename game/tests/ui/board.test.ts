@@ -100,6 +100,9 @@ test('Purge counts installed viruses on ice and its trojan but excludes cards he
   const { count, third } = basicOffers(v, board(v, v.actions).primary)
   assert.equal(count, 5)
   assert.equal(third?.kind, 'purge')
+  const runner = { ...v.runner, identity: { ...v.runner.identity, counters: { virus: 2 } } }
+  const corp = { ...v.corp, identity: { ...v.corp.identity, counters: { virus: 1 } } }
+  assert.equal(basicOffers({ ...v, runner, corp }, v.actions).count, 8)
 })
 
 test('Only a purge with no effect moves to Match, and a lesson can still teach it directly', () => {

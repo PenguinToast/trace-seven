@@ -67,8 +67,8 @@ impl<'a> Seat<'a> {
         let owner = self.game.player(print.card().side);
         self.game
             .installed()
-            .chain(&owner.scored)
             .chain(std::iter::once(&owner.identity))
+            .chain(self.game.agenda_ability_sources())
             .find(|p| p.id == print && self.game.handle(p) == slot)
     }
 
@@ -601,8 +601,10 @@ impl<'a> Seat<'a> {
             Some("runner") => trace7_live::manual::Side::Runner,
             _ => return,
         };
-        let Some(d) = definition(print) else { return };
         let Some(source) = self.ability_source(slot, print) else {
+            return;
+        };
+        let Some(d) = definition(self.game.ability_print(source)) else {
             return;
         };
         let counters = self.game.ability_counters(source);

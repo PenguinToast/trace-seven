@@ -32,6 +32,26 @@ a recurring account and two from the pool spends three. The breaker never
 provided a credit. Trashing it during review would instead make the price
 four, even if the preview showed three.
 
+A [hand quote](rules/src/play/hand.rs) describes one actual copy in the
+current position. Check the cost and spendable balance together for each
+legal placement. A discount at one server and funds restricted to another
+cannot pay for the same install. If prices vary, omit the single price.
+Only show a credit shortfall when every available placement falls short.
+
+[Virus counters](rules/src/runner/virus.rs) live on their physical holders.
+An effect can count or spend counters shared by another program. A board
+payment or purge counts each holder once, including identities. Apply host
+protection to each physical balance before changing any of them. Rewards
+use the sum actually removed. At breach the game commits the initiating
+program’s access bonus once. The same value drives both players’ reminders
+even if an access spends a counter. Leaving play before the breach retires
+that installation’s claim, including if the same card returns.
+
+For a strength increase, reserve the counter before quoting later breaks.
+When the player can pay from either card, park the activation until they
+choose. The resulting boost points to the debit on the selected holder.
+A saved prompt resumes at that choice without paying a second time.
+
 [Runner prices](rules/src/runner/install/price.rs) count the programs that
 will remain. At commitment the same calculation captures each source, the
 chosen X where applicable, and the minimum still due for additional costs.

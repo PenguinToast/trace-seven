@@ -59,7 +59,7 @@ export function runSourceFace(v: View, uid: string) {
   return installed(v.rig, uid) ?? v.runner.other.find(f => f.uid === uid)
 }
 
-export function runReminder(v: View, { id, uid }: NonNullable<View['runSource']>, face = runSourceFace(v, uid)): Message | undefined {
+export function runReminder(v: View, { id, uid, virusAccess }: NonNullable<View['runSource']>, face = runSourceFace(v, uid)): Message | undefined {
   const replacement = v.run?.replacement
   if (replacement?.source.uid === uid) {
     const { target, total } = replacement
@@ -74,8 +74,9 @@ export function runReminder(v: View, { id, uid }: NonNullable<View['runSource']>
     if (id === 'pinhole_threading') return msg('Instead, access 1 in another root · Can’t steal or trash agendas')
   }
   if (id === 'conduit') {
-    if (!face) return
-    const n = face.counters?.virus ?? 0
+    if (virusAccess == null && !face) return
+    // Old replay frames only disclosed counters on the source itself.
+    const n = virusAccess ?? face?.counters?.virus ?? 0
     if (v.run?.phase === 'run-end') return msg('When a successful R&D run ends, may add 1 virus')
     return n ? msg('On R&D breach, access +{0} from virus counters', n)
       : msg('No bonus access yet · May add 1 virus when a successful R&D run ends')

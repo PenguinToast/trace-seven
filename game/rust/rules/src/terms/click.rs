@@ -122,12 +122,12 @@ impl Game {
                 (d.play_runs(), false, d.run_notes, !d.pay_extra.is_empty())
             }
             Action::Ability { uid, index } => {
-                let d = definition(self.ability_print(self.piece(uid)?))?;
-                let ability = d.ability(index)?;
+                let text = self.printed_ability(self.piece(uid)?, index)?;
+                let ability = text.ability;
                 (
                     ability.runs(),
                     ability.once,
-                    d.run_notes,
+                    text.definition.run_notes,
                     ability.extra.is_some(),
                 )
             }

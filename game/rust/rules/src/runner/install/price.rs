@@ -2,7 +2,7 @@
 //! needs the total. At commitment, freeze the contributing sources before
 //! a credit reaction can change them. Attribution is by copy, disclosure
 //! by viewer when the installation or play is recorded.
-use super::Grant;
+use super::{Grant, Terms};
 use crate::runner::{self, discount, modifiers, program_hosts as hosts};
 use crate::{Game, Kind, Piece, PrintId, Result, definition};
 use crate::{Source, terms::PriceQuote};
@@ -33,13 +33,13 @@ impl<'a> Subtotal<'a> {
 }
 
 pub(crate) fn extra_cost(g: &Game, p: &Piece) -> i16 {
-    additional(g, p, None)
+    additional(g, p, &g.runner_state.installation, None)
 }
 
-fn additional(g: &Game, p: &Piece, parts: Option<&mut Adjustments>) -> i16 {
+fn additional(g: &Game, p: &Piece, terms: &Terms, parts: Option<&mut Adjustments>) -> i16 {
     let event = p.id.card().kind == Kind::Event;
     // A grant that covers all install costs also waives the additional fees.
-    if !event && g.runner_state.free_install() {
+    if !event && terms.free() {
         return 0;
     }
     let mut total = Subtotal::new(0, parts);
@@ -55,9 +55,7 @@ fn additional(g: &Game, p: &Piece, parts: Option<&mut Adjustments>) -> i16 {
             }
         }
     }
-    if g.runner_state.installation.from_heap(p.uid)
-        || g.runner.discard.iter().any(|q| q.uid == p.uid)
-    {
+    if terms.from_heap(p.uid) || g.runner.discard.iter().any(|q| q.uid == p.uid) {
         for source in runner::active(g) {
             for &m in modifiers(source) {
                 if let Modifier::FromHeapDiscount(n) = m {
@@ -98,9 +96,14 @@ pub(in crate::runner) struct Price {
 }
 
 impl Price {
+    pub(super) fn minimum(&self) -> i16 {
+        self.additional.max(0)
+    }
+
     pub(super) fn for_placement(
         g: &Game,
         p: &Piece,
+        terms: &Terms,
         ordinary: i16,
         parts: Option<&mut Adjustments>,
     ) -> Self {
@@ -110,10 +113,10 @@ impl Price {
         }
         // Before a virus decision this is only a preview. An accepted
         // payment becomes a grant and a declined one contributes nothing.
-        let virus = discount::virus(g, p).unwrap_or(0);
+        let virus = discount::virus(g, p, terms).unwrap_or(0);
         Self {
             ordinary: total.value - virus,
-            additional: additional(g, p, total.parts),
+            additional: additional(g, p, terms, total.parts),
         }
     }
 
@@ -130,15 +133,27 @@ pub(in crate::runner) fn price(g: &Game, p: &Piece) -> Price {
     price_with(g, p, None)
 }
 
-fn ordinary(g: &Game, p: &Piece, mut parts: Option<&mut Adjustments>) -> i16 {
-    let terms = adjusted_with(g, p.id, parts.as_deref_mut());
-    let mut total = Subtotal::new(terms.ordinary, parts);
-    total.apply(p, -terms.printed.total(g));
+fn ordinary(g: &Game, p: &Piece, terms: &Terms, mut parts: Option<&mut Adjustments>) -> i16 {
+    let adjusted = adjusted_for(g, p.id, terms, parts.as_deref_mut());
+    let mut total = Subtotal::new(adjusted.ordinary, parts);
+    total.apply(p, -adjusted.printed.total(g));
     total.value
 }
 
-fn price_with(g: &Game, p: &Piece, mut parts: Option<&mut Adjustments>) -> Price {
-    Price::for_placement(g, p, ordinary(g, p, parts.as_deref_mut()), parts)
+fn price_with(g: &Game, p: &Piece, parts: Option<&mut Adjustments>) -> Price {
+    g.runner_state.installation.price(g, p, parts)
+}
+
+impl Terms {
+    pub(super) fn price(&self, g: &Game, p: &Piece, mut parts: Option<&mut Adjustments>) -> Price {
+        Price::for_placement(
+            g,
+            p,
+            self,
+            ordinary(g, p, self, parts.as_deref_mut()),
+            parts,
+        )
+    }
 }
 
 pub fn cost(g: &Game, p: &Piece) -> i16 {
@@ -149,27 +164,11 @@ pub fn printed_cost(g: &Game, id: PrintId) -> i16 {
     adjusted(g, id).signed(g).max(0)
 }
 
-pub struct HandDestinations {
-    pub unhosted: i16,
-    pub minimum: i16,
-}
-
 impl Game {
-    /// Quote all legal destinations before filtering by funds. The cheapest
-    /// host determines whether lack of credits is a blocker, but it is not
-    /// the destination the player has chosen.
-    pub fn hand_destinations(&self, p: &Piece) -> HandDestinations {
-        let unhosted = self.runner_hand_cost(p.id);
-        let minimum = hosts::destinations(self, p).fold(unhosted, |best, (_, host)| {
-            best.min(unhosted.saturating_sub(host.discount).max(0))
-        });
-        HandDestinations { unhosted, minimum }
-    }
-
-    /// A standing hand action has ordinary modifiers but no permission or
-    /// discount from another card's currently resolving install instruction.
-    pub fn runner_hand_cost(&self, id: PrintId) -> i16 {
-        adjusted_for(self, id, 0, None).signed(self).max(0)
+    /// A standing play uses the actual copy but has no grant, paid
+    /// reduction or counter decision from another action in progress.
+    pub fn runner_hand_cost(&self, p: &Piece) -> i16 {
+        Terms::default().price(self, p, None).discounted(0)
     }
 }
 
@@ -267,14 +266,7 @@ fn event_modifiers(g: &Game, total: &mut Subtotal<'_>) {
 }
 
 pub(super) fn adjusted(g: &Game, id: PrintId) -> Adjusted {
-    adjusted_with(g, id, None)
-}
-
-fn adjusted_with(g: &Game, id: PrintId, parts: Option<&mut Adjustments>) -> Adjusted {
-    if g.runner_state.free_install() && id.card().kind != Kind::Event {
-        return Adjusted::default();
-    }
-    adjusted_for(g, id, g.runner_state.install_discount(), parts)
+    adjusted_for(g, id, &g.runner_state.installation, None)
 }
 
 /// Read install discounts before paying or marking a first install. The menu
@@ -300,13 +292,16 @@ fn install_discounts(g: &Game, id: PrintId, total: &mut Subtotal<'_>) {
     }
 }
 
-fn adjusted_for(
+pub(super) fn adjusted_for(
     g: &Game,
     id: PrintId,
-    install_discount: i16,
+    terms: &Terms,
     parts: Option<&mut Adjustments>,
 ) -> Adjusted {
     let card = id.card();
+    if terms.free() && card.kind != Kind::Event {
+        return Adjusted::default();
+    }
     // Apply discounts for an event's own text and active effects together.
     let mut price = Subtotal::new(card.cost.unwrap_or_default(), parts);
     if card.kind == Kind::Event {
@@ -314,7 +309,7 @@ fn adjusted_for(
     } else {
         // The grant and any paid reductions already belong to the install.
         // Settle their frozen sources after the live modifiers.
-        price.value -= install_discount;
+        price.value -= terms.discount();
         install_discounts(g, id, &mut price);
         let first = first_install(g);
         for source in g.corp_sources() {
@@ -339,11 +334,9 @@ fn adjusted_for(
             }
         }
         if !card.has_subtype("virtual") {
-            for source in &g.corp.scored {
-                for &m in modifiers(source) {
-                    if let Modifier::PhysicalResourceTax(n) = m {
-                        price.apply(source, n);
-                    }
+            for (source, m) in g.agenda_modifiers() {
+                if let Modifier::PhysicalResourceTax(n) = m {
+                    price.apply(source, n);
                 }
             }
         }
@@ -464,7 +457,7 @@ impl Adjustments {
         }
         let net = i32::from(price.ordinary) - i32::from(base) - i32::from(reduction)
             + i32::from(price.additional);
-        let quote = PriceQuote::checked(p.uid, base, net, price.additional.max(0), self.0)?;
+        let quote = PriceQuote::checked(p.uid, base, net, price.minimum(), self.0)?;
         if quote.paid != price.discounted(reduction) {
             return Err("Runner charge does not match its adjustments");
         }
@@ -510,7 +503,7 @@ impl InstallCharge {
         let mut parts = Adjustments::default();
         let mut live = price_with(g, p, Some(&mut parts));
         live.ordinary = live.ordinary.saturating_add(x);
-        if live.discounted(0) != fee || live.additional.max(0) != price.minimum {
+        if live.discounted(0) != fee || live.minimum() != price.minimum {
             return Ok(Self {
                 fee,
                 ..Self::default()
@@ -592,7 +585,7 @@ pub(in crate::runner) fn event_charge(
     let record = g.activity.is_some().then_some(&mut parts);
     let mut price = if waived {
         Price {
-            ordinary: ordinary(g, p, record),
+            ordinary: ordinary(g, p, &g.runner_state.installation, record),
             additional: 0,
         }
     } else {

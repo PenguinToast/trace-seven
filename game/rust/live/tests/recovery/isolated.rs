@@ -623,7 +623,7 @@ fn replay_play(mut g: Game, side: Side, pos: usize) -> ManualMatch {
     card.credits = 0;
     let uid = card.uid;
     let cost = if side == Side::Runner {
-        g.runner_hand_cost(source)
+        g.runner_hand_cost(&card)
     } else {
         g.operation_cost(source)
     };
@@ -1348,4 +1348,60 @@ fn restore_the_public_server_and_type_before_target_selection() {
 #[test]
 fn funding_account_splits_after_access_activation_and_install() {
     verify_group(include_str!("funding.json"), 9);
+}
+
+#[test]
+fn a_forced_encounter_returns_to_the_same_ice_after_a_checkpoint_and_delta() {
+    use trace7_rules::run::Window;
+
+    const SEED: &str = "nested-encounter";
+    let mut board = snapshot::shell(&json!({"match": {"seed": SEED}}));
+    board.side = Side::Runner;
+    board.active = Side::Runner;
+    board.phase = Phase::Action;
+    board.runner.clicks = 4;
+    board.turn = 1;
+    board.serial = 2;
+    board.manual_windows = [true; 2];
+    let [inner, outer] = ["bandwidth", "konjin"].map(|name| {
+        let mut ice = board.corp.deck.pop().unwrap();
+        ice.id = id(name).unwrap();
+        ice.rezzed = true;
+        let uid = ice.uid;
+        board.server_mut("hq").unwrap().ice.push(ice);
+        uid
+    });
+    let mut game = ManualMatch::opened(board);
+    let act = |game: &mut ManualMatch, action: Action| {
+        let seat = game.trusted_game().side;
+        let index = game.menu(seat).iter().position(|a| a == &action).unwrap();
+        game.apply(seat, game.revision(), index).unwrap();
+    };
+    act(&mut game, Action::Run("hq".into()));
+    for _ in 0..10 {
+        if game.trusted_game().run.as_ref().unwrap().phase == Window::EncounterIce {
+            break;
+        }
+        act(&mut game, Action::Continue);
+    }
+    act(&mut game, Action::Bid(0));
+    act(&mut game, Action::Bid(1));
+    act(&mut game, Action::Select(inner));
+    let (mut game, frame) = reload(&game, SEED, "nested", 0, None);
+    let run = game.trusted_game().run.as_ref().unwrap();
+    assert_eq!(run.ice, Some(inner));
+    let row = run.row_id(0).unwrap();
+    act(&mut game, Action::Continue);
+    let (mut game, _) = reload(&game, SEED, "nested", 1, Some(&frame));
+    assert_eq!(
+        game.trusted_game().run.as_ref().unwrap().row_id(0),
+        Some(row)
+    );
+    act(&mut game, Action::Continue);
+    let board = game.trusted_game();
+    let run = board.run.as_ref().unwrap();
+    assert_eq!(board.runner.tags, 1);
+    assert_eq!((run.ice, run.encounters, run.passed), (Some(outer), 2, 0));
+    assert!(!run.forced_encounter());
+    assert!(run.subs.is_empty());
 }

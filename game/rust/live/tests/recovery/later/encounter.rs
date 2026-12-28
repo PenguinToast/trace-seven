@@ -84,10 +84,9 @@ pub(super) fn resolve_row(g: &mut Game, parent: &Value, lookup: impl Fn(&str) ->
     assert_eq!(r.phase, Window::EncounterIce);
     r.successful = false;
     if let Some(class) = parent.get("kindChosen") {
-        r.card_types.push((
-            r.ice.unwrap(),
-            serde_json::from_value(class.clone()).unwrap(),
-        ));
+        let ice = r.ice.unwrap();
+        r.card_types
+            .push((ice, serde_json::from_value(class.clone()).unwrap()));
     }
     if parent["blocked"] == true {
         let mut state = json!(r);

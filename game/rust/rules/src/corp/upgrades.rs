@@ -211,14 +211,9 @@ impl Game {
                 })
             })
             || (card.id.card().kind == Kind::Asset
-                && self
-                    .corp
-                    .scored
-                    .iter()
-                    .filter(|p| !self.suppressed(p.uid))
-                    .filter_map(|p| definition(p.id))
-                    .flat_map(|d| d.modifiers)
-                    .any(|m| matches!(m, Modifier::AssetSubtype(s) if *s==kind)))
+                && self.agenda_modifiers().any(|(p, m)| {
+                    matches!(m, Modifier::AssetSubtype(s) if s == kind) && !self.suppressed(p.uid)
+                }))
     }
 
     /// Physical card identity is important here. A second copy in HQ, or

@@ -147,12 +147,20 @@ fn runner_window(t: &mut Office, phase: trace7_rules::Phase, paid: Option<(Uid, 
 
 #[test]
 fn paid_purge_precedes_a_cashout_or_the_matching_hosts_recurring_derez() {
-    for name in ["fermenter", "tranquilizer"] {
+    for (name, shared) in [
+        ("fermenter", false),
+        ("tranquilizer", false),
+        ("tranquilizer", true),
+    ] {
         let mut t = table();
+        if shared {
+            t.opponent.insert(id("hivemind").unwrap(), 1);
+            virus(&mut t, "hivemind", 1);
+        }
         t.opponent.insert(id(name).unwrap(), 2);
         let ice = t.live("pharos", "rd");
         let payout = name == "fermenter";
-        let target = virus(&mut t, name, if payout { 3 } else { 2 });
+        let target = virus(&mut t, name, if payout { 3 } else { 2 - i16::from(shared) });
         if !payout {
             t.game.piece_mut(target).unwrap().host = Some(ice);
         }

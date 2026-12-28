@@ -138,7 +138,7 @@ impl Game {
             .iter()
             .flat_map(|s| s.root.iter().chain(&s.ice))
             .filter(|p| p.rezzed && p.uid != uid);
-        let agendas = self.scored_agendas(Side::Corp).filter(|p| {
+        let agendas = self.corp_agenda_text().filter(|p| {
             self.active == Side::Runner || self.matches_trigger(p, FirstCorpCardTrashedByRunner)
         });
         for card in std::iter::once(&self.corp.identity)

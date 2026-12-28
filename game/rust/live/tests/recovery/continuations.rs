@@ -184,7 +184,7 @@ pub(super) fn through_run(mut g: Game, record: &Value, aliases: &Aliases) -> Man
             .unwrap();
         let mut card = g.runner.resolving.remove(pos);
         let uid = card.uid;
-        let cost = g.runner_hand_cost(card.id);
+        let cost = g.runner_hand_cost(&card);
         g.runner.credits += cost;
         g.runner.clicks += g.play_clicks(card.id);
         card.faceup = false;

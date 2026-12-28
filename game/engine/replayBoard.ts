@@ -316,7 +316,7 @@ const viewShape = shape({
     order: opt(shape({ cards: list(token), previous: bool, added: list(token), changed: list(token), missing: count })),
     queued: opt(list(shape({ id: card, uid: token, subject: opt(card) }))),
   })),
-  runSource: opt(piece),
+  runSource: opt(shape({ id: card, uid: token, virusAccess: opt(count) })),
   run: opt(shape({ server: token, phase: text, position: integer, credits: opt(integer), replacement: replacement(piece),
     noSpend: opt(bool), noAccess: opt(bool), noSteal: opt(bool),
     ice: opt(token), temporaryIce: opt(face), preventedStop: opt(bool), traversal: opt((v, budget) => v === null || traversal(v, budget)) })),

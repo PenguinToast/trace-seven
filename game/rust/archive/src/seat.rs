@@ -7,7 +7,7 @@ use std::collections::HashSet;
 
 mod events;
 mod face;
-pub use face::{filter_face, filter_run};
+pub use face::{filter_face, filter_run, filter_run_source};
 pub use trace7_visibility::{CentralAliases, mask_central_access};
 
 pub const BOARD_FIELDS: &[&str] = &[

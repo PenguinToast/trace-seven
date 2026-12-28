@@ -144,8 +144,7 @@ impl Seat<'_> {
                     next_rd += rd_charge(id, p.counters.power) as usize;
                 }
                 // A passive count or an unconditional one-click run.
-                // Use just one source: an activation cannot borrow the
-                // virus balances of other programs in the rig.
+                // Use one initiator, including any counters it shares.
                 let when = if rd {
                     Event::RdAccessCount
                 } else {
@@ -163,7 +162,7 @@ impl Seat<'_> {
                             })
                         }))
                 {
-                    virus = virus.max(p.counters.virus as usize);
+                    virus = virus.max(self.counted_viruses(p, false) as usize);
                     if rd {
                         next_rd = 1;
                     } else {
@@ -301,9 +300,10 @@ impl Seat<'_> {
         // one before the count, a neutral arrival earns none.
         let neutral = i64::from(!self.arrival_succeeds(if rd { "rd" } else { "hq" }));
         self.rig()
-            .filter(|p| !p.suppressed && p.counters.virus > 0)
+            .filter(|p| !p.suppressed)
             .filter_map(|p| {
-                grows_access(p.id?, when).then(|| (self.virus_stock(p, purged) - neutral).max(0))
+                grows_access(p.id?, when)
+                    .then(|| (self.counted_viruses(p, purged) - neutral).max(0))
             })
             .sum()
     }

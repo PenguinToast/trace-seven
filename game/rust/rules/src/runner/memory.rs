@@ -181,22 +181,20 @@ pub(super) fn with_providers(
     g: &Game,
     removed: &[Uid],
     candidate: Option<Uid>,
-    fits: impl Fn(&[Uid], &[&Piece]) -> bool,
-) -> bool {
+    fits: impl Fn(&[Uid], &[&Piece]) -> Option<Budget>,
+) -> Option<Budget> {
     fn explore<'a>(
         g: &Game,
         remaining: &[&'a Piece],
         removed: &mut Vec<Uid>,
         locked: &mut Vec<&'a Piece>,
-        fits: &impl Fn(&[Uid], &[&Piece]) -> bool,
-    ) -> bool {
+        fits: &impl Fn(&[Uid], &[&Piece]) -> Option<Budget>,
+    ) -> Option<Budget> {
         // With every undecided provider available at no occupancy, this
         // is an upper bound on all remaining choices. Prune dead branches.
-        if !fits(removed, locked) {
-            return false;
-        }
+        let estimate = fits(removed, locked)?;
         let Some((&p, rest)) = remaining.split_first() else {
-            return true;
+            return Some(estimate);
         };
         if super::program_hosts::leaving(g, p, removed, None) {
             return explore(g, rest, removed, locked, fits);
@@ -204,7 +202,7 @@ pub(super) fn with_providers(
         locked.push(p);
         let kept = explore(g, rest, removed, locked, fits);
         locked.pop();
-        if kept
+        if kept.is_some_and(Budget::covered)
             || locked
                 .iter()
                 .any(|q| super::program_hosts::leaving(g, q, &[], Some(p.uid)))
@@ -214,7 +212,9 @@ pub(super) fn with_providers(
         removed.push(p.uid);
         let dropped = explore(g, rest, removed, locked, fits);
         removed.pop();
-        dropped
+        kept.into_iter()
+            .chain(dropped)
+            .min_by_key(Budget::shortfall)
     }
     if !g.rig.iter().any(|p| p.host.is_some()) {
         return fits(removed, &[]);
@@ -288,20 +288,34 @@ pub(super) struct Room {
 /// cover mandatory additional costs.
 #[derive(Clone, Copy, Default)]
 pub(super) struct Funding {
-    pub value: i32,
+    pub discount: i32,
     pub credits: i32,
 }
 
-impl Funding {
-    fn after(self, payment: Self) -> Self {
+/// The lowest reachable shortfall must use credits and discounts from
+/// one rig that leaves enough memory for the incoming program.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Budget {
+    pub required: i32,
+    pub available: i32,
+    pub minimum: i32,
+}
+
+impl Budget {
+    fn after(self, payment: Funding) -> Self {
         Self {
-            value: (self.value - payment.value).max(0),
-            credits: (self.credits - payment.credits).max(0),
+            required: (self.required - payment.discount).max(self.minimum),
+            available: self.available + payment.credits,
+            ..self
         }
     }
 
-    fn covered(self) -> bool {
-        self.value <= 0 && self.credits <= 0
+    pub(super) fn covered(self) -> bool {
+        self.required <= self.available
+    }
+
+    fn shortfall(&self) -> (i32, i32) {
+        (self.required - self.available, self.required)
     }
 }
 
@@ -333,34 +347,47 @@ impl Room {
         room.keep(incoming, size_in(g, incoming, rig))
     }
 
-    /// For each achievable mix of remaining slots and unpaid fees, keep
-    /// only the lowest price. A hosted payer requires its host to stay.
-    pub(super) fn supports<'a>(
+    /// For each achievable mix of remaining slots and installation price,
+    /// keep the most credits. A hosted payer requires its host to stay.
+    pub(super) fn budget<'a>(
         self,
         g: &'a Game,
         rig: impl Iterator<Item = &'a Piece> + Clone,
         incoming: &Piece,
         providers: &[&Piece],
         payers: &[(&Piece, Funding)],
-        mut needed: Funding,
-    ) -> bool {
+        mut budget: Budget,
+    ) -> Budget {
         struct Support<'a> {
             p: &'a Piece,
             size: i16,
             value: Funding,
         }
         type Balances = BTreeMap<(Room, i32), i32>;
-        fn record(states: &mut Balances, room: Room, due: Funding) {
-            let best = states.entry((room, due.credits)).or_insert(due.value);
-            *best = (*best).min(due.value);
+        fn record(states: &mut Balances, room: Room, due: Budget) {
+            let best = states.entry((room, due.required)).or_insert(due.available);
+            *best = (*best).max(due.available);
         }
-        fn include(node: &Support<'_>, tree: &[Support<'_>], states: &mut Balances) -> bool {
+        fn include(
+            node: &Support<'_>,
+            tree: &[Support<'_>],
+            states: &mut Balances,
+            best: &mut Budget,
+        ) -> bool {
             let mut kept = Balances::new();
-            for (&(room, credits), &value) in states.iter() {
+            for (&(room, required), &available) in states.iter() {
                 if let Some(after) = room.keep(node.p, node.size) {
-                    let due = Funding { value, credits }.after(node.value);
-                    if due.covered() {
-                        return true;
+                    let due = Budget {
+                        required,
+                        available,
+                        ..*best
+                    }
+                    .after(node.value);
+                    if due.shortfall() < best.shortfall() {
+                        *best = due;
+                        if best.covered() {
+                            return true;
+                        }
                     }
                     record(&mut kept, after, due);
                 }
@@ -369,25 +396,26 @@ impl Room {
                 return false;
             }
             for child in tree.iter().filter(|s| s.p.host == Some(node.p.uid)) {
-                if include(child, tree, &mut kept) {
+                if include(child, tree, &mut kept, best) {
                     return true;
                 }
             }
-            for ((room, credits), value) in kept {
-                record(states, room, Funding { value, credits });
+            for ((room, required), available) in kept {
+                record(
+                    states,
+                    room,
+                    Budget {
+                        required,
+                        available,
+                        ..*best
+                    },
+                );
             }
             false
         }
 
-        if needed.covered() {
-            return true;
-        }
-        if !payers
-            .iter()
-            .fold(needed, |due, (_, v)| due.after(*v))
-            .covered()
-        {
-            return false;
+        if budget.covered() || payers.is_empty() {
+            return budget;
         }
         let mut tree = Vec::new();
         for p in rig
@@ -401,11 +429,14 @@ impl Room {
             let depends_on = |q: &Piece| super::program_hosts::leaving(g, q, &[], Some(p.uid));
             if required(g, incoming, providers, p.uid) {
                 // Its memory was already reserved in for_install.
-                needed = needed.after(contribution);
-                if needed.covered() {
-                    return true;
+                budget = budget.after(contribution);
+                if budget.covered() {
+                    return budget;
                 }
-            } else if contribution.value > 0 || payers.iter().any(|(q, _)| depends_on(q)) {
+            } else if contribution.discount > 0
+                || contribution.credits > 0
+                || payers.iter().any(|(q, _)| depends_on(q))
+            {
                 tree.push(Support {
                     p,
                     size: size_in(g, p, rig.clone()),
@@ -414,10 +445,16 @@ impl Room {
             }
         }
         let mut states = Balances::new();
-        record(&mut states, self, needed);
-        tree.iter()
+        record(&mut states, self, budget);
+        for node in tree
+            .iter()
             .filter(|s| !tree.iter().any(|t| s.p.host == Some(t.p.uid)))
-            .any(|node| include(node, &tree, &mut states))
+        {
+            if include(node, &tree, &mut states, &mut budget) {
+                break;
+            }
+        }
+        budget
     }
 }
 

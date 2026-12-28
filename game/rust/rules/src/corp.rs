@@ -37,7 +37,9 @@ impl AdvancementRequirement {
 
 impl Game {
     fn click_abilities(&self, p: &Piece, out: &mut Vec<Action>) {
-        let Some(def) = definition(p.id) else { return };
+        let Some(def) = definition(self.ability_print(p)) else {
+            return;
+        };
         for ability in def.abilities {
             let index = ability.id;
             let allowed = match ability.cost {
@@ -127,19 +129,13 @@ impl Game {
         if self.corp.clicks >= 3 {
             out.push(Action::Purge);
         }
-        self.click_abilities(&self.corp.identity, out);
         // Printed actions follow active-player order, even when a Runner
         // card grants the Corp an action.
-        for p in self
-            .corp_targets()
-            .filter(|p| p.rezzed)
-            .chain(self.scored_sources())
-            .chain(
-                self.rig
-                    .iter()
-                    .filter(|p| p.faceup && !self.suppressed(p.uid)),
-            )
-        {
+        for p in corp_extra::ability_sources(self).chain(
+            self.rig
+                .iter()
+                .filter(|p| p.faceup && !self.suppressed(p.uid)),
+        ) {
             self.click_abilities(p, out);
         }
     }
@@ -906,9 +902,10 @@ impl Game {
             Action::Ability { uid, index } => {
                 let p = self.piece(uid).ok_or("Missing ability")?;
                 let id = p.id;
-                let a = definition(id)
-                    .and_then(|d| d.ability(index))
-                    .ok_or("Unknown ability")?;
+                let a = self
+                    .printed_ability(p, index)
+                    .ok_or("Unknown ability")?
+                    .ability;
                 let cash_out = a.cash_out_effect(self.ability_counters(p));
                 let effects = if cash_out.is_some() {
                     cash_out.as_slice()

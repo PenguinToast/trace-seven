@@ -89,9 +89,8 @@ impl Automation<'_> {
         };
         let g = self.game;
         let Some(p) = g.piece(uid) else { return true };
-        crate::definition(g.ability_print(p))
-            .and_then(|d| d.ability(index))
-            .and_then(|a| a.useful_when)
+        g.printed_ability(p, index)
+            .and_then(|text| text.ability.useful_when)
             .is_none_or(|r| g.requirement_met(p, r))
     }
 

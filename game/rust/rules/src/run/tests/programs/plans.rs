@@ -139,6 +139,87 @@ fn hantu_pays_one_virus_whether_the_pump_is_bundled_or_separate() {
 }
 
 #[test]
+fn hantu_can_pump_from_a_donor_without_spending_an_unrelated_virus() {
+    let mut g = table();
+    let ice = install(&mut g, "karuna");
+    let source = install(&mut g, "hantu");
+    let other = install(&mut g, "datasucker");
+    let donor = install(&mut g, "hivemind");
+    g.piece_mut(other).unwrap().virus = 4;
+    g.runner.credits = 2;
+    begin(&mut g, false);
+    assert!(full(&g, source).is_none());
+    g.piece_mut(donor).unwrap().virus = 1;
+    let all = full(&g, source).unwrap();
+    assert_eq!(action(&g, &all)["counterBoost"]["count"], 1);
+    current(&mut g).unwrap().strengthen(ice, 2);
+    assert!(full(&g, source).is_none());
+    g.piece_mut(donor).unwrap().virus = 2;
+    let all = full(&g, source).unwrap();
+    assert_eq!(action(&g, &all)["counterBoost"]["count"], 2);
+    g.apply(all).unwrap();
+    assert_eq!(broken(&g), [0, 1]);
+    assert_eq!(g.runner.credits, 0);
+    assert_eq!(g.piece(source).unwrap().virus, 0);
+    assert_eq!(g.piece(donor).unwrap().virus, 0);
+    assert_eq!(g.piece(other).unwrap().virus, 4);
+}
+
+#[test]
+fn hantu_waits_for_the_physical_holder_before_pumping_and_charging_selected_rows() {
+    let mut g = table();
+    install(&mut g, "karuna");
+    let source = install(&mut g, "hantu");
+    let donor = install(&mut g, "hivemind");
+    g.piece_mut(source).unwrap().virus = 1;
+    g.piece_mut(donor).unwrap().virus = 1;
+    g.runner.credits = 2;
+    begin(&mut g, false);
+    let base = strength(&g, source).unwrap();
+    let pick = |uid| Action::Runner(runner::Choice::Pick(uid));
+    for count in 0..=2 {
+        let mut game = g.clone();
+        match count {
+            0 => game.apply(quote(&game, source)).unwrap(),
+            1 => drop(selection(&mut game, source, &[1]).unwrap()),
+            _ => game.apply(full(&game, source).unwrap()).unwrap(),
+        };
+        assert_eq!(game.actions(), [pick(source), pick(donor)]);
+        assert_eq!(strength(&game, source), Some(base));
+        assert_eq!(game.runner.credits, 2);
+        assert!(broken(&game).is_empty());
+        for pending in [restore(&game), game] {
+            for uid in [source, donor] {
+                let mut paid = pending.clone();
+                paid.begin_recording();
+                paid.apply(pick(uid)).unwrap();
+                assert_eq!(paid.piece(source).unwrap().virus, i16::from(uid != source));
+                assert_eq!(paid.piece(donor).unwrap().virus, i16::from(uid != donor));
+                assert_eq!(strength(&paid, source), Some(base + 2));
+                assert_eq!(paid.runner.credits, 2 - count);
+                assert_eq!(
+                    broken(&paid),
+                    match count {
+                        0 => vec![],
+                        1 => vec![1],
+                        _ => vec![0, 1],
+                    }
+                );
+                let events = &paid.activity().events;
+                let debit = events.iter().find(|e| matches!(e.fact,
+                    Occurrence::Counter { card, kind: crate::CounterKind::Virus, delta: -1, .. } if card.uid == uid
+                )).unwrap();
+                let boost = events
+                    .iter()
+                    .find(|e| matches!(e.fact, Occurrence::Boost { .. }))
+                    .unwrap();
+                assert_eq!(boost.parent, Some(debit.id));
+            }
+        }
+    }
+}
+
+#[test]
 fn pump_counters_cannot_be_combined_between_identical_installed_copies() {
     let mut g = table();
     let ice = install(&mut g, "pharos");

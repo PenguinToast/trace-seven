@@ -1511,11 +1511,11 @@ pub(crate) const CARDS: crate::Definitions = &[
             ai: &[crate::ai::Hint::ShuffleFromRunnerScore],
             scoring: Some(&Scoring {
                 score_effect: Some(Side::Corp),
-                ability_area: None,
+                abilities: crate::behavior::AgendaAbilities::AlsoInRunnerScore,
                 ..Scoring::DEFAULT
             }),
             triggers: &[when(Event::Activated, |_| {
-                Decision::Apply(|g| g.shuffle_from_score())
+                Decision::Apply(|g| g.shuffle_self_into_rd())
             })],
             abilities: &[action(
                 Cost::Click(1),

@@ -49,7 +49,7 @@ impl Game {
         let rule = (!self.hosted.is_empty())
             .then(|| self.piece(host))
             .flatten()
-            .and_then(|p| Some((p.id, crate::definition(p.id)?.storage?)));
+            .and_then(|p| Some((p.id, crate::definition(self.ability_print(p))?.storage?)));
         self.hosted.iter().filter(move |p| {
             p.host == Some(host)
                 && !p.is_condition()

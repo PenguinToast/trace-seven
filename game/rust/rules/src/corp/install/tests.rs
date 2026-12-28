@@ -246,6 +246,36 @@ fn the_first_free_ice_ignores_outer_tax_and_keeps_the_designated_charge() {
 }
 
 #[test]
+fn a_restricted_install_requires_the_designated_fee_but_can_use_install_money() {
+    let mut g = taxed("hq");
+    let uid = incoming(&mut g, "panic_button");
+    g.corp.credits = 0;
+    let quote = g.hand_quote(g.piece(uid).unwrap());
+    assert_eq!(quote.cost, Some(1));
+    assert_eq!(
+        quote.blocker,
+        Some(crate::play::HandBlock::Credits {
+            required: 1,
+            available: 0
+        })
+    );
+    assert!(at(&g, uid, "hq").is_none());
+    let bank = install(&mut g, "cybersand_harvester");
+    g.piece_mut(bank).unwrap().credits = 1;
+    let mut g = restore(&g);
+    assert!(g.hand_quote(g.piece(uid).unwrap()).blocker.is_none());
+    let action = at(&g, uid, "hq").unwrap();
+    assert!(matches!(action, Action::Install { cost: 1, .. }));
+    g.apply(action).unwrap();
+    if g.actions().contains(&Action::Answer(false)) {
+        g.apply(Action::Answer(false)).unwrap();
+    }
+    assert_eq!(g.piece(bank).unwrap().credits, 0);
+    assert_eq!(g.corp.credits, 0);
+    assert!(g.server("hq").unwrap().root.iter().any(|p| p.uid == uid));
+}
+
+#[test]
 fn an_older_catalog_cannot_discount_an_additional_cost_on_resume() {
     for pool in [5, crate::CURRENT_CARD_POOL] {
         let mut g = taxed("hq");

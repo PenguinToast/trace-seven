@@ -28,6 +28,63 @@ fn restore(game: &ManualMatch) -> ManualMatch {
     resumed
 }
 
+#[test]
+fn a_copied_ability_key_survives_reopen_but_never_switches_to_the_other_printing() {
+    let m = fixture();
+    let mut g = ManualMatch::from_puzzle(&json!({
+        "id":"scope","side":"corp","target":{"kind":"points"},"clicks":3,
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":8,
+                "hand":["media_blitz"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":5,
+                  "scored":["government_contracts","reboot_government_contracts"]}
+    }))
+    .unwrap();
+    let uid = g.trusted_game().corp.hand[0].uid;
+    let play = Action::Play { uid, cost: 2 };
+    for _ in 0..8 {
+        if g.menu(Corp).contains(&play) {
+            break;
+        }
+        step(&mut g, &Action::Continue);
+    }
+    step(&mut g, &play);
+    let select = |print: &str| {
+        let mut branch = restore(&g);
+        let target = branch
+            .trusted_game()
+            .runner
+            .scored
+            .iter()
+            .find(|p| p.id.name() == print)
+            .unwrap()
+            .uid;
+        step(&mut branch, &Action::Select(target));
+        for _ in 0..8 {
+            if let Some(i) = branch
+                .menu(Corp)
+                .iter()
+                .position(|a| matches!(a, Action::Ability { uid: u, .. } if *u == uid))
+            {
+                let key = SignedMenu::new(&m, &branch, Corp).key(i);
+                return (restore(&branch), key);
+            }
+            step(&mut branch, &Action::Continue);
+        }
+        panic!("missing copied ability");
+    };
+    let (mut original, key) = select("government_contracts");
+    let (reboot, _) = select("reboot_government_contracts");
+    assert!(SignedMenu::new(&m, &reboot, Corp).authorize(&key).is_err());
+    let index = SignedMenu::new(&m, &original, Corp)
+        .authorize(&key)
+        .unwrap();
+    original.apply(Corp, original.revision(), index).unwrap();
+    let paid = restore(&original);
+    let corp = &paid.trusted_game().corp;
+    assert_eq!((corp.clicks, corp.credits), (0, 10));
+    assert!(SignedMenu::new(&m, &paid, Corp).authorize(&key).is_err());
+}
+
 // historicalAgendas: a refreshed offer must not reinterpret the previous
 // storage action. Hold the signed match, head, seat and ability constant.
 #[test]

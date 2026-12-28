@@ -48,6 +48,15 @@ pub type AfterCounters = fn(&mut dyn Actions, i16) -> Result<Option<Victory>>;
 
 pub type Callback = fn(&Context) -> Decision;
 
+/// A permission to activate in a normally inactive zone is different from
+/// a restriction to that zone. Text on an active Current is in neither score area.
+#[derive(Clone, Copy, Debug)]
+pub enum AgendaAbilities {
+    Active,
+    AlsoInRunnerScore,
+    OnlyInRunnerScore,
+}
+
 /// Adding a card to a score area is distinct from scoring or stealing it.
 /// Existing counters survive transfers and a puzzle starts after placement.
 #[derive(Debug)]
@@ -57,8 +66,7 @@ pub struct Scoring {
     pub points: fn(i16, i16) -> i16,
     /// Number of excess advancements per additional counter, if any.
     pub overadvance: Option<u8>,
-    /// Score area in which the Corp can use printed abilities. None permits either.
-    pub ability_area: Option<Side>,
+    pub abilities: AgendaAbilities,
     /// Display an ongoing public effect even without agenda counters.
     pub score_effect: Option<Side>,
     /// Whether this copy can be forfeited from either score area, regardless of value.
@@ -94,7 +102,7 @@ impl Scoring {
         active: |side, n| side == Side::Corp && n > 0,
         points: |printed, _| printed,
         overadvance: None,
-        ability_area: Some(Side::Corp),
+        abilities: AgendaAbilities::Active,
         score_effect: None,
         forfeitable: true,
         pending_this_turn: false,
@@ -127,9 +135,13 @@ impl Scoring {
 }
 
 impl crate::Definition {
-    pub fn abilities_in_score(&self, owner: Side) -> bool {
+    pub fn agenda_abilities_apply(&self, score_owner: Option<Side>) -> bool {
         let rule = self.scoring.unwrap_or(&Scoring::DEFAULT);
-        rule.ability_area.is_none_or(|side| side == owner)
+        match rule.abilities {
+            AgendaAbilities::Active => score_owner != Some(Side::Runner),
+            AgendaAbilities::AlsoInRunnerScore => true,
+            AgendaAbilities::OnlyInRunnerScore => score_owner == Some(Side::Runner),
+        }
     }
 
     /// A fixed addition to this scored copy, distinct from loading its
@@ -351,7 +363,7 @@ pub trait Actions {
     fn shuffle_source_into_deck(&mut self) -> Result;
     /// Prevent another run on this server this turn. Returns whether the run succeeded.
     fn block_attacked_server(&mut self) -> Result<bool>;
-    fn shuffle_from_score(&mut self) -> Result;
+    fn shuffle_self_into_rd(&mut self) -> Result;
     fn forfeit_self(&mut self) -> Result;
     fn trash_resource_subtypes(&mut self, subtypes: &[&str]) -> Result {
         self.trash_runner_type(trace7_catalog::Kind::Resource, subtypes)

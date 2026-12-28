@@ -4,6 +4,7 @@ mod follow;
 mod price;
 mod terms;
 use super::{Choice, INVALID, Pending, ask, modifiers};
+use crate::play::{HandBlock, HandQuote};
 use crate::{Action, Game, Kind, Phase, Piece, PrintId, Result, Side::Runner, Uid, definition};
 pub(super) use follow::FollowUp;
 use price::{InstallCharge, adjusted, contributes, first_install, first_install_amount};
@@ -98,43 +99,46 @@ fn fundable(
     if incoming.id.card().kind != Kind::Program {
         return true;
     }
+    // The offer has already checked its price. If no removable program
+    // can change it or supply credits we only need to check memory.
+    if !modifiers(incoming)
+        .iter()
+        .any(|m| matches!(m, Modifier::IcebreakerDiscount(_)))
+        && !g
+            .rig
+            .iter()
+            .any(|p| p.credits > 0 && p.id.card().kind == Kind::Program)
+    {
+        return fits(g, incoming, removed, candidate);
+    }
     pool::with_providers(g, removed, candidate, |removed, providers| {
-        fits_with_funding(g, incoming, removed, candidate, funding, providers)
+        program_budget(
+            g,
+            incoming,
+            removed,
+            candidate,
+            funding,
+            providers,
+            &g.runner_state.installation,
+        )
+        .filter(|budget| budget.covered())
     })
+    .is_some()
 }
 
-fn fits_with_funding(
+fn program_budget(
     g: &Game,
     incoming: &Piece,
     removed: &[Uid],
     candidate: Option<Uid>,
     funding: Funding,
     providers: &[&Piece],
-) -> bool {
-    let host = incoming
-        .host
-        .and_then(|uid| g.rig.iter().find(|p| p.uid == uid));
-    if host.is_some_and(|p| hosts::leaving(g, p, removed, candidate)) {
-        return false;
-    }
+    grant: &Terms,
+) -> Option<pool::Budget> {
+    let room = free_memory_after_install(g, incoming, removed, candidate, providers)?;
     let rig = pool::retained(g, removed, candidate);
-    let Some(available) = free_memory_after_install(g, incoming, rig.clone(), providers) else {
-        return false;
-    };
-    let discounting = modifiers(incoming)
-        .iter()
-        .any(|m| matches!(m, Modifier::IcebreakerDiscount(_)));
-    if !discounting
-        && !g
-            .rig
-            .iter()
-            .any(|p| p.credits > 0 && p.id.card().kind == Kind::Program)
-    {
-        return true;
-    }
-    let terms = adjusted(g, incoming.id);
-    let mut budget =
-        i32::from(crate::pay::install(g, incoming.id)) + i32::from(funding.credit_change);
+    let terms = price::adjusted_for(g, incoming.id, grant, None);
+    let mut available = i32::from(crate::pay::install(g, incoming.id));
     let mut programs = Vec::new();
     for p in g
         .rig
@@ -142,28 +146,28 @@ fn fits_with_funding(
         .filter(|p| p.faceup && p.id.card().kind == Kind::Program)
     {
         let credits = i32::from(crate::pay::install_credit(g, p, incoming.id));
-        budget -= credits;
+        available -= credits;
         if hosts::leaving(g, p, removed, candidate) {
             continue;
         }
-        let value = credits
-            + if contributes(p) {
-                i32::from(terms.per_breaker())
-            } else {
-                0
-            };
-        if value > 0 {
-            programs.push((p, pool::Funding { value, credits }));
+        let discount = if contributes(p) {
+            i32::from(terms.per_breaker())
+        } else {
+            0
+        };
+        if discount > 0 || credits > 0 {
+            programs.push((p, pool::Funding { discount, credits }));
         }
     }
     // The retained programs can supply either credits or breaker
     // discounts against this price. Only credits can meet its minimum.
-    let price = Price::for_placement(g, incoming, terms.before_breakers(), None);
-    let shortfall = pool::Funding {
-        value: i32::from(price.discounted(funding.reduction)) - budget,
-        credits: (i32::from(price.additional.max(0)) - budget).max(0),
+    let price = Price::for_placement(g, incoming, grant, terms.before_breakers(), None);
+    let budget = pool::Budget {
+        available,
+        required: funding.required(&price),
+        minimum: i32::from(price.minimum()) - i32::from(funding.credit_change),
     };
-    available.supports(g, rig, incoming, providers, &programs, shortfall)
+    Some(room.budget(g, rig, incoming, providers, &programs, budget))
 }
 
 pub fn replacement_options<'a>(
@@ -204,12 +208,17 @@ pub(super) fn eligible(g: &Game, p: &Piece) -> bool {
 
 // Reserve memory for the incoming program and for its host, which cannot
 // be removed to make room. The same restriction applies to free installs.
-fn free_memory_after_install<'a>(
-    g: &'a Game,
+fn free_memory_after_install(
+    g: &Game,
     incoming: &Piece,
-    rig: impl Iterator<Item = &'a Piece> + Clone,
+    removed: &[Uid],
+    candidate: Option<Uid>,
     providers: &[&Piece],
 ) -> Option<pool::Room> {
+    if hosts::leaving(g, incoming, removed, candidate) {
+        return None;
+    }
+    let rig = pool::retained(g, removed, candidate);
     pool::Room::for_install(
         g,
         rig.clone(),
@@ -219,31 +228,29 @@ fn free_memory_after_install<'a>(
     )
 }
 
+fn fits(g: &Game, incoming: &Piece, removed: &[Uid], candidate: Option<Uid>) -> bool {
+    incoming.id.card().kind != Kind::Program
+        || pool::with_providers(g, removed, candidate, |removed, providers| {
+            free_memory_after_install(g, incoming, removed, candidate, providers)
+                .map(|_| pool::Budget::default())
+        })
+        .is_some()
+}
+
+fn placements<'a>(g: &'a Game, p: &'a Piece) -> impl Iterator<Item = std::borrow::Cow<'a, Piece>> {
+    use std::borrow::Cow;
+    let ordinary = (!hosts::requires_breaker(p)).then_some(Cow::Borrowed(p));
+    ordinary
+        .into_iter()
+        .chain(hosts::destinations(g, p).map(|(host, _)| {
+            let mut incoming = p.clone();
+            incoming.host = Some(host.uid);
+            Cow::Owned(incoming)
+        }))
+}
+
 pub(super) fn eligible_free(g: &Game, p: &Piece) -> bool {
-    if !permitted(g, p) {
-        return false;
-    }
-    let fits = |incoming: &Piece| {
-        incoming.id.card().kind != Kind::Program
-            || pool::with_providers(g, &[], None, |removed, providers| {
-                !hosts::leaving(g, incoming, removed, None)
-                    && free_memory_after_install(
-                        g,
-                        incoming,
-                        pool::retained(g, removed, None),
-                        providers,
-                    )
-                    .is_some()
-            })
-    };
-    if !hosts::requires_breaker(p) && fits(p) {
-        return true;
-    }
-    hosts::destinations(g, p).any(|(host, _)| {
-        let mut incoming = p.clone();
-        incoming.host = Some(host.uid);
-        fits(&incoming)
-    })
+    permitted(g, p) && placements(g, p).any(|incoming| fits(g, &incoming, &[], None))
 }
 
 pub(super) fn eligible_with(g: &Game, p: &Piece, discount: i16) -> bool {
@@ -260,15 +267,62 @@ pub(super) fn permitted(g: &Game, p: &Piece) -> bool {
 }
 
 pub(super) fn can_pay(g: &Game, p: &Piece, funding: Funding) -> bool {
-    permitted(g, p)
-        && ((!hosts::requires_breaker(p) && affordable(g, p, funding))
-            || hosts::funded_choices(g, p, funding).next().is_some())
+    permitted(g, p) && placements(g, p).any(|incoming| affordable(g, &incoming, funding))
 }
 
 pub(super) fn affordable(g: &Game, p: &Piece, funding: Funding) -> bool {
     !blocked(g, p)
         && funding.covers(&price(g, p), crate::pay::install(g, p.id))
         && fundable(g, p, &[], None, funding)
+}
+
+impl Game {
+    /// Compare reachable destinations before filtering them by price.
+    /// Each candidate keeps its own memory, discounts and paying accounts.
+    pub(crate) fn runner_hand_quote(&self, p: &Piece) -> HandQuote {
+        let terms = Terms::default();
+        let funding = Funding::with_terms(self, p, &terms, 0, 0);
+        let quote = |incoming: &Piece| {
+            let price = terms.price(self, incoming, None);
+            let (required, available) = match incoming.id.card().kind {
+                Kind::Program => {
+                    let budget = pool::with_providers(self, &[], None, |removed, providers| {
+                        program_budget(self, incoming, removed, None, funding, providers, &terms)
+                    })?;
+                    (budget.required, crate::bounded_stat(budget.available))
+                }
+                Kind::Event => (
+                    funding.required(&price),
+                    crate::pay::event(self, incoming.id),
+                ),
+                _ => (
+                    funding.required(&price),
+                    crate::pay::install(self, incoming.id),
+                ),
+            };
+            Some(HandQuote::fixed(
+                price.discounted(0),
+                crate::bounded_stat(required),
+                available,
+            ))
+        };
+        let blocker = if hosted(p) && self.ice_hosts_for(p.id).next().is_none() {
+            HandBlock::Ice
+        } else if let Some(result) = placements(self, p)
+            .filter_map(|incoming| quote(&incoming))
+            .reduce(HandQuote::alternative)
+        {
+            return result;
+        } else if hosts::requires_breaker(p) && hosts::destinations(self, p).next().is_none() {
+            HandBlock::Attachment
+        } else {
+            HandBlock::Memory
+        };
+        HandQuote {
+            cost: Some(self.runner_hand_cost(p)),
+            blocker: Some(blocker),
+        }
+    }
 }
 
 /// Recompute the actual offer after each preceding benefit. Credits
@@ -763,7 +817,7 @@ pub(crate) fn install_quote(g: &Game, action: &Action) -> Option<InstallQuote> {
     if variable_price(g, incoming).is_some()
         || choosing
             && (super::discount::available(g, incoming).is_some()
-                || super::discount::virus(g, incoming).is_some())
+                || super::discount::virus(g, incoming, &g.runner_state.installation).is_some())
     {
         return None;
     }
@@ -793,6 +847,7 @@ impl Game {
         Price::for_placement(
             self,
             incoming,
+            &self.runner_state.installation,
             terms.before_breakers() - terms.per_breaker() * retained,
             None,
         )
@@ -991,7 +1046,7 @@ fn finish_review(g: &mut Game, incoming: Piece) -> Result<()> {
     // values of X and must not be lost by flooring the base price first.
     if let Some((rate, draw)) = variable_price(g, &incoming) {
         let terms = price(g, &incoming);
-        let minimum = terms.additional.max(0);
+        let minimum = terms.minimum();
         let adjustment = terms.ordinary.saturating_add(terms.additional);
         let available = crate::pay::install(g, incoming.id);
         if available < minimum.max(adjustment) {

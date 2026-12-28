@@ -23,6 +23,10 @@ impl BoostOwner {
         Ok(Self::new(p.version(), PaidWindow::capture(g)?))
     }
 
+    pub(super) fn current(self, g: &Game, uid: Uid) -> bool {
+        self.version.in_rig(g, uid).is_some_and(|p| p.faceup) && self.window.current(g)
+    }
+
     pub(in crate::run) fn new(version: CardVersion, window: PaidWindow) -> Self {
         Self { version, window }
     }
@@ -267,7 +271,7 @@ impl Game {
     /// extend an earlier increase.
     pub(in crate::run) fn pump_retention(&self, uid: Uid) -> Option<Retention> {
         let r = self.run.as_ref()?;
-        if r.breaks.first_boost == Some(uid) || printed_run_pump(self, uid) {
+        if r.active.history.first_boost == Some(uid) || printed_run_pump(self, uid) {
             Some(Retention::Independent)
         } else if self.attached_modifier(uid, Modifier::HostRetainsBoost) {
             Some(Retention::Attachment)
@@ -330,7 +334,7 @@ impl Game {
             } else if run_long && duration == BoostDuration::Run {
                 g.note_boost(source);
                 if let Some(r) = &mut g.run {
-                    r.breaks.strengthen(source, amount)?;
+                    r.active.history.strengthen(source, amount)?;
                 }
             } else {
                 increase(g, source, amount, duration, owner.map(|o| o.window));

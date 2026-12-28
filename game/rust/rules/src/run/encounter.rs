@@ -133,9 +133,7 @@ pub(super) fn enter(g: &mut Game) -> Result<()> {
     r.spent_trash.clear();
     // These limits belong to the encounter, including its initial bypass
     // and reaction decisions. A nested encounter has its own allowances.
-    r.breaks.begin_encounter();
-    r.breaks.skip = std::mem::take(&mut r.breaks.skip_next);
-    r.breaks.blocked = std::mem::take(&mut r.breaks.block_next);
+    r.active.begin_encounter();
     r.jack_until_encounter = false;
     r.printed_protected = false;
     r.matching_stack = 0;
@@ -383,7 +381,7 @@ impl Run {
             .subs
             .iter()
             .zip(live_subroutines(g, ice))
-            .skip(usize::from(self.breaks.skip))
+            .skip(usize::from(self.allowances.skip))
             .filter(|(s, _)| live(s))
             .skip(usize::from(self.spec.stop_first_subroutine))
         {
@@ -424,11 +422,11 @@ impl Run {
             }
         }
         if let Some(uid) = passed
-            && !self.passed_ice.contains(&uid)
+            && !self.has_passed_ice(uid)
         {
-            self.passed_ice.push(uid);
+            self.passed_ice.push(InstallationRef::bind(uid));
         }
-        self.breaks.blocked = false;
+        self.allowances.blocked = false;
         self.open(Window::Movement);
     }
 }
@@ -614,7 +612,7 @@ pub(super) fn leave(g: &mut Game) -> Result<()> {
     };
     retain_run_boosts(g)?;
     let r = current(g)?;
-    r.breaks.encounter_bonus.clear();
+    r.allowances.encounter_bonus.clear();
     r.weakened = 0;
     r.zero_intrinsic = false;
     if !r.forced.is_empty() {
@@ -634,7 +632,7 @@ fn unranked(run: &Run) -> impl Iterator<Item = usize> + '_ {
     run.subs
         .iter()
         .enumerate()
-        .skip(usize::from(run.breaks.skip))
+        .skip(usize::from(run.allowances.skip))
         .filter_map(|(i, s)| (live(s) && s.fire_rank == 0).then_some(i))
 }
 
@@ -672,7 +670,7 @@ pub(super) fn fire(g: &mut Game) -> Result<()> {
                 .chain(r.temporary_ice())
                 .any(|p| p.uid == uid && p.rezzed)
     });
-    let first = usize::from(r.breaks.skip);
+    let first = usize::from(r.allowances.skip);
     if let Some(uid) = firing
         && unranked(r).nth(1).is_some()
         && !r.subs.iter().any(|s| s.fire_rank > 0)

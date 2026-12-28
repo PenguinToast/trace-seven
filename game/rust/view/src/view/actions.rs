@@ -469,14 +469,13 @@ fn offer(g: &Game, a: &Action) -> Value {
             let Some(p) = g.piece(*uid) else {
                 return Value::Null;
             };
-            let Some(d) = definition(g.ability_print(p)) else {
+            let Some(text) = g.printed_ability(p, *index) else {
                 return Value::Null;
             };
-            let Some(ability) = d.ability(*index) else {
-                return Value::Null;
-            };
+            let ability = text.ability;
             let warning = g.ability_warning(p, ability);
-            let single = d.abilities.len() == 1 && ability.mode.is_none() && warning.is_none();
+            let single =
+                text.definition.abilities.len() == 1 && ability.mode.is_none() && warning.is_none();
             let mut row = link(
                 g,
                 p,

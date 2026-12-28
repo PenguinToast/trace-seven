@@ -13,7 +13,13 @@ pub(super) fn offered(g: &Game, uid: Uid) -> Option<Action> {
 }
 
 pub(super) fn boosted(g: &mut Game, uid: Uid) {
-    g.run.as_mut().unwrap().breaks.strengthen(uid, 8).unwrap();
+    g.run
+        .as_mut()
+        .unwrap()
+        .active
+        .history
+        .strengthen(uid, 8)
+        .unwrap();
 }
 
 #[test]

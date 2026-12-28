@@ -1103,6 +1103,46 @@ fn bypass_matches_the_encounter_once_and_checks_the_threshold_at_resolution() {
 }
 
 #[test]
+fn a_pre_clock_bypass_waits_for_the_suspended_encounter_to_return() {
+    let mut g = table();
+    g.runner.identity.id = id("rielle_kit_peddler_transhuman").unwrap();
+    let inner = install(&mut g, "bandwidth");
+    let outer = install(&mut g, "tithe");
+    let pointer = install(&mut g, "laser_pointer");
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::Bypass);
+
+    // Interrupt between Kit's instruction and the remaining bypass.
+    let kit = Encounter(Choice::Order(g.runner.identity.uid));
+    assert!(g.actions().contains(&kit));
+    apply(&mut g, kit).unwrap();
+    forced::encounter_ice(&mut g, inner).unwrap();
+    g.settle().unwrap();
+    let mut old = serde_json::to_value(&g).unwrap();
+    old.as_object_mut().unwrap().remove("run_clock").unwrap();
+    old["run"].as_object_mut().unwrap().remove("owner").unwrap();
+    let bypass = old["queue"]["pending"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find_map(|p| p["task"].get_mut("ResumeBypasses"))
+        .unwrap();
+    bypass.as_object_mut().unwrap().remove("encounter").unwrap();
+    let imported = restore(&serde_json::from_value(old).unwrap());
+    for mut game in [g, restore(&imported)] {
+        assert_eq!(active(&game).unwrap().ice, Some(inner));
+        game.apply(Continue).unwrap();
+        game.apply(Continue).unwrap();
+        let run = active(&game).unwrap();
+        assert_eq!(game.runner.tags, 1);
+        assert_eq!((run.ice, run.focus), (Some(outer), Some(pointer)));
+        game.apply(Action::Answer(true)).unwrap();
+        assert_eq!(passed_count(&game), 1);
+        assert_eq!(active(&game).unwrap().bypassed, Some(outer));
+    }
+}
+
+#[test]
 fn derez_during_payment_keeps_the_charge_and_ends_without_a_bypass() {
     let mut g = table();
     let ice = install(&mut g, "tithe");

@@ -73,11 +73,16 @@ impl Offer {
 
     fn ability(&mut self, b: &Board<'_>, p: &Piece, index: usize) {
         self.target(b, p.uid);
-        let Some(ability) = definition(b.g.ability_print(p)).and_then(|d| d.ability(index)) else {
+        let Some(text) = b.g.printed_ability(p, index) else {
             return;
         };
-        if self.id == Some(b.g.ability_print(p)) {
-            self.ability_id = Some(ability.id);
+        let ability = text.ability;
+        if self.id == Some(p.id) {
+            if p.id == text.print {
+                self.ability_id = Some(ability.id);
+            } else {
+                self.copied_ability = Some((text.print, ability.id));
+            }
         }
         self.ability_terms(ability);
         if !b.seat.is_corp()
@@ -181,9 +186,8 @@ impl Board<'_> {
             Trash { .. } => "trash-resource",
             Ability { uid, index } => {
                 let Some(p) = g.piece(*uid) else { return };
-                if definition(g.ability_print(p))
-                    .and_then(|d| d.ability(*index))
-                    .is_some_and(|a| a.is_expend())
+                if g.printed_ability(p, *index)
+                    .is_some_and(|text| text.ability.is_expend())
                 {
                     "expend"
                 } else {

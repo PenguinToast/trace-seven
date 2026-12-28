@@ -254,7 +254,7 @@ fn either_score_area_supports_a_partial_return_after_drawing_four() {
             steal(&mut b, "next_big_thing")
         };
         assert!(has(&b.game.player(side).scored, uid));
-        assert!(b.game.scored_sources().any(|p| p.uid == uid));
+        assert!(b.game.agenda_ability_sources().any(|p| p.uid == uid));
         assert_eq!(piece(&b, uid).agenda, 1);
         let drawn = ids(&b.game.corp.deck[..4]);
         act(&mut b, Corp);

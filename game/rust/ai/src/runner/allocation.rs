@@ -147,6 +147,18 @@ impl<'a> Plan<'a> {
         if p.virus > 0 && rules(tool).is_some_and(viruses::can_spend_shared) {
             return; // A shared payment need not touch this copy.
         }
+        // A donor-only purchase leaves the breaker untouched. Carry the
+        // donor's remaining stock forward as the one changed installation.
+        let donor = (p.virus > 0)
+            .then(|| Seat::virus_donor(tool, seat.rig_with(install)))
+            .flatten();
+        let (tool, donor) = match donor {
+            Some(holder) if !p.retire && p.tool_power == 0 && tool.counters.virus == 0 => {
+                (holder, None)
+            }
+            _ => (tool, donor),
+        };
+        let uid = tool.uid.as_str();
         // Keep one repriced copy in the downstream projection. Other
         // spent balances also lose their old quote. Synthetic handles
         // distinguish a remnant from the pre-encounter inventory.
@@ -166,9 +178,19 @@ impl<'a> Plan<'a> {
             q.uid = handle.clone();
             Box::new(q)
         });
+        let available = if rest.uid == handle {
+            rest.counters.virus
+        } else {
+            tool.counters.virus
+        };
+        if available < p.virus
+            && let Some(holder) = donor
+        {
+            result.spent.push(holder.uid.clone());
+        }
         if rest.uid == handle {
             rest.counters.power -= p.tool_power;
-            rest.counters.virus -= p.virus;
+            rest.counters.virus = (available - p.virus).max(0);
         }
     }
 
@@ -201,6 +223,7 @@ struct Balance {
     retired: bool,
     changed: bool,
     shared: bool,
+    donor: i64,
     power: i64,
     virus: i64,
 }
@@ -568,6 +591,17 @@ impl<'a> Budget<'a> {
     }
 }
 impl Pool {
+    // Draw on local stock first. A negative local balance reserves that
+    // many counters on the unique donor, also for the other installed
+    // breakers. Unrestricted costs still use the whole physical pool.
+    fn viruses_for(&self, account: Balance) -> i64 {
+        if account.donor == 0 {
+            return account.virus;
+        }
+        let reserved = self.remaining.iter().map(|b| -b.virus.min(0)).sum::<i64>();
+        account.virus.max(0) + account.donor - reserved
+    }
+
     fn quote(&self, p: &Purchase) -> Option<BreakCost> {
         let mut price = p.price;
         if let Some(i) = p.tool {
@@ -575,14 +609,16 @@ impl Pool {
             if account.retired {
                 return None;
             }
-            price = account.ending.settle(price, account.power, account.virus);
+            price = account
+                .ending
+                .settle(price, account.power, self.viruses_for(account));
         }
         (p.assistance.clicks <= self.clicks
             && p.weaken <= self.weaken
             && price.virus + p.weaken + p.assistance.grant.map_or(0, |g| g.virus) <= self.viruses
             && price.grip <= self.grip
             && p.tool.is_none_or(|i| {
-                (self.remaining[i].shared || price.virus <= self.remaining[i].virus)
+                (self.remaining[i].shared || price.virus <= self.viruses_for(self.remaining[i]))
                     && (!price.subtype || !self.remaining[i].changed)
                     && price.power <= self.remaining[i].power
             })
@@ -863,6 +899,7 @@ impl Seat<'_> {
                 retired: false,
                 changed: piece.encounter_subtype_spent,
                 shared,
+                donor: Self::virus_donor(piece, rig()).map_or(0, |p| p.counters.virus),
                 virus: piece.counters.virus,
                 power: piece.counters.power,
             });

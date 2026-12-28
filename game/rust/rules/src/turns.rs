@@ -527,9 +527,8 @@ impl Game {
                 Action::Ability { uid, index }
                     if self
                         .piece(*uid)
-                        .and_then(|p| crate::definition(p.id))
-                        .and_then(|d| d.ability(*index))
-                        .is_some_and(|a| a.is_expend()) =>
+                        .and_then(|p| self.printed_ability(p, *index))
+                        .is_some_and(|text| text.ability.is_expend()) =>
                 {
                     self.start_source(*uid, Cause::Expend)
                 }

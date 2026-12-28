@@ -82,7 +82,7 @@ impl Tools {
             if d.run_abilities().any(|(_, step)| {
                 step.run.target == Target::Rd && step.run.extra_access == Access::Virus
             }) {
-                t.source_virus = t.source_virus.max(x.virus_stock(p, purged) as usize);
+                t.source_virus = t.source_virus.max(x.counted_viruses(p, purged) as usize);
                 access_program = true;
             }
         }

@@ -785,7 +785,7 @@ export type TurnView = {
 
 export type RunView = {
   // Public source while choosing a server and throughout the resulting run.
-  runSource?: Readonly<{ uid: string; id: string }>
+  runSource?: Readonly<{ uid: string; id: string; virusAccess?: number }>
   run?: {
     preventedStop?: boolean
     replacement?: BreachReplacement

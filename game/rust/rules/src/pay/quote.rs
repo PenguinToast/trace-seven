@@ -188,7 +188,7 @@ pub(super) fn quote(g: &Game, action: &Action) -> Option<Quote> {
             Some(Now(Purpose::Ordinary, g.steal_quote(agenda).fee))
         }
         Action::Ability { uid, index } => {
-            let ability = definition(g.piece(uid)?.id)?.ability(index)?;
+            let ability = g.printed_ability(g.piece(uid)?, index)?.ability;
             // Swaps commit their payment only after a physical target is chosen.
             if ability.swap_target().is_some() || ability.rehost_price().is_some() {
                 return None;

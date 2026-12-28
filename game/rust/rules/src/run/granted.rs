@@ -173,7 +173,7 @@ impl Binding<'_> {
         }
         let Some(b) = b else { return };
         let amount = breakers::amount(g, b.pump);
-        if amount > 0 && b.pump_cost <= self.money && breakers::pump_limit(p, b.pump) > 0 {
+        if amount > 0 && b.pump_cost <= self.money && breakers::pump_limit(g, p, b.pump) > 0 {
             out.push(self.grant(
                 from,
                 Grant::Boost {

@@ -1200,7 +1200,10 @@ fn a_nested_encounter_resumes_the_outer_rows_without_recording_a_pass() {
     assert_eq!(r.passed, 0);
     assert!(r.subs.is_empty());
     pass(&mut g, Window::Movement);
-    assert_eq!(active(&g).unwrap().passed_ice, [outer]);
+    assert_eq!(
+        active(&g).unwrap().passed_ice,
+        [InstallationRef::bind(outer)]
+    );
 }
 
 #[test]
@@ -1623,7 +1626,10 @@ fn a_paid_external_trace_returns_through_the_inner_encounter_to_the_outer_run() 
         assert_eq!((run.ice, run.encounters, run.passed), (Some(outer), 2, 0));
         assert_eq!((g.runner.tags, g.runner.credits), (1, pool - 2));
         pass(&mut g, Window::Movement);
-        assert_eq!(active(&g).unwrap().passed_ice, [outer]);
+        assert_eq!(
+            active(&g).unwrap().passed_ice,
+            [InstallationRef::bind(outer)]
+        );
     }
 }
 

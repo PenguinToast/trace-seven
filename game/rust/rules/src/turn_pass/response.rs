@@ -55,7 +55,7 @@ impl ResponsePass {
             match *action {
                 Action::Ability { uid, index } => {
                     let card = g.piece(uid)?;
-                    let ability = definition(g.ability_print(card))?.ability(index)?;
+                    let ability = g.printed_ability(card, index)?.ability;
                     // Discard covers opted-in end-of-turn responses and
                     // installers which also merit the next start window.
                     // The active player's paid menu is deliberately broader.
@@ -262,8 +262,8 @@ impl Game {
                     if priority::smart_ability(self, uid, index, "start-window") =>
                 {
                     self.piece(uid)
-                        .and_then(|p| definition(self.ability_print(p)))
-                        .and_then(|d| d.ability(index)?.pass_coverage)
+                        .and_then(|p| self.printed_ability(p, index))
+                        .and_then(|text| text.ability.pass_coverage)
                         .is_some_and(|p| {
                             matches!(
                                 p,

@@ -2,16 +2,35 @@
 //! explicitly count or spend shared viruses use this view of the rig.
 use super::*;
 
-fn shared<'a>(g: &'a Game, p: &Piece) -> Option<&'a Piece> {
-    if !p.faceup || p.id.card().kind != Kind::Program || !p.id.card().has_subtype("virus") {
+/// Give both live rules and forecasts the same sharing rule. Callers
+/// supply other active copies with a positive physical balance. Retain
+/// the donor itself so a payment can still name the real holder.
+pub fn virus_donor<T>(
+    recipient: crate::PrintId,
+    mut others: impl Iterator<Item = (crate::PrintId, T)>,
+) -> Option<T> {
+    let card = recipient.card();
+    if card.kind != Kind::Program || !card.has_subtype("virus") {
         return None;
     }
-    g.rig.iter().find(|other| {
-        other.uid != p.uid
-            && other.faceup
-            && other.virus > 0
-            && modifiers(other).contains(&Modifier::SharesViruses)
+    others.find_map(|(id, donor)| {
+        definition(id)?
+            .modifiers
+            .contains(&Modifier::SharesViruses)
+            .then_some(donor)
     })
+}
+
+fn shared<'a>(g: &'a Game, p: &Piece) -> Option<&'a Piece> {
+    if !p.faceup {
+        return None;
+    }
+    virus_donor(
+        p.id,
+        rig_holders(g)
+            .filter(|q| q.uid != p.uid && !g.suppressed(q.uid))
+            .map(|q| (q.id, q)),
+    )
 }
 
 /// Only a rezzed host can be weak because of its strength. A counter
@@ -119,7 +138,8 @@ pub(super) fn place(g: &mut Game, target: Uid, count: i16) -> Result<()> {
 
 impl Game {
     pub fn viruses(&self, p: &Piece) -> i16 {
-        p.virus + shared(self, p).map_or(0, |s| s.virus)
+        p.virus
+            .saturating_add(shared(self, p).map_or(0, |s| s.virus))
     }
 
     /// Attribute a transfer or cost to the physical counter holder even
@@ -185,12 +205,43 @@ enum Pool {
 
 /// Enumerate physical counter hosts once. A shared counter can fund a
 /// program's own cost but is still only a single counter for board prices.
-pub(crate) fn board(g: &Game) -> impl Iterator<Item = &Piece> {
-    g.rig
-        .iter()
-        .chain(g.corp_targets())
-        .chain([&g.runner.identity, &g.corp.identity])
+fn holders(g: &Game, first: Side) -> impl Iterator<Item = &Piece> {
+    let sides = [first, first.other()];
+    sides
+        .into_iter()
+        .flat_map(move |side| {
+            let rig = (side == Runner).then_some(g.rig.iter());
+            let servers = (side == Side::Corp).then(|| g.corp_targets());
+            rig.into_iter()
+                .flatten()
+                .chain(servers.into_iter().flatten())
+        })
+        .chain(sides.map(|side| &g.player(side).identity))
         .filter(|p| p.virus > 0)
+}
+
+pub(crate) fn board(g: &Game) -> impl Iterator<Item = &Piece> {
+    holders(g, Runner)
+}
+
+/// Protection applies once per hosted copy, to counters physically there.
+/// Forecasts use a wider counter type than the rules engine.
+pub fn retained_viruses<N: Ord + From<i16>>(
+    physical: N,
+    host: Option<trace7_cards::selection::ProgramHost>,
+) -> N {
+    physical.min(N::from(host.map_or(0, |rule| rule.protected_virus)))
+}
+
+/// Take the whole snapshot before removing anything. Purge reports Corp
+/// slots first, while payment offers have always presented the rig first.
+pub(crate) fn purge_removals(g: &Game) -> Vec<(crate::Source, i16)> {
+    holders(g, Side::Corp)
+        .filter_map(|p| {
+            let removed = p.virus - retained_viruses(p.virus, program_hosts::rules(g, p));
+            (removed > 0).then_some((crate::Source::from(p), removed))
+        })
+        .collect()
 }
 
 pub(crate) fn spend_board(g: &mut Game, source: Uid, count: u8, then: Then) -> Result<()> {
@@ -205,6 +256,7 @@ pub(crate) fn spend_board(g: &mut Game, source: Uid, count: u8, then: Then) -> R
             pool: Pool::Board,
             then,
             batch: None,
+            pump: None,
         })),
     )
 }
@@ -218,38 +270,54 @@ pub struct Payment {
     then: Then,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) batch: Option<run::Batch>,
+    // Only needed to link a chosen counter's receipt to its parked pump.
+    // The activation itself uses the existing queue and survives rollback.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pump: Option<crate::pay::Checkpoint>,
 }
 
-pub(crate) fn spend(g: &mut Game, source: Uid, count: u8, then: Then) -> Result<()> {
-    let checkpoint = g.before_cost();
+/// An unambiguous debit may have no receipt when recording is disabled.
+/// It is still distinct from waiting for the player to pick a holder.
+pub(crate) enum Debit {
+    Paid(Option<crate::EventRef>),
+    Choose(Box<Payment>),
+}
+
+pub(crate) fn debit(g: &mut Game, source: Uid, count: u8, then: Then) -> Result<Debit> {
     let n = i16::from(count);
     let p = g.piece(source).ok_or(INVALID)?;
     let own = p.virus;
-    let pool = shared(g, p);
-    if let Some(other) = pool {
-        let total = own + other.virus;
+    let mut receipt = None;
+    if let Some(other) = shared(g, p) {
+        let total = own.saturating_add(other.virus);
         if n > total {
             return Err(INVALID);
         }
         if own > 0 && total > n && n > 0 {
-            return interrupt(
-                g,
-                Pending::SpendVirus(Box::new(Payment {
-                    source,
-                    count,
-                    pool: Pool::Shared,
-                    then,
-                    batch: None,
-                })),
-            );
+            return Ok(Debit::Choose(Box::new(Payment {
+                source,
+                count,
+                pool: Pool::Shared,
+                then,
+                batch: None,
+                pump: None,
+            })));
         }
         if n > own {
-            g.change_virus(other.uid, own - n)?;
+            receipt = g.change_virus_for(other.uid, own - n, None)?;
         }
     } else if n > own {
         return Err(INVALID);
     }
-    g.change_virus(source, -own.min(n))?;
+    let local = g.change_virus_for(source, -own.min(n), None)?;
+    Ok(Debit::Paid(local.or(receipt)))
+}
+
+pub(crate) fn spend(g: &mut Game, source: Uid, count: u8, then: Then) -> Result<()> {
+    let checkpoint = g.before_cost();
+    if let Debit::Choose(payment) = debit(g, source, count, then)? {
+        return interrupt(g, Pending::SpendVirus(payment));
+    }
     match then {
         Then::Draw { .. } => g.trigger(source, crate::Event::PaidInstalledViruses),
         Then::Done => Ok(()),
@@ -269,16 +337,26 @@ pub(crate) fn spend_any(g: &mut Game, source: Uid, then: Then) -> Result<()> {
         pool: Pool::Installed,
         then,
         batch: None,
+        pump: None,
     };
     payment.targets(g).next().ok_or(INVALID)?;
     interrupt(g, Pending::SpendVirus(Box::new(payment)))
 }
 
+/// Installed cards on either side, excluding identities. Preserve the
+/// existing install prompt order (rig, then root before ice).
+pub(super) fn installed(g: &Game) -> impl Iterator<Item = &Piece> {
+    g.installed().filter(|p| p.virus > 0)
+}
+
+/// A rig payment names a faceup Runner installation, including a
+/// program hosted on ice. Its stock is always its own physical balance.
+pub(crate) fn rig_holders(g: &Game) -> impl Iterator<Item = &Piece> {
+    g.rig.iter().filter(|p| p.faceup && p.virus > 0)
+}
+
 pub(crate) fn installed_count(g: &Game) -> i16 {
-    g.rig
-        .iter()
-        .filter(|p| p.faceup)
-        .fold(0i16, |n, p| n.saturating_add(p.virus))
+    rig_holders(g).fold(0i16, |n, p| n.saturating_add(p.virus))
 }
 
 pub(super) fn pay_installed(g: &mut Game, source: Uid, count: u8, requested: u8) -> Result<()> {
@@ -296,11 +374,21 @@ pub(super) fn pay_installed(g: &mut Game, source: Uid, count: u8, requested: u8)
                 requested,
             },
             batch: None,
+            pump: None,
         })),
     )
 }
 
 impl Payment {
+    pub(crate) fn choose_for_pump(
+        mut self: Box<Self>,
+        g: &mut Game,
+        checkpoint: crate::pay::Checkpoint,
+    ) -> Result<()> {
+        self.pump = Some(checkpoint);
+        interrupt(g, Pending::SpendVirus(self))
+    }
+
     pub(crate) fn bind_run_owner(&mut self, id: run::RunOwner) {
         if let Then::Ability(paid) = &mut self.then {
             paid.bind_run_owner(id);
@@ -328,11 +416,7 @@ impl Payment {
             Then::Swap(scope, a, b) => g.can_finish_exchange(scope, a, b),
             _ => true,
         };
-        let candidates = g
-            .rig
-            .iter()
-            .filter(|p| p.faceup && p.virus > 0)
-            .map(|p| p.uid);
+        let candidates = rig_holders(g).map(|p| p.uid);
         let local = g.piece(self.source).into_iter().flat_map(|p| {
             std::iter::once(p)
                 .chain(shared(g, p))
@@ -385,7 +469,14 @@ impl Payment {
             }),
             _ => None,
         };
-        g.change_virus_for(uid, -1, purpose)?;
+        if let Some(checkpoint) = &self.pump {
+            if self.count != 1 || !matches!(self.then, Then::Done) {
+                return Err(INVALID);
+            }
+            g.pay_virus_pump(self.source, uid, checkpoint)?;
+        } else {
+            g.change_virus_for(uid, -1, purpose)?;
+        }
         finish(g)?;
         if self.pool == Pool::Installed && self.count > 1 {
             return interrupt(

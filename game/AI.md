@@ -292,6 +292,12 @@ Compare the ice, run, remaining accesses and board. Ignore new handles on interc
 
 The Hard Runner [prices the destination](rust/ai/src/runner.rs) it expects to reach. When visible ice would redirect the run outside Archives, charge for the launch and outer ice once, then price the way into Archives. When a trace can cut the number of accesses, [budget the defense](rust/ai/src/runner/trace_passage.rs) across the run. Count extra accesses and installed roots before deciding whether any cards remain accessible. A successful run can still earn a reward or replace the breach. The [route tests](rust/ai/src/runner/fixtures/actions/boundary.rs) cover those incentives, bypasses and affordable trace bids.
 
+### Shared virus counters
+
+For an upcoming breach, compare eligible initiators independently. Count a shared balance for the program using it, including when the program has no counters of its own. When a purge is possible, first apply protection to each physical holder. A donor on Progenitor can therefore keep one counter for several effects while supplying just one counter to spend. An ongoing run uses its actual source, and an access already awarded stays in that breach’s quota.
+
+A route reserves the same donor balance across all virus breakers. Two breakers cannot each plan to spend the last shared counter. When only the donor pays, the next run sees its remaining balance. The later-run forecast still carries just one updated installation, so it can underestimate a route that spent from two cards. The live game keeps each balance separately.
+
 ### Paying for access after the ice
 
 A successful run can leave the Runner unable to access or steal the agenda. [Defended breaches](ai/runner/accessDefense.ts) price the public defense against the money left after the ice. A restricted run can earn success income or buy the removal of the upgrade. Neither payoff counts as taking the hidden agenda. The [turn planner](ai/runner/boundary.ts) can spend a click gaining credits first or project the trash and another trip through the ice.

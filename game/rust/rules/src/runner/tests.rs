@@ -34,6 +34,45 @@ fn runner_turn_end_orders_resolve_before_the_corp_derezzes_ice() {
 }
 
 #[test]
+fn a_standing_event_counts_only_active_taxes_and_credits_for_that_play() {
+    let mut g = table();
+    let tax = install(&mut g, "student_loans");
+    let bank = install(&mut g, "prepaid_voicepad");
+    let run_only = install(&mut g, "public_terminal");
+    for uid in [bank, run_only] {
+        g.piece_mut(uid).unwrap().credits = 1;
+    }
+    g.runner.credits = 5;
+    let uid = g.runner.hand[0].uid;
+    let action = |cost| Action::Play { uid, cost };
+    let quote = |g: &Game| g.hand_quote(g.piece(uid).unwrap());
+    assert_eq!(quote(&g).cost, Some(5));
+    let other = g.runner.hand.pop().unwrap();
+    g.runner.discard.push(other);
+    g.piece_mut(tax).unwrap().rezzed = false;
+    assert!(g.actions().contains(&action(5)));
+    assert_eq!(quote(&g).cost, Some(5));
+    g.piece_mut(tax).unwrap().rezzed = true;
+    assert_eq!(quote(&g).cost, Some(7));
+    assert_eq!(
+        quote(&g).blocker,
+        Some(crate::play::HandBlock::Credits {
+            required: 7,
+            available: 6
+        })
+    );
+    assert!(!g.actions().contains(&action(7)));
+    g.runner.credits = 6;
+    let mut g = restore(&g);
+    assert!(quote(&g).blocker.is_none());
+    assert!(g.actions().contains(&action(7)));
+    g.apply(action(7)).unwrap();
+    assert_eq!(g.runner.credits, 9);
+    assert_eq!(g.piece(bank).unwrap().credits, 0);
+    assert_eq!(g.piece(run_only).unwrap().credits, 1);
+}
+
+#[test]
 fn trashing_another_card_is_required_only_when_the_full_price_is_unaffordable() {
     for (funds, optional) in [(3, false), (5, true)] {
         let mut g = table();
@@ -211,6 +250,8 @@ fn an_install_grant_waits_with_its_copy_through_a_grip_cost_and_its_reward() {
         let sacrifice = g.runner.hand[0].uid;
         g.runner.hand[1].id = id("gordian_blade").unwrap();
         let program = g.runner.hand[1].uid;
+        g.runner.hand[2].id = g.runner.hand[1].id;
+        let other = g.runner.hand[2].uid;
         if heap {
             let mut p = g.runner.hand.remove(1);
             p.faceup = true;
@@ -239,7 +280,7 @@ fn an_install_grant_waits_with_its_copy_through_a_grip_cost_and_its_reward() {
             // A different copy quoted during this window gets no part
             // of the grant or the accepted Patchwork reduction.
             assert_eq!(next.runner_state.install_discount(), 0);
-            assert_eq!(next.runner_hand_cost(id("gordian_blade").unwrap()), 4);
+            assert_eq!(next.runner_hand_cost(next.piece(other).unwrap()), 4);
             next.apply(Action::Runner(Choice::Confirm(accept))).unwrap();
             assert_eq!((next.phase, next.side), caller);
             assert_eq!(next.runner.credits, pool - 1 + if accept { 2 } else { 0 });
@@ -2322,6 +2363,34 @@ fn removing_the_last_defender_waives_the_outermost_ice_surcharge() {
     g.apply(Action::Select(first)).unwrap();
     assert_eq!(g.corp.credits, 0);
     assert_eq!(g.server("hq").unwrap().ice[0].uid, uid);
+}
+
+#[test]
+fn purge_counts_each_holder_once_and_protects_only_one_physical_counter() {
+    let mut g = table();
+    let parent = install(&mut g, "progenitor");
+    let hive = install(&mut g, "hivemind");
+    let a = install(&mut g, "conduit");
+    let b = install(&mut g, "cache");
+    g.piece_mut(hive).unwrap().host = Some(parent);
+    g.piece_mut(hive).unwrap().virus = 3;
+    g.piece_mut(b).unwrap().virus = 1;
+    g.runner.identity.virus = 2;
+    assert_eq!(g.viruses(g.piece(a).unwrap()), 3);
+    assert_eq!(g.viruses(g.piece(b).unwrap()), 4);
+    assert_eq!(virus::board(&g).map(|p| p.virus).sum::<i16>(), 6);
+    let mut g = restore(&g);
+    g.purge().unwrap();
+    assert_eq!(g.runner_state.purged_counters, 5);
+    assert_eq!(g.runner.identity.virus, 0);
+    assert_eq!(g.piece(hive).unwrap().virus, 1);
+    assert_eq!(g.piece(b).unwrap().virus, 0);
+    assert_eq!(g.viruses(g.piece(a).unwrap()), 1);
+    assert_eq!(g.viruses(g.piece(b).unwrap()), 1);
+    let mut g = restore(&g);
+    g.purge().unwrap();
+    assert_eq!(g.runner_state.purged_counters, 0);
+    assert_eq!(g.piece(hive).unwrap().virus, 1);
 }
 
 #[test]

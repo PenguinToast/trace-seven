@@ -2,6 +2,7 @@
 //! voluntary replacements have been chosen. An installation caused by
 //! a subroutine returns to its firing sequence instead of spending a click.
 use super::*;
+use crate::play::HandQuote;
 use std::borrow::Cow;
 
 #[cfg(test)]
@@ -602,10 +603,9 @@ impl Game {
 
     fn free_ice_install(&self) -> bool {
         !self.installed_ice
-            && self.corp.scored.iter().any(|a| {
-                definition(a.id)
-                    .is_some_and(|d| d.modifiers.contains(&cards::Modifier::FirstIceInstallFree))
-            })
+            && self
+                .agenda_modifiers()
+                .any(|(_, m)| m == cards::Modifier::FirstIceInstallFree)
     }
 
     fn outer_ice_tax(&self) -> i16 {
@@ -789,11 +789,15 @@ impl Game {
     // Only removable ice can be trashed to reduce the install fee. Callers
     // apply discounts first, including effects which waive the whole fee.
     pub(crate) fn affordable_site(&self, card: PrintId, id: &str, fee: i16) -> bool {
+        self.site_quote(card, id, fee).blocker.is_none()
+    }
+
+    pub(crate) fn site_quote(&self, card: PrintId, id: &str, fee: i16) -> HandQuote {
         if fee <= self.corp.credits {
-            return true;
+            return HandQuote::fixed(fee, fee, self.corp.credits);
         }
         let Some(site) = self.server(id) else {
-            return fee <= self.installation_funds(card, id);
+            return HandQuote::fixed(fee, fee, self.installation_funds(card, id));
         };
         if card.card().kind != Kind::Ice {
             let conflicts = site
@@ -801,14 +805,15 @@ impl Game {
                 .filter(|p| Replacement::required(card.card(), p.id.card()))
                 .map(|p| p.uid)
                 .collect::<Vec<_>>();
-            return fee <= self.install_funds_after(card, id, &conflicts);
+            return HandQuote::fixed(fee, fee, self.install_funds_after(card, id, &conflicts));
         }
         let available = self.installation_funds(card, id);
         if fee <= available {
-            return true;
+            return HandQuote::fixed(fee, fee, available);
         }
         let removable = site.ice.iter().filter(|p| !p.immune_to_trash()).count();
-        self.ice_price(id, fee, site.ice.len()).after(removable) <= available
+        let minimum = self.ice_price(id, fee, site.ice.len()).after(removable);
+        HandQuote::fixed(fee, minimum, available)
     }
 
     pub(crate) fn install_options(&self, p: &Piece, out: &mut Vec<Action>) {

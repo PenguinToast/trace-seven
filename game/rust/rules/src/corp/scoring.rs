@@ -123,6 +123,21 @@ impl Game {
             .filter(|p| p.id.card().kind == crate::Kind::Agenda)
     }
 
+    /// Corp agenda rules in play. A condition that specifically counts
+    /// scored cards or points still reads the score area itself.
+    pub(crate) fn corp_agenda_text(&self) -> impl Iterator<Item = &Piece> {
+        self.scored_agendas(Side::Corp).chain(self.copied_agenda())
+    }
+
+    pub(crate) fn agenda_modifiers(&self) -> impl Iterator<Item = (&Piece, Modifier)> {
+        self.corp_agenda_text().flat_map(|p| {
+            definition(self.ability_print(p))
+                .into_iter()
+                .flat_map(|d| d.modifiers)
+                .map(move |&m| (p, m))
+        })
+    }
+
     /// Apply the attachment to the scored copy, preserving its underlying
     /// counter-dependent value and any unrelated points in the player's total.
     /// An exchange moves the attachment with its host. Leaving both score
@@ -221,7 +236,10 @@ impl Game {
     }
 
     pub(crate) fn extra_damage(&self, kind: Damage) -> usize {
-        trace7_cards::combat::damage_bonus(kind, self.corp.scored.iter().map(|p| p.id))
+        trace7_cards::combat::damage_bonus(
+            kind,
+            self.corp_agenda_text().map(|p| self.ability_print(p)),
+        )
     }
 
     pub(crate) fn after_damage(&mut self, kind: Damage, actor: Side) -> Result<()> {
@@ -243,8 +261,7 @@ impl Game {
         event: Event,
         this_turn: bool,
     ) -> impl Iterator<Item = &Piece> {
-        self.scored_agendas(Side::Corp)
-            .chain(self.copied_agenda())
+        self.corp_agenda_text()
             .filter(move |p| !this_turn || p.scored_turn == Some(self.serial))
             .filter(move |p| self.matches_trigger(p, event))
     }
@@ -337,7 +354,14 @@ impl Game {
         uid: crate::Uid,
         cost: u8,
     ) -> Result<Option<crate::EventRef>> {
-        let side = self.score_owner(uid).ok_or("Missing scored card")?;
+        let side = self
+            .score_owner(uid)
+            .or_else(|| {
+                self.copied_agenda()
+                    .filter(|p| p.uid == uid)
+                    .map(|_| Side::Corp)
+            })
+            .ok_or("Missing agenda counter source")?;
         let payment =
             self.update_agenda_counters(uid, side, AgendaCounters::Change(-i16::from(cost)))?;
         if side == Side::Corp && cost > 0 {
@@ -350,14 +374,16 @@ impl Game {
         Ok(payment)
     }
 
-    pub(crate) fn scored_sources(&self) -> impl Iterator<Item = &Piece> {
+    /// This is the zone test for both legal offers and disabled hints.
+    /// A Current has the chosen text, without the chosen card's score area.
+    pub fn agenda_ability_sources(&self) -> impl Iterator<Item = &Piece> {
         [Side::Corp, Side::Runner]
             .into_iter()
-            .flat_map(move |side| {
-                self.scored_agendas(side).filter(move |p| {
-                    definition(p.id)
-                        .is_some_and(|d| !d.abilities.is_empty() && d.abilities_in_score(side))
-                })
+            .flat_map(|side| self.scored_agendas(side).map(move |p| (p, Some(side))))
+            .chain(self.copied_agenda().map(|p| (p, None)))
+            .filter_map(|(p, owner)| {
+                let d = definition(self.ability_print(p))?;
+                (!d.abilities.is_empty() && d.agenda_abilities_apply(owner)).then_some(p)
             })
     }
 
@@ -437,19 +463,10 @@ impl Game {
     }
 
     pub(super) fn ice_discounts_from_agendas(&self) -> impl Iterator<Item = (&Piece, i16)> {
-        self.scored_agendas(Side::Corp)
-            .filter(|p| p.agenda > 0)
-            .flat_map(|p| {
-                definition(p.id)
-                    .into_iter()
-                    .flat_map(|d| d.modifiers)
-                    .filter_map(move |m| match m {
-                        trace7_cards::Modifier::IceRezDiscountPerAgendaCounter(n) => {
-                            Some((p, n * p.agenda))
-                        }
-                        _ => None,
-                    })
-            })
+        self.agenda_modifiers().filter_map(|(p, m)| match m {
+            Modifier::IceRezDiscountPerAgendaCounter(n) if p.agenda > 0 => Some((p, n * p.agenda)),
+            _ => None,
+        })
     }
 
     pub(crate) fn corp_clicks(&self) -> i16 {
@@ -497,13 +514,24 @@ impl Game {
         side: Side,
         update: AgendaCounters,
     ) -> Result<Option<crate::EventRef>> {
+        // Gaining an agenda counter is independent of contributing points.
+        // A copied ability can place counters on its Current, in play.
+        let in_play = side == Side::Corp && self.copied_agenda().is_some_and(|p| p.uid == uid);
         let player = self.player_mut(side);
-        let card = player
-            .scored
+        let zone = if in_play {
+            &mut player.resolving
+        } else {
+            &mut player.scored
+        };
+        let card = zone
             .iter_mut()
             .find(|p| p.uid == uid)
-            .ok_or("Missing scored card")?;
-        let before = card.score_points(side).ok_or("Missing score value")?;
+            .ok_or("Missing agenda counter source")?;
+        let before = if in_play {
+            None
+        } else {
+            Some(card.score_points(side).ok_or("Missing score value")?)
+        };
         let prior = card.agenda;
         card.agenda = match update {
             AgendaCounters::Change(delta) => prior.checked_add(delta),
@@ -512,11 +540,13 @@ impl Game {
         .filter(|&n| n >= 0)
         .ok_or("Invalid agenda counter total")?;
         card.empty.agenda = card.agenda == 0 && (prior > 0 || card.empty.agenda);
-        let after = card.score_points(side).ok_or("Missing score value")?;
-        player.points = player
-            .points
-            .checked_add(after - before)
-            .ok_or("Point limit")?;
+        if let Some(before) = before {
+            let after = card.score_points(side).ok_or("Missing score value")?;
+            player.points = player
+                .points
+                .checked_add(after - before)
+                .ok_or("Point limit")?;
+        }
         let source = Source::from(&*card);
         let remaining = card.agenda;
         let change = match update {

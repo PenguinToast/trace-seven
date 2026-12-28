@@ -107,7 +107,7 @@ impl Game {
                 Some(lockdown.into()),
             );
         }
-        if run.breaks.blocked
+        if run.allowances.blocked
             // A conditional ability can pay to break a row without being a
             // paid ability. Check paid locks when offering the activation.
             || self.piece(uid).is_some_and(|p| self.source_disabled(p))

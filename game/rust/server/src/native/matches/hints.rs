@@ -4,7 +4,7 @@
 use super::language::{amount, credits, msg};
 use serde_json::{Map, Value, json};
 use trace7_live::manual::cards::{Condition, Cost, Modifier, definition};
-use trace7_live::manual::{Game, Kind, PrintId, funding, id, view};
+use trace7_live::manual::{Game, HandBlock, Kind, PrintId, funding, id, view};
 
 mod abilities;
 mod breakers;
@@ -222,21 +222,6 @@ impl<'a> Seat<'a> {
         (cost > available).then(|| short(credits(cost), credits(available)))
     }
 
-    fn hand_price(&self, print: PrintId) -> Option<u64> {
-        let c = print.card();
-        if c.kind == Kind::Ice {
-            return None;
-        }
-        if c.side.is_corp() && c.kind != Kind::Operation {
-            return Some(0);
-        }
-        if !c.side.is_corp() {
-            return u64::try_from(self.game.runner_hand_cost(print)).ok();
-        }
-        c.cost?;
-        u64::try_from(self.game.operation_cost(print)).ok()
-    }
-
     fn hand(&mut self, piece: &Value, side: &str) {
         let Some((slot, print)) = printed(piece) else {
             return;
@@ -267,51 +252,42 @@ impl<'a> Seat<'a> {
         if self.offered(slot, &["play", "install", "select"]) {
             return;
         }
-        let play = matches!(c.kind, Kind::Event | Kind::Operation);
-        let placements = (!c.side.is_corp() && !play)
-            .then(|| {
-                self.game
-                    .runner
-                    .hand
-                    .iter()
-                    .find(|p| p.id == print && self.game.handle(p) == slot)
-                    .map(|p| self.game.hand_destinations(p))
-            })
-            .flatten();
-        let variable = placements.as_ref().is_some_and(|d| d.minimum != d.unhosted);
-        let price = placements
-            .and_then(|d| u64::try_from(d.minimum).ok())
-            .or_else(|| self.hand_price(print));
-        let count = u64::from(self.game.play_clicks(print));
-        let reason = if let Some(reason) = self.click_reason(None, count) {
-            Some(reason)
-        } else if let Some(condition) = self.game.unmet_requirement(rule) {
-            requirement(condition)
-        } else if rule.modifiers.contains(&Modifier::HostIce)
-            && self.game.ice_hosts_for(print).next().is_none()
-        {
-            Some(msg("No eligible ice"))
-        } else if rule.modifiers.contains(&Modifier::AttachToBreaker)
-            && !self.game.has_attachment_target()
-        {
-            Some(msg("No eligible installed card"))
-        } else if c.memory.is_some_and(|m| {
-            self.player["maxMemory"]
-                .as_i64()
-                .is_some_and(|max| i64::from(m) > max)
-        }) {
-            Some(msg("Exceeds your memory limit."))
-        } else {
-            self.click_reason(price, count)
+        let Some(card) = self
+            .game
+            .player(c.side)
+            .hand
+            .iter()
+            .find(|p| p.id == print && self.game.handle(p) == slot)
+        else {
+            return;
         };
+        let play = matches!(c.kind, Kind::Event | Kind::Operation);
+        let quote = self.game.hand_quote(card);
+        let price = quote.cost.and_then(|n| u64::try_from(n).ok());
+        let count = u64::from(self.game.play_clicks(print));
+        let reason = self
+            .click_reason(None, count)
+            .or_else(|| match quote.blocker? {
+                HandBlock::Requirement(condition) => requirement(condition),
+                HandBlock::Ice => Some(msg("No eligible ice")),
+                HandBlock::Attachment => Some(msg("No eligible installed card")),
+                HandBlock::Memory => Some(msg("Exceeds your memory limit.")),
+                HandBlock::Credits {
+                    required,
+                    available,
+                } => Some(short(
+                    credits(required.try_into().ok()?),
+                    credits(available.try_into().ok()?),
+                )),
+            });
         if let Some(reason) = reason {
             let (kind, effect) = if play {
                 ("play", "Play")
             } else {
                 ("install", "Install")
             };
-            let mut terms = basic(effect, count, if variable { None } else { price });
-            if variable {
+            let mut terms = basic(effect, count, price);
+            if quote.cost.is_none() {
                 terms["detail"] = msg("Choose where to install");
             }
             if play && rule.variable_play_cost() {
@@ -625,14 +601,17 @@ pub(super) fn explain(view: &Value, game: &Game) -> Option<Value> {
         seat.abilities(slot, &player["identity"], print, None);
     }
     if side == "corp" {
-        use trace7_live::manual::Side;
-        for owner in [Side::Corp, Side::Runner] {
-            for p in rows(&view[owner.name()]["scored"]) {
-                if let Some((slot, print)) = printed(p)
-                    && definition(print).is_some_and(|d| d.abilities_in_score(owner))
-                {
-                    seat.abilities(slot, p, print, None);
-                }
+        // Use the same active sources as the menu. The physical copy may
+        // be in either score area or be a Current bearing agenda text.
+        for source in game.agenda_ability_sources() {
+            let slot = game.handle(source);
+            if let Some(p) = rows(&player["scored"])
+                .iter()
+                .chain(rows(&view["runner"]["scored"]))
+                .chain(rows(&player["other"]))
+                .find(|p| printed(p) == Some((slot.as_str(), source.id)))
+            {
+                seat.abilities(&slot, p, source.id, None);
             }
         }
         // Public hardware can authorize either player. Empty or hidden
