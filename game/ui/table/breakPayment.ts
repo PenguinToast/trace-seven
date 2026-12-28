@@ -3,6 +3,12 @@ import { counter } from '../../engine/logMessages.ts'
 import { joinMessages, msg } from '../../engine/messages.ts'
 import type { Action, CounterCost } from '../../types.ts'
 
+// Older recorded offers only name the explicit trash mode. The quote also
+// covers copied interfaces where the recipient has no such printed mode.
+export function trashesBreaker(a: Action) {
+  return a.breakQuote?.trashSelf || a.abilityMode === 'trash'
+}
+
 // Numbers are credits, regardless of which bank funds the ability.
 export type BreakAmount = number | CounterCost | { type: 'grip'; count: number; gain: number }
 export type BreakPayment = { boost: BreakAmount; breaks: number | CounterCost }

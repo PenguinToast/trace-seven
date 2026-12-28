@@ -141,6 +141,27 @@ test('A Corp asset can gain or store credits directly when only a click is due',
   }
 })
 
+test('Quick Play reviews a copied self-trash and never chooses between counter offers by order', () => {
+  const v = samples.view('revolver-offers-counters-directly-but/runner')
+  const face = v.rig.find(f => f.id === 'revolver')!
+  const plays = board(v, v.actions).plays.get(face.uid)!
+  const power = plays.find(a => a.breakQuote?.breakCounter)!
+  const quote = power.breakQuote!
+  const first = { ...power, breakQuote: quote }
+  const second = { ...first, key: 'another-counter' }
+  const trash = { ...power, key: 'copied', abilityMode: undefined,
+    breakQuote: { ...quote, breakCounter: undefined, price: 1, trashSelf: true as const } }
+  const tap = (sources: (Action & { breakQuote: BreakQuote })[]) =>
+    cardIntent(v, face, plays, { quick: true, picked: 1, sources })!
+  assert.equal(tap([trash]).action, undefined)
+  assert.equal(tap([trash]).trash, true)
+  for (const options of [[first, second], [second, first]]) {
+    assert.equal(tap(options).action, undefined)
+    assert.equal(tap([...options, trash]).action, undefined)
+  }
+  assert.equal(tap([trash, first]).action, first)
+})
+
 test('Only fully priced compound abilities can shortcut a deliberate tap, never a queued repeat', () => {
   for (const [index, [id, price]] of ([
     ['magnum_opus', 'simple'], ['zona_sul_shipping', 'simple'],

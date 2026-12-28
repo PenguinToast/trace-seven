@@ -14,6 +14,21 @@ import { summarizeChanges } from '../../ui/table/changeSummary.ts'
 
 const samples = examples('boardChanges')
 
+test('A trash highlights the committed pile even if a reaction has already emptied it', () => {
+  const frame = samples.frame('installing-publicly-known-ice-from/before')
+  for (const seat of ['corp', 'runner'] as const) {
+    const before = { ...frame[seat], events: [], eventCount: 0 }
+    for (const destination of [undefined, 'deck'] as const) {
+      const changes = boardChanges(before, { ...before, eventCount: 1, events: [
+        { kind: 'trash', side: 'corp', zone: 'root', at: 0, id: 'marilyn_campaign', destination },
+      ] })
+      const piles = changes.filter(c => c.side === 'corp' && (c.target === 'deck' || c.target === 'discard'))
+      assert.deepEqual(piles.map(c => c.target), [destination ?? 'discard'])
+      assert.ok(piles[0].label?.includes(cards.marilyn_campaign.title))
+    }
+  }
+})
+
 // Some samples were taken partway through the same decision. The source
 // views shared the prefix by reference. Only later receipts belong to the
 // second animation, even after serializing the samples independently.

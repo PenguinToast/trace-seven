@@ -1741,10 +1741,8 @@ pub(super) fn apply(g: &mut Game, choice: Choice) -> Result<()> {
                         _ => None,
                     })
                 })
-                .filter(|_| g.piece(uid).is_some_and(|p| !p.immune_to_trash()))
                 .map(|amount| crate::effects::Task::PowerIfInstalled { source, amount });
-            resolve_access(g, uid)?;
-            trash(g, uid, reward)
+            settle_access_trash(g, uid, reward)
         }
         Choice::TrashToDraw { uid: source, count } => {
             g.queue.push(crate::effects::Task::PaidToolTrash {
@@ -1889,15 +1887,10 @@ pub(crate) fn leave_access(g: &mut Game, uid: Uid, host: Option<Uid>) -> Result<
 }
 
 pub(crate) fn trash_after_payment(g: &mut Game, uid: Uid) -> Result<()> {
-    if g.accessed_card() != Some(uid) {
-        return Err("Access ended before paying the counter");
-    }
-    resolve_access(g, uid)?;
-    trash(g, uid, None)
+    settle_access_trash(g, uid, None)
 }
 
 pub(crate) fn trash_with_tool(g: &mut Game, uid: Uid, source: Uid, follow: Effect) -> Result<()> {
-    resolve_access(g, uid)?;
     let reward = crate::effects::Task::Apply {
         owner: Side::Runner,
         source,
@@ -1906,10 +1899,25 @@ pub(crate) fn trash_with_tool(g: &mut Game, uid: Uid, source: Uid, follow: Effec
         sibling: None,
         effect: follow,
     };
-    trash(g, uid, Some(reward))
+    settle_access_trash(g, uid, Some(reward))
 }
 
-fn trash(g: &mut Game, uid: Uid, reward: Option<crate::effects::Task>) -> Result<()> {
+/// The payment belongs to this access. Its reactions can close the access
+/// or change a prohibition. Check while a hidden target is still identified.
+fn settle_access_trash(g: &mut Game, uid: Uid, reward: Option<crate::effects::Task>) -> Result<()> {
+    if g.accessed_card() == Some(uid) {
+        let blocked = g.runner_trash_blocked(g.piece(uid).ok_or("Missing trash target")?);
+        resolve_access(g, uid)?;
+        if !blocked {
+            return g.trash_accessed_with_reward(uid, reward);
+        }
+    }
+    prior::did_not_trash(g, uid);
+    Ok(())
+}
+
+/// The movement has passed prevention and is about to leave its server.
+pub(crate) fn collect_access_trash(g: &mut Game, uid: Uid) -> Result<()> {
     // A standalone access can trash a card without a run. Only an active
     // run can retain the trashed upgrade's rule on its original server.
     if g.active_run().is_some()
@@ -1929,31 +1937,6 @@ fn trash(g: &mut Game, uid: Uid, reward: Option<crate::effects::Task>) -> Result
         run.clean_breach = false;
     }
     g.mission_collect(uid);
-    let priced = g
-        .piece(uid)
-        .is_some_and(|p| p.id.card().trash.unwrap_or(0) > 0);
-    let depth = g.queue.len();
-    let movement = g.trash_accessed(uid)?;
-    // The movement itself can complete the objective and clear the stack.
-    if g.is_finished() {
-        return Ok(());
-    }
-    // Finish the tool under its original activation after trash reactions
-    // and before access-trash observers. A reaction can move the target out
-    // of Archives without cancelling the tool's remaining instructions.
-    if let Some(reward) = reward {
-        g.queue.insert(depth, reward);
-    }
-    if !g.corp.discard.iter().any(|p| p.uid == uid) {
-        prior::did_not_trash(g, uid);
-        return Ok(());
-    }
-    g.during_event(movement, |g| {
-        g.queue.insert(
-            depth,
-            crate::effects::Task::AfterAccessTrash { uid, priced },
-        );
-    });
     Ok(())
 }
 

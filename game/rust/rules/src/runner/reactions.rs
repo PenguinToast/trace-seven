@@ -424,7 +424,7 @@ pub(crate) fn access_left(g: &mut Game, uid: Uid) -> Result<bool> {
     Ok(true)
 }
 
-pub(crate) fn access_trash(g: &mut Game, uid: Uid, priced: bool) -> Result<()> {
+pub(crate) fn access_trash(g: &mut Game, uid: Uid, priced: bool) -> Vec<Trigger> {
     let first = g.runner_state.access_trash.replace(g.serial) != Some(g.serial);
     let mut pending = Vec::new();
     for p in active(g) {
@@ -445,7 +445,7 @@ pub(crate) fn access_trash(g: &mut Game, uid: Uid, priced: bool) -> Result<()> {
             p.used = Some(serial);
         }
     }
-    queue(g, pending)
+    pending
 }
 
 pub(crate) fn derezzed(g: &mut Game, uid: Uid, by_runner: bool) -> Result<()> {

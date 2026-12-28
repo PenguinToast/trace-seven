@@ -299,3 +299,48 @@ fn two_distinct_stack_reveals_with_same_title_keep_the_hand_handles_private() {
         }
     }
 }
+
+#[test]
+fn a_paid_access_trash_waits_for_the_signed_destination_on_reopen() {
+    for shuffle in [false, true] {
+        let mut data = setup(Runner);
+        data["runner"]["identity"] = "rene_loup_arcemont_party_animal".into();
+        data["runner"]["deck"] = json!(["diesel", "sure_gamble"]);
+        data["servers"] = json!([{
+            "id":"remote1", "root":[{"id":"marilyn_campaign","rezzed":true,"counters":{"credit":6}}]
+        }]);
+        let mut t = Table::position(data);
+        t.step(Action::Run("remote1".into()));
+        choose(&mut t, |a| a["access"] == "trash" && a["creditCost"] == 3);
+        let g = t.game.trusted_game();
+        assert_eq!(g.side, Corp);
+        assert!(g.has_trash_destination());
+        assert!(board::menu(&signed(&t), &t.game, Runner).is_empty());
+        assert_eq!((g.runner.credits, g.runner.hand.len()), (12, 3));
+        assert!(g.corp.discard.is_empty());
+        choose(&mut t, |a| a["answer"] == shuffle);
+        let g = t.game.trusted_game();
+        assert!(!g.has_trash_destination());
+        assert_eq!((g.runner.credits, g.runner.hand.len()), (13, 4));
+        for seat in SEATS {
+            let events = witnessed(&t, seat, "trash");
+            assert_eq!(events.len(), 1, "{seat}");
+            assert_eq!(events[0]["id"], "marilyn_campaign");
+            assert_eq!(events[0]["destination"].as_str(), shuffle.then_some("deck"));
+        }
+        assert_eq!(
+            g.corp
+                .deck
+                .iter()
+                .any(|p| p.id.name() == "marilyn_campaign"),
+            shuffle
+        );
+        assert_eq!(
+            g.corp
+                .discard
+                .iter()
+                .any(|p| p.id.name() == "marilyn_campaign"),
+            !shuffle
+        );
+    }
+}

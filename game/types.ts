@@ -200,6 +200,8 @@ export type BreakQuote = {
   price: number
   per: number
   clicks?: number
+  // The breaker itself is a cost, including when it copies an interface.
+  trashSelf?: true
   // A specialty ability authorizes just one activation. Its cost can
   // include counters, trashing a card, or credits per selected row.
   otherCost?: string
@@ -447,6 +449,8 @@ export type TrashEvent = Partial<ActionLink> & {
   uid?: string
   id?: string
   removed?: boolean
+  // A replacement can send the card directly into the deck, skipping discard.
+  destination?: 'deck'
   // Corp view of R&D entering Archives, before any subsequent reveal.
   facedown?: boolean
 }

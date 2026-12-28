@@ -1,7 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { responsive } from './responsive.mjs'
-import { puzzleOptions } from '../../puzzles/choices.ts'
 responsive('Record a Runner solution', async ({ server, open, press, viewport, touch, feature, t, mixedPrimary }) => {
   const u = await server.peer('Author')
   t.after(() => u.ws.close())
@@ -115,10 +114,10 @@ responsive('Record a Runner solution', async ({ server, open, press, viewport, t
   await press(b('Record solution'))
   const record = (moves, action) => u.send('puzzleAuthorPlay', { puzzle, mode: 'record', moves, action })
   let r = await record()
-  async function move(kind) {
-    const { action } = puzzleOptions(r.view).find(
-      o => o.move.kind === kind && (kind !== 'run' || o.move.server === 'remote1')
-    )
+  async function move(kind, select) {
+    const matches = r.view.actions.filter(select)
+    assert.equal(matches.length, 1, kind)
+    const [action] = matches
     const target = q('[data-action="' + action.key + '"]')
     if (
       action.card &&
@@ -131,13 +130,14 @@ responsive('Record a Runner solution', async ({ server, open, press, viewport, t
     await press(target)
     r = await record(r.moves, { key: action.key })
     assert.ifError(r.error)
+    assert.equal(r.moves.at(-1).kind, kind)
   }
-  await move('run')
-  await move('break')
+  await move('run', a => a.kind === 'run' && a.server === 'remote1')
+  await move('break', a => a.dynamic === 'auto-pump-and-break')
   await press(b('Step back'))
   await press(b('Next move'))
-  await move('approach')
-  await move('steal')
+  await move('approach', a => a.kind === 'continue')
+  await move('steal', a => a.access === 'steal')
   await press(q('.pbFinish').getByRole('button', { name: 'Review moves' }))
   const [d] = await Promise.all([page.waitForEvent('download'), press(b('Download JSON', dialog))])
   const exported = JSON.parse(await readFile(await d.path(), 'utf8'))

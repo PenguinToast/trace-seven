@@ -89,6 +89,43 @@ fn replacing_a_rezzed_asset_does_not_offer_or_spend_obs_search() {
 }
 
 #[test]
+fn a_legacy_paid_install_waits_for_replacement_without_repeating_funding() {
+    let mut g = table();
+    g.active = Corp;
+    g.side = Corp;
+    g.corp.clicks = 3;
+    let old = install(&mut g, "marilyn_campaign");
+    install(&mut g, "mavirus");
+    let mut site = crate::Server::new("remote1".into());
+    site.root = std::mem::take(&mut g.server_mut("hq").unwrap().root);
+    g.servers.push(site);
+    g.next_remote = 2;
+    let target = incoming(&mut g, "sundew");
+    g.apply(at(&g, target, "remote1").unwrap()).unwrap();
+    let mut paid = g.replacement.take().unwrap();
+    // Model the old funding checkpoint immediately after the debit.
+    g.phase = Phase::Action;
+    paid.minimum = 1;
+    g.corp.credits -= 1;
+    let balance = g.corp.credits;
+    paid.complete(&mut g).unwrap();
+    g.settle().unwrap();
+    assert_eq!(g.prompt.unwrap().source, old);
+    assert!(g.corp.hand.iter().any(|p| p.uid == target));
+    let mut g = restore(&g);
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(g.corp.credits, balance);
+    assert!(g.corp.deck.iter().any(|p| p.uid == old));
+    assert!(
+        g.server("remote1")
+            .unwrap()
+            .root
+            .iter()
+            .any(|p| p.uid == target)
+    );
+}
+
+#[test]
 fn replacing_an_asset_finishes_its_trash_choice_before_the_new_card_leaves_hq() {
     use crate::{Occurrence, Server};
     let mut g = table();
@@ -108,8 +145,8 @@ fn replacing_an_asset_finishes_its_trash_choice_before_the_new_card_leaves_hq() 
     assert_eq!(g.corp.clicks, 2);
     assert_eq!(g.corp.hand.len(), initial);
     assert!(g.corp.hand.iter().any(|p| p.uid == target));
-    assert!(g.server("remote1").unwrap().root.is_empty());
-    assert!(g.corp.discard.iter().any(|p| p.uid == campaign));
+    assert_eq!(g.server("remote1").unwrap().root[0].uid, campaign);
+    assert!(!g.corp.discard.iter().any(|p| p.uid == campaign));
     assert!(
         !g.activity().events.iter().any(|e| {
             matches!(e.fact, Occurrence::Installed { card, .. } if card.uid == target)

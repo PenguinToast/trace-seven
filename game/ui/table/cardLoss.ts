@@ -3,6 +3,11 @@ import type { DamageHit, SabotageEvent, Side, TrashEvent } from '../../types.ts'
 
 export type CardLoss = { id: string; facedown: boolean }
 
+// Read the committed move. Another effect may already have moved the card again.
+export function trashDestination(event: TrashEvent) {
+  return event.removed ? 'removed' : event.destination ?? 'discard'
+}
+
 export function lossVisibility(facedown: boolean) {
   return msg(facedown ? 'Facedown · Corp only' : 'Faceup · Both players')
 }
@@ -14,7 +19,7 @@ export function rdFacedown(event: SabotageEvent | TrashEvent, side: Side) {
   if (side !== 'corp') return
   if (event.kind === 'sabotage') {
     if (event.rd && event.ids?.length === event.hq + event.rd) return true
-  } else if (event.side === 'corp' && event.zone === 'deck' && !event.removed && event.id)
+  } else if (event.side === 'corp' && event.zone === 'deck' && trashDestination(event) === 'discard' && event.id)
     return event.facedown
 }
 

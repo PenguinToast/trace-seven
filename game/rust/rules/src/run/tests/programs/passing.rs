@@ -1080,6 +1080,187 @@ fn a_broken_subroutine_still_names_a_legal_exception_for_a_paid_trash() {
     assert_eq!(run.subs[1].by, Some(hook));
 }
 
+fn hook_draw(except: usize, guard: bool) -> (Game, Uid, Uid, Action, crate::Origin) {
+    let mut g = table();
+    install(&mut g, "heimdall_1_0");
+    let warden = install(&mut g, "warden_fatuma");
+    if guard {
+        install(&mut g, "tyrs_hand");
+    }
+    install(&mut g, "reaver");
+    install(&mut g, "the_class_act");
+    let hook = install(&mut g, "grappling_hook");
+    encounter(&mut g, "hq");
+    assert_eq!(active(&g).unwrap().subs.len(), 4);
+    g.begin_recording();
+    g.apply(Encounter(Choice::KeepSub { uid: hook, except }))
+        .unwrap();
+    let mut receipts = g.activity().events.iter().filter_map(|e| {
+        matches!(e.fact, crate::Occurrence::Trash { card, .. } if card.uid == hook)
+            .then_some(e.origin)
+    });
+    let cost = receipts.next().unwrap();
+    assert!(receipts.next().is_none());
+    assert!(g.has_paid_exception());
+    assert!(super::plans::broken(&g).is_empty());
+    let bottom = Action::Select(g.runner.deck[0].uid);
+    assert!(g.actions().contains(&bottom));
+    (g, hook, warden, bottom, cost)
+}
+
+#[test]
+fn a_lost_hook_exception_reopens_only_the_paid_choice_then_protects_the_announced_rows() {
+    use super::plans::broken;
+    let (g, hook, warden, bottom, cost) = hook_draw(0, true);
+    let mut g = restore(&g);
+    // Exercise a grant disappearing during the real Reaver/Class Act pause.
+    g.derez(warden).unwrap();
+    let mut private = restore(&g);
+    let card = private.runner.discard.pop().unwrap();
+    assert_eq!(card.uid, hook);
+    private.runner.hand.push(card);
+    private.apply(bottom.clone()).unwrap();
+    let runner = crate::view::view(&private, Runner, &private.actions());
+    assert_eq!(runner["focus"]["id"], "heimdall_1_0");
+    let peer = crate::view::view(&private, Corp, &[]);
+    assert!(peer["focus"].is_null());
+    g.apply(bottom).unwrap();
+    assert!(broken(&g).is_empty());
+    assert!(g.has_paid_exception());
+    let keep = |i| Encounter(Choice::KeepPaid(i));
+    assert_eq!(g.actions(), [keep(0), keep(1), keep(2)]);
+    let mut g = restore(&g);
+    let offer = action(&g, &keep(1));
+    assert_eq!(offer["kind"], "choice");
+    assert!(offer.get("card").is_none() && offer.get("exceptSub").is_none());
+    assert!(offer.get("terms").is_none());
+    g.apply(keep(1)).unwrap();
+    assert!(!g.has_paid_exception());
+    assert_eq!(g.side, Corp);
+    assert!(g.breaking_card(0).is_some() && g.breaking_card(2).is_some());
+    assert!(g.breaking_card(1).is_none());
+    let mut g = restore(&g);
+    g.begin_recording();
+    g.apply(Action::CorpChoice(
+        crate::corp_extra::orders::Choice::Amount(0),
+    ))
+    .unwrap();
+    assert_eq!(broken(&g), [2]);
+    assert_eq!(active(&g).unwrap().subs[2].by, Some(hook));
+    assert_eq!(g.runner.discard.iter().filter(|p| p.uid == hook).count(), 1);
+    let reports = g
+        .activity()
+        .events
+        .iter()
+        .filter_map(|e| {
+            matches!(&e.fact, crate::Occurrence::Broken { indices, .. } if indices == &[2])
+                .then_some(e.origin)
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(reports, [cost]);
+    assert_eq!(active(&g).unwrap().phase, Window::EncounterIce);
+}
+
+#[test]
+fn a_paid_hook_follows_a_shifted_exception_but_never_a_later_encounter_even_on_import() {
+    use crate::effects::Task;
+    let (g, hook, warden, bottom, _) = hook_draw(2, false);
+    let run = active(&g).unwrap();
+    let (ice, except) = (run.ice.unwrap(), run.row_id(2).unwrap());
+    for legacy in [false, true] {
+        let mut pending = restore(&g);
+        if legacy {
+            let task = pending
+                .queue
+                .iter_mut()
+                .find(|t| matches!(t, Task::PaidActivation(_)))
+                .unwrap();
+            *task = Task::BreakExcept {
+                source: hook,
+                ice,
+                except,
+            };
+            assert!(!pending.has_paid_exception());
+        }
+        // The queued instruction is below a nested encounter. Even an
+        // older save must bind it to the interrupted parent on import.
+        forced::encounter_ice(&mut pending, ice).unwrap();
+        assert_eq!(active(&pending).unwrap().row_index(except), None);
+        pending = restore(&pending);
+        assert!(pending.has_paid_exception());
+        forced::resume(&mut pending).unwrap();
+        assert_eq!(active(&pending).unwrap().row_index(except), Some(2));
+        let mut shifted = restore(&pending);
+        shifted.derez(warden).unwrap();
+        shifted.apply(bottom.clone()).unwrap();
+        assert_eq!(super::plans::broken(&shifted), [0, 2]);
+        assert_eq!(active(&shifted).unwrap().row_index(except), Some(1));
+        assert!(!shifted.has_paid_exception());
+
+        let later = current(&mut pending).unwrap();
+        later.encounters += 1;
+        later.encounter_index = later.encounters;
+        let mut pending = restore(&pending);
+        pending.apply(bottom.clone()).unwrap();
+        assert!(super::plans::broken(&pending).is_empty());
+        assert!(!pending.has_paid_exception());
+        assert!(pending.runner.discard.iter().any(|p| p.uid == hook));
+    }
+}
+
+#[test]
+fn a_lost_hook_exception_with_only_one_result_does_not_prompt_or_repay() {
+    let (mut g, hook, warden, bottom, _) = hook_draw(0, false);
+    // Both other exceptions are already broken and yield the same target.
+    let r = current(&mut g).unwrap();
+    r.subs[1].broken = true;
+    r.subs[2].broken = true;
+    g.derez(warden).unwrap();
+    let mut g = restore(&g);
+    g.apply(bottom).unwrap();
+    let r = active(&g).unwrap();
+    assert_eq!(r.phase, Window::EncounterIce);
+    assert_eq!(
+        r.subs.iter().map(|s| s.by).collect::<Vec<_>>(),
+        [None, None, Some(hook)]
+    );
+    assert!(!g.has_paid_exception());
+}
+
+#[test]
+fn losing_an_announced_hook_target_does_not_reopen_the_exception_or_break_a_new_row() {
+    let (mut g, _, warden, bottom, _) = hook_draw(2, true);
+    g.apply(bottom).unwrap();
+    assert_eq!(g.side, Corp);
+    assert!(g.breaking_card(0).is_some());
+    assert!(g.breaking_card(2).is_none());
+
+    let mut lost = restore(&g);
+    lost.derez(warden).unwrap();
+    lost.begin_recording();
+    lost.apply(Action::Answer(false)).unwrap();
+    assert_eq!(super::plans::broken(&lost), [0, 2]);
+    assert!(lost.activity().events.iter().any(|e| matches!(&e.fact,
+        crate::Occurrence::Broken { indices, .. } if indices == &[0, 2]
+    )));
+
+    // Once Tyr's Hand has seen the announced rows, even another instance
+    // of the same grant is a different target.
+    let mut g = restore(&g);
+    let original = active(&g).unwrap().row_id(0).unwrap();
+    g.derez(warden).unwrap();
+    crate::run::encounter::refresh_rows(&mut g).unwrap();
+    g.rez(warden, 0).unwrap();
+    crate::run::encounter::refresh_rows(&mut g).unwrap();
+    assert_ne!(active(&g).unwrap().row_id(0), Some(original));
+    let mut g = restore(&g);
+    assert!(g.breaking_card(0).is_none());
+    assert!(g.breaking_card(1).is_some() && g.breaking_card(3).is_some());
+    g.apply(Action::Answer(false)).unwrap();
+    assert_eq!(super::plans::broken(&g), [1, 3]);
+    assert_eq!(active(&g).unwrap().phase, Window::EncounterIce);
+}
+
 #[test]
 fn choosing_a_new_host_pays_only_after_a_fresh_legal_target() {
     let mut g = table();

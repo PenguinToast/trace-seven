@@ -224,7 +224,7 @@ fn align<'a>(
     })
 }
 
-pub(super) fn refresh_rows(g: &mut Game) -> Result<()> {
+pub(crate) fn refresh_rows(g: &mut Game) -> Result<()> {
     let r = active(g)?;
     let Some(card) = r.ice.and_then(|uid| g.piece(uid)).filter(|p| p.rezzed) else {
         return Ok(());

@@ -375,7 +375,8 @@ fn trashing_an_active_campaign_allows_recycling_after_a_save() {
         }
         g.trash(uid).unwrap();
         g.settle().unwrap();
-        assert!(g.corp.discard.iter().any(|p| p.uid == uid));
+        assert_eq!(g.corp.discard.iter().any(|p| p.uid == uid), !active);
+        assert_eq!(g.installed().any(|p| p.uid == uid), active);
         assert_eq!(g.actions().contains(&Action::Answer(true)), active);
         if active {
             assert_eq!(g.side, Side::Corp);
@@ -383,8 +384,143 @@ fn trashing_an_active_campaign_allows_recycling_after_a_save() {
             g.apply(Action::Answer(true)).unwrap();
             assert!(g.corp.deck.iter().any(|p| p.uid == uid));
             assert!(!g.corp.discard.iter().any(|p| p.uid == uid));
+            assert!(!g.added_archives);
         }
     }
+}
+
+#[test]
+fn uniqueness_settles_hosted_loss_before_councilman_can_respond_to_the_new_copy() {
+    let mut g = table();
+    let old = install(&mut g, "worlds_plaza");
+    let child = install(&mut g, "marilyn_campaign");
+    g.piece_mut(child).unwrap().host = Some(old);
+    let new = install(&mut g, "worlds_plaza");
+    g.piece_mut(new).unwrap().rezzed = false;
+    let observer = install(&mut g, "councilman");
+    g.rez(new, 0).unwrap();
+    g.settle().unwrap();
+    assert_eq!(g.prompt.unwrap().source, child);
+    let mut g = restore(&g);
+    g.apply(Action::Answer(true)).unwrap();
+    assert!(g.corp.discard.iter().any(|p| p.uid == old));
+    assert!(g.corp.deck.iter().any(|p| p.uid == child));
+    assert_eq!(g.prompt.unwrap().source, observer);
+    g.apply(Action::Answer(true)).unwrap();
+    assert!(!g.piece(new).unwrap().rezzed);
+}
+
+#[test]
+fn a_hosted_campaign_redirects_only_its_own_loss_after_reopening() {
+    for trash_host in [false, true] {
+        let mut g = table();
+        let host = install(&mut g, "worlds_plaza");
+        let child = install(&mut g, "marilyn_campaign");
+        g.piece_mut(child).unwrap().host = Some(host);
+        let audrey = install(&mut g, "audrey_v2");
+        if trash_host {
+            g.trash_accessed(host).unwrap();
+        } else {
+            g.return_to_hand(host).unwrap();
+        }
+        g.settle().unwrap();
+        assert_eq!(g.prompt.unwrap().source, child);
+        assert_eq!(g.installed().any(|p| p.uid == host), trash_host);
+        assert!(!g.added_archives);
+        let mut g = restore(&g);
+        g.begin_recording();
+        g.apply(Action::Answer(true)).unwrap();
+        assert_eq!(g.corp.discard.iter().any(|p| p.uid == host), trash_host);
+        assert_eq!(g.corp.hand.iter().any(|p| p.uid == host), !trash_host);
+        assert!(
+            g.corp
+                .deck
+                .iter()
+                .any(|p| p.uid == child && p.host.is_none())
+        );
+        assert_eq!(g.piece(audrey).unwrap().virus, i16::from(trash_host));
+        assert!(g.activity().events.iter().any(
+        |e| matches!(e.fact, crate::Occurrence::Trash { card, by: None, .. } if card.uid == child)
+    ));
+    }
+}
+
+#[test]
+fn a_rezzed_trash_batch_pays_for_each_settled_copy_after_the_campaign_answer() {
+    for (operation, credits, tags) in [
+        ("liquidation", 6, 0),
+        ("mutually_assured_destruction", 0, 2),
+    ] {
+        let mut g = table();
+        g.active = Side::Corp;
+        g.side = Side::Corp;
+        g.corp.clicks = 4;
+        let campaign = install(&mut g, "marilyn_campaign");
+        let other = install(&mut g, "ice_wall");
+        let op = g.corp.hand[0].uid;
+        g.corp.hand[0].id = id(operation).unwrap();
+        let play = g
+            .actions()
+            .into_iter()
+            .find(|a| matches!(a, Action::Play { uid, .. } if *uid == op))
+            .unwrap();
+        g.apply(play).unwrap();
+        let paid = g.corp.credits;
+        g.apply(Action::Select(campaign)).unwrap();
+        g.apply(Action::Select(other)).unwrap();
+        assert_eq!(g.prompt.unwrap().source, campaign);
+        assert_eq!((g.corp.credits, g.runner.tags), (paid, 0));
+        for shuffle in [false, true] {
+            let mut fork = restore(&g);
+            fork.apply(Action::Answer(shuffle)).unwrap();
+            assert_eq!(fork.corp.deck.iter().any(|p| p.uid == campaign), shuffle);
+            assert!(fork.corp.discard.iter().any(|p| p.uid == other));
+            assert_eq!(
+                (fork.corp.credits, fork.runner.tags),
+                (paid + credits, tags)
+            );
+        }
+    }
+}
+
+#[test]
+fn simultaneous_campaign_interrupts_keep_both_targets_and_one_trash_batch() {
+    let mut g = table();
+    let first = install(&mut g, "marilyn_campaign");
+    let second = install(&mut g, "marilyn_campaign");
+    let grid = install(&mut g, "manegarm_skunkworks");
+    let group = [first, grid, second];
+    g.begin_recording();
+    g.trash_corp_group(Side::Runner, group.to_vec(), false)
+        .unwrap();
+    g.settle().unwrap();
+    assert_eq!(g.prompt.unwrap().source, first);
+    g.apply(Action::Answer(true)).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.prompt.unwrap().source, second);
+    assert!(!g.added_archives);
+    assert!(group.iter().all(|&id| g.installed().any(|p| p.uid == id)));
+    g.begin_recording();
+    g.apply(Action::Answer(false)).unwrap();
+    assert!(g.corp.deck.iter().any(|p| p.uid == first));
+    assert_eq!(
+        g.corp.discard.iter().map(|p| p.uid).collect::<Vec<_>>(),
+        [grid, second]
+    );
+    assert!(!g.has_trash_destination());
+    let trash = g.activity().events.iter().find(|e| {
+        matches!(e.fact, crate::Occurrence::Trash { card, by: Some(Side::Runner), .. } if card.uid == first)
+    }).unwrap();
+    assert!(g.activity().events.iter().any(|e| {
+        matches!(
+            e.fact,
+            crate::Occurrence::Shuffled {
+                side: Side::Corp,
+                batch: Some(crate::ShuffleBatch::Discard(0))
+            }
+        ) && e.origin.cause.source().is_some_and(|s| s.uid == first)
+            && e.parent == Some(trash.id)
+    }));
 }
 
 #[test]

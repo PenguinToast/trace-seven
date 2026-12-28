@@ -113,6 +113,7 @@ const player = shape({
 // checks run after shape validation, when both fields are available.
 const counterCost = opt(shape({ type: oneOf('power', 'virus'), count: ordinal }))
 const breakQuote = {
+  trashSelf: opt(v => v === true), fixedBatch: opt(v => v === true),
   counterBoost: counterCost, breakCounter: counterCost,
   ice: token, eligible: list(count), native: opt(list(count)), nativeLimit: opt(count), max: count,
   boost: integer, price: integer, per: integer, clicks: opt(integer), otherCost: opt(text), otherCostMessage: opt(object), exact: opt(count),
@@ -196,7 +197,7 @@ const events = {
   resolve: event({ side, id: card, uid: token, owner: opt(ordinal), ownerEvent: opt(validEventRef), destination: oneOf('discard', 'removed') }),
   forfeit: event({ side, id: card, uid: opt(token), points: opt(integer) }),
   remove: event({ ...movement, from: opt(token) }),
-  trash: event({ ...movement, from: opt(token), removed: opt(bool), facedown: opt(bool), owner: opt(ordinal), role: opt(oneOf('cost', 'result')) }),
+  trash: event({ ...movement, from: opt(token), removed: opt(bool), destination: opt(oneOf('deck')), facedown: opt(bool), owner: opt(ordinal), role: opt(oneOf('cost', 'result')) }),
   sabotage: event({ side: oneOf('corp'), hq: count, rd: count, source: opt(card), ids: opt(list(card)) }),
   install: event({ ...movement, host: opt(token), handUid: opt(token), source: opt(card) }),
   return: event({ side, uid: token, destination: oneOf('hand', 'deck'), id: opt(card), handUid: opt(token), source: opt(card) }),
@@ -514,6 +515,7 @@ export function view(value: unknown, budget: Budget, stream?: Stream) {
       if (e.kind === 'transfer' && e.revealAt !== undefined) return !e.revealed || e.revealAt > e.at || !visible(e.revealAt)
       if (e.kind === 'resolve' && e.owner !== undefined) return !e.offset || e.owner > e.at || !visible(e.owner)
       if (e.kind === 'trash') {
+        if (e.removed && e.destination) return true
         const owner = budget.format === replayFormatVersion || e.cause?.kind === 'event' ? e.owner : trashOwner(value as View, e)
         return owner === undefined ? !!e.role && e.cause?.kind !== 'event' : !e.role || owner >= e.at || !visible(e.at)
       }

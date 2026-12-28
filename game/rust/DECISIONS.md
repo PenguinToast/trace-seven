@@ -178,6 +178,13 @@ remaining exceptions and tests for the next conversions.
   before resolving queued instructions. If another ability already trashed
   the card, the first-access opportunity is spent. Never apply the cost to
   a later copy or cancel rewards earned by trashing the original.
+  A [destination interrupt](rules/src/state/trash.rs) keeps the original
+  movement and the installations choosing where to go. It settles each
+  movement once. A prevented trash earns nothing. A successful trash can
+  move a card directly into R&D or a score area. Capture the eligible
+  observers at settlement even if their instructions must wait. The
+  movement's optional receipt links the resulting events for display.
+  Older saves already waiting on a shuffle keep their completed movement.
   An immediate steal records the access even when it skips access triggers.
   A paid steal uses the same complete quote for the offer and settlement.
   Debit the approved credits before spending a click can empty the pool.
@@ -277,6 +284,18 @@ through a restored position.
   restricts access and Mayfly still owes its delayed trash. Umbrella offers
   no draw. A later successful break can still earn the first-break reward.
   A delayed self-trash follows only the bound installation.
+* The quoted [rate](rules/src/terms/encounter.rs) belongs to one use.
+  The [offer](view/src/view/encounter.rs) shows the same credits, counters
+  and self-trash whether the recipient owns or copies the text. Only the
+  actual activation chosen by [Break all](rules/src/run/batch.rs) can be
+  collapsed into its button. A second interface may have the same cost
+  and cover every live row.
+* For **break all except one**, a shortcut proposes the row to leave.
+  After paying, refresh the encounter and follow that row if possible.
+  When it has disappeared, resolve a unique outcome or ask which row to
+  keep. The answer costs nothing. Announce the complement once and let
+  guards affect only those rows. A nested encounter with the same ice
+  has a different owner.
 * A [strength increase](rules/src/run/breakers/pumps.rs) takes its printed
   lifetime from the activated ability and any extension from its recipient
   and window. Quote that rule for legal and disabled controls, including
@@ -329,7 +348,7 @@ choice into another decision.
 | Ordered triggers and Collect | The rules bind each pending instruction. The seat sees a source and, for repeated instructions, a relative part among visible siblings. The server accepts ordered actions. | A repeated source needs distinct parts. Collect follows the payout subsequence of the reviewed order. Each binding is rechecked after an interruption. |
 | Smart and Archives | The pending group or breach supplies the order of equivalent choices. The requested tool takes priority among live quoted tools. | Moving a joint decline to the top cannot replace a single reaction. An unresolved choice still stops play. |
 | Lesson and puzzle | Match the action, copy, targets and terms. Guided identical hand copies use the first eligible hand slot. | Reverse the menu. Ambiguity between different activations must remain unresolved. |
-| Live draft | The [client](../liveMove.ts) compares match, branch, revision, the set of signed keys and the ordered row handles. | Refreshing an unchanged decision preserves the pick. Changing a grant or moving to a new decision clears it. |
+| Live draft | The [client](../liveMove.ts) binds the seat, branch, revision and input mode to the effective signed menu, ordered row handles and any available grip payment cards. | Resolve open dialogs by key on the current projection. Reordering keeps the draft. Changing the decision clears it, including on a prepared action or an off-turn response. |
 
 Printed ability numbers, row order, positions in a deck or server and
 explicit player order carry meaning. Moving the top card of R&D changes
@@ -365,8 +384,13 @@ Selecting all eligible rows with the same ability at the same price and
 using the full shortcut are one solution. Compare the activation in the
 rules' full-break terms. Another ability on the same breaker can have
 identical costs and different follow-up text. Preserve the selected
-activation in that case. Private picks rank distinct signed offers
-independently of the menu. Never guess between indistinguishable offers.
+activation in that case. [Portable identity](server/src/native/matches/puzzles/solution/menu/identity.rs)
+uses the actor's typed alternatives, visible sources and payment. A search
+may distinguish identical prints by a disclosed copy number. Only an
+explicitly revealed position may refer to deck order. A match key authorizes
+a live request and never supplies a new portable selector. Isolate the old
+signed variant and pick ranking in [readback](server/src/native/matches/puzzles/solution/menu/history.rs).
+Never guess between indistinguishable offers.
 
 In `matches/puzzles/solution/`, `author.rs` reconstructs the supplied position
 and script prefix. Its keys detect stale editor requests. The author may see

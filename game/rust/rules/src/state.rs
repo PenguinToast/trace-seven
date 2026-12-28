@@ -4,8 +4,11 @@ use trace7_cards::behavior::{Damage, DamageReport};
 
 mod legacy;
 pub use legacy::RecoveryStop;
+mod trash;
+pub use trash::TrashDestination;
+use trash::TrashOutcome;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 enum TrashCause {
     GripBatch { removed: bool },
     PreventDraw,
@@ -16,6 +19,13 @@ enum TrashCause {
     Cost,
     TrashAbility,
     HostLost,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+struct Trash {
+    actor: Option<Side>,
+    reveal: bool,
+    cause: TrashCause,
 }
 
 #[derive(Clone, Copy)]
@@ -1307,6 +1317,7 @@ impl Game {
                 by: Some(by),
                 faceup: true,
                 prevented_draw: false,
+                into_deck: false,
             });
             self.resolved_by(movement);
             movements.push((card.uid, movement));
@@ -1341,6 +1352,7 @@ impl Game {
                 by: Some(by),
                 faceup: true,
                 prevented_draw: false,
+                into_deck: false,
             });
             self.resolved_by(movement);
             if by == Side::Corp {
@@ -2476,10 +2488,6 @@ impl Game {
         }
         Ok(p)
     }
-    pub(crate) fn trash_hosted(&mut self, uid: Uid) -> Result<()> {
-        self.trash_hosted_except(uid, &[])
-    }
-
     fn hosted_losses(&self, uid: Uid) -> impl Iterator<Item = Uid> + '_ {
         self.rig
             .iter()
@@ -2491,7 +2499,12 @@ impl Game {
 
     // A simultaneous batch already includes its own hosted losses.
     // Leave each of those copies for its scheduled move.
-    fn trash_hosted_except(&mut self, uid: Uid, remaining: &[Uid]) -> Result<()> {
+    fn trash_hosted_except(
+        &mut self,
+        uid: Uid,
+        remaining: &[Uid],
+        redirects: &[trash::Redirect],
+    ) -> Result<()> {
         // Printed guest identities leave the game with the host. They
         // never enter the heap or produce a trash event.
         while let Some(index) = self
@@ -2507,7 +2520,12 @@ impl Game {
             let Some(child) = self.hosted_losses(uid).find(|id| !remaining.contains(id)) else {
                 break;
             };
-            self.move_trashed(None, child, true, TrashCause::HostLost, None, remaining)?;
+            let loss = Trash {
+                actor: None,
+                reveal: true,
+                cause: TrashCause::HostLost,
+            };
+            self.move_trashed(loss, child, None, remaining, redirects)?;
         }
         Ok(())
     }
@@ -2952,7 +2970,12 @@ impl Game {
                     (by, revealed, TrashCause::Direct)
                 }
             };
-            self.move_trashed(Some(owner), uid, reveal, cause, Some(&mut group), &[])?;
+            let loss = Trash {
+                actor: Some(owner),
+                reveal,
+                cause,
+            };
+            self.move_trashed(loss, uid, Some(&mut group), &[], &[])?;
         }
         group.queue(self, Event::CorpCardTrashedByRunner)
     }
@@ -2971,25 +2994,25 @@ impl Game {
         self.trash_card(Some(Side::Corp), uid, false, TrashCause::Direct)
     }
 
-    pub(crate) fn trash_accessed(&mut self, uid: Uid) -> Result<Option<EventRef>> {
-        self.move_trashed(Some(Side::Runner), uid, true, TrashCause::Access, None, &[])
-    }
-
-    fn payable_trash(&mut self, actor: Option<Side>, uid: Uid) -> Result<bool> {
+    fn trash_payment(&self, actor: Option<Side>, uid: Uid) -> Option<u8> {
         if actor == Some(Side::Runner)
             && let Some(p) = self.piece(uid)
             && p.id.card().side == Side::Corp
         {
-            if self.runner_trash_blocked(p) {
-                return Ok(false);
-            }
             let n = self.trash_grip(p);
-            if usize::from(n) > self.runner.hand.len() {
-                return Ok(false);
-            }
-            if n > 0 {
-                self.pay_grip_cost(n, vec![p.into()])?;
-            }
+            return (!self.runner_trash_blocked(p) && usize::from(n) <= self.runner.hand.len())
+                .then_some(n);
+        }
+        Some(0)
+    }
+
+    fn payable_trash(&mut self, actor: Option<Side>, uid: Uid) -> Result<bool> {
+        let Some(n) = self.trash_payment(actor, uid) else {
+            return Ok(false);
+        };
+        if n > 0 {
+            let p = self.piece(uid).ok_or("Missing trash target")?;
+            self.pay_grip_cost(n, vec![p.into()])?;
         }
         Ok(true)
     }
@@ -3161,17 +3184,15 @@ impl Game {
             if !self.runner.hand.iter().any(|p| p.uid == uid) {
                 return Err("Card left grip before payment");
             }
-            let event = self.move_trashed(
-                Some(Side::Runner),
-                uid,
-                true,
-                TrashCause::GripBatch {
+            let loss = Trash {
+                actor: Some(Side::Runner),
+                reveal: true,
+                cause: TrashCause::GripBatch {
                     removed: Some(uid) == removed,
                 },
-                None,
-                &[],
-            )?;
-            movements.push((uid, event));
+            };
+            let event = self.move_trashed(loss, uid, None, &[], &[])?;
+            movements.push((uid, event.receipt()));
         }
         runner::trash_reactions(
             self,
@@ -3267,14 +3288,14 @@ impl Game {
 
     /// A single effect trashes several installed Corp cards. Earn each local
     /// reaction separately, including those from cards lost in this batch.
-    fn trash_installations(
+    fn commit_installation_trash(
         &mut self,
-        actor: Side,
+        loss: Trash,
         mut targets: Vec<Uid>,
-        reveal: bool,
-        cause: TrashCause,
-    ) -> Result<()> {
+        redirects: &[trash::Redirect],
+    ) -> Result<Vec<Uid>> {
         let mut group = ReactionGroup::default();
+        let mut moved = Vec::new();
         // A directly targeted attachment must leave through the instruction,
         // not as a collateral consequence of its host leaving first. Process
         // descendants before their host, preserving the order of peers.
@@ -3297,12 +3318,17 @@ impl Game {
                 .servers
                 .iter()
                 .any(|s| s.root.iter().chain(&s.ice).any(|p| p.uid == uid))
-                && self.payable_trash(Some(actor), uid)?
+                && self.payable_trash(loss.actor, uid)?
+                && matches!(
+                    self.move_trashed(loss, uid, Some(&mut group), &[], redirects)?,
+                    TrashOutcome::Trashed { .. }
+                )
             {
-                self.move_trashed(Some(actor), uid, reveal, cause, Some(&mut group), &[])?;
+                moved.push(uid);
             }
         }
-        group.queue(self, Event::CorpCardTrashedByRunner)
+        group.queue(self, Event::CorpCardTrashedByRunner)?;
+        Ok(moved)
     }
 
     pub(crate) fn trash_from_subroutine(&mut self, uid: Uid, source: Uid) -> Result<()> {
@@ -3375,9 +3401,14 @@ impl Game {
                 (None, TrashCause::HostLost, parent)
             };
             let event = self.during_event(parent, |g| {
-                g.move_trashed(actor, uid, true, cause, Some(&mut group), &batch[i + 1..])
+                let loss = Trash {
+                    actor,
+                    reveal: true,
+                    cause,
+                };
+                g.move_trashed(loss, uid, Some(&mut group), &batch[i + 1..], &[])
             })?;
-            movements.push((uid, event));
+            movements.push((uid, event.receipt()));
         }
         if group.corp.is_empty() {
             runner::queue_after_trash(self, group.runner)
@@ -3402,17 +3433,6 @@ impl Game {
         Ok(())
     }
 
-    fn trash_card(
-        &mut self,
-        actor: Option<Side>,
-        uid: Uid,
-        reveal: bool,
-        cause: TrashCause,
-    ) -> Result<()> {
-        self.move_trashed(actor, uid, reveal, cause, None, &[])?;
-        Ok(())
-    }
-
     /// R&D losses count when the Corp chooses them, including cards supplied
     /// instead of selecting enough HQ cards to resolve sabotage.
     pub(crate) fn corp_trashed_from_rd(&mut self, uid: Uid) -> Result<()> {
@@ -3424,25 +3444,32 @@ impl Game {
 
     fn move_trashed(
         &mut self,
-        actor: Option<Side>,
+        loss: Trash,
         uid: Uid,
-        reveal: bool,
-        cause: TrashCause,
         mut local_group: Option<&mut ReactionGroup>,
         remaining: &[Uid],
-    ) -> Result<Option<EventRef>> {
-        if self
-            .piece(uid)
-            .is_some_and(|p| p.fixed_installation() || (actor.is_some() && p.immune_to_trash()))
-        {
-            return Ok(None);
+        redirects: &[trash::Redirect],
+    ) -> Result<TrashOutcome> {
+        let Trash {
+            actor,
+            reveal,
+            cause,
+        } = loss;
+        if self.trash_prevented(actor, uid) {
+            return Ok(TrashOutcome::Prevented);
         }
         if let TrashCause::Subroutine(source) = cause
             && self.rig.iter().any(|p| p.uid == uid)
             && !self.spend_ice_trash(source)
         {
-            return Ok(None);
+            return Ok(TrashOutcome::Prevented);
         }
+        if cause == TrashCause::Access {
+            crate::run::collect_access_trash(self, uid)?;
+        }
+        // The mission checkpoint belongs below the entire trash window,
+        // including access-tool rewards and the later access observers.
+        let reaction_depth = self.queue.len();
         // A reaction may trash the copy that is still being accessed.
         // Close that access after its trash reactions, before a queued
         // encounter suspends the breach. Normal access payments have
@@ -3482,6 +3509,8 @@ impl Game {
             .chain(&self.runner.deck)
             .any(|p| p.uid == uid);
         let installed = self.installed().find(|p| p.uid == uid);
+        let redirect =
+            installed.and_then(|p| redirects.iter().find(|r| r.source == Source::from(p)));
         let own = installed.is_some_and(|p| p.id.card().side == Side::Runner);
         let corp_installed = installed.is_some_and(|p| p.id.card().side == Side::Corp);
         let rezzed = installed.is_some_and(|p| p.rezzed);
@@ -3522,6 +3551,7 @@ impl Game {
                 by: actor,
                 faceup: reveal || p.faceup || p.rezzed || p.id.card().side == Side::Runner,
                 prevented_draw: cause == TrashCause::PreventDraw,
+                into_deck: redirect.is_some(),
             })
         } else {
             None
@@ -3625,13 +3655,24 @@ impl Game {
             p.faceup = false;
             p.host = host;
             self.rig.insert(index.min(self.rig.len()), p);
+        } else if let Some(choice) = redirect {
+            self.return_for_shuffle(p);
+            let owner = self.queue.suspend();
+            if let (Some(origin), Some(parent)) = (choice.origin, movement) {
+                self.queue.resume_invocation(origin, parent.id);
+            }
+            // Announce the shuffle. Zero cards were moved from Archives.
+            self.shuffle_batch(Side::Corp, crate::ShuffleBatch::Discard(0));
+            self.queue.resume(owner);
         } else {
             self.discard_from(p, tracked);
         }
         if let Some(target) = pending_heap {
             self.runner_state.heap_targets.push(target);
         }
-        self.during_event(movement, |g| g.trash_hosted_except(uid, remaining))?;
+        self.during_event(movement, |g| {
+            g.trash_hosted_except(uid, remaining, redirects)
+        })?;
         if print.card().side == Side::Runner {
             self.check_host_capacity(print)?;
         }
@@ -3641,10 +3682,8 @@ impl Game {
         if cause == TrashCause::Access
             && !self.is_finished()
             && self
-                .corp
-                .discard
-                .iter()
-                .any(|p| p.uid == uid && self.matches_trigger(p, Event::TrashedDuringAccess))
+                .piece(uid)
+                .is_some_and(|p| self.matches_trigger(p, Event::TrashedDuringAccess))
         {
             observers.insert(
                 0,
@@ -3693,9 +3732,6 @@ impl Game {
         }
         if corp_installed && trashed_corp {
             self.trigger(uid, Event::InstalledTrashedByRunner)?;
-        }
-        if rezzed {
-            self.trigger(uid, Event::TrashedRezzed)?;
         }
         let central_trash = self
             .active_run()
@@ -3754,7 +3790,10 @@ impl Game {
         if let Some(side) = actor {
             self.trashed_objective(side, objective, movement);
         }
-        Ok(movement)
+        Ok(TrashOutcome::Trashed {
+            movement,
+            reaction_depth,
+        })
     }
 }
 

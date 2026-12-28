@@ -287,53 +287,208 @@ fn a_steal_is_still_in_scope_for_both_ice_selections_on_restore() {
 
 #[test]
 fn solving_a_trash_objective_clears_both_the_access_and_its_unearned_reactions() {
-    let mut g = serde_json::from_value::<crate::puzzle::Position>(json!({
+    for (card, price) in [("overseer_matrix", 2), ("marilyn_campaign", 3)] {
+        let mut g = serde_json::from_value::<crate::puzzle::Position>(json!({
         "id":"access","side":"runner","clicks":2,
-        "target":{"kind":"trash","card":"overseer_matrix"},
+        "target":{"kind":"trash","card":card},
         "corp":{"identity":"the_syndicate_profit_over_principle","credits":5},
         "runner":{"identity":"rene_loup_arcemont_party_animal","credits":5,"deck":["sure_gamble"]},
-        "servers":[{"id":"remote1","root":[{"id":"overseer_matrix","rezzed":true}]}]
+        "servers":[{"id":"remote1","root":[{"id":card,"rezzed":true}]}]
     }))
     .unwrap()
     .open()
     .unwrap();
-    for _ in 0..2 {
-        g.apply(Continue).unwrap();
+        for _ in 0..2 {
+            g.apply(Continue).unwrap();
+        }
+        assert_eq!(g.phase, Phase::Action);
+        g.apply(Action::Run("remote1".into())).unwrap();
+        pass(&mut g, Window::Access);
+        g.apply(Encounter(Choice::Trash(price))).unwrap();
+        if card == "marilyn_campaign" {
+            assert_eq!(g.winner, None);
+            g.apply(Action::Answer(true)).unwrap();
+            assert!(!g.added_archives);
+        }
+        assert_eq!(g.winner, Some(Runner));
+        assert_eq!(g.reason.as_deref(), Some("puzzleSolved"));
+        assert_eq!((g.runner.credits, g.runner.deck.len()), (5 - price, 1));
+        assert!(g.queue.is_empty());
+        assert!(viewed_access(&g, Runner).is_none());
     }
-    assert_eq!(g.phase, Phase::Action);
-    g.apply(Action::Run("remote1".into())).unwrap();
-    pass(&mut g, Window::Access);
-    g.apply(Encounter(Choice::Trash(2))).unwrap();
-    assert_eq!(g.winner, Some(Runner));
-    assert_eq!(g.reason.as_deref(), Some("puzzleSolved"));
-    assert_eq!((g.runner.credits, g.runner.deck.len()), (3, 1));
-    assert!(g.queue.is_empty());
-    assert!(viewed_access(&g, Runner).is_none());
 }
 
 #[test]
-fn an_access_trash_reward_checks_archives_after_the_campaign_response() {
+fn a_campaign_redirects_the_trash_without_undoing_the_access_or_its_rewards() {
+    use crate::{Occurrence, runner::Choice::Order};
+    for manual in [true, false] {
+        let mut g = table();
+        g.runner.identity.id = id("rene_loup_arcemont_party_animal").unwrap();
+        let audrey = install(&mut g, "audrey_v2");
+        let cards = roots::remote(
+            &mut g,
+            "remote1",
+            &[("marilyn_campaign", true), ("manegarm_skunkworks", false)],
+        );
+        let target = cards[0];
+        let grip = g.runner.hand.len();
+        let credits = g.runner.credits;
+        g.apply(Action::Run("remote1".into())).unwrap();
+        pass(&mut g, Window::SelectAccess);
+        g.apply(Encounter(Choice::Root(target))).unwrap();
+        g.manual_windows = [manual; 2];
+        g.begin_recording();
+        g.apply(Encounter(Choice::Trash(3))).unwrap();
+        assert_eq!(g.side, Corp);
+        assert!(g.has_trash_destination());
+        assert!(g.installed().any(|p| p.uid == target && p.rezzed));
+        assert!(!g.added_archives);
+        assert_eq!((g.runner.credits, g.runner.hand.len()), (credits - 3, grip));
+        assert_eq!(g.piece(audrey).unwrap().virus, 0);
+        assert!(g.runner_state.access_trash.is_none());
+        assert!(
+            !g.activity()
+                .events
+                .iter()
+                .any(|e| matches!(e.fact, Occurrence::Trash { .. }))
+        );
+        for shuffle in [false, true] {
+            let mut fork = if manual { restore(&g) } else { g.clone() };
+            if manual {
+                fork.begin_recording();
+            }
+            fork.apply(Action::Answer(shuffle)).unwrap();
+            assert!(!fork.has_trash_destination());
+            assert_eq!(fork.corp.deck.iter().any(|p| p.uid == target), shuffle);
+            assert_eq!(fork.corp.discard.iter().any(|p| p.uid == target), !shuffle);
+            assert_eq!(fork.added_archives, !shuffle);
+            assert_eq!(fork.runner_state.access_trash, Some(fork.serial));
+            if manual {
+                assert_eq!(
+                    fork.activity()
+                        .events
+                        .iter()
+                        .filter(|e| matches!(e.fact,
+                    Occurrence::Trash { card, by: Some(Runner), .. } if card.uid == target))
+                        .count(),
+                    1
+                );
+                fork = restore(&fork);
+                fork.apply(Action::Runner(Order(audrey))).unwrap();
+            }
+            assert_eq!(fork.piece(audrey).unwrap().virus, 1);
+            assert_eq!(
+                (fork.runner.credits, fork.runner.hand.len()),
+                (credits - 2, grip + 1)
+            );
+            assert!(view(&fork, Corp, &[]).get("priorAccess").is_none());
+            let prior = active(&fork).unwrap().prior_access.as_ref().unwrap();
+            assert_eq!((prior.id, prior.paid), (id("marilyn_campaign").unwrap(), 3));
+            assert!(matches!(prior.result, AccessResult::Trashed(None)));
+            // Only the repeatable observer earns the second access.
+            if fork.actions().contains(&Encounter(Choice::Root(cards[1]))) {
+                fork.apply(Encounter(Choice::Root(cards[1]))).unwrap();
+            }
+            let cost = fork.piece(cards[1]).unwrap().id.card().trash.unwrap();
+            fork.apply(Encounter(Choice::Trash(cost))).unwrap();
+            assert_eq!(fork.piece(audrey).unwrap().virus, 2);
+            assert_eq!(
+                (fork.runner.credits, fork.runner.hand.len()),
+                (credits - 2 - cost, grip + 1)
+            );
+        }
+    }
+}
+
+#[test]
+fn a_redirected_free_trash_still_offers_the_printed_cost_on_mache() {
     let mut g = table();
-    let tool = install(&mut g, "audrey_v2");
-    let mut campaign = g.corp.deck.pop().unwrap();
-    campaign.id = id("marilyn_campaign").unwrap();
-    campaign.rezzed = true;
-    let target = campaign.uid;
-    let price = campaign.id.card().trash.unwrap();
-    g.servers.push(crate::Server {
-        id: "remote1".into(),
-        root: vec![campaign],
-        ice: vec![],
-    });
+    let mache = install(&mut g, "mache");
+    let gourmand = install(&mut g, "gourmand");
+    let grip = g.runner.hand.len();
+    let credits = g.runner.credits;
+    roots::remote(&mut g, "remote1", &[("marilyn_campaign", true)]);
     g.apply(Action::Run("remote1".into())).unwrap();
     pass(&mut g, Window::Access);
-    g.apply(Encounter(Choice::Trash(price))).unwrap();
-    assert_eq!(g.piece(tool).unwrap().virus, 0);
+    g.apply(Encounter(Choice::TrashToDraw {
+        uid: gourmand,
+        count: 1,
+    }))
+    .unwrap();
+    let mut g = restore(&g);
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!(g.side, Runner);
+    assert_eq!(g.prompt.unwrap().source, mache);
+    assert_eq!((g.runner.credits, g.runner.hand.len()), (credits, grip + 1));
+    for accept in [false, true] {
+        let mut fork = restore(&g);
+        fork.apply(Action::Answer(accept)).unwrap();
+        assert_eq!(fork.piece(mache).unwrap().power, if accept { 3 } else { 0 });
+        assert_eq!(fork.runner.hand.len(), grip + 1);
+    }
+}
+
+#[test]
+fn an_executive_moving_to_the_score_area_does_not_erase_its_access_trash() {
+    let mut g = table();
+    let audrey = install(&mut g, "audrey_v2");
+    let director = roots::remote(&mut g, "remote1", &[("director_haas", false)])[0];
+    let cost = g.piece(director).unwrap().id.card().trash.unwrap();
+    g.apply(Action::Run("remote1".into())).unwrap();
+    pass(&mut g, Window::Access);
+    g.apply(Encounter(Choice::Trash(cost))).unwrap();
+    assert!(g.runner.scored.iter().any(|p| p.uid == director));
+    assert_eq!(g.runner.points, 2);
+    assert_eq!(g.piece(audrey).unwrap().virus, 1);
+}
+
+#[test]
+fn a_prevented_access_trash_earns_neither_a_tool_reward_nor_a_first_trash() {
+    let mut g = table();
+    let audrey = install(&mut g, "audrey_v2");
+    let tool = install(&mut g, "gourmand");
+    let target = roots::remote(&mut g, "remote1", &[("reboot_consolidation", false)])[0];
+    g.corp.identity.id = id("skorpios_defense_systems_persuasive_power").unwrap();
+    g.apply(Action::Run("remote1".into())).unwrap();
+    pass(&mut g, Window::Access);
+    let grip = g.runner.hand.len();
+    g.apply(Encounter(Choice::TrashToDraw {
+        uid: tool,
+        count: 1,
+    }))
+    .unwrap();
+    // Isolate a change of immunity during the tool's payment checkpoint.
+    let mut g = restore(&g);
+    g.piece_mut(target).unwrap().rezzed = true;
+    g.apply(Action::Answer(false)).unwrap();
+    assert!(g.installed().any(|p| p.uid == target));
+    assert!(g.runner.discard.iter().any(|p| p.uid == tool));
+    assert_eq!(g.runner.hand.len(), grip);
+    assert!(g.runner_state.access_trash.is_none());
+    assert_eq!(g.piece(audrey).unwrap().virus, 0);
+}
+
+#[test]
+fn an_older_saved_campaign_answer_already_earned_the_trash() {
+    let mut g = table();
+    let audrey = install(&mut g, "audrey_v2");
+    let target = install(&mut g, "marilyn_campaign");
+    let mut p = g.detach(target).unwrap();
+    p.rezzed = false;
+    p.faceup = true;
+    g.discard_card(p);
+    g.queue.push(crate::effects::Task::AfterAccessTrash {
+        uid: target,
+        priced: true,
+    });
+    g.trigger(target, Event::TrashedRezzed).unwrap();
+    g.settle().unwrap();
     for shuffle in [false, true] {
         let mut fork = restore(&g);
+        assert!(!fork.has_trash_destination());
         fork.apply(Action::Answer(shuffle)).unwrap();
         assert_eq!(fork.corp.deck.iter().any(|p| p.uid == target), shuffle);
-        assert_eq!(fork.piece(tool).unwrap().virus, i16::from(!shuffle));
+        assert_eq!(fork.piece(audrey).unwrap().virus, 1);
     }
 }
 

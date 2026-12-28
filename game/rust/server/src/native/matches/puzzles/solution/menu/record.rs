@@ -4,7 +4,6 @@
 use super::super::{PumpCounter, author, payment};
 use super::{
     Action, Card, Command, CounterCost, Menu, Offer, Print, RunnerChoice, Side, Step, Target,
-    variant_token,
 };
 use trace7_live::manual::{Kind, RunChoice, cards};
 
@@ -83,18 +82,6 @@ impl Menu<'_> {
             false
         })
     }
-    /// Use an explicit copy address if needed. An offered choice in a
-    /// private search is addressed by its revealed position or by the rank
-    /// of its offer, never the physical deck identifier.
-    fn pick_slot(&self, i: usize) -> Option<String> {
-        let offer = &self.seat.offers[i];
-        if let Some(n) = offer.deck_position {
-            return Some(format!("top.{n}"));
-        }
-        let n = self.pick_rank(i)?;
-        Some(format!("pick.{}", n + 1))
-    }
-
     fn names_offer(&self, step: &Step, i: usize) -> bool {
         self.index(step)
             .is_some_and(|resolved| self.represents(step, resolved, i))
@@ -112,23 +99,9 @@ impl Menu<'_> {
         if self.names_offer(&detailed, i) {
             return Some(detailed);
         }
-        // Some offers (including name choices) have no physical copy.
-        // Disambiguate only if the typed offers themselves are distinct.
-        let group = self.candidates(&detailed).collect::<Vec<_>>();
-        if group.len() < 2 {
-            return None;
-        }
-        // Even if another ability has exactly the same price, the full
-        // button and the rows for its activation still name one variant.
-        let mut aliases = group
-            .iter()
-            .copied()
-            .filter(|&full| self.break_alias(&detailed, full, i));
-        let canonical = aliases.next().unwrap_or(i);
-        if aliases.next().is_some() {
-            return None;
-        }
-        detailed.variant = Some(variant_token(group.len(), &self.signed(canonical)));
+        // A full shortcut and its direct activation share a selector.
+        // Refuse to save if the selector still names multiple choices.
+        detailed.variant = Some(self.variant(&detailed, i)?);
         self.names_offer(&detailed, i).then_some(detailed)
     }
 

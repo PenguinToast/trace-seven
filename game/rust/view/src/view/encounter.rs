@@ -255,7 +255,7 @@ fn prior_view(prior: &run::PriorAccess) -> Value {
         Accessed => msg("Accessed"),
         Hosted(host) => nested("Hosted on {0}", printed(*host)),
         Trashed(Some(tool)) => nested("Trashed with {0}", printed(*tool)),
-        Trashed(None) => msg("Trashed to Archives"),
+        Trashed(None) => msg("Trashed"),
     };
     if prior.paid > 0 {
         summary = summary.join(" · ", number("paid {0}₡", prior.paid));
@@ -556,6 +556,7 @@ impl Board<'_> {
                     v.selection.hint = Some(hint);
                 }
             }
+            Window::Break if r.paid_exception().is_some() => msg("Choose a subroutine").prompt(v),
             Window::Break => {
                 if let Some(ice) = r.ice.and_then(|uid| g.piece(uid)) {
                     nested("Break a subroutine · {0}", printed(ice.id)).prompt(v);
@@ -737,6 +738,11 @@ impl BreakQuote for crate::terms::BreakTerms {
 
     fn attach(&self, mut terms: Value) -> Value {
         let selection = self;
+        if self.rate.payment == BreakPayment::TrashSelf
+            || matches!(self.rate.ability, Some(trace7_cards::Cost::TrashAndPay(_)))
+        {
+            terms["trashSelf"] = true.into();
+        }
         if selection.printed.len() > selection.limit {
             terms["native"] = json!(selection.printed);
             terms["nativeLimit"] = selection.limit.into();
@@ -1108,75 +1114,6 @@ pub(super) fn counter_cost(n: usize, kind: &str) -> Message {
     }
 }
 
-fn noncredit(g: &Game, p: &Piece, q: &BreakTerms) -> Value {
-    let Some(ice) = q.ice else { return Value::Null };
-    let count = q.per_activation();
-    let plan = q.rate;
-    let effect = if count == 1 {
-        number("Break {0}", 1)
-    } else {
-        number("Break up to {0}", count as i64)
-    };
-    let cost = match plan.payment {
-        BreakPayment::Power(n) => counter_cost(usize::from(n), "power"),
-        BreakPayment::Virus(n) => counter_cost(usize::from(n), "virus"),
-        BreakPayment::TrashSelf => msg("Trash this card"),
-        BreakPayment::OncePerEncounter => number("{0}₡", plan.credits),
-        BreakPayment::Credits => return Value::Null,
-    };
-    let surcharge = plan.payment.counter().is_some() && plan.credits > 0;
-    let cost = if surcharge {
-        Message {
-            fields: json!({"key":"{0}₡ + {1}", "args":{"0":plan.credits, "1":cost.fields}}),
-        }
-    } else {
-        cost
-    };
-    let terms = json!({"effect":effect.fields,"cost":cost.fields});
-    let mut row = effect.join(" · ", cost).action("ability");
-    if surcharge {
-        row["creditCost"] = plan.credits.into();
-    }
-    if let Some(mode) = definition(p.id).and_then(|d| d.break_mode) {
-        if let Some(id) = mode.id {
-            row["breakMode"] = id.into();
-            row["abilityMode"] = id.into();
-        }
-        if let Some(order) = mode.order {
-            row["abilityOrder"] = order.into();
-        }
-    }
-    row["terms"] = terms;
-    row["breakCount"] = count.into();
-    row["breakQuote"] =
-        q.attach(json!({"ice":g.uid(ice),"boost":0,"price":plan.credits,"per":q.wire_capacity()}));
-    match plan.payment {
-        BreakPayment::Power(n) | BreakPayment::Virus(n) => {
-            let kind = if matches!(plan.payment, BreakPayment::Power(_)) {
-                "power"
-            } else {
-                "virus"
-            };
-            row["breakQuote"]["breakCounter"] = json!({"type":kind,"count":n});
-            if q.full {
-                row["fullBreakActivation"] = true.into();
-            }
-        }
-        BreakPayment::OncePerEncounter => {
-            row["creditCost"] = plan.credits.into();
-            row["breakQuote"]["price"] = 0.into();
-            let price = number("{0}₡", plan.credits);
-            row["breakQuote"]["otherCostMessage"] = price.fields;
-        }
-        BreakPayment::TrashSelf => {
-            row["breakQuote"]["per"] = count.into();
-            row["breakQuote"]["otherCostMessage"] = msg("Trash this card").fields;
-        }
-        BreakPayment::Credits => {}
-    }
-    actions::link(g, p, row)
-}
-
 fn break_label(rate: crate::terms::BreakRate) -> Message {
     match rate.per {
         BreakLimit::Any => msg("Break any number"),
@@ -1200,29 +1137,46 @@ fn activate(
     let Some(ice) = r.ice else { return Value::Null };
     let selection = terms.breaks.as_ref();
     let rate = selection.map_or(rate, |q| q.rate);
-    if let Some(q) = selection
-        && rate.payment != BreakPayment::Credits
-    {
-        return noncredit(g, p, q);
+    let mut row = break_offer(g, p, ice, rate, selection);
+    if source != ice && terms.secondary {
+        row["secondary"] = true.into();
     }
-    let crate::terms::BreakRate {
-        credits: price,
-        clicks,
-        fixed_batch: fixed,
-        ..
-    } = rate;
-    let secondary = terms.secondary;
-    let per = selection.map_or_else(
-        || rate.capacity(r.subs.len().max(ANY_NUMBER)),
-        BreakQuote::wire_capacity,
-    );
-    let effect = break_label(rate);
-    let cost = if clicks > 0 {
-        number("{0}[click]", clicks)
-    } else {
-        number("{0}₡", price)
+    actions::link(g, p, row)
+}
+
+// The printed interface supplies the mode. The recipient pays the live rate
+// and owns the action, including when it borrows another card's interface.
+fn break_offer(
+    g: &Game,
+    printed: &Piece,
+    ice: Uid,
+    rate: crate::terms::BreakRate,
+    selection: Option<&BreakTerms>,
+) -> Value {
+    let price = rate.credits;
+    let clicks = rate.clicks;
+    let per = selection.map_or_else(|| rate.capacity(ANY_NUMBER), BreakQuote::wire_capacity);
+    let counter = rate.payment.counter();
+    let extra = match rate.payment {
+        BreakPayment::TrashSelf => Some(msg("Trash this card")),
+        _ => counter.map(|(kind, n)| counter_cost(usize::from(n), kind)),
     };
-    let terms = json!({"effect":effect.fields,"cost":cost.fields});
+    let cost = match extra {
+        Some(extra) if price > 0 => Message {
+            fields: json!({"key":"{0}₡ + {1}", "args":{"0":price, "1":extra.fields}}),
+        },
+        Some(extra) => extra,
+        None if clicks > 0 => number("{0}[click]", clicks),
+        None => number("{0}₡", price),
+    };
+    let live_count = selection
+        .filter(|_| rate.payment != BreakPayment::Credits)
+        .map(BreakTerms::per_activation);
+    let effect = match live_count {
+        Some(1) => number("Break {0}", 1),
+        Some(n) => number("Break up to {0}", n as i64),
+        None => break_label(rate),
+    };
     let mut row = if clicks > 0 {
         let key = if clicks == 1 {
             "{n} click"
@@ -1232,34 +1186,50 @@ fn activate(
         let label = Message {
             fields: json!({"key":key,"args":{"n":clicks}}),
         };
-        effect.join(" · ", label).action("runner-ability")
+        effect.clone().join(" · ", label).action("runner-ability")
     } else {
-        let mut row = effect.join(" · ", cost).action(if source == ice {
-            "runner-ability"
-        } else {
-            "ability"
-        });
-        row["creditCost"] = price.into();
-        if source != ice {
-            row["secondary"] = secondary.into();
-        }
-        row
+        effect
+            .clone()
+            .join(" · ", cost.clone())
+            .action(if printed.uid == ice {
+                "runner-ability"
+            } else {
+                "ability"
+            })
     };
-    row["terms"] = terms;
-    row["breakCount"] = per.into();
-    if let Some(q) = selection {
-        if source != ice && q.full {
-            row["fullBreakActivation"] = true.into();
+    row["terms"] = json!({"effect":effect.fields,"cost":cost.fields});
+    if clicks == 0 && (price > 0 || counter.is_none() && rate.payment != BreakPayment::TrashSelf) {
+        row["creditCost"] = price.into();
+    }
+    if rate.payment != BreakPayment::Credits
+        && let Some(mode) = definition(printed.id).and_then(|d| d.break_mode)
+    {
+        if let Some(id) = mode.id {
+            row["breakMode"] = id.into();
+            row["abilityMode"] = id.into();
         }
-        row["breakQuote"] = q.attach(json!({"ice":g.uid(ice),"boost":0,"price":price,"per":per}));
-        if fixed {
-            row["breakQuote"]["fixedBatch"] = true.into();
-        }
-        if clicks > 0 {
-            row["breakQuote"]["clicks"] = clicks.into();
+        if let Some(order) = mode.order {
+            row["abilityOrder"] = order.into();
         }
     }
-    actions::link(g, p, row)
+    row["breakCount"] = live_count.unwrap_or(per).into();
+    if let Some(q) = selection {
+        let mut quote = q.attach(json!({"ice":g.uid(ice),"boost":0,"price":price,"per":per}));
+        if let Some((kind, count)) = counter {
+            quote["breakCounter"] = json!({"type":kind,"count":count});
+        }
+        if rate.payment == BreakPayment::TrashSelf {
+            quote["otherCostMessage"] = cost.fields;
+        }
+        if rate.fixed_batch && matches!(rate.per, BreakLimit::Fixed(2..)) {
+            quote["fixedBatch"] = true.into();
+        }
+        if clicks > 0 {
+            quote["clicks"] = clicks.into();
+        }
+        row["breakQuote"] = quote;
+    }
+    row
 }
 
 pub(super) fn mode(label: Message, id: &str) -> Value {
@@ -1538,25 +1508,7 @@ fn granted(
         }
         Grant::Break { .. } => {
             let q = selection?;
-            let fixed = q.rate.fixed_batch && matches!(q.rate.per, BreakLimit::Fixed(2..));
-            let per = q.wire_capacity();
-            let cost = q.rate.credits;
-            let effect = break_label(q.rate);
-            let price = number("{0}₡", cost);
-            let mut selection = q.attach(json!({
-                    "ice":g.uid(q.ice?),"boost":0,"price":0,"per":per,
-                    "otherCostMessage":price.fields,
-            }));
-            if fixed {
-                selection["fixedBatch"] = true.into();
-            }
-            let terms = json!({"effect":effect.fields,"cost":price.fields});
-            let mut row = effect.join(" · ", price).action("ability");
-            row["terms"] = terms;
-            row["creditCost"] = cost.into();
-            row["breakCount"] = per.into();
-            row["breakQuote"] = selection;
-            row
+            break_offer(g, source, q.ice?, q.rate, Some(q))
         }
         Grant::Interface => manual_interface(g, source, None, selection),
         Grant::PerRow { index, .. } => per_row(g, uid, from, index, selection)?,
@@ -1661,8 +1613,8 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
             .map_or(Value::Null, |p| {
                 mode(nested("Remove {0} from game", printed(p.id)), "remove")
             }),
-        KeepSub { uid, except } => {
-            let (Some(p), Some(ice)) = (g.piece(uid), r.ice.and_then(|id| g.piece(id))) else {
+        KeepSub { except, .. } | KeepPaid(except) => {
+            let Some(ice) = r.ice.and_then(|id| g.piece(id)) else {
                 return Value::Null;
             };
             let Some(sub) = run::live_subroutines(g, ice).nth(except) else {
@@ -1676,10 +1628,16 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
                     fields: row["labelMessage"].take(),
                 }
             };
-            let cost = msg("Trash this card");
             let effect = number("Break all except #{0}", (except + 1) as i64);
             let label =
                 abilities::pair("{effect} · {detail}", "effect", &effect, "detail", &detail);
+            let KeepSub { uid, .. } = a else {
+                return label.action("choice");
+            };
+            let Some(p) = g.piece(uid) else {
+                return Value::Null;
+            };
+            let cost = msg("Trash this card");
             let mut row = abilities::pair("{cost} · {effect}", "cost", &cost, "effect", &label)
                 .action("ability");
             row["terms"] =

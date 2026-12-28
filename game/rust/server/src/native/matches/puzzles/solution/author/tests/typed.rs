@@ -63,7 +63,12 @@ fn check_offers(game: &ManualMatch, side: Side) {
     let mut unique = std::collections::HashSet::new();
     for (i, key) in menu.offer_keys().iter().enumerate() {
         assert_eq!(menu.key_index(key), Some(i));
-        let step = menu.record(i).expect("offered action must be recordable");
+        let step = menu.record(i).unwrap_or_else(|| {
+            panic!(
+                "offered action must be recordable: {:?}",
+                menu.seat.offers[i]
+            )
+        });
         let bytes = serde_json::to_vec(&step).unwrap();
         let restored = serde_json::from_slice::<Step>(&bytes).unwrap();
         assert_eq!(menu.index(&restored), Some(i));

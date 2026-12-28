@@ -120,6 +120,15 @@ impl Offer {
         };
         if !self.card_pick {
             self.pick(b, uid, purpose);
+            // Searching one's own deck reveals the offered print, never
+            // a trackable handle or deck offset. Number only tied offers
+            // in Observation::number_anonymous_copies, just as for a sample.
+            if self.deck_position.is_none()
+                && self.card.is_some()
+                && g.player(b.seat).deck.iter().any(|p| p.uid == uid)
+            {
+                self.card = None;
+            }
         }
     }
 

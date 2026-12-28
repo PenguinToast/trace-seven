@@ -23,7 +23,7 @@ import { slots } from './shortcuts.ts'
 import type { TableShortcuts } from './useTableShortcuts.ts'
 import { cardLocations, rigCopies } from './choiceLabels.ts'
 import { breakPrice, fullBreakPrice } from './presentation.ts'
-import { quotedPayment, splitPrice, totalPrice } from './breakPayment.ts'
+import { quotedPayment, splitPrice, totalPrice, trashesBreaker } from './breakPayment.ts'
 import { InlinePrice } from './BreakPayment.tsx'
 import './subroutines.css'
 
@@ -113,7 +113,7 @@ export function Subroutines({ controls, ice, manual, full, other, disabled, keyb
   // Keep the same installed copy under the pointer. Extra choices (including
   // a separate trash ability on the same card) follow the shared sources.
   const rank = (a: Action) => {
-    const index = full.findIndex(f => f.card === a.card && a.abilityMode !== 'trash')
+    const index = full.findIndex(f => f.card === a.card && !trashesBreaker(a))
     const extra = other.findIndex(o => o.key === a.key)
     return index >= 0 ? index : full.length + (extra >= 0 ? extra : other.length)
   }
@@ -221,12 +221,12 @@ function useBreakPrices(controls: BoardControls, actions: Action[], live?: numbe
       : <strong>{counters && !a.creditCost
           ? translate(msg(counters.type === 'virus' ? '{0} virus' : '{0} power', counters.count))
           : price && richText(price)}</strong>
-    return { payment, cost, price, math, amount }
+    return { payment, price, math, amount }
   }
   const entries = actions.map(a => {
     // Keep room for the full price as translated units wrap or a digit
     // disappears. The reserve is invisible and excluded from speech.
-    const original = n && a.abilityMode !== 'trash' ? full.find(f => f.card === a.card) : undefined
+    const original = n && !trashesBreaker(a) ? full.find(f => f.card === a.card) : undefined
     return { a, ...source(a), ...quote(a, n), fullKey: original?.key ?? a.key,
       reserve: original && quote(original, 0) }
   })
@@ -315,7 +315,7 @@ function BreakButtons({ controls, prices, keyboard, disabled, other, heading, bl
           terms={entry.blocked.terms} blocked={entry.blocked} />
         const { a } = entry
         if ('fullKey' in entry) {
-          const { name, amount, reserve, cost, price, math } = entry
+          const { name, amount, reserve, price, math } = entry
           return (
             <AbilityButton key={key} controls={controls} face={face} copy={copy} shared={!!shared} verb={verb}
               price={<span className="quoteSlot">
@@ -326,7 +326,7 @@ function BreakButtons({ controls, prices, keyboard, disabled, other, heading, bl
               {...controls.control(a)} data-kind={a.kind}
               data-full-break={n ? undefined : a.card}
               data-shared-break={commonVerb || undefined}
-              data-trash={cost?.key === 'Trash' || a.abilityMode === 'trash' || undefined}
+              data-trash={trashesBreaker(a) || undefined}
               aria-label={[verb, name, price && text(price)].filter(Boolean).join(' · ')}
               aria-description={math}
               aria-haspopup={a.gripBreak ? 'dialog' : undefined}
@@ -346,7 +346,7 @@ function BreakButtons({ controls, prices, keyboard, disabled, other, heading, bl
         return <AbilityButton key={key} controls={controls} face={face} copy={copy} shared={!!shared}
           terms={terms} verb={!terms ? richText(label(a)) : undefined}
           className="runAbility" data-run-ability={face.uid} data-kind={a.kind} {...controls.control(a)}
-          data-trash={terms?.cue === 'trash' || a.abilityMode === 'trash' || undefined}
+          data-trash={terms?.cue === 'trash' || trashesBreaker(a) || undefined}
           blocked={n ? { terms: terms ?? { effect: a.labelMessage ?? msg('@legacy', a.label) },
             reason: msg('Clear the selected subroutines to use this ability.') } : undefined}
           disabled={controls.repeatOffer !== a && disabled}

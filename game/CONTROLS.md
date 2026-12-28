@@ -310,6 +310,10 @@ When the Runner is tagged, Predictive Planogram starts with **Both effects** sel
 
 ### Breaking subroutines
 
+Copied breaks show what the card using the ability will spend, including any extra credits. When a break requires trashing the breaker, use the encounter panel to confirm it. Quick Play can spend a counter when that is the only alternative.
+
+If the subroutine you wanted to leave unbroken disappears while you pay, you can choose again when several outcomes are possible. You pay only once. If the Corp saves a subroutine after you choose, the other chosen breaks still resolve.
+
 When a strength boost expires immediately or lasts beyond the encounter, the ability shows its duration. The same duration appears while you choose cards from the grip. A refresh that only rearranges buttons keeps your selected subroutines. A new set of rows requires a fresh selection.
 
 If the Corp prevents a break, the activation stays paid. Only subroutines that actually break count toward rewards. An instruction that applies just for using the ability still takes effect.
@@ -485,6 +489,8 @@ A threat can make a particular ability useful again. For example, if the Corp ca
 **Searching the stack.** Self-modifying Code costs 2₡ and trashes itself before you choose a program. You still need to pay the install cost. If you can't install any card that matches a stack search, only you see that message. Choose **Shuffle only** to finish the search. The Corp can't rez or use a paid ability in the middle of the search. During an encounter, you can use the breaker you find before passing priority.
 
 ### Preparing your next action
+
+Refreshing the same choices keeps an open install or grip payment, even if the buttons change order. When your choices change, review the new offer before confirming.
 
 **Respond between clicks.** In multiplayer, while your opponent is choosing an action, tap a highlighted paid ability or rez to use it right away. The Runner can draw with Stoneship before the next Corp click. The Corp can use Spin Doctor before the Runner starts a run. To take priority and decide afterward, choose **Respond** or press **Shift+Q**. You can do this even with nothing to play.
 

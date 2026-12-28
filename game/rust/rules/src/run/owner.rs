@@ -67,6 +67,12 @@ impl Game {
     /// Only pre-clock saves used the turn's visit count as a run address.
     /// Translate at live import, leaving playback and signed menus intact.
     pub(crate) fn bind_run_owners(&mut self) -> Result<()> {
+        self.bind_legacy_run_owners()?;
+        self.bind_paid_exceptions();
+        Ok(())
+    }
+
+    fn bind_legacy_run_owners(&mut self) -> Result<()> {
         if self.run_clock.is_some() {
             return Ok(());
         }

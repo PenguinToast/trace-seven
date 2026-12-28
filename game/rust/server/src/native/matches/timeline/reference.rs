@@ -350,6 +350,13 @@ fn independent_traces() -> TestResult {
             break;
         }
         match mode.as_str() {
+            "--puzzle-line" => {
+                let (def, branch): (Value, usize) = serde_json::from_str(&line)?;
+                let frames = super::super::puzzles::diagnostic_line(&def, branch)
+                    .map_err(|e| format!("{} line {branch}: {e}", def["id"]))?;
+                serde_json::to_writer(&mut out, &frames)?;
+                writeln!(out)?;
+            }
             "--puzzle" => {
                 // Resolve private choice modes in the offline editor. Never
                 // add recording metadata to a solver's live socket menu.

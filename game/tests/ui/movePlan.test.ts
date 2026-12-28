@@ -44,6 +44,27 @@ test('a portable reply cannot silently choose the first of two bundled selection
   assert.equal(bundlePlan(view, action, conflict, []), undefined)
 })
 
+test('an Archives puzzle binds the selected tool copy and verifies its live price', () => {
+  const view = examples('replayBreak').view('live-breaks-bind-the-chosen/view')
+  view.archivesQuote = 'fresh'
+  view.corp.discard = [{ ...view.rig[0], uid: 'operation', id: 'hedge_fund' }]
+  const tool = { id: 'cupellation', action: 'host' as const, replace: false, safe: true, price: 1 }
+  view.rig = ['a', 'b'].map(uid => ({ ...view.rig[0], uid, id: tool.id }))
+  const tools = ['b', 'a'].map(uid => ({ ...tool, uid }))
+  const first = { ...view.actions[0], key, card: 'operation', archives: { safe: true, tools } }
+  view.actions = [first]
+  const bundle = { archives: [{
+    target: { id: 'hedge_fund', slot: 'archives.1' }, safe: true,
+    source: { id: tool.id, slot: 'rig.2' },
+    tools: ['rig.1', 'rig.2'].map(slot => ({ ...tool, slot })),
+  }] }
+  assert.deepEqual(bundlePlan(view, first, bundle, []), {
+    archives: { quote: 'fresh', picks: [{ key, source: 'b' }] },
+  })
+  tools[0].price++
+  assert.equal(bundlePlan(view, first, bundle, []), undefined)
+})
+
 test('conflicting plans cannot lose a qualifier or become an ordinary click', () => {
   const funding = { fundingPlan: [{ source: 'pool', amount: 2 }] }
   for (const encode of [boardMove, authorMove]) {

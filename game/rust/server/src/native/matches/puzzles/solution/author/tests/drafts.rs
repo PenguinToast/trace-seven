@@ -515,6 +515,18 @@ fn two_equal_prices_on_one_breaker_preserve_the_printed_activation() {
     let terms = game.trusted_game().action_terms(full).full_break.unwrap();
     let mut quick = p.clone();
     apply(&mut quick, json!({"key":button}));
+    let mut shifted = p.clone();
+    shifted["id"] = json!("another-id");
+    shifted["corp"]["deck"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!("ice_wall"));
+    let next = self::record(&shifted);
+    let shifted_button = key(&next, |a| a["dynamic"] == "auto-pump-and-break");
+    assert_ne!(button, shifted_button);
+    let mut repeated = shifted.clone();
+    apply(&mut repeated, json!({"key":shifted_button}));
+    assert_eq!(quick["moves"], repeated["moves"]);
     let mut distinct = 0;
     for (action, signed) in actions.iter().zip(menu.offer_keys()) {
         if !matches!(
@@ -523,6 +535,16 @@ fn two_equal_prices_on_one_breaker_preserve_the_printed_activation() {
         ) {
             continue;
         }
+        let projected = b["view"]["actions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|offer| offer["key"] == signed.as_str())
+            .unwrap();
+        assert_eq!(
+            projected["fullBreakActivation"] == true,
+            terms.activation() == action
+        );
         let mut chosen = p.clone();
         let result = apply(&mut chosen, every_row(&b, &json!(signed)));
         let record = &chosen["moves"][1];
@@ -531,6 +553,10 @@ fn two_equal_prices_on_one_breaker_preserve_the_printed_activation() {
         assert_eq!(result["view"]["runner"]["credits"], 3);
         assert_eq!(broken(&result), [0]);
         assert_eq!(result["view"], self::record(&chosen)["view"]);
+        shifted["moves"] = chosen["moves"].clone();
+        let replayed = self::record(&shifted);
+        assert_eq!(replayed["validCount"], 2);
+        assert_eq!(broken(&replayed), [0]);
         let restored = Step::deserialize(record).unwrap().offered(&menu).unwrap();
         if terms.activation() == action {
             assert_eq!(record, &quick["moves"][1]);

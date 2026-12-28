@@ -515,6 +515,15 @@ impl Stack {
                 self.pending
                     .iter()
                     .filter_map(|p| match &p.task {
+                        Task::TrashDestination(choice) => Some(choice.receipts()),
+                        _ => None,
+                    })
+                    .flatten(),
+            )
+            .chain(
+                self.pending
+                    .iter()
+                    .filter_map(|p| match &p.task {
                         Task::Triggers { remaining, .. } => Some(remaining.as_slice()),
                         _ => None,
                     })

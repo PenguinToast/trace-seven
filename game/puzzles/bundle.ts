@@ -5,19 +5,16 @@ import { gripBreakProblem } from '../gripBreak.ts'
 import { programInstallTotals } from '../programInstall.ts'
 import { stableJSON } from '../stableJSON.ts'
 import type { Action, ArchivesPlan, Face, MovePlan, View } from '../types.ts'
-import { puzzleArchives } from './recording.ts'
 import { positionCopies } from './locations.ts'
-import type { PuzzleBundle, PuzzleCopy, PuzzleMove } from './types.ts'
+import type { PuzzleBundle, PuzzleCopy } from './types.ts'
 
-// An opponent can encounter the same decision after a different opening.
-// Match the selection against today's offer before committing to that path.
-export function bundlePlan(view: View, first: Action, bundle: PuzzleBundle,
-  options: { action: Action; move: PuzzleMove }[]): MovePlan | undefined {
+// Offline audit. Rust has resolved the complete ordered group on the
+// authored position. Bind just those buttons to the current board controls.
+export function bundlePlan(view: View, first: Action, bundle: PuzzleBundle, selected: Action[]): MovePlan | undefined {
   if (Object.keys(bundle).length !== 1) return
   if ('orderKeys' in bundle || 'pickKeys' in bundle) {
-    const index = new Map(options.map(o => [stableJSON(o.move), o.action]))
-    const selected = ('orderKeys' in bundle ? bundle.orderKeys : bundle.pickKeys).map(m => index.get(stableJSON(m)))
-    if (!selected.every(a => a !== undefined) || selected[0] !== first || new Set(selected).size !== selected.length) return
+    const count = ('orderKeys' in bundle ? bundle.orderKeys : bundle.pickKeys).length
+    if (selected.length !== count || selected[0] !== first || new Set(selected).size !== count) return
     const keys = selected.map(a => a.key)
     if ('orderKeys' in bundle)
       return selected.length === view.reaction?.order?.cards.length && selected.every(a => a.trigger)
@@ -33,18 +30,33 @@ export function bundlePlan(view: View, first: Action, bundle: PuzzleBundle,
     return card && card.id === id ? card.uid : undefined
   }
   if ('archives' in bundle) {
-    const archives: ArchivesPlan = []
-    const actions = new Map(view.actions.filter(a => a.archives).map(a => [a.card, a]))
+    if (view.side !== 'runner' || !view.archivesQuote) return
+    const picks: ArchivesPlan = []
+    const sources = new Set<string>()
     for (const row of bundle.archives) {
       const target = resolve(row.target), source = row.source && resolve(row.source)
-      const pick = target && actions.get(target)
-      if (!pick || row.source && !source) return
-      archives.push({ key: pick.key, ...(source && { source }) })
+      if (!target || !/^archives\.\d+$/.test(row.target.slot)) return
+      const actions = view.actions.filter(a => a.archives && a.card === target)
+      if (actions.length !== 1) return
+      const { archives, key } = actions[0]
+      if (!archives || picks.some(p => p.key === key) || archives.safe !== row.safe || archives.steal !== row.steal) return
+      // Bind tools by their visible copies, independent of the order in
+      // which this board presents them. The engine validates funding.
+      const tools = new Map(archives.tools.map(tool => [tool.uid, tool]))
+      if (tools.size !== archives.tools.length) return
+      for (const { slot, ...terms } of row.tools) {
+        const uid = resolve({ slot, id: terms.id })
+        if (!uid || stableJSON(tools.get(uid)) !== stableJSON({ ...terms, uid })) return
+        tools.delete(uid)
+      }
+      if (tools.size) return
+      if (row.source) {
+        if (!source || sources.has(source) || !archives.tools.some(t => t.uid === source)) return
+        sources.add(source)
+      }
+      picks.push({ key, ...(source && { source }) })
     }
-    if (archives[0]?.key !== first.key) return
-    const quoted = puzzleArchives(view, archives)
-    if (view.archivesQuote && quoted && stableJSON(quoted) === stableJSON(bundle.archives))
-      return { archives: { quote: view.archivesQuote, picks: archives } }
+    if (picks[0]?.key === first.key) return { archives: { quote: view.archivesQuote, picks } }
     return
   }
   if ('runServer' in bundle || 'iceHost' in bundle || 'rigHost' in bundle) {

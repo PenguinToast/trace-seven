@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import { sample } from '../../puzzles/starters.ts'
-import { puzzleOptions } from '../../puzzles/choices.ts'
 import { responsive } from './responsive.mjs'
 
 const button = (root, name) => root.getByRole('button', { name, exact: true })
@@ -79,12 +78,22 @@ responsive('Record puzzle pauses', async ({ server, open, press, touch, viewport
   const saved = await author.send('puzzleDraft', { draft: id })
   const record = (moves, action) => author.send('puzzleAuthorPlay', { mode: 'record', puzzle: saved.puzzle, moves, action })
   let state = await record()
-  for (const kind of ['pass', 'run', 'pass', 'break', 'approach', 'steal']) {
-    const { action } = puzzleOptions(state.view).find(({ move }) =>
-      move.kind === kind && (kind !== 'run' || move.server === 'remote1'))
+  const proceed = a => a.kind === 'continue'
+  for (const [kind, select] of [
+    ['pass', proceed],
+    ['run', a => a.kind === 'run' && a.server === 'remote1'],
+    ['pass', proceed],
+    ['break', a => a.dynamic === 'auto-pump-and-break'],
+    ['approach', proceed],
+    ['steal', a => a.access === 'steal'],
+  ]) {
+    const matches = state.view.actions.filter(select)
+    assert.equal(matches.length, 1, kind)
+    const [action] = matches
     await press(page.locator('[data-action="' + action.key + '"]:visible').first())
     state = await record(state.moves, { key: action.key })
     assert.ifError(state.error)
+    assert.equal(state.moves.at(-1).kind, kind)
     if (kind === 'run') assert.equal(state.view.phase, 'initiation')
   }
   assert(state.verified)

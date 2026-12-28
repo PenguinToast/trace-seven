@@ -320,7 +320,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
         </Modal>
       )}
       {controls.runPrompt && <ConfirmRun prompt={controls.runPrompt} />}
-      {replace?.serverInstall && actions.includes(replace) && (
+      {replace?.serverInstall && (
         <ServerInstall
           key={decisionId + '/' + replace.key}
           action={replace}
@@ -330,7 +330,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
           confirm={(trash) => pressed(replace.key, true, { trashInstalled: trash })}
         />
       )}
-      {!replace?.serverInstall && !!replace?.replaces?.length && actions.includes(replace) && (
+      {!replace?.serverInstall && !!replace?.replaces?.length && (
         <Modal close={() => setReplace(undefined)}>
           <h2>{t('Replace installed card?')}</h2>
           <p>

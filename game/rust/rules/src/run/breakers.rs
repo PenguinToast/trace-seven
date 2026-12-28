@@ -105,8 +105,22 @@ impl History {
     }
 }
 
+/// Both decisions suspend a paid instruction. A retained row is never
+/// one of the rows being broken, and cannot be answered with Done.
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub(super) struct Selection {
+#[serde(untagged)]
+pub(super) enum Selection {
+    Rows(BreakRows),
+    Keep {
+        keep: Uid,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        payment: Option<crate::activity::Scope>,
+    },
+}
+
+// Preserve the original wire shape of an in-progress ordinary break.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(super) struct BreakRows {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     payment: Option<crate::activity::Scope>,
     source: Uid,
@@ -115,7 +129,7 @@ pub(super) struct Selection {
     left: usize,
     rows: Vec<RowId>,
     #[serde(default)]
-    pub(super) exact: bool,
+    exact: bool,
     #[serde(default)]
     optional: bool,
     #[serde(default)]
@@ -124,17 +138,31 @@ pub(super) struct Selection {
 
 impl Selection {
     pub(super) fn requires_more(&self, g: &Game, offered: usize) -> bool {
-        self.exact
-            && offered < self.left
-            && g.interface_rows(self.source, self.end_only)
+        let Self::Rows(rows) = self else {
+            return false;
+        };
+        rows.exact
+            && offered < rows.left
+            && g.interface_rows(rows.source, rows.end_only)
                 .nth(offered)
                 .is_some()
     }
 
     pub(super) fn receipts(&self) -> impl Iterator<Item = crate::Receipt> + '_ {
-        self.payment
-            .iter()
-            .flat_map(crate::activity::Scope::receipts)
+        let payment = match self {
+            Self::Rows(rows) => &rows.payment,
+            Self::Keep { payment, .. } => payment,
+        };
+        payment.iter().flat_map(crate::activity::Scope::receipts)
+    }
+}
+
+impl Run {
+    pub fn paid_exception(&self) -> Option<Uid> {
+        match self.breaking {
+            Some(Selection::Keep { keep, .. }) => Some(keep),
+            _ => None,
+        }
     }
 }
 
@@ -1276,7 +1304,7 @@ impl Game {
         let r = current(self)?;
         r.open(Window::Break);
         r.focus = Some(source);
-        r.breaking = Some(Selection {
+        r.breaking = Some(Selection::Rows(BreakRows {
             payment,
             source,
             after: Some(AfterBreak::Done),
@@ -1285,7 +1313,7 @@ impl Game {
             exact: false,
             optional: true,
             end_only: false,
-        });
+        }));
         Ok(())
     }
 }
@@ -1756,17 +1784,41 @@ impl Game {
         })
     }
 
-    pub(crate) fn break_except(&mut self, source: Uid, ice: Uid, except: RowId) -> Result<()> {
-        // A paid trash may open a reaction window or even end the encounter.
-        if self.interaction_target(ice).is_none() {
-            return Ok(());
+    /// A shortcut can name an exception before paying, but the instruction
+    /// only announces rows once the trash and its reactions have settled.
+    fn paid_break_except(&mut self, source: Uid, intent: RowId) -> Result<()> {
+        let run = active(self)?;
+        if let Some(i) = run.row_index(intent)
+            && self.break_exceptions(source).any(|except| except == i)
+        {
+            return self.announce_except(source, i);
         }
-        let Some(except) = self.run.as_ref().and_then(|r| r.row_index(except)) else {
-            return Ok(());
+        let (first, ambiguous) = {
+            let mut choices = self.break_exceptions(source);
+            let Some(first) = choices.next() else {
+                return Ok(());
+            };
+            // Two spent rows both mean "break all remaining rows".
+            let ambiguous = choices.any(|i| live(&run.subs[first]) || live(&run.subs[i]));
+            (first, ambiguous)
         };
-        if !self.break_exceptions(source).any(|i| i == except) {
-            return Ok(());
+        if !ambiguous {
+            return self.announce_except(source, first);
         }
+        let payment = self.queue.suspend();
+        let run = current(self)?;
+        run.open(Window::Break);
+        // The choice concerns the public ice. The trashed source may
+        // already have moved to a private zone during its cost reactions.
+        run.focus = run.ice;
+        run.breaking = Some(Selection::Keep {
+            keep: source,
+            payment,
+        });
+        Ok(())
+    }
+
+    fn announce_except(&mut self, source: Uid, except: usize) -> Result<()> {
         let mut indices = Vec::new();
         let mut printed = 0;
         let run = current(self)?;
@@ -1800,7 +1852,7 @@ pub(super) fn select_ending(g: &mut Game, source: Uid) -> Result<()> {
     let r = current(g)?;
     r.open(Window::Break);
     r.focus = Some(source);
-    r.breaking = Some(Selection {
+    r.breaking = Some(Selection::Rows(BreakRows {
         payment,
         source,
         after: Some(AfterBreak::Done),
@@ -1809,7 +1861,7 @@ pub(super) fn select_ending(g: &mut Game, source: Uid) -> Result<()> {
         exact: false,
         optional: false,
         end_only: true,
-    });
+    }));
     if only {
         select_row(g, Some(first))
     } else {
@@ -1857,7 +1909,7 @@ fn select_rows(
     }
     r.open(Window::Break);
     r.focus = Some(source);
-    r.breaking = Some(Selection {
+    r.breaking = Some(Selection::Rows(BreakRows {
         payment,
         source,
         after: Some(after),
@@ -1866,12 +1918,20 @@ fn select_rows(
         exact,
         optional: false,
         end_only: false,
-    });
+    }));
     Ok(())
 }
 
 pub(super) fn rows(g: &Game, r: &Run, out: &mut Vec<Action>) {
-    let Some(selection) = &r.breaking else { return };
+    let Some(Selection::Rows(selection)) = &r.breaking else {
+        if let Some(uid) = r.paid_exception() {
+            out.extend(
+                g.break_exceptions(uid)
+                    .map(|i| Action::Encounter(Choice::KeepPaid(i))),
+            );
+        }
+        return;
+    };
     let limits = g.break_limits(selection.source);
     for (i, s) in r.subs.iter().enumerate() {
         if limits.eligible(s) && (!selection.end_only || g.end_run_subroutine(i)) {
@@ -1885,7 +1945,9 @@ pub(super) fn rows(g: &Game, r: &Run, out: &mut Vec<Action>) {
 
 fn select_row(g: &mut Game, index: Option<usize>) -> Result<()> {
     let r = current(g)?;
-    let mut selection = r.breaking.take().ok_or("No paid selection")?;
+    let Some(Selection::Rows(mut selection)) = r.breaking.take() else {
+        return Err("No paid selection");
+    };
     if let Some(i) = index {
         let no_end = r.subroutine_end_prevented();
         let row = r
@@ -1905,7 +1967,7 @@ fn select_row(g: &mut Game, index: Option<usize>) -> Result<()> {
                     break_row(next, selection.source, no_end);
                     selection.rows.push(next.id);
                 } else {
-                    r.breaking = Some(selection);
+                    r.breaking = Some(Selection::Rows(selection));
                     return Ok(());
                 }
             }
@@ -2034,13 +2096,10 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
             super::interface::activate(g, uid, false)?
         }
         (EncounterIce, Encounter(Choice::KeepSub { uid, except })) => {
-            let ice = active(g)?.ice.ok_or("Missing ice")?;
-            let except = active(g)?.row_id(except).ok_or("Missing subroutine")?;
-            g.queue.push(crate::effects::Task::BreakExcept {
-                source: uid,
-                ice,
-                except,
-            });
+            let run = active(g)?;
+            let ice = run.ice.ok_or("Missing ice")?;
+            let except = run.row_id(except).ok_or("Missing subroutine")?;
+            PaidInteraction::new(run, ice, Instruction::BreakExcept(except)).enqueue(g, uid, None);
             g.trash_for_ability(uid)?;
         }
         (
@@ -2112,6 +2171,15 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
             selection.finish(g, checkpoint, uid)?;
         }
         (EncounterIce, Action::Ability { uid, index }) => ability(g, uid, index)?,
+        (Break, Encounter(Choice::KeepPaid(index))) => {
+            let run = current(g)?;
+            let Some(Selection::Keep { keep, payment }) = run.breaking.take() else {
+                return Err("No paid exception");
+            };
+            run.open(Window::EncounterIce);
+            g.queue.resume(payment);
+            g.announce_except(keep, index)?;
+        }
         (Break, Encounter(Choice::Sub(index))) => select_row(g, Some(index))?,
         (Break, Encounter(Choice::Done)) => select_row(g, None)?,
         _ => return Err("Invalid break action"),
@@ -2128,13 +2196,50 @@ pub struct BreakResolution {
 }
 
 impl Game {
+    /// Old checkpoints parked just an ice and a row below the trash
+    /// reactions. Bind the owning frame on import, before play can move on.
+    pub(super) fn bind_paid_exceptions(&mut self) {
+        use crate::effects::Task;
+        for (index, task) in self.queue.iter_mut().enumerate() {
+            let Task::BreakExcept {
+                source,
+                ice,
+                except,
+            } = *task
+            else {
+                continue;
+            };
+            let Some(run) = std::iter::successors(self.run.as_ref(), |r| r.suspended.as_deref())
+                .find(|r| r.interrupted.is_none_or(|i| index >= i.pending))
+            else {
+                continue;
+            };
+            let mut paid = PaidInteraction::new(run, ice, Instruction::BreakExcept(except));
+            paid.encounter = run.queued_encounter(index);
+            *task = paid.task(source, None);
+        }
+    }
+
+    pub fn has_paid_exception(&self) -> bool {
+        std::iter::successors(self.run.as_ref(), |r| r.suspended.as_deref())
+            .any(|r| r.paid_exception().is_some())
+            || self.queue.iter().any(|task| {
+                matches!(task,
+                    crate::effects::Task::PaidActivation(paid)
+                        if matches!(paid.effect, PaidEffect::Encounter(PaidInteraction {
+                            instruction: Instruction::BreakExcept(_), ..
+                        }))
+                )
+            })
+    }
+
     /// An older checkpoint reader assumes that any delayed trash has
     /// already been registered and cannot recover a copied instruction.
     /// Require the new reader only while this state is actually pending.
     pub fn has_bound_break(&self) -> bool {
         use crate::effects::Task;
         std::iter::successors(self.run.as_ref(), |r| r.suspended.as_deref())
-            .any(|r| r.breaking.as_ref().is_some_and(|s| s.after.is_some()))
+            .any(|r| matches!(&r.breaking, Some(Selection::Rows(s)) if s.after.is_some()))
             || self.queue.iter().any(|task| match task {
                 Task::ConfirmBreak { resolution, .. } | Task::ReportBreak { resolution, .. } => {
                     resolution.is_some()
@@ -2628,6 +2733,7 @@ enum Instruction {
         handle: u64,
         spent: i16,
     },
+    BreakExcept(RowId),
 }
 
 impl PaidInteraction {
@@ -2681,15 +2787,17 @@ impl PaidInteraction {
         Ok(self)
     }
 
+    fn task(self, source: Uid, plan: Option<super::Batch>) -> crate::effects::Task {
+        crate::effects::Task::PaidActivation(Box::new(PaidActivation {
+            source,
+            effect: PaidEffect::Encounter(self),
+            boost: None,
+            plan,
+        }))
+    }
+
     pub(super) fn enqueue(self, g: &mut Game, source: Uid, plan: Option<super::Batch>) {
-        g.queue.push(crate::effects::Task::PaidActivation(Box::new(
-            PaidActivation {
-                source,
-                effect: PaidEffect::Encounter(self),
-                boost: None,
-                plan,
-            },
-        )));
+        g.queue.push(self.task(source, plan));
     }
 
     /// The recipient pays the interface cost even when another card grants
@@ -2819,6 +2927,7 @@ impl PaidInteraction {
                 }
                 after_activation(g, uid, AfterBreak::Done, indices, printed)?;
             }
+            Instruction::BreakExcept(intent) => g.paid_break_except(uid, intent)?,
             Instruction::BreakRow(id) => {
                 let limits = g.break_limits(uid);
                 let r = current(g)?;

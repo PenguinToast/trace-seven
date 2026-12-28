@@ -11,6 +11,7 @@ import { msg, type Message } from '../../engine/messages.ts'
 import type { StructuredLog } from '../../engine/logMessages.ts'
 import { canBreak } from '../../engine/breakPlan.ts'
 import { useLanguage } from '../i18n/language.tsx'
+import { cardLocations } from './choiceLabels.ts'
 import { choiceLinks } from './choiceLinks.ts'
 import { activeCurrent, activeLockdown } from './lockdown.ts'
 import { pickDraft } from '../cards/pickDraft.ts'
@@ -90,7 +91,7 @@ export function useTableControls(
 ) {
   const { view, brief: b } = snap
   const side = view.side
-  const decisionId = useMemo(() => identifyDecision(b, view), [b.id, b.branch, b.revision, view])
+  const position = JSON.stringify([b.id, b.branch, b.revision, side])
   const learning = b.runId === 'lessons'
   const [tutorial, setTutorial] = useStored(learning ? 'coaching' : 'campaign-tips', learning)
   const instruction = command && snap.instruction
@@ -98,9 +99,23 @@ export function useTableControls(
   const live = !!command && !review && !snap.spectator && !instruction && !scripted && !view.winner
   const quoted = useMemo(() => live && !snap.rewind ? nextActionView(view) : undefined, [live, snap.rewind, view])
   const [planningAt, planAt] = useState<string>()
-  const planning = !!quoted && planningAt === decisionId
+  const planning = !!quoted && planningAt === position
   if (planningAt && !planning) planAt(undefined)
   const v = planning ? quoted : view
+  // The first play from either seat claims the combined menu. Route
+  // an off-turn ability through the same card controls as an ordinary play.
+  const responses = command && !review && !snap.spectator && !instruction && !v.winner && v.decision !== side
+    ? v.responses : undefined
+  const allActions = useMemo(
+    () => (!command ? [] : instruction
+      ? v.actions.filter(a => a.key === instruction.key || instruction.alternatives?.includes(a.key))
+      : responses ?? v.actions),
+    [v, !!command, instruction, responses],
+  )
+  const mode = planning ? 'prepared' : responses ? 'response' : instruction
+    ? instruction.practice ? 'practice' : 'lesson' : live ? 'ordinary' : 'review'
+  const decisionId = useMemo(() => identifyDecision(b, v, allActions, mode),
+    [position, v, allActions, mode])
   const coaching = !retiredChapter(b) && (v.mission || learning)
   const language = useLanguage()
   const showTip = tutorial && !!command && !instruction && !!coaching
@@ -139,20 +154,10 @@ export function useTableControls(
     tab.set(rigKey, JSON.stringify(order))
     arrange({ key: rigKey, order })
   }
-  const [replace, setReplace] = useState<{ action: Action; plan?: MovePlan }>()
-  const [warned, setWarned] = useState<{ decision: string; action: Action; reason: Message; plan: MovePlan }>()
+  const [replacement, setReplace] = useState<{ key: string; plan?: MovePlan }>()
+  const [warned, setWarned] = useState<{ decision: string; key: string; plan: MovePlan }>()
   const keyboardMove = useRef(false)
   const focusAfter = useRef<{ revision: number; basic?: HTMLButtonElement } | undefined>(undefined)
-  // The first play from either seat claims the combined menu. Route
-  // an off-turn ability through the same card controls as an ordinary play.
-  const responses = command && !review && !snap.spectator && !instruction && !v.winner && v.decision !== side
-    ? v.responses : undefined
-  const allActions = useMemo(
-    () => (!command ? [] : instruction
-      ? v.actions.filter(a => a.key === instruction.key || instruction.alternatives?.includes(a.key))
-      : responses ?? v.actions),
-    [v, !!command, instruction, responses],
-  )
   const coachingDeck = learning && tutorial && side === 'runner' ? snap.decklist : undefined
   const discard = useMemo(() => {
     if (instruction && !instruction.keep) return
@@ -160,6 +165,10 @@ export function useTableControls(
     return prompt && { ...prompt, coachingDeck, required: instruction?.keep }
   }, [allActions, instruction, v, coachingDeck])
   const actions = useMemo(() => discard ? allActions.filter(a => !a.discardCount) : allActions, [allActions, discard])
+  // A projection can be decoded again while a dialog is open. Keep only
+  // the key in its draft and render and submit the current signed offer.
+  const replacing = replacement && actions.find(a => a.key === replacement.key)
+  const replace = replacing && { action: replacing, plan: replacement?.plan }
   // Reading a card with no answer on it mustn't filter the pending menu.
   // Inspecting an eligible copy still shows its own actions.
   const reading = selected && live && v.decision === side && v.phase === 'choice' && !discard &&
@@ -233,10 +242,14 @@ export function useTableControls(
     ? exceptionQuotes(v, actions.map(a => a.gripBreak ? { ...a, breakQuote: a.gripBreak } : a))
     : actions, [actions, canPickGrip, v])
   const breaks = useBreakSelection(decisionId, instruction && !instruction.practice ? undefined : breakActions, chosen)
-  const [grip, setGrip] = useState<{ decision: string; source: Action; subs: number[] }>()
+  const [gripDraft, setGrip] = useState<{ key: string; subs: number[] }>()
+  const gripSource = gripDraft && canPickGrip && !snap.rewind && actions.find(a => a.key === gripDraft.key)
+  const grip = gripSource && gripSource.gripPump && v.rig.some(f => f.uid === gripSource.card) &&
+    (!gripDraft.subs.length || gripSource.gripBreak && canBreak(gripSource.gripBreak, gripDraft.subs))
+    ? { source: gripSource, subs: gripDraft.subs } : undefined
   const startGrip = (source: Action, subs: number[]) => {
     if (canPickGrip && !busy && !waiting && !snap.rewind)
-      setGrip({ decision: decisionId, source, subs })
+      setGrip({ key: source.key, subs })
   }
   const fullGrip = useCallback((a: Action) => {
     if (!canPickGrip || !a.gripBreak) return false
@@ -272,7 +285,7 @@ export function useTableControls(
   }
   const chooseInstall = (action: Action) => {
     if (!command || busy || waiting || snap.rewind || !action.serverInstall || !actions.includes(action)) return
-    setReplace({ action })
+    setReplace({ key: action.key })
   }
   const pressed = (key: string, confirmed = false, plan: MovePlan = {}, drop?: DOMRect) => {
     if (!command || waiting || (snap.rewind && key !== 'concede')) return
@@ -282,6 +295,7 @@ export function useTableControls(
       return
     }
     const a = allActions.find((a) => a.key === key)
+    if (!a && (confirmed || plan.gripBreak)) return
     if (canPickGrip && a?.gripPump && !plan.gripBreak) return startGrip(a, [])
     if (a && selection && isCardPick(a) && !plan.pickKeys && !plan.trashInstalled) {
       selection.toggle(a)
@@ -298,13 +312,13 @@ export function useTableControls(
     if (editInstall && memoryControls && a && isCardPick(a) && optionalProgramReview(v, a) && !Object.keys(plan).length)
       plan = { reviewPrograms: true }
     if (!confirmed && a?.replaces?.length) {
-      setReplace({ action: a, plan })
+      setReplace({ key, plan })
       return
     }
     setReplace(undefined)
     const reason = a && runConfirmation(a, allActions.length)
     if (reason) {
-      setWarned({ decision: decisionId, action: a, reason, plan })
+      setWarned({ decision: decisionId, key, plan })
       return
     }
     send(key, a, plan, drop)
@@ -350,17 +364,16 @@ export function useTableControls(
     if (pending?.accepted && !sameDecision && repeatOffer && queued.current)
       send(repeatOffer.key, repeatOffer, {}, undefined, queued.current - 1)
   }, [pending, repeatOffer, sameDecision])
-  // Confirm only this exact live offer. Reconnects and priority changes
-  // can replace a quote even when the action key is unchanged.
-  const runPrompt = warned && warned.decision === decisionId && allActions.includes(warned.action) &&
-    !busy && !waiting && !snap.rewind && !v.winner ? {
-      action: warned.action, reason: warned.reason,
-      close: () => setWarned(undefined),
-      confirm: () => {
-        setWarned(undefined)
-        send(warned.action.key, warned.action, warned.plan)
-      },
-    } : undefined
+  const warning = warned?.decision === decisionId && allActions.find(a => a.key === warned.key)
+  const reason = warning && runConfirmation(warning, allActions.length)
+  const runPrompt = warning && reason && !busy && !waiting && !snap.rewind && !v.winner ? {
+    action: warning, reason,
+    close: () => setWarned(undefined),
+    confirm: () => {
+      setWarned(undefined)
+      send(warning.key, warning, warned.plan)
+    },
+  } : undefined
   if (warned && !runPrompt) setWarned(undefined)
   const reviewPrograms = (a: Action) => {
     if (actions.includes(a) && canReviewPrograms(a)) pressed(a.key, false, { reviewPrograms: true })
@@ -445,19 +458,22 @@ export function useTableControls(
 
   // Reset before React commits the new decision. Measuring it once with
   // the previous selection still active produces the wrong landing slots.
-  const [selectionFrame, setSelectionFrame] = useState({ v, decisionId, planning, live })
+  const [selectionFrame, setSelectionFrame] = useState({ v, decisionId })
   const selectionView = selectionFrame.v
   if (selectionView !== v || selectionFrame.decisionId !== decisionId) {
-    setSelectionFrame({ v, decisionId, planning, live })
+    setSelectionFrame({ v, decisionId })
     // A refreshed projection can reorder the same signed choices. Preserve
     // the player's draft only within the same live seat and planning mode.
-    const retained = live && selectionFrame.live && !snap.rewind && v.side === selectionView.side &&
-      planning === selectionFrame.planning && decisionId === selectionFrame.decisionId
+    const retained = live && !snap.rewind && decisionId === selectionFrame.decisionId
     if (!retained) {
       setGrip(undefined)
       setReplace(undefined)
       cancel()
       if (followed && followed.uid === selected?.uid) setSelected(followed)
+    }
+    if (retained && selected) {
+      const fresh = cardLocations(v).get(selected.uid)?.face
+      setSelected(fresh?.id === selected.id ? fresh : undefined)
     }
     // A selected card's inspector belongs to this view. Don't reopen it
     // on the next prompt's focus after a move or a replay seek.
@@ -673,7 +689,7 @@ export function useTableControls(
 
   const panel = useTableEvents({
     back, setTimeMode, showPicks, requestHint,
-    togglePlan: () => planAt(planning ? undefined : decisionId),
+    togglePlan: () => planAt(planning ? undefined : position),
     toggleHint: () => setHintAt(practiceHint ? undefined : decisionId),
   })
   // A same-decision update can carry newly decoded sleeve preferences.
@@ -705,7 +721,7 @@ export function useTableControls(
       requestHint: panel.requestHint, more, setMore }),
     picker: {
       picks, picking, decisionId, eligible, showPicks: panel.showPicks,
-      grip: canPickGrip && !snap.rewind && grip?.decision === decisionId ? grip : undefined,
+      grip,
       closeGrip: () => setGrip(undefined),
     },
     popup, zone, replace, setReplace, runPrompt, covered, keyboardMove, motion, busy, onMove, opponentPace, back: panel.back,

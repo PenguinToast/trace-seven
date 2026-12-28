@@ -2671,5 +2671,13 @@
       "In Hard Skirmish, the Runner bot now avoids trading agenda points for credits but still sells zero-point cards.",
       "In Hard Skirmish, the Runner bot now checks whether the Corp can refill R&D before its mandatory draw and avoids runs that would put cards back."
     ]
+  },
+  {
+    "id": "break-costs-and-access",
+    "title": "Break costs and access rewards",
+    "changes": [
+      "During encounters, copied break abilities now show the full cost. Quick Play lets you review a break that would trash your breaker.",
+      "When you trash a card during access, you now get the rewards even if the Corp shuffles it into R&D."
+    ]
   }
 ]

@@ -8,7 +8,7 @@ import test from 'node:test'
 import { localServer, testDB } from '../tests/server/testServer.ts'
 import { soloSession } from './soloSession.mjs'
 import { authorMove, boardMove } from '../liveMove.ts'
-import { puzzleChoice } from '../puzzles/choices.ts'
+import { puzzleChoice, puzzleLine } from './puzzleLine.mjs'
 import { sample } from '../puzzles/starters.ts'
 
 const game = fileURLToPath(new URL('../', import.meta.url))
@@ -165,9 +165,10 @@ test('only a server-verified line can produce a public or link-only edition', as
   const solver = await peer('solver')
   const match = await solver.send('solo', { puzzle: edition })
   const { watch, stamp } = soloSession(match)
-  for (const move of puzzle.moves) {
+  for (const frame of puzzleLine(puzzle)) {
+    const { step: move } = frame
     const s = await watch(solver)
-    const { action, plan } = puzzleChoice(s.view, move, 'Published office')
+    const { action, plan } = puzzleChoice(s.view, frame, 'Published office')
     assert.equal(action.kind, move.kind)
     if (move.kind === 'score') {
       const target = s.view.servers.find(site => site.id === 'remote1').root[0]

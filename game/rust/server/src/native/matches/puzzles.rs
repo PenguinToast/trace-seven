@@ -26,6 +26,8 @@ mod script;
 use condition::Condition;
 mod moments;
 mod solution;
+#[cfg(test)]
+pub(in crate::native) use solution::diagnostic_line;
 pub(in crate::native) use solution::{author_play, diagnostic_options};
 
 /// A public address identifies a publication, not a shuffle seed. Only

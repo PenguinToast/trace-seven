@@ -587,6 +587,15 @@ impl Run {
         }
     }
 
+    /// Import a queued instruction from before it carried an encounter.
+    /// The first forced encounter above it saved the interrupted index.
+    pub(super) fn queued_encounter(&self, task: usize) -> u16 {
+        self.forced
+            .iter()
+            .find(|outer| task < outer.priority.depth)
+            .map_or_else(|| self.active_encounter(), |outer| outer.index)
+    }
+
     pub(crate) fn active_encounter(&self) -> u16 {
         if self.encounter_index == 0 {
             self.encounters

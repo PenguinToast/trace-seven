@@ -165,6 +165,7 @@ fn hidden_and_faceup_rd_losses_retain_their_original_orientation_after_another_r
                 by: Some(Runner),
                 faceup: index != 0,
                 prevented_draw: false,
+                into_deck: false,
             },
         )
     });

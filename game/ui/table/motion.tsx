@@ -39,7 +39,7 @@ import { animateShuffle } from './shuffleMotion.ts'
 import { accessWindow } from './accessHistory.ts'
 import { AccessPull } from './accessPull.ts'
 import { AsideMotion } from './asideMotion.ts'
-import { rdLosses, type CardLoss } from './cardLoss.ts'
+import { rdLosses, trashDestination, type CardLoss } from './cardLoss.ts'
 import { animateTrash } from './trashFlight.ts'
 import { animateInstall } from './installMotion.ts'
 import { hostChanges } from './hosted.ts'
@@ -198,7 +198,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     // Damage losses have their own receipt. Any separate trash is still a
     // real departure, including hosted cards leaving a scored agenda.
     const trash = v.winner ? [] : individual.filter(e => e.kind === 'trash' || e.kind === 'sabotage')
-      .filter(e => e.kind === 'sabotage' || (e.zone && !e.removed))
+      .filter(e => e.kind === 'sabotage' || (e.zone && trashDestination(e) === 'discard'))
     const archived = trash.flatMap(e => rdLosses(e, v.side))
     let grip: CardLoss[] | undefined
     const { transfers, discards, reveals } = showPile && !rewound && p !== v ? zoneMoves(events, p, v, openFan, publicEvents) : { transfers: [], discards: [], reveals: [] }

@@ -2,10 +2,12 @@
 //! gives an acting player. This module never renders a board, reads a caption,
 //! or accepts an internal card identifier from the puzzle.
 mod corp;
+mod history;
+mod identity;
+use identity::PrivateSlot;
 mod record;
 mod slots;
 use super::{Command, CounterCost, ManualMatch, Print, PrintId, Side, Step, Target};
-use sha2::{Digest, Sha256};
 use trace7_live::manual::{
     Action, FundingSource, RunChoice, RunWindow, RunnerChoice, RunnerPending,
     observation::{Card, Observation, Offer},
@@ -145,27 +147,6 @@ impl<'a> Menu<'a> {
             .iter()
             .flat_map(|p| p.sources.iter().skip(p.assigned.len()).map(|x| x.source))
     }
-    fn signed(&self, i: usize) -> Vec<u8> {
-        let mut buf = Vec::new();
-        self.game.write_offer(&self.actions()[i], &mut buf);
-        buf
-    }
-    fn private_pick(&self, which: usize, slot: &str) -> bool {
-        let Some((kind, n)) = slot.split_once('.') else {
-            return false;
-        };
-        let Some(position) = self::slot(n) else {
-            return false;
-        };
-        let a = &self.seat.offers[which];
-        if kind == "top" {
-            return a.deck_position == Some(position + 1);
-        }
-        if kind != "pick" || a.deck_position.is_some() {
-            return false;
-        }
-        self.pick_rank(which) == Some(position)
-    }
     fn candidates<'m>(&'m self, step: &'m Step) -> impl Iterator<Item = usize> + 'm {
         self.seat
             .offers
@@ -189,31 +170,6 @@ impl<'a> Menu<'a> {
                 (matches_price && self.matches(&step.command, i, o)).then_some(i)
             })
     }
-    // A private rank orders unique signed offers, independently of how
-    // the picker groups or sorts the buttons. Preserve older pick.N slots.
-    fn pick_rank(&self, which: usize) -> Option<usize> {
-        let a = &self.seat.offers[which];
-        let mut copies = self
-            .seat
-            .offers
-            .iter()
-            .enumerate()
-            .filter(|(_, row)| {
-                row.id == a.id
-                    && row.kind == a.kind
-                    && row.pick_purpose == a.pick_purpose
-                    && row.credit_cost == a.credit_cost
-                    && row.click_cost == a.click_cost
-            })
-            .map(|(i, _)| self.signed(i))
-            .collect::<Vec<_>>();
-        copies.sort_unstable();
-        if copies.len() < 2 || copies.windows(2).any(|w| w[0] == w[1]) {
-            return None;
-        }
-        copies.binary_search(&self.signed(which)).ok()
-    }
-
     // The full shortcut is an alias only for the precise activation the
     // rules will execute. Both offers must match this step's ice, ordered
     // rows and cost in matches_break. A second ability on the same copy
@@ -232,6 +188,24 @@ impl<'a> Menu<'a> {
         self.actions()[resolved] == self.actions()[request]
             || self.break_alias(step, resolved, request)
     }
+    fn unique(
+        &self,
+        step: &Step,
+        first: usize,
+        mut others: impl Iterator<Item = usize>,
+    ) -> Option<usize> {
+        let Some(second) = others.next() else {
+            return Some(first);
+        };
+        if others.next().is_some() {
+            return None;
+        }
+        if self.break_alias(step, first, second) {
+            return Some(first);
+        }
+        self.break_alias(step, second, first).then_some(second)
+    }
+
     pub(in super::super) fn index(&self, step: &Step) -> Option<usize> {
         if step.actor != self.seat.side {
             return None;
@@ -239,34 +213,19 @@ impl<'a> Menu<'a> {
         let mut hits = self.candidates(step);
         let first = hits.next()?;
         let Some(variant) = &step.variant else {
-            let Some(other) = hits.next() else {
-                return Some(first);
-            };
-            if hits.next().is_some() {
-                return None;
-            }
-            if self.break_alias(step, first, other) {
-                return Some(first);
-            }
-            return self.break_alias(step, other, first).then_some(other);
+            return self.unique(step, first, hits);
         };
         let second = hits.next()?;
         let group = [first, second].into_iter().chain(hits).collect::<Vec<_>>();
         let mut found = group
             .iter()
-            .filter(|&&i| variant_token(group.len(), &self.signed(i)) == *variant);
-        let pick = *found.next()?;
-        found.next().is_none().then_some(pick)
+            .copied()
+            .filter(|&i| self.variant(step, i).as_ref() == Some(variant));
+        let Some(pick) = found.next() else {
+            return self.historical_variant(&group, variant);
+        };
+        self.unique(step, pick, found)
     }
-}
-
-pub(super) fn variant_token(count: usize, bytes: &[u8]) -> String {
-    let id = Sha256::new()
-        .chain_update(b"puzzle/variant/v1")
-        .chain_update((count as u64).to_be_bytes())
-        .chain_update(bytes)
-        .finalize();
-    format!("{id:x}")[..32].into()
 }
 
 impl Print {
@@ -281,8 +240,8 @@ impl Print {
         let o = &m.seat.offers[i];
         o.id == Some(self.id)
             && self.uid.as_deref().is_none_or(|path| {
-                if path.starts_with("pick.") || path.starts_with("top.") {
-                    return m.private_pick(i, path);
+                if let Some(slot) = PrivateSlot::read(path) {
+                    return slot.matches(m, i);
                 }
                 m.location(path)
                     .is_some_and(|slot| slot.print == o.id && Some(slot.uid) == o.card.as_deref())

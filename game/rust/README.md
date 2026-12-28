@@ -259,9 +259,10 @@ including changes made while a replica is delayed.
   edition to the solver. [The socket comparison](checkPuzzles.mjs)
   reports each of the 54 bundled puzzles separately. It checks openings,
   demonstrations, player moves, scorecards, replay and undo. For choices
-  with a private mode, the offline native editor replays the authored
-  prefix. Only a matching ordered public menu can bind a recording value
-  to a live button. Every published
+  with a private mode, the native editor resolves the authored line in
+  its reconstructed position. The [socket audit](puzzleLine.mjs) binds
+  each result to a unique public offer on the live board by its visible
+  terms, independently of display order, caption and signed key. Every published
   puzzle must open and complete. The [native catalog CLI](server/src/native/puzzles/catalog.rs)
   accepts `trace7-server puzzle check [file.json]`, `puzzle export id` and
   `puzzle import file.json`. Only import and export require a database.

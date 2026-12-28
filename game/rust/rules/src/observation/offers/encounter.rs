@@ -68,8 +68,10 @@ impl Offer {
                     .and_then(crate::definition)
                     .and_then(|d| d.pump_order);
             }
-            KeepSub { uid, except } => {
-                self.target(b, uid);
+            KeepSub { except, .. } | KeepPaid(except) => {
+                if let KeepSub { uid, .. } = c {
+                    self.target(b, uid);
+                }
                 self.alternative = Some(Box::new(crate::observation::Alternative::KeepSub(except)));
             }
             Granted { uid, from, grant } => {

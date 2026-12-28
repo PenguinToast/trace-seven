@@ -1698,11 +1698,14 @@ fn fact(
             faceup,
             by,
             prevented_draw,
+            into_deck,
         } => {
             let side = card.print.card().side;
             let uid = w.subject_uid(entry, *card);
             let mut event = json!({"kind":"trash","side":side,"zone":from.zone()});
-            if w.removed_on_trash(entry.id, *card) {
+            if *into_deck {
+                event["destination"] = "deck".into();
+            } else if w.removed_on_trash(entry.id, *card) {
                 event["removed"] = true.into();
             }
             if let Some(server) = from.origin(side) {

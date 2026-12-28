@@ -14,11 +14,18 @@ export function encounterRows(view: Encounter) {
   if (ice?.subs) return [ice.uid, ...ice.subs.map(row => row.rowId)]
 }
 
-// A reconnect may return the same offers in a different display order.
-// The keys form a set. Rows remain ordered because a draft addresses them.
-export function decisionId(brief: Pick<Brief, 'id' | 'branch' | 'revision'>, view: Encounter & Pick<View, 'actions'>) {
+// A draft belongs to the menu the seat can actually use. Offer order and
+// grip layout may change on refresh. Row order matters for indexed picks.
+export function decisionId(
+  brief: Pick<Brief, 'id' | 'branch' | 'revision'>,
+  view: View,
+  actions = view.actions,
+  mode: 'ordinary' | 'prepared' | 'response' | 'lesson' | 'practice' | 'review' = 'ordinary',
+) {
   return JSON.stringify([
-    brief.id, brief.branch, brief.revision, view.actions.map(a => a.key).sort(), encounterRows(view),
+    brief.id, brief.branch, brief.revision, view.side, view.decision, mode,
+    actions.map(a => a.key).sort(), encounterRows(view),
+    actions.some(a => a.gripPump) ? view.runner.hand.map(f => f.uid).sort() : undefined,
   ])
 }
 

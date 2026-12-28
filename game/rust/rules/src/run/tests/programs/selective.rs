@@ -1386,6 +1386,40 @@ fn a_copied_break_rejects_a_stale_fee_but_keeps_its_choice_after_the_fee() {
 }
 
 #[test]
+fn trashing_the_breaker_is_quoted_and_charged_to_the_actual_recipient() {
+    for copied in [false, true] {
+        for fee in [0, 1] {
+            let (mut g, ice, rig) = position("rototurret", &["baba_yaga", "sharpshooter"], 8);
+            let (host, program) = (rig[0], rig[1]);
+            g.piece_mut(program).unwrap().host = Some(host);
+            if fee > 0 {
+                install(&mut g, "midway_station_grid");
+            }
+            begin(&mut g, false, false);
+            let recipient = if copied { host } else { program };
+            let activation = quote(&g, recipient);
+            let offer = action(&g, &activation);
+            let cost = &offer["terms"]["cost"];
+            assert_eq!(offer["breakQuote"]["trashSelf"], true);
+            assert_eq!(offer["breakQuote"]["price"], fee);
+            assert_eq!(&offer["breakQuote"]["otherCostMessage"], cost);
+            if fee > 0 {
+                assert_eq!(offer["creditCost"], fee);
+                assert_eq!(cost["args"]["0"], fee);
+                assert_eq!(cost["args"]["1"]["key"], "Trash this card");
+            } else {
+                assert_eq!(cost["key"], "Trash this card");
+            }
+            g.apply_break(activation, &g.uid(ice), vec![0]).unwrap();
+            assert_eq!(broken(&g), [0]);
+            assert_eq!(g.runner.credits, 8 - fee);
+            assert!(g.runner.discard.iter().any(|p| p.uid == program));
+            assert_eq!(g.runner.discard.iter().any(|p| p.uid == host), copied);
+        }
+    }
+}
+
+#[test]
 fn a_copied_counter_break_waits_for_its_fee_and_uses_the_recipients_counter() {
     let (mut g, ice, rig) = position("enigma", &["baba_yaga", "cerberus_rex_h2"], 10);
     install(&mut g, "midway_station_grid");
@@ -1403,6 +1437,15 @@ fn a_copied_counter_break_waits_for_its_fee_and_uses_the_recipients_counter() {
             count: BreakLimit::Fixed(2),
         },
     });
+    let offer = action(&g, &activation);
+    assert_eq!(offer["breakQuote"]["price"], 1);
+    assert_eq!(offer["breakQuote"]["breakCounter"]["type"], "power");
+    assert_eq!(offer["breakQuote"]["breakCounter"]["count"], 1);
+    assert_eq!(offer["terms"]["cost"]["args"]["0"], 1);
+    assert_eq!(
+        offer["terms"]["cost"]["args"]["1"]["key"],
+        "{n} power counter"
+    );
     g.apply_break(activation, &g.uid(ice), vec![1]).unwrap();
     spend_overclock(&mut g, 1, 1);
     assert!(broken(&g).is_empty());

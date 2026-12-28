@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { boardMove } from '../../liveMove.ts'
-import { puzzleChoice } from '../../puzzles/choices.ts'
+import { puzzleChoice, puzzleLine } from '../../rust/puzzleLine.mjs'
 import { puzzles } from '../../puzzles/index.ts'
 import { sample } from '../../puzzles/starters.ts'
 import { puzzlePageSize as size } from '../../ui/puzzleLibrary.ts'
@@ -125,7 +125,7 @@ responsive('Puzzle library pages', async ({ server, open, press, touch, viewport
   // Next puzzle must advance past the page break in the same filtered list.
   const last = await openPuzzle(rows.last())
   const game = session(last)
-  await follow(player, game, puzzles[size - 1].moves)
+  await follow(player, game, puzzleLine(puzzles[size - 1]))
   await press(button(page, 'Next puzzle'))
   await page.waitForURL(url => url.pathname.startsWith('/match/') && !url.pathname.endsWith(last))
   const next = new URL(page.url()).pathname.split('/')[2]
@@ -138,14 +138,14 @@ responsive('Puzzle library pages', async ({ server, open, press, touch, viewport
   assert.match(await page.locator('.puzzleTotal').innerText(), /1\s*\//)
 })
 
-async function follow(player, game, moves) {
-  for (const step of moves) {
+async function follow(player, game, frames) {
+  for (const frame of frames) {
     let snap = await game.watch(player)
     for (let i = 0; i < 80 && !snap.view.actions.length && !snap.brief.winner; i++) {
       await new Promise(resolve => setTimeout(resolve, 50))
       snap = await game.watch(player)
     }
-    const { action, plan } = puzzleChoice(snap.view, step, 'Solver')
+    const { action, plan } = puzzleChoice(snap.view, frame, 'Solver')
     await player.send('move', { ...game.stamp(snap), ...boardMove(snap.view, action.key, plan) })
   }
 }
@@ -211,7 +211,8 @@ responsive('Multi-turn puzzles', async ({ server, open, press, touch, viewport, 
   await page.keyboard.press('Escape')
   await press(button(page, 'Back to puzzle'))
   assert.equal(await desk.locator('.puzzleProgress').textContent(), '0/2')
-  await follow(player, game, p.moves.slice(0, -1))
+  const frames = puzzleLine(p)
+  await follow(player, game, frames.slice(0, -1))
   await badge.filter({ hasText: 'Final turn' }).waitFor()
   await desk.getByText('1/2', { exact: true }).waitFor()
   await press(button(page, 'Rewind'))
@@ -225,7 +226,7 @@ responsive('Multi-turn puzzles', async ({ server, open, press, touch, viewport, 
   await page.reload()
   await badge.filter({ hasText: 'Final turn' }).waitFor()
   await fits(page)
-  await follow(player, game, p.moves.slice(-1))
+  await follow(player, game, frames.slice(-1))
   await desk.getByText('Puzzle solved').waitFor()
   await desk.getByText('2/2', { exact: true }).waitFor()
   await press(button(desk, 'Your stats'))
@@ -379,8 +380,9 @@ responsive('Puzzle opponent plans', async ({ server, open, press, t }) => {
     const ice = (await defense.innerText()).match(/Rez (Akhet|Flyswatter)/)[1].toLowerCase()
     await press(defense)
     await press(button(page, 'Back to puzzle'))
-    const line = [p, ...p.alternatives].find(line => line.moves.some(m => m.kind === 'rez' && m.card.id === ice))
-    await follow(player, game, line.moves)
+    const branch = [p, ...p.alternatives].findIndex(line => line.moves.some(m => m.kind === 'rez' && m.card.id === ice))
+    assert.ok(branch >= 0)
+    await follow(player, game, puzzleLine(p, branch))
     await desk.getByText('Puzzle solved').waitFor()
     const breaker = (await game.watch(player)).view.rig[0].id
     assert.equal(breaker, ice === 'akhet' ? 'unity' : 'cleaver')

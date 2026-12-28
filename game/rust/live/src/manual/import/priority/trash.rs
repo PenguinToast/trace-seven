@@ -176,7 +176,7 @@ mod tests {
             assert!(g.activity().events.iter().any(|e| matches!(
                 &e.fact,
                 Occurrence::Trash { card, by: Some(by), from: Location::Deck,
-                    prevented_draw: true, faceup: false } if card.uid == target && *by == actor
+                    prevented_draw: true, faceup: false, .. } if card.uid == target && *by == actor
             )));
         }
         let mut stale = game.clone();

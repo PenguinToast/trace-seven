@@ -220,13 +220,13 @@ pub(crate) use breach::prior::did_not_trash;
 pub use breach::prior::{AccessResult, PriorAccess, Restriction};
 pub use breach::viewed_access;
 pub use breach::{StealQuote, access_visible, finish_access};
-pub(crate) use breach::{complete_steal, continue_access, pay_printed};
+pub(crate) use breach::{collect_access_trash, complete_steal, continue_access, pay_printed};
 pub use breakers::{BreakPlan, break_plan, tool_plan};
 pub(crate) use breakers::{PaidInteraction, select};
 pub use breakers::{breaker, pump_options};
 pub use encounter::AfterHit;
 pub(crate) use encounter::fire_printed;
-pub(crate) use encounter::{after_damage, damage_outcome};
+pub(crate) use encounter::{after_damage, damage_outcome, refresh_rows};
 pub use encounter::{displayed_subroutines, live_subroutines};
 pub use events::RunStop;
 pub(crate) use events::{finish, finish_by, finish_jack, open_run_end};
@@ -432,6 +432,8 @@ pub enum Choice {
     FreeTrash(Uid),
     Order(Uid),
     OrderPart(Uid, crate::InstructionId),
+    /// Choose the exception for an activation whose cost is already paid.
+    KeepPaid(usize),
 }
 
 /// One physical subroutine in one encounter. Never recycled, even when a

@@ -13,6 +13,7 @@ enum Operation {
     Order,
     Copy,
     Fire,
+    KeepPaid(Uid),
 }
 
 #[derive(Serialize)]
@@ -91,6 +92,10 @@ impl Game {
             }
             Action::Encounter(Choice::KeepSub { uid, except }) => {
                 (Operation::Keep(uid), self.run.as_ref()?.ice?, except)
+            }
+            Action::Encounter(Choice::KeepPaid(except)) => {
+                let run = self.run.as_ref()?;
+                (Operation::KeepPaid(run.paid_exception()?), run.ice?, except)
             }
             Action::CorpChoice(orders::Choice::Subroutine(index)) => (
                 Operation::Fire,

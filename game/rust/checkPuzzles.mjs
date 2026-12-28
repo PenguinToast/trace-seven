@@ -2,6 +2,7 @@
 // ./postgres run node --experimental-strip-types rust/checkPuzzles.mjs --debug
 // --community runs only the published-edition access and play check.
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { resolve } from 'node:path'
 import test from 'node:test'
@@ -10,7 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { native } from './rules/driver.mjs'
 import { boardMove } from '../liveMove.ts'
 import { puzzles } from '../puzzles/index.ts'
-import { puzzleChoice } from '../puzzles/choices.ts'
+import { prepareLines, puzzleChoice, puzzleLine } from './puzzleLine.mjs'
 import { getPuzzleStats } from '../server/puzzleStats.ts'
 import { localServer, testDB } from '../tests/server/testServer.ts'
 import { soloSession } from './soloSession.mjs'
@@ -24,13 +25,13 @@ process.env.TRACE7_SERVER = resolve(process.env.CARGO_TARGET_DIR || resolve(game
 const communityOnly = process.argv.includes('--community')
 
 // Build the editor before starting any socket deadlines. It reconstructs
-// only authored prefixes, without match IDs or live signed choices.
-const prefix = (p, index) => JSON.stringify({ ...p, moves: p.moves.slice(0, index) })
+// the authored opening, without match IDs or live signed choices.
 const openings = new Map()
 if (!communityOnly) {
-  const lines = native(['--puzzle'], puzzles.map(p => prefix(p, 0))).split('\n')
+  const lines = native(['--puzzle'], puzzles.map(p => JSON.stringify({ ...p, moves: [] }))).split('\n')
   assert.equal(lines.length, puzzles.length)
   puzzles.forEach((p, i) => openings.set(p.id, JSON.parse(lines[i])))
+  prepareLines(puzzles)
 }
 
 function checkOpening(p, { brief, view, decklist, undo, opponentDecklist }) {
@@ -54,6 +55,68 @@ function checkOpening(p, { brief, view, decklist, undo, opponentDecklist }) {
     assert.equal(view[side][key], reference[side][key], side + '.' + key)
 }
 
+function freshMenu(view) {
+  const fresh = structuredClone(view)
+  const issued = new Map()
+  fresh.actions.reverse()
+  for (const a of fresh.actions) {
+    const key = randomUUID()
+    issued.set(a.key, key)
+    a.key = key
+    a.label = 'same'
+    a.labelMessage = { key: 'same' }
+  }
+  return { fresh, issued }
+}
+
+test('every published reply line can bind a reordered public menu', { skip: communityOnly }, () => {
+  for (const p of puzzles) for (const branch of [p, ...p.alternatives ?? []].keys()) {
+    for (const [i, frame] of puzzleLine(p, branch).entries()) {
+      if (!frame.view) continue // Timing controls have no menu.
+      const where = p.id + ' line ' + branch + ' move ' + (i + 1)
+      const { fresh, issued } = freshMenu(frame.view)
+      const { action } = puzzleChoice(fresh, frame, where)
+      assert.equal(action.key, issued.get(frame.key), where)
+    }
+  }
+})
+
+test('Savant on Rainbow resolves both paid abilities and Break all after a fresh projection', { skip: communityOnly }, () => {
+  const p = {
+    id: 'granted', title: 'Payment', solutionVersion: 12, difficulty: 1, side: 'runner', clicks: 4,
+    target: { kind: 'steal', card: 'offworld_office', server: 'remote1' },
+    corp: { identity: 'haas_bioroid_precision_design', credits: 6, hand: ['hedge_fund'], deck: ['palisade'] },
+    runner: { identity: 'the_catalyst_convention_breaker', credits: 8, hand: ['sure_gamble'] },
+    servers: [{ id: 'remote1', root: ['offworld_office'], ice: ['rainbow'] }],
+    rig: ['savant', 'cybersolutions_mem_chip'],
+    moves: [{ kind: 'run', actor: 'runner', server: 'remote1' }],
+  }
+  const [view, options] = JSON.parse(native(['--puzzle'], [JSON.stringify(p)]))
+  const offers = options.filter(step => step.variant)
+  assert.equal(offers.length, 3)
+  const { fresh: rekeyed } = freshMenu(view)
+  const resolve = step => {
+    const frame = puzzleLine({ ...p, moves: [...p.moves, step] }).at(-1)
+    const { action } = puzzleChoice(rekeyed, frame, 'Savant')
+    assert.equal(action.id, 'savant')
+    assert.equal(action.creditCost, 2)
+    return action
+  }
+  const selected = offers.map(resolve)
+  assert.equal(new Set(selected.map(a => a.key)).size, 3)
+  assert.deepEqual(selected.filter(a => a.breakQuote).map(a => a.breakQuote.per).sort(), [1, 2])
+  const shortcut = selected.find(a => a.dynamic === 'auto-pump-and-break')
+  assert.ok(shortcut)
+  // Frozen from the previous recorder for this exact authored setup.
+  const prior = (kind, variant) => {
+    assert.ok(!offers.some(step => step.variant === variant))
+    return resolve({ ...offers.find(step => step.kind === kind), variant })
+  }
+  assert.equal(prior('break', 'd1c814301f05f40a18afc3278f352b3e').key, shortcut.key)
+  assert.equal(prior('ability', '5bbe300b116fa88e14693d2df6894df4').breakQuote.per, 1)
+  assert.equal(prior('ability', '695f32ff77c53bb999dcc95f51f2b11f').breakQuote.per, 2)
+})
+
 async function solve(db, solver, match, p) {
   const { watch, move } = soloSession(match)
   const opening = await watch(solver)
@@ -68,14 +131,14 @@ async function solve(db, solver, match, p) {
   assert.deepEqual(await watch(solver), opening)
   // The server chooses among authored opponent replies for a fresh
   // attempt. Verify the corresponding published solution before playing it.
-  let solution = p
+  let branch = 0
   if (p.alternatives?.length) {
     const tape = await solver.send('puzzleSolution', { match, formatVersion: 3 })
     const moves = tape.steps.slice(1).map(step => step.move).filter(move => move.actor === p.side)
-    solution = [p, ...p.alternatives].find(line => isDeepStrictEqual(line.moves, moves))
-    assert.ok(solution, p.id + ' demonstration must match a published line')
+    branch = [p, ...p.alternatives].findIndex(line => isDeepStrictEqual(line.moves, moves))
+    assert.ok(branch >= 0, p.id + ' demonstration must match a published line')
   }
-  await play(solver, match, { ...p, ...solution })
+  await play(solver, match, p, branch)
   const final = await watch(solver)
   assert.equal(final.brief.winner, p.side)
   assert.equal(final.brief.solved, true)
@@ -97,27 +160,15 @@ async function solve(db, solver, match, p) {
   assert.equal((await counts()).rewinds, 1)
 }
 
-// Only the offline editor may see unannounced recording values. Map
-// modes by position after the whole ordered public menu agrees.
-function playbackModes(p, index, view) {
-  const [opening, moves] = JSON.parse(native(['--puzzle'], [prefix(p, index)]))
-  const fields = a => [a.kind, a.id, a.mode, a.labelMessage]
-  assert.deepEqual(view.actions.map(fields), opening.actions.map(fields), p.id + ' playback menu')
-  assert.equal(moves.length, view.actions.length, p.id + ' incomplete choice list')
-  const modes = new Map(view.actions.map((a, i) => [a.key, moves[i].mode]))
-  return key => modes.get(key)
-}
-
-async function play(solver, match, p) {
+async function play(solver, match, p, branch) {
   const { watch, stamp } = soloSession(match)
-  for (const [index, step] of p.moves.entries()) {
+  for (const [index, frame] of puzzleLine(p, branch).entries()) {
+    const { step } = frame
     const current = await watch(solver)
     const stage = p.id + ' move ' + (index + 1) + ' (' + step.kind + ')'
     assert.equal(current.brief.winner, undefined, stage + ' already ended')
     assert.equal(current.view.decision, p.side, stage + ' wrong seat')
-    const modes = step.kind === 'choice' && step.mode && !current.view.actions.some(a => a.mode === step.mode)
-      ? playbackModes(p, index, current.view) : undefined
-    const { action, plan } = puzzleChoice(current.view, step, stage, modes)
+    const { action, plan } = puzzleChoice(current.view, frame, stage)
     await solver.send('move', { ...stamp(current), ...boardMove(current.view, action.key, plan) })
   }
 }

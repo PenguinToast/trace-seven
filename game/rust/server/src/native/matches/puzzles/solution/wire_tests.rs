@@ -20,7 +20,7 @@ impl Print {
 
     pub(super) fn action(&self, view: &Value, action: &Value) -> bool {
         if let Some(path) = &self.uid
-            && (path.starts_with("pick.") || path.starts_with("top."))
+            && (path.starts_with("pick.") || path.starts_with("top.") || path.starts_with("copy."))
         {
             return action["id"] == self.id.name() && action["pickSlot"] == *path;
         }

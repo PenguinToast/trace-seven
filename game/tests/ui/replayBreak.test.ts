@@ -14,6 +14,27 @@ import { replayBreak } from '../../ui/table/replayBreak.ts'
 
 const samples = examples('replayBreak')
 
+test('Drafts follow the playable menu and seat, including a prepared action or an off-turn response', () => {
+  const v = samples.view('live-breaks-bind-the-chosen/view')
+  const match = { id: 'draft', branch: 1, revision: 4 }
+  const offers = ['A', 'B'].map(key => ({ kind: 'ability', key, label: key }))
+  const before = decisionId(match, v, offers)
+  for (const mode of ['prepared', 'response', 'lesson', 'practice'] as const) {
+    const active = decisionId(match, v, offers, mode)
+    assert.notEqual(active, before)
+    assert.equal(decisionId(match, { ...v, actions: [] }, structuredClone(offers).reverse(), mode), active)
+    assert.notEqual(decisionId(match, v, offers.slice(1), mode), active)
+    assert.notEqual(decisionId({ ...match, branch: 2 }, v, offers, mode), active)
+    assert.notEqual(decisionId(match, { ...v, side: v.side === 'corp' ? 'runner' : 'corp' }, offers, mode), active)
+  }
+  const pump = [{ ...offers[0], gripPump: 2 }]
+  const hand = decisionId(match, v, pump)
+  v.runner.hand.reverse()
+  assert.equal(decisionId(match, v, pump), hand)
+  v.runner.hand.push({ uid: 'another' })
+  assert.notEqual(decisionId(match, v, pump), hand)
+})
+
 test('Live breaks bind the chosen row copies, including grip payments and forced encounters', () => {
   const view = samples.view('live-breaks-bind-the-chosen/view')
   const face = runIce(view)!

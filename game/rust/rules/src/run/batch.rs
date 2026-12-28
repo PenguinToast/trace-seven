@@ -313,25 +313,33 @@ pub(super) fn full_break(g: &mut Game, action: &Action) -> Result<()> {
 }
 
 impl Game {
+    /// Covering all rows at the same price does not make two interfaces
+    /// interchangeable. The shortcut starts with one exact activation.
+    pub fn full_break_activation(&self, uid: Uid) -> Option<Action> {
+        let p = self.piece(uid)?;
+        if let Some((index, plan)) = breakers::tool_activation(self, p) {
+            plan.full?;
+            return Some(Action::Ability { uid, index });
+        }
+        let plan = break_plan(self, uid)?;
+        plan.full?;
+        let choice = if plan.times > 0 {
+            let b = self.preferred_break(p).or_else(|| breaker(self, p.id))?;
+            Choice::Pump {
+                uid,
+                cost: b.pump_cost,
+                amount: breakers::amount(self, b.pump),
+            }
+        } else {
+            activation(self, uid, plan.price, plan.per).ok()?
+        };
+        Some(Action::Encounter(choice))
+    }
+
     pub(crate) fn full_break_terms(&self, uid: Uid) -> Option<crate::terms::FullBreakTerms> {
         let run = active(self).ok()?;
         let ice = run.ice?;
-        let p = self.piece(uid)?;
-        let action = if let Some((index, _)) = breakers::tool_activation(self, p) {
-            Action::Ability { uid, index }
-        } else {
-            let b = self.preferred_break(p).or_else(|| breaker(self, p.id))?;
-            let plan = break_plan(self, uid)?;
-            Action::Encounter(if plan.times > 0 {
-                Choice::Pump {
-                    uid,
-                    cost: b.pump_cost,
-                    amount: breakers::amount(self, b.pump),
-                }
-            } else {
-                activation(self, uid, plan.price, plan.per).ok()?
-            })
-        };
+        let action = self.full_break_activation(uid)?;
         let quote = self.action_terms(&action).breaks?;
         if quote.ice != Some(ice)
             || quote.eligible.len() != run.subs.iter().filter(|s| breakers::live(s)).count()

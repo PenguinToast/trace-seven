@@ -453,7 +453,14 @@ impl Game {
         quote: RezPrice,
     ) -> Result<()> {
         let first = !self.runner_state.ice_rezzed;
+        let depth = self.queue.len();
         let (kind, receipt) = self.activate_quoted(uid, paid, quote)?;
+        let pending_loss = self
+            .queue
+            .iter()
+            .skip(depth)
+            .any(|task| matches!(task, crate::effects::Task::TrashDestination(_)));
+        let observers = self.queue.len();
         let ice = kind == Kind::Ice;
         if ice
             && self
@@ -483,6 +490,12 @@ impl Game {
             } else {
                 runner::notify_on(self, Event::RootRezzed, Some(uid))?;
             }
+        }
+        // Uniqueness can interrupt on a hosted card's destination. Match
+        // the rez now, but finish that loss before either seat responds.
+        if pending_loss {
+            self.queue
+                .defer_effects(depth, self.queue.len() - observers);
         }
         Ok(())
     }

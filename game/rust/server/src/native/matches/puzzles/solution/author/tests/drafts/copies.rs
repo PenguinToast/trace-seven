@@ -129,13 +129,19 @@ fn an_ob_search_records_a_copy_among_matches_and_never_its_deck_position() {
         assert_eq!(picked["kind"], "install");
         assert_eq!(
             picked["card"],
-            json!({"id":"mavirus","uid":format!("pick.{}",i+1)})
+            json!({"id":"mavirus","uid":format!("copy.{}",i+1)})
         );
         let idx = Step::deserialize(picked)
             .unwrap()
             .resolve(&reversed)
             .unwrap();
         assert_eq!(reversed["actions"][idx]["key"], copy["key"]);
+        // Published searches used the original signed-offer ranking.
+        // This fixture's ranks match the deck traversal, with an unrelated
+        // print between them. Both saved copies must still be accepted.
+        let mut old = f.clone();
+        old["moves"][3]["card"]["uid"] = format!("pick.{}", i + 1).into();
+        assert_eq!(record(&old)["view"], b["view"]);
         let k = key(&b, |a| a["server"] == "rd");
         b = apply(&mut f, json!({"key":k}));
         assert!(

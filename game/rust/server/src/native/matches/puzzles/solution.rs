@@ -22,6 +22,8 @@ use super::super::plan::{self, Choice as BoardChoice};
 pub(super) use locations::{location, slot_of};
 mod controls;
 use super::{ManualMatch, Plan, PrintId, Result, Side};
+#[cfg(test)]
+pub(in crate::native) use author::diagnostic_line;
 pub(in crate::native) use author::{author_play, diagnostic_options};
 use serde::Deserialize;
 use serde_json::{Value, json};

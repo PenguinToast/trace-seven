@@ -222,6 +222,8 @@ struct Editor {
     logs: [Vec<Value>; 2],
     last_log: [usize; 2],
     revision: i32,
+    #[cfg(test)]
+    trace: Option<Vec<Value>>,
 }
 impl Editor {
     fn open(def: &Value, selected: &Value, side: Side) -> Result<Self> {
@@ -253,6 +255,8 @@ impl Editor {
             logs,
             last_log: [0; 2],
             revision: 0,
+            #[cfg(test)]
+            trace: None,
         })
     }
 
@@ -384,10 +388,33 @@ impl Editor {
         while self.states.len() < self.moves.len() {
             let m = Step::deserialize(&self.moves[self.states.len()]).map_err(|_| INVALID)?;
             if self.control(&m)? {
+                #[cfg(test)]
+                if let Some(trace) = &mut self.trace {
+                    trace.push(json!({"step": m}));
+                }
                 continue;
             }
             let menu = Menu::new(&self.game, self.side).ok_or(INVALID)?;
             let choice = m.offered(&menu).map_err(|_| STALE)?;
+            #[cfg(test)]
+            if let Some(trace) = &mut self.trace {
+                let keys = menu.offer_keys();
+                let parts = match &m.bundle {
+                    Some(
+                        bundle::Selection::OrderKeys(group) | bundle::Selection::PickKeys(group),
+                    ) => group
+                        .iter()
+                        .map(|step| Some(&keys[menu.index(step)?]))
+                        .collect::<Option<Vec<_>>>()
+                        .ok_or(STALE)?,
+                    _ => vec![],
+                };
+                trace.push(json!({
+                    "view":seat(&self.game, self.side, &self.timing)?,
+                    "step":m, "key":keys[choice.index], "parts":parts,
+                    "selective":choice.break_subs().is_some(),
+                }));
+            }
             let before = solver_state(&menu, &m, &choice);
             let pair = super::legacy::Pair::offered(
                 &self.game,
@@ -435,6 +462,20 @@ impl Editor {
 
 pub(in crate::native) fn author_play(request: &Value, def: Value) -> Result<Value> {
     play(request, def, None)
+}
+
+/// Exercise the actual interpreter on the private authored line, before
+/// any socket connection. Rebind the resulting public buttons on the live
+/// solver's board. No author-only fields are ever needed on that socket.
+#[cfg(test)]
+pub(in crate::native) fn diagnostic_line(def: &Value, line: usize) -> Result<Vec<Value>> {
+    let side = Side::deserialize(&def["side"]).map_err(|_| INVALID)?;
+    let selected = lines(def).nth(line).ok_or(INVALID)?;
+    let mut editor = Editor::open(def, selected, side)?;
+    editor.trace = Some(Vec::new());
+    editor
+        .play(&Input::deserialize(&json!({"mode":"record", "line":line})).map_err(|_| INVALID)?)?;
+    Ok(editor.trace.unwrap())
 }
 
 /// Diagnostics use actual recordable commands, including disambiguated

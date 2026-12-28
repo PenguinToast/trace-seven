@@ -53,6 +53,9 @@ pub enum Task {
         shared: bool,
         direct_server: Option<String>,
     },
+    TrashDestination(Box<crate::state::TrashDestination>),
+    /// Older saves reached this step only after a successful trash. A
+    /// later move, even by the card itself, cannot erase that fact.
     AfterAccessTrash {
         uid: Uid,
         priced: bool,
@@ -357,6 +360,8 @@ pub enum Task {
     },
     /// Resume after replacement trash, before a discount or payment.
     FundCorpInstall(Box<crate::corp::install::Replacement>),
+    /// Older funding pauses can still owe replacement after payment.
+    PlacePaidCorpInstall(Box<crate::corp::install::Replacement>),
     /// Damage is recorded, but the grip still contains every physical card
     /// until a replacement has chosen its destination. Never sample twice.
     DamageLosses {
@@ -1361,7 +1366,7 @@ impl Game {
                     || run::central(&s.id)
                     || reserved == Some(s.id.as_str())
                     || self.queue.iter().any(|task| {
-                        matches!(task, Task::FundCorpInstall(plan) if plan.server == s.id)
+                        matches!(task, Task::FundCorpInstall(plan) | Task::PlacePaidCorpInstall(plan) if plan.server == s.id)
                             || crate::corp_extra::orders::top::reserves(task, &s.id)
                     })
             });
@@ -1413,6 +1418,22 @@ impl Game {
                 .is_some_and(|task| self.suspended_by_run(self.queue.len(), task))
                 && let Some((task, encounter)) = self.queue.pop_instruction()
             {
+                // A reaction can remove or grant rows before the normal
+                // return to priority. Reconcile the live layout before a
+                // resumed break consults intent or announced row identities.
+                if matches!(
+                    task,
+                    Task::PaidActivation(_)
+                        | Task::ResumeBreak(_)
+                        | Task::ConfirmBreak { .. }
+                        | Task::ReportBreak { .. }
+                ) && self
+                    .run
+                    .as_ref()
+                    .is_some_and(|r| r.phase == run::Window::EncounterIce)
+                {
+                    run::refresh_rows(self)?;
+                }
                 match task {
                     // The matching trigger list was exhausted or invalidated.
                     Task::Scheduled(_) => (),
@@ -1765,15 +1786,10 @@ impl Game {
                     Task::EndAccess { .. } => {
                         self.record_occurrence(Occurrence::AccessEnded);
                     }
-                    Task::AfterAccessTrash { uid, .. }
-                        if !self.corp.discard.iter().any(|p| p.uid == uid) =>
-                    {
-                        // Reactions to the trash can move a card out of
-                        // Archives before access-trash eligibility is checked.
-                        run::did_not_trash(self, uid);
-                    }
+                    Task::TrashDestination(pending) => pending.resume(self)?,
                     Task::AfterAccessTrash { uid, priced } => {
-                        runner::access_trash(self, uid, priced)?;
+                        let pending = runner::access_trash(self, uid, priced);
+                        runner::queue_observers(self, pending)?;
                     }
                     Task::RemoveAccess { source, target } => {
                         if self.accessed_card() == Some(target) {
@@ -1802,11 +1818,9 @@ impl Game {
                         self.settle_payment(crate::PaymentReason::PowerAndStealth(source), spent);
                         crate::run::trash_after_payment(self, target)?;
                     }
-                    Task::BreakExcept {
-                        source,
-                        ice,
-                        except,
-                    } => self.break_except(source, ice, except)?,
+                    // Upgraded to a paid interaction on import unless the
+                    // owning run has already ended.
+                    Task::BreakExcept { .. } => {}
                     Task::AbilityBalance { source, cost } => {
                         crate::pay::ability_balance(self, source, cost)?
                     }
@@ -1855,17 +1869,7 @@ impl Game {
                         self.start_rule(crate::Rule::AccessTrash);
                         run::trash_after_payment(self, uid)?;
                     }
-                    Task::PaidAbilityTrash(uid) => {
-                        if self.accessed_card() != Some(uid) {
-                            return Err("The accessed card changed during a payment");
-                        }
-                        let target = self.piece(uid).ok_or("Missing trash target")?;
-                        if self.runner_trash_blocked(target) {
-                            run::resolve_access(self, uid)?;
-                        } else {
-                            run::trash_after_payment(self, uid)?;
-                        }
-                    }
+                    Task::PaidAbilityTrash(uid) => run::trash_after_payment(self, uid)?,
                     Task::PaidToolTrash {
                         target,
                         source,
@@ -1926,6 +1930,7 @@ impl Game {
                     }
                     Task::CompleteJackOut => run::finish_jack(self)?,
                     Task::FundCorpInstall(plan) => plan.fund(self)?,
+                    Task::PlacePaidCorpInstall(plan) => plan.complete(self)?,
                     Task::CorpInstallReactions(placement) => placement.react(self)?,
                     Task::AfterProgramTrash {
                         incoming,
@@ -3375,7 +3380,11 @@ impl Game {
                 }
             }
             Effect::RecycleSelfFromArchives => {
-                if self.corp.discard.iter().any(|p| p.uid == source) {
+                let origin = self.queue.origin();
+                if let Some(Task::TrashDestination(pending)) = self.queue.last_mut() {
+                    pending.redirect(source, origin)?;
+                } else if self.corp.discard.iter().any(|p| p.uid == source) {
+                    // A saved post-movement choice already entered Archives.
                     let piece = self.take(source)?;
                     self.return_for_shuffle(piece);
                     self.shuffle_batch(Corp, crate::ShuffleBatch::Discard(1));

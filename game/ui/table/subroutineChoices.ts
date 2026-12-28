@@ -22,7 +22,7 @@ export function exceptionQuotes(v: View, actions: Action[]) {
     // The card's own picker still offers each distinct exception.
     if (eligible.length === live.length && firstSpent.get(a.card) !== a.exceptSub) return a
     return { ...a, breakQuote: { ice: ice.uid, eligible, max: eligible.length, per: eligible.length,
-      fixedBatch: true, price: 0, boost: 0, otherCostMessage: msg('Trash') } }
+      fixedBatch: true, price: 0, boost: 0, trashSelf: true, otherCostMessage: a.terms?.cost ?? msg('Trash') } }
   })
 }
 

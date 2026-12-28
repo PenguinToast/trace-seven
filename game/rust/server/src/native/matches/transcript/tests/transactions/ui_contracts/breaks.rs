@@ -166,3 +166,77 @@ fn street_magic_firing_keys_distinguish_identical_rows_even_after_the_order_is_r
     let g = t.game.trusted_game();
     assert!(g.run.is_none() && g.successful.is_empty());
 }
+
+#[test]
+fn a_signed_hook_keeps_one_trash_through_draw_exception_and_protection() {
+    for smart in [false, true] {
+        let mut data = setup(Runner);
+        data["runner"]["deck"] = json!(["diesel", "sure_gamble", "corroder"]);
+        data["rig"] = json!(["grappling_hook", "reaver", "the_class_act"]);
+        data["servers"] = json!([{
+            "id":"hq", "ice":["heimdall_1_0"],
+            "root":[{"id":"tyrs_hand","rezzed":true},{"id":"warden_fatuma","rezzed":true}]
+        }]);
+        let mut t = Table::position(data);
+        if smart {
+            t.smart();
+        }
+        t.step(Action::Run("hq".into()));
+        choose(&mut t, |a| a["exceptSub"] == 0);
+        let g = t.game.trusted_game();
+        let hook = g
+            .runner
+            .discard
+            .iter()
+            .find(|p| p.id.name() == "grappling_hook")
+            .unwrap()
+            .uid;
+        let draw = Action::Select(g.runner.deck[0].uid);
+        assert!(g.has_paid_exception());
+        assert_eq!(broken(&t), [false; 4]);
+        let mut changed = g.clone();
+
+        // With no intervening change the exception still applies after
+        // the private draw, with no second Runner decision before protection.
+        t.step(draw.clone());
+        assert!(!t.game.trusted_game().has_paid_exception());
+        protect(&mut t, Some(1));
+        assert_eq!(broken(&t), [false, false, true, true]);
+
+        // Isolate a grant disappearing during that same pause. Start a
+        // separate fixture so this mutation is never a recorded player move.
+        changed.generation = 0;
+        changed
+            .servers
+            .iter_mut()
+            .flat_map(|s| &mut s.root)
+            .find(|p| p.id.name() == "warden_fatuma")
+            .unwrap()
+            .rezzed = false;
+        let mut t = Table::new(ManualMatch::opened(changed));
+        if smart {
+            t.smart();
+        }
+        t.step(draw);
+        assert!(t.game.trusted_game().has_paid_exception());
+        assert!(board::menu(&signed(&t), &t.game, Corp).is_empty());
+        let mut options = menu(&t);
+        assert_eq!(options.len(), 3, "{options:?}");
+        assert!(options.iter().all(|a| a["kind"] == "choice"
+            && a["card"].is_null()
+            && a["exceptSub"].is_null()
+            && a["terms"].is_null()));
+        options.reverse();
+        let choice = options
+            .iter()
+            .find(|a| a["labelMessage"]["args"]["effect"]["args"]["0"] == 3)
+            .unwrap();
+        choose(&mut t, |a| a["key"] == choice["key"]);
+        assert!(!t.game.trusted_game().has_paid_exception());
+        protect(&mut t, Some(0));
+        let g = t.game.trusted_game();
+        assert_eq!(broken(&t), [false, true, false]);
+        assert_eq!(g.runner.discard.iter().filter(|p| p.uid == hook).count(), 1);
+        assert_eq!(g.run.as_ref().unwrap().subs[1].by, Some(hook));
+    }
+}

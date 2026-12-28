@@ -128,6 +128,12 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Break payments, live drafts and trash destinations · December 27, 2026
+
+Exercised the React controls on 45 Chromium and 35 WebKit profiles, including short landscapes, every iPhone Duo layout, folds, safe areas and mixed pointers. Reordered the same choices, changed the active decision, reopened replacement and run warnings, and checked prepared actions, responses, grip payments and selected rows. Used taps, clicks, keyboard confirmation and a resize round trip.
+
+Repeated the matrix in German with a Rust-projected copied break and its extra credit charge. Checked both self-trash offers and both choices of which row to leave after payment. A third run with motion enabled checked the Archives flight on an ordinary trash and the R&D shuffle without an Archives flight on a redirected trash. All three runs passed. These were component checks with synthetic positions and emulated input. Physical devices, screen readers and full room sessions on every profile were outside this check.
+
 ### Icebreaker choices and trigger order · December 27, 2026
 
 Exercised the React table controls with synthetic offers and a First breach editor projection on all 45 Chromium and 35 WebKit profiles, including short landscapes, all Duo layouts, folds, safe areas and mixed pointers. Compared an immediate, run-long and turn-long boost, a mixed stealth requirement and disabled explanations. Cancelled and confirmed one-card and two-card grip payments, including a combined break. Selected both rows across a reversed menu, tried Break all separately and verified that changing branches cleared the draft.

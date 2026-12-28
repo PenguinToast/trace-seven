@@ -549,6 +549,10 @@ pub enum Occurrence {
         faceup: bool,
         #[serde(default, skip_serializing_if = "crate::is_default")]
         prevented_draw: bool,
+        /// The trash moved this installation straight into its owner's deck.
+        /// The subsequent shuffle has no public discard-pile origin.
+        #[serde(default, skip_serializing_if = "crate::is_default")]
+        into_deck: bool,
     },
     /// The authorized opening supplies this title, never a choice label.
     PuzzleTitle {
@@ -2142,6 +2146,7 @@ mod tests {
                 by: Some(Corp),
                 faceup: true,
                 prevented_draw: false,
+                into_deck: false,
             }
         );
         let hand = &g.corp.hand;

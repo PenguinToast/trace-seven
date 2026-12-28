@@ -315,7 +315,15 @@ impl Replacement {
     pub(crate) fn complete(mut self, g: &mut Game) -> Result<()> {
         // A save made before replacement and payment were separate may
         // still carry an unexecuted batch on a committed payment.
+        let depth = g.queue.len();
         self.clear_replacements(g, self.undiscounted())?;
+        if depth < g.queue.len() {
+            g.queue.insert(
+                depth,
+                crate::effects::Task::PlacePaidCorpInstall(Box::new(self)),
+            );
+            return Ok(());
+        }
         let position = self.inward;
         let charge = self.cost();
         let base = if self.host.is_none()

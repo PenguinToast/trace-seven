@@ -150,7 +150,6 @@ pub(super) fn remember(g: &mut Game, uid: Uid, choice: Choice) -> Result<()> {
         Choice::HostAccess { uid, cost } => (Hosted(tool(uid)?), cost),
         Choice::Trash(cost) => (Trashed(None), cost),
         Choice::TrashWithStealth { uid, cost } => (Trashed(Some(tool(uid)?)), cost),
-        Choice::TrashWithGrip { .. } if g.runner_trash_blocked(p) => (Accessed, 0),
         Choice::FreeTrash(uid)
         | Choice::TrashToDraw { uid, .. }
         | Choice::TrashWithVirus(uid)

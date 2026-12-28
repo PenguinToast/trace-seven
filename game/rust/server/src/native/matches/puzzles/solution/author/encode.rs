@@ -208,53 +208,19 @@ fn movement(v: &Value, a: &Value, distinguish: bool) -> Option<Value> {
 /// even after adding locations. Bind only those ties to the typed offers.
 /// This board belongs to the private puzzle recorder and solver.
 pub(in super::super) fn distinguish(game: &super::ManualMatch, side: super::Side, v: &mut Value) {
-    use std::collections::HashMap;
-    let Some(rows) = v["actions"].as_array() else {
+    let Some(rows) = v["actions"].as_array_mut() else {
         return;
     };
-    let menu = game.menu(side);
-    if rows.len() < 2 || rows.len() != menu.len() {
+    let Some(menu) = super::super::menu::Menu::new(game, side) else {
         return;
-    }
-    let mut groups = HashMap::<Value, Vec<usize>>::new();
-    for (i, row) in rows.iter().enumerate() {
-        if let Some(fact) = movement(v, row, true) {
-            groups.entry(fact).or_default().push(i);
+    };
+    assert_eq!(rows.len(), menu.seat.offers.len());
+    for (i, row) in rows.iter_mut().enumerate() {
+        if let Some(slot) = menu.pick_slot(i) {
+            row["pickSlot"] = slot.into();
         }
-    }
-    for (fact, group) in groups.iter().filter(|(_, g)| g.len() > 1) {
-        let mut ordered = group
-            .iter()
-            .map(|&i| {
-                let mut bytes = Vec::new();
-                game.write_offer(&menu[i], &mut bytes);
-                (bytes, i)
-            })
-            .collect::<Vec<_>>();
-        ordered.sort_unstable_by(|a, b| a.0.cmp(&b.0));
-        if ordered.windows(2).any(|w| w[0].0 == w[1].0) {
-            continue;
-        }
-        let private = match fact["kind"].as_str() {
-            Some("install") => Some(&fact["card"]),
-            Some("select") => Some(&fact["targets"][0]),
-            _ => None,
-        }
-        .is_some_and(|card| card["uid"].is_null() && card["id"].is_string());
-        for (rank, (offer, i)) in ordered.into_iter().enumerate() {
-            let row = &mut v["actions"][i];
-            if private && (row["kind"] == "select" || row["cardPick"] == true) {
-                // Use an already disclosed deck position. Searches name only
-                // the matching copies, independently of the rendered order.
-                let slot = if let Some(n) = row["deckPosition"].as_u64() {
-                    format!("top.{n}")
-                } else {
-                    format!("pick.{}", rank + 1)
-                };
-                row["pickSlot"] = slot.into();
-                continue;
-            }
-            row["variant"] = super::super::menu::variant_token(group.len(), &offer).into();
+        if let Some(id) = menu.record(i).and_then(|step| step.variant) {
+            row["variant"] = id.into();
         }
     }
 }

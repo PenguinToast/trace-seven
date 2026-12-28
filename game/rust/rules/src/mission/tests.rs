@@ -78,6 +78,24 @@ fn theft_waits_for_the_remaining_agenda_reaction_after_resume() {
 }
 
 #[test]
+fn envelopes_waits_for_a_redirected_off_site_trash_and_its_access_observers() {
+    let mut g = story("envelopes");
+    let mission = g.mission.as_mut().unwrap();
+    mission.visit("remote1");
+    mission.visit("remote2");
+    let target = remote(&mut g, "marilyn_campaign", "remote3");
+    let audrey = install(&mut g, "audrey_v2");
+    g.trash_accessed(target).unwrap();
+    g.settle().unwrap();
+    assert_eq!(progress(&g), Progress::Envelopes([2]));
+    let mut g = restore(&g);
+    g.apply(Answer(true)).unwrap();
+    assert_eq!(progress(&g), Progress::Envelopes([3]));
+    assert_eq!(g.piece(audrey).unwrap().virus, 1);
+    assert_eq!(g.reason.as_deref(), Some("missionComplete"));
+}
+
+#[test]
 fn envelopes_remembers_distinct_remote_roots_even_when_the_last_card_is_removed() {
     let mut g = story("envelopes");
     // Adding a card directly to the score area is neither stealing nor trashing.

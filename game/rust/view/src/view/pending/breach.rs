@@ -262,7 +262,11 @@ pub(super) fn answer(g: &Game, rule: Instead, yes: bool) -> Value {
 }
 
 pub(super) fn card_type(kind: Kind) -> Value {
-    msg(super::super::kind_label(kind)).action("choice")
+    // This button names a card type. Expose just the type printed on it,
+    // independently of the translation and before any cards are revealed.
+    let mut row = msg(super::super::kind_label(kind)).action("choice");
+    row["mode"] = kind.name().into();
+    row
 }
 
 fn opaque(text: String) -> Message {

@@ -1,4 +1,4 @@
-import { rdFacedown } from './cardLoss.ts'
+import { rdFacedown, trashDestination } from './cardLoss.ts'
 import { cardMotion, iceTypes, recordedMotion, signed, statFeedback, statLabel, statRange, statReasons, type NumericStat } from './statFeedback.ts'
 import { catalogKey, opaque, appendLabel, cardAlias, cardMention, cardName, english, joinMessages as join, labeled, msg, named, serverName, serverSlot, statSource, type Message } from '../../engine/messages.ts'
 import * as L from '../../engine/logMessages.ts'
@@ -619,13 +619,14 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
       }
       case 'trash': {
         const trash = event.id ? L.trashed(print(event.id)) : logMessage?.message
-        if (event.removed) pulse('removed', trash ? join([trash, msg('Removed from game')]) : msg('Removed from game'))
-        else if (event.id) pulse('discard', trash)
-        else fromLog('discard')
+        const destination = trashDestination(event)
+        if (destination === 'removed') pulse('removed', trash ? join([trash, msg('Removed from game')]) : msg('Removed from game'))
+        else if (event.id) pulse(destination, trash)
+        else fromLog(destination)
         const facedown = rdFacedown(event, current.side)
         if (facedown !== undefined) changes.at(-1)!.archiveFacedown = facedown
         const owner = trashOwner(current, event)
-        if (owner && event.role && !event.removed)
+        if (owner && event.role && destination === 'discard')
           changes.at(-1)!.movement = { owner, role: event.role,
             card: event.id && event.uid ? { id: event.id, uid: event.uid } : undefined }
         break

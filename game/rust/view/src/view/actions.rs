@@ -339,6 +339,14 @@ fn render(g: &Game, a: &Action, hint: Option<&Action>) -> Value {
         return prevention::action(g, batch, a);
     }
     let mut row = offer(g, a);
+    // Only hide the printed activation that the full shortcut actually uses.
+    if let Action::Encounter(run::Choice::Break { uid, .. } | run::Choice::Alternate { uid, .. })
+    | Action::Ability { uid, .. } = a
+        && row.get("breakQuote").is_some()
+        && g.full_break_activation(*uid).as_ref() == Some(a)
+    {
+        row["fullBreakActivation"] = true.into();
+    }
     if Some(a) == hint
         && let Action::Runner(runner::Choice::Amount(n))
         | Action::CorpChoice(crate::corp_extra::orders::Choice::Amount(n)) = a

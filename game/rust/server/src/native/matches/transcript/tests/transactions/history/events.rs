@@ -196,6 +196,7 @@ fn a_later_archives_flip_does_not_identify_which_facedown_card_came_from_hq() {
                 by: Some(Corp),
                 faceup: false,
                 prevented_draw: false,
+                into_deck: false,
             },
         )
     };

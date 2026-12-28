@@ -4,6 +4,36 @@ use super::*;
 use crate::effects::Task;
 use trace7_cards::batches::{Outcome, Plan, Target};
 
+/// Selection fixes the copies and their printed properties. The payout
+/// depends on which direct trashes actually settled after interrupts.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub(crate) struct RezzedTrash {
+    source: Uid,
+    max: Option<u8>,
+    limit: usize,
+    targets: Vec<Target>,
+}
+
+impl RezzedTrash {
+    pub(crate) fn ids(&self) -> impl Iterator<Item = Uid> + '_ {
+        self.targets.iter().map(|t| t.uid)
+    }
+
+    pub(crate) fn finish(mut self, g: &mut Game, moved: &[Uid], depth: usize) -> Result<()> {
+        let selected = self.targets.len();
+        self.targets.retain(|t| moved.contains(&t.uid));
+        finish(
+            g,
+            self.source,
+            Group::TrashRezzed { max: self.max },
+            selected,
+            &self.targets,
+            depth,
+            self.limit,
+        )
+    }
+}
+
 pub(super) fn plan(g: &Game, source: Uid, op: Group) -> Plan {
     g.piece(source)
         .and_then(|p| definition(g.ability_print(p)))
@@ -106,9 +136,13 @@ pub(super) fn commit(g: &mut Game, source: Uid, op: Group, limit: usize) -> Resu
             g.trash_hq_group(group, crate::state::HqTrash::Private)?;
             affected.retain(|t| !g.corp.hand.iter().any(|p| p.uid == t.uid));
         }
-        Group::TrashRezzed { .. } => {
-            g.trash_corp_group(Corp, group, false)?;
-            affected.retain(|t| !g.installed().any(|p| p.uid == t.uid));
+        Group::TrashRezzed { max } => {
+            return g.trash_rezzed_group(RezzedTrash {
+                source,
+                max,
+                limit,
+                targets: affected,
+            });
         }
         Group::RevealHq { .. } => {
             if !affected.is_empty() {

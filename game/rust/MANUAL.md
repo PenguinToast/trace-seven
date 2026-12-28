@@ -297,6 +297,11 @@ price, records its own causal events and can suspend for funding or reactions.
 On resume, finish the paid instruction in the original encounter. If its
 shortcut has gone stale before announcement, use the ordinary target
 choice. Check the remaining group again before the next debit.
+For “break all except one”, the proposed exception follows a particular
+row. If it disappears during payment, ask again when several outcomes
+remain. Save and reopen at this choice, then check that the answer
+announces the other rows without repeating the cost. A guard that removes
+one of those announced targets leaves the exception alone.
 A [reaction](cards/src/reactions.rs) may opt an inert decline into this
 one plan. Smart asks the responding seat for consent and reuses that No
 only for the same physical source and event. A nested encounter with the
@@ -322,6 +327,12 @@ and credits after the decision has closed. Access payments record whether
 the target was public at payment. A later move into Archives or a handle
 change leaves the original audience intact. Use that same recorded audience
 for the payment event, resource change and localized caption.
+
+An [access trash](rules/src/state/trash.rs) can succeed without ever
+entering Archives. Let the Corp choose the destination before moving the
+card. Compare paying, declining and preventing the trash. Check credits,
+draws, counters and the first-trash limit independently of pile contents.
+The movement carries the actual destination for live and replay feedback.
 
 [Decision history](server/src/native/matches/timeline.rs) gives the actor
 the selected action and the opponent a generic decision. Both use
