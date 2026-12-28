@@ -193,7 +193,7 @@ impl Seat<'_> {
         quota: ProjectedAccess,
         via: Option<PrintId>,
     ) -> bool {
-        if returned == 0 || !site.root.is_empty() || !self.can_cycle_hq() {
+        if returned == 0 || !self.can_cycle_hq() {
             return false;
         }
         let memory = &self.memory.knowledge;
@@ -238,6 +238,37 @@ impl Seat<'_> {
                     && card.print().is_some_and(access_refill))
     }
 
+    fn known_upgrade(&self, card: &Seen) -> Option<PrintId> {
+        card.print()
+            .or_else(|| self.memory.knowledge.known_root(&card.uid))
+            .filter(|id| id.card().kind == Kind::Upgrade)
+    }
+
+    fn would_remove_upgrade(
+        &self,
+        site: &Server,
+        card: &Seen,
+        id: PrintId,
+        funds: access::Funding,
+    ) -> bool {
+        let known = Seen {
+            seen_id: Some(id),
+            ..card.clone()
+        };
+        self.enter_root(site, funds)
+            .and_then(|arrival| self.root_investment(&known, arrival))
+            .is_some()
+    }
+
+    // A root can give a refill run a separate objective, but only
+    // count a known copy we would take with the funds left at access.
+    pub(super) fn has_root_target(&self, site: &Server, funds: access::Funding) -> bool {
+        site.root.iter().any(|card| {
+            self.known_upgrade(card)
+                .is_some_and(|id| self.would_remove_upgrade(site, card, id, funds))
+        })
+    }
+
     /// A blind sample can keep the same cards circulating. Before the
     /// Corp moves them, even a larger pool is at risk when returning HQ
     /// can at least double R&D. Save up for removal on the way in.
@@ -246,19 +277,10 @@ impl Seat<'_> {
             return false;
         }
         let leaves_refill = site.root.iter().any(|card| {
-            let id = card
-                .print()
-                .or_else(|| self.memory.knowledge.known_root(&card.uid));
-            if card.suppressed || !id.is_some_and(access_refill) {
-                return false;
-            }
-            let known = Seen {
-                seen_id: id,
-                ..card.clone()
-            };
-            self.enter_root(site, funds)
-                .and_then(|arrival| self.root_investment(&known, arrival))
-                .is_none()
+            !card.suppressed
+                && self.known_upgrade(card).is_some_and(|id| {
+                    access_refill(id) && !self.would_remove_upgrade(site, card, id, funds)
+                })
         });
         leaves_refill
             && self.can_wait_out_refill()

@@ -3234,19 +3234,16 @@ impl Seat<'_> {
                 },
             )
         });
+        let access_funds = access::Funding {
+            cards: arrival.cards + drawn,
+            ..arrival
+        };
         let delay = if escaped.is_some()
             && !without_access
             && !self.replaces_access(via)
             && self.breach_reward(&breach.id).is_none()
         {
-            self.displaced_score(
-                defended,
-                &after,
-                access::Funding {
-                    cards: arrival.cards + drawn,
-                    ..arrival
-                },
-            )
+            self.displaced_score(defended, &after, access_funds)
         } else {
             0
         };
@@ -3432,7 +3429,7 @@ impl Seat<'_> {
             corp: after.corp_credits,
             cash: arrival.cash,
             clicks: after.clicks,
-            grip: arrival.cards + drawn,
+            grip: access_funds.cards,
             tags: self.view.runner.tags + swing.tags + traversal.as_ref().map_or(0, |r| r.tags),
         };
         let mut replacement = None;
@@ -3508,13 +3505,8 @@ impl Seat<'_> {
             && plan.is_none_or(|p| !p.suppress_root && p.gain_after == 0)
             && replacement.is_none()
             && (self.would_sustain_on_passage(breach, returned, quota, via)
-                || at_breach.would_sustain_on_access(
-                    breach,
-                    access::Funding {
-                        cards: arrival.cards + drawn,
-                        ..arrival
-                    },
-                ))
+                && !at_breach.has_root_target(breach, access_funds)
+                || at_breach.would_sustain_on_access(breach, access_funds))
             && Self::free_run_trash(via).is_none()
             && !self.independent_run_reward(success_site, via, plan)
         {

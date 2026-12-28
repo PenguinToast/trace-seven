@@ -234,6 +234,36 @@ fn a_blind_rd_run_should_not_supply_the_next_mandatory_draw() {
 }
 
 #[test]
+fn refilling_a_central_needs_a_root_the_runner_would_actually_remove() {
+    for site in ["hq", "rd"] {
+        let mut p = super::historical_damage::listed_position(
+            json!({
+                "clicks":1, "runner":{"credits":2},
+                "corp":{"hand":["hedge_fund","hedge_fund"]},
+                "servers":[{"id":site,"ice":[{"id":"miraju","rezzed":true}],
+                            "root":[{"id":"caprice_nisei","rezzed":true}]}]
+            }),
+            &[
+                ("miraju", 1),
+                ("caprice_nisei", 1),
+                ("project_atlas", 2),
+                ("hedge_fund", 3),
+            ],
+        );
+        p.game.corp.deck.truncate(1);
+        // The trash fee fits, but spending down to one would violate
+        // the same reserve the Runner keeps during access.
+        assert_eq!(route_value(&p, site), 0, "{site}");
+        assert_ne!(p.pick().server.as_deref(), Some(site));
+        p.game.runner.credits = 20;
+        assert!(route_value(&p, site) > 0, "{site}");
+        // An unknown upgrade alone cannot justify another refill.
+        p.game.server_mut(site).unwrap().root[0].rezzed = false;
+        assert_eq!(route_value(&p, site), 0, "{site}");
+    }
+}
+
+#[test]
 fn a_known_rd_agenda_can_survive_a_shuffle_with_full_coverage_or_a_bypass() {
     let mut p = super::historical_damage::listed_position(
         json!({

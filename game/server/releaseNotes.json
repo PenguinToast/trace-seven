@@ -2720,5 +2720,12 @@
       "The run reminder now counts shared virus counters for extra accesses. The purge button includes counters on identities.",
       "In the puzzle editor, repeating the first move of an older solution now keeps the rest of the line."
     ]
+  },
+  {
+    "id": "hard-skirmish-waiting-for-exhaustion",
+    "title": "Winning by waiting",
+    "changes": [
+      "In Hard Skirmish, the Runner bot can now wait for the Corp to run out of cards. It sometimes kept running a server just for an upgrade, letting the Corp refill R&D."
+    ]
   }
 ]
