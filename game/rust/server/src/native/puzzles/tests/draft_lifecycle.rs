@@ -1,6 +1,6 @@
 //! tests/server/puzzleDrafts.test.ts
 use super::session::*;
-use trace7_live::manual::CURRENT_CARD_POOL;
+use trace7_live::manual::{CURRENT_CARD_POOL, CURRENT_TIMING};
 
 const SAVE: &str = "savePuzzleDraft";
 const PUBLISH: &str = "publishPuzzle";
@@ -60,7 +60,7 @@ async fn only_unrecorded_drafts_get_a_new_pool_pin_and_edits_cannot_drop_it() {
         let old = create(&author, &empty).await;
         let mut first = author.send(OPEN, address(&old)).await;
         assert_eq!(first["puzzle"]["solutionPool"], CURRENT_CARD_POOL);
-        assert_eq!(first["puzzle"]["solutionVersion"], 12);
+        assert_eq!(first["puzzle"]["solutionVersion"], CURRENT_TIMING);
         first["puzzle"]["moves"] = recorded["moves"].clone();
         let saved = author.send(SAVE, edit(&first, &first["puzzle"])).await;
         recorded["title"] = "Revised".into();
@@ -68,7 +68,7 @@ async fn only_unrecorded_drafts_get_a_new_pool_pin_and_edits_cannot_drop_it() {
         let edited = author.send(SAVE, edit(&saved, &recorded)).await;
         let reopened = author.send(OPEN, address(&edited)).await;
         assert_eq!(reopened["puzzle"]["solutionPool"], CURRENT_CARD_POOL);
-        assert_eq!(reopened["puzzle"]["solutionVersion"], 12);
+        assert_eq!(reopened["puzzle"]["solutionVersion"], CURRENT_TIMING);
         empty["alternatives"] = json!([{"moves":recorded["moves"]}]);
         let fork = create(&author, &empty).await;
         assert!(

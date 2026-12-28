@@ -319,7 +319,7 @@ fn draft_timing_metadata_keeps_the_open_offer_and_the_exact_recorded_prefix() {
         &mut first,
         json!({"key":key(&opening,|a| a["id"]=="clean_getaway" && a["kind"]=="play")}),
     );
-    assert_eq!(next["solutionVersion"], 12);
+    assert_eq!(next["solutionVersion"], CURRENT_TIMING);
     assert_eq!(next["moves"][0], original["moves"][0]);
     assert_eq!(record(&first)["view"], next["view"]);
     assert_eq!(

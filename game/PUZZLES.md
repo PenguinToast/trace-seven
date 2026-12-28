@@ -256,6 +256,8 @@ The checker executes every recorded defense and solution under current rules. Ti
 
 Edition 13 treats a copied strength boost like a printed boost on its recipient. Earlier recorded solutions can contain explicit passes during initiation or approach that Smart now skips. The reader preserves those stops while playing back the old solution. Fresh attempts use current timing. The browser leaves the edition off a blank line and keeps the edition from the first offer, even when the opponent moves first. The server uses that edition to read and write selectors for copied abilities. For instance, a one-credit pump can refer to different programs hosted on the same Baba Yaga.
 
+Release #404 (`931af8d33`) is the earliest rollback that understands edition 13. It reads both selector formats and still starts new recordings at edition 12. Deploy the reader everywhere before enabling the newer writer.
+
 The solution walkthrough shows a queued answer at the step where the solver chose it, once the engine confirms it took effect. A canceled or unused answer appears as a priority pass. Opponent decisions stay private.
 
 Change the ID and edit the position. Check it as often as you like before publishing.

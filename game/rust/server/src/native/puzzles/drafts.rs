@@ -10,8 +10,6 @@ const MISSING: &str = "This puzzle is no longer available.";
 const INCOMPLETE: &str = "Complete the puzzle and record a winning solution before sharing.";
 const CHANGED: &str = "This draft changed. Reopen it before saving.";
 pub(super) const TIMING: u64 = trace7_live::manual::CURRENT_TIMING as u64;
-// Until all replicas understand edition 13, only stamp edition 12.
-pub(super) const WRITE_TIMING: u64 = 12;
 pub(super) const POOL: u64 = trace7_live::manual::CURRENT_CARD_POOL as u64;
 
 fn commands(line: &Value) -> [&Value; 3] {
@@ -28,13 +26,13 @@ fn recording(p: &Value) -> bool {
 /// editor replay must not invent a missing pool pin either.
 pub(in crate::native) fn start_recording(p: &mut Value) {
     if !recording(p) && lines(p).nth(1).is_none() {
-        p["solutionVersion"] = json!(WRITE_TIMING);
+        p["solutionVersion"] = json!(TIMING);
     }
 }
 
 pub(super) fn migrate(p: &mut Value) {
     if p.is_object() && !recording(p) {
-        p["solutionVersion"] = json!(WRITE_TIMING);
+        p["solutionVersion"] = json!(TIMING);
         if p.get("solutionPool").is_none() {
             p["solutionPool"] = json!(POOL);
         }

@@ -281,7 +281,7 @@ fn author_sample() -> Value {
 fn author_starts_an_empty_line_at_current_timing_without_inventing_a_pool() {
     let mut request = json!({"puzzle":author_sample()});
     let empty = drafts::author_input(&request).unwrap();
-    assert_eq!(empty["solutionVersion"], drafts::WRITE_TIMING);
+    assert_eq!(empty["solutionVersion"], drafts::TIMING);
     assert!(empty.get("solutionPool").is_none());
     request["puzzle"]["moves"] = json!([{"kind":"credit","actor":"corp"}]);
     let old = drafts::author_input(&request).unwrap();
@@ -513,7 +513,7 @@ async fn drafts(mut db: tokio_postgres::Client) {
     let mut current = command(&tx, &author, "puzzleDraft", ask.clone())
         .await
         .unwrap();
-    assert_eq!(current["puzzle"]["solutionVersion"], drafts::WRITE_TIMING);
+    assert_eq!(current["puzzle"]["solutionVersion"], drafts::TIMING);
     assert_eq!(current["puzzle"]["solutionPool"], drafts::POOL);
     current["puzzle"]["title"] = json!("Revision");
     let update = json!({"puzzle":current["puzzle"],"draft":id,"revision":1});
