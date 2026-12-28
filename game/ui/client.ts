@@ -552,6 +552,17 @@ export function useConnection({ session, handshake }: SessionControl) {
       watched.current = match
       return followBoard('watch', { match }, update, fail)
     },
+    // Read the current seat after a receipt without starting another
+    // subscription or adding a watch for an old route to the retry queue.
+    recheckTable: async (match: string) => {
+      const ws = authenticated
+      if (!ws || watched.current !== match) return false
+      const board = await request<Snapshot>('watch', { match }, 'socket')
+      if (!board || ws !== authenticated || watched.current !== match) return false
+      update(board)
+      traces.current?.pushed(ws, board)
+      return true
+    },
     spectate: (target: WatchTarget, fail: (error: Error) => void) => {
       close(undefined)
       return followBoard('spectate', target, board => { if (board) update(board) }, fail)

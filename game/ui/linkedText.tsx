@@ -20,7 +20,19 @@ export function proseSpaces(text: string, locale?: Locale) {
 }
 
 export function linkLabel(label: ReactNode, before?: string, after?: string) {
-  return before || after ? <>{before}<span className="linkLabel">{label}</span>{after}</> : label
+  return before || after ? <>{mark(before)}<span className="linkLabel">{label}</span>{mark(after)}</> : label
+}
+
+// A browser translator may reparent even a single space. Keep each run of
+// text in its own element so React inserts and removes links relative to
+// stable siblings. Keep the links themselves in place for focus and help.
+function mark(text?: string) {
+  return text && <span>{text}</span>
+}
+
+function prose(text: string) {
+  const content = richText(text)
+  return typeof content === 'string' ? mark(content) : content
 }
 
 export function linkedText(input: ProsePart[], locale?: Locale) {
@@ -43,9 +55,9 @@ export function linkedText(input: ProsePart[], locale?: Locale) {
     const plain = rest.slice(0, rest.length - before.length)
     rest = next.slice(after.length)
     const marked = typeof link === 'function' ? link(before, after)
-      : before || after ? <span className="punctuatedSymbol">{before}{link}{after}</span> : link
-    return <Fragment key={i}>{richText(plain)}{marked}</Fragment>
+      : before || after ? <span className="punctuatedSymbol">{mark(before)}{link}{mark(after)}</span> : link
+    return <Fragment key={i}>{prose(plain)}{marked}</Fragment>
   })
-  if (rest) result.push(<Fragment key="end">{richText(rest)}</Fragment>)
+  if (rest) result.push(<Fragment key="end">{prose(rest)}</Fragment>)
   return result
 }

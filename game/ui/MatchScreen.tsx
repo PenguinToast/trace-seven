@@ -26,6 +26,7 @@ import { finishChapter, isCurrentChapter } from './campaign/save.ts'
 import { Table } from './table/Table.tsx'
 import { AchievementAwards, PendingAchievements } from './achievements.tsx'
 import { MatchResult } from './table/MatchResult.tsx'
+import { useResultOffers } from './table/ResultOffers.tsx'
 import { useMatchBoundary } from './table/matchBoundary.ts'
 import { useReview } from './table/Review.tsx'
 import { Perspectives } from './table/Perspectives.tsx'
@@ -152,6 +153,7 @@ export function MatchScreen({ frame, snap: received, puzzles = [], reviewed, mar
   const following = puzzle && !community && b.winner === b.side && nextPuzzle(puzzles, puzzle.id, conn.lobby.games, picks && !daily ? undefined : visit, day, language)
   const solved = puzzle && b.winner && puzzleProgress([b, ...conn.lobby.games], day)
   const room = b.archivedRoom ? undefined : conn.lobby.rooms.find((r) => r.id === b.room)
+  const offers = useResultOffers(b, room, nav, conn, !!snap.rewind || review.active)
   const tableRoom = b.room && !b.archivedRoom && !playback ? snap : undefined
   const opponentOnline = room?.match === b.id ? room.seats[rival(b.side)]?.online : undefined
   const opponentOffline = opponentOnline === false
@@ -243,7 +245,7 @@ export function MatchScreen({ frame, snap: received, puzzles = [], reviewed, mar
         result={showResult && (
           <MatchResult
             awards={b.winner === b.side && snap.rewards && <AchievementAwards profile={profile} ids={snap.rewards} />}
-            {...{ snap, chapter, puzzle, nav, review, reviewed, room, boundary }}
+            {...{ snap, chapter, puzzle, nav, review, reviewed, room, boundary, offers }}
             fromBriefing={fromBriefing}
             continueStory={isStory ? continueStory : undefined}
             heistCollection={b.heist && pendingHeist(nav.games, profile.heist)?.id === b.id ? profile.heist : undefined}

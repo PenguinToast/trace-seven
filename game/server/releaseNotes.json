@@ -2727,5 +2727,13 @@
     "changes": [
       "In Hard Skirmish, the Runner bot can now wait for the Corp to run out of cards. It sometimes kept running a server just for an upgrade, letting the Corp refill R&D."
     ]
+  },
+  {
+    "id": "rematches-and-browser-translation",
+    "title": "Rematches and browser translation",
+    "changes": [
+      "In multiplayer, extra taps on Accept rematch are now ignored so you still return to the room automatically.",
+      "If your browser translates the page, updates to glossary links on Home or to your opponent’s turn recap no longer reset the screen."
+    ]
   }
 ]

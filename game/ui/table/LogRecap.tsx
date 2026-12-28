@@ -173,7 +173,7 @@ export const TurnRecap = memo(function TurnRecap({ lines, open, dismiss, quiet, 
   const latest = lines.at(-1)!
   return <div className="turnUpdate" ref={ref} {...swipe}>
     <button className="bare turnRecap" aria-haspopup="dialog" onClick={open} title={t('Match log')}>
-      <span className="turnLine"><b>{heading}</b><span>· {clicks === undefined ? detail : <TurnActivity detail={detail} clicks={clicks} />}</span></span>
+      <span className="turnLine"><b>{heading}</b><span>· {clicks === undefined ? <span>{detail}</span> : <TurnActivity detail={detail} clicks={clicks} />}</span></span>
       <span className="turnTrail">
         {lines.length > 1 && <span className="turnPast">
           <span role="img" aria-label={t('Earlier') + ' · ' + (lines.length - 1)}><Glyph name="archive" />{lines.length - 1}</span>

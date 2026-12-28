@@ -346,6 +346,18 @@ Overlapping the HQ lift and turn brought the Steady reveal to the same 189 ms as
 
 Holding an emulated touch through the turn in Chromium could release onto a newly visible choice. The [tap guard](ui/table/useTapGuard.ts) now remembers that the press began before the reveal. On all 80 profiles, an early press over Trash spent nothing and a fresh tap worked. Three Chromium tablets used the duplicate-card scenario to keep the answer hidden until the press began. WebKit touch emulation covered short taps only.
 
+### Translated prompts and rematch replies · December 28, 2026
+
+Browser translation can move even a space between glossary links. In build 412, changing the lesson or language on Home could then make React insert a link relative to a text node that had changed parents. We also reproduced failures when a decision changed language and when an opponent's run ended on a phone. Keep editable prose in text-only elements, including the gaps and punctuation around links. The controls, glossary help and live board should survive these changes without emergency recovery.
+
+Run `./postgres run node --experimental-strip-types --test tests/audit/translatedProse.mjs tests/audit/lessonRecovery.mjs`. The [prose walkthrough](tests/audit/translatedProse.mjs) moves text inside browser-style wrappers before another session starts a lesson, switches languages during the opening hand and follows an opponent into and out of a run. The [lesson walkthrough](tests/audit/lessonRecovery.mjs) also checks the run phase and several updates to the same instruction.
+
+Rematch and replay-sharing decisions can change without advancing the game revision. Repeated presses on **Accept rematch** could submit several requests. A later rejection could cancel the return to the room even when the first one succeeded. Keep one pending decision above the table's recovery boundary until both the receipt and the relevant seat update arrive. If an offer and its withdrawal both went unseen, a fresh read after the receipt can settle the decision without another vote.
+
+Run `./postgres run node --experimental-strip-types --test tests/audit/rematchOffers.mjs`. The [rematch walkthrough](tests/audit/rematchOffers.mjs) delays replies in both orders, repeats an old snapshot, withholds updates, refuses a request and forces a table repair during acceptance. Check the submitted votes, automatic return to the correct seat, manual return from a reopened result and the separate consent to share just one replay view.
+
+All four walkthroughs passed on 45 Chromium and 35 WebKit profiles each, including short landscape phones, all Duo sizes and Chromium's folded, safe-area and mixed-input cases. The tests used synthetic accounts, a local Rust server and isolated PostgreSQL schemas. The prose checks wait for the signed-in welcome and the previous turn to reach the screen before editing the DOM. They simulate text movement and language changes. Actual browser translation products, physical devices and screen readers were not tested.
+
 ### Browser edits during multiplayer · December 27, 2026
 
 On build 364, the browser could lose the room after sending **Ready**. A disconnect during the opponent's turn could cause two more failures as the status changed to **Reconnecting** and back. The server restored the board but the player could still see **Try again**. Wrapping text in a local two-seat game reproduced the failures. The Ready label now stays separate from the checkmark. The seat and opponent status lines each update as one piece of text.

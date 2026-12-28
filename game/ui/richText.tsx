@@ -4,8 +4,10 @@ import { symbolParts, type GameSymbol } from './symbols.ts'
 
 export function InlineSymbol({ amount, icon, repeat = 1, words }: Pick<GameSymbol, 'amount' | 'icon'> & { repeat?: number; words?: string }) {
   return <span className="rulesSymbol" role={words ? 'img' : undefined} aria-label={words} title={words}>
-    {amount}{icon === 'credits' ? '₡' :
-      Array.from({ length: repeat }, (_, k) => <Glyph name={icon} key={k} />)}
+    {icon === 'credits' ? amount + '₡' : <>
+      {amount && <span>{amount}</span>}
+      {Array.from({ length: repeat }, (_, k) => <Glyph name={icon} key={k} />)}
+    </>}
   </span>
 }
 
@@ -19,7 +21,7 @@ export function richText(s: string) {
 function Symbols({ parts }: { parts: (string | GameSymbol)[] }) {
   const { symbol } = useLanguage()
   return <span>{parts.map((part, i) => {
-    if (typeof part === 'string') return part
+    if (typeof part === 'string') return <span key={i}>{part}</span>
     return <InlineSymbol key={i} amount={part.amount} icon={part.icon} repeat={part.repeat} words={symbol(part)} />
   })}</span>
 }

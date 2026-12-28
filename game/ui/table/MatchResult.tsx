@@ -20,7 +20,7 @@ import { completedLesson, exercise, nextLesson } from '../../story/course.ts'
 import { milestone } from '../campaign/mission.tsx'
 import { ReportButton } from '../BugReport.tsx'
 import { playerName } from '../playerName.ts'
-import { ResultOffers } from './ResultOffers.tsx'
+import { ResultOffers, type useResultOffers } from './ResultOffers.tsx'
 import { CurrentResources } from './ChangeFeedback.tsx'
 import { Scorecard, ScoreHeader } from './Scorecard.tsx'
 import { debrief } from '../heistProgress.tsx'
@@ -56,7 +56,7 @@ function ResultScene({ b, chapter }: { b: Brief; chapter?: Chapter }) {
 }
 
 export function MatchResult({
-  snap, chapter, puzzle, continueStory, fromBriefing, nav, voiceLevel, reviewed, review, online, room, heistCollection, boundary, awards,
+  snap, chapter, puzzle, continueStory, fromBriefing, nav, voiceLevel, reviewed, review, online, room, heistCollection, boundary, awards, offers,
 }: {
   awards?: ReactNode
   snap: Snapshot
@@ -69,6 +69,7 @@ export function MatchResult({
   reviewed: boolean
   review: MatchReview
   room?: RoomInfo
+  offers: ReturnType<typeof useResultOffers>
   online: boolean
   heistCollection?: Collection
   boundary?: Boundary
@@ -188,7 +189,7 @@ export function MatchResult({
                 : 'Rewind to an earlier decision or retry from the briefing, where you can lower the difficulty.')}
             </p>
           )}
-          {b.room && <ResultOffers b={b} room={room} nav={nav} disabled={pending(!online || !!snap.rewind)} />}
+          {b.room && <ResultOffers b={b} nav={nav} actions={offers} />}
         </div>
         <div className="resultActions" data-expanded={more || undefined}>
           {nav.route.fromProfile && <button onClick={() => go('profile')}>{t('My profile')}</button>}

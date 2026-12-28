@@ -751,16 +751,18 @@ function DecisionDesk({ match, controls, changes, keyboard, pendingHand }: Retur
               {(instruction?.topic === 'tags' || instruction?.topic === 'badPub' || instruction?.topic === 'memory') &&
                 <span className="lessonBadge"><Icon name={instruction.topic} /></span>}
               {v.winner
-                ? t(v.winner === 'draw' ? 'Game drawn' : v.winner === 'corp' ? 'Corp wins' : 'Runner wins') + ' · ' + t(catalogKey(v.reason || 'Finished'))
+                ? <span>{t(v.winner === 'draw' ? 'Game drawn' : v.winner === 'corp' ? 'Corp wins' : 'Runner wins') + ' · ' + t(catalogKey(v.reason || 'Finished'))}</span>
                 : instruction
                 ? <span>{prose(instruction.title)}</span>
                 : ordering
-                ? queue ? <span className="triggerCount">{t('Resolve next')} <small key={pending.length}>{pending.length} {t('pending')}</small></span> : t('Choose what resolves next')
+                ? queue
+                  ? <span key="queue" className="triggerCount">{t('Resolve next')} <small key={pending.length}>{pending.length} {t('pending')}</small></span>
+                  : <span>{t('Choose what resolves next')}</span>
                 : targetPrompt
                 ? <LessonContent references={references} source={english(targetPrompt)}>{language.parts(targetPrompt)}</LessonContent>
                 : genericEffect
-                ? t(amounts ? 'Choose a number' : 'Choose one effect')
-                : pair ? translate(pair.condition)
+                ? <span>{t(amounts ? 'Choose a number' : 'Choose one effect')}</span>
+                : pair ? <span>{translate(pair.condition)}</span>
                 : prompt
                 ? <LessonContent references={references} source={english(prompt)}>{language.parts(prompt)}</LessonContent>
                 : encountered?.id
@@ -770,10 +772,8 @@ function DecisionDesk({ match, controls, changes, keyboard, pendingHand }: Retur
                 : v.run || priority
                 ? <LessonContent references={references} source={english(phase)}>{language.parts(phase)}</LessonContent>
                 : onMove && !review
-                ? our.clicks
-                  ? clicksLeft
-                  : t('Finish your turn')
-                : translate(stage)}
+                ? <span>{our.clicks ? clicksLeft : t('Finish your turn')}</span>
+                : <span>{translate(stage)}</span>}
             </h3>
           )}
           {opening && <p className="boardCue">{prose(opening.opening)}</p>}
