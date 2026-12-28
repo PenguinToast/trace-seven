@@ -70,12 +70,13 @@ fn gesture(s: &Session, state: &Value, card: &str, server: &str) -> Value {
     )
 }
 
-fn verify_run(state: &Value, server: &str, a: &Value) {
+fn verify_run(state: &Value, server: &str, a: &Value, virus_access: Option<u32>) {
     assert_eq!(state["view"]["run"]["server"], server);
-    assert_eq!(
-        state["view"]["runSource"],
-        json!({"uid":a["card"],"id":a["id"]})
-    );
+    let mut source = json!({"uid":a["card"],"id":a["id"]});
+    if let Some(n) = virus_access {
+        source["virusAccess"] = n.into();
+    }
+    assert_eq!(state["view"]["runSource"], source);
 }
 
 fn spent_click(before: &Value, after: &Value) {
@@ -105,7 +106,7 @@ async fn a_drop_records_two_decisions_once_and_undo_reopens_only_the_destination
         assert_eq!(s.watch(&p).await["view"], start["view"]);
         once(&p, plan, revision(&start) + 2).await;
         let attack = s.watch(&p).await;
-        verify_run(&attack, "hq", play);
+        verify_run(&attack, "hq", play, None);
         spent_click(&start, &attack);
         s.act(&p, "undo").await;
         let p = right.resume(&p);
@@ -114,7 +115,7 @@ async fn a_drop_records_two_decisions_once_and_undo_reopens_only_the_destination
         assert_eq!(back["view"]["runSource"], attack["view"]["runSource"]);
         pick(&s, &p, |a| a["mode"] == "rd").await;
         let changed = s.watch(&p).await;
-        verify_run(&changed, "rd", play);
+        verify_run(&changed, "rd", play, None);
         spent_click(&start, &changed);
     })
     .await;
@@ -132,7 +133,7 @@ async fn a_fixed_run_is_one_move_and_a_taxed_destination_always_requires_payment
         p.send("move", gesture(&s, &start, "conduit", "rd")).await;
         let after = s.watch(&p).await;
         assert_eq!(revision(&after), revision(&start) + 1);
-        verify_run(&after, "rd", a);
+        verify_run(&after, "rd", a, Some(0));
         assert!(
             after["view"]["rig"]
                 .as_array()
@@ -156,7 +157,7 @@ async fn a_fixed_run_is_one_move_and_a_taxed_destination_always_requires_payment
         assert_eq!(money(&pending), money(&before));
         pick(&s, &p, |a| a["answer"] == true).await;
         let paid = s.watch(&p).await;
-        verify_run(&paid, "hq", event);
+        verify_run(&paid, "hq", event, None);
         assert_eq!(money(&paid), money(&before) - 1);
     })
     .await;
