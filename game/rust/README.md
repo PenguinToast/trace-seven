@@ -244,6 +244,10 @@ including changes made while a replica is delayed.
   [server-controlled scripts](server/src/native/matches/lessons.rs). A
   saved guide must still match its course, seed and chapter. Only the
   learner in lesson mode can receive the teaching view of the other hand.
+  A lesson lists accepted alternatives in signed key order. The client
+  uses membership to filter the menu and keeps the menu's display order.
+  Rewinding signs the same actions on a new branch, so the order of keys
+  can change even when the actions and guidance stay the same.
   In Skirmish the player can inspect the fixed opponent list at any
   difficulty. Only a fixed Hard practice bot sees the player's list.
   [Solo integration tests](server/src/native/matches/transcript/tests/transactions/history/recording/shortcuts/solo)

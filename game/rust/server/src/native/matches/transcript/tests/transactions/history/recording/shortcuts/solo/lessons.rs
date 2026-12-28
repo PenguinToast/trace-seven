@@ -30,9 +30,11 @@ async fn follow(s: &Session, p: &Peer, state: &Value) -> Value {
 fn rewound(now: &Value, prior: &Value) {
     fresh(now, prior);
     let rebind = |key: &mut Value| {
-        if let Some(i) = actions(prior).iter().position(|a| a["key"] == *key) {
-            *key = actions(now)[i]["key"].clone();
-        }
+        let i = actions(prior)
+            .iter()
+            .position(|a| a["key"] == *key)
+            .expect("lesson key must refer to a visible action");
+        *key = actions(now)[i]["key"].clone();
     };
     let mut expected = prior["instruction"].clone();
     rebind(&mut expected["key"]);
@@ -41,6 +43,8 @@ fn rewound(now: &Value, prior: &Value) {
         .and_then(Value::as_array_mut)
     {
         options.iter_mut().for_each(rebind);
+        // The wire order is lexical. Signing on a new branch can reverse it.
+        options.sort_unstable_by(|a, b| a.as_str().unwrap().cmp(b.as_str().unwrap()));
     }
     assert_eq!(now["instruction"], expected);
 }

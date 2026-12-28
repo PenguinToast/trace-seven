@@ -27,7 +27,8 @@ function lessonStep(steps, pos, view, action) {
     title: explanation?.title ?? cue.title,
     text: explanation?.text ?? cue.text,
     practice: cue.practice,
-    alternatives: cue.alternatives && view.actions.filter(a => cue.alternatives(a, view)).map(a => a.key),
+    // The wire lists accepted keys in lexical order, independent of the menu.
+    alternatives: cue.alternatives && view.actions.filter(a => cue.alternatives(a, view)).map(a => a.key).sort(),
     feedback: cue.feedback,
     topic: cue.topic,
     reading: cue.reading,
