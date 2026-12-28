@@ -140,6 +140,44 @@ pub(super) fn configured() -> bool {
 }
 
 impl Worker {
+    // A library can open its weights yet reject every new observation. Exercise
+    // both seats through the live wire before advertising this worker. Neither
+    // the deal nor its policy history is shared with any match.
+    pub(super) fn check_opening(&self) -> Result<(), String> {
+        use crate::native::rooms::deck::preset;
+        use trace7_command::Side::{Corp, Runner};
+        use trace7_live::manual::{ManualMatch, Pair, Side};
+
+        let corp = preset("starter-corp", Corp).map_err(|_| UNAVAILABLE)?;
+        let runner = preset("starter-runner", Runner).map_err(|_| UNAVAILABLE)?;
+        let pair = Pair::new(corp.registration, runner.registration)?;
+        let mut game = ManualMatch::from_pair("neural-probe", pair)?;
+        let g = game.trusted_game();
+        let players = [&g.corp, &g.runner];
+        let identities = players.map(|p| Some(p.identity.id.name()));
+        // The starter opening has all registered copies in hand or deck.
+        let [corp, runner] = players.map(|p| {
+            let mut list = trace7_ai::List::new();
+            for piece in p.deck.iter().chain(&p.hand) {
+                *list.entry(piece.id).or_default() += 1;
+            }
+            list
+        });
+        for (side, own, opponent) in [(Side::Corp, &corp, &runner), (Side::Runner, &runner, &corp)]
+        {
+            let view = game.observation(side)?;
+            let ctx = Context {
+                practice: true,
+                own: Some(own),
+                opponent: Some(opponent),
+                ..Default::default()
+            };
+            let (index, _) = self.decide(&view, &Memory::default(), ctx, identities)?;
+            game.apply(side, game.revision(), index)?;
+        }
+        Ok(())
+    }
+
     #[cfg(not(target_os = "linux"))]
     pub(super) fn start(_: &[u8]) -> io::Result<Self> {
         Err(io::ErrorKind::Unsupported.into())

@@ -18,7 +18,9 @@ observation, legal offers, authorized registrations, a private random
 sample when applicable and opaque history for that branch. The library
 returns one offer index and updated history. Only the game validates
 and commits a move. Check both seats and saved history with the matching
-library before changing this interface.
+library before changing this interface. The v1 observation includes a
+signed integer `event_adjustment` on both players, even at zero. The
+server derives it from the same event terms used by the rules.
 
 A development server can set `TRACE7_NEURAL_LIBRARY` to an absolute
 library path and `TRACE7_NEURAL_DIR` to a private folder containing
@@ -30,8 +32,12 @@ The endpoint ends in `/trace7-neural`. The server fetches only
 Keep weights out of the checkout and image.
 
 A replica checks the pointer on startup and every five minutes, with shorter
-retries while unavailable. Only a higher revision with verified length,
-checksum and a successful load can replace the current weights.
+retries while unavailable. Before accepting a higher revision, the server
+checks the length and checksum, loads the weights and plays both opening
+decisions on a private starter deal through the actual library. The probe
+uses no player data and writes no match. A `worker decision` failure means
+the loaded model could not complete this check. Check the observation and
+reply formats before retrying.
 An in-flight decision keeps the previous weights. Roll back by publishing
 a newer revision that references the earlier object. A failed refresh keeps
 the current weights in service. Reconnect a tab opened before the first load.

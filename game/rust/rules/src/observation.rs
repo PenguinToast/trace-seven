@@ -284,6 +284,11 @@ pub struct Player {
     /// At least one successful run so far, including remotes.
     pub successful_run: bool,
     /// Public play conditions and accounts, independent of any hidden grip.
+    /// The v1 policy wire format carries only the signed cost modifier.
+    #[serde(
+        rename = "event_adjustment",
+        serialize_with = "crate::runner::EventTerms::policy_adjustment"
+    )]
     pub event_terms: crate::runner::EventTerms,
     /// Corp-only turn history for advancement costs that depend on
     /// any installation from HQ, including installations of other cards.

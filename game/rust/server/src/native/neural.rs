@@ -126,6 +126,7 @@ impl Source {
                 return Err("weights digest");
             }
             let weights = Worker::start(&bytes).map_err(|_| "worker startup")?;
+            weights.check_opening().map_err(|_| "worker decision")?;
             Ok(Some((next, Arc::new(weights))))
         })
         .await

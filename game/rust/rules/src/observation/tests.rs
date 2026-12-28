@@ -5,6 +5,39 @@ use crate::{
     test_support::{install, restore, table},
 };
 
+#[test]
+fn policy_v1_reads_the_signed_event_adjustment_from_both_seat_views() {
+    // Independent v1 reader. A missing number must fail even for a seat
+    // with no adjustment. Newer policy inputs can be added alongside it.
+    #[derive(serde::Deserialize)]
+    struct Prices {
+        event_adjustment: i16,
+    }
+    #[derive(serde::Deserialize)]
+    struct View {
+        corp: Prices,
+        runner: Prices,
+    }
+    for (card, expected) in [
+        (None, 0),
+        (Some("ghosttongue"), -1),
+        (Some("donut_taganes"), 1),
+    ] {
+        let mut g = table();
+        if let Some(name) = card {
+            install(&mut g, name);
+        }
+        for seat in [Corp, Runner] {
+            g.side = seat;
+            let view = g.observe(seat, &g.actions()).unwrap();
+            let bytes = serde_json::to_vec(&view).unwrap();
+            let prices: View = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(prices.corp.event_adjustment, 0);
+            assert_eq!(prices.runner.event_adjustment, expected);
+        }
+    }
+}
+
 fn at_rd_steal(mut g: crate::Game) -> crate::Game {
     use crate::run::Choice;
     g.apply(Action::Run("rd".into())).unwrap();

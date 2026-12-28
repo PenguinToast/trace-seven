@@ -432,6 +432,13 @@ pub struct EventTerms {
 }
 
 impl EventTerms {
+    pub(crate) fn policy_adjustment<S: serde::Serializer>(
+        &self,
+        serializer: S,
+    ) -> std::result::Result<S::Ok, S::Error> {
+        serializer.serialize_i16(self.adjustment)
+    }
+
     pub(crate) fn observe(g: &Game) -> Self {
         use crate::pay::{EventFunds, Purpose};
         Self {
