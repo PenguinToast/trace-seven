@@ -932,7 +932,7 @@ impl Game {
         self.start_card(card.uid);
         // Guru Davinder prevents the damage unconditionally. The following
         // payment is to retain the card, not to prevent the damage.
-        if matches!(plan.cost, Cost::PayToKeep(_)) || !crate::resolution::WRITE_FRAMES {
+        if matches!(plan.cost, Cost::PayToKeep(_)) {
             self.prevent_before_retention(card, plan.amount)?;
             return self.pay_prevention(card.uid, &plan, action);
         }
@@ -955,14 +955,6 @@ impl Game {
         let shield = self.piece(uid).ok_or("Missing prevention source")?;
         let plan = power.plan(shield.power)?;
         let card = crate::Source::from(shield);
-        if !crate::resolution::WRITE_FRAMES {
-            self.run
-                .as_mut()
-                .ok_or("Missing encounter")?
-                .encounter_prevented = true;
-            self.record_occurrence(crate::Occurrence::EncounterAbilityPrevented { card, ice });
-            return self.pay_prevention(uid, &plan, Action::Answer(true));
-        }
         self.commit_prevention(
             card,
             Prevention::Encounter { owner, ice },
@@ -975,20 +967,16 @@ impl Game {
         &mut self,
         card: crate::Source,
         effect: Prevention,
-        mut plan: Plan,
+        plan: Plan,
         action: Action,
     ) -> Result<()> {
+        let caller = self.before_cost();
+        self.pay_prevention(card.uid, &plan, action)?;
         let paid = Paid {
             card,
             effect,
-            after: plan
-                .after
-                .take()
-                .map(|after| after.effects.into_owned())
-                .unwrap_or_default(),
+            after: plan.into_follow_up(),
         };
-        let caller = self.before_cost();
-        self.pay_prevention(card.uid, &plan, action)?;
         caller.finish(self, paid, Paid::resume, |paid| {
             Task::ResolvePrevention(Box::new(paid))
         })
@@ -997,8 +985,9 @@ impl Game {
     fn pay_prevention(&mut self, uid: Uid, plan: &Plan, action: Action) -> Result<()> {
         // The queue is LIFO. Payment reactions go above the printed
         // effects, which in turn finish before the damage resumes.
-        if !plan.effects().is_empty() {
-            self.effects(Side::Runner, uid, plan.effects())?;
+        let on_payment = plan.payment_effects();
+        if !on_payment.is_empty() {
+            self.effects(Side::Runner, uid, on_payment)?;
         }
         if matches!(plan.cost, Cost::TrashAndCredits(_) | Cost::TrashBatch(_)) {
             let _ = self.begin_cost_group();
@@ -1351,7 +1340,11 @@ mod tests {
             .iter()
             .position(|e| matches!(e.fact, Occurrence::Trash {card, ..} if card.uid == shield))
             .unwrap();
-        assert!(reward < trash);
+        let prevented = events
+            .iter()
+            .position(|e| matches!(e.fact, Occurrence::DamagePrevented(_)))
+            .unwrap();
+        assert!(reward < trash && trash < prevented);
     }
 
     #[test]

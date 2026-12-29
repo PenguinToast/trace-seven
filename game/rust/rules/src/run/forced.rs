@@ -133,11 +133,7 @@ impl SuspendedPriority {
             copied_rule: r.copied_rule.take(),
             focus: r.focus.take(),
             choices: std::mem::take(&mut r.choices),
-            answer: if crate::resolution::WRITE_FRAMES {
-                SuspendedAnswer::take(r.phase, r)
-            } else {
-                None
-            },
+            answer: SuspendedAnswer::take(r.phase, r),
         })
     }
 
@@ -260,7 +256,7 @@ impl Run {
     /// Move it only when there is one unambiguous waiting parent. An
     /// active child can already be using its own answer in the same slot.
     pub(super) fn bind_legacy_answers(&mut self) {
-        if !crate::resolution::WRITE_FRAMES || self.forced.is_empty() && self.external.is_empty() {
+        if self.forced.is_empty() && self.external.is_empty() {
             return;
         }
         for slot in [

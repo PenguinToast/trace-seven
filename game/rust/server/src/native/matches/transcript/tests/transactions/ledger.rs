@@ -529,18 +529,25 @@ fn each_private_hq_cost_and_result_follow_the_original_payment() {
             private
         );
         let begin = t.frames.len();
-        for _ in 0..2 {
-            let cost = t.game.trusted_game().corp.hand[0].uid;
-            t.step(Action::Select(cost));
-        }
-        assert_eq!(t.game.trusted_game().corp.identity.power, 2);
+        let hand = &t.game.trusted_game().corp.hand;
+        let (first, second) = (hand[0].uid, hand[1].uid);
+        t.step(Action::Select(first));
+        let corp = &t.game.trusted_game().corp;
+        assert_eq!((corp.hand.len(), corp.identity.power), (2, 0));
+        assert!(!t.game.menu(Corp).contains(&Action::Select(first)));
+        t.step(Action::Select(second));
+        let corp = &t.game.trusted_game().corp;
+        assert_eq!((corp.hand.len(), corp.identity.power), (0, 1));
         for viewer in ["runner", "corp", "public", "omni"] {
             let header = t.frames[begin - 1].view(viewer);
             let lines = t.lines(viewer);
             let start = header["logCount"].as_u64().unwrap() as usize;
-            for at in [start + 1, start + 3] {
-                assert!(lines[at].contains("power counter"), "{viewer}: {lines:?}");
-            }
+            let reactions: Vec<_> = lines[start..]
+                .iter()
+                .enumerate()
+                .filter_map(|(i, line)| line.contains("power counter").then_some(start + i + 1))
+                .collect();
+            assert_eq!(reactions.len(), 1, "{viewer}: {lines:?}");
             let audience = if matches!(viewer, "corp" | "omni") {
                 Corp
             } else {
@@ -589,7 +596,11 @@ fn each_private_hq_cost_and_result_follow_the_original_payment() {
                 assert_eq!(e["role"], role);
                 assert!(e["at"].as_u64().unwrap() > payment.as_u64().unwrap());
             }
-            assert!(trash[1]["at"].as_u64().unwrap() > trash[0]["at"].as_u64().unwrap() + 1);
+            let at = |i: usize| trash[i]["at"].as_u64().unwrap() as usize;
+            assert!(
+                at(0) <= at(1) && at(1) < reactions[0] && reactions[0] < at(2),
+                "{viewer}: {lines:?} {trash:?}"
+            );
             if matches!(viewer, "corp" | "omni") {
                 assert_eq!(trash[0]["id"], "petty_cash");
                 assert_eq!(trash[1]["id"], "hedge_fund");

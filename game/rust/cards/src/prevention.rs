@@ -70,8 +70,16 @@ pub struct Paid {
 
 /// The card quotes and schedules the same consequences. Only concrete
 /// instructions go onto the engine's resumable effect stack.
+#[derive(PartialEq, Eq)]
+enum Timing {
+    WhenPaid,
+    AfterPrevention,
+}
+
 #[derive(Serialize)]
 pub struct Consequence {
+    #[serde(skip)]
+    timing: Timing,
     #[serde(skip)]
     pub detail: Text,
     pub effects: Cow<'static, [Effect]>,
@@ -81,6 +89,7 @@ impl Consequence {
     pub fn new(detail: Text, effects: &'static [Effect]) -> Self {
         Self {
             detail,
+            timing: Timing::AfterPrevention,
             effects: Cow::Borrowed(effects),
         }
     }
@@ -88,6 +97,7 @@ impl Consequence {
     pub fn single(detail: Text, effect: Effect) -> Self {
         Self {
             detail,
+            timing: Timing::AfterPrevention,
             effects: Cow::Owned(vec![effect]),
         }
     }
@@ -104,8 +114,20 @@ pub struct Plan {
 }
 
 impl Plan {
-    pub fn effects(&self) -> &[Effect] {
-        self.after.as_ref().map_or(&[], |a| a.effects.as_ref())
+    /// Emptying a card reacts to the debit. Other consequences follow
+    /// the prevention instruction itself (for example, losing credits).
+    pub fn payment_effects(&self) -> &[Effect] {
+        self.after
+            .as_ref()
+            .filter(|a| a.timing == Timing::WhenPaid)
+            .map_or(&[], |a| a.effects.as_ref())
+    }
+
+    pub fn into_follow_up(self) -> Vec<Effect> {
+        self.after
+            .filter(|a| a.timing == Timing::AfterPrevention)
+            .map(|a| a.effects.into_owned())
+            .unwrap_or_default()
     }
 }
 
@@ -136,8 +158,10 @@ impl Offer {
 
     pub fn depleting_power(power: i16) -> Self {
         Self::amount(power.max(0) as usize, Cost::Power).then(|p| {
-            Ok((p.amount == p.power as usize)
-                .then(|| Consequence::new(Text::Key("Trash this card"), &[Effect::TrashSelf])))
+            Ok((p.amount == p.power as usize).then(|| Consequence {
+                timing: Timing::WhenPaid,
+                ..Consequence::new(Text::Key("Trash this card"), &[Effect::TrashSelf])
+            }))
         })
     }
 

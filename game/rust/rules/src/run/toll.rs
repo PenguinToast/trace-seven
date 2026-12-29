@@ -340,10 +340,7 @@ pub(crate) fn next(g: &mut Game) -> Result<()> {
 
 /// The same approach resumes after one ordered trigger, an interrupted
 /// end attempt, or the paid Runner toll. A new run has its own queue.
-pub(super) fn queue_next(g: &mut Game, side: Side, source: Uid) -> Result<()> {
-    if !crate::resolution::WRITE_FRAMES {
-        return g.effects(side, source, &[Effect::ContinueApproach]);
-    }
+pub(super) fn queue_next(g: &mut Game) -> Result<()> {
     g.queue
         .push(breach::BreachStep::ContinueApproach.task(g, None)?);
     Ok(())
@@ -359,7 +356,7 @@ fn resolve(g: &mut Game, choice: Choice) -> Result<()> {
     let uid = trigger.uid;
     if let RunEvent::Emit(event @ (Event::ServerReached | Event::FirstApproachHere)) = trigger.event
     {
-        queue_next(g, Side::Corp, uid)?;
+        queue_next(g)?;
         return g.trigger(uid, event);
     }
     let id = g.piece(uid).ok_or("Missing approach source")?.id;
@@ -392,7 +389,7 @@ fn resolve(g: &mut Game, choice: Choice) -> Result<()> {
 // If a Runner interrupts this effect the paid toll has still been used.
 // Resume with the next server reaction instead of asking for the cost again.
 pub(super) fn stop(g: &mut Game, uid: Uid) -> Result<()> {
-    queue_next(g, Side::Corp, uid)?;
+    queue_next(g)?;
     super::end_from_card(g, uid)
 }
 
@@ -469,7 +466,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
             // Pool credits were committed when the Corp accepted. The
             // grouped HQ loss is the last part of the same price. Its
             // observers act before an attempt to end the run can begin.
-            if crate::resolution::WRITE_FRAMES && !checkpoint.settled(g) {
+            if !checkpoint.settled(g) {
                 let task = breach::BreachStep::StopApproach(source).task(g, None)?;
                 checkpoint.defer(g, task);
                 return Ok(());
@@ -478,7 +475,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
         }
         _ => return Err("Invalid approach action"),
     }
-    if crate::resolution::WRITE_FRAMES && !checkpoint.settled(g) {
+    if !checkpoint.settled(g) {
         let task = breach::BreachStep::ContinueApproach.task(g, None)?;
         checkpoint.defer(g, task);
         return Ok(());

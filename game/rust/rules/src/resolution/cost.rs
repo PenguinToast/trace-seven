@@ -31,15 +31,6 @@ pub enum Spends {
 
 impl CostObservers {
     fn new(spends: Spends) -> Self {
-        if !super::WRITE_FRAMES {
-            return match spends {
-                Spends::Separate => Self::Components(Vec::new()),
-                Spends::OnePrice { observed } => Self::OnePrice {
-                    pending: Vec::new(),
-                    outside_spent: observed,
-                },
-            };
-        }
         Self::Collecting {
             pending: Vec::new(),
             spends,

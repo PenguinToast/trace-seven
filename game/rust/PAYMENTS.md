@@ -221,6 +221,14 @@ allocation, debits both components and releases their observers together.
 Net Mercur can now ask to draw or load. At that prompt the card is still
 being accessed, both debits have happened, and only the trash is pending.
 
+[Prevention](cards/src/prevention.rs) distinguishes two kinds of
+consequence. Spending the last power counter empties the shield, so
+the trash it triggers happens before the shield prevents damage.
+Losing the rest of your credits to Sacrificial Clone follows the prevention
+instruction. Its trash cost can earn reactions while you still have the
+credits. Mandatory prevention with a separate offer to retain the card
+still applies even if you decline to pay.
+
 A click and a credit spent to steal Ikawah Project can each earn a Corp
 reaction. Seidr Laboratories and Shackleton Grid belong to the same order
 choice. Each instruction keeps its own cause even if the Corp puts the

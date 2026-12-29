@@ -156,7 +156,7 @@ fn approach_server(g: &mut Game) -> Result<()> {
     if active(g)?.server == "hq"
         && crate::runner::active(g).any(|p| g.matches_trigger(p, Event::ApproachHq))
     {
-        toll::queue_next(g, Side::Runner, g.runner.identity.uid)?;
+        toll::queue_next(g)?;
         return crate::runner::notify(g, Event::ApproachHq);
     }
     toll::next(g)?;
@@ -760,10 +760,6 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
             );
             let action = Action::Encounter(Choice::Redirect(target));
             if let Some((uid, cost)) = stealth_cost(g, &action) {
-                if !crate::resolution::WRITE_FRAMES {
-                    crate::pay::stealth_pay(g, uid, cost)?;
-                    return redirect_after_payment(g, destination, on_success);
-                }
                 let paid = breach::BreachStep::Redirect {
                     destination,
                     on_success,
@@ -860,10 +856,6 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
                 let (source, cost) =
                     stealth_cost(g, &Action::Answer(true)).ok_or("Missing access source")?;
                 let server = Run::access_central(&r.server)?;
-                if !crate::resolution::WRITE_FRAMES {
-                    let debit = crate::pay::extra_access(g, source, cost, server, 1, true)?;
-                    return g.during_event(debit, |g| access_after_payment(g, server));
-                }
                 let paid = breach::BreachStep::CentralBonus(server).task(g, None)?;
                 let checkpoint = g.before_cost();
                 let debit = crate::pay::extra_access(g, source, cost, server, 1, true)?;
