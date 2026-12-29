@@ -1,60 +1,166 @@
-//! These interrupts suspend one precise resolution, not a whole run or turn.
-//! Their target stays on the effect stack across optional costs and nested bids.
+//! Each interrupt targets one resolution on the effect stack, even across
+//! optional costs and nested bids.
 use super::{Action, Damage, Effect, Game, Piece, Result, Side::Runner, Task, Uid};
+use crate::{
+    Event, run,
+    runner::{self, TagWindow},
+};
+use serde::{Deserialize, Serialize};
 use trace7_cards::selection::Interrupt::{self, *};
 
 pub use crate::trace::reduction_copies as copies;
 
+/// The run is part of the attempt. After a suspension a new visit to the
+/// same server cannot inherit either a cancellation or the stop itself.
+/// Pre-owner saves have the same source and prevented fields.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Stop {
+    source: Uid,
+    prevented: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    owner: Option<run::RunOwner>,
+}
+
+impl Stop {
+    pub(crate) fn new(g: &Game, source: Uid) -> Self {
+        Self {
+            source,
+            prevented: false,
+            owner: run::RunOwner::current(g),
+        }
+    }
+
+    pub(crate) fn bind(&mut self, owner: run::RunOwner) {
+        self.owner.get_or_insert(owner);
+    }
+
+    fn pending(&self, g: &Game) -> bool {
+        !self.prevented && g.active_run().is_some() && self.owner.is_none_or(|id| id.is_live(g))
+    }
+
+    pub(crate) fn finish(self, g: &mut Game) -> Result<()> {
+        if self.pending(g) {
+            run::finish_by(g, self.source)?;
+        }
+        Ok(())
+    }
+}
+
+/// Select the innermost prevention window before checking its kind or
+/// remaining amount. An exhausted inner window still shields its parent.
+/// Slots are local to a synchronous edit of this stack, never persisted.
+enum Window<'a> {
+    Damage(usize, &'a super::Pending),
+    Tags,
+    Stop(usize, &'a Stop),
+}
+
+fn windows(g: &Game) -> impl Iterator<Item = Window<'_>> {
+    g.queue
+        .iter()
+        .enumerate()
+        .rev()
+        .filter_map(|(slot, task)| match task {
+            Task::Prevent(hit) => Some(Window::Damage(slot, hit)),
+            Task::ForcedStop(stop) => Some(Window::Stop(slot, stop)),
+            Task::FinishTags { .. }
+            | Task::Apply {
+                effect: Effect::FinishTags,
+                ..
+            } => Some(Window::Tags),
+            _ => None,
+        })
+}
+
+fn current(g: &Game) -> Option<Window<'_>> {
+    // The active damage picker owns the hit outside the task stack. Only
+    // its own prevention choices may modify it.
+    if g.prevention.is_some() || g.is_finished() {
+        return None;
+    }
+    windows(g).next()
+}
+
+/// A suspended hit stays visible through a nested choice even while it
+/// cannot be targeted by an interrupt.
+pub(super) fn suspended_hit(g: &Game) -> Option<&super::Pending> {
+    windows(g).find_map(|window| match window {
+        Window::Damage(_, hit) => Some(hit),
+        _ => None,
+    })
+}
+
+pub(super) fn net(g: &Game) -> Option<(usize, &super::Pending)> {
+    match current(g)? {
+        Window::Damage(slot, hit) if hit.kind == Damage::Net => Some((slot, hit)),
+        _ => None,
+    }
+}
+
+pub(crate) fn tag_window(g: &Game) -> Option<&TagWindow> {
+    match current(g)? {
+        Window::Tags => g.runner_state.tag_windows.last(),
+        _ => None,
+    }
+}
+
+pub(crate) fn tag_window_mut(g: &mut Game) -> Option<&mut TagWindow> {
+    tag_window(g)?;
+    g.runner_state.tag_windows.last_mut()
+}
+
 pub fn paired_damage(g: &Game) -> u8 {
-    g.runner_state
-        .tag_windows
-        .last()
+    tag_window(g)
         .and_then(|window| window.paired_net)
         .unwrap_or(0)
 }
 
-/// A tag interrupt may address only its own paired hit. Do not reach
-/// through it to separate net damage suspended underneath.
-fn threat_damage(g: &Game) -> usize {
-    match g.runner_state.tag_windows.last() {
-        Some(window) => usize::from(window.paired_net.unwrap_or(0)),
-        None => g.pending_net(),
-    }
-}
-
 pub fn tags(g: &Game) -> u16 {
-    g.runner_state
-        .tag_windows
-        .last()
-        .map_or(0, |window| window.remaining)
+    tag_window(g).map_or(0, |window| window.remaining)
 }
 
 pub(crate) fn first_threat(g: &Game) -> bool {
     let state = &g.runner_state;
-    if state.damage_attempts & super::attempt_bit(Damage::Net) == 0 {
-        state.tag_attempts == 1
-    } else {
-        state.tag_attempts == 0
-            && g.queue
-                .iter()
-                .rev()
-                .find_map(|task| match task {
-                    Task::Prevent(p) if p.kind == Damage::Net => Some(p.first),
-                    _ => None,
-                })
-                .unwrap_or(true)
+    match current(g) {
+        Some(Window::Tags) => {
+            state.tag_attempts == 1 && state.damage_attempts & super::attempt_bit(Damage::Net) == 0
+        }
+        Some(Window::Damage(_, hit)) => {
+            hit.kind == Damage::Net && hit.first && state.tag_attempts == 0
+        }
+        _ => false,
+    }
+}
+
+/// Match after the frame is present, so eligibility and the eventual
+/// answer see the same parent. With no observer, resolve synchronously.
+pub(crate) fn runner_reacts(g: &mut Game, event: Event) -> Result<bool> {
+    let mut pending = Vec::new();
+    runner::collect_observers(g, &[Some(event)], None, &mut pending);
+    if pending.is_empty() {
+        return Ok(false);
+    }
+    runner::queue_observers(g, pending)?;
+    Ok(true)
+}
+
+fn stop(g: &Game) -> Option<(usize, &Stop)> {
+    match current(g)? {
+        Window::Stop(slot, attempt) if attempt.pending(g) => Some((slot, attempt)),
+        _ => None,
     }
 }
 
 pub fn cause(g: &Game, rule: Interrupt) -> Option<&Piece> {
     let uid = match rule {
         TrashToReduce => crate::trace::reducible_source(g),
-        RemoveToContinue => g.queue.iter().rev().find_map(|task| match task {
-            Task::ForcedStop { source, .. } => Some(*source),
-            _ => None,
-        }),
+        RemoveToContinue => Some(stop(g)?.1.source),
         _ => None,
     }?;
+    visible_cause(g, uid)
+}
+
+fn visible_cause(g: &Game, uid: Uid) -> Option<&Piece> {
     // A hidden access must never leak through the name of a trace or run stop.
     g.piece(uid).filter(|p| {
         p.rezzed
@@ -67,21 +173,17 @@ pub fn cause(g: &Game, rule: Interrupt) -> Option<&Piece> {
 }
 
 pub(crate) fn pending_stop(g: &Game) -> bool {
-    g.active_run().is_some()
-        && g.queue.iter().rev().find_map(|task| match task {
-            Task::ForcedStop { prevented, .. } => Some(!prevented),
-            _ => None,
-        }) == Some(true)
+    stop(g).is_some()
 }
 
 pub(crate) fn prevent_stop(g: &mut Game, source: Uid) -> Result<()> {
     let card = crate::Source::from(g.piece(source).ok_or("Missing prevention source")?);
-    let ice = cause(g, RemoveToContinue).map(|p| (p.uid, p.id));
-    let stop = g.queue.iter_mut().rev().find_map(|task| match task {
-        Task::ForcedStop { prevented, .. } => Some(prevented),
-        _ => None,
-    });
-    *stop.filter(|v| !**v).ok_or("No pending run stop")? = true;
+    let (slot, attempt) = stop(g).ok_or("No pending run stop")?;
+    let ice = visible_cause(g, attempt.source).map(|p| (p.uid, p.id));
+    let Some(Task::ForcedStop(attempt)) = g.queue.get_mut(slot) else {
+        return Err("Missing run stop");
+    };
+    attempt.prevented = true;
     g.run
         .as_mut()
         .ok_or("Missing interrupted run")?
@@ -94,9 +196,21 @@ pub(crate) fn prevent_stop(g: &mut Game, source: Uid) -> Result<()> {
     Ok(())
 }
 
+// An earlier save can contain an already expanded callback for a card
+// consumed by a nested interruption. Check both the cost and its target.
+// The resulting trace can resolve after its source has left play.
+fn can_pay(g: &Game, source: Uid, rule: Interrupt) -> bool {
+    let target = match rule {
+        RemoveToContinue => pending_stop(g),
+        TrashForTrace => tags(g) > 0 || paired_damage(g) > 0 || g.pending_net() > 0,
+        _ => return true,
+    };
+    target && runner::Observer::Active.available(g, source)
+}
+
 pub(crate) fn offer(g: &mut Game, source: Uid, rule: Interrupt) -> Result<()> {
     match rule {
-        RemoveToContinue if !pending_stop(g) => Ok(()),
+        _ if !can_pay(g, source, rule) => Ok(()),
         TrashToReduce if crate::trace::reducible_source(g).is_none() => Ok(()),
         TrashToReduce => {
             // An older save can contain a single already-expanded callback
@@ -106,7 +220,6 @@ pub(crate) fn offer(g: &mut Game, source: Uid, rule: Interrupt) -> Result<()> {
             };
             g.ask(Runner, Runner, uid, Effect::Interrupt(rule))
         }
-        TrashForTrace if tags(g) == 0 && threat_damage(g) == 0 => Ok(()),
         PreventThreat if paired_damage(g) > 0 && tags(g) > 0 => {
             g.ask(Runner, Runner, source, Effect::Interrupt(ChooseThreat))
         }
@@ -118,7 +231,7 @@ pub(crate) fn offer(g: &mut Game, source: Uid, rule: Interrupt) -> Result<()> {
 pub(crate) fn options(g: &Game, source: Uid, rule: Interrupt, out: &mut Vec<Action>) {
     if rule == TrashToReduce {
         out.extend(reduction_choices(g, source).map(|(action, _)| action));
-    } else {
+    } else if can_pay(g, source, rule) {
         out.push(Action::Answer(true));
     }
     out.push(Action::Answer(false));
@@ -138,12 +251,8 @@ fn reduction_choices(g: &Game, source: Uid) -> impl Iterator<Item = (Action, Uid
 
 fn prevent(g: &mut Game, source: Uid, tag: bool) -> Result<()> {
     if tag {
-        g.runner_state
-            .tag_windows
-            .last_mut()
-            .ok_or("No pending tags")?
-            .remaining = 0;
-    } else if let Some(window) = g.runner_state.tag_windows.last_mut() {
+        tag_window_mut(g).ok_or("No pending tags")?.remaining = 0;
+    } else if let Some(window) = tag_window_mut(g) {
         if let Some(n) = &mut window.paired_net {
             *n = 0;
         }
@@ -157,6 +266,7 @@ pub(crate) fn apply(g: &mut Game, source: Uid, rule: Interrupt, answer: Action) 
     match (rule, answer) {
         (ChooseThreat, Action::Answer(tag)) => prevent(g, source, tag),
         (_, Action::Answer(false)) => Ok(()),
+        (_, Action::Answer(true)) if !can_pay(g, source, rule) => Err("Expired interrupt"),
         (RemoveToContinue, Action::Answer(true)) => {
             prevent_stop(g, source)?;
             let card = g.detach(source)?;
@@ -241,6 +351,7 @@ mod tests {
     }
 
     mod trace;
+    mod windows;
 
     #[test]
     fn only_the_imminent_run_stop_is_canceled_and_the_runner_can_still_jack_out() {

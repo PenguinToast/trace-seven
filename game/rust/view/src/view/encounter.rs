@@ -1548,27 +1548,25 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
             };
             let base = nested("Fully break {0}", printed(ice.id));
             let payment = terms.full_break.as_deref().map(|q| q.cost);
-            let mut row = if let Some((kind, count)) = payment.and_then(|p| p.break_counter) {
-                let label = if cost > 0 {
-                    base.priced(cost).join(" + ", counter_cost(count, kind))
-                } else {
-                    base.join(" · ", counter_cost(count, kind))
-                };
-                let mut row = label.action("dynamic-ability");
-                row["creditCost"] = cost.into();
-                row["breakCounter"] = json!({"type":kind,"count":count});
-                row
-            } else if let Some((kind, times)) = payment.and_then(|p| p.counter_boost) {
-                let mut row = base
-                    .priced(cost)
-                    .join(" + ", counter_cost(times, kind))
-                    .action("dynamic-ability");
-                row["creditCost"] = cost.into();
-                row["counterBoost"] = json!({"type":kind,"count":times});
-                row
+            let strength = payment.and_then(|p| p.counter_boost);
+            let breaks = payment.and_then(|p| p.break_counter);
+            let counter_only = cost == 0 && strength.is_none() && breaks.is_some();
+            let mut label = if counter_only {
+                base
             } else {
-                actions::priced("dynamic-ability", base, cost)
+                base.priced(cost)
             };
+            for (kind, count) in strength.into_iter().chain(breaks) {
+                let join = if counter_only { " · " } else { " + " };
+                label = label.join(join, counter_cost(count, kind));
+            }
+            let mut row = label.action("dynamic-ability");
+            row["creditCost"] = cost.into();
+            for (field, part) in [("counterBoost", strength), ("breakCounter", breaks)] {
+                if let Some((kind, count)) = part {
+                    row[field] = json!({"type":kind,"count":count});
+                }
+            }
             row["dynamic"] = "auto-pump-and-break".into();
             if let Some(id) = definition(p.id).and_then(|d| d.break_mode?.id) {
                 row["breakMode"] = id.into();

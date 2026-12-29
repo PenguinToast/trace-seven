@@ -281,6 +281,8 @@ Use [turnFace](faceTurn.ts) for in-place changes of printing or public face. Ani
 
 [Encounter effects](iceSignal.ts) land on the installed copy, its hosted strip or the temporary encounter portrait. The portrait is the only public target for ice accessed from a hidden pile.
 
+A break can resolve before a grant moves or disappears in the same update. Keep the identities of all rows when grouping consecutive breaks. [Match the hits](breakFeedback.ts) against the rows in the displayed encounter and light only surviving matches. The event’s original positions still describe what happened at resolution.
+
 During the reading pause, use a flat copy at the final size so enlarging a small moving texture doesn’t soften the print. Start its clock with the flight so the two surfaces meet at the same pose.
 
 See the [discard checks and frame measurements](../../bench/discard-results.md) for how the spread fits on short boards and what to compare when changing its timing or rendering.

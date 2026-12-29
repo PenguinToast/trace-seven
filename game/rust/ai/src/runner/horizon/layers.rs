@@ -430,25 +430,26 @@ impl Seat<'_> {
             if self.view.runner.memory + memory > self.view.runner.max_memory {
                 continue;
             }
-            let price = kit
+            let Some(price) = kit
                 .iter()
                 .enumerate()
                 .map(|(i, t)| {
                     if i == 0 {
-                        t.price
+                        Some(t.price)
                     } else {
-                        // The first install can consume both a temporary
-                        // price reduction and the same restricted funds.
-                        let gross =
-                            (t.price + t.committed).max(i64::from(t.id.card().cost.unwrap_or(0)));
-                        if t.committed == 0 {
-                            gross
-                        } else {
-                            self.install_payment(t.id, gross, None, kit[0].committed).0
-                        }
+                        self.install_price(
+                            t.id,
+                            InstallFrom::Standard(0),
+                            None,
+                            Some(kit[0].committed),
+                        )
+                        .map(|(due, _)| due)
                     }
                 })
-                .sum::<i64>();
+                .sum::<Option<i64>>()
+            else {
+                continue;
+            };
             if price > max_bank {
                 continue;
             }

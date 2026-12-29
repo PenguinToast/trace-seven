@@ -38,35 +38,14 @@ pub(super) struct Draw {
 impl Seat<'_> {
     /// A second install may use neither the first install's discount nor
     /// an extra click granted for the first installation twice.
-    pub(in crate::runner) fn program_pair_cost(&self, ids: &[PrintId]) -> Spend {
-        let fresh = |equipment: bool| {
-            !self.rig().any(|p| {
-                p.installed_this_turn
-                    && printed(p).is_some_and(|card| {
-                        !equipment || matches!(card.kind, Kind::Program | Kind::Hardware)
-                    })
-            })
-        };
+    pub(in crate::runner) fn program_pair_cost(&self, ids: &[PrintId]) -> Option<Spend> {
         let current = self
             .view
             .runner
             .active_identity
             .filter(|_| !self.view.runner.identity_used.iter().any(|&used| used));
-        let discount = if fresh(true) {
-            current
-                .and_then(definition)
-                .into_iter()
-                .flat_map(|d| d.modifiers)
-                .map(|m| match m {
-                    Modifier::FirstHardwareOrProgramDiscount(n) => i64::from(*n),
-                    _ => 0,
-                })
-                .sum::<i64>()
-        } else {
-            0
-        };
         let joined = ids.len() == 2
-            && fresh(false)
+            && self.view.runner.prices.first_install_available()
             && current.is_some_and(|id| {
                 effects_on(id, Event::FirstRunnerInstall, None, Some(ids[0])).any(|e| {
                     matches!(e,Effect::Runner(RunnerEffect::DiscountInstall{
@@ -74,33 +53,21 @@ impl Seat<'_> {
                  }) if k==ids[1].card().kind)
                 })
             });
-        let every = self
-            .rig()
-            .filter(|p| !p.suppressed)
-            .filter_map(rules)
-            .flat_map(|d| d.modifiers)
-            .map(|m| match m {
-                Modifier::ProgramDiscount(n) => i64::from(*n),
-                _ => 0,
-            })
-            .sum::<i64>();
+        let mut previous = None;
         let credits = ids
             .iter()
-            .enumerate()
-            .map(|(i, &id)| {
-                let rebate = if i == 0 {
-                    discount + self.program_discount(true)
-                } else {
-                    every
-                };
-                (i64::from(id.card().cost.unwrap_or_default()) - rebate).max(0)
+            .map(|&id| {
+                let (due, used) =
+                    self.install_price(id, InstallFrom::Standard(0), None, previous)?;
+                previous = Some(used);
+                Some(due)
             })
-            .sum();
-        Spend {
+            .sum::<Option<i64>>()?;
+        Some(Spend {
             credits,
             clicks: ids.len() as i64 - i64::from(joined),
             cards: ids.len() as i64,
-        }
+        })
     }
 
     fn dig_goal<'a>(&self, site: &'a Server, run: &'a Offer, covered: bool) -> Option<Goal<'a>> {
@@ -231,7 +198,9 @@ impl Seat<'_> {
         {
             return false;
         }
-        let setup = self.program_pair_cost(tools);
+        let Some(setup) = self.program_pair_cost(tools) else {
+            return false;
+        };
         let clicks = draw.clicks - setup.clicks;
         let fee = via.and_then(|id| id.card().cost).map_or(0, i64::from);
         let mut left = draw.cash - setup.credits - fee;

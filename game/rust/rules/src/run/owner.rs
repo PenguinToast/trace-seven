@@ -68,6 +68,13 @@ impl Game {
     /// Translate at live import, leaving playback and signed menus intact.
     pub(crate) fn bind_run_owners(&mut self) -> Result<()> {
         self.bind_legacy_run_owners()?;
+        for (slot, task) in self.queue.iter_mut().enumerate() {
+            if let crate::effects::Task::ForcedStop(stop) = task
+                && let Some(run) = queued_run(self.run.as_ref(), slot)
+            {
+                stop.bind(run.owner);
+            }
+        }
         self.bind_paid_exceptions();
         Ok(())
     }

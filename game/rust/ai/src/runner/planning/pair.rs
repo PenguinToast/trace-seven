@@ -58,7 +58,9 @@ impl Seat<'_> {
                     continue;
                 }
                 let tutor = b.held.is_none().then_some(search).flatten();
-                let combo = self.program_pair_cost(&[a.id, b.id]);
+                let Some(combo) = self.program_pair_cost(&[a.id, b.id]) else {
+                    continue;
+                };
                 let setup = combo.credits + tutor.map_or(0, |t| cost(&offers[t]));
                 let moves = combo.clicks + tutor.map_or(0, |t| offers[t].click_cost.max(1));
                 for goal in &goals {

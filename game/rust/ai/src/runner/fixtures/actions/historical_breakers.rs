@@ -493,6 +493,173 @@ fn a_last_click_grant_and_counter_pump_need_only_the_stopping_row() {
 }
 
 #[test]
+fn projected_prices_keep_named_fees_after_an_ordinary_discount() {
+    let mut p = access_position(json!({
+        "corp":{"scored":["reboot_oddly_specific_horoscope"]},
+        "runner":{"hand":["mimic"]},
+        "rig":["dzmz_optimizer"]
+    }));
+    let named = id("mimic").unwrap();
+    p.game.named_cards.push((p.game.corp.scored[0].uid, named));
+    assert_eq!(p.game.runner_hand_cost(&p.game.runner.hand[0]), 5);
+    for side in [Runner, Corp] {
+        p.game.side = side;
+        let v = p.observe();
+        let s = Seat::new(&v, &p.memory, p.context());
+        assert_eq!(
+            s.install_price(named, InstallFrom::Standard(0), None, None),
+            Some((5, 0))
+        );
+        assert_eq!(
+            s.install_price(named, InstallFrom::Standard(4), None, None),
+            Some((3, 0))
+        );
+        assert_eq!(
+            s.install_price(named, InstallFrom::Standard(0), None, Some(0)),
+            Some((6, 0))
+        );
+        // A proposed resource leaves the first program rebate available.
+        // A prior program consumes it through this turn only.
+        for (prior, now) in [("daily_casts", 5), ("unity", 6)] {
+            let tool = s.project_install(id(prior).unwrap(), s.server("rd"), None);
+            s.with_rig(s.balances(), &[], Some(&tool), |next| {
+                assert_eq!(
+                    next.uncommitted_install(named, InstallWindow::Current, None),
+                    Some(now)
+                );
+                assert_eq!(
+                    next.uncommitted_install(named, InstallWindow::NextTurn, None),
+                    Some(5)
+                );
+            });
+        }
+    }
+}
+
+#[test]
+fn projected_prices_reserve_tags_and_reward_only_the_saving_from_a_stack_grant() {
+    use trace7_rules::cards::selection::breach::Outcome;
+
+    let mut p = access_position(json!({
+        "clicks":1,
+        "corp":{"scored":["reboot_oddly_specific_horoscope"]},
+        "runner":{"deck":["gordian_blade"]},
+        "rig":["dzmz_optimizer"],
+        "servers":[{"id":"rd","ice":[{"id":"enigma","rezzed":true}]}]
+    }));
+    let target = id("gordian_blade").unwrap();
+    p.own = [(target, 1)].into();
+    p.game.named_cards.push((p.game.corp.scored[0].uid, target));
+    let mut value = |cash, discount| {
+        p.game.runner.credits = cash;
+        let v = p.observe();
+        let s = Seat::new(&v, &p.memory, p.context());
+        s.program_replacement(Outcome::InstallProgram { discount, tags: 1 })
+            .unwrap()
+    };
+    // Reserve two for the tag and three for the named fee. The optimizer
+    // leaves just three ordinary credits for the breach grant to save.
+    assert_eq!(value(4, 4), 0);
+    assert_eq!(value(5, 2), 0);
+    let exact = value(5, 3);
+    assert!(exact > 0);
+    assert_eq!(value(5, 4), exact);
+    assert_eq!(value(8, 0) + 30, exact);
+}
+
+#[test]
+fn projected_prices_keep_spent_first_uses_but_count_only_surviving_faceup_breakers() {
+    let mut p = access_position(json!({
+        "runner":{"hand":["principia"]},
+        "rig":["dzmz_optimizer", "mimic", "gordian_blade"]
+    }));
+    p.game.runner.identity.id = id("kate_mac_mccaffrey_digital_tinker").unwrap();
+    p.game.rig[2].faceup = false;
+    // A different program was installed and then trashed this turn.
+    p.game.runner_state.installed_program = Some(p.game.serial);
+    let target = id("principia").unwrap();
+    let printed = target.card().cost.unwrap();
+    assert_eq!(p.game.runner_hand_cost(&p.game.runner.hand[0]), printed - 1);
+    for side in [Runner, Corp] {
+        p.game.side = side;
+        let v = p.observe();
+        let s = Seat::new(&v, &p.memory, p.context());
+        let quote =
+            |window, retired| s.install_cost(target, InstallFrom::Standard(0), retired, window);
+        let breaker = s.rig().find(|p| p.id == id("mimic").ok()).unwrap();
+        assert_eq!(
+            quote(InstallWindow::Current, None),
+            Some(i64::from(printed - 1))
+        );
+        assert_eq!(
+            quote(InstallWindow::Current, Some(breaker)),
+            Some(i64::from(printed))
+        );
+        assert_eq!(
+            quote(InstallWindow::NextTurn, None),
+            Some(i64::from(printed - 3))
+        );
+    }
+}
+
+#[test]
+fn projected_prices_follow_the_heap_source_and_its_surviving_counters() {
+    let mut p = access_position(json!({
+        "runner":{"deck":["diesel"],"discard":["unity"]},
+        "rig":["dj_fenris","reboot_chronicle"]
+    }));
+    let mut guest = p.game.runner.deck.pop().unwrap();
+    guest.id = id("reboot_sonia_nahar_steadfast_salvager").unwrap();
+    guest.faceup = true;
+    guest.host = Some(p.game.rig[0].uid);
+    p.game.hosted.push(guest);
+    p.game.rig[0].power = 2;
+    let target = id("unity").unwrap();
+    assert_eq!(p.game.runner_hand_cost(&p.game.runner.discard[0]), 4);
+    for side in [Runner, Corp] {
+        p.game.side = side;
+        let v = p.observe();
+        let s = Seat::new(&v, &p.memory, p.context());
+        let quote = |from, retired| s.install_price(target, from, retired, None);
+        assert_eq!(quote(InstallFrom::Heap(0), None), Some((4, 0)));
+        assert_eq!(quote(InstallFrom::Heap(4), None), Some((1, 0)));
+        assert_eq!(quote(InstallFrom::Standard(0), None), Some((3, 0)));
+        let retired = s.rig().find(|p| p.id == id("dj_fenris").ok()).unwrap();
+        assert_eq!(quote(InstallFrom::Heap(0), Some(retired)), Some((2, 0)));
+    }
+}
+
+#[test]
+fn projected_prices_count_shared_viruses_at_the_refill_only() {
+    let mut p = access_position(json!({
+        "rig":[{"id":"pheromones","counters":{"virus":1,"credit":1}},{"id":"hivemind","counters":{"virus":2}}]
+    }));
+    for side in [Runner, Corp] {
+        p.game.side = side;
+        let v = p.observe();
+        let s = Seat::new(&v, &p.memory, p.context());
+        let hq = s.server("hq");
+        assert_eq!(s.runner_accounts(hq).ordinary, 1);
+        assert_eq!(s.accounts_after(hq, None, None, true).ordinary, 3);
+        let donor = s.rig().find(|p| p.id == id("hivemind").ok()).unwrap();
+        assert_eq!(s.accounts_after(hq, None, Some(donor), true).ordinary, 1);
+        let incoming = id("pheromones").unwrap();
+        assert_eq!(s.project_install(incoming, hq, None).counters.credit, 2);
+        assert_eq!(
+            s.project_install(incoming, hq, Some(donor)).counters.credit,
+            0
+        );
+        let (mut now, mut next) = s.run_funds(s.rig());
+        assert_eq!(now.pay("hq", 4), 3);
+        assert_eq!(next.pay("hq", 4), 1);
+        assert_eq!(
+            s.accounts_after(s.server("rd"), None, None, true).ordinary,
+            0
+        );
+    }
+}
+
+#[test]
 fn consecutive_purchases_share_install_credits_and_the_first_program_rebate() {
     let p = access_position(json!({
         "rig":["dzmz_optimizer", "reboot_subsidized_processor", {"id":"reboot_sahasrara", "counters":{"credit":2}}]
@@ -501,10 +668,12 @@ fn consecutive_purchases_share_install_credits_and_the_first_program_rebate() {
     let seat = Seat::new(&v, &p.memory, p.context());
     let first = id("mimic").unwrap();
     let second = id("gordian_blade").unwrap();
-    let (cash, used) = seat.program_install_price(first, 0, None, None).unwrap();
+    let (cash, used) = seat
+        .install_price(first, InstallFrom::Standard(0), None, None)
+        .unwrap();
     assert_eq!((cash, used), (0, 1));
     assert_eq!(
-        seat.program_install_price(second, 0, None, Some(used)),
+        seat.install_price(second, InstallFrom::Standard(0), None, Some(used)),
         Some((2, 2))
     );
     let retired = v
@@ -513,7 +682,7 @@ fn consecutive_purchases_share_install_credits_and_the_first_program_rebate() {
         .find(|p| p.id == id("reboot_sahasrara").ok())
         .unwrap();
     assert_eq!(
-        seat.program_install_price(first, 0, Some(retired), None),
+        seat.install_price(first, InstallFrom::Standard(0), Some(retired), None),
         Some((1, 0))
     );
 }

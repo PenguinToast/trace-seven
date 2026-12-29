@@ -1,6 +1,7 @@
 import { opaque, cardName, joinMessages, msg } from '../../engine/messages.ts'
 import { cards } from '../../catalog.ts'
-import type { BoardEvent, BreakerBoost, SubroutineBreak } from '../../types.ts'
+import { rowIds, rowSlots } from '../../engine/breakPlan.ts'
+import type { BoardEvent, BreakerBoost, Face, SubroutineBreak } from '../../types.ts'
 
 // A shortcut resolves one activation at a time. Only combine adjacent
 // results from the same two pieces in this frame. Keep intervening events in order.
@@ -25,11 +26,21 @@ export function groupBreaks(events: BoardEvent[]) {
     if (b && last?.kind === 'run' && last.boost?.source === b.source.uid && last.boost.ice === b.ice.uid) {
       groups[groups.length - 1] = { ...event, boosts: last.boosts }
     } else if (a && b && a.indices.length && b.indices.length && !a.full && a.ice.uid === b.ice.uid && a.source.uid === b.source.uid &&
-        a.live - b.indices.length === b.live && !b.indices.some(i => a.indices.includes(i))) {
-      groups[groups.length - 1] = { ...last, ...event, break: { ...b, indices: [...a.indices, ...b.indices] } }
+        a.live - b.indices.length === b.live && !b.indices.some(i => a.indices.includes(i)) &&
+        !!a.rowIds === !!b.rowIds && !b.rowIds?.some(id => a.rowIds?.includes(id))) {
+      const rows = a.rowIds && b.rowIds ? { rowIds: [...a.rowIds, ...b.rowIds] } : {}
+      groups[groups.length - 1] = { ...last, ...event, break: { ...b, ...rows, indices: [...a.indices, ...b.indices] } }
     } else groups.push(event)
   }
   return groups
+}
+
+// The encounter may have changed again before the panel paints.
+export function visibleBreakSlots(hit: SubroutineBreak, ice: Face | undefined) {
+  if (ice?.uid !== hit.ice.uid) return []
+  if (!hit.rowIds) return hit.indices
+  const layout = rowIds(ice.subs)
+  return layout ? rowSlots(layout, hit.rowIds).filter(i => i !== null) : []
 }
 
 export function breakMessage({ source, ice, indices, live, full }: SubroutineBreak, compact = false) {

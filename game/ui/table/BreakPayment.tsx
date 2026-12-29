@@ -20,7 +20,7 @@ export function Amount({ value }: { value: BreakAmount }) {
   </span>
 }
 
-function Amounts({ parts }: { parts: BreakAmount[] }) {
+export function Amounts({ parts }: { parts: BreakAmount[] }) {
   return <>{parts.map((value, i) =>
     <Fragment key={i}>{i > 0 && ' + '}<Amount value={value} /></Fragment>)}</>
 }

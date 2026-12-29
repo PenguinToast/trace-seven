@@ -3,7 +3,7 @@
 //! opens another decision. Committing or declining consumes it.
 use super::super::{INVALID, State};
 use super::FollowUp;
-use crate::{Location, Phase, Result, Side, Source, Uid};
+use crate::{Game, Location, Phase, Result, Side, Source, Uid};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug)]
@@ -27,6 +27,7 @@ struct Selected {
 #[serde(from = "Saved", into = "Saved")]
 pub(crate) struct Terms {
     pub(super) grant: Grant,
+    pub(super) grant_source: Option<Source>,
     // A paid sacrifice or counter is independent of the permission to
     // install. Keep its copy through memory review and manual funding.
     pub(super) paid: Vec<(Option<Source>, i16)>,
@@ -37,9 +38,37 @@ impl Default for Terms {
     fn default() -> Self {
         Self {
             grant: Grant::Discount(0),
+            grant_source: None,
             paid: Vec::new(),
             selected: None,
         }
+    }
+}
+
+impl Game {
+    /// A grant belongs to the instruction making the offer. A later cost,
+    /// search or funding decision can have an entirely different source.
+    pub(in crate::runner) fn offer_grant(&mut self, source: Uid, grant: Grant) {
+        let grant_source = match grant {
+            Grant::Discount(0) => None,
+            _ => self
+                .queue
+                .source(source)
+                .or_else(|| self.piece(source).map(Source::from)),
+        };
+        self.runner_state.installation = Terms {
+            grant,
+            grant_source,
+            ..Terms::default()
+        };
+    }
+
+    pub(in crate::runner) fn offer_install_discount(&mut self, source: Uid, amount: i16) {
+        self.offer_grant(source, Grant::Discount(amount));
+    }
+
+    pub(crate) fn offer_free_install(&mut self, source: Uid) {
+        self.offer_grant(source, Grant::Waive);
     }
 }
 
@@ -52,20 +81,20 @@ impl State {
         self.installation.free()
     }
 
-    pub(in crate::runner) fn offer_grant(&mut self, grant: Grant) {
+    /// Historical positions can supply a bare allowance without an issuer.
+    pub fn offer_install_discount(&mut self, amount: i16) {
         self.installation = Terms {
-            grant,
-            paid: Vec::new(),
-            selected: None,
+            grant: Grant::Discount(amount),
+            ..Terms::default()
         };
     }
 
-    pub fn offer_install_discount(&mut self, amount: i16) {
-        self.offer_grant(Grant::Discount(amount));
-    }
-
+    #[cfg(test)]
     pub(crate) fn offer_free_install(&mut self) {
-        self.offer_grant(Grant::Waive);
+        self.installation = Terms {
+            grant: Grant::Waive,
+            ..Terms::default()
+        };
     }
 
     pub(crate) fn cancel_install(&mut self) {
@@ -184,6 +213,8 @@ impl Suspended {
 #[serde(default)]
 struct Saved {
     install_discount: i16,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    install_grant_source: Option<Source>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     paid_install_discounts: Vec<(Option<Source>, i16)>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -247,6 +278,7 @@ impl From<Saved> for Terms {
             });
         Self {
             grant,
+            grant_source: s.install_grant_source,
             paid,
             selected,
         }
@@ -255,7 +287,10 @@ impl From<Saved> for Terms {
 
 impl From<Terms> for Saved {
     fn from(terms: Terms) -> Self {
-        let mut s = Self::default();
+        let mut s = Self {
+            install_grant_source: terms.grant_source,
+            ..Self::default()
+        };
         match terms.grant {
             Grant::Discount(n) => {
                 s.install_discount = n.saturating_add(terms.earned());

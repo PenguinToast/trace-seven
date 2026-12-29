@@ -260,6 +260,25 @@ fn variable_events_resolve_the_grip_cost_before_x_and_fund_the_adjusted_price_on
                 assert_eq!(visible.offers[i].credit_cost, i64::from(cost));
                 assert_eq!(view::action(&fork, &action)["amountOffer"]["pay"], cost);
             }
+            let owner = crate::Source::from(fork.piece(hardware).unwrap());
+            if accepted {
+                let mut legacy = fork.clone();
+                let mut prompt = serde_json::to_value(legacy.prompt).unwrap();
+                let earned = prompt["event_reduction"].as_object_mut().unwrap();
+                assert!(earned.remove("earned_at").is_some());
+                legacy.prompt = Some(serde_json::from_value(prompt).unwrap());
+                assert_eq!(
+                    serde_json::to_vec(&legacy.decision_scope()).unwrap(),
+                    serde_json::to_vec(&fork.decision_scope()).unwrap()
+                );
+                legacy.apply(choose(4)).unwrap();
+                assert_eq!(legacy.funding.as_ref().unwrap().cost, 2);
+                // A paid reduction keeps its public source through the X
+                // question, including if that copy's handle has since changed.
+                fork.piece_mut(hardware).unwrap().handle = fork.next_handle;
+                fork.next_handle += 1;
+                fork = restore(&fork);
+            }
             fork.apply(choose(4)).unwrap();
             let mut paid = restore(&fork);
             let cost = 4 - reduction;
@@ -292,7 +311,7 @@ fn variable_events_resolve_the_grip_cost_before_x_and_fund_the_adjusted_price_on
             assert_eq!(
                 paid.activity().modifiers.iter().any(|m| matches!(m,
                 crate::ModifierChange::Price { source: Some(c), base:4, paid:2, amount:-2, .. }
-                    if c.uid == hardware)),
+                    if *c == owner)),
                 accepted
             );
         }

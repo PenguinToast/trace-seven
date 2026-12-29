@@ -188,8 +188,7 @@ impl Answers {
         &mut self,
         seat: &Seat<'_>,
         attack: &Attack,
-        targets: &[(Guard, i64)],
-        discount: i64,
+        targets: &[(Guard, PrintId)],
     ) -> bool {
         let runner = &seat.view.runner;
         if targets.is_empty() || runner.deck <= 0 {
@@ -199,7 +198,6 @@ impl Answers {
             return false;
         };
         for &id in pool.keys().filter(|id| id.card().kind == Kind::Program) {
-            let price = i64::from(id.card().cost.unwrap_or_default());
             let Some(fee) = definition(id).and_then(Definition::program_search_fee) else {
                 continue;
             };
@@ -211,8 +209,25 @@ impl Answers {
             if !held && copies == 0 {
                 continue;
             }
-            let cost = i64::from(fee) + (price - discount).max(0);
-            let choices: Vec<_> = targets.iter().map(|&(wall, n)| (wall, n + cost)).collect();
+            let Some(price) =
+                seat.install_cost(id, InstallFrom::Standard(0), None, InstallWindow::NextTurn)
+            else {
+                continue;
+            };
+            let (cash, used) = seat.install_payment(id, price, None, 0);
+            let choices: Vec<_> = targets
+                .iter()
+                .filter_map(|&(wall, target)| {
+                    let price = seat.install_cost(
+                        target,
+                        InstallFrom::Standard(0),
+                        None,
+                        InstallWindow::NextTurnAfterProgram,
+                    )?;
+                    let (due, _) = seat.install_payment(target, price, None, used);
+                    Some((wall, due + cash + i64::from(fee)))
+                })
+                .collect();
             if self.choices(
                 attack,
                 &choices,

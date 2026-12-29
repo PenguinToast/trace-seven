@@ -12,7 +12,7 @@ import { sharedAbilitySource } from './abilitySources.ts'
 import { ChoiceSource } from '../cards/ChoiceSource.tsx'
 import { richText } from '../richText.tsx'
 import { StrengthReadout } from '../cards/CardTokens.tsx'
-import { breakCost, canBreak } from '../../engine/breakPlan.ts'
+import { canBreak } from '../../engine/breakPlan.ts'
 import type { Action, BreakQuote, Face } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
 import { Readout } from './Readout.tsx'
@@ -22,8 +22,7 @@ import type { BoardControls } from './useTableControls.ts'
 import { slots } from './shortcuts.ts'
 import type { TableShortcuts } from './useTableShortcuts.ts'
 import { cardLocations, rigCopies } from './choiceLabels.ts'
-import { breakPrice, fullBreakPrice } from './presentation.ts'
-import { paymentTotal, quotedPayment, splitPrice, totalPrice, trashesBreaker } from './breakPayment.ts'
+import { paymentTotal, quotedBreak, splitPrice, trashesBreaker } from './breakPayment.ts'
 import { InlinePrice } from './BreakPayment.tsx'
 import './subroutines.css'
 
@@ -211,14 +210,12 @@ function useBreakPrices(controls: BoardControls, actions: Action[], live?: numbe
     }
   }, [controls.v, title])
   function quote(a: Action, n: number) {
-    const q = n ? a.breakQuote : undefined
-    const payment = quotedPayment(a, n)
-    const counters = q ? breakCost(q, n).breakCounter : a.breakCounter
-    const cost = payment ? totalPrice(payment) : q ? breakPrice(q, n) : fullBreakPrice(a)
+    const { payment, parts, price: cost } = quotedBreak(a, n)
+    const counters = parts.length === 1 && typeof parts[0] !== 'number' && parts[0].type !== 'grip' && parts[0]
     const price = cost && translate(cost)
     const math = payment && text(translate(splitPrice(payment)))
     const amount = payment ? <InlinePrice payment={payment} />
-      : <strong>{counters && !a.creditCost
+      : <strong>{counters
           ? translate(msg(counters.type === 'virus' ? '{0} virus' : '{0} power', counters.count))
           : price && richText(price)}</strong>
     return { payment, price, math, amount }

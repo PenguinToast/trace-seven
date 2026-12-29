@@ -2,7 +2,7 @@
 //! pipeline. Looking at cards is not a public reveal. Only the acting
 //! side gets the selection menu, and the chosen order survives a save.
 use super::{Action, Effect, Game, Kind, Piece, Result, Uid, definition};
-use crate::runner::discount::{self, Reduction};
+use crate::runner::discount::{self, EarnedReduction};
 use crate::{Side::Corp, cards};
 pub mod install;
 pub mod modes;
@@ -214,7 +214,7 @@ fn runner_demand(quote: &cards::orders::Quote) -> Option<cards::Selection> {
 fn amount_with(
     g: &Game,
     source: Uid,
-    reduction: Option<Reduction>,
+    reduction: Option<EarnedReduction>,
 ) -> Option<(&'static Amount, Budget)> {
     let printed = order_card(g, source)?.amount?;
     let rate = definition(g.piece(source)?.id)?
@@ -308,7 +308,7 @@ pub(crate) fn choose_amount(g: &mut Game, source: Uid) -> Result<()> {
 pub(crate) fn choose_amount_with(
     g: &mut Game,
     source: Uid,
-    reduction: Option<Reduction>,
+    reduction: Option<EarnedReduction>,
 ) -> Result<()> {
     let (printed, budget) =
         amount_with(g, source, reduction).ok_or("Missing amount instruction")?;
@@ -335,7 +335,7 @@ pub(crate) fn commit_amount(
     g: &mut Game,
     source: Uid,
     n: i16,
-    reduction: Option<Reduction>,
+    reduction: Option<EarnedReduction>,
 ) -> Result<()> {
     let (printed, budget) =
         amount_with(g, source, reduction).ok_or("Missing amount instruction")?;

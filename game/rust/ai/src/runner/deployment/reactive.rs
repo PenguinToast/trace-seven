@@ -25,7 +25,7 @@ struct Passage {
 impl Seat<'_> {
     pub(crate) fn host_break_capacity(&self, id: PrintId) -> Option<usize> {
         let mut tool = Seen::default();
-        self.install_counters(&mut tool, id);
+        self.install_counters(&mut tool, id, None);
         definition(id)?
             .abilities
             .iter()
@@ -281,16 +281,16 @@ impl<'a> Route<'a> {
             }
             let Some(d) = rules(source) else { continue };
             let heap = d.heap_install;
-            let (fee, discount) = if let Some(heap) = heap {
+            let (fee, from) = if let Some(heap) = heap {
                 if heap.trade_hint.is_some() || s.heap_locked() {
                     continue;
                 }
-                (0, i64::from(heap.discount))
+                (0, InstallFrom::Heap(i64::from(heap.discount)))
             } else if let Some(fee) = d.program_search_fee() {
                 if self.stack.is_none() {
                     self.stack = s.remaining_stack();
                 }
-                (i64::from(fee), 0)
+                (i64::from(fee), InstallFrom::Standard(0))
             } else {
                 continue;
             };
@@ -317,8 +317,7 @@ impl<'a> Route<'a> {
                 }
                 let power = s.buy_for_layer(&mut tool, ice);
                 let p = s.reactive_passage(&tool, ice, self.weaken)?;
-                let (price, used) =
-                    s.program_install_price(id, discount, retired, self.install_spend)?;
+                let (price, used) = s.install_price(id, from, retired, self.install_spend)?;
                 let cost = fee + price + power + p.price.credits;
                 let key = (cost, !p.keep, p.weaken, id);
                 if choice.as_ref().is_none_or(|(k, _, _, _, _)| key < *k) {

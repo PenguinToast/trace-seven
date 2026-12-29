@@ -70,8 +70,10 @@ impl Seat<'_> {
                 {
                     continue;
                 }
-                let gross = offer.map_or_else(|| i64::from(id.card().cost.unwrap_or(0)), cost);
-                let install = self.uncommitted_install(id, gross);
+                let Some(install) = self.uncommitted_install(id, InstallWindow::Current, offer)
+                else {
+                    continue;
+                };
                 let best = v
                     .servers
                     .iter()
@@ -266,13 +268,18 @@ impl Seat<'_> {
                 let payout = economy::Income::from_print(id, None)
                     .filter(|e| e.clicks == 1)
                     .map_or(0, |e| e.credits.max(0));
-                let mut cost = self.upfront_cost(id);
-                if matches!(
+                let cost = if matches!(
                     id.card().kind,
                     Kind::Program | Kind::Resource | Kind::Hardware
                 ) {
-                    cost = self.uncommitted_install(id, cost as i64) as usize;
-                }
+                    if id.card().unique && self.installed(id.name()) {
+                        return 0;
+                    }
+                    self.uncommitted_install(id, InstallWindow::Current, None)
+                        .unwrap_or(0) as usize
+                } else {
+                    self.upfront_cost(id)
+                };
                 cost.saturating_sub(visit.min(payout) as usize)
             })
             .max()

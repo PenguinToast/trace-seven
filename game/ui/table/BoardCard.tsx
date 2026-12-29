@@ -10,7 +10,7 @@ import { cardIntent } from './cardIntent.ts'
 import { handAngle } from './drawFeedback.ts'
 import { hostDrop, installFollowup, isMovementDecision, isCardPick, playDrop } from './board.ts'
 import { readingFace } from '../cards/cardStats.ts'
-import { breakCost } from '../../engine/breakPlan.ts'
+import { quotedBreak } from './breakPayment.ts'
 import { cards } from '../../catalog.ts'
 import type { Action, Face, Side } from '../../types.ts'
 import { inspectMenu } from '../cards/inspectMenu.ts'
@@ -76,10 +76,9 @@ function useCard({ controls, face: f, owner = 'corp', handIndex: i, destination,
     return !picked || (offer?.partial && offer.action) ? offer : undefined
   }, [v, f, plays, picked, quick, reviewPlay, taught, dest?.action, inHand, fromPile, fromHost, scored, controls.editInstall, count, sources])
   const direct = intent?.action
-  const selectedQuote = intent?.partial && direct?.breakQuote
-  const price = selectedQuote ? breakCost(selectedQuote, controls.breaks.picked.length) : direct
-  const counters = price?.counterBoost ?? price?.breakCounter
-  const credits = price && 'credits' in price ? price.credits : direct?.creditCost
+  const parts = direct && (intent?.partial || direct.counterBoost || direct.breakCounter)
+    ? quotedBreak(direct, intent?.partial ? controls.breaks.picked.length : 0).parts : undefined
+  const breakParts = parts?.some(p => typeof p !== 'number') ? parts : undefined
   const draft = direct && isCardPick(direct) ? controls.selection : undefined
   const staged = !!(direct && draft?.picked(direct))
   const blocked = !!(direct && draft?.blocked(direct))
@@ -202,7 +201,7 @@ function useCard({ controls, face: f, owner = 'corp', handIndex: i, destination,
   })
   const display = {
     f, owner, back: controls.cardBacks?.[owner], hand: i !== undefined, angle, kept, stack, scoreRow, scored, copyNumber,
-    identify, fromPile, fromHost, picked, staged, blocked, review, counters, credits, dragHint, choiceNote,
+    identify, fromPile, fromHost, picked, staged, blocked, review, breakParts, dragHint, choiceNote,
     replace: canDrag && controls.memoryControls && !!drop?.programTargets?.length,
     agenda: !!zone && v.side === 'runner' && v.corp.hand.includes(f),
     committed: !!v.pickProgress?.picked.includes(f.uid),
@@ -214,7 +213,7 @@ function useCard({ controls, face: f, owner = 'corp', handIndex: i, destination,
     pay: pay && { amount: pay.amount, full: pay.full },
     intent: intent && { badgeMessage: intent.badgeMessage, noteMessage: intent.noteMessage, alternatives: intent.alternatives,
       trash: intent.trash, clicks: intent.clicks, boardPrice: intent.boardPrice, partial: intent.partial },
-    selectedCount: selectedQuote ? count : undefined,
+    selectedCount: intent?.partial ? count : undefined,
     button: {
       ...control(dest ? undefined : direct),
       ...here((!zone || fromPile) && guide?.card === f.uid),

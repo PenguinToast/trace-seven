@@ -66,6 +66,15 @@ Check single instructions and ordered groups before dispatch. A declined
 or prevented jack-out leaves the window open. Instructions already resolving
 and reactions to leaving the encounter keep their own continuations.
 
+For [prevention](rules/src/prevention/interrupt.rs), identify the innermost
+window before testing the damage type, amount, tags or run ending. If
+the inner hit is meat damage, a net damage interrupt cannot reach a net
+hit underneath it. During card selection the damage picker owns its hit.
+A reminder can still show suspended damage. A pending run ending belongs
+to one visit, even after reopening. Recheck the observing installation
+for a lone reaction as well as a group. A copy spent in the inner window
+cannot be used again on return.
+
 A [trace interrupt](rules/src/trace.rs) uses the innermost contest for
 eligibility, disclosure and changes to base strength. Before bidding,
 retain the installations that can reduce this trace. If one is spent

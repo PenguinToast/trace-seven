@@ -1937,6 +1937,40 @@ fn buy_a_host_only_when_it_can_install_the_needed_program_from_either_pile() {
 }
 
 #[test]
+fn muse_spends_the_first_rebate_and_sponsor_once_before_the_heap_discount() {
+    for (credits, affordable) in [(0, false), (1, true)] {
+        let mut p = access_position(json!({
+            "runner":{"credits":credits,"hand":["muse","surfer","surfer","surfer"],
+                "discard":["corroder"],"deck":["mimic"]},
+            "rig":["dzmz_optimizer","reboot_chronicle",{"id":"reboot_sahasrara","counters":{"credit":1}}],
+            "servers":[{"id":"rd","ice":[{"id":"ice_wall","rezzed":true}]},
+                       {"id":"hq","ice":[{"id":"ice_wall","rezzed":true}]}]
+        }));
+        p.own = list(json!({"muse":1,"surfer":3,"corroder":1,"mimic":1,"sure_gamble":8}));
+        p.opponent = list(json!({"ice_wall":2,"offworld_office":3}));
+        inspect(&p, |s| {
+            let host = s
+                .view
+                .offers
+                .iter()
+                .find(|a| a.id == Some(print("muse")))
+                .unwrap();
+            assert_eq!(cost(host), 1);
+            assert_eq!(
+                s.hosted_stack_value(host, rules(host).unwrap()).unwrap() > 0,
+                affordable
+            );
+        });
+        if affordable {
+            p.choose(|a| a.kind == "play" && a.id == Some(print("muse")));
+            settle(&mut p);
+            assert!(piece(&p, "corroder"));
+            assert_eq!(p.game.runner.credits, 0);
+        }
+    }
+}
+
+#[test]
 fn spend_a_campaign_balance_on_an_eligible_install_before_the_next_payout() {
     let mut p = access_position(json!({
         "runner":{"credits":2,"hand":["open_market","the_class_act","cleaver","cleaver"]},

@@ -5,10 +5,11 @@ import { english, msg } from '../../engine/messages.ts'
 import { packBoard, playbackWriter, restorePlayback } from '../../engine/playback.ts'
 import { moveMessage, playedMove, readPlaybackMove } from '../../engine/playbackMove.ts'
 import { checkStoredBoard } from '../../engine/replayBoard.ts'
+import { groupBreaks, visibleBreakSlots } from '../../ui/table/breakFeedback.ts'
 import { runIce } from '../../decisionLabels.ts'
 import { authorMove, boardMove, decisionId, encounterRows } from '../../liveMove.ts'
 import { importReplay } from '../../ui/table/importReplay.ts'
-import { quotedPayment, totalPrice, splitPrice } from '../../ui/table/breakPayment.ts'
+import { quotedBreak, totalPrice, splitPrice } from '../../ui/table/breakPayment.ts'
 import { summarizeChanges } from '../../ui/table/changeSummary.ts'
 import type { View } from '../../types.ts'
 import { breakCaptions, replayBreak } from '../../ui/table/replayBreak.ts'
@@ -101,7 +102,7 @@ function recorded(breaker: keyof typeof encounters, subs?: number[]) {
   const { views, moves } = restorePlayback(w.tape)
   const move = moves![1]
   assert(move.kind === 'break')
-  return { move, before: views[0], after: views[1], quote: quotedPayment(a, subs?.length ?? 0) }
+  return { move, before: views[0], after: views[1], quote: quotedBreak(a, subs?.length).payment }
 }
 
 test('A saved Marjanah shortcut separates strength from the discounted break using its actual debits', () => {
@@ -117,7 +118,9 @@ test('A saved Marjanah shortcut separates strength from the discounted break usi
   assert.equal(replayBreak(move, before, { ...after, events: after.events!.slice(0, -1) }).receipt, undefined)
   assert.equal(replayBreak({ ...move, credits: 3 }, before, after).receipt, undefined)
   assert.equal(replayBreak({ ...move, breaker: { id: 'marjanah', uid: 'other' } }, before, after).receipt, undefined)
-  assert.equal(replayBreak({ ...move, subroutines: [1] }, before, after).receipt, undefined)
+  const unrelated = replayBreak({ ...move, subroutines: [1] }, before, after)
+  assert.equal(unrelated.receipt, undefined)
+  assert.doesNotMatch(english(unrelated.message), /Paid so far|Broke #/)
   assert.doesNotMatch(english(replayBreak({ ...move, breaker: { hidden: true } }, before, after).message), /Marjanah/)
   assert.equal(replayBreak(move, after, after).receipt, undefined)
 })
@@ -297,12 +300,12 @@ test('Mixed-cost breaks show one strength payment and one surcharge per counter 
   const { move, before, after } = recorded('revolver', [0, 1])
   const pump = samples.view('recorded/before', encounters.revolver).actions.find(a => a.breakQuote)!
   const selection = { ...pump, breakQuote: { ...pump.breakQuote!, price: 1 } }
-  const both = quotedPayment(selection, 2)!
+  const both = quotedBreak(selection, 2).payment!
   assert.equal(english(totalPrice(both)), '4₡ + 2 power counters')
   assert.equal(english(splitPrice(both)), 'Strength 2₡ · Break 2₡ + 2 power counters')
-  assert.equal(english(totalPrice(quotedPayment(selection, 1)!)), '3₡ + 1 power counter')
-  assert.deepEqual(quotedPayment({ ...pump, creditCost: 4, boostCredits: 2,
-    breakCounter: { type: 'power', count: 2 } }, 0), both)
+  assert.equal(english(quotedBreak(selection, 1).price!), '3₡ + 1 power counter')
+  assert.deepEqual(quotedBreak({ ...pump, creditCost: 4, boostCredits: 2,
+    breakCounter: { type: 'power', count: 2 } }).payment, both)
   const quoted = { ...move, credits: 4 }
   const fees = after.boardReceipts!.map(r => {
     assert(r.kind === 'counter' && r.action && r.event)
@@ -319,6 +322,62 @@ test('Mixed-cost breaks show one strength payment and one surcharge per counter 
   const partial = replayBreak(quoted, before, first)
   assert(!partial.receipt)
   assert.match(english(partial.message), /^Requested · .*4₡ · 2 power counters · Broke #1 · Paid so far · 3₡ \+ 1 power counter$/)
+})
+
+test('A mixed quote preserves both counter payments in the compact price and its explanation', () => {
+  const offer = samples.view('recorded/before', encounters.revolver).actions.find(a => a.breakQuote)!
+  const counterBoost = { type: 'virus' as const, count: 1 }
+  const breakCounter = { type: 'power' as const, count: 2 }
+  const full = quotedBreak({ ...offer, counterBoost, breakCounter, boostCredits: 0, creditCost: 1 })
+  assert.deepEqual(full.parts, [counterBoost, 1, breakCounter])
+  assert.equal(english(full.price!), '1 virus counter + 1₡ + 2 power counters')
+  const picked = quotedBreak({ ...offer, breakQuote: {
+    ...offer.breakQuote!, counterBoost, breakCounter, boost: 0, price: 1, per: 2,
+  } }, 2)
+  assert.deepEqual(picked, full)
+  assert.equal(english(splitPrice(full.payment!)), 'Strength 1 virus counter · Break 1₡ + 2 power counters')
+})
+
+test('The same rows moving, new rows in old slots and a prior recording keep distinct break evidence', async () => {
+  const { move, before, after } = recorded('revolver', [0, 1])
+  const [a, b, added] = ['original_00001', 'original_00002', 'new_grant_0001']
+  const face = runIce(before)!
+  face.subs = face.subs!.map((s, i) => ({ ...s, rowId: [a, b][i] }))
+  const request = after.resources![0].action!.key
+  const breakActivations = [request, ...after.boardReceipts!.map(d => d.action!.key)].map(activation => ({ request, activation }))
+  const end = msg('End the run.')
+  async function replay(ids?: string[][], shifted = false) {
+    const w = playbackWriter({ version: 'test', perspective: 'runner', branch: 0 })
+    w.append({ kind: 'opening' }, () => packBoard(before))
+    const events = after.events!.map(e => {
+      if (e.kind !== 'run' || !e.break) return e
+      const i = e.break.indices[0]
+      return { ...e, break: { ...e.break, indices: [shifted ? i + 1 : i], rowIds: ids?.[i] } }
+    })
+    w.append(move, () => packBoard({ ...after, events, breakActivations, statChanges: [{
+      stat: 'subroutines', uid: face.uid, side: 'corp', cause: { kind: 'hidden' },
+      from: [end, end], to: [end, end, end], previousRows: [null, 0, 1],
+    }] }))
+    const { tape } = await importReplay(new Blob([JSON.stringify(w.tape)]))
+    return breakCaptions(tape).get(1)!
+  }
+  const grouped = groupBreaks(after.events!.map(e => e.kind === 'run' && e.break
+    ? { ...e, break: { ...e.break, rowIds: e.break.indices.map(i => [a, b][i]) } } : e))
+  const hits = grouped.flatMap(e => e.kind === 'run' && e.break ? [e.break] : [])
+  assert.deepEqual(hits.map(hit => hit.rowIds), [[a, b]])
+  const [first, second] = face.subs
+  const newGrant = { ...first, rowId: added }
+  assert.deepEqual(visibleBreakSlots(hits[0], { ...face, subs: [newGrant, first, second] }), [1, 2])
+  assert.deepEqual(visibleBreakSlots(hits[0], { ...face, subs: [newGrant, second] }), [1])
+  const moved = await replay([[a], [b]], true)
+  assert.deepEqual(moved.receipt, replayBreak(move, before, after).receipt)
+  assert(moved.receipt)
+  for (const alternative of [await replay([[added], [b]]), await replay(undefined, true)]) {
+    assert(!alternative.receipt)
+    assert.match(english(alternative.message), /^Requested · .* · Broke #.* · Paid so far · 2₡ \+ 2 power counters$/)
+  }
+  await assert.rejects(replay([[a, b], [b]]))
+  await assert.rejects(replay([['invalid'], [b]]))
 })
 
 test('A paid boost can pause before any rows resolve, and a later break can also finish its parent', () => {

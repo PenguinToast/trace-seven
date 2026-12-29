@@ -254,7 +254,7 @@ fn offer_run_card(g: &mut Game) -> Result<bool> {
             actor = Corp;
         }
         HeapProgram => {
-            g.runner_state.offer_free_install();
+            g.offer_free_install(source);
             if runner::heap_programs(g).next().is_none() {
                 g.runner_state.cancel_install();
                 return Ok(false);

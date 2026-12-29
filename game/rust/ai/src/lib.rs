@@ -78,6 +78,7 @@ mod trace;
 
 use trace7_rules::cards::{Class, Definition, Effect, Modifier, ai::Hint, definition};
 use trace7_rules::observation::{Card as Seen, Observation, Offer, Player, Row, Server};
+use trace7_rules::runner::{InstallFrom, InstallWindow};
 use trace7_rules::{Card, Kind, PrintId};
 
 const APPRENTICE: u8 = 0;
@@ -280,7 +281,7 @@ impl Seat<'_> {
         rig
     }
 
-    fn rig(&self) -> impl Iterator<Item = &Seen> {
+    fn rig(&self) -> impl Iterator<Item = &Seen> + Clone {
         let rig = self.estimates.rig.get_or_init(|| self.visible_rig());
         self.view.rig[..rig.prefix]
             .iter()

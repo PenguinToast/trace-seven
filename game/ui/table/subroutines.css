@@ -194,8 +194,8 @@ button.subNumber {
 .subRow.wasFired .subNumber::after { color: var(--ember); }
 .task[data-unrezzed] .subRow, .task[data-unrezzed] .subNumber { color: var(--dim); border-color: transparent; }
 .subRow .sr-only { position: absolute; clip-path: inset(50%); }
-.breakChipPrice { display: block; white-space: nowrap; letter-spacing: 0; }
-.breakChipPrice svg { width: .87em; height: .95em; vertical-align: -.1em; }
+.breakChipPrice { display: block; text-wrap: balance; font-size: .92em; letter-spacing: 0; }
+.breakChipPrice .breakAmount svg { width: .87em; height: .95em; vertical-align: -.1em; }
 .breakMath { grid-column: 1; color: #c5dfe0; font: .93em/1.1 cond; text-wrap: balance; }
 .breakAmount { white-space: nowrap; }
 .quoteSlot .gripAmount { white-space: normal; }

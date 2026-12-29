@@ -1341,13 +1341,16 @@ fn queue_window(g: &mut Game, mut pending: Vec<Trigger>, checkpoint: Checkpoint)
         // Keep even a single trigger pending if a checkpoint or the Corp's
         // reactions can intervene before it resolves. In particular, an
         // agenda can move an installed or heap observer during scoring.
-        // An earlier reaction or nested trace can consume the hardware
-        // waiting for the encounter or about to interrupt its parent.
+        // A nested effect can consume an interrupt's source. Keep the
+        // observer until its turn so leaving play retires the offer.
         [t] if !matches!(checkpoint, Checkpoint::InstallConflicts)
             && g.runner_state.heap_targets.is_empty()
             && t.order_window() != Some(crate::OrderWindow::Score)
             && t.encounter.is_none()
-            && t.event != Event::BeforeTrace
+            && !matches!(
+                t.event,
+                Event::BeforeTrace | Event::BeforeTag | Event::BeforeNetDamage | Event::WouldEndRun
+            )
             && (t.event != Event::RootRezzed || g.active == Runner) =>
         {
             t.resolve(g)

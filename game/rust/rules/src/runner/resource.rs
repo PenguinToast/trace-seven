@@ -280,7 +280,7 @@ pub(super) fn options(g: &Game, p: &Pending, out: &mut Vec<Action>) {
 }
 
 pub(super) fn install_discounted(g: &mut Game, source: Uid, discount: i16) -> Result<()> {
-    g.runner_state.offer_install_discount(discount);
+    g.offer_install_discount(source, discount);
     if install::from_grip(g).next().is_some() {
         ask(g, source, Question::Install)
     } else {

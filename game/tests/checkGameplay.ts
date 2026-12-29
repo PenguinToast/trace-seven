@@ -72,7 +72,7 @@ export function checkGameplay(path: string, file: ts.SourceFile, problems: strin
         const expr = ts.isConditionalExpression(call.parent) ? call.parent : call
         const parent = ts.isParenthesizedExpression(expr.parent) ? expr.parent.parent : expr.parent
         const fallback = ts.isBinaryExpression(parent) && parent.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken
-        const priorPrice = path === 'ui/table/presentation.ts' && args[0]?.getText() === 'q.otherCost'
+        const priorPrice = path === 'ui/table/breakPayment.ts' && args[0]?.getText() === 'q.otherCost'
         if (!(fallback || priorPrice) || !args[0] || !(ts.isIdentifier(args[0]) || ts.isPropertyAccessExpression(args[0]) ||
             ts.isElementAccessExpression(args[0])) || rawCardName(args[0], checker)) issue(key, 'Relay only recorded text without a structured message in @legacy')
       }

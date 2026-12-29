@@ -505,7 +505,8 @@ impl Seat<'_> {
                 if n == 0 || !accepts(id) {
                     return None;
                 }
-                let price = (i64::from(id.card().cost?) - discount).max(0);
+                let (price, _) =
+                    self.install_price(id, InstallFrom::Standard(discount), None, None)?;
                 if price > cash {
                     return None;
                 }

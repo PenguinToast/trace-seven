@@ -317,7 +317,9 @@ impl Seat<'_> {
         let Some(d) = definition(id) else {
             return false;
         };
-        let fee = i64::from(id.card().cost.unwrap_or_default());
+        let Some(fee) = self.opening_price(id) else {
+            return false;
+        };
         if fee > self.credits || d.has_play_restrictions() {
             return false;
         }

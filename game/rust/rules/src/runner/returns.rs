@@ -87,7 +87,7 @@ pub(super) fn offer_install(
     cards: Option<GripInstall>,
     review_target: bool,
 ) -> Result<()> {
-    g.runner_state.offer_grant(grant);
+    g.offer_grant(source, grant);
     let amount = g.runner_state.install_discount();
     if candidates(g, cards).next().is_some() {
         interrupt(

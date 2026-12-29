@@ -153,7 +153,11 @@ impl Game {
             // Include it only in the authenticated decision scope.
             self.random_index,
             run,
-            self.prompt,
+            self.prompt.map(|mut prompt| {
+                // Receipt attribution does not change the available X values.
+                prompt.event_reduction = prompt.event_reduction.map(|r| r.signed());
+                prompt
+            }),
             self.legal_start_question(),
             pending,
             &self.replacement,

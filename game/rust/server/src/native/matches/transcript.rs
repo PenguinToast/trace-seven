@@ -1976,6 +1976,7 @@ fn fact(
             source,
             ice,
             indices,
+            rows,
             live,
             full,
             clicks,
@@ -1988,6 +1989,15 @@ fn fact(
             {
                 event["break"] = json!({"source":{"uid":uid,"id":source.print.name()},
                     "ice":{"uid":target,"id":ice.print.name()}, "indices":indices,"live":live,"full":full});
+                // These are the same opaque handles as the visible ice.
+                // Never disclose the grant or the Runner's intended rows.
+                if !rows.is_empty() {
+                    event["break"]["rowIds"] = json!(
+                        rows.iter()
+                            .map(|&id| game.row_handle(id))
+                            .collect::<Vec<_>>()
+                    );
+                }
                 if source.uid == ice.uid && (paid > 0 || *clicks > 0) {
                     let key = match (*clicks > 0, indices.len() == 1) {
                         (true, true) => "Runner spends {clicks} and breaks {n} subroutine",

@@ -287,9 +287,9 @@ pub struct Player {
     /// The v1 policy wire format carries only the signed cost modifier.
     #[serde(
         rename = "event_adjustment",
-        serialize_with = "crate::runner::EventTerms::policy_adjustment"
+        serialize_with = "crate::runner::RunnerPrices::policy_adjustment"
     )]
-    pub event_terms: crate::runner::EventTerms,
+    pub prices: crate::runner::RunnerPrices,
     /// Corp-only turn history for advancement costs that depend on
     /// any installation from HQ, including installations of other cards.
     pub installed_hq: bool,
@@ -449,6 +449,10 @@ pub struct ArchiveRecovery {
 
 #[derive(Clone, Default, Debug, Hash, PartialEq, serde::Serialize)]
 pub struct Card {
+    /// Visible text borrowed by an installation. Its physical print and
+    /// counters stay on the owner. The v1 policy still uses physical prints.
+    #[serde(skip)]
+    pub borrowed_print: Option<PrintId>,
     pub archive_recovery: Option<ArchiveRecovery>,
     pub refund: Option<RefundWindow>,
     pub used: Vec<bool>,

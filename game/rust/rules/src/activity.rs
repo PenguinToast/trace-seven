@@ -780,6 +780,10 @@ pub enum Occurrence {
         source: Source,
         ice: Source,
         indices: Vec<usize>,
+        /// Positions describe the resolution. Only encounter identities
+        /// can relate them to a request made before a grant changed.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        rows: Vec<crate::run::RowId>,
         live: usize,
         full: bool,
         #[serde(default, skip_serializing_if = "crate::is_default")]

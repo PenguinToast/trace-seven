@@ -1,4 +1,5 @@
-import type { SubroutineBreak } from '../../types.ts'
+import { visibleBreakSlots } from './breakFeedback.ts'
+import type { Face, SubroutineBreak } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { animateHalo } from './iceRez.ts'
 import { encounterTarget, tether } from './runTether.ts'
@@ -47,7 +48,7 @@ function brokenRows(panel: Element, indices: readonly number[]) {
   })
 }
 
-export function animateBreak(hit: SubroutineBreak, moves: Animation[], delay: number) {
+export function animateBreak(hit: SubroutineBreak, face: Face | undefined, moves: Animation[], delay: number) {
   const ice = encounterTarget(hit.ice.uid)
   // Hosted breakers fire from their tab. A trojan on this very ice
   // already lights its socket and needs no trail back onto its own host.
@@ -57,7 +58,7 @@ export function animateBreak(hit: SubroutineBreak, moves: Animation[], delay: nu
   const panel = document.querySelector('.task[data-ice="' + CSS.escape(hit.ice.uid) + '"]')
   const target = visibleBox(ice)
   const start = visibleBox(source)
-  const rows = panel ? brokenRows(panel, hit.indices) : []
+  const rows = panel ? brokenRows(panel, visibleBreakSlots(hit, face)) : []
   const edge = panel?.getBoundingClientRect().left ?? 0
 
   const iceAt = delay + (start ? 82 : 0)

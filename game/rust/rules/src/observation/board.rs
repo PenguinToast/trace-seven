@@ -150,6 +150,8 @@ impl<'a> Projection<'a> {
             card.trash_blocked = g.runner_trash_blocked(p);
         } else if installed && card.id.is_some() && p.faceup {
             card.access_tool_grip = g.access_tool_grip(p);
+            let text = g.ability_print(p);
+            card.borrowed_print = (text != p.id).then_some(text);
         }
         if card.id.is_none() {
             return card;
@@ -539,7 +541,7 @@ impl Projection<'_> {
                 stats.ran_this_turn = g.active == Runner && !g.ran.is_empty();
                 stats.trash_resource_price = Some(g.trash_resource_price().into());
                 stats.successful_run = g.active == Runner && !g.successful.is_empty();
-                stats.event_terms = crate::runner::EventTerms::observe(g);
+                stats.prices = crate::runner::RunnerPrices::observe(g);
                 stats.trashable_access = g.trashable_access_visible_to(self.seat);
                 if g.active == Runner || g.run.is_some() {
                     stats.passage.breached_hq = g.breached.iter().any(|s| s == "hq");

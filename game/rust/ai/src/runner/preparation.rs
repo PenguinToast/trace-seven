@@ -203,7 +203,10 @@ impl Seat<'_> {
                 continue;
             }
             for (&id, &n) in &stack {
-                let price = i64::from(id.card().cost.unwrap_or_default());
+                let Some((price, _)) = self.install_price(id, InstallFrom::Standard(0), None, None)
+                else {
+                    continue;
+                };
                 if n == 0
                     || self.installed(id.name())
                     || price > self.credits

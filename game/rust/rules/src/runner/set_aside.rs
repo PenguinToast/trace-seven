@@ -43,7 +43,7 @@ pub(super) fn reserve(g: &mut Game, source: Uid, count: u8, discount: i16, keep:
         g.runner_state.reserved.push((source, p.uid));
         g.runner.resolving.push(p);
     }
-    g.runner_state.offer_install_discount(discount);
+    g.offer_install_discount(source, discount);
     g.effects(
         Runner,
         source,
@@ -74,7 +74,7 @@ pub(super) fn reserve_to_program(g: &mut Game, source: Uid, discount: i16) -> Re
         g.runner_state.reserved.push((source, p.uid));
         g.runner.resolving.push(p);
     }
-    g.runner_state.offer_install_discount(discount);
+    g.offer_install_discount(source, discount);
     g.effects(
         Runner,
         source,
@@ -207,7 +207,7 @@ fn hold(g: &mut Game, source: Uid, mut count: u8, kind: Kind) -> Result<()> {
         g.runner_state.held_install.push(p.uid);
         g.runner.resolving.push(p);
     }
-    g.runner_state.offer_free_install();
+    g.offer_free_install(source);
     if eligible(g, kind).next().is_none() {
         shuffle(g)?;
         return finish(g);

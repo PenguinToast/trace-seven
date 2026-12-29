@@ -517,35 +517,20 @@ impl Game {
         if self.is_finished() {
             return None;
         }
-        self.prevention.as_deref().or_else(|| {
-            self.queue.iter().rev().find_map(|t| match t {
-                Task::Prevent(batch) => Some(batch.as_ref()),
-                _ => None,
-            })
-        })
+        self.prevention
+            .as_deref()
+            .or_else(|| interrupt::suspended_hit(self))
     }
 
     pub fn pending_net(&self) -> usize {
-        self.queue
-            .iter()
-            .rev()
-            .find_map(|t| match t {
-                Task::Prevent(p) if p.kind == Damage::Net => Some(p.remaining),
-                _ => None,
-            })
-            .unwrap_or(0)
+        interrupt::net(self).map_or(0, |(_, hit)| hit.remaining)
     }
 
     pub(crate) fn prevent_net(&mut self, source: Uid, amount: usize) -> Result<()> {
-        let pending = self
-            .queue
-            .iter_mut()
-            .rev()
-            .find_map(|t| match t {
-                Task::Prevent(p) if p.kind == Damage::Net => Some(p),
-                _ => None,
-            })
-            .ok_or("No pending net damage")?;
+        let (slot, _) = interrupt::net(self).ok_or("No pending net damage")?;
+        let Some(Task::Prevent(pending)) = self.queue.get_mut(slot) else {
+            return Err("Missing damage window");
+        };
         if pending.remaining == 0 {
             return Err("Damage already prevented");
         }
@@ -620,13 +605,15 @@ impl Game {
         if pending.corp_net.is_some() && pending.remaining > 0 && self.active == Side::Corp {
             return self.net_observers(pending);
         }
-        if std::mem::take(&mut pending.runner_net)
-            && pending.remaining > 0
-            && crate::runner::active(self)
-                .any(|p| self.matches_trigger(p, crate::Event::BeforeNetDamage))
-        {
+        if std::mem::take(&mut pending.runner_net) && pending.remaining > 0 {
             self.queue.push(Task::Prevent(Box::new(pending)));
-            return crate::runner::notify(self, crate::Event::BeforeNetDamage);
+            if interrupt::runner_reacts(self, Event::BeforeNetDamage)? {
+                return Ok(());
+            }
+            let Some(Task::Prevent(hit)) = self.queue.pop() else {
+                return Err("Missing damage window");
+            };
+            pending = *hit;
         }
         while pending.remaining > 0 {
             if pending.selected.is_none() {

@@ -52,8 +52,9 @@ pub mod stack;
 pub mod targets;
 pub(crate) use depths::heap_installable;
 pub use install::{
-    EventTerms, PaidInstall, ProgramReview, ProjectedEvent, conflicts, cost, enforce_memory,
-    install_price, max_memory, memory, needs_memory, printed_cost, replacement_options,
+    InstallFrom, InstallWindow, PaidInstall, ProgramReview, ProjectedEvent, RunnerPrices,
+    conflicts, cost, enforce_memory, install_price, max_memory, memory, needs_memory, printed_cost,
+    replacement_options,
 };
 pub(crate) use install::{InstallStage, after_program_trash};
 pub use install::{Suspended as SuspendedInstall, memory_cost};
@@ -921,7 +922,7 @@ pub(crate) fn install_reverse(
     };
     let mut candidate = event.clone();
     candidate.id = reverse;
-    g.runner_state.offer_free_install();
+    g.offer_free_install(uid);
     if !install::eligible(g, &candidate) {
         g.runner_state.cancel_install();
         return Ok(());
@@ -970,7 +971,7 @@ pub(crate) fn install_on_source(g: &mut Game, source: Uid, uid: Uid) -> Result<(
     card.faceup = true;
     card.host = Some(source);
     g.runner_state.return_to = Some((g.phase, g.side));
-    g.runner_state.offer_free_install();
+    g.offer_free_install(source);
     g.runner_state.select_install(uid, from, None, None);
     install::install_on_source(g, card)
 }
@@ -999,7 +1000,9 @@ fn install_free_from(
     let mut p = g.take(uid)?;
     p.faceup = true;
     g.runner_state.return_to = Some((g.phase, g.side));
-    g.runner_state.offer_free_install();
+    if !g.runner_state.free_install() {
+        g.offer_free_install(uid);
+    }
     install::begin_with(
         g,
         p,

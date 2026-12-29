@@ -7,7 +7,6 @@ use super::*;
 pub(super) struct InstallQuote {
     pub value: i64,
     price: i64,
-    saved: i64,
 }
 
 pub(super) fn repeatable(id: PrintId) -> bool {
@@ -243,7 +242,7 @@ impl Seat<'_> {
             .and_then(printed)
             .and_then(|p| p.cost)
             .map_or(0, i64::from);
-        let fee = (i64::from(id.card().cost.unwrap_or_default()) - rebate).max(0);
+        let (fee, _) = self.install_price(id, InstallFrom::Heap(rebate), retired, None)?;
         let (coverage, debit) = self.funded_coverage(id, retired, bank - fee, None)?;
         Some((coverage, debit - fee))
     }
@@ -330,11 +329,7 @@ impl Seat<'_> {
         if id.card().kind != Kind::Program {
             return None;
         }
-        self.recovered_coverage(
-            id,
-            None,
-            bank + i64::from(id.card().cost.unwrap_or_default()),
-        )
+        self.funded_coverage(id, None, bank, None)
     }
 
     /// A stack-only search excludes viruses and pays for the program.
@@ -357,7 +352,8 @@ impl Seat<'_> {
         let fee = match search {
             Temporary::Stack(_) if card.has_subtype("virus") => return None,
             Temporary::Stack(discount) => {
-                (i64::from(card.cost?) - i64::from(discount) - self.program_discount(true)).max(0)
+                self.install_price(id, InstallFrom::Standard(discount.into()), None, None)?
+                    .0
             }
             Temporary::EitherPile => 0,
         };
@@ -1074,7 +1070,8 @@ impl Seat<'_> {
                 let retired = self.rig().find(|p| Some(&p.uid) == a.card.as_ref());
                 let previous =
                     install.then(|| printed(a).and_then(|c| c.cost).map_or(0, i64::from));
-                let (price, _) = self.program_install_price(id, 0, retired, previous)?;
+                let (price, _) =
+                    self.install_price(id, InstallFrom::Standard(0), retired, previous)?;
                 let Some((money, clicks, grip)) =
                     self.access_bank_after_install(site, fee + price, setup, 2)
                 else {
@@ -1466,12 +1463,15 @@ impl Seat<'_> {
         fee: i64,
         charge: bool,
     ) -> Option<(i64, i64)> {
-        let quote = self.install_quote(id, discount, fee)?;
+        let quote = self.install_quote(id, InstallFrom::Standard(discount.into()), fee, None)?;
         let charged = charge && definition(id)?.install_power().is_some_and(|n| n > 0);
         // An event consumes another grip card. Only buy a useful
         // installation, and prefer the event when it saves real money.
         let value = if quote.value > 0 {
-            quote.value + 6 * (quote.saved + i64::from(charged)) - 4
+            let full = self
+                .install_price(id, InstallFrom::Standard(0), None, None)?
+                .0;
+            quote.value + 6 * (full - quote.price + i64::from(charged)) - 4
         } else {
             quote.value
         };
@@ -1483,8 +1483,9 @@ impl Seat<'_> {
     pub(super) fn install_quote(
         &self,
         id: PrintId,
-        discount: i16,
+        from: InstallFrom,
         fee: i64,
+        previous: Option<i64>,
     ) -> Option<InstallQuote> {
         let c = id.card();
         let d = definition(id)?;
@@ -1499,12 +1500,7 @@ impl Seat<'_> {
         {
             return None;
         }
-        let full = if c.kind == Kind::Program {
-            self.program_install_price(id, 0, None, None)?.0
-        } else {
-            self.install_payment(id, i64::from(c.cost?), None, 0).0
-        };
-        let price = (full - i64::from(discount)).max(0) + fee;
+        let price = self.install_price(id, from, None, previous)?.0 + fee;
         if price > self.credits {
             return None;
         }
@@ -1517,7 +1513,6 @@ impl Seat<'_> {
         Some(InstallQuote {
             value: self.runner_play(&play, c, d),
             price,
-            saved: full - price,
         })
     }
 
@@ -1566,6 +1561,27 @@ impl Seat<'_> {
         }
     }
 
+    /// The search can also find programs that require a different host.
+    pub(crate) fn searched_program(
+        host: trace7_rules::cards::selection::ProgramHost,
+        id: PrintId,
+        heap: bool,
+    ) -> Option<InstallFrom> {
+        if id.card().kind != Kind::Program || !(host.search?.accepts)(id) {
+            return None;
+        }
+        let discount = if (host.accepts)(id) {
+            i64::from(host.discount)
+        } else {
+            0
+        };
+        Some(if heap {
+            InstallFrom::Heap(discount)
+        } else {
+            InstallFrom::Standard(discount)
+        })
+    }
+
     /// An install-time tutor can take a known heap card or search a
     /// complete registration. Pay for both programs and reserve their
     /// combined memory before choosing the host. Buying a carrier for
@@ -1573,26 +1589,29 @@ impl Seat<'_> {
     pub(super) fn hosted_search(
         &self,
         d: &Definition,
-        parent: Option<PrintId>,
-        fee: i64,
+        parent: Option<(PrintId, i64)>,
     ) -> Option<(i64, trace7_rules::cards::selection::ProgramArea)> {
         use trace7_rules::cards::selection::ProgramArea;
         let host = d.program_host?;
-        let search = host.search?;
+        host.search?;
+        // Before buying the host, reserve its actual pool and sponsor payments.
+        // After it resolves the live rig and balances already include them.
+        let (fee, previous) = parent.map_or((0, None), |(id, price)| {
+            let (pool, spent) = self.install_payment(id, price, None, 0);
+            (pool, Some(spent))
+        });
         let spare = self.view.runner.max_memory
             - self.view.runner.memory
-            - parent.map_or(0, |id| self.install_memory(id));
+            - parent.map_or(0, |(id, _)| self.install_memory(id));
         let bid = |(id, area): (PrintId, ProgramArea)| {
-            if id.card().kind != Kind::Program
-                || !(search.accepts)(id)
-                || definition(id)?.program_host.is_some()
+            let from = Self::searched_program(host, id, area == ProgramArea::Heap)?;
+            if definition(id)?.program_host.is_some()
                 || self.install_memory(id) > spare
                 || parent.is_some() && self.hand.iter().any(|p| p.id == Some(id))
             {
                 return None;
             }
-            let discount = if (host.accepts)(id) { host.discount } else { 0 };
-            let quote = self.install_quote(id, discount, fee)?;
+            let quote = self.install_quote(id, from, fee, previous)?;
             (quote.value > 0).then_some((quote.value, area))
         };
         let stack = self.remaining_stack().unwrap_or_default();
@@ -1624,7 +1643,10 @@ impl Seat<'_> {
     pub(super) fn hosted_stack_value(&self, a: &Offer, d: &Definition) -> Option<i64> {
         use trace7_rules::cards::{Event, effects};
         if self.level == ARCHITECT && d.program_host.is_some_and(|h| h.search.is_some()) {
-            return Some(self.hosted_search(d, a.id, cost(a)).map_or(0, |q| q.0));
+            return Some(
+                self.hosted_search(d, Some((a.id?, cost(a))))
+                    .map_or(0, |q| q.0),
+            );
         }
         let discount = d.abilities.iter().find_map(|b| b.release_discount())?;
         let count = effects(a.id?, Event::Installed).find_map(|e| match e {
@@ -1848,8 +1870,8 @@ impl Seat<'_> {
             return None;
         }
         let payout = economy::loaded_payout(id, || self.fresh_virus_bonus(id))?;
-        let first = self.install_quote(id, 0, 0)?.price;
-        let second = first.max(i64::from(id.card().cost?));
+        let (first, used) = self.install_price(id, InstallFrom::Standard(0), None, None)?;
+        let (second, _) = self.install_price(id, InstallFrom::Standard(0), None, Some(used))?;
         let cash = self.credits - fee;
         if cash < first || cash - first + payout < second || payout <= second {
             return None;
@@ -2174,14 +2196,16 @@ impl Seat<'_> {
             return Some(0);
         }
         let n = i64::from(*count);
-        let wallet = self.credits - cost + i64::from(*discount);
+        let wallet = self.credits - cost;
         let outs: i64 = self
             .remaining_stack()?
             .into_iter()
             .filter(|(id, _)| {
                 let c = id.card();
                 matches!(c.kind, Kind::Hardware | Kind::Resource | Kind::Program)
-                    && i64::from(c.cost.unwrap_or_default()) <= wallet
+                    && self
+                        .install_price(*id, InstallFrom::Heap((*discount).into()), None, None)
+                        .is_some_and(|(due, _)| due <= wallet)
                     && !self.installed(&c.id)
             })
             .map(|(_, n)| i64::from(n))
@@ -2199,7 +2223,7 @@ impl Seat<'_> {
         let menu = &self.view.offers;
         if let Some(host) = d.program_host.filter(|h| h.search.is_some()) {
             if menu.iter().any(|a| a.mode.as_deref() == Some("stack")) {
-                let (_, area) = self.hosted_search(d, None, 0)?;
+                let (_, area) = self.hosted_search(d, None)?;
                 return menu
                     .iter()
                     .position(|a| a.mode.as_deref() == Some(area.name()));
@@ -2210,8 +2234,14 @@ impl Seat<'_> {
                     .enumerate()
                     .filter_map(|(i, a)| {
                         let id = a.id.filter(|_| a.pick_purpose == Some("install"))?;
-                        let discount = if (host.accepts)(id) { host.discount } else { 0 };
-                        let quote = self.install_quote(id, discount, 0)?;
+                        let heap = self
+                            .view
+                            .runner
+                            .discard
+                            .iter()
+                            .any(|p| a.card.as_ref() == Some(&p.uid));
+                        let from = Self::searched_program(host, id, heap)?;
+                        let quote = self.install_quote(id, from, 0, None)?;
                         (quote.value > 0).then_some((i, quote.value))
                     })
                     .max_by_key(|q| q.1)

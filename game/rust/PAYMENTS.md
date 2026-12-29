@@ -60,6 +60,21 @@ clipping reductions. A one-credit tax and a one-credit discount can both
 apply to a five-credit play. The receipt should show both adjustments
 even though the debit is five. An unused allowance contributes nothing.
 
+A forecast applies these same discounts, taxes and printed reductions to
+the proposed purchase. Turn history survives trashing a program. Only the
+surviving rig supplies ongoing modifiers. Keep additional fees outside the
+floor on ordinary cost. Determine which accounts can pay **after** quoting
+the purchase. [Recurring credits](rules/src/bonus.rs) use the same refill
+rule in play and in forecasts. For example, Pheromones can count viruses
+on Hivemind without taking counters from either card.
+
+The issuer of an install grant and the source of a paid reduction can be
+different cards. Capture the issuer when granting the install. A sacrifice
+turns an outstanding [choice](rules/src/runner/discount.rs) into a paid
+continuation with its own source and amount. An intervening trash reaction
+or X choice cannot reassign that credit to a later installation. Keep an
+older save's amount even when the original handle is unavailable.
+
 A paid grip or virus cost follows the selected card through funding. A
 decline earns no reduction. The saved aggregate still includes applied
 allowances for readers that lack the source details. On reopening, take

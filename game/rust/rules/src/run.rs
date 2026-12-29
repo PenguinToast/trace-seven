@@ -2398,10 +2398,8 @@ pub(crate) fn end_from_card(g: &mut Game, source: Uid) -> Result<()> {
     if pending.is_empty() {
         return finish_by(g, source);
     }
-    g.queue.push(crate::effects::Task::ForcedStop {
-        source,
-        prevented: false,
-    });
+    let stop = crate::prevention::interrupt::Stop::new(g, source);
+    g.queue.push(crate::effects::Task::ForcedStop(stop));
     runner::queue_observers(g, pending)
 }
 

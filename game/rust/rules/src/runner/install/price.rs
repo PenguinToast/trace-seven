@@ -99,11 +99,7 @@ fn additional(g: &Game, p: &Piece, terms: &Terms, parts: Option<&mut Adjustments
     }
     if terms.from_heap(p.uid) || g.runner.discard.iter().any(|q| q.uid == p.uid) {
         for (source, m) in runner::modifier_sources(g) {
-            match m {
-                Modifier::FromHeapDiscount(n) => total.apply(source, -n),
-                Modifier::HeapInstallTaxPerPower if !event => total.apply(source, source.power),
-                _ => (),
-            }
+            total.apply(source, heap_adjustment(m, source.power, event));
         }
     }
     if repeated {
@@ -208,11 +204,14 @@ struct PrintedReductions {
 
 impl PrintedReductions {
     fn total(&self, g: &Game) -> i16 {
+        self.amount(|| g.rig.iter().filter(|p| contributes(p)).count())
+    }
+
+    fn amount(&self, breakers: impl FnOnce() -> usize) -> i16 {
         if self.per_breaker == 0 {
             return self.fixed;
         }
-        let count = g.rig.iter().filter(|p| contributes(p)).count() as i16;
-        self.fixed + count * self.per_breaker
+        self.fixed + breakers() as i16 * self.per_breaker
     }
 }
 
@@ -240,30 +239,122 @@ pub(super) fn contributes(p: &Piece) -> bool {
     p.faceup && p.id.card().has_subtype("icebreaker")
 }
 
-fn first_discount(g: &Game, id: PrintId) -> i16 {
-    if g.suppressed(g.runner.identity.uid) {
-        return 0;
+/// First-install history belongs to the turn. A trashed program still
+/// used the first program slot and an earlier resource used only the
+/// general slot. Neither statement depends on which cards remain installed.
+#[derive(Clone, Copy, Default, Debug, Hash, PartialEq, Serialize)]
+struct InstallHistory {
+    any: bool,
+    equipment: bool,
+    program: bool,
+    identity: bool,
+}
+
+impl InstallHistory {
+    fn current(g: &Game) -> Self {
+        let program = g.runner_state.installed_program == Some(g.serial);
+        let equipment = program || g.runner_state.installed_hardware == Some(g.serial);
+        Self {
+            any: equipment || g.runner_state.installed_resource == Some(g.serial),
+            equipment,
+            program,
+            identity: g.runner.identity.used == Some(g.serial),
+        }
     }
-    first_install_amount(g, id)
+
+    fn identity_rebate(self, source: PrintId, incoming: PrintId) -> i16 {
+        if self.identity {
+            return 0;
+        }
+        definition(source)
+            .and_then(|d| d.bonuses.first_install_discount)
+            .map_or(0, |amount| amount(incoming))
+    }
+
+    fn discount(self, kind: Kind, modifier: Modifier) -> i16 {
+        match modifier {
+            Modifier::ProgramDiscount(n) if kind == Kind::Program => n,
+            Modifier::FirstProgramDiscount(n) if kind == Kind::Program && !self.program => n,
+            Modifier::FirstHardwareOrProgramDiscount(n)
+                if matches!(kind, Kind::Program | Kind::Hardware) && !self.equipment =>
+            {
+                n
+            }
+            _ => 0,
+        }
+    }
 }
 
 pub(super) fn first_install_amount(g: &Game, id: PrintId) -> i16 {
-    let source = &g.runner.identity;
-    if source.used == Some(g.serial) {
-        return 0;
-    }
-    crate::bonus::printed(source)
-        .first_install_discount
-        .map_or(0, |amount| amount(id))
+    InstallHistory::current(g).identity_rebate(g.runner.identity.id, id)
 }
 
 pub(super) fn first_install(g: &Game) -> bool {
-    ![
-        g.runner_state.installed_program,
-        g.runner_state.installed_hardware,
-        g.runner_state.installed_resource,
-    ]
-    .contains(&Some(g.serial))
+    !InstallHistory::current(g).any
+}
+
+/// These taxes can all be observed without showing the proposed card.
+/// The live copy is retained only for attributing the actual charge.
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Serialize)]
+enum InstallTax {
+    Technology(i16),
+    First(i16),
+    Resource(i16),
+    Physical(i16),
+}
+
+impl InstallTax {
+    fn amount(self, id: PrintId, history: InstallHistory) -> i16 {
+        let card = id.card();
+        match self {
+            Self::Technology(n) if technology(id) => n,
+            Self::First(n) if !history.any => n,
+            Self::Resource(n) if card.kind == Kind::Resource => n,
+            Self::Physical(n) if card.kind == Kind::Resource && !card.has_subtype("virtual") => n,
+            _ => 0,
+        }
+    }
+}
+
+fn install_taxes(g: &Game) -> impl Iterator<Item = (&Piece, InstallTax)> {
+    let standing = g.corp_sources().flat_map(|source| {
+        modifiers(source).iter().filter_map(move |&m| {
+            let tax = match m {
+                Modifier::TechnologyInstallTax(n) => InstallTax::Technology(n),
+                Modifier::FirstInstallPerPower(n) => InstallTax::First(n * source.power),
+                _ => return None,
+            };
+            Some((source, tax))
+        })
+    });
+    let currents = g.currents().flat_map(|source| {
+        g.ability_text(source)
+            .into_iter()
+            .flat_map(|d| d.modifiers)
+            .filter_map(move |&m| {
+                if let Modifier::ResourceInstallTax(n) = m {
+                    Some((source, InstallTax::Resource(n)))
+                } else {
+                    None
+                }
+            })
+    });
+    let physical = g.agenda_modifiers().filter_map(|(source, m)| {
+        if let Modifier::PhysicalResourceTax(n) = m {
+            Some((source, InstallTax::Physical(n)))
+        } else {
+            None
+        }
+    });
+    standing.chain(currents).chain(physical)
+}
+
+fn heap_adjustment(m: Modifier, power: i16, event: bool) -> i16 {
+    match m {
+        Modifier::FromHeapDiscount(n) => -n,
+        Modifier::HeapInstallTaxPerPower if !event => power,
+        _ => 0,
+    }
 }
 
 pub(in crate::runner) fn technology(id: PrintId) -> bool {
@@ -295,22 +386,20 @@ pub(super) fn adjusted(g: &Game, id: PrintId) -> Adjusted {
 
 /// Read install discounts before paying or marking a first install. The menu
 /// only needs their sum. A recorded payment also needs each physical source.
-fn install_discounts(g: &Game, id: PrintId, total: &mut Subtotal<'_>) {
-    total.apply(&g.runner.identity, -first_discount(g, id));
-    let program = id.card().kind == Kind::Program;
-    let first_program = g.runner_state.installed_program != Some(g.serial);
-    let first_equipment = first_program && g.runner_state.installed_hardware != Some(g.serial);
-    if !(program || id.card().kind == Kind::Hardware && first_equipment) {
-        return;
+fn install_adjustments(g: &Game, id: PrintId, total: &mut Subtotal<'_>) {
+    let turn = InstallHistory::current(g);
+    let identity = &g.runner.identity;
+    if !g.suppressed(identity.uid) {
+        total.apply(identity, -turn.identity_rebate(identity.id, id));
     }
-    for (source, modifier) in runner::modifier_sources(g) {
-        let amount = match modifier {
-            Modifier::ProgramDiscount(n) if program => n,
-            Modifier::FirstProgramDiscount(n) if program && first_program => n,
-            Modifier::FirstHardwareOrProgramDiscount(n) if first_equipment => n,
-            _ => continue,
-        };
-        total.apply(source, -amount);
+    let kind = id.card().kind;
+    if matches!(kind, Kind::Program | Kind::Hardware) {
+        for (source, modifier) in runner::modifier_sources(g) {
+            total.apply(source, -turn.discount(kind, modifier));
+        }
+    }
+    for (source, tax) in install_taxes(g) {
+        total.apply(source, tax.amount(id, turn));
     }
 }
 
@@ -332,36 +421,7 @@ pub(super) fn adjusted_for(
         // The grant and any paid reductions already belong to the install.
         // Settle their frozen sources after the live modifiers.
         price.value -= terms.discount();
-        install_discounts(g, id, &mut price);
-        let first = first_install(g);
-        for source in g.corp_sources() {
-            for &m in modifiers(source) {
-                let n = match m {
-                    Modifier::TechnologyInstallTax(n) if technology(id) => n,
-                    Modifier::FirstInstallPerPower(n) if first => n * source.power,
-                    _ => continue,
-                };
-                price.apply(source, n);
-            }
-        }
-    }
-    if card.kind == Kind::Resource {
-        for source in g.currents() {
-            if let Some(d) = definition(g.ability_print(source)) {
-                for &m in d.modifiers {
-                    if let Modifier::ResourceInstallTax(n) = m {
-                        price.apply(source, n);
-                    }
-                }
-            }
-        }
-        if !card.has_subtype("virtual") {
-            for (source, m) in g.agenda_modifiers() {
-                if let Modifier::PhysicalResourceTax(n) = m {
-                    price.apply(source, n);
-                }
-            }
-        }
+        install_adjustments(g, id, &mut price);
     }
     Adjusted {
         ordinary: price.value,
@@ -411,7 +471,10 @@ fn printed_reductions(
 /// Public inputs to a hypothetical play. Additional taxes keep their
 /// trigger because both the title and the heap can change in a forecast.
 #[derive(Clone, Debug, Default, Hash, PartialEq, Serialize)]
-pub struct EventTerms {
+pub struct RunnerPrices {
+    installs: InstallHistory,
+    install_taxes: Vec<InstallTax>,
+    successful_hq: bool,
     adjustment: i16,
     fees: Vec<Fee>,
     current_lock: Option<PrintId>,
@@ -419,7 +482,18 @@ pub struct EventTerms {
     pub funds: crate::pay::EventFunds,
 }
 
-impl EventTerms {
+impl RunnerPrices {
+    pub fn first_install_available(&self) -> bool {
+        !self.installs.any
+    }
+
+    fn fees(&self, id: PrintId, repeated: bool) -> i16 {
+        self.fees
+            .iter()
+            .map(|fee| fee.amount(id, repeated))
+            .fold(0, i16::saturating_add)
+    }
+
     pub(crate) fn policy_adjustment<S: serde::Serializer>(
         &self,
         serializer: S,
@@ -429,6 +503,9 @@ impl EventTerms {
 
     pub(crate) fn observe(g: &Game) -> Self {
         Self {
+            installs: InstallHistory::current(g),
+            install_taxes: install_taxes(g).map(|(_, tax)| tax).collect(),
+            successful_hq: g.successful.servers().iter().any(|s| s == "hq"),
             adjustment: event_adjustment(g),
             fees: named_taxes(g)
                 .chain(repeat_taxes(g))
@@ -449,6 +526,126 @@ impl EventTerms {
             EventWindow::AfterPlay { paid, .. } => paid.remaining,
             _ => self.funds.refreshed(),
         }
+    }
+}
+
+/// Installation projections quote only fixed-price, paid purchases.
+/// The source discount applies to the ordinary charge, never the fees.
+#[derive(Clone, Copy)]
+pub enum InstallFrom {
+    Standard(i64),
+    Heap(i64),
+}
+
+#[derive(Clone, Copy)]
+pub enum InstallWindow {
+    Current,
+    AfterInstall(PrintId),
+    AfterProgram,
+    NextTurn,
+    NextTurnAfterProgram,
+}
+
+impl crate::observation::Observation {
+    /// The caller supplies the surviving, faceup rig of this branch.
+    /// Projected purchases can remove a sponsor or add a new modifier.
+    pub fn projected_install_cost<'a>(
+        &self,
+        id: PrintId,
+        from: InstallFrom,
+        window: InstallWindow,
+        rig: impl Iterator<Item = &'a crate::observation::Card> + Clone,
+    ) -> Option<i64> {
+        let kind = id.card().kind;
+        if !matches!(kind, Kind::Program | Kind::Resource | Kind::Hardware) {
+            return None;
+        }
+        let r = &self.runner;
+        let terms = &r.prices;
+        let current_turn = !matches!(
+            window,
+            InstallWindow::NextTurn | InstallWindow::NextTurnAfterProgram
+        );
+        let mut history = if current_turn {
+            terms.installs
+        } else {
+            InstallHistory::default()
+        };
+        match window {
+            InstallWindow::AfterInstall(prior) => {
+                history.any = true;
+                history.program |= prior.card().kind == Kind::Program;
+                history.equipment |= history.program || prior.card().kind == Kind::Hardware;
+                history.identity |= r
+                    .active_identity
+                    .is_some_and(|source| history.identity_rebate(source, prior) > 0);
+            }
+            InstallWindow::AfterProgram | InstallWindow::NextTurnAfterProgram => {
+                history.any = true;
+                history.equipment = true;
+                history.program = true;
+            }
+            InstallWindow::Current | InstallWindow::NextTurn => {}
+        }
+        let (discount, heap) = match from {
+            InstallFrom::Standard(n) => (n, false),
+            InstallFrom::Heap(n) => (n, true),
+        };
+        let mut ordinary = id
+            .card()
+            .cost?
+            .saturating_sub(i16::try_from(discount).ok()?);
+        let mut additional = terms.fees(id, false);
+        if let Some(source) = r.active_identity {
+            ordinary = ordinary.saturating_sub(history.identity_rebate(source, id));
+        }
+        let sources = r
+            .active_identity
+            .map(|print| (print, r.identity_counters.power))
+            .into_iter()
+            .chain(
+                rig.clone()
+                    .filter(|p| !p.suppressed)
+                    .filter_map(|p| Some((p.borrowed_print.or(p.id)?, p.counters.power))),
+            )
+            .chain(r.active_current.map(|print| (print, 0)));
+        for (source, power) in sources {
+            let Some(d) = definition(source) else {
+                continue;
+            };
+            for &m in d.modifiers {
+                ordinary = ordinary.saturating_sub(history.discount(kind, m));
+                if heap {
+                    additional = additional.saturating_add(heap_adjustment(m, power as i16, false));
+                }
+            }
+        }
+        for tax in &terms.install_taxes {
+            ordinary = ordinary.saturating_add(tax.amount(id, history));
+        }
+        let printed = printed_reductions(
+            id,
+            current_turn && r.successful_run,
+            || current_turn && terms.successful_hq,
+            || r.link as i16,
+            || {
+                self.servers
+                    .iter()
+                    .find(|s| s.id == "hq")
+                    .map_or(0, |s| s.ice.len())
+            },
+        );
+        let reduction = printed.amount(|| {
+            rig.filter(|p| p.id.is_some_and(|id| id.card().has_subtype("icebreaker")))
+                .count()
+        });
+        Some(i64::from(
+            Price {
+                ordinary: ordinary - reduction,
+                additional,
+            }
+            .discounted(0),
+        ))
     }
 }
 
@@ -500,7 +697,7 @@ impl crate::observation::Observation {
         use crate::play::{Requirements, current_block};
         let d = definition(id)?;
         let runner = &self.runner;
-        let terms = &runner.event_terms;
+        let terms = &runner.prices;
         if id.card().kind != Kind::Event
             || current_block(id, || terms.current_lock).is_some()
             || matches!(self.event_requirements(d, window), Requirements::Blocked(_))
@@ -526,11 +723,7 @@ impl crate::observation::Observation {
         );
         let repeated = window.used(id)
             || !terms.fees.is_empty() && runner.discard.iter().any(|card| card.id == Some(id));
-        let additional = terms
-            .fees
-            .iter()
-            .map(|fee| fee.amount(id, repeated))
-            .fold(0, i16::saturating_add);
+        let additional = terms.fees(id, repeated);
         let price = Price {
             ordinary: id.card().cost?.saturating_add(terms.adjustment) - discount.fixed,
             additional,
@@ -641,11 +834,7 @@ impl InstallCharge {
             Grant::Discount(n) => n,
         };
         if grant != 0 {
-            let source = g
-                .queue
-                .origin()
-                .and_then(|o| o.cause.source())
-                .filter(|s| s.uid != p.uid);
+            let source = terms.grant_source.filter(|s| s.uid != p.uid);
             parts.0.push((source, -grant));
         }
         parts.0.extend(terms.paid.iter().map(|&(s, n)| (s, -n)));
@@ -692,7 +881,7 @@ pub(in crate::runner) fn event_charge(
     p: &Piece,
     x: Option<i16>,
     waived: bool,
-    reduction: Option<discount::Reduction>,
+    reduction: Option<discount::EarnedReduction>,
 ) -> Result<(i16, Option<discount::EventDiscount>)> {
     let base = x.unwrap_or_else(|| p.id.card().cost.unwrap_or_default());
     let amount = reduction.map_or(0, |r| r.amount);
@@ -714,7 +903,7 @@ pub(in crate::runner) fn event_charge(
         return Ok((cost, None));
     }
     if let Some(r) = reduction {
-        parts.0.push((g.piece(r.source).map(Source::from), -amount));
+        parts.0.push((r.owner(), -amount));
     }
     let quote = parts.checked(p, base, &price, amount)?;
     Ok((quote.paid, discount::EventDiscount::from_quote(quote)))

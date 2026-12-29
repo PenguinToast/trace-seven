@@ -20,16 +20,57 @@ pub struct Payment {
     pub(crate) optional: bool,
     destination: Destination,
     resume: (Phase, Side),
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    suspended: Option<install::Suspended>,
 }
 
-/// Once the grip cost has been paid, its reduction belongs to this play.
-/// Keep the source even though it is no longer eligible for another use.
+/// The sacrifice commits the amount and the copy that earned it. The
+/// installation, event or X question can outlive that copy's public handle.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
-pub(crate) struct Reduction {
-    pub(super) source: Uid,
+pub(crate) struct EarnedReduction {
+    source: Uid,
     pub(crate) amount: i16,
+    // Older saves and signatures contain just the physical UID and amount.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    earned_at: Option<(crate::PrintId, u64)>,
+}
+
+impl EarnedReduction {
+    fn new(source: &Piece, amount: i16) -> Self {
+        Self {
+            source: source.uid,
+            amount,
+            earned_at: Some((source.id, source.handle)),
+        }
+    }
+
+    pub(super) fn owner(self) -> Option<crate::Source> {
+        let (print, handle) = self.earned_at?;
+        Some(crate::Source {
+            uid: self.source,
+            print,
+            handle,
+        })
+    }
+
+    pub(crate) fn signed(self) -> Self {
+        Self {
+            earned_at: None,
+            ..self
+        }
+    }
+}
+
+/// This continuation can only finish the purchase. The optional choice
+/// and its return window stay on disk for readers that saved a Payment.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Paid {
+    #[serde(flatten)]
+    earned: EarnedReduction,
+    incoming: Incoming,
+    destination: Destination,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    suspended: Option<install::Suspended>,
+    optional: bool,
+    resume: (Phase, Side),
 }
 
 /// A play or install selected from a pile still belongs to that pile until
@@ -244,7 +285,6 @@ fn offer(g: &mut Game, incoming: Incoming, destination: Destination) -> Result<(
         amount,
         optional,
         resume: (g.phase, g.side),
-        suspended: None,
     };
     ask(g, Pending::DiscountCost(Box::new(payment)))
 }
@@ -278,7 +318,6 @@ fn install_offer(g: &mut Game, incoming: Incoming, deferred: bool) -> Result<()>
         incoming,
         destination: Destination::Virus,
         resume: (g.phase, g.side),
-        suspended: None,
     };
     ask(g, Pending::DiscountCost(Box::new(payment)))
 }
@@ -315,7 +354,7 @@ impl Payment {
         }
     }
 
-    pub(super) fn apply(mut self, g: &mut Game, choice: &Choice) -> Result<()> {
+    pub(super) fn apply(self, g: &mut Game, choice: &Choice) -> Result<()> {
         (g.phase, g.side) = self.resume;
         if self.is_virus() {
             match *choice {
@@ -335,12 +374,20 @@ impl Payment {
             Choice::Pick(uid)
                 if candidates(g, self.target(g).ok_or(INVALID)?).any(|(p, _)| p.uid == uid) =>
             {
-                g.piece_mut(self.source).ok_or(INVALID)?.used = Some(g.serial);
-                if matches!(self.destination, Destination::Install) {
-                    self.suspended = Some(install::Suspended::take(&mut g.runner_state));
-                }
+                let serial = g.serial;
+                let source = g.piece_mut(self.source).ok_or(INVALID)?;
+                source.used = Some(serial);
+                let paid = Paid {
+                    earned: EarnedReduction::new(source, self.amount),
+                    incoming: self.incoming,
+                    suspended: matches!(self.destination, Destination::Install)
+                        .then(|| install::Suspended::take(&mut g.runner_state)),
+                    destination: self.destination,
+                    optional: self.optional,
+                    resume: self.resume,
+                };
                 g.queue
-                    .push(Task::RunnerAfter(After::DiscountCost(Box::new(self))));
+                    .push(Task::RunnerAfter(After::DiscountCost(Box::new(paid))));
                 // The install itself may be a reaction. Give trash triggers
                 // their own return point, then restore the install's before
                 // resuming payment. The queue resolves last-in first-out.
@@ -353,16 +400,18 @@ impl Payment {
             _ => Err(INVALID),
         }
     }
+}
+
+impl Paid {
+    pub fn target<'a>(&'a self, g: &'a Game) -> Option<&'a Piece> {
+        self.incoming.piece(g)
+    }
 
     pub(super) fn resume(self, g: &mut Game) -> Result<()> {
         if let Some(outer) = self.suspended {
             outer.resume(&mut g.runner_state)?;
         }
-        let reduction = Reduction {
-            source: self.source,
-            amount: self.amount,
-        };
-        complete(g, self.incoming, self.destination, Some(reduction))
+        complete(g, self.incoming, self.destination, Some(self.earned))
     }
 }
 
@@ -474,7 +523,7 @@ pub(crate) fn pay_variable(
     x: i16,
     quote: &trace7_cards::orders::Quote,
     waived: bool,
-    reduction: Option<Reduction>,
+    reduction: Option<EarnedReduction>,
 ) -> Result<()> {
     let terms = if waived {
         PlayTerms::WaiveAdditional
@@ -506,15 +555,14 @@ fn complete(
     g: &mut Game,
     incoming: Incoming,
     destination: Destination,
-    reduction: Option<Reduction>,
+    reduction: Option<EarnedReduction>,
 ) -> Result<()> {
     let amount = reduction.map_or(0, |r| r.amount);
     if matches!(destination, Destination::Install | Destination::Virus) {
         if let Some(r) = reduction {
             // The sacrifice is paid. Even if the observer has since left
             // the rig, that payment continues to belong to this install.
-            let source = g.piece(r.source).map(crate::Source::from);
-            g.runner_state.installation.reduce(source, amount);
+            g.runner_state.installation.reduce(r.owner(), amount);
         }
         if amount == 0 || install::can_pay(g, incoming.piece(g).ok_or(INVALID)?, Funding::default())
         {

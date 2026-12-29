@@ -427,6 +427,7 @@ export type SubroutineBreak = Readonly<{
   source: Readonly<{ id: string; uid: string }>
   ice: Readonly<{ id: string; uid: string }>
   indices: readonly number[]
+  rowIds?: readonly RowId[]
   live: number
   full: boolean
 }>

@@ -187,10 +187,18 @@ impl Seat<'_> {
             {
                 continue;
             }
+            let Some((due, _)) = self.install_price(
+                id,
+                InstallFrom::Heap(chip.discount.into()),
+                Some(spare),
+                None,
+            ) else {
+                continue;
+            };
             let tool = self.search_install(id, site, spare);
             let mut next =
                 self.prepared_defense(site, budget, change, Tools::Swap { spare, tool: &tool }, 0);
-            next.tax += f64::from((c.cost.unwrap_or_default() - chip.discount).max(0));
+            next.tax += due as f64;
             if !next.stop {
                 guard.no_spend &= next.no_spend;
             }
@@ -239,7 +247,12 @@ impl Seat<'_> {
             {
                 continue;
             }
-            let setup = i64::from(fee) + i64::from(card.cost.unwrap_or(0));
+            let Some((due, _)) =
+                self.install_price(id, InstallFrom::Standard(0), Some(search), None)
+            else {
+                continue;
+            };
+            let setup = i64::from(fee) + due;
             if setup > runner.credits + 3 {
                 continue;
             }

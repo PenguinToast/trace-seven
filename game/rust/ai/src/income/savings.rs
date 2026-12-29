@@ -113,12 +113,11 @@ impl Savings {
 }
 
 impl Seat<'_> {
-    pub(crate) fn savings_install(&self, id: PrintId) -> Option<i64> {
+    pub(crate) fn savings_install(&self, id: PrintId, price: i64) -> Option<i64> {
         if self.level != ARCHITECT {
             return None;
         }
         let plan = Savings::read(id)?;
-        let price = i64::from(id.card().cost.unwrap_or_default());
         let turns = self.view.corp.deck;
         Some(match plan {
             Savings::Installs if turns >= 3 && self.credits >= price => 81,

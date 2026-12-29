@@ -49,7 +49,6 @@ impl Seat<'_> {
         {
             return Some(0);
         }
-        let reduction = i64::from(discount);
         let candidates = self.remaining_stack();
         let evaluate = |id: PrintId| -> Option<i64> {
             let card = id.card();
@@ -59,11 +58,15 @@ impl Seat<'_> {
             {
                 return None;
             }
-            let price = i64::from(card.cost?);
-            if self.credits < cost + (price - reduction).max(0) {
+            let breaker = definition(id)?.breaker?;
+            // Compare both purchases against the same sponsors. The grant
+            // can exhaust the ordinary cost while a named fee remains due.
+            let (due, _) =
+                self.install_price(id, InstallFrom::Standard(discount.into()), None, None)?;
+            if self.credits < cost + due {
                 return None;
             }
-            let breaker = definition(id)?.breaker?;
+            let (full, _) = self.install_price(id, InstallFrom::Standard(0), None, None)?;
             let value = self.breaker_install(
                 &Offer {
                     id: Some(id),
@@ -72,7 +75,7 @@ impl Seat<'_> {
                 },
                 breaker,
             );
-            (value >= 58).then_some(value + 10 * reduction.min(price))
+            (value >= 58).then_some(value + 10 * (full - due))
         };
         Some(
             candidates

@@ -301,9 +301,11 @@ fn an_install_grant_waits_with_its_copy_through_a_grip_cost_and_its_reward() {
     use trace7_cards::selection::GripInstall;
     for heap in [false, true] {
         let mut g = table();
-        install(&mut g, "patchwork");
+        let hardware = install(&mut g, "patchwork");
+        let earned_by = crate::Source::from(g.piece(hardware).unwrap());
         let mut event = g.runner.deck.pop().unwrap();
         event.id = id("scavenge").unwrap();
+        let granted_by = crate::Source::from(&event);
         let source = event.uid;
         g.runner.resolving.push(event);
         g.runner.hand[0].id = id("strike_fund").unwrap();
@@ -341,7 +343,33 @@ fn an_install_grant_waits_with_its_copy_through_a_grip_cost_and_its_reward() {
             // of the grant or the accepted Patchwork reduction.
             assert_eq!(next.runner_state.install_discount(), 0);
             assert_eq!(next.runner_hand_cost(next.piece(other).unwrap()), 4);
+            // Isolate a change of handles during the sacrifice's reaction.
+            // Neither the granting event nor the paid hardware can be rebound.
+            if accept {
+                for uid in [source, hardware] {
+                    next.piece_mut(uid).unwrap().handle = next.next_handle;
+                    next.next_handle += 1;
+                }
+                next = restore(&next);
+            }
+            next.begin_recording();
             next.apply(Action::Runner(Choice::Confirm(accept))).unwrap();
+            let parts: Vec<_> = next
+                .activity()
+                .modifiers
+                .iter()
+                .filter_map(|m| match *m {
+                    crate::ModifierChange::Price {
+                        source,
+                        amount,
+                        base: 4,
+                        paid: 1,
+                        ..
+                    } => Some((source, amount)),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(parts, [(Some(granted_by), -1), (Some(earned_by), -2)]);
             assert_eq!((next.phase, next.side), caller);
             assert_eq!(next.runner.credits, pool - 1 + if accept { 2 } else { 0 });
             assert_eq!(next.runner_state.install_discount(), 0);

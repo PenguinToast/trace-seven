@@ -451,9 +451,10 @@ impl Seat<'_> {
             return None;
         }
         let r = &self.view.runner;
-        let mut price = i64::from(card.cost.unwrap_or_default());
+        let price = self
+            .install_price(id, InstallFrom::Standard(0), None, None)?
+            .0;
         if card.kind == Kind::Program {
-            price -= self.program_discount(true);
             let released = self
                 .rig()
                 .filter_map(|p| {
@@ -627,7 +628,9 @@ impl Seat<'_> {
             return false;
         };
         self.refresh_income(id, d)
-            && i64::from(id.card().cost.unwrap_or(0)) <= self.credits + self.program_discount(true)
+            && self
+                .install_price(id, InstallFrom::Standard(0), None, None)
+                .is_some_and(|(due, _)| due <= self.credits)
     }
 
     pub(super) fn can_stage(&self, source: PrintId, child: PrintId) -> bool {

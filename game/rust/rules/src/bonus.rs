@@ -29,19 +29,12 @@ impl Piece {
 /// Dynamic recurring credits are measured when the card becomes active
 /// and when the controller refills, never midway through a payment.
 pub(crate) fn refill(game: &Game, source: &Piece, amount: trace7_cards::bonuses::Balance) -> i16 {
-    use trace7_cards::bonuses::Balance;
-    match amount {
-        Balance::Fixed(n) => n,
-        Balance::Virus => game.viruses(source),
-        Balance::PerRunnerPoints(points) => game.runner.points.max(0) / i16::from(points.get()),
-        Balance::RunnerLink => crate::runner::link(game),
-        Balance::Remotes => game.servers.len().saturating_sub(3) as i16,
-        Balance::IceProtecting(site) => game
-            .servers
-            .iter()
-            .find(|s| s.id == site.id())
-            .map_or(0, |s| s.ice.len() as i16),
-    }
+    amount.target(
+        game.runner.points,
+        game.servers.iter().map(|s| (s.id.as_str(), s.ice.len())),
+        || crate::runner::link(game),
+        || game.viruses(source),
+    )
 }
 
 impl Game {

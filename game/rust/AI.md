@@ -573,13 +573,23 @@ Track recurring run credits separately. The Runner's schedule can
 install a new source, spend HQ-only credits before central or general
 run credits, and carry the unspent balance into another attack.
 A projected tactical visit reserves eligible balances for the rest
-of that turn when the payment split is uncertain. Both seats estimate
-the refresh from visible counters, points and ice at decision time.
-The forecast does not assume future counter gains or unobserved changes
-to ice. It can undervalue a balance that uses shared virus counters.
+of that turn when the payment split is uncertain. At activation and
+refresh, both seats use the [rules for recurring amounts](cards/src/bonuses.rs)
+with visible points, link, ice and counters in the surviving rig. For
+example, an active Hivemind contributes to Pheromones at refresh.
+It never transfers counters or adds cash to an existing balance mid-turn.
+The forecast assumes no future counter gains or unobserved ice changes.
 
-A mandatory installation competes for cash before the run and uses only eligible
-sponsors. Reserve prior sponsor spending when buying two tools.
+For a fixed-price installation, [the rules](rules/src/runner/install/price.rs)
+price the incoming print against the surviving rig, its origin and the
+turn's installation history. A program that has left play still used
+the first program discount. A new turn clears that history. Discounts
+reduce the ordinary cost to a minimum of zero before additional fees
+such as a named-card tax apply. A legal offer remains authoritative for
+a particular host, an optional payment or X. Pricing a hypothetical card
+does not grant permission to install it.
+A mandatory installation competes for cash before the run and uses only
+eligible sponsors. Reserve prior sponsor spending when buying two tools.
 If a changed rig leaves the source uncertain, the longer schedule
 quotes the next installation without the sponsor.
 Pay access damage before a steal and apply retaliation only if play
@@ -1875,6 +1885,13 @@ The previous comparison had 46 Corp wins, 53 Runner wins, 59,521 decisions
 and 1,232 runs, including 726 basic runs. These counts describe complete
 native games. Check [individual actions and memory](#checking-a-refactor)
 separately when comparing two versions of the policy.
+
+With the shared installation and refill calculations, all 99 matched
+deals finished. Compared with build 419, five of the 27 pairings changed
+their totals. Corp wins went from 49 to 48, decisions from 59,298 to
+59,232 and runs from 1,153 to 1,152. The pricing cases above establish
+the expected charges. This small comparison checks that the bots can
+finish games and gives no reliable estimate of playing strength.
 
 ## Comparing native policies
 

@@ -193,6 +193,30 @@ pub enum Balance {
     PerRunnerPoints(std::num::NonZeroU8),
 }
 
+impl Balance {
+    /// Compute the target only when a card becomes active or refreshes.
+    /// Query the board lazily, so fixed credits never scan the rig or servers.
+    pub fn target<'a>(
+        self,
+        points: i16,
+        servers: impl ExactSizeIterator<Item = (&'a str, usize)>,
+        link: impl FnOnce() -> i16,
+        viruses: impl FnOnce() -> i16,
+    ) -> i16 {
+        match self {
+            Self::Fixed(n) => n,
+            Self::Virus => viruses(),
+            Self::PerRunnerPoints(step) => points.max(0) / i16::from(step.get()),
+            Self::RunnerLink => link(),
+            Self::Remotes => servers.len().saturating_sub(3) as i16,
+            Self::IceProtecting(site) => servers
+                .into_iter()
+                .find(|&(id, _)| id == site.id())
+                .map_or(0, |(_, count)| count as i16),
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub enum TrashReason {
     Installed,

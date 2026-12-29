@@ -232,7 +232,8 @@ impl Seat<'_> {
             }
             return None;
         }
-        if let Some(rank) = self.savings_install(id) {
+        if let Some(rank) = self.savings_install(id, i64::from(id.card().cost.unwrap_or_default()))
+        {
             return Some(if duplicate() { 0 } else { rank });
         }
         let rank = self.income_install(id, a)?;

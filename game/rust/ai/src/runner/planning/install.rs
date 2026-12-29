@@ -38,7 +38,7 @@ impl Installation<'_> {
             - i64::from(self.id.card().memory.unwrap_or_default());
         tool.stealth = seat.projected_stealth(self.id, Some(&self.target.id), self.retired);
         tool.counters.power = rig::counted_power(self.id, space).unwrap_or_default();
-        seat.install_counters(&mut tool, self.id);
+        seat.install_counters(&mut tool, self.id, self.retired);
         self.viruses = tool.counters.virus
             + Seat::virus_donor(
                 &tool,
@@ -379,8 +379,17 @@ impl Seat<'_> {
     /// A shared balance counts for each eligible effect. It still belongs
     /// to just one holder when valuing income or the counters purged.
     pub(crate) fn counted_viruses(&self, tool: &Seen, purged: bool) -> i64 {
+        self.counted_viruses_in(tool, purged, self.rig())
+    }
+
+    pub(crate) fn counted_viruses_in<'a>(
+        &self,
+        tool: &Seen,
+        purged: bool,
+        rig: impl Iterator<Item = &'a Seen>,
+    ) -> i64 {
         let own = self.virus_stock(tool, purged);
-        let donor = Self::virus_donor(tool, self.rig());
+        let donor = Self::virus_donor(tool, rig);
         own + donor.map_or(0, |p| self.virus_stock(p, purged))
     }
 
@@ -469,7 +478,24 @@ impl Seat<'_> {
     }
 
     /// Starting power, virus and credit counters are shared by both seats.
-    pub(in crate::runner) fn install_counters(&self, tool: &mut Seen, id: PrintId) {
+    pub(in crate::runner) fn install_counters(
+        &self,
+        tool: &mut Seen,
+        id: PrintId,
+        retired: Option<&Seen>,
+    ) {
+        // Refill before installation triggers add counters, as in PaidInstall::place.
+        if let Some(d) = definition(id)
+            && crate::accounts::RunFunds::eligible(d)
+            && let Some(b) = d.bonuses.recurring
+        {
+            tool.counters.credit = self.recurring_target(
+                tool,
+                b.amount,
+                self.rig()
+                    .filter(|p| retired.is_none_or(|gone| gone.uid != p.uid)),
+            );
+        }
         for effect in effects(id, Event::Installed) {
             match effect {
                 Effect::Runner(RunnerEffect::Power(n)) => tool.counters.power += i64::from(n),
@@ -479,12 +505,6 @@ impl Seat<'_> {
             }
         }
         tool.counters.virus += self.fresh_virus_bonus(id);
-        if let Some(d) = definition(id)
-            && crate::accounts::RunFunds::eligible(d)
-            && let Some(b) = d.bonuses.recurring
-        {
-            tool.counters.credit = self.recurring_balance(tool, b.amount);
-        }
     }
 
     /// Installing one program can also change a different breaker's

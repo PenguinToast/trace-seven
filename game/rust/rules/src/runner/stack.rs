@@ -221,7 +221,7 @@ pub(super) fn start(g: &mut Game, source: Uid, search: Search) -> Result<()> {
 
 pub(super) fn select(g: &mut Game, source: Uid, search: Search) -> Result<()> {
     if search == Search::RunProgram {
-        g.runner_state.offer_free_install();
+        g.offer_free_install(source);
     }
     if let Search::InstallFromTop { discount, .. }
     | Search::InstallMatching { discount, .. }
@@ -230,7 +230,7 @@ pub(super) fn select(g: &mut Game, source: Uid, search: Search) -> Result<()> {
     | Search::AnyProgram(discount)
     | Search::Program { discount, .. } = search
     {
-        g.runner_state.offer_install_discount(discount);
+        g.offer_install_discount(source, discount);
     }
     if matches!(
         search,

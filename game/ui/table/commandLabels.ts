@@ -9,7 +9,8 @@ import { cardMenu, identityOffers, isCardPick, runWarning } from './board.ts'
 import { choiceLabels, pickCompletion, pickVerbMessage, priorityCardOption } from './choiceLabels.ts'
 import { actionCaption, type ActionCaption } from './actionCaptions.ts'
 import { hostInstall, installIntent } from './installIntent.ts'
-import { fullBreakPrice, priceLabel } from './presentation.ts'
+import { priceLabel } from './presentation.ts'
+import { quotedBreak } from './breakPayment.ts'
 
 const clicks = (n: number) => named(n === 1 ? '{n} click' : '{n} clicks', { n })
 const price = (n: number) => msg('{0}₡', n)
@@ -106,7 +107,7 @@ export function commandLabels(v: View, list: Action[], chosen?: Face, editInstal
       !cardMention(a.labelMessage, cards[a.id])
       ? a.card === owner.identity.uid ? titleMessage(owner.identity) : cardName(cards[a.id]) : undefined
     const move = a.dynamic === 'auto-pump-and-break'
-      ? line(msg('Break all'), fullBreakPrice(a)) : short ?? decisionMessage(v, a)
+      ? line(msg('Break all'), quotedBreak(a).price) : short ?? decisionMessage(v, a)
     const detail = notes.get(a)
     // Break all and other specialized pickers keep their own layout. Each
     // neighboring printed action still owns its effect, price and details.

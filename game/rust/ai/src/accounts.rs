@@ -117,19 +117,28 @@ impl RunFunds {
 }
 
 impl Seat<'_> {
-    /// Forecast activation or refresh from visible facts only. Future
-    /// counters, points and changes to the ice are not guaranteed.
-    pub(crate) fn recurring_balance(&self, source: &Seen, amount: Balance) -> i64 {
-        match amount {
-            Balance::Fixed(n) => i64::from(n),
-            Balance::Virus => source.counters.virus,
-            Balance::PerRunnerPoints(step) => {
-                self.view.runner.points.max(0) / i64::from(step.get())
-            }
-            Balance::RunnerLink => self.view.runner.link,
-            Balance::Remotes => self.view.servers.len().saturating_sub(3) as i64,
-            Balance::IceProtecting(site) => self.server(site.id()).ice.len() as i64,
-        }
+    /// Use the projected rig at activation or refresh. A shared counter
+    /// contributes to a credit target without changing its physical owner.
+    pub(crate) fn recurring_target<'a>(
+        &self,
+        source: &Seen,
+        amount: Balance,
+        rig: impl Iterator<Item = &'a Seen>,
+    ) -> i64 {
+        i64::from(
+            amount.target(
+                self.view.runner.points as i16,
+                self.view
+                    .servers
+                    .iter()
+                    .map(|s| (s.id.as_str(), s.ice.len())),
+                || self.view.runner.link as i16,
+                || {
+                    self.counted_viruses_in(source, false, rig)
+                        .min(i64::from(i16::MAX)) as i16
+                },
+            ),
+        )
     }
 
     pub(crate) fn run_funds<'a>(
@@ -148,7 +157,7 @@ impl Seat<'_> {
                 && let Some(renewal) = next.bucket(d)
             {
                 *slot += p.counters.credit;
-                *renewal += self.recurring_balance(p, recurrence.amount);
+                *renewal += self.recurring_target(p, recurrence.amount, self.rig());
             }
         }
         (now, next)
@@ -207,31 +216,53 @@ impl Seat<'_> {
 
     /// Recurring event credits for valuation of another source.
     pub(crate) fn event_accounts(&self, run: bool, refreshed: bool) -> i64 {
-        let funds = self.view.runner.event_terms.funds;
+        let funds = self.view.runner.prices.funds;
         if refreshed { funds.refreshed() } else { funds }.recurring(run)
     }
 
     /// Pay before the run starts using this turn's live balances.
     pub(crate) fn event_payment(&self, id: PrintId, charge: i64) -> trace7_rules::pay::EventDebit {
-        let mut funds = self.view.runner.event_terms.funds;
+        let mut funds = self.view.runner.prices.funds;
         funds.pay(id, charge)
     }
 
-    /// Quote one immediate program installation. A previous installment
-    /// consumes first-use rebates even if it was free. Carry the total
-    /// restricted spend forward so two purchases cannot share a balance.
-    /// Mixed install/break accounts remain available to the run quote.
-    pub(crate) fn program_install_price(
+    /// Separate the price from its funding. Only the surviving rig can
+    /// change the charge or supply restricted installation credits.
+    pub(crate) fn install_cost(
         &self,
         id: PrintId,
-        discount: i64,
+        from: InstallFrom,
+        retired: Option<&Seen>,
+        window: InstallWindow,
+    ) -> Option<i64> {
+        let window = match (window, self.projected_install.and_then(|p| p.id)) {
+            (InstallWindow::Current, Some(prior)) => InstallWindow::AfterInstall(prior),
+            _ => window,
+        };
+        self.view.projected_install_cost(
+            id,
+            from,
+            window,
+            self.rig()
+                .filter(|p| retired.is_none_or(|old| old.uid != p.uid)),
+        )
+    }
+
+    /// A previous program consumes first-use rebates even when free.
+    /// Carry its restricted spend so two purchases cannot share a balance.
+    pub(crate) fn install_price(
+        &self,
+        id: PrintId,
+        from: InstallFrom,
         retired: Option<&Seen>,
         previous: Option<i64>,
     ) -> Option<(i64, i64)> {
-        let rebate = self.program_rebate(retired, |p| {
-            previous.is_none() && !p.used.first().copied().unwrap_or(false)
-        });
-        let due = (i64::from(id.card().cost?) - discount - rebate).max(0);
+        let window = if previous.is_some() {
+            InstallWindow::AfterProgram
+        } else {
+            InstallWindow::Current
+        };
+        let due = self.install_cost(id, from, retired, window)?;
         Some(self.install_payment(id, due, retired, previous.unwrap_or_default()))
     }
 
@@ -254,12 +285,21 @@ impl Seat<'_> {
 
     /// Without a record of an earlier projected purchase, reserve
     /// all its potential sponsor payments against the next one.
-    pub(crate) fn uncommitted_install(&self, id: PrintId, fee: i64) -> i64 {
-        if self.projected_install.is_none() {
+    pub(crate) fn uncommitted_install(
+        &self,
+        id: PrintId,
+        window: InstallWindow,
+        offer: Option<&Offer>,
+    ) -> Option<i64> {
+        let fee = match offer {
+            Some(a) => cost(a),
+            None => self.install_cost(id, InstallFrom::Standard(0), None, window)?,
+        };
+        Some(if self.projected_install.is_none() {
             self.install_payment(id, fee, None, 0).0
         } else {
             fee.max(0)
-        }
+        })
     }
 
     /// Dedicated installation balances cannot also pay for the approach.
@@ -363,7 +403,11 @@ impl Seat<'_> {
             let Some(d) = rules(p) else { continue };
             let recurring = d.bonuses.recurring;
             let balance = match recurring.map(|r| r.amount) {
-                Some(amount) if next_turn => self.recurring_balance(p, amount),
+                Some(amount) if next_turn => {
+                    p.counters
+                        .credit
+                        .max(self.recurring_target(p, amount, rig().chain(installed)))
+                }
                 _ => p.counters.credit,
             };
             if balance <= 0 {

@@ -219,18 +219,11 @@ impl Facts for Context<'_> {
     }
 
     fn incoming_tags(&self) -> u16 {
-        self.game
-            .runner_state
-            .tag_windows
-            .last()
-            .map_or(0, |window| window.remaining)
+        crate::prevention::interrupt::tags(self.game)
     }
 
     fn first_tag_in_run(&self) -> bool {
-        self.game
-            .runner_state
-            .tag_windows
-            .last()
+        crate::prevention::interrupt::tag_window(self.game)
             .is_some_and(|window| window.first_in_run)
     }
 

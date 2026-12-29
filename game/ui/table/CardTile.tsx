@@ -6,6 +6,7 @@ import { msg } from '../../engine/messages.ts'
 import { cards } from '../../catalog.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useFaceArt } from './presentation.ts'
+import { Amounts } from './BreakPayment.tsx'
 import { cardStats, readingFace } from '../cards/cardStats.ts'
 import type { CardTileProps } from './BoardCard.tsx'
 import { sameJSON } from '../../engine/playbackDelta.ts'
@@ -23,7 +24,7 @@ import './facedown.css'
 export const CardTile = memo(function CardTile({ display, events, peekMouse, badge, hosted, quickMenuPanel }: CardTileProps) {
   const {
     f, owner, back, hand, angle, kept, stack, scoreRow, copyNumber, identify, fromPile, fromHost,
-    picked, staged, blocked, review, counters, credits, dragHint, choiceNote, replace, agenda, committed,
+    picked, staged, blocked, review, breakParts, dragHint, choiceNote, replace, agenda, committed,
     unrezzed, group, inZone, quote, rigDrop, programDrop, runHint, description, pay, intent, selectedCount, button,
   } = display
   const language = useLanguage()
@@ -47,7 +48,7 @@ export const CardTile = memo(function CardTile({ display, events, peekMouse, bad
   const replaceHint = replace && t('Drag onto a program to review replacing it')
   const note = [copy, actionHint, dragHint && t(catalogKey(dragHint)), replaceHint, choiceNote].filter(Boolean).join(' · ')
   const label = !actionHint ? name : actionHint.includes(name) ? actionHint : name + ' · ' + actionHint
-  const price = !staged && !counters && intent?.boardPrice
+  const price = !staged && !breakParts && intent?.boardPrice
   return (
     <span
       className={'cardWrap' + (picked ? ' picked' : '')}
@@ -106,10 +107,10 @@ export const CardTile = memo(function CardTile({ display, events, peekMouse, bad
           ? <AbilityBadge price={price} effect={intent.badgeMessage} review={review} />
           : <span className="cardChip activation" data-menu={review || undefined} data-trash={intent.trash || undefined}>
             {intent.clicks && <>{intent.clicks > 1 && intent.clicks}<Glyph name="click" /> </>}
-            {staged ? <><Glyph name="check" /> {t('Chosen')}</> : counters ? <>
+            {staged ? <><Glyph name="check" /> {t('Chosen')}</> : breakParts ? <>
               {selectedCount ? translate(msg('Break {0}', selectedCount)) : t('Break all')}
               <span className="breakChipPrice">
-                {!!credits && credits + '₡ + '}{counters.count}<StatGlyph kind={counters.type} />
+                <Amounts parts={breakParts} />
               </span>
             </> : translate(intent.badgeMessage)}
             {review && <>&nbsp;<Glyph name="launch" /></>}

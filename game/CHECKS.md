@@ -128,6 +128,14 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Break row identity and prices · December 28, 2026
+
+Checked the card badge and the encounter panel on 45 Chromium and 35 WebKit profiles, including short landscape phones, all iPhone Duo layouts and mixed input. Each profile used English with the right hand and German with the left. Verified the spoken labels, price components, horizontal fit, submitted keys and selected row for full and partial power-counter breaks. Cancelled and submitted the grip payment with a fee and virus counters. Resized the folded view with that picker open.
+
+A separate motion fixture grouped two hits, inserted a row and verified that the two original rows lit up. Sought through complete, interrupted, shifted and changed-target replay frames. Fixed the test fixture’s overlay at 320 × 568, motion container and synthetic handle length, then repeated the full set. These checks mounted components with native seat views and synthetic replay data. They did not run a full match on every layout or use physical devices or screen readers.
+
+The [native board check](#native-board-check) decoded 28,855 boards, rendered 14,575 panels and verified 974 gameplay keys from 557 Rust tests. Six additional checks with isolated PostgreSQL covered both seats, restoring signed answers and selective breaks, private grip payments, mid-payment draws and manual funding.
+
 ### Mixed break costs and interrupted replays · December 28, 2026
 
 Exercised the decision panel and replay controls on 45 Chromium and 35 WebKit profiles, including short landscape phones, every iPhone Duo layout and mixed input. The right hand used English and the left hand used German. Repeated the walk after making the replay check wait for the selected language to load.

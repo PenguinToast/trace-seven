@@ -131,7 +131,7 @@ impl Seat<'_> {
         };
         let mut lines = Vec::new();
         if let Some(pass) = self.return_crossing(site) {
-            lines.push((pass, 0, 0));
+            lines.push((pass, None));
         }
         if !held.is_empty() && !site.ice.is_empty() {
             let freed: i64 = self
@@ -164,9 +164,7 @@ impl Seat<'_> {
                     .price_layers(site, Some(tool), true, &mut pass)
                     .is_some()
                 {
-                    let fee = i64::from(id.card().cost.unwrap_or_default());
-                    let price = self.uncommitted_install(id, fee);
-                    lines.push((pass, 1, price));
+                    lines.push((pass, Some(id)));
                 }
             }
         }
@@ -198,7 +196,21 @@ impl Seat<'_> {
             {
                 return false;
             }
-            lines.iter().any(|&(pass, setup, install)| {
+            lines.iter().any(|&(pass, tool)| {
+                let window = if turn == 0 {
+                    InstallWindow::Current
+                } else {
+                    InstallWindow::NextTurn
+                };
+                let (setup, install) = match tool {
+                    Some(id) => {
+                        let Some(price) = self.uncommitted_install(id, window, None) else {
+                            return false;
+                        };
+                        (1, price)
+                    }
+                    None => (0, 0),
+                };
                 let run = pass.clicks + due.clicks + tax;
                 if run > available {
                     return false;

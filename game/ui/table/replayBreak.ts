@@ -1,4 +1,6 @@
 import type { Tape } from '../../protocol.ts'
+import { runIce } from '../../decisionLabels.ts'
+import { rowSlots, rowIds } from '../../engine/breakPlan.ts'
 import { cards, printedFace } from '../../catalog.ts'
 import { coversEvents, eventCursor, eventRef } from '../../engine/eventWindow.ts'
 import { cardPaymentMessage } from '../../engine/gameplayMessages.ts'
@@ -219,30 +221,46 @@ function caption(move: Break, before: View, after: View, events: BoardEvent[], l
   const { breaker, ice, credits, clicks, breakCounter, counterBoost } = move
   if (!breaker || !('id' in breaker) || !('id' in ice) ||
       !breaker.uid || !ice.uid || ice.uid !== before.run?.ice) return
+  if (move.cardPayment !== undefined && !linked && !coversEvents(after, eventCursor(before))) return
   const pending = new Set(move.subroutines)
   if (!pending.size || pending.size !== move.subroutines.length) return
-  if (move.cardPayment !== undefined) {
-    if (!linked && !coversEvents(after, eventCursor(before))) return
-    // The move names rows before activation. A resolution at the same
-    // position after a remap might have broken a different instruction.
-    for (const change of (linked ?? after).statChanges ?? [])
-      if (change.stat === 'subroutines' && change.uid === ice.uid &&
-          move.subroutines.some(index => change.previousRows?.[index] !== index)) return
-  }
+  const offered = rowIds(runIce(before, ice.uid)?.subs)
+  const changed = (linked ?? after).statChanges?.some(change =>
+    change.stat === 'subroutines' && change.uid === ice.uid &&
+    move.subroutines.some(index => change.previousRows?.[index] !== index))
+  // An index names a row only within a single layout. A moved row can
+  // fulfill the request. A new grant in its former slot cannot.
+  const resolved: number[] = []
+  let substituted = false
   for (const e of events) {
     if (e.kind !== 'run') continue
     if (e.boost && (e.boost.source !== breaker.uid || e.boost.ice !== ice.uid ||
-        pending.size < move.subroutines.length)) return
+        resolved.length)) return
     if (e.break) {
       if (e.break.source.uid !== breaker.uid || e.break.ice.uid !== ice.uid ||
           e.break.source.id !== breaker.id || e.break.ice.id !== ice.id) return
-      for (const i of e.break.indices) if (!pending.delete(i)) return
+      const { indices, rowIds: ids } = e.break
+      resolved.push(...indices)
+      if (ids && ids.length !== indices.length) return
+      if (ids && offered) {
+        for (const slot of rowSlots(offered, ids))
+          if (slot === null || !pending.delete(slot)) substituted = true
+      } else if (changed || ids) {
+        // Old tapes have no row identity at resolution. Do not try to
+        // recover it from the end-of-frame layout or from the log.
+        substituted = true
+      } else {
+        for (const slot of indices) if (!pending.delete(slot)) substituted = true
+      }
     }
   }
   const charges = move.cardPayment === undefined ? undefined
     : debits(move, events, linked ?? after, e => linked ? linked.refs.get(e) : eventRef(after, e), linked?.keys)
-  if (pending.size) {
-    const rows = move.subroutines.filter(i => !pending.has(i))
+  if (substituted || pending.size) {
+    // Only an explicit owner relates a different selection to this
+    // request. A paid activation can also have no surviving targets.
+    if (substituted && !linked) return
+    const rows = substituted ? resolved : move.subroutines.filter(i => !pending.has(i))
     if (!rows.length && !charges?.some(d => d.credits || d.counter || d.clicks || d.cards)) return
     return progress(move, rows, charges, initial)
   }

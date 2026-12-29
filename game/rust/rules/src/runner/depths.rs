@@ -95,7 +95,7 @@ pub enum After {
         source: Uid,
         target: crate::InstallationId,
     },
-    DiscountCost(Box<super::discount::Payment>),
+    DiscountCost(Box<super::discount::Paid>),
     SearchToGrip {
         source: Uid,
         filter: trace7_cards::selection::Program,
@@ -169,7 +169,7 @@ pub(crate) fn after(g: &mut Game, next: After) -> Result<()> {
                     },
                 );
             }
-            g.runner_state.offer_install_discount(discount);
+            g.offer_install_discount(source, discount);
             interrupt(
                 g,
                 Pending::StackInstall {
@@ -459,7 +459,7 @@ fn offer_batch(
     if g.heap_locked() {
         return Ok(());
     }
-    g.runner_state.offer_install_discount(discount);
+    g.offer_install_discount(source, discount);
     candidates.retain(|uid| {
         g.runner
             .discard
@@ -498,7 +498,7 @@ pub(super) fn install_from_heap(g: &mut Game, source: Uid) -> Result<()> {
         .and_then(|p| g.ability_text(p))
         .and_then(|d| d.heap_install)
         .ok_or(INVALID)?;
-    g.runner_state.offer_install_discount(terms.discount);
+    g.offer_install_discount(source, terms.discount);
     // Costs and their reactions may have changed the public candidate pool.
     if heap_targets(g, source).next().is_none() {
         g.runner_state.cancel_install();

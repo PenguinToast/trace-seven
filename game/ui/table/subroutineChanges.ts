@@ -1,5 +1,5 @@
 import { signedValue, english, joinMessages, msg, type Message } from '../../engine/messages.ts'
-import { rowIds } from '../../engine/breakPlan.ts'
+import { rowSlots, rowIds } from '../../engine/breakPlan.ts'
 import { sameJSON } from '../../engine/playbackDelta.ts'
 import type { Face, StatChange } from '../../types.ts'
 import { titleMessage } from '../cards/names.ts'
@@ -37,8 +37,7 @@ function legacySlots(before: Rows, after: Rows) {
 function encounterSlots(before: Face, after: Face) {
   const old = rowIds(before.subs), current = rowIds(after.subs)
   if (!old || !current) return
-  const slots = new Map(old.map((id, i) => [id, i]))
-  return current.map(id => slots.get(id) ?? null)
+  return rowSlots(old, current)
 }
 
 const rows = (items: Message[]) => items.map(labelMessage => ({ label: english(labelMessage), labelMessage }))

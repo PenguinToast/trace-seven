@@ -35,7 +35,7 @@ import { panelAbilitySources, printedAbility, sharedAbilitySource, simpleConfirm
 import { UpfrontEffects, upfrontPair } from './UpfrontEffects.tsx'
 import { DamageChoices } from './DamageChoices.tsx'
 import { BreakOffers, IceStats, Subroutines, SubStatus } from './Subroutines.tsx'
-import { quotedPayment, splitPrice } from './breakPayment.ts'
+import { quotedBreak, splitPrice } from './breakPayment.ts'
 import { InlinePrice } from './BreakPayment.tsx'
 import { ambushAsset, board, cardMenu, cardRows, earlyChoicePass, isMovementDecision, isCardPick, panelActions, targetSite } from './board.ts'
 import { actionHelp, ActionWithTip } from './ActionReason.tsx'
@@ -427,7 +427,7 @@ function DecisionDesk({ match, controls, changes, keyboard, pendingHand }: Retur
     const left = incoming && a.pickPurpose === 'preventDamage' && typeof a.mode === 'number'
       ? incoming.amount - a.mode : undefined
     const description = a.trigger && orderDescription(a, actionFace(a), language)
-    const payment = a.dynamic === 'auto-pump-and-break' && quotedPayment(a, 0)
+    const payment = a.dynamic === 'auto-pump-and-break' && quotedBreak(a).payment
     const hint = payment ? text(translate(splitPrice(payment)))
       : a.earlyAnswer ? [effectHint(row, language), t(earlyChoiceHelp)].filter(Boolean).join(' ')
       : a.kind === 'continue' || (moving && a.kind === 'jack-out') ? passDescription

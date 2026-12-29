@@ -13,7 +13,7 @@ import { effectTypes, validCardPayment, validOpaqueId } from '../types.ts'
 import { trashOwner } from './recordedLinks.ts'
 import { english, readMessageData, validMessageData } from './messages.ts'
 import { playbackVersion, replayFormatVersion, type Tape } from '../protocol.ts'
-import type { Action, BoardEvent, BoardReceipt, CardAction, EffectCause, EventId, EventRef, Face, Player, ResourceChange, StatChange, View } from '../types.ts'
+import type { Action, BoardEvent, BoardReceipt, CardAction, EffectCause, EventId, EventRef, Face, Player, ResourceChange, StatChange, SubroutineBreak, View } from '../types.ts'
 
 // Files contain projected boards only. Validate before passing them to the
 // renderer, including optional fields used only by an animation or inspector.
@@ -175,6 +175,12 @@ function withSourceCopy(build: typeof shape, fields: Record<string, Rule>): Rule
   return (v, budget) => object(v) && (v.via === undefined ? explicit : linked)(v, budget)
 }
 const sourcePiece = withSourceCopy(shape, {})
+const brokenRows = shape({ source: sourcePiece, ice: piece, indices: list(count), rowIds: opt(list(validOpaqueId)), live: count, full: bool })
+const subroutineBreak: Rule = (v, budget) => {
+  if (!brokenRows(v, budget)) return false
+  const { rowIds, indices } = v as SubroutineBreak
+  return !rowIds || (rowIds.length === indices.length && new Set(rowIds).size === rowIds.length)
+}
 const award = event({ side, id: card, uid: opt(token), from: opt(token), points: opt(integer) })
 const simple = event({ side })
 const transferShape = event({ side, id: opt(card), source: opt(card), handUid: opt(token), from: oneOf('hand', 'deck', 'discard', 'aside'),
@@ -220,7 +226,7 @@ const events = {
     redirect: opt(shape({ from: token, fromIceAhead: count, server: token, iceAhead: count })),
     replacement: replacement(sourcePiece),
     boost: opt(shape({ source: token, ice: token, from: integer, to: integer, matched: opt(integer), paymentAt: opt(ordinal) })),
-    break: opt(shape({ source: sourcePiece, ice: piece, indices: list(count), live: count, full: bool })),
+    break: opt(subroutineBreak),
     access: cardAccess,
   }),
 } satisfies Record<BoardEvent['kind'], Rule>

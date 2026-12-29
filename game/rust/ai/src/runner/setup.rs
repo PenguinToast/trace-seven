@@ -84,29 +84,6 @@ pub(super) fn free_recovery(d: &Definition) -> bool {
 }
 
 impl Seat<'_> {
-    pub(crate) fn program_discount(&self, available: bool) -> i64 {
-        self.program_rebate(None, |p| {
-            !available || !p.used.first().copied().unwrap_or(false)
-        })
-    }
-
-    pub(crate) fn program_rebate(
-        &self,
-        retired: Option<&Seen>,
-        first: impl Fn(&Seen) -> bool,
-    ) -> i64 {
-        self.rig()
-            .filter(|p| !p.suppressed && retired.is_none_or(|old| p.uid != old.uid))
-            .filter_map(|p| Some((p, rules(p)?)))
-            .flat_map(|(p, d)| d.modifiers.iter().map(move |m| (p, m)))
-            .map(|(p, m)| match *m {
-                Modifier::ProgramDiscount(n) => i64::from(n),
-                Modifier::FirstProgramDiscount(n) if first(p) => i64::from(n),
-                _ => 0,
-            })
-            .sum()
-    }
-
     /// Value the next copy by the programs it can still make cheaper.
     /// A spent once-per-turn discount is available again next turn.
     pub(super) fn worth_discount(&self, card: &Card, d: &Definition) -> bool {
@@ -119,14 +96,21 @@ impl Seat<'_> {
         }) else {
             return false;
         };
-        let current = self.program_discount(false);
         let saved = |p: PrintId| {
-            let c = p.card();
-            if c.kind == Kind::Program {
-                (i64::from(c.cost.unwrap_or_default()) - current).clamp(0, rebate)
-            } else {
-                0
+            if p.card().kind != Kind::Program {
+                return 0;
             }
+            let price = |discount| {
+                self.install_cost(
+                    p,
+                    InstallFrom::Standard(discount),
+                    None,
+                    InstallWindow::NextTurn,
+                )
+            };
+            price(0)
+                .zip(price(rebate))
+                .map_or(0, |(before, after)| before - after)
         };
         let hand = self
             .hand
@@ -270,16 +254,21 @@ impl Seat<'_> {
         {
             value
         } else if self.level == ARCHITECT && d.program_host.is_some_and(|h| h.search.is_some()) {
-            self.hosted_search(d, a.id, i64::from(card.cost.unwrap_or_default()))
-                .map_or(0, |q| q.0)
+            a.id.and_then(|id| {
+                let price =
+                    self.install_cost(id, InstallFrom::Standard(0), None, InstallWindow::Current)?;
+                self.hosted_search(d, Some((id, price)))
+            })
+            .map_or(0, |q| q.0)
         } else if self.worth_discount(card, d) {
             86
         } else if d.modifiers.contains(&Modifier::HostIce)
             && a.id.is_some_and(|id| {
-                let fee = i64::from(card.cost.unwrap_or_default());
-                let bank = self.credits - self.install_payment(id, fee, None, 0).0;
                 (self.view.run.is_none() || self.pays_with_grip(a))
-                    && self.retained_host(id, bank).is_some()
+                    && self
+                        .install_price(id, InstallFrom::Standard(0), None, None)
+                        .and_then(|(fee, _)| self.retained_host(id, self.credits - fee))
+                        .is_some()
             })
         {
             // A copy on another ice cannot cover this host. Retain it
@@ -384,7 +373,8 @@ impl Seat<'_> {
             // feasible reusable engine up to the value of general coverage.
             if self.practice
                 && self.level > APPRENTICE
-                && let Some(quote) = a.id.and_then(|id| self.install_quote(id, 0, 0))
+                && let Some(quote) =
+                    a.id.and_then(|id| self.install_quote(id, InstallFrom::Standard(0), 0, None))
             {
                 flexible.max(quote.value.min(60))
             } else {
@@ -1544,7 +1534,7 @@ impl Seat<'_> {
         }
         let easy = self.level == APPRENTICE;
         let hard = self.level == ARCHITECT;
-        if let Some(rank) = a.id.and_then(|id| self.savings_install(id)) {
+        if let Some(rank) = a.id.and_then(|id| self.savings_install(id, cost(a))) {
             return Some(self.priced(rank, cost(a)));
         }
         if hard

@@ -1,7 +1,7 @@
 import { cardPaymentMessage } from '../../engine/gameplayMessages.ts'
 import { breakCost } from '../../engine/breakPlan.ts'
 import { counter } from '../../engine/logMessages.ts'
-import { joinMessages, msg } from '../../engine/messages.ts'
+import { joinMessages, msg, named, type Message } from '../../engine/messages.ts'
 import type { Action, CounterCost } from '../../types.ts'
 
 export function trashesBreaker(a: Action) {
@@ -24,20 +24,35 @@ export function phaseCosts(boost: number, breaks: number, strength?: CounterCost
   return { boost: components(boost, strength), breaks: components(breaks, payment) }
 }
 
-export function quotedPayment(a: Action, selected: number): BreakPayment | undefined {
+// The board, command labels and panel consume one selection. Only a
+// purchase that includes strength needs a second line explaining the split.
+type BreakQuoteDisplay = { price?: Message; parts: BreakAmount[]; payment?: BreakPayment }
+
+function combined(payment: BreakPayment): BreakQuoteDisplay {
+  const parts = paymentTotal(payment)
+  return { parts, price: amounts(parts), payment }
+}
+
+export function quotedBreak(a: Action, selected = 0): BreakQuoteDisplay {
   const grip = a.gripBreak
   if (grip && a.gripPump) {
     const cost = breakCost(grip, selected || grip.eligible.length)
-    return phaseCosts(0, cost.credits, { type: 'grip', count: grip.cards, gain: grip.cards * a.gripPump }, cost.breakCounter)
+    return combined(phaseCosts(0, cost.credits, { type: 'grip', count: grip.cards, gain: grip.cards * a.gripPump }, cost.breakCounter))
   }
   const q = selected ? a.breakQuote : undefined
-  if (q?.otherCost || q?.otherCostMessage || q?.clicks) return
+  if (q?.otherCostMessage) return { parts: [], price: q.otherCostMessage }
+  if (q?.otherCost) return { parts: [], price: msg('@legacy', q.otherCost) }
   const cost = q && breakCost(q, selected)
+  const clicks = cost?.clicks
+  if (clicks) return { parts: [], price: named(clicks === 1 ? '{n} click' : '{n} clicks', { n: clicks }) }
   const { counterBoost, breakCounter } = cost ?? a
   const boost = q ? q.boost : a.boostCredits ?? 0
   const total = cost?.credits ?? a.creditCost
-  if (total == null || (!boost && !counterBoost) || boost > total) return
-  return phaseCosts(boost, total - boost, counterBoost, breakCounter)
+  if (total == null && !counterBoost && !breakCounter) return { parts: [] }
+  if ((boost || counterBoost) && boost <= (total ?? 0))
+    return combined(phaseCosts(boost, (total ?? 0) - boost, counterBoost, breakCounter))
+  const parts = components(total ?? 0, breakCounter)
+  return { parts, price: amounts(parts) }
 }
 
 export function trashGrip(n: number) {

@@ -3,12 +3,10 @@ import { catalogKey, opaque, joinMessages, msg, named, serverName, type Message 
 import { board, earlyChoicePass, isCardPick, runDestination, runWarning } from './board.ts'
 import { useCardArt } from '../cards/artwork.ts'
 import { cards } from '../../catalog.ts'
-import type { Action, BreakQuote, CounterCost, Face, Side, View } from '../../types.ts'
+import type { Action, Face, Side, View } from '../../types.ts'
 import { sides } from '../../protocol.ts'
 import { title, titleMessage } from '../cards/names.ts'
 import { text } from '../symbols.ts'
-import { counter } from '../../engine/logMessages.ts'
-import { breakCost } from '../../engine/breakPlan.ts'
 import { runWindow } from './runWindows.ts'
 import { priorityStep } from '../../decisionLabels.ts'
 import { resolvingCard } from './choiceLabels.ts'
@@ -39,24 +37,6 @@ export { discardName }
 export function priceLabel(action: Action) {
   const cost = action.installCost ?? action.creditCost
   return opaque(cost === undefined ? '' : (cost ?? 'X') + '₡')
-}
-
-function breakerPrice(price: Message, cost?: CounterCost, free = false) {
-  if (!cost) return price
-  const counters = counter(cost.count, cost.type)
-  return free ? counters : joinMessages([price, counters], ' + ')
-}
-
-export function fullBreakPrice(a: Action) {
-  const price = priceLabel(a)
-  return price ? breakerPrice(msg('{0}', price), a.counterBoost ?? a.breakCounter, !a.creditCost) : undefined
-}
-
-export function breakPrice(q: BreakQuote, n: number) {
-  if (q.otherCostMessage) return q.otherCostMessage
-  if (q.otherCost) return msg('@legacy', q.otherCost)
-  const { credits, clicks, counterBoost, breakCounter } = breakCost(q, n)
-  return clicks ? named(clicks === 1 ? '{n} click' : '{n} clicks', { n: clicks }) : breakerPrice(msg('{0}₡', credits), counterBoost ?? breakCounter, !credits)
 }
 
 export function resourceTrashLabel(action: Action, face?: Face) {

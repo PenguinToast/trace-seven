@@ -431,7 +431,6 @@ impl Seat<'_> {
 
         // Reserve a click for the run and a click for the install. Each
         // additional draw on the attack turn competes with a credit action.
-        let discount = self.program_discount(true);
         let mut targets = Vec::new();
         for &id in list.keys() {
             let hosted = matches!(change, Layer::Current)
@@ -455,13 +454,11 @@ impl Seat<'_> {
             if copies == 0 && !held {
                 continue;
             }
-            let price = (i64::from(card.cost.unwrap_or(0))
-                - if card.kind == Kind::Program {
-                    discount
-                } else {
-                    0
-                })
-            .max(0);
+            let Some(price) =
+                self.install_cost(id, InstallFrom::Standard(0), None, InstallWindow::NextTurn)
+            else {
+                continue;
+            };
             let price = self.install_payment(id, price, None, 0).0;
             let setup = Setup::Install {
                 copies: if held { 0 } else { copies },
@@ -522,13 +519,13 @@ impl Seat<'_> {
                     )
                 });
             if !guard.stop && card.kind == Kind::Program && copies > usize::from(held) {
-                targets.push((guard, i64::from(card.cost.unwrap_or_default())));
+                targets.push((guard, id));
             }
             if answers.choices(&attack, &[(guard, price)], setup, event_guard) {
                 return 1.;
             }
         }
-        if answers.program_search(self, &attack, &targets, discount) {
+        if answers.program_search(self, &attack, &targets) {
             return 1.;
         }
         match search {

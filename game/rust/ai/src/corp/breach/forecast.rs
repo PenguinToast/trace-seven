@@ -478,13 +478,15 @@ impl Routes<'_, '_> {
             let (mut cost, used) = if direct {
                 (0, None)
             } else if let Some(fee) = search_fee {
-                let (tutor, used) = x.program_install_price(id, 0, old, None)?;
+                let (tutor, used) = x.install_price(id, InstallFrom::Standard(0), old, None)?;
                 (tutor + i64::from(fee), Some(used))
             } else {
                 (play?.debit.pool, None)
             };
             if paid_target {
-                cost += x.program_install_price(target, 0, old, used)?.0;
+                cost += x
+                    .install_price(target, InstallFrom::Standard(0), old, used)?
+                    .0;
             }
             let tool = x.project_install(target, path.site, old);
             let tools = old.map_or(defense::Tools::Install(&tool), |spare| {

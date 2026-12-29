@@ -1067,6 +1067,8 @@ fn a_paid_exact_break_with_stale_intent_returns_to_the_same_live_choice_as_manua
         g.manual_windows = [!smart; 2];
         for planned in [false, true] {
             let mut branch = restore(&pay(g.clone(), planned));
+            let offered = &active(&branch).unwrap().subs;
+            let surviving = [offered[1].id, offered[2].id];
             // Remove A while paying to break two rows. Neither B nor C
             // has been announced. The player chooses the first live row.
             current(&mut branch).unwrap().grants.clear();
@@ -1086,13 +1088,20 @@ fn a_paid_exact_break_with_stale_intent_returns_to_the_same_live_choice_as_manua
             assert!(!branch.actions().contains(&buy));
             assert_eq!(broken(&branch), [0, 1]);
             check_activations(&branch, "utae", 1);
-            assert!(
-                branch
-                    .activity()
-                    .events
-                    .iter()
-                    .any(|e| matches!(e.fact, Occurrence::Broken { paid: 2, .. }))
-            );
+            let receipts: Vec<_> = branch
+                .activity()
+                .events
+                .iter()
+                .filter_map(|e| match &e.fact {
+                    Occurrence::Broken { paid, rows, .. } => Some((*paid, rows.as_slice())),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(receipts.len(), 1);
+            let (paid, rows) = receipts[0];
+            assert_eq!(paid, 2);
+            assert_eq!(rows.len(), 2);
+            assert!(surviving.iter().all(|row| rows.contains(row)));
         }
     }
 }

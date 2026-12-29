@@ -8,7 +8,7 @@ import { cardLabel, titleMessage } from '../cards/names.ts'
 import { pickDraft } from '../cards/pickDraft.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { cardChoices } from './board.ts'
-import { amounts, quotedPayment, trashGrip } from './breakPayment.ts'
+import { amounts, quotedBreak, trashGrip } from './breakPayment.ts'
 import type { BoardControls } from './useTableControls.ts'
 import type { TableShortcuts } from './useTableShortcuts.ts'
 
@@ -23,7 +23,7 @@ export function GripPayment({ board, source, breaker, subs, close, keyboard }: {
   const quote = subs.length ? source.gripBreak : undefined
   const ice = quote && runIce(v, quote.ice)
   const count = quote?.cards ?? 1
-  const cost = quote && quotedPayment(source, subs.length)?.breaks
+  const cost = quote && quotedBreak(source, subs.length).payment?.breaks
   const verb = quote ? 'Trash & break' : 'Trash'
   const view: View = {
     ...v, phase: 'choice', focus: breaker,

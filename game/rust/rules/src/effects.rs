@@ -280,10 +280,7 @@ pub enum Task {
     },
     ApproachCorp(Uid),
     CompleteJackOut,
-    ForcedStop {
-        source: Uid,
-        prevented: bool,
-    },
+    ForcedStop(crate::prevention::interrupt::Stop),
     NetAfterTags {
         source: Uid,
         remaining: u8,
@@ -508,7 +505,7 @@ pub struct Prompt {
     /// A paid grip cost is consumed before choosing X, including any
     /// interruptions for funding the chosen amount.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) event_reduction: Option<runner::discount::Reduction>,
+    pub(crate) event_reduction: Option<runner::discount::EarnedReduction>,
     pub resume: Phase,
     priority: Side,
 }
@@ -1252,10 +1249,11 @@ impl Game {
         };
         if remaining > 0 || paired_net.is_some_and(|n| n > 0) {
             self.runner_state.tag_windows.push(window);
-            if runner::active(self).any(|p| self.matches_trigger(p, Event::BeforeTag)) {
-                self.queue.push(Task::FinishTags { notify });
-                return runner::notify(self, Event::BeforeTag);
+            self.queue.push(Task::FinishTags { notify });
+            if crate::prevention::interrupt::runner_reacts(self, Event::BeforeTag)? {
+                return Ok(());
             }
+            self.queue.pop();
             self.runner_state.tag_windows.pop();
         }
         self.finish_tags(notify, window)
@@ -1928,11 +1926,7 @@ impl Game {
                         resolution,
                     } => run::report_break(self, source, broken, printed, resolution)?,
                     Task::ApproachCorp(ice) => run::approach_corp(self, ice)?,
-                    Task::ForcedStop { source, prevented } => {
-                        if !prevented && self.run.is_some() {
-                            run::finish_by(self, source)?;
-                        }
-                    }
+                    Task::ForcedStop(stop) => stop.finish(self)?,
                     Task::FinishTags { notify } => self.resume_tags(notify)?,
                     Task::NetAfterTags { source, remaining } => {
                         self.net_after_tags(source, remaining)?
@@ -2280,11 +2274,9 @@ impl Game {
                         i16::from(limit).min(trace7_cards::tag_amount(self.runner.tags))
                     }
                     PayToRemove => self.removable_for_credits(prompt.source),
-                    TrashToAvoid(limit) => {
-                        self.runner_state.tag_windows.last().map_or(0, |window| {
-                            i16::from(limit).min(trace7_cards::tag_amount(window.remaining))
-                        })
-                    }
+                    TrashToAvoid(limit) => i16::from(limit).min(trace7_cards::tag_amount(
+                        crate::prevention::interrupt::tags(self),
+                    )),
                     PayToAvoid(unit) => self.avoidable_for_credits(prompt.source, unit),
                 };
                 out.extend((0..=limit).map(|n| Action::Runner(runner::Choice::Amount(n))));
@@ -2775,10 +2767,7 @@ impl Game {
                 let available = match rule {
                     cards::selection::TagOffer::Amount(_) => self.runner.tags > 0,
                     cards::selection::TagOffer::TrashToAvoid(_) => {
-                        self.runner_state
-                            .tag_windows
-                            .last()
-                            .is_some_and(|window| window.remaining > 0)
+                        crate::prevention::interrupt::tags(self) > 0
                             && self.piece(source).is_some_and(|p| {
                                 self.active_condition(p) && !self.paid_source_disabled(p)
                             })
@@ -3222,11 +3211,8 @@ impl Game {
                 self.runner_state.tag_shield = Some((self.serial, current.saturating_add(n)));
             }
             Effect::AvoidTags(n) => {
-                let window = self
-                    .runner_state
-                    .tag_windows
-                    .last_mut()
-                    .ok_or("No incoming tags")?;
+                let window =
+                    crate::prevention::interrupt::tag_window_mut(self).ok_or("No incoming tags")?;
                 // A previously earned interrupt still resolves if another
                 // ability has already prevented some or all incoming tags.
                 window.remaining = window.remaining.saturating_sub(n);
@@ -3762,10 +3748,7 @@ impl Game {
                 Effect::ChooseTags(cards::selection::TagOffer::TrashToAvoid(limit)),
                 Action::Runner(runner::Choice::Amount(n)),
             ) => {
-                let remaining = self
-                    .runner_state
-                    .tag_windows
-                    .last()
+                let remaining = crate::prevention::interrupt::tag_window(self)
                     .ok_or("Missing pending tags")?
                     .remaining;
                 if !(0..=i16::from(limit).min(trace7_cards::tag_amount(remaining))).contains(&n) {

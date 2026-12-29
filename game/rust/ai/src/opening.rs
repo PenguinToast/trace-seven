@@ -55,6 +55,13 @@ impl Seat<'_> {
         })
     }
 
+    pub(crate) fn opening_price(&self, id: PrintId) -> Option<i64> {
+        if id.card().kind == Kind::Event {
+            return id.card().cost.map(i64::from);
+        }
+        self.uncommitted_install(id, InstallWindow::Current, None)
+    }
+
     /// Draw and conditional income can support an early specialist.
     /// Check whether the public registration contains a relevant guard
     /// and whether returning this hand leaves any chance of upgrading.
@@ -66,7 +73,9 @@ impl Seat<'_> {
             let Some(d) = definition(id) else {
                 return false;
             };
-            let fee = i64::from(id.card().cost.unwrap_or(0));
+            let Some(fee) = self.opening_price(id) else {
+                return false;
+            };
             fee <= self.credits
                 && (d
                     .ai
@@ -110,7 +119,7 @@ impl Seat<'_> {
             let Some(b) = definition(id).and_then(|d| d.breaker) else {
                 return false;
             };
-            i64::from(id.card().cost.unwrap_or(0)) < self.credits
+            self.opening_price(id).is_some_and(|fee| fee < self.credits)
                 && b.class
                     .subtype()
                     .is_some_and(|kind| guards.iter().any(|ice| ice.has_subtype(kind)))

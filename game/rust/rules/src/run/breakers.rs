@@ -2483,9 +2483,11 @@ fn charge_and_report(
         let (paid, clicks) = g.queue.take_break_price(source);
         let r = active(g)?;
         let target = g.piece(ice).ok_or("Missing ice")?.into();
+        let rows = indices.iter().map(|&i| r.subs[i].id).collect();
         let broken = g.record_occurrence(crate::Occurrence::Broken {
             source,
             ice: target,
+            rows,
             indices,
             paid,
             clicks,

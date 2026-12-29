@@ -20,11 +20,7 @@ fn price(a: &Ability) -> Option<i16> {
 
 impl Game {
     pub(crate) fn avoidable_for_credits(&self, source: Uid, unit: i16) -> i16 {
-        let remaining = self
-            .runner_state
-            .tag_windows
-            .last()
-            .map_or(0, |window| window.remaining);
+        let remaining = crate::prevention::interrupt::tags(self);
         (pay::ability(self, source) / unit).clamp(0, trace7_cards::tag_amount(remaining))
     }
 

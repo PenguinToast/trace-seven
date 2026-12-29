@@ -139,8 +139,16 @@ impl Seat<'_> {
                 let offer = first.map(|i| &self.view.offers[i]);
                 let setup = if live {
                     0
+                } else if let Some(a) = offer {
+                    cost(a)
+                } else if id.card().kind == Kind::Event {
+                    i64::from(id.card().cost.unwrap_or(0))
+                } else if let Some((due, _)) =
+                    self.install_price(id, InstallFrom::Standard(0), None, None)
+                {
+                    due
                 } else {
-                    offer.map_or_else(|| i64::from(id.card().cost.unwrap_or(0)), cost)
+                    continue;
                 };
                 let setup_clicks = if live {
                     0

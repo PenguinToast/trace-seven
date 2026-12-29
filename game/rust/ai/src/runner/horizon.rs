@@ -298,7 +298,6 @@ impl Seat<'_> {
         let r = &self.view.runner;
         // Price a held answer first, including tools we cannot yet afford.
         let mut tools = Vec::new();
-        let mut discount = None;
         let held = self
             .hand
             .iter()
@@ -310,7 +309,6 @@ impl Seat<'_> {
             .map(|(id, n)| (id, None, n));
         for (id, hand, count) in held.chain(drawn) {
             let Some(d) = definition(id) else { continue };
-            let print = id.card();
             if d.breaker.is_none()
                 || !d.pay_extra.is_empty()
                 || self.installed(id.name())
@@ -324,13 +322,11 @@ impl Seat<'_> {
                     a.kind == "play" && !a.secondary && a.card.as_ref() == Some(&self.hand[i].uid)
                 })
             });
-            let price = offer.map_or_else(
-                || {
-                    let discount = *discount.get_or_insert_with(|| self.program_discount(true));
-                    (i64::from(print.cost.unwrap_or_default()) - discount).max(0)
-                },
-                cost,
-            );
+            let Some(price) = offer.map(cost).or_else(|| {
+                self.install_cost(id, InstallFrom::Standard(0), None, InstallWindow::Current)
+            }) else {
+                continue;
+            };
             if offer.is_some_and(|a| a.play_warning)
                 || (hand.is_some() && offer.is_none() && price <= self.credits)
             {

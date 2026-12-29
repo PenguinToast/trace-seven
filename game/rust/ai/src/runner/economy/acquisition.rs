@@ -136,7 +136,14 @@ impl Seat<'_> {
             if offer.is_some_and(|a| a.secondary || a.early_answer || a.play_warning) {
                 return None;
             }
-            let fee = offer.map_or_else(|| i64::from(c.cost.unwrap_or_default()), cost);
+            let fee = match offer {
+                Some(a) => cost(a),
+                None if c.kind == Kind::Event => i64::from(c.cost.unwrap_or_default()),
+                None => {
+                    self.install_price(id, InstallFrom::Standard(0), None, None)?
+                        .0
+                }
+            };
             let clicks = i64::from(trace7_rules::printed_play_clicks(id));
             let (payout, clicks, fee) = if c.kind == Kind::Event {
                 if let [Effect::Gain(paid), Effect::LoseClick] = d.play {

@@ -160,16 +160,8 @@ impl Seat<'_> {
             }
             // The live heap quote excludes programs still in the rig. A
             // trade pays before choosing its target, so a spent account
-            // can reinstall itself. Avoid projecting additional heap taxes.
-            if *trade
-                && let Some(terms) = rules(ability).and_then(|d| d.heap_install)
-                && !self
-                    .view
-                    .runner
-                    .active_identity
-                    .and_then(definition)
-                    .is_some_and(|d| d.modifiers.contains(&Modifier::HeapInstallTaxPerPower))
-            {
+            // can reinstall itself. Quote that copy from its new zone.
+            if *trade && let Some(terms) = rules(ability).and_then(|d| d.heap_install) {
                 for p in self.rig().filter(|p| development::expendable(p)) {
                     let Some(id) = p.id.filter(|&id| (terms.accepts)(id)) else {
                         continue;
@@ -177,9 +169,12 @@ impl Seat<'_> {
                     if self.installed_payout(id).is_none() {
                         continue;
                     }
-                    let Some((price, _)) =
-                        self.program_install_price(id, i64::from(terms.discount), Some(p), None)
-                    else {
+                    let Some((price, _)) = self.install_price(
+                        id,
+                        InstallFrom::Heap(i64::from(terms.discount)),
+                        Some(p),
+                        None,
+                    ) else {
                         continue;
                     };
                     offers.push(HeapInstall {

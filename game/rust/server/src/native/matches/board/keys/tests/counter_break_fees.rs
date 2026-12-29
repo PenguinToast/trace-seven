@@ -350,6 +350,7 @@ fn signed_boost_then_two_mixed_breaks_match_manual_play_after_reopening() {
         assert_eq!(all["boostCredits"], 2);
         assert_eq!(all["creditCost"], 4);
         assert_eq!(all["breakCounter"], json!({"type":"power","count":2}));
+        let expected = plan(&game, &pump, &[0, 1]);
         game = restore(&game);
         let request = match path {
             "full" => json!({"key":all["key"]}),
@@ -363,6 +364,9 @@ fn signed_boost_then_two_mixed_breaks_match_manual_play_after_reopening() {
             }
         };
         let (events, links) = recorded_play(&mut m, &mut game, &request);
+        for (i, event) in events.iter().enumerate() {
+            assert_eq!(event["rowIds"], json!([expected["breakPlan"]["subs"][i]]));
+        }
         assert_eq!(
             events
                 .iter()

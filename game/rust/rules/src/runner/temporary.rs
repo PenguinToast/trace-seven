@@ -73,7 +73,7 @@ pub(super) fn offer(g: &mut Game, source: Uid, prompt: ProgramPrompt) -> Result<
         return Ok(());
     }
     if matches!(prompt, Grip | Heap | Stack) {
-        g.runner_state.offer_free_install();
+        g.offer_free_install(source);
     }
     interrupt(g, Pending::Temporary { source, prompt })
 }

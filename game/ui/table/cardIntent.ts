@@ -10,7 +10,8 @@ import { abilityMessage, corpShortcut, isMovementDecision, isCardPick } from './
 import { isTrashPick, pickVerbMessage, priorityCardLabel } from './choiceLabels.ts'
 import { hostInstall, installIntent, optionalProgramReview, optionalServerReview, pickIntent } from './installIntent.ts'
 import { installHostUid } from '../../engine/installLocation.ts'
-import { breakPrice, cardActionMessage, fullBreakPrice, priceLabel } from './presentation.ts'
+import { cardActionMessage, priceLabel } from './presentation.ts'
+import { quotedBreak } from './breakPayment.ts'
 
 type Context = {
   quick: boolean
@@ -146,7 +147,7 @@ export function cardIntent(v: View, f: Face, plays: readonly Action[], ctx: Cont
     }
     if (matching.length === 1) {
       const a = matching[0]
-      const cost = breakPrice(a.breakQuote, picked)
+      const cost = quotedBreak(a, picked).price!
       return shortcut(a, joinMessages([badge, cost]), msg('{0} · {1} · Selected subroutines only', badge, cost),
         { partial: true, alternatives: quick })
     }
@@ -155,7 +156,7 @@ export function cardIntent(v: View, f: Face, plays: readonly Action[], ctx: Cont
   if (!picked && quick && full.length === 1) {
     const ice = runIce(v)
     const manual = !taught && plays.some(a => (a.breakQuote?.eligible.length ?? 0) > 1)
-    const price = fullBreakPrice(full[0])
+    const price = quotedBreak(full[0]).price
     const base = price ? joinMessages([msg('Break all'), price]) : msg('Break all')
     const note = manual ? joinMessages([base, msg('· Select individual subroutines in the encounter panel')], ' ') : base
     const badge = ice?.subs?.length === 1 ? price ? msg('Break {0}', price) : msg('Break') : base

@@ -223,7 +223,10 @@ impl Seat<'_> {
             {
                 continue;
             }
-            let setup = i64::from(id.card().cost.unwrap_or_default());
+            let Some((setup, _)) = self.install_price(id, InstallFrom::Standard(0), None, None)
+            else {
+                continue;
+            };
             if setup > self.contest_bank(2) {
                 continue;
             }

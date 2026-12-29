@@ -25,8 +25,9 @@ impl Seat<'_> {
                 if self.hand.iter().filter_map(|p| p.id).any(|id| {
                     let face = id.card();
                     matches!(face.kind, Kind::Hardware | Kind::Program | Kind::Resource)
-                        && i64::from(face.cost.unwrap_or_default()) - i64::from(discount)
-                            <= r.credits
+                        && self
+                            .install_price(id, InstallFrom::Standard(discount.into()), None, None)
+                            .is_some_and(|(due, _)| due <= r.credits)
                         && !self.installed(&face.id)
                 }) =>
             {

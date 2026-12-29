@@ -214,18 +214,21 @@ impl Pressure {
             }
             tools.push(id);
             let copy = s.project_install(id, s.server("rd"), None);
-            // A prior projected purchase can consume first-install
-            // discounts. Do not ignore a larger live surcharge either.
-            let printed = i64::from(id.card().cost.unwrap_or_default());
-            let install = v
-                .offers
-                .iter()
-                .find(|a| a.kind == "play" && a.id == Some(id) && !a.secondary)
-                .map_or(printed, |a| cost(a).max(printed));
+            let Some(install) = s.install_cost(
+                id,
+                InstallFrom::Standard(0),
+                None,
+                InstallWindow::AfterProgram,
+            ) else {
+                continue;
+            };
+            let Some((debit, _)) = s.install_price(id, InstallFrom::Standard(0), None, None) else {
+                continue;
+            };
             let tool = Tool {
                 id,
                 install,
-                debit: s.install_payment(id, install, None, 0).0,
+                debit,
                 allowance: s.run_funds(std::iter::once(&copy)).0,
                 grip: 1 + s.install_damage(id),
                 stack: usize::from(*stack.get(&id).unwrap_or(&0)),

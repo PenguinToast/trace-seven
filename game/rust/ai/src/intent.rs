@@ -1,7 +1,8 @@
 //! Carry an immediate objective across payment and nested decisions. Only the
 //! same visible physical source can consume it, always from a fresh legal menu.
 use crate::{
-    APPRENTICE, ARCHITECT, Effect, Kind, Modifier, Observation, Offer, PrintId, Seat, Seen, rules,
+    APPRENTICE, ARCHITECT, Effect, InstallFrom, Kind, Modifier, Observation, Offer, PrintId, Seat,
+    Seen, rules,
 };
 use serde::{Deserialize, Serialize};
 use trace7_rules::cards::{
@@ -512,11 +513,11 @@ pub(crate) fn power_for(
     (terms.suggest)(&budget, &mut ice).map(i64::from)
 }
 
-fn program(s: &Seat<'_>, id: PrintId, bank: i64) -> Option<(i64, i64)> {
+fn program(s: &Seat<'_>, id: PrintId, from: InstallFrom, bank: i64) -> Option<(i64, i64)> {
     if id.card().kind != Kind::Program {
         return None;
     }
-    let price = i64::from(id.card().cost?);
+    let (price, _) = s.install_price(id, from, None, None)?;
     if price > bank {
         return None;
     }
@@ -567,9 +568,9 @@ fn rescue(s: &Seat<'_>, a: &Offer) -> Option<Install> {
     let site = s.server(&run.server);
     let retired = s.rig().find(|p| Some(&p.uid) == a.card.as_ref());
     let cash = s.credits + run.credits - a.credit_cost;
-    let quote = |id: PrintId, discount: i64, bank: i64, previous| {
+    let quote = |id: PrintId, from: InstallFrom, bank: i64, previous| {
         let pass = s.installed_passage(id, ice, site, retired)?;
-        let (price, _) = s.program_install_price(id, discount, retired, previous)?;
+        let (price, _) = s.install_price(id, from, retired, previous)?;
         (bank >= price + pass).then_some((bank - price - pass, bank - price))
     };
     let mut stack = None;
@@ -578,7 +579,7 @@ fn rescue(s: &Seat<'_>, a: &Offer) -> Option<Install> {
         cards
             .iter()
             .filter(|(id, n)| **n > 0 && id.card().kind == Kind::Program)
-            .filter_map(|(&id, _)| Some((quote(id, 0, bank, previous)?, id)))
+            .filter_map(|(&id, _)| Some((quote(id, InstallFrom::Standard(0), bank, previous)?, id)))
             .max()
     };
     if let Some(heap) = heap {
@@ -593,9 +594,9 @@ fn rescue(s: &Seat<'_>, a: &Offer) -> Option<Install> {
                 .filter_map(|p| Some((p, p.id.filter(|id| (heap.accepts)(*id))?)))
         };
         // Prefer a direct install over an intermediate search.
-        let discount = i64::from(heap.discount);
+        let from = InstallFrom::Heap(i64::from(heap.discount));
         if let Some((p, id, (_, left))) = targets()
-            .filter_map(|(p, id)| Some((p, id, quote(id, discount, cash, None)?)))
+            .filter_map(|(p, id)| Some((p, id, quote(id, from, cash, None)?)))
             .max_by_key(|t| t.2)
         {
             return Some(Install {
@@ -606,7 +607,7 @@ fn rescue(s: &Seat<'_>, a: &Offer) -> Option<Install> {
         }
         for (p, id) in targets() {
             if let Some(fee) = definition(id).and_then(|d| d.program_search_fee())
-                && let Some((price, used)) = s.program_install_price(id, discount, retired, None)
+                && let Some((price, used)) = s.install_price(id, from, retired, None)
                 && from_stack(cash - price - i64::from(fee), Some(used)).is_some()
             {
                 return Some(Install {
@@ -685,7 +686,8 @@ fn install(s: &Seat<'_>, a: &Offer) -> Option<Install> {
             .rev()
             .filter_map(|p| {
                 let print = p.id.filter(|&id| (heap.accepts)(id))?;
-                let (value, credits) = program(s, print, bank + i64::from(heap.discount))?;
+                let (value, credits) =
+                    program(s, print, InstallFrom::Heap(heap.discount.into()), bank)?;
                 Some((p, print, value, credits.min(bank)))
             })
             .max_by_key(|item| item.2)?;
@@ -729,7 +731,7 @@ fn install(s: &Seat<'_>, a: &Offer) -> Option<Install> {
                 if visible >= usize::from(copies) {
                     return None;
                 }
-                let (value, credits) = program(s, title, bank)?;
+                let (value, credits) = program(s, title, InstallFrom::Standard(0), bank)?;
                 Some((title, value, credits))
             })
             .max_by_key(|item| item.1)?;
@@ -768,8 +770,8 @@ impl Seat<'_> {
         let Some(plan) = install(self, offer) else {
             return false;
         };
-        let (id, discount) = if let Some(id) = plan.title {
-            (id, 0)
+        let (id, from) = if let Some(id) = plan.title {
+            (id, InstallFrom::Standard(0))
         } else if let Some(handle) = plan.target
             && let Some(id) = self
                 .view
@@ -780,7 +782,7 @@ impl Seat<'_> {
                 .and_then(|p| p.id)
             && let Some(heap) = rules(offer).and_then(|d| d.heap_install)
         {
-            (id, i64::from(heap.discount))
+            (id, InstallFrom::Heap(i64::from(heap.discount)))
         } else {
             return false;
         };
@@ -789,7 +791,7 @@ impl Seat<'_> {
             .find(|p| Some(&p.uid) == plan.sacrifice.as_ref().or(offer.card.as_ref()));
         self.installed_passage(id, ice, self.server(&run.server), retired)
             .is_some_and(|price| {
-                self.program_install_price(id, discount, retired, None)
+                self.install_price(id, from, retired, None)
                     .is_some_and(|(install, _)| price + offer.credit_cost + install <= available)
             })
     }

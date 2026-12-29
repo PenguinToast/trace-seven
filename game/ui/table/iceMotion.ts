@@ -71,7 +71,7 @@ export function useIceMotion(view: View, timeline: string) {
       // One sound covers the batch. Follow the final break, just as
       // the strength roll follows the last boost. Offscreen hits are dry.
       let impactMs = 0
-      for (const { hit, boosts: own } of hits) impactMs = animateBreak(hit, signal, own === boosts ? delay : 0)
+      for (const { hit, boosts: own } of hits) impactMs = animateBreak(hit, runIce(view), signal, own === boosts ? delay : 0)
       for (const move of signal) move.id = 'boardMotion'
       if (!hits.length) return
       const stop = playBreakSound(view, { impactMs, boosted: delay > 0 && hits.at(-1)?.boosts === boosts })

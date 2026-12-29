@@ -381,20 +381,20 @@ impl Seat<'_> {
                     .any(|o| o.mode.as_deref() == Some(area.name()))
             })
         {
-            let cards = match a.mode.as_deref()? {
-                "heap" if !self.heap_locked() => &self.view.runner.discard[..],
-                "grip" => self.hand,
+            let (cards, heap) = match a.mode.as_deref()? {
+                "heap" if !self.heap_locked() => (&self.view.runner.discard[..], true),
+                "grip" => (self.hand, false),
                 "stack" if self.view.runner.deck > 0 => return Some(100),
                 _ => return Some(0),
             };
             let known = cards.iter().filter_map(|p| p.id).any(|id| {
-                id.card().kind == Kind::Program
-                    && i64::from(id.card().cost.unwrap_or(0)) <= self.credits
-                    && self
-                        .rig()
-                        .filter_map(rules)
-                        .filter_map(|d| d.program_host?.search)
-                        .any(|search| (search.accepts)(id))
+                self.rig()
+                    .filter_map(rules)
+                    .filter_map(|d| Self::searched_program(d.program_host?, id, heap))
+                    .any(|from| {
+                        self.install_price(id, from, None, None)
+                            .is_some_and(|(pool, _)| pool <= self.credits)
+                    })
             });
             return Some(if known { 110 } else { 0 });
         }

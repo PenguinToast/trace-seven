@@ -602,7 +602,9 @@ impl Seat<'_> {
             && self.view.central_runs.is_empty()
             && self.hand.iter().filter_map(|p| p.id).any(|id| {
                 id.card().kind == Kind::Resource
-                    && cash >= i64::from(id.card().cost.unwrap_or_default())
+                    && self
+                        .uncommitted_install(id, InstallWindow::Current, None)
+                        .is_some_and(|fee| cash >= fee)
                     && definition(id).is_some_and(|d| {
                         Self::tagged_mill(d)
                             && self

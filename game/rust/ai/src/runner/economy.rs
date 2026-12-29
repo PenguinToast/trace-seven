@@ -320,37 +320,48 @@ impl Seat<'_> {
         let space = self.view.runner.max_memory - self.view.runner.memory;
         let size = |id: PrintId| i64::from(id.card().memory.unwrap_or_default());
         let income = |id: PrintId| id.card().kind == Kind::Program && development::repeatable(id);
-        let price = |id: PrintId| i64::from(id.card().cost.unwrap_or_default());
         if let Some(id) = self
             .hand
             .iter()
             .filter_map(|p| p.id)
             .find(|&id| income(id) && size(id) <= space)
         {
-            return Some((id, id, (price(id) - self.program_discount(true)).max(0)));
+            return Some((
+                id,
+                id,
+                self.install_price(id, InstallFrom::Standard(0), None, None)?
+                    .0,
+            ));
         }
         let tutor = |p: &Seen| {
             let id = p.id?;
             let fee = definition(id)?.program_search_fee()?;
             Some((id, i64::from(fee)))
         };
-        let (source, fee, room) = self
+        let (source, fee, room, used) = self
             .rig()
             .filter(|p| !p.suppressed)
             .filter_map(tutor)
-            .map(|(id, fee)| (id, fee, space + size(id)))
+            .map(|(id, fee)| (id, fee, space + size(id), None))
             .chain(
                 self.hand
                     .iter()
                     .filter_map(tutor)
                     .filter(|(id, _)| size(*id) <= space)
-                    .map(|(id, fee)| (id, price(id) + fee, space)),
+                    .filter_map(|(id, fee)| {
+                        let (price, used) =
+                            self.install_price(id, InstallFrom::Standard(0), None, None)?;
+                        Some((id, price + fee, space, Some(used)))
+                    }),
             )
             .next()?;
         self.remaining_stack()?
             .into_iter()
             .filter(|&(id, n)| n > 0 && income(id) && size(id) <= room)
-            .map(|(id, _)| (source, id, fee + price(id)))
+            .filter_map(|(id, _)| {
+                let (price, _) = self.install_price(id, InstallFrom::Standard(0), None, used)?;
+                Some((source, id, fee + price))
+            })
             .min_by_key(|&(_, _, fee)| fee)
     }
 

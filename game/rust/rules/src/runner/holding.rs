@@ -166,7 +166,7 @@ impl SelectedCard for ChoiceTarget<'_> {
         }
         let mut p = self.g.take(self.uid)?;
         p.host = None;
-        self.g.runner_state.offer_free_install();
+        self.g.offer_free_install(self.source);
         self.g.runner_state.return_to = Some((self.g.phase, self.g.side));
         install::begin(self.g, p, crate::Location::Hosted)
     }
@@ -235,7 +235,7 @@ pub(crate) fn released(
     let ids = cards.iter().map(|p| p.uid).collect::<Vec<_>>();
     g.hosted.extend(cards);
     g.queue.push(Task::DiscardUninstalled(ids.clone()));
-    g.runner_state.offer_install_discount(discount);
+    g.offer_install_discount(source, discount);
     let grant = Grant::Detached(ids);
     if choices(g, source, &grant).next().is_some() {
         interrupt(g, Pending::InstallHeld { source, grant })
@@ -298,7 +298,7 @@ pub(super) fn offer_storage_install(g: &mut Game, source: Uid) -> Result<()> {
     if quoted_install_offers(g, host, 0, discount).next().is_none() {
         return Ok(());
     }
-    g.runner_state.offer_install_discount(discount);
+    g.offer_install_discount(source, discount);
     interrupt(
         g,
         Pending::InstallHeld {
@@ -316,7 +316,7 @@ pub(super) fn offer_install(
     discount: i16,
     optional: bool,
 ) -> Result<()> {
-    g.runner_state.offer_install_discount(discount);
+    g.offer_install_discount(source, discount);
     if installable_hosted(g, source).next().is_some() {
         interrupt(
             g,

@@ -24,9 +24,11 @@ impl Seat<'_> {
     fn install_for_retry(&self, ice: &Seen, strength: i64, rows: usize, bank: i64) -> Installation {
         let installed = || self.rig().filter(|p| !p.suppressed && p.id.is_some());
         let runner = &self.view.runner;
-        let answer = |id: PrintId, reduction: i64| {
-            let base = i64::from(id.card().cost.unwrap_or_default());
-            let setup = (base - reduction).max(0);
+        let answer = |id: PrintId, from: InstallFrom, fee: i64, retired: Option<&Seen>| {
+            let Some((due, _)) = self.install_price(id, from, retired, None) else {
+                return Installation::None;
+            };
+            let setup = due + fee;
             if setup > bank {
                 return Installation::None;
             }
@@ -62,14 +64,14 @@ impl Seat<'_> {
         };
         if runner.deck > 0
             && let Some(list) = self.opponent
-            && let Some(fee) = installed()
-                .filter_map(rules)
-                .filter_map(Definition::program_search_fee)
-                .min()
+            && let Some((source, fee)) = installed()
+                .filter_map(|p| Some((p, rules(p)?.program_search_fee()?)))
+                .min_by_key(|&(_, fee)| fee)
             && list.keys().any(|&id| {
                 id.card().kind == Kind::Program
                     && self.memory.knowledge.possible(self.opponent, id.name()) > 0
-                    && answer(id, -i64::from(fee)) != Installation::None
+                    && answer(id, InstallFrom::Standard(0), fee.into(), Some(source))
+                        != Installation::None
             })
         {
             return Installation::Both;
@@ -91,7 +93,7 @@ impl Seat<'_> {
                 .filter_map(|p| p.id)
                 .filter(|id| (swap.accepts)(*id))
             {
-                match answer(id, i64::from(swap.discount)) {
+                match answer(id, InstallFrom::Heap(swap.discount.into()), 0, None) {
                     Installation::Both => return Installation::Both,
                     Installation::Once => single = true,
                     Installation::None => {}
