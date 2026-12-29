@@ -606,7 +606,9 @@ and rejected submissions. Never use individual keys as Prometheus labels.
 
 ### Sampling and delivery
 
-Decisions use completed timings. The game selects every command with a handler error, over 250 ms of handling or over 100 ms of queue wait, plus every validated `history`, `log` and `rewind` request. It selects every rejected or disconnected recognized game operation, failed post-commit delivery, reconnect retry and receipt replay. Background jobs such as bot moves appear as `game.job` on failure. A game commit of at least 100 ms also selects the enclosing command or job.
+Decisions use completed timings. The game selects every command with a handler error, over 250 ms of handling or over 100 ms of queue wait, plus every validated `history`, `log` and `rewind` request. It selects every rejected or disconnected recognized game operation, failed post-commit delivery, reconnect retry and receipt replay. A game commit of at least 100 ms also selects the enclosing command or job.
+
+For automatic opponent turns, `game.job` reports database or pool failures as `database` and decision or application failures as `opponent`. If the socket disconnects or the session expires, the server cancels the timer and discards uncommitted game events. Cancellation alone generates no error span. Check `ws.close` and `ws.reconnect` for connection recovery. A socket can own timers for several games, so its last visible board cannot identify which timer was cancelled.
 
 The game also selects socket closes, linked reconnects and exceptional
 board acknowledgements for the

@@ -489,8 +489,8 @@ async fn neural_attempts_and_loads_are_bounded_and_independent_of_match_commits(
     }))
     .unwrap();
     let result = observe::operation(Some(&metrics), None, async {
-        game::thought(&table, Side::Corp, || Ok::<_, ()>(()))?;
-        Err::<(), _>(())
+        game::thought(&table, Side::Corp, || Ok::<_, commands::Error>(()))?;
+        Err::<(), _>(commands::Error::Expired)
     })
     .await;
     assert!(result.is_err());
@@ -631,7 +631,7 @@ async fn pool_and_admission_contention_have_independent_permit_lifetimes_and_lat
     let result = observe::operation(
         Some(&metrics),
         None,
-        Span::LOCK.run(async { Err::<(), _>("test-secret") }),
+        Span::LOCK.run(async { Err::<(), _>("test-secret".into()) }),
     )
     .await;
     assert!(result.is_err());

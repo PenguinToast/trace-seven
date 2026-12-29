@@ -2,6 +2,7 @@
 //! transaction stream, with read-only operations and replica cache eviction.
 use super::*;
 use crate::native::{
+    commands::Error,
     matches::{self, Match, timeline::Input},
     metrics::{Metrics, game, observe},
 };
@@ -85,11 +86,11 @@ async fn a_rollback_and_reopened_head_do_not_double_count_the_first_points_win()
                         .unwrap();
                     m.persist(&tx).await.unwrap();
                     tx.rollback().await.unwrap();
-                    Err::<(), _>("No receipt")
+                    Err::<(), _>(Error::Expired)
                 }),
             )
             .await;
-            assert_eq!(rejected, Err("No receipt"));
+            assert!(matches!(rejected, Err(Error::Expired)));
             assert!(
                 db.query("SELECT 1 FROM native_matches", &[])
                     .await
@@ -103,7 +104,7 @@ async fn a_rollback_and_reopened_head_do_not_double_count_the_first_points_win()
                     let tx = db.transaction().await.unwrap();
                     let m = start(&tx).await;
                     commit(tx).await;
-                    Ok::<_, ()>(m)
+                    Ok(m)
                 }),
             )
             .await
@@ -130,7 +131,7 @@ async fn a_rollback_and_reopened_head_do_not_double_count_the_first_points_win()
                         .send("move", session.stamp(&open, json!({"key":"hold"})))
                         .await;
                     session.watch(&restarted).await;
-                    Ok::<_, ()>(())
+                    Ok(())
                 }),
             )
             .await
@@ -143,7 +144,7 @@ async fn a_rollback_and_reopened_head_do_not_double_count_the_first_points_win()
                     let mut m = Match::load(&tx, &session.0, "second", true).await.unwrap();
                     Box::pin(attack(&mut m, &tx)).await;
                     commit(tx).await;
-                    Ok::<_, ()>(m.head)
+                    Ok(m.head)
                 }),
             )
             .await
@@ -161,7 +162,7 @@ async fn a_rollback_and_reopened_head_do_not_double_count_the_first_points_win()
                     session.act(&restarted, "concede").await;
                     let closed = session.watch(&restarted).await;
                     assert_eq!(closed["brief"]["winner"], "corp");
-                    Ok::<_, ()>(())
+                    Ok(())
                 }),
             )
             .await

@@ -143,14 +143,14 @@ async fn rollback_and_receipt_replay_never_count_a_second_game_or_finished_resul
         game::started(&table, &game, 1);
         let _ = game::thought(&table, Side::Corp, || Err::<(), _>("bad decision"));
         observe::commit(observe::start(), true);
-        Err::<(), _>("rolled back")
+        Err::<(), _>(commands::Error::Internal)
     })
     .await;
     assert!(result.is_err());
     observe::operation(Some(&metrics), None, async {
         game::started(&table, &game, 1);
         observe::commit(observe::start(), false);
-        Ok::<_, ()>(())
+        Ok(())
     })
     .await
     .unwrap();
@@ -158,13 +158,13 @@ async fn rollback_and_receipt_replay_never_count_a_second_game_or_finished_resul
     table.winner = Some(Side::Corp.into());
     observe::operation(Some(&metrics), None, async {
         game::moved(&table, &game, 1, Side::Runner, false);
-        Ok::<_, ()>(())
+        Ok(())
     })
     .await
     .unwrap();
     observe::operation(Some(&metrics), None, async {
         observe::replayed();
-        Ok::<_, ()>(())
+        Ok(())
     })
     .await
     .unwrap();
@@ -175,7 +175,7 @@ async fn rollback_and_receipt_replay_never_count_a_second_game_or_finished_resul
         let restore = observe::Restore::new();
         restore.success();
         observe::reconstructed(observe::start(), "log", true, 5);
-        Ok::<_, ()>(())
+        Ok(())
     })
     .await
     .unwrap();

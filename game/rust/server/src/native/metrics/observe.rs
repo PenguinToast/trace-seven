@@ -2,7 +2,7 @@
 //! cannot escape into a timer or another socket. Failed writes discard their
 //! pending game facts, but timing and direct AI attempts are still counted.
 use super::{
-    Command, Label, Metrics,
+    Command, Label, Metrics, commands,
     game::{self, Event, Stats},
     trace::{Details, Write},
 };
@@ -109,11 +109,11 @@ pub(in crate::native) fn failure(fault: crate::diagnostic::Fault) {
     }
 }
 
-pub(in crate::native) async fn operation<T, E>(
+pub(in crate::native) async fn operation<T>(
     metrics: Option<&Arc<Metrics>>,
     command: Option<&mut Command>,
-    task: impl Future<Output = Result<T, E>>,
-) -> Result<T, E> {
+    task: impl Future<Output = commands::Result<T>>,
+) -> commands::Result<T> {
     let Some(metrics) = metrics else {
         return task.await;
     };
@@ -139,7 +139,7 @@ pub(in crate::native) async fn operation<T, E>(
                 if let Some(command) = command {
                     command.details = c.details.take();
                 } else if let Some(traces) = &c.metrics.traces {
-                    traces.background(start, result.is_err(), c.details.take());
+                    traces.background(start, result.as_ref().err(), c.details.take());
                 }
             });
             result

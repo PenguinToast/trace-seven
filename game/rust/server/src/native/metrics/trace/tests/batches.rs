@@ -187,6 +187,42 @@ async fn receipts_and_validation_survive_ordinary_traffic_with_private_inputs_re
 }
 
 #[tokio::test]
+async fn opponent_timer_expiry_is_not_a_failed_decision() {
+    let m = trace_only();
+    for writing in [false, true] {
+        let cancelled = observe::operation(Some(&m), None, async {
+            observe::Restore::new().success();
+            if writing {
+                observe::write_started();
+            }
+            Err::<(), _>(Error::Expired)
+        })
+        .await;
+        assert!(matches!(cancelled, Err(Error::Expired)));
+    }
+    for error in [
+        Error::Unavailable,
+        Error::Internal,
+        Error::from("private-opponent-error"),
+    ] {
+        observe::operation(Some(&m), None, async {
+            observe::write_started();
+            Err::<(), _>(error)
+        })
+        .await
+        .unwrap_err();
+    }
+    let rows = spans(&m);
+    assert_eq!(rows.len(), 3);
+    for (root, kind) in rows.iter().zip(["database", "opponent", "opponent"]) {
+        assert_eq!(root["name"], "game.job");
+        assert_eq!(root["status"]["code"], 2);
+        assert_eq!(fields(root)["error_type"], kind);
+        assert_eq!(fields(root)["write_result"], "rolled_back");
+    }
+}
+
+#[tokio::test]
 async fn committed_delivery_failure_is_distinct_from_disconnected_dispatch_and_opponent_error() {
     let m = trace_only();
     let mut delivery = m.dequeue(Instant::now());
@@ -204,14 +240,14 @@ async fn committed_delivery_failure_is_distinct_from_disconnected_dispatch_and_o
     drop(delivery);
     m.dequeue(Instant::now())
         .dispatched("move", Some(&Error::Expired), true);
-    observe::operation(Some(&m), None, async { Ok::<_, ()>(()) })
+    observe::operation(Some(&m), None, async { Ok(()) })
         .await
         .unwrap();
     let failed = observe::operation(Some(&m), None, async {
-        Err::<(), _>("private-opponent-error")
+        Err::<(), _>("private-opponent-error".into())
     })
     .await;
-    assert_eq!(failed, Err("private-opponent-error"));
+    assert!(matches!(failed, Err(Error::Message(s)) if s == "private-opponent-error"));
     let rows = spans(&m);
     let roots = rows
         .iter()
@@ -245,10 +281,11 @@ async fn bulk_failures_keep_every_span_without_exporting_caller_text() {
     ] {
         let m = trace_only();
         for _ in 0..count {
-            assert_eq!(
-                observe::operation(Some(&m), None, async { Err::<(), _>(&diagnostic) }).await,
-                Err(&diagnostic)
-            );
+            let failed = observe::operation(Some(&m), None, async {
+                Err::<(), _>(Error::Message(diagnostic.clone()))
+            })
+            .await;
+            assert!(matches!(failed, Err(Error::Message(s)) if s == diagnostic));
         }
         let batch = spans(&m);
         assert_eq!(batch.len(), count);
@@ -273,7 +310,7 @@ async fn read_waits_and_timing_remain_local_to_their_request_during_overflow() {
             observe::Restore::new().success();
         }
         observe::commit(observe::start(), false);
-        Ok::<_, ()>(())
+        Ok(())
     })
     .await
     .unwrap();
@@ -389,11 +426,8 @@ async fn cancellation_freezes_only_its_own_account_timers_before_the_late_commit
 
 #[tokio::test]
 async fn archive_read_preserves_clock_and_failing_parent_across_async_boundaries() {
-    let bypass = observe::operation(None, None, async {
-        Ok::<_, ()>(observe::start().is_none())
-    })
-    .await;
-    assert_eq!(bypass, Ok(true));
+    let bypass = observe::operation(None, None, async { Ok(observe::start().is_none()) }).await;
+    assert!(bypass.unwrap());
     let m = trace_only();
     let mut cmd = m.dequeue(Instant::now());
     let mut elapsed = Duration::ZERO;
@@ -410,10 +444,10 @@ async fn archive_read_preserves_clock_and_failing_parent_across_async_boundaries
         })
         .await;
         assert_eq!(result, Err("private-error"));
-        Ok::<_, ()>("private-reply")
+        Ok("private-reply")
     })
     .await;
-    assert_eq!(result, Ok("private-reply"));
+    assert_eq!(result.unwrap(), "private-reply");
     cmd.dispatched("log", Some(&Error::Unavailable), false);
     drop(cmd);
     let rows = spans(&m);

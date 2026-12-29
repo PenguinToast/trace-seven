@@ -8,7 +8,7 @@ pub(crate) mod socket;
 #[cfg(test)]
 pub(in crate::native) mod tests;
 mod wire;
-use super::{Command, Label, Metrics, export};
+use super::{Command, Label, Metrics, commands, export};
 use crate::diagnostic::{Diagnostic, Fault};
 use reqwest::{Client, Url};
 use std::{
@@ -423,7 +423,23 @@ impl Traces {
             parent.queued();
         }
     }
-    pub(super) fn background(&self, start: Instant, error: bool, details: Details) {
+    pub(super) fn background(
+        &self,
+        start: Instant,
+        failure: Option<&commands::Error>,
+        mut details: Details,
+    ) {
+        // The timer belongs to a peer. Losing that peer or its session cancels
+        // the turn, even after restore. Keep the rollback and the original Err.
+        let error = match failure {
+            None => false,
+            Some(commands::Error::Expired) => details.database_failure,
+            Some(commands::Error::Unavailable) => {
+                details.database_failure = true;
+                true
+            }
+            Some(commands::Error::Internal | commands::Error::Message(_)) => true,
+        };
         if error || details.slow_commit {
             let ended = Instant::now();
             let fault = if details.database_failure {
