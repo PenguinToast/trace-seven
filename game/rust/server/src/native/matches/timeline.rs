@@ -224,6 +224,12 @@ impl Command {
                         .and_then(|ids| playback::Group::program_removals(state, ids)),
                 )
             }
+            Self::Move(selected) if state.ordered_source(&selected.action).is_some() => {
+                Chosen::Group(
+                    Batch::Order,
+                    playback::Group::ordered(state, &prior(), std::iter::once(&selected.action)),
+                )
+            }
             Self::Move(selected) => match playback::Detail::capture(before, selected, prior) {
                 Some(detail) => Chosen::Detail(Box::new(detail)),
                 None => {
@@ -246,26 +252,19 @@ impl Command {
                 }
             },
             Self::Picks(picks) => {
-                let offers = picks.iter().map(|&uid| render(&Action::Select(uid)));
+                let actions = picks.iter().copied().map(Action::Select);
                 Chosen::Group(
                     Batch::Select,
-                    playback::Group::capture(&prior(), offers, Batch::Select),
+                    playback::Group::selected(&prior(), state, actions),
                 )
             }
             Self::Order(actions) | Self::Collect(actions) => {
-                let batch = if matches!(self, Self::Order(_)) {
-                    Batch::Order
-                } else if matches!(
-                    actions.first(),
-                    Some(Action::Encounter(RunChoice::SkipFaceup(_)))
-                ) {
-                    Batch::SkipFaceup
-                } else if matches!(actions.first(), Some(Action::Name(_))) {
-                    Batch::Select
+                let plan = if matches!(self, Self::Order(_)) {
+                    TriggerPlan::Order
                 } else {
-                    Batch::Collect
+                    TriggerPlan::Collect
                 };
-                let detail = playback::Group::capture(&prior(), actions.iter().map(render), batch);
+                let (batch, detail) = playback::Group::planned(state, &prior(), actions, plan);
                 Chosen::Group(batch, detail)
             }
             Self::Respond(_) => Chosen::Respond,
@@ -334,6 +333,7 @@ impl Decision {
                 let decision = command.materialize(actor, game, None, Resolution::RecordedMove);
                 match decision.choice {
                     Chosen::Detail(detail) => Some(detail.movement(actor.name())),
+                    Chosen::Group(_, Some(group)) => Some(group.movement(actor.name())),
                     _ => None,
                 }
             })

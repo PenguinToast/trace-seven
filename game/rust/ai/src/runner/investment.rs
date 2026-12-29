@@ -397,7 +397,7 @@ impl Seat<'_> {
             if 4 * usable < r.deck {
                 return None;
             }
-        } else if r.memory >= r.max_memory {
+        } else if self.projected_memory().free() <= 0 {
             return None;
         }
         Some(41)
@@ -455,15 +455,19 @@ impl Seat<'_> {
             .install_price(id, InstallFrom::Standard(0), None, None)?
             .0;
         if card.kind == Kind::Program {
-            let released = self
+            let surviving = self
                 .rig()
-                .filter_map(|p| {
-                    let key = p.id?;
-                    (p.counters.power == 0 && power_income(rules(p)?).is_some())
-                        .then(|| i64::from(key.card().memory.unwrap_or(0)))
-                })
-                .sum::<i64>();
-            if r.memory + i64::from(card.memory.unwrap_or(0)) > r.max_memory + released {
+                .filter(|p| !(p.counters.power == 0 && rules(*p).and_then(power_income).is_some()));
+            if self
+                .view
+                .allocate_memory(
+                    self.visible_install(id, a.card.as_deref()).entry_grip(),
+                    surviving,
+                )
+                .accepting(id)
+                .free()
+                < 0
+            {
                 return None;
             }
         }
@@ -503,9 +507,6 @@ impl Seat<'_> {
         if self.level != ARCHITECT || !id.card().has_subtype("console") {
             return false;
         }
-        let Some(d) = definition(id) else {
-            return false;
-        };
         let income = |t| {
             effects(t, Event::SuccessfulRun)
                 .any(|e| matches!(e, Effect::Gain(1..) | Effect::Load(1..)))
@@ -513,20 +514,11 @@ impl Seat<'_> {
         if !income(id) && runs::run_event_refund(id) == 0 {
             return false;
         }
-        let memory = |definition: &Definition| {
-            definition
-                .modifiers
-                .iter()
-                .filter_map(|m| match m {
-                    Modifier::Memory(n) => Some(i64::from(*n)),
-                    _ => None,
-                })
-                .sum::<i64>()
-        };
         self.rig().filter(|p| !p.suppressed).any(|p| {
             let Some(old) = p.id else { return false };
             if !old.card().has_subtype("console")
-                || definition(old).is_none_or(|prior| memory(prior) < memory(d))
+                || self.grip_install(id).retiring(Some(p)).unused()
+                    > self.projected_memory().unused()
             {
                 return false;
             }
@@ -588,9 +580,7 @@ impl Seat<'_> {
             && amount > i64::from(card.cost.unwrap_or(0))
         {
             return Some(
-                if r.memory + i64::from(card.memory.unwrap_or(0)) > r.max_memory
-                    || !self.refresh_income(id, d)
-                {
+                if self.grip_install(id).space() < 0 || !self.refresh_income(id, d) {
                     0
                 } else if r.credits < 8 {
                     75

@@ -379,7 +379,10 @@ impl Seat<'_> {
             && let Some((fee, 0)) = self
                 .rig()
                 .filter(|p| !crate::encounter::BreakGoal::Access.allows(*p))
-                .filter_map(|p| self.attack_break(p, outer, launch.grip, true))
+                .filter_map(|p| {
+                    self.attack_break(p, outer, launch.grip, true)
+                        .map(|q| (q.credits, q.grip))
+                })
                 .min()
         {
             for &id in list.keys() {
@@ -411,8 +414,8 @@ impl Seat<'_> {
                     continue;
                 };
                 let price = (crate::encounter::LayerCost::enter(outer)
-                    .with_break(fee)
-                    .ordinary(0)
+                    .with_pool(fee)
+                    .total()
                     - self.view.corp.bad_pub)
                     .max(0);
                 if answers.choices(
@@ -444,9 +447,7 @@ impl Seat<'_> {
                 continue;
             };
             let card = id.card();
-            if (card.unique && self.installed(id.name()))
-                || i64::from(card.memory.unwrap_or(0)) > runner.max_memory - runner.memory
-            {
+            if (card.unique && self.installed(id.name())) || self.grip_install(id).space() < 0 {
                 continue;
             }
             let copies = self.memory.knowledge.possible(self.opponent, id.name()) as usize;

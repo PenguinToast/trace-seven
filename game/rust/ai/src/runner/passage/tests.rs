@@ -582,7 +582,7 @@ fn floating_damage_leaves_the_inner_break_funded_from_three_distinct_accounts() 
         (
             outer.left.cash,
             outer.left.temporary,
-            outer.carry.breaker_bank,
+            outer.carry.breaker_bank.total(),
             outer.left.hand
         ),
         (1, 0, 0, 2)

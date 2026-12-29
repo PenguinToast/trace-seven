@@ -1,8 +1,8 @@
 //! Normalize portable puzzle choice purposes against the live typed decision.
 use trace7_live::manual::{
-    Action, CorpChoice, Game, Phase, RunChoice, RunWindow, RunnerChoice,
+    Action, CorpChoice, Game, Phase, RunChoice, RunnerChoice,
     cards::{
-        self, CorpEffect, Dividend, Effect, Orders, Selection,
+        CorpEffect, Effect, Orders, Selection,
         orders::{Rule, Search, modes::Count},
     },
     observation::Offer,
@@ -15,7 +15,7 @@ pub(super) fn purpose(g: &Game, action: &Action, o: &Offer) -> Option<&'static s
             .prompt
             .map(|p| p.source)
             .or_else(|| g.start_question().map(|q| q.source))?;
-        cards::definition(g.ability_print(g.piece(uid)?))
+        g.instruction_text(uid)
     };
     match action {
         Action::Answer(_)
@@ -77,80 +77,8 @@ pub(super) fn purpose(g: &Game, action: &Action, o: &Offer) -> Option<&'static s
         Action::Encounter(RunChoice::Order(_) | RunChoice::OrderPart(..))
         | Action::CorpChoice(CorpChoice::OrderPart(..))
         | Action::Runner(RunnerChoice::Order(_) | RunnerChoice::OrderPart(..)) => Some("order"),
-        Action::Select(_) => match pending {
-            Some(Effect::Order(_)) => Some("order"),
-            Some(Effect::Corp(CorpEffect::SelectCards(Selection::Installed { .. }))) => {
-                let purpose = definition()?.target()?.purpose;
-                (!purpose.is_empty()).then_some(purpose)
-            }
-            Some(Effect::Forfeit(_)) => Some("forfeit"),
-            Some(Effect::Corp(effect)) => target_purpose(effect),
-            Some(Effect::AdvancePrevious(_)) => Some("advance"),
-            Some(Effect::TrashAsCost(_) | Effect::TrashProgramOrHardware) => Some("trash"),
-            None => match g.run.as_ref().map(|r| r.phase) {
-                Some(RunWindow::Pick(cards::ice::Pick::Advance)) => Some("advance"),
-                Some(
-                    RunWindow::Pick(cards::ice::Pick::TrashGrip)
-                    | RunWindow::CostCards
-                    | RunWindow::SelectTrash,
-                ) => Some("trash"),
-                _ => None,
-            },
-            _ => None,
-        },
         _ => None,
     }
-}
-
-fn target_purpose(effect: CorpEffect) -> Option<&'static str> {
-    use CorpEffect::*;
-    Some(match effect {
-        OptionalRecover
-        | ToHq(Search::OptionalArchives | Search::FromArchives | Search::Recover) => "recover",
-        ForfeitCost => "forfeit",
-        Orders(cards::Orders::PlayNonterminal)
-        | SelectCards(Selection::GrantedPlay | Selection::PaidTransaction) => "playOperation",
-        SelectCards(Selection::AwardAdvancement { .. }) => "advance",
-        Orders(
-            cards::Orders::AdvanceThenAccess { .. }
-            | cards::Orders::AdvanceLocal
-            | cards::Orders::BuyAdvancement(_)
-            | cards::Orders::Place(_)
-            | cards::Orders::PlaceOn { .. }
-            | cards::Orders::Distribute(_),
-        )
-        | SelectCards(
-            Selection::OfferAdvancement
-            | Selection::AdvanceRoot
-            | Selection::AdvanceProtectingIce
-            | Selection::OfferFirstAdvancement,
-        )
-        | OptionalAdvance { .. }
-        | OptionalPaidAdvance(_)
-        | MatchAdvancementOnOtherIce
-        | AdvanceIce(_)
-        | ResolveDividend(Dividend::Advance(_)) => "advance",
-        Orders(
-            cards::Orders::TrashInstalled(_)
-            | cards::Orders::ProtectPrinted
-            | cards::Orders::TrashIceForSlot,
-        )
-        | SelectCards(
-            Selection::PayTrash
-            | Selection::TrashKinds { .. }
-            | Selection::TrashInstalledRunner
-            | Selection::TrashRunnerUpTo(_)
-            | Selection::TrashEquipment(_)
-            | Selection::TrashFromHq,
-        )
-        | TrashForEncounter(_)
-        | AlternateTrash { .. }
-        | TrashResourceOrLose(_)
-        | OptionalTrashResource
-        | OptionalTrashTrojan
-        | TrashFromHand => "trash",
-        _ => return None,
-    })
 }
 
 pub(super) fn augment(

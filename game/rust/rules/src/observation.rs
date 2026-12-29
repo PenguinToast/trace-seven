@@ -314,6 +314,10 @@ pub struct Player {
     pub bad_pub: i64,
     pub memory: i64,
     pub max_memory: i64,
+    /// Fixed public contributions outside the projected rig. Keep the
+    /// serialized policy contract on the live ordinary totals.
+    #[serde(skip)]
+    pub memory_supply: crate::runner::memory::Supply,
     pub deck: i64,
     pub hand_size: usize,
     pub discard: Vec<Card>,
@@ -323,7 +327,7 @@ impl Observation {
     /// Installed Runner cards that retain their printed types, even if
     /// blanked. Held cards are outside the rig. Removing a host in a
     /// forecast also removes its installed descendants.
-    pub fn faceup_rig(&self, removed: Option<&str>) -> impl Iterator<Item = &Card> {
+    pub fn faceup_rig(&self, removed: Option<&str>) -> impl Iterator<Item = &Card> + Clone {
         let on_ice = self
             .servers
             .iter()

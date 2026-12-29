@@ -337,11 +337,12 @@ impl Seat<'_> {
         {
             let floor = self.trace_floor(i64::from(trace.base));
             let site = self.server(&run.server);
+            let held = self.runner_accounts(site).program;
             let use_bypass = !bypass_blocked(ice, site)
                 && floor + v.corp.credits <= self.runner_funds(site).ordinary
                 && self
-                    .row_price(ice)
-                    .is_none_or(|price| price - self.runner_accounts(site).program > floor.max(0));
+                    .funded_rows(ice, &held)
+                    .is_none_or(|price| price.ordinary(&held) > floor.max(0));
             return v.offers.iter().position(|a| a.answer == Some(use_bypass));
         }
         let offer = v.offers.iter().find(|a| {

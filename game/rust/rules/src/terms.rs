@@ -8,6 +8,8 @@ mod encounter;
 mod grip;
 mod modes;
 mod offer;
+mod pick;
+pub use pick::PickPurpose;
 mod price;
 pub use price::{HandCost, PriceQuote};
 mod target;

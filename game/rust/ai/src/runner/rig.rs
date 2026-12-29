@@ -347,7 +347,7 @@ impl Seat<'_> {
         site: Option<&str>,
         retired: Option<&Seen>,
     ) -> i64 {
-        Self::stealth_in(
+        self.stealth_in(
             id,
             site,
             self.rig().filter(|p| {
@@ -358,29 +358,35 @@ impl Seat<'_> {
         )
     }
 
-    pub(super) fn stealth_in<'a>(
-        id: PrintId,
-        site: Option<&str>,
-        rig: impl Iterator<Item = &'a Seen>,
-    ) -> i64 {
-        use trace7_rules::cards::bonuses::Spend;
-        if !definition(id).is_some_and(|d| {
+    pub(crate) fn stealth_breaker(id: PrintId) -> bool {
+        definition(id).is_some_and(|d| {
             d.modifiers.iter().any(|m| {
                 matches!(
                     m,
                     Modifier::StealthPump(_) | Modifier::MixedStealthPump { .. }
                 )
             }) || d.abilities.iter().any(|a| a.stealth_break().is_some())
-        }) {
+        })
+    }
+
+    pub(super) fn stealth_in<'a>(
+        &self,
+        id: PrintId,
+        site: Option<&str>,
+        rig: impl Iterator<Item = &'a Seen>,
+    ) -> i64 {
+        use trace7_rules::cards::bonuses::Spend;
+        if !Self::stealth_breaker(id) {
             return 0;
         }
-        rig.filter(|p| {
-            !p.suppressed
-                && p.counters.credit > 0
-                && printed(*p).is_some_and(|face| face.has_subtype("stealth"))
-        })
-        .filter_map(|p| {
-            let d = rules(p)?;
+        let usable = |p: &Seen| {
+            if p.suppressed
+                || p.counters.credit <= 0
+                || !printed(p).is_some_and(|face| face.has_subtype("stealth"))
+            {
+                return None;
+            }
+            let d = definition(p.borrowed_print.or(p.id)?)?;
             let permits = match d.bonuses.recurring.map(|r| r.accepts).or(d.hosted_credits) {
                 Some(accepts) => {
                     let during = |lane: &str| {
@@ -396,8 +402,13 @@ impl Seat<'_> {
                 None => d.modifiers.contains(&Modifier::RunCredits),
             };
             permits.then_some(p.counters.credit)
-        })
-        .sum()
+        };
+        rig.filter_map(usable).sum::<i64>()
+            + self
+                .identity_account()
+                .as_ref()
+                .and_then(usable)
+                .unwrap_or_default()
     }
 
     /// A breaker that loads on access has to be installed *before*
@@ -480,7 +491,7 @@ impl Seat<'_> {
         let price = cost(a);
         let Some(id) = a.id else { return 0 };
         let change = self.visible_install(id, a.card.as_deref());
-        if counted_power(id, || change.space()) == Some(0) {
+        if counted_power(id, || change.unused()) == Some(0) {
             return 0;
         }
         let power = matches!(

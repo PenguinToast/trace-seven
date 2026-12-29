@@ -61,7 +61,7 @@ impl Seat<'_> {
                 .remaining_heap()
                 .filter_map(|p| {
                     let id = p.print().filter(|i| i.card().kind == Kind::Program)?;
-                    if self.projected_free_memory() < self.install_memory(id)
+                    if self.heap_install(p)?.space() < 0
                         || (menu
                             && !self
                                 .view

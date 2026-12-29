@@ -303,6 +303,19 @@ An installed card with a visible identity and strength may include `strengthSour
 
 When the server exports a selection or a trigger order, it preserves the whole recorded choice for viewers allowed to see it. The first action alone does not describe the move.
 
+A selection can carry a `purpose` such as `forfeit` or `trash`. The server
+reads the original choice and its payment terms before applying it.
+Ordering abilities can include an `instruction` message on each visible
+source in `targets`. Two targets can refer to the same physical card.
+For example, Algo Trading can take a deposit and check for interest in
+either order. Preserve the order in the record, including every repeated
+source. Deck ordering still identifies cards alone.
+
+The browser renders these messages in the viewer’s language. Older
+records without instructions retain the card labels they captured.
+Keep private moves private and omit live trigger keys, pending actions
+and forecasts of what the ability could pay right now.
+
 ### Evolving replay records
 
 An addition can stay in v3 when an older reader can safely omit it. The producer must supply everything that reader needs to display the same play with the same visibility. For example, a card slot retains the English title while identifying one of several public designs.

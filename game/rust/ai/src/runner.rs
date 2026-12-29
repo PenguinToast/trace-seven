@@ -165,6 +165,7 @@ mod tags;
 mod trace_passage;
 pub(crate) mod tradeoffs;
 use super::*;
+use crate::accounts::AbilityFunds;
 use crate::encounter::{BreakGoal, LayerCost};
 use std::cell::OnceCell;
 use std::num::NonZeroUsize;
@@ -207,8 +208,9 @@ fn route_rank(cents: i64) -> i64 {
 pub(crate) struct BreakCost {
     pub(crate) credits: i64,
     pub(crate) ordinary: i64,
+    pub(crate) stealth: i64,
     power: i64,
-    virus: i64,
+    pub(crate) virus: i64,
     retire: bool,
     pub(crate) grip: i64,
     /// Consumes this copy’s once-per-turn subtype change.
@@ -217,6 +219,12 @@ pub(crate) struct BreakCost {
     batch: Option<NonZeroUsize>,
 }
 impl BreakCost {
+    pub(crate) fn paid(credits: i64) -> Self {
+        Self {
+            credits,
+            ..Default::default()
+        }
+    }
     fn activation(credits: i64, batch: usize) -> Self {
         Self {
             credits,
@@ -523,7 +531,7 @@ impl Seat<'_> {
         ice: &Seen,
         grip: i64,
         run_event: bool,
-    ) -> Option<(i64, i64)> {
+    ) -> Option<BreakCost> {
         let quote = self.break_cost_with_grip(
             tool,
             ice,
@@ -536,7 +544,7 @@ impl Seat<'_> {
             },
             grip,
         )?;
-        self.funded_break(tool, quote).map(|q| (q.credits, q.grip))
+        self.funded_break(tool, quote)
     }
 
     fn break_cost(
@@ -747,6 +755,7 @@ impl Seat<'_> {
                 })?;
             return Some(BreakCost {
                 credits: pump + price,
+                stealth: stealth_pumps,
                 ..Default::default()
             });
         };
@@ -779,6 +788,12 @@ impl Seat<'_> {
             capacity,
         );
         price.ordinary = extra;
+        price.stealth = stealth_pumps
+            + if stealth_break.is_some() {
+                activations
+            } else {
+                0
+            };
         price.subtype = change;
         if discard {
             price.grip = boosts;
@@ -810,8 +825,12 @@ impl Seat<'_> {
         let ice = self.ice()?;
         let strength = self.encounter_strength(ice);
         let rows = self.breaks_needed(ice);
-        let cash = self.current_break_budget()?;
-        let quote = |tool: &Seen| self.breaker_quote_at(tool, ice, strength, rows);
+        let funds = self.current_break_funds()?;
+        let quote = |tool: &Seen| {
+            let q = self.breaker_quote_at(tool, ice, strength, rows)?;
+            let net = LayerCost::ability(ice, tool, q).ordinary(&funds.program);
+            Some((q, net))
+        };
         let tool = self.rig().find(|p| p.uid == source.uid)?;
         // An optional credit-paid change resolves before the paid window.
         // Keep the money if the selected route instead uses a counter.
@@ -826,27 +845,29 @@ impl Seat<'_> {
         }
         Some(
             rows > 0
-                && quote(tool).is_some_and(|bid| {
+                && quote(tool).is_some_and(|(bid, price)| {
                     bid.subtype
-                        && bid.credits <= cash
-                        && self.accessory_price(ice).is_none_or(|c| c > bid.credits)
+                        && price <= funds.ordinary
+                        && self.accessory_price(ice).is_none_or(|c| c > price)
                         && !self
                             .rig()
                             .filter_map(quote)
-                            .any(|p| !p.subtype && p.grip == 0 && p.credits <= bid.credits)
+                            .any(|(p, due)| !p.subtype && p.grip == 0 && due <= price)
                 }),
         )
     }
 
     /// Price an upcoming encounter with an installed breaker. Keep
     /// restricted activations separate from the mandatory entry charge.
-    pub(crate) fn layer_cost(&self, ice: &Seen) -> Option<LayerCost> {
+    pub(crate) fn layer_cost<'a>(&'a self, ice: &'a Seen) -> Option<LayerCost<'a>> {
         self.quoted_layer(ice, BreakGoal::Pass)
     }
 
-    fn quoted_layer(&self, ice: &Seen, goal: BreakGoal) -> Option<LayerCost> {
-        let rows = self.row_price_with_grip(ice, self.view.runner.hand_size as i64, goal)?;
-        Some(LayerCost::enter(ice).with_break(rows))
+    fn quoted_layer<'a>(&'a self, ice: &'a Seen, goal: BreakGoal) -> Option<LayerCost<'a>> {
+        let rows = self
+            .row_bills(ice, self.view.runner.hand_size as i64, goal)
+            .min_by_key(|bill| bill.total())?;
+        Some(LayerCost::enter(ice).plus(rows))
     }
 
     /// Only the pump and subroutines. Used once entry has been paid or
@@ -881,8 +902,9 @@ impl Seat<'_> {
         {
             return None;
         }
-        let price = self.row_price_with_grip(ice, grip, BreakGoal::Access)?;
-        let due = price - self.current_break_budget()?;
+        let funds = self.runner_funds(self.server(&run.server));
+        let price = self.row_bill(ice, grip, BreakGoal::Access, &funds.program)?;
+        let due = price.ordinary(&funds.program) - funds.ordinary;
         if due <= 0 {
             return None;
         }
@@ -905,15 +927,59 @@ impl Seat<'_> {
     }
 
     fn row_price_with_grip(&self, ice: &Seen, grip: i64, goal: BreakGoal) -> Option<i64> {
+        self.row_bills(ice, grip, goal).map(LayerCost::total).min()
+    }
+
+    pub(crate) fn funded_rows<'a>(
+        &'a self,
+        ice: &'a Seen,
+        held: &AbilityFunds,
+    ) -> Option<LayerCost<'a>> {
+        self.row_bill(
+            ice,
+            self.view.runner.hand_size as i64,
+            BreakGoal::Pass,
+            held,
+        )
+    }
+
+    pub(crate) fn tool_bill<'a>(&self, ice: &'a Seen, tool: &'a Seen) -> Option<LayerCost<'a>> {
+        let cost = self.breaker_quote_at(
+            tool,
+            ice,
+            self.encounter_strength(ice),
+            self.breaks_needed(ice),
+        )?;
+        Some(LayerCost::ability(ice, tool, cost))
+    }
+
+    pub(crate) fn row_bill<'a>(
+        &'a self,
+        ice: &'a Seen,
+        grip: i64,
+        goal: BreakGoal,
+        held: &AbilityFunds,
+    ) -> Option<LayerCost<'a>> {
+        self.row_bills(ice, grip, goal)
+            .filter(|bill| bill.eligible(held))
+            .min_by_key(|bill| (bill.ordinary(held), bill.total()))
+    }
+
+    fn row_bills<'a>(
+        &'a self,
+        ice: &'a Seen,
+        grip: i64,
+        goal: BreakGoal,
+    ) -> impl Iterator<Item = LayerCost<'a>> {
         let strength = self.encounter_strength(ice);
         let rows = self.breaks_needed(ice);
         self.rig()
-            .filter(|p| goal.allows(*p))
-            .filter_map(|p| self.breaker_quote_at(p, ice, strength, rows))
-            .filter(|cost| cost.grip <= grip)
-            .map(|cost| cost.credits)
-            .chain(self.accessory_price(ice))
-            .min()
+            .filter(move |p| goal.allows(*p))
+            .filter_map(move |p| {
+                let cost = self.breaker_quote_at(p, ice, strength, rows)?;
+                (cost.grip <= grip).then(|| LayerCost::ability(ice, p, cost))
+            })
+            .chain(self.accessory_price(ice).map(LayerCost::bypass))
     }
 
     /// Convert the live trash bid (twentieths) to attack value
@@ -1488,7 +1554,7 @@ impl Seat<'_> {
         mut grip: i64,
         rez_tax: i64,
         mut approach: Option<routes::Entry<'p>>,
-        carried: Option<i64>,
+        carried: Option<AbilityFunds>,
         goal: BreakGoal,
         mut result: Option<&mut alternatives::Traversal>,
     ) -> Option<Approach> {
@@ -1501,20 +1567,22 @@ impl Seat<'_> {
             result.hq_returns = 0;
         }
         let remote = !matches!(site, "hq" | "rd" | "archives");
-        let mut held = if self.level == ARCHITECT {
-            self.accounts_after(
-                self.server(site),
-                approach.and_then(|e| e.setup.install),
-                None,
-                false,
-            )
-            .program
-        } else {
-            0
-        };
-        held = carried.unwrap_or(held);
-        let program = held;
-        if carried.is_none() && approach.is_some() && self.level == ARCHITECT {
+        let fresh = carried.is_none();
+        let mut held = carried.unwrap_or_else(|| {
+            if self.level == ARCHITECT {
+                self.accounts_after(
+                    self.server(site),
+                    approach.and_then(|e| e.setup.install),
+                    None,
+                    false,
+                )
+                .program
+            } else {
+                AbilityFunds::default()
+            }
+        });
+        let program = held.total();
+        if fresh && approach.is_some() && self.level == ARCHITECT {
             grip -= self.entry_damage(self.server(site));
             if grip < 0 {
                 return None;
@@ -1568,7 +1636,7 @@ impl Seat<'_> {
             Some((ice, skip, dormant))
         });
         let launch = approach.is_some();
-        let allocate = |passed, grip, funds, clicks| {
+        let allocate = |passed, grip, funds, held: &AbilityFunds, clicks| {
             self.allocate_prepared(
                 encounters
                     .clone()
@@ -1585,7 +1653,7 @@ impl Seat<'_> {
                         (!skip && !overpriced && !dormant).then_some(ice)
                     }),
                 grip,
-                launch.then(|| allocation::Bank::Launch(self.server(site), funds)),
+                launch.then(|| allocation::Bank::Launch(self.server(site), funds, held)),
                 clicks,
                 install,
                 goal,
@@ -1594,7 +1662,8 @@ impl Seat<'_> {
         let mut planned = allocate(
             0,
             grip,
-            budget + held,
+            budget,
+            &held,
             approach.as_ref().map_or(self.clicks, |a| a.clicks),
         );
         if let Some(plan) = &planned {
@@ -1607,6 +1676,7 @@ impl Seat<'_> {
         let mut pass_hit = false;
         let passed = tolls::passing(self.server(site));
         for (position, (ice, skip, dormant)) in encounters.clone().enumerate() {
+            held.retain_ordinary(approach.as_ref().map_or(budget, |e| budget - e.cash));
             if passed > 0 {
                 budget -= passed;
                 drained += passed;
@@ -1630,7 +1700,10 @@ impl Seat<'_> {
                 if grip < hits {
                     return None;
                 }
-                if self.row_price(ice).is_none_or(|cost| cost > budget) {
+                if self
+                    .funded_rows(ice, &held)
+                    .is_none_or(|cost| cost.ordinary(&held) > budget)
+                {
                     grip -= hits;
                     penalty += 85 * hits;
                     continue;
@@ -1756,8 +1829,8 @@ impl Seat<'_> {
                     ice,
                     1,
                     budget,
-                    self.row_price_with_grip(ice, grip, goal),
-                    held,
+                    self.row_bill(ice, grip, goal, &held),
+                    &held,
                 )
                 && bypasses
                     .as_mut()
@@ -1783,10 +1856,10 @@ impl Seat<'_> {
                     .as_ref()
                     .and_then(|plan| plan.layer(ice))
                     .map_or_else(
-                        || self.row_price_with_grip(ice, grip, goal),
-                        |step| step.map(|p| p.credits),
+                        || self.row_bill(ice, grip, goal, &held),
+                        |step| step.map(|p| p.bill(ice)),
                     );
-                if self.paid_bypass_worth(site, ice, normal, fee, held) {
+                if self.paid_bypass_worth(site, ice, normal, fee, &held) {
                     LayerCost::bypass(fee).pay(&mut budget, &mut held)?;
                     projected_tags += i64::from(Self::pass_without_decoder(ice));
                     if let Some(entry) = &mut approach {
@@ -1835,7 +1908,12 @@ impl Seat<'_> {
                     penalty += toll * 40;
                 }
             }
-            if position == 0 && bankhar && self.row_price(ice).is_none_or(|cost| cost > budget) {
+            if position == 0
+                && bankhar
+                && self
+                    .funded_rows(ice, &held)
+                    .is_none_or(|cost| cost.ordinary(&held) > budget)
+            {
                 // Replacing subroutines leaves encounter obligations intact.
                 let hits = ice.subs.len() as i64;
                 if grip < hits {
@@ -1850,17 +1928,17 @@ impl Seat<'_> {
                     .rig()
                     .chain(tool)
                     .filter(|tool| printed(*tool).is_some_and(|c| c.has_subtype("decoder")))
-                    .filter_map(|tool| self.breaker_price(tool, ice))
-                    .min()?;
-                LayerCost::paid()
-                    .with_break(price)
-                    .pay(&mut budget, &mut held)?;
+                    .filter_map(|tool| self.tool_bill(ice, tool))
+                    .min_by_key(|bill| (bill.ordinary(&held), bill.total()))?;
+                price.pay(&mut budget, &mut held)?;
                 continue;
             }
             if Self::pass_without_decoder(ice)
                 && !self.rig().chain(tool).any(|p| {
                     printed(p).is_some_and(|c| c.has_subtype("decoder"))
-                        && self.breaker_price(p, ice).is_some_and(|n| n <= budget)
+                        && self
+                            .tool_bill(ice, p)
+                            .is_some_and(|bill| bill.ordinary(&held) <= budget)
                 })
             {
                 projected_tags += 1;
@@ -1878,7 +1956,8 @@ impl Seat<'_> {
             // Its fallback must not spend the run event already played,
             // or a grip card lost on an outer layer.
             let arriving = grip;
-            let row_price = || *price.get_or_init(|| self.row_price_with_grip(ice, arriving, goal));
+            let row_bill = || *price.get_or_init(|| self.row_bill(ice, arriving, goal, &held));
+            let row_price = || row_bill().map(|bill| bill.ordinary(&held));
             if (extra_rows.is_some()
                 || grants
                     .as_ref()
@@ -1911,16 +1990,12 @@ impl Seat<'_> {
                 if passage::encounters::payment_lock(ice) {
                     // An unbroken payment lock leaves credits in the account
                     // but prevents spending them on an inner layer or steal.
-                    if row_price()
-                        .and_then(|fee| {
-                            LayerCost::paid()
-                                .with_break(fee)
-                                .pay(&mut budget, &mut held)
-                        })
+                    if row_bill()
+                        .and_then(|bill| bill.pay(&mut budget, &mut held))
                         .is_none()
                     {
                         budget = 0;
-                        held = 0;
+                        held = AbilityFunds::default();
                     } else {
                         unbroken = false;
                     }
@@ -1943,42 +2018,39 @@ impl Seat<'_> {
             let setup = tool
                 .filter(|p| goal.allows(*p))
                 .filter(|_| install.is_none() || allocated.is_none())
-                .and_then(|p| {
-                    self.breaker_quote_at(
-                        p,
+                .and_then(|payer| {
+                    let p = self.breaker_quote_at(
+                        payer,
                         ice,
                         self.encounter_strength(ice),
                         self.breaks_needed(ice),
-                    )
-                })
-                // An affordable discard should have a place in the
-                // allocation. Never pay with the card we just installed.
-                .filter(|p| self.level != ARCHITECT || install.is_none() || p.grip == 0)
-                .map(|p| LayerCost::activations(p.credits, p.ordinary));
-            let installed = allocated.map_or_else(
-                || row_price().map(|n| LayerCost::paid().with_break(n)),
-                |step| step.map(|q| LayerCost::activations(q.credits, q.ordinary)),
-            );
+                    )?;
+                    // Never discard the card we just installed.
+                    (self.level != ARCHITECT || install.is_none() || p.grip == 0)
+                        .then(|| LayerCost::ability(ice, payer, p))
+                });
+            let installed = allocated.map_or_else(row_bill, |step| step.map(|q| q.bill(ice)));
             let temporary = approach.as_ref().map_or(0, |e| (budget - e.cash).max(0));
             let expense = |bill: LayerCost| {
-                let q = bill.quote(temporary, held);
+                let q = bill.quote(temporary, &held);
                 (q.pool + q.temporary, q.breaker)
             };
             // Keep the chosen source. Equal numerical prices need not
             // spend the same credits, cards or clicks.
             let breaker = setup
                 .into_iter()
-                .chain(self.encounter_install(ice).map(|(_, bill)| bill))
-                .chain(self.stored_break(ice).map(|(_, bill)| bill))
+                .chain(self.encounter_install(ice, &held).map(|(_, bill)| bill))
+                .chain(self.stored_break(ice, &held).map(|(_, bill)| bill))
                 .map(|bill| (bill, None))
                 .chain(installed.map(|bill| (bill, allocated.flatten())))
+                .filter(|(bill, _)| bill.eligible(&held))
                 .min_by_key(|(bill, _)| expense(*bill))
                 .map(|(bill, payment)| (bill, payment, None))
                 .or_else(|| {
-                    let (bill, route) = emergency.as_ref()?.quote(self, ice, site)?;
+                    let (bill, route) = emergency.as_ref()?.quote(self, ice, site, &held)?;
                     Some((bill, None, Some(route)))
                 });
-            let price = breaker.as_ref().map(|(bill, _, _)| bill.ordinary(0));
+            let price = breaker.as_ref().map(|(bill, _, _)| bill.total());
             let funds = self.encounter_funds(ice, site, price);
             if let Some(entry) = &mut approach {
                 let lost = funds.entry.min(entry.cash.min(budget).max(0));
@@ -2006,7 +2078,7 @@ impl Seat<'_> {
                 .as_ref()
                 .and_then(|(_, payment, _)| {
                     let p = payment.as_ref()?;
-                    Some((p.trash?, p.credits, p.tags))
+                    Some((p.trash?, p.price.credits, p.tags))
                 })
                 .or_else(|| {
                     if allocated.is_some() || activation.is_some() || risk < 75 || native.is_some()
@@ -2045,13 +2117,13 @@ impl Seat<'_> {
                 }
                 continue;
             }
-            if carried.is_none()
+            if fresh
                 && self.level == ARCHITECT
                 && install.is_none()
                 && !slid
                 && !bankhar
                 && let Some(entry) = &mut approach
-                && let Some(price) = price
+                && let Some((price, _, _)) = activation.as_ref()
                 && protect.is_none()
                 && native.is_none()
                 && let Some(result) = self.subset_layer(
@@ -2060,11 +2132,11 @@ impl Seat<'_> {
                     BreakWallet {
                         cash: entry.cash.min(budget),
                         temporary: (budget - entry.cash).max(0),
-                        held,
+                        held: held.clone(),
                         grip,
                         clicks: entry.clicks,
                     },
-                    price,
+                    *price,
                 )
             {
                 unbroken = false;
@@ -2083,19 +2155,19 @@ impl Seat<'_> {
             let cards = activation
                 .as_ref()
                 .and_then(|(_, payment, _)| *payment)
-                .map_or(0, |p| p.grip);
+                .map_or(0, |p| p.price.grip);
             // Paying a toll fires the row, unlike a break. Keep
             // restricted breaker funds and any unbroken-row triggers.
             if let Some(fee) = tolls::row_tolls(&ice.subs)
                 && fee <= budget
                 && (quote.is_none_or(|paid| fee < paid || fee == paid && cards > 0)
                     || cards > 0
-                        && carried.is_none()
+                        && fresh
                         && activation.as_ref().is_some_and(|(bill, _, _)| {
                             let wallet = BreakWallet {
                                 cash: budget - temporary,
                                 temporary,
-                                held,
+                                held: held.clone(),
                                 grip,
                                 clicks: approach.as_ref().map_or(self.clicks, |e| e.clicks),
                             };
@@ -2114,7 +2186,8 @@ impl Seat<'_> {
                     planned = allocate(
                         1,
                         grip,
-                        budget + held,
+                        budget,
+                        &held,
                         approach.as_ref().map_or(self.clicks, |a| a.clicks),
                     );
                     consumed_removals.clear();
@@ -2369,7 +2442,7 @@ impl Seat<'_> {
                 (a.clicks - traces.map_or(0, |t| t.lost_clicks)).max(0)
             }),
             credits: budget,
-            program_spent: program - held,
+            program_spent: program - held.total(),
             drained,
             grip,
             pending_install: approach.is_some_and(|e| e.pending_install),
@@ -4451,14 +4524,12 @@ impl Seat<'_> {
         if let Some(b) = d.breaker {
             return self.breaker_install(action, b);
         }
-        if d.modifiers
-            .iter()
-            .any(|m| matches!(m, Modifier::Memory(_) | Modifier::MemoryPerPoint))
-            && self
-                .hand
-                .iter()
-                .any(|p| rules(p).is_some_and(|d| d.breaker.is_some()))
-            && self.view.runner.memory >= self.view.runner.max_memory
+        if let Some(provider) = action.id
+            && self.hand.iter().filter_map(Seen::print).any(|id| {
+                definition(id).is_some_and(|d| d.breaker.is_some())
+                    && self.grip_install(id).space() < 0
+                    && self.programs_fit(self.hand.len() as i16, [provider, id])
+            })
         {
             return 103;
         }

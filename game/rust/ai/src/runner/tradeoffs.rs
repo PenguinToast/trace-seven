@@ -65,7 +65,7 @@ impl Seat<'_> {
                 // leave multi-layer, charge, host and unknown routes to
                 // the dedicated preparation planner.
                 if definition(id).is_none_or(|d| d.breaker.is_none())
-                    || r.memory + i64::from(id.card().memory.unwrap_or_default()) > r.max_memory
+                    || self.grip_install(id).space() < 0
                     || !BreakGoal::Access.allows(p)
                 {
                     continue;
@@ -101,7 +101,7 @@ impl Seat<'_> {
                             return None;
                         }
                         let (fee, extra) = runs::entry_fees(v, site, true, true);
-                        let lane = LayerCost::enter(ice).with_break(q.credits).ordinary(0);
+                        let lane = LayerCost::enter(ice).with_pool(q.credits).total();
                         let cash =
                             install + fee + crate::accounts::run_charge(lane, v.corp.bad_pub).pool;
                         (extra <= 2 && cash > 0).then_some(Purchase {
@@ -320,7 +320,7 @@ impl Seat<'_> {
             price += layer
                 .unwrap_or_else(|| LayerCost::enter(ice))
                 .with_pool(crate::tolls::passing(site))
-                .ordinary(0);
+                .total();
         }
         Some(price)
     }

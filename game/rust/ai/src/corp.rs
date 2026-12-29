@@ -69,6 +69,9 @@ pub(crate) struct Estimates {
     pub(crate) stakes: OnceCell<Option<crate::plans::goal::Stakes>>,
     pub(crate) runner_options: OnceCell<crate::runner::tradeoffs::Options>,
     pub(crate) rig: OnceCell<crate::Rig>,
+    /// One immutable seat. Only the current rig and a grip install that
+    /// has left the grip but has yet to become active can share these.
+    pub(crate) memory: [OnceCell<trace7_rules::runner::memory::Allocation>; 2],
     pub(crate) runner_prices: crate::runner::Prices,
     pub(crate) runner_pressure: OnceCell<Option<crate::runner::tradeoffs::Pressure>>,
 

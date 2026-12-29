@@ -168,6 +168,41 @@ fn copied_trace_keeps_the_encounter_and_uses_the_selected_source() {
 }
 
 #[test]
+fn a_chosen_core_hit_belongs_to_the_selected_ice_until_prevention_finishes() {
+    let mut g = table();
+    let filter = install(&mut g, "feedback_filter");
+    let source = install(&mut g, "fairchild_3_0");
+    let outer = install(&mut g, "wormhole");
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::CopyIce(CopyScope::Other));
+    g.apply(Action::Select(source)).unwrap();
+    g.apply(Encounter(Choice::Sub(2))).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.side, Corp);
+    let hit = g
+        .actions()
+        .into_iter()
+        .find(|a| matches!(a, Encounter(Choice::CoreDamage(_))))
+        .unwrap();
+    g.apply(hit).unwrap();
+    for prevent in [true, false] {
+        let mut branch = restore(&g);
+        assert_eq!(active(&branch).unwrap().ice, Some(outer));
+        assert_eq!(branch.incoming_damage().unwrap().source, Some(source));
+        assert_eq!(branch.side, Runner);
+        assert_eq!(branch.actions(), [Action::Prevent(0), Action::Prevent(1)]);
+        branch.apply(Action::Prevent(usize::from(prevent))).unwrap();
+        assert_eq!(branch.runner.core, u8::from(!prevent));
+        assert_eq!(
+            branch.runner.discard.iter().any(|p| p.uid == filter),
+            prevent
+        );
+        assert_eq!(active(&branch).unwrap().phase, Window::Movement);
+        assert!(branch.incoming_damage().is_none());
+    }
+}
+
+#[test]
 fn a_deep_chain_of_chosen_copies_can_finish_after_restore() {
     let mut g = table();
     let exit = install(&mut g, "tree_line");
@@ -1688,7 +1723,10 @@ fn first_run_can_bring_ice_from_another_server_before_the_first_approach() {
 }
 
 fn encounter_with_copied_rows(print: &str) -> (Game, Uid) {
-    let mut g = table();
+    copy_rows(table(), print)
+}
+
+fn copy_rows(mut g: Game, print: &str) -> (Game, Uid) {
     let donor = install(&mut g, print);
     let source = install(&mut g, "loki");
     g.apply(Action::Run("hq".into())).unwrap();
@@ -1701,6 +1739,89 @@ fn encounter_with_copied_rows(print: &str) -> (Game, Uid) {
     g.apply(Action::Select(donor)).unwrap();
     g.derez(donor).unwrap();
     (restore(&g), source)
+}
+
+#[test]
+fn borrowed_sandman_chooses_again_on_the_remaining_rig_then_returns_to_loki() {
+    let mut g = table();
+    let one = install(&mut g, "corroder");
+    let two = install(&mut g, "gordian_blade");
+    let (mut g, source) = copy_rows(g, "sandman");
+    g.apply(Continue).unwrap();
+    g.apply(Continue).unwrap();
+    for (first, last) in [(one, two), (two, one)] {
+        let mut branch = restore(&g);
+        for card in [first, last] {
+            assert_eq!(branch.prompt.unwrap().source, source);
+            assert_eq!(branch.side, Corp);
+            assert!(branch.actions().contains(&Action::Select(card)));
+            branch.apply(Action::Select(card)).unwrap();
+            branch = restore(&branch);
+            assert!(branch.runner.hand.iter().any(|p| p.uid == card));
+            assert!(!branch.actions().contains(&Action::Select(card)));
+        }
+        assert_eq!(branch.side, Runner);
+        branch.apply(Action::Answer(false)).unwrap();
+        assert!(branch.run.is_none());
+    }
+}
+
+#[test]
+fn a_borrowed_install_uses_the_printed_waiver_even_after_choosing_the_card() {
+    let mut g = table();
+    g.corp.credits = 0;
+    g.corp.deck[0].id = id("ice_wall").unwrap();
+    let target = g.corp.deck[0].uid;
+    let (mut g, source) = copy_rows(g, "architect");
+    g.apply(Continue).unwrap();
+    g.apply(Continue).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.prompt.unwrap().source, source);
+    g.apply(Action::Select(target)).unwrap();
+    let mut g = restore(&g);
+    let install = Action::Install {
+        uid: target,
+        server: Some("hq".into()),
+        cost: 0,
+    };
+    assert!(g.actions().contains(&install), "{:?}", g.actions());
+    g.apply(install).unwrap();
+    assert_eq!(g.phase, crate::Phase::Replace);
+    let mut g = restore(&g);
+    g.apply(Action::Answer(false)).unwrap();
+    assert_eq!(g.server("hq").unwrap().ice.last().unwrap().uid, target);
+    assert_eq!(g.corp.credits, 0);
+}
+
+#[test]
+fn borrowed_grants_keep_their_supplier_and_only_exclude_the_actual_firing_ice() {
+    for (donor, every_other) in [("sensei", true), ("marker", false)] {
+        let mut g = table();
+        let later = install(&mut g, "ice_wall");
+        let target = install(&mut g, "red_tape");
+        let (mut g, source) = copy_rows(g, donor);
+        current(&mut g).unwrap().subs[1].broken = true;
+        pass(&mut g, Window::Movement);
+        let mut g = restore(&g);
+        pass(&mut g, Window::EncounterIce);
+        let mut g = restore(&g);
+        assert_eq!(active(&g).unwrap().ice, Some(target));
+        assert_eq!(active(&g).unwrap().subs.len(), 2, "{donor}");
+        let grant = grants::rows(&g, target, true).next().unwrap().1;
+        assert_eq!(
+            grant.text_print(id("red_tape").unwrap()),
+            id(donor).unwrap()
+        );
+        assert_eq!(grants::rows(&g, source, true).count(), 0);
+        assert_eq!(
+            grants::rows(&g, later, true).count(),
+            usize::from(every_other)
+        );
+        assert_eq!(grants::rows(&g, later, false).count(), 0);
+        g.apply(Continue).unwrap();
+        g.apply(Continue).unwrap();
+        assert!(g.run.is_none(), "{donor}");
+    }
 }
 
 #[test]
@@ -1796,18 +1917,8 @@ fn delayed_success_uses_the_borrowed_row_after_the_encounter_and_trace() {
 fn delayed_chum_checks_the_next_encounter_after_the_borrowed_row_expires() {
     let mut g = table();
     let target = install(&mut g, "bandwidth");
-    let donor = install(&mut g, "chum");
-    install(&mut g, "loki");
     let base = strength(&g, target).unwrap();
-    g.apply(Action::Run("hq".into())).unwrap();
-    for _ in 0..16 {
-        if g.phase == crate::Phase::Choice {
-            break;
-        }
-        g.apply(Continue).unwrap();
-    }
-    g.apply(Action::Select(donor)).unwrap();
-    g.derez(donor).unwrap();
+    let (mut g, _) = copy_rows(g, "chum");
     current(&mut g).unwrap().subs[1].broken = true;
     g.apply(Continue).unwrap();
     g.apply(Continue).unwrap();

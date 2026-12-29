@@ -234,7 +234,12 @@ fn two_weakens_save_a_discard_then_the_pump_covers_both_batches() {
                 .flatten()
                 .unwrap();
             assert_eq!(
-                (quote.credits, quote.grip, quote.weaken, quote.virus),
+                (
+                    quote.price.credits,
+                    quote.price.grip,
+                    quote.weaken,
+                    quote.price.virus
+                ),
                 (0, 1, 2, 2),
                 "{side:?}"
             );
@@ -295,7 +300,7 @@ fn two_hantu_cannot_both_reserve_the_same_hivemind_counter() {
                     plan.as_ref()
                         .and_then(|p| p.layer(layer))
                         .flatten()
-                        .is_some_and(|p| p.virus == 1)
+                        .is_some_and(|p| p.price.virus == 1)
                 })
                 .count();
             assert_eq!(funded, donor);
@@ -331,7 +336,7 @@ fn the_next_run_sees_both_the_empty_breaker_and_the_partly_spent_donor() {
             let plan = seat.allocation(ice.iter().rev(), 0, None).unwrap();
             let mut crossing = crate::runner::alternatives::Traversal::default();
             for layer in ice.iter().rev() {
-                assert_eq!(plan.layer(layer).flatten().unwrap().virus, 1);
+                assert_eq!(plan.layer(layer).flatten().unwrap().price.virus, 1);
                 plan.commit(layer, &mut crossing);
             }
             seat.with_counters(&crossing.counters, "rd", |later| {
@@ -1002,7 +1007,11 @@ fn save_the_directive_clicks_when_one_credit_still_funds_the_steal() {
                 .allocate_prepared(
                     site.ice.iter(),
                     1,
-                    Some(crate::runner::allocation::Bank::Launch(site, cash)),
+                    Some(crate::runner::allocation::Bank::Launch(
+                        site,
+                        cash,
+                        &s.runner_accounts(site).program,
+                    )),
                     3,
                     None,
                     crate::encounter::BreakGoal::Access,
@@ -1471,14 +1480,14 @@ fn a_new_fracter_can_make_the_installed_killer_affordable_too() {
             .allocate_prepared(
                 site.ice.iter().rev(),
                 1,
-                Some(Bank::Launch(site, 4)),
+                Some(Bank::Launch(site, 4, &s.runner_accounts(site).program)),
                 0,
                 Some(&program),
                 crate::encounter::BreakGoal::Access,
             )
             .unwrap();
-        assert_eq!(plan.layer(&site.ice[0]).flatten().unwrap().credits, 1);
-        assert_eq!(plan.layer(&site.ice[1]).flatten().unwrap().credits, 3);
+        assert_eq!(plan.layer(&site.ice[0]).flatten().unwrap().price.credits, 1);
+        assert_eq!(plan.layer(&site.ice[1]).flatten().unwrap().price.credits, 3);
     });
     assert_eq!(p.step().id, id("propeller").ok());
     settle(&mut p);
@@ -1486,4 +1495,106 @@ fn a_new_fracter_can_make_the_installed_killer_affordable_too() {
     assert_eq!(run.server.as_deref(), Some("remote1"), "{run:?}");
     settle(&mut p);
     assert_eq!(p.game.winner, Some(Runner));
+}
+
+#[test]
+fn memory_reserved_for_viruses_is_available_to_sage_but_never_to_a_fracter() {
+    let mut p = access_position(json!({
+        "runner":{"hand":["datasucker","corroder","sage"]},
+        "rig":["memstrips","magnum_opus","garrote"]
+    }));
+    let virus = id("datasucker").unwrap();
+    let fracter = id("corroder").unwrap();
+    let sage = id("sage").unwrap();
+    assert_eq!(trace7_rules::runner::memory(&p.game), 4);
+    assert_eq!(trace7_rules::runner::unused_memory(&p.game), 3);
+    for side in [Runner, Corp] {
+        inspect(&mut p, side, |s| {
+            let provider = s.rig().find(|p| p.id == id("memstrips").ok()).unwrap();
+            let opus = s.rig().find(|p| p.id == id("magnum_opus").ok()).unwrap();
+            let room = s.projected_memory();
+            assert_eq!((room.free(), room.unused()), (0, 3));
+            assert_eq!(s.grip_install(virus).space(), 0);
+            assert_eq!(s.grip_install(fracter).space(), -1);
+            assert_eq!(s.grip_install(virus).retiring(Some(provider)).space(), -1);
+            assert_eq!(s.grip_install(fracter).retiring(Some(opus)).space(), 1);
+            assert!(s.programs_fit(3, [virus, virus, virus]));
+            assert!(!s.programs_fit(4, [virus, virus, virus, virus]));
+            let proposed = s.grip_install(sage).retiring(Some(opus));
+            assert_eq!(proposed.space(), 0);
+            assert_eq!(proposed.program(s.server("rd")).strength, Some(3));
+        });
+    }
+    p.choose(|a| a.kind == "play" && a.id == Some(virus));
+    assert_eq!(trace7_rules::runner::memory(&p.game), 4);
+    assert_eq!(trace7_rules::runner::unused_memory(&p.game), 2);
+}
+
+#[test]
+fn memory_grip_capacity_distinguishes_the_source_and_the_actual_host_chain() {
+    let mut p = access_position(json!({
+        "runner":{"hand":["corroder","sure_gamble","sure_gamble"],"discard":["corroder"]},
+        "rig":["ekomind","magnum_opus"]
+    }));
+    let fracter = id("corroder").unwrap();
+    assert_eq!(trace7_rules::runner::max_memory(&p.game), 3);
+    for side in [Runner, Corp] {
+        inspect(&mut p, side, |s| {
+            assert_eq!(s.projected_memory().free(), 1);
+            assert_eq!(s.grip_install(fracter).space(), -1);
+            assert_eq!(
+                s.heap_install(&s.view.runner.discard[0]).unwrap().space(),
+                0
+            );
+            let console = s.rig().find(|p| p.id == id("ekomind").ok()).unwrap();
+            assert_eq!(s.grip_install(fracter).retiring(Some(console)).space(), 1);
+        });
+    }
+    let mut p = access_position(json!({"rig":["leprechaun","reboot_negative_space","garrote"]}));
+    p.game.rig[1].host = Some(p.game.rig[0].uid);
+    p.game.rig[2].host = Some(p.game.rig[0].uid);
+    // The hosted grant covers the daemon's own MU with a utility slot.
+    assert_eq!(trace7_rules::runner::memory(&p.game), 0);
+    assert_eq!(trace7_rules::runner::unused_memory(&p.game), 5);
+    for side in [Runner, Corp] {
+        inspect(&mut p, side, |s| {
+            assert_eq!(s.projected_memory().unused(), 5);
+            let host = s.rig().find(|p| p.id == id("leprechaun").ok()).unwrap();
+            assert_eq!(s.new_install(fracter).retiring(Some(host)).space(), 3);
+            let opus = s.new_install(id("magnum_opus").unwrap());
+            assert_eq!(opus.space(), 3);
+            assert_eq!(opus.retiring(Some(host)).space(), 2);
+        });
+    }
+}
+
+#[test]
+fn memory_lost_with_a_link_provider_reprices_installed_and_arriving_cloud_programs() {
+    let mut p = access_position(json!({"rig":["the_toolbox","creeper"]}));
+    for side in [Runner, Corp] {
+        inspect(&mut p, side, |s| {
+            let source = s.rig().find(|p| p.id == id("the_toolbox").ok()).unwrap();
+            let cloud = s.new_install(id("creeper").unwrap());
+            assert_eq!(s.projected_memory().unused(), 6);
+            assert_eq!(cloud.space(), 6);
+            assert_eq!(cloud.retiring(Some(source)).space(), 2);
+        });
+    }
+}
+
+#[test]
+fn memory_counts_installed_power_but_the_next_copy_enters_unloaded() {
+    let mut p = access_position(json!({"rig":["puffer","deep_red"]}));
+    p.game.rig[0].power = 2;
+    assert_eq!(trace7_rules::runner::memory(&p.game), 3);
+    for side in [Runner, Corp] {
+        inspect(&mut p, side, |s| {
+            let source = s.rig().find(|p| p.id == id("puffer").ok()).unwrap();
+            let fresh = s.new_install(id("puffer").unwrap());
+            assert_eq!(s.projected_memory().unused(), 4);
+            assert_eq!(fresh.space(), 0);
+            assert_eq!(fresh.retiring(Some(source)).space(), 3);
+            assert_eq!(s.new_install(id("knight").unwrap()).space(), 1);
+        });
+    }
 }

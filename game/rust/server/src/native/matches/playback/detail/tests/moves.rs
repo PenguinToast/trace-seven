@@ -180,10 +180,17 @@ fn a_queued_two_row_break_and_an_explicit_pump_and_break_identify_the_same_targe
 fn mixed_selections_keep_submission_order_but_replace_a_concealed_target_with_its_location() {
     let board = json!({"servers":[{"id":"hq","ice":[{"uid":"ice-a","seenId":"karuna"}]}]});
     let offers = [
-        json!({"kind":"select","key":"7.2","card":"ice-a","pickPurpose":"trash"}),
-        json!({"kind":"select","key":"7.9","id":"sure_gamble","pickPurpose":"trash"}),
+        json!({"kind":"select","key":"7.2","card":"ice-a","pickPurpose":"install"}),
+        json!({"kind":"select","key":"7.9","id":"sure_gamble","pickPurpose":"install"}),
     ];
-    let pick = Group::capture(&board, offers.into_iter(), Batch::Select).unwrap();
+    let pick = Group::from_offers(
+        &board,
+        offers
+            .into_iter()
+            .map(|o| (o, Some(trace7_live::manual::view::PickPurpose::Trash))),
+        Batch::Select,
+    )
+    .unwrap();
     let wire = pick.movement("runner");
     assert_eq!(wire["kind"], "select");
     assert_eq!(wire["purpose"], "trash");

@@ -155,8 +155,7 @@ impl Seat<'_> {
             } else {
                 if c.unique && self.installed(id.name())
                     || self.install_damage(id) > 0
-                    || c.kind == Kind::Program
-                        && self.install_memory(id) > self.projected_free_memory()
+                    || c.kind == Kind::Program && self.new_install(id).space() < 0
                     || c.kind == Kind::Resource && after.tags > 0
                 {
                     return None;

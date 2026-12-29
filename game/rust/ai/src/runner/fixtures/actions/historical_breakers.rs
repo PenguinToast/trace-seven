@@ -50,8 +50,8 @@ fn installation_and_combined_pumps_share_the_same_bank() {
         );
         assert_eq!(
             inspect(&mut p, Runner, |s| s
-                .encounter_install(&s.server("hq").ice[0])
-                .map(|(id, q)| (id, q.ordinary(0)))),
+                .encounter_install(&s.server("hq").ice[0], &Default::default())
+                .map(|(id, q)| (id, q.total()))),
             Some((id(program).unwrap(), price)),
             "{program}"
         );
@@ -155,7 +155,7 @@ fn neither_a_discard_nor_a_final_power_use_can_be_budgeted_twice() {
             let plan = seat
                 .allocation(layers.iter().rev(), seat.hand.len() as i64, None)
                 .unwrap();
-            assert_eq!(plan.layer(&layers[1]).unwrap().unwrap().credits, 0);
+            assert_eq!(plan.layer(&layers[1]).unwrap().unwrap().price.credits, 0);
             assert_eq!(plan.layer(&layers[0]), Some(None), "{name}");
         });
         assert!(inspect(&mut p, Corp, |s| s.defense_at("hq", 0).1), "{name}");
@@ -193,7 +193,7 @@ fn heap_installation_uses_the_pool_before_restricted_breaker_accounts() {
         let mut p = access_position(json!({
             "corp":{"hand":["offworld_office"]},
             "runner":{"discard":["black_orchestra"],"credits":cash},
-            "rig":["dzmz_optimizer",
+            "rig":["dzmz_optimizer","cleaver",
                 {"id":"spinal_modem","counters":{"credit":2}},
                 {"id":"lockpick","counters":{"credit":1}},
                 {"id":"mantle","counters":{"credit":2-cash}}],
@@ -205,9 +205,11 @@ fn heap_installation_uses_the_pool_before_restricted_breaker_accounts() {
             inspect(&mut p, side, |s| {
                 let site = s.server("hq");
                 let accounts = s.runner_accounts(site);
-                assert_eq!((accounts.ordinary, accounts.program), (0, 5 - cash));
-                let (_, fee) = s.encounter_install(&site.ice[0]).unwrap();
-                assert_eq!(fee.ordinary(accounts.program), 2);
+                assert_eq!((accounts.ordinary, accounts.program.total()), (0, 5 - cash));
+                let (_, fee) = s
+                    .encounter_install(&site.ice[0], &accounts.program)
+                    .unwrap();
+                assert_eq!(fee.ordinary(&accounts.program), 2);
             });
         }
         assert_eq!(inspect(&mut p, Corp, |s| s.run_defense("hq", 0, None).0), 2);
@@ -230,10 +232,10 @@ fn duplicate_heap_triggers_preserve_the_single_copy_passage_quote() {
         }));
         let prize = p.game.corp.hand[0].uid;
         let fee = inspect(&mut p, Runner, |s| {
-            s.encounter_install(&s.server("hq").ice[0])
+            s.encounter_install(&s.server("hq").ice[0], &Default::default())
                 .unwrap()
                 .1
-                .ordinary(0)
+                .total()
         });
         attack(&mut p, "hq");
         let installed = p

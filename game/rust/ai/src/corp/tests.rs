@@ -1162,7 +1162,8 @@ fn stage_behind_a_wall_unless_a_revealed_breaker_can_be_installed() {
     assert!(stage(&v));
     v.reveals.push(card("mayfly", "known"));
     assert!(!stage(&v));
-    v.runner.memory = v.runner.max_memory;
+    v.rig
+        .extend([card("magnum_opus", "opus"), card("garrote", "garrote")]);
     assert!(stage(&v));
 }
 
@@ -1477,13 +1478,14 @@ fn bonus_accesses_stack_but_a_run_event_cannot_borrow_a_programs_counter_pool() 
 fn both_seats_distinguish_neutral_breach_from_success_and_apply_the_multiaccess_threshold_last() {
     let mut v = position(Side::Corp, "run");
     v.runner.active_identity = Some(id("mercury_chrome_libertador").unwrap());
-    v.runner.max_memory = 4;
-    v.runner.memory = 2;
+    // Medium and Corroder occupy two MU, leaving two for Deep Data Mining.
     v.rig = vec![
         card("pretty_mary_da_silva", "mary"),
         card("medium", "virus"),
         card("manuel_lattes_de_moura", "tags"),
+        card("corroder", "breaker"),
     ];
+    assert_eq!(v.unused_memory(), 2);
     v.rig[1].counters.virus = 1;
     let mut grid = card("crisium_grid", "grid");
     grid.rezzed = true;
@@ -1951,18 +1953,21 @@ fn the_contest_budget_tracks_active_funding_for_each_destination() {
         };
         (
             actor.run_funding(&site),
-            actor.runner_accounts(&site).program,
+            actor
+                .runner_accounts(&site)
+                .program
+                .usable_by(actor.rig().filter(|p| p.uid == "breaker"), ""),
         )
     };
     // Mantle can fund a breaker ability only when there's an active
     // breaker to operate. Having credits on the card is insufficient.
-    assert_eq!(funds(&v, "hq"), (5, 2));
+    assert_eq!(funds(&v, "hq"), (5, 0));
     v.rig.push(card("cleaver", "breaker"));
     assert_eq!(funds(&v, "hq"), (5, 4));
     assert_eq!(funds(&v, "archives"), (5, 4));
     assert_eq!(funds(&v, "remote1"), (3, 4));
     v.rig.last_mut().unwrap().suppressed = true;
-    assert_eq!(funds(&v, "remote1"), (3, 2));
+    assert_eq!(funds(&v, "remote1"), (3, 0));
     v.rig.last_mut().unwrap().suppressed = false;
     v.rig[0].suppressed = true;
     v.rig[1].counters.credit = 0;

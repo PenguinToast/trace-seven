@@ -24,8 +24,7 @@ pub(crate) fn validate(g: &Game, source: Uid, order: Orders) -> Result<()> {
     };
     if !known
         || !g
-            .instruction_print(source)
-            .and_then(definition)
+            .instruction_text(source)
             .is_some_and(|card| card.permits_install_progress(order))
     {
         return Err(invalid);
@@ -34,8 +33,7 @@ pub(crate) fn validate(g: &Game, source: Uid, order: Orders) -> Result<()> {
 }
 
 pub fn terms(g: &Game, source: Uid) -> &'static Install {
-    g.piece(source)
-        .and_then(|p| definition(p.id))
+    g.instruction_text(source)
         .and_then(|d| d.install_order(g.corp.discard.iter().any(|p| p.uid == source)))
         .unwrap_or(&Install::DEFAULT)
 }

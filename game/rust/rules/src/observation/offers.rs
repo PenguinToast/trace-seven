@@ -307,7 +307,11 @@ impl Board<'_> {
         match a {
             Keep | Mulligan | Continue | EndTurn | Credit | Draw | RemoveTag | Select(_)
             | CorpChoice(_) | Runner(_) => {}
-            Discard(uid) => o.pick(self, *uid, Some("discard")),
+            Discard(uid) => o.pick(
+                self,
+                *uid,
+                g.selection_purpose(a).map(crate::terms::PickPurpose::key),
+            ),
             Play { uid, .. } => {
                 o.target(self, *uid);
                 if let Some(p) = g.piece(*uid)

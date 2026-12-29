@@ -600,6 +600,7 @@ impl Projection<'_> {
                 let (used, limit) = runner::memory::visible(self);
                 stats.memory = used.into();
                 stats.max_memory = limit.into();
+                stats.memory_supply = runner::memory::Supply::outside(g);
             }
         }
         stats

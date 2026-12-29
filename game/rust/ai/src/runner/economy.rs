@@ -317,14 +317,12 @@ impl Seat<'_> {
         {
             return None;
         }
-        let space = self.view.runner.max_memory - self.view.runner.memory;
-        let size = |id: PrintId| i64::from(id.card().memory.unwrap_or_default());
         let income = |id: PrintId| id.card().kind == Kind::Program && development::repeatable(id);
         if let Some(id) = self
             .hand
             .iter()
             .filter_map(|p| p.id)
-            .find(|&id| income(id) && size(id) <= space)
+            .find(|&id| income(id) && self.grip_install(id).space() >= 0)
         {
             return Some((
                 id,
@@ -341,23 +339,33 @@ impl Seat<'_> {
         let (source, fee, room, used) = self
             .rig()
             .filter(|p| !p.suppressed)
-            .filter_map(tutor)
-            .map(|(id, fee)| (id, fee, space + size(id), None))
+            .filter_map(|p| tutor(p).map(|(id, fee)| (id, fee, Some(p), None)))
             .chain(
                 self.hand
                     .iter()
                     .filter_map(tutor)
-                    .filter(|(id, _)| size(*id) <= space)
+                    .filter(|(id, _)| self.grip_install(*id).space() >= 0)
                     .filter_map(|(id, fee)| {
                         let (price, used) =
                             self.install_price(id, InstallFrom::Standard(0), None, None)?;
-                        Some((id, price + fee, space, Some(used)))
+                        Some((id, price + fee, None, Some(used)))
                     }),
             )
             .next()?;
         self.remaining_stack()?
             .into_iter()
-            .filter(|&(id, n)| n > 0 && income(id) && size(id) <= room)
+            .filter(|&(id, n)| {
+                n > 0
+                    && income(id)
+                    && (if used.is_some() {
+                        self.grip_install(id)
+                    } else {
+                        self.new_install(id)
+                    })
+                    .retiring(room)
+                    .space()
+                        >= 0
+            })
             .filter_map(|(id, _)| {
                 let (price, _) = self.install_price(id, InstallFrom::Standard(0), None, used)?;
                 Some((source, id, fee + price))

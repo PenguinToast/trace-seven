@@ -128,6 +128,14 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Copied instructions and replay choices · December 28, 2026
+
+Checked 45 Chromium and 35 WebKit profiles, including short landscape phones, all iPhone Duo layouts and both mixed input settings. Each used English with the right hand and German with the left. Picked either program for a copied return, both payments for a rez and both the trash and reveal choices. Submitted a single trigger and an ordered pair from the same card. Checked the labels, submitted keys, text fit and seeking for both payments, individual triggers and both orders. Used touch, mouse and keyboard and resized from the cover to the inner display and back with the move list open.
+
+The walkthrough mounted the controls and move list with native views, captured submissions and fixed views around replay moves. It used emulation, without physical devices, screen readers or a complete match on every layout. The previous reader retained card references on all six new replay samples. The [native board check](#native-board-check) decoded 28,858 boards and 40,254 moves, rendered 14,578 panels and checked 980 gameplay keys from 560 Rust tests.
+
+Separately, 24 ordinary command walks compared natural and copied instructions. Twelve more checked earlier delayed-firing cases. Both sets used Manual and Smart, continuously and with a restore at each choice. Isolated tests covered changed targets, derezzed donors, declined effects, grant duration and private choices. The memory check compared 1,728 proposed rigs across both seats with an independent assignment of programs to slots.
+
 ### Replacement and counter boost replays · December 28, 2026
 
 The replay move list passed 45 Chromium and 35 WebKit profiles, including short landscape phones, all iPhone Duo layouts and both mixed input settings. The right hand used English and the left hand used German. Checked both replacements of two identical pieces of ice. The Corp saw the old position and price. The Runner saw a private decision. Checked the strength gain on a recorded counter boost, horizontal fit and seeking by touch, mouse and keyboard. Resized from the cover to the inner display and back with the list open.

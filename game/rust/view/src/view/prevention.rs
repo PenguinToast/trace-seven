@@ -88,7 +88,6 @@ pub(super) fn action(g: &Game, batch: &Pending, a: &Action) -> Value {
         && let Some(p) = g.runner.hand.iter().find(|p| p.uid == *uid)
     {
         let mut row = actions::print_pick(p.id, "select");
-        row["pickPurpose"] = "trash".into();
         row["pickByTitle"] = true.into();
         return row;
     }
@@ -104,14 +103,14 @@ pub(super) fn action(g: &Game, batch: &Pending, a: &Action) -> Value {
                 .hand
                 .iter()
                 .find(|p| p.uid == *uid)
-                .map(|p| actions::select(g, p, "trash"))
+                .map(|p| actions::select(g, p))
                 .unwrap_or_default();
         }
         return g
             .rig
             .iter()
             .find(|p| p.uid == *uid)
-            .map(|p| actions::select(g, p, if batch.choosing_trash { "trash" } else { "" }))
+            .map(|p| actions::select(g, p))
             .unwrap_or_default();
     }
     let Ok((source, plan)) = batch.plan(g, a) else {

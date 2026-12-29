@@ -18,9 +18,7 @@ impl Seat<'_> {
             .ice
             .iter()
             .filter(|p| p.rezzed && p.subs.iter().any(|row| row.effect.end.is_some()))
-            .try_fold(0, |n, p| {
-                Some(n + self.layer_cost(p).map(|q| q.ordinary(0))?)
-            })?;
+            .try_fold(0, |n, p| Some(n + self.layer_cost(p).map(|q| q.total())?))?;
         if self.credits >= cost {
             return None;
         }

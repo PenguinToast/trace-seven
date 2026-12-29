@@ -129,12 +129,11 @@ fn run_setup(x: &Seat<'_>, d: &Definition, route: Option<&Routes<'_, '_>>) -> Op
     if route.is_some_and(|r| !r.allows(run.target)) {
         return None;
     }
-    let runner = &x.view.runner;
     let success = route.is_none_or(|r| x.arrival_succeeds(&r.target.id));
     let extra = run
         .extra_access
         .on_arrival(success)
-        .count(runner.max_memory - runner.memory, 0) as usize;
+        .count(x.projected_memory().unused(), 0) as usize;
     let once = d.run_notes.automatic.is_some() || !d.run_notes.bypasses.is_empty();
     (extra > 0 || run.credits != 0 || once).then_some(Setup {
         event: Some(extra),
@@ -462,12 +461,12 @@ impl Routes<'_, '_> {
             if target.card().unique && x.installed(target.name()) {
                 continue;
             }
-            let memory = i64::from(target.card().memory.unwrap_or(0)) - (r.max_memory - r.memory);
-            let spare = if memory <= 0 {
+            let install = x.grip_install(target);
+            let spare = if install.space() >= 0 {
                 None
             } else {
                 let Some(i) = x.view.rig.iter().position(|p| {
-                    printed(p).is_some_and(|c| i64::from(c.memory.unwrap_or(0)) >= memory)
+                    install.retiring(Some(p)).space() >= 0
                         && rules(p).is_some_and(|d| d.bonuses.recurring.is_some())
                 }) else {
                     continue;
@@ -486,7 +485,7 @@ impl Routes<'_, '_> {
             if paid_target {
                 cost += x.opening_install_price(target, old, used)?.0;
             }
-            let tool = x.grip_install(target).retiring(old).program(path.site);
+            let tool = install.retiring(old).program(path.site);
             let tools = old.map_or(defense::Tools::Install(&tool), |spare| {
                 defense::Tools::Swap { tool: &tool, spare }
             });

@@ -127,6 +127,15 @@ pub enum CreditScope {
 }
 
 impl CreditScope {
+    /// Select the first account with no strictly narrower eligible peer.
+    /// Callers supply their tie order. Incomparable scopes cannot be
+    /// ranked with a pairwise sort.
+    pub fn first_narrowest(scopes: &[Self]) -> Option<usize> {
+        scopes
+            .iter()
+            .position(|&scope| !scopes.iter().any(|s| s.narrower_than(scope)))
+    }
+
     /// Partial order. For example, a central-only balance and a balance
     /// for one card's own run overlap, but neither can replace the other.
     pub fn narrower_than(self, other: Self) -> bool {

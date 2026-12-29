@@ -113,6 +113,23 @@ borrowed instruction and the original owner. A new installation cannot
 inherit that choice. A card playable from the heap stays there until it
 moves, even if the permission treats it as a card in the grip.
 
+For ice, ask three separate questions.
+
+| Question | Source | Example |
+| --- | --- | --- |
+| Which ice are we encountering? | The current encounter | Wormhole still has to finish when a chosen subroutine returns. |
+| Which physical card fired? | The firing's source | When Wormhole fires a subroutine on Fairchild 3.0, Fairchild deals the damage. When Loki gains a row, Loki fires it. |
+| Which instruction supplies the terms? | The [row template](cards/src/ice.rs) | A row copied from Architect still waives the installation price. A row copied from Sensei gives other ice Sensei's granted row and excludes Loki. |
+
+[Firing](rules/src/run/encounter.rs) binds the template before any effect
+can pause. Use `instruction_text` for delayed target restrictions, install
+prices and orders. Read the actual pieces separately for counters, zones,
+and restrictions on a particular installation. A fresh target choice sees
+the remaining rig, even if both rows came from the same card. A future
+grant remembers its supplier after the firing ends. Marker binds to the
+next encounter and Sensei applies at each other encounter. Neither
+requires the donor to remain rezzed.
+
 A pass remains part of the run after the ice leaves play. Its
 [installation reference](rules/src/run/grants.rs) retires, so the original
 pass still counts but cannot select a fresh installation of the same card.
@@ -526,6 +543,21 @@ retains the chosen command, actor, committed pass masking, activity and
 branch-local seek data. Playback reads the recorded states without applying
 the commands. Resume builds current offers and checks pending payment consent.
 Puzzle demonstrations execute a script against today's rules.
+
+The [purpose of a card choice](rules/src/terms/pick.rs) belongs to the
+instruction and the chosen card at the point of decision. For example, an
+agenda forfeited to rez ice and a substitute trashed to pay the same cost
+can appear in one neutral menu. A single selection and a complete group
+use the same terms. Live controls can supply a shorter verb. The AI can
+add policy information such as a search position or an installation
+quote within the acting seat's visibility.
+
+An [ordered instruction](view/src/view/order.rs) names an occurrence
+within that choice. Two effects from one card can have different
+instructions. The player chooses their order before either resolves.
+Record the stable description visible to that player. Keep any preview
+of what resolving it immediately would do on the live offer. A prior
+effect in the sequence can change the answer.
 
 [The actor’s offer classifier](rules/src/observation/offers.rs) identifies
 the recorded command on its parent position. A missing label or a misleading

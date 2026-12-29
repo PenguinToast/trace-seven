@@ -1,11 +1,10 @@
 //! Allocate restricted memory before ordinary MU. A program's visible MU
 //! charge is the difference between successive totals in rig order.
 //! Replacements recalculate the allocation on the retained rig.
-use super::{
-    install::{max_memory, removable},
-    modifiers,
-};
-use crate::{Game, Piece, Uid};
+use super::install::{max_memory, removable};
+use crate::{Game, Piece, PrintId, Uid};
+mod projection;
+pub use projection::{Allocation, Supply};
 use std::collections::{BTreeMap, BTreeSet};
 use trace7_cards::Modifier;
 
@@ -19,28 +18,30 @@ fn size_in<'a>(g: &'a Game, p: &Piece, rig: impl Iterator<Item = &'a Piece> + Cl
     {
         return 0;
     }
-    if modifiers(p)
-        .iter()
-        .any(|m| matches!(m, Modifier::MemoryWaivedAtLink(min) if super::link_in(g, rig.clone()) >= *min))
-    {
-        return 0;
-    }
-    requirement(p)
+    charged(p.id, p.power, || Some(super::link_in(g, rig.clone())))
 }
 
-/// A program's own requirement also determines whether a host can hold it,
-/// even if the host waives its contribution to the Runner's memory.
-pub(super) fn requirement(p: &Piece) -> i16 {
-    let mut memory = p.id.card().memory.unwrap_or_default();
-    for modifier in modifiers(p) {
-        if let Modifier::MemoryPerPower(n) = modifier {
-            memory = memory.saturating_add(p.power.saturating_mul(*n));
+fn charged(id: PrintId, power: i16, link: impl Fn() -> Option<i16>) -> i16 {
+    let mut memory = id.card().memory.unwrap_or_default();
+    for modifier in crate::definition(id).map_or(&[][..], |d| d.modifiers) {
+        match *modifier {
+            Modifier::MemoryWaivedAtLink(min) if link().is_some_and(|n| n >= min) => return 0,
+            Modifier::MemoryPerPower(n) => {
+                memory = memory.saturating_add(power.saturating_mul(n));
+            }
+            _ => (),
         }
     }
     memory
 }
 
-#[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
+/// A host checks the program's own requirement, even when its final
+/// charge will be waived by that host or by link.
+pub(super) fn requirement(p: &Piece) -> i16 {
+    charged(p.id, p.power, || None)
+}
+
+#[derive(Clone, Copy, Debug, Default, Hash, PartialEq, Eq, PartialOrd, Ord)]
 struct Ledger {
     virus: i16,
     chess: i16,
@@ -54,24 +55,29 @@ impl Ledger {
     }
 
     fn new_in<'a>(g: &'a Game, rig: impl Iterator<Item = &'a Piece>) -> Self {
-        let mut capacity = Self::provided(g, rig);
-        if let Some(loss) = g.runner_state.memory_loss {
-            capacity.virus = (capacity.virus - loss.virus).max(0);
-            capacity.chess = (capacity.chess - loss.chess).max(0);
-            capacity.utility = (capacity.utility - loss.utility).max(0);
+        Self::provided(g, rig).reduced(g.runner_state.memory_loss.unwrap_or_default())
+    }
+
+    fn reduced(mut self, loss: Penalty) -> Self {
+        self.virus = (self.virus - loss.virus).max(0);
+        self.chess = (self.chess - loss.chess).max(0);
+        self.utility = (self.utility - loss.utility).max(0);
+        self
+    }
+
+    fn add(&mut self, bonus: Modifier) {
+        match bonus {
+            Modifier::VirusMemory(n) => self.virus += n,
+            Modifier::CaissaMemory(n) => self.chess += n,
+            Modifier::UtilityMemory(n) => self.utility += n,
+            _ => (),
         }
-        capacity
     }
 
     fn provided<'a>(g: &'a Game, rig: impl Iterator<Item = &'a Piece>) -> Self {
         let mut result = Self::default();
         for (_, bonus) in super::active_modifiers(g, rig) {
-            match bonus {
-                Modifier::VirusMemory(n) => result.virus += n,
-                Modifier::CaissaMemory(n) => result.chess += n,
-                Modifier::UtilityMemory(n) => result.utility += n,
-                _ => (),
-            }
+            result.add(bonus);
         }
         result
     }
@@ -90,11 +96,15 @@ impl Ledger {
     }
 
     fn reserve(&mut self, p: &Piece, n: i16) -> i16 {
+        self.charge(p.id, n)
+    }
+
+    fn charge(&mut self, id: PrintId, n: i16) -> i16 {
         if n == 0 {
             return 0;
         }
         let before = self.overflow();
-        let print = p.id.card();
+        let print = id.card();
         if print.has_subtype("caissa") {
             if print.has_subtype("icebreaker") || print.has_subtype("virus") {
                 self.chess -= n;
@@ -626,7 +636,7 @@ fn completions(g: &Game, removed: &mut Vec<Uid>, dependent: &[Uid], index: usize
 
 /// Penalties are assigned to categories, never to the physical provider.
 /// Losing a provider moves its share back to general MU immediately.
-#[derive(Clone, Copy, Debug, Default, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, Default, Hash, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Penalty {
     total: i16,
     virus: i16,
@@ -634,15 +644,25 @@ pub(crate) struct Penalty {
     utility: i16,
 }
 
+pub(super) fn ordinary_capacity(bonus: i16, penalty: i16) -> i16 {
+    (4 + bonus - penalty).max(0)
+}
+
 pub(super) fn ordinary_penalty<'a>(g: &'a Game, rig: impl Iterator<Item = &'a Piece>) -> i16 {
     let Some(loss) = g.runner_state.memory_loss else {
         return 0;
     };
     let provided = Ledger::provided(g, rig);
-    loss.total
-        - loss.virus.min(provided.virus)
-        - loss.chess.min(provided.chess)
-        - loss.utility.min(provided.utility)
+    loss.ordinary(provided)
+}
+
+impl Penalty {
+    fn ordinary(self, provided: Ledger) -> i16 {
+        self.total
+            - self.virus.min(provided.virus)
+            - self.chess.min(provided.chess)
+            - self.utility.min(provided.utility)
+    }
 }
 
 pub fn available_loss(g: &Game, n: u8) -> i16 {

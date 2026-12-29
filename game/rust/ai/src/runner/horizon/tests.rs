@@ -171,7 +171,6 @@ fn an_active_stack_search_already_covers_the_breaker_a_draw_would_find() {
     own.insert(search, 1);
     let guards = mix(1, 3);
     let mut v = g.observe(Runner, &g.actions()).unwrap();
-    v.runner.memory += 2;
     v.rig.push(Seen {
         uid: "search".into(),
         id: Some(search),
@@ -540,7 +539,16 @@ fn an_answer_powered_by_free_memory_only_covers_ice_if_it_enters_loaded() {
     let memory = Memory::default();
     let breaker = id("overmind").unwrap();
     for free in [1, 4] {
-        v.runner.max_memory = free;
+        v.rig.clear();
+        if free == 1 {
+            for (uid, name) in [("opus", "magnum_opus"), ("virus", "datasucker")] {
+                v.rig.push(Seen {
+                    uid: uid.into(),
+                    id: Some(id(name).unwrap()),
+                    ..Default::default()
+                });
+            }
+        }
         let seat = Seat::new(&v, &memory, open(&own, &guards));
         let mut tools = seat.tools_with(List::from([(breaker, 1)]));
         seat.coverage(&mut tools, &seat.available_guards());

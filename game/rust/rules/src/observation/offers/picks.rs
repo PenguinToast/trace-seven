@@ -3,7 +3,7 @@
 //! physical positions. An opposing hand or deck never gives up its handles.
 use super::*;
 use crate::corp_extra::orders;
-use trace7_cards::selection::{Aside, Inspection, Instead, RunnerPile, Sift};
+use trace7_cards::selection::{Aside, Inspection, Instead, RunnerPile};
 use trace7_cards::{CorpEffect, Orders, Origin, Selection};
 
 impl Offer {
@@ -33,16 +33,22 @@ impl Offer {
             // offered prints, never a cross-seat handle to one of them.
             return self.anonymous(g, uid, Some("damageTrash"));
         }
+        // A pick has the same meaning to a player, the AI and a replay.
+        // Policy can refine it (e.g. trash from HQ), but private handles,
+        // quotes and positions are separate from the purpose.
+        let purpose = g
+            .selection_purpose(&Action::Select(uid))
+            .map(crate::terms::PickPurpose::key);
         if g.phase == Phase::Run
             && let Some(r) = &g.run
         {
             match r.phase {
-                run::Window::OtherRoot => return self.pick(b, uid, Some("access")),
-                run::Window::Install => return self.pick(b, uid, Some("install")),
-                run::Window::SelectTrash => return self.pick(b, uid, Some("trash")),
+                run::Window::OtherRoot | run::Window::Install | run::Window::SelectTrash => {
+                    return self.pick(b, uid, purpose);
+                }
                 run::Window::Pick(pick) => {
                     self.interaction = Some(Interaction::IcePick(pick));
-                    return self.pick(b, uid, pick.pick_purpose());
+                    return self.pick(b, uid, purpose);
                 }
                 _ => {}
             }
@@ -57,46 +63,33 @@ impl Offer {
             return self.pick(b, uid, Some("copySub"));
         }
         if g.phase == Phase::Replace {
-            return self.pick(b, uid, Some("replace"));
+            return self.pick(b, uid, purpose);
         }
         let purpose = match g.prompt.map(|p| p.effect) {
             // Every offered card is already visible to the choosing
             // Runner. Its physical deck handle must remain private.
-            Some(Effect::Aside(Aside::Pick)) => return self.anonymous(g, uid, Some("access")),
-            Some(Effect::AdvancePrevious(_)) => Some("advance"),
-            Some(Effect::TrashProgramOrHardware) => Some("trash"),
-            Some(Effect::Forfeit(_)) => Some("forfeit"),
-            Some(Effect::Corp(action)) => self.corp_pick(g, uid, action),
-            Some(Effect::RunnerPile(rule)) => self.runner_pile(g, uid, rule),
-            Some(Effect::StackFromGrip(_) | Effect::ChooseReplacement) => Some("order"),
+            Some(Effect::Aside(Aside::Pick)) => return self.anonymous(g, uid, purpose),
+            Some(Effect::Corp(action)) => self.corp_pick(g, uid, action, purpose),
+            Some(Effect::RunnerPile(rule)) => self.runner_pile(g, uid, rule, purpose),
             Some(Effect::OrderStack(_) | Effect::TrashThenOrderStack(_)) => {
                 self.deck_position = g.stack_pick_position(uid);
-                return self.anonymous(g, uid, None);
+                return self.anonymous(g, uid, purpose);
             }
             Some(Effect::OrderRd { side, .. }) => {
                 self.position(&g.corp.deck, uid);
                 if side == Side::Runner {
-                    return self.anonymous(g, uid, Some("order"));
+                    return self.anonymous(g, uid, purpose);
                 }
-                Some("order")
+                purpose
             }
-            Some(Effect::SiftRd { step, .. }) => {
+            Some(Effect::SiftRd { .. }) => {
                 self.position(&g.corp.deck, uid);
-                Some(match step {
-                    Sift::Trash => "trash",
-                    Sift::Recover(_) => "recover",
-                    Sift::Arrange { .. } => "order",
-                })
+                purpose
             }
-            Some(Effect::ReplaceBreach(rule)) => match rule {
-                Instead::PlaceHq { .. } => return self.anonymous(g, uid, None),
-                Instead::TrashTopRd(_) => return self.anonymous(g, uid, Some("trash")),
-                Instead::HeapProgram => Some("install"),
-                Instead::OrderHand => Some("order"),
-                _ => None,
-            },
+            Some(Effect::ReplaceBreach(Instead::PlaceHq { .. } | Instead::TrashTopRd(_))) => {
+                return self.anonymous(g, uid, purpose);
+            }
             Some(Effect::Inspect(step)) => match step {
-                Inspection::AdvanceThenName { .. } | Inspection::PlacePaid(_) => Some("advance"),
                 Inspection::Save { price, .. } => {
                     self.credit_cost = i64::from(price);
                     Some("preventTrash")
@@ -109,14 +102,14 @@ impl Offer {
                         self.card_pick = true;
                         return;
                     }
-                    None
+                    purpose
                 }
             },
             Some(Effect::BottomBeforeDraw(_) | Effect::BottomBeforeSharedDraw(_)) => {
                 self.position(&g.runner.deck, uid);
-                Some("discard")
+                purpose
             }
-            _ => None,
+            _ => purpose,
         };
         if !self.card_pick {
             self.pick(b, uid, purpose);
@@ -132,9 +125,14 @@ impl Offer {
         }
     }
 
-    fn corp_pick(&mut self, g: &Game, uid: Uid, action: CorpEffect) -> Option<&'static str> {
+    fn corp_pick(
+        &mut self,
+        g: &Game,
+        uid: Uid,
+        action: CorpEffect,
+        purpose: Option<&'static str>,
+    ) -> Option<&'static str> {
         match action {
-            CorpEffect::ResolveDividend(benefit) => benefit.pick_purpose(),
             CorpEffect::ReplaceHeapTrash => {
                 self.kind = "select";
                 self.card_pick = true;
@@ -196,7 +194,7 @@ impl Offer {
                         .position(|id| id == uid)
                         .map(|i| i + 1);
                 }
-                Some("install")
+                purpose
             }
             CorpEffect::InstallAtSubject(target) => {
                 if g.side.is_corp()
@@ -207,7 +205,7 @@ impl Offer {
                 {
                     self.interaction = Some(Interaction::InstallSites(vec![quote]));
                 }
-                Some("install")
+                purpose
             }
             CorpEffect::SelectCards(Selection::InstallInOtherRemote(_)) => {
                 if g.side.is_corp()
@@ -216,11 +214,8 @@ impl Offer {
                     self.interaction =
                         Some(Interaction::InstallSites(vec![(site.to_owned(), price)]));
                 }
-                Some("install")
+                purpose
             }
-            CorpEffect::Orders(
-                Orders::PlayOrInstallAtThreat(_) | Orders::Recover(_) | Orders::InstallPair { .. },
-            ) => Some("install"),
             CorpEffect::Orders(
                 Orders::InstallFrom(origin) | Orders::InstallSeveral { origin, .. },
             ) => {
@@ -261,9 +256,10 @@ impl Offer {
                         orders::install::quoted_sites(g, p.source, uid, None).collect(),
                     ));
                 }
-                g.prompt
-                    .is_none_or(|p| orders::install::terms(g, p.source).purpose)
-                    .then_some("install")
+                purpose.filter(|_| {
+                    g.prompt
+                        .is_none_or(|p| orders::install::terms(g, p.source).purpose)
+                })
             }
             CorpEffect::Orders(Orders::PlayTopOperations(_)) => {
                 self.deck_position = g
@@ -274,7 +270,7 @@ impl Offer {
             }
             CorpEffect::Orders(Orders::Arrange(_)) => {
                 self.position(&g.corp.deck, uid);
-                Some("order")
+                purpose
             }
             CorpEffect::Batch(batch) => {
                 if matches!(
@@ -283,7 +279,7 @@ impl Offer {
                 ) {
                     self.interaction = Some(Interaction::ShuffleFromHq);
                 }
-                g.batch_terms(batch).purpose
+                purpose
             }
             // The grant covers the first click. The operation's
             // price and any additional clicks still apply.
@@ -291,37 +287,11 @@ impl Offer {
                 let print = g.piece(uid)?.id;
                 self.credit_cost = i64::from(g.operation_cost(print));
                 self.click_cost = i64::from(g.play_clicks(print).saturating_sub(1));
-                None
+                purpose
             }
-            CorpEffect::SelectCards(Selection::Installed { .. }) => {
-                let target = crate::corp_extra::selection::target(g, g.prompt?.source)?;
-                (!target.purpose.is_empty()).then_some(target.purpose)
-            }
-            CorpEffect::SelectCards(Selection::TrashOrReveal)
-            | CorpEffect::TrashPrograms(_)
-            | CorpEffect::Orders(
-                Orders::TrashIceForSlot | Orders::TrashInstalled(_) | Orders::ProtectPrinted,
-            ) => Some("trash"),
-            CorpEffect::SelectCards(
-                Selection::OfferAdvancement
-                | Selection::AwardAdvancement { .. }
-                | Selection::ChooseTransferDestination
-                | Selection::Transfer {
-                    from: Some(_),
-                    to: None,
-                },
-            )
-            | CorpEffect::Orders(
-                Orders::AdvanceLocal
-                | Orders::Place(_)
-                | Orders::PlaceOn { .. }
-                | Orders::MoveAllAdvancements
-                | Orders::PlaceIndividually(_)
-                | Orders::Distribute(_),
-            ) => Some("advance"),
             CorpEffect::Orders(Orders::OptionalPlaceAnywhere(n) | Orders::PlaceAnywhere(n)) => {
                 self.interaction = Some(Interaction::PlaceAdvancement(n));
-                g.placement_offer().purpose
+                purpose
             }
             CorpEffect::SelectCards(Selection::SwapOnAccess) => {
                 let can_repeat = g.piece(uid).is_some_and(|p| {
@@ -333,10 +303,8 @@ impl Offer {
             }
             CorpEffect::SelectCards(Selection::Transfer { from: None, .. }) => Some("moveFrom"),
             CorpEffect::RepeatScore { .. } => Some("repeatScore"),
-            CorpEffect::DiscardAny => Some("trash"),
-            CorpEffect::Recycle(_) | CorpEffect::RecycleIfChosen(_) => Some("recycle"),
             CorpEffect::SelectCards(Selection::TrashRevealedGrip) => {
-                self.anonymous(g, uid, None);
+                self.anonymous(g, uid, purpose);
                 None
             }
             CorpEffect::SelectCards(Selection::SwapWithRd { chosen: None, .. }) => {
@@ -345,14 +313,19 @@ impl Offer {
             }
             CorpEffect::SelectCards(Selection::FilterRd(_)) => {
                 self.position(&g.corp.deck, uid);
-                Some("trash")
+                purpose
             }
-            CorpEffect::SelectCards(step) => crate::corp_extra::selection::pick_purpose(step),
-            _ => None,
+            _ => purpose,
         }
     }
 
-    fn runner_pile(&mut self, g: &Game, uid: Uid, rule: RunnerPile) -> Option<&'static str> {
+    fn runner_pile(
+        &mut self,
+        g: &Game,
+        uid: Uid,
+        rule: RunnerPile,
+        purpose: Option<&'static str>,
+    ) -> Option<&'static str> {
         use RunnerPile::*;
         if matches!(rule, ShuffleHeld(_) | TakeHeld | PlayHeld) {
             self.question = Some(trace7_cards::TurnQuestion::Instruction(Effect::RunnerPile(
@@ -375,31 +348,9 @@ impl Offer {
                     .map(|p| Interaction::ExchangeStolen(g.handle(p)));
                 None
             }
-            InstallProgramFree(_) | ReserveProgram(_) | ReserveInstall { .. } => Some("install"),
-            Storage(step) => g
-                .prompt
-                .and_then(|p| g.storage_choice(p.source, step))
-                .map(|c| c.purpose)
-                .filter(|p| !p.is_empty()),
-            MoveCards { movement, .. } => movement.purpose(),
-            OrderPrefix { .. } => Some("order"),
-            Look(_) | BottomProgram => Some("discard"),
             Trade => g.prompt.and_then(|p| g.trade(p.source)?.intent()),
             VirusOnCorp => Some("virus"),
-            RecoverOne | RecycleDifferent(_) | ReserveRecycle { .. } => Some("recover"),
-            TrashPrefix(_)
-            | TrashConnection
-            | TrashAsCost(_)
-            | ChallengeIce { .. }
-            | TrashCorp(_)
-            | TrashForPrice(_)
-            | TrashNewIce
-            | TrashOne
-            | TrashGrip(_)
-            | TrashBeforeRun(_)
-            | RunToll(_)
-            | TrashToWeakenIce(_) => Some("trash"),
-            _ => None,
+            _ => purpose,
         }
     }
 }

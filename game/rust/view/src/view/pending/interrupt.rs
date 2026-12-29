@@ -3,7 +3,7 @@ use crate::prevention::interrupt::{cause, copies, paired_damage, tags};
 use trace7_cards::selection::Interrupt::{self, *};
 
 pub(super) fn pick(g: &Game, p: &Piece) -> Value {
-    let mut row = target(g, p, "select", "trash");
+    let mut row = target(g, p, "select");
     row["pickVerbMessage"] = msg("Trash").fields;
     row
 }

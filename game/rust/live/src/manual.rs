@@ -3,6 +3,7 @@
 use serde_json::Value;
 pub use trace7_rules::observation;
 pub use trace7_rules::pay::Source as FundingSource;
+pub use trace7_rules::resource::Choice as ResourceChoice;
 pub use trace7_rules::run::early as early_approach;
 pub use trace7_rules::run::{
     ArchiveOffer, ArchiveTool, BypassCharge, Choice as RunChoice, RowId, RunOwner, break_plan,

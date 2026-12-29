@@ -219,7 +219,7 @@ impl Seat<'_> {
         let mut floor: f64 = 0.;
         for &id in list.keys() {
             if definition(id).is_none_or(|d| d.breaker.is_none())
-                || i64::from(id.card().memory.unwrap_or_default()) > r.max_memory - r.memory
+                || self.grip_install(id).space() < 0
             {
                 continue;
             }

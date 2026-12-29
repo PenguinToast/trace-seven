@@ -61,32 +61,31 @@ pub(super) fn focus(g: &Game, source: Uid, rule: RunnerPile) -> bool {
     )
 }
 
-fn purpose(g: &Game, rule: RunnerPile) -> &'static str {
+// Some existing controls have a dedicated layout or verb. Keep their
+// marker local to the chooser, including its decline option.
+pub(in crate::view) fn marker(g: &Game, rule: RunnerPile) -> Option<PickPurpose> {
     match rule {
-        ReserveProgram(_) | ReserveInstall { .. } => "install",
-        Storage(step) => g
-            .prompt
-            .and_then(|p| g.storage_choice(p.source, step))
-            .map_or("", |c| c.purpose),
-        MoveCards { movement, .. } => movement.purpose().unwrap_or_default(),
-        OrderPrefix { .. } => "order",
-        Trade => g
-            .prompt
-            .and_then(|p| g.trade(p.source))
-            .map_or("", |t| t.purpose),
-        TrashPrefix(_) | TrashConnection | TrashAsCost(_) => "trash",
-        Look(_) | BottomProgram => "discard",
-        RecoverOne | RecycleDifferent(_) => "recover",
-        ChallengeIce { .. }
-        | TrashCorp(_)
-        | TrashForPrice(_)
-        | TrashNewIce
-        | TrashOne
-        | TrashGrip(_)
-        | TrashBeforeRun(_)
-        | RunToll(_)
-        | TrashToWeakenIce(_) => "trash",
-        _ => "",
+        Look(_) | BottomProgram => Some(PickPurpose::Discard),
+        RecycleDifferent(_) => Some(PickPurpose::Recover),
+        MoveCards { movement, .. } if movement.purpose().is_none() => None,
+        Recycle(_)
+        | ReserveRecycle { .. }
+        | RecycleTrash(_)
+        | ShuffleHeld(_)
+        | ShuffleFromGrip
+        | DerezIce
+        | DerezMany(_)
+        | CorpDerez
+        | InstallFacedown
+        | StoreGrip(_)
+        | HostOnResource
+        | AccessRoot
+        | AdvanceRemote { .. }
+        | TrashArchivedCopy
+        | TrashPassedIce
+        | RecoverFaction
+        | BottomDrawn { .. } => None,
+        _ => g.pile_purpose(rule),
     }
 }
 
@@ -101,7 +100,7 @@ pub(super) fn option(g: &Game, p: &Piece, rule: RunnerPile) -> Value {
         }
         _ => {}
     }
-    let mut row = target(g, p, "select", purpose(g, rule));
+    let mut row = target(g, p, "select");
     let verb = match rule {
         TrashPrefix(_) | TakeProgram(_) | OrderPrefix { .. } => {
             if let Some(index) = g.runner.deck.iter().position(|q| q.uid == p.uid) {
@@ -167,8 +166,8 @@ pub(super) fn decline(g: &Game, rule: RunnerPile) -> Value {
     let mut row = msg(label).action("choice");
     row["mode"] = "decline".into();
     row["defaultDecline"] = (!explicit_choice).into();
-    if !purpose(g, rule).is_empty() {
-        row["pickPurpose"] = purpose(g, rule).into();
+    if let Some(purpose) = marker(g, rule) {
+        row["pickPurpose"] = json!(purpose);
     }
     row
 }

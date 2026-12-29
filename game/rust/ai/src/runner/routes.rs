@@ -99,7 +99,7 @@ impl EncounterTags {
         site: &str,
         ice: &Seen,
         via: Option<PrintId>,
-    ) -> Option<LayerCost> {
+    ) -> Option<LayerCost<'static>> {
         use trace7_rules::cards::{Modifier, selection::TagOffer};
         use trace7_rules::observation::row::EncounterTag;
 

@@ -1,7 +1,7 @@
 //! Suspended subroutines retain the firing copy and printed instruction.
-//! See tests/server/printedRules.test.ts for the reference continuations.
 use super::*;
 use crate::run::cascade::Status;
+use trace7_cards::Subroutine;
 use trace7_cards::ice::{Penalty, Template};
 
 fn start(g: &mut Game) {
@@ -101,6 +101,97 @@ fn borrowed(name: &str, index: usize) -> (Game, Uid, Uid) {
         .unwrap();
     fire(&mut g, row);
     (g, ice, breaker)
+}
+
+#[test]
+fn every_row_retains_its_original_template_and_consequence_through_a_second_copy() {
+    use crate::observation::row::consequence;
+    let first = id("loki").unwrap();
+    let second = id("palisade").unwrap();
+    for print in trace7_catalog::prints() {
+        let Some(d) = definition(print) else { continue };
+        let check = |template: Template| {
+            let row = template.lookup().unwrap();
+            assert_eq!(Template::capture(print, row.label), Some(template));
+            let copy = template.borrowed().unwrap();
+            let captured = Template::capture(first, copy.label).unwrap();
+            assert_eq!(captured, template);
+            let again = captured.borrowed().unwrap();
+            assert_eq!(again.text_print(second), print);
+            assert_eq!(
+                consequence(second, again),
+                consequence(print, row),
+                "{template:?}"
+            );
+        };
+        if d.granted.is_some() {
+            check(Template::Granted(print));
+        }
+        if let Some(ice) = d.ice {
+            if ice.extra.is_some() {
+                check(Template::Generated(print));
+            }
+            for (index, sub) in ice.subs.iter().enumerate() {
+                if matches!(sub, Subroutine::GrantNextIce | Subroutine::GrantOtherIce) {
+                    assert!(d.granted.is_some(), "{}", print.name());
+                }
+                check(Template::Printed(print, index.try_into().unwrap()));
+            }
+        }
+    }
+}
+
+#[test]
+fn borrowed_installed_card_choices_move_the_selected_copy_to_the_printed_destination() {
+    use trace7_cards::{CorpEffect, Effect, Selection, selection::Destination};
+    let mut checked = Vec::new();
+    for print in trace7_catalog::prints() {
+        let Some(d) = definition(print) else { continue };
+        let Some(ice) = d.ice else { continue };
+        for (index, sub) in ice.subs.iter().enumerate() {
+            let steps = match *sub {
+                Subroutine::Resolve(steps) => steps,
+                Subroutine::Trace(trace) => trace.success,
+                _ => continue,
+            };
+            if !steps.iter().any(|e| {
+                matches!(
+                    e,
+                    Effect::Corp(CorpEffect::SelectCards(Selection::Installed { .. }))
+                )
+            }) {
+                continue;
+            }
+            let name = print.name();
+            let (mut g, host, card) = borrowed(name, index);
+            if matches!(sub, Subroutine::Trace(_)) {
+                g.apply(Action::Bid(0)).unwrap();
+                g = restore(&g);
+                g.apply(Action::Bid(0)).unwrap();
+            }
+            let mut g = restore(&g);
+            assert_eq!(g.prompt.map(|q| q.source), Some(host), "{name}");
+            assert_eq!(g.side, Corp);
+            assert!(
+                g.actions().contains(&Action::Select(card)),
+                "{name} {:?}",
+                g.actions()
+            );
+            g.apply(Action::Select(card)).unwrap();
+            let moved = match d.target().unwrap().destination {
+                Destination::Grip => g.runner.hand.iter().any(|p| p.uid == card),
+                Destination::Stack => g.runner.deck.first().unwrap().uid == card,
+                Destination::StackBottom => g.runner.deck.last().unwrap().uid == card,
+                Destination::ShuffleIntoStack => g.runner.deck.iter().any(|p| p.uid == card),
+                _ => panic!("Check the destination for {name}"),
+            };
+            assert!(moved, "{name} row {index}");
+            checked.push(name);
+        }
+    }
+    for name in ["sandman", "sherlock_1_0", "sherlock_2_0", "archangel"] {
+        assert!(checked.contains(&name), "{name}");
+    }
 }
 
 #[test]

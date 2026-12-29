@@ -190,12 +190,7 @@ impl Seat<'_> {
         if self.changes_known_pile(goal.site, via) {
             return false;
         }
-        if tools
-            .iter()
-            .map(|p| i64::from(p.card().memory.unwrap_or_default()))
-            .sum::<i64>()
-            > self.view.runner.max_memory - self.view.runner.memory
-        {
+        if !self.programs_fit(draw.grip as i16, tools.iter().copied()) {
             return false;
         }
         let Some(setup) = self.program_pair_cost(tools) else {

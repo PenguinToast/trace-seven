@@ -11,7 +11,6 @@ pub(crate) struct HeapInstall<'a> {
     pub target: &'a Seen,
     pub sacrifice: Option<&'a Seen>,
     pub credits: i64,
-    pub memory: i64,
     pub hosts: &'a [String],
 }
 impl HeapInstall<'_> {
@@ -166,7 +165,9 @@ impl Seat<'_> {
                     let Some(id) = p.id.filter(|&id| (terms.accepts)(id)) else {
                         continue;
                     };
-                    if self.installed_payout(id).is_none() {
+                    if self.installed_payout(id).is_none()
+                        || self.new_install(id).retiring(Some(p)).space() < 0
+                    {
                         continue;
                     }
                     let Some((price, _)) = self.install_price(
@@ -182,7 +183,6 @@ impl Seat<'_> {
                         target: p,
                         sacrifice: Some(p),
                         credits: price + cost(ability),
-                        memory: self.view.runner.memory,
                         hosts: &[],
                     });
                 }
@@ -198,24 +198,21 @@ impl Seat<'_> {
                     continue;
                 };
                 let mut add = |sacrifice: Option<&'a Seen>| {
-                    let released = sacrifice
-                        .and_then(printed)
-                        .and_then(|c| c.memory)
-                        .map(i64::from)
-                        .unwrap_or_default();
+                    if self
+                        .heap_install(target)
+                        .is_none_or(|t| t.retiring(sacrifice).space() < 0)
+                    {
+                        return;
+                    }
                     let credits = quote.credits + cost(ability);
-                    let memory = (self.view.runner.memory - released).max(0) + quote.memory;
                     let install = HeapInstall {
                         action,
                         target,
                         sacrifice,
                         credits,
-                        memory,
                         hosts: &quote.hosts,
                     };
-                    if install.memory <= self.view.runner.max_memory {
-                        offers.push(install);
-                    }
+                    offers.push(install);
                 };
                 if *trade {
                     for p in self

@@ -3183,8 +3183,7 @@ impl Game {
                         .flat_map(|s| &s.ice)
                         .any(|p| p.uid == ice)
                 {
-                    let by = self.piece(source).ok_or("Missing subroutine source")?.id;
-                    run::grant(self, ice, by)?;
+                    run::grant_from(self, source, ice, 1)?;
                     self.strengthen_ice_for_run(ice, strength, true);
                 }
             }

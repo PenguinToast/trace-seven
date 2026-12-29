@@ -345,7 +345,8 @@ fn preventable_encounter_tags_use_one_budget_across_the_run() {
     let mut tags = routes::EncounterTags::default();
     let ice = &seat.server("hq").ice[0];
     let mut bank = 3;
-    let mut held = 6;
+    let mut held = crate::accounts::AbilityFunds::default();
+    held.load(id("dyson_fractal_generator").unwrap(), 6);
     let mut cross = |tags: &mut routes::EncounterTags, via| {
         tags.enter(&seat, "hq", ice, via)?.pay(&mut bank, &mut held)
     };
@@ -355,7 +356,7 @@ fn preventable_encounter_tags_use_one_budget_across_the_run() {
     tags.next_run();
     assert_eq!(cross(&mut tags, None), Some(0));
     assert_eq!(cross(&mut tags, id("dorm_computer").ok()), Some(0));
-    assert_eq!(held, 6);
+    assert_eq!(held.total(), 6);
 }
 
 #[test]

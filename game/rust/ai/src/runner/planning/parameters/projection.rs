@@ -103,7 +103,6 @@ impl Seat<'_> {
 pub(super) struct Attachment<'a> {
     pub host: &'a Seen,
     pub strength: Option<i64>,
-    pub released: i64,
     tool: Seen,
     pub(super) removed: bool,
 }
@@ -146,26 +145,35 @@ impl<'a> Attachment<'a> {
         let removed = !muted
             && !protects(Modifier::ImmuneToTrash)
             && removes_host(program, strength, viruses);
-        let released = if removed {
-            ice.hosted
-                .iter()
-                .filter_map(Seen::print)
-                .chain([program])
-                .map(|id| i64::from(id.card().memory.unwrap_or(0)))
-                .sum()
-        } else {
-            0
-        };
         Some(Self {
             host: ice,
             strength,
-            released,
             removed,
             tool,
         })
     }
 
-    fn pass(&self, s: &Seat<'_>, ice: &Seen, site: &Server, held: i64) -> Option<LayerCost> {
+    pub(super) fn memory(
+        &self,
+        seat: &Seat<'_>,
+        grip: i16,
+    ) -> trace7_rules::runner::memory::Allocation {
+        let change = seat
+            .new_install(self.tool.id.expect("projected program"))
+            .retiring(self.removed.then_some(self.host));
+        seat.view.allocate_memory(
+            grip,
+            change.rig().chain((!self.removed).then_some(&self.tool)),
+        )
+    }
+
+    fn pass<'q>(
+        &'q self,
+        s: &'q Seat<'_>,
+        ice: &'q Seen,
+        site: &Server,
+        held: &crate::accounts::AbilityFunds,
+    ) -> Option<LayerCost<'q>> {
         let host = ice.uid == self.host.uid;
         if host && self.removed {
             return Some(LayerCost::paid());
@@ -175,10 +183,12 @@ impl<'a> Attachment<'a> {
         let rows = s.breaks_needed(ice);
         let mut price = s
             .rig()
-            .filter_map(|tool| s.breaker_price_at(tool, ice, strength, rows))
-            .min()
-            .map(|p| entry.with_break(p));
-        let mut consider = |quote: LayerCost| {
+            .filter_map(|tool| {
+                let q = s.breaker_quote_at(tool, ice, strength, rows)?;
+                Some(entry.plus(LayerCost::ability(ice, tool, q)))
+            })
+            .min_by_key(|p| (p.ordinary(held), p.total()));
+        let mut consider = |quote: LayerCost<'q>| {
             let key = |q: LayerCost| (q.ordinary(held), q.restricted(held));
             if price.is_none_or(|prior| key(quote) < key(prior)) {
                 price = Some(quote);
@@ -206,7 +216,7 @@ impl<'a> Attachment<'a> {
                 && quote.power == 0
                 && quote.virus == 0
             {
-                consider(entry.with_break(quote.credits));
+                consider(entry.plus(LayerCost::ability(ice, &self.tool, quote)));
             }
         }
         price
@@ -223,7 +233,7 @@ impl<'a> Attachment<'a> {
             } else {
                 return false;
             };
-            let Some(cost) = self.pass(s, layer, site, held) else {
+            let Some(cost) = self.pass(s, layer, site, &held) else {
                 return false;
             };
             if cost.pay(&mut left, &mut held).is_none() {
@@ -276,7 +286,7 @@ impl Seat<'_> {
         let price = if removal {
             Some(LayerCost::enter(host))
         } else {
-            a.pass(self, host, site, held)
+            a.pass(self, host, site, &held)
         };
         let Some(price) = price else {
             return false;
@@ -284,14 +294,14 @@ impl Seat<'_> {
         // Destroying the host also saves grip. A break paid with
         // cards is not a free crossing just because it costs no credits.
         let prior = if a.removed {
-            self.row_price_with_grip(ice, 0, crate::runner::BreakGoal::Pass)
+            self.row_bill(ice, 0, crate::runner::BreakGoal::Pass, &held)
         } else {
-            self.row_price(ice)
+            self.funded_rows(ice, &held)
         };
         if prior.is_some_and(|old| {
-            let prior = LayerCost::enter(ice).with_break(old);
-            (prior.ordinary(held), prior.restricted(held))
-                <= (price.ordinary(held), price.restricted(held))
+            let prior = LayerCost::enter(ice).plus(old);
+            (prior.ordinary(&held), prior.restricted(&held))
+                <= (price.ordinary(&held), price.restricted(&held))
         }) {
             return false;
         }

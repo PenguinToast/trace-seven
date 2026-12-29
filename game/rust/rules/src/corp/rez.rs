@@ -46,6 +46,18 @@ pub(crate) struct AdditionalPayment {
     random_trash: bool,
 }
 
+impl AdditionalPayment {
+    pub(crate) fn pick_purpose(&self) -> Option<crate::terms::PickPurpose> {
+        use crate::terms::PickPurpose;
+        match self.payment {
+            Payment::Forfeit(_) => Some(PickPurpose::Forfeit),
+            Payment::Substitute(_) => Some(PickPurpose::Trash),
+            Payment::Derez(_) => Some(PickPurpose::Derez),
+            _ => None,
+        }
+    }
+}
+
 impl Game {
     pub(crate) fn rez_site(&self, uid: Uid) -> Option<usize> {
         self.servers

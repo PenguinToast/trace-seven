@@ -16,7 +16,10 @@ use super::{board::Projected, grants::View, perspective::RecordingPrints};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
-use trace7_live::manual::{PrintId, Side};
+use trace7_live::manual::{
+    Action, Game, PrintId, Side,
+    view::{self, PickPurpose},
+};
 
 #[derive(Clone)]
 pub(super) struct Step {
@@ -74,8 +77,30 @@ impl Batch {
 /// seat's *previous* board. Cards may already be gone in the new position.
 #[derive(Clone)]
 pub(super) struct Group {
-    targets: Vec<Reference>,
+    targets: Vec<Target>,
     action: GroupAction,
+}
+
+/// A named order entry can carry the authorized description of this
+/// occurrence. Positional or hidden references never have instructions.
+#[derive(Clone, Serialize)]
+#[serde(untagged)]
+enum Target {
+    Card(Reference),
+    Ordered {
+        #[serde(flatten)]
+        card: CardRef,
+        instruction: Value,
+    },
+}
+
+impl Target {
+    fn title(&self) -> Value {
+        match self {
+            Self::Card(card) => card.title(),
+            Self::Ordered { instruction, .. } => instruction.clone(),
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -88,7 +113,7 @@ enum GroupAction {
     Select {
         verb: String,
         source: Option<CardRef>,
-        purpose: Option<String>,
+        purpose: Option<PickPurpose>,
     },
 }
 
@@ -178,11 +203,11 @@ impl Group {
         let targets = ids
             .iter()
             .map(|uid| {
-                Some(Reference::Card(CardRef {
+                Some(Target::Card(Reference::Card(CardRef {
                     id: programs.remove(uid)?,
                     uid: Some(uid.clone()),
                     face: None,
-                }))
+                })))
             })
             .collect::<Option<Vec<_>>>()?;
         (!targets.is_empty()).then_some(Self {
@@ -190,19 +215,93 @@ impl Group {
             action: GroupAction::Select {
                 verb: "Trash".into(),
                 source: Some(source),
-                purpose: Some("trash".into()),
+                purpose: Some(PickPurpose::Trash),
             },
         })
     }
 
-    /// The engine validates the complete batch. Never turn a missing face
-    /// or quote into an invalid move, a fabricated price, or a partial list.
+    /// A shortcut commits to the complete ordered list. Use the same
+    /// interpretation for a recorded match and a puzzle demonstration.
+    pub(super) fn planned(
+        game: &Game,
+        board: &Value,
+        actions: &[Action],
+        plan: trace7_live::manual::TriggerPlan,
+    ) -> (Batch, Option<Self>) {
+        use trace7_live::manual::{RunChoice, TriggerPlan};
+        let batch = match (plan, actions.first()) {
+            (TriggerPlan::Order, _) => Batch::Order,
+            (_, Some(Action::Encounter(RunChoice::SkipFaceup(_)))) => Batch::SkipFaceup,
+            (_, Some(Action::Name(_))) => Batch::Select,
+            (TriggerPlan::Collect, _) => Batch::Collect,
+        };
+        let detail = match batch {
+            Batch::Order => Self::ordered(game, board, actions.iter()),
+            Batch::Select => Self::selected(board, game, actions.iter().cloned()),
+            Batch::Collect | Batch::SkipFaceup => {
+                Self::capture(board, actions.iter().map(|a| view::action(game, a)), batch)
+            }
+        };
+        (batch, detail)
+    }
+
+    /// Every part is looked up against the same pre-move position. A
+    /// missing occurrence must not silently shorten the recorded order.
+    pub(super) fn ordered<'a>(
+        game: &Game,
+        board: &Value,
+        actions: impl Iterator<Item = &'a Action>,
+    ) -> Option<Self> {
+        let visible = Faces::new(board);
+        let targets = actions
+            .map(|action| {
+                let (id, handle, instruction) =
+                    view::ordered_instruction(game, action)?.description();
+                let face = visible
+                    .0
+                    .get(handle.as_str())
+                    .filter(|p| p["id"] == id.name());
+                let card = CardRef {
+                    id,
+                    uid: face.map(|_| handle),
+                    face: face.and_then(|p| p["face"].as_u64()).filter(|n| *n != 0),
+                };
+                Some(Target::Ordered { card, instruction })
+            })
+            .collect::<Option<Vec<_>>>()?;
+        (!targets.is_empty()).then_some(Self {
+            targets,
+            action: GroupAction::Order,
+        })
+    }
+
+    pub(super) fn selected(
+        view: &Value,
+        game: &Game,
+        actions: impl Iterator<Item = Action>,
+    ) -> Option<Self> {
+        Self::from_offers(
+            view,
+            actions.map(|a| (view::action(game, &a), game.selection_purpose(&a))),
+            Batch::Select,
+        )
+    }
+
     pub(super) fn capture(
         view: &Value,
         offers: impl Iterator<Item = Value>,
         batch: Batch,
     ) -> Option<Self> {
-        let mut offers = offers.peekable();
+        Self::from_offers(view, offers.map(|offer| (offer, None)), batch)
+    }
+
+    /// The engine validates the complete batch. Never turn a missing face
+    /// or quote into an invalid move, a fabricated price, or a partial list.
+    fn from_offers(
+        view: &Value,
+        offers: impl Iterator<Item = (Value, Option<PickPurpose>)>,
+        batch: Batch,
+    ) -> Option<Self> {
         let mut action = match batch {
             Batch::SkipFaceup => GroupAction::ArchivesPass { tools: Vec::new() },
             Batch::Select => GroupAction::Select {
@@ -212,7 +311,7 @@ impl Group {
                     .unwrap_or(batch.caption())
                     .into(),
                 source: None,
-                purpose: offers.peek()?["pickPurpose"].as_str().map(str::to_owned),
+                purpose: None,
             },
             Batch::Collect => GroupAction::Collect(0),
             Batch::Order => GroupAction::Order,
@@ -224,7 +323,14 @@ impl Group {
             *source = visible.reference(&focus["uid"], &focus["id"]);
         }
         let mut targets = Vec::with_capacity(offers.size_hint().0);
-        for offer in offers {
+        for (offer, term) in offers {
+            if let GroupAction::Select { purpose, .. } = &mut action {
+                if targets.is_empty() {
+                    *purpose = term;
+                } else if *purpose != term {
+                    *purpose = None;
+                }
+            }
             if let GroupAction::ArchivesPass { tools } = &mut action
                 && offer["accessSource"].is_string()
             {
@@ -238,7 +344,7 @@ impl Group {
             } else {
                 Reference::Card(visible.reference(&offer["card"], &offer["id"])?)
             };
-            targets.push(target);
+            targets.push(Target::Card(target));
             if let GroupAction::Collect(total) = &mut action {
                 let n = offer["triggerIncome"].as_u64().filter(|n| *n > 0)?;
                 *total = total.checked_add(u32::try_from(n).ok()?)?;

@@ -55,6 +55,21 @@ impl Audience<'_> {
         hidden
     }
 
+    fn picked(&self, action: &Action, uid: u32) -> Reference {
+        let visible = self.card(uid);
+        // A private inspection or search can authorize a print without
+        // exposing its hidden physical slot. Use only the actor's offer.
+        if self.actor == self.g.side
+            && matches!(visible, Reference::Hidden { .. })
+            && let Some(id) = trace7_live::manual::view::action(self.g, action)["id"]
+                .as_str()
+                .and_then(|name| name.parse().ok())
+        {
+            return Reference::print(id);
+        }
+        visible
+    }
+
     fn payment(&self, source: Source, credits: i16) -> Contribution {
         let (account, source) = match source {
             Source::Run => ("run", None),
@@ -150,7 +165,7 @@ pub(in super::super::super) enum Intent {
     Select {
         targets: [Reference; 1],
         #[serde(skip_serializing_if = "Option::is_none")]
-        purpose: Option<&'static str>,
+        purpose: Option<trace7_live::manual::view::PickPurpose>,
     },
     Subroutine {
         ice: Reference,
@@ -202,9 +217,9 @@ impl Intent {
                 clicks: terms.clicks,
             }
         };
-        let pick = |target, purpose| Self::Select {
+        let pick = |target| Self::Select {
             targets: [target],
-            purpose,
+            purpose: g.selection_purpose(action),
         };
         let answer = |yes| Self::Choice {
             mode: None,
@@ -306,24 +321,18 @@ impl Intent {
                     .and_then(|text| text.ability.mode?.id),
                 price: price(),
             },
-            Action::Discard(uid) => pick(card(*uid), Some("discard")),
-            Action::Select(uid)
-            | Action::Runner(Runner::Pick(uid) | Runner::Order(uid) | Runner::OrderPart(uid, _))
-            | Action::CorpChoice(Corp::OrderPart(uid, _))
-            | Action::Encounter(Encounter::Order(uid) | Encounter::OrderPart(uid, _)) => {
-                pick(card(*uid), None)
-            }
-            Action::Name(id) | Action::CorpChoice(Corp::Reverse(id)) => {
-                pick(Reference::print(*id), None)
-            }
-            Action::Runner(Runner::Trash(uid)) => pick(card(*uid), Some("trash")),
-            Action::Runner(Runner::Replace(uid)) => pick(card(*uid), Some("replace")),
-            Action::Runner(Runner::Host(uid)) => {
-                let on_ice = g.piece(*uid)?.id.card().side == Side::Corp;
-                pick(card(*uid), Some(if on_ice { "hostOnIce" } else { "host" }))
-            }
+            Action::Discard(uid)
+            | Action::Select(uid)
+            | Action::Runner(
+                Runner::Pick(uid)
+                | Runner::Trash(uid)
+                | Runner::Replace(uid)
+                | Runner::Host(uid)
+                | Runner::Resource(trace7_live::manual::ResourceChoice::Card(uid)),
+            ) => pick(audience.picked(action, *uid)),
+            Action::Name(id) | Action::CorpChoice(Corp::Reverse(id)) => pick(Reference::print(*id)),
             Action::Runner(Runner::Reveal(uid)) | Action::CorpChoice(Corp::Revealed(uid)) => {
-                pick(Reference::print(g.piece(*uid)?.id), None)
+                pick(Reference::print(g.piece(*uid)?.id))
             }
             Action::CorpChoice(Corp::Subroutine(index)) => Self::Subroutine {
                 ice: card(g.external_firing_ice()?),
@@ -375,8 +384,9 @@ impl Intent {
                 }
             }
             Action::Encounter(choice) => match choice {
-                Encounter::InstallIce(uid) => pick(card(*uid), Some("install")),
-                Encounter::Root(uid) | Encounter::Archives(uid) => pick(card(*uid), Some("access")),
+                Encounter::InstallIce(uid) | Encounter::Root(uid) | Encounter::Archives(uid) => {
+                    pick(card(*uid))
+                }
                 Encounter::Central => Self::Choice {
                     mode: None,
                     server: Some(g.run.as_ref()?.breach_server().into()),

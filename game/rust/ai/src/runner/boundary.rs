@@ -148,7 +148,7 @@ impl Seat<'_> {
                 .try_fold(0i64, |fee, ice| {
                     Some(
                         fee + if ice.rezzed {
-                            self.layer_cost(ice).map(|q| q.ordinary(0))?
+                            self.layer_cost(ice).map(|q| q.total())?
                         } else {
                             2
                         },

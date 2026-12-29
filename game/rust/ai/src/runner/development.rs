@@ -216,10 +216,10 @@ impl Seat<'_> {
         let usable = programs.iter().any(|quote| {
             quote.hosts.is_empty()
                 && quote.credits + cost(offer) <= self.credits
-                && r.memory + quote.memory <= r.max_memory
                 && r.discard
                     .iter()
                     .find(|p| p.uid == quote.card)
+                    .filter(|p| self.heap_install(p).is_some_and(|t| t.space() >= 0))
                     .and_then(|p| p.id)
                     .is_some_and(|id| {
                         economy::loaded_income(id)
@@ -569,7 +569,7 @@ impl Seat<'_> {
             && focus.is_some_and(|d| d.abilities.iter().any(draw_priority::filters_draw))
             && menu.iter().all(|a| {
                 a.card_pick
-                    && a.pick_purpose.is_none()
+                    && a.pick_purpose == Some("returnToDeck")
                     && self.hand.iter().any(|p| Some(&p.uid) == a.card.as_ref())
             })
         {
@@ -888,8 +888,7 @@ impl Seat<'_> {
                     }
                     let face = printed(o)?;
                     if face.kind != Kind::Program
-                        || i64::from(face.memory.unwrap_or_default()) + self.view.runner.memory
-                            > self.view.runner.max_memory
+                        || self.visible_install(o.id?, o.card.as_deref()).space() < 0
                     {
                         return None;
                     }
@@ -1041,12 +1040,10 @@ impl Seat<'_> {
         if self.clicks < setup + 2 || fee > self.credits {
             return None;
         }
-        let space = self.view.runner.max_memory - self.view.runner.memory
-            + if install {
-                0
-            } else {
-                printed(a)?.memory.map_or(0, i64::from)
-            };
+        if install && self.grip_install(a.id?).space() < 0 {
+            return None;
+        }
+        let retired = self.rig().find(|p| Some(&p.uid) == a.card.as_ref());
         let opponent = self.opponent?;
         let cards = self.remaining_stack()?;
         for (name, size) in [
@@ -1068,11 +1065,17 @@ impl Seat<'_> {
                 if count == 0
                     || id.card().kind != Kind::Program
                     || !grows(id)
-                    || i64::from(id.card().memory.unwrap_or_default()) > space
+                    || (if install {
+                        self.grip_install(id)
+                    } else {
+                        self.new_install(id)
+                    })
+                    .retiring(retired)
+                    .space()
+                        < 0
                 {
                     continue;
                 }
-                let retired = self.rig().find(|p| Some(&p.uid) == a.card.as_ref());
                 let previous =
                     install.then(|| printed(a).and_then(|c| c.cost).map_or(0, i64::from));
                 let (price, _) =
@@ -1492,12 +1495,22 @@ impl Seat<'_> {
         fee: i64,
         previous: Option<i64>,
     ) -> Option<InstallQuote> {
+        if id.card().kind == Kind::Program && self.new_install(id).space() < 0 {
+            return None;
+        }
+        self.runner_install_value(id, from, fee, previous)
+    }
+    fn runner_install_value(
+        &self,
+        id: PrintId,
+        from: InstallFrom,
+        fee: i64,
+        previous: Option<i64>,
+    ) -> Option<InstallQuote> {
         let c = id.card();
         let d = definition(id)?;
-        let r = &self.view.runner;
         if !matches!(c.kind, Kind::Program | Kind::Hardware | Kind::Resource)
             || self.installed(&c.id) && !self.stacks_engine(id, d)
-            || self.install_memory(id) > (r.max_memory - r.memory).max(0)
             || c.has_subtype("console")
                 && self
                     .rig()
@@ -1521,68 +1534,31 @@ impl Seat<'_> {
         })
     }
 
-    /// Apply changes to ordinary installations, preserving the
-    /// observation's exact accounting for the rest of the rig.
-    pub(crate) fn projected_free_memory(&self) -> i64 {
-        let r = &self.view.runner;
-        let free = r.max_memory - r.memory;
-        if self.projected_install.is_none() && self.spent_rig.is_empty() && self.retired.is_none() {
-            return free;
-        }
-        let delta = |p: &Seen| self.memory_delta(p);
-        free + self
-            .projected_install
-            .filter(|p| self.retains(p))
-            .map_or(0, delta)
-            - self
-                .view
-                .rig
-                .iter()
-                .filter(|p| !self.retains(p))
-                .map(delta)
-                .sum::<i64>()
-    }
-
-    pub(super) fn memory_delta(&self, p: &Seen) -> i64 {
-        let Some(id) = p.print() else { return 0 };
-        let bonus: i64 = rules(p)
-            .into_iter()
-            .flat_map(|d| d.modifiers)
-            .filter_map(|m| match m {
-                Modifier::Memory(n) if !p.suppressed => Some(i64::from(*n)),
-                _ => None,
-            })
-            .sum();
-        bonus - self.install_memory(id)
-    }
-
-    pub(super) fn install_memory(&self, id: PrintId) -> i64 {
-        if definition(id).is_some_and(|d| {
-            d.modifiers.iter().any(|m| {
-            matches!(m, Modifier::MemoryWaivedAtLink(n) if self.view.runner.link >= i64::from(*n))
-        })
-        }) {
-            0
-        } else {
-            i64::from(id.card().memory.unwrap_or_default())
-        }
-    }
-
     /// The search can also find programs that require a different host.
     pub(crate) fn searched_program(
+        &self,
         host: trace7_rules::cards::selection::ProgramHost,
         id: PrintId,
-        heap: bool,
+        area: trace7_rules::cards::selection::ProgramArea,
+        carrier: Option<&Seen>,
     ) -> Option<InstallFrom> {
+        use trace7_rules::cards::selection::ProgramArea;
         if id.card().kind != Kind::Program || !(host.search?.accepts)(id) {
             return None;
         }
-        let discount = if (host.accepts)(id) {
-            i64::from(host.discount)
-        } else {
-            0
-        };
-        Some(if heap {
+        let hosted = (host.accepts)(id);
+        let grip = self.hand.len() as i16
+            - i16::from(carrier.is_some())
+            - i16::from(area == ProgramArea::Grip);
+        let mut room = self.view.allocate_memory(grip, self.rig().chain(carrier));
+        if !hosted || !host.waive_memory {
+            room = room.accepting(id);
+        }
+        if room.free() < 0 {
+            return None;
+        }
+        let discount = if hosted { i64::from(host.discount) } else { 0 };
+        Some(if area == ProgramArea::Heap {
             InstallFrom::Heap(discount)
         } else {
             InstallFrom::Standard(discount)
@@ -1607,18 +1583,21 @@ impl Seat<'_> {
             let (pool, spent) = self.install_payment(id, price, None, 0);
             (pool, Some(spent))
         });
-        let spare = self.view.runner.max_memory
-            - self.view.runner.memory
-            - parent.map_or(0, |(id, _)| self.install_memory(id));
+        if parent.is_some_and(|(id, _)| self.grip_install(id).space() < 0) {
+            return None;
+        }
+        let carrier = parent.map(|(id, _)| Seen {
+            id: Some(id),
+            ..Default::default()
+        });
         let bid = |(id, area): (PrintId, ProgramArea)| {
-            let from = Self::searched_program(host, id, area == ProgramArea::Heap)?;
+            let from = self.searched_program(host, id, area, carrier.as_ref())?;
             if definition(id)?.program_host.is_some()
-                || self.install_memory(id) > spare
                 || parent.is_some() && self.hand.iter().any(|p| p.id == Some(id))
             {
                 return None;
             }
-            let quote = self.install_quote(id, from, fee, previous)?;
+            let quote = self.runner_install_value(id, from, fee, previous)?;
             (quote.value > 0).then_some((quote.value, area))
         };
         let stack = self.remaining_stack().unwrap_or_default();
@@ -1829,7 +1808,7 @@ impl Seat<'_> {
                 }
                 let discount = match a.pick_purpose? {
                     "install" => terms.discount,
-                    "discard"
+                    "returnToDeck"
                         if self.view.runner.deck == 0
                             && d.play
                                 .contains(&Effect::RunnerPile(RunnerPile::BottomProgram)) =>
@@ -1871,7 +1850,7 @@ impl Seat<'_> {
             || self.clicks < 2 + i64::from(pending)
             || !id.card().has_subtype("virus")
             || id.card().unique
-            || 2 * self.install_memory(id) > r.max_memory - r.memory
+            || self.projected_memory().accepting(id).accepting(id).free() < 0
             || r.discard.iter().filter(|p| p.id == Some(id)).count() < 2
         {
             return None;
@@ -2242,14 +2221,22 @@ impl Seat<'_> {
                     .enumerate()
                     .filter_map(|(i, a)| {
                         let id = a.id.filter(|_| a.pick_purpose == Some("install"))?;
-                        let heap = self
+                        use trace7_rules::cards::selection::ProgramArea;
+                        let area = if self
                             .view
                             .runner
                             .discard
                             .iter()
-                            .any(|p| a.card.as_ref() == Some(&p.uid));
-                        let from = Self::searched_program(host, id, heap)?;
-                        let quote = self.install_quote(id, from, 0, None)?;
+                            .any(|p| a.card.as_ref() == Some(&p.uid))
+                        {
+                            ProgramArea::Heap
+                        } else if self.hand.iter().any(|p| a.card.as_ref() == Some(&p.uid)) {
+                            ProgramArea::Grip
+                        } else {
+                            ProgramArea::Stack
+                        };
+                        let from = self.searched_program(host, id, area, None)?;
+                        let quote = self.runner_install_value(id, from, 0, None)?;
                         (quote.value > 0).then_some((i, quote.value))
                     })
                     .max_by_key(|q| q.1)
@@ -2272,7 +2259,7 @@ impl Seat<'_> {
                 // Protect the same tools we would keep on a grip discard.
                 if menu
                     .iter()
-                    .all(|a| a.kind == "select" && a.pick_purpose == Some("recover"))
+                    .all(|a| a.kind == "select" && a.pick_purpose == Some("recycle"))
                 {
                     return menu
                         .iter()

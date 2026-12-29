@@ -35,8 +35,7 @@ impl RezzedTrash {
 }
 
 pub(super) fn plan(g: &Game, source: Uid, op: Group) -> Plan {
-    g.piece(source)
-        .and_then(|p| definition(g.ability_print(p)))
+    g.instruction_text(source)
         .map_or(Plan::DEFAULT, |d| d.batch_plan(op))
 }
 
@@ -44,10 +43,7 @@ impl Game {
     /// The requested instruction can belong to a copied agenda. The
     /// physical source remains the focus, even when the ability is copied.
     pub fn batch_terms(&self, op: Group) -> trace7_cards::batches::Terms {
-        let source = self
-            .prompt
-            .and_then(|q| self.piece(q.source))
-            .map(|p| self.ability_print(p));
+        let source = self.prompt.and_then(|q| self.instruction_print(q.source));
         op.terms(source)
     }
 }

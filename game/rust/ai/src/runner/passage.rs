@@ -225,6 +225,7 @@ impl<'a> Route<'a> {
         route.transient = false;
         route.first_leg = false;
         route.left.temporary = 0;
+        route.carry.breaker_bank.retain_ordinary(0);
         route.stopped = false;
         route.ahead = site.ice.len();
         route.encounters = 0;
@@ -432,7 +433,9 @@ impl Seat<'_> {
             credits: route.left.cash + route.left.temporary,
             corp_credits: route.left.corp,
             drained: 0,
-            program_spent: (self.runner_accounts(site).program - route.carry.breaker_bank).max(0),
+            program_spent: (self.runner_accounts(site).program.total()
+                - route.carry.breaker_bank.total())
+            .max(0),
             grip: route.left.hand,
             pending_install: false,
         };
@@ -608,12 +611,14 @@ impl Seat<'_> {
                     if !skip {
                         hit += encounters::encounter_hit(&ice);
                         if self.unbroken_damage(&ice) > 0
-                            && self.row_price(&ice).is_none_or(|price| {
-                                LayerCost::enter(&ice)
-                                    .with_break(price)
-                                    .ordinary(accounts.program)
-                                    > funds
-                            })
+                            && self
+                                .funded_rows(&ice, &accounts.program)
+                                .is_none_or(|price| {
+                                    LayerCost::enter(&ice)
+                                        .plus(price)
+                                        .ordinary(&accounts.program)
+                                        > funds
+                                })
                             && !self.power_bypass(site, &[&ice])
                         {
                             let through = self.uncovered_row_hits(site, &ice, rez.fee, funds);

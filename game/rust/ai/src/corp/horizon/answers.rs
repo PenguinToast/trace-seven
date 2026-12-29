@@ -201,7 +201,7 @@ impl Answers {
             let Some(fee) = definition(id).and_then(Definition::program_search_fee) else {
                 continue;
             };
-            if i64::from(id.card().memory.unwrap_or_default()) > runner.max_memory - runner.memory {
+            if seat.grip_install(id).space() < 0 {
                 continue;
             }
             let held = seat.memory.knowledge.held(id.name());

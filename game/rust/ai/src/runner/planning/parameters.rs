@@ -21,9 +21,6 @@ struct Program<'a> {
 }
 
 impl Program<'_> {
-    fn memory(&self) -> i64 {
-        i64::from(self.id.card().memory.unwrap_or_default())
-    }
     fn exact(&self) -> bool {
         definition(self.id).is_some_and(|d| {
             d.power_purchase.is_some()
@@ -35,10 +32,7 @@ impl Program<'_> {
 
 struct Host<'a> {
     program: &'a Program<'a>,
-    ice: &'a Seen,
-    released: i64,
-    /// A host removed by the counter check contributes no encounter cost.
-    strength: Option<i64>,
+    attachment: projection::Attachment<'a>,
 }
 
 fn installed_bonuses(s: &Seat<'_>, program: PrintId, event: Event) -> impl Iterator<Item = Effect> {
@@ -59,9 +53,7 @@ impl<'a> Host<'a> {
         }
         Some(Self {
             program,
-            ice,
-            strength: (!target.removed).then_some(target.strength).flatten(),
-            released: target.released,
+            attachment: target,
         })
     }
 }
@@ -84,8 +76,14 @@ impl<'a> Line<'a> {
     fn strength(&self, ice: &Seen) -> Option<i64> {
         self.virus
             .as_ref()
-            .filter(|h| h.ice.uid == ice.uid)
-            .map_or(ice.strength, |h| h.strength)
+            .filter(|h| h.attachment.host.uid == ice.uid)
+            .map_or(ice.strength, |h| {
+                if h.attachment.removed {
+                    None
+                } else {
+                    h.attachment.strength
+                }
+            })
     }
     fn quote(&self, seat: &Seat<'_>, exact: Option<Powered<'_>>) -> Option<((i64, i64), Binding)> {
         // A winning breach with no click cost left after launch need
@@ -101,13 +99,12 @@ impl<'a> Line<'a> {
             ..*seat
         };
         let mut spend = self.cost;
-        let mut memory = seat.view.runner.max_memory - seat.view.runner.memory;
         let mut grip = seat.hand.len() as i64;
         for ice in &self.site.ice {
             if self
                 .virus
                 .as_ref()
-                .is_some_and(|h| h.ice.uid == ice.uid && h.strength.is_none())
+                .is_some_and(|h| h.attachment.host.uid == ice.uid && h.attachment.removed)
             {
                 continue;
             }
@@ -123,23 +120,27 @@ impl<'a> Line<'a> {
         }
         spend.credits = (spend.credits - seat.view.corp.bad_pub).max(0);
         let (program, choice) = if let Some(h) = &self.virus {
-            if h.program.memory() > memory {
-                return None;
-            }
             if let Some(p) = &exact {
-                memory += h.released - p.program.memory();
+                if h.attachment
+                    .memory(seat, grip as i16 - 2)
+                    .accepting(p.program.id)
+                    .free()
+                    < 0
+                {
+                    return None;
+                }
                 grip -= 1;
                 spend.clicks += p.program.offer.click_cost.max(1);
                 spend.credits += cost(p.program.offer) + p.power;
             }
-            (h.program, Parameter::Ice(h.ice.uid.clone()))
+            (h.program, Parameter::Ice(h.attachment.host.uid.clone()))
         } else {
             let p = exact?;
             spend.credits += p.power;
             (p.program, Parameter::Power(p.power))
         };
         let total = cost(program.offer) + spend.credits;
-        if program.memory() > memory || grip <= spend.cards {
+        if seat.grip_install(program.id).space() < 0 || grip <= spend.cards {
             return None;
         }
         let (clicks, action) = if self.turn > 0 {

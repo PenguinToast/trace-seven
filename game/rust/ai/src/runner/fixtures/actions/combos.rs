@@ -445,3 +445,34 @@ fn an_unpayable_heap_breaker_is_no_reason_to_burn_two_clicks() {
     let p = drained_heap_recovery(1);
     assert_ne!(p.pick().id, Some(id("scrounge").unwrap()));
 }
+
+#[test]
+fn planning_a_sweep_with_a_limited_fracter_keeps_the_decoders_stealth_credit() {
+    for credit in [0, 1] {
+        let p = board(
+            json!({"apocalypse":3}),
+            json!({
+                "runner":{"hand":["apocalypse","sure_gamble"],"credits":12},
+                "rig":["refractor",{"id":"cloak","counters":{"credit":credit}},{"id":"cerberus_lady_h1","counters":{"power":2}}],
+                "servers":[{"id":"rd","ice":[{"id":"tollbooth","rezzed":true}]}]
+            }),
+        );
+        let v = p.observe();
+        let seat = Seat::new(&v, &p.memory, p.context());
+        let mut held = seat.sweep_accounts();
+        let plan = seat.sweep_allocation(&held);
+        let mut stored = false;
+        let mut grip = 2;
+        let total = seat.sweep_payment(
+            seat.server("rd"),
+            0,
+            false,
+            &mut held,
+            &mut stored,
+            &mut grip,
+            plan.as_ref(),
+        );
+        // Cloak pays for the pump. Three to enter and one to break remain.
+        assert_eq!(total, if credit > 0 { Some(4) } else { None });
+    }
+}

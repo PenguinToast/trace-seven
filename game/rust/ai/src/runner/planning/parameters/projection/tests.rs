@@ -50,17 +50,16 @@ fn release_memory_after_immediate_destruction_but_keep_untrashable_ice_below_zer
         &["grimoire"],
         &[],
     );
-    let mut v = p.observe();
-    v.runner.memory = 1;
+    let v = p.observe();
     let actor = Seat::new(&v, &p.memory, p.context());
     let site = actor.server("remote1");
     let virus = id("parasite").unwrap();
     let wall = Attachment::project(&actor, virus, &site.ice[0], 0).unwrap();
     assert_eq!(site.ice.len() - usize::from(wall.removed), 1);
-    assert_eq!(v.runner.memory - wall.released, 0);
+    assert_eq!(wall.memory(&actor, 0).unused(), 6);
     let fixed = Attachment::project(&actor, virus, &site.ice[1], 4).unwrap();
     assert_eq!(site.ice.len() - usize::from(fixed.removed), 2);
-    assert_eq!(v.runner.memory - fixed.released, 1);
+    assert_eq!(fixed.memory(&actor, 0).unused(), 5);
     assert!(fixed.strength.unwrap() <= 0);
 }
 

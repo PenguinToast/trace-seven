@@ -268,6 +268,11 @@ impl Seat<'_> {
     /// Archives recycler, as HQ rescue and advancement have different costs.
     pub(super) fn archive_recycling(&self, a: &Offer) -> Option<i64> {
         use trace7_rules::{cards::ice::Pick, observation::Interaction};
+        // Shuffling out of HQ also recycles cards, but protect_hq_pick
+        // weighs the remaining steals against losing cover in hand.
+        if matches!(a.interaction, Some(Interaction::ShuffleFromHq)) {
+            return None;
+        }
         if let Some(Interaction::IcePick(Pick::ShuffleIntoDeck)) = a.interaction {
             // Reload from Archives before thinning HQ. With no next
             // mandatory draw left, even a card in HQ can buy a turn.
@@ -398,9 +403,16 @@ impl Seat<'_> {
         {
             return None;
         }
-        if let Some(rank) = self.rescue_after_score(a) {
-            return Some(rank);
-        }
+        // Score rewards have their own priorities, including the ordinary
+        // low bid for an unneeded card. Do not reprice a rejected refill
+        // as a way to dilute HQ during an attack.
+        self.rescue_after_score(a)
+            .or_else(|| self.score_recovery(a))
+            .or(Some(30))
+    }
+
+    fn score_recovery(&self, a: &Offer) -> Option<i64> {
+        let v = self.view;
         let built = self.protected_rooms();
         // Recover a missing guard while building. With enough rooms,
         // use the board to fund the next scoring operation instead.
@@ -494,11 +506,8 @@ impl Seat<'_> {
                 .iter()
                 .take(run.position.saturating_sub(1))
                 .any(|p| p.rezzed)
-            && self
-                .layer_cost(ice)
-                .map(|q| q.ordinary(0))
-                .is_some_and(|fee| {
-                    fee < price && fee + i64::from(trash) <= self.runner_funds(site).ordinary
-                })
+            && self.layer_cost(ice).map(|q| q.total()).is_some_and(|fee| {
+                fee < price && fee + i64::from(trash) <= self.runner_funds(site).ordinary
+            })
     }
 }

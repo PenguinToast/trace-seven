@@ -515,7 +515,7 @@ impl Seat<'_> {
 
     /// Some ice can add a layer inside itself. Price that optional
     /// protection separately from the stops that must be broken.
-    fn inward_install(&self, cost: i64) -> Option<bool> {
+    fn inward_install(&self, action: &Offer, cost: i64) -> Option<bool> {
         let run = self.view.run.as_ref()?;
         let ice = run.ice.as_ref()?;
         if !ice.subs.iter().any(|row| {
@@ -535,8 +535,7 @@ impl Seat<'_> {
         let mut held = accounts.program;
         // The present encounter is already paid. Traverse the remaining
         // layers outside in, preserving the distinction between accounts.
-        if LayerCost::paid()
-            .with_break(cost)
+        if LayerCost::offered(ice, action, cost)
             .pay(&mut bank, &mut held)
             .is_none()
         {
@@ -553,8 +552,12 @@ impl Seat<'_> {
                 .rev()
                 .filter(|p| p.rezzed)
                 .all(|p| {
-                    self.layer_cost(p)
-                        .is_some_and(|bill| bill.pay(&mut bank, &mut held).is_some())
+                    self.funded_rows(p, &held).is_some_and(|bill| {
+                        LayerCost::enter(p)
+                            .plus(bill)
+                            .pay(&mut bank, &mut held)
+                            .is_some()
+                    })
                 }),
         )
     }
@@ -591,13 +594,19 @@ impl Seat<'_> {
             return None;
         }
         let plan = self.encounter_payment(ice, BreakGoal::Access);
+        let funds = self.runner_funds(self.server(&v.run.as_ref()?.server));
+        let bill = |i: usize, fee| {
+            let a = &v.offers[i];
+            LayerCost::offered(ice, a, fee)
+        };
+        let key = |q: LayerCost| (q.ordinary(&funds.program), q.total());
         let cheapest = |rows: &[usize]| {
             if rows.is_empty() {
                 return v
                     .offers
                     .iter()
                     .position(|a| a.kind == "continue")
-                    .map(|i| (0, i));
+                    .map(|i| (LayerCost::paid(), i));
             }
             v.offers
                 .iter()
@@ -624,25 +633,26 @@ impl Seat<'_> {
                     {
                         return None;
                     }
-                    Some((i64::from(cost.credits), i))
+                    Some((bill(i, i64::from(cost.credits)), i))
                 })
-                .min()
+                .min_by_key(|(q, _)| key(*q))
         };
         let auto = v
             .offers
             .iter()
-            .filter(|a| a.auto_break && BreakGoal::Access.allows(*a))
-            .map(cost)
-            .min();
+            .enumerate()
+            .filter(|(_, a)| a.auto_break && BreakGoal::Access.allows(*a))
+            .map(|(i, a)| bill(i, cost(a)))
+            .min_by_key(|q| key(*q));
         let normal = cheapest(&required);
         // A sequence of weakens, discards or counter payments may
         // preserve more cash than any single shortcut in this menu.
-        let allocated = plan.map(|p| p.credits);
+        let allocated = plan.map(|p| p.bill(ice));
         let full = auto
             .into_iter()
             .chain(normal.map(|(p, _)| p))
             .chain(allocated)
-            .min();
+            .min_by_key(|q| key(*q));
         let safe = normal.filter(|(p, i)| {
             // With only enough cash for the stops, a full shortcut
             // disappears. The offered counter pump still quotes a subset.
@@ -651,8 +661,8 @@ impl Seat<'_> {
                 .as_ref()
                 .is_some_and(|q| q.counter_pump.is_some());
             !unbroken.is_empty()
-                && auto.map_or(manual, |n| *p < n)
-                && allocated.is_none_or(|n| *p <= n)
+                && auto.map_or(manual, |n| key(*p) < key(n))
+                && allocated.is_none_or(|n| key(*p) <= key(n))
         });
 
         // Leave the fewest threats firing. Dropping more rows at the
@@ -664,7 +674,9 @@ impl Seat<'_> {
             let Some((payment, index)) = cheapest(&required) else {
                 continue;
             };
-            if price.is_none() && required.is_empty() || price.is_some_and(|p| payment >= p) {
+            if price.is_none() && required.is_empty()
+                || price.is_some_and(|p| key(payment) >= key(p))
+            {
                 continue;
             }
             price = Some(payment);
@@ -705,21 +717,12 @@ impl Seat<'_> {
         if rows == 0 {
             return None;
         }
-        let price = self.breaker_price_at(tool, ice, ice.strength?, rows)?;
-        let mut available = self.current_break_budget()?;
-        // A mixed rig cannot pool class-restricted credits. This offer
-        // names the actual spender, whose live wallet can include them.
-        // Take the larger budget without counting shared sources twice.
-        if tool.stealth > 0
-            && let Some(run) = &self.view.run
-            && !run.no_spend
-        {
-            available = available.max(self.view.runner.credits + run.credits + tool.stealth);
-        }
-        if price > available {
+        let price = self.breaker_quote_at(tool, ice, ice.strength?, rows)?;
+        let funds = self.runner_funds(self.server(&self.view.run.as_ref()?.server));
+        if LayerCost::ability(ice, tool, price).ordinary(&funds.program) > funds.ordinary {
             return None;
         }
-        Some(self.clear_value(action, price, 0))
+        Some(self.clear_value(action, price.credits, 0))
     }
 
     pub(super) fn full_break(&self, action: &Offer) -> i64 {
@@ -770,7 +773,7 @@ impl Seat<'_> {
                     .iter()
                     .any(|row| !row.broken && !row.fired && row.effect.end == Some("run"))
             })
-            && let Some(cover) = self.inward_install(price)
+            && let Some(cover) = self.inward_install(action, price)
         {
             return if cover { 210 - price.min(35) * 2 } else { 0 };
         }
@@ -819,7 +822,7 @@ impl Seat<'_> {
         }
         if self.practice
             && clicks > 0
-            && let Some(cover) = self.inward_install(0)
+            && let Some(cover) = self.inward_install(action, 0)
             && let Some(ice) = self.ice()
         {
             let stops = ice
@@ -841,7 +844,7 @@ impl Seat<'_> {
             // breaking the whole ice strands the inner passage.
             let price = self.row_price(ice);
             if self.level != APPRENTICE
-                && price.is_none_or(|p| p > 5 && self.inward_install(p) == Some(false))
+                && price.is_none_or(|p| p > 5 && self.inward_install(action, p) == Some(false))
             {
                 return 220;
             }
@@ -878,7 +881,12 @@ impl Seat<'_> {
     /// Price the fewest breaks needed to survive a fresh encounter.
     /// A previous encounter's broken rows refresh. Optional damage
     /// paid in lieu of ending a run can be declined.
-    pub(super) fn survival_price(&self, ice: &Seen, grip: i64) -> Option<i64> {
+    pub(super) fn survival_price(
+        &self,
+        ice: &Seen,
+        grip: i64,
+        held: &crate::accounts::AbilityFunds,
+    ) -> Option<i64> {
         if !ice.rezzed || ice.suppressed {
             return Some(0);
         }
@@ -911,7 +919,10 @@ impl Seat<'_> {
             .or_else(|| printed(ice)?.strength.map(i64::from))
             .unwrap_or_default();
         self.rig()
-            .filter_map(|tool| self.breaker_price_at(tool, ice, strength, rows))
+            .filter_map(|tool| {
+                let q = self.breaker_quote_at(tool, ice, strength, rows)?;
+                Some(LayerCost::ability(ice, tool, q).ordinary(held))
+            })
             .min()
     }
 
@@ -920,23 +931,28 @@ impl Seat<'_> {
         // prevents the hit. Do not count breaker-restricted money.
         if let Some(run) = self.view.run.as_ref().filter(|r| !r.no_spend)
             && let Some(fee) = tolls::row_tolls(&ice.forecast_rows(None))
-            && fee + LayerCost::enter(ice).ordinary(0)
+            && fee + LayerCost::enter(ice).total()
                 <= cash + self.runner_accounts(self.server(&run.server)).ordinary
         {
             return false;
         }
-        self.survival_price(ice, grip)
-            .is_none_or(|price| price > cash)
+        self.survival_price(
+            ice,
+            grip,
+            &self
+                .view
+                .run
+                .as_ref()
+                .map(|r| self.runner_accounts(self.server(&r.server)).program)
+                .unwrap_or_default(),
+        )
+        .is_none_or(|price| price > cash)
     }
 
-    pub(super) fn current_break_budget(&self) -> Option<i64> {
+    pub(super) fn current_break_funds(&self) -> Option<crate::accounts::RunnerAccounts> {
         let run = self.view.run.as_ref()?;
-        if run.no_spend {
-            return Some(0);
-        }
         let site = self.view.servers.iter().find(|s| s.id == run.server)?;
-        let funds = self.runner_funds(site);
-        Some(funds.ordinary + funds.program)
+        Some(self.runner_funds(site))
     }
 
     pub(super) fn pump_to_survive(&self, action: &Offer) -> bool {
@@ -958,12 +974,19 @@ impl Seat<'_> {
         let Some(strength) = ice.strength else {
             return false;
         };
-        let available = self.current_break_budget().unwrap_or(0);
+        let funds = self
+            .view
+            .run
+            .as_ref()
+            .map(|r| self.runner_funds(self.server(&r.server)))
+            .unwrap_or_default();
         if tool.strength.is_some_and(|n| n >= strength) {
             return false;
         }
-        self.breaker_price_at(tool, ice, strength, 1)
-            .is_some_and(|n| n <= available)
+        self.breaker_quote_at(tool, ice, strength, 1)
+            .is_some_and(|q| {
+                LayerCost::ability(ice, tool, q).ordinary(&funds.program) <= funds.ordinary
+            })
     }
 
     /// A toll is paid before a break opportunity. Abort when it
@@ -993,17 +1016,23 @@ impl Seat<'_> {
             .count();
         // A limited aid can still break the stop after the encounter
         // toll consumes our entire credit pool.
-        let left = left + held;
+
         stops > 0
             && !ice.printed_break(&self.view.runner).is_some_and(|b| {
                 let (clicks, _) = b.price(stops);
                 clicks > 0 && clicks <= self.clicks
             })
-            && self.row_price(ice).is_none_or(|price| price > left)
             && self
-                .allocation(std::iter::once(ice), self.hand.len() as i64, Some(left))
+                .funded_rows(ice, &held)
+                .is_none_or(|price| price.ordinary(&held) > left)
+            && self
+                .allocation(
+                    std::iter::once(ice),
+                    self.hand.len() as i64,
+                    Some(left + held.total()),
+                )
                 .and_then(|plan| plan.layer(ice).flatten())
-                .is_none_or(|pay| pay.credits > left)
+                .is_none_or(|pay| pay.bill(ice).ordinary(&held) > left)
     }
 
     fn fatal_jack(&self) -> bool {
@@ -1156,17 +1185,14 @@ impl Seat<'_> {
         }
         let advance = self.view.offers.iter().position(|a| a.kind == "continue")?;
         let hit = tolls::layer_damage(ice);
+        let funds = self.runner_funds(site);
         let (fee, cards, clicks) = if let Some(p) = self.encounter_payment(ice, BreakGoal::Access) {
             if p.trash.is_some() {
                 return None;
             }
-            (
-                LayerCost::activations(p.credits, p.ordinary),
-                p.grip,
-                p.clicks,
-            )
-        } else if let Some(price) = self.row_price(ice) {
-            (LayerCost::paid().with_break(price), 0, 0)
+            (p.bill(ice), p.price.grip, p.clicks)
+        } else if let Some(price) = self.funded_rows(ice, &funds.program) {
+            (price, 0, 0)
         } else {
             // The allocator can skip a layer with only a printed
             // click break. Passage still consumes those clicks.
@@ -1178,10 +1204,9 @@ impl Seat<'_> {
             }
             (LayerCost::paid(), 0, clicks)
         };
-        let funds = self.runner_funds(site);
         let payment = fee
             .with_pool(tolls::passing(site))
-            .quote(funds.ordinary - self.credits, funds.program);
+            .quote(funds.ordinary - self.credits, &funds.program);
         let cash = self.credits - payment.pool;
         let lost = cards + (hit - self.net_prevention(hit, true)).max(0);
         if cash < 0

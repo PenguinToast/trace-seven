@@ -447,9 +447,12 @@ impl Seat<'_> {
         reserve > 0
             && reserve < price
             && self.credits - price < reserve
-            && self
-                .layer_cost(ice)
-                .is_some_and(|q| q.ordinary(funds.program) <= funds.ordinary.min(toll))
+            && self.funded_rows(ice, &funds.program).is_some_and(|q| {
+                crate::encounter::LayerCost::enter(ice)
+                    .plus(q)
+                    .ordinary(&funds.program)
+                    <= funds.ordinary.min(toll)
+            })
     }
 
     fn lock_matters(
@@ -468,9 +471,13 @@ impl Seat<'_> {
         else {
             return false;
         };
-        if let Some(price) = self.layer_cost(ice) {
-            let funds = self.runner_funds(site);
-            return current && price.ordinary(funds.program) > funds.ordinary;
+        let funds = self.runner_funds(site);
+        if let Some(price) = self.funded_rows(ice, &funds.program) {
+            return current
+                && crate::encounter::LayerCost::enter(ice)
+                    .plus(price)
+                    .ordinary(&funds.program)
+                    > funds.ordinary;
         }
         let stops = ice
             .forecast_rows(None)

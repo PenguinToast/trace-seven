@@ -220,10 +220,13 @@ pub(crate) const fn credit_fund() -> crate::Definition {
         on,
         reactions::{Part, Split},
     };
-    const DEPOSIT: Effect = Effect::Deposit(3);
+    const LIMIT: i16 = 3;
+    const THRESHOLD: i16 = 6;
+    const PAYOUT: i16 = 2;
+    const DEPOSIT: Effect = Effect::Deposit(LIMIT);
     const INTEREST: Effect = Effect::Interest {
-        minimum: 6,
-        amount: 2,
+        minimum: THRESHOLD,
+        amount: PAYOUT,
     };
     const {
         Definition {
@@ -234,26 +237,23 @@ pub(crate) const fn credit_fund() -> crate::Definition {
                 on(FundInterest, INTEREST),
             ],
             split_start: Some(&Split {
-                when: |g| g.credits() >= 3,
+                when: |g| g.credits() >= THRESHOLD - LIMIT,
                 parts: &[
                     Part {
                         event: FundDeposit,
                         key: "fundDeposit",
-                        label: |_| {
-                            Separated(" → ", &Key("Credit pool"), &Opaque("Place {0}₡", "0–3"))
-                        },
+                        instruction: Separated(
+                            " → ",
+                            &Key("Credit pool"),
+                            &Opaque("Place {0}₡", "0–3"),
+                        ),
+                        effective_now: |_| true,
                     },
                     Part {
                         event: FundInterest,
                         key: "fundInterest",
-                        label: |g| {
-                            const PLACE: crate::ability::Text = Number("Place {0}₡", 2);
-                            if g.credits() >= 6 {
-                                PLACE
-                            } else {
-                                Join(&PLACE, &Key("No effect if resolved now."))
-                            }
-                        },
+                        instruction: Number("Place {0}₡", PAYOUT as i32),
+                        effective_now: |g| g.credits() >= THRESHOLD,
                     },
                 ],
             }),

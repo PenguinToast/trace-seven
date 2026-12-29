@@ -5,7 +5,7 @@ import { validCardPayment, type CardPayment } from '../types.ts'
 import type { CounterCost, Side, View } from '../types.ts'
 import { counter } from './logMessages.ts'
 import { cardPaymentMessage, choiceAsMessage, declineRestMessage, iceKinds2026, isDeclineRestMode, pumpCounters, stealthChanges, subtypeName } from './gameplayMessages.ts'
-import { cardName, english, joinMessages, msg, named, recordedMessage, serverSlot, validMessageData, type Message } from './messages.ts'
+import { cardMention, cardName, english, joinMessages, msg, named, recordedMessage, serverSlot, validMessageData, type Message } from './messages.ts'
 import { parseStop, pauses, pauseSettings, timingChoices, timingPolicies, type Policy, type TimingChoice } from './timing.ts'
 import { serverZones } from './state.ts'
 import { ReplayReadError } from './messageError.ts'
@@ -65,6 +65,16 @@ const counterCost: Guard<CounterCost> = (x): x is CounterCost =>
 const cardAction = { actor, card: ref, ...cost }
 const targets = list(ref)
 const message: Guard<Message> = (x): x is Message => validMessageData(x) && english(x).length <= 8192
+// A recording can refine a named trigger with its localized instruction.
+// Old tapes retain their plain references. Hidden slots and deck order
+// cannot carry that extra disclosure.
+type OrderedTarget = CardRef | (Extract<CardRef, { id: string }> & { instruction: Message })
+const orderedTarget: Guard<OrderedTarget> = (value): value is OrderedTarget => {
+  if (ref(value)) return true
+  if (!value || typeof value !== 'object' || !('instruction' in value)) return false
+  const { instruction, ...source } = value
+  return ref(source) && 'id' in source && message(instruction) && !!cardMention(instruction, cards[source.id])
+}
 const strength: Guard<typeof stealthChanges[number]> = (x): x is typeof stealthChanges[number] => stealthChanges.some(n => n === x)
 
 // These allowlists serve as both the on-disk union and the file reader.
@@ -89,7 +99,7 @@ const facts = {
   break: { actor, breaker: source, ice: ref, subroutines: list(count), counterBoost: optional(counterCost), breakCounter: optional(counterCost),
     cardPayment: optional((v): v is CardPayment | null => v === null || validCardPayment(v)), ...cost },
   subroutine: { actor, ice: ref, index: count, effect: oneOf('break', 'fire') },
-  order: { actor, targets, deck: (x): x is boolean => typeof x === 'boolean' },
+  order: { actor, targets: list(orderedTarget), deck: (x): x is boolean => typeof x === 'boolean' },
   collect: { actor, targets, credits: count },
   discard: { actor, targets, endTurn: (x): x is boolean => typeof x === 'boolean' },
   select: { actor, targets, purpose, source },
@@ -122,16 +132,19 @@ export function validPlaybackMove(value: unknown): value is PlaybackMove {
   if (!exact(value, { kind: oneOf(value.kind), ...facts[value.kind as keyof typeof facts] })) return false
   const move = value as PlaybackMove
   if (move.kind === 'install' && move.host && move.server) return false
+  if (move.kind === 'order' && move.deck && move.targets.some(t => 'instruction' in t)) return false
   return move.kind !== 'timing' || !!parseStop('stop/' + move.window + '/' + move.policy, move.actor)
 }
 
 // Discard additions only. Keep fields known on *any* variant so a hidden
 // target with an id or a private move with a card still fails validation.
 const moveKeys = new Set(['kind', 'menu', ...Object.values(facts).flatMap(Object.keys)])
-const refKeys = new Set(references.flatMap(Object.keys))
+const refKeys = new Set([...references.flatMap(Object.keys), 'instruction'])
 function knownReference(value: unknown): unknown {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return value
-  return Object.fromEntries(Object.entries(value).filter(([key]) => refKeys.has(key)))
+  const known = Object.fromEntries(Object.entries(value).filter(([key]) => refKeys.has(key)))
+  if ('instruction' in known) known.instruction = recordedMessage(known.instruction)
+  return known
 }
 
 export function readPlaybackMove(value: unknown): PlaybackMove {
@@ -209,6 +222,13 @@ function selection(purpose: Extract<PlaybackMove, { kind: 'select' }>['purpose']
     case 'host': case 'hostOnIce': return parts(msg('Host'), cards)
     case 'markIce': return parts(msg('Mark'), cards)
     case 'moveUpgrade': return parts(msg('Move'), cards)
+    case 'replace': return parts(msg('Replace'), cards)
+    case 'returnToDeck': return parts(msg('Return'), cards)
+    case 'preventDamage': return parts(msg('Damage prevention'), cards)
+    case 'purge': return parts(msg('Clear viruses'), cards)
+    case 'removeAdvancement': return parts(msg('Remove {0}', msg('Advancement counters')), cards)
+    case 'removeTags': return parts(msg('Remove tags'), cards)
+    case 'draw': return parts(msg('Draw'), cards)
     case 'order': return parts(msg('Order'), cards)
     default: return msg('Select {0}', cards)
   }
@@ -330,7 +350,8 @@ export function moveMessage(move: PlaybackMove, before?: View): Message {
         move.cardPayment ? cardPaymentMessage(move.cardPayment) : undefined)
     }
     case 'subroutine': return parts(name(move.ice), msg(move.effect === 'fire' ? 'Resolve {0}' : 'Break {0}', msg('#{0}', move.index + 1)))
-    case 'order': return parts(msg(move.deck ? 'R&D order' : 'Resolve in order'), joinMessages(move.targets.map(name), ' → '))
+    case 'order': return parts(msg(move.deck ? 'R&D order' : 'Resolve in order'),
+      joinMessages(move.targets.map(part => 'instruction' in part ? part.instruction : name(part)), ' → '))
     case 'collect': return parts(msg('Collect {0}₡', move.credits), joinMessages(move.targets.map(name), ', '))
     case 'discard': return parts(move.endTurn ? msg('End turn') : undefined, msg('Discard {0}', joinMessages(move.targets.map(name), ', ')))
     case 'select': return parts(from, selection(move.purpose, joinMessages(move.targets.map(name), ', ')))

@@ -144,6 +144,13 @@ impl Game {
         self.piece(source).map(|p| self.ability_print(p))
     }
 
+    /// The active instruction supplies its own terms, including choices
+    /// reached after a trace, payment or restore. Read counters, location
+    /// and restrictions on the physical source separately.
+    pub fn instruction_text(&self, source: Uid) -> Option<&'static trace7_cards::Definition> {
+        definition(self.instruction_print(source)?)
+    }
+
     pub fn ice_has_type(&self, ice: &Piece, subtype: &str) -> bool {
         let mut printed = ice.id.card().has_subtype(subtype)
             || (ice.rezzed
@@ -201,7 +208,7 @@ pub mod fees;
 pub mod granted;
 mod grants;
 pub use granted::Grant;
-pub(crate) use grants::{grant, grant_rows, inherit};
+pub(crate) use grants::{grant, grant_from, inherit};
 mod limits;
 mod preview;
 pub use limits::{BreakLimits, BreakLock};

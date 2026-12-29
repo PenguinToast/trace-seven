@@ -435,8 +435,8 @@ impl Seat<'_> {
             }
         }
         for kit in kits {
-            let memory = kit.iter().map(|t| self.install_memory(t.id)).sum::<i64>();
-            if self.view.runner.memory + memory > self.view.runner.max_memory {
+            let grip = (self.hand.len() + kit.iter().filter(|t| t.held.is_none()).count()) as i16;
+            if !self.programs_fit(grip, kit.iter().map(|t| t.id)) {
                 continue;
             }
             // Both programs must be paid from one turn's balances. Price
@@ -491,7 +491,7 @@ impl Seat<'_> {
                             affordable_now.clicks = 4;
                             break;
                         };
-                        let entry = entry.ordinary(0);
+                        let entry = entry.total();
                         projected.spent += entry;
                         affordable_now.spent += entry;
                         if guard.suppressed || impact(guard) == 0. {

@@ -886,11 +886,11 @@ impl Game {
             })
             .map_or(&[], |s| s.parts)
     }
-    pub fn order_label(
+    pub fn order_part(
         &self,
         source: &Piece,
         event: Event,
-    ) -> Option<(&'static str, trace7_cards::ability::Text)> {
+    ) -> Option<(&'static trace7_cards::reactions::Part, bool)> {
         let part = self
             .ability_text(source)?
             .split_start?
@@ -898,8 +898,8 @@ impl Game {
             .iter()
             .find(|p| p.event == event)?;
         Some((
-            part.key,
-            (part.label)(&Context {
+            part,
+            (part.effective_now)(&Context {
                 game: self,
                 source,
                 target: None,

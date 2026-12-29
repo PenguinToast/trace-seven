@@ -70,7 +70,8 @@ impl Seat<'_> {
         install: Option<&Seen>,
     ) -> bool {
         let entry = crate::encounter::LayerCost::enter(ice);
-        if entry.ordinary(0) > bank {
+        let held = self.accounts_after(site, install, None, false).program;
+        if entry.total() > bank {
             return true;
         }
         rules(ice)
@@ -78,15 +79,10 @@ impl Seat<'_> {
             .is_some_and(|i| i.break_clicks == 0)
             && ice.subs.iter().any(|row| row.effect.end == Some("run"))
             && self
-                .row_price(ice)
+                .funded_rows(ice, &held)
                 .into_iter()
-                .chain(install.and_then(|p| self.breaker_price(p, ice)))
-                .all(|price| {
-                    entry
-                        .with_break(price)
-                        .ordinary(self.accounts_after(site, install, None, false).program)
-                        > bank
-                })
+                .chain(install.and_then(|p| self.tool_bill(ice, p)))
+                .all(|price| entry.plus(price).ordinary(&held) > bank)
     }
     /// Force a decision away from an encounter. Trashing a lone guard
     /// opens a repeatable attack. Rezzing it only reveals the guard and
@@ -234,7 +230,7 @@ impl Seat<'_> {
             ) {
                 continue;
             }
-            let plain = crate::encounter::LayerCost::enter(&ice).ordinary(0) == 0
+            let plain = crate::encounter::LayerCost::enter(&ice).total() == 0
                 && ice.subs.iter().all(|r| {
                     let e = &r.effect;
                     e.end == Some("run")

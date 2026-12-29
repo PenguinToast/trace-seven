@@ -37,6 +37,24 @@ pub(crate) fn refill(game: &Game, source: &Piece, amount: trace7_cards::bonuses:
     )
 }
 
+/// Dynamic memory and link grants must see the same projected grip,
+/// including when a previously installed provider is removed.
+pub(crate) fn attributes(d: &trace7_cards::Definition, facts: Facts, points: i16) -> Changes {
+    let mut changes = d
+        .bonuses
+        .changes
+        .map_or_else(Changes::default, |f| f(facts));
+    for m in d.modifiers {
+        match *m {
+            Modifier::Memory(n) => changes.memory += n,
+            Modifier::MemoryPerPoint => changes.memory += points.max(0),
+            Modifier::Link(n) => changes.link += n,
+            _ => (),
+        }
+    }
+    changes
+}
+
 impl Game {
     pub fn runner_sources(&self, grip: usize) -> impl Iterator<Item = (&Piece, Changes)> {
         self.runner_sources_in(grip, self.rig.iter())
@@ -52,13 +70,15 @@ impl Game {
             if d.system.is_some() && self.heist.is_none() {
                 return None;
             }
-            let mut changes = d.bonuses.changes.map_or_else(Changes::default, |f| {
-                f(Facts {
+            let mut changes = attributes(
+                d,
+                Facts {
                     grip: grip as i16,
                     power: p.power,
                     credits: self.runner.credits,
-                })
-            });
+                },
+                self.runner.points,
+            );
             if let Some((types, amount)) = d.program_host.and_then(|r| r.hand_bonus)
                 && types.iter().all(|kind| {
                     self.rig
@@ -75,9 +95,7 @@ impl Game {
                     {
                         changes.trash_cost -= n
                     }
-                    Modifier::Memory(n) => changes.memory += n,
                     Modifier::MaxHand(n) => changes.hand += n,
-                    Modifier::MemoryPerPoint => changes.memory += self.runner.points.max(0),
                     Modifier::HandPerPoint => changes.hand += self.runner.points.max(0),
                     Modifier::HandPerTag => {
                         changes.hand = changes.hand.saturating_add_unsigned(self.effective_tags())
@@ -86,7 +104,6 @@ impl Game {
                         let copies = self.rig.iter().filter(|q| q.faceup && q.id == p.id).count();
                         changes.hand += n * copies as i16;
                     }
-                    Modifier::Link(n) => changes.link += n,
                     _ => (),
                 }
             }

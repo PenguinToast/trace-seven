@@ -6,7 +6,7 @@ import { cards } from '../../catalog.ts'
 import {
   choiceLabel, gainedTypes, iceKinds, primaryIceSets, pumpCounters, stealthChanges, trashTypes, type ChoiceMessage,
 } from '../../engine/gameplayMessages.ts'
-import { cardAlias, english, labeled, msg, named } from '../../engine/messages.ts'
+import { cardAlias, cardName, english, joinMessages, labeled, msg, named } from '../../engine/messages.ts'
 import cardCaptions from '../../data/legacyCardCaptions.json' with { type: 'json' }
 import { replayCaption } from '../../engine/promoteReplay.ts'
 import { displayLog } from '../../ui/i18n/log.ts'
@@ -22,6 +22,27 @@ import { parseLog } from '../../ui/table/logText.ts'
 
 const corp = Object.values(cards).filter(c => c.side === 'corp')
 const prices = new Set(corp.flatMap(c => c.cost === null ? [] : [c.cost]))
+
+test('only named trigger orders can carry a localized instruction, while plain archived references remain readable', () => {
+  const label = (wire: unknown) => english(moveMessage(readPlaybackMove(wire)))
+  const source = { id: 'algo_trading', uid: 'fund' }
+  const order = { kind: 'order', actor: 'runner', deck: false }
+  const part = (message: ReturnType<typeof msg>) => ({
+    ...source, instruction: joinMessages([cardName(cards.algo_trading), message]),
+  })
+  const deposit = part(msg('Credit pool'))
+  const interest = part(msg('Place {0}₡', 2))
+  assert.equal(label({ ...order, targets: [source] }), 'Resolve in order · Algo Trading')
+  const targets = [interest, { ...deposit, future: true }]
+  assert.equal(label({ ...order, targets }), 'Resolve in order · Algo Trading · Place 2₡ → Algo Trading · Credit pool')
+  for (const invalid of [
+    { ...order, deck: true, targets },
+    { kind: 'select', actor: 'runner', targets },
+    { ...order, targets: [{ hidden: true, instruction: interest.instruction }] },
+    { ...order, targets: [{ ...interest, id: 'daily_casts' }] },
+    { ...order, targets: [{ ...interest, instruction: { key: 'Place {0}₡' } }] },
+  ]) assert.throws(() => label(invalid))
+})
 
 test('a counter boost renders its recorded gain, with +2 only as a fallback for older tapes', () => {
   const boost = { kind: 'counter-pump', actor: 'runner', counter: 'power' }

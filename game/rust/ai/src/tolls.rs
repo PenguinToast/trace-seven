@@ -361,10 +361,12 @@ impl Seat<'_> {
             Toll::LoseCredits(n) => {
                 let loss = self.credits.min(i64::from(n));
                 if let Some(ice) = self.ice()
-                    && let Some(available) = self.current_break_budget()
-                    && let Some(price) = self.survival_price(ice, self.hand.len() as i64)
-                    && price <= available
-                    && price > available - loss
+                    && let Some(run) = self.view.run.as_ref()
+                    && let funds = self.runner_funds(self.server(&run.server))
+                    && let Some(price) =
+                        self.survival_price(ice, self.hand.len() as i64, &funds.program)
+                    && price <= funds.ordinary
+                    && price > funds.ordinary - loss
                 {
                     return 0;
                 }

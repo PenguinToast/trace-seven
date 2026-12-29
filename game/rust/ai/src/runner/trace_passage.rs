@@ -303,7 +303,7 @@ impl Seat<'_> {
             }
             Some(
                 total
-                    + LayerCost::enter(layer).ordinary(0)
+                    + LayerCost::enter(layer).total()
                     + tolls::passing(site)
                     + traces.pay(layer)?,
             )
@@ -324,7 +324,7 @@ impl Seat<'_> {
     ) -> i64 {
         let hit = self.unbroken_damage(ice);
         if tolls::row_tolls(&ice.subs)
-            .is_some_and(|fee| fee + LayerCost::enter(ice).ordinary(0) <= funds)
+            .is_some_and(|fee| fee + LayerCost::enter(ice).total() <= funds)
         {
             return 0;
         }

@@ -579,19 +579,7 @@ impl Pressure {
         // The timeline already includes the committed purchase. A
         // further purchase must fit beside it without disabling any
         // of the turn-start payments used on that same timeline.
-        let free = s.projected_free_memory();
-        let mut usable = free.max(0);
-        for q in s
-            .rig()
-            .filter(|p| !p.suppressed)
-            .filter_map(rules)
-            .filter_map(|d| d.reaction(Event::TurnStarted))
-            .filter(|q| q.enabled_by_memory(free))
-        {
-            while usable > 0 && !q.enabled_by_memory(free - usable) {
-                usable -= 1;
-            }
-        }
+        let free = s.projected_memory().unused();
         let can_draw = live.tool.is_none()
             && self.stack > drawn
             && self
@@ -606,11 +594,25 @@ impl Pressure {
             let mut draws = Vec::new();
             for p in self.paths.iter().skip(1).filter(|_| live.tool.is_none()) {
                 let tool = p.tool.as_ref().unwrap();
-                if s.install_memory(tool.id) > usable {
-                    continue;
-                }
+
                 let held = w.grip >= s.hand.len() as i64
                     && s.hand.iter().any(|q| q.print() == Some(tool.id));
+                let install = if held {
+                    s.grip_install(tool.id)
+                } else {
+                    s.new_install(tool.id)
+                };
+                if install.space() < 0
+                    || s.rig()
+                        .filter(|p| !p.suppressed)
+                        .filter_map(rules)
+                        .filter_map(|d| d.reaction(Event::TurnStarted))
+                        .any(|q| {
+                            q.enabled_by_memory(free) && !q.enabled_by_memory(install.unused())
+                        })
+                {
+                    continue;
+                }
                 if !held && (drawn + extra == 0 || tool.stack == 0) {
                     continue;
                 }

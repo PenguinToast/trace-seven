@@ -24,7 +24,14 @@ fn rate(a: &Ability) -> Option<i64> {
 }
 
 impl Seat<'_> {
-    fn pump_saving(&self, tool: &Seen, ice: &Seen, amount: i64, cash: i64) -> i64 {
+    fn pump_saving(
+        &self,
+        tool: &Seen,
+        ice: &Seen,
+        amount: i64,
+        cash: i64,
+        held: &AbilityFunds,
+    ) -> i64 {
         if amount <= 0 || !ice.rezzed || self.breaks_needed(ice) == 0 {
             return 0;
         }
@@ -41,16 +48,18 @@ impl Seat<'_> {
         ) else {
             return 0;
         };
-        if cost.credits > cash || cost.grip > 0 || cost.virus > 0 || cost.power > 0 {
+        let charged = LayerCost::ability(ice, tool, cost).ordinary(held);
+        if charged > cash || cost.grip > 0 || cost.virus > 0 || cost.power > 0 {
             return 0;
         }
-        self.row_price(ice).map_or(4, |p| (p - cost.credits).max(0))
+        self.funded_rows(ice, held)
+            .map_or(4, |p| (p.ordinary(held) - charged).max(0))
     }
 
-    fn best_pump_saving(&self, ice: &Seen, amount: i64, cash: i64) -> i64 {
+    fn best_pump_saving(&self, ice: &Seen, amount: i64, cash: i64, held: &AbilityFunds) -> i64 {
         self.rig()
             .filter(|p| !p.suppressed && printed(*p).is_some_and(|c| c.has_subtype("icebreaker")))
-            .map(|tool| self.pump_saving(tool, ice, amount, cash))
+            .map(|tool| self.pump_saving(tool, ice, amount, cash, held))
             .max()
             .unwrap_or(0)
     }
@@ -78,7 +87,7 @@ impl Seat<'_> {
             viruses: 0,
         });
         self.strength_targets()
-            .map(|ice| self.pump_saving(tool, ice, i64::from(amount), cash))
+            .map(|ice| self.pump_saving(tool, ice, i64::from(amount), cash, &Default::default()))
             .max()
     }
 
@@ -98,7 +107,7 @@ impl Seat<'_> {
             (
                 recurring.is_some(),
                 self.strength_targets()
-                    .map(|ice| self.best_pump_saving(ice, amount, cash))
+                    .map(|ice| self.best_pump_saving(ice, amount, cash, &Default::default()))
                     .max(),
             )
         };
@@ -137,13 +146,15 @@ impl Seat<'_> {
             return None;
         }
         let ice = run.ice.as_ref()?;
+        let funds = self.current_break_funds()?;
         if v.phase == "encounter-ice" {
             return v.offers.iter().enumerate().find_map(|(i, a)| {
                 if a.kind != "ability" {
                     return None;
                 }
                 let amount = rate(a.direct_ability()?)? * v.runner.link;
-                (self.best_pump_saving(ice, amount, self.current_break_budget()?) > 0).then_some(i)
+                (self.best_pump_saving(ice, amount, funds.ordinary, &funds.program) > 0)
+                    .then_some(i)
             });
         }
         if v.phase != "choice" {
@@ -152,7 +163,6 @@ impl Seat<'_> {
         let amount = rules(v.focus.as_ref()?)?.abilities.iter().find_map(rate)? * v.runner.link;
         // A cloud selection allows further cloud targets at no cost.
         // The legal menu omits each target after it has been boosted.
-        let cash = self.current_break_budget()?;
         v.offers
             .iter()
             .enumerate()
@@ -160,7 +170,7 @@ impl Seat<'_> {
             .filter_map(|(i, a)| {
                 let p = self.rig().find(|p| Some(&p.uid) == a.card.as_ref())?;
                 let cloud = printed(p)?.has_subtype("cloud");
-                let saving = self.pump_saving(p, ice, amount, cash);
+                let saving = self.pump_saving(p, ice, amount, funds.ordinary, &funds.program);
                 (saving > 0 || cloud).then_some((i, (saving, cloud)))
             })
             .max_by_key(|(_, bid)| *bid)

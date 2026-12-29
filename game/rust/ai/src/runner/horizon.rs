@@ -314,7 +314,6 @@ impl Seat<'_> {
         self.tools_with(self.remaining_stack().unwrap_or_default())
     }
     pub(super) fn tools_with(&self, stack: List) -> Vec<Tool> {
-        let r = &self.view.runner;
         // Price a held answer first, including tools we cannot yet afford.
         let mut tools = Vec::new();
         let held = self
@@ -331,7 +330,13 @@ impl Seat<'_> {
             if d.breaker.is_none()
                 || !d.pay_extra.is_empty()
                 || self.installed(id.name())
-                || r.memory + self.install_memory(id) > r.max_memory
+                || (if hand.is_some() {
+                    self.grip_install(id)
+                } else {
+                    self.new_install(id)
+                })
+                .space()
+                    < 0
                 || tools.iter().any(|t: &Tool| t.id == id)
             {
                 continue;
@@ -378,12 +383,12 @@ impl Seat<'_> {
             .rig()
             .find(|p| !p.suppressed && rules(p).and_then(Definition::program_search_fee).is_some());
         let searchable = search.and_then(|source| {
-            let free = self.view.runner.max_memory - self.view.runner.memory
-                + printed(source).and_then(|p| p.memory).map_or(0, i64::from);
             let mut stack = self.remaining_stack()?;
             stack.retain(|id, count| {
                 let c = id.card();
-                *count > 0 && c.kind == Kind::Program && self.install_memory(*id) <= free
+                *count > 0
+                    && c.kind == Kind::Program
+                    && self.new_install(*id).retiring(Some(source)).space() >= 0
             });
             Some((source, stack))
         });

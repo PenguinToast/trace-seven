@@ -44,6 +44,20 @@ enum Method {
 }
 
 impl CreditSource {
+    /// An ability is paid by its physical user. Host restrictions refer
+    /// to that user's installation and to the current encounter, never
+    /// to every card that could have activated a similar ability.
+    pub fn permits_ability(
+        accepts: fn(Spend) -> bool,
+        target: PrintId,
+        hosted_here: bool,
+        encountering_host: bool,
+    ) -> bool {
+        accepts(Spend::Ability(target))
+            || hosted_here && accepts(Spend::HostedAbility)
+            || encountering_host && accepts(Spend::EncounterHostAbility(target))
+    }
+
     pub(crate) fn declared(g: &Game, p: &Piece) -> Option<Self> {
         let text = g.ability_text(p)?;
         let recurring = text.bonuses.recurring;
@@ -238,20 +252,24 @@ impl Account {
                 Purpose::Ability(_) | Purpose::Stealth(_) => Spend::Ability(target?),
                 Purpose::Ordinary => Spend::Ordinary,
             };
-            if accepts(spend)
+            let eligible = match (spend, purpose) {
+                (Spend::Ability(target), Purpose::Ability(uid) | Purpose::Stealth(uid)) => {
+                    CreditSource::permits_ability(
+                        accepts,
+                        target,
+                        g.piece(uid).is_some_and(|tool| tool.host == Some(p.uid)),
+                        p.host.is_some() && encounter == p.host,
+                    )
+                }
+                _ => accepts(spend),
+            };
+            if eligible
                 || access_price.is_some_and(|id| {
                     accepts(Spend::Trash {
                         target: Some(id),
                         reason: TrashReason::PriceOnly,
                     })
                 })
-                || (matches!(purpose, Purpose::Ability(uid) | Purpose::Stealth(uid)
-                        if g.piece(uid).is_some_and(|target| target.host == Some(p.uid)))
-                    && accepts(Spend::HostedAbility))
-                || (matches!(purpose, Purpose::Ability(_) | Purpose::Stealth(_))
-                    && p.host.is_some()
-                    && encounter == p.host
-                    && accepts(Spend::EncounterHostAbility(target?)))
                 || (purpose == Purpose::PlayRunEvent && accepts(Spend::PlayEvent))
                 || (initiator == Some(p.uid) && accepts(Spend::OwnRun))
                 || server.is_some_and(|site| {
@@ -717,10 +735,7 @@ fn prioritize(g: &Game, accounts: &[Account], parts: &mut [(u8, usize, i16)], ow
         let mut scopes: Vec<_> = group.iter().map(|p| accounts[p.1].scope(g)).collect();
         for i in 0..group.len() {
             let rest = &scopes[i..];
-            if let Some(j) = rest
-                .iter()
-                .position(|&scope| !rest.iter().any(|s| s.narrower_than(scope)))
-            {
+            if let Some(j) = CreditScope::first_narrowest(rest) {
                 scopes[i..=i + j].rotate_right(1);
                 group[i..=i + j].rotate_right(1);
             }

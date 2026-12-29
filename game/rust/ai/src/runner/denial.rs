@@ -62,7 +62,7 @@ impl Seat<'_> {
                 }
                 let candidate = horizon::possible_layer(layer, id, &site.id);
                 self.layer_cost(&candidate)
-                    .map(|q| q.ordinary(0))
+                    .map(|q| q.total())
                     .is_none_or(|n| n > cash)
             };
             if let Some(id) = layer.print() {

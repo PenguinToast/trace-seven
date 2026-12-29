@@ -23,9 +23,9 @@ impl<'a> Route<'a> {
     /// The shared inner forecast uses the observed rig. Keep the route
     /// ledger authoritative once a tool has changed, or a later run
     /// could reuse a spent counter or an encounter-limited breaker.
-    fn partial_layer(&mut self, ice: &Seen, full: i64) -> bool {
+    fn partial_layer(&mut self, ice: &Seen, full: LayerCost) -> bool {
         let actor = self.actor;
-        if full <= 0
+        if full.total() <= 0
             || actor.level != ARCHITECT
             || !self.first_leg
             || self.via.is_some()
@@ -47,7 +47,10 @@ impl<'a> Route<'a> {
             || tolls::passing(self.site) > 0
             || tolls::layer_damage(ice) > 0
             || encounters::encounter_hit(ice) > 0
-            || actor.encounter_funds(ice, &self.site.id, Some(full)).entry > 0
+            || actor
+                .encounter_funds(ice, &self.site.id, Some(full.total()))
+                .entry
+                > 0
         {
             return false;
         }
@@ -56,7 +59,7 @@ impl<'a> Route<'a> {
         let wallet = BreakWallet {
             cash: self.left.cash,
             temporary: self.left.temporary,
-            held: self.carry.breaker_bank,
+            held: self.carry.breaker_bank.clone(),
             grip: self.left.hand,
             clicks: self.left.clicks,
         };
@@ -137,30 +140,31 @@ impl<'a> Route<'a> {
                     continue;
                 };
                 let price = ending.settle(price, tool.power, tool.virus);
+                let bill = LayerCost::ability(ice, tool.face, price);
+                let due = bill.quote(self.left.temporary, &self.carry.breaker_bank);
                 if price.subtype && tool.changed
                     || price.power > tool.power
                     || price.virus > tool.virus
                     || price.grip > self.left.hand
-                    || price.credits
-                        > self.left.cash + self.left.temporary + self.carry.breaker_bank
+                    || !bill.eligible(&self.carry.breaker_bank)
+                    || due.pool > self.left.cash
                 {
                     continue;
                 }
-                if best
-                    .as_ref()
-                    .is_none_or(|(_, held, loss): &(usize, BreakCost, i64)| {
-                        (price.credits + price.grip, price.retire, used)
-                            < (held.credits + held.grip, held.retire, *loss)
-                    })
-                {
-                    best = Some((i, price, used));
+                let key = (
+                    due.pool + due.temporary + price.grip,
+                    price.retire,
+                    used,
+                    price.credits,
+                );
+                if best.as_ref().is_none_or(|(old, _, _, _)| key < *old) {
+                    best = Some((key, i, price, bill));
                 }
             }
         }
         if let Some(fee) = crate::tolls::row_tolls(&ice.subs)
-            && best.as_ref().is_none_or(|(_, price, _)| {
-                let bill = LayerCost::activations(price.credits, price.ordinary)
-                    .quote(self.left.temporary, self.carry.breaker_bank);
+            && best.as_ref().is_none_or(|(_, _, price, cost)| {
+                let bill = cost.quote(self.left.temporary, &self.carry.breaker_bank);
                 fee < bill.pool + bill.temporary
                     || fee == bill.pool + bill.temporary && price.grip > 0
                     || price.grip > 0
@@ -170,11 +174,11 @@ impl<'a> Route<'a> {
                             BreakWallet {
                                 cash: self.left.cash,
                                 temporary: self.left.temporary,
-                                held: self.carry.breaker_bank,
+                                held: self.carry.breaker_bank.clone(),
                                 grip: self.left.hand,
                                 clicks: self.left.clicks,
                             },
-                            LayerCost::activations(price.credits, price.ordinary),
+                            *cost,
                             price.grip,
                             fee,
                         )
@@ -183,17 +187,17 @@ impl<'a> Route<'a> {
         {
             return true;
         }
-        if let Some((i, price, used)) = best {
+        if let Some(((_, _, used, _), i, price, bill)) = best {
             self.unbroken = false;
             if price.power + price.virus + price.grip + used == 0
                 && !price.retire
                 && !price.subtype
-                && self.partial_layer(ice, price.credits)
+                && self.partial_layer(ice, bill)
             {
                 return true;
             }
             self.consume_viruses(used, true);
-            if !self.pay_layer(LayerCost::activations(price.credits, price.ordinary)) {
+            if !self.pay_layer(bill) {
                 return false;
             }
             self.left.hand -= price.grip;

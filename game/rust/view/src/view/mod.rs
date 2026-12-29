@@ -12,7 +12,9 @@ mod corp;
 mod encounter;
 mod funding;
 mod message;
+mod order;
 mod outcome;
+pub use order::{OrderedInstruction, ordered_instruction};
 mod price;
 pub use price::{approach_hint, hq_explanation, price_explanation, rez_shortfall};
 mod pending;
@@ -25,6 +27,7 @@ use seat::{DecisionView, RunView};
 use selection::SelectionView;
 
 use crate::priority::{self, Mode, Opening, Pause};
+pub use crate::terms::PickPurpose;
 use crate::visibility::Zone;
 pub use crate::visibility::visit_slots;
 use crate::{Action, Game, Kind, Phase, Piece, PrintId, Side, Uid, card, definition, run, runner};

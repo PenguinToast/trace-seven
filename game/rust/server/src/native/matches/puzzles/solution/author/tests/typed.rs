@@ -30,7 +30,7 @@ pub(super) fn capture(def: &Value, view: &Value, index: usize, plan: &Value) -> 
 }
 
 #[test]
-fn a_generic_placement_keeps_its_effect_without_inventing_a_script_purpose() {
+fn a_placement_records_its_rule_even_when_the_view_omits_the_hint() {
     let mut def = opponent_opening();
     def.as_object_mut().unwrap().remove("active");
     def["clicks"] = 3.into();
@@ -48,10 +48,10 @@ fn a_generic_placement_keeps_its_effect_without_inventing_a_script_purpose() {
     assert!(menu.seat.offers.len() > 1);
     for (i, option) in menu.seat.offers.iter().enumerate() {
         assert!(option.advances_target());
-        assert_eq!(option.pick_purpose, None);
+        assert_eq!(option.pick_purpose, Some("advance"));
         assert!(v["actions"][i].get("pickPurpose").is_none());
         let recorded = menu.record(i).unwrap();
-        assert!(json!(recorded)["purpose"].is_null());
+        assert_eq!(json!(recorded)["purpose"], "advance");
         assert_eq!(recorded.offered(&menu).unwrap().index, i);
     }
 }

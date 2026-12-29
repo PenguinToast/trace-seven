@@ -73,12 +73,7 @@ impl Consequence {
 }
 
 pub fn consequence(id: PrintId, row: Row) -> Option<Consequence> {
-    if let RowLabel::Borrowed(template) = row.label {
-        return consequence(
-            template.print(),
-            template.lookup().expect("Resolved row template"),
-        );
-    }
+    let id = row.text_print(id);
     let sub = row.instruction;
     use Subroutine::*;
     use trace7_cards::ice::{AfterDamage, InstallFrom, Penalty, Risk};
@@ -490,11 +485,7 @@ impl Passage {
             // quoting its size. A fixed printed instruction still determines
             // exactly how much remains for the next row.
             Subroutine::OnFire(_) => {
-                let source = match row.label {
-                    RowLabel::Borrowed(template) => template.print(),
-                    RowLabel::GrantedBy(source, _) => source,
-                    _ => id,
-                };
+                let source = row.text_print(id);
                 let mut steps = trace7_cards::effects(source, crate::Event::Subroutine);
                 match (steps.next(), steps.next()) {
                     (Some(Effect::Corp(trace7_cards::CorpEffect::LoseRunnerCredits(n))), None) => {

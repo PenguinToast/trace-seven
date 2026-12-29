@@ -85,8 +85,7 @@ pub(super) fn offer(g: &Game, choice: Choice) -> Value {
                     row
                 }
                 Install => actions::pick_install(g, card),
-                Recover { .. } => actions::select(g, card, "recover"),
-                _ => actions::select(g, card, "trash"),
+                _ => actions::select(g, card),
             };
             if let Recover { top } = p.question {
                 let verb = if top { "To top" } else { "To bottom" };

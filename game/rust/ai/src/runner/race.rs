@@ -134,26 +134,13 @@ impl Seat<'_> {
             lines.push((pass, None));
         }
         if !held.is_empty() && !site.ice.is_empty() {
-            let freed: i64 = self
-                .view
-                .rig
-                .iter()
-                .filter(|p| !self.retains(p))
-                .filter_map(|p| p.id)
-                .map(|id| self.install_memory(id))
-                .sum();
-            let occupied = (r.memory - freed).max(0)
-                + self
-                    .projected_install
-                    .and_then(|p| p.id)
-                    .map_or(0, |id| self.install_memory(id));
             for tool in held.iter().filter(|p| {
                 BreakGoal::Access.allows(p) && rules(*p).is_some_and(|d| d.breaker.is_some())
             }) {
                 let Some(id) = tool.id else {
                     continue;
                 };
-                if self.install_memory(id) + occupied > r.max_memory {
+                if self.grip_install(id).space() < 0 {
                     continue;
                 }
                 let mut pass = planning::Spend {

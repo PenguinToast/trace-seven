@@ -267,7 +267,7 @@ pub(super) fn pick_install(g: &Game, p: &Piece) -> Value {
 }
 
 pub(super) fn pick_install_at(g: &Game, p: &Piece, cost: i16) -> Value {
-    let mut row = select(g, p, "install");
+    let mut row = select(g, p);
     install_runner(g, p, &mut row, false);
     if cost > 0 && runner::program_hosts::destinations(g, p).next().is_some() {
         return row;
@@ -296,12 +296,8 @@ pub(super) fn pick_install_at(g: &Game, p: &Piece, cost: i16) -> Value {
     row
 }
 
-pub(super) fn select(g: &Game, p: &Piece, purpose: &str) -> Value {
-    let mut row = link(g, p, printed(p.id).action("select"));
-    if !purpose.is_empty() {
-        row["pickPurpose"] = purpose.into();
-    }
-    row
+pub(super) fn select(g: &Game, p: &Piece) -> Value {
+    link(g, p, printed(p.id).action("select"))
 }
 
 pub(super) fn answer_message(yes: bool) -> Message {
@@ -332,13 +328,181 @@ pub fn action(g: &Game, a: &Action) -> Value {
     render(g, a, g.breaker_amount_hint().as_ref())
 }
 
+// Some prompts deliberately use their own verb or a neutral mixed menu.
+// The underlying selection still has the same meaning in a recording.
+fn selection_hint(g: &Game, a: &Action, row: &mut Value) {
+    use trace7_cards::{
+        CorpEffect as C, Orders as O, Selection as S,
+        selection::{Aside, Instead, RunInstruction},
+    };
+    let Some(purpose) = g.selection_purpose(a) else {
+        return;
+    };
+    if row.is_null() {
+        return;
+    }
+    match a {
+        Action::Select(_) if purpose == PickPurpose::PreventDamage => return,
+        Action::Select(_) if g.prevention.is_none() && g.phase != Phase::Replace => {
+            match g
+                .prompt
+                .map(|q| q.effect)
+                .or_else(|| g.start_question().map(|q| q.instruction()))
+            {
+                Some(Effect::RunnerPile(rule)) => {
+                    if let Some(marker) = pending::pile_marker(g, rule) {
+                        row["pickPurpose"] = marker.key().into();
+                    }
+                    return;
+                }
+                Some(Effect::BottomBeforeDraw(_) | Effect::BottomBeforeSharedDraw(_)) => {
+                    row["pickPurpose"] = PickPurpose::Discard.key().into();
+                    return;
+                }
+                Some(Effect::Corp(C::Batch(batch))) if g.batch_terms(batch).purpose.is_none() => {
+                    return;
+                }
+                Some(Effect::Corp(C::Orders(
+                    O::PlaceAnywhere(_) | O::OptionalPlaceAnywhere(_),
+                ))) if g.placement_offer().purpose.is_none() => return,
+                Some(Effect::Corp(C::SelectCards(S::Transfer { .. })))
+                    if !matches!(
+                        g.prompt
+                            .and_then(|q| crate::corp_extra::orders::printed(g, q.source)),
+                        Some(trace7_cards::orders::Rule::Transfer { purposes: true, .. })
+                    ) =>
+                {
+                    return;
+                }
+                Some(
+                    Effect::DiscardExcessGrip
+                    | Effect::TrashThenOrderStack(_)
+                    | Effect::ToGrip(_)
+                    | Effect::Corp(
+                        C::InstallIceAnywhere
+                        | C::BuildRemote { .. }
+                        | C::AdvanceTimes { .. }
+                        | C::SelectCards(
+                            S::ChooseTransferDestination
+                            | S::OfferPaidRootAdvancement(_)
+                            | S::ArchiveOperation
+                            | S::DerezCopies(_)
+                            | S::BottomHq
+                            | S::BottomDrawn
+                            | S::ReturnTop
+                            | S::BottomUsedBreaker
+                            | S::OrderTop(_)
+                            | S::RecycleAgendaForPoints,
+                        )
+                        | C::Orders(
+                            O::MoveAllAdvancements
+                            | O::PlaceIndividually(_)
+                            | O::AdvanceFreshIce
+                            | O::Arrange(_)
+                            | O::ChooseUpgrade
+                            | O::PlayTopOperations(_)
+                            | O::PlayOperations { .. }
+                            | O::DerezOrPublicity(_)
+                            | O::TrashIceForInstall
+                            | O::TrashVirus,
+                        ),
+                    )
+                    | Effect::OrderRd {
+                        side: Side::Runner, ..
+                    }
+                    | Effect::OrderStack(_)
+                    | Effect::Aside(Aside::Pick)
+                    | Effect::RunInstruction(
+                        RunInstruction::DerezUpTo(_)
+                        | RunInstruction::PayWithRig { .. }
+                        | RunInstruction::InstallFacedown(_),
+                    )
+                    | Effect::ReplaceBreach(Instead::RemoveAdvancement { .. })
+                    | Effect::Corp(
+                        C::TrashResources { count: 1, .. }
+                        | C::SelectCards(S::TrashRevealedGrip | S::DerezToBoost { .. })
+                        | C::Orders(O::PlaceOn {
+                            target: trace7_cards::orders::Placement::AdvanceableIce,
+                            ..
+                        }),
+                    ),
+                ) => return,
+                Some(Effect::RezPayment(_))
+                    if purpose == PickPurpose::Derez
+                        || g.forfeit_substitutes().next().is_some() =>
+                {
+                    return;
+                }
+                Some(Effect::Corp(C::ForfeitCost)) if g.forfeit_substitutes().next().is_some() => {
+                    return;
+                }
+                Some(Effect::Corp(C::Orders(O::InstallFrom(_) | O::InstallSeveral { .. })))
+                    if g.prompt.is_some_and(|q| {
+                        !crate::corp_extra::orders::install::terms(g, q.source).purpose
+                    }) =>
+                {
+                    return;
+                }
+                Some(Effect::Corp(C::Orders(O::AdvanceLocal)))
+                    if matches!(
+                        g.prompt
+                            .and_then(|q| crate::corp_extra::orders::printed(g, q.source)),
+                        Some(trace7_cards::orders::Rule::AdvanceLocal {
+                            targets: trace7_cards::orders::LocalCards::OtherRoot,
+                            ..
+                        })
+                    ) =>
+                {
+                    return;
+                }
+                None if g.run.as_ref().is_some_and(|r| {
+                    matches!(r.phase, run::Window::SelectTrash)
+                        && r.trash.is_some_and(|rule| {
+                            rule.alternative.prompt() == trace7_cards::ice::TrashPrompt::ContinueRun
+                        })
+                }) =>
+                {
+                    return;
+                }
+                _ => {}
+            }
+        }
+        Action::Runner(runner::Choice::Pick(_)) if matches!(g.runner_pending,Some(runner::Pending::SelectForStorage{source,..}) if runner::holding::batch_rule(g,source).is_none_or(|rule|rule.group.is_some())) =>
+        {
+            return;
+        }
+        Action::Runner(runner::Choice::Resource(_)) => {
+            if let Some(runner::Pending::Resource(p)) = &g.runner_pending {
+                match p.question {
+                    crate::resource::Question::Recover { .. } => {
+                        row["pickPurpose"] = PickPurpose::Recover.key().into();
+                        return;
+                    }
+                    crate::resource::Question::Reveal(_) => return,
+                    _ => {}
+                }
+            }
+        }
+        Action::Encounter(run::Choice::Root(_) | run::Choice::Archives(_))
+            if g.run.as_ref().is_some_and(|r| r.direct_accesses.is_some()) =>
+        {
+            return;
+        }
+        _ => {}
+    }
+    row["pickPurpose"] = purpose.key().into();
+}
+
 fn render(g: &Game, a: &Action, hint: Option<&Action>) -> Value {
     if let Some(batch) = &g.prevention
         && g.funding.is_none()
     {
-        return prevention::action(g, batch, a);
+        let mut row = prevention::action(g, batch, a);
+        selection_hint(g, a, &mut row);
+        return row;
     }
     let mut row = offer(g, a);
+    selection_hint(g, a, &mut row);
     // Only hide the printed activation that the full shortcut actually uses.
     if let Action::Encounter(run::Choice::Break { uid, .. } | run::Choice::Alternate { uid, .. })
     | Action::Ability { uid, .. } = a
@@ -435,7 +599,7 @@ fn offer(g: &Game, a: &Action) -> Value {
             let Some(p) = g.piece(*uid) else {
                 return Value::Null;
             };
-            let mut row = select(g, p, "discard");
+            let mut row = select(g, p);
             row["discardCount"] = g.discard_count(a).into();
             row
         }

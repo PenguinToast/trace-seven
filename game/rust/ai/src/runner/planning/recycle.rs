@@ -376,7 +376,7 @@ impl Seat<'_> {
                 && let Some((i, _)) = offers
                     .iter()
                     .enumerate()
-                    .filter(|(_, a)| a.pick_purpose == Some("recover") && !a.unselect)
+                    .filter(|(_, a)| a.pick_purpose == Some("returnToDeck") && !a.unselect)
                     .min_by_key(|(_, a)| {
                         (a.id.and_then(reset).is_none(), self.discard_from_grip(a))
                     })

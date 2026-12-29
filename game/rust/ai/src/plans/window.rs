@@ -101,7 +101,7 @@ impl Seat<'_> {
             .filter_map(|p| p.id.map(crate::income::repeatable_rate))
             .max()
             .unwrap_or(1);
-        let unused = self.projected_free_memory();
+        let unused = self.projected_memory().unused();
         for p in self.rig().filter(|p| !p.suppressed) {
             let Some(id) = p.id else { continue };
             let Some(d) = definition(id) else { continue };

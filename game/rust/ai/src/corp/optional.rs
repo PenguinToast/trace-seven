@@ -350,7 +350,12 @@ impl Seat<'_> {
                     .rig()
                     .find(|p| !p.suppressed && Some(&p.uid) == a.card.as_ref())?;
                 let after = self.accounts_after(site, None, Some(card), false);
-                let cash = bank.ordinary + bank.program - after.ordinary - after.program;
+                let ice = run.ice.as_ref().map_or("", |ice| ice.uid.as_str());
+                let cash = bank.ordinary + bank.program.usable_by(self.rig(), ice)
+                    - after.ordinary
+                    - after
+                        .program
+                        .usable_by(self.rig().filter(|p| p.uid != card.uid), ice);
                 let muted = Seat {
                     retired: Some(card),
                     estimates: Default::default(),

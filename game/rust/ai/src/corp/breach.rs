@@ -114,7 +114,6 @@ impl Seat<'_> {
 
     pub(super) fn initiator_bonus(&self, name: &str, purged: bool) -> i64 {
         let live = self.view.run.as_ref().filter(|r| r.server == name);
-        let runner = &self.view.runner;
         let mut best = 0;
         let success = self.arrival_succeeds(name);
         let source_bonus = |spec: &trace7_rules::cards::Run, counters: i64| {
@@ -123,7 +122,7 @@ impl Seat<'_> {
             }
             spec.extra_access
                 .on_arrival(success)
-                .count(runner.max_memory - runner.memory, counters)
+                .count(self.projected_memory().unused(), counters)
         };
         if let Some(run) = live
             .and_then(|r| r.source)

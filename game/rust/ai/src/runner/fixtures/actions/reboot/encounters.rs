@@ -53,7 +53,7 @@ fn reserved(s: &Seat<'_>, site: &str, index: usize) -> Option<(i64, i64, i64)> {
     let payment = s
         .allocation(layers.iter().rev(), s.view.runner.hand_size as i64, None)?
         .layer(&layers[index])??;
-    Some((payment.credits, payment.grip, payment.power))
+    Some((payment.price.credits, payment.price.grip, payment.power))
 }
 
 // rebootEncounters:28
@@ -369,6 +369,138 @@ fn restricted_breaker_funding_is_spent_once_across_two_walls() {
     assert_eq!(prize(&p, None), Some(3));
     attack(&mut p);
     assert_eq!(p.game.rig[1].credits, 0);
+}
+
+#[test]
+fn a_mixed_rig_spends_only_the_chosen_breakers_account() {
+    for (sponsor, expected) in [("dyson_fractal_generator", true), ("lockpick", false)] {
+        let mut p = contest(
+            &["ice_wall"],
+            json!(["cleaver","gordian_blade",{"id":sponsor,"counters":{"credit":1}}]),
+            json!({"runner":{"credits":0}}),
+        );
+        assert_eq!(prize(&p, None), expected.then_some(3), "{sponsor}");
+        assert_eq!(
+            inspect(&mut p, Corp, |s| s.run_defense("remote1", 0, None).0),
+            i64::from(!expected),
+            "{sponsor}"
+        );
+        if expected {
+            attack(&mut p);
+            assert_eq!((p.game.runner.credits, p.game.rig[2].credits), (0, 0));
+        }
+    }
+}
+
+#[test]
+fn the_identity_balance_covers_one_activation_then_refreshes_once_per_turn() {
+    let mut p = contest(
+        &["ice_wall", "ice_wall"],
+        json!(["cleaver","gordian_blade",{"id":"dyson_fractal_generator","counters":{"credit":0}}]),
+        json!({"runner":{"credits":0}}),
+    );
+    p.game.runner.identity.id = id("ele_smoke_scovak_cynosure_of_the_net").unwrap();
+    p.game.runner.identity.credits = 1;
+    assert_eq!(prize(&p, None), None);
+    for side in [Corp, Runner] {
+        inspect(&mut p, side, |s| {
+            let site = s.server("remote1");
+            let mut held = s.runner_accounts(site).program;
+            let mut refreshed = s.accounts_after(site, None, None, true).program;
+            let outer = &site.ice[1];
+            let inner = &site.ice[0];
+            assert_eq!(held.total(), 1);
+            assert_eq!(refreshed.total(), 2);
+            assert_eq!(
+                s.funded_rows(outer, &held).unwrap().pay(&mut 0, &mut held),
+                Some(0)
+            );
+            assert_eq!(
+                s.funded_rows(inner, &held).unwrap().pay(&mut 0, &mut held),
+                None
+            );
+            for wall in [outer, inner] {
+                assert_eq!(
+                    s.funded_rows(wall, &refreshed)
+                        .unwrap()
+                        .pay(&mut 0, &mut refreshed),
+                    Some(0)
+                );
+            }
+            assert_eq!(refreshed.total(), 0);
+        });
+    }
+    p.game.rig[2].credits = 1;
+    assert_eq!(prize(&p, None), Some(3));
+    assert_eq!(
+        inspect(&mut p, Corp, |s| s.run_defense("remote1", 0, None).0),
+        0
+    );
+    attack(&mut p);
+    assert_eq!(
+        (
+            p.game.runner.credits,
+            p.game.runner.identity.credits,
+            p.game.rig[2].credits
+        ),
+        (0, 0, 0)
+    );
+}
+
+#[test]
+fn a_spent_stealth_pump_cannot_be_replaced_by_pool_money_on_the_inner_gate() {
+    let mut p = contest(
+        &["tollbooth", "tollbooth"],
+        json!(["refractor",{"id":"cloak","counters":{"credit":0}}]),
+        json!({"runner":{"credits":9}}),
+    );
+    p.game.runner.identity.id = id("ele_smoke_scovak_cynosure_of_the_net").unwrap();
+    p.game.runner.identity.credits = 1;
+    assert_eq!(prize(&p, None), None);
+    p.game.rig[1].credits = 1;
+    p.game.runner.credits = 8;
+    assert_eq!(prize(&p, None), Some(3));
+    attack(&mut p);
+    assert_eq!(
+        (
+            p.game.runner.credits,
+            p.game.runner.identity.credits,
+            p.game.rig[1].credits
+        ),
+        (0, 0, 0)
+    );
+}
+
+#[test]
+fn a_narrow_outer_payment_saves_the_shared_account_for_a_different_breaker() {
+    let mut p = contest(
+        &["enigma", "ice_wall"],
+        json!(["cleaver","gordian_blade",{"id":"spinal_modem","counters":{"credit":2}},{"id":"dyson_fractal_generator","counters":{"credit":1}}]),
+        json!({"runner":{"credits":0}}),
+    );
+    for side in [Corp, Runner] {
+        inspect(&mut p, side, |s| {
+            let site = s.server("remote1");
+            let mut held = s.runner_accounts(site).program;
+            let mut cash = 0;
+            let outer = &site.ice[1];
+            let inner = &site.ice[0];
+            assert_eq!(
+                s.funded_rows(outer, &held)
+                    .unwrap()
+                    .pay(&mut cash, &mut held),
+                Some(0)
+            );
+            let decoder = s.rig().find(|q| q.id == id("gordian_blade").ok()).unwrap();
+            let bill = s.tool_bill(inner, decoder).unwrap();
+            assert_eq!(bill.total(), 2);
+            assert_eq!(bill.pay(&mut cash, &mut held), Some(0));
+            assert_eq!(held.total(), 0);
+        });
+    }
+    assert_eq!(prize(&p, None), Some(3));
+    attack(&mut p);
+    assert_eq!((p.game.rig[2].credits, p.game.rig[3].credits), (0, 0));
 }
 
 // rebootEncounters:236

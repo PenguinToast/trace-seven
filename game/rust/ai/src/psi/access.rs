@@ -197,15 +197,15 @@ impl Seat<'_> {
     pub(super) fn obstacle(&self, ice: &[Seen], credits: i64, forced: bool) -> Obstacle {
         let mut cost = Obstacle::default();
         let mut bank = credits;
-        let mut held = self
-            .view
-            .run
-            .as_ref()
-            .filter(|r| !r.no_spend)
-            .map_or(0, |r| {
-                let site = self.server(&r.server);
-                self.runner_accounts(site).program
-            });
+        let mut held =
+            self.view
+                .run
+                .as_ref()
+                .filter(|r| !r.no_spend)
+                .map_or_else(Default::default, |r| {
+                    let site = self.server(&r.server);
+                    self.runner_accounts(site).program
+                });
         let stopped = || Obstacle {
             risk: f64::INFINITY,
             paid: credits + 1,
@@ -223,13 +223,11 @@ impl Seat<'_> {
             };
             cost.paid += fee;
             cost.risk += fee as f64;
-            let price = self.row_price(f);
+            let price = self.funded_rows(f, &held);
             let damage = self.unbroken_damage(f);
             if forced
                 && damage > grip
-                && self
-                    .survival_price(f, grip)
-                    .is_none_or(|n| LayerCost::paid().with_break(n).ordinary(held) > bank)
+                && self.survival_price(f, grip, &held).is_none_or(|n| n > bank)
                 && !self.can_avoid()
             {
                 return Obstacle {
@@ -243,14 +241,12 @@ impl Seat<'_> {
                 .iter()
                 .any(|row| row.effect.end == Some("run") || row.effect.no_steal);
             if blocks {
-                let Some(n) =
-                    price.and_then(|p| LayerCost::paid().with_break(p).pay(&mut bank, &mut held))
-                else {
+                let Some(n) = price.and_then(|p| p.pay(&mut bank, &mut held)) else {
                     return stopped();
                 };
                 cost.paid += n;
             }
-            cost.risk += price.unwrap_or(damage * 2) as f64;
+            cost.risk += price.map(LayerCost::total).unwrap_or(damage * 2) as f64;
         }
         cost
     }
@@ -293,10 +289,10 @@ impl Seat<'_> {
                 && self.view.servers.iter().flat_map(|s| &s.ice).any(|p| {
                     let entry = LayerCost::enter(p);
                     p.uid != layer.uid
-                        && entry.ordinary(held) <= bid
+                        && entry.total() <= bid
                         && self
-                            .survival_price(p, grip)
-                            .is_none_or(|n| entry.with_break(n).ordinary(held) > bid)
+                            .survival_price(p, grip, &held)
+                            .is_none_or(|n| entry.total() + n > bid)
                 })
             {
                 return true;
@@ -315,16 +311,15 @@ impl Seat<'_> {
                 .unwrap_or(0);
             let Some(fee) = self
                 .rig()
-                .filter_map(|p| self.breaker_price_at(p, layer, strength, stops))
-                .min()
+                .filter_map(|p| {
+                    let q = self.breaker_quote_at(p, layer, strength, stops)?;
+                    Some(LayerCost::ability(layer, p, q))
+                })
+                .min_by_key(|q| (q.ordinary(&held), q.total()))
             else {
                 return false;
             };
-            if LayerCost::paid()
-                .with_break(fee)
-                .pay(&mut bid, &mut held)
-                .is_none()
-            {
+            if fee.pay(&mut bid, &mut held).is_none() {
                 return false;
             }
         }

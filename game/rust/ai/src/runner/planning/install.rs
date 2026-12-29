@@ -2,6 +2,7 @@
 //! copy to it. Strength and counters see the resulting position.
 use super::*;
 use trace7_rules::cards::{Event, effects, ice::Strength};
+use trace7_rules::runner::memory::Allocation;
 
 #[derive(Clone, Copy)]
 enum Origin<'a> {
@@ -30,6 +31,52 @@ pub(crate) struct InstallMove<'a> {
 }
 
 impl Seat<'_> {
+    pub(crate) fn projected_memory(&self) -> Allocation {
+        self.before_install(false)
+    }
+
+    fn before_install(&self, from_grip: bool) -> Allocation {
+        *self.estimates.memory[usize::from(from_grip)].get_or_init(|| {
+            self.view
+                .allocate_memory(self.projected_grip() - i16::from(from_grip), self.rig())
+        })
+    }
+
+    fn projected_grip(&self) -> i16 {
+        let grip = if self.corp() {
+            self.view.runner.hand_size
+        } else {
+            self.hand.len()
+        };
+        let moved = self.projected_install.is_some_and(|tool| {
+            !self.corp() && !tool.uid.is_empty() && self.hand.iter().any(|p| p.uid == tool.uid)
+        });
+        grip as i16 - i16::from(moved)
+    }
+
+    /// Reserve successive grip installs in order, including earlier grants.
+    /// The caller knows the grip after any draw or search.
+    pub(crate) fn programs_fit(
+        &self,
+        mut grip: i16,
+        ids: impl IntoIterator<Item = PrintId>,
+    ) -> bool {
+        let mut bought = Vec::<Seen>::new();
+        for id in ids {
+            grip -= 1;
+            let room = self.view.allocate_memory(grip, self.rig().chain(&bought));
+            if room.accepting(id).free() < 0 {
+                return false;
+            }
+            grip -= self.install_damage(id) as i16;
+            bought.push(Seen {
+                id: Some(id),
+                ..Default::default()
+            });
+        }
+        true
+    }
+
     pub(crate) fn new_install(&self, id: PrintId) -> InstallMove<'_> {
         InstallMove {
             seat: self,
@@ -103,15 +150,21 @@ impl<'a> InstallMove<'a> {
     }
 
     fn leaving(&self, p: &Seen) -> bool {
-        self.earlier.spent.contains(&p.uid.as_str())
-            || self.retired.is_some_and(|gone| {
-                std::ptr::eq(gone, p)
-                    || !p.uid.is_empty()
-                        && (gone.uid == p.uid || gone.hosted.iter().any(|child| child.uid == p.uid))
-            })
+        fn removes(gone: &Seen, p: &Seen) -> bool {
+            std::ptr::eq(gone, p)
+                || !p.uid.is_empty() && gone.uid == p.uid
+                || gone.hosted.iter().any(|child| removes(child, p))
+        }
+        self.retired.is_some_and(|gone| removes(gone, p))
+            || !self.earlier.spent.is_empty()
+                && self
+                    .seat
+                    .rig()
+                    .chain(self.earlier.initial)
+                    .any(|gone| self.earlier.spent.contains(&gone.uid.as_str()) && removes(gone, p))
     }
 
-    fn rig(&self) -> impl Iterator<Item = &'a Seen> + Clone + '_ {
+    pub(super) fn rig(&self) -> impl Iterator<Item = &'a Seen> + Clone + '_ {
         self.seat
             .rig()
             .chain(self.earlier.initial)
@@ -128,22 +181,35 @@ impl<'a> InstallMove<'a> {
             .install_price_on(self.id, from, previous, self.rig())
     }
 
+    /// The incoming program must fit before its own grants or counters
+    /// become active. Installed strength observes the second, settled rig.
     pub(crate) fn space(&self) -> i64 {
-        let s = self.seat;
-        let leaving: i64 = s
-            .rig()
-            .filter(|p| self.leaving(p))
-            .map(|p| s.memory_delta(p))
-            .sum();
-        let arriving: i64 = self
-            .earlier
-            .initial
-            .into_iter()
-            .filter(|p| !self.leaving(p))
-            .chain(self.earlier.tools)
-            .map(|p| s.memory_delta(p))
-            .sum();
-        s.projected_free_memory() - leaving + arriving - s.install_memory(self.id)
+        let room = if self.retired.is_none()
+            && self.earlier.initial.is_none()
+            && self.earlier.tools.is_empty()
+            && self.earlier.spent.is_empty()
+        {
+            self.seat
+                .before_install(matches!(self.origin, Origin::Grip(_)))
+        } else {
+            self.seat
+                .view
+                .allocate_memory(self.entry_grip(), self.rig())
+        };
+        room.accepting(self.id).free()
+    }
+
+    pub(in crate::runner) fn unused(&self) -> i64 {
+        self.installed_memory(&Seen {
+            id: Some(self.id),
+            ..Default::default()
+        })
+        .unused()
+    }
+    fn installed_memory(&self, tool: &Seen) -> Allocation {
+        self.seat
+            .view
+            .allocate_memory(self.grip(), self.rig().chain([tool]))
     }
 
     pub(crate) fn heap_uid(&self) -> Option<&'a str> {
@@ -170,21 +236,18 @@ impl<'a> InstallMove<'a> {
             .count() as i16
     }
 
-    pub(in crate::runner) fn grip(&self) -> i16 {
+    pub(in crate::runner) fn entry_grip(&self) -> i16 {
         let s = self.seat;
-        let n = if s.corp() {
-            s.view.runner.hand_size
-        } else {
-            s.hand.len()
-        };
+        let n = s.projected_grip();
         let initial = self
             .earlier
             .initial
             .is_some_and(|tool| !s.corp() && s.hand.iter().any(|p| p.uid == tool.uid));
-        n as i16
-            - i16::from(initial)
-            - i16::from(matches!(self.origin, Origin::Grip(_)))
-            - s.install_damage(self.id) as i16
+        n - i16::from(initial) - i16::from(matches!(self.origin, Origin::Grip(_)))
+    }
+
+    pub(in crate::runner) fn grip(&self) -> i16 {
+        self.entry_grip() - self.seat.install_damage(self.id) as i16
     }
 
     pub(crate) fn program(&self, target: &Server) -> Seen {
@@ -206,8 +269,9 @@ impl<'a> InstallMove<'a> {
         if let Origin::Grip(Some(uid)) | Origin::Heap(uid) = self.origin {
             tool.uid = uid.to_owned();
         }
-        tool.stealth = Seat::stealth_in(id, Some(&target.id), self.rig());
-        tool.counters.power = rig::counted_power(id, || self.space()).unwrap_or_default();
+        tool.stealth = self.seat.stealth_in(id, Some(&target.id), self.rig());
+        tool.counters.power =
+            rig::counted_power(id, || self.installed_memory(&tool).unused()).unwrap_or_default();
         self.seat.install_counters(&mut tool, id, self.rig());
         tool.counters.power += power.unwrap_or_default();
         let bonus = definition(id).and_then(|d| d.strength).map_or(0, |f| {
@@ -216,7 +280,7 @@ impl<'a> InstallMove<'a> {
                 id,
                 target,
                 piece: &tool,
-                change: Some(*self),
+                change: Some((*self, &tool)),
                 viruses: self.seat.counted_viruses_in(&tool, false, self.rig()),
             })
         });
@@ -231,12 +295,12 @@ struct Installation<'a> {
     target: &'a Server,
     piece: &'a Seen,
     viruses: i64,
-    change: Option<InstallMove<'a>>,
+    change: Option<(InstallMove<'a>, &'a Seen)>,
 }
 
 impl Installation<'_> {
     fn count(&self, test: impl Fn(PrintId) -> bool) -> i16 {
-        if let Some(change) = self.change {
+        if let Some((change, _)) = self.change {
             change
                 .rig()
                 .filter_map(|p| p.id)
@@ -254,11 +318,14 @@ impl Installation<'_> {
 }
 impl Strength for Installation<'_> {
     fn core(&self) -> i16 {
-        i16::from(self.board.runner.core) + self.change.map_or(0, |m| m.seat.install_injury(m.id).1)
+        i16::from(self.board.runner.core)
+            + self
+                .change
+                .map_or(0, |(m, _)| m.seat.install_injury(m.id).1)
     }
     fn grip(&self) -> i16 {
         self.change
-            .map_or(self.board.runner.hand_size as i16, |m| m.grip().max(0))
+            .map_or(self.board.runner.hand_size as i16, |(m, _)| m.grip().max(0))
     }
     fn installed_this_turn(&self) -> bool {
         true
@@ -273,7 +340,7 @@ impl Strength for Installation<'_> {
         self.count(|id| id.card().kind == Kind::Program)
     }
     fn heap_subtype(&self, subtype: &str) -> i16 {
-        if let Some(change) = self.change {
+        if let Some((change, _)) = self.change {
             return change.heap_subtype(subtype);
         }
         self.board
@@ -291,9 +358,11 @@ impl Strength for Installation<'_> {
         self.installed_subtype("icebreaker")
     }
     fn unused_memory(&self) -> i16 {
-        let r = &self.board.runner;
         self.change
-            .map_or(r.max_memory - r.memory, |m| m.space())
+            .map_or_else(
+                || self.board.unused_memory(),
+                |(m, added)| m.installed_memory(added).unused(),
+            )
             .max(0) as i16
     }
     fn tags(&self) -> u16 {
@@ -703,7 +772,7 @@ impl Seat<'_> {
             .visible_install(added.id?, Some(&added.uid))
             .retiring(retired);
         context.viruses = self.counted_viruses_in(original, false, change.rig().chain([added]));
-        context.change = Some(change);
+        context.change = Some((change, added));
         let change = bonus(&context) - before;
         (change != 0).then(|| Seen {
             strength: Some(old + i64::from(change)),

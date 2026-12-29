@@ -30,22 +30,18 @@ impl Harm {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(crate) struct BreakWallet {
     pub cash: i64,
     pub temporary: i64,
-    pub held: i64,
+    pub held: AbilityFunds,
     pub grip: i64,
     pub clicks: i64,
 }
 
 impl BreakWallet {
-    fn pay(mut self, fee: i64, harm: Harm) -> Option<Self> {
-        LayerCost::paid().with_break(fee).pay_from(
-            &mut self.cash,
-            &mut self.temporary,
-            &mut self.held,
-        )?;
+    fn pay(mut self, fee: LayerCost, harm: Harm) -> Option<Self> {
+        fee.pay_from(&mut self.cash, &mut self.temporary, &mut self.held)?;
         self.cash = (self.cash - harm.loss).max(0);
         self.grip -= harm.cards;
         (self.grip >= 0).then_some(self)
@@ -139,7 +135,7 @@ impl Seat<'_> {
         steal: planning::Spend,
     ) -> Option<BreakWallet> {
         if !inner.is_empty() || site_tolls(site).next().is_some() || self.success_hit(site) > 0 {
-            let path = self.finish_inner(site, inner, w)?;
+            let path = self.finish_inner(site, inner, w.clone())?;
             w.cash = (w.cash - path.drained).clamp(0, path.credits.max(0));
             w.temporary = path.credits - w.cash;
             w.clicks = path.clicks;
@@ -208,7 +204,7 @@ impl Seat<'_> {
         }
         let steal = self.known_steal_cost(site).unwrap_or_default();
         let finish = |price: LayerCost, lost| {
-            let mut w = wallet;
+            let mut w = wallet.clone();
             price.pay_from(&mut w.cash, &mut w.temporary, &mut w.held)?;
             w.grip -= lost;
             self.float_finish(site, inner, w, steal)
@@ -239,8 +235,15 @@ impl Seat<'_> {
         let fee = tolls::row_tolls(&ice.subs)?;
         let pay = self.encounter_payment(ice, BreakGoal::Access)?;
         let site = self.server(&run.server);
-        let bill = LayerCost::activations(pay.credits, pay.ordinary);
-        if !self.toll_saves_grip(site, ice, self.encounter_wallet(site), bill, pay.grip, fee) {
+        let bill = pay.bill(ice);
+        if !self.toll_saves_grip(
+            site,
+            ice,
+            self.encounter_wallet(site),
+            bill,
+            pay.price.grip,
+            fee,
+        ) {
             return None;
         }
         self.view.offers.iter().position(|a| a.kind == "continue")
@@ -252,10 +255,12 @@ impl Seat<'_> {
         ice: &Seen,
         w: BreakWallet,
         harm: Harm,
-        fee: i64,
-        full: Option<i64>,
+        fee: LayerCost,
+        full: Option<LayerCost>,
     ) -> Option<Subset> {
-        if full.is_some_and(|price| fee >= price) || harm.cards > w.grip {
+        if full.is_some_and(|price| fee.ordinary(&w.held) >= price.ordinary(&w.held))
+            || harm.cards > w.grip
+        {
             return None;
         }
         let slot = site.ice.iter().position(|p| p.uid == ice.uid)?;
@@ -282,20 +287,20 @@ impl Seat<'_> {
         }
         // Activation-dependent drains need an ordered per-source quote.
         // Do not treat the printed price alone as their cost.
-        let flows = self.encounter_funds(ice, &site.id, Some(full.unwrap_or(fee)));
+        let flows = self.encounter_funds(ice, &site.id, Some(full.unwrap_or(fee).total()));
         if flows.after + flows.between + flows.gain > 0 {
             return None;
         }
         let steal = self.known_steal_cost(site).unwrap_or_default();
-        let left = w.pay(fee, harm)?;
-        let after = self.float_finish(site, inner, left, steal)?;
+        let left = w.clone().pay(fee, harm)?;
+        let after = self.float_finish(site, inner, left.clone(), steal)?;
         if !self.corp() && self.damage_at_success(&site.id, after.grip) {
             return None;
         }
         let safe = full
-            .and_then(|price| w.pay(price, Harm::default()))
+            .and_then(|price| w.clone().pay(price, Harm::default()))
             .and_then(|paid| self.float_finish(site, inner, paid, steal));
-        let savings = safe.map(|safe| after.cash - safe.cash);
+        let savings = safe.as_ref().map(|safe| after.cash - safe.cash);
         if savings.is_some_and(|n| n <= 0) {
             return None;
         }
@@ -406,8 +411,8 @@ impl Seat<'_> {
         &self,
         ice: &Seen,
         unbroken: &[usize],
-        payment: i64,
-        full_price: Option<i64>,
+        payment: LayerCost,
+        full_price: Option<LayerCost>,
     ) -> bool {
         let Some(run) = &self.view.run else {
             return false;
@@ -439,9 +444,9 @@ impl Seat<'_> {
         site: &Server,
         ice: &Seen,
         w: BreakWallet,
-        full: i64,
+        full: LayerCost,
     ) -> Option<Subset> {
-        if full <= 0 || self.level != ARCHITECT || !ice.rezzed {
+        if full.total() <= 0 || self.level != ARCHITECT || !ice.rezzed {
             return None;
         }
         let candidates = self.float_candidates(ice);
@@ -461,8 +466,8 @@ impl Seat<'_> {
                 && self.rig().any(|p| {
                     printed(p).is_some_and(|c| c.has_subtype("decoder"))
                         && self
-                            .breaker_price(p, ice)
-                            .is_some_and(|n| n <= w.cash + w.temporary)
+                            .tool_bill(ice, p)
+                            .is_some_and(|bill| bill.ordinary(&w.held) <= w.cash + w.temporary)
                 })
             {
                 harm.tags += tags;
@@ -470,7 +475,7 @@ impl Seat<'_> {
             harm.add(&ice.subs[i])?;
             let rows = needed - n - 1;
             let fee = if rows == 0 {
-                0
+                LayerCost::paid()
             } else {
                 let Some(price) = self
                     .rig()
@@ -485,15 +490,15 @@ impl Seat<'_> {
                         }
                         let p =
                             self.breaker_quote_at(t, ice, self.encounter_strength(ice), rows)?;
-                        (p.grip + p.virus + p.power == 0).then_some(p.credits)
+                        (p.grip + p.virus + p.power == 0).then(|| LayerCost::ability(ice, t, p))
                     })
-                    .min()
+                    .min_by_key(|p| (p.ordinary(&w.held), p.total()))
                 else {
                     continue;
                 };
                 price
             };
-            if let Some(result) = self.compare_subset(site, ice, w, harm, fee, Some(full)) {
+            if let Some(result) = self.compare_subset(site, ice, w.clone(), harm, fee, Some(full)) {
                 return Some(result);
             }
         }

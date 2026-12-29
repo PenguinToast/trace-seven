@@ -200,7 +200,7 @@ impl Pressure {
                 || crate::intent::site_bound(id)
                 || d.modifiers.contains(&Modifier::HostIce)
                 || s.installed(id.name())
-                || r.memory + s.install_memory(id) > r.max_memory
+                || s.grip_install(id).space() < 0
             {
                 continue;
             }

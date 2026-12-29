@@ -20,14 +20,28 @@ fn install_host(d: &Definition, id: PrintId) -> bool {
 }
 
 impl Seat<'_> {
+    /// Carry program credits between visits, with ordinary money
+    /// and any qualifiers on it budgeted separately for each site.
+    pub(super) fn sweep_accounts(&self) -> AbilityFunds {
+        let mut held = self
+            .missing_centrals()
+            .next()
+            .map(|site| self.runner_accounts(site).program)
+            .unwrap_or_default();
+        held.retain_ordinary(0);
+        held
+    }
+
     /// Allocate limited payments once across all unfinished visits. Keep
     /// one card for the payoff and spend no extra clicks on subroutines.
-    pub(super) fn sweep_allocation(&self) -> Option<allocation::Plan<'_>> {
-        self.allocate_route(
+    pub(super) fn sweep_allocation(&self, held: &AbilityFunds) -> Option<allocation::Plan<'_>> {
+        self.allocate_prepared(
             self.missing_centrals().flat_map(|s| s.ice.iter().rev()),
             (self.hand.len() as i64 - 1).max(0),
-            None,
+            Some(allocation::Bank::Sweep(held)),
             0,
+            None,
+            BreakGoal::Pass,
         )
     }
 
@@ -38,8 +52,9 @@ impl Seat<'_> {
     pub(super) fn sweep_payment(
         &self,
         site: &Server,
-        temporary: i64,
+        mut temporary: i64,
         deny_outer: bool,
+        held: &mut AbilityFunds,
         stored: &mut bool,
         grip: &mut i64,
         plan: Option<&allocation::Plan<'_>>,
@@ -64,21 +79,24 @@ impl Seat<'_> {
                 cost
             } else if let Some(payment) = plan.and_then(|p| p.layer(ice)) {
                 let payment = payment?;
-                *grip -= payment.grip;
+                *grip -= payment.price.grip;
                 if *grip < 1 || payment.clicks > 0 {
                     return None;
                 }
-                cost.with_break(payment.credits)
-            } else if let Some(rows) = self.row_price_with_grip(ice, 0, BreakGoal::Pass) {
-                cost.with_break(rows)
+                cost.plus(payment.bill(ice))
+            } else if let Some(rows) = self.row_bill(ice, 0, BreakGoal::Pass, held) {
+                cost.plus(rows)
             } else if *stored {
-                let (_, price) = self.stored_break(ice)?;
+                let (_, price) = self.stored_break(ice, held)?;
                 *stored = false;
                 cost.plus(price)
             } else {
                 return None;
             };
-            total += cost.ordinary(0);
+            let bill = cost.quote(temporary, held);
+            bill.debit(held)?;
+            temporary -= bill.temporary;
+            total += bill.pool;
         }
         Some((total - temporary).max(0))
     }
@@ -185,7 +203,8 @@ impl Seat<'_> {
         let mut clicks = self.clicks - 1;
         let mut selected = None;
         let mut best = i64::MIN;
-        let plan = self.sweep_allocation();
+        let mut held = self.sweep_accounts();
+        let plan = self.sweep_allocation(&held);
         for site in self.missing_centrals() {
             let offered = v.offers.iter().enumerate().find(|(_, a)| {
                 a.kind == "run" && !a.early_answer && a.server.as_ref() == Some(&site.id)
@@ -210,6 +229,7 @@ impl Seat<'_> {
                 site,
                 v.corp.bad_pub,
                 deny_outer,
+                &mut held,
                 &mut false,
                 &mut grip,
                 plan.as_ref(),
@@ -314,10 +334,10 @@ impl Seat<'_> {
         }
         let burst = self.hand.iter().find(|p| rules(*p).is_some_and(cache))?;
         let id = burst.id?;
-        let free = v.runner.max_memory - v.runner.memory;
+
         let play =
             |a: &Offer| a.kind == "play" && !a.secondary && !a.play_warning && !a.early_answer;
-        if free >= i64::from(id.card().memory.unwrap_or_default())
+        if self.grip_install(id).space() >= 0
             || self.rig().filter_map(rules).any(|d| install_host(d, id))
         {
             return v
@@ -328,7 +348,8 @@ impl Seat<'_> {
         v.offers.iter().position(|a| {
             play(a)
                 && rules(a).is_some_and(|d| install_host(d, id))
-                && printed(a).is_some_and(|p| free >= i64::from(p.memory.unwrap_or_default()))
+                && a.id
+                    .is_some_and(|host| self.grip_install(host).space() >= 0)
         })
     }
 }

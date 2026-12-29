@@ -2791,5 +2791,13 @@
       "When a subroutine is copied or fires more than once, its delayed effect now resolves once per firing if the condition is met.",
       "Corp replays now show which position a piece of ice occupied before you replaced it."
     ]
+  },
+  {
+    "id": "copied-subroutines-and-replays",
+    "title": "Copied subroutines and replays",
+    "changes": [
+      "Copied subroutines now let the Corp choose installed cards to return and can add subroutines to other ice.",
+      "Replays now distinguish abilities on the same card and show when you chose an agenda to forfeit."
+    ]
   }
 ]

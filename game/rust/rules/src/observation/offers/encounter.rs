@@ -154,7 +154,12 @@ impl Offer {
                 }
             }
             Order(uid) | OrderPart(uid, _) => self.target(b, uid),
-            InstallIce(uid) => self.pick(b, uid, Some("install")),
+            InstallIce(uid) => self.pick(
+                b,
+                uid,
+                g.selection_purpose(&Action::Encounter(c))
+                    .map(crate::terms::PickPurpose::key),
+            ),
             Pay(n) => {
                 self.toll = Some(Toll::Pay);
                 self.credit_cost = n.into();
@@ -165,7 +170,9 @@ impl Offer {
                 self.click_cost = n.into();
             }
             Root(uid) | Archives(uid) => {
-                self.pick_purpose = Some("access");
+                self.pick_purpose = g
+                    .selection_purpose(&Action::Encounter(c))
+                    .map(crate::terms::PickPurpose::key);
                 self.target(b, uid);
             }
             Central => self.pick_purpose = Some("access"),

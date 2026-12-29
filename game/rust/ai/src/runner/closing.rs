@@ -740,10 +740,7 @@ impl Seat<'_> {
         } else {
             0
         };
-        access.count(
-            self.view.runner.max_memory - self.view.runner.memory,
-            viruses,
-        )
+        access.count(self.projected_memory().unused(), viruses)
     }
 
     pub(super) fn installed_multiaccess(&self, rd: bool, first_hq: bool) -> i64 {

@@ -66,7 +66,7 @@ pub(super) fn prompt(
                 trash_hint,
                 reveal_hint,
                 ..
-            }) = source.and_then(|p| definition(p.id)?.order_rule)
+            }) = source.and_then(|p| crate::corp_extra::orders::printed(g, p.uid))
             {
                 let detail = if hand && hidden {
                     msg(trash_hint).join(" ", msg(reveal_hint))
@@ -103,11 +103,12 @@ pub(super) fn prompt(
             source.map_or_else(|| msg("this card"), |p| printed(p.id)),
         ),
         SelectCards(Installed { .. }) => {
-            let Some(target) = source.and_then(|p| definition(p.id)?.target()) else {
+            let Some(target) = source.and_then(|p| crate::corp_extra::selection::target(g, p.uid))
+            else {
                 return msg("Choose a card");
             };
             if let Some(trace7_cards::orders::Rule::TargetThenInstall { hint: next, .. }) =
-                source.and_then(|p| definition(p.id)?.order_rule)
+                source.and_then(|p| crate::corp_extra::orders::printed(g, p.uid))
             {
                 hint(next);
             }
@@ -179,7 +180,7 @@ pub(super) fn prompt(
         }
         SelectCards(RecycleAgendas { .. }) => msg("Reveal an agenda to shuffle into R&D"),
         SelectCards(SearchMatching | SearchToHq | SearchToTop) => {
-            match source.and_then(|p| definition(p.id)?.order_rule) {
+            match source.and_then(|p| crate::corp_extra::orders::printed(g, p.uid)) {
                 Some(trace7_cards::orders::Rule::FindAndReveal { prompt, .. }) => msg(prompt),
                 _ => msg("Reveal a card"),
             }
@@ -191,19 +192,21 @@ pub(super) fn prompt(
             nested("Search R&D for a {0}", msg(subtype))
         }
         SelectCards(TrashKinds { kind, .. }) => nested("Trash an installed {0}", msg(kind.name())),
-        SelectCards(TrashFromHq) => match source.and_then(|p| definition(p.id)?.order_rule) {
-            Some(trace7_cards::orders::Rule::TrashFromHq { prompt, .. }) => {
-                Message::from_text(*prompt, source.map(|p| p.id))
+        SelectCards(TrashFromHq) => {
+            match source.and_then(|p| crate::corp_extra::orders::printed(g, p.uid)) {
+                Some(trace7_cards::orders::Rule::TrashFromHq { prompt, .. }) => {
+                    Message::from_text(*prompt, source.map(|p| p.id))
+                }
+                _ => msg("Trash from HQ"),
             }
-            _ => msg("Trash from HQ"),
-        },
+        }
         SelectCards(OfferFaceup) => source.map_or_else(
             || msg("Install faceup?"),
             |p| nested("Install {0} faceup?", printed(p.id)),
         ),
         SelectCards(FilterRd(_)) => msg("Trash 1 and add the rest to HQ"),
         SelectCards(ChooseTransferDestination) => {
-            match source.and_then(|p| definition(p.id)?.order_rule) {
+            match source.and_then(|p| crate::corp_extra::orders::printed(g, p.uid)) {
                 Some(trace7_cards::orders::Rule::Transfer { destination, .. }) => msg(destination),
                 _ => msg("Advancement counters"),
             }
@@ -214,7 +217,7 @@ pub(super) fn prompt(
                 destination,
                 amount_limit,
                 ..
-            }) = source.and_then(|p| definition(p.id)?.order_rule)
+            }) = source.and_then(|p| crate::corp_extra::orders::printed(g, p.uid))
             else {
                 return msg("Advancement counters");
             };
@@ -875,10 +878,9 @@ pub(super) fn choice(
                 },
             )
         }),
-        Choice::OrderPart(uid, id) => g.piece(*uid).map_or(Value::Null, |p| {
-            let action = crate::Action::CorpChoice(Choice::OrderPart(*uid, *id));
-            pending::order_choice(g, p, &action)
-        }),
+        Choice::OrderPart(uid, id) => {
+            order::choice(g, &crate::Action::CorpChoice(Choice::OrderPart(*uid, *id)))
+        }
         Choice::Subroutine(i) => {
             let Some(p) = g.external_firing_ice().and_then(|uid| g.piece(uid)) else {
                 return Value::Null;

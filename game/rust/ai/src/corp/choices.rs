@@ -843,6 +843,11 @@ impl Seat<'_> {
             }
             _ => {}
         }
+        // A free removal competes with declining the grant. The generic
+        // rig comparison only ranks targets relative to one another.
+        if let Some(rank) = self.optional_reward(a) {
+            return Some(rank);
+        }
         if self.level == ARCHITECT
             && (a.pick_purpose == Some("trash")
                 || a.card_pick
@@ -932,9 +937,6 @@ impl Seat<'_> {
             && let Some(score) = self.subroutine_install(a)
         {
             return Some(score);
-        }
-        if let Some(rank) = self.optional_reward(a) {
-            return Some(rank);
         }
         let card = printed(a)?;
         if a.advances_target() {

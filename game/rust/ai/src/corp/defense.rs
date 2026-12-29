@@ -533,7 +533,7 @@ impl Seat<'_> {
             .rig()
             .filter_map(|tool| {
                 self.install_break(tool, p, site)
-                    .map(|(fee, cards)| fee + if self.level == ARCHITECT { cards } else { 0 })
+                    .map(|q| q.credits + if self.level == ARCHITECT { q.grip } else { 0 })
             })
             .min();
         let price = self.with_credit_break(p, price);
@@ -552,7 +552,12 @@ impl Seat<'_> {
         Some(other.map_or(price, |old| old.min(price)))
     }
 
-    fn install_break(&self, tool: &Seen, ice: &Seen, site: &Server) -> Option<(i64, i64)> {
+    fn install_break(
+        &self,
+        tool: &Seen,
+        ice: &Seen,
+        site: &Server,
+    ) -> Option<crate::runner::BreakCost> {
         let rows = ice
             .forecast_rows(None)
             .iter()
@@ -560,7 +565,6 @@ impl Seat<'_> {
             .count();
         let strength = self.guard_strength(ice, site).unwrap_or_default();
         self.breaker_quote_at(tool, ice, strength, rows)
-            .map(|price| (price.credits, price.grip))
     }
 
     /// The registered list can establish odds, never a card location.
@@ -577,12 +581,12 @@ impl Seat<'_> {
                 continue;
             }
             let tool = self.grip_install(id).program(site);
-            if self
-                .install_break(&tool, ice, site)
-                .is_some_and(|(price, _)| {
-                    price + i64::from(id.card().cost.unwrap_or(0)) <= runner.credits + 2
-                })
-            {
+            if self.install_break(&tool, ice, site).is_some_and(|q| {
+                let held = self.runner_accounts(site).program;
+                crate::encounter::LayerCost::ability(ice, &tool, q).ordinary(&held)
+                    + i64::from(id.card().cost.unwrap_or(0))
+                    <= runner.credits + 2
+            }) {
                 if self.memory.knowledge.held(id.name()) {
                     return 1.;
                 }
@@ -1584,12 +1588,12 @@ impl Seat<'_> {
             return guard;
         }
         let runner = &self.view.runner;
-        let free = runner.max_memory - runner.memory;
+
         for &print in list.keys() {
             if !self.memory.knowledge.held(print.name())
                 || definition(print)
                     .is_none_or(|d| d.breaker.is_none() && crate::runner::grant_fee(d).is_none())
-                || i64::from(print.card().memory.unwrap_or_default()) > free
+                || self.grip_install(print).space() < 0
             {
                 continue;
             }
@@ -1830,7 +1834,14 @@ impl Seat<'_> {
             }),
             _ => None,
         };
-        let mut breaker_funds = self.accounts_after(site, extra, removed, false).program;
+        let accounts = self.accounts_after(site, extra, removed, false);
+        let mut breaker_funds = accounts.program;
+        let run_money = accounts.ordinary
+            + self
+                .view
+                .run
+                .as_ref()
+                .map_or(self.view.corp.bad_pub, |r| r.credits);
         let mut pass_hit = false;
         let mut shield_used = false;
         let mut passage = 0;
@@ -1841,6 +1852,7 @@ impl Seat<'_> {
         });
 
         for FundedLayer { ice, quote, price } in layers {
+            breaker_funds.retain_ordinary(run_money - guard.toll);
             guard.paid += price;
             // A local sacrifice can wait until the Runner has paid
             // to approach the prize. Breaking or bypassing its rows
@@ -1928,13 +1940,17 @@ impl Seat<'_> {
                     .filter(|p| removed.is_none_or(|old| p.uid != old.uid))
                     .filter(|tool| goal.allows(*tool) && !seat.break_locked(&tool.uid))
                     .filter_map(|tool| {
-                        if proposed && !ice.rezzed {
+                        let q = if proposed && !ice.rezzed {
                             seat.install_break(tool, ice, site)
                         } else {
                             seat.attack_break(tool, ice, launch.grip, launch.event)
-                        }
+                        }?;
+                        // A purged forecast may use a short-lived copy of the rig.
+                        // The installation that actually pays is still the same.
+                        let user = attack_tools().find(|p| p.uid == tool.uid)?.uid.as_str();
+                        Some((LayerCost::activations(ice, tool.id, Some(user), q), q.grip))
                     })
-                    .min()
+                    .min_by_key(|(bill, grip)| (bill.ordinary(&breaker_funds), *grip, bill.total()))
             };
             let mut payment = if purged {
                 let released = removed.map(|p| p.uid.as_str());
@@ -1944,25 +1960,23 @@ impl Seat<'_> {
             } else {
                 breaking(self, extra)
             };
-            let mut ordinary = 0;
             let mut removed_for = None;
             if let Some(step) = allocation.as_ref().and_then(|plan| plan.layer(ice))
                 // A purge invalidates reductions paid with virus counters.
                 // It does not prevent a separately reserved removal whose
                 // activation and strength threshold don't depend on them.
-                && (!purged || step.is_some_and(|p| p.trash.is_some() && p.virus + p.weaken == 0))
+                && (!purged || step.is_some_and(|p| p.trash.is_some() && p.price.virus + p.weaken == 0))
                 && step.is_none_or(|price| price.clicks == 0)
             {
                 // Keep the cash alternative to a click break. Dropping
                 // its click cost would leave those same clicks available
                 // to raise money, get through another ice, or steal.
-                payment = step.map(|price| (price.credits, price.grip));
-                ordinary = step.map_or(0, |price| price.ordinary);
-                single_use |=
-                    step.is_some_and(|p| p.power + p.virus + p.weaken > 0 || p.grant.is_some());
+                payment = step.map(|p| (p.bill(ice), p.price.grip));
+                single_use |= step
+                    .is_some_and(|p| p.power + p.price.virus + p.weaken > 0 || p.grant.is_some());
                 removed_for = step
                     .filter(|p| p.trash.is_some())
-                    .map(|p| (p.credits, p.tags));
+                    .map(|p| (p.price.credits, p.tags));
             }
             let rows = ice
                 .forecast_rows(None)
@@ -1982,11 +1996,18 @@ impl Seat<'_> {
                 - guard.toll)
                 .max(0);
             let mut best = None;
+            let mut left = breaker_funds.clone();
+            let available = self.view.runner.credits + run_money + saved - guard.toll - losses;
             let mut consider = |cost: LayerCost, cards: i64, uses_mark: bool| {
-                let bill = cost.quote(temporary, breaker_funds);
+                if !cost.eligible(&breaker_funds) {
+                    return;
+                }
+                let bill = cost.quote_with_pool(available - temporary, temporary, &breaker_funds);
                 let choice = (bill.pool + bill.temporary, cards, bill.breaker, uses_mark);
                 if best.is_none_or(|old| choice < old) {
                     best = Some(choice);
+                    left.clone_from(&breaker_funds);
+                    bill.debit(&mut left).expect("eligible activation");
                 }
             };
             let printed_rows = ice.forecast_rows(None);
@@ -1996,20 +2017,16 @@ impl Seat<'_> {
                 printed_rows
                     .iter()
                     .any(|r| r.unresolved() && r.effect.end.is_some())
-                    || entry.with_pool(fee).ordinary(0)
+                    || entry.with_pool(fee).total()
                         <= self.runner_funds(site).ordinary + saved - guard.toll - losses
             });
             if let Some(fee) = row_toll {
                 consider(entry.with_pool(fee), 0, false);
             }
             if let Some((price, cards)) = payment {
-                consider(
-                    entry.plus(LayerCost::activations(price, ordinary)),
-                    cards,
-                    false,
-                );
+                consider(entry.plus(price), cards, false);
             }
-            if let Some((_, deployment)) = self.encounter_install(ice) {
+            if let Some((_, deployment)) = self.encounter_install(ice, &breaker_funds) {
                 consider(entry.plus(deployment), 0, false);
             }
             if let Some(price) = self.with_credit_break(ice, None) {
@@ -2055,11 +2072,11 @@ impl Seat<'_> {
                 && matches!(tools, Tools::Current)
                 && matches!(change, Layer::Current)
                 && stop(ice)
-                && entry.ordinary(0) == 0
+                && entry.total() == 0
                 && self.encounter_funds(ice, &site.id, None).entry == 0
                 && let Some((price, 0)) = payment
                 && let Some((total, 0, restricted, false)) = best
-                && total + restricted == price
+                && total + restricted == price.total()
             {
                 let funds = self.runner_funds(site);
                 let ordinary = (funds.ordinary + saved - guard.toll - losses).max(0);
@@ -2067,20 +2084,22 @@ impl Seat<'_> {
                 let w = crate::runner::BreakWallet {
                     cash,
                     temporary: ordinary - cash,
-                    held: breaker_funds,
+                    held: breaker_funds.clone(),
                     grip: launch.grip - guard.grip - guard.damage - previous,
                     clicks: spare - guard.forced_clicks,
                 };
+                let grip = w.grip;
                 if let Some(answer) = self.subset_layer(site, ice, w, price) {
                     best = Some((
                         ordinary - answer.left.cash - answer.left.temporary,
-                        w.grip - answer.left.grip,
-                        breaker_funds - answer.left.held,
+                        grip - answer.left.grip,
+                        breaker_funds.total() - answer.left.held.total(),
                         false,
                     ));
+                    left = answer.left.held;
                 }
             }
-            payment = best.map(|(cost, cards, _, _)| (cost, cards));
+            let payment = best.map(|(cost, cards, _, _)| (cost, cards));
             // A discard costs a future draw even when the break costs no
             // credits. Keep the cash toll separate for affordability.
             let mut route = payment.map(|(fee, _)| fee);
@@ -2119,7 +2138,7 @@ impl Seat<'_> {
                         .filter_map(|(n, cost)| (n >= needed).then_some(cost))
                         .min()
                 {
-                    let cost = entry.with_pool(cost).ordinary(0);
+                    let cost = entry.with_pool(cost).total();
                     single_use = true;
                     guard.grip += hits;
                     guard.toll += cost;
@@ -2149,18 +2168,18 @@ impl Seat<'_> {
                         uid,
                         aid,
                     }) = self.removal_tool(ice, site, &spent_removals)
-                    && payment.is_none_or(|p| p > (entry.with_pool(n).ordinary(0), 0))
+                    && payment.is_none_or(|p| p > (entry.with_pool(n).total(), 0))
                 {
                     discards = 0;
                     spent_removals.push(uid);
                     spent_removals.extend(aid);
                     removed_for = Some((n, tags));
                     best = None;
-                    route = Some(entry.with_pool(n).ordinary(0));
+                    route = Some(entry.with_pool(n).total());
                 }
             }
             if let Some((_, tags)) =
-                removed_for.filter(|(n, _)| route == Some(entry.with_pool(*n).ordinary(0)))
+                removed_for.filter(|(n, _)| route == Some(entry.with_pool(*n).total()))
             {
                 retries -= i64::from(local);
                 tagged |= tags > 0;
@@ -2217,7 +2236,7 @@ impl Seat<'_> {
                 guard.bioroid_tax += charge;
                 guard.forced_clicks += clicks;
                 guard.tax += charge;
-                route = Some(entry.with_pool(extra).ordinary(0));
+                route = Some(entry.with_pool(extra).total());
             }
             let pass = ice.pool_pass();
             let threat = if self.level == ARCHITECT
@@ -2255,7 +2274,7 @@ impl Seat<'_> {
             };
             if let Some((_, _, spent, uses_mark)) = best {
                 single_use |= spent > 0 || uses_mark;
-                breaker_funds -= spent;
+                breaker_funds = left;
                 if uses_mark {
                     marked = None;
                 }
@@ -2263,7 +2282,7 @@ impl Seat<'_> {
             // The payment route fires the rows, so it incurs no
             // credit loss triggered by breaking a printed subroutine.
             let paid_rows = row_toll.is_some_and(|fee| {
-                route == Some(entry.with_pool(fee).ordinary(0))
+                route == Some(entry.with_pool(fee).total())
                     && best.is_some_and(|(_, cards, held, mark)| cards + held == 0 && !mark)
             });
             // A second approach still faces intact layers. Count only
@@ -2540,10 +2559,7 @@ impl Seat<'_> {
     pub(super) fn strong_stop(&self, p: &Seen) -> bool {
         stop(p)
             && self.payable_layer(p, 0)
-            && self
-                .layer_cost(p)
-                .map(|q| q.ordinary(0))
-                .is_none_or(|n| n >= 3)
+            && self.layer_cost(p).map(|q| q.total()).is_none_or(|n| n >= 3)
     }
 
     pub(super) fn loses_stop<'a>(

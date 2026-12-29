@@ -512,18 +512,13 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
             continue_firing(g)?;
             super::end_from_card(g, uid)?;
         }
-        (CorpContinue, Encounter(Choice::CoreDamage(_))) => {
-            let as_cost = g.side == Side::Runner;
+        (CorpContinue, Encounter(Choice::CoreDamage(offer))) => {
+            let source = active(g)?.focus.ok_or("Missing ice source")?;
             continue_firing(g)?;
-            if as_cost {
+            if offer.chooser() == Side::Runner {
                 return g.damage_cost(1, trace7_cards::behavior::Damage::Core);
             }
-            g.offer_damage(
-                active(g)?.ice,
-                1,
-                trace7_cards::behavior::Damage::Core,
-                crate::prevention::After::Continue,
-            )?;
+            g.damage_from(source, 1, trace7_cards::behavior::Damage::Core)?;
         }
         (PayOrTrash, Encounter(Choice::Pay(n))) => {
             continue_firing(g)?;
@@ -800,12 +795,15 @@ pub(super) fn resolve_row(
         instruction.instruction
     };
     let label = instruction.label;
-    if replacement.is_none()
-        && let trace7_cards::ice::RowLabel::Borrowed(template) = label
-    {
-        current(g)?.copied_rule = Some((uid, template.print()));
+    let host = g.instruction_print(uid).ok_or("Missing ice")?;
+    let print = if replacement.is_some() {
+        host
+    } else {
+        instruction.text_print(host)
+    };
+    if print != host {
+        current(g)?.copied_rule = Some((uid, print));
     }
-    let print = g.instruction_print(uid).ok_or("Missing ice")?;
     match sub {
         Trace(_) => {
             let row = trace7_cards::ice::Template::capture(print, label)
@@ -822,8 +820,10 @@ pub(super) fn resolve_row(
         EndRun => super::end_from_card(g, uid)?,
         Copy(scope) => copying::offer(g, uid, scope)?,
         Choose { first, otherwise } => targets::choose(g, uid, first, otherwise)?,
-        GrantOtherIce => grants::future(g, uid, false)?,
-        GrantNextIce => grants::future(g, uid, true)?,
+        GrantOtherIce => current(g)?
+            .grants
+            .push(grants::Grant::Other(InstallationRef::bind(uid), print)),
+        GrantNextIce => current(g)?.grants.push(grants::Grant::Next(print)),
         CopyNextRows => {
             let r = current(g)?;
             r.next_copies = r.next_copies.checked_add(1).ok_or("Too many copied rows")?;

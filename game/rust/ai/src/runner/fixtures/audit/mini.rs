@@ -479,7 +479,7 @@ fn a_facedown_install_can_pay_one_break_without_becoming_a_breaker_or_revealing_
     );
     let ice = &pilot.server("hq").ice;
     let plan = pilot.allocation(ice.iter().rev(), 0, Some(12)).unwrap();
-    assert_eq!(plan.layer(&ice[1]).flatten().unwrap().credits, 0);
+    assert_eq!(plan.layer(&ice[1]).flatten().unwrap().price.credits, 0);
     assert!(plan.layer(&ice[0]).flatten().is_none());
 
     t.apply(Action::Run("hq".into()));
@@ -571,7 +571,7 @@ fn trace_bypass_accounts_for_link_trace_income_and_guard_only_once() {
             .allocate_route(std::iter::once(p), 0, Some(cash), 3)
             .and_then(|plan| plan.layer(p))
             .flatten()
-            .map(|payment| payment.credits)
+            .map(|payment| payment.price.credits)
     };
     assert_eq!(price(&rows[1], 5), None);
     assert_eq!(price(&rows[0], 4), None);
@@ -583,7 +583,7 @@ fn trace_bypass_accounts_for_link_trace_income_and_guard_only_once() {
     let plan = pilot
         .allocate_route([&rows[0], &rows[2]].into_iter(), 0, Some(5), 3)
         .unwrap();
-    assert_eq!(plan.layer(&rows[0]).flatten().unwrap().credits, 1);
+    assert_eq!(plan.layer(&rows[0]).flatten().unwrap().price.credits, 1);
     assert!(plan.layer(&rows[2]).flatten().is_none());
 }
 
@@ -601,11 +601,11 @@ fn a_facedown_program_never_qualifies_as_a_program_sacrifice() {
         let v = t.observe();
         let pilot = Seat::new(&v, &t.memory, t.context());
         let wall = &pilot.server("hq").ice[0];
-        assert!(pilot.encounter_install(wall).is_none());
+        assert!(pilot.encounter_install(wall, &Default::default()).is_none());
         assert!(
             pilot
                 .reactive_route(None, None)
-                .and_then(|plan| plan.quote(&pilot, wall, "hq"))
+                .and_then(|plan| plan.quote(&pilot, wall, "hq", &Default::default()))
                 .is_none()
         );
         if seat == Corp {

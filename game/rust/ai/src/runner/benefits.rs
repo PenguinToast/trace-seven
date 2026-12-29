@@ -54,7 +54,7 @@ impl Seat<'_> {
             let card = id.card();
             if card.kind != Kind::Program
                 || self.installed(id.name())
-                || i64::from(card.memory.unwrap_or_default()) > runner.max_memory - runner.memory
+                || self.new_install(id).space() < 0
             {
                 return None;
             }

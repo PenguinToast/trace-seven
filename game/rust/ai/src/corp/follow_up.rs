@@ -89,14 +89,22 @@ impl Seat<'_> {
                 return false;
             };
             let mut price = self.access_and_steal(site, text) + extra;
+            let mut held = self.runner_accounts(site).program;
+            let mut available = self.contest_bank(clicks_left) + self.run_funding(site);
             let mut paid_with_grip = false;
             for ice in change.layers(site).filter(|p| !p.suppressed) {
                 let Some(Some(cost)) = plan.layer(ice) else {
                     return false;
                 };
                 clicks_left -= cost.clicks;
-                price += cost.credits;
-                paid_with_grip |= cost.grip > 0;
+                let Some(paid) = crate::encounter::LayerCost::enter(ice)
+                    .plus(cost.bill(ice))
+                    .pay(&mut available, &mut held)
+                else {
+                    return false;
+                };
+                price += paid;
+                paid_with_grip |= cost.price.grip > 0;
             }
             paid_with_grip
                 && clicks_left >= 0

@@ -1284,24 +1284,14 @@ impl Actions for Resolution<'_> {
     fn grant_approached_row(&mut self) -> Result<()> {
         let target =
             crate::corp_extra::selection::approached(self.game).ok_or("No approached ice")?;
-        let source = self
-            .game
-            .piece(self.source)
-            .ok_or("Missing granting card")?
-            .id;
-        run::grant(self.game, target, source)
+        run::grant_from(self.game, self.source, target, 1)
     }
 
     fn grant_self_rows(&mut self, count: usize) -> Result<()> {
         if count == 0 || self.game.run.as_ref().is_none_or(|r| r.off_run()) {
             return Ok(());
         }
-        let print = self
-            .game
-            .piece(self.source)
-            .ok_or("Missing granting ice")?
-            .id;
-        run::grant_rows(self.game, self.source, print, count)
+        run::grant_from(self.game, self.source, self.source, count)
     }
 
     fn add_run_strength(&mut self, amount: i16) -> Result<()> {

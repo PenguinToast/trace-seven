@@ -41,7 +41,7 @@ pub(super) fn limit_in<'a>(
             b.memory
         })
         .sum();
-    (4 + extra - pool::ordinary_penalty(g, rig)).max(0)
+    pool::ordinary_capacity(extra, pool::ordinary_penalty(g, rig))
 }
 
 pub fn max_memory(g: &Game) -> i16 {

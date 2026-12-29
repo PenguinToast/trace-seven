@@ -408,6 +408,13 @@ pub struct Row {
 }
 
 impl Row {
+    /// Which card supplies the instructions for this row? A borrowed or
+    /// granted row can sit on a different ice. The host still owns the
+    /// firing and any references to "this ice".
+    pub fn text_print(self, host: trace7_catalog::PrintId) -> trace7_catalog::PrintId {
+        Template::capture(host, self.label).map_or(host, Template::print)
+    }
+
     /// A constrained firing still has the same printed identity. Describe
     /// only the remaining effect when paying for an alternative is forbidden.
     pub fn without_spending(mut self) -> Self {
@@ -460,7 +467,15 @@ impl Template {
                     instruction: extra.instruction,
                 }
             }
-            Self::Granted(_) => d.granted?,
+            Self::Granted(by) => {
+                let mut row = d.granted?;
+                // Once placed on another card, an unnamed grant must
+                // remain distinguishable from that card's generated rows.
+                if let RowLabel::Granted(text) = row.label {
+                    row.label = RowLabel::GrantedBy(by, text);
+                }
+                row
+            }
         })
     }
 

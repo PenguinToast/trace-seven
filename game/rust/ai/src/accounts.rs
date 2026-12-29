@@ -43,12 +43,252 @@ pub(crate) fn enters_from_heap(id: PrintId) -> bool {
         .any(|e| matches!(e, Effect::Runner(RunnerEffect::OfferHeapProgram)))
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Default)]
 pub(crate) struct RunnerAccounts {
     /// May pay for entry, breaks, bids or a steal during this run.
     pub ordinary: i64,
     /// Discount only the breaker portion of a layer.
-    pub program: i64,
+    pub program: AbilityFunds,
+}
+
+/// A projected activation uses the printed card's subtypes. An install
+/// without an existing host can only spend unbound accounts.
+#[derive(Clone, Copy)]
+pub(crate) struct Payer<'a> {
+    pub print: PrintId,
+    pub uid: Option<&'a str>,
+    pub ice: &'a str,
+}
+
+#[derive(Clone)]
+struct AbilityAccount {
+    holder: Arc<str>,
+    scope: CreditScope,
+    accepts: fn(Spend) -> bool,
+    recurring: bool,
+    stealth: bool,
+    children: Vec<Arc<str>>,
+    host: Option<Arc<str>>,
+    remaining: i64,
+}
+
+impl AbilityAccount {
+    fn allows(&self, user: Payer<'_>) -> bool {
+        trace7_rules::pay::CreditSource::permits_ability(
+            self.accepts,
+            user.print,
+            user.uid
+                .is_some_and(|target| self.children.iter().any(|uid| uid.as_ref() == target)),
+            self.host.as_deref() == Some(user.ice),
+        )
+    }
+}
+
+/// Every branch carries its own balances. Eligibility is queried at
+/// activation time, including when a new program enters mid-run.
+#[derive(Clone, Default)]
+pub(crate) struct AbilityFunds {
+    accounts: Vec<AbilityAccount>,
+    // A run-wide Stealth account is already included in ordinary cash.
+    // Keep just its unspent qualifier here, never add its value twice.
+    ordinary_stealth: i64,
+    pub(crate) preserve_stealth: bool,
+}
+
+impl AbilityFunds {
+    /// An upper bound for search pruning and before/after accounting.
+    /// Never use the sum as a quote for a particular activation.
+    pub(crate) fn total(&self) -> i64 {
+        self.accounts.iter().map(|a| a.remaining).sum()
+    }
+
+    /// Search compares balances only within one fixed set of holders.
+    pub(crate) fn balances(&self) -> Vec<i64> {
+        self.accounts
+            .iter()
+            .map(|a| a.remaining)
+            .chain((self.ordinary_stealth > 0).then_some(self.ordinary_stealth))
+            .collect()
+    }
+
+    /// The value of temporarily muting a resource depends on whether
+    /// it can pay for any present tool, not every possible future one.
+    pub(crate) fn usable_by<'a>(
+        &self,
+        tools: impl Iterator<Item = &'a Seen> + Clone,
+        ice: &str,
+    ) -> i64 {
+        self.accounts
+            .iter()
+            .filter(|a| {
+                tools.clone().any(|tool| {
+                    !tool.suppressed
+                        && tool.id.is_some_and(|print| {
+                            a.allows(Payer {
+                                print,
+                                uid: Some(&tool.uid),
+                                ice,
+                            })
+                        })
+                })
+            })
+            .map(|a| a.remaining)
+            .sum()
+    }
+
+    pub(crate) fn available(&self, user: Payer<'_>) -> i64 {
+        self.accounts
+            .iter()
+            .filter(|a| a.allows(user))
+            .map(|a| a.remaining)
+            .sum()
+    }
+
+    pub(crate) fn stealth(&self, user: Payer<'_>) -> i64 {
+        self.accounts
+            .iter()
+            .filter(|a| a.stealth && a.allows(user))
+            .map(|a| a.remaining)
+            .sum()
+    }
+
+    // Run-wide accounts share the ordinary budget. Prefer other
+    // expiring money first, then cap the remaining qualifier at what
+    // is physically left after an entry fee, bypass or ordinary debit.
+    pub(crate) fn retain_ordinary(&mut self, left: i64) {
+        self.ordinary_stealth = self.ordinary_stealth.min(left.max(0));
+    }
+
+    pub(crate) fn covers(&self, user: Payer<'_>, stealth: i64) -> bool {
+        stealth <= self.ordinary_stealth || stealth <= self.ordinary_stealth + self.stealth(user)
+    }
+
+    pub(crate) fn spend(&mut self, user: Payer<'_>, amount: i64, stealth: i64) -> Option<()> {
+        let required = if stealth > 0 {
+            self.stealth(user).min(stealth)
+        } else {
+            0
+        };
+        if amount < required
+            || stealth - required > self.ordinary_stealth
+            || amount > 0 && amount > self.available(user)
+        {
+            return None;
+        }
+        self.ordinary_stealth -= stealth - required;
+        self.consume(user, required, Some(true));
+        let rest = amount - required;
+        if rest > 0 && (self.preserve_stealth || stealth > 0) {
+            let plain = rest.min(self.available(user) - self.stealth(user));
+            self.consume(user, plain, Some(false));
+            self.consume(user, rest - plain, Some(true));
+        } else {
+            self.consume(user, rest, None);
+        }
+        Some(())
+    }
+
+    fn consume(&mut self, user: Payer<'_>, mut amount: i64, stealth: Option<bool>) {
+        if amount == 0 {
+            return;
+        }
+        let mut eligible: Vec<_> = self
+            .accounts
+            .iter_mut()
+            .filter(|a| {
+                a.remaining > 0
+                    && stealth.is_none_or(|needed| a.stealth == needed)
+                    && a.allows(user)
+            })
+            .collect();
+        let mut scopes: Vec<_> = eligible.iter().map(|a| a.scope).collect();
+        while amount > 0 {
+            let i = CreditScope::first_narrowest(&scopes).expect("debit exceeds quote");
+            scopes.remove(i);
+            let a = eligible.remove(i);
+            let n = amount.min(a.remaining);
+            amount -= n;
+            a.remaining -= n;
+        }
+    }
+
+    pub(crate) fn load(&mut self, id: PrintId, remaining: i64) {
+        if let Some(d) = definition(id) {
+            self.add(
+                &Seen {
+                    id: Some(id),
+                    ..Default::default()
+                },
+                std::iter::empty(),
+                d,
+                remaining,
+            );
+        }
+    }
+
+    fn add<'a>(
+        &mut self,
+        p: &Seen,
+        sites: impl Iterator<Item = &'a Server>,
+        d: &Definition,
+        remaining: i64,
+    ) {
+        use CreditScope::*;
+        if remaining <= 0 {
+            return;
+        }
+        let (scope, accepts) =
+            if let Some(accepts) = d.bonuses.recurring.map(|r| r.accepts).or(d.hosted_credits) {
+                // The print's spending predicate is authoritative. A
+                // missing advice scope cannot hide an eligible account.
+                (d.credit_scope, accepts)
+            } else if d.modifiers.iter().any(|m| {
+                matches!(
+                    m,
+                    Modifier::CompanionCredits {
+                        spend: CompanionSpend::ProgramAbilityDuringRun,
+                        ..
+                    }
+                )
+            }) {
+                (
+                    ProgramDuringRun,
+                    (|spend| matches!(spend, Spend::Ability(id) if id.card().kind == Kind::Program))
+                        as fn(Spend) -> bool,
+                )
+            } else {
+                return;
+            };
+        let account = AbilityAccount {
+            holder: Arc::from(p.uid.as_str()),
+            remaining,
+            scope,
+            accepts,
+            recurring: d.bonuses.recurring.is_some(),
+            stealth: p.id.is_some_and(|id| id.card().has_subtype("stealth")),
+            children: p
+                .hosted
+                .iter()
+                .filter(|c| !c.uid.is_empty())
+                .map(|c| Arc::from(c.uid.as_str()))
+                .collect(),
+            host: sites
+                .flat_map(|s| &s.ice)
+                .find(|ice| {
+                    !ice.uid.is_empty()
+                        && !p.uid.is_empty()
+                        && ice.hosted.iter().any(|c| c.uid == p.uid)
+                })
+                .map(|ice| Arc::from(ice.uid.as_str())),
+        };
+        // Match live advice for eligible scopes and recurring priority.
+        // For incomparable uses the forecast only knows public facts.
+        // Use the physical holder as the final, menu-independent tie.
+        let at = self
+            .accounts
+            .partition_point(|a| (!a.recurring, &a.holder) < (!account.recurring, &account.holder));
+        self.accounts.insert(at, account);
+    }
 }
 
 /// Keep the physical balances separate even for identical spending rules.
@@ -497,6 +737,17 @@ impl Seat<'_> {
             })
     }
 
+    pub(crate) fn identity_account(&self) -> Option<Seen> {
+        self.view.runner.active_identity.map(|id| {
+            let mut face = Seen {
+                id: Some(id),
+                ..Default::default()
+            };
+            face.counters.credit = self.view.runner.identity_counters.credit;
+            face
+        })
+    }
+
     pub(crate) fn runner_accounts(&self, site: &Server) -> RunnerAccounts {
         self.accounts_after(site, None, None, false)
     }
@@ -519,53 +770,49 @@ impl Seat<'_> {
         }
         let run = run_spend(&site.id);
         let rig = || {
-            self.rig()
-                .filter(|p| !p.suppressed && retired.is_none_or(|old| old.uid != p.uid))
+            self.rig_with(installed).filter(|p| {
+                !p.suppressed
+                    && retired.is_none_or(|old| {
+                        old.uid != p.uid && !old.hosted.iter().any(|child| child.uid == p.uid)
+                    })
+            })
         };
-        for p in rig().filter(|p| next_turn || p.counters.credit > 0) {
+        let identity = self.identity_account();
+        for p in rig()
+            .chain(identity.as_ref())
+            .filter(|p| next_turn || p.counters.credit > 0)
+        {
             let Some(d) = account_text(p) else { continue };
-            let recurring = d.bonuses.recurring;
-            let balance =
-                self.available_balance(p, d, p.counters.credit, next_turn, rig().chain(installed));
+            let balance = self.available_balance(p, d, p.counters.credit, next_turn, rig());
             if balance <= 0 {
                 continue;
             }
-            if let Some(accepts) = recurring.map(|r| r.accepts).or(d.hosted_credits) {
+            let ordinary = if let Some(accepts) =
+                d.bonuses.recurring.map(|r| r.accepts).or(d.hosted_credits)
+            {
                 let issued = live.is_some_and(|r| r.source_handle.as_ref() == Some(&p.uid));
-                if accepts(run) || issued && accepts(Spend::OwnRun) {
-                    bank.ordinary += balance;
-                    continue;
-                }
-                // Layer quotes retain a price, not a breaker handle. A
-                // narrow account is safe to pool only if every possible
-                // breaker accepts it. Mixed rigs can be underestimated.
-                let mut tools = rig()
-                    .chain(installed)
-                    .filter_map(|tool| tool.id)
-                    .chain(
-                        rig()
-                            .filter(|p| !p.used.first().copied().unwrap_or(false))
-                            .flat_map(|p| p.stored.iter().map(|&(id, _)| id)),
-                    )
-                    .chain(self.encounter_heap_breakers().filter_map(|p| p.id))
-                    .filter(|id| id.card().has_subtype("icebreaker"))
-                    .peekable();
-                if tools.peek().is_some() && tools.all(|id| accepts(Spend::Ability(id))) {
-                    bank.program += balance;
-                }
-            } else if d.modifiers.contains(&Modifier::RunCredits) {
+                accepts(run) || issued && accepts(Spend::OwnRun)
+            } else {
+                d.modifiers.contains(&Modifier::RunCredits)
+            };
+            if ordinary {
                 bank.ordinary += balance;
-            } else if d.modifiers.iter().any(|m| {
-                matches!(
-                    m,
-                    Modifier::CompanionCredits {
-                        spend: CompanionSpend::ProgramAbilityDuringRun,
-                        ..
-                    }
-                )
-            }) {
-                bank.program += balance;
+                if p.id.is_some_and(|id| id.card().has_subtype("stealth")) {
+                    bank.program.ordinary_stealth += balance;
+                }
+            } else {
+                // One balance can span several central visits. Bind it to
+                // its physical host even when this route starts elsewhere.
+                // A projected server replaces its observed counterpart.
+                let sites = std::iter::once(site)
+                    .chain(self.view.servers.iter().filter(|s| s.id != site.id));
+                bank.program.add(p, sites, d, balance);
             }
+        }
+        // Only visible tools inform both seats' forecasts. The paying
+        // player may also know of future uses in hidden zones.
+        if bank.program.accounts.iter().any(|a| a.stealth) {
+            bank.program.preserve_stealth = rig().filter_map(|p| p.id).any(Self::stealth_breaker);
         }
         bank
     }

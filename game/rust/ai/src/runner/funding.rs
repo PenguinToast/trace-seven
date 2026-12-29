@@ -135,7 +135,7 @@ impl Seat<'_> {
         {
             return None;
         }
-        let bank = self.current_break_budget()?;
+        let funds = self.current_break_funds()?;
         self.view
             .offers
             .iter()
@@ -143,8 +143,8 @@ impl Seat<'_> {
             .filter(|(_, a)| a.kind == "ability" && a.pump_strength > 0)
             .filter_map(|(i, a)| {
                 let source = self.rig().find(|t| Some(&t.uid) == a.card.as_ref())?;
-                let price = self.breaker_price(source, ice)?;
-                (price <= bank && source.strength? < ice.strength?).then_some((price, i))
+                let price = self.tool_bill(ice, source)?.ordinary(&funds.program);
+                (price <= funds.ordinary && source.strength? < ice.strength?).then_some((price, i))
             })
             .min()
             .map(|(_, i)| i)

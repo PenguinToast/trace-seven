@@ -597,7 +597,7 @@ impl Seat<'_> {
             return None;
         }
         let link = self.view.runner.link;
-        let free = self.view.runner.max_memory - self.view.runner.memory;
+        let free = self.projected_memory().unused();
         if rig_income(id, link, free) > 0 {
             return Some(75);
         }
@@ -609,15 +609,7 @@ impl Seat<'_> {
                 _ => None,
             })
             .sum();
-        let memory = d
-            .modifiers
-            .iter()
-            .filter_map(|m| match m {
-                Modifier::Memory(n) => Some(i64::from(*n)),
-                _ => None,
-            })
-            .sum::<i64>()
-            - i64::from(id.card().memory.unwrap_or_default());
+        let memory = self.grip_install(id).unused() - free;
         // A before-trace gain, unlike extra link, still earns credits
         // even when the base trace was already covered. Install around
         // a public trace, especially a bypass we can initiate each turn.
@@ -1256,18 +1248,18 @@ impl Seat<'_> {
                     | CreditScope::Program
                     | CreditScope::Icebreaker
             ) {
-                let r = &self.view.runner;
-                let base = if id.card().has_subtype("console") {
-                    if self.hand.iter().filter_map(printed).any(|card| {
-                        i64::from(card.memory.unwrap_or_default()) > r.max_memory - r.memory
-                    }) {
-                        71
+                let base =
+                    if id.card().has_subtype("console") {
+                        if self.hand.iter().filter_map(Seen::print).any(|p| {
+                            p.card().kind == Kind::Program && self.grip_install(p).space() < 0
+                        }) {
+                            71
+                        } else {
+                            60
+                        }
                     } else {
-                        60
-                    }
-                } else {
-                    56
-                };
+                        56
+                    };
                 return self.priced(base - 14 * i64::from(self.credits - price < 3), price);
             }
         }

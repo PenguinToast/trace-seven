@@ -614,6 +614,10 @@ impl Offer {
         use runner::Choice::*;
         let g = b.g;
         let pending = g.runner_pending.as_ref();
+        let pick = || {
+            g.selection_purpose(&crate::Action::Runner(c.clone()))
+                .map(crate::terms::PickPurpose::key)
+        };
         if matches!(c, Confirm(_) | Reveal(_))
             && let Some(Pending::Stack {
                 search: search @ StackChoice::Take,
@@ -645,31 +649,7 @@ impl Offer {
                     self.secondary = true;
                 }
             }
-            Replace(uid) => self.pick(b, *uid, Some("replace")),
-            Reveal(uid) => {
-                let recovery = matches!(
-                    pending,
-                    Some(Pending::Stack {
-                        search: StackChoice::Resource(_),
-                        ..
-                    })
-                );
-                self.pick(b, *uid, recovery.then_some("recover"));
-            }
-            Trash(uid) => self.pick(b, *uid, Some("trash")),
-            Host(uid) => self.pick(
-                b,
-                *uid,
-                Some(
-                    if g.piece(*uid)
-                        .is_some_and(|p| p.id.card().side == Side::Runner)
-                    {
-                        "host"
-                    } else {
-                        "hostOnIce"
-                    },
-                ),
-            ),
+            Replace(uid) | Reveal(uid) | Trash(uid) | Host(uid) => self.pick(b, *uid, pick()),
             Keep => {
                 self.mode("decline");
                 self.pick_purpose = Some("replace");
@@ -831,8 +811,7 @@ impl Offer {
                     }
                     Some(Pending::Protection(offer)) => match offer.step {
                         runner::protect::Step::Protect => Some("preventTrash"),
-                        runner::protect::Step::TrashFromGrip(_) => Some("trash"),
-                        runner::protect::Step::Fund(_) => None,
+                        _ => pick(),
                     },
                     Some(Pending::MoveHost { program, .. })
                     | Some(Pending::PaidMove(runner::PaidMove::Rehost(crate::InstallationId {
@@ -858,9 +837,8 @@ impl Offer {
                                     .collect(),
                             });
                         }
-                        Some("install")
+                        pick()
                     }
-                    Some(Pending::MarkIce { .. }) => Some("markIce"),
                     Some(Pending::SelectForStorage { source, .. }) => {
                         crate::runner::holding::batch_rule(g, *source)
                             .filter(|r| r.group.is_none())
@@ -877,7 +855,7 @@ impl Offer {
                         self.question = Some(TurnQuestion::Instruction(Effect::Runner(
                             RunnerEffect::SearchStack(*search),
                         )));
-                        Some("install")
+                        pick()
                     }
                     Some(Pending::Stack {
                         search: search @ StackChoice::InstallMatching { .. },
@@ -894,35 +872,17 @@ impl Offer {
                         {
                             self.credit_cost = i64::from(price);
                         }
-                        Some("install")
+                        pick()
                     }
                     Some(Pending::Stack {
                         search: StackChoice::InstallFromTop { .. },
                         ..
                     }) => {
                         self.position(&g.runner.deck, *uid);
-                        Some("install")
+                        pick()
                     }
                     Some(Pending::ShuffleCopy { .. }) => Some("shuffleCopy"),
-                    Some(
-                        Pending::Grip { .. }
-                        | Pending::ChooseSetAside { .. }
-                        | Pending::Discount { .. }
-                        | Pending::Temporary { .. }
-                        | Pending::HeapProgram { .. }
-                        | Pending::HeapBatch { .. }
-                        | Pending::StackInstall { .. }
-                        | Pending::Stack { .. }
-                        | Pending::HostFromPile { .. }
-                        | Pending::InstallHeld { .. },
-                    ) => Some("install"),
-                    Some(
-                        Pending::TrashGrip { .. }
-                        | Pending::TrashInstalled { .. }
-                        | Pending::TradeProgram { .. }
-                        | Pending::RecycleInstalled { .. },
-                    ) => Some("trash"),
-                    _ => None,
+                    _ => pick(),
                 };
                 self.pick(b, *uid, purpose);
             }
@@ -961,9 +921,7 @@ impl Offer {
                             self.anonymous(g, *uid, None);
                             self.position(&g.corp.deck, *uid);
                         }
-                        Question::Recover { .. } => self.pick(b, *uid, Some("recover")),
-                        Question::Install => self.pick(b, *uid, Some("install")),
-                        _ => self.pick(b, *uid, Some("trash")),
+                        _ => self.pick(b, *uid, pick()),
                     },
                 }
             }

@@ -466,10 +466,9 @@ impl Seat<'_> {
             self.opponent?;
         }
         let d = definition(program)?;
-        let r = &self.view.runner;
         if bank < 0
             || !d.modifiers.contains(&Modifier::HostIce)
-            || i64::from(program.card().memory.unwrap_or_default()) + r.memory > r.max_memory
+            || self.grip_install(program).space() < 0
         {
             return None;
         }

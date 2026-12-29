@@ -322,10 +322,16 @@ fn played_move(
     choice: &BoardChoice,
 ) -> Result<Value> {
     let actor = game.trusted_game().side;
-    if let Some((actions, trace7_live::manual::TriggerPlan::Order)) = choice.group() {
-        let offers =
-            trace7_live::manual::view::action_offers(game.trusted_game(), actions).into_iter();
-        return playback::Group::capture(view, offers, playback::Batch::Order)
+    if let Some((actions, plan)) = choice.group() {
+        return playback::Group::planned(game.trusted_game(), view, actions, plan)
+            .1
+            .map(|g| g.movement(actor.name()))
+            .ok_or_else(|| UNAVAILABLE.into());
+    }
+    if let Some(action) = game.menu(actor).get(choice.index)
+        && game.trusted_game().ordered_source(action).is_some()
+    {
+        return playback::Group::ordered(game.trusted_game(), view, std::iter::once(action))
             .map(|g| g.movement(actor.name()))
             .ok_or_else(|| UNAVAILABLE.into());
     }
@@ -346,21 +352,32 @@ fn played_move(
         }
         return Ok(fact);
     }
-    let mut fact = movement.clone();
-    // An ordering command validates the complete permutation, but the last
-    // remaining card falls into place without another selection.
     let g = game.trusted_game();
-    if matches!(
-        g.prompt.map(|p| p.effect),
-        Some(trace7_live::manual::cards::Effect::OrderRd { .. })
-    ) && let Some(choices) = choice.picks()
-        && Some(choices.len()) == g.picks_remaining()
-        && let Some(picks) = fact
-            .get_mut("bundle")
-            .and_then(|b| b.get_mut("pickKeys"))
-            .and_then(Value::as_array_mut)
+    if let Some(choices) = choice.picks() {
+        // The complete permutation authorizes this order. Once there is
+        // only one R&D card left, it falls into place automatically.
+        let automatic = matches!(
+            g.prompt.map(|p| p.effect),
+            Some(trace7_live::manual::cards::Effect::OrderRd { .. })
+        ) && Some(choices.len()) == g.picks_remaining();
+        let n = choices.len().saturating_sub(usize::from(automatic));
+        let actions = choices[..n]
+            .iter()
+            .copied()
+            .map(trace7_live::manual::Action::Select);
+        return playback::Group::selected(view, g, actions)
+            .map(|group| group.movement(actor.name()))
+            .ok_or_else(|| UNAVAILABLE.into());
+    }
+    let mut fact = movement.clone();
+    if fact["kind"] == "select"
+        && let Some(action) = game.menu(actor).get(choice.index)
     {
-        picks.pop();
+        if let Some(purpose) = g.selection_purpose(action) {
+            fact["purpose"] = json!(purpose);
+        } else if let Some(row) = fact.as_object_mut() {
+            row.remove("purpose");
+        }
     }
     Ok(fact)
 }
@@ -376,18 +393,6 @@ fn playback_move(mut movement: Value) -> Value {
             && let Some(subs) = bundle["breakPlan"]["subs"].as_array()
         {
             fields.insert("subroutines".into(), json!(subs));
-        }
-        if fields.get("kind").and_then(Value::as_str) == Some("select")
-            && let Some(steps) = bundle["pickKeys"].as_array()
-            && steps
-                .iter()
-                .all(|step| step["kind"] == "select" && step["targets"].is_array())
-        {
-            let targets = steps
-                .iter()
-                .flat_map(|step| step["targets"].as_array().into_iter().flatten().cloned())
-                .collect();
-            fields.insert("targets".into(), Value::Array(targets));
         }
     }
     if let Some(shares) = fields.get_mut("remaining").and_then(Value::as_array_mut) {
@@ -640,6 +645,49 @@ fn replay(def: &Value, side: Side, line: usize, playback: Option<&Value>) -> Res
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn collecting_income_in_a_demonstration_keeps_both_payments_and_their_sources() {
+        use trace7_live::manual::{Action, Side::Runner, TriggerPlan};
+        let mut game = ManualMatch::from_puzzle(&json!({
+            "id":"income", "side":"runner","active":"corp","clicks":0,
+            "target":{"kind":"points"},
+            "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,"deck":["ice_wall"]},
+            "runner":{"identity":"the_catalyst_convention_breaker","credits":3,"deck":["sure_gamble"]},
+            "rig":[{"id":"daily_casts","counters":{"credit":6}},
+                   {"id":"daily_casts","counters":{"credit":4}}]
+        })).unwrap();
+        game.set_priority([true; 2], false, false);
+        for _ in 0..16 {
+            let seat = game.trusted_game().side;
+            let menu = game.menu(seat);
+            if seat == Runner
+                && menu.len() == 2
+                && menu
+                    .iter()
+                    .all(|a| game.trusted_game().ordered_source(a).is_some())
+            {
+                let view = game.view(seat).unwrap();
+                let plan =
+                    plan::Plan::group(&game, seat, 1, vec![1, 0], TriggerPlan::Collect).unwrap();
+                let choice = BoardChoice::planned(&game, seat, 1, plan).unwrap();
+                let fact = played_move(&game, &view, &Value::Null, &choice).unwrap();
+                assert_eq!(fact["kind"], "collect");
+                assert_eq!(fact["credits"], 4);
+                assert_eq!(fact["targets"].as_array().unwrap().len(), 2);
+                assert_ne!(fact["targets"][0]["uid"], fact["targets"][1]["uid"]);
+                choice.apply(&mut game, seat).unwrap();
+                assert_eq!(game.trusted_game().runner.credits, 7);
+                return;
+            }
+            let next = menu
+                .iter()
+                .position(|a| matches!(a, Action::Continue | Action::EndTurn))
+                .unwrap();
+            game.apply(seat, game.revision(), next).unwrap();
+        }
+        panic!("missing start-of-turn income");
+    }
 
     #[test]
     fn identical_grip_losses_keep_distinct_signed_and_portable_choices_after_restore() {

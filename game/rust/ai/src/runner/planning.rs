@@ -575,8 +575,7 @@ impl Seat<'_> {
             }) {
                 return None;
             }
-            let cash =
-                self.cross_layer(ice, None, true)?.credits - LayerCost::enter(ice).ordinary(0);
+            let cash = self.cross_layer(ice, None, true)?.credits - LayerCost::enter(ice).total();
             let damage = self.unbroken_damage(ice);
             (cash > 0 && damage > 0).then_some((cash, damage))
         })
@@ -797,7 +796,7 @@ impl Seat<'_> {
         let trashes = self.targetless_trashes(ice, breaker);
         let ice = trashes.as_ref().unwrap_or(ice);
         let mut spend = Spend {
-            credits: crate::encounter::LayerCost::enter(ice).ordinary(0),
+            credits: crate::encounter::LayerCost::enter(ice).total(),
             ..Default::default()
         };
         if self.break_would_divert(ice) || ice.subs.iter().all(|row| self.threat(row) == 0) {
@@ -1021,10 +1020,9 @@ impl Seat<'_> {
             let Some(p) = self.hand.iter().find(|p| Some(&p.uid) == a.card.as_ref()) else {
                 continue;
             };
-            if printed(p).is_none_or(|card| {
-                self.installed(&card.id)
-                    || v.runner.memory + i64::from(card.memory.unwrap_or(0)) > v.runner.max_memory
-            }) {
+            if p.id
+                .is_none_or(|id| self.installed(id.name()) || self.grip_install(id).space() < 0)
+            {
                 continue;
             }
             plan(Some((index, a, p)));

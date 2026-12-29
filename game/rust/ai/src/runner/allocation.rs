@@ -72,23 +72,25 @@ pub(super) fn weakener(d: &Definition) -> bool {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Payment<'a> {
-    pub(crate) credits: i64,
-    pub(crate) ordinary: i64,
-    pub(crate) grip: i64,
+    pub(crate) price: BreakCost,
     pub(crate) clicks: i64,
     printed: bool,
-    pub(crate) virus: i64,
     pub(crate) power: i64,
     pub(crate) weaken: i64,
     tool: Option<&'a str>,
+    print: Option<PrintId>,
     opener: Option<&'a str>,
     pub(crate) grant: Option<(&'a str, &'static str)>,
     remove: Option<&'a str>,
     pub(crate) trash: Option<&'a str>,
     pub(crate) tags: i64,
     partial: bool,
-    retire: bool,
-    tool_power: i64,
+}
+
+impl<'a> Payment<'a> {
+    pub(crate) fn bill(self, ice: &'a Seen) -> LayerCost<'a> {
+        LayerCost::activations(ice, self.print, self.tool, self.price)
+    }
 }
 
 impl Payment<'_> {
@@ -98,8 +100,8 @@ impl Payment<'_> {
         self.tool.is_some()
             && self.tool == offer.card.as_deref()
             && match kind {
-                "power" => self.tool_power >= pumps as i64,
-                "virus" => self.virus >= pumps as i64,
+                "power" => self.price.power >= pumps as i64,
+                "virus" => self.price.virus >= pumps as i64,
                 _ => false,
             }
     }
@@ -187,7 +189,7 @@ struct Total {
     blocked: usize,
     tags: i64,
     credits: i64,
-    ordinary: i64,
+    gross: i64,
     clicks: i64,
     grip: i64,
     activations: i64,
@@ -202,8 +204,11 @@ pub(crate) enum Bank<'a> {
         retired: Option<&'a Seen>,
     },
     Cash(i64),
-    Launch(&'a Server, i64),
+    Launch(&'a Server, i64, &'a AbilityFunds),
     Live(&'a Server, i64),
+    /// One pool of ability credits across multiple visits. The caller
+    /// accounts for cash and per-visit grants separately.
+    Sweep(&'a AbilityFunds),
 }
 
 /// Keep enough of both resources for access. Above the operating
@@ -211,7 +216,6 @@ pub(crate) enum Bank<'a> {
 /// rebate can compensate that click, but only after the steal.
 struct Exchange {
     spendable: i64,
-    ordinary: i64,
     spare_clicks: i64,
     surplus: i64,
     click_value: i64,
@@ -221,9 +225,7 @@ impl Exchange {
     fn price(&self, cost: Total) -> (usize, i64, i64, i64, i64, i64, Total) {
         (
             cost.blocked,
-            (cost.credits - self.spendable)
-                .max(cost.ordinary - self.ordinary)
-                .max(0),
+            (cost.credits - self.spendable).max(0),
             (cost.clicks - self.spare_clicks).max(0),
             cost.tags,
             (cost.credits - self.surplus).max(0),
@@ -598,8 +600,8 @@ impl<'a> Budget<'a> {
             .min_by_key(|t| t.conditional());
         Payment {
             tool: p.tool.map(|i| self.tools[i].0.uid.as_str()),
-            retire: p.price.retire,
-            tool_power: p.price.power,
+            print: p.tool.and_then(|i| self.tools[i].0.id),
+
             grant: p.assistance.grant.map(|g| (self.aids[g.aid].uid, g.name)),
             opener: opener
                 .filter(|t| !t.conditional() || p.tool.is_none())
@@ -614,16 +616,13 @@ impl<'a> Budget<'a> {
             trash: support().find(|t| t.trash().is_some()).map(|t| t.uid),
             tags: p.assistance.tags,
             weaken: p.weaken,
-            credits: p.price.credits,
-            ordinary: p.price.ordinary,
-            virus: p.price.virus,
+            price: p.price,
             power: p.price.power
                 + p.assistance
                     .spend
                     .iter()
                     .map(|&(i, n)| self.aids[i].power * n as i64)
                     .sum::<i64>(),
-            grip: p.price.grip,
         }
     }
 }
@@ -696,17 +695,25 @@ impl Pool {
 }
 
 #[derive(Default)]
-struct Search {
+struct Search<'a> {
+    tools: Vec<&'a Seen>,
+    layers: Vec<&'a Seen>,
     exchange: Option<Exchange>,
     spare_weaken: i64,
     best: Option<Total>,
-    visited: Vec<std::collections::HashMap<Pool, Total>>,
+    visited: Vec<std::collections::HashMap<(Pool, Vec<i64>), Total>>,
     choices: Vec<Option<Purchase>>,
     current: Vec<Option<Purchase>>,
 }
 
-impl Search {
-    fn visit(&mut self, budget: &mut Pool, menus: &[Vec<Purchase>], sum: Total) {
+impl Search<'_> {
+    fn visit(
+        &mut self,
+        budget: &mut Pool,
+        menus: &[Vec<Purchase>],
+        sum: Total,
+        held: &AbilityFunds,
+    ) {
         if self.best.is_some_and(|best| {
             self.exchange
                 .as_ref()
@@ -727,19 +734,33 @@ impl Search {
         // continuations, independent of how earlier ice was broken.
         if next.len() > 1 && !rest.is_empty() {
             let visited = &mut self.visited[rest.len()];
-            if visited.get(budget).is_some_and(|&prev| prev <= sum) {
+            let state = (budget.clone(), held.balances());
+            if visited.get(&state).is_some_and(|&prev| prev <= sum) {
                 return;
             }
-            visited.insert(budget.clone(), sum);
+            visited.insert(state, sum);
         }
         let mut available = false;
         for p in next {
             let Some(price) = budget.quote(p) else {
                 continue;
             };
-            available = true;
             let mut chosen = p.clone();
             chosen.price = price;
+            // Price the same physical activation replayed by this layer.
+            // Different balances can make equal gross prices diverge later.
+            let mut remaining = held.clone();
+            let mut net = price.credits;
+            if let Some(tool) = p.tool {
+                let bill =
+                    LayerCost::ability(self.layers[self.current.len()], self.tools[tool], price);
+                let payment = bill.quote(0, held);
+                if payment.debit(&mut remaining).is_none() {
+                    continue;
+                }
+                net = payment.pool;
+            }
+            available = true;
             budget.change(&chosen, 1);
             self.current.push(Some(chosen));
             self.visit(
@@ -748,8 +769,8 @@ impl Search {
                 Total {
                     blocked: sum.blocked,
                     tags: sum.tags + p.assistance.tags,
-                    credits: sum.credits + p.price.credits,
-                    ordinary: sum.ordinary + p.price.ordinary,
+                    credits: sum.credits + net,
+                    gross: sum.gross + price.credits,
                     clicks: sum.clicks + p.assistance.clicks,
                     grip: sum.grip + p.price.grip,
                     activations: sum.activations
@@ -763,6 +784,7 @@ impl Search {
                             .map(|(_, n)| *n as i64)
                             .sum::<i64>(),
                 },
+                &remaining,
             );
             budget.change(&self.current.pop().unwrap().unwrap(), -1);
         }
@@ -775,6 +797,7 @@ impl Search {
                     blocked: sum.blocked + 1,
                     ..sum
                 },
+                held,
             );
             self.current.pop();
         }
@@ -789,7 +812,9 @@ impl Seat<'_> {
         install: Option<&'a Seen>,
     ) -> impl Iterator<Item = &'a Seen> {
         self.rig()
-            .filter(move |p| install.is_none_or(|q| q.uid.is_empty() || q.uid != p.uid))
+            .filter(move |p| {
+                install.is_none_or(|q| !std::ptr::eq(*p, q) && (q.uid.is_empty() || q.uid != p.uid))
+            })
             .chain(install)
     }
 
@@ -884,7 +909,7 @@ impl Seat<'_> {
         }
         let mut sacrifice = false;
         let added = match bank {
-            Some(Bank::Defense { site, .. } | Bank::Launch(site, _)) => install
+            Some(Bank::Defense { site, .. } | Bank::Launch(site, _, _)) => install
                 // A changed attack face with the same UID is not an installation.
                 .filter(|p| p.uid.is_empty() || !self.view.faceup_rig(None).any(|q| q.uid == p.uid))
                 .map(|p| (p, site)),
@@ -964,7 +989,17 @@ impl Seat<'_> {
         }
         let mut ordinary = budget.aids.is_empty()
             && (!limited && budget.pool.weaken.available(0) == 0 || budget.tools.is_empty());
+        let current;
+        let held = match bank {
+            Some(Bank::Launch(_, _, held) | Bank::Sweep(held)) => held,
+            Some(Bank::Live(site, _) | Bank::Defense { site, .. }) => {
+                current = self.accounts_after(site, install, retired, false).program;
+                &current
+            }
+            _ => &AbilityFunds::default(),
+        };
         let mut steps = Vec::new();
+        let mut selected = Vec::new();
         let mut menus = Vec::new();
         let mut entry = 0;
         let removal = budget.aids.iter().any(|t| t.trash().is_some());
@@ -992,7 +1027,7 @@ impl Seat<'_> {
             } else if (removal || grant)
                 && !self.corp()
                 && !layer.rezzed
-                && let Some(Bank::Live(site, _) | Bank::Launch(site, _)) = bank
+                && let Some(Bank::Live(site, _) | Bank::Launch(site, _, _)) = bank
                 && let Some(id) = layer.print()
                 && layer
                     .rez_cost
@@ -1013,7 +1048,7 @@ impl Seat<'_> {
                 .and_then(|r| r.ice.as_ref())
                 .is_none_or(|current| current.uid != ice.uid)
             {
-                entry += LayerCost::enter(ice).ordinary(0);
+                entry += LayerCost::enter(ice).total();
             }
             if self.breaks_needed_after(ice, budget.launch_clicks) == 0 {
                 continue;
@@ -1053,17 +1088,21 @@ impl Seat<'_> {
             }
             if steps.is_empty()
                 && let Some(cash) = available
-                && options.iter().any(|p| p.price.credits <= cash)
             {
-                options.retain(|p| p.price.credits <= cash);
+                let funded =
+                    |p: &Purchase| budget.payment(p, None).bill(layer).ordinary(held) <= cash;
+                if options.iter().any(funded) {
+                    options.retain(funded);
+                }
             }
+            selected.push(layer);
             steps.push(layer.uid.as_str());
             menus.push(options);
         }
         if steps.is_empty() {
             return None;
         }
-        let exchange = if let Some(Bank::Live(site, cash) | Bank::Launch(site, cash)) = bank
+        let exchange = if let Some(Bank::Live(site, cash) | Bank::Launch(site, cash, _)) = bank
             && (removal
                 || menus
                     .iter()
@@ -1073,7 +1112,6 @@ impl Seat<'_> {
             let spendable = (cash - entry - steal.credits).max(0);
             Some(Exchange {
                 spendable,
-                ordinary: (spendable - self.runner_funds(site).program).max(0),
                 spare_clicks: (clicks - steal.clicks).max(0),
                 surplus: (spendable - self.cash_reserve()).max(0),
                 click_value: i64::from(self.click_repayment(1) == 0),
@@ -1082,11 +1120,13 @@ impl Seat<'_> {
             None
         };
         let mut search = Search {
+            tools: budget.tools.iter().map(|(face, _)| *face).collect(),
+            layers: selected,
             exchange,
             visited: vec![Default::default(); menus.len()],
             ..Search::default()
         };
-        search.visit(&mut budget.pool, &menus, Total::default());
+        search.visit(&mut budget.pool, &menus, Total::default(), held);
         let focus = self.view.focus.as_ref().map(|f| f.uid.as_str());
         Some(Plan {
             spare_weaken: search.spare_weaken,
@@ -1131,7 +1171,7 @@ impl Seat<'_> {
         let run = self.view.run.as_ref()?;
         let s = self.server(&run.server);
         let inside = s.ice.iter().position(|p| p.uid == ice.uid)?;
-        let bank = self.current_break_budget()?;
+        let bank = self.runner_funds(s).ordinary;
         let plan = self.allocate_prepared(
             std::iter::once(ice).chain(s.ice[..inside].iter().rev()),
             self.hand.len() as i64,
@@ -1148,8 +1188,8 @@ impl Seat<'_> {
         let ice = run.ice.as_ref()?;
         let pay = self.encounter_payment(ice, BreakGoal::Pass)?;
         let menu = &self.view.offers;
-        let funded = pay.trash.is_none()
-            || pay.ordinary <= self.runner_funds(self.server(&run.server)).ordinary;
+        let funds = self.runner_funds(self.server(&run.server));
+        let funded = pay.bill(ice).ordinary(&funds.program) <= funds.ordinary;
         // Optional on-encounter removal resolves before paid abilities.
         if let Some(source) = self.view.focus.as_ref()
             && rules(source).and_then(tools::reduction).is_some()
@@ -1181,7 +1221,7 @@ impl Seat<'_> {
         if pay.weaken > 0 {
             // Hold counters for a funded solution. An otherwise stranded
             // partial break can still be considered by the damage policy.
-            if pay.credits > self.current_break_budget()? {
+            if !funded {
                 return None;
             }
             return self
@@ -1196,7 +1236,7 @@ impl Seat<'_> {
             {
                 return menu.iter().position(|a| a.mode.as_deref() == Some(name));
             }
-            if run.phase != "encounter-ice" || pay.credits > self.current_break_budget()? {
+            if run.phase != "encounter-ice" || !funded {
                 return None;
             }
             return menu.iter().position(|a| {
@@ -1212,7 +1252,7 @@ impl Seat<'_> {
             return menu.iter().position(|a| {
                 a.card.as_deref() == Some(source)
                     && (a.kind == "ability" || a.auto_break)
-                    && if pay.credits > 0 && pay.power > 0 && pay.tool.is_none() {
+                    && if pay.price.credits > 0 && pay.power > 0 && pay.tool.is_none() {
                         a.pump_strength > 0
                     } else {
                         a.pump_strength == 0 && (pay.power == 0 || a.credit_cost == 0)
@@ -1228,9 +1268,9 @@ impl Seat<'_> {
         }
         let source = pay.tool?;
         if run.phase == "encounter-ice"
-            && (pay.retire
-                || pay.grip > 0
-                || pay.virus > 0
+            && (pay.price.retire
+                || pay.price.grip > 0
+                || pay.price.virus > 0
                 || pay.power > 0 && self.extra_break_price().is_some())
             && !menu
                 .iter()
@@ -1256,7 +1296,7 @@ impl Seat<'_> {
                     offered().find(|(_, a)| {
                         a.pump_strength > 0
                             || a.direct_ability().and_then(viruses::boost).is_some()
-                            || pay.grip > 0 && a.direct_ability().is_some_and(grip_boost)
+                            || pay.price.grip > 0 && a.direct_ability().is_some_and(grip_boost)
                     })
                 })
                 .map(|(index, _)| index);

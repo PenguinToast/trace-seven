@@ -31,12 +31,29 @@ The card's strength function sees the counters actually bought for the
 proposed installation. Recheck the result at the destination, since a
 breaker can depend on the number of ice protecting that server.
 
+Use the [shared memory allocator](rust/rules/src/runner/memory.rs) for
+each proposed rig. A program must fit before it can supply a bonus.
+Taking a card out of the grip can also change capacity under Ekomind.
+A free virus slot can take a virus even with no general memory left.
+It counts toward Sage’s strength even when the next program cannot use it.
+The [seat projection](rust/rules/src/runner/memory/projection.rs)
+recalculates grants, waivers and demand for the surviving installations
+using public cards, counts and counters.
+
 Keep [credit balances](rust/ai/src/accounts.rs) by holder. Spending changes
 the amount left on that card. At refresh, top each recurring account up to
 its target and keep any surplus. A purge can lower Pheromones' target
 without removing credits already there. A purchase next turn uses that
 turn's sponsor balances and discounts together. A finite account can carry
 its unspent balance forward without refilling.
+
+A [layer quote](rust/ai/src/encounter/cost.rs) keeps the entry cost
+separate from the selected ability, its user and any required Stealth
+credits. Check the user's eligibility for each account before comparing
+routes. An unrelated decoder does not stop Dyson Fractal Generator from
+paying for a fracter. A different fracter still needs its own legal
+funding on the next ice. Each candidate starts with the same balances.
+Debit only the selected route and carry the remaining balances forward.
 
 At the [first breach](rust/ai/src/runner/alternatives/strategy/schedule.rs),
 spend expiring grants first. Carry only the unused portion of eligible

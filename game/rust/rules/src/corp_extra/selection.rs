@@ -1046,7 +1046,7 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
 }
 
 pub fn target(g: &Game, source: Uid) -> Option<&'static Target> {
-    definition(g.ability_print(g.piece(source)?))?.target()
+    g.instruction_text(source)?.target()
 }
 
 pub(crate) fn grip_cost(p: &Piece) -> bool {
@@ -1180,8 +1180,9 @@ fn swap_install(
         .find_map(|s| in_server(s, outgoing))
         .ok_or("Missing swap target")?;
     let server = site.id.clone();
-    let after = definition(g.piece(source).ok_or("Missing swap source")?.id)
-        .and_then(|d| d.swap())
+    let text = g.instruction_text(source).ok_or("Missing swap source")?;
+    let after = text
+        .swap()
         .and_then(|rule| rule.after.as_ref())
         .map(|follow| follow.bind(&server, ice, index + 1))
         .transpose()?;
@@ -1189,14 +1190,10 @@ fn swap_install(
     // Only abilities explicitly exchanging with HQ disclose the old
     // slot outside the Corp's view, even if the outgoing ice was public.
     let announces_hq = !archives
-        && g.instruction_print(source)
-            .and_then(definition)
-            .is_some_and(|d| {
-                !matches!(
-                    d.order_rule,
-                    Some(trace7_cards::orders::Rule::ReplaceIce { archives: true, .. })
-                )
-            });
+        && !matches!(
+            text.order_rule,
+            Some(trace7_cards::orders::Rule::ReplaceIce { archives: true, .. })
+        );
     let mut old = g.detach_for_replacement(outgoing)?;
     let previous = crate::Source::from(&old);
     let public = old.rezzed || old.faceup;
@@ -2215,8 +2212,7 @@ pub(crate) fn apply(
                 Destination::Score => g.award(uid, Corp)?,
                 Destination::GrantSubroutine => {
                     if p.rezzed {
-                        let by = g.piece(source).ok_or("Missing granting card")?.id;
-                        run::grant(g, uid, by)?;
+                        run::grant_from(g, source, uid, 1)?;
                     }
                 }
                 Destination::TrashAsCost => g.trash_corp_cost(uid)?,

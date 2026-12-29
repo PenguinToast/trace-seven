@@ -259,14 +259,14 @@ fn a_charged_current_pays_before_access_and_only_later_breakers_can_spend_the_ne
     let access = pick(&r, End::Access);
     let cash = access.route.left.cash;
     assert_eq!(cash, r.left.cash + 3);
-    assert_eq!(access.route.carry.breaker_bank, 0);
+    assert_eq!(access.route.carry.breaker_bank.total(), 0);
     let settled = access.close().unwrap();
     assert_eq!(
         settled.carry.flipped,
         Some(("reboot_on_the_trail", id("reboot_moment_of_truth").unwrap()))
     );
     let mut next = settled.follow_up(s.server("archives")).unwrap();
-    assert_eq!(next.carry.breaker_bank, 7);
+    assert_eq!(next.carry.breaker_bank.total(), 7);
     assert_eq!(next.left.cash, cash);
     assert_eq!(next.left.temporary, 0);
     // Even with no pool credits this pays a break, never an arbitrary fee.
@@ -274,7 +274,7 @@ fn a_charged_current_pays_before_access_and_only_later_breakers_can_spend_the_ne
     assert!(!next.pay(1));
     let wall = horizon::possible_layer(&card("ice_wall"), id("ice_wall").unwrap(), "archives");
     assert!(next.break_layer(&wall));
-    assert_eq!(next.carry.breaker_bank, 6);
+    assert_eq!(next.carry.breaker_bank.total(), 6);
     assert_eq!(next.left.cash, 0);
 }
 

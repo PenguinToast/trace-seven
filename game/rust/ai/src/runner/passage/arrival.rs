@@ -80,12 +80,13 @@ impl<'a> Arrival<'a> {
                 };
                 for step in rule.run_effects(Event::OwnRunEnded, run, 0) {
                     if let Effect::InstallReverse(reverse) = step {
-                        r.carry.breaker_bank += effects(reverse, Event::Installed)
+                        let endowment = effects(reverse, Event::Installed)
                             .filter_map(|e| match e {
                                 Effect::Load(n) => Some(i64::from(n)),
                                 _ => None,
                             })
                             .sum::<i64>();
+                        r.carry.breaker_bank.load(reverse, endowment);
                     }
                 }
             }
@@ -203,7 +204,7 @@ impl<'a> Arrival<'a> {
 pub(super) struct Carry<'a> {
     visits: Vec<(&'a str, End)>,
     flipped: Option<(&'a str, PrintId)>,
-    pub(super) breaker_bank: i64,
+    pub(super) breaker_bank: AbilityFunds,
 }
 
 impl Carry<'_> {
@@ -213,7 +214,7 @@ impl Carry<'_> {
             .filter_map(|&(name, end)| matches!(end, End::Reward | End::Access).then_some(name))
     }
 
-    pub(super) fn with_ability_credits(breaker_bank: i64) -> Self {
+    pub(super) fn with_ability_credits(breaker_bank: AbilityFunds) -> Self {
         Self {
             breaker_bank,
             ..Self::default()

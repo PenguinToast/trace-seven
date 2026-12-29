@@ -349,42 +349,54 @@ impl Seat<'_> {
                         .iter()
                         .any(|other| other.card == a.card && other.ability_id == Some(b.id)))
         });
-        if competing
-            || !d.triggers.is_empty()
-            || !self
-                .rig()
-                .any(|p| a.card.as_deref() == Some(&p.uid) && !p.suppressed && p.hosted.is_empty())
-        {
+        if competing || !d.triggers.is_empty() {
             return false;
         }
+        let Some(source) = self
+            .rig()
+            .find(|p| a.card.as_deref() == Some(&p.uid) && !p.suppressed && p.hosted.is_empty())
+        else {
+            return false;
+        };
         match d.modifiers {
             [] => true,
-            [Modifier::Link(n)] => !self.needs_link(i64::from(*n)),
+            [Modifier::Link(n)] => !self.needs_link(source, i64::from(*n)),
             _ => false,
         }
     }
 
     /// Keep ongoing payouts, waived memory and eligible held installs.
     /// Losing a spare point of link need not strand a useful refill.
-    fn needs_link(&self, lost: i64) -> bool {
+    fn needs_link(&self, source: &Seen, lost: i64) -> bool {
         use crate::income::rig_income;
         use trace7_rules::cards::Condition;
         let r = &self.view.runner;
         let after = (r.link - lost).max(0);
-        let free = r.max_memory - r.memory;
+        let free = self.projected_memory().unused();
+        let remaining = self
+            .view
+            .allocate_memory(
+                self.hand.len() as i16,
+                self.rig().filter(|p| p.uid != source.uid),
+            )
+            .unused();
         let crosses = |n: i16| after < i64::from(n) && r.link >= i64::from(n);
-        self.rig()
-            .filter(|p| !p.suppressed)
-            .chain(self.hand)
-            .filter_map(|p| p.id)
-            .any(|id| {
-                rig_income(id, r.link, free) > rig_income(id, after, free)
-                    || definition(id).is_some_and(|d| {
-                        d.modifiers
-                            .iter()
-                            .any(|m| matches!(m, Modifier::MemoryWaivedAtLink(n) if crosses(*n)))
-                    })
-            })
+        remaining < free
+            || self
+                .hand
+                .iter()
+                .filter_map(|p| p.id)
+                .filter(|id| id.card().kind == Kind::Program)
+                .any(|id| {
+                    let enter = self.grip_install(id);
+                    enter.retiring(Some(source)).space() < enter.space()
+                })
+            || self
+                .rig()
+                .filter(|p| !p.suppressed)
+                .chain(self.hand)
+                .filter_map(|p| p.id)
+                .any(|id| rig_income(id, r.link, free) > rig_income(id, after, remaining))
             || self.hand.iter().filter_map(rules).any(|d| {
                 d.first_unmet(
                     false,

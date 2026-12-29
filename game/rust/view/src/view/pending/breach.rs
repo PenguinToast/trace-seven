@@ -9,7 +9,7 @@ pub(super) fn position(g: &Game, p: &Piece, side: Side) -> Value {
         return Value::Null;
     };
     let mut row = if side == Side::Corp {
-        actions::select(g, p, "order")
+        actions::select(g, p)
     } else {
         let mut printed = printed(p.id).action("choice");
         printed["id"] = p.id.name().into();
@@ -160,29 +160,28 @@ pub(super) fn select(g: &Game, p: &Piece, rule: Instead) -> Value {
             row["id"] = p.id.name().into();
             row["cardPick"] = true.into();
             row["pickByTitle"] = true.into();
-            row["pickPurpose"] = "trash".into();
             row
         }
-        ShuffleUnadvancedRoot => target(g, p, "select", ""),
+        ShuffleUnadvancedRoot => target(g, p, "select"),
         HeapProgram => {
             let mut row = actions::pick_install(g, p);
             row["pickByTitle"] = true.into();
             row
         }
-        SwapPairs(_) => target(g, p, "select", ""),
+        SwapPairs(_) => target(g, p, "select"),
         RevealToMill(_) => {
-            let mut row = actions::select(g, p, "");
+            let mut row = actions::select(g, p);
             row["pickVerbMessage"] = msg("Reveal").fields;
             row
         }
         OrderHand => {
-            let mut row = actions::select(g, p, "order");
+            let mut row = actions::select(g, p);
             row["pickVerbMessage"] = msg("Apply order").fields;
             row
         }
-        RemoveAdvancement { .. } => target(g, p, "select", ""),
+        RemoveAdvancement { .. } => target(g, p, "select"),
         RestoreAndTrash(_) => {
-            let mut row = actions::select(g, p, "");
+            let mut row = actions::select(g, p);
             row["pickVerbMessage"] = msg("Return").fields;
             row
         }
@@ -389,13 +388,8 @@ use trace7_cards::selection::Sift;
 
 pub(super) fn sift_target(g: &Game, p: &Piece, step: Sift) -> Value {
     let mut row = position(g, p, Side::Corp);
-    match step {
-        Sift::Trash => row["pickPurpose"] = "trash".into(),
-        Sift::Recover(_) => {
-            row["pickPurpose"] = "recover".into();
-            row["pickVerbMessage"] = msg("To HQ").fields;
-        }
-        Sift::Arrange { .. } => {}
+    if let Sift::Recover(_) = step {
+        row["pickVerbMessage"] = msg("To HQ").fields;
     }
     row
 }
@@ -515,16 +509,12 @@ pub(super) fn instruction(g: &Game, v: &mut DecisionView, rule: Instruction) -> 
 }
 
 pub(super) fn instruction_pick(g: &Game, p: &Piece, rule: Instruction) -> Value {
-    if let DerezProtector = rule {
-        return target(g, p, "select", "derez");
+    if let DerezProtector | ChooseBypass | DerezUpTo(_) | HostOnCorpScore | TrashMatchingIce(_) =
+        rule
+    {
+        return target(g, p, "select");
     }
-    if let ChooseBypass | DerezUpTo(_) | HostOnCorpScore = rule {
-        return target(g, p, "select", "");
-    }
-    if let TrashMatchingIce(_) = rule {
-        return target(g, p, "select", "trash");
-    }
-    let mut row = target(g, p, "select", "");
+    let mut row = target(g, p, "select");
     let verb = match rule {
         PayWithRig { .. } => "Trash",
         InstallFacedown(_) => "Install",

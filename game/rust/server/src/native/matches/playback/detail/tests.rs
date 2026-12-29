@@ -1,3 +1,4 @@
+mod selections;
 mod table_breaks;
 use super::*;
 use crate::native::matches::selective::{encounter, restore};

@@ -164,7 +164,7 @@ impl Seat<'_> {
             let cheapest = self
                 .rig()
                 .filter_map(|p| self.install_break(p, ice, site))
-                .map(|(cash, cards)| cash + cards)
+                .map(|q| q.credits + q.grip)
                 .min();
             recurring += gain.min(cheapest.map_or(gain, |p| (p - tax).max(0)));
         }

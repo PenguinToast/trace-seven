@@ -230,7 +230,7 @@ impl Seat<'_> {
         if !matches!(
             source.order_rule,
             Some(trace7_rules::cards::orders::Rule::TrashOrReveal { .. })
-        ) || a.pick_purpose != Some("trash")
+        ) || a.kind != "select"
         {
             return None;
         }
@@ -249,6 +249,10 @@ impl Seat<'_> {
             } else {
                 220
             });
+        }
+        // Only the alternative paid from HQ actually trashes a card.
+        if a.pick_purpose != Some("trash") {
+            return None;
         }
         if c.deck <= 2
             || agenda(a)

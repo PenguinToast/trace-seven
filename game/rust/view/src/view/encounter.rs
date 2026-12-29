@@ -1915,7 +1915,7 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
             let (Some(p), Some((site, source))) = (g.piece(uid), g.inward_ice_install()) else {
                 return Value::Null;
             };
-            let mut row = actions::select(g, p, "install");
+            let mut row = actions::select(g, p);
             row["fixedServer"] = site.into();
             row["installCost"] = 0.into();
             if let Some(review) = g.fixed_ice_review(site, 0) {
@@ -2006,7 +2006,7 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
             let Some(p) = g.piece(uid) else {
                 return Value::Null;
             };
-            let mut row = pending::target(g, p, "choice", "access");
+            let mut row = pending::target(g, p, "choice");
             row["cardPick"] = true.into();
             if matches!(a, Archives(_)) && p.faceup {
                 row["pickByTitle"] = true.into();
@@ -2054,26 +2054,7 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
         | Leave
         | Steal
         | Trash(_) => access_action(g, a),
-        choice @ (Order(_) | OrderPart(..)) => {
-            let Some((uid, event)) = r.order_source(&choice) else {
-                return Value::Null;
-            };
-            g.piece(uid).map_or(Value::Null, |p| {
-                let mut row = pending::order_entry(
-                    g,
-                    p,
-                    event,
-                    r.order_key(),
-                    None,
-                    r.pending_order(g).map(|(id, _)| id),
-                );
-                if let Some(text) = r.order_hint(g, &choice, p) {
-                    let message = Message::from_text(text, Some(p.id));
-                    row["triggerMessage"] = message.fields;
-                }
-                row
-            })
-        }
+        choice @ (Order(_) | OrderPart(..)) => order::choice(g, &Action::Encounter(choice)),
     }
 }
 

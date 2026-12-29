@@ -4,12 +4,15 @@
 mod corp;
 mod history;
 mod identity;
+mod picks;
 use identity::PrivateSlot;
+#[cfg(test)]
+mod pick_tests;
 mod record;
 mod slots;
 use super::{Command, CounterCost, ManualMatch, Print, PrintId, Side, Step, Target};
 use trace7_live::manual::{
-    Action, FundingSource, RunChoice, RunWindow, RunnerChoice, RunnerPending,
+    Action, FundingSource, RunChoice, RunnerChoice, RunnerPending,
     observation::{Card, Observation, Offer},
 };
 
@@ -324,12 +327,16 @@ impl Menu<'_> {
             .is_some_and(|f| p.seen(self, f))
     }
     fn price(&self, i: usize, o: &Offer, cmd: &Command) -> i64 {
-        if matches!(cmd, Command::Install { .. })
-            && self.seat.side == Side::Runner
-            && o.pick_purpose == Some("install")
-        {
+        if matches!(cmd, Command::Install { .. }) && self.seat.side == Side::Runner {
             let g = self.game.trusted_game();
             let action = &self.actions()[i];
+            // A legacy Install selector also included the program's
+            // install price when identifying a used program to trash.
+            if o.pick_purpose != Some("install")
+                && !picks::legacy_install(g, action, self.purpose(action, o))
+            {
+                return o.credit_cost;
+            }
             // A committed quote accounts for the selected host. A subsequent
             // memory or host choice may still be needed for a proposed install.
             if let Some((_, fee)) = trace7_live::manual::install_price(g, action) {
@@ -348,20 +355,6 @@ impl Menu<'_> {
         let g = self.game.trusted_game();
         match action {
             Action::Runner(RunnerChoice::Mode(_)) => Some("mode"),
-            Action::Select(_)
-                if g.run
-                    .as_ref()
-                    .is_some_and(|r| r.phase == RunWindow::OtherRoot) =>
-            {
-                Some("access")
-            }
-            Action::Select(_)
-                if g.run
-                    .as_ref()
-                    .is_some_and(|r| r.phase == RunWindow::GripCost) =>
-            {
-                Some("trash")
-            }
             Action::Runner(RunnerChoice::Pass)
                 if matches!(
                     g.runner_pending,
@@ -380,9 +373,11 @@ impl Menu<'_> {
             {
                 Some("mode")
             }
-            Action::Encounter(RunChoice::Order(_) | RunChoice::OrderPart(..)) => Some("order"),
-            Action::Encounter(RunChoice::Root(_)) => Some("access"),
-            _ => corp::purpose(g, action, o).or(o.pick_purpose),
+            _ => g
+                .selection_purpose(action)
+                .map(|p| p.key())
+                .or_else(|| corp::purpose(g, action, o))
+                .or(o.pick_purpose),
         }
     }
     fn answer(
@@ -471,7 +466,10 @@ impl Menu<'_> {
                     return false;
                 }
                 if o.id.is_some() || o.card.is_some() {
-                    (o.kind == "play" || purpose == Some("install")) && card.offered(self, i)
+                    (o.kind == "play"
+                        || purpose == Some("install")
+                        || picks::legacy_install(g, action, purpose))
+                        && card.offered(self, i)
                 } else {
                     purpose == Some("install") && site.is_some() && focus(card)
                 }
@@ -625,6 +623,7 @@ impl Menu<'_> {
                 matches!(o.kind, "select" | "choice")
                     && source.as_ref().is_none_or(focus)
                     && (why.as_deref() == purpose
+                        || picks::legacy_select(g, action, o, why.as_deref(), purpose)
                         || why.is_none()
                             && (matches!(purpose, Some("addAgenda"))
                                 || matches!(purpose, Some("access" | "order")) && o.card_pick))

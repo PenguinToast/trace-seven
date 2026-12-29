@@ -216,8 +216,8 @@ impl Seat<'_> {
                         .is_some_and(|r| !r.might_rez(layer))
                 } else {
                     projected
-                        .row_price(layer)
-                        .is_some_and(|n| n <= funds.ordinary + funds.program - fee)
+                        .funded_rows(layer, &funds.program)
+                        .is_some_and(|n| n.ordinary(&funds.program) <= funds.ordinary - fee)
                 };
                 if useful {
                     let plain = *plain.get_or_insert_with(|| {

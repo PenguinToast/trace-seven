@@ -37,7 +37,13 @@ fn preserve_the_chosen_sacrifice_recovered_copy_and_host_through_all_three_menus
         .expect("the second copies and R&D must be a legal binding");
     let action = binding.action;
     assert_eq!(view.offers[action].card, Some(physical(chip)));
-    assert_eq!(binding.memory, view.runner.memory);
+    assert_eq!(
+        seat.heap_install(binding.target)
+            .unwrap()
+            .retiring(binding.sacrifice)
+            .space(),
+        2
+    );
     assert_eq!(view.window, Some("start-window"));
     let mut intent = m.intent.clone();
     intent.choose_heap(&view, binding, guard);

@@ -189,6 +189,28 @@ fn forced_memory_matches_exhaustive_slot_assignments_and_minimal_trash_sets() {
                         .collect();
                     assign(&units, any | red | space)
                 };
+                // Both public forecasts must agree with the independent
+                // assignment, including after every subset of removals.
+                let handles = programs.map(|uid| g.handle(g.piece(uid).unwrap()));
+                for side in [Side::Runner, Side::Corp] {
+                    let mut actor = g.clone();
+                    actor.side = side;
+                    let view = actor.observe(side, &[]).unwrap();
+                    for removed in 0..32u8 {
+                        let rig = view.faceup_rig(None).filter(|p| {
+                            handles
+                                .iter()
+                                .enumerate()
+                                .all(|(i, uid)| removed & (1 << i) == 0 || uid != &p.uid)
+                        });
+                        let allocation = view.allocate_memory(view.runner.hand_size as i16, rig);
+                        assert_eq!(
+                            allocation.free() >= 0,
+                            fits(removed),
+                            "{side:?} slots {general}/{chess}/{utility}, removed {removed:b}"
+                        );
+                    }
+                }
                 let minimal: Vec<_> = (1..32u8)
                     .filter(|&m| {
                         fits(m) && (0..5).all(|i| m & (1 << i) == 0 || !fits(m ^ (1 << i)))

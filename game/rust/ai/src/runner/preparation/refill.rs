@@ -106,15 +106,12 @@ impl Seat<'_> {
         let card = view.hand.remove(slot);
         view.runner.hand_size = view.hand.len();
         if let Some(mut tool) = tool {
-            let used = self.install_memory(tool.id?);
-            view.runner.memory += used;
-            if used > 0
-                && view
-                    .hand
-                    .iter()
-                    .filter_map(|p| p.id)
-                    .any(|id| self.install_memory(id) > view.runner.max_memory - view.runner.memory)
-            {
+            let room = view.allocate_memory(view.hand.len() as i16 - 1, self.rig().chain([&tool]));
+            if view.hand.iter().filter_map(|p| p.id).any(|id| {
+                id.card().kind == Kind::Program
+                    && room.accepting(id).free() < 0
+                    && self.grip_install(id).space() >= 0
+            }) {
                 return None;
             }
             tool.uid = card.uid;

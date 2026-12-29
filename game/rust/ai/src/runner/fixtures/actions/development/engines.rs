@@ -379,9 +379,14 @@ fn encounter_search_pays_for_exact_strength_and_the_break() {
         inspect(&p, |s| {
             let plan = s.reactive_route(None, None).unwrap();
             let (quote, _) = plan
-                .quote(s, &s.server("remote1").ice[0], "remote1")
+                .quote(
+                    s,
+                    &s.server("remote1").ice[0],
+                    "remote1",
+                    &Default::default(),
+                )
                 .unwrap();
-            assert_eq!(quote.ordinary(0), 9);
+            assert_eq!(quote.total(), 9);
         });
         p.apply(Action::Run("remote1".into()));
         settle(&mut p);
@@ -747,7 +752,7 @@ fn stretch_one_power_over_two_subroutines_then_reinstall_the_depleted_program() 
             .layer(&layers[0])
             .unwrap()
             .unwrap();
-        (q.credits, q.power)
+        (q.price.credits, q.power)
     });
     assert_eq!(quote, (6, 1));
     let uid = p

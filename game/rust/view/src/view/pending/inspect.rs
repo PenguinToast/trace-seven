@@ -119,9 +119,9 @@ pub(in crate::view) fn choice(g: &Game, choice: &Choice) -> Value {
 
 pub(super) fn target_card(g: &Game, p: &Piece, step: Inspection) -> Value {
     match step {
-        AdvanceThenName { .. } | PlacePaid(_) => target(g, p, "select", "advance"),
+        AdvanceThenName { .. } | PlacePaid(_) => target(g, p, "select"),
         Save { .. } => {
-            let mut row = actions::select(g, p, "");
+            let mut row = actions::select(g, p);
             row["pickVerbMessage"] = msg("Pay 3₡").fields;
             row
         }
@@ -130,9 +130,6 @@ pub(super) fn target_card(g: &Game, p: &Piece, step: Inspection) -> Value {
                 return Value::Null;
             };
             let mut row = actions::print_pick(pick.id, pick.kind);
-            if let Some(purpose) = pick.purpose {
-                row["pickPurpose"] = purpose.into();
-            }
             if pick.by_title {
                 row["pickByTitle"] = true.into();
             }

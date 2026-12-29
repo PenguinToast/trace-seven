@@ -210,7 +210,7 @@ impl Seat<'_> {
                 if n == 0
                     || self.installed(id.name())
                     || price > self.credits
-                    || r.memory + self.install_memory(id) > r.max_memory
+                    || self.new_install(id).space() < 0
                     || !definition(id).is_some_and(|d| {
                         passage_tool(d) && d.pay_extra.is_empty() && !d.has_play_restrictions()
                     })
@@ -515,17 +515,13 @@ impl Seat<'_> {
 
     /// A grip install already quotes the exact memory requirement,
     /// including waivers and restricted pools. A hypothetical program
-    /// has no such offer, so use printed memory as a conservative bound.
+    /// uses the same allocation over the surviving rig.
     pub(super) fn needs_release(&self, a: &Offer, print: &Card) -> bool {
         if a.kind == "play" && a.card.is_some() {
             return matches!(a.interaction, Some(Interaction::ReleaseProgram(_)));
         }
-        let r = &self.view.runner;
-        let needed = a.id.map_or_else(
-            || i64::from(print.memory.unwrap_or_default()),
-            |id| self.install_memory(id),
-        );
-        r.memory + needed > r.max_memory
+        a.id.or_else(|| trace7_rules::id(&print.id).ok())
+            .is_none_or(|id| self.visible_install(id, a.card.as_deref()).space() < 0)
     }
 
     pub(super) fn step(&self, a: &Offer) -> Option<Step<'_>> {

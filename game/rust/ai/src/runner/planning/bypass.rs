@@ -31,8 +31,8 @@ impl Seat<'_> {
                     ice,
                     1,
                     self.credits + self.view.corp.bad_pub + accounts.ordinary,
-                    self.row_price(ice),
-                    accounts.program,
+                    self.funded_rows(ice, &accounts.program),
+                    &accounts.program,
                 ) && plan.pay(self, ice, site)
             })
     }

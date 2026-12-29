@@ -93,11 +93,7 @@ pub(super) fn forget_ice(run: &mut Run, uid: Uid) {
 }
 
 fn supplied_by(id: PrintId) -> Option<Row> {
-    let mut row = definition(id)?.granted?;
-    if let trace7_cards::ice::RowLabel::Granted(text) = row.label {
-        row.label = trace7_cards::ice::RowLabel::GrantedBy(id, text);
-    }
-    Some(row)
+    trace7_cards::ice::Template::Granted(id).lookup()
 }
 
 pub(crate) fn inherit(g: &mut Game, target: Uid, donor: Uid) -> Result<()> {
@@ -303,12 +299,18 @@ pub(crate) fn grant(g: &mut Game, uid: Uid, by: PrintId) -> Result<()> {
     grant_rows(g, uid, by, 1)
 }
 
+/// A revealed card (e.g. Grail) supplies its own template directly via
+/// `grant`. A grant made by an instruction uses that instruction's text
+/// even when its physical source is a different card.
+pub(crate) fn grant_from(g: &mut Game, source: Uid, target: Uid, count: usize) -> Result<()> {
+    let by = g.instruction_print(source).ok_or("Missing granting card")?;
+    grant_rows(g, target, by, count)
+}
+
 /// One stable origin per granted row, even when the source and instruction
 /// are identical. Refresh once after installing the whole group.
-pub(crate) fn grant_rows(g: &mut Game, uid: Uid, by: PrintId, count: usize) -> Result<()> {
-    if definition(by).and_then(|d| d.granted).is_none() {
-        return Err("Missing granted subroutine");
-    }
+fn grant_rows(g: &mut Game, uid: Uid, by: PrintId, count: usize) -> Result<()> {
+    supplied_by(by).ok_or("Missing granted subroutine")?;
     let r = current(g)?;
     r.grants.extend(std::iter::repeat_n(
         Grant::Target(InstallationRef::bind(uid), by),
@@ -317,15 +319,5 @@ pub(crate) fn grant_rows(g: &mut Game, uid: Uid, by: PrintId, count: usize) -> R
     if r.ice == Some(uid) && r.phase.name() == "encounter-ice" {
         encounter::refresh_rows(g)?;
     }
-    Ok(())
-}
-
-pub(super) fn future(g: &mut Game, source: Uid, next_only: bool) -> Result<()> {
-    let by = g.piece(source).ok_or("Missing encounter source")?.id;
-    current(g)?.grants.push(if next_only {
-        Grant::Next(by)
-    } else {
-        Grant::Other(InstallationRef::bind(source), by)
-    });
     Ok(())
 }

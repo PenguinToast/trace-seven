@@ -112,7 +112,7 @@ impl Seat<'_> {
                     return false;
                 }
                 budget -= 4;
-            } else if let Some(price) = self.layer_cost(ice).map(|q| q.ordinary(0)) {
+            } else if let Some(price) = self.layer_cost(ice).map(|q| q.total()) {
                 budget -= price;
             } else {
                 return false;
@@ -205,7 +205,7 @@ impl Seat<'_> {
                 && let [target] = raid.targets.as_slice()
                 && let Some(price) = self.server(target).ice.iter().try_fold(0, |n, p| {
                     p.rezzed.then_some(())?;
-                    Some(n + self.layer_cost(p).map(|q| q.ordinary(0))?)
+                    Some(n + self.layer_cost(p).map(|q| q.total())?)
                 })
                 && price <= self.credits
             {

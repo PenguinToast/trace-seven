@@ -146,16 +146,16 @@ impl Seat<'_> {
         &self,
         site: &str,
         ice: &Seen,
-        normal: Option<i64>,
+        normal: Option<crate::encounter::LayerCost>,
         fee: i64,
-        held: i64,
+        held: &crate::accounts::AbilityFunds,
     ) -> bool {
         if self.needs_decoder(site, ice) {
             return false;
         }
         let Some(price) = normal else { return true };
         let cost = crate::encounter::LayerCost::enter(ice)
-            .with_break(price)
+            .plus(price)
             .ordinary(held);
         cost > fee
             || cost == fee
@@ -180,9 +180,9 @@ impl Seat<'_> {
             return self.paid_bypass_worth(
                 &run.server,
                 ice,
-                self.row_price(ice),
+                self.funded_rows(ice, &accounts.program),
                 a.credit_cost,
-                accounts.program,
+                &accounts.program,
             );
         }
         self.prefer_bypass(
@@ -190,8 +190,8 @@ impl Seat<'_> {
             ice,
             a.credit_cost + a.click_cost,
             self.credits + run.credits + accounts.ordinary,
-            self.row_price(ice),
-            accounts.program,
+            self.funded_rows(ice, &accounts.program),
+            &accounts.program,
         )
     }
 
@@ -201,8 +201,8 @@ impl Seat<'_> {
         ice: &Seen,
         spend: i64,
         budget: i64,
-        price: Option<i64>,
-        held: i64,
+        price: Option<crate::encounter::LayerCost>,
+        held: &crate::accounts::AbilityFunds,
     ) -> bool {
         let entry = crate::encounter::LayerCost::enter(ice);
         if self.ice_threat(ice) == 0 && entry.ordinary(held) == 0 || self.needs_decoder(site, ice) {
@@ -211,7 +211,7 @@ impl Seat<'_> {
         // Credits on this run can fund a conventional break. Losing a card
         // or a power counter has an opportunity cost even at zero credits.
         price.is_none_or(|rows| {
-            let normal = entry.with_break(rows).ordinary(held);
+            let normal = entry.plus(rows).ordinary(held);
             normal > spend.max(1) || normal > budget
         })
     }
@@ -381,16 +381,16 @@ impl Seat<'_> {
                     .any(|o| o.mode.as_deref() == Some(area.name()))
             })
         {
-            let (cards, heap) = match a.mode.as_deref()? {
-                "heap" if !self.heap_locked() => (&self.view.runner.discard[..], true),
-                "grip" => (self.hand, false),
+            let (cards, area) = match a.mode.as_deref()? {
+                "heap" if !self.heap_locked() => (&self.view.runner.discard[..], ProgramArea::Heap),
+                "grip" => (self.hand, ProgramArea::Grip),
                 "stack" if self.view.runner.deck > 0 => return Some(100),
                 _ => return Some(0),
             };
             let known = cards.iter().filter_map(|p| p.id).any(|id| {
                 self.rig()
                     .filter_map(rules)
-                    .filter_map(|d| Self::searched_program(d.program_host?, id, heap))
+                    .filter_map(|d| self.searched_program(d.program_host?, id, area, None))
                     .any(|from| {
                         self.install_price(id, from, None, None)
                             .is_some_and(|(pool, _)| pool <= self.credits)

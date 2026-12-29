@@ -50,11 +50,7 @@ impl Seat<'_> {
                     && offer.card.as_ref() == Some(&self.hand[slot].uid)
             });
             for b in &tools[i + 1..] {
-                let memory = [a, b]
-                    .iter()
-                    .map(|t| i64::from(t.id.card().memory.unwrap_or_default()))
-                    .sum::<i64>();
-                if self.view.runner.memory + memory > self.view.runner.max_memory {
+                if !self.programs_fit(self.hand.len() as i16, [a.id, b.id]) {
                     continue;
                 }
                 let tutor = b.held.is_none().then_some(search).flatten();

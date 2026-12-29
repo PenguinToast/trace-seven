@@ -36,10 +36,7 @@ impl Game {
     /// Optional address supplied by the printed selection. A script must
     /// see exactly the same destination choices as the live seat.
     pub fn placement_offer(&self) -> cards::orders::PlacementOffer {
-        let source = self
-            .prompt
-            .and_then(|q| self.piece(q.source))
-            .map(|p| self.ability_print(p));
+        let source = self.prompt.and_then(|q| self.instruction_print(q.source));
         cards::orders::PlacementOffer::for_source(source)
     }
 }
@@ -138,10 +135,6 @@ pub(crate) fn movable_upgrades(g: &Game) -> impl Iterator<Item = &Piece> {
     })
 }
 
-fn order_card(g: &Game, source: Uid) -> Option<&'static cards::Definition> {
-    definition(g.instruction_print(source)?)
-}
-
 pub fn deferred_order(print: crate::PrintId) -> bool {
     matches!(
         definition(print).and_then(|d| d.order_rule),
@@ -159,7 +152,7 @@ pub fn deferred_order_print(g: &Game, source: Uid) -> Option<crate::PrintId> {
 /// All selection phases use the text that issued the instruction. The
 /// grantor and the actor can be different physical cards.
 pub fn printed(g: &Game, source: Uid) -> Option<&'static Rule> {
-    order_card(g, source)?.order_rule
+    g.instruction_text(source)?.order_rule
 }
 
 pub fn amount_hint(g: &Game, source: Uid) -> Option<&'static cards::orders::AmountHint> {
@@ -216,7 +209,7 @@ fn amount_with(
     source: Uid,
     reduction: Option<EarnedReduction>,
 ) -> Option<(&'static Amount, Budget)> {
-    let printed = order_card(g, source)?.amount?;
+    let printed = g.instruction_text(source)?.amount?;
     let rate = definition(g.piece(source)?.id)?
         .modifiers
         .iter()
@@ -286,7 +279,7 @@ fn amount_with(
 /// Both live offers and restored prompts bind the payer and the decision maker.
 pub(crate) fn amount_seats(g: &Game, source: Uid) -> Option<(crate::Side, crate::Side)> {
     use crate::Side::Runner;
-    let rule = order_card(g, source)?.amount?;
+    let rule = g.instruction_text(source)?.amount?;
     Some(
         if rule.play_cost && g.piece(source)?.id.card().kind == Kind::Event {
             (Runner, Runner)
@@ -1876,7 +1869,6 @@ pub(super) fn apply(
             crate::run::breach_hq_first(g, uid)?;
         }
         (GrantByGrip, Some(CorpChoice(Choice::Type(kind)))) => {
-            let by = g.piece(source).ok_or(missing)?.id;
             g.record_occurrence(crate::Occurrence::TypeChosen(kind));
             g.reveal_grip(crate::Side::Runner, true);
             let count = g
@@ -1885,8 +1877,8 @@ pub(super) fn apply(
                 .iter()
                 .filter(|p| p.id.card().kind == kind)
                 .count();
-            for _ in 0..count {
-                crate::run::grant(g, source, by)?;
+            if count > 0 {
+                crate::run::grant_from(g, source, source, count)?;
             }
         }
         (GainIceTypes { .. }, Some(CorpChoice(Choice::GainTypes(mask)))) => {

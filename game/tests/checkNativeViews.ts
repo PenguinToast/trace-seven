@@ -185,6 +185,25 @@ function checkMove(group: string, role: string, wire: unknown) {
       assert.equal(clicks, 0)
       assert.deepEqual({ ice: ice.id, ...terms }, breakQuotes[breaker.id as keyof typeof breakQuotes])
       coverage.add('break/' + breaker.id)
+    } else if (group === 'ordered') {
+      assert(move.kind === 'order' && !move.deck && role === 'runner')
+      const details = move.targets.map(t => {
+        assert('instruction' in t && t.id === 'algo_trading' && t.uid)
+        const text = english(t.instruction)
+        assert.match(text, /^Algo Trading · (Credit pool → Place 0–3₡|Place 2₡)$/)
+        return text
+      })
+      assert.equal(new Set(details).size, details.length)
+      assert.equal(english(label), 'Resolve in order · ' + details.join(' → '))
+      assert.doesNotMatch(JSON.stringify(move), /fundDeposit|fundInterest|triggerPart|triggerSubject/)
+      coverage.add('ordered/' + details.length)
+    } else if (group === 'pick') {
+      assert(move.kind === 'select' && move.targets.length === 1)
+      const target = move.targets[0]
+      assert('id' in target && target.uid)
+      assert.equal(move.purpose, target.id === 'offworld_office' ? 'forfeit' : 'trash')
+      assert.match(english(label), move.purpose === 'forfeit' ? /^Forfeit / : /^Trash /)
+      coverage.add('pick/' + move.purpose)
     } else if (group === 'boost') {
       assert(move.kind === 'counter-pump' && move.strengthGain === 2 && move.counter === 'power')
       assert.equal(english(label), 'Propeller · Spend 1 power counter for +2 strength')
@@ -201,7 +220,7 @@ for (const file of readdirSync(dir).filter(name => name.endsWith('.jsonl'))) {
   for await (const line of lines) {
     const [test, group, role, view] = JSON.parse(line)
     try {
-      if (['playback', 'replacement', 'boost', 'break'].includes(group)) {
+      if (['playback', 'replacement', 'boost', 'break', 'ordered', 'pick'].includes(group)) {
         checkMove(group, role, view)
         continue
       }
@@ -222,6 +241,8 @@ for (const seat of ['corp', 'runner']) for (const n of [1, 2])
   assert(coverage.has(`replacement/${seat}/${n}`), `Missing replacement ${seat}/${n}`)
 for (const id of Object.keys(breakQuotes)) assert(coverage.has('break/' + id), 'Missing break quote for ' + id)
 assert(coverage.has('boost/runner'), 'Missing counter boost')
+for (const key of ['ordered/1', 'ordered/2', 'pick/forfeit', 'pick/trash'])
+  assert(coverage.has(key), 'Missing replay choice ' + key)
 for (const key of ['corp/open', 'corp/queued', 'corp/interrupted', 'runner/open', 'runner/queued', 'runner/interrupted',
   'movement/open', 'movement/queued', 'movement/interrupted', 'observer/public', 'observer/omni'])
   assert(coverage.has(key), `Missing ${key}`)

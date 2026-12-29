@@ -190,7 +190,12 @@ impl Seat<'_> {
         }
         let (tool, purchase) = self.buy_for_layer(change, site, ice);
         let pass = self.reactive_passage(&tool, ice, self.weaken_pool())?;
-        Some(purchase + pass.price.credits)
+        let held = self
+            .accounts_after(site, Some(&tool), change.retired, false)
+            .program;
+        let bill = LayerCost::activations(ice, Some(change.id), None, pass.price);
+        bill.eligible(&held)
+            .then(|| purchase + bill.ordinary(&held))
     }
 
     pub(in crate::runner) fn reactive_route<'a>(
@@ -231,28 +236,39 @@ impl<'a> Route<'a> {
 
     /// Searching cannot change the current route. Adopt the new rig
     /// and balances only if this layer is actually crossed by paying.
-    pub(in crate::runner) fn quote(
+    pub(in crate::runner) fn quote<'q>(
         &self,
         s: &'a Seat<'_>,
-        ice: &Seen,
+        ice: &'q Seen,
         site: &str,
-    ) -> Option<(LayerCost, Self)> {
+        held: &AbilityFunds,
+    ) -> Option<(LayerCost<'q>, Self)> {
         let mut next = self.clone();
-        let cost = next.purchase(s, ice, site)?;
+        let cost = next.purchase(s, ice, site, held)?;
         Some((cost, next))
     }
 
-    fn purchase(&mut self, s: &'a Seat<'_>, ice: &Seen, site: &str) -> Option<LayerCost> {
+    fn purchase<'q>(
+        &mut self,
+        s: &'a Seat<'_>,
+        ice: &'q Seen,
+        site: &str,
+        held: &AbilityFunds,
+    ) -> Option<LayerCost<'q>> {
+        let bill = |id, p: Passage| LayerCost::activations(ice, Some(id), None, p.price);
         let pay = |tool: &mut Seen, p: Passage| {
             tool.counters.power -= p.price.power;
             tool.counters.virus -= p.price.virus;
         };
-        if let Some((ix, p)) = self
+        if let Some((ix, id, p)) = self
             .tools
             .iter()
             .enumerate()
-            .filter_map(|(i, tool)| Some((i, s.reactive_passage(tool, ice, self.weaken)?)))
-            .min_by_key(|(_, p)| p.price.credits)
+            .filter_map(|(i, tool)| {
+                Some((i, tool.id?, s.reactive_passage(tool, ice, self.weaken)?))
+            })
+            .filter(|(_, id, p)| bill(*id, *p).eligible(held))
+            .min_by_key(|(_, id, p)| (bill(*id, *p).ordinary(held), p.price.credits))
         {
             self.weaken -= p.weaken;
             if p.keep {
@@ -260,7 +276,7 @@ impl<'a> Route<'a> {
             } else {
                 self.tools.remove(ix);
             }
-            return Some(LayerCost::paid().with_break(p.price.credits));
+            return Some(bill(id, p));
         }
         for source in s.rig().chain(self.install).filter(|p| !p.suppressed) {
             if self.spent.contains(&source.uid.as_str()) {
@@ -296,8 +312,17 @@ impl<'a> Route<'a> {
                 let (tool, power) = s.buy_for_layer(change, s.server(site), ice);
                 let p = s.reactive_passage(&tool, ice, self.weaken)?;
                 let (price, used) = change.price(discount, self.install_spend)?;
+                if !bill(id, p).eligible(held) {
+                    return None;
+                }
                 let cost = fee + price + power + p.price.credits;
-                let key = (cost, !p.keep, p.weaken, id);
+                let key = (
+                    cost - bill(id, p).restricted(held),
+                    cost,
+                    !p.keep,
+                    p.weaken,
+                    id,
+                );
                 if choice.as_ref().is_none_or(|(k, _, _, _, _)| key < *k) {
                     choice = Some((key, tool, p, target, used));
                 }
@@ -320,7 +345,7 @@ impl<'a> Route<'a> {
                     }
                 }
             }
-            if let Some(((cost, _, _, id), mut tool, p, target, used)) = choice {
+            if let Some(((_, cost, _, _, id), mut tool, p, target, used)) = choice {
                 self.spent.push(&source.uid);
                 if let Some(target) = target {
                     self.spent.push(target);
@@ -333,11 +358,7 @@ impl<'a> Route<'a> {
                     pay(&mut tool, p);
                     self.tools.push(tool);
                 }
-                return Some(
-                    LayerCost::paid()
-                        .with_pool(cost - p.price.credits)
-                        .with_break(p.price.credits),
-                );
+                return Some(bill(id, p).with_pool(cost - p.price.credits));
             }
         }
         None

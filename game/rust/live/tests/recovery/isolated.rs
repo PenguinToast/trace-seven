@@ -130,10 +130,23 @@ fn same(expected: &Value, actual: &Value, step: &str) {
     }
 }
 
+fn revealed_grip(g: &Game) -> bool {
+    use trace7_rules::{
+        Effect,
+        cards::{CorpEffect, Selection},
+    };
+    matches!(
+        g.prompt.map(|p| p.effect),
+        Some(Effect::Corp(CorpEffect::SelectCards(
+            Selection::TrashRevealedGrip
+        )))
+    )
+}
+
 fn orders(game: &ManualMatch, aliases: &Aliases, expected: &Value) -> Vec<usize> {
     use trace7_rules::{
         Effect,
-        cards::{CorpEffect, Selection, behavior::Decision, selection::Instead},
+        cards::{CorpEffect, behavior::Decision, selection::Instead},
         prevention::Inspection,
     };
     let g = game.trusted_game();
@@ -191,16 +204,12 @@ fn orders(game: &ManualMatch, aliases: &Aliases, expected: &Value) -> Vec<usize>
         .peekable();
     let seen =
         (private_pile || hand_picks.peek().is_some()).then(|| game.observation(g.side).unwrap());
-    if matches!(
-        effect,
-        Some(
-            Effect::Inspect(_)
-                | Effect::Corp(CorpEffect::SelectCards(Selection::TrashRevealedGrip))
-        )
-    ) || g
-        .prevention
-        .as_ref()
-        .is_some_and(|p| matches!(p.inspection, Some(Inspection::Choose)))
+    let reveal = revealed_grip(g);
+    if matches!(effect, Some(Effect::Inspect(_)))
+        || reveal
+        || g.prevention
+            .as_ref()
+            .is_some_and(|p| matches!(p.inspection, Some(Inspection::Choose)))
     {
         // Inspecting the opposing hand must not reveal its order.
         assert!(hand_picks.map(|p| p.id.name()).is_sorted());
@@ -220,10 +229,21 @@ fn orders(game: &ManualMatch, aliases: &Aliases, expected: &Value) -> Vec<usize>
                 assert_eq!(row["cardPick"], true);
                 assert!(row.get("deckPosition").is_none());
                 let offer = &seen.offers[i];
-                assert_eq!(row["kind"], offer.kind);
                 assert_eq!(offer.id, Some(piece.id));
                 assert!(offer.card_pick && offer.card.is_none() && offer.deck_position.is_none());
-                if private_pile || offer.kind == "select" {
+                if reveal {
+                    // Vera asks by title. The policy knows this is a trash,
+                    // while the browser and frozen choices remain anonymous.
+                    assert_eq!(g.side, Side::Corp);
+                    assert_eq!(row["kind"], "choice");
+                    assert_eq!(row["pickByTitle"], true);
+                    assert!(row.get("pickPurpose").is_none());
+                    assert_eq!(offer.kind, "select");
+                    assert_eq!(offer.pick_purpose, Some("trash"));
+                } else {
+                    assert_eq!(row["kind"], offer.kind);
+                }
+                if private_pile || row["kind"] == "select" {
                     assert_eq!(offer.kind, "select");
                     if rd {
                         assert!(g.corp.deck.iter().any(|p| p.uid == *uid));
@@ -534,8 +554,24 @@ fn check(record: &Value, probe: impl FnOnce(&ManualMatch, &str, &str)) {
                 assert_eq!(fork["receipt"], answer_sets[n][j]);
                 let prior = game.trusted_game().run.as_ref();
                 let forced = prior.filter(|r| r.forced_encounter()).and_then(|r| r.ice);
+                let revealed = revealed_grip(game.trusted_game()).then(|| {
+                    let chosen = options[fork["pick"].as_u64().unwrap() as usize];
+                    let Action::Select(uid) = &game.menu(Side::Corp)[chosen] else {
+                        panic!("expected a revealed grip card");
+                    };
+                    *uid
+                });
                 let child = branch(game, &options, fork);
                 let (restored, frame) = reload(&child, seed, &key, j as u32 + 1, Some(&parent));
+                if let Some(uid) = revealed {
+                    // The frozen grip contains three copies of one print.
+                    // Counts cannot prove which copy was trashed.
+                    for state in [&child, &restored] {
+                        let runner = &state.trusted_game().runner;
+                        assert!(!runner.hand.iter().any(|p| p.uid == uid));
+                        assert_eq!(runner.discard.iter().filter(|p| p.uid == uid).count(), 1);
+                    }
+                }
                 // A temporary encounter can span a trace. The breach resumes
                 // with its original access copy and no dangling ice reference.
                 if let Some(ice) = forced

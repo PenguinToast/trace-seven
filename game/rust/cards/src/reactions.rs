@@ -679,5 +679,8 @@ pub struct Split {
 pub struct Part {
     pub event: Event,
     pub key: &'static str,
-    pub label: fn(&dyn Facts) -> crate::ability::Text,
+    /// The instruction remains the same when an earlier part changes
+    /// its usefulness. The live preview is never a promised result.
+    pub instruction: crate::ability::Text,
+    pub effective_now: fn(&dyn Facts) -> bool,
 }
