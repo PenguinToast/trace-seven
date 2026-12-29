@@ -1,4 +1,3 @@
-import type { Face, View } from '../types.ts'
 import { abilityOffer, gainCredits, type ActionTerms } from './actionTerms.ts'
 import { counter } from './logMessages.ts'
 import { cardAlias, msg, named, type Message } from './messages.ts'
@@ -92,16 +91,6 @@ export const choiceLabels = {
   seraph: { credits: msg('Lose 3 credits'), net: msg('Suffer 2 net damage'), tag: msg('Take 1 tag') },
   valentao: liabilityLabels,
   wall_to_wall: { return: msg('Return {0} to HQ', cardAlias('Wall to Wall')) },
-}
-
-// The same option can be chosen with no target. Check the actor's
-// pre-move board, including hosted cards.
-export function recordedMode(view: View, mode: string) {
-  if (view.focus?.id !== 'business_as_usual' || mode !== 'remove-virus') return mode
-  const virus = (card: Face): boolean => card.hostedState !== 'held' &&
-    (!!card.counters?.virus || !!card.hosted?.some(virus))
-  return view.rig.some(virus) || view.servers.some(s => s.root.some(virus) || s.ice.some(virus))
-    ? mode : 'remove-virus-none'
 }
 
 export function printedMode(print: string | undefined, intent: 'choice' | 'ability', mode: string) {

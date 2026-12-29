@@ -10,6 +10,7 @@ mod earn;
 mod grinder;
 pub(super) mod heap;
 mod install;
+pub(crate) use install::InstallMove;
 mod pair;
 mod parameters;
 pub(super) mod recycle;

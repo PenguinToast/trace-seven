@@ -136,7 +136,7 @@ pub(super) fn approach_ice(g: &mut Game) -> Result<()> {
             Some((Side::Corp, Action::Answer(yes))),
         );
     }
-    g.order_triggers(Event::ApproachIce, sources, Vec::new())
+    g.order_triggers(Event::ApproachIce, None, sources)
 }
 
 /// A private, conditional answer to a public question. The original price

@@ -1,6 +1,6 @@
 //! Opt-in handoff from synthetic tests to tests/checkNativeViews.ts. Only
-//! export the seat-filtered view, never a match, session or socket envelope.
-use super::super::{ManualMatch, Match, Side, Timing, board};
+//! export seat-filtered boards and moves, never a match or socket envelope.
+use super::super::{ManualMatch, Match, Side, Timing, board, timeline::Decision};
 use serde_json::Value;
 use std::fs::File;
 use std::io::Write;
@@ -32,6 +32,14 @@ pub(in crate::native::matches) fn compact(group: &str, role: &str, view: &Value)
     }
 }
 
+fn decisions(group: &str, seat: Side, game: &ManualMatch, mut view: Value) {
+    super::live(&mut view).unwrap();
+    capture(group, seat.name(), &view);
+    for movement in Decision::recorded_details(game, seat) {
+        capture("playback", seat.name(), &movement);
+    }
+}
+
 /// The transcript fixtures carry real receipt windows but no table metadata.
 /// Sign the live controls separately, leaving the recorded views untouched.
 pub(in crate::native::matches) fn checkpoint(
@@ -56,9 +64,8 @@ pub(in crate::native::matches) fn checkpoint(
         .unwrap()
     });
     static MANUAL: LazyLock<Timing> = LazyLock::new(Timing::manual);
-    let mut board = TABLE.interactive_view(game, timing.unwrap_or(&MANUAL), seat, view.clone());
-    super::live(&mut board).unwrap();
-    capture(group, seat.name(), &board);
+    let board = TABLE.interactive_view(game, timing.unwrap_or(&MANUAL), seat, view.clone());
+    decisions(group, seat, game, board);
 }
 
 /// The rules harness uses unsigned actions. Give React the same controls
@@ -71,8 +78,7 @@ pub(in crate::native::matches) fn interactive(
     seat: Side,
 ) {
     if OUTPUT.is_some() {
-        let mut view = table.interactive_view(game, timing, seat, board::view(game, seat));
-        super::live(&mut view).unwrap();
-        capture(group, seat.name(), &view);
+        let view = table.interactive_view(game, timing, seat, board::view(game, seat));
+        decisions(group, seat, game, view);
     }
 }

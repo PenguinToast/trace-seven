@@ -1704,6 +1704,129 @@ fn encounter_with_copied_rows(print: &str) -> (Game, Uid) {
 }
 
 #[test]
+fn delayed_removals_belong_to_firings_even_when_batty_uses_the_same_copy() {
+    for same_copy in [true, false] {
+        let mut g = table();
+        g.runner.tags = 4;
+        let inner = install(&mut g, "bandwidth");
+        let first = if same_copy {
+            inner
+        } else {
+            install(&mut g, "bandwidth")
+        };
+        let batty = same_copy.then(|| install(&mut g, "marcus_batty"));
+        g.apply(Action::Run("hq".into())).unwrap();
+        if let Some(batty) = batty {
+            g.apply(Continue).unwrap();
+            g.apply(Action::Ability {
+                uid: batty,
+                index: 0,
+            })
+            .unwrap();
+            g.apply(Action::Bid(1)).unwrap();
+            g.apply(Action::Bid(0)).unwrap();
+            g.apply(Action::Select(inner)).unwrap();
+            g.apply(Action::CorpChoice(
+                crate::corp_extra::orders::Choice::Subroutine(0),
+            ))
+            .unwrap();
+        }
+        pass(&mut g, Window::Movement);
+        let mut old = serde_json::to_value(&g).unwrap();
+        let run = old["run"].as_object_mut().unwrap();
+        assert!(run.remove("success_effects").is_some());
+        assert_eq!(
+            run["on_success"],
+            serde_json::json!(if same_copy {
+                vec![inner, inner]
+            } else {
+                vec![first]
+            })
+        );
+        let legacy: Game = serde_json::from_value(old).unwrap();
+        for mut branch in [restore(&legacy), restore(&g), g] {
+            for _ in 0..32 {
+                if !branch.trigger_order().is_empty() {
+                    break;
+                }
+                branch.apply(Continue).unwrap();
+            }
+            assert_eq!(branch.runner.tags, 6);
+            assert_eq!(branch.trigger_order(), [first, inner]);
+            let choices = branch.actions();
+            assert_eq!(choices.len(), 2);
+            assert_ne!(choices[0], choices[1]);
+            for choice in choices {
+                let mut resumed = restore(&branch);
+                resumed.apply(choice).unwrap();
+                pass(&mut resumed, Window::Access);
+                assert_eq!(resumed.runner.tags, 4);
+            }
+        }
+    }
+}
+
+#[test]
+fn delayed_success_uses_the_borrowed_row_after_the_encounter_and_trace() {
+    for print in ["bandwidth", "checkpoint", "reboot_checkpoint"] {
+        let (mut g, _) = encounter_with_copied_rows(print);
+        g.runner.tags = 1;
+        // Leave the borrowed row unbroken and preserve a grip for damage.
+        current(&mut g).unwrap().subs[1].broken = true;
+        g.apply(Continue).unwrap();
+        g.apply(Continue).unwrap();
+        if print != "bandwidth" {
+            g.apply(Action::Bid(0)).unwrap();
+            g = restore(&g);
+            g.apply(Action::Bid(0)).unwrap();
+        }
+        assert_eq!(g.runner.tags, if print == "bandwidth" { 2 } else { 1 });
+        pass(&mut g, Window::Movement);
+        for mut branch in [restore(&g), g] {
+            let grip = branch.runner.hand.len();
+            pass(&mut branch, Window::Access);
+            assert_eq!(branch.runner.tags, 1, "{print}");
+            let damage = if print == "bandwidth" { 0 } else { 3 };
+            assert_eq!(branch.runner.hand.len(), grip - damage, "{print}");
+        }
+    }
+}
+
+#[test]
+fn delayed_chum_checks_the_next_encounter_after_the_borrowed_row_expires() {
+    let mut g = table();
+    let target = install(&mut g, "bandwidth");
+    let donor = install(&mut g, "chum");
+    install(&mut g, "loki");
+    let base = strength(&g, target).unwrap();
+    g.apply(Action::Run("hq".into())).unwrap();
+    for _ in 0..16 {
+        if g.phase == crate::Phase::Choice {
+            break;
+        }
+        g.apply(Continue).unwrap();
+    }
+    g.apply(Action::Select(donor)).unwrap();
+    g.derez(donor).unwrap();
+    current(&mut g).unwrap().subs[1].broken = true;
+    g.apply(Continue).unwrap();
+    g.apply(Continue).unwrap();
+    pass(&mut g, Window::Movement);
+    pass(&mut g, Window::EncounterIce);
+    assert_eq!(active(&g).unwrap().ice, Some(target));
+    assert_eq!(strength(&g, target), Some(base + 2));
+    let grip = g.runner.hand.len();
+    let mut broken = restore(&g);
+    current(&mut broken).unwrap().subs[0].broken = true;
+    pass(&mut broken, Window::Movement);
+    assert_eq!(broken.runner.hand.len(), grip);
+    for mut branch in [restore(&g), g] {
+        pass(&mut branch, Window::Movement);
+        assert_eq!(branch.runner.hand.len(), grip - 3);
+    }
+}
+
+#[test]
 fn copied_amounts_keep_the_donors_terms_and_the_firing_source_across_restore() {
     use crate::corp_extra::orders::Choice::Amount;
     let choose = |n| Action::CorpChoice(Amount(n));

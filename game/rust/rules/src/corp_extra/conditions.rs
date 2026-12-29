@@ -19,7 +19,7 @@ impl Game {
         if sources.is_empty() {
             return Ok(());
         }
-        self.order_triggers_on(event, Some(host), sources, Vec::new())
+        self.order_triggers(event, Some(host), sources)
     }
 
     /// CR 9.8.3a. A later first subroutine precedes earlier ones, whether

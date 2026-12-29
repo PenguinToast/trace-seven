@@ -2,7 +2,7 @@
 //! second run after a stop. The first pass can ignore access locks.
 //! Only visible programs and possible registered searches are considered.
 use super::*;
-use trace7_rules::cards::{Pump, RunnerEffect};
+use trace7_rules::cards::Pump;
 
 #[derive(Default)]
 struct Clicks {
@@ -21,30 +21,29 @@ enum Installation {
 impl Seat<'_> {
     /// A single-use heap swap can open the encounter once. On the
     /// return visit the installed program only has its remaining pumps.
-    fn install_for_retry(&self, ice: &Seen, strength: i64, rows: usize, bank: i64) -> Installation {
+    fn install_for_retry(
+        &self,
+        site: &Server,
+        ice: &Seen,
+        strength: i64,
+        rows: usize,
+        bank: i64,
+    ) -> Installation {
         let installed = || self.rig().filter(|p| !p.suppressed && p.id.is_some());
         let runner = &self.view.runner;
-        let answer = |id: PrintId, from: InstallFrom, fee: i64, retired: Option<&Seen>| {
-            let Some((due, _)) = self.install_price(id, from, retired, None) else {
+        let answer = |change: crate::runner::InstallMove<'_>, discount, fee: i64| {
+            let id = change.id;
+            let Some((due, _)) = change.price(discount, None) else {
                 return Installation::None;
             };
             let setup = due + fee;
-            if setup > bank {
+            if setup > bank || change.space() < 0 {
                 return Installation::None;
             }
             let Some(d) = definition(id) else {
                 return Installation::None;
             };
-            let mut tool = Seen {
-                id: Some(id),
-                installed_this_turn: true,
-                ..Default::default()
-            };
-            for e in effects(id, Event::Installed) {
-                if let Effect::Runner(RunnerEffect::Power(n)) = e {
-                    tool.counters.power += i64::from(n);
-                }
-            }
+            let tool = change.program(site);
             if self
                 .breaker_price_at(&tool, ice, strength, rows)
                 .is_none_or(|p| p + setup > bank)
@@ -54,8 +53,8 @@ impl Seat<'_> {
             if let Some(breaker) = d.breaker
                 && let Pump::Power(n) = breaker.pump
             {
-                let peak = i64::from(id.card().strength.unwrap_or(0))
-                    + i64::from(n) * (tool.counters.power / 2);
+                let peak =
+                    tool.strength.unwrap_or_default() + i64::from(n) * (tool.counters.power / 2);
                 if peak < strength {
                     return Installation::Once;
                 }
@@ -70,7 +69,7 @@ impl Seat<'_> {
             && list.keys().any(|&id| {
                 id.card().kind == Kind::Program
                     && self.memory.knowledge.possible(self.opponent, id.name()) > 0
-                    && answer(id, InstallFrom::Standard(0), fee.into(), Some(source))
+                    && answer(self.new_install(id).retiring(Some(source)), 0, fee.into())
                         != Installation::None
             })
         {
@@ -86,17 +85,20 @@ impl Seat<'_> {
             .filter(|swap| swap.trade_hint.is_some())
         {
             let mut single = false;
-            for id in runner
-                .discard
-                .iter()
-                .chain(installed())
-                .filter_map(|p| p.id)
-                .filter(|id| (swap.accepts)(*id))
+            for retired in
+                installed().filter(|p| printed(*p).is_some_and(|c| c.kind == Kind::Program))
             {
-                match answer(id, InstallFrom::Heap(swap.discount.into()), 0, None) {
-                    Installation::Both => return Installation::Both,
-                    Installation::Once => single = true,
-                    Installation::None => {}
+                // The sacrifice enters the heap before selection. The same
+                // program can be reinstalled with fresh counters.
+                for p in self.remaining_heap().chain([retired]) {
+                    let Some(change) = self.heap_install(p).filter(|m| (swap.accepts)(m.id)) else {
+                        continue;
+                    };
+                    match answer(change.retiring(Some(retired)), swap.discount.into(), 0) {
+                        Installation::Both => return Installation::Both,
+                        Installation::Once => single = true,
+                        Installation::None => {}
+                    }
                 }
             }
             if single && reload {
@@ -141,7 +143,7 @@ impl Seat<'_> {
             return Clicks::default();
         }
         let cost = |n| ability.price(n).0;
-        match self.install_for_retry(ice, strength, rows, bank) {
+        match self.install_for_retry(site, ice, strength, rows, bank) {
             Installation::Both => Clicks::default(),
             Installation::Once => Clicks {
                 repeat: cost(stop),

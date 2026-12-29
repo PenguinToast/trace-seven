@@ -136,13 +136,10 @@ impl Seat<'_> {
             if offer.is_some_and(|a| a.secondary || a.early_answer || a.play_warning) {
                 return None;
             }
-            let fee = match offer {
-                Some(a) => cost(a),
-                None if c.kind == Kind::Event => i64::from(c.cost.unwrap_or_default()),
-                None => {
-                    self.install_price(id, InstallFrom::Standard(0), None, None)?
-                        .0
-                }
+            let fee = if c.kind == Kind::Event {
+                offer.map_or_else(|| i64::from(c.cost.unwrap_or_default()), cost)
+            } else {
+                self.uncommitted_install(id, InstallWindow::Current, offer)?
             };
             let clicks = i64::from(trace7_rules::printed_play_clicks(id));
             let (payout, clicks, fee) = if c.kind == Kind::Event {
@@ -179,17 +176,22 @@ impl Seat<'_> {
                     {
                         return None;
                     }
-                    let tool = self.project_install(id, self.server("rd"), None);
+                    let tool = self.grip_install(id).program(self.server("rd"));
                     return Some(self.with_rig(after, &[], Some(&tool), |p| {
                         let line = p.runner_timeline(after.cash - fee, now - clicks);
                         margin(bank(&line, line.start(), later), false) / (1 + now + later) as f64
                     }));
                 }
             };
-            if payout - fee <= clicks {
-                return None;
-            }
             let play = |b: Budget| {
+                let fee = if b.turn > 0 && c.kind != Kind::Event {
+                    self.uncommitted_install(id, InstallWindow::NextTurn, None)?
+                } else {
+                    fee
+                };
+                if payout - fee <= clicks {
+                    return None;
+                }
                 let paid = t.pay(b, clicks, fee)?.gain(payout);
                 // Acquisition, any advance wages and the play itself
                 // compete with attacks. Price the premium per action.

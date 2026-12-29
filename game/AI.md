@@ -21,6 +21,31 @@ play, pass the hypothetical changes to [the rules](rust/rules/src/play.rs).
 For example, a tag paid now can turn off the next attack. A missing private
 fact leaves that line uncertain. Recheck the actual menu after each decision.
 
+For an [installation](rust/ai/src/runner/planning/install.rs), retire the
+chosen cards first and quote the purchase against the surviving rig.
+Move the incoming copy out of its previous zone before computing strength,
+available memory and initial counters. For example, a Rising Tide recovered
+from the heap counts any other fracters still there. Both seats use the
+same transition with the information available to that seat.
+The card's strength function sees the counters actually bought for the
+proposed installation. Recheck the result at the destination, since a
+breaker can depend on the number of ice protecting that server.
+
+Keep [credit balances](rust/ai/src/accounts.rs) by holder. Spending changes
+the amount left on that card. At refresh, top each recurring account up to
+its target and keep any surplus. A purge can lower Pheromones' target
+without removing credits already there. A purchase next turn uses that
+turn's sponsor balances and discounts together. A finite account can carry
+its unspent balance forward without refilling.
+
+At the [first breach](rust/ai/src/runner/alternatives/strategy/schedule.rs),
+spend expiring grants first. Carry only the unused portion of eligible
+accounts to the next run. A settled theft already includes its fee.
+For a possible theft, keep separate balances for the hit and miss.
+The live trash comparison has only a pool estimate, so it reserves the
+eligible run funds when it cannot identify a remaining balance. The
+two-program preparation estimate prices both purchases in one window.
+
 Card definitions own the [combat outcomes](rust/cards/src/combat.rs),
 [income](rust/cards/src/economy.rs) and [run instructions](rust/cards/src/run.rs).
 The policy chooses which lines to explore, how likely the opponent is to

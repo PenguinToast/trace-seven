@@ -351,8 +351,15 @@ fn an_extra_install_prefers_a_funded_break_over_relying_on_a_partial_rig() {
         p.choose(|o| o.id == Some(print("self_modifying_code")));
         settle(&mut p);
         assert!(piece(&p, "self_modifying_code"));
-        assert!(piece(&p, "reboot_d4v1d"));
-        assert!(!piece(&p, "reboot_sage"));
+        // Reboot Sage costs one MU. After installing it alongside
+        // Self-modifying Code, the last unused MU matches Ice Wall.
+        // D4v1d cannot break a strength-one guard.
+        assert!(piece(&p, "reboot_sage"));
+        assert!(!piece(&p, "reboot_d4v1d"));
+        let before = p.game.runner.credits;
+        attack(&mut p, "rd");
+        assert_eq!(p.game.successful.servers(), ["rd"]);
+        assert_eq!(p.game.runner.credits, before - 2);
     }
 }
 
@@ -1101,7 +1108,7 @@ fn price_finite_coverage_from_memory_after_installation() {
                 .find(|o| o.id == Some(print("overmind")) && o.kind == "play")
                 .unwrap();
             let site = s.server("rd");
-            let tool = s.project_install(print("overmind"), site, None);
+            let tool = s.grip_install(print("overmind")).program(site);
             (s.rank(a), s.breaker_price(&tool, &site.ice[0]).is_some())
         })
     };
@@ -1141,7 +1148,7 @@ fn price_a_stealth_killer_before_installation_using_compatible_unspent_credits()
                 .find(|o| o.id == Some(print("switchblade")) && o.kind == "play")
                 .unwrap();
             let site = s.server("rd");
-            let tool = s.project_install(print("switchblade"), site, None);
+            let tool = s.grip_install(print("switchblade")).program(site);
             (s.rank(a), s.breaker_price(&tool, &site.ice[0]).is_some())
         })
     };

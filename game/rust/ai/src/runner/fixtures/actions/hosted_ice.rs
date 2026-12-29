@@ -552,7 +552,7 @@ fn compare_installing_a_paid_bypass_before_a_success_transfer_on_a_blind_guard()
         let hq = s.server("hq");
         let layer = &hq.ice[0];
         assert!(layer.print().is_none());
-        let mut tool = s.project_install(program, hq, None);
+        let mut tool = s.grip_install(program).program(hq);
         tool.marked_ice = Some(layer.uid.clone());
         let uncovered =
             |tool: &_, cash| s.uncovered_after(11, Some(layer), None, Some(tool), Some((hq, cash)));

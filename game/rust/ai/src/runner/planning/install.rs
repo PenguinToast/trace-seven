@@ -1,65 +1,264 @@
-//! Known prize requiring a program sacrifice. Reuse the printed breaker
-//! calculator after hypothetical installation, before the crossing.
+//! A hypothetical install pays from the surviving rig, then moves one
+//! copy to it. Strength and counters see the resulting position.
 use super::*;
 use trace7_rules::cards::{Event, effects, ice::Strength};
 
-/// A newly installed program or a guard after a hypothetical rez. No
-/// paid boosts, per-run uses, encounters, or clicks spent breaking yet.
+#[derive(Clone, Copy)]
+enum Origin<'a> {
+    Grip(Option<&'a str>),
+    Heap(&'a str),
+    // A searched title or a held card changes neither pile.
+    Other,
+}
+
+/// Earlier layers of the same approach. The initial install can itself
+/// be the tutor that is retired to make the next purchase.
+#[derive(Clone, Copy, Default)]
+struct Earlier<'a> {
+    initial: Option<&'a Seen>,
+    tools: &'a [Seen],
+    spent: &'a [&'a str],
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct InstallMove<'a> {
+    seat: &'a Seat<'a>,
+    pub(crate) id: PrintId,
+    origin: Origin<'a>,
+    pub(in crate::runner) retired: Option<&'a Seen>,
+    earlier: Earlier<'a>,
+}
+
+impl Seat<'_> {
+    pub(crate) fn new_install(&self, id: PrintId) -> InstallMove<'_> {
+        InstallMove {
+            seat: self,
+            id,
+            origin: Origin::Other,
+            retired: None,
+            earlier: Earlier::default(),
+        }
+    }
+
+    pub(crate) fn grip_install(&self, id: PrintId) -> InstallMove<'_> {
+        InstallMove {
+            origin: Origin::Grip(None),
+            ..self.new_install(id)
+        }
+    }
+
+    pub(crate) fn remaining_heap(&self) -> impl DoubleEndedIterator<Item = &Seen> {
+        self.view.runner.discard.iter().filter(|p| {
+            !self.spent_rig.contains(&p.uid.as_str())
+                && self.projected_install.is_none_or(|tool| tool.uid != p.uid)
+        })
+    }
+
+    pub(crate) fn heap_install<'a>(&'a self, card: &'a Seen) -> Option<InstallMove<'a>> {
+        Some(InstallMove {
+            origin: Origin::Heap(&card.uid),
+            ..self.new_install(card.id?)
+        })
+    }
+
+    /// Keep the same physical source when a prepared install is re-evaluated
+    /// for a different server or for its effect on another installed program.
+    pub(in crate::runner) fn visible_install<'a>(
+        &'a self,
+        id: PrintId,
+        uid: Option<&'a str>,
+    ) -> InstallMove<'a> {
+        let origin = match uid.filter(|name| !name.is_empty()) {
+            Some(uid) if self.remaining_heap().any(|p| p.uid == uid) => Origin::Heap(uid),
+            Some(uid) if !self.corp() && self.hand.iter().any(|p| p.uid == uid) => {
+                Origin::Grip(Some(uid))
+            }
+            _ => Origin::Other,
+        };
+        InstallMove {
+            origin,
+            ..self.new_install(id)
+        }
+    }
+}
+
+impl<'a> InstallMove<'a> {
+    pub(crate) fn retiring(mut self, retired: Option<&'a Seen>) -> Self {
+        self.retired = retired;
+        self
+    }
+
+    pub(in crate::runner) fn after_layers(
+        mut self,
+        initial: Option<&'a Seen>,
+        tools: &'a [Seen],
+        spent: &'a [&'a str],
+    ) -> Self {
+        self.earlier = Earlier {
+            initial,
+            tools,
+            spent,
+        };
+        self
+    }
+
+    fn leaving(&self, p: &Seen) -> bool {
+        self.earlier.spent.contains(&p.uid.as_str())
+            || self.retired.is_some_and(|gone| {
+                std::ptr::eq(gone, p)
+                    || !p.uid.is_empty()
+                        && (gone.uid == p.uid || gone.hosted.iter().any(|child| child.uid == p.uid))
+            })
+    }
+
+    fn rig(&self) -> impl Iterator<Item = &'a Seen> + Clone + '_ {
+        self.seat
+            .rig()
+            .chain(self.earlier.initial)
+            .filter(move |p| !self.leaving(p))
+            .chain(self.earlier.tools)
+    }
+
+    pub(crate) fn price(&self, discount: i64, previous: Option<i64>) -> Option<(i64, i64)> {
+        let from = match self.origin {
+            Origin::Heap(_) => InstallFrom::Heap(discount),
+            _ => InstallFrom::Standard(discount),
+        };
+        self.seat
+            .install_price_on(self.id, from, previous, self.rig())
+    }
+
+    pub(crate) fn space(&self) -> i64 {
+        let s = self.seat;
+        let leaving: i64 = s
+            .rig()
+            .filter(|p| self.leaving(p))
+            .map(|p| s.memory_delta(p))
+            .sum();
+        let arriving: i64 = self
+            .earlier
+            .initial
+            .into_iter()
+            .filter(|p| !self.leaving(p))
+            .chain(self.earlier.tools)
+            .map(|p| s.memory_delta(p))
+            .sum();
+        s.projected_free_memory() - leaving + arriving - s.install_memory(self.id)
+    }
+
+    pub(crate) fn heap_uid(&self) -> Option<&'a str> {
+        match self.origin {
+            Origin::Heap(uid) => Some(uid),
+            _ => None,
+        }
+    }
+
+    fn heap_subtype(&self, subtype: &str) -> i16 {
+        let s = self.seat;
+        let moved = |p: &Seen| {
+            self.heap_uid() == Some(p.uid.as_str())
+                || self.earlier.spent.contains(&p.uid.as_str())
+                || self.earlier.initial.is_some_and(|tool| tool.uid == p.uid)
+        };
+        s.remaining_heap()
+            .filter(|p| !moved(p))
+            .chain(s.view.faceup_rig(None).filter(|p| {
+                (!s.retains(p) || self.leaving(p)) && self.heap_uid() != Some(p.uid.as_str())
+            }))
+            .filter_map(|p| p.id)
+            .filter(|id| id.card().has_subtype(subtype))
+            .count() as i16
+    }
+
+    pub(in crate::runner) fn grip(&self) -> i16 {
+        let s = self.seat;
+        let n = if s.corp() {
+            s.view.runner.hand_size
+        } else {
+            s.hand.len()
+        };
+        let initial = self
+            .earlier
+            .initial
+            .is_some_and(|tool| !s.corp() && s.hand.iter().any(|p| p.uid == tool.uid));
+        n as i16
+            - i16::from(initial)
+            - i16::from(matches!(self.origin, Origin::Grip(_)))
+            - s.install_damage(self.id) as i16
+    }
+
+    pub(crate) fn program(&self, target: &Server) -> Seen {
+        self.program_with_power(target, None)
+    }
+
+    /// A purchased counter is an input to the printed strength formula.
+    pub(in crate::runner) fn program_with_power(
+        &self,
+        target: &Server,
+        power: Option<i64>,
+    ) -> Seen {
+        let id = self.id;
+        let mut tool = Seen {
+            id: Some(id),
+            installed_this_turn: true,
+            ..Default::default()
+        };
+        if let Origin::Grip(Some(uid)) | Origin::Heap(uid) = self.origin {
+            tool.uid = uid.to_owned();
+        }
+        tool.stealth = Seat::stealth_in(id, Some(&target.id), self.rig());
+        tool.counters.power = rig::counted_power(id, || self.space()).unwrap_or_default();
+        self.seat.install_counters(&mut tool, id, self.rig());
+        tool.counters.power += power.unwrap_or_default();
+        let bonus = definition(id).and_then(|d| d.strength).map_or(0, |f| {
+            f(&Installation {
+                board: self.seat.view,
+                id,
+                target,
+                piece: &tool,
+                change: Some(*self),
+                viruses: self.seat.counted_viruses_in(&tool, false, self.rig()),
+            })
+        });
+        tool.strength = Some(i64::from(id.card().strength.unwrap_or_default()) + i64::from(bonus));
+        tool
+    }
+}
+
 struct Installation<'a> {
     board: &'a Observation,
     id: PrintId,
     target: &'a Server,
-    retired: Option<&'a Seen>,
-    guard: Option<&'a Seen>,
+    piece: &'a Seen,
     viruses: i64,
-    added: Option<PrintId>,
-    grip: i16,
-    core: i16,
+    change: Option<InstallMove<'a>>,
 }
+
 impl Installation<'_> {
-    fn installed(&self) -> impl Iterator<Item = PrintId> + '_ {
-        self.board
-            .faceup_rig(self.retired.map(|p| p.uid.as_str()))
-            .filter_map(|p| p.id)
-            .chain(self.added)
-    }
-    fn program(mut self, seat: &Seat<'_>) -> Seen {
-        let mut tool = Seen {
-            id: Some(self.id),
-            installed_this_turn: true,
-            ..Default::default()
-        };
-        let released = self
-            .retired
-            .and_then(printed)
-            .and_then(|p| p.memory)
-            .map_or(0, i64::from);
-        let space = self.board.runner.max_memory - self.board.runner.memory + released
-            - i64::from(self.id.card().memory.unwrap_or_default());
-        tool.stealth = seat.projected_stealth(self.id, Some(&self.target.id), self.retired);
-        tool.counters.power = rig::counted_power(self.id, space).unwrap_or_default();
-        seat.install_counters(&mut tool, self.id, self.retired);
-        self.viruses = tool.counters.virus
-            + Seat::virus_donor(
-                &tool,
-                seat.rig()
-                    .filter(|p| self.retired.is_none_or(|gone| gone.uid != p.uid)),
-            )
-            .map_or(0, |donor| donor.counters.virus);
-        let bonus = definition(self.id)
-            .and_then(|d| d.strength)
-            .map_or(0, |f| f(&self));
-        tool.strength =
-            Some(i64::from(self.id.card().strength.unwrap_or_default()) + i64::from(bonus));
-        tool
+    fn count(&self, test: impl Fn(PrintId) -> bool) -> i16 {
+        if let Some(change) = self.change {
+            change
+                .rig()
+                .filter_map(|p| p.id)
+                .chain([change.id])
+                .filter(|id| test(*id))
+                .count() as i16
+        } else {
+            self.board
+                .faceup_rig(None)
+                .filter_map(|p| p.id)
+                .filter(|id| test(*id))
+                .count() as i16
+        }
     }
 }
 impl Strength for Installation<'_> {
     fn core(&self) -> i16 {
-        self.core
+        i16::from(self.board.runner.core) + self.change.map_or(0, |m| m.seat.install_injury(m.id).1)
     }
     fn grip(&self) -> i16 {
-        self.grip
+        self.change
+            .map_or(self.board.runner.hand_size as i16, |m| m.grip().max(0))
     }
     fn installed_this_turn(&self) -> bool {
         true
@@ -71,11 +270,12 @@ impl Strength for Installation<'_> {
         self.target.ice.len() as i16
     }
     fn programs(&self) -> i16 {
-        self.installed()
-            .filter(|i| i.card().kind == Kind::Program)
-            .count() as i16
+        self.count(|id| id.card().kind == Kind::Program)
     }
     fn heap_subtype(&self, subtype: &str) -> i16 {
+        if let Some(change) = self.change {
+            return change.heap_subtype(subtype);
+        }
         self.board
             .runner
             .discard
@@ -85,26 +285,16 @@ impl Strength for Installation<'_> {
             .count() as i16
     }
     fn installed_subtype(&self, subtype: &str) -> i16 {
-        self.installed()
-            .filter(|id| id.card().has_subtype(subtype))
-            .count() as i16
+        self.count(|id| id.card().has_subtype(subtype))
     }
     fn icebreakers(&self) -> i16 {
         self.installed_subtype("icebreaker")
     }
     fn unused_memory(&self) -> i16 {
         let r = &self.board.runner;
-        (r.max_memory - r.memory
-            + self
-                .retired
-                .and_then(printed)
-                .and_then(|f| f.memory)
-                .map_or(0, i64::from)
-            - self
-                .added
-                .and_then(|id| id.card().memory)
-                .map_or(0, i64::from))
-        .max(0) as i16
+        self.change
+            .map_or(r.max_memory - r.memory, |m| m.space())
+            .max(0) as i16
     }
     fn tags(&self) -> u16 {
         card_tags(self.board.runner.effective_tags())
@@ -113,9 +303,8 @@ impl Strength for Installation<'_> {
         self.board.runner.tagged()
     }
     fn hand(&self) -> usize {
-        let moved = self
-            .guard
-            .is_some_and(|guard| self.board.hand.iter().any(|p| p.uid == guard.uid));
+        let moved = self.id.card().kind == Kind::Ice
+            && self.board.hand.iter().any(|p| p.uid == self.piece.uid);
         self.board.corp.hand_size.saturating_sub(usize::from(moved))
     }
     fn threat(&self) -> i16 {
@@ -154,7 +343,7 @@ impl Strength for Installation<'_> {
             .flat_map(|s| s.root.iter().chain(&s.ice))
             .filter(|p| p.rezzed && printed(*p).is_some_and(|c| c.has_subtype(subtype)))
             .count() as i16
-            + i16::from(self.guard.is_some() && self.id.card().has_subtype(subtype))
+            + i16::from(self.id.card().kind == Kind::Ice && self.id.card().has_subtype(subtype))
     }
     // Counters, run effects and the protected server belong to different
     // contexts from this unhosted, freshly installed program.
@@ -162,20 +351,23 @@ impl Strength for Installation<'_> {
         0
     }
     fn power(&self) -> i16 {
-        let Some(ice) = self.guard else { return 0 };
+        let initial = self.piece.counters.power as i16;
+        if self.id.card().kind != Kind::Ice {
+            return initial;
+        }
         let loaded: i16 = effects(self.id, Event::Rezzed)
             .filter_map(|effect| match effect {
                 Effect::Corp(trace7_rules::cards::CorpEffect::LoadPower(n)) => Some(n),
                 _ => None,
             })
             .sum();
-        (ice.counters.power as i16).saturating_add(loaded)
+        initial.saturating_add(loaded)
     }
     fn viruses(&self) -> i16 {
         self.viruses.min(i64::from(i16::MAX)) as i16
     }
     fn advancement(&self) -> i16 {
-        self.guard.map_or(0, Seen::ice_advancement)
+        self.piece.ice_advancement()
     }
     fn run_event(&self) -> bool {
         false
@@ -195,32 +387,28 @@ impl Strength for Installation<'_> {
             .any(|p| printed(p).is_some_and(|c| c.has_subtype("current")))
     }
     fn protecting_outermost(&self) -> bool {
-        self.guard.is_some_and(|ice| {
-            self.id.card().kind == Kind::Ice
-                && !self
-                    .target
-                    .ice
-                    .iter()
-                    .rev()
-                    .skip(1)
-                    .any(|p| p.uid == ice.uid)
-        })
+        self.id.card().kind == Kind::Ice
+            && !self
+                .target
+                .ice
+                .iter()
+                .rev()
+                .skip(1)
+                .any(|p| p.uid == self.piece.uid)
     }
     fn only_ice(&self) -> bool {
         self.protecting_count() == 1
     }
     fn server_name(&self) -> Option<&str> {
-        (self.guard.is_some() && self.id.card().kind == Kind::Ice)
-            .then_some(self.target.id.as_str())
+        (self.id.card().kind == Kind::Ice).then_some(self.target.id.as_str())
     }
     fn protecting_count(&self) -> usize {
         // An ice in HQ is being proposed as a new outer layer.
-        self.guard
-            .filter(|_| self.id.card().kind == Kind::Ice)
-            .map_or(0, |ice| {
-                self.target.ice.len()
-                    + usize::from(!self.target.ice.iter().any(|p| p.uid == ice.uid))
-            })
+        if self.id.card().kind != Kind::Ice {
+            return 0;
+        }
+        self.target.ice.len()
+            + usize::from(!self.target.ice.iter().any(|p| p.uid == self.piece.uid))
     }
     fn matching_stack(&self) -> u8 {
         0
@@ -249,12 +437,9 @@ fn forecast_guard_strength_distinguishes_tagged_status_from_tag_amounts() {
                 board: &board,
                 id,
                 target: &target,
-                retired: None,
-                added: None,
-                guard: Some(&guard),
+                change: None,
+                piece: &guard,
                 viruses: 0,
-                grip: 0,
-                core: 0,
             };
             definition(id).unwrap().strength.unwrap()(&installed)
         };
@@ -284,12 +469,9 @@ impl Seat<'_> {
             board: self.view,
             id,
             target: site,
-            retired: None,
-            added: None,
-            guard: Some(ice),
+            change: None,
+            piece: ice,
             viruses: ice.counters.virus,
-            grip: self.view.runner.hand_size as i16,
-            core: i16::from(self.view.runner.core),
         };
         Some(base + i64::from(bonus(&context)))
     }
@@ -329,12 +511,9 @@ impl Seat<'_> {
                 board: self.view,
                 id,
                 target,
-                added: None,
-                guard: Some(guard),
+                change: None,
+                piece: guard,
                 viruses: guard.counters.virus + donor,
-                retired: None,
-                grip: self.view.runner.hand_size as i16,
-                core: i16::from(self.view.runner.core),
             }))
         };
         let old = boost(card, shared.0);
@@ -434,12 +613,9 @@ impl Seat<'_> {
             board: self.view,
             id: p.id?,
             target,
-            retired: None,
-            added: None,
-            guard: Some(p),
+            change: None,
+            piece: p,
             viruses: p.counters.virus,
-            grip: self.view.runner.hand_size as i16,
-            core: i16::from(self.view.runner.core),
         });
         if p.subs.len() == n + ice.subs.len() {
             return None;
@@ -478,23 +654,17 @@ impl Seat<'_> {
     }
 
     /// Starting power, virus and credit counters are shared by both seats.
-    pub(in crate::runner) fn install_counters(
+    pub(in crate::runner) fn install_counters<'a>(
         &self,
         tool: &mut Seen,
         id: PrintId,
-        retired: Option<&Seen>,
+        rig: impl Iterator<Item = &'a Seen> + Clone,
     ) {
         // Refill before installation triggers add counters, as in PaidInstall::place.
         if let Some(d) = definition(id)
-            && crate::accounts::RunFunds::eligible(d)
             && let Some(b) = d.bonuses.recurring
         {
-            tool.counters.credit = self.recurring_target(
-                tool,
-                b.amount,
-                self.rig()
-                    .filter(|p| retired.is_none_or(|gone| gone.uid != p.uid)),
-            );
+            tool.counters.credit = self.recurring_target(tool, b.amount, rig.clone());
         }
         for effect in effects(id, Event::Installed) {
             match effect {
@@ -504,7 +674,7 @@ impl Seat<'_> {
                 _ => {}
             }
         }
-        tool.counters.virus += self.fresh_virus_bonus(id);
+        tool.counters.virus += Self::virus_bonus_in(id, rig);
     }
 
     /// Installing one program can also change a different breaker's
@@ -513,7 +683,7 @@ impl Seat<'_> {
     pub(in crate::runner) fn companion_after_install(
         &self,
         original: &Seen,
-        added: PrintId,
+        added: &Seen,
         retired: Option<&Seen>,
         target: &Server,
     ) -> Option<Seen> {
@@ -524,16 +694,16 @@ impl Seat<'_> {
             board: self.view,
             id,
             target,
-            retired: None,
-            guard: Some(original),
+            piece: original,
             viruses: self.counted_viruses(original, false),
-            added: None,
-            grip: self.view.runner.hand_size as i16,
-            core: i16::from(self.view.runner.core),
+            change: None,
         };
         let before = bonus(&context);
-        context.added = Some(added);
-        context.retired = retired;
+        let change = self
+            .visible_install(added.id?, Some(&added.uid))
+            .retiring(retired);
+        context.viruses = self.counted_viruses_in(original, false, change.rig().chain([added]));
+        context.change = Some(change);
         let change = bonus(&context) - before;
         (change != 0).then(|| Seen {
             strength: Some(old + i64::from(change)),
@@ -541,31 +711,6 @@ impl Seat<'_> {
         })
     }
 
-    /// Forecast from public Runner state after the search program has
-    /// been trashed and the new tool receives its installation bonus.
-    pub(crate) fn search_install(&self, id: PrintId, target: &Server, retired: &Seen) -> Seen {
-        self.project_install(id, target, Some(retired))
-    }
-
-    pub(crate) fn project_install(
-        &self,
-        id: PrintId,
-        target: &Server,
-        retired: Option<&Seen>,
-    ) -> Seen {
-        Installation {
-            board: self.view,
-            id,
-            target,
-            retired,
-            added: Some(id),
-            guard: None,
-            viruses: 0,
-            grip: self.view.runner.hand_size as i16,
-            core: i16::from(self.view.runner.core),
-        }
-        .program(self)
-    }
     pub(in crate::runner) fn program_for_steal(&self) -> Option<(usize, PrintId)> {
         let v = self.view;
         if self.clicks < 2
@@ -613,30 +758,13 @@ impl Seat<'_> {
                 continue;
             };
             let a = &v.offers[action];
-            let core = effects(tool.id, Event::Installed)
-                .map(|eff| match eff {
-                    Effect::Damage(trace7_rules::cards::behavior::Damage::Core, n) => {
-                        i16::try_from(n).unwrap_or(i16::MAX)
-                    }
-                    _ => 0,
-                })
-                .sum::<i16>();
-            let grip = self.hand.len() as i16 - 1 - core;
+            // The search event or the held program leaves grip.
+            let change = self.grip_install(tool.id);
+            let grip = change.grip();
             if grip < 0 {
                 continue;
             }
-            let program = Installation {
-                board: v,
-                id: tool.id,
-                target: site,
-                retired: None,
-                added: Some(tool.id),
-                guard: None,
-                viruses: 0,
-                grip,
-                core: i16::from(r.core) + core,
-            }
-            .program(self);
+            let program = change.program(site);
             let Some(travel) = self.route_cost(&trip, Some(&program), false) else {
                 continue;
             };

@@ -171,31 +171,24 @@ impl Seat<'_> {
         }) else {
             return;
         };
-        let runner = &self.view.runner;
-        let free = runner.max_memory - runner.memory
-            + i64::from(printed(spare).and_then(|c| c.memory).unwrap_or_default());
-        for p in &runner.discard {
-            let Some(id) = p.id else {
+        for p in self.remaining_heap() {
+            let Some(arrival) = self.heap_install(p) else {
                 continue;
             };
-            let c = id.card();
+            let install = arrival.retiring(Some(spare));
+            let id = install.id;
             if !(chip.accepts)(id)
                 || (rules(p)
                     .is_none_or(|d| d.breaker.is_none() && !crate::runner::manual_answer(d))
                     && self.host_break_capacity(id).is_none())
-                || i64::from(c.memory.unwrap_or_default()) > free
+                || install.space() < 0
             {
                 continue;
             }
-            let Some((due, _)) = self.install_price(
-                id,
-                InstallFrom::Heap(chip.discount.into()),
-                Some(spare),
-                None,
-            ) else {
+            let Some((due, _)) = install.price(chip.discount.into(), None) else {
                 continue;
             };
-            let tool = self.search_install(id, site, spare);
+            let tool = install.program(site);
             let mut next =
                 self.prepared_defense(site, budget, change, Tools::Swap { spare, tool: &tool }, 0);
             next.tax += due as f64;
@@ -234,29 +227,26 @@ impl Seat<'_> {
         else {
             return;
         };
-        let free = runner.max_memory - runner.memory
-            + i64::from(printed(search).and_then(|c| c.memory).unwrap_or(0));
         for &id in list.keys() {
+            let install = self.new_install(id).retiring(Some(search));
             let card = id.card();
             if card.kind != Kind::Program
                 || (definition(id)
                     .is_none_or(|d| d.breaker.is_none() && !crate::runner::manual_answer(d))
                     && self.host_break_capacity(id).is_none())
-                || i64::from(card.memory.unwrap_or(0)) > free
+                || install.space() < 0
                 || self.memory.knowledge.possible(self.opponent, id.name()) == 0
             {
                 continue;
             }
-            let Some((due, _)) =
-                self.install_price(id, InstallFrom::Standard(0), Some(search), None)
-            else {
+            let Some((due, _)) = install.price(0, None) else {
                 continue;
             };
             let setup = i64::from(fee) + due;
             if setup > runner.credits + 3 {
                 continue;
             }
-            let tool = self.search_install(id, site, search);
+            let tool = install.program(site);
             let mut alt = self.prepared_defense(
                 site,
                 budget,

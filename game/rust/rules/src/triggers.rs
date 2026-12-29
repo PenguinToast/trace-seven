@@ -164,7 +164,7 @@ impl Game {
             .filter(|p| p.rezzed && self.matches_subject(p, event, Some(ice)))
             .map(|p| p.uid)
             .collect();
-        self.order_triggers_on(event, Some(ice), observers, Vec::new())
+        self.order_triggers(event, Some(ice), observers)
     }
 
     pub(crate) fn attacked_root_observers(&self, event: Event) -> impl Iterator<Item = &Piece> {
@@ -177,7 +177,7 @@ impl Game {
 
     pub(crate) fn trigger_attacked_roots(&mut self, event: Event) -> Result<()> {
         let sources = self.attacked_root_observers(event).map(|p| p.uid).collect();
-        self.order_triggers(event, sources, Vec::new())
+        self.order_triggers(event, None, sources)
     }
 
     pub(crate) fn rezzed_root_observers(&self, event: Event) -> impl Iterator<Item = &Piece> {
@@ -212,7 +212,7 @@ impl Game {
         // Each eligible copy contributes an instruction. Timing policy can
         // settle an interchangeable group only after the order is offered.
         let sources = self.rezzed_root_observers(event).map(|p| p.uid).collect();
-        self.order_triggers_on(event, subject, sources, Vec::new())
+        self.order_triggers(event, subject, sources)
     }
 
     fn hand_observers(&self, event: Event) -> impl Iterator<Item = &Piece> {
@@ -290,16 +290,25 @@ impl Game {
     }
 
     pub(super) fn corp_start_triggers(&mut self) -> Result<()> {
-        let mut sources = Vec::new();
-        let mut events = Vec::new();
+        let mut pending = Vec::new();
+        let mut split = false;
         for p in self.corp_start_sources() {
-            sources.push(p.uid);
-            events.extend(self.split_start(p).iter().map(|part| (p.uid, part.event)));
+            let parts = self.split_start(p);
+            if parts.is_empty() {
+                pending.push(CorpInstruction::new(p.uid, Event::TurnStarted));
+            } else {
+                split = true;
+                pending.extend(
+                    parts
+                        .iter()
+                        .map(|part| CorpInstruction::new(p.uid, part.event)),
+                );
+            }
         }
-        if !events.is_empty() {
+        if split {
             self.separate_turn_triggers(Corp);
         }
-        self.order_triggers(Event::TurnStarted, sources, events)
+        self.order_instructions_for(Event::TurnStarted, None, pending)
     }
 
     fn corp_scored_observers(&self) -> impl Iterator<Item = &Piece> {
@@ -313,7 +322,7 @@ impl Game {
     // ordered only after the active Runner has resolved.
     pub(super) fn queue_corp_observers(&mut self) {
         let event = Event::OpponentTurnStarted;
-        let sources: Vec<_> = self
+        let pending = self
             .servers
             .iter()
             .flat_map(|s| &s.root)
@@ -321,9 +330,9 @@ impl Game {
             .chain(self.corp_scored_observers())
             .chain(self.current(Corp))
             .filter(|p| self.matches_trigger(p, event))
-            .map(|p| p.uid)
+            .map(|p| CorpInstruction::new(p.uid, event))
             .collect();
-        self.queue_instructions(event, None, occurrences(sources, event, &[]));
+        self.queue_instructions(event, None, pending);
     }
 
     pub(crate) fn archive_observers(&self, event: Event) -> impl Iterator<Item = &Piece> {
@@ -396,24 +405,27 @@ impl Game {
         .map(|_| CorpInstruction::new(source.uid, event))
     }
 
+    /// A uniform window has one instruction per eligible source. Mixed
+    /// windows collect the actual instructions directly, including repeats.
     pub(super) fn order_triggers(
-        &mut self,
-        event: Event,
-        sources: Vec<Uid>,
-        observers: Vec<(Uid, Event)>,
-    ) -> Result<()> {
-        self.order_triggers_on(event, None, sources, observers)
-    }
-
-    /// Keep the triggering copy bound across manual ordering and save/restore.
-    pub(super) fn order_triggers_on(
         &mut self,
         event: Event,
         subject: Option<Uid>,
         sources: Vec<Uid>,
-        observers: Vec<(Uid, Event)>,
     ) -> Result<()> {
-        let remaining = occurrences(sources, event, &observers);
+        let pending = sources
+            .into_iter()
+            .map(|source| CorpInstruction::new(source, event))
+            .collect();
+        self.order_instructions_for(event, subject, pending)
+    }
+
+    pub(super) fn order_instructions_for(
+        &mut self,
+        event: Event,
+        subject: Option<Uid>,
+        remaining: Vec<CorpInstruction>,
+    ) -> Result<()> {
         // An order prompt owns the instructions at the top of the stack.
         // Other reactions may still be collected for this timing window.
         // Only offer the choice when its frame reaches the resolver.
@@ -426,16 +438,6 @@ impl Game {
 
     /// Delay the order decision until the active player's reactions above
     /// this window have settled. One suspended instruction per occurrence.
-    pub(crate) fn queue_triggers_on(
-        &mut self,
-        event: Event,
-        subject: Option<Uid>,
-        sources: Vec<Uid>,
-        observers: Vec<(Uid, Event)>,
-    ) {
-        self.queue_instructions(event, subject, occurrences(sources, event, &observers));
-    }
-
     pub(crate) fn queue_instructions(
         &mut self,
         event: Event,
@@ -822,24 +824,6 @@ impl CorpInstruction {
             None => Action::Select(self.source),
         }
     }
-}
-
-fn occurrences(
-    sources: Vec<Uid>,
-    event: Event,
-    observers: &[(Uid, Event)],
-) -> Vec<CorpInstruction> {
-    sources
-        .into_iter()
-        .flat_map(|source| {
-            let mut parts = observers
-                .iter()
-                .filter_map(move |&(uid, e)| (source == uid).then_some(e));
-            std::iter::once(parts.next().unwrap_or(event))
-                .chain(parts)
-                .map(move |event| CorpInstruction::new(source, event))
-        })
-        .collect()
 }
 
 fn installed_start(p: &Piece) -> bool {

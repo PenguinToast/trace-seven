@@ -161,7 +161,7 @@ impl Seat<'_> {
         {
             return None;
         }
-        let cost = self.installed_passage(program, ice, site, None)?;
+        let cost = self.installed_passage(self.grip_install(program), ice, site)?;
         (cost <= bank).then_some(10)
     }
 

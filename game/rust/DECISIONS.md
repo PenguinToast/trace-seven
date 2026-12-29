@@ -224,6 +224,17 @@ remaining exceptions and tests for the next conversions.
   in the order under the original identity's public handle. Returning
   the program to the grip first ends the obligation, even if the Runner
   later reinstalls the same copy.
+* Each [delayed subroutine](rules/src/run/delayed.rs) registers its own
+  consequence on the run. The firing ice owns it, even when the row came
+  from another card. Resolve the borrowed text while the template is known.
+  Two Bandwidth firings earn two tag removals. Checkpoint needs a successful
+  trace to earn its damage. Both wait for run success. Chum follows the next
+  actual encounter and checks for a full break when that encounter ends.
+  Each due instruction enters the ordinary ordering window once. A source
+  can occur more than once in that window. Never join two lists by source
+  or collapse equal sources. Older positions that saved only the firing
+  card retain that card's printed behavior. They cannot identify lost
+  borrowed text.
 * A [Corp search](rules/src/corp_extra/selection.rs) uses the card's
   eligibility check for both the menu and the decision to open it. An empty
   stage advances to the next search without a prompt. The last stage

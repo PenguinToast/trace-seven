@@ -2,7 +2,7 @@ import { examples } from './examples.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { advanceTotals, finishTotals, type TotalsState } from '../../engine/matchStats.ts'
-import { playedMove, type PlaybackMove } from '../../engine/playbackMove.ts'
+import type { PlaybackMove } from '../../engine/playbackMove.ts'
 import { playbackTape, restorePlayback } from '../../engine/playback.ts'
 import { replayFormatVersion, type Tape } from '../../protocol.ts'
 import type { BoardEvent, Cascade, ResourceChange, View } from '../../types.ts'
@@ -16,13 +16,11 @@ function tape(views: View[], perspective: Tape['perspective'] = 'omni', moves?: 
 
 test('either seat sees post-setup draws even when the last mulligan and mandatory draw share a move', () => {
   const frames = [samples.frame('either-seat-sees-post-setup/frames')]
-  const moves: PlaybackMove[] = [{ kind: 'opening' }]
-  for (const [i, kind] of ['mulligan', 'mulligan', 'draw', 'credit', 'concede'].entries()) {
-    const view = samples.view('either-seat-sees-post-setup/view', i)
-    const key = kind === 'concede' ? kind : view.actions.find(a => a.kind === kind)!.key
-    moves.push(playedMove(view, key))
-    frames.push(samples.frame('either-seat-sees-post-setup/frame', i))
-  }
+  const moves: PlaybackMove[] = [
+    { kind: 'opening' }, { kind: 'mulligan', actor: 'corp' }, { kind: 'mulligan', actor: 'runner' },
+    { kind: 'draw', actor: 'corp' }, { kind: 'credit', actor: 'corp' }, { kind: 'concede', actor: 'corp' },
+  ]
+  for (const i of moves.slice(1).keys()) frames.push(samples.frame('either-seat-sees-post-setup/frame', i))
   for (const seat of ['corp', 'runner', 'omni'] as const) {
     const recording = tape(frames.map(f => f[seat]!), seat, moves)
     const visible = restorePlayback(playbackTape(recording))

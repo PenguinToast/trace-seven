@@ -19,6 +19,8 @@ struct Reach {
 
 struct Kit<'a> {
     tools: Vec<&'a Tool>,
+    purchase: i64,
+    opening: i64,
     routes: Vec<Route>,
     // Re-evaluate the installed rig at the actual bank, so that a
     // cheaper click break isn't mistaken for an unreachable route.
@@ -169,12 +171,18 @@ impl Passage {
 }
 
 impl Kit<'_> {
-    fn reach(&self, bank: i64, clicks: i64, rate: i64) -> Reach {
+    fn reach(&self, bank: i64, clicks: i64, rate: i64, window: InstallWindow) -> Reach {
+        let price = if window.next_turn() {
+            self.opening
+        } else {
+            self.purchase
+        };
         let mut r = Reach::default();
         for p in &self.routes {
-            if p.clicks <= clicks.min(4) && p.credits <= bank + rate * (clicks - p.clicks) {
+            let credits = price + p.credits;
+            if p.clicks <= clicks.min(4) && credits <= bank + rate * (clicks - p.clicks) {
                 r.mass += p.weight;
-                r.required = r.required.max(p.credits);
+                r.required = r.required.max(credits);
             }
         }
         r
@@ -243,7 +251,7 @@ impl Seat<'_> {
                 continue;
             };
             let now = current
-                .reach(self.credits, 4, 0)
+                .reach(self.credits, 4, 0, InstallWindow::Current)
                 .mass
                 .max(current.affordable);
             if now >= 0.98 {
@@ -293,11 +301,12 @@ impl Seat<'_> {
                                 continue;
                             }
                             let spare = clicks - n - kit.tools.len() as i64 + i64::from(install);
-                            let paid = kit.reach(bank, spare, 1);
+                            let purchase = step.install_window(turn > 0);
+                            let paid = kit.reach(bank, spare, 1, purchase);
                             let before = if funding {
-                                kit.reach(self.credits + income, 4, 0)
+                                kit.reach(self.credits + income, 4, 0, purchase)
                             } else {
-                                current.reach(bank, spare, 1)
+                                current.reach(bank, spare, 1, purchase)
                             };
                             let gain = paid.mass - now.max(before.mass);
                             if gain <= 0. {
@@ -405,7 +414,7 @@ impl Seat<'_> {
                     .gaps
                     .iter()
                     .filter(|g| g.site == index)
-                    .map(|g| g.weight / (1. + 0.1 * g.cost as f64))
+                    .map(|g| g.weight / (1. + 0.1 * (g.passage + tool.price) as f64))
                     .sum();
                 (weight > 0.).then_some((tool, weight))
             })
@@ -430,26 +439,28 @@ impl Seat<'_> {
             if self.view.runner.memory + memory > self.view.runner.max_memory {
                 continue;
             }
-            let Some(price) = kit
-                .iter()
-                .enumerate()
-                .map(|(i, t)| {
-                    if i == 0 {
-                        Some(t.price)
-                    } else {
-                        self.install_price(
-                            t.id,
-                            InstallFrom::Standard(0),
-                            None,
-                            Some(kit[0].committed),
-                        )
-                        .map(|(due, _)| due)
-                    }
-                })
-                .sum::<Option<i64>>()
-            else {
-                continue;
-            };
+            // Both programs must be paid from one turn's balances. Price
+            // each window independently before evaluating the attack.
+            let mut purchase = kit.first().map_or(0, |t| t.price);
+            let mut opening = kit.first().map_or(0, |t| t.opening.0);
+            if let [first, second] = kit.as_slice() {
+                let Some((now, _)) = self.install_price(
+                    second.id,
+                    InstallFrom::Standard(0),
+                    None,
+                    Some(first.committed),
+                ) else {
+                    continue;
+                };
+                let Some((later, _)) =
+                    self.opening_install_price(second.id, None, Some(first.opening.1))
+                else {
+                    continue;
+                };
+                purchase += now;
+                opening += later;
+            }
+            let price = purchase.min(opening);
             if price > max_bank {
                 continue;
             }
@@ -539,8 +550,8 @@ impl Seat<'_> {
                 }
                 for &(chance, fee, extra, damage) in &prices {
                     let clicks = 1 + paid.clicks + extra;
-                    let credits = price + paid.needed(self.view.corp.bad_pub, fee);
-                    if clicks <= 4 && credits <= max_bank && grip >= damage {
+                    let credits = paid.needed(self.view.corp.bad_pub, fee);
+                    if clicks <= 4 && price + credits <= max_bank && grip >= damage {
                         let weight = world.chance * chance;
                         if kit.is_empty()
                             && 1 + live.clicks + extra <= 4
@@ -565,6 +576,8 @@ impl Seat<'_> {
                     kit.is_empty() && routes.iter().map(|r| r.weight).sum::<f64>() >= 0.99;
                 result.push(Kit {
                     tools: kit,
+                    purchase,
+                    opening,
                     routes,
                     affordable,
                 });
@@ -764,7 +777,9 @@ mod tests {
             let seat = Seat::new(v, &memory, ctx);
             let kits = seat.kits(0, &[], &List::new(), false, 20);
             (
-                kits[0].reach(v.runner.credits, 4, 0).mass,
+                kits[0]
+                    .reach(v.runner.credits, 4, 0, InstallWindow::Current)
+                    .mass,
                 kits[0].affordable,
             )
         };
@@ -806,7 +821,9 @@ mod tests {
         let can_open_route = |bank| {
             seat.kits(0, &tools, &List::new(), false, bank)
                 .into_iter()
-                .any(|kit| !kit.tools.is_empty() && kit.reach(bank, 4, 0).mass > 0.)
+                .any(|kit| {
+                    !kit.tools.is_empty() && kit.reach(bank, 4, 0, InstallWindow::Current).mass > 0.
+                })
         };
         assert!(can_open_route(12));
         assert!(!can_open_route(13));
@@ -853,7 +870,7 @@ mod tests {
         let reach = |v: &Observation| {
             let seat = Seat::new(v, &memory, crate::runner::fixtures::listed(&list));
             seat.kits(0, &[], &List::new(), false, 10)[0]
-                .reach(10, 4, 0)
+                .reach(10, 4, 0, InstallWindow::Current)
                 .mass
         };
         assert_eq!(reach(&v), 0.);
@@ -875,8 +892,8 @@ mod tests {
         let seat = Seat::new(&v, &memory, crate::runner::fixtures::listed(&list));
         let kits = seat.kits(0, &[], &List::new(), false, 10);
         assert_eq!(kits[0].affordable, 1.);
-        assert_eq!(kits[0].reach(2, 1, 0).mass, 1.);
-        assert_eq!(kits[0].reach(1, 1, 0).mass, 0.);
+        assert_eq!(kits[0].reach(2, 1, 0, InstallWindow::Current).mass, 1.);
+        assert_eq!(kits[0].reach(1, 1, 0, InstallWindow::Current).mass, 0.);
     }
 
     #[test]
@@ -893,9 +910,9 @@ mod tests {
         let memory = Memory::default();
         let seat = Seat::new(&v, &memory, crate::runner::fixtures::listed(&list));
         let kits = seat.kits(0, &[], &List::new(), false, 10);
-        assert_eq!(kits[0].reach(4, 4, 0).mass, 0.);
+        assert_eq!(kits[0].reach(4, 4, 0, InstallWindow::Current).mass, 0.);
         assert_eq!(kits[0].affordable, 0.);
-        assert_eq!(kits[0].reach(5, 3, 0).mass, 1.);
+        assert_eq!(kits[0].reach(5, 3, 0, InstallWindow::Current).mass, 1.);
     }
 
     #[test]
@@ -930,9 +947,9 @@ mod tests {
         let kits = seat.kits(0, &[], &pool, false, 14);
         // The bioroid can be crossed with clicks. The loss plus the toll
         // total eight, but the other route needs ten on entering the ice.
-        assert_eq!(kits[0].reach(8, 4, 0).mass, 0.5);
-        assert_eq!(kits[0].reach(9, 4, 0).mass, 0.5);
-        assert_eq!(kits[0].reach(10, 4, 0).mass, 1.);
+        assert_eq!(kits[0].reach(8, 4, 0, InstallWindow::Current).mass, 0.5);
+        assert_eq!(kits[0].reach(9, 4, 0, InstallWindow::Current).mass, 0.5);
+        assert_eq!(kits[0].reach(10, 4, 0, InstallWindow::Current).mass, 1.);
     }
 
     #[test]
@@ -958,7 +975,7 @@ mod tests {
         );
         let kits = seat.kits(0, &[], &List::new(), false, 20);
         // Each ice takes three from the pool. Both check seven remaining.
-        assert!(kits[0].reach(12, 4, 0).mass == 0.);
-        assert!(kits[0].reach(13, 4, 0).mass == 1.);
+        assert!(kits[0].reach(12, 4, 0, InstallWindow::Current).mass == 0.);
+        assert!(kits[0].reach(13, 4, 0, InstallWindow::Current).mass == 1.);
     }
 }

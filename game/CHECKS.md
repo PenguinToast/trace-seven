@@ -65,7 +65,7 @@ native_boards() {
     --features native-metrics,native-push -- "$@"
 }
 native_boards native::matches::timeline::tests::printed native::matches::timing::movement \
-  native::matches::transcript::tests::transactions
+  native::matches::transcript::tests::transactions native::matches::playback::detail::tests
 unset DATABASE_URL TEST_DATABASE_URL
 sh ./postgres start >/dev/null
 native_boards --ignored queued_start_answer_survives_delivery_and_cold_watch_for_both_seats
@@ -127,6 +127,12 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
 ## Results since build 268
+
+### Replacement and counter boost replays · December 28, 2026
+
+The replay move list passed 45 Chromium and 35 WebKit profiles, including short landscape phones, all iPhone Duo layouts and both mixed input settings. The right hand used English and the left hand used German. Checked both replacements of two identical pieces of ice. The Corp saw the old position and price. The Runner saw a private decision. Checked the strength gain on a recorded counter boost, horizontal fit and seeking by touch, mouse and keyboard. Resized from the cover to the inner display and back with the list open.
+
+The walkthrough used native replacement views and moves for each seat. The counter boost used a native move on a fixed Runner view. It covered the component in emulation, without physical devices, screen readers or a complete game on every layout. The [native board check](#native-board-check) decoded 28,855 boards and 40,218 replay moves, rendered 14,575 panels and checked 967 gameplay keys from 557 board scenarios.
 
 ### Break row identity and prices · December 28, 2026
 

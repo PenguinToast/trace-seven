@@ -521,7 +521,7 @@ fn projected_prices_keep_named_fees_after_an_ordinary_discount() {
         // A proposed resource leaves the first program rebate available.
         // A prior program consumes it through this turn only.
         for (prior, now) in [("daily_casts", 5), ("unity", 6)] {
-            let tool = s.project_install(id(prior).unwrap(), s.server("rd"), None);
+            let tool = s.grip_install(id(prior).unwrap()).program(s.server("rd"));
             s.with_rig(s.balances(), &[], Some(&tool), |next| {
                 assert_eq!(
                     next.uncommitted_install(named, InstallWindow::Current, None),
@@ -644,18 +644,132 @@ fn projected_prices_count_shared_viruses_at_the_refill_only() {
         let donor = s.rig().find(|p| p.id == id("hivemind").ok()).unwrap();
         assert_eq!(s.accounts_after(hq, None, Some(donor), true).ordinary, 1);
         let incoming = id("pheromones").unwrap();
-        assert_eq!(s.project_install(incoming, hq, None).counters.credit, 2);
+        assert_eq!(s.grip_install(incoming).program(hq).counters.credit, 2);
         assert_eq!(
-            s.project_install(incoming, hq, Some(donor)).counters.credit,
+            s.grip_install(incoming)
+                .retiring(Some(donor))
+                .program(hq)
+                .counters
+                .credit,
             0
         );
-        let (mut now, mut next) = s.run_funds(s.rig());
+        let mut now = s.run_funds();
         assert_eq!(now.pay("hq", 4), 3);
+        let mut next = now.refreshed();
         assert_eq!(next.pay("hq", 4), 1);
         assert_eq!(
             s.accounts_after(s.server("rd"), None, None, true).ordinary,
             0
         );
+    }
+}
+
+#[test]
+fn projected_prices_carry_spending_and_refill_each_physical_run_account() {
+    // After a purge Pheromones still holds three credits. Maui has
+    // spent its own two. A single pooled top-up would miss both.
+    let mut p = access_position(json!({
+        "rig":[{"id":"pheromones","counters":{"credit":3}}, "maui"],
+        "servers":[{"id":"hq","ice":["ice_wall","enigma"]}]
+    }));
+    for side in [Runner, Corp] {
+        p.game.side = side;
+        let v = p.observe();
+        let s = Seat::new(&v, &p.memory, p.context());
+        let hq = s.server("hq");
+        assert_eq!(s.accounts_after(hq, None, None, true).ordinary, 5);
+        let mut funds = s.run_funds();
+        assert_eq!(funds.pay("rd", 1), 1);
+        assert_eq!(funds.pay("hq", 1), 0);
+        let mut next = funds.clone().refreshed();
+        assert_eq!(next.pay("hq", 5), 1);
+        assert_eq!(next.refreshed().pay("hq", 5), 3);
+
+        // A new installation adds only its own credits. The earlier
+        // payment stays spent and HQ-only credits pay before Cezve.
+        let tool = s.grip_install(id("cezve").unwrap()).program(hq);
+        s.with_rig(s.balances(), &[], Some(&tool), |proposed| {
+            let mut bought = funds.after_install(&proposed.run_funds());
+            assert_eq!(bought.pay("hq", 2), 0);
+            assert_eq!(bought.pay("rd", 3), 1);
+            assert_eq!(bought.refreshed().pay("hq", 5), 1);
+        });
+    }
+}
+
+#[test]
+fn projected_prices_do_not_match_anonymous_installs_or_reload_finite_credits() {
+    let p = access_position(json!({"rig":[{"id":"ghost_runner","counters":{"credit":1}}]}));
+    let v = p.observe();
+    let s = Seat::new(&v, &p.memory, p.context());
+    let rig = |name| {
+        let tool = s.grip_install(id(name).unwrap()).program(s.server("hq"));
+        s.with_rig(s.balances(), &[], Some(&tool), |next| next.run_funds())
+    };
+    let mut funds = s.run_funds();
+    assert_eq!(funds.pay("remote1", 1), 0);
+    let mut first = funds.after_install(&rig("ghost_runner"));
+    assert_eq!(first.pay("remote1", 2), 0);
+    let mut second = first.after_install(&rig("cezve"));
+    // One hosted credit remains, and a fresh Cezve adds two for centrals.
+    assert_eq!(second.pay("remote1", 2), 1);
+    assert_eq!(second.pay("rd", 3), 1);
+    let mut later = second.refreshed();
+    assert_eq!(later.pay("remote1", 1), 1);
+    assert_eq!(later.pay("hq", 3), 1);
+}
+
+#[test]
+fn projected_prices_renew_install_sponsors_once_and_only_when_recurring() {
+    let mut p = access_position(json!({
+        "rig":["sahasrara", {"id":"ice_analyzer","counters":{"credit":1}}]
+    }));
+    let target = id("corroder").unwrap();
+    for side in [Runner, Corp] {
+        p.game.side = side;
+        let v = p.observe();
+        let s = Seat::new(&v, &p.memory, p.context());
+        let (recurring, finite) = (
+            s.rig().find(|p| p.id == id("sahasrara").ok()).unwrap(),
+            s.rig().find(|p| p.id == id("ice_analyzer").ok()).unwrap(),
+        );
+        assert_eq!(
+            s.install_price(target, InstallFrom::Standard(0), Some(finite), None),
+            Some((2, 0))
+        );
+        assert_eq!(
+            s.opening_install_price(target, Some(finite), None),
+            Some((0, 2))
+        );
+        assert_eq!(
+            s.opening_install_price(target, Some(recurring), None),
+            Some((1, 1))
+        );
+        assert_eq!(
+            s.uncommitted_install(target, InstallWindow::Current, None),
+            Some(1)
+        );
+        assert_eq!(
+            s.uncommitted_install(target, InstallWindow::NextTurn, None),
+            Some(0)
+        );
+        let (due, used) = s.opening_install_price(target, None, None).unwrap();
+        assert_eq!((due, used), (0, 2));
+        assert_eq!(
+            s.opening_install_price(target, None, Some(used)),
+            Some((1, 3))
+        );
+        let tool = s.grip_install(target).program(s.server("rd"));
+        s.with_rig(s.balances(), &[], Some(&tool), |next| {
+            assert_eq!(
+                next.uncommitted_install(target, InstallWindow::Current, None),
+                Some(2)
+            );
+            assert_eq!(
+                next.uncommitted_install(target, InstallWindow::NextTurn, None),
+                Some(0)
+            );
+        });
     }
 }
 
@@ -902,7 +1016,10 @@ fn installment_from_a_companion_keeps_the_pool_for_the_encounter() {
         let breaker = id("corroder").unwrap();
         let purchase = v.offers.iter().find(|a| a.id == Some(breaker)).unwrap();
         assert_eq!(s.install_debit(purchase, breaker), 2 - balance);
-        assert_eq!(s.install_accounts(id("dr_nuka_vrolyck").unwrap(), None), 0);
+        assert_eq!(
+            s.install_payment(id("dr_nuka_vrolyck").unwrap(), 1, None, 0),
+            (1, 0)
+        );
         let reaches_now = |seat: &Seat<'_>| {
             let room = seat.server("remote1");
             seat.contest_timing(room, &room.root[0], seat.balances())

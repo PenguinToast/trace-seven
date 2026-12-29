@@ -73,7 +73,7 @@ export function replayMove(tape: Tape, index: number, solver?: Side) {
     : before.decision
   const broken = breakCaptions(tape).get(index)
   const decision = !actor ? msg(solver ? 'Starting position' : 'Opening deal')
-    : fact && fact.kind !== 'private' ? moveMessage(fact)
+    : fact && fact.kind !== 'private' ? moveMessage(fact, before)
     : !fact && recorded.key === '@legacy' && (tape.perspective === actor || tape.perspective === 'omni') ? recorded
     : moveLabel(before, view, recorded)
   // A later choice still needs its own caption, e.g. which donor paid.

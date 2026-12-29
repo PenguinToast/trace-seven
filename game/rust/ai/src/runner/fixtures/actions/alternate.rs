@@ -79,7 +79,10 @@ fn planned_install_and_fresh_copy_share_a_price_until_the_turn_changes() {
         p.game.rig[0].installed = p.game.serial;
         inspect(&mut p, Runner, |seat| {
             let existing = seat.rig().next().unwrap();
-            let new = seat.project_install(existing.id.unwrap(), seat.server("rd"), Some(existing));
+            let new = seat
+                .new_install(existing.id.unwrap())
+                .retiring(Some(existing))
+                .program(seat.server("rd"));
             assert_eq!(pair(seat, &new), Some(fresh), "projected {tool} vs {ice}");
             assert_eq!(pair(seat, existing), Some(fresh), "fresh {tool} vs {ice}");
         });

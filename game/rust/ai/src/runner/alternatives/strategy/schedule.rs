@@ -4,8 +4,11 @@
 use super::*;
 use crate::plans::budget::{Budget, Timeline};
 
+#[cfg(test)]
+mod tests;
+
 const INSTALL: usize = 3;
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct State {
     bank: Budget,
     funds: RunFunds,
@@ -44,7 +47,7 @@ struct Schedule<'a> {
     model: &'a Pressure,
     time: &'a Timeline<'a>,
     live: &'a Path,
-    upgrade: Option<(&'a Path, i64)>,
+    upgrade: Option<(&'a Path, [i64; 2])>,
     draw: bool,
     wait: bool,
     limit: i64,
@@ -82,8 +85,8 @@ impl Contest {
 impl Schedule<'_> {
     /// The live route has already committed all its passage costs. No
     /// remaining income click can pay an access fee during that breach.
-    fn start(&self, at: State, visit: Option<(&Arrival, bool, usize)>) -> f64 {
-        let Some((v, paid, width)) = visit else {
+    fn start(&self, at: State, visit: Option<(&Arrival, Option<&access::Breach>, usize)>) -> f64 {
+        let Some((v, settled, width)) = visit else {
             return self.continue_from(at);
         };
         let Some((i, site)) = self
@@ -95,7 +98,7 @@ impl Schedule<'_> {
         else {
             return self.continue_from(at);
         };
-        if site.known_prize && !paid {
+        if site.known_prize && settled.is_none_or(|b| b.taken == 0) {
             return self.continue_from(at);
         }
         let passage = if site.concealed {
@@ -112,7 +115,7 @@ impl Schedule<'_> {
         } else {
             0
         };
-        let Some((mut after, hits)) = self.sample(at, i, width) else {
+        let Some((mut after, hits)) = self.sample(at.clone(), i, width) else {
             return self.continue_from(at);
         };
         if self.trigger
@@ -125,11 +128,22 @@ impl Schedule<'_> {
         // The first opportunity already entered the tactical bid.
         // Foreclose those samples and reserve an affordable steal fee,
         // but count only the subsequent attacks as future value.
-        let due = (passage - v.temporary).max(0);
-        let Some(bank) = after.bank.pay(0, due).filter(|_| due <= v.wallet.cash) else {
+        let temporary = settled.map_or(v.temporary, |b| b.funds.temporary);
+        let crossing = crate::accounts::run_charge(passage, temporary);
+        let Some(bank) = after
+            .bank
+            .pay(0, crossing.pool)
+            .filter(|_| crossing.pool <= v.wallet.cash)
+        else {
             return self.continue_from(at);
         };
-        let miss = State { bank, ..after };
+        after.bank = bank;
+        after.funds.retain_unspent(&v.funding_site, crossing.left);
+        // A publicly known breach was already paid by the tactical
+        // branch, including any theft fees, cards and clicks.
+        if settled.is_some() {
+            return self.continue_from(after);
+        }
         // A known wide breach may pay for several prizes. A rare hit need not
         // consume the fee on every projected line. Keep integer money
         // in both branches; weight the resulting opportunities instead.
@@ -147,15 +161,17 @@ impl Schedule<'_> {
                 continue;
             }
             let count = budget.purchases(cost, (band.rate * hits).ceil() as i64);
-            let cash = (passage + count * cost.credits - v.temporary).max(0);
-            let Some(bank) = after.bank.pay(count * cost.clicks, cash) else {
+            let theft = crate::accounts::run_charge(count * cost.credits, crossing.left);
+            let Some(bank) = after.bank.pay(count * cost.clicks, theft.pool) else {
                 continue;
             };
-            let hit = self.continue_from(State {
+            let mut hit = State {
                 bank,
                 grip: after.grip - count * cost.cards,
-                ..after
-            });
+                ..after.clone()
+            };
+            hit.funds.retain_unspent(&v.funding_site, theft.left);
+            let hit = self.continue_from(hit);
             if self.required.is_some() && !hit.is_finite() {
                 return f64::NEG_INFINITY;
             }
@@ -165,7 +181,7 @@ impl Schedule<'_> {
         if total >= 1. {
             return value / total;
         }
-        let other = self.continue_from(miss);
+        let other = self.continue_from(after);
         if total == 0. || self.required.is_some() && !other.is_finite() {
             return other;
         }
@@ -176,7 +192,11 @@ impl Schedule<'_> {
     /// that prefix while it is available fulfills part of the original
     /// schedule. Zero out at most that loss of future opportunities.
     /// HQ revisits still sample randomly among the surviving cards.
-    fn redeemed(&self, at: State, visit: Option<(&Arrival, bool, usize)>) -> Option<f64> {
+    fn redeemed(
+        &self,
+        at: State,
+        visit: Option<(&Arrival, Option<&access::Breach>, usize)>,
+    ) -> Option<f64> {
         let (v, _, width) = visit?;
         if !v.certain || v.site != "rd" {
             return None;
@@ -252,7 +272,7 @@ impl Schedule<'_> {
         };
         let mut best = f64::NEG_INFINITY;
         if self.required.is_none_or(|room| at.bank.used(room))
-            && let Some(end) = self.recover(at)
+            && let Some(end) = self.recover(&at)
         {
             best = 0.;
             if t < 2
@@ -278,7 +298,7 @@ impl Schedule<'_> {
                             draws: self.draw_limit - draw,
                             left: 1,
                             first: self.model.renewed,
-                            funds: path.renewed,
+                            funds: end.funds.refreshed(),
                             ..end
                         }));
                     }
@@ -291,12 +311,12 @@ impl Schedule<'_> {
             && (t > 0 || !self.wait)
             && let Some(paid) = self
                 .time
-                .pay(at.bank, 1, purchase)
+                .pay(at.bank, 1, purchase[usize::from(t > 0)])
                 .and_then(|b| b.once(INSTALL))
         {
             best = best.max(self.continue_from(State {
                 bank: paid,
-                funds: at.funds.plus(path.tool.as_ref().unwrap().allowance),
+                funds: at.funds.after_install(&path.now),
                 grip: at.grip - path.tool.as_ref().unwrap().grip,
                 ..at
             }));
@@ -324,7 +344,8 @@ impl Schedule<'_> {
                 // allowances refresh; spendable counters do not.
                 lane.refresh
             };
-            let Some((after, hits)) = self.sample(at, i, (lane.width + extra).min(4)) else {
+            let Some((after, hits)) = self.sample(at.clone(), i, (lane.width + extra).min(4))
+            else {
                 continue;
             };
             if hits == 0. && (lane.growth.next_rd == 0 || at.left < 2) {
@@ -358,14 +379,13 @@ impl Schedule<'_> {
                     };
                     let passage = crate::accounts::run_charge(cap, lane.grant);
                     let theft_due = crate::accounts::run_charge(theft.credits, passage.left).pool;
-                    let mut funds = after.funds;
-                    let crossing = funds.pay(&site.name, lane.passage + passage.pool);
-                    let fee = funds.pay(&site.name, theft_due);
                     // Buy any missing cover before the attack. The
                     // post-steal defense can use only the draws left.
-                    let Some(after) = after.fill(theft.cards) else {
+                    let Some(mut after) = after.clone().fill(theft.cards) else {
                         continue;
                     };
+                    let crossing = after.funds.pay(&site.name, lane.passage + passage.pool);
+                    let fee = after.funds.pay(&site.name, theft_due);
                     let price = lane.entry + crossing + (fee - income).max(0) + at.first.0;
                     let Some(bank) =
                         self.time
@@ -383,7 +403,6 @@ impl Schedule<'_> {
                     let result = hits * prob * site.funded_share(band, hits, t)
                         + self.continue_from(State {
                             bank,
-                            funds,
                             grip: after.grip - theft.cards,
                             first: (0, 0),
                             next_rd: if prob == 1. { lane.growth.next_rd } else { 0 },
@@ -397,14 +416,14 @@ impl Schedule<'_> {
         best
     }
 
-    fn recover(&self, at: State) -> Option<State> {
+    fn recover(&self, at: &State) -> Option<State> {
         // Extra cards and tag removal can be competing defenses. Share
         // the actual bank and protect the grip left *after* installation.
         let pay = |reserve: i64, clear: bool| {
             if reserve > self.limit {
                 return None;
             }
-            let at = at.fill(reserve)?;
+            let at = at.clone().fill(reserve)?;
             let (clicks, fee) = if clear { self.clear } else { (0, 0) };
             let bank = self.time.pay(at.bank, clicks, fee)?;
             Some(State {
@@ -436,7 +455,7 @@ impl Pressure {
         s: &Seat<'_>,
         w: Wallet,
         drawn: usize,
-        visit: Option<(&Arrival, bool)>,
+        visit: Option<(&Arrival, Option<&access::Breach>)>,
         aim: Aim,
     ) -> f64 {
         let trigger = aim != Aim::WithoutSetup;
@@ -487,15 +506,16 @@ impl Pressure {
                 }
             }
         }
-        // The tactical arrival already includes usable hosted money
-        // for passage and theft. Reserve that balance on this turn,
-        // leaving ineligible accounts intact for another server.
-        let mut funds = live.now;
-        if let Some(site) = visit
-            .map(|(v, _)| v.site.as_str())
-            .or(s.view.access_server.as_deref())
-        {
-            funds.pay(site, i64::MAX);
+        let mut funds = live.now.clone();
+        if let Some((v, settled)) = visit {
+            funds.retain_unspent(
+                &v.funding_site,
+                settled.map_or(v.temporary, |b| b.funds.temporary),
+            );
+        } else if let Some(site) = s.view.access_server.as_deref() {
+            // An unpriced live access has no committed split. Reserve its
+            // eligible accounts on both sides of the pool-only comparison.
+            funds.retain_unspent(site, 0);
         }
         let first = match visit {
             None => self.first,
@@ -582,7 +602,7 @@ impl Pressure {
         for extra in 0..=usize::from(can_draw) {
             schedule.draw = extra > 0;
             schedule.upgrade = None;
-            let mut firm = schedule.start(start, visit).max(0.);
+            let mut firm = schedule.start(start.clone(), visit).max(0.);
             let mut draws = Vec::new();
             for p in self.paths.iter().skip(1).filter(|_| live.tool.is_none()) {
                 let tool = p.tool.as_ref().unwrap();
@@ -594,14 +614,16 @@ impl Pressure {
                 if !held && (drawn + extra == 0 || tool.stack == 0) {
                     continue;
                 }
-                let purchase = if s.projected_install.is_none() && s.spent_rig.is_empty() {
-                    tool.debit
-                } else {
-                    tool.install
+                let price = |window| s.uncommitted_install(tool.id, window, None);
+                let (Some(now), Some(next)) = (
+                    price(InstallWindow::Current),
+                    price(InstallWindow::NextTurn),
+                ) else {
+                    continue;
                 };
-                schedule.upgrade = Some((p, purchase));
+                schedule.upgrade = Some((p, [now, next]));
                 schedule.wait = !held && extra > 0;
-                let v = schedule.start(start, visit);
+                let v = schedule.start(start.clone(), visit);
                 if held {
                     firm = firm.max(v)
                 } else if v > firm {

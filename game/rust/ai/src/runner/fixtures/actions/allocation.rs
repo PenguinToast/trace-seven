@@ -45,6 +45,72 @@ fn the_same_grip_loss_can_spend_or_preserve_the_only_answer_to_a_remote() {
 }
 
 #[test]
+fn installation_strength_counts_only_the_surviving_piles_from_either_seat() {
+    let mut p = access_position(json!({
+        "runner":{"hand":["cradle","sure_gamble","sure_gamble"],"discard":["cradle","rising_tide"]},
+        "rig":["rising_tide","corroder"]
+    }));
+    for side in [Runner, Corp] {
+        inspect(&mut p, side, |s| {
+            let site = s.server("rd");
+            let copy = |name| {
+                s.view
+                    .runner
+                    .discard
+                    .iter()
+                    .find(|p| p.id == id(name).ok())
+                    .unwrap()
+            };
+            let cradle = id("cradle").unwrap();
+            // A grip install leaves two cards. Recovering a copy from
+            // the heap or searching the stack leaves three.
+            assert_eq!(s.grip_install(cradle).program(site).strength, Some(3));
+            assert_eq!(
+                s.heap_install(copy("cradle"))
+                    .unwrap()
+                    .program(site)
+                    .strength,
+                Some(2)
+            );
+            assert_eq!(s.new_install(cradle).program(site).strength, Some(2));
+            if side == Runner {
+                let held = s.hand.iter().find(|p| p.id == Some(cradle)).unwrap();
+                let added = s.visible_install(cradle, Some(&held.uid)).program(site);
+                s.with_rig(s.balances(), &[], Some(&added), |next| {
+                    assert_eq!(next.hand.len(), 2);
+                    assert_eq!(next.new_install(cradle).program(site).strength, Some(3));
+                });
+            }
+            let rising = s.rig().find(|p| p.id == id("rising_tide").ok()).unwrap();
+            let old = s.rig().find(|p| p.id == id("corroder").ok()).unwrap();
+            let movement = s.heap_install(copy("rising_tide")).unwrap();
+            let added = movement.program(site);
+            assert_eq!(added.uid, copy("rising_tide").uid);
+            assert_eq!(added.strength, Some(1));
+            // Removing a fracter from the heap also weakens the copy
+            // already installed, unless the trade puts another one back.
+            assert_eq!(
+                s.companion_after_install(rising, &added, None, site)
+                    .unwrap()
+                    .strength,
+                Some(1)
+            );
+            assert_eq!(movement.retiring(Some(old)).program(site).strength, Some(2));
+            assert!(
+                s.companion_after_install(rising, &added, Some(old), site)
+                    .is_none()
+            );
+            s.with_rig(s.balances(), &[&old.uid], Some(&added), |next| {
+                assert!(!next.remaining_heap().any(|p| p.uid == added.uid));
+                let later = next.new_install(rising.id.unwrap()).retiring(Some(old));
+                assert_eq!(later.program(site).strength, Some(2));
+                assert_eq!(later.space(), 1);
+            });
+        });
+    }
+}
+
+#[test]
 fn each_seat_sees_the_loss_of_the_last_installed_answer() {
     let mut p = access_position(json!({
         "clicks":1, "runner":{"credits":1}, "rig":["corroder","corroder"],
@@ -1396,11 +1462,11 @@ fn a_new_fracter_can_make_the_installed_killer_affordable_too() {
             s.rig().find(|q| q.id == id("euler").ok()).unwrap(),
         );
         let fresh = id("propeller").unwrap();
+        let program = s.grip_install(fresh).program(site);
         assert!(
-            s.companion_after_install(killer, fresh, Some(decoder), site)
+            s.companion_after_install(killer, &program, Some(decoder), site)
                 .is_none()
         );
-        let program = s.project_install(fresh, site, None);
         let plan = s
             .allocate_prepared(
                 site.ice.iter().rev(),

@@ -22,14 +22,30 @@ impl Seat<'_> {
     /// This persistent prevention changes the purchase price in grip.
     /// Leave expendable shields for the following approach and reply.
     pub(super) fn install_damage(&self, id: PrintId) -> i64 {
-        use trace7_rules::cards::{Event, effects};
+        self.install_injury(id).0
+    }
+
+    /// Grip loss and the part of that loss that also raises core damage.
+    pub(super) fn install_injury(&self, id: PrintId) -> (i64, i16) {
+        use trace7_rules::cards::{Event, behavior::Damage, effects};
         effects(id, Event::Installed)
-            .map(|e| match e {
-                Effect::Damage(_, n) => i64::from(n),
-                Effect::CyberneticDamage(_, n) if !self.protects_cybernetics() => i64::from(n),
-                _ => 0,
+            .filter_map(|e| match e {
+                Effect::Damage(kind, n) => Some((kind, n)),
+                Effect::CyberneticDamage(kind, n) if !self.protects_cybernetics() => {
+                    Some((kind, u16::from(n)))
+                }
+                _ => None,
             })
-            .sum()
+            .fold((0, 0), |(loss, core), (kind, n)| {
+                (
+                    loss + i64::from(n),
+                    core + if matches!(kind, Damage::Core) {
+                        n as i16
+                    } else {
+                        0
+                    },
+                )
+            })
     }
 }
 

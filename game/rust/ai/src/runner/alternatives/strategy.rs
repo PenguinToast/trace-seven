@@ -23,11 +23,8 @@ struct Guard {
 
 struct Tool {
     id: PrintId,
-    install: i64,
-    debit: i64,
     grip: i64,
     stack: usize,
-    allowance: RunFunds,
 }
 
 #[derive(PartialEq)]
@@ -49,7 +46,6 @@ struct Path {
     tool: Option<Tool>,
     lanes: Vec<Option<Lane>>,
     now: RunFunds,
-    renewed: RunFunds,
 }
 
 /// Fee and expected stake per fresh card (per root in a remote).
@@ -167,18 +163,14 @@ impl Pressure {
         for (site, guards) in sites.iter_mut().zip(&layers) {
             site.rez = guards.iter().find_map(|g| g.installed);
         }
-        let path = |s: &Seat<'_>, tool: Option<Tool>| {
-            let (now, renewed) = s.run_funds(s.rig());
-            Path {
-                now,
-                renewed,
-                tool,
-                lanes: sites
-                    .iter()
-                    .zip(&layers)
-                    .map(|(target, g)| Lane::quote(s, s.server(&target.name), g, pool))
-                    .collect(),
-            }
+        let path = |s: &Seat<'_>, tool: Option<Tool>| Path {
+            now: s.run_funds(),
+            tool,
+            lanes: sites
+                .iter()
+                .zip(&layers)
+                .map(|(target, g)| Lane::quote(s, s.server(&target.name), g, pool))
+                .collect(),
         };
         let mut paths = vec![path(s, None)];
         let mut tools = Vec::new();
@@ -198,7 +190,7 @@ impl Pressure {
             ) || d.breaker.is_none()
                 && runs::breach_width(d, "rd", false) == 0
                 && runs::breach_width(d, "hq", true) == 0
-                && !RunFunds::eligible(d)
+                && RunFunds::scope(d).is_none()
                 && d.tagged_central_access().is_none()
                 && !central::grows_on_return(id, "rd")
                 && !central::grows_on_return(id, "hq")
@@ -213,23 +205,9 @@ impl Pressure {
                 continue;
             }
             tools.push(id);
-            let copy = s.project_install(id, s.server("rd"), None);
-            let Some(install) = s.install_cost(
-                id,
-                InstallFrom::Standard(0),
-                None,
-                InstallWindow::AfterProgram,
-            ) else {
-                continue;
-            };
-            let Some((debit, _)) = s.install_price(id, InstallFrom::Standard(0), None, None) else {
-                continue;
-            };
+            let copy = s.grip_install(id).program(s.server("rd"));
             let tool = Tool {
                 id,
-                install,
-                debit,
-                allowance: s.run_funds(std::iter::once(&copy)).0,
                 grip: 1 + s.install_damage(id),
                 stack: usize::from(*stack.get(&id).unwrap_or(&0)),
             };
@@ -424,7 +402,7 @@ impl Seat<'_> {
         next: &Seat<'_>,
         after: Wallet,
         drawn: i64,
-        visit: Option<(&Arrival, bool)>,
+        visit: Option<(&Arrival, Option<&access::Breach>)>,
         race: f64,
         ordinary: bool,
     ) -> f64 {

@@ -94,8 +94,8 @@ export function playbackTape(tape: Tape): PlaybackTape {
   return writer.tape
 }
 
-export function scopedMessage(move: PlaybackMove): Message {
-  const label = moveMessage(move)
+export function scopedMessage(move: PlaybackMove, before?: View): Message {
+  const label = moveMessage(move, before)
   return move.kind === 'opening' || move.kind === 'private' ? label : joinMessages([msg(move.actor), label])
 }
 
@@ -151,7 +151,7 @@ export function restorePlayback(file: PlaybackTape, validateBoard: (board: unkno
     times.push(visibleTime(recordedAt, move, views.at(-1), view) ?? null)
     views.push(view)
     moves.push(move)
-    decisionMessages.push(scopedMessage(move))
+    decisionMessages.push(scopedMessage(move, views[i - 1]))
   }
   return { formatVersion: replayFormatVersion, version, perspective, branch, ...art,
     ...(times.some(at => at !== null) && { recordedAt: times }),

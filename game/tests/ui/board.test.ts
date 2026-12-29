@@ -6,32 +6,47 @@ import { sourceChoices } from '../../ui/table/duplicateGroups.ts'
 import { cardIntent } from '../../ui/table/cardIntent.ts'
 import { basicOffers } from '../../ui/table/basicOffers.ts'
 import { installCostAfter } from '../../engine/installLocation.ts'
-import { playedMove } from '../../engine/playbackMove.ts'
+import { moveMessage, readPlaybackMove } from '../../engine/playbackMove.ts'
+import { english } from '../../engine/messages.ts'
+import { packBoard, playbackWriter, restorePlayback } from '../../engine/playback.ts'
 import { recommend } from '../../ai.ts'
 
 const samples = examples('board')
 
-test('a replacement records the quoted layer price, including mandatory fees and deferred discounts', () => {
-  const view = samples.view('placing-corp-card-offers-the/corp')
-  const site = view.servers.find(s => s.id === 'hq')!
-  site.ice = [{ uid: 'inside', id: 'ice_wall' }, { uid: 'outside', id: 'palisade' }]
-  const ice = { server: site.id, zone: 'ice' as const, minimum: 0 }
+test('a replacement previews the quoted layer price, including mandatory fees and deferred discounts', () => {
+  const ice = { server: 'hq', zone: 'ice' as const, minimum: 0 }
   for (const [offer, expected] of [
     [{ cost: 1, costsByRemoval: [1, 1, 1] }, [1, 1, 1]],
     [{ cost: 3, costsByRemoval: [3, 2, 0] }, [3, 2, 0]],
     [{ cost: 3, emptyCost: 0 }, [3, 2, 0]], // Older server
     [{}, [undefined, undefined, undefined]], // Split discount
   ] as const) {
-    const plan = { ...ice, ...offer }
-    view.actions = [{ key: 'install', kind: 'play', label: '', id: 'archer', serverInstall: plan }]
-    for (const [n, amount] of expected.entries()) {
-      const trashInstalled = site.ice.slice(0, n).map(f => f.uid)
-      assert.equal(installCostAfter(plan, n, site.ice.length), amount)
-      const move = playedMove(view, 'install', { trashInstalled })
-      assert.equal(move.kind, 'install')
-      assert.equal(move.credits, amount)
-    }
+    for (const [n, amount] of expected.entries())
+      assert.equal(installCostAfter({ ...ice, ...offer }, n, 2), amount)
   }
+})
+
+test('replay numbers replacements on the old row without guessing an absent or hidden copy', () => {
+  const view = samples.view('placing-corp-card-offers-the/corp')
+  const site = view.servers.find(s => s.id === 'hq')!
+  const inside = { uid: 'in', id: 'ice_wall' }, outside = { uid: 'out', id: 'ice_wall' }
+  site.ice = [inside, outside]
+  site.root = [{ uid: 'first', id: 'crisium_grid' }, { uid: 'second', id: 'crisium_grid' }]
+  const install = { kind: 'install', actor: 'corp', server: 'hq', card: { id: 'archer' } }
+  const fact = readPlaybackMove({ ...install, removed: [outside, inside], credits: 0 })
+  const caption = english(moveMessage(fact, view))
+  assert.equal(caption, 'Install Archer · HQ · Trash #1 Ice Wall, #2 Ice Wall · 0₡')
+  assert.equal(english(moveMessage(readPlaybackMove({ ...install, card: { id: 'ash_2x3zb9cy' },
+    removed: [site.root[1]] }), view)).endsWith('Trash #2 Crisium Grid'), true)
+  for (const ref of [{ id: 'ice_wall' }, { ...inside, uid: 'gone' }, { ...outside, id: 'palisade' }, { hidden: true }])
+    assert.doesNotMatch(english(moveMessage(readPlaybackMove({ ...install, removed: [ref] }), view)), /#/)
+  const writer = playbackWriter({ version: 'prior', perspective: 'corp', branch: 0 })
+  writer.append({ kind: 'opening' }, () => packBoard(view))
+  site.ice = [{ uid: 'new', id: 'archer' }]
+  writer.append(fact, () => packBoard(view))
+  const replay = restorePlayback(writer.tape)
+  assert.equal(replay.decisions[1], 'corp · ' + caption)
+  assert.deepEqual(replay.moves![1], { ...install, removed: [outside, inside], credits: 0 })
 })
 
 test('placing a Corp card offers the exact host separately from replacing that host', () => {

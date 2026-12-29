@@ -270,7 +270,7 @@ impl Game {
             .scored_observers(event, this_turn)
             .map(|p| p.uid)
             .collect();
-        self.order_triggers(event, sources, Vec::new())
+        self.order_triggers(event, None, sources)
     }
 
     pub(crate) fn forfeit(&mut self, uid: crate::Uid) -> Result<()> {

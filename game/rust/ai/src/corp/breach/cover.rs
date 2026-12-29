@@ -223,8 +223,7 @@ impl Seat<'_> {
             {
                 continue;
             }
-            let Some((setup, _)) = self.install_price(id, InstallFrom::Standard(0), None, None)
-            else {
+            let Some((setup, _)) = self.opening_install_price(id, None, None) else {
                 continue;
             };
             if setup > self.contest_bank(2) {

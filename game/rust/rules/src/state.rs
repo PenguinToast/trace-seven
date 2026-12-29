@@ -1662,7 +1662,7 @@ impl Game {
                         self.corp.identity.used = Some(self.serial);
                         sources.insert(0, self.corp.identity.uid);
                     }
-                    self.order_triggers(event, sources, Vec::new())?;
+                    self.order_triggers(event, None, sources)?;
                 }
                 Side::Runner => {}
                 Side::Corp if std::mem::replace(&mut self.drew_corp, true) => {

@@ -546,6 +546,13 @@ pub enum InstallWindow {
     NextTurnAfterProgram,
 }
 
+impl InstallWindow {
+    /// Discounts and recurring installation credits renew together.
+    pub fn next_turn(self) -> bool {
+        matches!(self, Self::NextTurn | Self::NextTurnAfterProgram)
+    }
+}
+
 impl crate::observation::Observation {
     /// The caller supplies the surviving, faceup rig of this branch.
     /// Projected purchases can remove a sponsor or add a new modifier.
@@ -562,10 +569,7 @@ impl crate::observation::Observation {
         }
         let r = &self.runner;
         let terms = &r.prices;
-        let current_turn = !matches!(
-            window,
-            InstallWindow::NextTurn | InstallWindow::NextTurnAfterProgram
-        );
+        let current_turn = !window.next_turn();
         let mut history = if current_turn {
             terms.installs
         } else {

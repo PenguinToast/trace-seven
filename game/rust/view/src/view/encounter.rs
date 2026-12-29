@@ -1093,7 +1093,7 @@ fn pump_fields(
     row["dynamic"] = "pump".into();
     row["terms"] = terms;
     if let Some(kind) = counter {
-        row["message"] = json!({"kind":"counterPump","type":kind});
+        row["message"] = json!({"kind":"counterPump","type":kind,"strengthGain":amount});
     } else {
         row["creditCost"] = cost.into();
     }

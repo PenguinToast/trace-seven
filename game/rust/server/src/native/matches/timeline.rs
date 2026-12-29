@@ -323,6 +323,23 @@ impl PendingLog {
 }
 
 impl Decision {
+    /// Exercise the recorded-command projection for each available single
+    /// action. Grouped choices get separate fixtures with real selections.
+    #[cfg(test)]
+    pub(super) fn recorded_details(game: &ManualMatch, actor: Side) -> Vec<Value> {
+        let menu = game.menu(actor);
+        (0..menu.len())
+            .filter_map(|index| {
+                let command = Command::select(&index.into(), menu).unwrap();
+                let decision = command.materialize(actor, game, None, Resolution::RecordedMove);
+                match decision.choice {
+                    Chosen::Detail(detail) => Some(detail.movement(actor.name())),
+                    _ => None,
+                }
+            })
+            .collect()
+    }
+
     /// The author sees the acting seat's selection before committing it.
     /// Resolve groups, rows and prices exactly as a played move would.
     pub(super) fn selection_message(

@@ -489,26 +489,25 @@ impl Game {
     fn net_observers(&mut self, mut pending: Pending) -> Result<()> {
         use crate::Event::{BeforeNetDamage, FirstNetDamageHere};
         let first = pending.corp_net.take() == Some(true);
-        let mut sources = Vec::new();
-        let mut observers = Vec::new();
+        use crate::triggers::CorpInstruction;
+        let mut pending_triggers = Vec::new();
         for site in &self.servers {
             let here = first && self.active_run().is_some_and(|r| r.server == site.id);
             for p in site.root.iter().filter(|p| p.rezzed) {
                 if here && self.matches_trigger(p, FirstNetDamageHere) {
-                    sources.push(p.uid);
-                    observers.push((p.uid, FirstNetDamageHere));
+                    pending_triggers.push(CorpInstruction::new(p.uid, FirstNetDamageHere));
                 } else if !pending.resolved.contains(&p.uid)
                     && self.matches_trigger(p, BeforeNetDamage)
                 {
-                    sources.push(p.uid);
+                    pending_triggers.push(CorpInstruction::new(p.uid, BeforeNetDamage));
                 }
             }
         }
-        if sources.is_empty() {
+        if pending_triggers.is_empty() {
             return self.continue_prevention(pending);
         }
         self.queue.push(Task::Prevent(Box::new(pending)));
-        self.order_triggers(BeforeNetDamage, sources, observers)
+        self.order_instructions_for(BeforeNetDamage, None, pending_triggers)
     }
 
     /// The innermost unresolved hit remains public while another choice,

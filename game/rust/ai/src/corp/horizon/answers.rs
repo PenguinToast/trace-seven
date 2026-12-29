@@ -209,22 +209,13 @@ impl Answers {
             if !held && copies == 0 {
                 continue;
             }
-            let Some(price) =
-                seat.install_cost(id, InstallFrom::Standard(0), None, InstallWindow::NextTurn)
-            else {
+            let Some((cash, used)) = seat.opening_install_price(id, None, None) else {
                 continue;
             };
-            let (cash, used) = seat.install_payment(id, price, None, 0);
             let choices: Vec<_> = targets
                 .iter()
                 .filter_map(|&(wall, target)| {
-                    let price = seat.install_cost(
-                        target,
-                        InstallFrom::Standard(0),
-                        None,
-                        InstallWindow::NextTurnAfterProgram,
-                    )?;
-                    let (due, _) = seat.install_payment(target, price, None, used);
+                    let (due, _) = seat.opening_install_price(target, None, Some(used))?;
                     Some((wall, due + cash + i64::from(fee)))
                 })
                 .collect();

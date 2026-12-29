@@ -9,18 +9,19 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import french from '../data/languages/fr.json' with { type: 'json' }
 import { eventByRef } from '../engine/eventWindow.ts'
-import { validMessageData } from '../engine/messages.ts'
+import { english, validMessageData } from '../engine/messages.ts'
 import { visitCaptions } from '../engine/recordedMessages.ts'
 import { packBoard } from '../engine/playback.ts'
 import { checkStoredBoard } from '../engine/replayBoard.ts'
 import { language } from '../ui/i18n/translator.ts'
-import { decodeLiveFrame } from '../ui/liveMessages.ts'
+import { decodeLiveFrame, decodeLiveView } from '../ui/liveMessages.ts'
 import type { View } from '../types.ts'
 import { checkLedger } from './audit/nativeLedger.ts'
 import { gameplayTranslations } from './audit/gameplayKeys.ts'
 import { panelAbilitySources } from '../ui/table/abilitySources.ts'
 import { preventionMenu } from '../ui/table/encounterOffers.ts'
-import { playedMove, validPlaybackMove, moveMessage } from '../engine/playbackMove.ts'
+import { moveMessage, readPlaybackMove, validPlaybackMove } from '../engine/playbackMove.ts'
+import { breakQuotes } from './ui/replayQuotes.ts'
 import type { Message } from '../engine/messageFormat.ts'
 import { renderDecision } from './audit/decisionPanel.ts'
 
@@ -28,7 +29,7 @@ const { ChoiceNotice } = await import('../ui/table/PriorityChoice.tsx')
 const { translate } = language('fr', french)
 const coverage = new Set<string>()
 const scenarios = new Set<string>()
-let boards = 0, panels = 0
+let boards = 0, panels = 0, moves = 0
 
 const builtIn = language('en')
 const translated = gameplayTranslations()
@@ -119,9 +120,6 @@ function check(group: string, role: string, view: View) {
   }
   const sources = panelAbilitySources(view, view.actions)
   for (const a of view.actions) {
-    const move = playedMove(view, a.key)
-    assert.ok(validPlaybackMove(move) && move.kind !== 'legacy', 'Invalid replay move')
-    checkKey(moveMessage(move))
     const tool = a.accessSource && a.mode !== 'skip-faceup'
     if (!tool && !a.kind.endsWith('ability') && a.kind !== 'expend' && !a.trigger) continue
     const id = tool ? a.accessSource : a.id ?? view[view.side].hand.find(f => f.uid === a.card)?.id
@@ -150,6 +148,52 @@ function check(group: string, role: string, view: View) {
   coverage.add(`${group}/${role}`)
 }
 
+// Only the server knows the selected command. Read its actual replay fact,
+// including bundled rows and prices that cannot be inferred from a menu.
+function checkMove(group: string, role: string, wire: unknown) {
+  const sample = group === 'replacement'
+    ? wire as { before: View; after: View; move: unknown; number: number } : undefined
+  const fact = sample ? sample.move : wire
+  assert(validPlaybackMove(fact), 'Invalid native replay move: ' + JSON.stringify(fact))
+  const move = readPlaybackMove(fact)
+  assert(move.kind !== 'opening' && move.kind !== 'legacy')
+  const before = sample && decodeLiveView(sample.before)
+  const label = moveMessage(move, before)
+  message(label)
+  if (sample && before) {
+    assert.equal(before.side, role)
+    assert.equal(move.actor, 'corp')
+    const oldRow = before.servers.find(s => s.id === 'hq')!.ice
+    const newRow = decodeLiveView(sample.after).servers.find(s => s.id === 'hq')!.ice
+    assert.equal(oldRow.length, 2)
+    if (role === 'runner') {
+      assert.deepEqual(move, { kind: 'private', actor: 'corp' })
+      assert(oldRow.every(f => !f.id))
+    } else {
+      assert(move.kind === 'install')
+      assert.deepEqual(move.removed, [{ id: 'ice_wall', uid: oldRow[sample.number - 1].uid }])
+      assert.equal(newRow[0].uid, oldRow[2 - sample.number].uid)
+      assert.equal(english(label), 'Install Archer · HQ · Trash #' + sample.number + ' Ice Wall · 1₡')
+    }
+    coverage.add('replacement/' + role + '/' + sample.number)
+  } else {
+    assert.equal(move.actor, role)
+    if (group === 'break') {
+      assert(move.kind === 'break' && move.breaker && 'id' in move.breaker && 'id' in move.ice)
+      const { actor, kind, breaker, ice, clicks, ...terms } = move
+      assert(breaker.uid && ice.uid && breaker.uid !== ice.uid)
+      assert.equal(clicks, 0)
+      assert.deepEqual({ ice: ice.id, ...terms }, breakQuotes[breaker.id as keyof typeof breakQuotes])
+      coverage.add('break/' + breaker.id)
+    } else if (group === 'boost') {
+      assert(move.kind === 'counter-pump' && move.strengthGain === 2 && move.counter === 'power')
+      assert.equal(english(label), 'Propeller · Spend 1 power counter for +2 strength')
+    }
+    coverage.add(group + '/' + role)
+  }
+  moves++
+}
+
 const dir = process.argv[2]
 assert(dir, 'Supply a fresh TRACE7_WIRE_DIR from the Rust suites')
 for (const file of readdirSync(dir).filter(name => name.endsWith('.jsonl'))) {
@@ -157,6 +201,10 @@ for (const file of readdirSync(dir).filter(name => name.endsWith('.jsonl'))) {
   for await (const line of lines) {
     const [test, group, role, view] = JSON.parse(line)
     try {
+      if (['playback', 'replacement', 'boost', 'break'].includes(group)) {
+        checkMove(group, role, view)
+        continue
+      }
       check(group, role, view)
     } catch (error) {
       throw new Error(`${test} (${group}, ${role}, ${view.phase})`, { cause: error })
@@ -167,10 +215,14 @@ for (const file of readdirSync(dir).filter(name => name.endsWith('.jsonl'))) {
 }
 
 // Fail closed if either suite, either seat or a family of decisions vanished.
-for (const group of ['menu/live', 'menu/restored', 'menu/decision', 'menu/resumed', 'menu/movement',
+for (const group of ['menu/live', 'menu/restored', 'menu/decision', 'menu/resumed', 'menu/movement', 'playback',
   'delivered', 'rewatched', 'access/live', 'access/restored'])
   for (const seat of ['corp', 'runner']) assert(coverage.has(`${group}/${seat}`), `Missing ${group}/${seat}`)
+for (const seat of ['corp', 'runner']) for (const n of [1, 2])
+  assert(coverage.has(`replacement/${seat}/${n}`), `Missing replacement ${seat}/${n}`)
+for (const id of Object.keys(breakQuotes)) assert(coverage.has('break/' + id), 'Missing break quote for ' + id)
+assert(coverage.has('boost/runner'), 'Missing counter boost')
 for (const key of ['corp/open', 'corp/queued', 'corp/interrupted', 'runner/open', 'runner/queued', 'runner/interrupted',
   'movement/open', 'movement/queued', 'movement/interrupted', 'observer/public', 'observer/omni'])
   assert(coverage.has(key), `Missing ${key}`)
-console.log(`Checked ${boards} native boards and rendered ${panels} panels and verified ${keys.size} gameplay keys from ${scenarios.size} Rust tests`)
+console.log(`Checked ${boards} native boards, ${moves} replay moves, ${panels} panels and ${keys.size} gameplay keys from ${scenarios.size} Rust tests`)

@@ -26,10 +26,10 @@ impl Seat<'_> {
 }
 
 /// Use capacity after installation (including any retired tutor).
-pub(super) fn counted_power(id: PrintId, space: i64) -> Option<i64> {
+pub(super) fn counted_power(id: PrintId, space: impl Fn() -> i64) -> Option<i64> {
     definition(id)?.ai.iter().find_map(|h| match h {
         Hint::InstallPowerBy(trace7_rules::cards::behavior::Count::UnusedMemory) => {
-            Some(space.max(0))
+            Some(space().max(0))
         }
         _ => None,
     })
@@ -347,6 +347,22 @@ impl Seat<'_> {
         site: Option<&str>,
         retired: Option<&Seen>,
     ) -> i64 {
+        Self::stealth_in(
+            id,
+            site,
+            self.rig().filter(|p| {
+                retired.is_none_or(|old| {
+                    old.uid != p.uid && !old.hosted.iter().any(|child| child.uid == p.uid)
+                })
+            }),
+        )
+    }
+
+    pub(super) fn stealth_in<'a>(
+        id: PrintId,
+        site: Option<&str>,
+        rig: impl Iterator<Item = &'a Seen>,
+    ) -> i64 {
         use trace7_rules::cards::bonuses::Spend;
         if !definition(id).is_some_and(|d| {
             d.modifiers.iter().any(|m| {
@@ -358,36 +374,30 @@ impl Seat<'_> {
         }) {
             return 0;
         }
-        self.rig()
-            .filter(|p| {
-                !p.suppressed
-                    && p.counters.credit > 0
-                    && printed(*p).is_some_and(|face| face.has_subtype("stealth"))
-                    && retired.is_none_or(|old| {
-                        old.uid != p.uid && !old.hosted.iter().any(|child| child.uid == p.uid)
-                    })
-            })
-            .filter_map(|p| {
-                let d = rules(p)?;
-                let permits = match d.bonuses.recurring.map(|r| r.accepts).or(d.hosted_credits) {
-                    Some(accepts) => {
-                        let during = |lane: &str| {
-                            accepts(Spend::Run {
-                                central: matches!(lane, "hq" | "rd" | "archives"),
-                                hq: lane == "hq",
-                            })
-                        };
-                        accepts(Spend::Ability(id))
-                            || site.map_or_else(
-                                || ["hq", "rd", "remote"].into_iter().all(during),
-                                during,
-                            )
-                    }
-                    None => d.modifiers.contains(&Modifier::RunCredits),
-                };
-                permits.then_some(p.counters.credit)
-            })
-            .sum()
+        rig.filter(|p| {
+            !p.suppressed
+                && p.counters.credit > 0
+                && printed(*p).is_some_and(|face| face.has_subtype("stealth"))
+        })
+        .filter_map(|p| {
+            let d = rules(p)?;
+            let permits = match d.bonuses.recurring.map(|r| r.accepts).or(d.hosted_credits) {
+                Some(accepts) => {
+                    let during = |lane: &str| {
+                        accepts(Spend::Run {
+                            central: matches!(lane, "hq" | "rd" | "archives"),
+                            hq: lane == "hq",
+                        })
+                    };
+                    accepts(Spend::Ability(id))
+                        || site
+                            .map_or_else(|| ["hq", "rd", "remote"].into_iter().all(during), during)
+                }
+                None => d.modifiers.contains(&Modifier::RunCredits),
+            };
+            permits.then_some(p.counters.credit)
+        })
+        .sum()
     }
 
     /// A breaker that loads on access has to be installed *before*
@@ -468,38 +478,30 @@ impl Seat<'_> {
             return score;
         }
         let price = cost(a);
-        let mut candidate = Seen {
-            id: a.id,
-            ..Default::default()
-        };
-        if let Some(id) = a.id {
-            candidate.stealth = self.projected_stealth(id, None, None);
-            let space = self.view.runner.max_memory
-                - self.view.runner.memory
-                - i64::from(id.card().memory.unwrap_or_default());
-            if let Some(power) = counted_power(id, space) {
-                if power == 0 {
-                    return 0;
-                }
-                candidate.counters.power = power;
-            } else if let Some(power) = definition(id).and_then(Definition::install_power) {
-                candidate.counters.power = i64::from(power);
-            }
+        let Some(id) = a.id else { return 0 };
+        let change = self.visible_install(id, a.card.as_deref());
+        if counted_power(id, || change.space()) == Some(0) {
+            return 0;
         }
-        if matches!(
+        let power = matches!(
             breaker.target_strength,
             trace7_rules::cards::ice::StrengthRule::Exact
-        ) && let Some(id) = a.id
-            && let Some(power) =
-                crate::intent::installation_power(self.view, id, self.credits - price)
-        {
-            candidate.counters.power = power;
-            candidate.strength = Some(i64::from(id.card().strength.unwrap_or_default()) + power);
-        }
-        let missing = self.layers().any(|ice| {
-            ice.print().is_some()
-                && self.row_price(ice).is_none()
-                && self.breaker_price(&candidate, ice).is_some()
+        )
+        .then(|| crate::intent::installation_power(self.view, id, self.credits - price))
+        .flatten();
+        // Project once for each destination with an uncovered layer.
+        // The activated program receives the same counters and strength
+        // as a route quote, and the installed copy cannot pay a grip cost.
+        let missing = self.view.servers.iter().any(|site| {
+            let mut candidate = None;
+            site.ice.iter().any(|ice| {
+                if ice.print().is_none() || self.row_price(ice).is_some() {
+                    return false;
+                }
+                let tool = candidate.get_or_insert_with(|| change.program_with_power(site, power));
+                self.attack_break(tool, ice, i64::from(change.grip()), false)
+                    .is_some()
+            })
         });
         let duplicate = self
             .rig()

@@ -995,8 +995,7 @@ impl Seat<'_> {
                     && old.id.is_some_and(development::repeatable)
                     && retired
                         .funded_coverage(
-                            a.id?,
-                            Some(old),
+                            retired.grip_install(a.id?).retiring(Some(old)),
                             self.credits + step.income - fee * 2,
                             Some(name),
                         )
@@ -1086,7 +1085,7 @@ impl Seat<'_> {
                     Launch::Prepared(setup),
                 )
             };
-            let mut tool = self.project_install(id, site, self.retired);
+            let mut tool = self.new_install(id).retiring(self.retired).program(site);
             let mut baseline = None;
             for ice in site.ice.iter().filter(|p| p.rezzed) {
                 let plain = *baseline.get_or_insert_with(|| quote(&tool));
@@ -1120,7 +1119,10 @@ impl Seat<'_> {
         let projected = step.install.and_then(|p| {
             let id = p.id?;
             if self.opponent.is_some() || definition(id).and_then(allocation::grant_fee).is_some() {
-                let mut ready = self.project_install(id, site, self.retired);
+                let mut ready = self
+                    .visible_install(id, Some(&p.uid))
+                    .retiring(self.retired)
+                    .program(site);
                 ready.uid.clone_from(&p.uid);
                 ready.declared = self.declaration(id);
                 if crate::intent::site_bound(id) {

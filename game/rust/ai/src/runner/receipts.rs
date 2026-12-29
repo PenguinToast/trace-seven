@@ -30,9 +30,8 @@ impl Receipt<'_> {
         match self.payoff {
             Payoff::Empty(p) => Change::Spent(p.uid.clone()),
             Payoff::Install(p, id) => {
-                let mut ready = s.project_install(id, site, None);
-                ready.uid.clone_from(&p.uid);
-                Change::Installed(Box::new(ready))
+                let change = s.visible_install(id, Some(&p.uid));
+                Change::Installed(Box::new(change.program(site)))
             }
         }
     }
@@ -59,10 +58,7 @@ impl Seat<'_> {
             // paying for the run, subject to available memory and the
             // actual eligible copies at the prompt.
             return self
-                .view
-                .runner
-                .discard
-                .iter()
+                .remaining_heap()
                 .filter_map(|p| {
                     let id = p.print().filter(|i| i.card().kind == Kind::Program)?;
                     if self.projected_free_memory() < self.install_memory(id)
@@ -159,8 +155,9 @@ impl Seat<'_> {
         let Some(card) = self.hand.iter().find(|p| p.id == Some(id)) else {
             return 0;
         };
-        let mut ready = self.project_install(id, self.server("rd"), None);
-        ready.uid.clone_from(&card.uid);
+        let ready = self
+            .visible_install(id, Some(&card.uid))
+            .program(self.server("rd"));
         let mut after = self.balances();
         after.clicks -= 1;
         after.cash -= price;
@@ -263,6 +260,7 @@ impl Seat<'_> {
                     ..self.balances()
                 },
                 stopped: None,
+                funding_site: site.id.clone(),
                 site: site.id.clone(),
                 source: Some(via),
                 succeeds: false,

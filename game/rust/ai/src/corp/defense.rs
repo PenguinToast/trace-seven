@@ -576,7 +576,7 @@ impl Seat<'_> {
             if definition(id).and_then(|d| d.breaker).is_none() {
                 continue;
             }
-            let tool = self.project_install(id, site, None);
+            let tool = self.grip_install(id).program(site);
             if self
                 .install_break(&tool, ice, site)
                 .is_some_and(|(price, _)| {
@@ -1597,7 +1597,7 @@ impl Seat<'_> {
             if cost > runner.credits + 2 {
                 continue;
             }
-            let tool = self.project_install(print, site, None);
+            let tool = self.grip_install(print).program(site);
             let mut next = self.price_defense(site, budget, change, Some(&tool));
             next.tax += (cost + 1) as f64;
             if !next.stop {

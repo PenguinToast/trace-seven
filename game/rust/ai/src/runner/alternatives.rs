@@ -30,6 +30,8 @@ pub(super) struct Arrival {
     pub installed: Option<Box<Seen>>,
     pub wallet: Wallet,
     pub stopped: Option<(f64, Wallet)>,
+    /// Accounts used for the approach may differ from the breach site.
+    pub funding_site: String,
     pub site: String,
     pub source: Option<PrintId>,
     pub succeeds: bool,
@@ -50,7 +52,9 @@ impl Seat<'_> {
     pub(super) fn install_into(&self, a: &Offer, id: PrintId, after: &mut Wallet) -> Seen {
         after.cash -= self.install_debit(a, id);
         after.grip -= self.install_damage(id);
-        let mut tool = self.project_install(id, self.server("rd"), None);
+        let mut tool = self
+            .visible_install(id, a.card.as_deref())
+            .program(self.server("rd"));
         if crate::intent::site_bound(id) {
             tool.marked_server = self.best_designation(id, None);
         }
@@ -220,9 +224,10 @@ impl Seat<'_> {
         {
             let play = &self.view.offers[i];
             consumed.extend(play.card.as_deref());
-            installed = play
-                .id
-                .map(|id| self.project_install(id, self.server("rd"), None));
+            installed = play.id.map(|id| {
+                self.visible_install(id, play.card.as_deref())
+                    .program(self.server("rd"))
+            });
             after.cash -= cost(play);
             after.grip = r.limit;
         }
@@ -373,7 +378,7 @@ impl Seat<'_> {
                         added,
                     ));
                 }
-                claimed = Some((breach.points, breach.taken));
+                claimed = Some(breach);
                 threat = threat.max(breach.points);
                 removes_objective = breach.taken > 0;
                 win = visit.certain && breach.points >= r.goal;
@@ -391,19 +396,24 @@ impl Seat<'_> {
             let loss = after.grip < 0
                 || next.concedes_known_score(after, except)
                 || !next.reply_reachable(after, drawn, 0, exposed, threat, setup_draw > 0);
-            let finish = claimed.and_then(|(points, taken)| {
+            let finish = claimed.and_then(|breach| {
                 let intact = a.kind == "run"
                     && visit.site.starts_with("remote")
                     && visit.installed.is_none()
                     && visit.counters.is_empty()
                     && visit.spent.is_empty();
-                next.known_finish(after, points, Some((a, &visit.site, taken)), intact)
+                next.known_finish(
+                    after,
+                    breach.points,
+                    Some((a, &visit.site, breach.taken)),
+                    intact,
+                )
             });
             let mut options = self.portfolio_delta(
                 next,
                 after,
                 drawn,
-                Some((visit, claimed.is_some_and(|(_, n)| n > 0))),
+                Some((visit, claimed.as_ref())),
                 race,
                 uses_bid,
             );

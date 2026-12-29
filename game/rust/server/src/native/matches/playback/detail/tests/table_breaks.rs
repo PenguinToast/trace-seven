@@ -10,6 +10,7 @@ fn play(game: &ManualMatch, c: Choice, card: &str) -> Value {
     assert_eq!(quoted, record(&live, &c).movement("runner"));
     c.apply(&mut live, Runner).unwrap();
     restore(&live);
+    wire::capture("break", "runner", &quoted);
     quoted
 }
 

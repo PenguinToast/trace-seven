@@ -433,14 +433,18 @@ fn projected_strength_counts_faceup_installs_including_hosted_copies() {
                 .find(|p| p.id == id("leprechaun").ok())
                 .unwrap();
             for (name, bonus) in [("echelon", 0), ("maven", 1)] {
-                let installed = seat.project_install(id(name).unwrap(), seat.server("hq"), None);
+                let installed = seat
+                    .new_install(id(name).unwrap())
+                    .program(seat.server("hq"));
                 assert_eq!(
                     installed.strength,
                     Some(expected + bonus),
                     "{side:?} {name}"
                 );
-                let swapped =
-                    seat.project_install(id(name).unwrap(), seat.server("hq"), Some(removed));
+                let swapped = seat
+                    .new_install(id(name).unwrap())
+                    .retiring(Some(removed))
+                    .program(seat.server("hq"));
                 assert_eq!(swapped.strength, Some(if hosted { 1 } else { expected }));
             }
         }

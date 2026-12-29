@@ -2,6 +2,7 @@
 //! Persist the active instruction and its inputs, never a previously computed
 //! menu. Other effects may move cards while an instruction is suspended.
 
+use crate::triggers::CorpInstruction;
 use crate::{Action, Game, Kind, Phase, Piece, Result, Side, Uid, definition};
 use serde::{Deserialize, Serialize};
 use trace7_cards::{Effect, Event};
@@ -660,8 +661,8 @@ pub struct Run {
     /// A delayed move remains pending if the ability's source leaves play.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) deferred_rd: Vec<(Uid, Uid)>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    on_success: Vec<Uid>,
+    #[serde(flatten)]
+    on_success: delayed::Successes,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     following: Vec<delayed::Encounter>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1619,7 +1620,7 @@ fn open_window(
         marked_programs: Vec::new(),
         deferred: Vec::new(),
         deferred_rd: Vec::new(),
-        on_success: Vec::new(),
+        on_success: delayed::Successes::default(),
         following: Vec::new(),
         activated: Vec::new(),
         used_breakers: Vec::new(),
@@ -1773,36 +1774,32 @@ fn start_reactions(g: &mut Game) -> Result<()> {
     let attacked = &g.run.as_ref().ok_or("Missing run")?.server;
     let first_archives =
         attacked == "archives" && g.ran.servers().iter().filter(|s| *s == "archives").count() == 1;
-    let mut sources = Vec::new();
-    let mut observers = Vec::new();
+    let mut pending = Vec::new();
     for site in &g.servers {
         for card in site.root.iter().chain(&site.ice).filter(|p| p.rezzed) {
             if &site.id == attacked && g.matches_trigger(card, Event::RunStarted) {
-                sources.push(card.uid);
+                pending.push(CorpInstruction::new(card.uid, Event::RunStarted));
             } else if first_archives && g.matches_trigger(card, Event::FirstArchivesRun) {
-                sources.push(card.uid);
-                observers.push((card.uid, Event::FirstArchivesRun));
+                pending.push(CorpInstruction::new(card.uid, Event::FirstArchivesRun));
             } else if first && g.matches_trigger(card, Event::FirstRunStarted) {
-                sources.push(card.uid);
-                observers.push((card.uid, Event::FirstRunStarted));
+                pending.push(CorpInstruction::new(card.uid, Event::FirstRunStarted));
             }
         }
     }
     if first {
         for card in g.corp_agenda_text() {
             if g.matches_trigger(card, Event::FirstRunStarted) {
-                sources.push(card.uid);
-                observers.push((card.uid, Event::FirstRunStarted));
+                pending.push(CorpInstruction::new(card.uid, Event::FirstRunStarted));
             }
         }
     }
-    sources.extend(
+    pending.extend(
         g.corp_agenda_text()
             .chain(g.lockdown())
             .filter(|p| g.matches_trigger(p, Event::RunStarted))
-            .map(|p| p.uid),
+            .map(|p| CorpInstruction::new(p.uid, Event::RunStarted)),
     );
-    g.order_triggers(Event::RunStarted, sources, observers)?;
+    g.order_instructions_for(Event::RunStarted, None, pending)?;
     crate::runner::run_start(g)?;
     if g.queue.len() > start {
         g.queue.insert(start, crate::effects::Task::SetRunPosition);
@@ -2463,8 +2460,8 @@ pub fn effect(g: &mut Game, source: Uid, instruction: Effect) -> Result<()> {
         Effect::PreventJackOut => current(g)?.no_jack_out = true,
         Effect::PreventInstall => current(g)?.no_install = true,
         Effect::ReduceBreach(n) => current(g)?.access_penalty += usize::from(n),
-        Effect::AtRunSuccess => current(g)?.on_success.push(source),
-        Effect::OnNextEncounter { strength } => current(g)?.mark_next(source, strength)?,
+        Effect::AtRunSuccess => delayed::at_success(g, source)?,
+        Effect::OnNextEncounter { strength } => delayed::mark_next(g, source, strength)?,
 
         Effect::RunAssetTrashTax(n) => current(g)?.asset_trash_tax += n,
         Effect::LoseClicksOrEnd(n) => {
@@ -2582,21 +2579,27 @@ pub fn resume(g: &mut Game) -> Result<bool> {
         Success if !r.successful => begin_breach(g)?,
         Success => {
             // Corp triggers follow the Runner's success group and precede access.
-            let mut sources = Vec::new();
-            let mut observers = Vec::new();
+            let mut pending = Vec::new();
             if g.matches_trigger(&g.corp.identity, Event::SuccessfulRun) {
-                sources.push(g.corp.identity.uid);
+                pending.push(CorpInstruction::new(
+                    g.corp.identity.uid,
+                    Event::SuccessfulRun,
+                ));
             } else if central(&r.server)
                 && g.matches_trigger(&g.corp.identity, Event::SuccessfulCentral)
             {
-                sources.push(g.corp.identity.uid);
-                observers.push((g.corp.identity.uid, Event::SuccessfulCentral));
+                pending.push(CorpInstruction::new(
+                    g.corp.identity.uid,
+                    Event::SuccessfulCentral,
+                ));
             }
             if g.successful.len() == 1
                 && g.matches_trigger(&g.corp.identity, Event::FirstSuccessfulRun)
             {
-                sources.push(g.corp.identity.uid);
-                observers.push((g.corp.identity.uid, Event::FirstSuccessfulRun));
+                pending.push(CorpInstruction::new(
+                    g.corp.identity.uid,
+                    Event::FirstSuccessfulRun,
+                ));
             }
             for site in &g.servers {
                 let local = site.id == r.server;
@@ -2618,10 +2621,7 @@ pub fn resume(g: &mut Game) -> Result<bool> {
                     } else {
                         continue;
                     };
-                    sources.push(p.uid);
-                    if matched != Event::SuccessfulRun {
-                        observers.push((p.uid, matched));
-                    }
+                    pending.push(CorpInstruction::new(p.uid, matched));
                 }
             }
             if r.server == "hq"
@@ -2634,36 +2634,31 @@ pub fn resume(g: &mut Game) -> Result<bool> {
             {
                 for p in g.corp_agenda_text() {
                     if g.matches_trigger(p, Event::FirstHqSuccess) {
-                        sources.push(p.uid);
-                        observers.push((p.uid, Event::FirstHqSuccess));
+                        pending.push(CorpInstruction::new(p.uid, Event::FirstHqSuccess));
                     }
                 }
             }
-            sources.extend(
+            pending.extend(
                 g.corp
                     .scored
                     .iter()
                     .chain(g.lockdown())
                     .filter(|p| g.matches_trigger(p, Event::SuccessfulRun))
-                    .map(|p| p.uid),
+                    .map(|p| CorpInstruction::new(p.uid, Event::SuccessfulRun)),
             );
             if let Some(p) = g.current(Side::Corp) {
                 if g.matches_trigger(p, Event::SuccessfulRun) {
-                    sources.push(p.uid);
+                    pending.push(CorpInstruction::new(p.uid, Event::SuccessfulRun));
                 } else if g.successful.len() == 1 && g.matches_trigger(p, Event::FirstSuccessfulRun)
                 {
-                    sources.push(p.uid);
-                    observers.push((p.uid, Event::FirstSuccessfulRun));
+                    pending.push(CorpInstruction::new(p.uid, Event::FirstSuccessfulRun));
                 }
             }
-            for &source in &r.on_success {
-                sources.push(source);
-                observers.push((source, Event::DelayedSuccess));
-            }
+            pending.extend(current(g)?.on_success.take());
             let success = current(g)?.trigger_parent.take();
             g.queue.push(crate::effects::Task::begin_breach(g)?);
             g.during_event(success, |g| {
-                g.order_triggers(Event::SuccessfulRun, sources, observers)
+                g.order_instructions_for(Event::SuccessfulRun, None, pending)
             })?;
         }
         Breach => breach::next(g)?,

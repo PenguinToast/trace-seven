@@ -177,7 +177,7 @@ impl Command {
                     && *answer == a["answer"].as_bool()
                     && match (amount, server, mode) {
                         // The portable format normalizes decimal option keys
-                        // to numbers (engine/playbackMove.ts, playedMove).
+                        // to numbers.
                         (Some(n), None, None) => {
                             a["mode"] == *n
                                 || a["mode"].as_str().is_some_and(|s| {

@@ -2783,5 +2783,13 @@
     "changes": [
       "Replays now show what you paid to break subroutines even when they change position during payment."
     ]
+  },
+  {
+    "id": "delayed-ice-effects",
+    "title": "Delayed ice effects",
+    "changes": [
+      "When a subroutine is copied or fires more than once, its delayed effect now resolves once per firing if the condition is met.",
+      "Corp replays now show which position a piece of ice occupied before you replaced it."
+    ]
   }
 ]

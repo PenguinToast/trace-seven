@@ -25,6 +25,16 @@ struct Step {
 }
 
 impl Step {
+    /// The selected install spends this turn's credits even if the
+    /// attack is later. Other plans can wait for the next refresh.
+    fn install_window(&self, later: bool) -> InstallWindow {
+        if later && !matches!(self.choice, Preparation::Install(_)) {
+            InstallWindow::NextTurn
+        } else {
+            InstallWindow::Current
+        }
+    }
+
     fn useful(&self, t: &Tool, credits: i64) -> bool {
         match self.choice {
             Preparation::Search | Preparation::Draw(_) => t.held.is_none(),
@@ -68,7 +78,7 @@ struct Gap {
     site: usize,
     weight: f64,
     expiry: f64,
-    cost: i64,
+    passage: i64,
     turn: i64,
 }
 
@@ -77,22 +87,31 @@ pub(super) struct Tool {
     pub(super) held: Option<usize>,
     pub(super) price: i64,
     committed: i64,
+    opening: (i64, i64),
     count: u16,
     gaps: Vec<Gap>,
 }
 
 impl Tool {
-    fn coverage(&self, turn: i64, bank: i64, funded: Option<i64>) -> f64 {
+    fn coverage(&self, turn: i64, window: InstallWindow, bank: i64, funded: Option<i64>) -> f64 {
+        let purchase = if window.next_turn() {
+            self.opening.0
+        } else {
+            self.price
+        };
         self.gaps
             .iter()
-            .filter(|g| g.turn <= turn && g.cost <= bank && funded.is_none_or(|cash| g.cost > cash))
-            .map(|g| {
+            .map(|g| (g, g.passage + purchase))
+            .filter(|(g, cost)| {
+                g.turn <= turn && *cost <= bank && funded.is_none_or(|cash| *cost > cash)
+            })
+            .map(|(g, cost)| {
                 let urgency = if turn == 0 {
                     1. + g.expiry
                 } else {
                     1. - 0.5 * g.expiry
                 };
-                urgency * g.weight / (1. + 0.08 * g.cost as f64)
+                urgency * g.weight / (1. + 0.08 * cost as f64)
             })
             .sum::<f64>()
             .min(1.)
@@ -333,11 +352,15 @@ impl Seat<'_> {
                 continue;
             }
             let (price, committed) = self.install_payment(id, price, None, 0);
+            let Some(opening) = self.opening_install_price(id, None, None) else {
+                continue;
+            };
             tools.push(Tool {
                 id,
                 held: hand,
                 price,
                 committed,
+                opening,
                 count,
                 gaps: vec![],
             });
@@ -380,7 +403,7 @@ impl Seat<'_> {
             // destination. A bare print makes finite breakers look empty.
             let installed: Vec<_> = tools
                 .iter()
-                .map(|t| self.project_install(t.id, site, None))
+                .map(|t| self.grip_install(t.id).program(site))
                 .collect();
             let mut consider = |p: &Seen, probability: f64| {
                 let Some(card) = printed(p) else { return };
@@ -398,9 +421,14 @@ impl Seat<'_> {
                     || !self.needs_decoder(&site.id, p)
                         && paid_bypass(p, site, p.subs.len(), self.rig(), true).is_some()
                     || searchable.as_ref().is_some_and(|(source, stack)| {
-                        stack
-                            .keys()
-                            .any(|&id| self.installed_passage(id, p, site, Some(source)).is_some())
+                        stack.keys().any(|&id| {
+                            self.installed_passage(
+                                self.new_install(id).retiring(Some(source)),
+                                p,
+                                site,
+                            )
+                            .is_some()
+                        })
                     })
                 {
                     return;
@@ -408,21 +436,23 @@ impl Seat<'_> {
                 let strength = self.encounter_strength(p);
                 let rows = self.breaks_needed(p);
                 let mut held = i64::MAX;
+                let mut held_later = i64::MAX;
                 for (t, face) in tools.iter_mut().zip(&installed) {
                     let Some(price) = self.breaker_price_at(face, p, strength, rows) else {
                         continue;
                     };
-                    let cost = t.price + (price + tax - self.view.corp.bad_pub).max(0);
+                    let passage = (price + tax - self.view.corp.bad_pub).max(0);
                     if t.held.is_some() {
-                        held = held.min(cost);
-                    } else if cost >= held {
+                        held = held.min(t.price + passage);
+                        held_later = held_later.min(t.opening.0 + passage);
+                    } else if t.price + passage >= held && t.opening.0 + passage >= held_later {
                         continue;
                     }
                     t.gaps.push(Gap {
                         site: index,
                         weight,
                         expiry,
-                        cost,
+                        passage,
                         turn,
                     });
                 }
@@ -645,7 +675,8 @@ impl Seat<'_> {
                     hits.clear();
                     for t in &tools {
                         if step.useful(t, self.credits) {
-                            let value = t.coverage(turn, bank, funded);
+                            let value =
+                                t.coverage(turn, step.install_window(turn > 0), bank, funded);
                             if value > 0. {
                                 hits.push((value, t));
                             }

@@ -116,14 +116,10 @@ pub(crate) fn score_reactions(
     first: bool,
     waited: bool,
 ) -> Result<()> {
-    let mut sources = Vec::new();
-    let mut observers = Vec::new();
+    let mut pending = Vec::new();
     let mut add = |p: &Piece, event| {
         if g.matches_trigger(p, event) {
-            sources.push(p.uid);
-            if event != Event::Scored {
-                observers.push((p.uid, event));
-            }
+            pending.push(crate::triggers::CorpInstruction::new(p.uid, event));
         }
     };
     let scored = g.piece(agenda).ok_or("Missing scored agenda")?;
@@ -168,7 +164,7 @@ pub(crate) fn score_reactions(
     {
         add(p, Event::AgendaScored);
     }
-    g.order_triggers_on(Event::Scored, Some(agenda), sources, observers)
+    g.order_instructions_for(Event::Scored, Some(agenda), pending)
 }
 
 /// A steal creates one simultaneous window. Match every instruction before

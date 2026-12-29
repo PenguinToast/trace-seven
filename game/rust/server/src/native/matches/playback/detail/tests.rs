@@ -7,7 +7,7 @@ use crate::native::{
         Match,
         board::SignedMenu,
         plan::{Choice, Plan},
-        test_seats,
+        test_seats, wire,
     },
 };
 use trace7_live::manual::Side::Runner;
@@ -56,6 +56,8 @@ fn selected_rows_preserve_one_boost_quote_and_counter_batches() {
     let boost = record(&game, &choice(&game, None, pump)).movement("runner");
     assert_eq!(boost["kind"], "counter-pump");
     assert_eq!(boost["counter"], "power");
+    assert_eq!(boost["strengthGain"], 2);
+    wire::capture("boost", "runner", &boost);
     let c = choice(&game, Some(&[1, 2]), pump);
     let play = record(&game, &c);
     let movement = play.movement("runner");
@@ -214,6 +216,95 @@ fn only_the_acting_seat_can_export_queued_rows_from_this_decision() {
         } else {
             assert_eq!(movement, &json!({"actor":"runner","kind":"private"}));
             assert!(!tape.to_string().contains("propeller"));
+        }
+    }
+}
+
+#[test]
+fn replacing_identical_ice_records_only_the_selected_copy_for_the_actor() {
+    use crate::native::matches::board;
+    use trace7_live::manual::Side::Corp;
+    let mut game = ManualMatch::from_puzzle(&json!({
+        "id":"quoted","side":"corp","clicks":3,"target":{"kind":"points"},
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":3,
+            "hand":["archer"],"deck":["hedge_fund"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":5},
+        "servers":[{"id":"hq","ice":[{"id":"ice_wall","rezzed":false},{"id":"ice_wall","rezzed":false}],"root":[]}]
+    }))
+    .unwrap();
+    let install = |a: &Action| matches!(a, Action::Install { server: Some(s), .. } if s == "hq");
+    for _ in 0..4 {
+        let seat = game.trusted_game().side;
+        let menu = game.menu(seat);
+        if menu.iter().any(install) {
+            break;
+        }
+        let pass = menu.iter().position(|a| *a == Action::Continue).unwrap();
+        game.apply(seat, game.revision(), pass).unwrap();
+    }
+    let g = game.trusted_game();
+    for (index, ice) in g.server("hq").unwrap().ice.iter().enumerate() {
+        let number = index + 1;
+        let handle = g.handle(ice);
+        let quote = |game: &ManualMatch| {
+            let menu = game.menu(Corp);
+            let index = menu.iter().position(install).unwrap();
+            let choice =
+                Choice::planned(game, Corp, index, Plan::Install(vec![handle.clone()])).unwrap();
+            let selected = choice.selected(&menu[index]).unwrap();
+            let detail = Detail::capture(game, &selected, || unreachable!()).unwrap();
+            (choice, detail)
+        };
+        let (_, expected) = quote(&game);
+        let mut resumed = restore(&game);
+        assert_eq!(resumed.trusted_game().handle(ice), handle);
+        let (choice, detail) = quote(&resumed);
+        assert_eq!(detail.movement("corp"), expected.movement("corp"));
+        let caption = super::super::messages::english(&detail.message()).unwrap();
+        assert_eq!(
+            caption,
+            format!("Install Archer · HQ · Trash #{number} Ice Wall · 1₡")
+        );
+        choice.apply(&mut resumed, Corp).unwrap();
+        let after = resumed.trusted_game();
+        assert_eq!(after.corp.credits, 2);
+        assert_eq!(after.corp.discard[0].uid, ice.uid);
+        for seat in [Corp, Runner] {
+            let side = seat.name();
+            let (brief, mut steps) = super::super::tests::recording(side);
+            steps[1].by = Some(Corp);
+            steps[1].kind = "install".into();
+            steps[1].detail = Some(Box::new(detail.clone()));
+            let tape = super::super::reply(
+                "replay",
+                &json!({"formatVersion":3,"perspective":side}),
+                &brief,
+                steps,
+            )
+            .unwrap();
+            let movement = &tape["steps"][1]["move"];
+            if seat == Corp {
+                assert_eq!(
+                    movement["removed"],
+                    json!([{"uid":handle, "id":"ice_wall"}])
+                );
+                assert_eq!(movement["credits"], 1);
+            } else {
+                assert_eq!(movement, &json!({"kind":"private","actor":"corp"}));
+            }
+            let board = |state| {
+                let mut view = board::view(state, seat);
+                view["actions"] = json!([]);
+                wire::live(&mut view).unwrap();
+                view
+            };
+            wire::capture(
+                "replacement",
+                side,
+                &json!({
+                    "before":board(&game),"after":board(&resumed),"move":movement,"number":number
+                }),
+            );
         }
     }
 }

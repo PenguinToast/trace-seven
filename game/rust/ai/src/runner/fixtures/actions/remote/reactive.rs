@@ -82,6 +82,35 @@ fn a_heap_activation_buys_one_breaker_then_pays_for_each_wall() {
     }
 }
 
+#[test]
+fn a_recovered_fracter_leaves_only_the_other_copies_in_the_heap() {
+    for (copies, due) in [(1, 4), (2, 3)] {
+        let mut p = rig(
+            &["wall_of_static"],
+            &["clone_chip"],
+            &vec!["rising_tide"; copies],
+            &[],
+        );
+        // One credit to install, one to break. Strength starts at one
+        // plus the remaining fracters. Each missing point costs one.
+        p.game.runner.credits = due - 1;
+        assert_eq!(prize(&p), None, "{copies} in the heap");
+        p.game.runner.credits = due;
+        assert_eq!(prize(&p), Some(2));
+        steal(&mut p);
+        assert_eq!(p.game.runner.credits, 0);
+        assert_eq!(
+            p.game
+                .runner
+                .discard
+                .iter()
+                .filter(|p| p.id.name() == "rising_tide")
+                .count(),
+            copies - 1,
+        );
+    }
+}
+
 // reactiveInstall:35
 #[test]
 fn one_tutor_can_cover_two_walls_but_an_extra_code_gate_needs_a_second_tutor() {
@@ -293,13 +322,51 @@ fn retiring_a_projected_tutor_leaves_only_the_original_memory() {
         let v = p.observe();
         let actor = Seat::new(&v, &p.memory, p.context());
         let site = actor.server("remote1");
-        let tutor = actor.project_install(id("self_modifying_code").unwrap(), site, None);
+        let tutor = actor
+            .new_install(id("self_modifying_code").unwrap())
+            .program(site);
         let route = actor.reactive_route(Some(&tutor), None).unwrap();
         assert_eq!(
             route.quote(&actor, &site.ice[0], &site.id).is_some(),
             guard == "enigma",
         );
     }
+}
+
+#[test]
+fn a_second_install_uses_the_same_surviving_memory_for_power_and_strength() {
+    let p = rig(
+        &["enigma"],
+        &["clone_chip", "self_modifying_code"],
+        &["corroder"],
+        &["sage"],
+    );
+    let view = p.observe();
+    let seat = Seat::new(&view, &p.memory, p.context());
+    let site = seat.server("remote1");
+    let chip = seat.rig().find(|p| p.id == id("clone_chip").ok()).unwrap();
+    let tutor = seat
+        .rig()
+        .find(|p| p.id == id("self_modifying_code").ok())
+        .unwrap();
+    let old = &view.runner.discard[0];
+    let earlier = [seat
+        .heap_install(old)
+        .unwrap()
+        .retiring(Some(chip))
+        .program(site)];
+    let spent = [chip.uid.as_str(), old.uid.as_str()];
+    let next = |name| {
+        seat.new_install(id(name).unwrap())
+            .retiring(Some(tutor))
+            .after_layers(None, &earlier, &spent)
+    };
+    // Releasing the tutor leaves four MU, of which the first purchase
+    // still occupies one. Sage needs two, Overmind needs one.
+    assert_eq!(next("sage").space(), 1);
+    assert_eq!(next("sage").program(site).strength, Some(1));
+    assert_eq!(next("overmind").program(site).counters.power, 2);
+    assert_eq!(next("rising_tide").program(site).strength, Some(1));
 }
 
 // reactiveInstall:140

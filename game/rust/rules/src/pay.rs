@@ -21,6 +21,12 @@ use trace7_cards::Effect;
 
 const INVALID: &str = "Invalid payment";
 
+/// A refresh tops up one physical account. A lower target never takes
+/// unspent credits away, including when the target has fallen to zero.
+pub fn refreshed_credits<T: Ord>(remaining: T, target: T) -> T {
+    remaining.max(target)
+}
+
 /// Capture the caller before the first debit. A payment with more than
 /// one allocation can keep this mark while collecting the second part.
 #[must_use]
@@ -254,7 +260,8 @@ impl Game {
     pub(crate) fn refill_hosted_credits(&mut self, uid: Uid, balance: i16) {
         if let Some(p) = self.piece_mut(uid) {
             p.credit_spent = 0;
-            if p.credits >= balance {
+            let balance = refreshed_credits(p.credits, balance);
+            if p.credits == balance {
                 return;
             }
             let delta = balance - p.credits;

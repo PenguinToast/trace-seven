@@ -13,7 +13,7 @@ import { displayLog } from '../../ui/i18n/log.ts'
 import { legacyLog } from '../../engine/legacyLog.ts'
 import { legacyMessage } from '../../engine/legacyMessages.ts'
 import { mappedReplayMessage } from '../../engine/replayPhraseMap.ts'
-import { moveMessage } from '../../engine/playbackMove.ts'
+import { moveMessage, readPlaybackMove } from '../../engine/playbackMove.ts'
 import { translated } from '../../ui/i18n/messages.ts'
 import { language } from '../../ui/i18n/translator.ts'
 import { breakerPairs } from '../../ui/table/breakerPairs.ts'
@@ -22,6 +22,14 @@ import { parseLog } from '../../ui/table/logText.ts'
 
 const corp = Object.values(cards).filter(c => c.side === 'corp')
 const prices = new Set(corp.flatMap(c => c.cost === null ? [] : [c.cost]))
+
+test('a counter boost renders its recorded gain, with +2 only as a fallback for older tapes', () => {
+  const boost = { kind: 'counter-pump', actor: 'runner', counter: 'power' }
+  const label = (wire: unknown) => english(moveMessage(readPlaybackMove(wire)))
+  assert.equal(label(boost), 'Spend 1 power counter for +2 strength')
+  assert.equal(label({ ...boost, strengthGain: 3 }), 'Spend 1 power counter for +3 strength')
+  assert.throws(() => label({ ...boost, strengthGain: -1 }))
+})
 
 test('Old decisions recover the disclosed card without changing the caption or interpreting a literal argument', () => {
   const conduit = 'Add a virus counter to Conduit? Each counter adds 1 access when you use Conduit to run R&D.'

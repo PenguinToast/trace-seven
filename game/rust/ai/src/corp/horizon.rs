@@ -454,12 +454,9 @@ impl Seat<'_> {
             if copies == 0 && !held {
                 continue;
             }
-            let Some(price) =
-                self.install_cost(id, InstallFrom::Standard(0), None, InstallWindow::NextTurn)
-            else {
+            let Some((price, _)) = self.opening_install_price(id, None, None) else {
                 continue;
             };
-            let price = self.install_payment(id, price, None, 0).0;
             let setup = Setup::Install {
                 copies: if held { 0 } else { copies },
                 program: card.kind == Kind::Program,
@@ -493,7 +490,7 @@ impl Seat<'_> {
             }
             // Include one-time installation bonuses when this answer has
             // to be installed on the same turn as the attack.
-            let tool = self.project_install(id, room, None);
+            let tool = self.grip_install(id).program(room);
             // Include the proposed layer, even if its stop depends on the
             // Runner's credits. A tool for a different class cannot answer
             // it simply because it has no unconditional end-run row.

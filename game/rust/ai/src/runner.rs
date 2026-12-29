@@ -147,6 +147,7 @@ mod passage;
 pub(crate) use passage::encounters::payment_lock;
 mod planning;
 pub(crate) mod position;
+pub(crate) use planning::InstallMove;
 pub(crate) use planning::heap::HeapInstall;
 mod preparation;
 mod pressure;
@@ -4130,6 +4131,7 @@ impl Seat<'_> {
                 counters: traversal.counters,
                 installed: traversal.installed,
                 wallet: transfer.apply(at_window),
+                funding_site: target.id.clone(),
                 site: breach.id.clone(),
                 source: via,
                 succeeds,

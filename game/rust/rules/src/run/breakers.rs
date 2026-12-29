@@ -2598,7 +2598,11 @@ fn notify_break(g: &mut Game, source: Uid, broken: NonZeroUsize, printed: usize)
             ] {
                 if count > 0 && g.piece(ice).is_some_and(|p| g.matches_trigger(p, event)) {
                     for _ in 0..count {
-                        g.queue_triggers_on(event, Some(source), vec![ice], Vec::new());
+                        g.queue_instructions(
+                            event,
+                            Some(source),
+                            vec![crate::triggers::CorpInstruction::new(ice, event)],
+                        );
                     }
                 }
             }

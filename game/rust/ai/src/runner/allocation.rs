@@ -887,7 +887,7 @@ impl Seat<'_> {
             Some(Bank::Defense { site, .. } | Bank::Launch(site, _)) => install
                 // A changed attack face with the same UID is not an installation.
                 .filter(|p| p.uid.is_empty() || !self.view.faceup_rig(None).any(|q| q.uid == p.uid))
-                .and_then(|p| Some((p, p.id?, site))),
+                .map(|p| (p, site)),
             _ => None,
         };
         for piece in rig().filter(|p| !p.suppressed) {
@@ -946,12 +946,11 @@ impl Seat<'_> {
                         || matches!(b.payment, BreakPayment::Power(_) | BreakPayment::Virus(_))
                 })
                 || uses_grip(d);
-            let updated =
-                added
-                    .filter(|(p, _, _)| !std::ptr::eq(*p, piece))
-                    .and_then(|(_, id, site)| {
-                        self.companion_after_install(piece, id, retired.or(self.retired), site)
-                    });
+            let updated = added
+                .filter(|(p, _)| !std::ptr::eq(*p, piece))
+                .and_then(|(p, site)| {
+                    self.companion_after_install(piece, p, retired.or(self.retired), site)
+                });
             limited |= updated.is_some();
             budget.tools.push((piece, updated.map(Box::new)));
             budget.pool.remaining.push(Balance {

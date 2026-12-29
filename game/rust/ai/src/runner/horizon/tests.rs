@@ -494,9 +494,42 @@ fn credit_only_adds_coverage_if_the_install_and_crossing_still_need_cash() {
         // Installation costs two. Bad publicity can pay for the one
         // subroutine on the approach, but cannot fund the installation.
         let needed = 3 - bad_pub;
-        assert!(tool.coverage(0, needed, Some(needed - 1)) > 0.);
-        assert_eq!(tool.coverage(0, needed + 1, Some(needed)), 0.);
+        assert!(tool.coverage(0, InstallWindow::Current, needed, Some(needed - 1)) > 0.);
+        assert_eq!(
+            tool.coverage(0, InstallWindow::Current, needed + 1, Some(needed)),
+            0.
+        );
     }
+}
+
+#[test]
+fn a_deferred_breaker_can_wait_for_sahasrara_but_a_paid_install_cannot() {
+    let (g, own) = guarded(false, "ice_wall");
+    let guards = mix(3, 0);
+    let mut v = g.observe(Runner, &g.actions()).unwrap();
+    v.rig.push(Seen {
+        id: Some(id("sahasrara").unwrap()),
+        ..Default::default()
+    });
+    let memory = Memory::default();
+    let seat = Seat::new(&v, &memory, open(&own, &guards));
+    let mut tools = seat.tools();
+    seat.coverage(&mut tools, &seat.available_guards());
+    let tool = tools.iter().find(|t| t.id.name() == "corroder").unwrap();
+    let value = |choice, bank| {
+        let step = Step {
+            choice,
+            income: 0,
+            clicks: 1,
+            forced_discard: false,
+        };
+        tool.coverage(1, step.install_window(true), bank, None)
+    };
+    // One credit crosses Ice Wall. Buying now also needs two for Corroder.
+    assert_eq!(value(Preparation::Draw(1), 0), 0.);
+    assert!(value(Preparation::Draw(1), 1) > 0.);
+    assert_eq!(value(Preparation::Install(0), 2), 0.);
+    assert!(value(Preparation::Install(0), 3) > 0.);
 }
 
 #[test]
@@ -512,6 +545,9 @@ fn an_answer_powered_by_free_memory_only_covers_ice_if_it_enters_loaded() {
         let mut tools = seat.tools_with(List::from([(breaker, 1)]));
         seat.coverage(&mut tools, &seat.available_guards());
         let tool = tools.iter().find(|t| t.id == breaker).unwrap();
-        assert_eq!(tool.coverage(0, 8, None) > 0., free == 4);
+        assert_eq!(
+            tool.coverage(0, InstallWindow::Current, 8, None) > 0.,
+            free == 4
+        );
     }
 }

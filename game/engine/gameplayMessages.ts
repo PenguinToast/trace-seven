@@ -48,7 +48,6 @@ export const primaryIceSets = Array.from({ length: (1 << primaryIceKinds.length)
   (_, i) => primaryIceKinds.filter((_, bit) => (1 + i) & (1 << bit)))
 export const stealthChanges = [2, 3, -3, 5, 7] as const
 export type StealthChange = typeof stealthChanges[number]
-export const counterStrength = 2
 export const pumpCounters = ['power', 'virus'] as const
 export type PumpCounter = typeof pumpCounters[number]
 export const trashTypes = ['program', 'resource'] as const
@@ -58,7 +57,7 @@ export type ChoiceMessage =
   | { kind: 'iceType'; type: typeof iceKinds2026[number]; present: boolean }
   | { kind: 'iceTypes'; types: readonly (typeof primaryIceKinds[number])[] }
   | { kind: 'stealth'; change: StealthChange }
-  | { kind: 'counterPump'; type: PumpCounter }
+  | { kind: 'counterPump'; type: PumpCounter; strengthGain?: number }
   | { kind: 'placement'; bottom: boolean; card: string }
   | { kind: 'noTarget'; type: TrashType }
 
@@ -78,7 +77,8 @@ export function choiceAsMessage(message: ChoiceMessage): Message {
     case 'stealth': {
       const credits = message.kind === 'stealth' ? creditMessage(1, 'stealth')
         : named(message.type === 'power' ? '{n} power counter' : '{n} virus counter', { n: 1 })
-      const change = message.kind === 'counterPump' ? '+' + counterStrength
+      // Older recordings only had the two +2 counter abilities.
+      const change = message.kind === 'counterPump' ? '+' + (message.strengthGain ?? 2)
         : (message.change < 0 ? '−' : '+') + Math.abs(message.change)
       return named('Spend {credits} for {change} strength', { credits, change: opaque(change) })
     }

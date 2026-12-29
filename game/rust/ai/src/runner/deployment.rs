@@ -17,11 +17,14 @@ pub(super) fn virus_bonus(source: PrintId, target: PrintId) -> i64 {
 
 impl Seat<'_> {
     pub(super) fn fresh_virus_bonus(&self, id: PrintId) -> i64 {
+        Self::virus_bonus_in(id, self.rig())
+    }
+
+    pub(super) fn virus_bonus_in<'a>(id: PrintId, rig: impl Iterator<Item = &'a Seen>) -> i64 {
         if !id.card().has_subtype("virus") {
             return 0;
         }
-        self.rig()
-            .filter(|p| !p.suppressed)
+        rig.filter(|p| !p.suppressed)
             .filter_map(|p| p.id)
             .map(|source| virus_bonus(source, id))
             .sum()
@@ -114,8 +117,8 @@ impl Seat<'_> {
     fn deployed_price(
         &self,
         ice: &Seen,
-        id: PrintId,
-        from: InstallFrom,
+        change: InstallMove<'_>,
+        discount: i64,
         previous: Option<i64>,
     ) -> Option<LayerCost> {
         let site = self
@@ -129,10 +132,10 @@ impl Seat<'_> {
                     .iter()
                     .find(|s| s.ice.iter().any(|p| p.uid == ice.uid))
             })?;
-        let tool = self.project_install(id, site, None);
+        let tool = change.program(site);
         Some(
             LayerCost::paid()
-                .with_pool(self.install_price(id, from, None, previous)?.0)
+                .with_pool(change.price(discount, previous)?.0)
                 .with_break(self.breaker_price(&tool, ice)?),
         )
     }
@@ -153,7 +156,7 @@ impl Seat<'_> {
                             .iter()
                             .find(|s| s.ice.iter().any(|p| p.uid == ice.uid))
                     })?;
-                let tool = self.project_install(id, site, None);
+                let tool = self.new_install(id).program(site);
                 Some((
                     id,
                     LayerCost::paid()
@@ -170,17 +173,18 @@ impl Seat<'_> {
             .filter_map(|p| p.id)
             .filter(|id| id.card().kind == Kind::Program)
             .filter_map(|id| {
-                let from = InstallFrom::Standard(discount);
-                let price = if let Some(breaker) = self.deployed_price(ice, id, from, None) {
+                let change = self.grip_install(id);
+                let price = if let Some(breaker) = self.deployed_price(ice, change, discount, None)
+                {
                     breaker.ordinary(0)
                 } else {
                     let activation = definition(id)?.program_search_fee()?;
-                    let (cash, used) = self.install_price(id, from, None, None)?;
+                    let (cash, used) = change.price(discount, None)?;
                     let answer = self
                         .remaining_stack()?
                         .keys()
                         .filter_map(|&title| {
-                            self.deployed_price(ice, title, InstallFrom::Standard(0), Some(used))
+                            self.deployed_price(ice, self.new_install(title), 0, Some(used))
                                 .map(|q| q.ordinary(0))
                         })
                         .min()?;
@@ -331,12 +335,7 @@ impl Seat<'_> {
                     .filter(|(_, a)| a.pick_purpose == Some("install") && !a.play_warning)
                     .filter_map(|(i, a)| {
                         let price = self
-                            .deployed_price(
-                                ice,
-                                a.id?,
-                                InstallFrom::Standard(discount.into()),
-                                None,
-                            )?
+                            .deployed_price(ice, self.new_install(a.id?), discount.into(), None)?
                             .ordinary(accounts.program);
                         (price <= available).then_some((i, price))
                     })
@@ -403,11 +402,9 @@ impl Seat<'_> {
 impl Seat<'_> {
     pub(crate) fn encounter_install(&self, ice: &Seen) -> Option<(PrintId, LayerCost)> {
         self.encounter_heap_breakers()
-            .filter_map(|id| {
-                Some((
-                    id,
-                    self.deployed_price(ice, id, InstallFrom::Heap(0), None)?,
-                ))
+            .filter_map(|p| {
+                let change = self.heap_install(p)?;
+                Some((change.id, self.deployed_price(ice, change, 0, None)?))
             })
             .min_by_key(|(_, cost)| cost.ordinary(0))
     }

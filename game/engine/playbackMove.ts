@@ -1,16 +1,12 @@
-import { installCostAfter, installHostUid } from './installLocation.ts'
 import { cards, printedFace } from '../catalog.ts'
-import { findCardCopy, runIce } from '../decisionLabels.ts'
 import { raidChoices } from '../heist/playback.ts'
-import { printedMode, recordedMode } from './modeLabels.ts'
+import { printedMode } from './modeLabels.ts'
 import { validCardPayment, type CardPayment } from '../types.ts'
-import type { Action, CounterCost, Face, MovePlan, Side, View } from '../types.ts'
+import type { CounterCost, Side, View } from '../types.ts'
 import { counter } from './logMessages.ts'
-import { breakCost } from './breakPlan.ts'
-import { orderedFundingPlan } from './fundingPlan.ts'
 import { cardPaymentMessage, choiceAsMessage, declineRestMessage, iceKinds2026, isDeclineRestMode, pumpCounters, stealthChanges, subtypeName } from './gameplayMessages.ts'
 import { cardName, english, joinMessages, msg, named, recordedMessage, serverSlot, validMessageData, type Message } from './messages.ts'
-import { isPreferenceKey, parseStop, pauses, pauseSettings, timingChoices, timingPolicies, type Policy, type TimingChoice } from './timing.ts'
+import { parseStop, pauses, pauseSettings, timingChoices, timingPolicies, type Policy, type TimingChoice } from './timing.ts'
 import { serverZones } from './state.ts'
 import { ReplayReadError } from './messageError.ts'
 
@@ -89,7 +85,7 @@ const facts = {
   ability: { actor, source, target: optional(ref), mode: optional(mode), index: optional(count), ...cost },
   subtypes: { actor, source, types: list(oneOf(...iceKinds2026)) },
   'stealth-pump': { actor, source, change: strength },
-  'counter-pump': { actor, source, counter: oneOf(...pumpCounters) },
+  'counter-pump': { actor, source, counter: oneOf(...pumpCounters), strengthGain: optional(count) },
   break: { actor, breaker: source, ice: ref, subroutines: list(count), counterBoost: optional(counterCost), breakCounter: optional(counterCost),
     cardPayment: optional((v): v is CardPayment | null => v === null || validCardPayment(v)), ...cost },
   subroutine: { actor, ice: ref, index: count, effect: oneOf('break', 'fire') },
@@ -160,157 +156,6 @@ export function readPlaybackMove(value: unknown): PlaybackMove {
   throw new ReplayReadError(msg('This replay is missing positions or decisions.'))
 }
 
-function visible(view: View, key?: string, id?: string): CardRef {
-  if (key) {
-    const ice = view.run?.temporaryIce
-    if (ice?.id && ice.uid === key) return { id: ice.id, uid: ice.uid }
-    const find = (card: Face) => findCardCopy(card, key)
-    for (const site of view.servers) for (const zone of serverZones) {
-      for (const [i, face] of site[zone].entries()) {
-        const card = find(face)
-        if (card?.id) return { id: card.id, uid: card.uid }
-        // A private reveal identifies the print for this decision only.
-        // The server slot still conceals the physical copy on the board.
-        if (face.uid === key) return id ? { id } : { server: site.id, zone, position: i + 1 }
-      }
-    }
-    for (const p of [view.corp, view.runner]) {
-      for (const card of [p.identity, ...p.hand, ...p.scored, ...p.discard, ...p.other]) {
-        const found = find(card)
-        if (found?.id) return { id: found.id, uid: found.uid, ...(found === p.identity && found.face && { face: found.face }) }
-      }
-    }
-    for (const card of view.rig) {
-      const found = find(card)
-      if (found?.id) return { id: found.id, uid: found.uid }
-    }
-  }
-  // A search result or private access may reveal a print without making its
-  // physical copy trackable. Never persist a handle merely supplied by a plan.
-  return id ? { id } : { hidden: true }
-}
-
-export function playedMove(view: View, key: string, plan: MovePlan = {}, actor: Side = view.side, choice?: string): PlaybackMove {
-  if (key === 'concede' || key === 'cancel-order') return { kind: key, actor }
-  if (key === 'respond' || key.startsWith('respond/')) return { kind: 'respond', actor }
-  if (isPreferenceKey(key)) return { kind: 'preference', actor }
-  const option = (k: string) => {
-    const action = view.actions.find(a => a.key === k)
-    if (!action) throw Error('Missing recorded action')
-    return action
-  }
-  const a = option(key)
-  const target = (item: Action) => visible(view, item.card, item.id)
-  const source = view.focus ? visible(view, view.focus.uid, view.focus.id) : undefined
-  if (view.programInstall && plan.trashInstalled?.length)
-    return { kind: 'select', actor, purpose: 'trash', source, targets: plan.trashInstalled.map(id => visible(view, id)) }
-  if (plan.discards) return { kind: 'discard', actor, endTurn: a.kind === 'end-turn',
-    targets: plan.discards.map(id => visible(view, id)) }
-  if (plan.orderKeys) return { kind: 'order', actor, deck: false, targets: plan.orderKeys.map(k => target(option(k))) }
-  if (plan.pickKeys) {
-    const chosen = plan.pickKeys.map(option)
-    if (a.mode === 'skip-faceup') {
-      const tools = chosen.filter(x => x.accessSource).map(x => ({ id: x.accessSource! }))
-      const scope = chosen.filter(x => x.card)
-      return { kind: 'archives-pass', actor, tools, ...(scope.length && { targets: scope.map(target) }) }
-    }
-    const targets = chosen.map(target)
-    if (a.triggerIncome) return { kind: 'collect', actor, targets, credits: chosen.reduce((n, x) => n + (x.triggerIncome ?? 0), 0) }
-    if (view.pickProgress?.orderedPrints) return { kind: 'order', actor, targets, deck: true }
-    return { kind: 'select', actor, targets, purpose: a.pickPurpose, source }
-  }
-  const quote = { credits: a.creditCost ?? a.installCost, clicks: a.clickCost }
-  const card = target(a)
-  if (a.triggerSubject) return { kind: 'ability', actor, source: card, target: visible(view, a.triggerSubject) }
-  if (plan.breakPlan && a.paidSub)
-    return { kind: 'break', actor, breaker: source, ice: visible(view, plan.breakPlan.ice),
-      subroutines: [...plan.breakPlan.subs], credits: a.paidSub.price, cardPayment: null }
-  if (plan.breakPlan && a.breakQuote) {
-    const { ice, subs } = plan.breakPlan
-    return { kind: 'break', actor, breaker: card, ice: visible(view, ice), subroutines: [...subs],
-      cardPayment: a.breakQuote.cardPayment ?? null, ...breakCost(a.breakQuote, subs.length) }
-  }
-  switch (a.message?.kind) {
-    case 'iceType': return { kind: 'subtypes', actor, source, types: [a.message.type] }
-    case 'iceTypes': return { kind: 'subtypes', actor, source, types: [...a.message.types] }
-    case 'stealth': return { kind: 'stealth-pump', actor, source: card, change: a.message.change }
-    case 'counterPump': return { kind: 'counter-pump', actor, source: card, counter: a.message.type }
-  }
-  if (a.dynamic === 'auto-pump-and-break' && view.run?.ice) {
-    const ice = runIce(view)
-    const subs = ice?.subs?.flatMap((sub, index) => !sub.fired && !sub.broken ? [index] : [])
-    if (ice && subs?.length) return { kind: 'break', actor, breaker: card, ice: visible(view, ice.uid), subroutines: subs,
-      credits: quote.credits ?? 0, clicks: quote.clicks ?? 0, cardPayment: null,
-      ...(a.counterBoost && { counterBoost: a.counterBoost }), ...(a.breakCounter && { breakCounter: a.breakCounter }) }
-  }
-  const destination = a.server ?? a.fixedServer ?? a.serverInstall?.server
-  if (a.serverInstall || a.pickPurpose === 'install' && (a.card || a.server) ||
-      a.kind === 'play' && a.id && !['event', 'operation'].includes(cards[a.id]?.type)) {
-    if (a.serverInstall?.zone === 'ice') {
-      const layers = view.servers.find(s => s.id === destination)?.ice.length
-      quote.credits = installCostAfter(a.serverInstall, plan.trashInstalled?.length ?? 0, layers)
-    }
-    const uid = installHostUid(destination)
-    const site = uid ? { host: visible(view, uid) } : { server: destination }
-    return { kind: 'install', actor, card: a.card || a.id ? card : source ?? card, ...site,
-      removed: plan.trashInstalled?.length ? plan.trashInstalled.map(id => visible(view, id)) : undefined, ...quote }
-  }
-  if (a.subIndex !== undefined || a.pickPurpose === 'fireSub' && typeof a.mode === 'number')
-    return { kind: 'subroutine', actor, ice: a.pickPurpose === 'fireSub' && view.focus?.id && cards[view.focus.id]?.type === 'ice'
-      ? source! : view.run?.ice ? visible(view, view.run.ice) : source ?? card,
-      index: a.subIndex ?? Number(a.mode), effect: a.pickPurpose === 'fireSub' ? 'fire' : 'break' }
-  if (a.access === 'trash' && a.accessSource)
-    return { kind: 'trash', actor, card: source ?? card, source: visible(view, a.accessUid, a.accessSource), ...quote }
-  if (a.access && a.access !== 'ability') return a.access === 'leave'
-    ? { kind: 'leave', actor, card: source ?? card }
-    : { kind: a.access, actor, card: source ?? card, ...quote }
-  if (a.access === 'ability') return { kind: 'ability', actor,
-    source: visible(view, a.accessUid, a.accessSource), target: source, ...quote }
-  if (isDeclineRestMode(a.mode)) {
-    const id = a.mode === 'skip-faceup' ? a.accessSource : a.id
-    if (id) return { kind: 'choice', actor, mode: a.mode, source: { id } }
-  }
-  if (typeof a.mode === 'number') {
-    const contest = view.psiBid ? 'psi' : view.traceBid ? 'trace' : undefined
-    if (contest) return { kind: 'bid', actor, contest, credits: a.mode, source }
-    if (view.funding) {
-      const accounts = view.funding.sources.filter(s => s.assigned === undefined)
-      const share = (i: number, credits: number) => ({
-        account: accounts[i].kind, credits,
-        source: accounts[i].kind === 'card' ? visible(view, accounts[i].uid) : undefined,
-      })
-      const split = plan.fundingPlan && orderedFundingPlan(view.funding, plan.fundingPlan)
-      if (plan.fundingPlan && split?.[0]?.amount !== a.mode) throw Error('Invalid recorded payment')
-      const remaining = split?.slice(1).map(({ amount }, i) => share(i + 1, amount))
-      return { kind: 'pay', actor, ...share(0, a.mode), ...(remaining?.length ? { remaining } : {}) }
-    }
-  }
-  switch (a.kind) {
-    case 'keep': case 'mulligan': case 'end-turn': case 'jack-out':
-    case 'credit': case 'draw': case 'purge': case 'remove-tag':
-      return { kind: a.kind, actor }
-    case 'continue': {
-      if (view.phase !== 'movement' || view.window || !view.run) return { kind: 'pass', actor }
-      const { server, position } = view.run
-      const next = view.servers.find(s => s.id === server)?.ice[position - 2]
-      return { kind: 'approach', actor, server, ice: next && visible(view, next.uid) }
-    }
-    case 'run': return { kind: 'run', actor, server: a.server!, ...quote }
-    case 'play': case 'rez': case 'score': case 'advance': case 'expend':
-      return { kind: a.kind, actor, card, ...quote }
-    case 'trash-resource': return { kind: 'trash', actor, card, ...quote }
-    case 'ability': case 'runner-ability': case 'dynamic-ability':
-      return { kind: 'ability', actor, source: card, index: a.abilityIndex, target: a.target ? visible(view, a.target) : undefined,
-        mode: a.abilityMode ?? (a.dynamic === 'pump' ? 'pump' : a.breakCount ? 'break' : undefined), ...quote }
-  }
-  if (a.kind === 'select' || a.cardPick || a.kind === 'choice' && (a.card || a.id)) return { kind: 'select', actor, source, targets: [card], purpose: a.pickPurpose }
-  if (a.pickPurpose === 'run' && server(a.mode)) return { kind: 'run', actor, server: a.mode, ...quote }
-  const value = typeof a.mode === 'string' && /^\d{1,6}$/.test(a.mode) ? Number(a.mode) : a.mode ?? choice
-  return { kind: 'choice', actor, source, purpose: a.pickPurpose, answer: a.answer,
-    server: destination ?? (server(value) ? value : a.pickPurpose === 'access' ? view.run?.server : undefined),
-    mode: mode(value) && !server(value) ? recordedMode(view, value) : undefined, amount: count(value) ? value : undefined, ...quote }
-}
-
 function destination(id: string): Message {
   switch (id) {
     case 'hq': return msg('HQ')
@@ -325,10 +170,31 @@ function name(card: CardRef): Message {
   if ('server' in card) return serverSlot(destination(card.server), card.zone, card.position)
   return msg('Facedown card')
 }
+
+// The recording identifies physical copies. Number them only for display,
+// using the same pre-install row the viewer could inspect at this step.
+function replacements(move: Extract<PlaybackMove, { kind: 'install' }>, before?: View) {
+  if (!move.removed) return
+  const site = before?.servers.find(s => s.id === move.server)
+  const removed = move.removed.map(card => {
+    if (site && 'uid' in card && card.uid) {
+      for (const zone of serverZones) {
+        const index = site[zone].findIndex(f => f.uid === card.uid && f.id === card.id)
+        if (index >= 0) return { card, slot: index + 1 }
+      }
+    }
+    return { card, slot: 0 }
+  })
+  // Older recordings can omit a handle. Preserve their original order
+  // rather than guessing a slot from a matching title.
+  if (removed.every(r => r.slot)) removed.sort((a, b) => a.slot - b.slot)
+  const cardsTrashed = removed.map(({ card, slot }) => slot ? msg('#{0} {1}', slot, name(card)) : name(card))
+  return msg('Trash {0}', joinMessages(cardsTrashed, ', '))
+}
 function parts(...items: (Message | undefined)[]) {
   return joinMessages(items.filter((item): item is Message => !!item))
 }
-function selection(purpose: Action['pickPurpose'], cards: Message): Message {
+function selection(purpose: Extract<PlaybackMove, { kind: 'select' }>['purpose'], cards: Message): Message {
   switch (purpose) {
     case 'access': return msg('Access {0}', cards)
     case 'trash': return msg('Trash {0}', cards)
@@ -410,7 +276,7 @@ function verb({ kind, source, mode }: Extract<PlaybackMove, { kind: 'choice' | '
 
 // The renderer is the only place where a play acquires wording. Credit
 // quotes are choices, not proof of payment (an interrupt may change one).
-export function moveMessage(move: PlaybackMove): Message {
+export function moveMessage(move: PlaybackMove, before?: View): Message {
   const price = 'credits' in move && move.credits !== undefined ? msg('{0}₡', move.credits) : undefined
   const clicks = 'clicks' in move && move.clicks
     ? named(move.clicks === 1 ? '{n} click' : '{n} clicks', { n: move.clicks }) : undefined
@@ -449,12 +315,12 @@ export function moveMessage(move: PlaybackMove): Message {
     case 'expend': return parts(msg('Expend'), name(move.card), price, clicks)
     case 'install': return parts(msg('Install {0}', name(move.card)),
       move.host && parts(msg('Host'), name(move.host)), move.server ? destination(move.server) : undefined,
-      move.removed && msg('Trash {0}', joinMessages(move.removed.map(name), ', ')), price, clicks)
+      replacements(move, before), price, clicks)
     case 'ability': return parts(from, verb(move) ?? msg('Ability'),
       move.index === undefined ? undefined : msg('#{0}', move.index + 1), move.target && name(move.target), price, clicks)
     case 'subtypes': return parts(from, joinMessages(move.types.map(subtypeName), ' + '))
     case 'stealth-pump': return parts(from, choiceAsMessage({ kind: 'stealth', change: move.change }))
-    case 'counter-pump': return parts(from, choiceAsMessage({ kind: 'counterPump', type: move.counter }))
+    case 'counter-pump': return parts(from, choiceAsMessage({ kind: 'counterPump', type: move.counter, strengthGain: move.strengthGain }))
     case 'break': {
       const rows = joinMessages(move.subroutines.map(index => msg('#{0}', index + 1)), ', ')
       return parts(move.breaker && name(move.breaker), name(move.ice), msg('Break {0}', rows),

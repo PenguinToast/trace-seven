@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { english, msg } from '../../engine/messages.ts'
 import { packBoard, playbackWriter, restorePlayback } from '../../engine/playback.ts'
-import { moveMessage, playedMove, readPlaybackMove } from '../../engine/playbackMove.ts'
+import { moveMessage, readPlaybackMove } from '../../engine/playbackMove.ts'
+import { breakQuotes } from './replayQuotes.ts'
 import { checkStoredBoard } from '../../engine/replayBoard.ts'
 import { groupBreaks, visibleBreakSlots } from '../../ui/table/breakFeedback.ts'
 import { runIce } from '../../decisionLabels.ts'
@@ -94,10 +95,13 @@ function recorded(breaker: keyof typeof encounters, subs?: number[]) {
   assert.equal(before.rig[0].id, breaker)
   const a = before.actions.find(a => subs ? a.breakQuote && (!a.breakQuote.exact || a.breakQuote.exact === subs.length) :
     a.dynamic === 'auto-pump-and-break')!
-  const plan = subs && { breakPlan: { ice: before.run!.ice!, subs } }
+  const expected = breakQuotes[breaker]
+  assert.equal(runIce(before)!.id, expected.ice)
+  if (subs) assert.deepEqual(subs, expected.subroutines)
   const w = playbackWriter({ version: 'prior', perspective: 'runner', branch: 0 })
   w.append({ kind: 'opening' }, () => packBoard(before))
-  const fact = playedMove(before, a.key, plan)
+  const fact = readPlaybackMove({ ...expected, kind: 'break', actor: 'runner', clicks: 0,
+    breaker: { id: breaker, uid: before.rig[0].uid }, ice: { id: expected.ice, uid: before.run!.ice } })
   w.append(fact, () => packBoard(samples.view('recorded/runner', index)))
   const { views, moves } = restorePlayback(w.tape)
   const move = moves![1]
@@ -152,19 +156,20 @@ test('Break payments follow the same event through replay and motion, even witho
 
 test('Modern break quotes survive a pause and receipts require the same activation', () => {
   const { move, before, after } = recorded('boomerang', [1, 2])
-  const quoted = { ...move, cardPayment: { kind: 'trashSelf' as const } }
+  const { cardPayment } = move
+  assert(cardPayment?.kind === 'trashSelf')
   const action = { kind: 'ability' as const, key: 'payment', id: 'boomerang', uid: before.rig[0].uid }
   const paid = { ...after, events: after.events!.map(e => e.kind === 'trash'
-    ? { ...e, action, cardPayment: quoted.cardPayment }
+    ? { ...e, action, cardPayment }
     : e.kind === 'run' && e.break ? { ...e, action } : e) }
-  assert.match(english(moveMessage(readPlaybackMove(quoted))), /#2, #3 · Trash$/)
-  const paused = replayBreak(quoted, before, { ...paid, events: paid.events.filter(e => e.kind !== 'run') })
+  assert.match(english(moveMessage(move)), /#2, #3 · Trash$/)
+  const paused = replayBreak(move, before, { ...paid, events: paid.events.filter(e => e.kind !== 'run') })
   assert.match(english(paused.message), /Trash$/)
   assert(!paused.receipt)
-  assert(replayBreak(quoted, before, paid).receipt)
+  assert(replayBreak(move, before, paid).receipt)
   const unrelated = { ...paid, events: paid.events.map(e => e.kind === 'trash'
     ? { ...e, action: { ...action, key: 'other' } } : e) }
-  assert(!replayBreak(quoted, before, unrelated).receipt)
+  assert(!replayBreak(move, before, unrelated).receipt)
   assert.doesNotMatch(english(replayBreak({ ...move, cardPayment: null }, before, unrelated).message), /Trash/)
   assert.throws(() => readPlaybackMove({ ...move, cardPayment: { kind: 'trashGrip', count: -1 } }))
   assert.throws(() => readPlaybackMove({ ...move, cardPayment: { kind: 'trashSelf', uid: 'secret' } }))
@@ -173,10 +178,10 @@ test('Modern break quotes survive a pause and receipts require the same activati
 test('A selected mixed fee needs both debits and every selected row from the same activation', () => {
   const { move, before, after } = recorded('lobisomem', [1, 2])
   assert.equal(move.cardPayment, null)
-  const quoted = { ...move, breakCounter: { type: 'power' as const, count: 1 } }
+  assert.deepEqual(move.breakCounter, { type: 'power', count: 1 })
   const counter = after.boardReceipts![0]
   assert(counter.kind === 'counter' && counter.action)
-  const receipt = (patch: Partial<View>) => replayBreak(quoted, before, { ...after, ...patch }).receipt
+  const receipt = (patch: Partial<View>) => replayBreak(move, before, { ...after, ...patch }).receipt
   assert(receipt({}))
   assert(!receipt({ resources: [] }))
   assert(!receipt({ resources: after.resources!.map(d => ({ ...d, amount: -1 })) }))
@@ -190,10 +195,10 @@ test('A selected mixed fee needs both debits and every selected row from the sam
   assert(!receipt({ statChanges: [{ ...edit, from: [end, end, end], to: [hit, end, end, end], previousRows: [null, 0, 1, 2] }] }))
   const partial = { ...after, events: after.events!.map(e => e.kind === 'run' && e.break
     ? { ...e, break: { ...e.break, indices: [1] } } : e) }
-  const result = replayBreak(quoted, before, partial)
+  const result = replayBreak(move, before, partial)
   assert(!result.receipt)
   assert.match(english(result.message), /^Requested · .*#2, #3 · 2₡ · 1 power counter · Broke #2 · Paid so far · 2₡ \+ 1 power counter$/)
-  assert.doesNotMatch(english(replayBreak(quoted, before, { ...partial, boardReceipts: [] }).message), /Paid so far.*power/)
+  assert.doesNotMatch(english(replayBreak(move, before, { ...partial, boardReceipts: [] }).message), /Paid so far.*power/)
 })
 
 // One unboosted row, with a separate debit on the break's event.
@@ -252,16 +257,17 @@ test('Matryoshka reports only a copy that actually flipped on the same host', ()
 
 test('Matryoshka can settle a card-owned withdrawal only with the matching flip and break', () => {
   const { move, before, after } = recorded('matryoshka', [0, 1])
-  const quoted = { ...move, cardPayment: { kind: 'flipHostedCopy' as const } }
+  const { cardPayment } = move
+  assert(cardPayment?.kind === 'flipHostedCopy')
   const result = after.events!.findLast(e => e.kind === 'run' && e.break)!
   const action = result.action!
   const cause = { kind: 'card' as const, id: action.id, uid: action.uid }
   const flip = { kind: 'effect' as const, type: 'board' as const, at: 0, action, cause,
-    eventId: 'paid_copy_0001', cardPayment: quoted.cardPayment }
+    eventId: 'paid_copy_0001', cardPayment }
   const events = [flip, { ...result, eventId: 'break_event_01' }]
   const debit = { ...after.resources![0], action, owner: 'payment' as const, cause }
   const paid: View = { ...after, eventCount: before.eventCount! + 2, events, resources: [debit] }
-  const receipt = (patch: Partial<View>) => replayBreak(quoted, before, { ...paid, ...patch }).receipt
+  const receipt = (patch: Partial<View>) => replayBreak(move, before, { ...paid, ...patch }).receipt
   assert(receipt({}))
   assert(receipt({ resources: [{ ...debit, owner: result.at, cause: { kind: 'event', event: 'break_event_01' } }] }))
   assert(!receipt({ resources: [{ ...debit, cause: { ...cause, uid: 'different-copy' } }] }))

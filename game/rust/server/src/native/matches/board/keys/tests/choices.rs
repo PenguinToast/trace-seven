@@ -163,6 +163,65 @@ fn assert_reorder(m: &Match, game: &ManualMatch) {
 }
 
 #[test]
+fn repeated_bandwidth_firings_keep_two_distinct_signed_instructions_on_reopen() {
+    let m = fixture();
+    let mut game = ManualMatch::from_puzzle(&json!({
+        "id":"scope","side":"runner","target":{"kind":"steal","card":"offworld_office","server":"remote1"},"clicks":4,
+        "corp":{"identity":"haas_bioroid_precision_design","credits":20,"hand":["hedge_fund"],"deck":["palisade"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":8,"tags":4,"hand":["sure_gamble"]},
+        "servers":[{"id":"remote1","root":["offworld_office",{"id":"marcus_batty","rezzed":true}],
+            "ice":[{"id":"bandwidth","rezzed":true}]}]
+    })).unwrap();
+    let g = game.trusted_game();
+    let server = g.server("remote1").unwrap();
+    let ice = server.ice[0].uid;
+    let batty = server
+        .root
+        .iter()
+        .find(|p| p.id.name() == "marcus_batty")
+        .unwrap()
+        .uid;
+    for _ in 0..32 {
+        let g = game.trusted_game();
+        if !g.trigger_order().is_empty() {
+            break;
+        }
+        let side = g.side;
+        let menu = game.menu(side);
+        let i = menu
+            .iter()
+            .position(|a| match a {
+                Action::Run(server) => server == "remote1",
+                Action::Ability { uid, .. } => *uid == batty,
+                Action::Bid(n) => *n == if side == Corp { 1 } else { 0 },
+                Action::Select(uid) => *uid == ice,
+                _ => false,
+            })
+            .or_else(|| menu.iter().position(|a| *a == Action::Continue))
+            .or_else(|| (menu.len() == 1).then_some(0))
+            .unwrap_or_else(|| panic!("Unexpected menu {menu:?}"));
+        let key = SignedMenu::new(&m, &game, side).key(i);
+        game = restore(&game);
+        let authorized = SignedMenu::new(&m, &game, side).authorize(&key).unwrap();
+        game.apply(side, game.revision(), authorized).unwrap();
+    }
+    assert_eq!(game.trusted_game().runner.tags, 6);
+    assert_eq!(game.trusted_game().trigger_order(), [ice, ice]);
+    assert!(game.menu(Runner).is_empty());
+    assert_reorder(&m, &game);
+    let signed = SignedMenu::new(&m, &game, Corp);
+    assert_ne!(signed.key(0), signed.key(1));
+    for key in [signed.key(0), signed.key(1)] {
+        let mut resumed = restore(&game);
+        let i = SignedMenu::new(&m, &resumed, Corp).authorize(&key).unwrap();
+        resumed.apply(Corp, resumed.revision(), i).unwrap();
+        assert_eq!(resumed.trusted_game().runner.tags, 4);
+        assert!(resumed.trusted_game().trigger_order().is_empty());
+        assert!(SignedMenu::new(&m, &resumed, Corp).authorize(&key).is_err());
+    }
+}
+
+#[test]
 fn losing_the_distinct_no_free_lunch_mode_is_ambiguous_even_with_two_labels() {
     let m = fixture();
     let game=ManualMatch::from_puzzle(&json!({

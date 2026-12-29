@@ -234,7 +234,7 @@ impl Seat<'_> {
     /// supply their existing coverage, so never retire a working breaker.
     fn recovered_coverage(
         &self,
-        id: PrintId,
+        card: &Seen,
         retired: Option<&Seen>,
         bank: i64,
     ) -> Option<(i64, i64)> {
@@ -242,8 +242,9 @@ impl Seat<'_> {
             .and_then(printed)
             .and_then(|p| p.cost)
             .map_or(0, i64::from);
-        let (fee, _) = self.install_price(id, InstallFrom::Heap(rebate), retired, None)?;
-        let (coverage, debit) = self.funded_coverage(id, retired, bank - fee, None)?;
+        let change = self.heap_install(card)?.retiring(retired);
+        let (fee, _) = change.price(rebate, None)?;
+        let (coverage, debit) = self.funded_coverage(change, bank - fee, None)?;
         Some((coverage, debit - fee))
     }
 
@@ -252,11 +253,12 @@ impl Seat<'_> {
     /// crossing as well as the ordinary working balance.
     pub(super) fn funded_coverage(
         &self,
-        id: PrintId,
-        retired: Option<&Seen>,
+        change: InstallMove<'_>,
         cash: i64,
         target: Option<&str>,
     ) -> Option<(i64, i64)> {
+        let id = change.id;
+        let retired = change.retired;
         let b = definition(id)?.breaker?;
         if !matches!(b.payment, BreakPayment::Credits)
             || b.trash_after_run()
@@ -265,10 +267,7 @@ impl Seat<'_> {
             return None;
         }
         let r = &self.view.runner;
-        let released = retired
-            .and_then(|p| p.id)
-            .map_or(0, |p| self.install_memory(p));
-        if r.memory + self.install_memory(id) > r.max_memory + released {
+        if change.space() < 0 {
             return None;
         }
         let income = retired.is_some_and(|p| p.id.is_some_and(repeatable));
@@ -307,7 +306,7 @@ impl Seat<'_> {
                     if let Some(price) = self.row_price_with_grip(ice, r.hand_size as i64, goal) {
                         passage += price;
                     } else {
-                        passage += self.installed_passage(id, ice, site, retired)?;
+                        passage += self.installed_passage(change, ice, site)?;
                         uncovered += 1;
                     }
                 }
@@ -323,38 +322,23 @@ impl Seat<'_> {
             .max()
     }
 
-    /// A temporary install can be kept by retiring it for its own
-    /// printed rebate. Check capacity and the remaining passage budget.
-    fn temporary_coverage(&self, id: PrintId, bank: i64) -> Option<(i64, i64)> {
-        if id.card().kind != Kind::Program {
-            return None;
-        }
-        self.funded_coverage(id, None, bank, None)
-    }
-
     /// A stack-only search excludes viruses and pays for the program.
     /// The free temporary event can also reach the heap. Use the same
     /// ranking before activation and once the legal targets are shown.
     fn temporary_target(
         &self,
         search: Temporary,
-        id: PrintId,
+        change: InstallMove<'_>,
         bank: i64,
     ) -> Option<(bool, (i64, i64))> {
+        let id = change.id;
         let card = id.card();
-        let r = &self.view.runner;
-        if card.kind != Kind::Program
-            || self.installed(id.name())
-            || i64::from(card.memory.unwrap_or_default()) + r.memory > r.max_memory
-        {
+        if card.kind != Kind::Program || self.installed(id.name()) || change.space() < 0 {
             return None;
         }
         let fee = match search {
             Temporary::Stack(_) if card.has_subtype("virus") => return None,
-            Temporary::Stack(discount) => {
-                self.install_price(id, InstallFrom::Standard(discount.into()), None, None)?
-                    .0
-            }
+            Temporary::Stack(discount) => change.price(discount.into(), None)?.0,
             Temporary::EitherPile => 0,
         };
         if bank < fee {
@@ -368,7 +352,7 @@ impl Seat<'_> {
             }
             return Some((true, (0, -fee)));
         }
-        let (width, price) = self.temporary_coverage(id, bank - fee)?;
+        let (width, price) = self.funded_coverage(change, bank - fee, None)?;
         Some((false, (width, price - fee)))
     }
 
@@ -377,19 +361,22 @@ impl Seat<'_> {
         search: Temporary,
         bank: i64,
     ) -> Option<(bool, &'static str, PrintId, i64)> {
-        self.view
-            .runner
-            .discard
-            .iter()
+        self.remaining_heap()
             .filter(|_| matches!(search, Temporary::EitherPile))
-            .filter_map(|p| Some((p.id?, true)))
+            .filter_map(|p| Some((self.heap_install(p)?, true)))
             .chain(
                 self.remaining_stack()
                     .unwrap_or_default()
                     .into_iter()
-                    .filter_map(|(id, n)| (n > 0).then_some((id, false))),
+                    .filter_map(|(id, n)| (n > 0).then_some((self.new_install(id), false))),
             )
-            .filter_map(|(id, heap)| Some((self.temporary_target(search, id, bank)?, heap, id)))
+            .filter_map(|(change, heap)| {
+                Some((
+                    self.temporary_target(search, change, bank)?,
+                    heap,
+                    change.id,
+                ))
+            })
             .max()
             .map(|((income, (_, price)), heap, id)| {
                 (income, if heap { "heap" } else { "stack" }, id, -price)
@@ -434,11 +421,8 @@ impl Seat<'_> {
                     return None;
                 }
                 let value = self
-                    .view
-                    .runner
-                    .discard
-                    .iter()
-                    .filter_map(|target| self.recovered_coverage(target.id?, Some(p), bank))
+                    .remaining_heap()
+                    .filter_map(|target| self.recovered_coverage(target, Some(p), bank))
                     .max()?;
                 Some((p, (!repeatable(id), value)))
             })
@@ -523,7 +507,7 @@ impl Seat<'_> {
             let mut opens = false;
             for ice in site.ice.iter().take(run.ice_ahead).filter(|p| p.rezzed) {
                 let old = self.row_price(ice);
-                let new = self.installed_passage(id, ice, site, None);
+                let new = self.installed_passage(self.grip_install(id), ice, site);
                 opens |= old.is_none() && new.is_some();
                 passage += old.into_iter().chain(new).min().unwrap_or_default();
             }
@@ -794,7 +778,19 @@ impl Seat<'_> {
                 .filter(|(_, o)| {
                     o.kind == "select" && o.pick_purpose == Some("install") && !o.play_warning
                 })
-                .filter_map(|(i, o)| Some((i, self.temporary_target(search, o.id?, self.credits)?)))
+                .filter_map(|(i, o)| {
+                    let change = match self
+                        .view
+                        .runner
+                        .discard
+                        .iter()
+                        .find(|p| Some(&p.uid) == o.card.as_ref())
+                    {
+                        Some(card) => self.heap_install(card)?,
+                        None => self.new_install(o.id?),
+                    };
+                    Some((i, self.temporary_target(search, change, self.credits)?))
+                })
                 .max_by_key(|(_, rank)| *rank)
             {
                 return Some(i);
@@ -826,7 +822,16 @@ impl Seat<'_> {
                 .filter_map(|(i, o)| {
                     let id = o.id?;
                     let rebate = i64::from(id.card().cost.unwrap_or_default()) - cost(o);
-                    Some((i, self.recovered_coverage(id, None, self.credits + rebate)?))
+                    let card = self
+                        .view
+                        .runner
+                        .discard
+                        .iter()
+                        .find(|p| Some(&p.uid) == o.card.as_ref())?;
+                    Some((
+                        i,
+                        self.recovered_coverage(card, None, self.credits + rebate)?,
+                    ))
                 })
                 .max_by_key(|(_, value)| *value)
             {
@@ -1524,18 +1529,7 @@ impl Seat<'_> {
         if self.projected_install.is_none() && self.spent_rig.is_empty() && self.retired.is_none() {
             return free;
         }
-        let delta = |p: &Seen| {
-            let Some(id) = p.print() else { return 0 };
-            let bonus: i64 = definition(id)
-                .into_iter()
-                .flat_map(|d| d.modifiers)
-                .filter_map(|m| match m {
-                    Modifier::Memory(n) if !p.suppressed => Some(i64::from(*n)),
-                    _ => None,
-                })
-                .sum();
-            bonus - self.install_memory(id)
-        };
+        let delta = |p: &Seen| self.memory_delta(p);
         free + self
             .projected_install
             .filter(|p| self.retains(p))
@@ -1547,6 +1541,19 @@ impl Seat<'_> {
                 .filter(|p| !self.retains(p))
                 .map(delta)
                 .sum::<i64>()
+    }
+
+    pub(super) fn memory_delta(&self, p: &Seen) -> i64 {
+        let Some(id) = p.print() else { return 0 };
+        let bonus: i64 = rules(p)
+            .into_iter()
+            .flat_map(|d| d.modifiers)
+            .filter_map(|m| match m {
+                Modifier::Memory(n) if !p.suppressed => Some(i64::from(*n)),
+                _ => None,
+            })
+            .sum();
+        bonus - self.install_memory(id)
     }
 
     pub(super) fn install_memory(&self, id: PrintId) -> i64 {
@@ -1904,7 +1911,8 @@ impl Seat<'_> {
         let mut useful_viruses = 0;
         let mut best_event = None;
         let mut breaker = None;
-        for id in self.view.runner.discard.iter().filter_map(|p| p.id) {
+        for card in self.remaining_heap() {
+            let Some(id) = card.id else { continue };
             if !seen.insert(id) && !definition(id).is_some_and(|d| self.stacks_engine(id, d)) {
                 continue;
             }
@@ -1913,7 +1921,7 @@ impl Seat<'_> {
                 && !self.hand.iter().any(|p| p.id == Some(id))
                 && definition(id).is_some_and(|d| d.breaker.is_some())
                 && self
-                    .recovered_coverage(id, None, self.credits - fee)
+                    .recovered_coverage(card, None, self.credits - fee)
                     .is_some()
                 && let Some(bid) = self.recovery_bid(id, 0, self.credits - fee)
             {

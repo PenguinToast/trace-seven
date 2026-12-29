@@ -11,7 +11,6 @@ pub(in crate::runner) struct Route<'a> {
     tools: Vec<Seen>,
     stack: Option<List>,
     weaken: i64,
-    memory: i64,
     install_spend: Option<i64>,
 }
 
@@ -25,7 +24,7 @@ struct Passage {
 impl Seat<'_> {
     pub(crate) fn host_break_capacity(&self, id: PrintId) -> Option<usize> {
         let mut tool = Seen::default();
-        self.install_counters(&mut tool, id, None);
+        self.install_counters(&mut tool, id, self.rig());
         definition(id)?
             .abilities
             .iter()
@@ -164,38 +163,32 @@ impl Seat<'_> {
     /// Price the same counter purchase as the install prompt, with
     /// this physical layer current. The caller funds it once and
     /// carries the powered tool to the next layer.
-    fn buy_for_layer(&self, tool: &mut Seen, ice: &Seen) -> i64 {
-        let Some(id) = tool.id else {
-            return 0;
-        };
+    fn buy_for_layer(&self, change: InstallMove<'_>, site: &Server, ice: &Seen) -> (Seen, i64) {
         let bank = self.credits
             + self
                 .view
                 .run
                 .as_ref()
                 .map_or(self.view.corp.bad_pub, |r| r.credits);
-        let Some(power) = crate::intent::power_for(self.view, id, bank, Some(ice)) else {
-            return 0;
-        };
-        tool.counters.power = power;
-        tool.strength = Some(i64::from(id.card().strength.unwrap_or_default()) + power);
-        power
+        let power = crate::intent::power_for(self.view, change.id, bank, Some(ice));
+        (
+            change.program_with_power(site, power),
+            power.unwrap_or_default(),
+        )
     }
 
     pub(crate) fn installed_passage(
         &self,
-        id: PrintId,
+        change: InstallMove<'_>,
         ice: &Seen,
         site: &Server,
-        retired: Option<&Seen>,
     ) -> Option<i64> {
         // A paid window can remain open after the encountered copy has
         // already left. A new install must not retarget the next ice.
         if !site.ice.iter().any(|target| target.uid == ice.uid) {
             return None;
         }
-        let mut tool = self.project_install(id, site, retired);
-        let purchase = self.buy_for_layer(&mut tool, ice);
+        let (tool, purchase) = self.buy_for_layer(change, site, ice);
         let pass = self.reactive_passage(&tool, ice, self.weaken_pool())?;
         Some(purchase + pass.price.credits)
     }
@@ -220,12 +213,6 @@ impl Seat<'_> {
             // A late install shares the virus counters with every
             // breaker in the preselected allocation.
             weaken: allocation.map_or_else(|| self.weaken_pool(), |plan| plan.spare_weaken),
-            memory: self.view.runner.max_memory
-                - self.view.runner.memory
-                - install
-                    .and_then(printed)
-                    .and_then(|p| p.memory)
-                    .map_or(0, i64::from),
             // Reserve the printed price of any earlier projected purchase.
             install_spend: install.map(|p| printed(p).and_then(|c| c.cost).map_or(0, i64::from)),
             install,
@@ -281,67 +268,59 @@ impl<'a> Route<'a> {
             }
             let Some(d) = rules(source) else { continue };
             let heap = d.heap_install;
-            let (fee, from) = if let Some(heap) = heap {
+            let (fee, discount) = if let Some(heap) = heap {
                 if heap.trade_hint.is_some() || s.heap_locked() {
                     continue;
                 }
-                (0, InstallFrom::Heap(i64::from(heap.discount)))
+                (0, i64::from(heap.discount))
             } else if let Some(fee) = d.program_search_fee() {
                 if self.stack.is_none() {
                     self.stack = s.remaining_stack();
                 }
-                (i64::from(fee), InstallFrom::Standard(0))
+                (i64::from(fee), 0)
             } else {
                 continue;
             };
-            let memory = self.memory + printed(source).and_then(|p| p.memory).map_or(0, i64::from);
             let mut choice = None;
-            let mut consider = |id: PrintId, target: Option<&'a str>| -> Option<()> {
-                if id.card().kind != Kind::Program {
+            let mut consider = |change: InstallMove<'a>| -> Option<()> {
+                let id = change.id;
+                let target = change.heap_uid();
+                let change = change.retiring(Some(source)).after_layers(
+                    self.install,
+                    &self.tools,
+                    &self.spent,
+                );
+                if id.card().kind != Kind::Program || change.space() < 0 {
                     return None;
                 }
-                let space = memory - i64::from(id.card().memory.unwrap_or(0));
-                if space < 0 {
-                    return None;
-                }
-                // Only an observed installation can release memory on
-                // the observed board. A projected tutor never occupied it.
-                let retired = self
-                    .install
-                    .is_none_or(|p| !std::ptr::eq(p, source))
-                    .then_some(source);
-                let mut tool = s.project_install(id, s.server(site), retired);
-                // Earlier purchases on this route can already occupy memory.
-                if let Some(power) = rig::counted_power(id, space) {
-                    tool.counters.power = power;
-                }
-                let power = s.buy_for_layer(&mut tool, ice);
+                let (tool, power) = s.buy_for_layer(change, s.server(site), ice);
                 let p = s.reactive_passage(&tool, ice, self.weaken)?;
-                let (price, used) = s.install_price(id, from, retired, self.install_spend)?;
+                let (price, used) = change.price(discount, self.install_spend)?;
                 let cost = fee + price + power + p.price.credits;
                 let key = (cost, !p.keep, p.weaken, id);
                 if choice.as_ref().is_none_or(|(k, _, _, _, _)| key < *k) {
-                    choice = Some((key, tool, p, target, (space, used)));
+                    choice = Some((key, tool, p, target, used));
                 }
                 Some(())
             };
             if let Some(heap) = heap {
-                for card in &s.view.runner.discard {
+                for card in s.remaining_heap() {
                     if let Some(id) = card.id
                         && (heap.accepts)(id)
                         && !self.spent.contains(&card.uid.as_str())
+                        && self.install.is_none_or(|initial| initial.uid != card.uid)
                     {
-                        consider(id, Some(card.uid.as_str()));
+                        consider(s.heap_install(card)?);
                     }
                 }
             } else if let Some(stack) = &self.stack {
                 for (&id, &n) in stack {
                     if n > 0 {
-                        consider(id, None);
+                        consider(s.new_install(id));
                     }
                 }
             }
-            if let Some(((cost, _, _, id), mut tool, p, target, (space, used))) = choice {
+            if let Some(((cost, _, _, id), mut tool, p, target, used)) = choice {
                 self.spent.push(&source.uid);
                 if let Some(target) = target {
                     self.spent.push(target);
@@ -350,12 +329,9 @@ impl<'a> Route<'a> {
                 }
                 self.weaken -= p.weaken;
                 self.install_spend = Some(used);
-                self.memory = space;
                 if p.keep {
                     pay(&mut tool, p);
                     self.tools.push(tool);
-                } else {
-                    self.memory += i64::from(id.card().memory.unwrap_or(0));
                 }
                 return Some(
                     LayerCost::paid()

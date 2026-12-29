@@ -43,8 +43,7 @@ pub(in super::super) enum Detail {
     CounterPump {
         source: CardRef,
         counter: &'static str,
-        #[serde(skip)]
-        amount: i16,
+        strength_gain: i16,
     },
     Break {
         breaker: CardRef,
@@ -158,7 +157,7 @@ impl Detail {
             return Some(Self::CounterPump {
                 source: card(uid)?,
                 counter: pump(uid)?,
-                amount,
+                strength_gain: amount,
             });
         }
         let terms = g.action_terms(&selected.action);
@@ -281,13 +280,13 @@ impl Detail {
             Self::CounterPump {
                 source,
                 counter,
-                amount,
+                strength_gain,
             } => join(
                 [
                     printed_title(source.id),
                     json!({"key":"Spend {credits} for {change} strength","args":{
                         "credits":counter_message(1, counter),
-                        "change":format!("+{amount}")
+                        "change":format!("+{strength_gain}")
                     }}),
                 ],
                 " · ",
