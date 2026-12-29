@@ -114,7 +114,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     side: Side::Runner,
                     prompt: Prompt::Message(Key("Choose one effect")),
                     yes: Branch::steps(
-                        Answer::Mode {
+                        crate::behavior::BranchChoice::Mode {
                             id: "draw",
                             label: Key("Draw 4 cards"),
                             terms: None,
@@ -122,7 +122,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                         &[Effect::Draw(4)],
                     ),
                     no: Branch::steps(
-                        Answer::Mode {
+                        crate::behavior::BranchChoice::Mode {
                             id: "remove-tags",
                             label: Key(if ctx.removable_tags == 0 {
                                 "Remove tags · no tags"

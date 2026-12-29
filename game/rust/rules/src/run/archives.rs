@@ -255,8 +255,8 @@ impl Game {
         // A competing unquoted replacement needs a real ordering decision.
         for (source, action) in self.archive_replacements(uid).filter(|_| predictable) {
             tools.push(ArchiveTool {
-                source,
-                print: self.piece(source)?.id,
+                source: source.uid,
+                print: source.id,
                 price: 0,
                 replace: true,
                 remove: matches!(action, super::archive_host::Replacement::Remove(_)),

@@ -119,9 +119,9 @@ impl Trigger {
     /// After breaking any number of rows in an encounter, spend
     /// one virus counter from this copy or lose the breaker.
     pub(crate) const fn retain_for_virus() -> Self {
-        use trace7_catalog::Side;
         use crate::ability::Text::{Key, Source};
-        use crate::behavior::{Branch, Choice, Decision, Label as SelectionLabel, Prompt};
+        use crate::behavior::{Branch, Choice, Decision, Prompt};
+        use trace7_catalog::Side;
 
         Self::bound(
             Event::EncounterEndedAfterBreak,
@@ -133,7 +133,7 @@ impl Trigger {
                     side: Side::Runner,
                     prompt: Prompt::Source,
                     yes: Branch::new(
-                        SelectionLabel::Mode {
+                        crate::behavior::BranchChoice::Mode {
                             id: "virus",
                             label: Key("Spend virus counter"),
                             terms: None,
@@ -141,7 +141,7 @@ impl Trigger {
                         |g| g.change_virus(-1),
                     ),
                     no: Branch::new(
-                        SelectionLabel::Mode {
+                        crate::behavior::BranchChoice::Mode {
                             id: "trash",
                             label: Source("Trash {0}"),
                             terms: None,

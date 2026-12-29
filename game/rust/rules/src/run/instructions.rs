@@ -3,6 +3,7 @@
 //! replacements leave the root alone.
 use super::{active, current, strength};
 use crate::Side::Corp;
+use crate::installation::CardBinding;
 use crate::{Action, Effect, Event, Game, Kind, Result, Side::Runner, Uid};
 use trace7_cards::selection::RunInstruction::{self as Rule, *};
 
@@ -35,7 +36,7 @@ pub(super) fn matching_offer(g: &Game, target: Uid) -> Option<Uid> {
         || !r.successful
         || r.breach_server() != "archives"
         || r.visited(target, super::breach::Area::Discard)
-        || r.archive_uses.contains(&source)
+        || r.archive_uses.contains(&CardBinding::Copy(source))
         || g.declined_in_archives(source, target)
     {
         return None;
@@ -349,7 +350,7 @@ pub(crate) fn apply(g: &mut Game, source: Uid, rule: Rule, action: Action) -> Re
             if matches(g, target).any(|ice| ice == uid) =>
         {
             let r = current(g)?;
-            r.archive_uses.push(source);
+            r.archive_uses.push(CardBinding::Copy(source));
             r.visited.push((target, super::breach::Area::Discard));
             g.trash_by(Runner, uid)
         }

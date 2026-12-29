@@ -1,4 +1,6 @@
-use crate::behavior::{Branch, Choice, Damage, Decision, Label as Answer, Price, Prompt, when};
+use crate::behavior::{
+    Branch, Choice, Confirmation, Damage, Decision, Label as Answer, Price, Prompt, when,
+};
 use crate::limits::{TurnLimit, Usage};
 use crate::shared::prelude::*;
 
@@ -106,14 +108,13 @@ pub(crate) const CARDS: crate::Definitions = &[
                     side: Side::Corp,
                     prompt: Prompt::Message(Key("Pay 2₡ to do 2 meat damage?")),
                     yes: Branch::impact(
-                        Answer::PurposeChoice("optional", Number("Pay {0}₡", hit.credits.into())),
+                        Confirmation::Optional.caption(Number("Pay {0}₡", hit.credits.into())),
                         crate::combat::Impact::Damage(hit.kind, hit.amount.into()),
                     )
                     .paying(Price::credits(hit.credits)),
-                    no: Branch::new(
-                        Answer::PurposeChoice("optional", Key("Skip damage")),
-                        |_| Ok(()),
-                    ),
+                    no: Branch::new(Confirmation::Optional.caption(Key("Skip damage")), |_| {
+                        Ok(())
+                    }),
                 }),
             }
             .on(Event::AccessedInstalled)],

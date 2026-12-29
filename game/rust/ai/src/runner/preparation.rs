@@ -324,9 +324,7 @@ impl Seat<'_> {
             || (remote && self.clicks < 3)
             || !self.memory.runs.successful()
                 && self
-                    .rig()
-                    .filter(|p| !p.suppressed)
-                    .filter_map(|p| p.id)
+                    .runner_texts()
                     .any(|id| {
                         use trace7_rules::cards::{Event, effects};
                         effects(id, Event::FirstSuccessfulRun)

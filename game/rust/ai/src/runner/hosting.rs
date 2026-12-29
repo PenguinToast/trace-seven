@@ -79,10 +79,29 @@ pub(crate) fn altered_host(ice: &Seen, program: PrintId, server: &str) -> Option
 }
 
 impl Seat<'_> {
+    /// A predicted mid-run install needs a usable physical owner. When
+    /// estimating the Runner's next turn, its turn limit has refreshed.
+    pub(crate) fn can_install_program_during_run(&self, window: InstallWindow) -> bool {
+        self.identities().any(|source| {
+            definition(source.print).is_some_and(|d| {
+                d.abilities.iter().enumerate().any(|(i, ability)| {
+                    (window.next_turn() || source.used.get(i) != Some(&true))
+                        && matches!(ability.cost, Cost::Pay(0))
+                        && matches!(
+                            ability.effects(),
+                            [Effect::Runner(RunnerEffect::DiscountInstall {
+                                cards: GripInstall::ProgramsDuringRun,
+                                ..
+                            })]
+                        )
+                })
+            })
+        })
+    }
+
     /// Keep a persistent payoff in grip until its route is known. Tools
     /// that have to be ready before launch keep their normal setup value.
     pub(super) fn save_trojan_click(&self, action: &Offer) -> bool {
-        let r = &self.view.runner;
         self.level == ARCHITECT
             && self.view.phase == "action"
             && action.kind == "play"
@@ -95,19 +114,7 @@ impl Seat<'_> {
                                 || routes::gain_on(Some(id), Event::SuccessfulRun) > 0)
                     })
             })
-            && r.active_identity.and_then(definition).is_some_and(|d| {
-                d.abilities.iter().enumerate().any(|(i, ability)| {
-                    r.identity_used.get(i) != Some(&true)
-                        && matches!(ability.cost, Cost::Pay(0))
-                        && matches!(
-                            ability.effects(),
-                            [Effect::Runner(RunnerEffect::DiscountInstall {
-                                cards: GripInstall::ProgramsDuringRun,
-                                ..
-                            })]
-                        )
-                })
-            })
+            && self.can_install_program_during_run(InstallWindow::Current)
     }
 
     /// Spend the once-per-turn install at the first useful layer. Defer
@@ -276,14 +283,10 @@ impl Seat<'_> {
                     }
                     _ => None,
                 })?;
-        let free = self
-            .rig()
-            .filter(|p| !p.suppressed)
-            .filter_map(|p| p.id)
-            .any(|id| {
-                effects(id, Event::MobileProgramInstalled)
-                    .any(|e| matches!(e, Effect::Runner(RunnerEffect::MoveInstalled)))
-            });
+        let free = self.runner_texts().any(|id| {
+            effects(id, Event::MobileProgramInstalled)
+                .any(|e| matches!(e, Effect::Runner(RunnerEffect::MoveInstalled)))
+        });
         let spent = a.click_cost.max(1) + if free { 0 } else { movement };
         let price = cost(a);
         let bank = self.credits - price;

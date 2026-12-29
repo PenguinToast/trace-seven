@@ -68,6 +68,9 @@ impl Game {
     /// Translate at live import, leaving playback and signed menus intact.
     pub(crate) fn bind_run_owners(&mut self) -> Result<()> {
         self.bind_legacy_run_owners()?;
+        if let Some(run) = &mut self.run {
+            run.including_suspended(|run| run.bind_sources(&self.rig));
+        }
         self.bind_full_breaks();
         for (slot, task) in self.queue.iter_mut().enumerate() {
             if let crate::effects::Task::ForcedStop(stop) = task
@@ -150,6 +153,40 @@ impl Game {
             p.bind_run_owner(id);
         }
         Ok(())
+    }
+}
+
+impl Run {
+    fn bind_sources(&mut self, rig: &[Piece]) {
+        // Only the resolving run event can spend a use outside the rig.
+        // Older saves kept departed tools. Retire those now, before
+        // reinstalling the same copy can make a later load ambiguous.
+        self.archive_uses.retain_mut(|owner| {
+            let Some(tool) = rig.iter().find(|p| p.uid == owner.uid()) else {
+                return self.source == Some(owner.uid());
+            };
+            *owner = tool.installation_id().into();
+            true
+        });
+        // Earlier saves kept the mark reward among once-per-run uses.
+        // The earned instruction belongs to the run from now on.
+        self.activated.retain(|&uid| {
+            if rig.iter().find(|p| p.uid == uid).is_some_and(|p| {
+                trace7_cards::effects(p.id, Event::FirstMarkSuccess).any(|e| {
+                    matches!(
+                        e,
+                        Effect::Runner(trace7_cards::RunnerEffect::BonusBreach(_))
+                    )
+                })
+            }) {
+                if self.phase != Window::RunEnd {
+                    self.successful_end.push(uid);
+                }
+                false
+            } else {
+                true
+            }
+        });
     }
 }
 

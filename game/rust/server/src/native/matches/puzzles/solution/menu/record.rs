@@ -349,20 +349,15 @@ impl Menu<'_> {
                 card: target().or_else(focus)?,
                 server: site(),
             }
-        } else if let Some(index) = o.sub_index {
-            let fire = purpose == Some("fireSub");
-            let ice = if fire {
-                v.focus
-                    .as_ref()
-                    .filter(|p| p.id.is_some_and(|id| id.card().kind == Kind::Ice))
-            } else {
-                None
-            };
-            let ice = ice.or_else(|| v.run.as_ref()?.ice.as_ref())?;
+        } else if let Some(row) = g.row_choice(a) {
             Subroutine {
-                ice: face(ice)?,
-                index,
-                effect: if fire { "fire" } else { "break" }.into(),
+                ice: visible(row.ice)?,
+                index: row.index,
+                effect: row.operation.key().into(),
+                breaker: match row.operation {
+                    trace7_live::manual::RowOperation::Keep(uid) => Some(visible(uid)?),
+                    _ => None,
+                },
             }
         } else {
             match o.kind {
@@ -405,7 +400,7 @@ impl Menu<'_> {
                     index: None,
                     mode: o.playback_ability_mode().map(str::to_owned),
                 },
-                "choice" if matches!(a, Action::Deposit(_)) => {
+                "choice" if matches!(a, Action::Deposit(_)) || o.decline_scope().is_some() => {
                     self.choice(a, o, visible(g.reply_source(a)?))?
                 }
                 "choice" | "select" if o.card.is_some() || o.card_pick || o.id.is_some() => {
@@ -433,17 +428,11 @@ impl Menu<'_> {
         };
         Some(command)
     }
-    fn choice(&self, a: &Action, o: &Offer, focus: Option<Print>) -> Option<Command> {
+    fn choice(&self, a: &Action, o: &Offer, source: Option<Print>) -> Option<Command> {
         let purpose = self.purpose(a, o);
         let v = &self.seat;
 
         let (kind, tag, answer) = self.answer(a, o, purpose);
-        let source = if tag.as_deref() == Some("skip-faceup") {
-            self.access_source(a)
-                .and_then(|uid| self.visible_print(&self.game.trusted_game().uid(uid)))
-        } else {
-            focus
-        };
         let amount = o
             .amount
             .filter(|_| answer.is_none())

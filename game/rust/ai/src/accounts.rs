@@ -469,6 +469,39 @@ struct RunAccount {
 #[derive(Clone, Default, PartialEq, Eq, Hash)]
 pub(crate) struct RunFunds(Vec<RunAccount>);
 
+/// Open a tactical budget against the eligible holders and settle it
+/// once before a retry, a different server, or the end of this plan.
+#[derive(Clone, Default)]
+pub(crate) struct Visits<'a> {
+    pub(crate) accounts: RunFunds,
+    site: Option<&'a str>,
+}
+
+impl<'a> Visits<'a> {
+    pub(crate) fn new(accounts: RunFunds, live: Option<&'a str>) -> Self {
+        Self {
+            accounts,
+            site: live,
+        }
+    }
+
+    pub(crate) fn enter(&mut self, site: &'a str, held: &mut AbilityFunds) -> i64 {
+        debug_assert!(self.site.is_none());
+        self.site = Some(site);
+        held.set_ordinary_stealth(self.accounts.stealth(site));
+        self.accounts.available(site)
+    }
+
+    pub(crate) fn leave(&mut self, temporary: &mut i64, held: &mut AbilityFunds) {
+        if let Some(site) = self.site.take() {
+            self.accounts
+                .retain_balances(site, *temporary, held.ordinary_stealth());
+        }
+        *temporary = 0;
+        held.set_ordinary_stealth(0);
+    }
+}
+
 fn run_spend(site: &str) -> Spend {
     Spend::Run {
         central: matches!(site, "hq" | "rd" | "archives"),
@@ -680,7 +713,8 @@ impl Seat<'_> {
 }
 
 fn account_text(p: &Seen) -> Option<&'static Definition> {
-    p.borrowed_print.or(p.id).and_then(definition)
+    p.id?;
+    rules(p)
 }
 
 /// Split an eligible payment. Carry the unused grant forward only
@@ -714,7 +748,7 @@ impl Seat<'_> {
         let rig = self
             .rig()
             .filter(|p| !p.suppressed)
-            .filter_map(|p| Some((p.id?, p.counters.credit)));
+            .filter_map(|p| Some((p.ability_print()?, p.counters.credit)));
         identity
             .into_iter()
             .chain(rig)

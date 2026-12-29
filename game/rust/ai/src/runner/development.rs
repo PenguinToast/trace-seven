@@ -636,16 +636,11 @@ impl Seat<'_> {
         if let Some(run) = &self.view.run {
             if run.rezzed_on_approach
                 && run.phase == "approach-ice"
-                && self
-                    .view
-                    .runner
-                    .active_identity
-                    .and_then(definition)
-                    .is_some_and(|d| {
-                        d.triggers
-                            .iter()
-                            .any(|t| t.on == trace7_rules::cards::Event::EncounterAfterRez)
-                    })
+                && self.identity_rules().any(|d| {
+                    d.triggers
+                        .iter()
+                        .any(|t| t.on == trace7_rules::cards::Event::EncounterAfterRez)
+                })
             {
                 return menu.iter().position(|o| {
                     use trace7_rules::cards::selection::{RunnerPile, StorageStep};
@@ -895,10 +890,10 @@ impl Seat<'_> {
         // be legal via replacement yet still cost more than the saved click.
         if self.view.phase == "choice"
             && !self.view.active.is_corp()
-            && self.view.runner.active_identity.is_some_and(|id| {
+            && self.identities().any(|source| {
                 self.rig().filter_map(|p| p.id).any(|p| {
                     trace7_rules::cards::effects_on(
-                        id,
+                        source.print,
                         trace7_rules::cards::Event::FirstRunnerInstall,
                         None,
                         Some(p),
@@ -1041,23 +1036,20 @@ impl Seat<'_> {
                 return false;
             }
             let site = self.server(name);
-            let sample = |fee, setup, passes, quota| {
-                let (cash, clicks, cards) =
-                    self.access_bank_after_install(site, fee, setup, passes)?;
-                if self.central_danger(name, cards).is_some() {
+            let sample = |seat: &Seat<'_>, fee, setup, passes, quota| {
+                let (funds, clicks) = seat.access_bank_after_install(site, fee, setup, passes)?;
+                if seat.central_danger(name, funds.cards).is_some() {
                     return None;
                 }
-                let funds = access::Funding {
-                    cash,
-                    cards,
-                    ..Default::default()
-                };
-                self.central_sample(site, quota, None, funds, clicks)
+                seat.central_sample(site, quota, None, funds, clicks)
             };
-            let before = sample(0, 0, 1, Access::None);
+            let before = sample(self, 0, 0, 1, Access::None);
             // If a growing engine misses on its first attack, the second
             // reaches one card deeper. Count the prefix just once.
-            let after = sample(price, 1, visits, Access::Extra(extra.max(1) as u8));
+            let (pool, paid) = self.install_payment(id, price, None);
+            let after = self.with_payment(&paid, |seat| {
+                sample(seat, pool, 1, visits, Access::Extra(extra.max(1) as u8))
+            });
             before.zip(after).is_some_and(|(a, b)| b.hit > a.hit)
         })
     }
@@ -1122,18 +1114,24 @@ impl Seat<'_> {
                 {
                     continue;
                 }
-                let (price, _) =
+                let (price, paid) =
                     self.install_price(id, InstallFrom::Standard(0), retired, previous.as_ref())?;
-                let Some((money, clicks, grip)) =
-                    self.access_bank_after_install(site, fee + price, setup, 2)
-                else {
+                let Some((funds, clicks)) = self.with_payment(&paid, |seat| {
+                    seat.access_bank_after_install(site, fee + price, setup, 2)
+                }) else {
                     continue;
                 };
                 if opponent.keys().any(|&p| {
                     self.memory.knowledge.copies(Some(opponent), p) > 0
                         && self
                             .future_steal(site, p)
-                            .is_some_and(|(c, t, g)| c <= money && t <= clicks && g <= grip)
+                            .is_some_and(|(credits, clicks_due, cards)| {
+                                funds.budget(clicks).covers(planning::Spend {
+                                    credits,
+                                    clicks: clicks_due,
+                                    cards,
+                                })
+                            })
                 }) {
                     return Some(id);
                 }
@@ -1242,15 +1240,10 @@ impl Seat<'_> {
 impl Seat<'_> {
     pub(super) fn first_subtype(&self, ice: &Seen, class: Class) -> bool {
         !self.view.runner.encountered
-            && self
-                .view
-                .runner
-                .active_identity
-                .and_then(definition)
-                .is_some_and(|d| {
-                    d.modifiers
-                        .contains(&Modifier::FirstEncounterSubtype(class))
-                })
+            && self.identity_rules().any(|d| {
+                d.modifiers
+                    .contains(&Modifier::FirstEncounterSubtype(class))
+            })
             && self.view.servers.iter().any(|site| {
                 site.ice
                     .iter()
@@ -2063,14 +2056,16 @@ impl Seat<'_> {
 
     pub(super) fn first_tag_discount(&self) -> Option<i16> {
         use trace7_rules::cards::{Event, effects, selection::GripInstall};
-        effects(self.view.runner.active_identity?, Event::TaggedFromZero).find_map(|e| match e {
-            Effect::Runner(RunnerEffect::DiscountInstall {
-                cards: GripInstall::Connection,
-                amount,
-                ..
-            }) => Some(amount),
-            _ => None,
-        })
+        self.identities()
+            .flat_map(|owner| effects(owner.print, Event::TaggedFromZero))
+            .find_map(|e| match e {
+                Effect::Runner(RunnerEffect::DiscountInstall {
+                    cards: GripInstall::Connection,
+                    amount,
+                    ..
+                }) => Some(amount),
+                _ => None,
+            })
     }
 
     pub(super) fn connection_bid(&self, id: PrintId, discount: i16, bank: i64) -> Option<i64> {

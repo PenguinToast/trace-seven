@@ -21,6 +21,14 @@ play, pass the hypothetical changes to [the rules](rust/rules/src/play.rs).
 For example, a tag paid now can turn off the next attack. A missing private
 fact leaves that line uncertain. Recheck the actual menu after each decision.
 
+The [visible owner](rust/ai/src/lib.rs) supplies the physical card, its
+handle, suppression, counters and turn limits. Consult its effective
+definition for abilities. For example, DJ Fenris with Quetzal has one
+free break across two barriers. Both seats count that use on the resource.
+An identity effect can come from the main identity or a visible grant.
+When checking the entire rig, count each owner once. The hosted identity
+adds no second installation or budget.
+
 For an [installation](rust/ai/src/runner/planning/install.rs), retire the
 chosen cards first and quote the purchase against the surviving rig.
 Move the incoming copy out of its previous zone before computing strength,
@@ -62,15 +70,27 @@ paying for a fracter. A different fracter still needs its own legal
 funding on the next ice. Each candidate starts with the same balances.
 Debit only the selected route and carry the remaining balances forward.
 
-[RouteFunds](rust/ai/src/runner/allocation.rs) carries those debits
-through a proposed sequence of visits, fixed fees and layers. A route
-must pay each fee before the corresponding activation. A defensive estimate
-can report a pool shortfall, but cannot create a missing Stealth source.
+[RouteFunds](rust/ai/src/runner/allocation.rs) and the
+[step-by-step forecast](rust/ai/src/runner/passage.rs) use the same
+[visit boundaries](rust/ai/src/accounts.rs). Price the steal at access
+while unspent run credits remain available and before any end-of-run
+income. On exit, settle the purchases against their holders and expire
+the grants. Recheck eligibility on entering the next server. For example,
+two Cezve credits remain available for HQ after jacking out of a remote.
+If both pay for passage through HQ, neither remains for a return trip.
+The [central sample forecast](rust/ai/src/runner/closing/visits.rs)
+also carries a first steal or trash into the next approach. When defenses
+are unknown it uses a conservative estimate of permanent expenses and
+assumes no spare run credits at access.
+
+A route must pay each fee before the corresponding activation. A defensive
+estimate can report a pool shortfall, but cannot create a missing Stealth source.
 Track the Stealth portion of ordinary run credits when a visit ends.
 When the installed rig needs Stealth, preserve it on a toll that the pool
 can pay. Bad publicity left over after a required Stealth payment cannot
 refill Ghost Runner. A flexible account such as Net Mercur can fund a
-purchase, event or run, so carry its balance through all three. Compare competing assignments of finite breaker counters
+purchase, event or run, so carry its balance through all three. Compare
+competing assignments of finite breaker counters
 using the balances left by each candidate.
 
 At the [first breach](rust/ai/src/runner/alternatives/strategy/schedule.rs),
@@ -284,6 +304,9 @@ For example, revealing an agenda can protect every copy of its title for
 the turn. Both seats see that restriction once, even when reopening an
 older game. Another reveal still counts as progress if it spends counters
 or earns credits. A free repeat with the same board can lead to a pass.
+The guard may take a local decline. Skipping a group requires a decision
+about that group. For example, declining to remove an agenda in Archives
+still leaves the option to remove a hazard on the next faceup card.
 
 The guard can favor a legal exit when swaps repeat a layout, or try a different
 copy target. A redirect can also repeat across several servers when the

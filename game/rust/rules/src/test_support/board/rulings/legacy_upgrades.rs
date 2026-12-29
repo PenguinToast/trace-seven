@@ -632,7 +632,7 @@ fn tao_can_only_swap_a_visible_bioroid_onto_awakening_center() {
     resolve(&mut b, |b, a| {
         assert!(card(b, a, outside).is_none());
         if let Some(r) = b.game.run.as_ref() {
-            assert!(r.deferred.is_empty());
+            assert_ne!(r.ice, Some(outside));
         }
         None
     });
@@ -663,11 +663,14 @@ fn center_only_forces_its_own_rez_and_tyr_cannot_protect_hosted_ice() {
     let encounter = b.game.run.as_ref().unwrap();
     assert!(encounter.forced_encounter());
     assert_eq!(encounter.ice, Some(own));
-    assert!(encounter.deferred.is_empty());
     explicit(&mut b, Action::Encounter(run::Choice::ClickBreak(1)));
     explicit(&mut b, Action::Encounter(run::Choice::Sub(0)));
     assert!(!b.game.prompt.is_some_and(|p| p.source == tyr));
     assert!(b.game.run.as_ref().unwrap().subs[0].broken);
+    resolve(&mut b, |_, _| None);
+    assert!(has(&b.game.corp.discard, own));
+    assert!(installed(&b, oversight));
+    assert!(installed(&b, other));
 }
 
 #[test]

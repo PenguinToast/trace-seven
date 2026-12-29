@@ -37,6 +37,15 @@ const UNAVAILABLE: &str = "This puzzle has no demonstration.";
 pub(super) fn with_modes(game: &ManualMatch, side: Side, mut view: Value) -> Value {
     if let Some(rows) = view["actions"].as_array_mut() {
         for (row, action) in rows.iter_mut().zip(game.menu(side)) {
+            if let Some(pick) = game.trusted_game().row_choice(action) {
+                row["rowOperation"] = pick.operation.key().into();
+                if matches!(
+                    pick.operation,
+                    trace7_live::manual::RowOperation::KeepPaid(_)
+                ) {
+                    row["exceptSub"] = pick.index.into();
+                }
+            }
             if row["kind"] == "choice"
                 && row["mode"].is_null()
                 && let Some(mode) = game.trusted_game().playback_mode(action)
@@ -240,6 +249,8 @@ enum Command {
         ice: Print,
         index: usize,
         effect: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        breaker: Option<Print>,
     },
     Break {
         ice: Print,
@@ -372,7 +383,10 @@ fn played_move(
     // A puzzle step selects a legal action. The matched action supplies
     // the same pre-decision facts as a live move, including printed modes.
     if let Some(action) = game.menu(actor).get(choice.index)
-        && g.reply(action).is_some()
+        && (g.reply(action).is_some()
+            || g.printed_choice(action).is_some()
+            || g.row_choice(action).is_some()
+            || matches!(action, trace7_live::manual::Action::Encounter(c) if g.access_quote(*c).is_some()))
         && let Ok(selected) = choice.selected(action)
         && let Some(detail) =
             playback::Detail::capture(game, &selected, || std::borrow::Cow::Borrowed(view))

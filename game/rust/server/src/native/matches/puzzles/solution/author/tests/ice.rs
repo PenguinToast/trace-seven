@@ -92,6 +92,21 @@ fn unleash_records_a_focused_ice_row_or_a_real_decline_without_an_encounter() {
             assert_eq!(movement["ice"]["id"], "neural_katana");
             assert_eq!(movement["effect"], "fire");
             assert_eq!(movement["index"], 0);
+            // An amount alone cannot address an external firing. Even a
+            // single available row needs the correct operation and ice.
+            let parent = replay(&def);
+            let amount = Step::deserialize(&json!({
+                "kind":"choice","actor":"corp","purpose":"fireSub","amount":0
+            }))
+            .unwrap();
+            assert!(amount.resolve(&v).is_none());
+            assert!(amount.selection(&parent.game).is_err());
+            assert!(
+                Step::deserialize(movement)
+                    .unwrap()
+                    .selection(&parent.game)
+                    .is_ok()
+            );
             let mut nested = v.clone();
             nested["run"] =
                 json!({"temporaryIce":{"id":"kessleroid","subs":[{"broken":false,"fired":false}]}});

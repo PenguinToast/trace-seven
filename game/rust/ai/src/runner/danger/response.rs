@@ -491,19 +491,13 @@ impl Seat<'_> {
         // and any public response that could avoid the tag entirely.
         if list.keys().any(|&id| {
             crate::prizes::prize(id, false).is_some_and(|n| near_win(r, n as i64)) && possible(id)
-        }) || r
-            .active_identity
-            .into_iter()
-            .chain(self.rig().filter(|p| !p.suppressed).filter_map(|p| p.id))
-            .filter_map(definition)
-            .any(|d| {
-                d.triggers
-                    .iter()
-                    .any(|t| t.on == trace7_rules::cards::Event::BeforeTag)
-                    || d.modifiers.contains(&Modifier::PreventFirstTagEachRun)
-                    || d.modifiers.contains(&Modifier::PreventTagsOnOwnRun)
-            })
-        {
+        }) || self.runner_texts().filter_map(definition).any(|d| {
+            d.triggers
+                .iter()
+                .any(|t| t.on == trace7_rules::cards::Event::BeforeTag)
+                || d.modifiers.contains(&Modifier::PreventFirstTagEachRun)
+                || d.modifiers.contains(&Modifier::PreventTagsOnOwnRun)
+        }) {
             return false;
         }
         list.keys().any(|&id| {

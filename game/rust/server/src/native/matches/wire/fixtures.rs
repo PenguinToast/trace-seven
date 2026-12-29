@@ -1,6 +1,6 @@
 //! Opt-in handoff from synthetic tests to tests/checkNativeViews.ts. Only
 //! export seat-filtered boards and moves, never a match or socket envelope.
-use super::super::{ManualMatch, Match, Side, Timing, board, timeline::Decision};
+use super::super::{ManualMatch, Match, Side, Timing, board};
 use serde_json::Value;
 use std::fs::File;
 use std::io::Write;
@@ -32,10 +32,18 @@ pub(in crate::native::matches) fn compact(group: &str, role: &str, view: &Value)
     }
 }
 
-fn decisions(group: &str, seat: Side, game: &ManualMatch, mut view: Value) {
+fn decisions(
+    group: &str,
+    seat: Side,
+    game: &ManualMatch,
+    table: &Match,
+    timing: &Timing,
+    mut view: Value,
+) {
+    let moves = super::super::timeline::consistency::check(table, game, seat, timing, &view);
     super::live(&mut view).unwrap();
     capture(group, seat.name(), &view);
-    for movement in Decision::recorded_details(game, seat) {
+    for movement in moves {
         capture("playback", seat.name(), &movement);
     }
 }
@@ -64,8 +72,9 @@ pub(in crate::native::matches) fn checkpoint(
         .unwrap()
     });
     static MANUAL: LazyLock<Timing> = LazyLock::new(Timing::manual);
-    let board = TABLE.interactive_view(game, timing.unwrap_or(&MANUAL), seat, view.clone());
-    decisions(group, seat, game, board);
+    let timing = timing.unwrap_or(&MANUAL);
+    let board = TABLE.interactive_view(game, timing, seat, view.clone());
+    decisions(group, seat, game, &TABLE, timing, board);
 }
 
 /// The rules harness uses unsigned actions. Give React the same controls
@@ -79,6 +88,6 @@ pub(in crate::native::matches) fn interactive(
 ) {
     if OUTPUT.is_some() {
         let view = table.interactive_view(game, timing, seat, board::view(game, seat));
-        decisions(group, seat, game, view);
+        decisions(group, seat, game, table, timing, view);
     }
 }

@@ -122,11 +122,8 @@ impl EncounterTags {
         }
         let first = !std::mem::replace(&mut self.attempted, true)
             && seat
-                .view
-                .runner
-                .active_identity
-                .and_then(definition)
-                .is_some_and(|d| d.modifiers.contains(&Modifier::PreventFirstTagEachRun));
+                .identity_rules()
+                .any(|d| d.modifiers.contains(&Modifier::PreventFirstTagEachRun));
         let mut remaining = count.saturating_sub(u8::from(first));
         if remaining == 0 {
             return Some(entry);
@@ -373,7 +370,7 @@ impl Seat<'_> {
             return (0, 0);
         }
         let (mut draw, mut cash) = (0, 0);
-        for id in self.rig().filter(|p| !p.suppressed).filter_map(|p| p.id) {
+        for id in self.runner_texts() {
             let (d, c) = first_success_reward(id, r);
             draw += d;
             cash += c;
@@ -722,7 +719,7 @@ impl Seat<'_> {
         self.rig()
             .filter(|p| !p.suppressed)
             .map(|p| {
-                let gain = gain_on(p.id, Event::SuccessfulRun);
+                let gain = gain_on(p.ability_print(), Event::SuccessfulRun);
                 // Conservatively count a program hosted on ice only
                 // on the approach that contains this physical copy.
                 if gain > 0

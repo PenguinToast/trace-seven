@@ -6,6 +6,8 @@ mod pace;
 mod projection;
 pub(super) use projection::Projected;
 #[cfg(test)]
+pub(super) mod consistency;
+#[cfg(test)]
 mod reference;
 mod review;
 mod storage;
@@ -331,13 +333,18 @@ impl Decision {
             .filter_map(|index| {
                 let command = Command::select(&index.into(), menu).unwrap();
                 let decision = command.materialize(actor, game, None, Resolution::RecordedMove);
-                match decision.choice {
-                    Chosen::Detail(detail) => Some(detail.movement(actor.name())),
-                    Chosen::Group(_, Some(group)) => Some(group.movement(actor.name())),
-                    _ => None,
-                }
+                decision.recorded_movement()
             })
             .collect()
+    }
+
+    #[cfg(test)]
+    fn recorded_movement(&self) -> Option<Value> {
+        match &self.choice {
+            Chosen::Detail(detail) => Some(detail.movement(self.by.name())),
+            Chosen::Group(_, Some(group)) => Some(group.movement(self.by.name())),
+            _ => None,
+        }
     }
 
     /// The author sees the acting seat's selection before committing it.

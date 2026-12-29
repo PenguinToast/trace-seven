@@ -262,7 +262,13 @@ fn a_saved_joint_decline_is_scoped_to_the_deciding_seat_and_the_current_copies()
         .unwrap()
         .clone();
     assert!(g.observe(Side::Corp, &menu).is_err());
-    assert!(g.observe(Side::Runner, &menu).is_ok());
+    let runner = g.observe(Side::Runner, &menu).unwrap();
+    let offered = &runner.offers[menu.iter().position(|a| a == &skip).unwrap()];
+    assert_eq!(
+        offered.decline_scope(),
+        Some(crate::terms::DeclineScope::Encounter)
+    );
+    assert_eq!(offered.mode.as_deref(), Some("skip-encounter"));
     // A new target, a lost source or a different activation state must
     // never let an old decline remove the interrupted continuation.
     g.rig[1].used = Some(g.serial);

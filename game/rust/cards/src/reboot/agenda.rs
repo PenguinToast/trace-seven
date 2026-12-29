@@ -1,4 +1,6 @@
-use crate::behavior::{Branch, Choice, Damage, Decision, Label, Prompt, Scoring, when};
+use crate::behavior::{
+    Branch, Choice, Confirmation, Damage, Decision, Label, Prompt, Scoring, when,
+};
 use crate::historical::agenda::{excess, hades_fragment, income};
 use crate::orders::{Amount, Batch, Clause, Partition, Search};
 use crate::shared::prelude::*;
@@ -133,7 +135,7 @@ pub(super) const CARDS: crate::Definitions = &[
                         side: Side::Runner,
                         prompt: Prompt::Source,
                         yes: Branch::new(
-                            Label::Mode {
+                            crate::behavior::BranchChoice::Mode {
                                 id: "click",
                                 label: Key("spend 1 click"),
                                 terms: None,
@@ -145,7 +147,7 @@ pub(super) const CARDS: crate::Definitions = &[
                             clicks: 1,
                         }),
                         no: Branch::new(
-                            Label::Mode {
+                            crate::behavior::BranchChoice::Mode {
                                 id: "lose",
                                 label: Number("Lose {0}₡", 3),
                                 terms: None,
@@ -505,10 +507,10 @@ pub(super) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Message(Key("Agenda counter")),
-                    yes: Branch::new(Label::Optional, |g| {
+                    yes: Branch::new(Confirmation::Optional, |g| {
                         g.add_counters_to_agendas(Side::Corp, 1)
                     }),
-                    no: Branch::new(Label::Optional, |_| Ok(())),
+                    no: Branch::new(Confirmation::Optional, |_| Ok(())),
                 })
             })],
             ..Definition::EMPTY

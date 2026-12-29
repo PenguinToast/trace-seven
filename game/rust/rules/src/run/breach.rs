@@ -3,6 +3,8 @@
 use super::*;
 use trace7_cards::{Access, Modifier};
 pub(crate) mod aside;
+mod decision;
+pub use decision::{AccessDecision, TrashMethod};
 pub(super) mod prior;
 
 /// Cost observers and replacements can suspend a breach or end its run.
@@ -1237,10 +1239,6 @@ pub(super) fn begin_at(
     }
     quota += g.begin_raid_breach(&server)?;
     g.breached.push(server);
-    let observed = g
-        .rig
-        .iter()
-        .any(|p| p.faceup && g.matches_trigger(p, Event::CleanBreach));
     let run = current(g)?;
     run.active_breach = Some(Active {
         virus_access: bonus.virus,
@@ -1248,7 +1246,7 @@ pub(super) fn begin_at(
     });
     run.one_other = one_other;
     run.prior_access = None;
-    run.clean_breach = observed;
+    run.clean_breach = true;
     run.declines.clear();
     run.continuing_picks = false;
     run.breached_target |= run.breach_server() == run.server;
@@ -1312,10 +1310,14 @@ fn complete(g: &mut Game) -> Result<()> {
     // Clean-breach abilities still belong to this breach. In particular,
     // the Runner can inspect the HQ copies already accessed while ordering
     // them, before the Corp receives any per-access income.
+    let mut pending = Vec::new();
     if std::mem::take(&mut current(g)?.clean_breach) {
+        crate::runner::collect_observers(g, &[Some(Event::CleanBreach)], None, &mut pending);
+    }
+    if !pending.is_empty() {
         g.start_rule(crate::Rule::Run);
         g.queue.push(BreachStep::Settle.task(g, None)?);
-        return crate::runner::notify(g, Event::CleanBreach);
+        return crate::runner::queue_observers(g, pending);
     }
     settle_breach(g)
 }
@@ -1448,18 +1450,6 @@ pub(super) fn options(g: &Game, r: &Run, out: &mut Vec<Action>) {
     card_options(g, out);
 }
 
-fn trashes_accessed_card(choice: Choice) -> bool {
-    matches!(
-        choice,
-        Choice::Trash(_)
-            | Choice::FreeTrash(_)
-            | Choice::TrashWithStealth { .. }
-            | Choice::TrashWithVirus(_)
-            | Choice::TrashWithGrip { .. }
-            | Choice::TrashToDraw { .. }
-    )
-}
-
 fn card_options(g: &Game, out: &mut Vec<Action>) {
     let start = out.len();
     use Action::Encounter;
@@ -1530,10 +1520,11 @@ fn card_options(g: &Game, out: &mut Vec<Action>) {
                 d.modifiers
                     .contains(&Modifier::AccessTrashForPrintedCostInViruses)
             })
+            && let Some(viruses) = g.trash_virus_cost(actor.uid, p)
             && crate::runner::virus::board(g)
                 .map(|p| i32::from(p.virus))
                 .sum::<i32>()
-                >= i32::from(c.cost.unwrap_or_default())
+                >= i32::from(viruses)
         {
             out.push(Encounter(Choice::TrashWithVirus(actor.uid)));
         }
@@ -1653,7 +1644,7 @@ fn card_options(g: &Game, out: &mut Vec<Action>) {
             .iter()
             .any(|s| s.root.iter().any(|q| q.uid == p.uid))
     {
-        let trashes = |a: &Action| matches!(a, Encounter(choice) if trashes_accessed_card(*choice));
+        let trashes = |a: &Action| matches!(a, Encounter(choice) if matches!(g.access_quote(*choice), Some(AccessDecision::Trash { .. })));
         if out[start..].iter().any(trashes) {
             out.extract_if(start.., |a| !trashes(a)).for_each(drop);
         }
@@ -1671,102 +1662,80 @@ pub(super) fn apply(g: &mut Game, choice: Choice) -> Result<()> {
         return access(g, choice);
     }
     let uid = g.accessed_card().ok_or("Missing access")?;
-    if choice == Choice::Steal {
-        let agenda = g.piece(uid).ok_or("Missing agenda")?;
-        return g.steal_quote(agenda).commit(g);
+    use AccessDecision as D;
+    use TrashMethod as T;
+    let decision = g.access_quote(choice).ok_or("Invalid access action")?;
+    if let D::Steal(quote) = decision {
+        return quote.commit(g);
     }
     prior::remember(g, uid, choice)?;
-    if trashes_accessed_card(choice) {
-        let target = g.piece(uid).ok_or("Missing trash target")?;
-        let grip = g.trash_grip(target);
-        if grip > 0 {
-            g.pay_grip_cost(grip, vec![target.into()])?;
+    let method = match decision {
+        D::Trash {
+            method,
+            return_grip,
+        } => {
+            if return_grip > 0 {
+                let target = g.piece(uid).ok_or("Missing trash target")?;
+                g.pay_grip_cost(return_grip, vec![target.into()])?;
+            }
+            method
         }
-    }
-    if let Choice::RemoveAccess { uid: source, cost } = choice {
-        g.queue.push(crate::effects::Task::RemoveAccess {
-            source,
-            target: uid,
-        });
-        return crate::pay::ability_pay(g, source, cost);
-    }
-    if let Choice::TrashWithStealth { uid: source, cost } = choice {
-        // Credit spending can open a new choice. Retain the original
-        // physical access until the counter and trash have both resolved.
-        g.queue.push(crate::effects::Task::PowerTrashAccess {
-            source,
-            target: uid,
-            credits: cost,
-        });
-        return crate::pay::stealth_and_power(g, source, cost);
-    }
-    if let Choice::TrashWithVirus(source) = choice {
-        use crate::runner::virus::{Then, spend};
-        g.piece_mut(source).ok_or("Missing access ability")?.used = Some(g.serial);
-        if source == g.runner.identity.uid {
-            let count = g
-                .piece(uid)
-                .and_then(|p| p.id.card().cost)
-                .unwrap_or_default();
-            return crate::runner::virus::spend_board(
-                g,
+        D::Leave => return leave_access(g, uid, None),
+        D::Host { source, credits } => {
+            g.start_card(source);
+            g.queue.push(crate::effects::Task::PaidAccessHost {
+                target: uid,
                 source,
-                u8::try_from(count).map_err(|_| "Invalid virus cost")?,
-                Then::TrashAccess(uid),
-            );
+            });
+            return crate::pay::ability_pay(g, source, credits);
         }
-        return spend(g, source, 1, Then::TrashAccess(uid));
-    }
-    if let Choice::TrashWithGrip { uid, count } = choice {
-        let payment = Payment {
-            count,
-            selected: Vec::new(),
-        };
-        let serial = g.serial;
-        let source = g.piece_mut(uid).ok_or("Missing access ability")?;
-        if source.id.card().kind != Kind::Event {
-            source.used = Some(serial);
-        }
-        if let Some(state) = g.runner_state.aside.as_mut() {
-            state.grip = Some(payment);
-            return g.ask(
-                Side::Runner,
-                Side::Runner,
-                uid,
-                Effect::Aside(trace7_cards::selection::Aside::Grip),
-            );
-        }
-        let run = current(g)?;
-        run.open(Window::GripCost);
-        run.focus = Some(uid);
-        run.grip = Some(payment);
-        return Ok(());
-    }
-    if let Choice::HostAccess { uid: source, cost } = choice {
-        // A payment observer can interrupt the debit. The accessed card
-        // stays in its original zone until that window has resolved.
-        g.start_card(source);
-        g.queue.push(crate::effects::Task::PaidAccessHost {
-            target: uid,
+        D::DiscardOnly { source, count } => return begin_grip(g, source, count),
+        D::Steal(_) => unreachable!(),
+        D::Remove {
             source,
-        });
-        return crate::pay::ability_pay(g, source, cost);
-    }
-    if choice == Choice::Leave {
-        return leave_access(g, uid, None);
-    }
-    if let Choice::Trash(cost) = choice {
-        // Debit against the same physical card used to quote the cost.
-        // Closing access first removes asset- and installation-only funds
-        // when the split is revalidated, including on a saved payment.
-        let card = g.piece(uid).ok_or("Missing trash target")?.into();
-        // Keep the paid-for copy installed during reactions to the
-        // payment, even if that copy is itself a payment observer.
-        g.queue.push(crate::effects::Task::PaidAccessTrash(uid));
-        return crate::pay::access_trash(g, card, cost);
-    }
-    match choice {
-        Choice::FreeTrash(source) => {
+            credits: cost,
+        } => {
+            g.queue.push(crate::effects::Task::RemoveAccess {
+                source,
+                target: uid,
+            });
+            return crate::pay::ability_pay(g, source, cost);
+        }
+    };
+    match method {
+        T::PowerAndStealth {
+            source,
+            credits: cost,
+        } => {
+            // Credit spending can open a new choice. Retain the original
+            // physical access until the counter and trash have both resolved.
+            g.queue.push(crate::effects::Task::PowerTrashAccess {
+                source,
+                target: uid,
+                credits: cost,
+            });
+            crate::pay::stealth_and_power(g, source, cost)
+        }
+        T::Virus { source, count } => {
+            use crate::runner::virus::{Then, spend};
+            g.piece_mut(source).ok_or("Missing access ability")?.used = Some(g.serial);
+            if source == g.runner.identity.uid {
+                return crate::runner::virus::spend_board(g, source, count, Then::TrashAccess(uid));
+            }
+            spend(g, source, count, Then::TrashAccess(uid))
+        }
+        T::Grip { source, count } => begin_grip(g, source, count),
+        T::Basic(cost) => {
+            // Debit against the same physical card used to quote the cost.
+            // Closing access first removes asset- and installation-only funds
+            // when the split is revalidated, including on a saved payment.
+            let card = g.piece(uid).ok_or("Missing trash target")?.into();
+            // Keep the paid-for copy installed during reactions to the
+            // payment, even if that copy is itself a payment observer.
+            g.queue.push(crate::effects::Task::PaidAccessTrash(uid));
+            crate::pay::access_trash(g, card, cost)
+        }
+        T::Free(source) => {
             // A replacement destination does not undo a successful trash.
             let reward = g
                 .piece(source)
@@ -1780,7 +1749,10 @@ pub(super) fn apply(g: &mut Game, choice: Choice) -> Result<()> {
                 .map(|amount| crate::effects::Task::PowerIfInstalled { source, amount });
             settle_access_trash(g, uid, reward)
         }
-        Choice::TrashToDraw { uid: source, count } => {
+        T::Sacrifice {
+            source,
+            draw: count,
+        } => {
             g.queue.push(crate::effects::Task::PaidToolTrash {
                 target: uid,
                 source,
@@ -1788,8 +1760,33 @@ pub(super) fn apply(g: &mut Game, choice: Choice) -> Result<()> {
             });
             g.trash_for_ability(source)
         }
-        _ => Err("Invalid access action"),
     }
+}
+
+fn begin_grip(g: &mut Game, uid: Uid, count: u8) -> Result<()> {
+    let payment = Payment {
+        count,
+        selected: Vec::new(),
+    };
+    let serial = g.serial;
+    let source = g.piece_mut(uid).ok_or("Missing access ability")?;
+    if source.id.card().kind != Kind::Event {
+        source.used = Some(serial);
+    }
+    if let Some(state) = g.runner_state.aside.as_mut() {
+        state.grip = Some(payment);
+        return g.ask(
+            Side::Runner,
+            Side::Runner,
+            uid,
+            Effect::Aside(trace7_cards::selection::Aside::Grip),
+        );
+    }
+    let run = current(g)?;
+    run.open(Window::GripCost);
+    run.focus = Some(uid);
+    run.grip = Some(payment);
+    Ok(())
 }
 
 impl StealQuote {

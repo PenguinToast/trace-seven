@@ -91,7 +91,7 @@ impl<'a> Arrival<'a> {
                 }
             }
         }
-        r.left.temporary = 0;
+        r.leave();
         r.left.cash += self.at_end;
         Some(self.route)
     }
@@ -153,7 +153,7 @@ impl<'a> Arrival<'a> {
             r.left.hand += draw.min(s.view.runner.deck);
         }
         if first && server == "hq" {
-            r.left.cash += routes::gain_on(s.view.runner.active_identity, Event::FirstHqSuccess);
+            r.left.cash += s.first_hq_income();
         }
         if central(server) && !r.carry.successes().any(central) && s.view.central_runs.is_empty() {
             let run = RunFacts {
@@ -205,18 +205,20 @@ pub(super) struct Carry<'a> {
     visits: Vec<(&'a str, End)>,
     flipped: Option<(&'a str, PrintId)>,
     pub(super) breaker_bank: AbilityFunds,
+    pub(super) funds: crate::accounts::Visits<'a>,
 }
 
-impl Carry<'_> {
+impl<'a> Carry<'a> {
     fn successes(&self) -> impl Iterator<Item = &str> {
         self.visits
             .iter()
             .filter_map(|&(name, end)| matches!(end, End::Reward | End::Access).then_some(name))
     }
 
-    pub(super) fn with_ability_credits(breaker_bank: AbilityFunds) -> Self {
+    pub(super) fn funded(breaker_bank: AbilityFunds, funds: crate::accounts::Visits<'a>) -> Self {
         Self {
             breaker_bank,
+            funds,
             ..Self::default()
         }
     }
@@ -315,7 +317,7 @@ impl Seat<'_> {
         let income = self
             .rig()
             .filter(|p| !p.suppressed)
-            .map(|p| routes::gain_on(p.id, Event::JackedOut))
+            .map(|p| routes::gain_on(p.ability_print(), Event::JackedOut))
             .sum();
         let damage = self
             .view

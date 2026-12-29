@@ -172,10 +172,7 @@ impl Game {
                 }
                 Action::Rez { .. } | Action::Score(_) => (),
                 Action::Encounter(c)
-                    if !priority::smart_interaction(self, c, PaidWindow::Start) =>
-                {
-                    ()
-                }
+                    if !priority::smart_interaction(self, c, PaidWindow::Start) => {}
                 _ => return None,
             }
         }

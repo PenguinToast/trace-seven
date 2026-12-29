@@ -41,30 +41,16 @@ fn access_gain(n: i16) -> Message {
 }
 
 pub fn reply_instruction(g: &Game, a: &Action) -> Option<Value> {
-    Some(
-        match g.reply(a)? {
-            Reply::Access(answer) => {
-                let n = answer.extra();
-                if n == 0 {
-                    msg("Decline")
-                } else if answer.power() > 0 {
-                    let counters = encounter::counter_cost(usize::from(answer.power()), "power");
-                    nested("Spend {0}", counters).join(" · ", access_gain(n))
-                } else {
-                    access_gain(n)
-                }
-            }
-            Reply::Deposit(n) => msg("Credit pool").join(" → ", number("Place {0}₡", n)),
-            Reply::Skip(_) => return None,
-            // The existing rule-specific projections own the explanation for
-            // the less common choices (e.g. variable installs and prevention).
-            // This only renders the description. No field supplies a rule.
-            _ => {
-                let mut row = action(g, a);
-                let label = row.get_mut("labelMessage")?;
-                return label["key"].is_string().then(|| label.take());
-            }
+    match g.reply(a)? {
+        Reply::Access(_)
+        | Reply::Deposit(_)
+        | Reply::Skip(_)
+        | Reply::Amount(_)
+        | Reply::Prevent(_) => None,
+        _ => {
+            let mut row = action(g, a);
+            let label = row.get_mut("labelMessage")?;
+            label["key"].is_string().then(|| label.take())
         }
-        .fields,
-    )
+    }
 }

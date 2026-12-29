@@ -39,6 +39,17 @@ struct Resources {
     hq: usize,
 }
 
+impl Resources {
+    fn at_access(self) -> access::Funding {
+        access::Funding {
+            cash: self.cash,
+            temporary: self.temporary,
+            cards: self.hand,
+            ..Default::default()
+        }
+    }
+}
+
 #[derive(Clone)]
 struct Account<'a> {
     face: &'a Seen,
@@ -81,6 +92,15 @@ impl<'a> Route<'a> {
         site: &'a Server,
         via: Option<PrintId>,
     ) -> Option<Self> {
+        Self::open(actor, site, via, planning::Spend::default())
+    }
+
+    fn open(
+        actor: &'a Seat<'a>,
+        site: &'a Server,
+        via: Option<PrintId>,
+        setup: planning::Spend,
+    ) -> Option<Self> {
         let view = actor.view;
         let live = view.run.as_ref();
         let notes = &view.runner.passage;
@@ -91,18 +111,23 @@ impl<'a> Route<'a> {
         let held = accounts.program;
         let mut route = Self {
             moved: vec![],
-            carry: arrival::Carry::with_ability_credits(held),
+            carry: arrival::Carry::funded(
+                held,
+                crate::accounts::Visits::new(
+                    actor.run_funds(),
+                    live.filter(|r| !r.no_spend).map(|_| site.id.as_str()),
+                ),
+            ),
             actor,
             site,
             via: live.and_then(|r| r.source).or(via),
             source: live.and_then(|r| r.source_handle.as_deref()),
             left: Resources {
-                cash: actor.credits,
-                // Count hosted money on this leg only. On another
-                // destination its restrictions may no longer be met.
-                temporary: live.map_or(0, |r| r.credits) + accounts.ordinary,
-                clicks: actor.clicks,
-                hand: actor.hand.len() as i64,
+                cash: actor.credits - setup.credits,
+                // A live run may also have money issued by its source.
+                temporary: live.map_or(0, |r| r.credits + accounts.ordinary),
+                clicks: actor.clicks - setup.clicks,
+                hand: actor.hand.len() as i64 - setup.cards,
                 corp: actor.opening_bank(),
                 hq: view.corp.hand_size,
             },
@@ -172,7 +197,12 @@ impl<'a> Route<'a> {
                     offered.map_or_else(|| i64::from(source.card().cost.unwrap_or_default()), cost);
                 let payment = self.actor.event_payment(source, price);
                 cash = payment.pool;
-                self.left.temporary -= payment.shared;
+                // The event precedes the run. Only a flexible sponsor can
+                // have paid here, even if a narrower holder funds the ice.
+                if payment.shared > 0 {
+                    let spent = self.actor.event_sponsors(payment.shared);
+                    cash += self.carry.funds.accounts.purchase(&spent);
+                }
                 clicks = offered.map_or_else(
                     || {
                         crate::play_clicks(source)
@@ -208,13 +238,52 @@ impl<'a> Route<'a> {
             self.used_basic = true;
         }
         self.left.temporary += view.corp.bad_pub;
+        self.left.temporary += self
+            .carry
+            .funds
+            .enter(&self.site.id, &mut self.carry.breaker_bank);
         self.left.cash -= cash;
         self.left.clicks -= clicks;
         (self.left.cash >= 0 && self.left.clicks >= 0 && self.left.hand >= 0).then_some(())
     }
 
+    fn leave(&mut self) {
+        self.carry
+            .funds
+            .leave(&mut self.left.temporary, &mut self.carry.breaker_bank);
+    }
+
     fn retry(&self) -> Option<Self> {
         self.follow_up(self.site)
+    }
+
+    pub(super) fn at_access(&self) -> (access::Funding, i64) {
+        (self.left.at_access(), self.left.clicks)
+    }
+
+    /// Only the remaining resources after the actual sample may pay
+    /// for a return. Settle any spent holders before opening that run.
+    pub(super) fn after_sample(&self, funds: access::Funding, clicks: i64) -> Option<Self> {
+        let mut paid = self.clone();
+        paid.left.cash = funds.cash;
+        paid.left.temporary = funds.temporary;
+        paid.left.clicks = clicks;
+        paid.left.hand = funds.cards;
+        paid.repeat_route(2)
+    }
+
+    /// The first approach may already be at access. A later stop
+    /// invalidates the sequence even if a scalar estimate would fit.
+    pub(super) fn repeat_route(mut self, visits: usize) -> Option<Self> {
+        for i in 0..visits {
+            if i > 0 {
+                self = self.retry()?;
+            }
+            while self.ahead > 0 {
+                self = self.step(None).into_iter().next().filter(|p| !p.stopped)?;
+            }
+        }
+        Some(self)
     }
 
     fn follow_up(&self, site: &'a Server) -> Option<Self> {
@@ -224,8 +293,7 @@ impl<'a> Route<'a> {
         route.source = None;
         route.transient = false;
         route.first_leg = false;
-        route.left.temporary = 0;
-        route.carry.breaker_bank.retain_ordinary(0);
+        route.leave();
         route.stopped = false;
         route.ahead = site.ice.len();
         route.encounters = 0;
@@ -329,10 +397,10 @@ impl Seat<'_> {
         {
             return true;
         }
-        let Some(mut route) = Route::launch(self, site, None) else {
+        let Some(route) = Route::launch(self, site, None) else {
             return true;
         };
-        Self::repeat_route(&mut route, visits).is_some()
+        route.repeat_route(visits).is_some()
     }
 
     /// Fund each launch separately and carry consumable breakers across
@@ -344,34 +412,29 @@ impl Seat<'_> {
         cost: i64,
         setup: i64,
         visits: usize,
-    ) -> Option<(i64, i64, i64)> {
+    ) -> Option<(access::Funding, i64)> {
+        let spend = planning::Spend {
+            credits: cost,
+            cards: setup,
+            clicks: setup,
+        };
+        Some(self.access_route(site, spend, visits)?.at_access())
+    }
+
+    pub(super) fn access_route<'a>(
+        &'a self,
+        site: &'a Server,
+        setup: planning::Spend,
+        visits: usize,
+    ) -> Option<Route<'a>> {
         if !self.arrival_succeeds(&site.id)
+            || self.view.run.is_some()
             || site.ice.iter().any(|p| !p.rezzed)
             || site.root.iter().any(|p| !p.suppressed)
         {
             return None;
         }
-        let mut route = Route::launch(self, site, None)?;
-        route.left.cash -= cost;
-        route.left.clicks -= setup;
-        route.left.hand -= setup;
-        if route.left.cash < 0 || route.left.clicks < 0 || route.left.hand < 0 {
-            return None;
-        }
-        Self::repeat_route(&mut route, visits)?;
-        Some((route.left.cash, route.left.clicks, route.left.hand))
-    }
-
-    fn repeat_route(route: &mut Route<'_>, visits: usize) -> Option<()> {
-        for i in 0..visits {
-            if i > 0 {
-                *route = route.retry()?;
-            }
-            while route.ahead > 0 {
-                *route = route.step(None).into_iter().next().filter(|p| !p.stopped)?;
-            }
-        }
-        Some(())
+        Route::open(self, site, None, setup)?.repeat_route(visits)
     }
 
     /// Some run events spend an additional click only when a second

@@ -48,6 +48,11 @@ pub fn printed_title(id: PrintId) -> Value {
     printed(id).fields
 }
 
+/// Localize the card's instruction with values from the original offer.
+pub fn printed_instruction(text: trace7_cards::ability::Text, source: PrintId) -> Value {
+    Message::from_text(text, Some(source)).fields
+}
+
 /// An identity can have an active face distinct from its registration.
 pub fn identity_title(id: PrintId, face: u8) -> Value {
     let title = usize::from(face)

@@ -31,6 +31,88 @@ fn index(m: &Menu<'_>, step: Value) -> Option<usize> {
 }
 
 #[test]
+fn a_recorded_skip_identifies_the_tool_and_scope_even_when_the_old_tape_said_no() {
+    use super::Side::Runner;
+    for (site, tool, rig, scope, ordinary) in [
+        (
+            "archives",
+            "heliamphora",
+            json!(["heliamphora", "heliamphora"]),
+            "skip-card",
+            true,
+        ),
+        (
+            "archives",
+            "heliamphora",
+            json!(["heliamphora", "heliamphora"]),
+            "skip-card",
+            false,
+        ),
+        (
+            "rd",
+            "malandragem",
+            json!([
+                {"id":"malandragem","counters":{"power":2}},
+                {"id":"malandragem","counters":{"power":2}}
+            ]),
+            "skip-encounter",
+            false,
+        ),
+    ] {
+        let mut game = ManualMatch::from_puzzle(&json!({
+            "id":"skip", "side":"runner", "active":"runner", "clicks":2, "target":{"kind":"points"},
+            "corp":{"identity":"the_syndicate_profit_over_principle","credits":12,
+                    "discard":["hedge_fund"],"deck":["hedge_fund","hedge_fund"]},
+            "runner":{"identity":"the_catalyst_convention_breaker","credits":8,"deck":["sure_gamble"]},
+            "rig":rig,"servers":[{"id":"rd","ice":[{"id":"palisade","rezzed":true}]}]
+        })).unwrap();
+        if ordinary {
+            // In ordinary play Smart asks the first host directly. A puzzle
+            // retains the ordering step and offers a separate joint decline.
+            let mut state = game.trusted_game().clone();
+            state.objective = None;
+            game = ManualMatch::opened(state);
+        }
+        game.set_priority([false; 2], false, false);
+        let mut found = false;
+        for _ in 0..40 {
+            let g = game.trusted_game();
+            let side = g.side;
+            let actions = game.menu(side);
+            if let Some(i) = actions.iter().position(|a| g.decline_scope(a).is_some()) {
+                let menu = Menu::new(&game, Runner).unwrap();
+                let mut step = json!(menu.record(i).unwrap());
+                assert_eq!(step["kind"], "choice");
+                assert_eq!(step["mode"], scope);
+                assert_eq!(step["source"]["id"], tool);
+                assert_eq!(index(&menu, step.clone()), Some(i));
+                step["source"]["id"] = json!("daily_casts");
+                assert_eq!(index(&menu, step.clone()), None);
+                step["source"]["id"] = json!(tool);
+                step["mode"] = json!("skip-faceup");
+                assert_eq!(index(&menu, step), None);
+                assert_eq!(actions[i] == Action::Answer(false), ordinary, "{actions:?}");
+                let legacy = if ordinary {
+                    json!({"actor":"runner","kind":"choice","source":{"id":tool},"answer":false})
+                } else {
+                    json!({"actor":"runner","kind":"choice","mode":"decline"})
+                };
+                assert_eq!(index(&menu, legacy), Some(i), "{actions:?}");
+                found = true;
+                break;
+            }
+            let i = actions
+                .iter()
+                .position(|a| matches!(a, Action::Run(s) if s == site))
+                .or_else(|| actions.iter().position(|a| *a == Action::Continue))
+                .unwrap_or_else(|| panic!("unexpected menu {actions:?}"));
+            game.apply(side, game.revision(), i).unwrap();
+        }
+        assert!(found, "expected {scope}");
+    }
+}
+
+#[test]
 fn old_unlabelled_rez_picks_record_the_exact_payment_on_extension() {
     let game = reach_pick(json!({
         "id":"rez", "side":"runner", "active":"runner", "clicks":1, "target":{"kind":"points"},
@@ -233,7 +315,8 @@ fn a_deposit_demo_uses_the_answered_amount_and_the_active_source() {
                 let fact = played_move(&game, &view, &wire, &chosen).unwrap();
                 assert_eq!(fact["source"], json!({"id":"algo_trading"}));
                 assert_eq!(fact["amount"], n);
-                assert_eq!(fact["instruction"]["args"]["1"]["args"]["0"], n);
+                assert_eq!(fact["reply"], "deposit");
+                assert!(fact.get("instruction").is_none());
                 wire["source"]["id"] = json!("daily_casts");
                 assert_eq!(index(&offers, wire), None);
             }
@@ -251,4 +334,170 @@ fn a_deposit_demo_uses_the_answered_amount_and_the_active_source() {
         game.apply(side, game.revision(), i).unwrap();
     }
     panic!("no deposit choice");
+}
+
+#[test]
+fn a_recorded_hook_spends_the_named_copy_and_leaves_the_selected_row() {
+    use super::super::{author::encode, with_modes};
+    use super::{RunChoice, Side::Runner};
+    let encounter = |rig: &[&str]| {
+        let mut game = ManualMatch::from_puzzle(&json!({
+            "id":"hooks", "side":"runner", "clicks":4, "target":{"kind":"points"},
+            "runner":{"identity":"the_catalyst_convention_breaker","credits":8,"deck":["diesel"]},
+            "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,"deck":["hedge_fund"]},
+            "rig":rig,"servers":[{"id":"rd","ice":[{"id":"enigma","rezzed":true}]}]
+        }))
+        .unwrap();
+        game.set_priority([true; 2], false, false);
+        for _ in 0..40 {
+            let side = game.trusted_game().side;
+            let menu = game.menu(side);
+            if menu
+                .iter()
+                .any(|a| matches!(a, Action::Encounter(RunChoice::KeepSub { .. })))
+            {
+                return game;
+            }
+            let i = menu
+                .iter()
+                .position(|a| matches!(a,Action::Run(s) if s=="rd"))
+                .or_else(|| menu.iter().position(|a| *a == Action::Continue))
+                .unwrap_or_else(|| panic!("unexpected menu {menu:?}"));
+            game.apply(side, game.revision(), i).unwrap();
+        }
+        panic!("no Hook offer")
+    };
+    let game = encounter(&["grappling_hook", "grappling_hook"]);
+    let changed = encounter(&["grappling_hook"]);
+    let menu = Menu::new(&game, Runner).unwrap();
+    let after = Menu::new(&changed, Runner).unwrap();
+    let view = with_modes(&game, Runner, game.acting_view(Runner).unwrap());
+    for (slot, tool) in game.trusted_game().rig.iter().enumerate() {
+        let action = Action::Encounter(RunChoice::KeepSub {
+            uid: tool.uid,
+            except: 1,
+        });
+        let i = menu.actions().iter().position(|a| *a == action).unwrap();
+        let mut wire = json!(menu.record(i).unwrap());
+        assert_eq!(wire["effect"], "keep");
+        assert_eq!(wire["index"], 1);
+        assert_eq!(
+            wire["breaker"],
+            json!({"id":"grappling_hook","uid":format!("rig.{}",slot+1)})
+        );
+        assert_eq!(encode::record(&view, i), Some(wire.clone()));
+        assert_eq!(index(&menu, wire.clone()), Some(i));
+        assert_eq!(index(&after, wire.clone()).is_some(), slot == 0);
+
+        // Old tapes used an ability with a collision selector per row.
+        let mut old: Step = serde_json::from_value(json!({
+            "actor":"runner","kind":"ability","source":wire["breaker"]
+        }))
+        .unwrap();
+        old.variant = menu.offer_variant(&old, i);
+        assert_eq!(menu.index(&old), Some(i));
+
+        wire.as_object_mut().unwrap().remove("breaker");
+        assert_eq!(index(&menu, wire), None);
+        let mut branch = game.clone();
+        branch.apply(Runner, branch.revision(), i).unwrap();
+        let g = branch.trusted_game();
+        assert!(g.runner.discard.iter().any(|p| p.uid == tool.uid));
+        assert_eq!(g.rig.len(), 1);
+        let rows = &g.run.as_ref().unwrap().subs;
+        assert!(rows[0].broken);
+        assert!(!rows[1].broken);
+    }
+}
+
+#[test]
+fn a_temporary_access_ice_uses_its_encounter_slot_without_linking_the_deck_copy() {
+    use super::{RunChoice, Side::Runner};
+    let mut game = ManualMatch::from_puzzle(&json!({
+        "id":"echo", "side":"runner", "clicks":4, "target":{"kind":"points"},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":8,"deck":["diesel"]},
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,"deck":["chrysalis","hedge_fund"]}
+    })).unwrap();
+    game.set_priority([true; 2], false, false);
+    let physical = game.trusted_game().corp.deck[0].uid;
+    for _ in 0..40 {
+        let g = game.trusted_game();
+        if g.side == Runner
+            && let Some(copy) = g.run.as_ref().and_then(|r| r.temporary_ice())
+        {
+            let menu = Menu::new(&game, Runner).unwrap();
+            let ice = menu.visible_print(&g.handle(copy)).unwrap();
+            assert_eq!(ice.uid.as_deref(), Some("encounter.1"));
+            assert!(menu.public_card(&ice, copy.uid));
+            assert!(!menu.public_card(&ice, physical));
+            return;
+        }
+        let menu = game.menu(g.side);
+        let i = menu
+            .iter()
+            .position(|a| matches!(a, Action::Run(s) if s=="rd"))
+            .or_else(|| {
+                menu.iter().position(|a| {
+                    matches!(a, Action::Continue | Action::Encounter(RunChoice::Central))
+                })
+            })
+            .unwrap_or_else(|| panic!("unexpected menu {menu:?}"));
+        game.apply(g.side, game.revision(), i).unwrap();
+    }
+    panic!("no temporary encounter")
+}
+
+#[test]
+fn ranking_a_row_cannot_be_replayed_as_a_break_or_firing() {
+    use trace7_live::manual::{RowOperation, Side::Runner};
+    let mut game = ManualMatch::from_puzzle(&json!({
+        "id":"rank", "side":"runner", "clicks":4, "target":{"kind":"points"},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":8,"hand":["diesel"]},
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,"deck":["hedge_fund"]},
+        "rig":["street_magic"],"servers":[{"id":"rd","ice":[{"id":"heimdall_1_0","rezzed":true}]}]
+    }))
+    .unwrap();
+    game.set_priority([true; 2], false, false);
+    let mut ranks = [1, 0].into_iter();
+    for _ in 0..40 {
+        let g = game.trusted_game();
+        if ranks.len() == 0 && g.run.is_none() {
+            assert_eq!(g.runner.hand.len(), 1);
+            return;
+        }
+        let side = g.side;
+        let actions = game.menu(side);
+        let index = if actions.iter().any(|a| {
+            g.row_choice(a)
+                .is_some_and(|p| p.operation == RowOperation::Order)
+        }) {
+            assert_eq!(side, Runner);
+            let row = ranks.next().unwrap();
+            let menu = Menu::new(&game, side).unwrap();
+            let i = actions
+                .iter()
+                .position(|a| g.row_choice(a).is_some_and(|p| p.index == row))
+                .unwrap();
+            let step = menu.record(i).unwrap();
+            let mut saved = serde_json::to_value(&step).unwrap();
+            assert_eq!(saved["effect"], "order");
+            assert_eq!(saved["index"], row);
+            let old = json!({"kind":"choice","actor":"runner","amount":row});
+            assert_eq!(index(&menu, old), Some(i));
+            for (op, expected) in [("order", Some(i)), ("break", None), ("fire", None)] {
+                saved["effect"] = op.into();
+                let read: Step = serde_json::from_value(saved.clone()).unwrap();
+                assert_eq!(menu.index(&read), expected);
+            }
+            i
+        } else {
+            actions
+                .iter()
+                .position(|a| matches!(a, Action::Run(s) if s=="rd"))
+                .or_else(|| actions.iter().position(|a| *a == Action::Continue))
+                .unwrap()
+        };
+        game.apply(side, game.revision(), index).unwrap();
+    }
+    panic!("order did not resolve")
 }

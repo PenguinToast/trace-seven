@@ -711,7 +711,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             let answer = crate::terms::AccessOffer::power(g, source, cost)
                 .choose(choice)
                 .ok_or(INVALID)?;
-            if answer.extra() > 0 || matches!(choice, Choice::Amount(_)) {
+            if answer.extra() > 0 {
                 spend_for_access(g, source, answer.power(), answer.extra() as u8)?;
             }
             finish(g)

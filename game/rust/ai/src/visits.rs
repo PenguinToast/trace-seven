@@ -1,7 +1,7 @@
 //! Repeated optional choices are safe to decline only when the acting seat
 //! has a specific legal exit. Track visible progress across nested prompts;
 //! signed keys, log offsets and the positions of actions are irrelevant.
-use crate::{Observation, Offer, Player, Seen};
+use crate::{Observation, Offer, Player, Seen, Visible};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -121,6 +121,7 @@ fn exit(v: &Observation, a: &Offer) -> Option<usize> {
             !o.early_answer
                 && o.kind == "choice"
                 && o.answer == Some(false)
+                && o.decline_scope().is_none()
                 && o.pick_purpose == a.pick_purpose
         });
     }
@@ -129,6 +130,9 @@ fn exit(v: &Observation, a: &Offer) -> Option<usize> {
             o.kind == "choice"
                 && !o.early_answer
                 && !o.card_pick
+                // A local repetition cannot authorize skipping other
+                // cards, copies, or opportunities later in this window.
+                && o.decline_scope().is_none()
                 // A batch finishes by applying every staged pick. Its
                 // historical "decline" mode is not a cancellation.
                 && !matches!(
@@ -256,6 +260,9 @@ fn piece(p: &Seen, renewed: bool, amounts: &mut Vec<i64>, h: &mut DefaultHasher)
         &p.subs,
     )
         .hash(h);
+    if let Some(text) = p.borrowed_print {
+        text.hash(h);
+    }
     if let Some(types) = &p.modified_ice_types {
         types.hash(h);
     }
@@ -265,7 +272,7 @@ fn piece(p: &Seen, renewed: bool, amounts: &mut Vec<i64>, h: &mut DefaultHasher)
     // a purge at a threshold, so keep those in the exact comparison.
     if !p.suppressed
         && p.faceup_runner_install()
-        && p.id.is_some_and(|id| {
+        && p.ability_print().is_some_and(|id| {
             effects(id, Event::InstalledCorpTrashed).any(|e| matches!(e, Effect::AddVirus(1..)))
         })
     {
@@ -499,6 +506,9 @@ fn offer_hash(v: &Observation, a: &Offer, mut h: DefaultHasher) -> u64 {
         .hash(&mut h);
     // The display order can change independently of the printed ability.
     a.ability_id.hash(&mut h);
+    if let Some(operation) = a.sub_operation {
+        operation.hash(&mut h);
+    }
     (
         a.kind,
         &a.card,
@@ -928,6 +938,43 @@ mod tests {
         assert_eq!(play.index, 1);
         assert_eq!(play.memory.external, "declined");
         assert_eq!(v.offers.len(), 2);
+    }
+
+    #[test]
+    fn a_repeating_local_pick_cannot_skip_a_group_of_future_choices() {
+        use trace7_rules::{observation::Alternative, terms::DeclineScope::*};
+        let mut v = position(Side::Runner, "choice");
+        for scope in [Card, Encounter, Faceup, Trashes, Window] {
+            let skip = Offer {
+                kind: "choice",
+                answer: (scope == Card).then_some(false),
+                pick_purpose: Some("optional"),
+                mode: Some(scope.mode().into()),
+                alternative: Some(Box::new(Alternative::DeclineCopies {
+                    scope,
+                    source: Some("tool".into()),
+                })),
+                ..Default::default()
+            };
+            assert!(!crate::choices::closes_selection(&skip));
+            v.offers = vec![answer("optional", true), skip];
+            assert_eq!(exit(&v, &v.offers[0]), None);
+            v.offers[0] = Offer {
+                kind: "select",
+                card: Some("target".into()),
+                ..Default::default()
+            };
+            let mut guard = LoopGuard::default();
+            for _ in 0..4 {
+                assert_eq!(guard.choose(&v, 0), 0, "{scope:?}");
+            }
+            v.offers.push(Offer {
+                kind: "choice",
+                mode: Some("decline".into()),
+                ..Default::default()
+            });
+            assert_eq!(exit(&v, &v.offers[0]), Some(2));
+        }
     }
 
     #[test]

@@ -415,7 +415,7 @@ impl Seat<'_> {
         if !yes
             && let Some(i) = menu
                 .iter()
-                .position(|a| a.mode.as_deref() == Some("skip-window"))
+                .position(|a| a.decline_scope() == Some(trace7_rules::terms::DeclineScope::Window))
         {
             return Some(i);
         }

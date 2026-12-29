@@ -6,8 +6,8 @@ use super::{Action, CardRef, RunChoice as Encounter};
 use serde::Serialize;
 use trace7_live::manual::ReplyValue;
 use trace7_live::manual::{
-    CorpChoice as Corp, FundingSource as Source, Game, RunWindow as Window, RunnerChoice as Runner,
-    Side, cards::Effect, view::visit_slots,
+    AccessDecision, AccessReply, CorpChoice as Corp, FundingSource as Source, Game, Reply,
+    RowOperation, RunnerChoice as Runner, Side, TrashMethod, cards::Effect, view::visit_slots,
 };
 
 struct Audience<'a> {
@@ -184,7 +184,19 @@ pub(in super::super::super) enum Intent {
         #[serde(skip_serializing_if = "Vec::is_empty")]
         remaining: Vec<Contribution>,
     },
+    // Older clients can still display the choice as an amount. The
+    // operation names the instruction, not the outcome of that instruction.
+    #[serde(rename = "choice")]
+    Row {
+        source: Reference,
+        #[serde(rename = "rowBreaker", skip_serializing_if = "Option::is_none")]
+        breaker: Option<Reference>,
+        amount: usize,
+        mode: &'static str,
+    },
     Choice {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        reply: Option<&'static str>,
         #[serde(flatten)]
         value: Option<ReplyValue>,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -204,6 +216,80 @@ pub(in super::super::super) struct Price {
     credits: Option<i16>,
     #[serde(skip_serializing_if = "Option::is_none")]
     clicks: Option<u8>,
+    #[serde(rename = "accessCost", skip_serializing_if = "Option::is_none")]
+    access_cost: Option<AccessCost>,
+}
+
+/// The part of a quote that cannot be expressed by ordinary credits and
+/// clicks. No hidden target or funding source enters the portable format.
+#[derive(Clone, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+enum AccessCost {
+    Steal {
+        net: u8,
+        returned: u8,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        requirement: Option<serde_json::Value>,
+    },
+    Return {
+        returned: u8,
+    },
+    PowerAndStealth {
+        returned: u8,
+    },
+    Virus {
+        count: u8,
+        returned: u8,
+    },
+    Grip {
+        count: u8,
+        returned: u8,
+    },
+    Sacrifice {
+        draw: u8,
+        returned: u8,
+    },
+    DiscardOnly {
+        count: u8,
+    },
+}
+
+impl Price {
+    fn access(decision: &AccessDecision) -> Self {
+        use AccessDecision as D;
+        use TrashMethod as T;
+        let access_cost = match *decision {
+            D::Steal(ref q) if q.net > 0 || q.taxes.grip > 0 || q.card_cost.is_some() => {
+                Some(AccessCost::Steal {
+                    net: q.net,
+                    returned: q.taxes.grip,
+                    requirement: q.card_cost.map(|key| serde_json::json!({"key":key})),
+                })
+            }
+            D::Trash {
+                method,
+                return_grip: returned,
+            } => match method {
+                T::PowerAndStealth { .. } => Some(AccessCost::PowerAndStealth { returned }),
+                T::Virus { count, .. } => Some(AccessCost::Virus { count, returned }),
+                T::Grip { count, .. } => Some(AccessCost::Grip { count, returned }),
+                T::Sacrifice { draw, .. } => Some(AccessCost::Sacrifice { draw, returned }),
+                T::Free(_) | T::Basic(_) => {
+                    (returned > 0).then_some(AccessCost::Return { returned })
+                }
+            },
+            D::DiscardOnly { count, .. } => Some(AccessCost::DiscardOnly { count }),
+            D::Host { .. } | D::Remove { .. } | D::Leave | D::Steal(_) => None,
+        };
+        Self {
+            credits: decision.credits(),
+            clicks: match decision {
+                D::Steal(q) => (q.clicks > 0).then_some(q.clicks),
+                _ => None,
+            },
+            access_cost,
+        }
+    }
 }
 
 impl Intent {
@@ -216,26 +302,89 @@ impl Intent {
             Price {
                 credits: terms.credits.filter(|&v| v >= 0),
                 clicks: terms.clicks,
+                access_cost: None,
             }
         };
         let pick = |target| Self::Select {
             targets: [target],
             purpose: g.selection_purpose(action),
         };
+        if let Some(pick) = g.row_choice(action) {
+            let ice = card(pick.ice);
+            return Some(match pick.operation {
+                RowOperation::Break | RowOperation::Fire => Self::Subroutine {
+                    ice,
+                    index: pick.index,
+                    effect: pick.operation.key(),
+                },
+                operation => Self::Row {
+                    source: ice,
+                    breaker: match operation {
+                        RowOperation::Keep(uid) => Some(card(uid)),
+                        _ => None,
+                    },
+                    amount: pick.index + 1,
+                    mode: operation.key(),
+                },
+            });
+        }
+        if let Action::Encounter(c) = action
+            && let Some(decision) = g.access_quote(*c)
+        {
+            use AccessDecision as D;
+            let price = Price::access(&decision);
+            let target = card(g.accessed_card()?);
+            let source = decision.source().map(card);
+            return Some(match decision {
+                D::Steal(_) => Self::Steal {
+                    card: target,
+                    price,
+                },
+                D::Trash { .. } => Self::Trash {
+                    card: target,
+                    source,
+                    price,
+                },
+                D::Leave => Self::Leave { card: target },
+                D::Host { .. } | D::Remove { .. } | D::DiscardOnly { .. } => Self::Ability {
+                    source: source?,
+                    target: Some(target),
+                    index: None,
+                    mode: match decision {
+                        D::Host { .. } => Some("host"),
+                        D::Remove { .. } => Some("remove-access"),
+                        D::DiscardOnly { .. } => Some("discard-only"),
+                        _ => None,
+                    },
+                    price,
+                },
+            });
+        }
         if let Some(reply) = g.reply(action) {
             let source = g
                 .reply_source(action)
                 .map(card)
                 .filter(|r| matches!(r, Reference::Card(_)));
+            let kind = match reply {
+                Reply::Access(AccessReply::Power(_)) => Some("powerAccess"),
+                Reply::Access(AccessReply::Virus(_)) => Some("virusAccess"),
+                Reply::Access(AccessReply::Free(_)) => Some("freeAccess"),
+                Reply::Deposit(_) => Some("deposit"),
+                _ => None,
+            };
             return Some(Self::Choice {
+                reply: kind,
                 value: Some(reply.value()?),
                 source,
-                instruction: trace7_live::manual::view::reply_instruction(g, action),
+                instruction: if kind.is_none() {
+                    trace7_live::manual::view::reply_instruction(g, action)
+                } else {
+                    None
+                },
                 server: None,
                 purpose: None,
             });
         }
-        let access = || Some(card(g.accessed_card()?));
         Some(match action {
             Action::Continue => {
                 if g.continue_approaches()
@@ -300,6 +449,7 @@ impl Intent {
                 types: vec![kind.as_ref().to_owned()],
             },
             Action::Runner(Runner::Area(area)) => Self::Choice {
+                reply: None,
                 value: Some(ReplyValue::Mode(area.name())),
                 source: None,
                 instruction: None,
@@ -334,11 +484,6 @@ impl Intent {
             Action::Runner(Runner::Reveal(uid)) | Action::CorpChoice(Corp::Revealed(uid)) => {
                 pick(Reference::print(g.piece(*uid)?.id))
             }
-            Action::CorpChoice(Corp::Subroutine(index)) => Self::Subroutine {
-                ice: card(g.external_firing_ice()?),
-                index: usize::from(*index),
-                effect: "fire",
-            },
             Action::Bid(n) => {
                 let prompt = g.prompt?;
                 let contest = if matches!(prompt.effect, Effect::Psi(_)) {
@@ -378,36 +523,12 @@ impl Intent {
                     pick(card(*uid))
                 }
                 Encounter::Central => Self::Choice {
+                    reply: None,
                     value: None,
                     source: None,
                     instruction: None,
                     server: Some(g.run.as_ref()?.breach_server().into()),
                     purpose: Some("access"),
-                },
-                Encounter::Leave => Self::Leave { card: access()? },
-                Encounter::HostAccess { uid, .. } => Self::Ability {
-                    source: card(*uid),
-                    target: Some(access()?),
-                    index: None,
-                    mode: None,
-                    price: price(),
-                },
-                Encounter::Steal => Self::Steal {
-                    card: access()?,
-                    price: price(),
-                },
-                Encounter::TrashWithGrip { uid, .. }
-                | Encounter::FreeTrash(uid)
-                | Encounter::TrashWithVirus(uid)
-                | Encounter::TrashWithStealth { uid, .. } => Self::Trash {
-                    card: access()?,
-                    source: Some(card(*uid)),
-                    price: price(),
-                },
-                Encounter::Trash(_) => Self::Trash {
-                    source: None,
-                    card: access()?,
-                    price: price(),
                 },
                 Encounter::ClickBreak(_) | Encounter::CreditBreak(_) | Encounter::GripBreak => {
                     Self::Ability {
@@ -432,24 +553,6 @@ impl Intent {
                     mode: Some("break"),
                     price: price(),
                 },
-                Encounter::Sub(i) => {
-                    let run = g.run.as_ref()?.displayed_encounter();
-                    let (ice, effect) = if run.phase == Window::CopyRow {
-                        (run.focus?, "fire")
-                    } else if g
-                        .prompt
-                        .is_some_and(|p| p.effect == Effect::ChooseFiringOrder)
-                    {
-                        (run.ice?, "fire")
-                    } else {
-                        (run.ice?, "break")
-                    };
-                    Self::Subroutine {
-                        ice: card(ice),
-                        index: *i,
-                        effect,
-                    }
-                }
                 Encounter::Done => Self::Pass,
                 _ => return None,
             },

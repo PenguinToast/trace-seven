@@ -2821,5 +2821,16 @@
     "changes": [
       "When several abilities trigger as you encounter ice, you now decide whether to pay the ice’s cost before another ability can spend those credits. If you resume an older game, that option appears only if you can afford it."
     ]
+  },
+  {
+    "id": "run-effects-and-replay-choices",
+    "title": "Run effects and replay choices",
+    "changes": [
+      "If you lose Virtuoso during a run, you still get the HQ breach you already earned.",
+      "If you reinstall Heliamphora during a breach of Archives, it can host another card.",
+      "Aumakua can now gain a virus counter if you install it during a breach and neither steal nor trash any accessed cards.",
+      "Replays now distinguish ordering subroutines from resolving them and show costs for stealing or trashing accessed cards.",
+      "In Skirmish, the Runner bot now considers credits left on installed cards when planning another run."
+    ]
   }
 ]

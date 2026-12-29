@@ -6,7 +6,7 @@ use crate::{
 };
 use trace7_cards::{
     ability::Text,
-    behavior::{Decision, Label},
+    behavior::{BranchChoice, Decision},
     orders::modes::{Benefit, Target},
 };
 
@@ -18,9 +18,9 @@ impl Game {
         })
     }
 
-    /// Return the stable choice identifier and the card-owned message key.
-    /// The caller controls whether this decision is visible to the viewer.
-    pub fn printed_choice(&self, action: &Action) -> Option<(&'static str, &'static str)> {
+    /// A mode keeps its identity whether the printed instruction has a
+    /// fixed caption or quotes a live quantity. Disclosure is per viewer.
+    pub fn printed_choice(&self, action: &Action) -> Option<(&'static str, Text)> {
         let prompt = self.prompt?;
         match (prompt.effect, action) {
             (
@@ -28,7 +28,7 @@ impl Game {
                 Action::Encounter(crate::run::Choice::Alternative(
                     trace7_cards::ice::Alternative::PayTags(1),
                 )),
-            ) => Some(("tag", "Take 1 tag")),
+            ) => Some(("tag", Text::Key("Take 1 tag"))),
             (Effect::RezPayment(_), Action::Answer(yes))
                 if matches!(
                     self.rez_cost(prompt.source),
@@ -36,9 +36,9 @@ impl Game {
                 ) =>
             {
                 Some(if *yes {
-                    ("publicity", "Take 1 bad publicity")
+                    ("publicity", Text::Key("Take 1 bad publicity"))
                 } else {
-                    ("tag", "Remove 1 tag")
+                    ("tag", Text::Key("Remove 1 tag"))
                 })
             }
             (Effect::Resolve(event), Action::Answer(yes)) => {
@@ -46,12 +46,7 @@ impl Game {
                 else {
                     return None;
                 };
-                let Label::Mode {
-                    id,
-                    label: Text::Key(label),
-                    ..
-                } = options.branch(*yes).label
-                else {
+                let BranchChoice::Mode { id, label, .. } = options.branch(*yes).choice else {
                     return None;
                 };
                 Some((id, label))
@@ -68,9 +63,9 @@ impl Game {
                     return None;
                 };
                 Some(if self.has_mode_target(requires) {
-                    (id.name(), label)
+                    (id.name(), Text::Key(label))
                 } else {
-                    (empty_mode, empty)
+                    (empty_mode, Text::Key(empty))
                 })
             }
             _ => None,

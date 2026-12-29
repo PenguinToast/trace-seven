@@ -1,6 +1,6 @@
 //! Shared public offers and quotes for Corp turn-start effects.
 use crate::ability::Text;
-use crate::behavior::{Branch, Choice, Decision, Handler, Label, Prompt};
+use crate::behavior::{Branch, Choice, Confirmation, Decision, Handler, Label, Prompt};
 use crate::reactions::Quote;
 use crate::{CorpEffect, Definition, Effect, Event, behavior::when, on};
 use trace7_catalog::Side;
@@ -49,8 +49,8 @@ pub(crate) const fn may_draw(event: Event) -> crate::Trigger {
         Decision::Choose(Choice {
             side: Side::Corp,
             prompt: Prompt::Message(Text::Key("Draw a card?")),
-            yes: Branch::steps(Label::PublicPurpose("draw"), &[Effect::Draw(COUNT)]),
-            no: Branch::steps(Label::PublicPurpose("draw"), &[]),
+            yes: Branch::steps(Confirmation::Draw, &[Effect::Draw(COUNT)]),
+            no: Branch::steps(Confirmation::Draw, &[]),
         })
     }
     match event {

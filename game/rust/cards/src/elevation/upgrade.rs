@@ -1,7 +1,9 @@
-use crate::behavior::{Branch, Choice, Decision, Label, Prompt, when};
+use crate::behavior::{Branch, Choice, Decision, Label, Prompt};
 use crate::eligibility::Timing;
 use crate::orders::Rule;
 use crate::shared::prelude::*;
+
+const MITRA_GAIN: i16 = 3;
 
 pub(crate) const CARDS: crate::Definitions = &[
     (
@@ -47,26 +49,32 @@ pub(crate) const CARDS: crate::Definitions = &[
                 }),
                 ..Timing::DEFAULT
             },
-            triggers: &[when(Event::ApproachIce, |_| {
-                Decision::Choose(Choice {
-                    side: Side::Corp,
-                    prompt: Prompt::Message(Source("Trash {0} for 3 credits and a possible swap?")),
-                    yes: Branch::steps(
-                        Label::Preview(crate::ability::Text::Key("Trash")),
-                        const {
-                            &[
-                                Effect::TrashSelf,
-                                Effect::Gain(3),
-                                selection(Selection::SwapApproached),
-                            ]
-                        },
-                    ),
-                    no: Branch::new(
-                        Label::Preview(crate::ability::Text::Key("Keep upgrade")),
-                        |_| Ok(()),
-                    ),
-                })
-            })],
+            triggers: &[crate::Trigger::preview(
+                Event::ApproachIce,
+                crate::TurnQuestion::TrashForCreditsAndSwap(MITRA_GAIN),
+                |_| {
+                    Decision::Choose(Choice {
+                        side: Side::Corp,
+                        prompt: Prompt::Message(Source(
+                            "Trash {0} for 3 credits and a possible swap?",
+                        )),
+                        yes: Branch::steps(
+                            Label::Preview(crate::ability::Text::Key("Trash")),
+                            const {
+                                &[
+                                    Effect::TrashSelf,
+                                    Effect::Gain(MITRA_GAIN),
+                                    selection(Selection::SwapApproached),
+                                ]
+                            },
+                        ),
+                        no: Branch::new(
+                            Label::Preview(crate::ability::Text::Key("Keep upgrade")),
+                            |_| Ok(()),
+                        ),
+                    })
+                },
+            )],
             order_rule: Some(&Rule::ReplaceIce {
                 archives: true,
                 prompt: "Replace {0}?",

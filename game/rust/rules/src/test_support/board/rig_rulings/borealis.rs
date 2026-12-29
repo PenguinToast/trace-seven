@@ -148,6 +148,50 @@ fn a_failed_mark_never_uses_virtuoso_but_a_replaced_breach_does_even_across_rein
 }
 
 #[test]
+fn warroid_trashing_virtuoso_during_the_mark_breach_cannot_undo_its_delayed_hq_breach() {
+    use super::super::ice_rows::restore;
+    let mut g = marked();
+    let console = g.rig[0].uid;
+    let other = rig(&mut g, "daily_casts");
+    let tracker = rez(&mut g, "warroid_tracker", "rd");
+    add(&mut g, "hedge_fund");
+    approach(&mut g, "rd");
+    drive(
+        &mut g,
+        |g| g.accessed_card() == Some(tracker),
+        |_, m| prefer(m, Encounter(Choice::Root(tracker))),
+    );
+    for mut branch in [restore(&g), g] {
+        let price = branch.trash_cost(piece(&branch, tracker)).unwrap();
+        branch.apply(Encounter(Choice::Trash(price))).unwrap();
+        drive(
+            &mut branch,
+            |g| has(&g.runner.discard, console),
+            |g, m| {
+                prefer(m, Action::Bid(0))
+                    .or_else(|| target(g, m, console))
+                    .or_else(|| target(g, m, other))
+            },
+        );
+        assert!(has(&branch.corp.discard, tracker));
+        for mut end in [restore(&branch), branch] {
+            end.begin_recording();
+            drive(&mut end, done, |g, m| {
+                target(g, m, other).or_else(|| prefer(m, Encounter(Choice::Leave)))
+            });
+            assert!(has(&end.runner.discard, other));
+            assert_eq!(
+                access_servers(&end)
+                    .into_iter()
+                    .filter(|s| *s == "hq")
+                    .count(),
+                1
+            );
+        }
+    }
+}
+
+#[test]
 fn ending_an_encounter_inside_an_off_run_virtuoso_breach_leaves_the_next_access() {
     ruling!(virtuoso_forced_encounter);
     let mut g = marked();

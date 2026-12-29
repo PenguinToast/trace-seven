@@ -6,8 +6,8 @@ use crate::{Effect, Source, corp_extra::orders};
 use serde::Serialize;
 use trace7_cards::{CorpEffect, Selection, ice::Template};
 
-#[derive(Serialize)]
-enum Operation {
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+pub enum RowOperation {
     Break,
     Keep(Uid),
     Order,
@@ -26,7 +26,7 @@ enum Instance {
 
 #[derive(Serialize)]
 struct Target {
-    operation: Operation,
+    operation: RowOperation,
     ice: Source,
     origin: RowOrigin,
     template: Template,
@@ -43,6 +43,28 @@ enum Binding<'a> {
         identified: bool,
     },
     Action(&'a Action),
+}
+
+/// A row number is local to a single layout. The command determines
+/// why this particular ice and row were selected.
+pub struct RowChoice {
+    pub operation: RowOperation,
+    pub ice: Uid,
+    pub index: usize,
+}
+
+impl RowOperation {
+    /// Public name, excluding the private handle of a paid exception.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Break => "break",
+            Self::Keep(_) => "keep",
+            Self::KeepPaid(_) => "keep-paid",
+            Self::Order => "order",
+            Self::Copy => "copy",
+            Self::Fire => "fire",
+        }
+    }
 }
 
 impl Game {
@@ -75,7 +97,8 @@ impl Game {
             .unwrap_or(Binding::Action(action))
     }
 
-    fn subroutine_target(&self, action: &Action) -> Option<Target> {
+    pub fn row_choice(&self, action: &Action) -> Option<RowChoice> {
+        use RowOperation as Operation;
         let (operation, uid, index) = match *action {
             Action::Encounter(Choice::Sub(index)) => {
                 let run = self.run.as_ref()?;
@@ -104,6 +127,19 @@ impl Game {
             ),
             _ => return None,
         };
+        Some(RowChoice {
+            operation,
+            ice: uid,
+            index,
+        })
+    }
+
+    fn subroutine_target(&self, action: &Action) -> Option<Target> {
+        let RowChoice {
+            operation,
+            ice: uid,
+            index,
+        } = self.row_choice(action)?;
         let ice = self.piece(uid)?;
         let (_, mut rows) = live_layout(self, ice);
         let (origin, row) = rows.nth(index)?;

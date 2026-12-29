@@ -393,7 +393,7 @@ fn contingent_trace_does_not_quote_a_guaranteed_reduction() {
 fn every_registered_damage_preventer_has_a_price_and_outcome_case() {
     use crate::{
         Effect, Event,
-        cards::behavior::{Decision, Label, Payment},
+        cards::behavior::{BranchChoice, Decision, Label, Payment},
         definition,
     };
     use std::collections::BTreeSet;
@@ -424,8 +424,11 @@ fn every_registered_damage_preventer_has_a_price_and_outcome_case() {
                         return false;
                     };
                     matches!(
-                        choice.yes.label,
-                        Label::Prevent(..) | Label::PreventForClicks { .. }
+                        choice.yes.choice,
+                        BranchChoice::Confirm {
+                            label: Label::Prevent(..) | Label::PreventForClicks { .. },
+                            ..
+                        }
                     ) || matches!(choice.yes.payment, Payment::AvoidDamage { .. })
                 });
             (before || opt_out).then(|| id.name())

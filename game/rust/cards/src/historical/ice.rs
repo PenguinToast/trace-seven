@@ -1,4 +1,6 @@
-use crate::behavior::{Branch, Choice, Count, Damage::Net, Decision, Label, Prompt, when};
+use crate::behavior::{
+    Branch, Choice, Confirmation, Count, Damage::Net, Decision, Label, Prompt, when,
+};
 use crate::ice::{
     CopyScope, CoreOffer, ExtraRows, Hit, InstallFrom, Mode, OnDecline, Penalty, RowCount,
     Strength, Subroutine::*, Trash as TrashTarget, TrashChoice, TrashPrompt, pay_end,
@@ -632,7 +634,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     side: Side::Runner,
                     prompt: Prompt::Source,
                     yes: Branch::new(
-                        Label::Mode {
+                        crate::behavior::BranchChoice::Mode {
                             id: "score",
                             label: Key("Add to your score area for −1 agenda point"),
                             terms: None,
@@ -640,7 +642,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                         |g| g.add_to_score(Side::Runner, -1),
                     ),
                     no: Branch::new(
-                        Label::EndRun(Text::Join(
+                        crate::behavior::BranchChoice::EndRun(Text::Join(
                             &Text::Credits("Corp gains {credits}", 4),
                             &Key("End the run"),
                         )),
@@ -675,9 +677,9 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::PayToTrigger,
-                    yes: Branch::steps(Label::Optional, &[Effect::EncounterCopy])
+                    yes: Branch::steps(Confirmation::Optional, &[Effect::EncounterCopy])
                         .paying(crate::behavior::Price::credits(3)),
-                    no: Branch::steps(Label::Optional, &[]),
+                    no: Branch::steps(Confirmation::Optional, &[]),
                 })
             })],
             order_rule: Some(&crate::orders::Rule::Target(
@@ -2216,7 +2218,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     side: Side::Corp,
                     prompt: Prompt::Source,
                     yes: Branch::new(
-                        Label::Mode {
+                        crate::behavior::BranchChoice::Mode {
                             id: "credit",
                             label: crate::ability::Text::Number("Gain {0}₡", 1),
                             terms: None,
@@ -2224,7 +2226,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                         |g| g.gain(Side::Corp, 1),
                     ),
                     no: Branch::new(
-                        Label::Mode {
+                        crate::behavior::BranchChoice::Mode {
                             id: "draw",
                             label: crate::ability::Text::Key("Draw 1 card"),
                             terms: None,

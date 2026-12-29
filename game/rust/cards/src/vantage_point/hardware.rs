@@ -3,19 +3,19 @@ use crate::selection::trade::{Area, Payment, Trade};
 use crate::shared::prelude::*;
 
 fn tag_for_access(g: &crate::behavior::Context) -> Decision {
-    use crate::behavior::{Branch, Choice, Label, Prompt};
+    use crate::behavior::{Branch, Choice, Confirmation, Prompt};
     let purpose = if g.access_at_limit {
-        "accessLimit"
+        Confirmation::AccessLimit
     } else {
-        "optional"
+        Confirmation::Optional
     };
     Decision::Choose(Choice {
         side: Side::Runner,
         prompt: Prompt::Message(Key("Take 1 tag for an additional access?")),
-        yes: Branch::new(Label::Purpose(purpose), |g| {
+        yes: Branch::new(purpose, |g| {
             g.queue(&[Effect::Tag(1), Effect::Runner(RunnerEffect::ExtraAccess(1))])
         }),
-        no: Branch::new(Label::Purpose(purpose), |_| Ok(())),
+        no: Branch::new(purpose, |_| Ok(())),
     })
 }
 

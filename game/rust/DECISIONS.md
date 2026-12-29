@@ -141,6 +141,30 @@ borrowed instruction and the original owner. A new installation cannot
 inherit that choice. A card playable from the heap stays there until it
 moves, even if the permission treats it as a card in the grip.
 
+The same ownership rule applies to [AI forecasts](ai/src/lib.rs). Resolve
+active text against the acting seat's observation. Read limits and counters
+from the owner. Never add the hosted identity as a second installed source.
+
+An instruction can outlive its source. [Virtuoso](https://nullsignal.games/blog/on-your-mark/)
+creates a delayed HQ breach when its successful mark ability resolves away
+from HQ. Losing or blanking the console before resolution can stop an
+untriggered ability. Once created, the delayed instruction belongs to the
+successful run, even across another run or a reinstall. See
+[CR 9.6.13 and 9.10](https://rules.nullsignal.games/) and the
+[run-end queue](rules/src/run/events.rs). Old explicit markers can be bound
+on load. A missing instruction cannot be inferred from the transcript.
+
+An [Archives replacement](rules/src/run/archive_host.rs) spends the allowance
+of that installation within this breach. Moving the card keeps the use.
+Reinstalling it creates a fresh allowance. A resolving event has its own
+copy binding. A player's explicit refusal for a subject remains separate.
+
+The breach records whether the Runner stole or trashed an accessed card,
+regardless of who can observe that fact at the time. At completion the
+engine checks the active abilities. A freshly installed Aumakua can
+therefore see a clean breach. It cannot erase an earlier trash. Older
+positions without a clean-breach marker retain their recorded default.
+
 For ice, ask three separate questions.
 
 | Question | Source | Example |
@@ -532,6 +556,23 @@ leaves the original position and the script entry intact. Do not stage
 an effect that moves a card or gives another player a decision after
 each pick.
 
+### The meaning of a selection
+
+[RowChoice](rules/src/run/encounter/offer.rs) resolves the operation, the
+ice and a row in the current layout. The signed binding includes the row
+origin and instance. The seat, portable script and replay can describe the
+operation without seeing those private identifiers. Choosing which row
+fires second cannot guarantee that it fires. Check the resolution events
+to learn which rows actually ran.
+
+[AccessDecision](rules/src/run/breach/decision.rs) resolves the command
+against the accessed card. Stealing uses the agenda quote, hosting and
+removing use the source's ability payment, and trashing has a specific
+method plus any additional random return from grip. Paying a grip cost
+when trash is blocked is its own decision. Record the quote in the move.
+Use the payment receipt to see what the player spent and from which
+accounts. Leave the target in the original access while payment suspends.
+
 ### Answering an instruction
 
 The [current decision](rules/src/terms/answer.rs) interprets the command.
@@ -542,6 +583,13 @@ encounter, window, batch of trashes or breach has a distinct scope.
 Use the same terms to build and accept the access menu, project it for the
 acting seat and describe it in replay. A button label is only an explanation.
 An ordered gain and draw is a sequence even though its command holds a bool.
+
+The permitted command encoding is a rule of the access offer. Adding a
+caption or changing its translation cannot change the signed choice.
+Preview eligibility belongs to the trigger and the current window. A
+printed mode owns its ID even when the credit or damage amount in the
+explanation changes. Decline scopes survive in the actor's observation
+and portable steps.
 
 ## Portable puzzles
 
@@ -620,6 +668,14 @@ typed command and disclosure boundary. [Legacy archive projection](archive/src/p
 reads the older recording's board and audience data.
 
 ## Regression checks
+
+The [decision consistency check](server/src/native/matches/timeline/consistency.rs)
+runs at signed reference positions and across the native board export.
+Inspect every single action, including siblings the test never selects.
+Reauthorize the displayed key, reject the other seat, project the actor's
+observation and materialize the saved command. Compare common operands
+at that parent. Group plans and later receipts still require independent
+execution checks. A shared wrong answer can pass a consistency check.
 
 - The [recovery branches](live/tests/recovery/branches.rs) exercise
   recorded and unrecorded decisions under manual and Smart policies.

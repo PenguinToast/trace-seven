@@ -427,16 +427,23 @@ fn access_answers_distinguish_power_price_virus_limit_and_free_choice() {
                     .uid;
                 let fact = reply_fact(&played, &action);
                 assert_eq!(fact["source"]["id"], id);
-                let text = fact["instruction"].to_string();
+                assert!(fact.get("instruction").is_none());
                 let paid = matches!(id, "nyashia" | "the_twinning");
                 if id == "pretty_mary_da_silva" {
                     assert_eq!(fact["answer"], n != 0);
                 } else {
                     assert_eq!(fact["amount"], n);
                 }
-                assert_eq!(text.contains("Decline"), n == 0);
-                assert_eq!(text.contains("Access {0}"), n > 0);
-                assert_eq!(text.contains("Spend {0}"), paid && n > 0);
+                assert_eq!(
+                    fact["reply"],
+                    if paid {
+                        "powerAccess"
+                    } else if id == "medium" {
+                        "virusAccess"
+                    } else {
+                        "freeAccess"
+                    }
+                );
                 played.apply(Runner, played.revision(), index).unwrap();
                 let mut seen = 0;
                 for _ in 0..48 {
@@ -497,7 +504,7 @@ fn replay_names_the_deposit_even_when_zero_is_selected() {
         let movement = reply_fact(&game, &Action::Deposit(n));
         assert_eq!(movement["source"]["id"], "algo_trading");
         assert_eq!(movement["amount"], n);
-        assert_eq!(movement["instruction"]["args"]["1"]["args"]["0"], n);
+        assert_eq!(movement["reply"], "deposit");
         let mut played = restore(&game);
         let i = played
             .menu(Runner)
@@ -506,5 +513,39 @@ fn replay_names_the_deposit_even_when_zero_is_selected() {
             .unwrap();
         played.apply(Runner, played.revision(), i).unwrap();
         assert_eq!(restore(&played).trusted_game().runner.credits, 8 - n);
+    }
+}
+
+#[test]
+fn quoted_access_can_be_declined_or_paid_once_from_the_saved_parent() {
+    let mut game=ManualMatch::from_puzzle(&json!({
+        "id":"price","side":"runner","clicks":4,"target":{"kind":"points"},
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":10,"deck":["napd_contract","hedge_fund"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":4,"deck":["diesel"]}
+    })).unwrap();
+    let i = proceed_to(&mut game, &Action::Run("rd".into()));
+    game.apply(Runner, game.revision(), i).unwrap();
+    let steal = Action::Encounter(RunChoice::Steal);
+    let i = proceed_to(&mut game, &steal);
+    for (group, mut played) in [("resumed", restore(&game)), ("decision", game)] {
+        let view = board::view(&played, Runner);
+        wire::checkpoint(group, &played, None, Runner, &view);
+        assert_eq!(
+            trace7_live::manual::view::action(played.trusted_game(), &steal)["creditCost"],
+            4
+        );
+        let facts = Decision::recorded_details(&played, Runner);
+        let quote = facts.iter().find(|m| m["kind"] == "steal").unwrap();
+        assert_eq!(quote["credits"], 4);
+        assert_eq!(quote["card"], json!({"id":"napd_contract"}));
+        let mut declined = restore(&played);
+        let leave = proceed_to(&mut declined, &Action::Encounter(RunChoice::Leave));
+        declined.apply(Runner, declined.revision(), leave).unwrap();
+        assert_eq!(declined.trusted_game().runner.credits, 4);
+        assert!(declined.trusted_game().runner.scored.is_empty());
+        played.apply(Runner, played.revision(), i).unwrap();
+        let after = restore(&played);
+        assert_eq!(after.trusted_game().runner.credits, 0);
+        assert_eq!(after.trusted_game().runner.scored.len(), 1);
     }
 }

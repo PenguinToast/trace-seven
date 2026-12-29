@@ -1,4 +1,6 @@
-use crate::behavior::{Branch, Choice, Damage, Decision, Label, Naming, Price, Prompt, when};
+use crate::behavior::{
+    Branch, Choice, Confirmation, Damage, Decision, Naming, Price, Prompt, when,
+};
 use crate::orders::Rule;
 use crate::orders::modes::ModeId;
 use crate::orders::modes::{Benefit as Mode, Count, Menu, Progress};
@@ -131,8 +133,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Message(Key("Pay 4 credits to avoid 1 tag?")),
-                    yes: Branch::new(Label::Optional, |_| Ok(())).paying(Price::credits(4)),
-                    no: Branch::new(Label::Optional, |game| game.tag(1)),
+                    yes: Branch::new(Confirmation::Optional, |_| Ok(())).paying(Price::credits(4)),
+                    no: Branch::new(Confirmation::Optional, |game| game.tag(1)),
                 })
             })],
             ..Definition::EMPTY

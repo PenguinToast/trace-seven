@@ -537,13 +537,7 @@ impl Parent<'_> {
         if let Some(given) = p.get("amount") {
             // A value and "Decline" can have the same result at this
             // step. Never let a missing value act as a wildcard.
-            let amount = match (a, &self.g.runner_pending) {
-                (
-                    Action::Runner(RunnerChoice::Confirm(yes)),
-                    Some(RunnerPending::AccessPower { cost, .. }),
-                ) if *cost > 0 => Some(if *yes { i64::from(*cost) } else { 0 }),
-                _ => o.amount.or_else(|| mode?.parse().ok()),
-            };
+            let amount = o.amount.or_else(|| mode?.parse().ok());
             if !given.is_i64() || given.as_i64() != amount {
                 return false;
             }
@@ -579,7 +573,7 @@ impl Parent<'_> {
     /// to typed actions. Translate at the archive boundary, including
     /// early offers, which can share a menu with ordinary paid actions.
     fn legacy_mode(&self, a: &Action) -> Option<&'static str> {
-        use cards::{Effect, behavior::Label, modes::Key, selection::Instead};
+        use cards::{Effect, behavior::BranchChoice, modes::Key, selection::Instead};
         match a {
             Action::Encounter(choice) => encounter_mode(self.g, *choice),
             Action::CorpChoice(CorpChoice::Mode(id)) => Some(id.name()),
@@ -597,11 +591,11 @@ impl Parent<'_> {
             }
             Action::Answer(yes) => {
                 if let Some(branch) = self.g.answer_branch(a) {
-                    return branch.mode().or(match branch.label {
-                        Label::Tag => Some("tag"),
-                        Label::TakeTags(_) => Some("take-tag"),
-                        Label::Pay | Label::PayCredits => Some("pay"),
-                        Label::EndRun(_) => Some("end"),
+                    return branch.mode().or(match branch.choice {
+                        BranchChoice::Tag => Some("tag"),
+                        BranchChoice::TakeTags(_) => Some("take-tag"),
+                        BranchChoice::Pay { .. } => Some("pay"),
+                        BranchChoice::EndRun(_) => Some("end"),
                         _ => None,
                     });
                 }
@@ -897,36 +891,58 @@ mod tests {
 
     #[test]
     fn a_numbered_access_spends_the_recorded_counter_on_the_pending_source() {
-        let mut game = runner_turn();
-        let g = &mut game.game;
-        let mut card = g.runner.hand.pop().unwrap();
-        card.id = id("the_twinning").unwrap();
-        card.faceup = true;
-        card.power = 1;
-        let source = card.uid;
-        g.rig.push(card);
-        g.apply(Action::Run("rd".into())).unwrap();
-        for _ in 0..32 {
-            game.menu = g.actions();
-            if matches!(g.runner_pending, Some(RunnerPending::AccessPower { .. })) {
-                break;
+        for (print, held, limit, confirm) in [
+            ("the_twinning", 1, 1, false),
+            ("the_twinning", 3, 2, false),
+            ("nyashia", 2, 1, true),
+            ("wake_implant_v2a_jrj", 1, 1, true),
+            ("wake_implant_v2a_jrj", 4, 3, false),
+        ] {
+            let mut game = runner_turn();
+            let g = &mut game.game;
+            let mut card = g.runner.hand.pop().unwrap();
+            card.id = id(print).unwrap();
+            card.faceup = true;
+            card.power = held;
+            let source = card.uid;
+            g.rig.push(card);
+            g.apply(Action::Run("rd".into())).unwrap();
+            for _ in 0..32 {
+                game.menu = g.actions();
+                if matches!(g.runner_pending, Some(RunnerPending::AccessPower { .. })) {
+                    break;
+                }
+                g.apply(Action::Continue).unwrap();
             }
-            g.apply(Action::Continue).unwrap();
+            let mut saved = json!({
+                "kind":"choice","actor":"runner",
+                "source":{"id":print,"uid":g.uid(source)}
+            });
+            game.menu.reverse();
+            let offers = game.observation(Side::Runner).unwrap().offers;
+            assert_eq!(offers.len(), 1 + limit as usize);
+            for n in 0..=limit {
+                saved["amount"] = n.into();
+                let selected = only(&game, &saved);
+                let expected = if confirm {
+                    RunnerChoice::Confirm(n == 1)
+                } else {
+                    RunnerChoice::Amount(n)
+                };
+                assert_eq!(selected, Action::Runner(expected));
+                let i = game.menu.iter().position(|a| a == &selected).unwrap();
+                assert_eq!(offers[i].amount, Some(i64::from(n)));
+                let mut branch = game.game.clone();
+                branch.apply(selected).unwrap();
+                assert_eq!(branch.piece(source).unwrap().power, held - n);
+                assert_eq!(branch.run.as_ref().unwrap().total, 1 + n as usize);
+            }
+            saved["amount"] = (limit + 1).into();
+            assert!(candidates(&game, &saved).is_empty());
+            saved["amount"] = 1.into();
+            saved["source"]["uid"] = "other-copy".into();
+            assert!(candidates(&game, &saved).is_empty());
         }
-        let mut saved = json!({
-            "kind":"choice","actor":"runner","amount":1,
-            "source":{"id":"the_twinning","uid":g.uid(source)}
-        });
-        let selected = only(&game, &saved);
-        assert_eq!(selected, Action::Runner(RunnerChoice::Amount(1)));
-        saved["amount"] = 2.into();
-        assert!(candidates(&game, &saved).is_empty());
-        saved["amount"] = 1.into();
-        saved["source"]["uid"] = "other-copy".into();
-        assert!(candidates(&game, &saved).is_empty());
-        game.game.apply(selected).unwrap();
-        assert_eq!(game.game.piece(source).unwrap().power, 0);
-        assert_eq!(game.game.run.as_ref().unwrap().total, 2);
     }
 
     #[test]

@@ -124,10 +124,8 @@ fn source_offer(g: &Game) -> Option<(Uid, RunOffer)> {
         RunOffer::OtherRoot
     } else if let Some((target, extra)) = r.replacement(g) {
         RunOffer::Alternate(target, extra)
-    } else if let Some(replacement) = crate::resource::replacement(d, &r.server) {
-        RunOffer::Resource(replacement)
     } else {
-        return None;
+        RunOffer::Resource(crate::resource::replacement(d, &r.server)?)
     };
     Some((source, offer))
 }

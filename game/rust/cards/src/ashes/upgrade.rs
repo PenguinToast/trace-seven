@@ -1,4 +1,4 @@
-use crate::behavior::{Branch, Choice, Decision, Label, Prompt, when};
+use crate::behavior::{Branch, Choice, Confirmation, Decision, Label, Prompt, when};
 use crate::orders::modes::ModeId;
 use crate::orders::modes::{Benefit, Count, Menu, Progress};
 use crate::shared::prelude::*;
@@ -173,8 +173,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                     prompt: Prompt::Message(Key(
                         "Take 1 tag to keep the Corp from removing 1 bad publicity?",
                     )),
-                    yes: Branch::new(Label::Optional, |g| g.unpreventable_tag(1)),
-                    no: Branch::new(Label::Optional, |g| {
+                    yes: Branch::new(Confirmation::Optional, |g| g.unpreventable_tag(1)),
+                    no: Branch::new(Confirmation::Optional, |g| {
                         g.queue(&[Effect::RemoveBadPublicity(1)])
                     }),
                 })

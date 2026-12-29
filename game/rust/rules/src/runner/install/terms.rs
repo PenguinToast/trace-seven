@@ -133,7 +133,7 @@ impl Terms {
         }
     }
 
-    pub(in crate::runner) fn from_heap(&self, uid: Uid) -> bool {
+    pub(in crate::runner) fn selected_from_heap(&self, uid: Uid) -> bool {
         self.selected
             .as_ref()
             .is_some_and(|s| s.uid == Some(uid) && s.from == Location::Discard)

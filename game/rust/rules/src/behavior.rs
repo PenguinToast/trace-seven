@@ -181,16 +181,23 @@ impl Game {
     }
 
     pub(crate) fn public_question(&self, uid: Uid, event: Event) -> bool {
-        use trace7_cards::behavior::Label;
+        let Some(question) = self
+            .piece(uid)
+            .and_then(|p| crate::StartQuestion::for_card(self, p, event))
+        else {
+            return false;
+        };
+        if question.instruction() != crate::Effect::Resolve(event) {
+            return false;
+        }
         let Ok((_, Decision::Choose(choice))) = self.card_instruction(uid, event, Side::Corp, None)
         else {
             return false;
         };
         choice.side == Side::Corp
-            && [choice.yes, choice.no].iter().all(|branch| {
-                matches!(branch.label, Label::Preview(_) | Label::PublicPurpose(_))
-                    && self.can_pay(choice.side, uid, branch)
-            })
+            && [choice.yes, choice.no]
+                .iter()
+                .all(|branch| self.can_pay(choice.side, uid, branch))
     }
 
     pub fn decision_for(&self, uid: Uid, event: Event) -> Result<Decision> {
@@ -472,7 +479,7 @@ impl Game {
             }
             (Decision::Choose(choice), None) => {
                 let side = choice.side;
-                if matches!(choice.prompt, trace7_cards::behavior::Prompt::TopRd(_)) {
+                if choice.inspects_top_rd() {
                     if side != Side::Corp || context.game.corp.deck.is_empty() {
                         return Err("Invalid R&D focus");
                     }

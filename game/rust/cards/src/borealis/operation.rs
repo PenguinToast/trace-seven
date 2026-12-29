@@ -1,5 +1,5 @@
 use crate::batches::Plan;
-use crate::behavior::{Branch, Choice, Damage, Decision, Label, Prompt, when};
+use crate::behavior::{Branch, Choice, Confirmation, Damage, Decision, Prompt, when};
 use crate::combat::{Amount, Facts, Hit, Instruction};
 use crate::orders::{Batch, Rule};
 use crate::selection::{Destination, Target as Pick};
@@ -221,8 +221,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                             "Give both players {0} credits?",
                             EACH.into(),
                         )),
-                        yes: Branch::share_credits(Label::Optional, EACH),
-                        no: Branch::new(Label::Optional, |_| Ok(())),
+                        yes: Branch::share_credits(Confirmation::Optional, EACH),
+                        no: Branch::new(Confirmation::Optional, |_| Ok(())),
                     }
                 }),
             ],

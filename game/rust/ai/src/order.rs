@@ -75,7 +75,7 @@ fn key(a: &Offer) -> impl Ord + '_ {
                 .map(|(event, rank)| (event.map(|e| e as usize), rank)),
             a.ability_mode,
             a.dynamic_ability.map(|d| d as u8),
-            a.sub_index,
+            (a.sub_operation, a.sub_index),
         ),
         (
             a.click_cost,

@@ -50,12 +50,14 @@ pub enum Choice {
     TrashAmount,
 }
 
+type AfterPayment = fn(Paid) -> Result<Option<Consequence>>;
+
 #[derive(Clone, Copy)]
 pub struct Offer {
     pub limit: usize,
     pub cost: Cost,
     pub choice: Choice,
-    after: Option<fn(Paid) -> Result<Option<Consequence>>>,
+    after: Option<AfterPayment>,
 }
 
 /// The selected amount and the unspent counters on the activating copy.
@@ -125,7 +127,7 @@ impl Offer {
     pub fn confirm(limit: usize, cost: Cost) -> Self {
         Self::new(limit, cost, Choice::Confirm)
     }
-    pub fn then(self, after: fn(Paid) -> Result<Option<Consequence>>) -> Self {
+    pub fn then(self, after: AfterPayment) -> Self {
         Self {
             after: Some(after),
             ..self

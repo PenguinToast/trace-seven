@@ -11,6 +11,16 @@ pub(super) struct Funding {
     pub cards: i64,
 }
 
+impl Funding {
+    pub(super) fn budget(self, clicks: i64) -> planning::Spend {
+        planning::Spend {
+            credits: self.cash + self.temporary,
+            clicks,
+            cards: self.cards,
+        }
+    }
+}
+
 /// Cash and grip at access. The fee includes any pool credits reserved
 /// for prevention. Only the uncovered hits are charged to grip.
 pub(crate) struct TrashQuote {
@@ -756,14 +766,10 @@ impl Breach {
             && !card.suppressed
             && rules(card).is_some_and(|d| d.modifiers.contains(&Modifier::TrashRequired)))
             || !self.trashable
-                && seat
-                    .rig()
-                    .filter(|p| !p.suppressed)
-                    .filter_map(Visible::print)
-                    .any(|id| {
-                        effects(id, Event::FirstTrashableAccess)
-                            .any(|fx| matches!(fx, Effect::Runner(RunnerEffect::RequireTrash)))
-                    })
+                && seat.runner_texts().any(|id| {
+                    effects(id, Event::FirstTrashableAccess)
+                        .any(|fx| matches!(fx, Effect::Runner(RunnerEffect::RequireTrash)))
+                })
     }
 
     fn steal(
@@ -1080,10 +1086,7 @@ impl Seat<'_> {
             })
         };
         if self
-            .rig()
-            .filter(|p| !p.suppressed)
-            .filter_map(Visible::print)
-            .chain(v.runner.active_identity)
+            .runner_texts()
             .chain(v.corp.active_identity)
             .chain(
                 v.servers

@@ -1,7 +1,7 @@
 //! The trace supplies a menu index, never an authorization token. Use this
 //! table's signed offers to exercise the same checks as a live command.
 use super::{ManualMatch, Match, Side, TestResult, Timing};
-use crate::native::matches::{board::SignedMenu, plan::Request};
+use crate::native::matches::plan::Request;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -64,14 +64,6 @@ pub(super) fn check_menu(
         actions(by.other()).is_empty(),
         "Opponent received actor menu"
     );
-    let legal = timing.player_indices(game, by).collect::<Vec<_>>();
-    assert_eq!(actions(by).len(), legal.len(), "Incomplete player menu");
-    let actor = SignedMenu::new(table, game, by);
-    let peer = SignedMenu::new(table, game, by.other());
-    for (offer, index) in actions(by).iter().zip(legal) {
-        let key = offer["key"].as_str().ok_or("Missing action key")?;
-        assert_eq!(actor.authorize(key)?, index, "Key selected another action");
-        assert!(peer.authorize(key).is_err(), "Opponent could use actor key");
-    }
+    super::super::consistency::check(table, game, by, timing, &views[by as usize]);
     Ok(())
 }

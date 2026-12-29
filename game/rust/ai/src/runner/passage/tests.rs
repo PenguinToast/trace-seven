@@ -47,6 +47,67 @@ fn projected_event_spends_only_the_needed_shared_credits_before_bypass() {
     }
 }
 
+#[test]
+fn a_sample_spends_expiring_money_first_and_the_used_holder_stays_spent() {
+    let mut p = table(json!([]), json!(["cezve"]), &[]);
+    p.game.rig[0].credits = 2;
+    p.game.bad_pub = 1;
+    let v = p.observe();
+    let seat = Seat::new(&v, &p.memory, p.context());
+    let route = attack(&seat, "");
+    let (mut funds, clicks) = route.at_access();
+    assert_eq!(funds.temporary, 3);
+    for (price, next) in [(1, 3), (2, 2), (3, 1)] {
+        funds.temporary = 3 - price;
+        let retry = route.after_sample(funds, clicks).unwrap();
+        assert_eq!(retry.left.temporary, next);
+    }
+}
+
+#[test]
+fn event_cost_does_not_move_a_central_credit_to_a_flexible_holder() {
+    let p = table(
+        json!([]),
+        json!([{"id":"net_mercur","counters":{"credit":2}},{"id":"cezve","counters":{"credit":2}}]),
+        &["inside_job"],
+    );
+    let v = p.observe();
+    let seat = Seat::new(&v, &p.memory, p.context());
+    let first = attack(&seat, "inside_job");
+    assert_eq!(
+        (first.left.cash, first.left.temporary),
+        (v.runner.credits, 2)
+    );
+    let remote = Server {
+        id: "remote1".into(),
+        ..Default::default()
+    };
+    assert_eq!(first.follow_up(&remote).unwrap().left.temporary, 0);
+    assert_eq!(first.retry().unwrap().left.temporary, 2);
+}
+
+#[test]
+fn an_expiring_grant_cannot_replace_a_spent_stealth_credit() {
+    let mut p = table(
+        json!([{"id":"tollbooth","rezzed":true}]),
+        json!(["refractor",{"id":"ghost_runner","counters":{"credit":1}}]),
+        &[],
+    );
+    p.game.bad_pub = 6;
+    let v = p.observe();
+    let seat = Seat::new(&v, &p.memory, p.context());
+    let first = attack(&seat, "").cross();
+    assert!(!first.stopped);
+    assert_eq!(
+        (first.left.cash, first.left.temporary),
+        (v.runner.credits, 2)
+    );
+    let second = first.retry().unwrap();
+    assert_eq!(second.left.temporary, 6);
+    assert!(second.cross().stopped);
+    assert!(first.repeat_route(2).is_none());
+}
+
 fn attack<'a>(seat: &'a Seat<'a>, via: &str) -> Route<'a> {
     Route::launch(
         seat,

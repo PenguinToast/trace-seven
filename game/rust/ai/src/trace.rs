@@ -64,9 +64,7 @@ impl Seat<'_> {
         // Before-trace triggers have not paid out when the Corp is quoting an
         // operation. Once bidding starts, the gain is already in the bank.
         let income: i64 = self
-            .rig()
-            .filter(|p| !p.suppressed)
-            .filter_map(|p| p.id)
+            .runner_texts()
             .flat_map(|id| trace7_rules::cards::effects(id, trace7_rules::Event::BeforeTrace))
             .filter_map(|e| {
                 if let Effect::Gain(n) = e {

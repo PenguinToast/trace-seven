@@ -311,6 +311,11 @@ fn a_paid_access_trash_waits_for_the_signed_destination_on_reopen() {
         }]);
         let mut t = Table::position(data);
         t.step(Action::Run("remote1".into()));
+        until(&mut t, |t| menu(t).iter().any(|a| a["access"] == "trash"));
+        let moves = crate::native::matches::timeline::Decision::recorded_details(&t.game, Runner);
+        let charge = moves.iter().find(|m| m["kind"] == "trash").unwrap();
+        assert_eq!(charge["credits"], 3);
+        assert_eq!(charge["card"]["id"], "marilyn_campaign");
         choose(&mut t, |a| a["access"] == "trash" && a["creditCost"] == 3);
         let g = t.game.trusted_game();
         assert_eq!(g.side, Corp);

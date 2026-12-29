@@ -94,15 +94,13 @@ impl Seat<'_> {
         if !self.view.central_runs.is_empty() {
             return None;
         }
-        let d = definition(self.view.runner.active_identity?)?;
-        let q = d.optional_choice(trace7_rules::Event::FirstCentralSuccess, Default::default())?;
-        let [Effect::DrawFor(Side::Corp, n)] = q.yes.instructions()? else {
-            return None;
-        };
-        if i64::from(*n) <= self.view.corp.deck
-            || q.side != Side::Runner
-            || q.yes.price.credits != 0
-            || q.yes.price.clicks != 0
+        if !self.identity_rules().any(|d| {
+            d.optional_choice(trace7_rules::Event::FirstCentralSuccess, Default::default())
+            .is_some_and(|q| {
+                matches!(q.yes.instructions(), Some([Effect::DrawFor(Side::Corp, n)]) if i64::from(*n) > self.view.corp.deck)
+                    && q.side == Side::Runner && q.yes.price.credits == 0 && q.yes.price.clicks == 0
+            })
+        })
         {
             return None;
         }

@@ -99,17 +99,20 @@ impl Seat<'_> {
     pub(crate) fn first_core_reward(&self) -> i64 {
         let r = &self.view.runner;
         let c = &self.view.corp;
-        r.active_identity
-            .filter(|_| r.identity_used.first() != Some(&true))
-            .and_then(definition)
-            .and_then(|d| d.optional_choice(Event::FirstCore, Default::default()))
-            .and_then(|q| q.optional_sabotage())
-            .map_or(0, |terms| {
+        self.identities()
+            .filter(|owner| owner.used.first() != Some(&true))
+            .filter_map(|owner| {
+                definition(owner.print)?
+                    .optional_choice(Event::FirstCore, Default::default())?
+                    .optional_sabotage()
+            })
+            .map(|terms| {
                 r.deck
                     .min(r.draw_limit.map_or(r.deck, |n| n as i64))
                     .min(terms.draw)
                     + (c.deck + c.hand_size as i64).min(terms.amount)
             })
+            .sum()
     }
 
     fn tag_hit(&self, budget: i64) -> i64 {

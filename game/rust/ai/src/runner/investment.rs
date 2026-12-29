@@ -42,12 +42,7 @@ impl Seat<'_> {
         let runner = &self.view.runner;
         let mut cash = 0;
         let mut draw = false;
-        for id in self
-            .rig()
-            .filter(|p| !p.suppressed)
-            .filter_map(|p| p.id)
-            .chain(runner.active_identity)
-        {
+        for id in self.runner_texts() {
             cash += trash_income(id);
             draw |= effects(id, Event::PaidTrash).any(|e| matches!(e, Effect::Draw(1..)));
         }
@@ -280,9 +275,8 @@ impl Seat<'_> {
     }
 
     pub(super) fn discard_kinds(&self) -> Option<[Kind; 2]> {
-        definition(self.view.runner.active_identity?)?
-            .modifiers
-            .iter()
+        self.identity_rules()
+            .flat_map(|d| d.modifiers)
             .find_map(|m| match *m {
                 Modifier::InstallDiscarded(kinds) => Some(kinds),
                 _ => None,

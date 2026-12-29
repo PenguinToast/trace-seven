@@ -1,4 +1,4 @@
-use crate::behavior::{Branch, Choice, Decision, Label, Prompt, when};
+use crate::behavior::{Branch, Choice, Confirmation, Decision, Prompt, when};
 use crate::ice::Hit;
 use crate::shared::prelude::*;
 
@@ -319,13 +319,13 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Message(Key("Remove 1 advancement to drain 3 credits?")),
-                    yes: Branch::new(Label::Optional, |game| {
+                    yes: Branch::new(Confirmation::Optional, |game| {
                         game.spend_advancement(MESTNICHESTVO.advancement)?;
                         game.queue(&[Effect::Corp(CorpEffect::LoseRunnerCredits(
                             MESTNICHESTVO.credits,
                         ))])
                     }),
-                    no: Branch::new(Label::Optional, |_| Ok(())),
+                    no: Branch::new(Confirmation::Optional, |_| Ok(())),
                 })
             })],
             ice: Some(Ice {

@@ -281,7 +281,7 @@ impl Offer {
     }
 
     fn card_answer(&mut self, g: &Game, uid: Uid, event: crate::Event, yes: bool) {
-        use trace7_cards::behavior::{Decision, Label, Payment};
+        use trace7_cards::behavior::{BranchChoice, Decision, Payment};
         // Derive the live terms from the very same immutable card decision
         // as the menu. A price or purpose can differ between two visits.
         let choice = match g.decision_for(uid, event) {
@@ -385,9 +385,7 @@ impl Offer {
                         }
                     })
                 }
-                (Some([Effect::TrashTopRd]), Some([]))
-                    if matches!(choice.prompt, trace7_cards::behavior::Prompt::TopRd(_)) =>
-                {
+                (Some([Effect::TrashTopRd]), Some([])) if choice.inspects_top_rd() => {
                     Some(TurnQuestion::Instruction(Effect::TrashTopRd))
                 }
                 (Some([Effect::Take(n)]), Some([])) => g
@@ -447,15 +445,13 @@ impl Offer {
                 _ => None,
             },
         };
-        match &branch.label {
-            Label::Purpose(k) | Label::PublicPurpose(k) | Label::PurposeChoice(k, _) => {
-                self.pick_purpose = Some(*k)
+        match branch.choice {
+            BranchChoice::EndRun(_) => self.toll = Some(Toll::EndRun),
+            BranchChoice::Tag => self.toll = Some(Toll::Tags(1)),
+            BranchChoice::Mode { .. } => self.answer = None,
+            BranchChoice::Purpose(purpose, _) => self.pick_purpose = Some(purpose.key()),
+            BranchChoice::TakeTags(_) | BranchChoice::Pay { .. } | BranchChoice::Confirm { .. } => {
             }
-            Label::EndRun(_) => self.toll = Some(Toll::EndRun),
-            Label::Tag => self.toll = Some(Toll::Tags(1)),
-            Label::Optional => self.pick_purpose = Some("optional"),
-            Label::Mode { .. } => self.answer = None,
-            _ => (),
         }
     }
 
@@ -482,11 +478,7 @@ impl Offer {
                     self.alternative = Some(Box::new(Alternative::CorpMode(id.name())));
                 }
             }
-            Subroutine(i) => {
-                if let Some(uid) = g.external_firing_ice() {
-                    self.fire_sub(b, uid, usize::from(*i));
-                }
-            }
+            Subroutine(_) => {} // Projected by Offer::subroutine.
             SearchPile(pile) => {
                 use trace7_cards::Origin;
                 let mode = match pile {
@@ -519,7 +511,7 @@ impl Offer {
                 self.ice_types = Some(*mask);
             }
             OrderPart(uid, _) => self.target(b, *uid),
-            SkipWindow { .. } => self.mode("skip-window"),
+            SkipWindow { .. } => {}
             Predict(kind) => {
                 self.mode(kind.name());
                 self.pick_purpose = Some("predict");
@@ -616,10 +608,9 @@ impl Offer {
         let pending = g.runner_pending.as_ref();
         if let Some((_, answer)) = g.access_reply(c) {
             self.interaction = Some(Interaction::AccessCount);
-            if let Confirm(yes) = c {
-                self.answer = Some(*yes);
-            } else {
-                self.amount = Some(i64::from(answer.extra()));
+            match answer {
+                crate::terms::AccessReply::Free(yes) => self.answer = Some(yes),
+                _ => self.amount = Some(i64::from(answer.extra())),
             }
             return;
         }
@@ -663,11 +654,8 @@ impl Offer {
                 self.mode("decline");
                 self.pick_purpose = Some("replace");
             }
-            Decline
-            | Pass
-            | SkipEncounterCopies(_)
-            | SkipArchiveCopies(_)
-            | SkipProtectionCopies { .. } => self.mode("decline"),
+            Decline | Pass => self.mode("decline"),
+            SkipEncounterCopies(_) | SkipArchiveCopies(_) | SkipProtectionCopies { .. } => {}
             Confirm(yes) => {
                 self.answer = Some(*yes);
                 match pending {

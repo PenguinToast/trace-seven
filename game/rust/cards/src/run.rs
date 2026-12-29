@@ -3,6 +3,15 @@ use crate::{Definition, Effect, Event};
 use serde::{Deserialize, Serialize};
 use trace7_catalog::Side;
 
+/// How the printed instruction accepts a single available counter.
+/// Both encodings settle the same quantity. Preserve the original command
+/// when opening a paused game, regardless of the captions in this release.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PowerChoice {
+    ConfirmOne,
+    Amount,
+}
+
 /// A numbered, localized access menu. The first entry spends no counters.
 #[derive(Clone, Copy, Debug)]
 pub struct AccessAmounts {

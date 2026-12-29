@@ -1868,23 +1868,26 @@ fn a_filtered_replacement_finds_the_missing_engine_at_full_grip() {
 
 #[test]
 fn spend_the_reserve_when_it_buys_a_wider_payable_central_sample() {
-    for (tool, agenda, clicks, productive) in [
-        ("conduit", "project_atlas", 3, true),
-        ("conduit", "project_atlas", 2, false),
-        ("r_d_interface", "project_atlas", 2, true),
-        ("r_d_interface", "napd_contract", 2, false),
+    for (tool, agenda, clicks, bad_pub, productive) in [
+        ("conduit", "project_atlas", 3, 0, true),
+        ("conduit", "project_atlas", 2, 0, false),
+        ("r_d_interface", "project_atlas", 2, 0, true),
+        ("r_d_interface", "napd_contract", 2, 0, false),
+        ("r_d_interface", "napd_contract", 2, 1, false),
+        ("r_d_interface", "napd_contract", 2, 2, true),
     ] {
         let mut p = access_position(json!({
             "clicks":clicks,
             "runner":{"credits":6,"hand":[tool,"unity","carmen","cleaver","cleaver"]},
             "corp":{"hand":["hedge_fund"],"deck":["hedge_fund",agenda,"hedge_fund"]}
         }));
+        p.game.bad_pub = bad_pub;
         p.opponent = list(json!({(agenda):10,"hedge_fund":35}));
         inspect(&p, |s| {
             assert_eq!(
                 s.productive_access(print(tool), 4),
                 productive,
-                "{tool} {agenda} {clicks}"
+                "{tool} {agenda} {clicks} clicks {bad_pub} bad publicity"
             );
         });
     }

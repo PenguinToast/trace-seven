@@ -2757,7 +2757,7 @@ pub(super) fn bound_ability(
             crate::pay::ability_pay(g, uid, n)?;
             g.trash_for_ability(uid)?;
             if defer {
-                current(g)?.deferred.push(uid);
+                current(g)?.defer_successful_end(uid);
             }
         }
         _ => return Err("Unexpected encounter cost"),

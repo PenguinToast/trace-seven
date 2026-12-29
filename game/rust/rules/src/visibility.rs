@@ -223,7 +223,7 @@ impl<'a> Board<'a> {
     /// A private question can identify the top of R&D without making it
     /// visible in the pile or granting a continuous handle to this copy.
     pub fn rd_focus(&self) -> Option<&'a Piece> {
-        use trace7_cards::behavior::{Decision, Prompt};
+        use trace7_cards::behavior::Decision;
         let g = self.g;
         if self.seat == Side::Corp
             && g.side == self.seat
@@ -232,7 +232,7 @@ impl<'a> Board<'a> {
             && let Some(question) = g.prompt
             && let crate::Effect::Resolve(event) = question.effect
             && let Ok(Decision::Choose(choice)) = g.decision_for(question.source, event)
-            && matches!(choice.prompt, Prompt::TopRd(_))
+            && choice.inspects_top_rd()
         {
             g.corp.deck.first()
         } else {

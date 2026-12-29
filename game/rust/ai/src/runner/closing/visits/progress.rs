@@ -2,7 +2,7 @@
 //! within reach. Value that branch with its own remaining grip and bank.
 //! An HQ miss can recur. R&D offers a fresh sample only after removal.
 use super::*;
-use crate::runner::access::{Breach, Funding, Outcome};
+use crate::runner::access::Outcome;
 
 pub(super) struct Quote<'a> {
     pool: Breaches<'a>,
@@ -18,13 +18,6 @@ struct Breaches<'a> {
 }
 
 impl Breaches<'_> {
-    fn approach(&self, mut before: Breach) -> Option<Breach> {
-        before.clicks -= self.pass.clicks;
-        before.funds.cash -= self.pass.credits;
-        before.funds.cards -= self.pass.cards;
-        (before.clicks >= 0 && before.funds.cash >= 0 && before.funds.cards >= 0).then_some(before)
-    }
-
     fn price(&self, seat: &Seat<'_>, b: Breach, visits: usize, incentive: f64) -> f64 {
         let r = &seat.view.runner;
         if b.points >= r.goal {
@@ -44,14 +37,21 @@ impl Breaches<'_> {
         stake - cost.sequence_cost(seat, visits, false)
     }
 
-    fn second(&self, seat: &Seat<'_>, prior: Breach, first: PrintId, left: bool) -> Option<f64> {
+    fn second(
+        &self,
+        seat: &Seat<'_>,
+        route: Option<&Route<'_>>,
+        prior: Breach,
+        first: PrintId,
+        left: bool,
+    ) -> Option<f64> {
         let repeat = match self.site.id.as_str() {
             "rd" if left || seat.view.corp.deck < 2 => return None,
             "hq" if seat.view.corp.hand_size < 2 => return None,
             "hq" if left => 1. / seat.view.corp.hand_size as f64,
             _ => 0.,
         };
-        let next = self.approach(prior)?;
+        let next = prior.return_sample(self.pass, route)?;
         let miss = self.price(seat, next, 2, 0.);
         // The public read changes *where* a prize is likely to be.
         // Removing a print changes its physical count, not the odds.
@@ -98,7 +98,13 @@ impl Breaches<'_> {
     }
 
     fn estimate(&self, seat: &Seat<'_>, start: Breach, prep: Option<f64>) -> Option<(f64, f64)> {
-        let budget = self.approach(start)?;
+        let setup = Spend {
+            credits: seat.credits - start.funds.cash,
+            clicks: seat.clicks - start.clicks,
+            cards: seat.hand.len() as i64 - start.funds.cards,
+        };
+        let route = seat.sample_route(self.site, setup);
+        let budget = start.approach(self.pass, route.as_ref())?;
         let mut direct = 0.;
         let mut total = 0.;
         for sample in &self.samples {
@@ -132,7 +138,7 @@ impl Breaches<'_> {
             // Choose whether to return after learning this particular card.
             // A win, an unaffordable second entry or a retained top ends it.
             let again = if prep.is_none() && settled.points < seat.view.runner.goal {
-                self.second(seat, settled, print, out == Outcome::Leave)
+                self.second(seat, route.as_ref(), settled, print, out == Outcome::Leave)
             } else {
                 None
             };
@@ -156,11 +162,9 @@ impl Seat<'_> {
         self.memory.knowledge.top()?;
         let site = self.server("rd");
         let pass = self.repeat_cost(site, pilot)?;
-        let mut budget = self.opening_budget();
-        budget.funds.cash -= pass.credits;
-        budget.funds.cards -= pass.cards;
-        budget.clicks -= pass.clicks;
-        if budget.funds.cash < 0 || budget.funds.cards < 0 || budget.clicks <= 0 {
+        let route = self.sample_route(site, Spend::default());
+        let mut budget = self.opening_budget().approach(pass, route.as_ref())?;
+        if budget.clicks <= 0 {
             return None;
         }
         let width = self.access_width(true, Access::None, None);
@@ -185,18 +189,6 @@ impl Seat<'_> {
                 points_before: v.runner.points,
             },
         })
-    }
-
-    fn opening_budget(&self) -> Breach {
-        Breach::start(
-            self,
-            Funding {
-                cash: self.credits,
-                cards: self.hand.len() as i64,
-                ..Default::default()
-            },
-            self.clicks,
-        )
     }
 
     /// Remember a promising conditional return when passing priority.

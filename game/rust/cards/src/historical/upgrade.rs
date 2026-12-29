@@ -1,4 +1,6 @@
-use crate::behavior::{Branch, Choice, Count, Damage, Decision, Label as Answer, Prompt, when};
+use crate::behavior::{
+    Branch, Choice, Confirmation, Count, Damage, Decision, Label as Answer, Prompt, when,
+};
 use crate::eligibility::{EncounterRez, Timing};
 use crate::shared::prelude::*;
 use crate::trace::{Bid, Trace};
@@ -1016,8 +1018,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Message(Key("Purge virus counters?")),
-                    yes: Branch::steps(Answer::Optional, &[Effect::Corp(CorpEffect::Purge)]),
-                    no: Branch::steps(Answer::Optional, &[]),
+                    yes: Branch::steps(Confirmation::Optional, &[Effect::Corp(CorpEffect::Purge)]),
+                    no: Branch::steps(Confirmation::Optional, &[]),
                 })
             })],
             abilities: &[action(

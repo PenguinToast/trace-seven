@@ -133,7 +133,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     side: Side::Corp,
                     prompt: Prompt::Message(Key("Add a tag or take credits from the Runner?")),
                     yes: Branch::new(
-                        Label::Mode {
+                        crate::behavior::BranchChoice::Mode {
                             id: "tag",
                             label: Key("Give 1 tag"),
                             terms: None,
@@ -141,7 +141,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                         |game| game.tag(1),
                     ),
                     no: Branch::new(
-                        Label::Mode {
+                        crate::behavior::BranchChoice::Mode {
                             id: "take",
                             label: Key("Remove tags · take up to 5₡ each"),
                             terms: Some(&ModeTerms {

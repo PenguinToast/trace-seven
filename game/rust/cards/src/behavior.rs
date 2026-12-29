@@ -572,6 +572,12 @@ pub struct Choice {
 }
 
 impl Choice {
+    /// The question can disclose a private subject even before either
+    /// branch is selected. The caption itself never grants visibility.
+    pub fn inspects_top_rd(&self) -> bool {
+        matches!(self.prompt, Prompt::TopRd(_))
+    }
+
     pub(crate) fn runner_steps(question: Text, effects: &'static [Effect]) -> Self {
         Self {
             side: Side::Runner,
@@ -597,9 +603,79 @@ pub enum Payment {
     RevealAndTrashRandomHq(u16),
 }
 
+/// The purpose can inform policy and identify a portable answer whether
+/// the player sees Yes/No or a custom verb.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Confirmation {
+    Optional,
+    Draw,
+    Forfeit,
+    Purge,
+    AccessLimit,
+}
+
+impl Confirmation {
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Optional => "optional",
+            Self::Draw => "draw",
+            Self::Forfeit => "forfeit",
+            Self::Purge => "purge",
+            Self::AccessLimit => "accessLimit",
+        }
+    }
+
+    pub(crate) fn caption(self, text: Text) -> BranchChoice {
+        BranchChoice::Purpose(self, Some(text))
+    }
+}
+
+impl From<Confirmation> for BranchChoice {
+    fn from(purpose: Confirmation) -> Self {
+        Self::Purpose(purpose, None)
+    }
+}
+
+/// What the player commits to. A confirmation can have a stable name
+/// for replay and still be answered with Yes or No. Printed alternatives
+/// are selected by their own identifier regardless of the current wording.
+#[derive(Clone, Copy)]
+pub enum BranchChoice {
+    Confirm {
+        label: Label,
+        name: Option<&'static str>,
+    },
+    Purpose(Confirmation, Option<Text>),
+    Pay {
+        show_effect: bool,
+    },
+    TakeTags(u8),
+    Mode {
+        id: &'static str,
+        label: Text,
+        terms: Option<&'static ModeTerms>,
+    },
+    EndRun(Text),
+    Tag,
+}
+
+impl From<Label> for BranchChoice {
+    fn from(label: Label) -> Self {
+        Self::Confirm { label, name: None }
+    }
+}
+
+impl BranchChoice {
+    pub(crate) fn named(name: &'static str, label: Label) -> Self {
+        Self::Confirm {
+            label,
+            name: Some(name),
+        }
+    }
+}
+
 pub struct Branch {
-    pub label: Label,
-    mode: Option<&'static str>,
+    pub choice: BranchChoice,
     pub price: Price,
     pub payment: Payment,
     body: Body,
@@ -648,24 +724,24 @@ impl Branch {
 
     /// Equal payments are made in printed order, even if a player cannot
     /// gain credits. Neither side's receipt determines the other's amount.
-    pub(crate) fn share_credits(label: Label, each: i16) -> Self {
-        Self::with_body(label, Body::SharedIncome(each))
+    pub(crate) fn share_credits(purpose: Confirmation, each: i16) -> Self {
+        Self::with_body(purpose, Body::SharedIncome(each))
     }
 
-    pub(crate) fn impact(label: Label, impact: crate::combat::Impact) -> Self {
-        Self::with_body(label, Body::Impact(None, impact))
+    pub(crate) fn impact(choice: impl Into<BranchChoice>, impact: crate::combat::Impact) -> Self {
+        Self::with_body(choice, Body::Impact(None, impact))
     }
 
     pub(crate) fn remove_then(
-        label: Label,
+        choice: impl Into<BranchChoice>,
         reason: crate::Removal,
         impact: crate::combat::Impact,
     ) -> Self {
-        Self::with_body(label, Body::Impact(Some(reason), impact))
+        Self::with_body(choice, Body::Impact(Some(reason), impact))
     }
 
-    pub fn new(label: Label, resolve: Handler) -> Self {
-        Self::with_body(label, Body::Dynamic(resolve))
+    pub fn new(choice: impl Into<BranchChoice>, resolve: Handler) -> Self {
+        Self::with_body(choice, Body::Dynamic(resolve))
     }
 
     /// A conditional "you may trash this to..." pays a nested cost.
@@ -676,34 +752,39 @@ impl Branch {
         Self::with_body(label, Body::TrashTo(steps.into()))
     }
 
-    pub fn steps(label: Label, effects: &'static [Effect]) -> Self {
+    pub fn steps(choice: impl Into<BranchChoice>, effects: &'static [Effect]) -> Self {
         Self::with_body(
-            label,
+            choice,
             Body::Instructions(std::borrow::Cow::Borrowed(effects)),
         )
     }
 
     /// Preserve values known only when the choice opens, such as which
     /// copy is being encountered. Static branches need no heap allocation.
-    pub fn resolved_steps<const N: usize>(label: Label, effects: [Effect; N]) -> Self {
+    pub fn resolved_steps<const N: usize>(
+        choice: impl Into<BranchChoice>,
+        effects: [Effect; N],
+    ) -> Self {
         Self::with_body(
-            label,
+            choice,
             Body::Instructions(std::borrow::Cow::Owned(effects.into())),
         )
     }
 
     /// Bind the instructions to the actual copies before paying. The
     /// payment and its reactions resolve ahead of these queued steps.
-    pub fn forfeiting_self<const N: usize>(label: Label, effects: [Effect; N]) -> Self {
-        let mut branch = Self::resolved_steps(label, effects);
+    pub fn forfeiting_self<const N: usize>(
+        choice: impl Into<BranchChoice>,
+        effects: [Effect; N],
+    ) -> Self {
+        let mut branch = Self::resolved_steps(choice, effects);
         branch.payment = Payment::ForfeitSelf;
         branch
     }
 
-    fn with_body(label: Label, body: Body) -> Self {
+    fn with_body(choice: impl Into<BranchChoice>, body: Body) -> Self {
         Self {
-            mode: None,
-            label,
+            choice: choice.into(),
             price: Price::default(),
             payment: Payment::Ordinary,
             body,
@@ -713,21 +794,18 @@ impl Branch {
     /// A stable identifier for an answer with a caption-only public label.
     /// The identifier binds signed terms and is independent of translation.
     pub fn named_choice(id: &'static str, caption: Text, effects: &'static [Effect]) -> Self {
-        Self::steps(Label::Choice(caption), effects).named(id)
-    }
-
-    /// Keep a choice's identity even when its description changes with
-    /// the available targets or its implementation uses a callback.
-    pub(crate) fn named(mut self, id: &'static str) -> Self {
-        debug_assert!(self.mode().is_none());
-        self.mode = Some(id);
-        self
+        Self::steps(BranchChoice::named(id, Label::Choice(caption)), effects)
     }
 
     pub fn mode(&self) -> Option<&'static str> {
-        match &self.label {
-            Label::Mode { id, .. } => Some(*id),
-            _ => self.mode,
+        match self.choice {
+            BranchChoice::Confirm { name, .. } => name,
+            BranchChoice::Mode { id, .. } => Some(id),
+            BranchChoice::Tag
+            | BranchChoice::EndRun(_)
+            | BranchChoice::TakeTags(_)
+            | BranchChoice::Pay { .. }
+            | BranchChoice::Purpose(..) => None,
         }
     }
 
@@ -847,6 +925,7 @@ pub enum Prompt {
     Source,
 }
 
+#[derive(Clone, Copy)]
 pub enum Label {
     Answer,
     AnswerWith(Text),
@@ -855,10 +934,6 @@ pub enum Label {
         effect: Text,
         detail: Text,
     },
-    EndRun(Text),
-    PayCredits,
-    Tag,
-    PurposeChoice(&'static str, Text),
     PreventForClicks {
         clicks: u8,
         kind: Damage,
@@ -875,20 +950,9 @@ pub enum Label {
     },
     Choice(Text),
     Described(Text, &'static ModeTerms),
-    Purpose(&'static str),
-    /// An explicitly public yes/no choice. Only the preview uses this label.
+    /// Only the preview uses this label. The trigger declares eligibility.
     Preview(Text),
-    /// A public yes/no offer which keeps its normal pick purpose in both views.
-    PublicPurpose(&'static str),
-    Optional,
-    Pay,
-    TakeTags(u8),
     Prevent(Damage, u8),
-    Mode {
-        id: &'static str,
-        label: Text,
-        terms: Option<&'static ModeTerms>,
-    },
 }
 
 pub struct ModeTerms {
@@ -907,7 +971,7 @@ pub fn paid_trigger(side: Side, credits: i16, effect: Handler) -> Decision {
     Decision::Choose(Choice {
         side,
         prompt: Prompt::PayToTrigger,
-        yes: Branch::new(Label::Optional, effect).paying(Price::credits(credits)),
-        no: Branch::new(Label::Optional, |_| Ok(())),
+        yes: Branch::new(Confirmation::Optional, effect).paying(Price::credits(credits)),
+        no: Branch::new(Confirmation::Optional, |_| Ok(())),
     })
 }

@@ -3,7 +3,7 @@ import { raidChoices } from '../heist/playback.ts'
 import { printedMode } from './modeLabels.ts'
 import { validCardPayment, type CardPayment } from '../types.ts'
 import type { CounterCost, Side, View } from '../types.ts'
-import { counter } from './logMessages.ts'
+import { counter, credits } from './logMessages.ts'
 import { cardPaymentMessage, choiceAsMessage, declineRestMessage, iceKinds2026, isDeclineRestMode, pumpCounters, stealthChanges, subtypeName } from './gameplayMessages.ts'
 import { cardMention, cardName, english, joinMessages, msg, named, recordedMessage, serverSlot, validMessageData, type Message } from './messages.ts'
 import { parseStop, pauses, pauseSettings, timingChoices, timingPolicies, type Policy, type TimingChoice } from './timing.ts'
@@ -62,9 +62,26 @@ const mode: Guard<string> = (x): x is string => typeof x === 'string' && /^[a-z]
 const cost = { credits: optional(count), clicks: optional(count) }
 const counterCost: Guard<CounterCost> = (x): x is CounterCost =>
   exact(x, { type: oneOf(...pumpCounters), count }) && (x as CounterCost).count > 0
+const message: Guard<Message> = (x): x is Message => validMessageData(x) && english(x).length <= 8192
+// Only the additional components belong here. Credits and clicks already
+// have operands on the move, including when all credits must be stealth.
+const surcharges = {
+  steal: { net: count, returned: count, requirement: optional(message) },
+  return: { returned: count },
+  powerAndStealth: { returned: count },
+  virus: { count, returned: count },
+  grip: { count, returned: count },
+  sacrifice: { draw: count, returned: count },
+  discardOnly: { count },
+} satisfies Record<string, Fields>
+type AccessCost = {
+  [K in keyof typeof surcharges]: { kind: K } & Fact<(typeof surcharges)[K]>
+}[keyof typeof surcharges]
+const accessCost = optional((x): x is AccessCost => !!x && typeof x === 'object' && 'kind' in x &&
+  typeof x.kind === 'string' && Object.hasOwn(surcharges, x.kind) &&
+  exact(x, { kind: oneOf(x.kind), ...surcharges[x.kind as keyof typeof surcharges] }))
 const cardAction = { actor, card: ref, ...cost }
 const targets = list(ref)
-const message: Guard<Message> = (x): x is Message => validMessageData(x) && english(x).length <= 8192
 // A recording can refine a named trigger with its localized instruction.
 // Old tapes retain their plain references. Hidden slots and deck order
 // cannot carry that extra disclosure.
@@ -90,9 +107,9 @@ const facts = {
   credit: { actor }, draw: { actor }, purge: { actor }, 'remove-tag': { actor },
   run: { actor, server, ...cost }, approach: { actor, server, ice: optional(ref) },
   play: cardAction, rez: cardAction, score: cardAction, advance: cardAction, expend: cardAction,
-  trash: { ...cardAction, source }, steal: cardAction, leave: { actor, card: ref },
+  trash: { ...cardAction, source, accessCost }, steal: { ...cardAction, accessCost }, leave: { actor, card: ref },
   install: { ...cardAction, server: optional(server), host: optional(ref), removed: optional(targets) },
-  ability: { actor, source, target: optional(ref), mode: optional(mode), index: optional(count), ...cost },
+  ability: { actor, source, accessCost, target: optional(ref), mode: optional(mode), index: optional(count), ...cost },
   subtypes: { actor, source, types: list(oneOf(...iceKinds2026)) },
   'stealth-pump': { actor, source, change: strength },
   'counter-pump': { actor, source, counter: oneOf(...pumpCounters), strengthGain: optional(count) },
@@ -106,7 +123,7 @@ const facts = {
   'archives-pass': { actor, tools: targets, targets: optional(targets) },
   bid: { actor, contest: oneOf('psi', 'trace'), credits: count, source },
   pay: { actor, ...payment, remaining: optional(list(contribution)) },
-  choice: { actor, purpose, source, instruction: optional(message), server: optional(server), mode: optional(mode), amount: optional(count),
+  choice: { actor, purpose, source, rowBreaker: source, reply: optional(oneOf('powerAccess', 'virusAccess', 'freeAccess', 'deposit')), instruction: optional(message), server: optional(server), mode: optional(mode), amount: optional(count),
     answer: optional((x): x is boolean => typeof x === 'boolean'), ...cost },
 } satisfies Record<string, Fields>
 
@@ -131,6 +148,20 @@ export function validPlaybackMove(value: unknown): value is PlaybackMove {
       !Object.hasOwn(facts, value.kind)) return false
   if (!exact(value, { kind: oneOf(value.kind), ...facts[value.kind as keyof typeof facts] })) return false
   const move = value as PlaybackMove
+  if ('accessCost' in move && move.accessCost) {
+    const kind = move.accessCost.kind
+    if (kind === 'steal' ? move.kind !== 'steal' : kind === 'discardOnly' ? move.kind !== 'ability' :
+      move.kind !== 'trash' || (kind !== 'return' && !move.source)) return false
+    if (kind === 'powerAndStealth' && move.credits === undefined) return false
+  }
+  if (move.kind === 'choice' && move.rowBreaker &&
+      (move.mode !== 'keep' || !move.amount || !move.source || !('id' in move.rowBreaker) || !move.rowBreaker.uid || move.instruction || move.answer !== undefined || move.server)) return false
+  if (move.kind === 'choice' && move.reply) {
+    if (move.instruction || move.mode || move.server || (move.source && !('id' in move.source))) return false
+    return move.reply === 'freeAccess'
+      ? move.answer !== undefined && move.amount === undefined
+      : move.amount !== undefined && move.answer === undefined
+  }
   if (move.kind === 'choice' && move.instruction) {
     if (move.source && !('id' in move.source)) return false
     if ([move.answer, move.amount, move.mode].filter(x => x !== undefined).length !== 1 || move.server) return false
@@ -158,7 +189,7 @@ export function readPlaybackMove(value: unknown): PlaybackMove {
     // Preserve only recognized fields within structured costs and card references.
     for (const [key, field] of Object.entries(move)) {
       if (key === 'message' || key === 'instruction') move[key] = recordedMessage(field)
-      else if (key === 'cardPayment') continue
+      else if (key === 'cardPayment' || key === 'accessCost') continue
       else if ((key === 'counterBoost' || key === 'breakCounter') && field && typeof field === 'object' && !Array.isArray(field)) {
         const { type, count } = field as CounterCost
         move[key] = { type, count }
@@ -237,6 +268,19 @@ function selection(purpose: Extract<PlaybackMove, { kind: 'select' }>['purpose']
     default: return msg('Select {0}', cards)
   }
 }
+function surcharge(cost?: AccessCost): Message | undefined {
+  if (!cost) return
+  const returned = 'returned' in cost && cost.returned ? msg('return {0} random cards', cost.returned) : undefined
+  switch (cost.kind) {
+    case 'return': return returned
+    case 'steal': return parts(cost.net ? msg('{0} net damage', cost.net) : undefined, cost.requirement, returned)
+    case 'powerAndStealth': return parts(counter(1, 'power'), returned)
+    case 'virus': return parts(counter(cost.count, 'virus'), returned)
+    case 'sacrifice': return parts(msg('Trash this card'), msg('Draw {0}', cost.draw), returned)
+    case 'grip': case 'discardOnly': return parts(msg('Trash {0}', parts(msg('Grip'), msg('{0}', cost.count))), returned)
+  }
+}
+
 function verb({ kind, source, mode }: Extract<PlaybackMove, { kind: 'choice' | 'ability' }>) {
   if (!mode) return
   if (!source || 'id' in source) {
@@ -333,14 +377,16 @@ export function moveMessage(move: PlaybackMove, before?: View): Message {
     case 'rez': return parts(msg('Rez {0}', name(move.card)), price)
     case 'score': return msg('Score {0}', name(move.card))
     case 'advance': return parts(msg('Advance {0}', name(move.card)), price)
-    case 'trash': return parts(from, msg('Trash {0}', name(move.card)), price)
-    case 'steal': return parts(msg('Steal {0}', name(move.card)), price)
+    case 'trash': return parts(from, msg('Trash {0}', name(move.card)),
+      move.accessCost?.kind === 'powerAndStealth' ? credits(move.credits!, true) : price, surcharge(move.accessCost))
+    case 'steal': return parts(msg('Steal {0}', name(move.card)), price, clicks, surcharge(move.accessCost))
     case 'leave': return parts(msg('Leave card'), name(move.card))
     case 'expend': return parts(msg('Expend'), name(move.card), price, clicks)
     case 'install': return parts(msg('Install {0}', name(move.card)),
       move.host && parts(msg('Host'), name(move.host)), move.server ? destination(move.server) : undefined,
       replacements(move, before), price, clicks)
-    case 'ability': return parts(from, verb(move) ?? msg('Ability'),
+    case 'ability': return parts(from, move.mode === 'remove-access' ? msg('Remove from game') :
+      move.mode === 'discard-only' ? surcharge(move.accessCost) : verb(move) ?? msg('Ability'),
       move.index === undefined ? undefined : msg('#{0}', move.index + 1), move.target && name(move.target), price, clicks)
     case 'subtypes': return parts(from, joinMessages(move.types.map(subtypeName), ' + '))
     case 'stealth-pump': return parts(from, choiceAsMessage({ kind: 'stealth', change: move.change }))
@@ -370,8 +416,35 @@ export function moveMessage(move: PlaybackMove, before?: View): Message {
         s.source ? name(s.source) : msg(s.account === 'run' ? 'Run credits' : 'Credit pool'))))
     }
     case 'choice': {
+      if (move.reply === 'deposit') return parts(from, joinMessages([msg('Credit pool'), msg('Place {0}₡', move.amount!)], ' → '))
+      if (move.reply) {
+        const n = move.amount ?? Number(move.answer)
+        if (!n) return parts(from, msg('Decline'))
+        const spend = move.reply === 'powerAccess' ? msg('Spend {0}', counter(n, 'power')) : undefined
+        return parts(from, spend, msg('Access +{0}', n))
+      }
+      if (move.amount !== undefined && move.mode) {
+        const row = msg('#{0}', move.amount)
+        switch (move.mode) {
+          case 'order': return parts(from, msg('Order'), row)
+          case 'copy': return parts(from, msg('Copy'), row)
+          case 'keep': case 'keep-paid': {
+            const breaker = move.rowBreaker
+            const copies = breaker && 'id' in breaker ? before?.rig.filter(p => p.id === breaker.id) : undefined
+            const slot = breaker && 'uid' in breaker && copies && copies.length > 1 ? copies.findIndex(p => p.uid === breaker.uid) : -1
+            const paid = breaker && (slot < 0 ? name(breaker) : msg('#{0} {1}', slot + 1, name(breaker)))
+            return parts(paid && msg('Trash {0}', paid), from, msg('Break all except #{0}', move.amount))
+          }
+        }
+      }
       if (isDeclineRestMode(move.mode) && from)
         return declineRestMessage(move.mode, from)
+      // Older recordings could supply both an amount and a complete
+      // caption. A caption cannot override a separately recorded number.
+      if (move.instruction && move.amount !== undefined) {
+        if (move.instruction.key === 'Place {0}₡') return parts(from, msg('Place {0}₡', move.amount))
+        return parts(from, msg('{0}', move.amount), price, clicks)
+      }
       if (move.instruction) return parts(from, move.instruction)
       if (move.purpose === 'access' && move.server) return msg(move.server === 'hq' ? 'Random card from HQ' : 'Next card from R&D')
       const answer = move.answer === undefined ? undefined : msg(move.answer ? 'Yes' : 'No')

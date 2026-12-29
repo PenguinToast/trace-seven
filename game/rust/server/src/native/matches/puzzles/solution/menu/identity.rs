@@ -117,8 +117,8 @@ impl Menu<'_> {
                 Some(Alternative::AccessTool { source, virus }) => {
                     json!(["accessTool", self.visible_print(source)?, virus])
                 }
-                Some(Alternative::DeclineCopies(source)) => {
-                    json!(["declineCopies", self.visible_print(source)?])
+                Some(Alternative::DeclineCopies { source, .. }) => {
+                    json!(["declineCopies", self.visible_print(source.as_ref()?)?])
                 }
                 other => json!(other),
             };

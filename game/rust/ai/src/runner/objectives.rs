@@ -187,24 +187,11 @@ impl Seat<'_> {
                 // Archives approach. Ice on the new server was never met.
                 let hq = self.view.corp.hand_size > 0 && self.first_hq_bonus();
                 let unbroken = self.server(lane).ice.is_empty()
-                    && self.view.runner.identity_used.first() != Some(&true)
-                    && self
-                        .view
-                        .runner
-                        .active_identity
-                        .and_then(definition)
-                        .is_some_and(|d| {
-                            choices.iter().any(|choice| {
-                                let event = match choice.destination {
-                                    Central::Hq => Event::HqBreach,
-                                    Central::Rd => Event::RdBreach,
-                                    Central::Archives => return false,
-                                };
-                                d.reaction(event)
-                                    .and_then(|r| r.unbroken_access_count())
-                                    .is_some()
-                            })
-                        });
+                    && choices.iter().any(|choice| match choice.destination {
+                        Central::Hq => self.unbroken_bonus(false, Some(true)) > 0,
+                        Central::Rd => self.unbroken_bonus(true, Some(true)) > 0,
+                        Central::Archives => false,
+                    });
                 Some(390 + 150 * (i64::from(hq) + i64::from(unbroken)))
             }
         }

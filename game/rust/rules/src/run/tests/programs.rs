@@ -2146,6 +2146,27 @@ fn blocked_exposure_withholds_identity_and_only_clean_breaches_grow_strength() {
 }
 
 #[test]
+fn aumakua_checks_the_entire_breach_even_when_installed_during_it() {
+    let mut g = table();
+    let upgrade = install(&mut g, "tyrs_hand");
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::SelectAccess);
+    g.apply(Encounter(Choice::Root(upgrade))).unwrap();
+    let price = g.trash_cost(g.piece(upgrade).unwrap()).unwrap();
+    for (first, expected) in [(Choice::Leave, 1), (Choice::Trash(price), 0)] {
+        let mut branch = restore(&g);
+        branch.apply(Encounter(first)).unwrap();
+        assert!(branch.actions().contains(&Encounter(Choice::Leave)));
+        let program = install(&mut branch, "aumakua");
+        for mut end in [restore(&branch), branch] {
+            end.apply(Encounter(Choice::Leave)).unwrap();
+            assert!(end.run.is_none());
+            assert_eq!(end.piece(program).unwrap().virus, expected);
+        }
+    }
+}
+
+#[test]
 fn equal_printed_rows_keep_distinct_targets_when_the_first_row_breaks() {
     let mut g = table();
     install(&mut g, "bran_1_0");

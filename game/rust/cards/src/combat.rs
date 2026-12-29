@@ -2,7 +2,7 @@
 //! just these quantities. It cannot probe another callback or mutate a game.
 use crate::ability::Text::Number;
 use crate::behavior::{
-    Actions, Branch, Choice, Context, Damage, Decision, Label, Price, Prompt, Result,
+    Actions, Branch, Choice, Confirmation, Context, Damage, Decision, Price, Prompt, Result,
 };
 use crate::{Body, Definition, Effect, Event, Trigger};
 use trace7_catalog::Side;
@@ -92,7 +92,7 @@ pub(crate) struct Mode {
 impl Mode {
     pub(crate) fn branch(self, label: crate::ability::Text) -> Branch {
         Branch::impact(
-            Label::Mode {
+            crate::behavior::BranchChoice::Mode {
                 id: self.id,
                 label,
                 terms: None,
@@ -182,8 +182,15 @@ impl Instruction {
             Self::TagUnlessPaid(terms) => Decision::Choose(Choice {
                 side: Side::Runner,
                 prompt: Prompt::Message(Number("Avoid {0} tag?", terms.tags.into())),
-                yes: Branch::impact(Label::TakeTags(terms.tags), self.impact(ctx.into())),
-                no: Branch::new(Label::Pay, |_| Ok(())).paying(Price::credits(terms.credits)),
+                yes: Branch::impact(
+                    crate::behavior::BranchChoice::TakeTags(terms.tags),
+                    self.impact(ctx.into()),
+                ),
+                no: Branch::new(
+                    crate::behavior::BranchChoice::Pay { show_effect: true },
+                    |_| Ok(()),
+                )
+                .paying(Price::credits(terms.credits)),
             }),
             _ => Decision::Impact(self.impact(ctx.into())),
         }
@@ -404,10 +411,10 @@ impl TagPayoff {
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Message(Key("Remove 1 bad publicity?")),
-                    yes: Branch::new(Label::Optional, |g| {
+                    yes: Branch::new(Confirmation::Optional, |g| {
                         g.queue(&[Effect::RemoveBadPublicity(1)])
                     }),
-                    no: Branch::new(Label::Optional, trash),
+                    no: Branch::new(Confirmation::Optional, trash),
                 })
             }
             Self::RezIcePerTag => Decision::Apply(|g| {

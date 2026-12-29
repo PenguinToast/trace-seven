@@ -27,12 +27,11 @@ impl<'a> Route<'a> {
     }
 
     fn can_claim(self, bill: planning::Spend) -> bool {
-        let Some(route) = self.clear_to_access() else {
+        let Some(arrival) = self.reach_access() else {
             return false;
         };
-        route.left.cash >= bill.credits
-            && route.left.hand >= bill.cards
-            && route.left.clicks >= bill.clicks
+        let left = arrival.route.left;
+        left.at_access().budget(left.clicks).covers(bill)
     }
 }
 
@@ -49,16 +48,7 @@ impl Seat<'_> {
             .follow_up(site)?
             .reach_access()?;
         let b = paid.route.left;
-        Some(access::Breach::start(
-            self,
-            access::Funding {
-                cash: b.cash,
-                temporary: b.temporary,
-                cards: b.hand,
-                ..Default::default()
-            },
-            b.clicks,
-        ))
+        Some(access::Breach::start(self, b.at_access(), b.clicks))
     }
 
     pub(in crate::runner) fn charging_visits(

@@ -122,8 +122,13 @@ pub(super) const CARDS: crate::Definitions = &[
                     Decision::Choose(Choice {
                         side: Side::Runner,
                         prompt: Prompt::Source,
-                        yes: Branch::new(Answer::EndRun(Key("End the run")), stop),
-                        no: Branch::new(Answer::Tag, |g| g.unpreventable_tag(1)),
+                        yes: Branch::new(
+                            crate::behavior::BranchChoice::EndRun(Key("End the run")),
+                            stop,
+                        ),
+                        no: Branch::new(crate::behavior::BranchChoice::Tag, |g| {
+                            g.unpreventable_tag(1)
+                        }),
                     })
                 }),
             ],
@@ -142,12 +147,17 @@ pub(super) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Source,
-                    yes: Branch::new(Answer::PayCredits, |_| Ok(())).paying(
-                        crate::behavior::Price::credits(crate::tag_amount(g.stats.effective_tags)),
+                    yes: Branch::new(
+                        crate::behavior::BranchChoice::Pay { show_effect: false },
+                        |_| Ok(()),
+                    )
+                    .paying(crate::behavior::Price::credits(
+                        crate::tag_amount(g.stats.effective_tags),
+                    )),
+                    no: Branch::new(
+                        crate::behavior::BranchChoice::EndRun(Key("End the run")),
+                        |g| g.queue(&[Effect::Corp(CorpEffect::EndRun)]),
                     ),
-                    no: Branch::new(Answer::EndRun(Key("End the run")), |g| {
-                        g.queue(&[Effect::Corp(CorpEffect::EndRun)])
-                    }),
                 })
             })],
             ice: Some(ice(&[

@@ -1,6 +1,6 @@
 use crate::ability::Text;
 use crate::behavior::{
-    Branch, Choice, Context, Damage, Decision, Detail, Label, ModeTerms, Prompt, Victory, when,
+    Branch, Choice, Context, Damage, Decision, Detail, ModeTerms, Prompt, Victory, when,
 };
 use crate::campaigns::{income, public_question};
 use crate::eligibility::Timing;
@@ -415,7 +415,7 @@ fn nightmare_archive(_: &Context) -> Decision {
         side: Side::Runner,
         prompt: Prompt::Source,
         yes: Branch::impact(
-            Label::Mode {
+            crate::behavior::BranchChoice::Mode {
                 id: "score",
                 label: Key("Add to score area · −1 point"),
                 terms: Some(&ModeTerms {
@@ -428,7 +428,7 @@ fn nightmare_archive(_: &Context) -> Decision {
             Impact::AddToScore(Side::Runner, -1),
         ),
         no: Branch::remove_then(
-            Label::Mode {
+            crate::behavior::BranchChoice::Mode {
                 id: "damage",
                 label: Key("Suffer 1 core damage"),
                 terms: Some(&ModeTerms {

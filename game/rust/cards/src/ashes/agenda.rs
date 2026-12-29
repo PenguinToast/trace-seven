@@ -1,4 +1,4 @@
-use crate::behavior::{Branch, Choice, Damage, Decision, Label, Prompt, Scoring, when};
+use crate::behavior::{Branch, Choice, Confirmation, Damage, Decision, Prompt, Scoring, when};
 use crate::eligibility::{Timing, Window};
 use crate::limits::{TurnLimit, Usage};
 use crate::orders::Rule;
@@ -18,11 +18,11 @@ pub(crate) const CARDS: crate::Definitions = &[
             Decision::Choose(Choice {
                 side: Side::Corp,
                 prompt: Prompt::SourceAndCard("Forfeit {0} to recover {1}?", agenda.print),
-                yes: Branch::forfeiting_self(Label::Purpose("forfeit"), [
+                yes: Branch::forfeiting_self(Confirmation::Forfeit, [
                     Effect::ReturnFromScore { side: Side::Runner, uid: agenda.uid },
                     Effect::Gain(5),
                 ]),
-                no: Branch::steps(Label::Purpose("forfeit"), &[]),
+                no: Branch::steps(Confirmation::Forfeit, &[]),
             })
         })],
         ..Definition::EMPTY
@@ -137,8 +137,8 @@ pub(crate) const CARDS: crate::Definitions = &[
             when(Event::Scored, |_| Decision::Choose(Choice {
                 side: Side::Corp,
                 prompt: Prompt::Message(Key("Purge virus counters?")),
-                yes: Branch::new(Label::Purpose("purge"), |g| g.queue(&[Effect::Corp(CorpEffect::Purge)])),
-                no: Branch::new(Label::Purpose("purge"), |_| Ok(())),
+                yes: Branch::new(Confirmation::Purge, |g| g.queue(&[Effect::Corp(CorpEffect::Purge)])),
+                no: Branch::new(Confirmation::Purge, |_| Ok(())),
             })),
             crate::Trigger::ordered(&Reaction::agenda_op_income(Event::Purged), Effect::Gain(4)),
         ],

@@ -228,8 +228,7 @@ pub(crate) struct RouteFunds<'a> {
     pub(super) pool: i64,
     temporary: i64,
     pub(crate) held: AbilityFunds,
-    accounts: RunFunds,
-    site: Option<&'a str>,
+    visits: crate::accounts::Visits<'a>,
 }
 
 impl<'a> RouteFunds<'a> {
@@ -253,7 +252,7 @@ impl<'a> RouteFunds<'a> {
         Self {
             pool,
             held,
-            accounts,
+            visits: crate::accounts::Visits::new(accounts, None),
             ..Self::default()
         }
     }
@@ -277,15 +276,8 @@ impl<'a> RouteFunds<'a> {
     pub(super) fn advance(&mut self, step: Crossing<'a>, limit: Limit) -> Option<()> {
         match step {
             Crossing::Visit(site, grant) => {
-                if let Some(prior) = self.site.replace(site) {
-                    self.accounts.retain_balances(
-                        prior,
-                        self.temporary,
-                        self.held.ordinary_stealth(),
-                    );
-                }
-                self.temporary = grant + self.accounts.available(site);
-                self.held.set_ordinary_stealth(self.accounts.stealth(site));
+                self.visits.leave(&mut self.temporary, &mut self.held);
+                self.temporary = grant + self.visits.enter(site, &mut self.held);
             }
             Crossing::Fee(n) => {
                 limit.charge(self, LayerCost::bypass(n))?;
@@ -865,7 +857,7 @@ impl<'a> Search<'a> {
                 held: funds.held.balances(),
                 pool: funds.pool,
                 temporary: funds.temporary,
-                accounts: funds.accounts.clone(),
+                accounts: funds.visits.accounts.clone(),
             };
             if visited.get(&state).is_some_and(|&prev| prev <= sum) {
                 return;
@@ -1053,7 +1045,7 @@ impl Seat<'_> {
             },
         };
         let mut limited = false;
-        if let Some(aid) = Aid::identity(&self.view.runner) {
+        if let Some(aid) = IdentityText::main(&self.view.runner).and_then(Aid::identity) {
             budget.pool.aids.push(AidBalance {
                 uses: aid.uses as i64,
                 rate: 0,

@@ -1,5 +1,6 @@
 use crate::behavior::{
-    Actions, Branch, Choice, Count, Damage, Decision, Handler, Label, Prompt, Scoring, when,
+    Actions, Branch, Choice, Confirmation, Count, Damage, Decision, Handler, Label, Prompt,
+    Scoring, when,
 };
 use crate::eligibility::Timing;
 use crate::orders::modes::ModeId;
@@ -1110,11 +1111,11 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Corp,
                     prompt: Prompt::Message(Key("Forfeit this agenda")),
-                    yes: Branch::new(Label::Purpose("forfeit"), |g| {
+                    yes: Branch::new(Confirmation::Forfeit, |g| {
                         g.queue(&[Effect::Tag(1), Effect::BadPublicity(1)])?;
                         g.forfeit_self()
                     }),
-                    no: Branch::new(Label::Purpose("forfeit"), |_| Ok(())),
+                    no: Branch::new(Confirmation::Forfeit, |_| Ok(())),
                 })
             })],
             ..Definition::EMPTY

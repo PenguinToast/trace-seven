@@ -86,6 +86,14 @@ fn clan_vengeance_can_skip_the_remaining_tags_after_one_payment_and_a_restore() 
         .unwrap();
     let command = b.game.actions()[index].clone();
     for mut fork in [b.reopen(), b] {
+        let actions = fork.game.actions();
+        let i = actions.iter().position(|a| a == &command).unwrap();
+        let offers = fork.game.observe(Corp, &actions).unwrap().offers;
+        assert_eq!(
+            offers[i].decline_scope(),
+            Some(crate::terms::DeclineScope::Trashes)
+        );
+        assert_eq!(offers[i].mode.as_deref(), Some("skip-trashes"));
         exact(&mut fork, command.clone());
         assert_eq!(fork.game.phase, Phase::Action);
         assert_eq!((fork.game.runner.tags, fork.game.corp.credits), (1, 29));

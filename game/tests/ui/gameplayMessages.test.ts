@@ -58,6 +58,41 @@ test('a localized reply preserves zero and cannot annotate a hidden, ambiguous o
   ]) assert.throws(() => label(invalid))
 })
 
+test('row choices describe the operation even when the selected row never fires', () => {
+  const source = { id: 'heimdall_1_0' }
+  const label = (mode: string) => english(moveMessage(readPlaybackMove({
+    kind: 'choice', actor: 'runner', source, mode, amount: 1,
+  })))
+  assert.equal(label('order'), 'Heimdall 1.0 · Order · #1')
+  assert.equal(label('copy'), 'Heimdall 1.0 · Copy · #1')
+  assert.equal(label('keep-paid'), 'Heimdall 1.0 · Break all except #1')
+  const rowBreaker = { id: 'grappling_hook', uid: 'second' }
+  const request = { kind: 'choice', actor: 'runner', mode: 'keep', amount: 1, source, rowBreaker }
+  const before = { rig: [{ ...rowBreaker, uid: 'first' }, rowBreaker] } as import('../../types.ts').View
+  assert.equal(english(moveMessage(readPlaybackMove(request), before)),
+    'Trash #2 Grappling Hook · Heimdall 1.0 · Break all except #1')
+  assert.throws(() => readPlaybackMove({ ...request, mode: 'keep-paid' }))
+  assert.throws(() => readPlaybackMove({ ...request, rowBreaker: { hidden: true } }))
+})
+
+test('an amount owns the replay wording and a paid access keeps its additional costs', () => {
+  const label = (wire: unknown) => english(moveMessage(readPlaybackMove(wire)))
+  const reply = { kind: 'choice', actor: 'runner', source: { id: 'the_twinning' }, amount: 0 }
+  const instruction = msg('Spend 2 · +2 accesses')
+  assert.equal(label({ ...reply, instruction }), 'The Twinning · 0')
+  assert.equal(label({ ...reply, reply: 'powerAccess' }), 'The Twinning · Decline')
+  assert.throws(() => label({ ...reply, reply: 'powerAccess', instruction }))
+  const trash = { kind: 'trash', actor: 'runner', card: { id: 'marilyn_campaign' }, credits: 3 }
+  assert.equal(label(trash), 'Trash Marilyn Campaign · 3₡')
+  const steal = { kind: 'steal', actor: 'runner', card: { id: 'napd_contract' }, credits: 4, clicks: 1 }
+  assert.equal(label(steal), 'Steal NAPD Contract · 4₡ · 1 click')
+  const cost = { kind: 'powerAndStealth', returned: 0 }
+  assert.throws(() => label({ ...steal, accessCost: cost }))
+  assert.throws(() => label({ ...trash, accessCost: cost }))
+  const tool = label({ ...trash, source: { id: 'lampades' }, accessCost: cost })
+  assert.match(tool, /Lampades.*3.*stealth.*1 power counter/i)
+})
+
 test('a counter boost renders its recorded gain, with +2 only as a fallback for older tapes', () => {
   const boost = { kind: 'counter-pump', actor: 'runner', counter: 'power' }
   const label = (wire: unknown) => english(moveMessage(readPlaybackMove(wire)))

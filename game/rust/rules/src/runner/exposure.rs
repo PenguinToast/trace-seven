@@ -179,7 +179,7 @@ impl Game {
     pub(crate) fn prevent_exposure(&mut self, source: Uid, cost: i16, paid: i16) -> Result<()> {
         let index = self.exposure_guard(source).ok_or("Exposure has ended")?;
         let Some(Task::CompleteExposure(attempt)) = self.queue.get_mut(index) else {
-            return Err(INVALID.into());
+            return Err(INVALID);
         };
         attempt.prevented = true;
         if paid == 0 {

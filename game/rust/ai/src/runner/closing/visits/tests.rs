@@ -41,6 +41,36 @@ fn opening(v: &Observation, list: &List) -> Option<usize> {
 }
 
 #[test]
+fn a_blind_return_prices_the_prize_with_only_the_current_run_grant() {
+    let mut v = access_race("hq");
+    v.corp.hand_size = 3;
+    v.corp.deck = 7;
+    v.runner.credits = 2;
+    let list = List::from([
+        (id("napd_contract").unwrap(), 3),
+        (id("hedge_fund").unwrap(), 7),
+    ]);
+    let ctx = Context {
+        level: ARCHITECT,
+        practice: true,
+        opponent: Some(&list),
+        ..Default::default()
+    };
+    for (grant, payable) in [(1, false), (2, true)] {
+        v.corp.bad_pub = grant;
+        let mut memory = Memory::default();
+        memory.knowledge.observe(&v, ARCHITECT, true);
+        let seat = Seat::new(&v, &memory, ctx);
+        let trip = seat.trip("hq").unwrap();
+        assert_eq!(seat.prize_pool(trip.site, 4, 0, 0).unwrap().wins, 3);
+        let first = seat.first_sample(&trip).unwrap();
+        assert_eq!((first.funds.cash, first.funds.temporary), (2, grant));
+        let prep = seat.preparations(trip.run)[0];
+        assert_eq!(seat.line_value(&trip, prep, 2).is_some(), payable);
+    }
+}
+
+#[test]
 fn an_ordered_breach_can_leave_a_last_click_hq_run_for_the_win() {
     let mut v = access_race("rd");
     let stolen = |name: &str, uid: &str| Seen {

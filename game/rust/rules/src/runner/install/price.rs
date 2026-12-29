@@ -97,7 +97,7 @@ fn additional(g: &Game, p: &Piece, terms: &Terms, parts: Option<&mut Adjustments
     for (source, fee) in named_taxes(g) {
         total.apply(source, fee.amount(p.id, repeated));
     }
-    if terms.from_heap(p.uid) || g.runner.discard.iter().any(|q| q.uid == p.uid) {
+    if terms.selected_from_heap(p.uid) || g.runner.discard.iter().any(|q| q.uid == p.uid) {
         for (source, m) in runner::modifier_sources(g) {
             total.apply(source, heap_adjustment(m, source.power, event));
         }

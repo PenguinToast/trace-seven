@@ -24,7 +24,7 @@ export const controls = [
   'nextAction', 'prepare', 'prepared', 'archivesQuote', 'decklist',
 ]
 export const history = [
-  'receipts', 'resources', 'boardReceipts', 'statChanges', 'clickChanges',
+  'receipts', 'resources', 'boardReceipts', 'breakActivations', 'statChanges', 'clickChanges',
   'advancements', 'log', 'logMessages', 'logCount', 'eventCount', 'events',
 ]
 

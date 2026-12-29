@@ -61,6 +61,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 "Power gain",
                 crate::limits::Usage::InstalledSpend,
             )],
+            power_choice: crate::PowerChoice::Amount,
             access_amounts: Some(&crate::AccessAmounts {
                 prompt: "Spend power counters for extra accesses from {0}? You have {1}.",
                 amounts: &[

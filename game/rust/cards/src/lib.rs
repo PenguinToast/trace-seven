@@ -37,8 +37,8 @@ pub use effect::{CorpEffect, Dividend, Effect, Response, RunnerEffect};
 pub use ice::{Breaker, Class, Ice, Pump, Subroutine};
 pub use run::{
     Access, AccessAmounts, AlternativeBreach, ApproachOffer, BreakTarget, BypassAt, BypassLimit,
-    Central, FollowUp, Initiation, NextServer, Redirect, RedirectOption, Run, RunNotes, RunOutcome,
-    RunStep, RunSteps, Target,
+    Central, FollowUp, Initiation, NextServer, PowerChoice, Redirect, RedirectOption, Run,
+    RunNotes, RunOutcome, RunStep, RunSteps, Target,
 };
 mod shared;
 pub use registry::{
@@ -153,6 +153,7 @@ pub struct Definition {
     pub board_target: Option<&'static selection::BoardTarget>,
     pub ice_exchange: Option<&'static selection::IceExchange>,
     pub alternative_breach: Option<AlternativeBreach>,
+    pub power_choice: PowerChoice,
     pub access_amounts: Option<&'static AccessAmounts>,
     pub ai: &'static [ai::Hint],
     pub reactions: &'static [reactions::Reaction],
@@ -292,6 +293,7 @@ impl Definition {
         board_target: None,
         ice_exchange: None,
         alternative_breach: None,
+        power_choice: PowerChoice::ConfirmOne,
         access_amounts: None,
         ai: &[],
         reactions: &[],
@@ -880,6 +882,7 @@ pub enum TurnQuestion {
     SpendPowerForDraw(u8, u8),
     ClicksForDelayedTag(u8, u16),
     FlipForCreditOrDraw,
+    TrashForCreditsAndSwap(i16),
 }
 
 impl Trigger {

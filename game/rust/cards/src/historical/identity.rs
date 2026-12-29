@@ -1,4 +1,4 @@
-use crate::behavior::{Branch, Choice, Decision, Label, Prompt, when};
+use crate::behavior::{Branch, Choice, Confirmation, Decision, Label, Prompt, when};
 use crate::bonuses::{Bonuses, Spend, TrashReason};
 use crate::limits::{TurnLimit, Usage};
 use crate::shared::prelude::*;
@@ -835,8 +835,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Message(Number("Trace {0}", 4)),
-                    yes: Branch::steps(Label::Purpose("optional"), &[Effect::Trace(Bid::ABILITY)]),
-                    no: Branch::steps(Label::Purpose("optional"), &[]),
+                    yes: Branch::steps(Confirmation::Optional, &[Effect::Trace(Bid::ABILITY)]),
+                    no: Branch::steps(Confirmation::Optional, &[]),
                 })
             })],
             trace: Some(&Trace::new(

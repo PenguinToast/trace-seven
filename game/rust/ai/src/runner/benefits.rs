@@ -132,11 +132,7 @@ impl Seat<'_> {
     }
 
     fn pair_reward(&self, server: &str) -> Option<trace7_rules::cards::modes::Reward> {
-        let runner = &self.view.runner;
-        let id = runner.active_identity?;
         if !self.arrival_succeeds(server)
-            || !effects(id, Event::FirstHqOrRdSuccess)
-                .any(|e| matches!(e, Effect::Runner(RunnerEffect::ChooseModes)))
             || !Central::first_hq_or_rd_success(server, |site| {
                 self.view.central_runs.iter().any(|s| s == site)
                     || self.memory.runs.reached_server(site)
@@ -144,9 +140,19 @@ impl Seat<'_> {
         {
             return None;
         }
-        definition(id)?
+        let owner = self.identities().find(|owner| {
+            effects(owner.print, Event::FirstHqOrRdSuccess)
+                .any(|e| matches!(e, Effect::Runner(RunnerEffect::ChooseModes)))
+        })?;
+        definition(owner.print)?
             .modes?
-            .next_power_reward(usize::try_from(runner.identity_counters.power).ok()?)
+            .next_power_reward(usize::try_from(owner.counters.power).ok()?)
+    }
+
+    pub(super) fn first_hq_income(&self) -> i64 {
+        self.identities()
+            .map(|owner| routes::gain_on(Some(owner.print), Event::FirstHqSuccess))
+            .sum()
     }
 
     /// A single prospective attack can earn this turn's unused identity
@@ -159,7 +165,7 @@ impl Seat<'_> {
             && !self.memory.runs.reached_server(server)
             && !self.view.central_runs.iter().any(|s| s == server)
         {
-            routes::gain_on(self.view.runner.active_identity, Event::FirstHqSuccess)
+            self.first_hq_income()
         } else {
             0
         };
@@ -229,14 +235,11 @@ impl Seat<'_> {
         }
         if v.phase == "action"
             && !self.view.runner.discard.is_empty()
-            && v.runner
-                .active_identity
-                .and_then(definition)
-                .is_some_and(|d| {
-                    d.modifiers
-                        .iter()
-                        .any(|m| matches!(m, Modifier::HeapProgramFaction(_)))
-                })
+            && self.identity_rules().any(|d| {
+                d.modifiers
+                    .iter()
+                    .any(|m| matches!(m, Modifier::HeapProgramFaction(_)))
+            })
         {
             return menu.iter().position(|a| {
                 a.kind == "play"

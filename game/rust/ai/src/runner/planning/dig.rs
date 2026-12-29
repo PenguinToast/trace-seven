@@ -42,19 +42,17 @@ impl Seat<'_> {
         &self,
         ids: &[PrintId],
     ) -> Option<(Spend, crate::accounts::InstallSpend)> {
-        let current = self
-            .view
-            .runner
-            .active_identity
-            .filter(|_| !self.view.runner.identity_used.iter().any(|&used| used));
         let joined = ids.len() == 2
             && self.view.runner.prices.first_install_available()
-            && current.is_some_and(|id| {
-                effects_on(id, Event::FirstRunnerInstall, None, Some(ids[0])).any(|e| {
-                    matches!(e,Effect::Runner(RunnerEffect::DiscountInstall{
+            && self.identities().any(|owner| {
+                !owner.used.contains(&true)
+                    && effects_on(owner.print, Event::FirstRunnerInstall, None, Some(ids[0])).any(
+                        |e| {
+                            matches!(e,Effect::Runner(RunnerEffect::DiscountInstall{
                       cards:GripInstall::SameType(k),..
                  }) if k==ids[1].card().kind)
-                })
+                        },
+                    )
             });
         let mut previous = None;
         let credits = ids

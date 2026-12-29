@@ -31,6 +31,8 @@ fn movement(v: &Value, a: &Value, distinguish: bool) -> Option<Value> {
     };
     let mut result = if let Some(subject) = a.get("triggerSubject") {
         json!({"kind":"ability","source":target()?,"target":visible(subject)?})
+    } else if let Some(id) = super::super::wire_tests::decline_source(a) {
+        json!({"kind":"choice","mode":a["mode"],"source":{"id":id.as_str()?}})
     } else if a["access"] == "ability" && a["pickPurpose"] == "host" {
         let source = card(&a["accessSource"], &a["accessUid"])?;
         let target = face(&v["accessing"]).or_else(focus)?;
@@ -90,8 +92,28 @@ fn movement(v: &Value, a: &Value, distinguish: bool) -> Option<Value> {
             .or_else(|| a.get("fixedServer"))
             .unwrap_or(&a["serverInstall"]["server"]);
         json!({"kind":"install","card":target().or_else(focus)?,"server":dest})
+    } else if a["orderSub"].is_number() || a["exceptSub"].is_number() {
+        let (field, effect) = if a["orderSub"].is_number() {
+            ("orderSub", "order")
+        } else if a["rowOperation"] == "keep-paid" {
+            ("exceptSub", "keep-paid")
+        } else {
+            ("exceptSub", "keep")
+        };
+        let mut row = json!({"kind":"subroutine","ice":face(current_ice(v)?)?,"index":a[field],"effect":effect});
+        if effect == "keep" {
+            row["breaker"] = target()?;
+        }
+        row
     } else if a["subIndex"].is_number() || a["pickPurpose"] == "fireSub" && a["mode"].is_number() {
         let fire = a["pickPurpose"] == "fireSub";
+        let effect = if a["rowOperation"] == "copy" {
+            "copy"
+        } else if fire {
+            "fire"
+        } else {
+            "break"
+        };
         let ice = if fire {
             super::super::focused_ice(v).or_else(|| current_ice(v))
         } else {
@@ -99,7 +121,7 @@ fn movement(v: &Value, a: &Value, distinguish: bool) -> Option<Value> {
         }?;
         json!({"kind":"subroutine","ice":face(ice)?,
             "index":a.get("subIndex").unwrap_or(&a["mode"]),
-            "effect":if fire{"fire"}else{"break"}})
+            "effect":effect})
     } else {
         match a["kind"].as_str()? {
             kind @ ("credit" | "draw" | "end-turn" | "purge" | "remove-tag" | "jack-out") => {
@@ -150,11 +172,7 @@ fn movement(v: &Value, a: &Value, distinguish: bool) -> Option<Value> {
                 selected
             }
             "choice" => {
-                let source = if a["mode"] == "skip-faceup" {
-                    Some(json!({"id":a["accessSource"].as_str()?}))
-                } else {
-                    focus()
-                };
+                let source = focus();
                 let mut choice = json!({"kind":"choice","answer":a["answer"],"purpose":a["pickPurpose"],"source":source});
                 if a["mode"].is_number() {
                     choice["amount"] = a["mode"].clone();

@@ -82,6 +82,26 @@ the React decision panel and the notice a waiting player sees. An
 independent socket test checks delivery and a cold watch on another
 replica. Missing perspectives or decision families fail the check.
 
+The [consistency check](rust/server/src/native/matches/timeline/consistency.rs)
+checks every single offer at these checkpoints, including the alternatives
+the script leaves untouched. It reverses the menu and verifies the signed
+command and observed terms still agree. It also compares the displayed
+choice, the saved command and the replay at the same parent. For independent
+outcome and restore checks across the catalog, use the same native server
+test executable as `TRACE7_VIEW_DRIVER` and run these scripts from `game/`.
+
+```sh
+node --experimental-strip-types rust/rules/causes.mjs
+node --experimental-strip-types rust/rules/timing.mjs
+node --experimental-strip-types rust/rules/check.mjs --all-fields --extended
+node --experimental-strip-types rust/rules/sweep.mjs --history
+```
+
+A field or choice can be consistent everywhere and still implement the
+wrong rule. Include explicit results such as a surviving copy, a refused
+payment, the balance after a charge or which ice rows actually fired.
+Exercise grouped choices through their own controls and recovery tests.
+
 Extend the Rust fixtures when adding a new decision. Include both seats,
 a restored checkpoint and any private or interrupted states. Add the
 message fields to the [caption visitor](engine/recordedMessages.ts)
@@ -127,6 +147,14 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
 ## Results since build 268
+
+### Run effects and replay choices · December 29, 2026
+
+The mounted controls submitted the expected keys for all 21 live choices. The replay checks sought to 19 recorded moves, including both Grappling Hook copies, three Street Magic orderings, paid trash and steal, free and paid extra accesses, and zero and positive deposits. The previous reader retained their shared operands. All 45 Chromium and 35 WebKit profiles passed, including short landscape phones, all ten iPhone Duo layouts, a fold resize and mixed input. Each used English with the right hand and German with the left. These checks used touch, keyboard and pointer input on emulated devices, without physical hardware, screen readers or a full match on every layout.
+
+Across Manual and Smart, continuously and with a reopen at each decision, 28 signed walks checked source loss, nested runs, reinstalling the same copy and installing during a breach. Another 32 checked grip after different firing orders, exact credit balances and total accesses. The [native board check](#native-board-check) decoded 28,869 boards and 40,384 moves, rendered 14,589 panels and checked 980 gameplay keys across 563 contributing tests. An isolated socket test checked delivery and a cold watch for both seats.
+
+The extended scripts matched 3,126 seat views through restore across 186 games. The only board field these scripts did not populate was Heist. All 14 separate Heist campaign, disclosure and recovery database tests passed. The catalog sweep checked 2,709 prints, 24,968 seat views and 24,893 events and their references. It produced at least one move for 1,690 prints. These are sampled positions. A card with no move in its sampled position still needs dedicated play tests.
 
 ### Extra accesses, deposits and private draws · December 28, 2026
 

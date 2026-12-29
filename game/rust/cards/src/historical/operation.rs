@@ -120,12 +120,12 @@ pub(crate) const CARDS: crate::Definitions = &[
             })],
             triggers: &[
                 when(Event::TurnStarted, |_| {
-                    use crate::behavior::{Branch, Choice, Label, Prompt};
+                    use crate::behavior::{Branch, Choice, Confirmation, Prompt};
                     Decision::Choose(Choice {
                         side: Side::Corp,
                         prompt: Prompt::Message(Source("Add {0} to HQ?")),
-                        yes: Branch::steps(Label::Optional, &[Effect::RecoverSelf]),
-                        no: Branch::steps(Label::Optional, &[]),
+                        yes: Branch::steps(Confirmation::Optional, &[Effect::RecoverSelf]),
+                        no: Branch::steps(Confirmation::Optional, &[]),
                     })
                 }),
                 on(Event::FirstPlayOfTitle, Effect::GainClicks(1)),
@@ -357,7 +357,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             ai: &[Hint::ClicksUnlessGripTrash(SHORTAGE_CLICKS)],
             triggers: &[when(Event::Played, |ctx| {
-                use crate::behavior::{Branch, Choice, Label, Prompt};
+                use crate::behavior::{Branch, Choice, Confirmation, Prompt};
                 let clicks: crate::behavior::Handler =
                     |g| g.gain_clicks(Side::Corp, SHORTAGE_CLICKS);
                 if ctx.stats.grip == 0 {
@@ -366,8 +366,10 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Message(Key("Trash a random card?")),
-                    yes: Branch::new(Label::Optional, |g| g.trash_random_grip_by(Side::Runner)),
-                    no: Branch::new(Label::Optional, clicks),
+                    yes: Branch::new(Confirmation::Optional, |g| {
+                        g.trash_random_grip_by(Side::Runner)
+                    }),
+                    no: Branch::new(Confirmation::Optional, clicks),
                 })
             })],
             ..Definition::EMPTY

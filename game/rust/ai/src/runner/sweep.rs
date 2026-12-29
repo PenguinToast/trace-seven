@@ -139,8 +139,8 @@ impl Seat<'_> {
                     && !rules(*p).is_some_and(|d| d.modifiers.contains(&Modifier::TurnDownOnTrash))
             })
             .count();
-        let recovers = self.view.runner.active_identity.is_some_and(|id| {
-            effects(id, Event::TurnStarted)
+        let recovers = self.identities().any(|source| {
+            effects(source.print, Event::TurnStarted)
                 .any(|e| matches!(e, Effect::RunnerPile(RunnerPile::InstallFacedown)))
         });
         defending >= 3.max(installed + if recovers { 0 } else { 2 })

@@ -23,6 +23,41 @@ fn card(name: &str) -> Seen {
     }
 }
 
+#[test]
+fn reprice_each_server_without_refilling_the_same_held_credits() {
+    let mut p = Pilot::open(json!({
+        "side":"runner","clicks":4,
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,
+                "deck":["hedge_fund"],"hand":["project_atlas"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":0,
+                  "hand":["diesel","sure_gamble"]},
+        "rig":["corroder",{"id":"cezve","counters":{"credit":2}}],
+        "servers":[{"id":"hq","ice":[{"id":"ice_wall","rezzed":true,"counters":{"advancement":2}}]},
+                   {"id":"remote1","root":["pad_campaign"]}]
+    }));
+    p.until_action();
+    let v = p.observe();
+    let s = Seat::new(&v, &p.memory, p.context());
+    let remote = attack(&s, "remote1", None);
+    assert_eq!(remote.left.temporary, 0);
+    let next = pick(&remote, End::Jack)
+        .close()
+        .unwrap()
+        .follow_up(s.server("hq"))
+        .unwrap();
+    assert_eq!(next.left.temporary, 2);
+    let paid = next.step(None).into_iter().find(|r| !r.stopped).unwrap();
+    assert_eq!((paid.left.cash, paid.left.temporary), (0, 0));
+    let again = pick(&paid, End::Access).close().unwrap().retry().unwrap();
+    assert_eq!(again.left.temporary, 0);
+    assert!(again.step(None).iter().all(|r| r.stopped));
+    p.apply(trace7_rules::Action::Run("remote1".into()));
+    let v = p.observe();
+    let s = Seat::new(&v, &p.memory, p.context());
+    let after = s.after_jack(s.server("hq")).unwrap();
+    assert_eq!((after.funds.cash, after.funds.temporary), (0, 0));
+}
+
 // runBoundary:18
 #[test]
 fn only_a_voluntary_jack_earns_credits_or_takes_imager_damage() {

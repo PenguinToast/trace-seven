@@ -1,5 +1,5 @@
 use crate::CompanionSpend;
-use crate::behavior::{Branch, Choice, Decision, Label, Price, Prompt, when};
+use crate::behavior::{Branch, Choice, Confirmation, Decision, Label, Price, Prompt, when};
 use crate::limits::{TurnLimit, Usage};
 use crate::shared::prelude::*;
 
@@ -425,8 +425,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                             prompt: Prompt::Message(crate::ability::Text::Source(
                                 "Trash a random grip card to keep {0}?",
                             )),
-                            yes: Branch::new(Label::Optional, |g| g.trash_random_grip()),
-                            no: Branch::new(Label::Optional, |g| g.trash_source()),
+                            yes: Branch::new(Confirmation::Optional, |g| g.trash_random_grip()),
+                            no: Branch::new(Confirmation::Optional, |g| g.trash_source()),
                         })
                     },
                 ),
@@ -452,8 +452,9 @@ pub(crate) const CARDS: crate::Definitions = &[
                         Decision::Choose(Choice {
                             side: Side::Runner,
                             prompt: Prompt::NumberAndSource("Pay {0} credit to keep {1}?", 1),
-                            yes: Branch::new(Label::Optional, |_| Ok(())).paying(Price::credits(1)),
-                            no: Branch::new(Label::Optional, |g| g.trash_source()),
+                            yes: Branch::new(Confirmation::Optional, |_| Ok(()))
+                                .paying(Price::credits(1)),
+                            no: Branch::new(Confirmation::Optional, |g| g.trash_source()),
                         })
                     },
                 ),

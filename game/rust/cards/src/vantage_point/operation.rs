@@ -1,25 +1,28 @@
 use crate::behavior::{
-    Branch, Choice, Decision, Detail, Label as ChoiceLabel, ModeTerms, Prompt, when,
+    Branch, BranchChoice, Choice, Decision, Detail, Label as ChoiceLabel, ModeTerms, Prompt, when,
 };
 use crate::orders::{Filter, Install, Rule};
 use crate::shared::prelude::*;
 
-fn reward<const GAIN: i16, const CHANGE: i16>(label: &'static str) -> Branch {
+fn reward<const GAIN: i16, const CHANGE: i16>(id: &'static str, label: &'static str) -> Branch {
     Branch::steps(
-        ChoiceLabel::Described(
-            Key(label),
-            const {
-                &ModeTerms {
-                    effect: Number("Gain {0}₡", GAIN as i32),
-                    detail: Detail::Text(Key(if CHANGE < 0 {
-                        "Runner gets 1 fewer click next turn."
-                    } else {
-                        "Runner gets 1 extra click next turn."
-                    })),
-                    credit_gain: true,
-                    damage: None,
-                }
-            },
+        BranchChoice::named(
+            id,
+            ChoiceLabel::Described(
+                Key(label),
+                const {
+                    &ModeTerms {
+                        effect: Number("Gain {0}₡", GAIN as i32),
+                        detail: Detail::Text(Key(if CHANGE < 0 {
+                            "Runner gets 1 fewer click next turn."
+                        } else {
+                            "Runner gets 1 extra click next turn."
+                        })),
+                        credit_gain: true,
+                        damage: None,
+                    }
+                },
+            ),
         ),
         const {
             &[
@@ -90,10 +93,9 @@ pub(crate) const CARDS: crate::Definitions = &[
                         &[Effect::RemoveBadPublicity(2)],
                     ),
                     no: Branch::steps(
-                        shuffle,
+                        BranchChoice::named("shuffle", shuffle),
                         const { &[selection(Selection::Installed { margin: 0 })] },
-                    )
-                    .named("shuffle"),
+                    ),
                 })
             })],
             ..Definition::EMPTY
@@ -174,8 +176,8 @@ pub(crate) const CARDS: crate::Definitions = &[
             triggers: &[crate::Trigger::optional(Event::Played, || Choice {
                 side: Side::Corp,
                 prompt: Prompt::Message(Key("Adjust the Runner’s next turn")),
-                yes: reward::<6, -1>("Gain 6₡ · Runner gets 1 fewer click").named("lose-click"),
-                no: reward::<10, 1>("Gain 10₡ · Runner gets 1 extra click").named("gain-click"),
+                yes: reward::<6, -1>("lose-click", "Gain 6₡ · Runner gets 1 fewer click"),
+                no: reward::<10, 1>("gain-click", "Gain 10₡ · Runner gets 1 extra click"),
             })],
             ..Definition::EMPTY
         },

@@ -41,10 +41,8 @@ impl Seat<'_> {
     }
 
     pub(super) fn uses_sabotage(&self) -> bool {
-        self.view
-            .runner
-            .active_identity
-            .is_some_and(|p| mills(p, Event::VirusInstalled))
+        self.identities()
+            .any(|owner| mills(owner.print, Event::VirusInstalled))
             || self.own.is_some_and(|list| {
                 list.iter()
                     .any(|(&id, &n)| n > 0 && definition(id).is_some_and(threatens_deck))

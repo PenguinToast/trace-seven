@@ -85,7 +85,14 @@ const APPRENTICE: u8 = 0;
 const ARCHITECT: u8 = 2;
 
 trait Visible {
+    /// The physical card determines its price, type and subtypes.
     fn print(&self) -> Option<PrintId>;
+
+    /// Borrowing changes the text alone. The visible owner retains the
+    /// counters, usage, suppression and handle that pay for that text.
+    fn ability_print(&self) -> Option<PrintId> {
+        self.print()
+    }
 }
 impl Visible for PrintId {
     fn print(&self) -> Option<PrintId> {
@@ -96,15 +103,27 @@ impl Visible for Offer {
     fn print(&self) -> Option<PrintId> {
         self.id
     }
+
+    fn ability_print(&self) -> Option<PrintId> {
+        self.copied_ability.map(|(id, _)| id).or(self.id)
+    }
 }
 impl Visible for Seen {
     fn print(&self) -> Option<PrintId> {
         self.id.or(self.seen_id)
     }
+
+    fn ability_print(&self) -> Option<PrintId> {
+        self.borrowed_print.or_else(|| self.print())
+    }
 }
 impl<T: Visible> Visible for &T {
     fn print(&self) -> Option<PrintId> {
         T::print(*self)
+    }
+
+    fn ability_print(&self) -> Option<PrintId> {
+        T::ability_print(*self)
     }
 }
 
@@ -112,7 +131,38 @@ fn printed(piece: &impl Visible) -> Option<&'static Card> {
     piece.print().map(PrintId::card)
 }
 fn rules(piece: &impl Visible) -> Option<&'static Definition> {
-    piece.print().and_then(definition)
+    piece.ability_print().and_then(definition)
+}
+
+/// One visible owner of identity text. A hosted identity does not add
+/// a second source to the rig and never supplies its own turn limits.
+#[derive(Clone, Copy)]
+struct IdentityText<'a> {
+    uid: &'a str,
+    print: PrintId,
+    used: &'a [bool],
+    counters: &'a trace7_rules::observation::Counters,
+}
+
+impl<'a> IdentityText<'a> {
+    fn main(player: &'a Player) -> Option<Self> {
+        Some(Self {
+            uid: &player.identity_handle,
+            print: player.active_identity?,
+            used: &player.identity_used,
+            counters: &player.identity_counters,
+        })
+    }
+
+    fn granted(p: &'a Seen) -> Option<Self> {
+        let print = p.borrowed_print?;
+        (!p.suppressed && print.card().kind == Kind::Identity).then_some(Self {
+            uid: &p.uid,
+            print,
+            used: &p.used,
+            counters: &p.counters,
+        })
+    }
 }
 fn play_clicks(id: PrintId) -> i64 {
     i64::from(trace7_rules::printed_play_clicks(id))
@@ -305,6 +355,26 @@ impl Seat<'_> {
                 path.iter().fold(host, |parent, &i| &parent.hosted[i])
             }))
     }
+    fn identities(&self) -> impl Iterator<Item = IdentityText<'_>> {
+        IdentityText::main(&self.view.runner)
+            .into_iter()
+            .chain(self.rig().filter_map(IdentityText::granted))
+    }
+
+    fn identity_rules(&self) -> impl Iterator<Item = &'static Definition> {
+        self.identities()
+            .filter_map(|source| definition(source.print))
+    }
+
+    /// Include each installation once. Its guest is already represented
+    /// by its effective text. This is for the rig and the main identity.
+    fn runner_texts(&self) -> impl Iterator<Item = PrintId> + '_ {
+        self.rig()
+            .filter(|p| !p.suppressed)
+            .filter_map(Visible::ability_print)
+            .chain(self.view.runner.active_identity)
+    }
+
     fn installed(&self, id: &str) -> bool {
         self.rig()
             .any(|p| p.id.is_some_and(|print| print.name() == id))

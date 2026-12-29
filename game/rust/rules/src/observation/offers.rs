@@ -38,17 +38,24 @@ impl Offer {
         }
     }
 
-    /// External firing and copy prompts refer to the selected ice, which
-    /// need not be the one the Runner is encountering. Use that copy's
-    /// current rows, including grants and replacements, on both paths.
-    fn fire_sub(&mut self, board: &Board<'_>, uid: Uid, index: usize) {
-        let Some(row) = board.observed_row(uid, index) else {
-            return;
-        };
-        self.pick_purpose = Some("fireSub");
-        self.amount = Some(index as i64);
-        self.sub_index = Some(index);
-        self.row = row;
+    fn subroutine(&mut self, board: &Board<'_>, pick: run::RowChoice) {
+        use run::RowOperation::*;
+        self.sub_operation = Some(pick.operation.key());
+        match pick.operation {
+            Keep(_) | KeepPaid(_) => return, // A breaker exception, not a row to break.
+            Order => {
+                self.amount = Some(pick.index as i64);
+                // Never feed a ranking into the AI's break target selector.
+                return;
+            }
+            Fire | Copy => self.pick_purpose = Some("fireSub"),
+            Break => {}
+        }
+        self.amount = Some(pick.index as i64);
+        if let Some(row) = board.observed_row(pick.ice, pick.index) {
+            self.sub_index = Some(pick.index);
+            self.row = row;
+        }
     }
 
     fn pick(&mut self, b: &Board<'_>, uid: Uid, purpose: Option<&'static str>) {
@@ -292,17 +299,19 @@ impl Board<'_> {
         };
         let o = &mut result;
         self.identify(a, o);
-        // A Smart shortcut declines questions for one source, which can
-        // remain active through several more accesses or encounters.
-        if let Encounter(run::Choice::SkipBypasses(uid) | run::Choice::SkipFaceup(uid))
-        | Runner(
-            runner::Choice::SkipEncounterCopies(uid)
-            | runner::Choice::SkipArchiveCopies(uid)
-            | runner::Choice::SkipProtectionCopies { source: uid, .. },
-        ) = a
-            && let Some(source) = g.public_piece(*uid)
-        {
-            o.alternative = Some(Box::new(Alternative::DeclineCopies(g.handle(source))));
+        if let Some(pick) = g.row_choice(a) {
+            o.subroutine(self, pick);
+        }
+        // The actor may decline the current Archives question with a No
+        // that also covers other copies. Keep both facts for the policy.
+        if let Some((uid, scope)) = g.decline_scope(a) {
+            o.mode(scope.mode());
+            o.answer = matches!(a, Answer(false)).then_some(false);
+            o.alternative = Some(Box::new(Alternative::DeclineCopies {
+                scope,
+                source: g.public_piece(uid).map(|p| g.handle(p)),
+            }));
+            return result;
         }
         match a {
             Keep | Mulligan | Continue | EndTurn | Credit | Draw | RemoveTag | Select(_)

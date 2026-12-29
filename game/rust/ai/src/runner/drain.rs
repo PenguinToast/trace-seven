@@ -40,9 +40,7 @@ impl Seat<'_> {
         if bank <= 0 || server != "hq" {
             return 0;
         }
-        self.rig()
-            .filter(|p| !p.suppressed)
-            .filter_map(|p| p.id)
+        self.runner_texts()
             .map(Self::hq_drain)
             .sum::<i64>()
             .min(bank)

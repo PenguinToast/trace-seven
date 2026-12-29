@@ -1,7 +1,17 @@
 //! Archive replacements happen before disclosure and do not count as
 //! accesses. An agenda host acts later, on an actual access in any zone.
 use super::{Choice, Window, breach, current};
+use crate::installation::CardBinding;
 use crate::{Effect, Event, Game, Kind, Result, Side, Uid, runner};
+
+/// Older readers count physical IDs. Expiring installation-bound entries
+/// on departure keeps that representation lossless across a rolling update.
+pub(super) fn save_uses<S: serde::Serializer>(
+    uses: &[CardBinding],
+    serializer: S,
+) -> std::result::Result<S::Ok, S::Error> {
+    serializer.collect_seq(uses.iter().copied().map(CardBinding::uid))
+}
 
 #[derive(Clone, Copy)]
 pub(super) enum Replacement {
@@ -13,7 +23,7 @@ impl Game {
     pub(super) fn archive_replacements(
         &self,
         target: Uid,
-    ) -> impl Iterator<Item = (Uid, Replacement)> + '_ {
+    ) -> impl Iterator<Item = (&crate::Piece, Replacement)> + '_ {
         let breach = self.run.as_ref().filter(|r| {
             !r.single_access
                 && !r.visited(target, breach::Area::Discard)
@@ -43,18 +53,15 @@ impl Game {
                 Replacement::Host => 1,
                 Replacement::Remove(limit) => usize::from(limit),
             };
-            let uses = run
-                .archive_uses
-                .iter()
-                .filter(|&&u| u == source.uid)
-                .count();
-            (uses < limit).then_some((source.uid, replacement))
+            let owner = CardBinding::from(source.installation_id());
+            let uses = run.archive_uses.iter().filter(|&&u| u == owner).count();
+            (uses < limit).then_some((source, replacement))
         })
     }
 
     pub fn before_archives_access(&self, target: Uid) -> impl Iterator<Item = Uid> + '_ {
         self.archive_replacements(target)
-            .map(|(source, _)| source)
+            .map(|(source, _)| source.uid)
             .chain(super::instructions::matching_offer(self, target))
     }
 
@@ -88,10 +95,11 @@ impl Game {
     }
 
     pub(crate) fn replace_archive(&mut self, source: Uid, target: Uid) -> Result<()> {
-        let (_, action) = self
+        let (tool, action) = self
             .archive_replacements(target)
-            .find(|&(uid, _)| uid == source)
+            .find(|(p, _)| p.uid == source)
             .ok_or("Archive replacement no longer available")?;
+        let owner = tool.installation_id();
         match action {
             Replacement::Host => self.host_corp(target, source)?,
             Replacement::Remove(_) => {
@@ -99,7 +107,7 @@ impl Game {
                 self.corp.removed.push(p);
             }
         }
-        current(self)?.archive_uses.push(source);
+        current(self)?.archive_uses.push(owner.into());
         Ok(())
     }
 
@@ -399,6 +407,111 @@ mod tests {
         assert!(g.hosted.is_empty());
         assert_eq!(g.stolen_points, 0);
         assert!(!g.stolen_this_turn);
+    }
+
+    #[test]
+    fn an_archives_event_keeps_its_spent_replacement_when_a_tool_is_reinstalled() {
+        let mut game = table();
+        let first = install(&mut game, "ice_wall");
+        install(&mut game, "ice_wall");
+        let event = game.runner.hand[0].uid;
+        game.runner.hand[0].id = id("immolation_script").unwrap();
+        game.corp.discard = game.corp.deck.drain(..3).collect();
+        for (p, name) in
+            game.corp
+                .discard
+                .iter_mut()
+                .zip(["ice_wall", "ice_wall", "offworld_office"])
+        {
+            p.id = id(name).unwrap();
+            p.faceup = true;
+        }
+        let target = game.corp.discard[0].uid;
+        let next = game.corp.discard[1].uid;
+        let play = game
+            .actions()
+            .into_iter()
+            .find(|a| matches!(a, Action::Play { uid, .. } if *uid == event))
+            .unwrap();
+        game.apply(play).unwrap();
+        let pick = Action::Encounter(Choice::Archives(target));
+        for _ in 0..15 {
+            if game.actions().contains(&pick) {
+                break;
+            }
+            game.apply(Action::Continue).unwrap();
+        }
+        assert_eq!(
+            game.before_archives_access(next).collect::<Vec<_>>(),
+            [event]
+        );
+        game.apply(pick).unwrap();
+        game.apply(Action::Select(first)).unwrap();
+        assert!(game.corp.discard.iter().any(|p| p.uid == first));
+        let tool = install(&mut game, "archives_interface");
+        for mut g in [restore(&game), game] {
+            g.return_to_hand(tool).unwrap();
+            let mut piece = g.take(tool).unwrap();
+            piece.faceup = true;
+            g.rig.push(piece);
+            assert_eq!(
+                restore(&g).before_archives_access(next).collect::<Vec<_>>(),
+                [tool]
+            );
+        }
+    }
+
+    #[test]
+    fn an_archives_allowance_survives_rehosting_but_not_a_new_installation() {
+        for print in ["heliamphora", "archives_interface"] {
+            let mut g = table();
+            let tool = install(&mut g, print);
+            let host = install(&mut g, "leprechaun");
+            g.corp.discard = g.corp.deck.drain(..4).collect();
+            for card in &mut g.corp.discard {
+                card.id = id("offworld_office").unwrap();
+            }
+            let first = g.corp.discard[0].uid;
+            let next = g.corp.discard[1].uid;
+            let last = g.corp.discard[2].uid;
+            let pick = |uid| Action::Encounter(Choice::Archives(uid));
+            g.apply(Action::Run("archives".into())).unwrap();
+            for _ in 0..15 {
+                if g.actions().contains(&pick(first)) {
+                    break;
+                }
+                g.apply(Action::Continue).unwrap();
+            }
+            g.apply(pick(first)).unwrap();
+            g.apply(Action::Answer(true)).unwrap();
+            if print == "heliamphora" {
+                g.piece_mut(tool).unwrap().host = Some(host);
+            }
+            let old = g.piece(tool).unwrap().installation_id();
+            for (legacy, mut branch) in [(true, restore(&g)), (false, g)] {
+                assert!(!branch.before_archives_access(next).any(|uid| uid == tool));
+                branch.return_to_hand(tool).unwrap();
+                if legacy {
+                    // Previous readers kept the use after departure.
+                    current(&mut branch).unwrap().archive_uses = vec![CardBinding::Copy(tool)];
+                    branch = restore(&branch);
+                }
+                let mut piece = branch.take(tool).unwrap();
+                piece.faceup = true;
+                branch.rig.push(piece);
+                assert_ne!(branch.piece(tool).unwrap().installation_id(), old);
+                assert!(branch.before_archives_access(next).any(|uid| uid == tool));
+                let mut resumed = restore(&branch);
+                resumed.apply(pick(next)).unwrap();
+                assert_eq!(resumed.archives_tool_prompt(), Some((tool, next)));
+                resumed.apply(Action::Answer(true)).unwrap();
+                assert!(
+                    !restore(&resumed)
+                        .before_archives_access(last)
+                        .any(|uid| uid == tool)
+                );
+            }
+        }
     }
 
     #[test]

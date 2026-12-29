@@ -118,19 +118,20 @@ impl Seat<'_> {
         offers.iter().position(|a| a.kind == "play" && search(a))
     }
 
-    fn can_recharge(&self) -> bool {
-        self.finale()
-            && self.view.runner.active_identity.is_some_and(|id| {
-                effects(id, Event::FirstRdRun)
+    fn rechargers(&self) -> impl Iterator<Item = IdentityText<'_>> {
+        self.identities().filter(|owner| {
+            self.finale()
+                && effects(owner.print, Event::FirstRdRun)
                     .any(|e| matches!(e, Effect::Runner(RunnerEffect::Charge { .. })))
-            })
+        })
     }
 
     pub(in crate::runner) fn first_run_charge(&self, lane: &str) -> i64 {
         if lane != "rd"
-            || !self.can_recharge()
+            || !self
+                .rechargers()
+                .any(|owner| owner.used.first() != Some(&true))
             || self.memory.runs.visits(lane) != 0
-            || self.view.runner.identity_used.first() == Some(&true)
         {
             return 0;
         }
@@ -147,7 +148,7 @@ impl Seat<'_> {
     }
 
     pub(crate) fn preserve_charge(&self, a: &Offer) -> bool {
-        self.can_recharge()
+        self.rechargers().next().is_some()
             && power_account(a)
             && self
                 .rig()
@@ -179,7 +180,7 @@ impl Seat<'_> {
                     .map(|(i, _)| i);
             }
         }
-        if h.job == Job::Hq && self.can_recharge() {
+        if h.job == Job::Hq && self.rechargers().next().is_some() {
             let account = |a: &Offer| {
                 self.rig()
                     .find(|p| Some(&p.uid) == a.card.as_ref() && power_account(*p) && !p.suppressed)

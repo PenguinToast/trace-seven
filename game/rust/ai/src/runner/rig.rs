@@ -383,7 +383,7 @@ impl Seat<'_> {
             {
                 return None;
             }
-            let d = definition(p.borrowed_print.or(p.id)?)?;
+            let d = rules(p)?;
             let permits = match d.bonuses.recurring.map(|r| r.accepts).or(d.hosted_credits) {
                 Some(accepts) => {
                     let during = |lane: &str| {

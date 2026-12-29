@@ -9,9 +9,10 @@ const TRASH_CREDIT: i64 = 21;
 /// A Boolean No elsewhere can pay a different cost, so use this only in
 /// the context of a selection, never to classify general consent.
 pub(crate) fn closes_selection(a: &Offer) -> bool {
-    matches!(a.interaction, Some(Interaction::CommitSelection { .. }))
-        || a.answer == Some(false)
-        || matches!(a.mode.as_deref(), Some("done" | "decline"))
+    a.decline_scope().is_none()
+        && (matches!(a.interaction, Some(Interaction::CommitSelection { .. }))
+            || a.answer == Some(false)
+            || matches!(a.mode.as_deref(), Some("done" | "decline")))
 }
 
 impl Seat<'_> {
@@ -810,12 +811,13 @@ impl Seat<'_> {
         if let Some(i) = a.sub_index {
             // Price conditional stops the same way when picking the
             // row as when committing the credit to break it.
-            let danger = if !self.corp() && self.level == ARCHITECT && purpose != "fireSub" {
-                self.break_priority(i)
-                    .unwrap_or_else(|| self.threat(&a.row))
-            } else {
-                self.threat(&a.row)
-            };
+            let danger =
+                if !self.corp() && self.level == ARCHITECT && a.sub_operation == Some("break") {
+                    self.break_priority(i)
+                        .unwrap_or_else(|| self.threat(&a.row))
+                } else {
+                    self.threat(&a.row)
+                };
             return Some(if danger > 0 { 102 + danger } else { 0 });
         }
         if purpose == "jackOut" && a.answer == Some(true) && self.escape_hit() {
@@ -849,6 +851,12 @@ impl Seat<'_> {
         // priority window an unclassified option has no stated benefit.
         if self.generic_yes(a) {
             return Some(97);
+        }
+        // Only a policy that has evaluated the whole group should opt
+        // out of later decisions. In Archives the local No can itself
+        // cover other tools for this card, so preserve that exact answer.
+        if a.decline_scope().is_some() {
+            return Some(if a.answer == Some(false) { 96 } else { 0 });
         }
         if closes_selection(a) {
             return Some(96);

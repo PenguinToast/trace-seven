@@ -226,13 +226,13 @@ pub(crate) use breach::needs_access_credits;
 pub(crate) use breach::prior::did_not_trash;
 pub use breach::prior::{AccessResult, PriorAccess, Restriction};
 pub use breach::viewed_access;
-pub use breach::{StealQuote, access_visible, finish_access};
+pub use breach::{AccessDecision, StealQuote, TrashMethod, access_visible, finish_access};
 pub(crate) use breach::{collect_access_trash, complete_steal, continue_access, pay_printed};
 pub use breakers::{BreakPlan, break_plan, tool_plan};
 pub(crate) use breakers::{PaidInteraction, plan_with_pump, select};
 pub use breakers::{breaker, pump_options};
-pub use encounter::AfterHit;
 pub(crate) use encounter::fire_printed;
+pub use encounter::{AfterHit, RowChoice, RowOperation};
 pub(crate) use encounter::{after_damage, damage_outcome, refresh_rows};
 pub use encounter::{displayed_layout, displayed_subroutines, live_subroutines, row_matcher};
 pub use events::RunStop;
@@ -699,8 +699,9 @@ pub struct Run {
     /// Program instances tracked by the initiating card, for its own run-end trigger.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) marked_programs: Vec<Uid>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) deferred: Vec<Uid>,
+    /// One instruction per activation, independent of the source installation.
+    #[serde(rename = "deferred", default, skip_serializing_if = "Vec::is_empty")]
+    successful_end: Vec<Uid>,
     /// A delayed move remains pending if the ability's source leaves play.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) deferred_rd: Vec<(Uid, Uid)>,
@@ -758,7 +759,8 @@ pub struct Run {
     /// draw or return to grip cannot open a replacement for this breach.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     grip_replacements: Vec<u64>,
-    /// A breach observer matched at entry. A steal or access trash cancels it.
+    /// The ongoing breach has had no steals or Runner trashes of accessed cards.
+    /// The active observers are determined when the breach finishes.
     #[serde(default, skip_serializing_if = "crate::is_default")]
     clean_breach: bool,
     /// Per-breach commitments survive removal of their source. Count actual
@@ -803,8 +805,12 @@ pub struct Run {
     pub(crate) central_access: [u16; 2],
     remaining: usize,
     visited: Vec<(Uid, breach::Area)>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) archive_uses: Vec<Uid>,
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        serialize_with = "archive_host::save_uses"
+    )]
+    pub(crate) archive_uses: Vec<crate::installation::CardBinding>,
     #[serde(default, skip_serializing_if = "crate::is_default")]
     claimed_pass: bool,
     #[serde(default, skip_serializing_if = "crate::is_default")]
@@ -1679,7 +1685,7 @@ fn open_window(
         active: ActiveEncounter::default(),
         trash_on_end: Vec::new(),
         marked_programs: Vec::new(),
-        deferred: Vec::new(),
+        successful_end: Vec::new(),
         deferred_rd: Vec::new(),
         on_success: delayed::Successes::default(),
         following: Vec::new(),

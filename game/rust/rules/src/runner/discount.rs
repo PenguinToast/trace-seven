@@ -597,7 +597,7 @@ fn complete(
     // A contingent income/draw may have been declined. The sacrifice
     // and clicks stand, but the unaffordable card remains in its pile.
     let uid = incoming.piece(g).ok_or(INVALID)?.uid;
-    let heap = g.runner_state.installation.from_heap(uid)
+    let heap = g.runner_state.installation.selected_from_heap(uid)
         || matches!(
             destination,
             Destination::Event {

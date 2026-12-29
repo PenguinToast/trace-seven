@@ -61,18 +61,18 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Event::TurnStarted,
                 crate::TurnQuestion::SpendAdvancementForCreditsAndDraw(1, 4, 1),
                 |ctx| {
-                    use crate::behavior::{Branch, Choice, Label, Prompt};
+                    use crate::behavior::{Branch, Choice, Confirmation, Prompt};
                     if ctx.advancement == 0 {
                         return Decision::Done;
                     }
                     Decision::Choose(Choice {
                         side: Side::Corp,
                         prompt: Prompt::Message(Key("Remove an advancement to gain 4 and draw 1?")),
-                        yes: Branch::new(Label::PublicPurpose("draw"), |g| {
+                        yes: Branch::new(Confirmation::Draw, |g| {
                             g.spend_advancement(1)?;
                             g.queue(&[Effect::Gain(4), Effect::Draw(1)])
                         }),
-                        no: Branch::new(Label::PublicPurpose("draw"), |_| Ok(())),
+                        no: Branch::new(Confirmation::Draw, |_| Ok(())),
                     })
                 },
             )],

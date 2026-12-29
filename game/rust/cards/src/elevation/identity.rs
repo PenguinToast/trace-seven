@@ -1,4 +1,4 @@
-use crate::behavior::{Branch, Choice, Decision, Label as Answer, Prompt, when};
+use crate::behavior::{Branch, Choice, Confirmation, Decision, Label as Answer, Prompt, when};
 use crate::limits::{TurnLimit, Usage};
 use crate::orders::{Install, InstallPrice, Rule};
 use crate::selection::{Destination, Target as Pick};
@@ -189,13 +189,13 @@ pub(crate) const CARDS: crate::Definitions = &[
                             prompt: Prompt::Message(Key(
                                 "Spend 2 power to look at the top 3 cards of R&D?",
                             )),
-                            yes: Branch::new(Answer::Purpose("draw"), |g| {
+                            yes: Branch::new(Confirmation::Draw, |g| {
                                 g.queue(&[
                                     Effect::Corp(CorpEffect::ChangePower(-i16::from(FILTER_COST))),
                                     selection(Selection::FilterRd(FILTER_LOOK)),
                                 ])
                             }),
-                            no: Branch::new(Answer::Purpose("draw"), |_| Ok(())),
+                            no: Branch::new(Confirmation::Draw, |_| Ok(())),
                         })
                     },
                 ),

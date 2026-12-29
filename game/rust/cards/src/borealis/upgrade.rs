@@ -1,5 +1,7 @@
 use crate::ability::Text::Nested;
-use crate::behavior::{Branch, Choice, Damage, Decision, Label as Answer, Prompt, when};
+use crate::behavior::{
+    Branch, Choice, Confirmation, Damage, Decision, Label as Answer, Prompt, when,
+};
 use crate::shared::prelude::*;
 
 const GRID_COUNTERS: u8 = 2;
@@ -68,13 +70,13 @@ pub(crate) const CARDS: crate::Definitions = &[
                         } else {
                             Key("Purge virus counters?")
                         }),
-                        yes: Branch::new(Answer::PurposeChoice("purge", Key("Purge")), |g| {
+                        yes: Branch::new(Confirmation::Purge.caption(Key("Purge")), |g| {
                             g.queue(&[
                                 Effect::Corp(CorpEffect::Purge),
                                 Effect::Resolve(Event::Activated),
                             ])
                         }),
-                        no: Branch::new(Answer::PurposeChoice("purge", Key("Decline")), |g| {
+                        no: Branch::new(Confirmation::Purge.caption(Key("Decline")), |g| {
                             g.queue(&[Effect::Resolve(Event::Activated)])
                         }),
                     })
@@ -177,13 +179,12 @@ pub(crate) const CARDS: crate::Definitions = &[
                             None,
                         )),
                         yes: Branch::new(
-                            Answer::PurposeChoice("optional", Number("Pay {0}₡", credits.into())),
+                            Confirmation::Optional.caption(Number("Pay {0}₡", credits.into())),
                             |g| g.queue(&[Effect::Resolve(Event::Activated)]),
                         ),
-                        no: Branch::new(
-                            Answer::PurposeChoice("optional", Key("Skip damage")),
-                            |_| Ok(()),
-                        ),
+                        no: Branch::new(Confirmation::Optional.caption(Key("Skip damage")), |_| {
+                            Ok(())
+                        }),
                     },
                 }
                 .on(Event::AccessedInstalled),

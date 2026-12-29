@@ -520,6 +520,9 @@ impl Run {
         self.disabled.retain(|&program| program != uid);
         self.break_locks.retain(|lock| lock.target.uid != uid);
         self.activated.retain(|&source| source != uid);
+        self.archive_uses.retain(|owner| !matches!(owner,
+            crate::installation::CardBinding::Installed { installation } if installation.uid == uid
+        ));
         self.retained_boosts.retain(|&(p, _)| p != uid);
         self.marked_programs.retain(|&program| program != uid);
         self.used_breakers.retain(|&program| program != uid);

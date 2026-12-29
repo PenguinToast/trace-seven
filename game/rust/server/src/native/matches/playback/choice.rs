@@ -9,8 +9,8 @@ use trace7_live::manual::{Action, Game, view};
 pub(in super::super) struct Choice {
     source: Reference,
     mode: &'static str,
-    #[serde(skip)]
-    label: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    instruction: Option<Value>,
 }
 
 impl Choice {
@@ -20,23 +20,26 @@ impl Choice {
         board: impl FnOnce() -> Cow<'a, Value>,
     ) -> Option<Self> {
         let (mode, label) = g.printed_choice(action)?;
+        let board = board();
+        let focus = board.get("focus")?;
+        let source = Reference::at(&Faces::new(&board), &board, &focus["uid"], &focus["id"])?;
+        let instruction = match &source {
+            Reference::Card(card) => Some(view::printed_instruction(label, card.id)),
+            Reference::Position { .. } | Reference::Hidden { .. } => None,
+        };
         Some(Self {
-            source: {
-                let board = board();
-                let focus = board.get("focus")?;
-                Reference::at(&Faces::new(&board), &board, &focus["uid"], &focus["id"])?
-            },
+            source,
             mode,
-            label,
+            instruction,
         })
     }
 
     pub(super) fn message(&self) -> Value {
-        match &self.source {
-            Reference::Card(card) => {
-                json!({"key":"@join","args":{"0":view::printed_title(card.id),"1":{"key":self.label},"separator":" · "}})
+        match (&self.source, &self.instruction) {
+            (Reference::Card(card), Some(instruction)) => {
+                json!({"key":"@join","args":{"0":view::printed_title(card.id),"1":instruction,"separator":" · "}})
             }
-            Reference::Position { .. } | Reference::Hidden { .. } => json!({"key":"Decision"}),
+            _ => json!({"key":"Decision"}),
         }
     }
 }
@@ -51,13 +54,13 @@ mod tests {
     };
     use trace7_rules::{cards::orders::modes::ModeId, corp_extra::orders::Choice as Order};
 
-    fn prompt(side: Side) -> ManualMatch {
+    fn prompt(side: Side, operation: &str, tags: u16) -> ManualMatch {
         let mut game = ManualMatch::from_puzzle(&json!({
             "id":"choice", "side":side, "clicks":3,
             "target":{"kind":"points"},
             "corp":{"identity":"the_syndicate_profit_over_principle", "credits":9,
-                    "hand":["business_as_usual"],"deck":["hedge_fund"]},
-            "runner":{"identity":"the_catalyst_convention_breaker","credits":5,
+                    "hand":[operation],"deck":["hedge_fund"]},
+            "runner":{"identity":"the_catalyst_convention_breaker","credits":5,"tags":tags,
                       "hand":["sure_gamble"],"deck":["creative_commission"]},
             "rig":["fermenter","progenitor"],
             "servers":[{"id":"remote2","root":["nightmare_archive"]}]
@@ -118,7 +121,7 @@ mod tests {
     /// must not make the original facedown copy trackable in the replay.
     #[test]
     fn private_access_tracks_neither_the_root_nor_its_concealed_handle() {
-        let game = prompt(Runner);
+        let game = prompt(Runner, "business_as_usual", 0);
         let g = game.trusted_game();
         for (answer, mode, title) in [
             (
@@ -150,6 +153,7 @@ mod tests {
                 Detail::Choice(Choice::capture(g, &action, || Cow::Borrowed(&board)).unwrap())
                     .movement("runner");
             assert_eq!(hidden["kind"], "choice");
+            assert!(hidden.get("instruction").is_none());
             assert_eq!(
                 hidden["source"],
                 json!({"server":"remote2","zone":"root","position":1})
@@ -161,7 +165,7 @@ mod tests {
     /// availability before effects run, including installed hosted cards.
     #[test]
     fn choices_use_installed_virus_counters_even_if_the_projection_changes() {
-        let game = prompt(Corp);
+        let game = prompt(Corp, "business_as_usual", 0);
         let g = game.trusted_game();
         let action = Action::CorpChoice(Order::Mode(ModeId::RemoveVirus));
         assert!(game.menu(Corp).contains(&action));
@@ -201,6 +205,34 @@ mod tests {
             )["mode"],
             "remove-virus"
         );
+    }
+
+    #[test]
+    fn a_capped_damage_mode_keeps_its_identity_and_the_original_damage() {
+        for (tags, damage) in [(0, 0), (2, 2), (5, 3)] {
+            let game = prompt(Corp, "mindscaping", tags);
+            let g = game.trusted_game();
+            let action = Action::Answer(false);
+            assert!(game.menu(Corp).contains(&action));
+            let mut board = view::view(g, Corp, game.menu(Corp));
+            let mode = "deal-net-damage-per-tag-up-to-3";
+            let rows = board["actions"].as_array_mut().unwrap();
+            rows.reverse();
+            let row = rows.iter_mut().find(|a| a["mode"] == mode).unwrap();
+            let expected = json!({"key":"Deal {0} net damage","args":{"0":damage}});
+            assert_eq!(row["labelMessage"], expected);
+            row["labelMessage"] = json!({"key":"Decline"});
+            let detail =
+                Detail::Choice(Choice::capture(g, &action, || Cow::Borrowed(&board)).unwrap());
+            let movement = replay(
+                Corp,
+                &detail,
+                &format!("Mindscaping · Deal {damage} net damage"),
+            );
+            assert_eq!(movement["mode"], mode);
+            assert_eq!(movement["instruction"], expected);
+            assert!(movement.get("answer").is_none());
+        }
     }
 
     #[test]

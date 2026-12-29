@@ -1,6 +1,7 @@
 //! Enter the encountered ice and fire each unbroken row in order.
 //! Subroutine choices keep the current row marked fired until they resume.
 mod offer;
+pub use offer::{RowChoice, RowOperation};
 
 use super::at_pass::Passage;
 use super::breakers::{live, retain_run_boosts};

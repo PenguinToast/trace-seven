@@ -76,6 +76,17 @@ A rewind, gap or change of perspective starts a new read. A disconnected spectat
 
 ### Recorded presentation
 
+Use the recorded value to render extra access and deposit choices. A power
+payment, a virus limit and a free access can give the same gain. The replay
+keeps their meaning alongside the quantity or agreement. A row choice records
+the operation and the row in that layout. Ranking and copying do not imply
+a firing. A choice that trashes a breaker identifies that copy. A later
+choice of a protected row carries no second charge. Access quotes retain
+credit and click prices and any additional
+costs visible to the actor. An older download may lack those details.
+[The move reader](engine/playbackMove.ts) can still render the saved facts
+without searching the log for a price, source or row.
+
 [Migration 29](deploy/README.md#older-backups) retired the [original v3 storage](https://github.com/PenguinToast/trace-seven/blob/fc21b43f7dd4515520576bd8429675fe9530f58b/game/REPLAY.md#original-v3-storage) tables. Portable files still carry viewer-specific boards. Verify every position, since a visibility error can expose a private card for a single step.
 
 The [compact replay writer](engine/playback.ts) reuses visible cards, players and servers within one recording and perspective. It counts every encoded delta and the full UTF-8 size of every expanded board, even when a delta is empty. Both totals have a 32 MiB limit. Only the sizes of unchanged fields are cached. Live views, log redaction and expanded legacy views use independent copies wherever controls, deck order or captions can change.

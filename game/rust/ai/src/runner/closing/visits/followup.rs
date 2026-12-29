@@ -208,21 +208,28 @@ impl Seat<'_> {
         {
             return None;
         }
-        let actions = prep.clicks + 2 * trip.pass.clicks;
-        let grip = self.hand.len() as i64 + prep.grip - 2 * trip.pass.cards;
-        let later = self.credits + prep.cash - 2 * trip.pass.credits;
-        if actions > self.clicks || grip < 0 || later < 0 {
-            return None;
-        }
-        let pool = self.prize_pool(trip.site, later, self.clicks - actions, grip)?;
+        let route = self.sample_route(trip.site, prep.spent());
+        let mut opening = self.opening_budget();
+        opening.funds.cash += prep.cash;
+        opening.funds.cards += prep.grip;
+        opening.clicks -= prep.clicks;
+        let first = opening.approach(trip.pass, route.as_ref())?;
+        let prizes = |b: Breach| {
+            self.prize_pool(
+                trip.site,
+                b.funds.cash + b.funds.temporary,
+                b.clicks,
+                b.funds.cards,
+            )
+        };
+        let pool = prizes(first.return_sample(trip.pass, route.as_ref())?)?;
         if pool.slots < 2 || pool.wins == 0 {
             return None;
         }
-        let cash = later + trip.pass.credits;
         let before = Spend {
-            clicks: actions - trip.pass.clicks,
-            credits: self.credits - cash,
-            cards: trip.pass.cards - prep.grip,
+            clicks: self.clicks - first.clicks,
+            credits: self.credits - first.funds.cash,
+            cards: self.hand.len() as i64 - first.funds.cards,
         }
         .sequence_cost(self, 1, false);
         let mut gain = 0.;
@@ -241,8 +248,9 @@ impl Seat<'_> {
             if count == 0 {
                 continue;
             }
-            let paid = (i64::from(price) - self.trash_credits(id, false)).max(0);
-            if paid > later {
+            let due = (i64::from(price) - self.trash_credits(id, false)).max(0);
+            let paid = crate::accounts::run_charge(due, first.funds.temporary);
+            if paid.pool > first.funds.cash {
                 continue;
             }
             let card = Seen {
@@ -250,22 +258,31 @@ impl Seat<'_> {
                 ..Default::default()
             };
             if self
-                .trash_offer_value(self.trash_value(&card, false), paid, cash, 0.)
+                .trash_offer_value(
+                    self.trash_value(&card, false),
+                    paid.pool,
+                    first.funds.cash,
+                    0.,
+                )
                 .is_none()
             {
                 continue;
             }
-            let Some(mut remaining) =
-                self.prize_pool(trip.site, later - paid, self.clicks - actions, grip)
-            else {
+            let mut removed = first;
+            removed.funds.cash -= paid.pool;
+            removed.funds.temporary = paid.left;
+            let Some(later) = removed.return_sample(trip.pass, route.as_ref()) else {
+                continue;
+            };
+            let Some(mut remaining) = prizes(later) else {
                 continue;
             };
             remaining.slots -= 1;
             let next = remaining.win(trip.pile, 1);
             let spent = Spend {
-                clicks: actions,
-                credits: self.credits - later + paid,
-                cards: self.hand.len() as i64 - grip,
+                clicks: self.clicks - later.clicks,
+                credits: self.credits - later.funds.cash,
+                cards: self.hand.len() as i64 - later.funds.cards,
             }
             .sequence_cost(self, 2, false);
             let incremental = next * (WIN - 0.5) - (1. - next) * spent + before;

@@ -20,12 +20,12 @@ pub(super) const CARDS: crate::Definitions = &[
         "reboot_crunch_time",
         &Definition {
             triggers: &[when(Event::Played, |_| {
-                use crate::behavior::{Branch, Choice, Label, Prompt};
+                use crate::behavior::{Branch, Choice, Prompt};
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Source,
                     yes: Branch::new(
-                        Label::Mode {
+                        crate::behavior::BranchChoice::Mode {
                             id: "deck",
                             label: Key("R&D"),
                             terms: None,
@@ -38,7 +38,7 @@ pub(super) const CARDS: crate::Definitions = &[
                         },
                     ),
                     no: Branch::new(
-                        Label::Mode {
+                        crate::behavior::BranchChoice::Mode {
                             id: "discard",
                             label: Key("Archives"),
                             terms: None,

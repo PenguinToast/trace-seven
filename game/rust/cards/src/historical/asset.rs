@@ -1,5 +1,7 @@
 use crate::ability::{PassCoverage, cash_out};
-use crate::behavior::{Branch, Choice, Damage, Decision, Label, Prompt, paid_trigger, when};
+use crate::behavior::{
+    Branch, Choice, Confirmation, Damage, Decision, Label, Prompt, paid_trigger, when,
+};
 use crate::bonuses::{Balance, Bonuses, Recurring, Spend};
 use crate::eligibility::Timing;
 use crate::shared::prelude::*;
@@ -1053,7 +1055,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Message(Key("Top of stack")),
-                    yes: Branch::new(Label::Optional, |g| {
+                    yes: Branch::new(Confirmation::Optional, |g| {
                         g.queue(&[Effect::LookTop {
                             public_count: false,
                             revealed: false,
@@ -1061,7 +1063,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                             count: 1,
                         }])
                     }),
-                    no: Branch::new(Label::Optional, |_| Ok(())),
+                    no: Branch::new(Confirmation::Optional, |_| Ok(())),
                 })
             })],
             abilities: &[action(
@@ -1261,10 +1263,10 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Message(Number("Draw {0} cards?", UNION_DRAW.into())),
-                    yes: Branch::new(Label::Purpose("draw"), |g| {
+                    yes: Branch::new(Confirmation::Draw, |g| {
                         g.queue(&[Effect::Draw(UNION_DRAW), selection(Selection::BottomHq)])
                     }),
-                    no: Branch::new(Label::Purpose("draw"), |_| Ok(())),
+                    no: Branch::new(Confirmation::Draw, |_| Ok(())),
                 })
             })],
             ..Definition::EMPTY
@@ -1346,7 +1348,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     side: Side::Corp,
                     prompt: Prompt::Message(Source("Trash {0}")),
                     yes: Branch::steps(
-                        Label::Optional,
+                        Confirmation::Optional,
                         const {
                             &[
                                 Effect::TrashSourceAsCost,
@@ -1354,7 +1356,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                             ]
                         },
                     ),
-                    no: Branch::new(Label::Optional, |_| Ok(())),
+                    no: Branch::new(Confirmation::Optional, |_| Ok(())),
                 })
             })],
             order_rule: Some(&crate::orders::Rule::Install(crate::orders::Install {
@@ -1421,9 +1423,9 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Message(Number("Pay {0}₡", 1)),
-                    yes: Branch::new(Label::Optional, |_| Ok(()))
+                    yes: Branch::new(Confirmation::Optional, |_| Ok(()))
                         .paying(crate::behavior::Price::credits(1)),
-                    no: Branch::new(Label::Optional, |g| {
+                    no: Branch::new(Confirmation::Optional, |g| {
                         g.queue(&[Effect::TrashStack {
                             by: Side::Runner,
                             count: 1,
@@ -1450,8 +1452,11 @@ pub(crate) const CARDS: crate::Definitions = &[
                     Decision::Choose(Choice {
                         side: Side::Corp,
                         prompt: Prompt::Message(Key("Shuffle into R&D")),
-                        yes: Branch::steps(Label::Optional, &[Effect::RecycleSelfFromArchives]),
-                        no: Branch::steps(Label::Optional, &[]),
+                        yes: Branch::steps(
+                            Confirmation::Optional,
+                            &[Effect::RecycleSelfFromArchives],
+                        ),
+                        no: Branch::steps(Confirmation::Optional, &[]),
                     })
                 }),
             ],

@@ -63,7 +63,7 @@ impl Game {
                     || r.used_breakers.contains(&uid)
                     || r.marked_programs.contains(&uid)
                     || r.break_lock(uid).is_some()
-                    || r.archive_uses.contains(&uid)
+                    || r.archive_uses.contains(&p.installation_id().into())
                     || r.boosts
                         .iter()
                         .chain(&r.retained_boosts)
@@ -406,6 +406,16 @@ mod tests {
                     assert_eq!(g.archives_tool_prompt(), Some((first, target)));
                     assert_eq!(view(&g, Runner, &menu)["actions"][1]["mode"], "skip-card");
                     let mut declined = restore(&g);
+                    let no = menu
+                        .iter()
+                        .position(|a| a == &Action::Answer(false))
+                        .unwrap();
+                    let offers = declined.observe(Runner, &menu).unwrap().offers;
+                    assert_eq!(
+                        offers[no].decline_scope(),
+                        Some(crate::terms::DeclineScope::Card)
+                    );
+                    assert_eq!(offers[no].mode.as_deref(), Some("skip-card"));
                     declined.apply(Action::Answer(false)).unwrap();
                     assert!(declined.archives_tool_prompt().is_none());
                 }

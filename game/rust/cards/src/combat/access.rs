@@ -2,8 +2,8 @@
 //! hypothetical breach uses the same terms without invoking card callbacks.
 use super::{Impact, TagOffer};
 use crate::behavior::{
-    Actions, Branch, Choice, Context, Count, Damage, DamageBonus, DamageFormula, Decision, Label,
-    Price, Prompt, Result,
+    Actions, Branch, Choice, Confirmation, Context, Count, Damage, DamageBonus, DamageFormula,
+    Decision, Price, Prompt, Result,
 };
 use crate::orders::{Budget, Orders, order};
 use crate::{Body, Definition, Effect, Event, Trigger, TriggerCallback};
@@ -149,14 +149,16 @@ impl Access {
             Self::Damage { credits, hit } => (
                 credits,
                 Branch::impact(
-                    Label::Optional,
+                    Confirmation::Optional,
                     Impact::Damage(hit.kind, hit.total(ctx.advancement)),
                 ),
             ),
-            Self::Paid { credits, steps } => (credits, Branch::steps(Label::Optional, steps)),
+            Self::Paid { credits, steps } => {
+                (credits, Branch::steps(Confirmation::Optional, steps))
+            }
             Self::Tags(tags) => (
                 tags.credits,
-                Branch::impact(Label::Optional, Impact::Tags(tags.tags.into())),
+                Branch::impact(Confirmation::Optional, Impact::Tags(tags.tags.into())),
             ),
             Self::PreventForClicks { credits, offer } => {
                 let mut choice = offer(ctx, credits);
@@ -178,7 +180,7 @@ impl Access {
             side: Side::Corp,
             prompt: Prompt::PayToTrigger,
             yes: yes.paying(Price::credits(credits)),
-            no: Branch::new(Label::Optional, |_| Ok(())),
+            no: Branch::new(Confirmation::Optional, |_| Ok(())),
         })
     }
 }

@@ -1064,10 +1064,8 @@ impl Seat<'_> {
                 && !self.server(route.breach.id()).ice.is_empty();
             let synergy = offers_tag(d)
                 && (self
-                    .view
-                    .runner
-                    .active_identity
-                    .is_some_and(|p| effects(p, Event::TaggedFromZero).next().is_some())
+                    .identities()
+                    .any(|p| effects(p.print, Event::TaggedFromZero).next().is_some())
                     || self.own.is_some_and(|list| {
                         list.iter().any(|(&p, &n)| {
                             n > 0
@@ -1695,9 +1693,12 @@ impl Seat<'_> {
             });
             let mills = a.id.is_some_and(|p| p.card().has_subtype("virus"))
                 && self.view.corp.deck > 0
-                && self.view.runner.active_identity.is_some_and(|p| {
-                    trace7_rules::cards::effects(p, trace7_rules::cards::Event::VirusInstalled)
-                        .any(|e| matches!(e, Effect::TrashTopRd))
+                && self.identities().any(|p| {
+                    trace7_rules::cards::effects(
+                        p.print,
+                        trace7_rules::cards::Event::VirusInstalled,
+                    )
+                    .any(|e| matches!(e, Effect::TrashTopRd))
                 });
             return Some(if hard && (mills || paired && charges) {
                 self.priced(76, cost(a)).max(38)

@@ -234,12 +234,12 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             turn_limits: &[TurnLimit::new("Draw on root install", Usage::RootInstalled)],
             triggers: &[crate::Trigger::optional_if(Event::FirstRootInstall, |g| {
-                use crate::behavior::{Branch, Choice, Label, Prompt};
+                use crate::behavior::{Branch, Choice, Confirmation, Prompt};
                 g.available.then(|| Choice {
                     side: Side::Runner,
                     prompt: Prompt::Message(Key("Trash the top of your stack to draw a card?")),
                     yes: Branch::steps(
-                        Label::Optional,
+                        Confirmation::Optional,
                         &[
                             Effect::TrashStack {
                                 by: Side::Runner,
@@ -248,7 +248,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                             Effect::Draw(1),
                         ],
                     ),
-                    no: Branch::steps(Label::Optional, &[]),
+                    no: Branch::steps(Confirmation::Optional, &[]),
                 })
             })],
             reactions: &[Reaction::optional(Event::FirstRootInstall, |g| {

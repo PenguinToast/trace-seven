@@ -257,25 +257,20 @@ impl Seat<'_> {
         // return_crossing excludes consumable breakers. A credit quote can
         // still depend on one subtype change, a discard pump or a required
         // stealth payment. Keep open rooms, but never repeat that quote.
-        self.view
-            .runner
-            .active_identity
-            .and_then(definition)
-            .is_some_and(|d| {
-                d.modifiers
-                    .iter()
-                    .any(|m| matches!(m, Modifier::FirstEncounterSubtype(_)))
-            })
-            || self.rig().filter_map(rules).any(|d| {
-                d.breaker.is_some()
-                    && (d.encounter_subtype_fee.is_some()
-                        || d.alternate_break.is_some()
-                        || d.modifiers
-                            .iter()
-                            .any(|m| matches!(m, Modifier::StealthPump(_)))
-                        || d.abilities.iter().any(|a| {
-                            matches!(a.cost, Cost::TrashGrip) || a.stealth_break().is_some()
-                        }))
-            })
+        self.identity_rules().any(|d| {
+            d.modifiers
+                .iter()
+                .any(|m| matches!(m, Modifier::FirstEncounterSubtype(_)))
+        }) || self.rig().filter_map(rules).any(|d| {
+            d.breaker.is_some()
+                && (d.encounter_subtype_fee.is_some()
+                    || d.alternate_break.is_some()
+                    || d.modifiers
+                        .iter()
+                        .any(|m| matches!(m, Modifier::StealthPump(_)))
+                    || d.abilities
+                        .iter()
+                        .any(|a| matches!(a.cost, Cost::TrashGrip) || a.stealth_break().is_some()))
+        })
     }
 }

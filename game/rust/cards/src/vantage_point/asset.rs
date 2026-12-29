@@ -1,4 +1,4 @@
-use crate::behavior::{Branch, Choice, Damage, Decision, Label, Prompt, when};
+use crate::behavior::{Branch, Choice, Confirmation, Damage, Decision, Prompt, when};
 use crate::shared::prelude::*;
 
 const NIHILO_START: &[Effect] = &[Effect::RemoveTags(1), Effect::RemoveBadPublicity(1)];
@@ -22,7 +22,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     Decision::Choose(Choice {
                         side: Side::Corp,
                         prompt: Prompt::Message(Key("Host 1 bad publicity, gain 3 and draw 1?")),
-                        yes: Branch::new(Label::PublicPurpose("draw"), |g| {
+                        yes: Branch::new(Confirmation::Draw, |g| {
                             g.change_bad_publicity_counters(1, None)?;
                             g.queue(&[
                                 Effect::RemoveBadPublicity(1),
@@ -30,7 +30,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                                 Effect::Draw(1),
                             ])
                         }),
-                        no: Branch::new(Label::PublicPurpose("draw"), |_| Ok(())),
+                        no: Branch::new(Confirmation::Draw, |_| Ok(())),
                     })
                 },
             )],

@@ -112,6 +112,31 @@ fn a_costly_unknown_stop_survives_restore_and_an_unrelated_success() {
     assert_eq!(v.offers[act(&v, &learned).index].kind, "run");
 }
 
+#[test]
+fn a_new_grant_can_change_a_stopped_route_even_on_an_equivalent_resource() {
+    let mut v = turn();
+    v.rig.push(Seen {
+        id: Some(id("dj_fenris").unwrap()),
+        borrowed_print: Some(id("noise_hacker_extraordinaire").unwrap()),
+        uid: "first".into(),
+        ..Default::default()
+    });
+    v.servers[0].ice.push(Seen {
+        id: Some(id("ice_wall").unwrap()),
+        rezzed: true,
+        ..Default::default()
+    });
+    let mut m = Runs::default();
+    m.observe(&v, ARCHITECT);
+    m.remember(&v, ARCHITECT, &v.offers[0]);
+    append(&mut v, [start(), end(false)]);
+    m.observe(&v, ARCHITECT);
+    v.rig[0].uid = "replacement".into();
+    assert!(m.repeats_stop(&v, &v.servers[0], None, 1));
+    v.rig[0].borrowed_print = Some(id("quetzal_free_spirit").unwrap());
+    assert!(!m.repeats_stop(&v, &v.servers[0], None, 1));
+}
+
 // runRetries:72
 #[test]
 fn an_empty_pool_only_retries_the_clickable_ice_next_turn() {

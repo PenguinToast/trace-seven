@@ -208,13 +208,7 @@ impl Seat<'_> {
     /// regular emergency installer available if no lasting tool helps.
     pub(crate) fn run_trojan(&self, offer: &Offer) -> Option<(&Seen, &Seen)> {
         let v = self.view;
-        let runner = &v.runner;
-        if self.level != ARCHITECT
-            || self.corp()
-            || offer.kind != "ability"
-            || offer.id != runner.active_identity
-            || offer.play_warning
-        {
+        if self.level != ARCHITECT || self.corp() || offer.kind != "ability" || offer.play_warning {
             return None;
         }
         let [

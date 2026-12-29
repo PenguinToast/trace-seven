@@ -136,6 +136,9 @@ impl Setup {
             &p.used,
         )
             .hash(self);
+        if let Some(text) = p.borrowed_print {
+            text.name().hash(self);
+        }
         if let Some(types) = &p.modified_ice_types {
             types.hash(self);
         }
@@ -294,21 +297,10 @@ impl super::Seat<'_> {
         } else {
             ("hq", Event::HqBreach)
         };
-        let r = &self.view.runner;
         let live = self.view.run.as_ref();
-        if live.is_some_and(|run| run.broke_subroutine)
-            || r.identity_used.first() == Some(&true)
-                && !(self.view.active.is_corp() && live.is_none())
-        {
+        if live.is_some_and(|run| run.broke_subroutine) {
             return 0;
         }
-        let Some(n) = r
-            .active_identity
-            .and_then(super::definition)
-            .and_then(|d| d.reaction(event)?.unbroken_access_count())
-        else {
-            return 0;
-        };
         // Defend against a possible bypass. An attacking seat without
         // a specific crossing should only rely on an open lane.
         if pass.unwrap_or_else(|| {
@@ -318,7 +310,18 @@ impl super::Seat<'_> {
                     |run| run.ice_ahead == 0,
                 )
         }) {
-            i64::from(n)
+            self.identities()
+                .filter(|owner| {
+                    owner.used.first() != Some(&true)
+                        || self.view.active.is_corp() && live.is_none()
+                })
+                .filter_map(|owner| {
+                    super::definition(owner.print)?
+                        .reaction(event)?
+                        .unbroken_access_count()
+                })
+                .map(i64::from)
+                .sum()
         } else {
             0
         }

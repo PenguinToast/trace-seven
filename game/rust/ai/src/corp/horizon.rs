@@ -291,13 +291,15 @@ impl Seat<'_> {
             (stack - drawn).min(3)
         };
         let attack = Attack {
-            installs: if turns == 0 { text.map_or(0, |d| self.steal_rig_shortfall(d)) } else { 0 },
-            grip: (hand+drawn.min(space)) as i64,
+            installs: if turns == 0 {
+                text.map_or(0, |d| self.steal_rig_shortfall(d))
+            } else {
+                0
+            },
+            grip: (hand + drawn.min(space)) as i64,
             reserve,
             draws,
-            install_during_run:runner.active_identity.and_then(definition).is_some_and(|d|
-                d.abilities.iter().any(|a|matches!(a.effects(),[Effect::Runner(trace7_rules::cards::RunnerEffect::DiscountInstall{
-                    cards:trace7_rules::cards::selection::GripInstall::ProgramsDuringRun,..})]))),
+            install_during_run: self.can_install_program_during_run(InstallWindow::NextTurn),
             bank,
             spare: clicks - 1 - text.map_or(0, |d| i64::from(d.steal_clicks)),
             funding: self.run_funding(room) - text.map_or(0, |d| self.access_and_steal(room, d)),

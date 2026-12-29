@@ -1,6 +1,5 @@
 use crate::behavior::{
-    Branch, Choice, Context, Count, Damage, Decision, Detail, Label as ChoiceLabel, ModeTerms,
-    ModeWarning, Prompt, when,
+    Branch, Choice, Context, Count, Damage, Decision, Detail, ModeTerms, ModeWarning, Prompt, when,
 };
 use crate::combat::{Amount, Facts, Hit, Instruction, Mode};
 use crate::orders::modes::ModeId;
@@ -226,7 +225,7 @@ fn mindscaping(_ctx: &Context, mode: Mode, refill: &'static [Effect]) -> Decisio
             (damage == 0).then_some(ModeWarning::Message(Key("No tags"))),
         ]),
         yes: Branch::steps(
-            ChoiceLabel::Mode {
+            crate::behavior::BranchChoice::Mode {
                 id: "gain-4-credits-draw-2-return-1-to-r-d",
                 label: Key("Gain 4₡, draw 2, then put 1 on top of R&D"),
                 terms: Some(&ModeTerms {

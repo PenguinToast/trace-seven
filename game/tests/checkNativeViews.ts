@@ -110,6 +110,7 @@ function check(group: string, role: string, view: View) {
     assert(!view.earlyChoice && !view.movementChoice && !view.actions.length && !view.responses?.length &&
       !view.prepare && !view.nextActions?.length && !view.nextAction, 'Private controls in observer view')
   } else assert.equal(view.side, role)
+  if (view.breakActivations) assert(role === 'runner' || role === 'omni', 'Disclosed private break activations')
   checkDecision(view)
   checkLedger(group, role, view)
   for (const line of view.logMessages) checkKey(line.message)
@@ -160,6 +161,23 @@ function checkMove(group: string, role: string, wire: unknown) {
   const before = sample && decodeLiveView(sample.before)
   const label = moveMessage(move, before)
   message(label)
+  if (move.kind === 'choice' && move.mode === 'order' && move.amount && move.source && 'id' in move.source && move.source.id === 'heimdall_1_0') {
+    assert.equal(english(label), 'Heimdall 1.0 · Order · #' + move.amount)
+    coverage.add('rank/' + move.amount)
+  }
+  if (move.kind === 'choice' && move.mode === 'keep') {
+    assert(move.rowBreaker && 'id' in move.rowBreaker && move.rowBreaker.uid)
+    assert.match(english(label), /^Trash .* · .* · Break all except #\d+$/)
+    coverage.add('keep')
+  }
+  if (move.kind === 'trash' && 'id' in move.card && move.card.id === 'marilyn_campaign' && move.credits === 3 && !move.source) {
+    assert.equal(english(label), 'Trash Marilyn Campaign · 3₡')
+    coverage.add('paidTrash')
+  }
+  if (move.kind === 'steal' && 'id' in move.card && move.card.id === 'napd_contract' && move.credits === 4 && !move.accessCost && !move.clicks) {
+    assert.equal(english(label), 'Steal NAPD Contract · 4₡')
+    coverage.add('paidSteal')
+  }
   if (sample && before) {
     assert.equal(before.side, role)
     assert.equal(move.actor, 'corp')
@@ -198,10 +216,10 @@ function checkMove(group: string, role: string, wire: unknown) {
       assert.doesNotMatch(JSON.stringify(move), /fundDeposit|fundInterest|triggerPart|triggerSubject/)
       coverage.add('ordered/' + details.length)
     } else if (group === 'reply') {
-      assert(move.kind === 'choice' && role === 'runner' && move.source && 'id' in move.source && move.source.uid && move.instruction)
+      assert(move.kind === 'choice' && role === 'runner' && move.source && 'id' in move.source && move.source.uid && move.reply)
       const id = move.source.id
       const n = move.amount ?? Number(move.answer)
-      const text = english(move.instruction)
+      const text = english(label).split(' · ').slice(1).join(' · ')
       if (id === 'algo_trading') assert.equal(text, 'Credit pool → Place ' + n + '₡')
       else if (!n) assert.equal(text, 'Decline')
       else if (id === 'medium' || id === 'pretty_mary_da_silva') assert.equal(text, 'Access +' + n)
@@ -251,6 +269,8 @@ for (const group of ['menu/live', 'menu/restored', 'menu/decision', 'menu/resume
 for (const seat of ['corp', 'runner']) for (const n of [1, 2])
   assert(coverage.has(`replacement/${seat}/${n}`), `Missing replacement ${seat}/${n}`)
 for (const id of Object.keys(breakQuotes)) assert(coverage.has('break/' + id), 'Missing break quote for ' + id)
+for (const term of ['keep', 'paidTrash', 'paidSteal', 'rank/1', 'rank/2', 'rank/3'])
+  assert(coverage.has(term), 'Missing recorded access or ordering decision ' + term)
 assert(coverage.has('boost/runner'), 'Missing counter boost')
 for (const [id, options] of Object.entries({
   algo_trading: [0, 3], nyashia: [0, 1], the_twinning: [0, 1, 2], medium: [0, 1, 2], pretty_mary_da_silva: [0, 1],

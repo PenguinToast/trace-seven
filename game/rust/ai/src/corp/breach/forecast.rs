@@ -403,16 +403,10 @@ impl Routes<'_, '_> {
         let source = install(definition(id)?)?;
         let x = self.seat;
         let r = &x.view.runner;
-        let midrun = r.active_identity.and_then(definition).is_some_and(|d| {
-            d.abilities.iter().any(|a| {
-                matches!(
-                    a.effects(),
-                    [Effect::Runner(RunnerEffect::DiscountInstall {
-                        cards: trace7_rules::cards::selection::GripInstall::ProgramsDuringRun,
-                        ..
-                    })]
-                )
-            })
+        let midrun = x.can_install_program_during_run(if x.view.active.is_corp() {
+            InstallWindow::NextTurn
+        } else {
+            InstallWindow::Current
         });
         let direct = matches!(source, Install::Direct);
         let (clicks, paid_target, search_fee, play) = match source {

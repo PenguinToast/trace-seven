@@ -572,6 +572,100 @@ fn a_marked_follow_up_breach_and_run_event_income_share_the_end_window() {
 }
 
 #[test]
+fn losing_the_untriggered_mark_ability_grants_no_follow_up_breach() {
+    let mut game = table();
+    let console = install(&mut game, "virtuoso");
+    game.runner_state.mark = Some("rd".into());
+    play(&mut game, "clean_getaway");
+    game.apply(Action::Runner(crate::runner::Choice::Run("rd".into())))
+        .unwrap();
+    pass(&mut game, Window::Success);
+    assert!(game.actions().contains(&Encounter(Choice::Order(console))));
+    let credits = game.runner.credits;
+    for remove in [true, false] {
+        let mut g = restore(&game);
+        if remove {
+            g.return_to_hand(console).unwrap();
+        } else {
+            g.runner_state.muted.push((console, g.serial));
+        }
+        g.settle().unwrap();
+        assert_eq!(g.runner.credits, credits + 6);
+        assert_eq!(active(&g).unwrap().breach_server(), "rd");
+        g.apply(Encounter(Choice::Leave)).unwrap();
+        assert!(g.run.is_none());
+    }
+}
+
+#[test]
+fn the_earned_hq_breach_survives_source_loss_before_or_after_collecting_the_order() {
+    let order = |id| Encounter(Choice::Order(id));
+    for collected in [false, true] {
+        let (mut game, hardware, event) = marked_bravado("virtuoso");
+        let credits = game.runner.credits;
+        let mut older = game.clone();
+        let r = current(&mut older).unwrap();
+        // Before the split, an earned bonus was stored with once-per-run uses.
+        assert_eq!(r.successful_end, [hardware]);
+        r.activated = std::mem::take(&mut r.successful_end);
+        let mut migrated = restore(&older);
+        if collected {
+            game.apply(Encounter(Choice::Leave)).unwrap();
+            migrated.apply(Encounter(Choice::Leave)).unwrap();
+        }
+        for mut g in [restore(&game), game, migrated] {
+            let old = g.piece(hardware).unwrap().installation_id();
+            g.return_to_hand(hardware).unwrap();
+            let mut piece = g.take(hardware).unwrap();
+            piece.faceup = true;
+            g.rig.push(piece);
+            assert_ne!(g.piece(hardware).unwrap().installation_id(), old);
+            g.runner_state.muted.push((hardware, g.serial));
+            if !collected {
+                g.apply(Encounter(Choice::Leave)).unwrap();
+            }
+            assert!(g.actions().contains(&order(hardware)));
+            let mut end = restore(&g);
+            end.apply(order(event)).unwrap();
+            assert_eq!(end.runner.credits, credits + 7);
+            assert_eq!(active(&end).unwrap().breach_server(), "hq");
+            assert!(active(&end).unwrap().off_run());
+            let mut resumed = restore(&end);
+            resumed.apply(Encounter(Choice::Leave)).unwrap();
+            assert!(resumed.run.is_none());
+            assert_eq!(resumed.runner.credits, credits + 7);
+        }
+    }
+}
+
+#[test]
+fn a_follow_up_run_cannot_steal_or_drop_the_first_runs_earned_hq_breach() {
+    let mut g = table();
+    let console = install(&mut g, "virtuoso");
+    g.runner_state.mark = Some("rd".into());
+    let event = g.runner.hand[0].uid;
+    play(&mut g, "data_breach");
+    pass(&mut g, Window::Access);
+    let first = active(&g).unwrap().owner;
+    g.apply(Encounter(Choice::Leave)).unwrap();
+    g.apply(Encounter(Choice::Order(event))).unwrap();
+    g.apply(Action::Answer(true)).unwrap();
+    pass(&mut g, Window::Access);
+    assert_ne!(active(&g).unwrap().owner, first);
+    assert_eq!(active(&g).unwrap().breach_server(), "rd");
+    g.return_to_hand(console).unwrap();
+    for mut branch in [restore(&g), g] {
+        branch.apply(Encounter(Choice::Leave)).unwrap();
+        assert_eq!(active(&branch).unwrap().breach_server(), "hq");
+        assert!(active(&branch).unwrap().off_run());
+        let mut end = restore(&branch);
+        end.apply(Encounter(Choice::Leave)).unwrap();
+        assert!(end.run.is_none());
+        assert_eq!(end.ran.servers(), ["rd", "rd"]);
+    }
+}
+
+#[test]
 fn smart_resolves_fixed_trash_rewards_before_access_rewards_and_keeps_optional_ones() {
     let mut g = table();
     g.runner.identity.id = id("rene_loup_arcemont_party_animal").unwrap();

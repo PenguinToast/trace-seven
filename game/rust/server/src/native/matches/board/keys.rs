@@ -22,6 +22,16 @@ impl SignedMenu {
         Self::sign(m, game, side, game.menu(side))
     }
 
+    #[cfg(test)]
+    pub(in crate::native::matches) fn reordered(
+        m: &Match,
+        game: &ManualMatch,
+        side: Side,
+        actions: &[Action],
+    ) -> Self {
+        Self::sign(m, game, side, actions)
+    }
+
     /// Produce a real signature for a previous rule's offer. Used only to
     /// check that a new menu cannot reinterpret a changed price or effect.
     #[cfg(test)]

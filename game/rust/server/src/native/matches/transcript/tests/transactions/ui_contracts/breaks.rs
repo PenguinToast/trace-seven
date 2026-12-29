@@ -162,8 +162,19 @@ fn street_magic_firing_keys_distinguish_identical_rows_even_after_the_order_is_r
             .collect::<Vec<_>>(),
         [0, 2]
     );
-    choose(&mut t, |a| a["orderSub"] == 2);
+    // Ordering a damage row after the stop does not resolve that damage.
+    let grip = t.game.trusted_game().runner.hand.len();
+    let moves = crate::native::matches::timeline::Decision::recorded_details(&t.game, Runner);
+    assert_eq!(moves.len(), 2);
+    for number in [1, 3] {
+        let movement = moves.iter().find(|m| m["amount"] == number).unwrap();
+        assert_eq!(movement["mode"], "order");
+        assert_eq!(movement["source"]["id"], "heimdall_1_0");
+        assert!(movement.get("effect").is_none());
+    }
+    choose(&mut t, |a| a["orderSub"] == 0);
     let g = t.game.trusted_game();
+    assert_eq!(g.runner.hand.len(), grip);
     assert!(g.run.is_none() && g.successful.is_empty());
 }
 

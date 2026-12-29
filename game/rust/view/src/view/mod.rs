@@ -43,7 +43,9 @@ pub use encounter::{
     interface_quote, steal_declined, strength_requirement, trash_shortfall,
 };
 use message::{Message, credit_count, msg, nested, number, printed, server};
-pub use message::{identity_title, kind_label, printed_title, server_label, server_message};
+pub use message::{
+    identity_title, kind_label, printed_instruction, printed_title, server_label, server_message,
+};
 use serde_json::{Value, json};
 use trace7_cards::{Effect, Modifier};
 

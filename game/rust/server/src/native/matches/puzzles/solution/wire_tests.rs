@@ -2,6 +2,19 @@
 //! Runtime solution matching uses only the actor's typed offers in `menu`.
 use super::*;
 
+pub(super) fn decline_source(action: &Value) -> Option<&Value> {
+    use trace7_rules::terms::DeclineScope::*;
+    let mode = action["mode"].as_str()?;
+    let scope = [Card, Trashes, Window, Encounter, Faceup]
+        .into_iter()
+        .find(|s| s.mode() == mode)?;
+    action.get(if scope == Faceup {
+        "accessSource"
+    } else {
+        "id"
+    })
+}
+
 impl Print {
     pub(super) fn matches(&self, view: &Value, id: &Value, uid: &Value) -> bool {
         id == self.id.name()
@@ -166,9 +179,11 @@ impl Command {
                 answer,
             } => {
                 a["kind"] == "choice"
+                    && !a["subIndex"].is_number()
+                    && !(a["pickPurpose"] == "fireSub" && a["mode"].is_number())
                     && source.as_ref().is_none_or(|s| {
-                        if mode.as_deref() == Some("skip-faceup") {
-                            s.matches(v, &a["accessSource"], &Value::Null)
+                        if let Some(id) = decline_source(a) {
+                            s.matches(v, id, &Value::Null)
                         } else {
                             focused(s)
                         }
@@ -255,11 +270,32 @@ impl Command {
                         _ => false,
                     }
             }
-            Subroutine { ice, index, effect } => {
+            Subroutine {
+                ice,
+                index,
+                effect,
+                breaker,
+            } => {
+                if effect == "keep" {
+                    if !breaker.as_ref().is_some_and(|tool| tool.action(v, a)) {
+                        return false;
+                    }
+                } else if breaker.is_some() {
+                    return false;
+                }
+                if let Some(actual) = a["rowOperation"].as_str()
+                    && effect != actual
+                    && !(effect == "fire" && actual == "copy")
+                {
+                    return false;
+                }
                 // Some effects fire a printed subroutine outside an encounter.
                 // The legal offer then belongs to the focused ice. A nested
                 // encounter can still have a different current ice.
-                if effect == "fire" && a["pickPurpose"] == "fireSub" && focused_ice(v).is_some() {
+                if matches!(effect.as_str(), "fire" | "copy")
+                    && a["pickPurpose"] == "fireSub"
+                    && focused_ice(v).is_some()
+                {
                     return a["kind"] == "choice"
                         && focused(ice)
                         && a.get("subIndex").unwrap_or(&a["mode"]) == index;
@@ -267,11 +303,19 @@ impl Command {
                 let Some(live) = current_ice(v) else {
                     return false;
                 };
+                if matches!(effect.as_str(), "order" | "keep" | "keep-paid") {
+                    let field = if effect == "order" {
+                        "orderSub"
+                    } else {
+                        "exceptSub"
+                    };
+                    return a[field] == *index && ice.matches(v, &live["id"], &live["uid"]);
+                }
                 let row = &live["subs"][*index];
                 a["kind"] == "choice"
                     && match effect.as_str() {
                         "break" => a["subIndex"] == *index && a["pickPurpose"] != "fireSub",
-                        "fire" => {
+                        "fire" | "copy" => {
                             a["pickPurpose"] == "fireSub"
                                 && a.get("subIndex").unwrap_or(&a["mode"]) == index
                         }

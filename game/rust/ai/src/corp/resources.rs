@@ -243,10 +243,9 @@ impl Seat<'_> {
             return false;
         }
         let runner = &self.view.runner;
-        let rewarded = runner
-            .active_identity
-            .and_then(definition)
-            .is_some_and(|d| d.triggers.iter().any(|t| t.on == Event::FirstAccessTrash));
+        let rewarded = self
+            .identity_rules()
+            .any(|d| d.triggers.iter().any(|t| t.on == Event::FirstAccessTrash));
         self.rig()
             .filter(|p| !p.suppressed)
             .filter_map(rules)

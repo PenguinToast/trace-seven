@@ -99,10 +99,7 @@ impl ResponsePass {
                 }
                 Action::Continue => (),
                 Action::Encounter(c)
-                    if !priority::smart_interaction(g, c, PaidWindow::Response) =>
-                {
-                    ()
-                }
+                    if !priority::smart_interaction(g, c, PaidWindow::Response) => {}
                 _ => return None,
             }
         }

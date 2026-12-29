@@ -258,10 +258,11 @@ impl Seat<'_> {
     /// Prefer information about a possible score, then a guard we
     /// may have to pass. Compare the same targets again on the legal menu.
     fn hq_exposure(&self, choosing: bool) -> Option<(i64, Option<usize>)> {
-        let id = self.view.runner.active_identity?;
-        if !effects(id, Event::FirstHqSuccess)
-            .any(|e| matches!(e, Effect::RunnerPile(RunnerPile::ExposeOptional)))
-        {
+        if !self.identities().any(|owner| {
+            (!choosing || self.view.focus.as_ref().is_some_and(|p| p.uid == owner.uid))
+                && effects(owner.print, Event::FirstHqSuccess)
+                    .any(|e| matches!(e, Effect::RunnerPile(RunnerPile::ExposeOptional)))
+        }) {
             return None;
         }
         let mut risky = [false; 2];
@@ -455,10 +456,11 @@ impl Seat<'_> {
             * 4
     }
 
-    fn hq_heap_pair(&self) -> bool {
-        self.view.runner.active_identity.is_some_and(|id| {
-            effects(id, Event::FirstHqSuccess)
-                .any(|e| matches!(e, Effect::RunnerPile(RunnerPile::OfferHeapPair)))
+    fn hq_heap_pair(&self, choosing: bool) -> bool {
+        self.identities().any(|owner| {
+            (!choosing || self.view.focus.as_ref().is_some_and(|p| p.uid == owner.uid))
+                && effects(owner.print, Event::FirstHqSuccess)
+                    .any(|e| matches!(e, Effect::RunnerPile(RunnerPile::OfferHeapPair)))
         })
     }
 
@@ -470,7 +472,7 @@ impl Seat<'_> {
             return 0;
         }
         let r = &self.view.runner;
-        if self.hq_heap_pair() && r.discard.len() >= 2 && !self.heap_locked() {
+        if self.hq_heap_pair(false) && r.discard.len() >= 2 && !self.heap_locked() {
             // One guaranteed return. Even at hand size, two useful
             // offers can improve the next hand after discarding.
             return if (r.hand_size as i64) < r.limit {
@@ -571,9 +573,7 @@ impl Seat<'_> {
         let menu = &v.offers;
         let answer = |yes| menu.iter().position(|a| a.answer == Some(yes));
         let stop = || menu.iter().position(crate::choices::closes_selection);
-        if v.focus.as_ref().and_then(|p| p.id) == v.runner.active_identity
-            && let Some((_, Some(i))) = self.hq_exposure(true)
-        {
+        if let Some((_, Some(i))) = self.hq_exposure(true) {
             return Some(i);
         }
         let from_stack = matches!(
@@ -582,10 +582,7 @@ impl Seat<'_> {
                 trace7_rules::cards::selection::ToGrip::Top { .. }
             )]
         );
-        if from_stack
-            || v.focus.as_ref().and_then(|p| p.id) == v.runner.active_identity
-                && self.hq_heap_pair()
-        {
+        if from_stack || self.hq_heap_pair(true) {
             // The offers are alternatives outside grip. Use the same
             // retention values for a stack search and for a heap pair
             // from which the Corp can remove one copy.

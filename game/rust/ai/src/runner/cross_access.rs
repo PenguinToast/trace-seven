@@ -115,31 +115,24 @@ impl Seat<'_> {
         if blank < extra || self.rig().any(|p| p.access_tool_grip.is_some()) {
             return false;
         }
-        !self
-            .view
-            .runner
-            .active_identity
-            .into_iter()
-            .chain(self.rig().filter(|p| !p.suppressed).filter_map(|p| p.id))
-            .filter_map(definition)
-            .any(|d| {
-                d.triggers.iter().any(|t| {
-                    matches!(
-                        t.on,
-                        Event::FirstOperationAccess
-                            | Event::RdMultiAccess
-                            | Event::PredictedAccess
-                            | Event::FirstSuccessfulHqOrRdEnded
-                    )
-                }) || d.modifiers.iter().any(|m| {
-                    matches!(
-                        m,
-                        Modifier::FreeAccessTrash { .. }
-                            | Modifier::HostAccess(_)
-                            | Modifier::AccessTrashForPrintedCostInViruses
-                    )
-                })
+        !self.runner_texts().filter_map(definition).any(|d| {
+            d.triggers.iter().any(|t| {
+                matches!(
+                    t.on,
+                    Event::FirstOperationAccess
+                        | Event::RdMultiAccess
+                        | Event::PredictedAccess
+                        | Event::FirstSuccessfulHqOrRdEnded
+                )
+            }) || d.modifiers.iter().any(|m| {
+                matches!(
+                    m,
+                    Modifier::FreeAccessTrash { .. }
+                        | Modifier::HostAccess(_)
+                        | Modifier::AccessTrashForPrintedCostInViruses
+                )
             })
+        })
     }
 
     pub(crate) fn useful_paid_access(

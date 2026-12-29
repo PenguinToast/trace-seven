@@ -4,6 +4,10 @@ use super::*;
 use crate::runner::Observer;
 
 impl Trigger {
+    fn successful_end(source: Uid) -> Self {
+        Self::new(source, RunEvent::Emit(Event::SuccessfulRunAfterActivation))
+    }
+
     pub(super) fn new(uid: Uid, event: RunEvent) -> Self {
         Self {
             uid,
@@ -79,6 +83,12 @@ impl DelayedTrash {
 }
 
 impl Run {
+    /// The ability has resolved. The run now owes a reaction on success,
+    /// regardless of later blanking, trashing or reinstalling the source.
+    pub(crate) fn defer_successful_end(&mut self, source: Uid) {
+        self.successful_end.push(source);
+    }
+
     /// Public commitments that mark another installed program for
     /// removal. A self-trash is already described by its own ability.
     pub fn deferred_programs<'a>(
@@ -249,24 +259,20 @@ impl Run {
 /// A nested choice may have moved or replaced a source. Drop a stale
 /// schedule and let the normal decision for the live group take over.
 pub(super) fn scheduled(g: &mut Game) -> Option<Choice> {
-    let active_current = g.current(Side::Runner).map(|p| p.uid);
     let run = g.run.as_mut()?;
     // During a successful run a nested install can replace a console
     // awaiting its own reaction. A trashed copy no longer participates,
     // even though its UID still exists in the heap.
     if matches!(run.phase, Window::Success | Window::RunEnd) && g.side == Side::Runner {
-        run.active.current.pending.retain(|t| {
-            let observer = t.observer(run.source);
-            matches!(observer, Observer::Delayed)
-                || t.uid == g.runner.identity.uid
-                || active_current == Some(t.uid)
-                || g.rig.iter().any(|p| p.uid == t.uid && p.faceup)
-                || (run.source == Some(t.uid)
-                    && (matches!(observer, Observer::Run)
-                        || g.runner.resolving.iter().any(|p| p.uid == t.uid)))
+        let source = run.source;
+        let mut pending = std::mem::take(&mut run.active.current.pending);
+        pending.retain(|t| {
+            t.observer(source).available(g, t.uid)
+                || (source == Some(t.uid) && g.runner.resolving.iter().any(|p| p.uid == t.uid))
         });
+        g.run.as_mut()?.active.current.pending = pending;
     }
-    let mut schedule = run.schedule.take()?;
+    let mut schedule = g.run.as_mut()?.schedule.take()?;
     let run = g.run.as_ref()?;
     let id = schedule.next(g, run.offered_instructions(g).map(|t| t.binding.id))?;
     let choice = run.pending.iter().find(|t| t.binding.id == id)?.order();
@@ -519,7 +525,11 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
             crate::runner::after_break(g)?;
         }
     }
+    let mut delayed = std::mem::take(&mut current(g)?.successful_end);
     let run = active(g)?;
+    if !run.successful {
+        delayed.clear();
+    }
     let mut pending = Vec::new();
     let income = i16::from(run.spec.gain_after)
         + i16::from(run.spec.gain_after_per_passed) * run.passed_ice.len() as i16
@@ -562,18 +572,10 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
         && g.runner_state.mark.as_deref() == Some(run.server.as_str());
     let unsuccessful = run.unsuccessful(g);
     for p in g.rig.iter().filter(|p| p.faceup) {
-        // Active abilities share the rig's order. Independent delayed
-        // instructions from sources that paid by trashing themselves
-        // are added after the resolving run event below.
-        if run.successful
-            && run.activated.contains(&p.uid)
-            && !g.suppressed(p.uid)
-            && g.matches_trigger(p, Event::SuccessfulRunAfterActivation)
-        {
-            pending.push(Trigger::new(
-                p.uid,
-                RunEvent::Emit(Event::SuccessfulRunAfterActivation),
-            ));
+        // Preserve the existing ordering of simultaneous instructions.
+        // Presence in the rig affects placement only, never eligibility.
+        if let Some(i) = delayed.iter().position(|&source| source == p.uid) {
+            pending.push(Trigger::successful_end(delayed.remove(i)));
         }
         if matches!(run.server.as_str(), "hq" | "rd")
             && g.matches_trigger(p, Event::CentralAccessEnded)
@@ -697,13 +699,7 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
     let stopped = (!successful && (!run.reached_server() || !matches!(end, End::Rule)))
         .then(|| (run.server.clone(), reason));
     let ice_ahead = run.ice_ahead(g);
-    if successful {
-        pending.extend(
-            run.deferred
-                .iter()
-                .map(|&uid| Trigger::new(uid, RunEvent::Emit(Event::SuccessfulRunAfterActivation))),
-        );
-    }
+    pending.extend(delayed.into_iter().map(Trigger::successful_end));
     // Match now, before a Runner run-end ability changes the tag count.
     // Resolve only after all of the active player's abilities have finished.
     let mut corp_end: Vec<_> = run

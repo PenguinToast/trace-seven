@@ -2,7 +2,6 @@
 //! R&D interface can still reach a fresh draw without paying the entry
 //! cost of another HQ run or risking a repeat of a known HQ miss.
 use super::*;
-use crate::runner::access::Funding;
 
 impl Seat<'_> {
     pub(super) fn fresh_before_repeat(&self, pilot: usize, line: Line) -> Option<Proposal> {
@@ -37,16 +36,8 @@ impl Seat<'_> {
 
         let estimate = |trip: &Trip<'_>| {
             let goal = self.breach_goal(trip.site, trip.first)?;
-            let paid = goal.evaluate(
-                self,
-                Funding {
-                    cash: self.credits - trip.pass.credits,
-                    cards: self.hand.len() as i64 - trip.pass.cards,
-                    ..Default::default()
-                },
-                self.clicks - trip.pass.clicks,
-                0,
-            );
+            let first = self.first_sample(trip)?;
+            let paid = goal.evaluate(self, first.funds, first.clicks, 0);
             if !paid.safe || paid.fatal > 0. || paid.win <= 0. {
                 return None;
             }

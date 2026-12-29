@@ -106,30 +106,10 @@ impl<'a> Menu<'a> {
         Some(card.into())
     }
     fn visible_face(&self, uid: &str) -> Option<Face<'_>> {
-        fn find<'a>(c: &'a Card, uid: &str) -> Option<&'a Card> {
-            if c.uid == uid {
-                return Some(c);
-            }
-            c.hosted.iter().find_map(|h| find(h, uid))
-        }
-        let v = &self.seat;
-        if uid == self.identities[0] {
-            return self.location("corp.identity.1");
-        }
-        if uid == self.identities[1] {
-            return self.location("runner.identity.1");
-        }
-        v.hand
-            .iter()
-            .chain(&v.rig)
-            .chain(v.servers.iter().flat_map(|s| s.ice.iter().chain(&s.root)))
-            .chain(
-                [&v.corp, &v.runner]
-                    .into_iter()
-                    .flat_map(|p| p.scored.iter().chain(&p.discard).chain(&p.other)),
-            )
-            .find_map(|c| find(c, uid))
-            .map(Face::from)
+        // Use the same coordinates as the writer, including an encounter
+        // copy which has no slot among the installed ice.
+        self.location(&self.slot_of(uid)?)
+            .filter(|face| face.uid == uid)
     }
     pub(super) fn account(
         &self,
@@ -311,20 +291,13 @@ impl Menu<'_> {
     }
 
     fn access_source(&self, action: &Action) -> Option<u32> {
-        use RunChoice::*;
         let Action::Encounter(c) = action else {
             return None;
         };
-        match *c {
-            FreeTrash(uid)
-            | TrashWithVirus(uid)
-            | TrashWithGrip { uid, .. }
-            | TrashWithStealth { uid, .. }
-            | TrashToDraw { uid, .. }
-            | RemoveAccess { uid, .. }
-            | SkipFaceup(uid) => Some(uid),
-            _ => None,
+        if let RunChoice::SkipFaceup(uid) = *c {
+            return Some(uid);
         }
+        self.game.trusted_game().access_quote(*c)?.source()
     }
     fn public_card(&self, p: &Print, uid: u32) -> bool {
         self.visible_face(&self.game.trusted_game().uid(uid))
@@ -391,6 +364,9 @@ impl Menu<'_> {
         purpose: Option<&'static str>,
     ) -> (Option<&'static str>, Option<String>, Option<bool>) {
         let g = self.game.trusted_game();
+        if let Some(scope) = o.decline_scope() {
+            return (purpose, Some(scope.mode().into()), None);
+        }
         let mut tag = o.mode.clone().or_else(|| g.playback_mode(action));
         let mut kind = purpose;
         if let Action::Encounter(run) = action {
@@ -405,11 +381,6 @@ impl Menu<'_> {
                         }
                         .into(),
                     );
-                }
-                RunChoice::SkipFaceup(_) => {
-                    tag = g
-                        .decline_scope(action)
-                        .map(|(_, scope)| scope.mode().into());
                 }
                 _ => {}
             }
@@ -451,7 +422,6 @@ impl Menu<'_> {
                 .or(v.focus.as_ref())
                 .is_some_and(|c| p.seen(self, c.into()))
         };
-        let run_ice = || v.run.as_ref()?.ice.as_ref();
         let purpose = self.purpose(action, o);
         match cmd {
             Advance { card } => o.kind == "advance" && card.offered(self, i),
@@ -549,13 +519,32 @@ impl Menu<'_> {
                 mode,
                 answer,
             } => {
+                // Older books ranked rows as an amount and chose a new
+                // paid exception as a generic answer. Breaks, firing and
+                // copies have always required an explicit ice and row.
+                use trace7_live::manual::RowOperation;
+                if g.row_choice(action).is_some_and(|r| {
+                    matches!(
+                        r.operation,
+                        RowOperation::Break | RowOperation::Fire | RowOperation::Copy
+                    )
+                }) {
+                    return false;
+                }
                 let (kind, tag, reply) = self.answer(action, o, purpose);
+                let scoped = o.decline_scope().is_some();
+                if scoped && mode != &tag {
+                    return o.kind == "choice"
+                        && why.as_deref() == kind
+                        && amount.is_none()
+                        && server.is_none()
+                        && self.historical_decline(action, *answer, mode.as_deref())
+                        && source.as_ref().is_none_or(focus);
+                }
                 let source_ok = source.as_ref().is_none_or(|p| {
-                    if matches!(action, Action::Deposit(_)) {
+                    // The issuer and the focused subject can be different.
+                    if scoped || matches!(action, Action::Deposit(_)) {
                         g.reply_source(action)
-                            .is_some_and(|uid| self.public_card(p, uid))
-                    } else if tag.as_deref() == Some("skip-faceup") {
-                        self.access_source(action)
                             .is_some_and(|uid| self.public_card(p, uid))
                     } else {
                         focus(p)
@@ -659,25 +648,30 @@ impl Menu<'_> {
                         }),
                     }
             }
-            Subroutine { ice, index, effect } => {
-                let firing = purpose == Some("fireSub");
-                if !matches!((firing, effect.as_str()), (false, "break") | (true, "fire"))
-                    || o.sub_index != Some(*index)
-                {
+            Subroutine {
+                ice,
+                index,
+                effect,
+                breaker,
+            } => {
+                use trace7_live::manual::RowOperation;
+                let Some(row) = g.row_choice(action) else {
                     return false;
-                }
-                if firing
-                    && v.focus
-                        .as_ref()
-                        .and_then(|c| c.id)
-                        .is_some_and(|id| id.card().kind == trace7_live::manual::Kind::Ice)
-                {
-                    return focus(ice);
-                }
-                run_ice().is_some_and(|p| {
-                    ice.seen(self, p.into())
-                        && p.subs.get(*index).is_some_and(|s| !s.broken && !s.fired)
-                })
+                };
+                // Only an initial exception trashes a breaker. A replacement
+                // choice after payment cannot select another copy to spend.
+                let source = match row.operation {
+                    RowOperation::Keep(uid) => {
+                        breaker.as_ref().is_some_and(|p| self.public_card(p, uid))
+                    }
+                    _ => breaker.is_none(),
+                };
+                // Older scripts called a copy a fire. It remains a copy at this window.
+                source
+                    && (effect == row.operation.key()
+                        || effect == "fire" && row.operation == RowOperation::Copy)
+                    && *index == row.index
+                    && self.public_card(ice, row.ice)
             }
             Break { .. } => false, // Compared with the exact selected rows and price in matches_break.
         }

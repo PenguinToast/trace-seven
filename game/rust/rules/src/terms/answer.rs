@@ -9,7 +9,7 @@ use crate::{
 };
 use trace7_cards::reactions::Decline;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, serde::Serialize)]
 pub enum DeclineScope {
     Trashes,
     Card,
@@ -63,16 +63,15 @@ impl AccessReply {
 
 impl AccessOffer {
     pub(crate) fn power(g: &Game, source: Uid, cost: u8) -> Self {
-        if cost > 1
-            || g.piece(source)
-                .and_then(|p| g.ability_text(p)?.access_amounts)
-                .is_some()
-        {
-            Self::Power(cost)
-        } else if cost == 0 {
-            Self::Free
-        } else {
-            Self::One
+        use trace7_cards::PowerChoice;
+        let choice = g
+            .piece(source)
+            .and_then(|p| g.ability_text(p))
+            .map_or(PowerChoice::ConfirmOne, |d| d.power_choice);
+        match (cost, choice) {
+            (0, _) => Self::Free,
+            (1, PowerChoice::ConfirmOne) => Self::One,
+            (max, _) => Self::Power(max),
         }
     }
 

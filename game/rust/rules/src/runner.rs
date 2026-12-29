@@ -2562,9 +2562,7 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
                 };
                 run.central_access[slot] += 1;
             } else {
-                // The installed source reacts at run end. Leaving play
-                // clears this activation, even if the copy is reinstalled.
-                run.activated.push(uid);
+                run.defer_successful_end(uid);
             }
             Ok(())
         }

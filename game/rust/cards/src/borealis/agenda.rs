@@ -1,4 +1,4 @@
-use crate::behavior::{Branch, Choice, Decision, Label, Prompt, when};
+use crate::behavior::{Branch, Choice, Confirmation, Decision, Prompt, when};
 use crate::shared::prelude::*;
 
 pub(crate) const CARDS: crate::Definitions = &[
@@ -103,8 +103,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Message(Key("Draw a card?")),
-                    yes: Branch::steps(Label::Purpose("draw"), &[Effect::Draw(1)]),
-                    no: Branch::steps(Label::Purpose("draw"), &[]),
+                    yes: Branch::steps(Confirmation::Draw, &[Effect::Draw(1)]),
+                    no: Branch::steps(Confirmation::Draw, &[]),
                 })
             })],
             ..Definition::EMPTY

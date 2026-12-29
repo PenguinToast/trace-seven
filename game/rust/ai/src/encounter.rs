@@ -1199,10 +1199,7 @@ impl Seat<'_> {
         }
         // An extra receipt can make passage worthwhile by itself.
         let refund = self
-            .rig()
-            .filter(|p| !p.suppressed)
-            .filter_map(|p| p.id)
-            .chain(self.view.runner.active_identity)
+            .runner_texts()
             .chain(self.hand.iter().filter_map(|p| p.id))
             .filter_map(definition)
             .any(|d| {

@@ -1,6 +1,10 @@
 //! Bound a short sequence by public costs. Each actual movement is still a
 //! fresh decision. In particular, accessing HQ twice can hit the same card.
 use super::*;
+use crate::runner::{
+    access::{Breach, Funding},
+    passage::Route,
+};
 use crate::runs::VisitGoal;
 use planning::Spend;
 use trace7_rules::cards::Central;
@@ -31,6 +35,16 @@ struct Preparation {
     extra: usize,
     one_shot: bool,
     repeat: usize,
+}
+
+impl Preparation {
+    fn spent(self) -> Spend {
+        Spend {
+            credits: -self.cash,
+            clicks: self.clicks,
+            cards: -self.grip,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -115,7 +129,58 @@ impl Pool {
     }
 }
 
+impl Breach {
+    fn approach(mut self, pass: Spend, route: Option<&Route<'_>>) -> Option<Self> {
+        if let Some(route) = route {
+            (self.funds, self.clicks) = route.at_access();
+        } else {
+            self.clicks -= pass.clicks;
+            self.funds.cash -= pass.credits;
+            self.funds.cards -= pass.cards;
+        }
+        (self.clicks >= 0 && self.funds.cash >= 0 && self.funds.cards >= 0).then_some(self)
+    }
+
+    fn return_sample(self, pass: Spend, route: Option<&Route<'_>>) -> Option<Self> {
+        match route {
+            Some(route) => {
+                let next = route.after_sample(self.funds, self.clicks)?;
+                self.approach(pass, Some(&next))
+            }
+            None => self.approach(pass, None),
+        }
+    }
+}
+
 impl Seat<'_> {
+    /// The scalar estimate is for permanent expenses. When temporary
+    /// money could remain at access, replay the known layers and keep
+    /// the actual holders across visits. Leave unknown defenses to the
+    /// conservative estimate, without assuming any leftover grants.
+    fn sample_route<'a>(&'a self, site: &'a Server, setup: Spend) -> Option<Route<'a>> {
+        if self.view.corp.bad_pub == 0 && self.runner_accounts(site).ordinary == 0 {
+            return None;
+        }
+        self.access_route(site, setup, 1)
+    }
+
+    fn opening_budget(&self) -> Breach {
+        Breach::start(
+            self,
+            Funding {
+                cash: self.credits,
+                cards: self.hand.len() as i64,
+                ..Default::default()
+            },
+            self.clicks,
+        )
+    }
+
+    fn first_sample(&self, trip: &Trip<'_>) -> Option<Breach> {
+        let route = self.sample_route(trip.site, Spend::default());
+        self.opening_budget().approach(trip.pass, route.as_ref())
+    }
+
     fn preparations(&self, run: usize) -> Vec<Preparation> {
         let mut plans = vec![Preparation {
             first: run,
@@ -577,24 +642,32 @@ impl Seat<'_> {
         let Some(goal) = self.breach_goal(trip.site, trip.first) else {
             return false;
         };
-        let result = goal.evaluate(
-            self,
-            crate::runner::access::Funding {
-                cash: self.credits - trip.pass.credits,
-                cards: self.hand.len() as i64 - trip.pass.cards,
-                ..Default::default()
-            },
-            self.clicks - trip.pass.clicks,
-            0,
-        );
+        let Some(first) = self.first_sample(trip) else {
+            return false;
+        };
+        let result = goal.evaluate(self, first.funds, first.clicks, 0);
         result.safe && result.win > 0.
     }
 
     fn line_value(&self, trip: &Trip<'_>, prep: Preparation, visits: usize) -> Option<f64> {
         let n = visits as i64;
-        let actions = prep.clicks + n * trip.pass.clicks;
-        let mut cash = self.credits + prep.cash - trip.pass.credits * n;
-        let mut grip = self.hand.len() as i64 + prep.grip - trip.pass.cards * n;
+        let (mut cash, temporary, mut grip, actions) =
+            if let Some(route) = self.sample_route(trip.site, prep.spent()) {
+                let (funds, clicks) = route.repeat_route(visits)?.at_access();
+                (
+                    funds.cash,
+                    funds.temporary,
+                    funds.cards,
+                    self.clicks - clicks,
+                )
+            } else {
+                (
+                    self.credits + prep.cash - trip.pass.credits * n,
+                    0,
+                    self.hand.len() as i64 + prep.grip - trip.pass.cards * n,
+                    prep.clicks + n * trip.pass.clicks,
+                )
+            };
         if cash < 0
             && let Some((saved, damage)) = trip.alternative
         {
@@ -610,7 +683,7 @@ impl Seat<'_> {
         {
             return None;
         }
-        let pool = self.prize_pool(trip.site, cash, self.clicks - actions, grip)?;
+        let pool = self.prize_pool(trip.site, cash + temporary, self.clicks - actions, grip)?;
         if pool.wins + pool.held_wins == 0 {
             return None;
         }

@@ -12,19 +12,37 @@ impl Offer {
         }
     }
 
-    fn access_terms(&mut self, b: &Board<'_>, kind: &'static str, source: bool) {
-        self.access = Some(kind);
-        self.access_source = source;
-        if let Some(p) = run::viewed_access(b.g, b.seat) {
-            self.id = Some(p.id);
-            if kind == "trash" {
-                self.return_grip = b.g.trash_grip(p);
-            }
-            if kind == "steal" {
-                let g = b.g;
-                let quote = g.steal_quote(p);
+    fn access_terms(&mut self, b: &Board<'_>, decision: run::AccessDecision) {
+        use run::{AccessDecision as D, TrashMethod as T};
+        let g = b.g;
+        self.credit_cost = decision.credits().unwrap_or_default().into();
+        if let D::Host { source, .. } = decision {
+            self.target(b, source);
+            return;
+        }
+        self.access = Some(decision.kind());
+        self.access_source = decision.source().is_some();
+        if let Some(uid) = decision.source()
+            && let Some(source) = g.rig.iter().find(|p| p.uid == uid && p.faceup)
+        {
+            self.alternative = Some(Box::new(crate::observation::Alternative::AccessTool {
+                source: g.handle(source),
+                virus: matches!(
+                    decision,
+                    D::Trash {
+                        method: T::Virus { .. },
+                        ..
+                    }
+                ),
+            }));
+        }
+        let Some(p) = run::viewed_access(g, b.seat) else {
+            return;
+        };
+        self.id = Some(p.id);
+        match decision {
+            D::Steal(quote) => {
                 let suppressed = g.suppressed(p.uid);
-                self.credit_cost = quote.fee.into();
                 self.click_cost = quote.clicks.into();
                 let grip = quote.card_cost.is_some() && crate::corp_extra::selection::grip_cost(p);
                 self.steal = Some(Steal {
@@ -36,27 +54,32 @@ impl Offer {
                     suppressed,
                 });
             }
+            D::Trash {
+                method,
+                return_grip,
+            } => {
+                self.return_grip = return_grip;
+                match method {
+                    T::Basic(_) => {
+                        let other = (crate::pay::trash(g) - g.runner.credits).max(0);
+                        self.trash_pool_cost = Some((self.credit_cost - i64::from(other)).max(0));
+                    }
+                    T::Grip { count, .. } => self.trash_grip = count,
+                    T::Sacrifice { draw, .. } => self.trash_draw = draw,
+                    T::Free(_) | T::Virus { .. } | T::PowerAndStealth { .. } => {}
+                }
+            }
+            D::DiscardOnly { count, .. } => self.trash_grip = count,
+            D::Leave | D::Remove { .. } | D::Host { .. } => {}
         }
     }
+
     pub(super) fn encounter(&mut self, b: &Board<'_>, c: Choice) {
         use Choice::*;
         use trace7_cards::ice::{Alternative as Cost, Penalty};
         let g = b.g;
         let live = g.run.as_ref();
         let ice = live.and_then(|r| r.ice);
-        if let RemoveAccess { uid, .. }
-        | TrashWithStealth { uid, .. }
-        | TrashWithGrip { uid, .. }
-        | TrashToDraw { uid, .. }
-        | FreeTrash(uid)
-        | TrashWithVirus(uid) = c
-            && let Some(source) = g.rig.iter().find(|p| p.uid == uid && p.faceup)
-        {
-            self.alternative = Some(Box::new(crate::observation::Alternative::AccessTool {
-                source: g.handle(source),
-                virus: matches!(c, TrashWithVirus(_)),
-            }));
-        }
         match c {
             FullBreak { uid, .. } => {
                 self.auto_break = true;
@@ -116,24 +139,7 @@ impl Offer {
                     self.target(b, uid);
                 }
             }
-            Sub(i) => {
-                self.amount = Some(i as i64);
-                if let Some(uid) = live
-                    .filter(|r| r.phase == Window::CopyRow)
-                    .and_then(|r| r.focus)
-                {
-                    return self.fire_sub(b, uid, i);
-                }
-                if live.is_some()
-                    && !g
-                        .prompt
-                        .is_some_and(|p| p.effect == Effect::ChooseFiringOrder)
-                    && let Some(row) = ice.and_then(|uid| b.observed_row(uid, i))
-                {
-                    self.row = row;
-                    self.sub_index = Some(i);
-                }
-            }
+            Sub(_) => {} // Projected by Offer::subroutine.
             Decline if live.is_some_and(|r| r.phase == Window::SelectTrash) => {
                 use trace7_cards::ice::OnDecline;
                 self.mode("decline");
@@ -144,7 +150,7 @@ impl Offer {
                     self.toll = Some(Toll::damage(kind, amount));
                 }
             }
-            BypassDecline | SkipBypasses(_) | Decline => self.mode("decline"),
+            BypassDecline | Decline => self.mode("decline"),
             Redirect(target) => {
                 self.pick_purpose = Some("targetServer");
                 match target {
@@ -177,36 +183,19 @@ impl Offer {
                 self.target(b, uid);
             }
             Central => self.pick_purpose = Some("access"),
-            Steal => self.access_terms(b, "steal", false),
-            Leave => self.access_terms(b, "leave", false),
-            Trash(n) => {
-                self.access_terms(b, "trash", false);
-                self.credit_cost = n.into();
-                let other = (crate::pay::trash(g) - g.runner.credits).max(0);
-                self.trash_pool_cost = Some((self.credit_cost - i64::from(other)).max(0));
-            }
-            RemoveAccess { cost, .. } => {
-                self.access_terms(b, "ability", true);
-                self.credit_cost = cost.into();
-            }
-            TrashWithStealth { cost, .. } => {
-                self.access_terms(b, "trash", true);
-                self.credit_cost = cost.into();
-            }
-            TrashWithGrip { count, .. } => {
-                self.trash_grip = count;
-                let locked =
-                    run::viewed_access(g, b.seat).is_some_and(|p| g.runner_trash_blocked(p));
-                self.access_terms(b, if locked { "ability" } else { "trash" }, true);
-            }
-            TrashToDraw { count, .. } => {
-                self.trash_draw = count;
-                self.access_terms(b, "trash", true);
-            }
-            FreeTrash(_) | TrashWithVirus(_) => self.access_terms(b, "trash", true),
-            HostAccess { uid, cost } => {
-                self.target(b, uid);
-                self.credit_cost = cost.into();
+            Steal
+            | Leave
+            | Trash(_)
+            | RemoveAccess { .. }
+            | TrashWithStealth { .. }
+            | TrashWithGrip { .. }
+            | TrashToDraw { .. }
+            | FreeTrash(_)
+            | TrashWithVirus(_)
+            | HostAccess { .. } => {
+                if let Some(decision) = g.access_quote(c) {
+                    self.access_terms(b, decision);
+                }
             }
             BypassPower | BypassRemove => {
                 self.interaction = Some(Interaction::Bypass);
@@ -227,7 +216,7 @@ impl Offer {
             Mill(n) => self.toll = Some(Toll::Mill(n)),
             TrashOwn | Alternative(Cost::CorpTrashesInstalled) => self.toll = Some(Toll::TrashCard),
             TrashProgram | Resolve(Penalty::TrashProgram) => self.toll = Some(Toll::TrashProgram),
-            JackOut | Done | SkipFaceup(_) => {}
+            JackOut | Done | SkipFaceup(_) | SkipBypasses(_) => {}
         }
     }
 }

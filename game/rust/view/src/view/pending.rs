@@ -2129,7 +2129,7 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
                 return row;
             }
             if let Some((mode, label)) = g.printed_choice(&Action::Answer(yes)) {
-                let mut row = msg(label).action("choice");
+                let mut row = Message::from_text(label, None).action("choice");
                 row["mode"] = mode.into();
                 return row;
             }

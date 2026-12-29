@@ -171,9 +171,7 @@ impl Seat<'_> {
         }
         if archives {
             let mut removals: usize = self
-                .rig()
-                .filter(|p| !p.suppressed)
-                .filter_map(|p| p.id)
+                .runner_texts()
                 .flat_map(|id| {
                     trace7_rules::cards::effects_on(id, Event::BeforeArchivesAccess, Some(0), None)
                 })

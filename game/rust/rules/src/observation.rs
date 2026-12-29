@@ -852,7 +852,10 @@ pub enum Alternative {
         virus: bool,
     },
     KeepSub(usize),
-    DeclineCopies(String),
+    DeclineCopies {
+        scope: crate::terms::DeclineScope,
+        source: Option<String>,
+    },
     /// Local to the otherwise identical anonymous offers in this decision.
     PrintCopy(usize),
 }
@@ -934,6 +937,9 @@ pub struct Offer {
     pub counters_spent: i64,
     /// Subtype mask offered when an ice may gain a set of subtypes.
     pub ice_types: Option<u8>,
+    /// What the actor is doing to the row, independent of the row's text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sub_operation: Option<&'static str>,
     pub sub_index: Option<usize>,
     pub row: Row,
 }
@@ -944,6 +950,15 @@ pub struct Offer {
 pub type ObservedBreak = crate::terms::BreakQuote<(), String, String>;
 
 impl Offer {
+    /// A refusal for one card, one encounter or several simultaneous
+    /// trashes never authorizes a policy to skip a different scope.
+    pub fn decline_scope(&self) -> Option<crate::terms::DeclineScope> {
+        match self.alternative.as_deref()? {
+            Alternative::DeclineCopies { scope, .. } => Some(*scope),
+            _ => None,
+        }
+    }
+
     /// Minimum ordinary pool spend, before any optional additional cost
     /// (such as forfeiting a scored agenda for a different price).
     pub fn rez_pool_cost(&self) -> i64 {

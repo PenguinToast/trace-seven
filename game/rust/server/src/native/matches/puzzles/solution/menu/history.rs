@@ -5,6 +5,33 @@ use super::Menu;
 use sha2::{Digest, Sha256};
 
 impl Menu<'_> {
+    /// Before grouped refusals kept their scope, the portable encoder used
+    /// the focused subject and the policy's generic mode for these commands.
+    /// Only consider these spellings for an actual grouped refusal.
+    pub(super) fn historical_decline(
+        &self,
+        action: &super::Action,
+        answer: Option<bool>,
+        mode: Option<&str>,
+    ) -> bool {
+        use super::{Action, RunChoice, RunnerChoice};
+        match action {
+            Action::Answer(false) => answer == Some(false) && mode.is_none(),
+            Action::CorpChoice(trace7_live::manual::CorpChoice::SkipWindow { .. }) => {
+                answer.is_none() && mode == Some("skip-window")
+            }
+            Action::Runner(
+                RunnerChoice::SkipEncounterCopies(_)
+                | RunnerChoice::SkipArchiveCopies(_)
+                | RunnerChoice::SkipProtectionCopies { .. },
+            )
+            | Action::Encounter(RunChoice::SkipBypasses(_)) => {
+                answer.is_none() && mode == Some("decline")
+            }
+            _ => false,
+        }
+    }
+
     fn historical_offer(&self, i: usize) -> Vec<u8> {
         let mut bytes = Vec::new();
         self.game.write_offer(&self.actions()[i], &mut bytes);

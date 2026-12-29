@@ -3,7 +3,9 @@ use super::*;
 use crate::view::message::draw_warning;
 use trace7_cards::{
     Event,
-    behavior::{Choice, Damage, Decision, Detail, Label, ModeWarning, Prompt},
+    behavior::{
+        BranchChoice, Choice, Confirmation, Damage, Decision, Detail, Label, ModeWarning, Prompt,
+    },
 };
 
 pub(super) fn question(
@@ -61,7 +63,7 @@ fn choice_question(
             let source = g.piece(uid).map(|p| p.id);
             let mut rows = Vec::with_capacity(2);
             for (branch, warning) in [prompt.yes, prompt.no].into_iter().zip(warnings) {
-                let Label::Mode { id, label, .. } = branch.label else {
+                let BranchChoice::Mode { id, label, .. } = branch.choice else {
                     return title();
                 };
                 let label = Message::from_text(label, source);
@@ -161,12 +163,14 @@ pub(super) fn choice_answer(
     view: AnswerView,
 ) -> Value {
     let branch = choice.branch(yes);
-    // The queued confirmation stands alone, unlike a button next to a
-    // question. Descriptive choices already identify their own effect.
+    // Queued generic Yes/No answers need their original question too.
     if view == AnswerView::Queued
         && matches!(
-            branch.label,
-            Label::Answer | Label::Purpose(_) | Label::PublicPurpose(_) | Label::Optional
+            branch.choice,
+            BranchChoice::Confirm {
+                label: Label::Answer,
+                ..
+            } | BranchChoice::Purpose(_, None)
         )
     {
         let prompt = choice_question(g, uid, choice, &mut DecisionView::default(), None);
@@ -174,7 +178,50 @@ pub(super) fn choice_answer(
             .join(" · ", actions::answer_message(yes))
             .action("choice");
     }
-    match branch.label {
+    let label = match branch.choice {
+        BranchChoice::Confirm { label, .. } => label,
+        BranchChoice::Purpose(purpose, caption) => {
+            let mut row = if let Some(text) = caption {
+                Message::from_text(text, g.piece(uid).map(|p| p.id)).action("choice")
+            } else {
+                actions::answer(yes)
+            };
+            row["answer"] = yes.into();
+            row["pickPurpose"] = purpose.key().into();
+            if yes && caption.is_none() && purpose == Confirmation::Purge && !g.has_purge_effect() {
+                row["emptyPurge"] = true.into();
+            }
+            return row;
+        }
+        BranchChoice::Pay { show_effect } => {
+            let amount = branch.price.credits;
+            if show_effect {
+                return encounter::payment(amount);
+            }
+            let mut row = encounter::mode(number("Pay {0}₡", amount), "pay");
+            row["creditCost"] = amount.into();
+            return row;
+        }
+        BranchChoice::TakeTags(n) => return encounter::tag(n),
+        BranchChoice::Tag => {
+            let mut row = encounter::mode(msg("Take 1 tag"), "tag");
+            row["subEffect"] = json!({"tag": true});
+            return row;
+        }
+        BranchChoice::EndRun(label) => {
+            let mut row =
+                encounter::mode(Message::from_text(label, g.piece(uid).map(|p| p.id)), "end");
+            row["subEffect"] = json!({"end": "run"});
+            return row;
+        }
+        BranchChoice::Mode { id, label, terms } => {
+            let source = g.piece(uid).map(|p| p.id);
+            let row = encounter::mode(Message::from_text(label, source), id);
+            let Some(terms) = terms else { return row };
+            return describe(row, source, terms);
+        }
+    };
+    match label {
         Label::Answer => actions::answer(yes),
         Label::AnswerWithDetail { effect, detail } => {
             let print = g.piece(uid).map(|p| p.id);
@@ -240,12 +287,6 @@ pub(super) fn choice_answer(
             row["terms"] = terms;
             row
         }
-        Label::PurposeChoice(purpose, label) => {
-            let mut row = Message::from_text(label, g.piece(uid).map(|p| p.id)).action("choice");
-            row["answer"] = yes.into();
-            row["pickPurpose"] = purpose.into();
-            row
-        }
         Label::AnswerWith(label) => {
             let mut row = Message::from_text(label, g.piece(uid).map(|p| p.id)).action("choice");
             row["answer"] = yes.into();
@@ -262,19 +303,6 @@ pub(super) fn choice_answer(
             row["answer"] = yes.into();
             row
         }
-        Label::Purpose(purpose) | Label::PublicPurpose(purpose) => {
-            let mut row = actions::answer(yes);
-            row["pickPurpose"] = purpose.into();
-            if yes && purpose == "purge" && !g.has_purge_effect() {
-                row["emptyPurge"] = true.into();
-            }
-            row
-        }
-        Label::Optional => {
-            let mut row = actions::answer(yes);
-            row["pickPurpose"] = "optional".into();
-            row
-        }
         Label::Prevent(kind, amount) => {
             let name = match kind {
                 Damage::Core => "core",
@@ -283,8 +311,6 @@ pub(super) fn choice_answer(
             };
             corp::pay_or_damage(g, yes, amount, choice.yes.price.credits, name)
         }
-        Label::Pay => encounter::payment(branch.price.credits),
-        Label::TakeTags(n) => encounter::tag(n),
         Label::Described(label, terms) => {
             let source = g.piece(uid).map(|p| p.id);
             describe(
@@ -292,29 +318,6 @@ pub(super) fn choice_answer(
                 source,
                 terms,
             )
-        }
-        Label::PayCredits => {
-            let amount = branch.price.credits;
-            let mut row = encounter::mode(number("Pay {0}₡", amount), "pay");
-            row["creditCost"] = amount.into();
-            row
-        }
-        Label::Tag => {
-            let mut row = encounter::mode(msg("Take 1 tag"), "tag");
-            row["subEffect"] = json!({"tag": true});
-            row
-        }
-        Label::EndRun(label) => {
-            let mut row =
-                encounter::mode(Message::from_text(label, g.piece(uid).map(|p| p.id)), "end");
-            row["subEffect"] = json!({"end": "run"});
-            row
-        }
-        Label::Mode { id, label, terms } => {
-            let source = g.piece(uid).map(|p| p.id);
-            let row = encounter::mode(Message::from_text(label, source), id);
-            let Some(terms) = terms else { return row };
-            describe(row, source, terms)
         }
     }
 }

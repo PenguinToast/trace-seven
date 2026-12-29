@@ -78,6 +78,45 @@ fn a_once_only_free_break_and_a_strong_ice_charge_are_not_interchangeable() {
     assert!(successful(&p, "rd") > 0);
 }
 
+#[test]
+fn a_granted_free_break_belongs_to_the_host_for_both_seats() {
+    let mut p = setup(json!({
+        "runner":{"identity":"the_catalyst_convention_breaker","deck":["diesel"]},
+        "rig":["dj_fenris"],"servers":[{"id":"rd","ice":["ice_wall","ice_wall"]}]
+    }));
+    let mut guest = p.game.runner.deck.pop().unwrap();
+    guest.id = id("quetzal_free_spirit").unwrap();
+    guest.faceup = true;
+    guest.host = Some(p.game.rig[0].uid);
+    p.game.hosted.push(guest);
+    for seat in [Runner, Corp] {
+        p.game.side = seat;
+        for (spent, muted, expected) in [(false, false, 1), (true, false, 0), (false, true, 0)] {
+            p.game.rig[0].used = spent.then_some(p.game.serial);
+            let mut v = p.observe();
+            assert_eq!(v.rig[0].borrowed_print, id("quetzal_free_spirit").ok());
+            v.rig[0].suppressed = muted;
+            let s = Seat::new(&v, &p.memory, p.context());
+            let free = (0..2)
+                .filter(|&i| reserved(&s, "rd", i) == Some((0, 0, 0)))
+                .count();
+            assert_eq!(free, expected, "{seat:?} spent {spent} muted {muted}");
+        }
+        p.game.rig[0].used = None;
+        let mut v = p.observe();
+        v.rig.clear();
+        let s = Seat::new(&v, &p.memory, p.context());
+        assert_eq!(reserved(&s, "rd", 0), None);
+        assert_eq!(reserved(&s, "rd", 1), None);
+    }
+    p.game.side = Runner;
+    p.game.server_mut("rd").unwrap().ice.remove(1);
+    launch(&mut p, "rd");
+    assert!(successful(&p, "rd") > 0);
+    assert_eq!(p.game.rig[0].used, Some(p.game.serial));
+    assert_eq!(p.game.hosted[0].used, None);
+}
+
 // rebootEncounters:42
 #[test]
 fn the_payment_lock_allows_a_free_steal_but_prevents_a_tax_or_later_paid_break() {

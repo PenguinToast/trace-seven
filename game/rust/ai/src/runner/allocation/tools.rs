@@ -66,8 +66,8 @@ impl<'a> Aid<'a> {
             _ => None,
         }
     }
-    pub fn identity(player: &'a Player) -> Option<Self> {
-        let d = definition(player.active_identity?)?;
+    pub fn identity(owner: IdentityText<'a>) -> Option<Self> {
+        let d = definition(owner.print)?;
         d.abilities.iter().enumerate().find_map(|(index, a)| {
             let Encounter::ManualBreak(check) = a.encounter()? else {
                 return None;
@@ -75,12 +75,12 @@ impl<'a> Aid<'a> {
             if !a.once
                 || !matches!(a.cost, Cost::Pay(0))
                 || a.requirement.is_some()
-                || player.identity_used.get(index) == Some(&true)
+                || owner.used.get(index) == Some(&true)
             {
                 return None;
             }
             Some(Self {
-                uid: &player.identity_handle,
+                uid: owner.uid,
                 mark: None,
                 power: 0,
                 virus: 0,
@@ -103,6 +103,9 @@ impl<'a> Aid<'a> {
         bank: i64,
     ) -> Option<Self> {
         use trace7_rules::cards::ice::InterfaceCost;
+        if let Some(aid) = IdentityText::granted(source).and_then(Self::identity) {
+            return Some(aid);
+        }
         for m in d.modifiers {
             if let Modifier::ManualBreak(interface) = m
                 && interface.end_run_only

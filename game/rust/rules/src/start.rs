@@ -29,7 +29,7 @@ pub struct Answer {
 }
 
 impl Question {
-    fn for_card(g: &Game, p: &crate::Piece, event: Event) -> Option<Self> {
+    pub(crate) fn for_card(g: &Game, p: &crate::Piece, event: Event) -> Option<Self> {
         let print = g.ability_print(p);
         let mut triggers = definition(print)?.triggers.iter().filter(|t| t.on == event);
         let trigger = triggers.next()?;
