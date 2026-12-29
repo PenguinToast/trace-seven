@@ -2839,5 +2839,12 @@
     "changes": [
       "In Startup Skirmish, each faction now has its own deck with tips for playing it and facing it."
     ]
+  },
+  {
+    "id": "workshop-format-selection",
+    "title": "Switching deck formats",
+    "changes": [
+      "In Deck workshop, a tooltip could stop you from switching formats. Your selection now takes effect."
+    ]
   }
 ]

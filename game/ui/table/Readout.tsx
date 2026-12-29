@@ -108,6 +108,20 @@ function place(tip: HTMLElement, anchor: HTMLElement, preferAbove?: boolean) {
   tip.style.top = Math.max(yMin, Math.min(yMax - height, y)) + 'px'
 }
 
+// Help is optional. A tap can precede the hover timer, and blur can follow
+// native dismissal. Never let a lost popover cancel the button's action.
+function setTipOpen(el: HTMLElement | null, open: boolean) {
+  if (!el?.isConnected || el.popover == null || el.matches(':popover-open') === open) return
+  if (open && !el.previousElementSibling?.getClientRects().length) return
+  try {
+    if (open) el.showPopover()
+    else el.hidePopover()
+  } catch (error) {
+    // A focus or beforetoggle handler can invalidate the native transition.
+    if (!(error instanceof DOMException && (error.name === 'InvalidStateError' || error.name === 'NotSupportedError'))) throw error
+  }
+}
+
 // A counter opens its tip by default. A pile keeps its usual action on
 // click or Enter. A stationary hold reads it without opening the pile.
 // Inside an action, a passive span supports hover and hold. A sibling
@@ -136,11 +150,10 @@ export function Readout({ icon, label, localizedLabel, heading, help, onTipChang
   }, [placeTip, preferAbove, caption, help])
   function hide() {
     cancel()
-    tip.current?.hidePopover()
+    setTipOpen(tip.current, false)
   }
   function show() {
-    const el = tip.current
-    if (el?.previousElementSibling?.getClientRects().length) el.showPopover()
+    setTipOpen(tip.current, true)
   }
   const Anchor = passive ? 'span' : 'button'
   return <>
@@ -242,7 +255,7 @@ export function Readout({ icon, label, localizedLabel, heading, help, onTipChang
         }, { capture: true, signal })
       }}
       onToggle={e => {
-        if (e.newState !== 'open') return
+        if (e.newState !== 'open' || !e.currentTarget.matches(':popover-open')) return
         placeTip(e.currentTarget, e.currentTarget.previousElementSibling as HTMLElement, preferAbove)
         e.currentTarget.style.visibility = ''
       }}>

@@ -2,6 +2,26 @@ import { messages } from './messages.ts'
 
 // ca, de, es, fr, it, ja, ko, pl, pt, ru, zh-Hans, zh-Hant
 export const workshop = messages({
+  'Switching deck formats': [
+    'Canvi de format de la baralla', 'Deckformat wechseln', 'Cambio de formato del mazo',
+    'Changer de format de deck', 'Cambiare il formato del mazzo', 'デッキのフォーマット変更',
+    '덱 형식 변경', 'Zmiana formatu talii', 'Mudar o formato do baralho',
+    'Смена формата колоды', '切换牌组赛制', '切換牌組賽制',
+  ],
+  'In Deck workshop, a tooltip could stop you from switching formats. Your selection now takes effect.': [
+    'Al taller de baralles, un text d’ajuda podia impedir que canviessis de format. Ara s’aplica el format que tries.',
+    'Im Deckbau konnte ein Hinweis den Formatwechsel verhindern. Jetzt wird das gewählte Format übernommen.',
+    'En el taller de mazos, un mensaje de ayuda podía impedirte cambiar de formato. Ahora se aplica el formato que elijas.',
+    'Dans l’atelier de decks, une infobulle pouvait empêcher de changer de format. Le format choisi est désormais appliqué.',
+    'Nel Laboratorio mazzi, un suggerimento poteva impedire il cambio di formato. Ora viene applicato il formato scelto.',
+    'デッキ編集でツールチップが原因でフォーマットを切り替えられないことがありました。選んだフォーマットが反映されるようになりました。',
+    '덱 편집에서 도움말 때문에 형식을 바꿀 수 없는 경우가 있었습니다. 이제 선택한 형식이 적용됩니다.',
+    'W edytorze talii podpowiedź mogła blokować zmianę formatu. Teraz wybrany format zostaje zastosowany.',
+    'Em Criar baralhos, uma dica podia impedir a mudança de formato. Agora é aplicado o formato que escolher.',
+    'В редакторе колод всплывающая подсказка могла помешать сменить формат. Теперь выбранный формат применяется.',
+    '在组牌工坊中，提示框有时会妨碍切换赛制。现在选择的赛制可以正常生效。',
+    '在組牌工坊中，提示框有時會妨礙切換賽制。現在選擇的賽制可以正常生效。',
+  ],
   'Seven new Startup decks': [
     'Set baralles noves de Startup', 'Sieben neue Startup-Decks', 'Siete nuevos mazos de Startup',
     'Sept nouveaux decks Startup', 'Sette nuovi mazzi Startup', 'スタートアップの新デッキ7種',

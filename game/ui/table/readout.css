@@ -1,3 +1,5 @@
+/* A tooltip without its popover attribute must not cover the controls. */
+.statTip:not([popover]) { display: none; }
 .statTip {
   position: fixed;
   inset: auto;
