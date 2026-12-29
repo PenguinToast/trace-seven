@@ -396,6 +396,7 @@ impl Seat<'_> {
         }
         if let Some(list) = self.opponent {
             let identity_damage = crate::tolls::retaliation(v.corp.active_identity, 0);
+            let taxes = self.steal_taxes(site);
             // A remote has only one asset/agenda slot. Treat advancement
             // as evidence about that slot unless an upgrade could hold
             // the counters instead, or a visible operation could have
@@ -422,7 +423,10 @@ impl Seat<'_> {
                 .filter(|id| knowledge.copies(Some(list), *id) > 0)
                 .filter_map(|id| {
                     if id.card().kind == Kind::Agenda
-                        && !near_win(&v.runner, i64::from(id.card().points.unwrap_or_default()))
+                        && !near_win(
+                            &v.runner,
+                            taxes.steal_points(id, AccessSite::Installed, false),
+                        )
                     {
                         let copies = v.corp.scored.iter().filter(|p| p.id == Some(id)).count();
                         return Some(

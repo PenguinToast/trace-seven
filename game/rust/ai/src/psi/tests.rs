@@ -74,6 +74,35 @@ fn bid(v: &Observation, memory: &Memory, roll: f64) -> usize {
 }
 
 #[test]
+fn a_delayed_steal_can_deny_a_corp_win_without_winning_the_breach() {
+    let mut v = vault(Side::Corp, 0);
+    v.corp.points = v.corp.goal - 3;
+    v.runner.points = v.runner.goal - 3;
+    v.servers[0].root[0].id = Some(id("project_vacheron").unwrap());
+    let value = |v: &Observation| {
+        Seat::new(v, &Memory::default(), Context::default()).access_value(
+            &v.servers[0],
+            5,
+            "gate",
+            false,
+        )
+    };
+    assert!(value(&v) == Value(20.));
+    v.servers[0].root[0].suppressed = true;
+    assert!(value(&v) == Win);
+    v.servers.push(Server {
+        id: "remote2".into(),
+        root: vec![Seen {
+            id: Some(id("the_board").unwrap()),
+            rezzed: true,
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    assert!(value(&v) == Value(20.));
+}
+
+#[test]
 fn spend_the_last_winning_advance_only_to_stop_a_winning_steal() {
     let memory = Memory::default();
     let mut v = vault(Side::Corp, 0);

@@ -103,7 +103,11 @@ impl Seat<'_> {
                 n - self.access_shield(kind, n)
             })
             .sum::<i64>();
-        if near_win(r, i64::from(id.card().points.unwrap_or_default())) {
+        let taxes = self.taxes_with_local(Default::default());
+        if near_win(
+            r,
+            taxes.steal_points(id, AccessSite::Installed, target.suppressed),
+        ) {
             return !self.flatline_blocked() && hit > r.hand_size as i64;
         }
         hit > 0 || cost.tags > 0 && self.tag_payoffs()

@@ -46,6 +46,48 @@ fn reserve_the_single_tax_payment_for_the_winning_agenda_in_archives() {
     finish(&mut p, "project_vacheron");
 }
 
+#[test]
+fn only_immediate_winning_points_beat_lethal_retaliation() {
+    use trace7_rules::Side::Corp;
+    for (server, points, choice, winner) in [
+        ("rd", 0, "leave", Corp),
+        ("hq", 0, "leave", Corp),
+        ("archives", 3, "steal", Runner),
+    ] {
+        let mut p = access_position(json!({
+            "corp":{"identity":"jinteki_personal_evolution",
+                "deck":["project_vacheron"],"hand":["project_vacheron"],"discard":["project_vacheron"]},
+            "runner":{"credits":3},
+            "servers":[{"id":"remote1","root":[{"id":"magistrate_revontulet","rezzed":true}]}]
+        }));
+        p.game.runner.points = 3;
+        let v = p.observe();
+        let s = Seat::new(&v, &p.memory, p.context());
+        let (due, forecast) = s
+            .steal_terms(s.server(server), id("project_vacheron").unwrap())
+            .unwrap();
+        assert_eq!((due.credits, forecast), (3, i64::from(points)), "{server}");
+
+        p.apply(Action::Run(server.into()));
+        for _ in 0..32 {
+            if p.observe().offers.iter().any(|o| o.access == Some("steal")) {
+                break;
+            }
+            p.pass();
+        }
+        let view = p.observe();
+        let steal = view.offers.iter().find_map(|o| o.steal).unwrap();
+        assert_eq!(steal.points, points, "{server}");
+        assert_eq!(p.pick().access, Some(choice), "{server}");
+
+        // Actually take both offers, including the one Hard would decline.
+        p.choose(|o| o.access == Some("steal"));
+        settle(&mut p);
+        assert_eq!(p.game.runner.points, 3 + points);
+        assert_eq!(p.game.winner, Some(winner), "{server}");
+    }
+}
+
 // closing:55
 #[test]
 fn a_still_hidden_agenda_needs_the_public_steal_tax_after_the_upgrade() {

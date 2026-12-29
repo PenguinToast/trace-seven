@@ -22,6 +22,8 @@ pub(super) use crate::plans::budget::Spend;
 
 #[derive(Clone, Copy, Default)]
 struct Prize {
+    // A steal can have a price even if it awards no immediate points.
+    available: bool,
     points: i64,
     contested: i64,
     spend: Spend,
@@ -160,13 +162,18 @@ impl Seat<'_> {
     }
 
     pub(crate) fn future_steal(&self, site: &Server, id: PrintId) -> Option<(i64, i64, i64)> {
+        let (spend, _) = self.steal_terms(site, id)?;
+        Some((spend.credits, spend.clicks, spend.cards))
+    }
+
+    pub(super) fn steal_terms(&self, site: &Server, id: PrintId) -> Option<(Spend, i64)> {
         let p = self.steal_cost(site, Some(id));
-        (p.points > 0).then_some((p.spend.credits, p.spend.clicks, p.spend.cards))
+        p.available.then_some((p.spend, p.points))
     }
 
     pub(super) fn known_steal_cost(&self, site: &Server) -> Option<Spend> {
         let prize = self.prize(site);
-        (prize.points + prize.contested > 0).then_some(prize.spend)
+        prize.available.then_some(prize.spend)
     }
 
     pub(super) fn visible_win(&self, site: &Server) -> bool {
@@ -250,7 +257,7 @@ impl Seat<'_> {
         local: prizes::SiteTax,
     ) -> Option<Spend> {
         let p = self.priced_steal(site, Some(agenda), local);
-        (p.points > 0).then_some(p.spend)
+        p.available.then_some(p.spend)
     }
 
     fn priced_steal(
@@ -277,7 +284,6 @@ impl Seat<'_> {
         additional_program: bool,
     ) -> Prize {
         let mut prize = Prize::default();
-        let mut count = 0;
         let taxes = self.taxes_with_local(local);
         let mut add = |id: PrintId, advancement: i64, active: bool, place: AccessSite| {
             let card = id.card();
@@ -292,21 +298,16 @@ impl Seat<'_> {
             if active && d.steal_net > 0 && self.prevents_net_costs() {
                 return;
             }
+            let points = taxes.steal_points(id, place, !active);
             // Keep the hypothetical rig intact for follow-up contests.
             // A winning steal can spend every eligible installed card.
             if active && (d.steal_shuffle.is_some() || prizes::steal_target(d).is_some()) {
-                let wins = prizes::prize(id, false)
-                    .is_some_and(|points| near_win(&self.view.runner, points as i64));
+                let wins = near_win(&self.view.runner, points);
                 if !wins || self.steal_rig_shortfall(d) > i64::from(additional_program) {
                     return;
                 }
             }
-            count += 1;
-            let points = if active {
-                prizes::prize(id, site.id == "archives").unwrap_or_default() as i64
-            } else {
-                i64::from(card.points.unwrap_or(0))
-            };
+            prize.available = true;
             prize.points += points;
             prize.spend.credits += taxes.pool + advancement * taxes.advancement;
             prize.spend.clicks += taxes.clicks;
@@ -375,9 +376,6 @@ impl Seat<'_> {
                 }
             }
             _ => (),
-        }
-        if count == 0 {
-            return prize;
         }
         // The remaining costs are per agenda. Never budget the same
         // credit for two steals when an Archives breach has several.

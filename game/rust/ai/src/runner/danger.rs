@@ -29,6 +29,7 @@ impl Seat<'_> {
         let r = &self.view.runner;
         let mut risk = None;
         let identity = crate::tolls::retaliation(c.active_identity, 0);
+        let taxes = self.taxes_with_local(Default::default());
         for &id in list.keys() {
             if self.memory.knowledge.copies(Some(list), id) == 0 {
                 continue;
@@ -43,7 +44,7 @@ impl Seat<'_> {
                 return Some(Danger::Access);
             }
             if id.card().kind != Kind::Agenda
-                || i64::from(id.card().points.unwrap_or_default()) + r.points >= r.goal
+                || near_win(r, taxes.steal_points(id, AccessSite::pile(server), false))
             {
                 continue;
             }
@@ -589,5 +590,14 @@ mod tests {
         v.runner.points = v.runner.goal - 1;
         assert_eq!(risk(&v, "fujii_asset_retrieval", 1, 1), None);
         assert_eq!(risk(&v, "byte", 1, 2), Some(Danger::Access));
+
+        v.corp.active_identity = Some(id("jinteki_personal_evolution").unwrap());
+        v.runner.points = v.runner.goal - 3;
+        assert_eq!(risk(&v, "project_vacheron", 1, 0), Some(Danger::Steal));
+        assert_eq!(
+            risk(&v, "global_food_initiative", 1, 0),
+            Some(Danger::Steal)
+        );
+        assert_eq!(risk(&v, "send_a_message", 1, 0), None);
     }
 }

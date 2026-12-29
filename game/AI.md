@@ -104,6 +104,16 @@ combines only free steals. After each pick it checks the remaining offers
 again, leaving cover in HQ once the breach can no longer win the game.
 Recovering cards from Archives is a separate decision.
 
+Hard distinguishes the points the Corp could score from the points the
+Runner gains immediately. When planning a steal it uses the agenda's entry
+effect, its origin and visible point penalties. A steal worth zero points
+can still cost credits and deny the Corp a win. At access the Runner uses
+the [rules quote](rust/rules/src/corp/scoring.rs) for the actual copy.
+Only an immediate win prevents retaliation. For example, Project Vacheron
+can win on entry from Archives, but normally enters with four counters
+from R&D. The Runner can [decline a lethal steal](rust/ai/src/runner/fixtures/actions/last_access.rs)
+only when the rules offer a choice.
+
 When a run lets the Corp [put a card from Archives on top of R&D](rust/ai/src/corp/optional.rs),
 it can replace the next mandatory draw. With no agenda in HQ or installed,
 Hard skips operations that only add to an already ample bank when a fresh

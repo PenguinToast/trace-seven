@@ -2799,5 +2799,12 @@
       "Copied subroutines now let the Corp choose installed cards to return and can add subroutines to other ice.",
       "Replays now distinguish abilities on the same card and show when you chose an agenda to forfeit."
     ]
+  },
+  {
+    "id": "hard-delayed-agenda-points",
+    "title": "Delayed agenda points",
+    "changes": [
+      "In Hard Skirmish, the Runner bot can now pass up an agenda if stealing it would cause lethal damage before the points count."
+    ]
   }
 ]

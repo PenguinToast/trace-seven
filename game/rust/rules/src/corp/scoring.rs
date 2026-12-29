@@ -17,7 +17,24 @@ enum Acquisition {
     Direct(Option<Location>),
 }
 
+// Entry abilities see the original zone, including any suppression there.
+// The server being breached need not be the source of the agenda.
+fn agenda_entry(side: Side, from: &Location, suppressed: bool) -> Option<ScoreEntry> {
+    (!suppressed).then_some(ScoreEntry {
+        side,
+        from_archives: *from == Location::Discard,
+    })
+}
+
 impl Piece {
+    fn apply_entry_counters(&mut self, entry: Option<ScoreEntry>) -> Result<()> {
+        if let Some(entry) = entry {
+            let n = (Scoring::for_print(self.id).added_counters)(entry);
+            self.agenda = self.agenda.checked_add(n).ok_or("Agenda counter limit")?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn excess_counters(&self) -> Option<i16> {
         definition(self.id)?
             .modifiers
@@ -224,6 +241,16 @@ impl Game {
     pub fn runner_card_points(&self, p: &Piece) -> Option<i16> {
         p.score_points(Side::Runner)?
             .checked_sub(self.runner_point_tax.unwrap_or_default())
+    }
+
+    /// Immediate score delta before any reactions to the steal.
+    pub(crate) fn steal_points(&self, p: &Piece, suppressed: bool) -> Option<i16> {
+        let from = self.location_before_move(p.uid);
+        let mut stolen = p.clone();
+        stolen
+            .apply_entry_counters(agenda_entry(Side::Runner, &from, suppressed))
+            .ok()?;
+        self.runner_card_points(&stolen)
     }
 
     pub(crate) fn faceup_points(&self) -> i16 {
@@ -621,15 +648,10 @@ impl Game {
         from: Location,
         suppressed: bool,
     ) -> Result<Option<EventRef>> {
-        // Entry abilities are evaluated in the original zone. Once moved,
-        // the agenda no longer belongs to the suppressed server.
         self.place_in_score_area(
             piece,
             side,
-            (!suppressed).then_some(ScoreEntry {
-                side,
-                from_archives: from == Location::Discard,
-            }),
+            agenda_entry(side, &from, suppressed),
             Acquisition::Agenda(from),
         )
     }
@@ -645,10 +667,7 @@ impl Game {
         if matches!(from, Acquisition::Agenda(_)) {
             piece.clear_advancement();
         }
-        if let Some(entry) = entry {
-            let n = (Scoring::for_print(piece.id).added_counters)(entry);
-            piece.agenda = piece.agenda.checked_add(n).ok_or("Agenda counter limit")?;
-        }
+        piece.apply_entry_counters(entry)?;
         self.add_points(piece, side, previous, from)
     }
 

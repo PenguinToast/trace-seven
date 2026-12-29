@@ -55,6 +55,7 @@ struct Candidate {
     id: PrintId,
     chance: f64,
     points: i64,
+    steal_points: i64,
     credits: i64,
     clicks: i64,
     damage: i64,
@@ -106,8 +107,7 @@ impl Forecast {
             .filter(|p| {
                 p.payable(after)
                     && near_win(&v.corp, p.points)
-                    && crate::prizes::prize(p.id, false)
-                        .is_some_and(|n| near_win(&v.runner, n as i64))
+                    && near_win(&v.runner, p.steal_points)
             })
             .map(|p| p.chance)
             .sum()
@@ -317,12 +317,12 @@ impl Seat<'_> {
             } else {
                 0.
             };
-            let Some((fee, clicks, damage)) = self.future_steal(site, id) else {
+            let Some((due, steal_points)) = self.steal_terms(site, id) else {
                 continue;
             };
-            if damage + self.contest_retaliation(id, points) > after.grip {
+            if due.cards + self.contest_retaliation(id, steal_points) > after.grip {
                 benefit -= n * (1. - score);
-            } else if fee <= after.credits && clicks <= after.clicks {
+            } else if due.credits <= after.credits && due.clicks <= after.clicks {
                 benefit += n * score;
             }
         }
@@ -491,14 +491,15 @@ impl Seat<'_> {
             if near_win(&self.view.corp, points) {
                 window.wins += chance;
             }
-            if let Some((credits, clicks, damage)) = self.future_steal(site, id) {
+            if let Some((due, steal_points)) = self.steal_terms(site, id) {
                 prices.push(Candidate {
                     id,
                     chance,
                     points,
-                    credits,
-                    clicks,
-                    damage,
+                    steal_points,
+                    credits: due.credits,
+                    clicks: due.clicks,
+                    damage: due.cards,
                 });
             }
         }
@@ -578,7 +579,9 @@ impl Seat<'_> {
             ) else {
                 return 0.;
             };
-            let points = prizes::prize(id, false).unwrap_or_default() as i64;
+            let points =
+                self.steal_taxes(site)
+                    .steal_points(id, AccessSite::Installed, face.suppressed);
             if due.credits > funds.cash + funds.temporary
                 || due.clicks > after.clicks
                 || due.cards + self.contest_retaliation(id, points) > funds.cards

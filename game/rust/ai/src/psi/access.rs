@@ -11,6 +11,20 @@ pub(crate) struct Taxes {
     pub(crate) advancement: i64,
 }
 
+impl Taxes {
+    /// Forecast a fresh agenda from public information. At the actual
+    /// decision the rules quote the physical copy, including its counters.
+    pub(crate) fn steal_points(&self, id: PrintId, origin: AccessSite, suppressed: bool) -> i64 {
+        let points = prizes::entry_points(
+            id,
+            trace7_rules::Side::Runner,
+            origin == AccessSite::Archives,
+            suppressed,
+        );
+        i64::from(points) - self.points
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Obstacle {
     pub(super) paid: i64,
@@ -155,16 +169,16 @@ impl Seat<'_> {
                 {
                     continue;
                 }
-                let points = i64::from(card.points.unwrap_or_default());
+                let points = fees.steal_points(id, place, p.suppressed);
                 let contested =
                     !installed && stakes(id) == Some(Stakes::StealUninstalled) && c.credits > 0;
-                if !contested && near_win(r, points - fees.points) {
+                if !contested && near_win(r, points) {
                     return Win;
                 }
-                value += if near_win(c, points) {
+                value += if near_win(c, i64::from(card.points.unwrap_or_default())) {
                     20.
                 } else {
-                    4. * (points - fees.points) as f64
+                    4. * points as f64
                 };
             } else if (installed || !archives)
                 && card.trash.is_some_and(|n| i64::from(n) <= credits)

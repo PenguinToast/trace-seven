@@ -786,6 +786,7 @@ impl Toll {
 
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Steal {
+    /// Net points on entry, before retaliation or later counter changes.
     pub points: i16,
     /// Cards required from grip, including net damage paid as a cost.
     pub cards: usize,

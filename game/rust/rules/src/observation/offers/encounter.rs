@@ -23,16 +23,17 @@ impl Offer {
             if kind == "steal" {
                 let g = b.g;
                 let quote = g.steal_quote(p);
+                let suppressed = g.suppressed(p.uid);
                 self.credit_cost = quote.fee.into();
                 self.click_cost = quote.clicks.into();
                 let grip = quote.card_cost.is_some() && crate::corp_extra::selection::grip_cost(p);
                 self.steal = Some(Steal {
-                    points: g.runner_card_points(p).unwrap_or_default(),
+                    points: g.steal_points(p, suppressed).unwrap_or_default(),
                     cards: usize::from(quote.net)
                         + usize::from(quote.taxes.grip)
                         + usize::from(grip),
                     corp_copies: g.corp.scored.iter().filter(|c| c.id == p.id).count(),
-                    suppressed: g.suppressed(p.uid),
+                    suppressed,
                 });
             }
         }

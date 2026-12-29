@@ -1,6 +1,9 @@
 //! Shared point valuation and sampling without replacement.
 use super::{Kind, Modifier, PrintId, Server, Visible, definition};
-use trace7_rules::{Side, cards::behavior::ScoreEntry};
+use trace7_rules::{
+    Side,
+    cards::behavior::{ScoreEntry, Scoring},
+};
 
 /// A route can consume the same finite prevention available at access.
 #[derive(Clone, Copy, Default)]
@@ -72,8 +75,11 @@ impl super::Seat<'_> {
         };
         let mut grip = ContestGrip { raw, saved };
         if let Some(id) = id.filter(|id| {
-            prize(*id, site.id == "archives")
-                .is_some_and(|n| !super::near_win(&self.view.runner, n as i64))
+            id.card().kind == Kind::Agenda
+                && !super::near_win(
+                    &self.view.runner,
+                    self.steal_taxes(site).steal_points(*id, origin, false),
+                )
         }) {
             let hit = self.theft_hit(id, true, &mut 0, &mut 0);
             grip.raw += hit;
@@ -196,17 +202,21 @@ pub(crate) fn award(id: PrintId, side: Side, from_archives: bool) -> Option<usiz
     if id.card().kind != Kind::Agenda {
         return None;
     }
-    let points = id.card().points.unwrap_or_default();
-    let value = definition(id)
-        .and_then(|d| d.scoring)
-        .map_or(points, |rule| {
-            let counters = (rule.added_counters)(ScoreEntry {
-                side,
-                from_archives,
-            });
-            rule.value(side, counters, points)
-        });
+    let value = entry_points(id, side, from_archives, false);
     Some(value.max(0) as usize)
+}
+
+pub(super) fn entry_points(id: PrintId, side: Side, from_archives: bool, suppressed: bool) -> i16 {
+    let rule = Scoring::for_print(id);
+    let counters = if suppressed {
+        0
+    } else {
+        (rule.added_counters)(ScoreEntry {
+            side,
+            from_archives,
+        })
+    };
+    rule.value(side, counters, id.card().points.unwrap_or_default())
 }
 
 pub(super) fn combinations(size: usize, draws: usize) -> f64 {

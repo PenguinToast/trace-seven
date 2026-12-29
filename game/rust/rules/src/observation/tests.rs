@@ -113,6 +113,25 @@ fn a_paid_steal_exposes_its_grip_cost_only_at_the_runners_access() {
 }
 
 #[test]
+fn a_reopened_steal_quotes_the_taxed_entry_once_without_changing_the_card() {
+    let mut g = table();
+    install(&mut g, "the_board");
+    g.refresh_runner_points().unwrap();
+    g.corp.deck[0].id = id("project_vacheron").unwrap();
+    let mut g = at_rd_steal(g);
+    let menu = g.actions();
+    let view = g.observe(Runner, &menu).unwrap();
+    let quote = view.offers.iter().find_map(|offer| offer.steal).unwrap();
+    assert_eq!(quote.points, -1);
+    assert_eq!(g.corp.deck[0].agenda, 0);
+    assert_eq!(g.steal_points(&g.corp.deck[0], true), Some(2));
+    g.apply(Action::Encounter(crate::run::Choice::Steal))
+        .unwrap();
+    assert_eq!(g.runner.points, -1);
+    assert_eq!(g.runner.scored[0].agenda, 4);
+}
+
+#[test]
 fn only_the_revealed_agenda_gets_its_current_requirement_during_access() {
     let mut g = table();
     install(&mut g, "the_source");
