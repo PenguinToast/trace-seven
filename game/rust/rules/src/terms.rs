@@ -1,6 +1,9 @@
 //! Rules terms for a single authenticated action. Presentation and advance
 //! instructions share the same prices, restrictions and physical targets.
 //! None of these values belongs in a player-visible checkpoint.
+mod answer;
+pub(crate) use answer::AccessOffer;
+pub use answer::{AccessReply, DeclineScope, Reply, ReplyValue};
 mod click;
 mod cost;
 pub use cost::{ActivationCost, CardPayment};

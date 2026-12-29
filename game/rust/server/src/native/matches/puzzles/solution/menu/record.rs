@@ -88,6 +88,11 @@ impl Menu<'_> {
     }
 
     pub(in super::super) fn record(&self, i: usize) -> Option<Step> {
+        if let Some(subject) = self.draw_variant(i) {
+            let mut step = self.command(i, true)?;
+            step.variant = Some(subject);
+            return self.names_offer(&step, i).then_some(step);
+        }
         let simple = self.command(i, false)?;
         if self.names_offer(&simple, i) {
             return Some(simple);
@@ -400,6 +405,9 @@ impl Menu<'_> {
                     index: None,
                     mode: o.playback_ability_mode().map(str::to_owned),
                 },
+                "choice" if matches!(a, Action::Deposit(_)) => {
+                    self.choice(a, o, visible(g.reply_source(a)?))?
+                }
                 "choice" | "select" if o.card.is_some() || o.card_pick || o.id.is_some() => {
                     let t = target().map(Target::Card).or_else(|| self.hidden_slot(o))?;
                     let source = focus().filter(|p| {

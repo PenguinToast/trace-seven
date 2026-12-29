@@ -33,7 +33,7 @@ impl Seat<'_> {
         {
             return;
         }
-        let price = self.install_debit(a, p);
+        let (price, sponsors) = self.install_payment(p, cost(a), None);
         if price <= 0 {
             return;
         }
@@ -57,9 +57,13 @@ impl Seat<'_> {
                 None => economy::Income::from_print(id, None),
             };
             let Some(e) = e else { continue };
-            // Installation sponsors exclude mixed-use funds.
-            let fee = self.event_payment(id, e.cost).pool;
-            if e.draw != 0 || e.credits - e.cost <= e.clicks + 1 || self.credits - price >= fee {
+            let event = self.event_payment(id, e.cost);
+            let fee = event.pool;
+            let fee_after = self.with_payment(&sponsors, |s| s.event_payment(id, e.cost).pool);
+            if e.draw != 0
+                || e.credits - e.cost <= e.clicks + 1
+                || self.credits - price >= fee_after
+            {
                 continue;
             }
             let (first, start) = if let Some(i) = play {
@@ -84,11 +88,14 @@ impl Seat<'_> {
             let Some(bank) = start.pay(e.clicks, fee).map(|b| b.gain(e.credits)) else {
                 continue;
             };
-            if bank.pay(action_clicks(a), price).is_none() {
+            let spent = self.event_sponsors(event.shared);
+            let Some(value) = self.with_payment(&spent, |s| {
+                bank.pay(action_clicks(a), s.install_debit(a, p))?;
+                Some(s.after_prefix(index, baseline, None, true, Some((&c.uid, &bank))))
+            }) else {
                 continue;
-            }
+            };
             quoted.push(id);
-            let value = self.after_prefix(index, baseline, None, true, Some((&c.uid, &bank)));
             plans.retain(preparation::Proposal {
                 first,
                 value,

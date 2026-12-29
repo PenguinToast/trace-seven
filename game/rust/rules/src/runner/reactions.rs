@@ -554,14 +554,11 @@ pub(crate) fn notify_host(g: &mut Game, event: Event, host: Uid) -> Result<()> {
 /// Gather pass reactions from the same physical pass into one window.
 pub(crate) fn passed_ice(
     g: &mut Game,
-    ice: Uid,
+    pass: crate::run::at_pass::Passage,
     special: Option<Event>,
     first_broken_outer: bool,
 ) -> Result<()> {
-    let encountered = g
-        .run
-        .as_ref()
-        .is_some_and(|r| r.last_encountered == Some(ice));
+    let ice = pass.ice();
     // A single pass opens a single ordering window, including the hosted
     // programs on this particular piece and all qualifying global reactions.
     let mut pending = Vec::new();
@@ -587,7 +584,7 @@ pub(crate) fn passed_ice(
         if crate::run::at_pass::central_at_depth(g, ice) {
             pending.extend(bind(Event::PassedRezzedAtCentralDepth));
         }
-        if encountered {
+        if pass.encountered() {
             pending.extend(bind(Event::PassedIce));
         }
     }

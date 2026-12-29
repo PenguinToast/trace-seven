@@ -115,11 +115,11 @@ impl Seat<'_> {
         ice: &'a Seen,
         change: InstallMove<'_>,
         discount: i64,
-        previous: Option<i64>,
+        after_program: bool,
     ) -> Option<LayerCost<'a>> {
         Some(
             self.deployed_bill(ice, change)?
-                .with_pool(change.price(discount, previous)?.0),
+                .with_install(change.charge(discount, after_program)?),
         )
     }
 
@@ -156,8 +156,12 @@ impl Seat<'_> {
             .filter_map(|&(id, cost)| {
                 Some((
                     id,
-                    self.deployed_bill(ice, self.new_install(id))?
-                        .with_pool(i64::from(cost)),
+                    self.deployed_bill(ice, self.new_install(id))?.with_install(
+                        crate::accounts::InstallCharge {
+                            print: id,
+                            due: i64::from(cost),
+                        },
+                    ),
                 ))
             })
             .min_by_key(|(_, price)| (price.ordinary(held), price.total()))
@@ -176,18 +180,19 @@ impl Seat<'_> {
             .filter(|id| id.card().kind == Kind::Program)
             .filter_map(|id| {
                 let change = self.grip_install(id);
-                let price = if let Some(breaker) = self.deployed_price(ice, change, discount, None)
+                let price = if let Some(breaker) = self.deployed_price(ice, change, discount, false)
                 {
                     breaker.ordinary(held)
                 } else {
                     let activation = definition(id)?.program_search_fee()?;
-                    let (cash, used) = change.price(discount, None)?;
+                    let mut after = held.clone();
+                    let cash = after.install(change.charge(discount, false)?);
                     let answer = self
                         .remaining_stack()?
                         .keys()
                         .filter_map(|&title| {
-                            self.deployed_price(ice, self.new_install(title), 0, Some(used))
-                                .map(|q| q.ordinary(held))
+                            self.deployed_price(ice, self.new_install(title), 0, true)
+                                .map(|q| q.ordinary(&after))
                         })
                         .min()?;
                     cash + i64::from(activation) + answer
@@ -244,14 +249,14 @@ impl Seat<'_> {
                 }
                 let (price, used) =
                     self.install_price(id, InstallFrom::Standard((*amount).into()), None, None)?;
-                if price > funds || run.no_spend && price + used > 0 {
+                if price > funds || run.no_spend && price + used.total() > 0 {
                     return None;
                 }
                 let (score, host) = site
                     .ice
                     .iter()
                     .filter_map(|ice| {
-                        let score = self.trojan_host(id, site, ice, funds - price)?;
+                        let score = self.trojan_host(id, site, ice, funds - price, &used)?;
                         (score > 0).then_some((score, ice))
                     })
                     .max_by_key(|(score, _)| *score)?;
@@ -337,7 +342,7 @@ impl Seat<'_> {
                     .filter(|(_, a)| a.pick_purpose == Some("install") && !a.play_warning)
                     .filter_map(|(i, a)| {
                         let price = self
-                            .deployed_price(ice, self.new_install(a.id?), discount.into(), None)?
+                            .deployed_price(ice, self.new_install(a.id?), discount.into(), false)?
                             .ordinary(&accounts.program);
                         (price <= available).then_some((i, price))
                     })
@@ -410,7 +415,7 @@ impl Seat<'_> {
         self.encounter_heap_breakers()
             .filter_map(|p| {
                 let change = self.heap_install(p)?;
-                Some((change.id, self.deployed_price(ice, change, 0, None)?))
+                Some((change.id, self.deployed_price(ice, change, 0, false)?))
             })
             .min_by_key(|(_, cost)| (cost.ordinary(held), cost.total()))
     }

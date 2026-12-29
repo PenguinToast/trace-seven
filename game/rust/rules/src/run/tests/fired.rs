@@ -832,7 +832,7 @@ fn a_declined_paid_ability_does_not_repeat_before_the_same_rezzed_ice() {
     assert!(crate::priority::smart_stop(
         &g,
         Corp,
-        "initiation",
+        crate::priority::PaidWindow::Initiation,
         &g.actions()
     ));
     g.apply(Continue).unwrap();
@@ -843,7 +843,7 @@ fn a_declined_paid_ability_does_not_repeat_before_the_same_rezzed_ice() {
     assert!(!crate::priority::smart_stop(
         &g,
         Corp,
-        "approach-ice",
+        crate::priority::PaidWindow::ApproachIce,
         &g.actions()
     ));
     g.apply(Continue).unwrap();
@@ -851,7 +851,7 @@ fn a_declined_paid_ability_does_not_repeat_before_the_same_rezzed_ice() {
     assert!(crate::priority::smart_stop(
         &g,
         Corp,
-        "encounter-ice",
+        crate::priority::PaidWindow::EncounterIce,
         &g.actions()
     ));
 }

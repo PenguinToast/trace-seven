@@ -90,6 +90,16 @@ The optional `cardAnimations` header maps each seat to public choices from the [
 
 The [playback writer](rust/server/src/native/matches/playback/tape.rs) maps a reported revision to a zero-based `reportedMove` for admin playback. See [Resuming a live match](#resuming-a-live-match) for retained forks.
 
+A recorded reply keeps the acting seat's visible source and the value of
+the decision. The optional localized `instruction` explains what that
+value means. A power-counter offer records the chosen quantity even if
+the table used a yes/no button. A virus limit can allow the same number
+of extra accesses without spending counters. A deposit of zero still
+identifies the card and the transfer. The other seat receives a private
+move. Puzzle demonstrations ask the same recorder after matching the
+script against the current menu. Older files with only a number or an
+answer keep that value. No payment is inferred from a caption.
+
 ### Timing and private choices
 
 **Approach & pass** and **Rez & pass** each take one revision. The server checks the chosen action and records whether its follow-up was passed immediately. Only the acting player sees the shortcut in the decision caption.

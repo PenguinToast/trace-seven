@@ -169,7 +169,7 @@ impl crate::Game {
         let objective = self.objective.as_ref()?;
         (seat != objective.solver
             && self.side == seat
-            && self.window() == Some("approach-ice")
+            && self.paid_window() == Some(crate::priority::PaidWindow::ApproachIce)
             && objective.approach > 0)
             .then_some(objective.approach)
     }

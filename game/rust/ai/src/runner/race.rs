@@ -143,16 +143,7 @@ impl Seat<'_> {
                 if self.grip_install(id).space() < 0 {
                     continue;
                 }
-                let mut pass = planning::Spend {
-                    clicks: 1,
-                    ..Default::default()
-                };
-                if self
-                    .price_layers(site, Some(tool), true, &mut pass)
-                    .is_some()
-                {
-                    lines.push((pass, Some(id)));
-                }
+                lines.push((planning::Spend::default(), Some(id)));
             }
         }
         let untag = if !self.corp()
@@ -184,25 +175,39 @@ impl Seat<'_> {
                 return false;
             }
             lines.iter().any(|&(pass, tool)| {
-                let window = if turn == 0 {
-                    InstallWindow::Current
-                } else {
-                    InstallWindow::NextTurn
-                };
-                let (setup, install) = match tool {
+                let (setup, install, pass, grants) = match tool {
                     Some(id) => {
-                        let Some(price) = self.uncommitted_install(id, window, None) else {
+                        let quote = if turn == 0 {
+                            self.install_price(id, InstallFrom::Standard(0), None, None)
+                        } else {
+                            self.opening_install_price(id, None, None)
+                        };
+                        let Some((price, paid)) = quote else {
                             return false;
                         };
-                        (1, price)
+                        let tool = self.grip_install(id).program(site);
+                        let mut funds = self
+                            .with_payment(&paid, |s| s.after_purchase(site, Some(&tool), turn > 0));
+                        let grants = funds.available();
+                        let mut crossing = planning::Spend {
+                            clicks: 1,
+                            ..Default::default()
+                        };
+                        if self
+                            .settle_layers(site, Some(&tool), true, &mut crossing, Some(&mut funds))
+                            .is_none()
+                        {
+                            return false;
+                        }
+                        (1, price, crossing, grants)
                     }
-                    None => (0, 0),
+                    None => (0, 0, pass, self.view.corp.bad_pub),
                 };
                 let run = pass.clicks + due.clicks + tax;
                 if run > available {
                     return false;
                 }
-                let passage = crate::accounts::run_charge(pass.credits, self.view.corp.bad_pub);
+                let passage = crate::accounts::run_charge(pass.credits, grants);
                 let steal = crate::accounts::run_charge(due.credits, passage.left);
                 let price = install + entry + passage.pool + (steal.pool - success).max(0);
                 let grip = if turn == 0 {
@@ -304,7 +309,7 @@ impl Seat<'_> {
         if !self.view.servers.iter().any(|s| possible(s, except)) {
             return 0.;
         }
-        self.price_projection(after, except, consumed, installed, |_, race| race)
+        self.price_projection(after, except, consumed, installed, None, |_, race| race)
     }
 
     /// The deadline and reply estimates see the same surviving hand
@@ -315,10 +320,16 @@ impl Seat<'_> {
         except: Option<&str>,
         consumed: &[&str],
         installed: Option<&Seen>,
+        paid: Option<&crate::accounts::InstallSpend>,
         evaluate: impl FnOnce(&Seat<'_>, f64) -> T,
     ) -> T {
         self.with_rig(after, consumed, installed, |next| {
-            evaluate(next, self.contest_delta(next, after, except))
+            let quote = |seat: &Seat<'_>| evaluate(seat, self.contest_delta(seat, after, except));
+            if let Some(paid) = paid {
+                next.with_payment(paid, quote)
+            } else {
+                quote(next)
+            }
         })
     }
 

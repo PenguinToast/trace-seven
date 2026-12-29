@@ -186,7 +186,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             timing: crate::eligibility::Timing {
                 click_threat: Some(0),
                 smart_stop: Some(|w| {
-                    w.at_server && (w.name == "approach-server" || w.broken_subroutine)
+                    w.at_server && (w.paid == PaidWindow::ApproachServer || w.broken_subroutine)
                 }),
                 ..crate::eligibility::Timing::DEFAULT
             },

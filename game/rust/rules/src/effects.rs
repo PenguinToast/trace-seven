@@ -2975,14 +2975,14 @@ impl Game {
                 }
             }
             Effect::ExtraAccessPerBrokenIce => {
-                let run = self.run.as_ref().ok_or("Missing run")?;
-                let site = self.server(&run.server).ok_or("Missing attacked server")?;
-                let n = site
-                    .ice
-                    .iter()
-                    .filter(|p| run.broken_ice.contains(&p.uid))
-                    .count();
-                if run.breach_server() == run.server {
+                if let Some(attack) = self.active_run() {
+                    let breach = self.run.as_ref().ok_or("Missing run")?.breach_server();
+                    let site = self.server(breach).ok_or("Missing breached server")?;
+                    let n = site
+                        .ice
+                        .iter()
+                        .filter(|p| attack.fully_broke(p.uid))
+                        .count();
                     run::extra_access(self, n)?;
                 }
             }

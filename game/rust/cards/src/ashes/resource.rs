@@ -332,7 +332,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "dreamnet",
         &Definition {
             timing: crate::eligibility::Timing {
-                reads_stack: Some(|w| w.name == "approach-server" && w.first_success),
+                reads_stack: Some(|w| w.paid == PaidWindow::ApproachServer && w.first_success),
                 ..crate::eligibility::Timing::DEFAULT
             },
             turn_limits: &[TurnLimit::new("Successful run bonus", Usage::SuccessfulRun)],

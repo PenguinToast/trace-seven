@@ -72,7 +72,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             },
             timing: crate::eligibility::Timing {
                 reads_stack: Some(|w| {
-                    w.name == "start-window" && w.active == Side::Runner && w.face != 0
+                    w.paid == PaidWindow::Start && w.active == Side::Runner && w.face != 0
                 }),
                 ..crate::eligibility::Timing::DEFAULT
             },

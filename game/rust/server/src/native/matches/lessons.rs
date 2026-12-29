@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use std::sync::{LazyLock, OnceLock};
 use tokio_postgres::Transaction;
 use trace7_live::manual::observation::Observation;
+use trace7_live::manual::priority::PaidWindow;
 
 const INVALID_LESSON: &str = "No lesson for this setup";
 const INCOMPATIBLE: &str = "This lesson cannot continue with the current rules.";
@@ -345,7 +346,7 @@ impl Match {
                 .trusted_game()
                 .run
                 .as_ref()
-                .is_some_and(|run| run.phase.paid() == Some("encounter-ice")),
+                .is_some_and(|run| run.phase.paid() == Some(PaidWindow::EncounterIce)),
         };
         if advance {
             self.settings

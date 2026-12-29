@@ -458,7 +458,8 @@ fn a_repeat_encounter_trace_can_spend_the_credit_needed_to_tag_on_pass() {
         let run = g.run.as_mut().unwrap();
         run.phase = Window::Movement;
         run.ice = Some(ice);
-        g.pass_ice_reactions(ice).unwrap();
+        g.pass_ice_reactions(crate::run::at_pass::Passage::Unencountered(ice))
+            .unwrap();
         g.settle().unwrap();
         g.apply(Select(twins)).unwrap();
         g.apply(Select(copy)).unwrap();

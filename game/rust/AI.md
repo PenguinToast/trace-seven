@@ -1241,8 +1241,8 @@ responses and each side's opportunity costs belong in the caller.
 
 | Question | Shared path |
 | --- | --- |
-| What can the Runner pay? | [Hosted accounts](ai/src/accounts.rs) classify each physical balance once. Preserve ordinary and program funds separately through the steal or bid. |
-| Can the Runner cross this ice? | [LayerCost](ai/src/encounter/cost.rs) distinguishes entry, an already paid encounter and bypass. Add an emergency install as an ordinary payment and the break as an activation. Use `layer_cost` to forecast a future break. `row_price` covers only the pump and rows. [Passing and approaching](ai/src/tolls.rs) can incur separate charges. |
+| What can the Runner pay? | [Hosted accounts](ai/src/accounts.rs) classify each physical balance once. Carry each holder’s remaining balance from installation into later activations, events, visits and the final steal or bid. One credit may qualify for more than one cost. |
+| Can the Runner cross this ice? | [LayerCost](ai/src/encounter/cost.rs) distinguishes entry, an already paid encounter and bypass. Settle an emergency install against its own eligible sponsors before pricing the activation. [RouteFunds](ai/src/runner/allocation.rs) pays the sequence and preserves required Stealth on ordinary tolls. Use `layer_cost` to forecast a future break. `row_price` covers only the pump and rows. [Passing and approaching](ai/src/tolls.rs) can incur separate charges. |
 | What will a central run yield? | [Run terms](cards/src/run.rs) resolve arrival and the count. [Public allowances](ai/src/runs.rs) distinguish the pile, one-use grants and the bonus for accessing more than one card. |
 | Could this room score next turn? | [Requirements](ai/src/tactics/scoring.rs) use the effective known requirement or estimate from public facts. [Local placements](ai/src/corp/score.rs) include the cost in clicks and credits in that room. |
 
@@ -1892,6 +1892,14 @@ their totals. Corp wins went from 49 to 48, decisions from 59,298 to
 59,232 and runs from 1,153 to 1,152. The pricing cases above establish
 the expected charges. This small comparison checks that the bots can
 finish games and gives no reliable estimate of playing strength.
+
+With the per-holder installation and route payments, all 99 deals
+finished against the same seeds as build 424. Both versions recorded
+50 Corp wins and 49 Runner wins. Only `spar-jinteki` versus
+`spar-shaper` changed its totals. Across all pairings, decisions went
+from 58,918 to 58,992 and runs from 1,141 to 1,140, including 621 and
+620 basic runs respectively. The manual and automatic funding tests
+check the charge and the balances remaining on each physical card.
 
 ## Comparing native policies
 

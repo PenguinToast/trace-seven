@@ -337,7 +337,7 @@ fn trash_the_already_rezzed_breakable_wall_to_end_the_run() {
                 assert!(trace7_rules::priority::smart_stop(
                     &t.game,
                     Corp,
-                    "initiation",
+                    trace7_rules::priority::PaidWindow::Initiation,
                     &t.game.actions()
                 ));
             }

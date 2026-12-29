@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use tokio_postgres::Transaction;
-use trace7_live::manual::priority::{self, Decision, Mode, Opening, WINDOWS};
+use trace7_live::manual::priority::{self, Decision, Mode, Opening, PaidWindow, WINDOWS};
 use trace7_live::manual::{Phase, WindowPolicy};
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -55,7 +55,7 @@ impl Timing {
 }
 
 fn valid_mode(side: Side, name: &str, mode: Mode) -> bool {
-    WINDOWS.contains(&name)
+    PaidWindow::parse(name).is_some()
         || ((name == "payment" || (name == "program-install" && side == Side::Runner))
             && matches!(mode, Mode::Always | Mode::Smart))
 }
@@ -77,8 +77,8 @@ impl Seat {
             }
         })
     }
-    fn smart(&self, name: &str) -> bool {
-        !self.manual && !self.hold && self.mode(name) == Mode::Smart
+    fn smart(&self, window: PaidWindow) -> bool {
+        !self.manual && !self.hold && self.mode(window.key()) == Mode::Smart
     }
 }
 
@@ -150,20 +150,22 @@ impl Timing {
 
     fn configure_start(&self, game: &mut ManualMatch, preserve: Option<(Side, bool)>) {
         let runner = &self.0[Side::Runner as usize];
-        let mut start = SIDES.map(|side| self.0[side as usize].smart("start-window"));
+        let mut start = SIDES.map(|side| self.0[side as usize].smart(PaidWindow::Start));
         if let Some((seat, mode)) = preserve {
             start[seat as usize] = mode;
         }
         game.set_window_policy(WindowPolicy {
             manual: SIDES.map(|side| self.0[side as usize].manual),
             start_smart: Some(start),
-            encounter_smart: Some(SIDES.map(|side| self.0[side as usize].smart("encounter-ice"))),
+            encounter_smart: Some(
+                SIDES.map(|side| self.0[side as usize].smart(PaidWindow::EncounterIce)),
+            ),
             review_programs: runner.review_programs,
             always_review_programs: runner.mode("program-install") == Mode::Always,
         });
         game.set_smart(
-            runner.smart("movement"),
-            SIDES.map(|side| self.0[side as usize].smart("approach-server")),
+            runner.smart(PaidWindow::Movement),
+            SIDES.map(|side| self.0[side as usize].smart(PaidWindow::ApproachServer)),
         );
         game.set_manual_funding(SIDES.map(|side| {
             let seat = &self.0[side as usize];
@@ -235,6 +237,7 @@ impl Timing {
                 for name in WINDOWS
                     .iter()
                     .copied()
+                    .map(PaidWindow::key)
                     .chain(["program-install", "payment"])
                 {
                     if let Ok(mode) = serde_json::from_value::<Mode>(saved[name].clone())
@@ -439,7 +442,7 @@ impl Timing {
                 return Ok(played);
             }
             let side = state.side;
-            let window = state.window();
+            let window = state.paid_window();
             if stop(game) {
                 return Ok(played);
             }
@@ -466,7 +469,7 @@ impl Timing {
                 return Ok(played);
             }
             let mode = window
-                .and_then(|name| seat.stops.get(name))
+                .and_then(|window| seat.stops.get(window.key()))
                 .copied()
                 .unwrap_or_default();
             // Folding a prospective pass into the active click menu is
@@ -475,7 +478,7 @@ impl Timing {
             let other = &self.0[side.other() as usize];
             let allow_response = !other.manual && !other.hold && other.prepared.is_none();
             let responder = if allow_response {
-                other.mode("response")
+                other.mode(PaidWindow::Response.key())
             } else {
                 Mode::Always
             };

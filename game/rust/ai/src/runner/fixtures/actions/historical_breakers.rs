@@ -2,6 +2,10 @@ use super::allocation::{attack, inspect};
 use super::*;
 use trace7_rules::{Occurrence, Side::Corp};
 
+fn totals((pool, spent): (i64, crate::accounts::InstallSpend)) -> (i64, i64) {
+    (pool, spent.total())
+}
+
 // tests/ai/historicalBreakers.test.ts
 #[test]
 fn the_last_credit_is_worth_spending_on_the_access_encounter() {
@@ -509,15 +513,23 @@ fn projected_prices_keep_named_fees_after_an_ordinary_discount() {
         let v = p.observe();
         let s = Seat::new(&v, &p.memory, p.context());
         assert_eq!(
-            s.install_price(named, InstallFrom::Standard(0), None, None),
+            s.install_price(named, InstallFrom::Standard(0), None, None)
+                .map(totals),
             Some((5, 0))
         );
         assert_eq!(
-            s.install_price(named, InstallFrom::Standard(4), None, None),
+            s.install_price(named, InstallFrom::Standard(4), None, None)
+                .map(totals),
             Some((3, 0))
         );
         assert_eq!(
-            s.install_price(named, InstallFrom::Standard(0), None, Some(0)),
+            s.install_price(
+                named,
+                InstallFrom::Standard(0),
+                None,
+                Some(&Default::default())
+            )
+            .map(totals),
             Some((6, 0))
         );
         // A proposed resource leaves the first program rebate available.
@@ -622,7 +634,7 @@ fn projected_prices_follow_the_heap_source_and_its_surviving_counters() {
         p.game.side = side;
         let v = p.observe();
         let s = Seat::new(&v, &p.memory, p.context());
-        let quote = |from, retired| s.install_price(target, from, retired, None);
+        let quote = |from, retired| s.install_price(target, from, retired, None).map(totals);
         assert_eq!(quote(InstallFrom::Heap(0), None), Some((4, 0)));
         assert_eq!(quote(InstallFrom::Heap(4), None), Some((1, 0)));
         assert_eq!(quote(InstallFrom::Standard(0), None), Some((3, 0)));
@@ -736,15 +748,18 @@ fn projected_prices_renew_install_sponsors_once_and_only_when_recurring() {
             s.rig().find(|p| p.id == id("ice_analyzer").ok()).unwrap(),
         );
         assert_eq!(
-            s.install_price(target, InstallFrom::Standard(0), Some(finite), None),
+            s.install_price(target, InstallFrom::Standard(0), Some(finite), None)
+                .map(totals),
             Some((2, 0))
         );
         assert_eq!(
-            s.opening_install_price(target, Some(finite), None),
+            s.opening_install_price(target, Some(finite), None)
+                .map(totals),
             Some((0, 2))
         );
         assert_eq!(
-            s.opening_install_price(target, Some(recurring), None),
+            s.opening_install_price(target, Some(recurring), None)
+                .map(totals),
             Some((1, 1))
         );
         assert_eq!(
@@ -756,9 +771,10 @@ fn projected_prices_renew_install_sponsors_once_and_only_when_recurring() {
             Some(0)
         );
         let (due, used) = s.opening_install_price(target, None, None).unwrap();
-        assert_eq!((due, used), (0, 2));
+        assert_eq!((due, used.total()), (0, 2));
         assert_eq!(
-            s.opening_install_price(target, None, Some(used)),
+            s.opening_install_price(target, None, Some(&used))
+                .map(totals),
             Some((1, 3))
         );
         let tool = s.grip_install(target).program(s.server("rd"));
@@ -775,6 +791,332 @@ fn projected_prices_renew_install_sponsors_once_and_only_when_recurring() {
     }
 }
 
+fn install_from_grip(p: &mut Pilot, name: &str) {
+    p.game.side = Runner;
+    let target = p
+        .game
+        .runner
+        .hand
+        .iter()
+        .find(|q| q.id == id(name).unwrap())
+        .unwrap()
+        .uid;
+    let play = p
+        .game
+        .actions()
+        .into_iter()
+        .find(|a| matches!(a, Action::Install {uid,..} | Action::Play {uid,..} if *uid == target))
+        .unwrap();
+    p.apply(play);
+    settle(p);
+    assert!(p.game.rig.iter().any(|q| q.uid == target));
+}
+
+#[test]
+fn one_sponsor_pays_for_the_installation_and_only_the_remaining_activations() {
+    for n in [2, 3, 7] {
+        let mut p = access_position(json!({
+            "clicks":2, "runner":{"credits":0,"hand":["corroder"]},
+            "rig":[{"id":"reboot_epiph4ny","counters":{"credit":n}}],
+            "servers":[{"id":"remote1","ice":[{"id":"ice_wall","rezzed":true}],"root":["offworld_office"]}]
+        }));
+        let breaker = id("corroder").unwrap();
+        let site = "remote1";
+        p.game.runner.points = p.game.goal - 2;
+        p.game.server_mut(site).unwrap().root[0].runner_seen = true;
+        p.opponent =
+            List::from(["offworld_office", "ice_wall", "hedge_fund"].map(|n| (id(n).unwrap(), 3)));
+        for side in [Runner, Corp] {
+            p.game.side = side;
+            let v = p.observe();
+            let s = Seat::new(&v, &p.memory, p.context());
+            let change = s.grip_install(breaker);
+            let (cash, paid) = change.price(0, None).unwrap();
+            assert_eq!((cash, paid.total()), (0, 2));
+            let room = s.server(site);
+            let ice = &room.ice[0];
+            let reaches_now = |seat: &Seat<'_>| {
+                seat.contest_timing(
+                    seat.server(site),
+                    &seat.server(site).root[0],
+                    seat.balances(),
+                )
+                .unwrap()
+                .contest
+                    == Some(0)
+            };
+            if side == Runner {
+                assert_eq!(reaches_now(&s), n >= 3);
+            } else {
+                assert!(!reaches_now(&s));
+                let mut public = Memory::default();
+                public.knowledge.remember_public(&[], &["corroder"]);
+                assert_eq!(reaches_now(&Seat::new(&v, &public, p.context())), n >= 3);
+            }
+            assert_eq!(
+                s.installed_passage(change, ice, room, &paid),
+                Some(i64::from(n == 2))
+            );
+            let tool = change.program(room);
+            let bill = s
+                .tool_bill(ice, &tool)
+                .unwrap()
+                .with_install(change.charge(0, false).unwrap());
+            let mut held = s.runner_accounts(room).program;
+            let mut bank = 0;
+            assert_eq!(bill.pay(&mut bank, &mut held), (n >= 3).then_some(0));
+            assert_eq!(held.total(), if n == 2 { 2 } else { n - 3 });
+            s.with_payment(&paid, |next| {
+                assert_eq!(
+                    next.accounts_after(room, Some(&tool), None, true)
+                        .program
+                        .total(),
+                    n - 2
+                );
+            });
+        }
+        install_from_grip(&mut p, "corroder");
+        assert_eq!(
+            (p.game.runner.credits, i64::from(p.game.rig[0].credits)),
+            (0, n - 2)
+        );
+        if n >= 3 {
+            p.choose(|a| a.kind == "run" && a.server.as_deref() == Some(site));
+            settle(&mut p);
+            assert_eq!(p.game.winner, Some(Runner));
+            assert_eq!(i64::from(p.game.rig[0].credits), n - 3);
+        }
+    }
+}
+
+#[test]
+fn flexible_installation_credits_cannot_reappear_in_a_run_or_an_event() {
+    for n in [2, 3] {
+        let mut p = access_position(json!({
+            "clicks":2, "runner":{"credits":0,"hand":["corroder"]},
+            "rig":[{"id":"net_mercur","counters":{"credit":n}}],
+            "servers":[{"id":"remote1","ice":[{"id":"ice_wall","rezzed":true}],"root":["offworld_office"]}]
+        }));
+        let breaker = id("corroder").unwrap();
+        let site = "remote1";
+        p.game.runner.points = p.game.goal - 2;
+        p.game.server_mut(site).unwrap().root[0].runner_seen = true;
+        p.opponent =
+            List::from(["offworld_office", "ice_wall", "hedge_fund"].map(|n| (id(n).unwrap(), 3)));
+        for side in [Runner, Corp] {
+            p.game.side = side;
+            let v = p.observe();
+            let s = Seat::new(&v, &p.memory, p.context());
+            let change = s.grip_install(breaker);
+            let (pool, paid) = change.price(0, None).unwrap();
+            assert_eq!((pool, paid.total()), (0, 2));
+            let room = s.server(site);
+            let event = s.event_payment(id("inside_job").unwrap(), 2);
+            let prior = s.event_sponsors(event.shared);
+            s.with_payment(&prior, |after| {
+                assert_eq!(
+                    after.grip_install(breaker).price(0, None).map(totals),
+                    Some((4 - n, n - 2))
+                );
+            });
+            let mut funds = s.run_funds();
+            assert_eq!(funds.stealth(site), n);
+            assert_eq!(funds.purchase(&paid), 0);
+            assert_eq!(funds.available(site), n - 2);
+            // A previous visit may have already consumed this same account.
+            let mut earlier = s.run_funds();
+            assert_eq!(earlier.pay(site, n - 1), 0);
+            assert_eq!(earlier.purchase(&paid), 1);
+            assert_eq!(earlier.stealth(site), 0);
+            let tool = change.program(room);
+            s.with_payment(&paid, |after| {
+                let balances = after.runner_accounts(room);
+                assert_eq!(balances.ordinary, n - 2);
+                assert_eq!(balances.program.ordinary_stealth(), n - 2);
+                let event = after.event_payment(id("inside_job").unwrap(), 2);
+                assert_eq!((event.pool, event.shared), (4 - n, n - 2));
+                let proposed = after.run_funds();
+                assert_eq!(proposed.stealth(site), n - 2);
+                assert_eq!(
+                    s.run_funds().after_install(&proposed).available(site),
+                    n - 2
+                );
+            });
+            if side == Runner {
+                let offer = v.offers.iter().find(|a| a.id == Some(breaker)).unwrap();
+                let mut step = s.step(offer).unwrap();
+                assert_eq!(step.income, 0);
+                step.install = Some(&tool);
+                let score = s.route_cents(site, None, 0, 2, None, Launch::Prepared(step));
+                assert_eq!(score > 0, n == 3, "score {score} for {n}");
+            }
+        }
+        install_from_grip(&mut p, "corroder");
+        assert_eq!(i64::from(p.game.rig[0].credits), n - 2);
+        if n == 3 {
+            p.choose(|a| a.kind == "run" && a.server.as_deref() == Some(site));
+            settle(&mut p);
+            assert_eq!(p.game.winner, Some(Runner));
+        }
+    }
+}
+
+#[test]
+fn a_retired_host_takes_its_install_sponsor_with_it() {
+    let mut p = access_position(json!({
+        "rig":["scheherazade",{"id":"sahasrara","counters":{"credit":2}}]
+    }));
+    p.game.rig[1].host = Some(p.game.rig[0].uid);
+    for side in [Runner, Corp] {
+        inspect(&mut p, side, |s| {
+            let breaker = id("corroder").unwrap();
+            let host = s.rig().find(|p| p.id == id("scheherazade").ok()).unwrap();
+            let change = s.grip_install(breaker);
+            assert_eq!(change.price(0, None).map(totals), Some((0, 2)));
+            assert_eq!(
+                change.retiring(Some(host)).price(0, None).map(totals),
+                Some((2, 0))
+            );
+            assert_eq!(
+                s.opening_install_price(breaker, Some(host), None)
+                    .map(totals),
+                Some((2, 0))
+            );
+        });
+    }
+}
+
+#[test]
+fn a_live_heap_quote_can_be_paid_entirely_from_a_sponsor() {
+    let mut p = access_position(json!({
+        "runner":{"credits":0, "discard":["corroder"]},
+        "rig":["clone_chip", {"id":"sahasrara","counters":{"credit":2}}]
+    }));
+    p.game.phase = Phase::Start;
+    let breaker = id("corroder").unwrap();
+    let menu = p.game.actions();
+    let v = p.observe();
+    let s = Seat::new(&v, &p.memory, p.context());
+    let recovery = s
+        .heap_installs()
+        .into_iter()
+        .find(|b| b.target.id == Some(breaker))
+        .unwrap_or_else(|| panic!("expected a live recovery, got {menu:?}"));
+    assert_eq!(recovery.credits, 0);
+    p.apply(menu[recovery.action].clone());
+    if !p.game.rig.iter().any(|p| p.id == breaker) {
+        p.choose(|a| a.id == Some(breaker));
+    }
+    assert!(p.game.rig.iter().any(|p| p.id == breaker));
+    assert_eq!(p.game.runner.credits, 0);
+    let balance = |p: &Pilot| {
+        p.game
+            .rig
+            .iter()
+            .find(|p| p.id == id("sahasrara").unwrap())
+            .unwrap()
+            .credits
+    };
+    assert_eq!(balance(&p), 0);
+    // The start window precedes the recurring-credit refill.
+    settle(&mut p);
+    assert_eq!(balance(&p), 2);
+}
+
+#[test]
+fn spending_on_a_program_cannot_reduce_the_hardware_sponsor() {
+    let mut p = access_position(json!({
+        "clicks":3, "runner":{"credits":0,"hand":["corroder","akamatsu_mem_chip"]},
+        "rig":[{"id":"sahasrara","counters":{"credit":2}},{"id":"inside_man","counters":{"credit":1}}]
+    }));
+    for side in [Runner, Corp] {
+        p.game.side = side;
+        let v = p.observe();
+        let s = Seat::new(&v, &p.memory, p.context());
+        let (price, paid) = s
+            .grip_install(id("corroder").unwrap())
+            .price(0, None)
+            .unwrap();
+        assert_eq!((price, paid.total()), (0, 2));
+        let old = s.rig().find(|p| p.id == id("sahasrara").ok()).unwrap();
+        let hardware = s.grip_install(id("akamatsu_mem_chip").unwrap());
+        assert_eq!(hardware.price(0, Some(&paid)).map(totals), Some((0, 3)));
+        assert_eq!(
+            hardware
+                .retiring(Some(old))
+                .price(0, Some(&paid))
+                .map(totals),
+            Some((0, 3))
+        );
+        s.with_payment(&paid, |next| {
+            assert_eq!(
+                next.uncommitted_install(hardware.id, InstallWindow::Current, None),
+                Some(0)
+            );
+        });
+    }
+    install_from_grip(&mut p, "corroder");
+    assert_eq!((p.game.rig[0].credits, p.game.rig[1].credits), (0, 1));
+    install_from_grip(&mut p, "akamatsu_mem_chip");
+    assert_eq!((p.game.rig[1].credits, p.game.runner.credits), (0, 0));
+}
+
+#[test]
+fn a_virus_purchase_consumes_the_breaker_credit_on_its_own_turn() {
+    let mut p = access_position(json!({
+        "runner":{"credits":0, "hand":["datasucker"]},
+        "rig":["corroder", {"id":"cyberfeeder","counters":{"credit":1}}]
+    }));
+    for side in [Runner, Corp] {
+        p.game.side = side;
+        let v = p.observe();
+        let s = Seat::new(&v, &p.memory, p.context());
+        let virus = id("datasucker").unwrap();
+        let user = crate::accounts::Payer {
+            print: id("corroder").unwrap(),
+            uid: None,
+            ice: "",
+        };
+        let room = s.server("hq");
+        let (pool, now) = s.grip_install(virus).price(0, None).unwrap();
+        assert_eq!((pool, now.total()), (0, 1));
+        s.with_payment(&now, |next| {
+            assert_eq!(next.runner_accounts(room).program.available(user), 0);
+            assert_eq!(
+                next.accounts_after(room, None, None, true)
+                    .program
+                    .available(user),
+                1
+            );
+        });
+        s.with_payment(&now, |next| {
+            let (pool, later) = next.opening_install_price(virus, None, None).unwrap();
+            assert_eq!((pool, later.total()), (0, 1));
+            next.with_payment(&later, |after| {
+                assert_eq!(
+                    after
+                        .accounts_after(room, None, None, true)
+                        .program
+                        .available(user),
+                    0
+                )
+            });
+        });
+        let (pool, later) = s.opening_install_price(virus, None, None).unwrap();
+        assert_eq!((pool, later.total()), (0, 1));
+        s.with_payment(&later, |next| {
+            assert_eq!(
+                next.accounts_after(room, None, None, true)
+                    .program
+                    .available(user),
+                0
+            );
+        });
+    }
+    install_from_grip(&mut p, "datasucker");
+    assert_eq!((p.game.rig[1].credits, p.game.runner.credits), (0, 0));
+}
+
 #[test]
 fn consecutive_purchases_share_install_credits_and_the_first_program_rebate() {
     let p = access_position(json!({
@@ -787,9 +1129,10 @@ fn consecutive_purchases_share_install_credits_and_the_first_program_rebate() {
     let (cash, used) = seat
         .install_price(first, InstallFrom::Standard(0), None, None)
         .unwrap();
-    assert_eq!((cash, used), (0, 1));
+    assert_eq!((cash, used.total()), (0, 1));
     assert_eq!(
-        seat.install_price(second, InstallFrom::Standard(0), None, Some(used)),
+        seat.install_price(second, InstallFrom::Standard(0), None, Some(&used))
+            .map(totals),
         Some((2, 2))
     );
     let retired = v
@@ -798,7 +1141,8 @@ fn consecutive_purchases_share_install_credits_and_the_first_program_rebate() {
         .find(|p| p.id == id("reboot_sahasrara").ok())
         .unwrap();
     assert_eq!(
-        seat.install_price(first, InstallFrom::Standard(0), Some(retired), None),
+        seat.install_price(first, InstallFrom::Standard(0), Some(retired), None)
+            .map(totals),
         Some((1, 0))
     );
 }
@@ -1019,7 +1363,7 @@ fn installment_from_a_companion_keeps_the_pool_for_the_encounter() {
         let purchase = v.offers.iter().find(|a| a.id == Some(breaker)).unwrap();
         assert_eq!(s.install_debit(purchase, breaker), 2 - balance);
         assert_eq!(
-            s.install_payment(id("dr_nuka_vrolyck").unwrap(), 1, None, 0),
+            totals(s.install_payment(id("dr_nuka_vrolyck").unwrap(), 1, None)),
             (1, 0)
         );
         let reaches_now = |seat: &Seat<'_>| {

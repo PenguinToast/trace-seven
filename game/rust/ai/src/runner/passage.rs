@@ -433,6 +433,7 @@ impl Seat<'_> {
             credits: route.left.cash + route.left.temporary,
             corp_credits: route.left.corp,
             drained: 0,
+            run_stealth: route.carry.breaker_bank.ordinary_stealth(),
             program_spent: (self.runner_accounts(site).program.total()
                 - route.carry.breaker_bank.total())
             .max(0),

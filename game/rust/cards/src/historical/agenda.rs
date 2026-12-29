@@ -960,7 +960,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             timing: Timing {
                 // A jack out or an end-run subroutine can close the
                 // last chance to deal lethal damage before approach.
-                smart_stop: Some(|w| w.grip == 0 || w.name == "approach-server"),
+                smart_stop: Some(|w| w.grip == 0 || w.paid == PaidWindow::ApproachServer),
                 ..Timing::DEFAULT
             },
             abilities: &[

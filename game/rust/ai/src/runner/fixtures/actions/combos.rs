@@ -459,20 +459,101 @@ fn planning_a_sweep_with_a_limited_fracter_keeps_the_decoders_stealth_credit() {
         );
         let v = p.observe();
         let seat = Seat::new(&v, &p.memory, p.context());
-        let mut held = seat.sweep_accounts();
-        let plan = seat.sweep_allocation(&held);
-        let mut stored = false;
-        let mut grip = 2;
-        let total = seat.sweep_payment(
-            seat.server("rd"),
-            0,
-            false,
-            &mut held,
-            &mut stored,
-            &mut grip,
-            plan.as_ref(),
-        );
         // Cloak pays for the pump. Three to enter and one to break remain.
-        assert_eq!(total, if credit > 0 { Some(4) } else { None });
+        assert_eq!(
+            seat.sweep_balance(4, None, false, false),
+            if credit > 0 { Some(0) } else { None }
+        );
+    }
+}
+
+#[test]
+fn a_sweep_reserves_a_second_stealth_pump_across_ice_and_visits() {
+    for split in [false, true] {
+        for lady in [false, true] {
+            for (cash, cloak, left) in
+                [(8, 1, Some(0)), (9, 1, Some(1)), (7, 1, None), (9, 0, None)]
+            {
+                let mut rig = json!(["refractor",{"id":"cloak","counters":{"credit":cloak}}]);
+                if lady {
+                    rig.as_array_mut()
+                        .unwrap()
+                        .push(json!({"id":"cerberus_lady_h1","counters":{"power":2}}));
+                }
+                let ice = json!({"id":"tollbooth","rezzed":true});
+                let mut p = board(
+                    json!({"apocalypse":3}),
+                    json!({
+                        "runner":{"identity":"ele_smoke_scovak_cynosure_of_the_net","hand":["apocalypse","sure_gamble"],"credits":cash+3},
+                        "rig":rig,
+                        "servers":[
+                            {"id":"rd","ice":vec![ice.clone();if split {1}else{2}]},
+                            {"id":"hq","ice":vec![ice;usize::from(split)]},
+                            {"id":"remote1","ice":["ice_wall","ice_wall","ice_wall"]}
+                        ]
+                    }),
+                );
+                p.game.runner.identity.credits = 1;
+                let v = p.observe();
+                let seat = Seat::new(&v, &p.memory, p.context());
+                // Each gate needs three credits to enter, one to
+                // break and one mandatory Stealth pump.
+                assert_eq!(
+                    seat.sweep_balance(cash, None, false, false),
+                    left,
+                    "split={split} lady={lady} cash={cash} cloak={cloak}"
+                );
+                assert_eq!(
+                    seat.sweep().is_some(),
+                    left.is_some(),
+                    "split={split} lady={lady} cash={cash} cloak={cloak}"
+                );
+                if cash == 7 {
+                    assert_eq!(
+                        seat.sweep_balance(cash, Some((seat.server("rd"), 1)), false, false),
+                        Some(0)
+                    );
+                    assert_eq!(
+                        seat.sweep_balance(cash, Some((seat.server("archives"), 1)), false, false),
+                        None
+                    );
+                } else if cash == 8 {
+                    finish_turn(&mut p);
+                    assert_eq!(p.game.runner.credits, 0);
+                    assert_eq!(p.game.corp.discard.len(), 5);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_flexible_stealth_account_carries_only_the_balance_left_after_setup() {
+    for credit in [2, 3, 4] {
+        let p = board(
+            json!({"apocalypse":3}),
+            json!({
+                "runner":{"hand":["apocalypse","sure_gamble"],"credits":11},
+                "rig":["refractor",{"id":"net_mercur","counters":{"credit":credit}}],
+                "servers":(["hq","rd"].map(|site|json!({"id":site,"ice":[{"id":"tollbooth","rezzed":true}]})))
+            }),
+        );
+        let v = p.observe();
+        let seat = Seat::new(&v, &p.memory, p.context());
+        // The two pumps each require a separate Stealth payment.
+        // A two-credit installation before the launch spends Net Mercur.
+        assert_eq!(seat.sweep_balance(8, None, false, false), Some(0));
+        let (due, paid) = seat.install_payment(id("corroder").unwrap(), 2, None);
+        assert_eq!((due, paid.total()), (0, 2));
+        seat.with_payment(&paid, |next| {
+            let available = credit - 2;
+            let site = next.server("hq");
+            assert_eq!(next.runner_accounts(site).ordinary, available);
+            assert_eq!(next.run_funds().available("hq"), available);
+            assert_eq!(
+                next.sweep_balance(8, None, false, false),
+                (available == 2).then_some(0)
+            );
+        });
     }
 }

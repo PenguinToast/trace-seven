@@ -136,13 +136,9 @@ impl Seat<'_> {
             if offer.is_some_and(|a| a.secondary || a.early_answer || a.play_warning) {
                 return None;
             }
-            let fee = if c.kind == Kind::Event {
-                offer.map_or_else(|| i64::from(c.cost.unwrap_or_default()), cost)
-            } else {
-                self.uncommitted_install(id, InstallWindow::Current, offer)?
-            };
             let clicks = i64::from(trace7_rules::printed_play_clicks(id));
             let (payout, clicks, fee) = if c.kind == Kind::Event {
+                let fee = offer.map_or_else(|| i64::from(c.cost.unwrap_or_default()), cost);
                 if let [Effect::Gain(paid), Effect::LoseClick] = d.play {
                     (i64::from(*paid), clicks + 1, fee)
                 } else {
@@ -160,6 +156,10 @@ impl Seat<'_> {
                 {
                     return None;
                 }
+                let (fee, paid) = match offer {
+                    Some(a) => self.install_payment(id, cost(a), None),
+                    None => self.grip_install(id).price(0, None)?,
+                };
                 if let Some(gain) = investment::power_income(d).or_else(|| loaded_payout(id, || 0))
                 {
                     (gain, clicks, fee)
@@ -176,9 +176,12 @@ impl Seat<'_> {
                         return None;
                     }
                     let tool = self.grip_install(id).program(self.server("rd"));
-                    return Some(self.with_rig(after, &[], Some(&tool), |p| {
-                        let line = p.runner_timeline(after.cash - fee, now - clicks);
-                        margin(bank(&line, line.start(), later), false) / (1 + now + later) as f64
+                    return Some(self.with_payment(&paid, |s| {
+                        s.with_rig(after, &[], Some(&tool), |p| {
+                            let line = p.runner_timeline(after.cash - fee, now - clicks);
+                            margin(bank(&line, line.start(), later), false)
+                                / (1 + now + later) as f64
+                        })
                     }));
                 }
             };

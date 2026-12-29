@@ -72,7 +72,7 @@ impl Seat<'_> {
                         return None;
                     }
                     let quote = self.discounted_quote(id, i16::MAX, 0, false)?;
-                    let value = 10 * quote.0;
+                    let value = 10 * quote.value;
                     (value > access.max(0)).then_some(Receipt {
                         payoff: Payoff::Install(p, id),
                         value,
@@ -267,6 +267,7 @@ impl Seat<'_> {
                 access: None,
                 displaces_score: false,
                 temporary: 0,
+                run_stealth: 0,
                 income,
                 refund: 0,
                 drawn,

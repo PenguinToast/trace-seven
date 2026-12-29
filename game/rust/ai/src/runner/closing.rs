@@ -932,7 +932,7 @@ impl Seat<'_> {
         } else {
             v.corp.hand_size
         };
-        let spent = after.drained.max(income.bank - after.credits);
+        let spent = after.pool_spent(income.bank);
         let permanent = income.bank - spent + income.success;
         let mut source = self.source_access(access.source, via);
         for p in self.rig().filter(|p| !p.suppressed) {
@@ -1600,6 +1600,7 @@ mod tests {
                 corp_credits: 0,
                 credits,
                 program_spent: 0,
+                run_stealth: 0,
                 drained: 5,
                 grip: 3,
                 risk: 0,
@@ -1698,6 +1699,7 @@ mod tests {
                 drained: 0,
                 pending_install: false,
                 program_spent: 0,
+                run_stealth: 0,
                 anonymous: 0,
                 discard_stop: 0.,
                 risk: 0,
@@ -1746,6 +1748,7 @@ mod tests {
             drained: 0,
             pending_install: false,
             program_spent: 0,
+            run_stealth: 0,
             anonymous: 0,
             discard_stop: 0.,
             risk: 0,
@@ -1811,6 +1814,7 @@ mod tests {
                 corp_credits: 0,
                 credits,
                 program_spent: 0,
+                run_stealth: 0,
                 drained: 0,
                 grip: 4,
                 risk: 0,

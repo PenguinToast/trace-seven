@@ -1785,6 +1785,21 @@ impl Seat<'_> {
         let (layers, shift) = self.funded_layers(site, budget, change, &mut recurring);
         guard.tax += shift as f64;
         guard.toll += shift;
+        let accounts = self.accounts_after(site, extra, removed, false);
+        let mut breaker_funds = accounts.program;
+        let run_money = accounts.ordinary
+            + self
+                .view
+                .run
+                .as_ref()
+                .map_or(self.view.corp.bad_pub, |r| r.credits);
+        // Settle earlier ordinary costs against the remaining physical
+        // qualifiers. A preserved Stealth balance can outlive pool cash.
+        let ordinary_split = |toll: i64, losses: i64, held: &crate::accounts::AbilityFunds| {
+            let cash = self.view.runner.credits + saved - losses;
+            let earlier = crate::encounter::LayerCost::bypass(toll).estimate(cash, run_money, held);
+            (cash - earlier.pool, run_money - earlier.temporary)
+        };
         let allocation = (self.level == ARCHITECT
             && !layers.is_empty()
             && matches!(
@@ -1792,17 +1807,20 @@ impl Seat<'_> {
                 Tools::Current | Tools::Install(_) | Tools::Swap { .. }
             ))
         .then(|| {
+            let (cash, temporary) = ordinary_split(guard.toll, 0, &breaker_funds);
+            let funds = crate::runner::RouteFunds::new(cash, temporary, breaker_funds.clone());
             self.allocate_prepared(
                 layers
                     .iter()
                     .map(|p| p.ice)
                     .filter(|ice| !change.skipped(ice)),
                 launch.grip,
-                Some(crate::runner::Bank::Defense {
+                crate::runner::Bank::Defense {
                     site,
                     event: launch.event,
                     retired: removed,
-                }),
+                    funds: &funds,
+                },
                 spare,
                 extra,
                 goal,
@@ -1834,14 +1852,6 @@ impl Seat<'_> {
             }),
             _ => None,
         };
-        let accounts = self.accounts_after(site, extra, removed, false);
-        let mut breaker_funds = accounts.program;
-        let run_money = accounts.ordinary
-            + self
-                .view
-                .run
-                .as_ref()
-                .map_or(self.view.corp.bad_pub, |r| r.credits);
         let mut pass_hit = false;
         let mut shield_used = false;
         let mut passage = 0;
@@ -1852,7 +1862,8 @@ impl Seat<'_> {
         });
 
         for FundedLayer { ice, quote, price } in layers {
-            breaker_funds.retain_ordinary(run_money - guard.toll);
+            let (pool, temporary) = ordinary_split(guard.toll, losses, &breaker_funds);
+            breaker_funds.retain_ordinary(temporary);
             guard.paid += price;
             // A local sacrifice can wait until the Runner has paid
             // to approach the prize. Breaking or bypassing its rows
@@ -1988,26 +1999,30 @@ impl Seat<'_> {
             // Compare complete alternatives before debiting a physical
             // account. In particular, a bypass preserves breaker money
             // for an inner layer and never pays this encounter's entry.
-            let temporary = (self
-                .view
-                .run
-                .as_ref()
-                .map_or(self.view.corp.bad_pub, |r| r.credits)
-                - guard.toll)
-                .max(0);
             let mut best = None;
             let mut left = breaker_funds.clone();
-            let available = self.view.runner.credits + run_money + saved - guard.toll - losses;
             let mut consider = |cost: LayerCost, cards: i64, uses_mark: bool| {
                 if !cost.eligible(&breaker_funds) {
                     return;
                 }
-                let bill = cost.quote_with_pool(available - temporary, temporary, &breaker_funds);
-                let choice = (bill.pool + bill.temporary, cards, bill.breaker, uses_mark);
+                let cash = pool.max(0);
+                let bill = cost.estimate(cash, temporary, &breaker_funds);
+                let choice = (
+                    bill.pool + bill.temporary,
+                    cards,
+                    bill.restricted,
+                    uses_mark,
+                );
                 if best.is_none_or(|old| choice < old) {
-                    best = Some(choice);
-                    left.clone_from(&breaker_funds);
-                    bill.debit(&mut left).expect("eligible activation");
+                    // A defense still has a price when it exceeds the Runner's
+                    // pool. Only model that deficit in ordinary credits, never
+                    // invent a required activation account.
+                    let mut projected =
+                        crate::runner::RouteFunds::new(cash, temporary, breaker_funds.clone());
+                    if projected.project(cost).is_some() {
+                        best = Some(choice);
+                        left = projected.held;
+                    }
                 }
             };
             let printed_rows = ice.forecast_rows(None);
@@ -2080,7 +2095,7 @@ impl Seat<'_> {
             {
                 let funds = self.runner_funds(site);
                 let ordinary = (funds.ordinary + saved - guard.toll - losses).max(0);
-                let cash = (self.view.runner.credits + saved - losses).clamp(0, ordinary);
+                let cash = pool.clamp(0, ordinary);
                 let w = crate::runner::BreakWallet {
                     cash,
                     temporary: ordinary - cash,

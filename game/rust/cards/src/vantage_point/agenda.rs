@@ -54,7 +54,8 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             timing: crate::eligibility::Timing {
                 smart_stop: Some(|w| {
-                    (w.name == "initiation" && w.has_ice_ahead) || w.name == "approach-server"
+                    (w.paid == PaidWindow::Initiation && w.has_ice_ahead)
+                        || w.paid == PaidWindow::ApproachServer
                 }),
                 ..crate::eligibility::Timing::DEFAULT
             },

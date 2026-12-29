@@ -502,7 +502,7 @@ fn paid_redirection_completes_the_original_window_before_starting_the_new_route(
             }
             explicit(&mut b, Action::Continue);
         }
-        assert_eq!(b.game.window(), window.paid());
+        assert_eq!(b.game.paid_window(), window.paid());
         let click_break = |a: &Action| matches!(a, Action::Encounter(ClickBreak(_)));
         let rez_ice = |a: &Action| matches!(a, Action::Rez { uid, .. } if Some(*uid) == ice);
         assert_eq!(
@@ -520,7 +520,7 @@ fn paid_redirection_completes_the_original_window_before_starting_the_new_route(
         explicit(&mut b, activate);
 
         let mut b = b.reopen();
-        assert_eq!((b.game.side, b.game.window()), (Corp, window.paid()));
+        assert_eq!((b.game.side, b.game.paid_window()), (Corp, window.paid()));
         let seat = b.game.observe(Corp, &b.game.actions()).unwrap();
         let run = seat.run.unwrap();
         assert_eq!((run.server.as_str(), run.phase), ("archives", "movement"));
@@ -536,7 +536,7 @@ fn paid_redirection_completes_the_original_window_before_starting_the_new_route(
             assert!(piece(&b, asset).rezzed);
         }
         explicit(&mut b, Action::Continue);
-        assert_eq!((b.game.side, b.game.window()), (Runner, window.paid()));
+        assert_eq!((b.game.side, b.game.paid_window()), (Runner, window.paid()));
         assert!(!b.game.actions().iter().any(click_break));
         explicit(&mut b, Action::Continue);
         assert_eq!(b.game.window(), Some("movement"));

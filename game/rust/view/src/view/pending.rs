@@ -2041,23 +2041,28 @@ fn decline(g: &Game, effect: CorpEffect) -> Value {
     row
 }
 
-pub(super) enum DeclineScope {
-    Trashes,
-    Card,
-    Encounter,
-    Window,
-}
-
-pub(super) fn skip_copies(p: &Piece, scope: DeclineScope) -> Value {
-    let (label, mode) = match scope {
-        DeclineScope::Trashes => ("Skip {0} for these trashes", "skip-trashes"),
-        DeclineScope::Card => ("Skip {0} for this card", "skip-card"),
-        DeclineScope::Encounter => ("Skip {0} this encounter", "skip-encounter"),
-        DeclineScope::Window => ("Skip {0} this time", "skip-window"),
+pub(super) fn skip_copies(g: &Game, a: &Action) -> Value {
+    use crate::terms::DeclineScope;
+    let Some((uid, scope)) = g.decline_scope(a) else {
+        return Value::Null;
+    };
+    let Some(p) = g.piece(uid) else {
+        return Value::Null;
+    };
+    let label = match scope {
+        DeclineScope::Faceup => "Skip {0} on faceup discards this breach",
+        DeclineScope::Trashes => "Skip {0} for these trashes",
+        DeclineScope::Card => "Skip {0} for this card",
+        DeclineScope::Encounter => "Skip {0} this encounter",
+        DeclineScope::Window => "Skip {0} this time",
     };
     let mut row = nested(label, printed(p.id)).action("choice");
-    row["id"] = p.id.name().into();
-    row["mode"] = mode.into();
+    row[if scope == DeclineScope::Faceup {
+        "accessSource"
+    } else {
+        "id"
+    }] = p.id.name().into();
+    row["mode"] = scope.mode().into();
     row
 }
 
@@ -2326,11 +2331,8 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
         }
         Effect::Inspect(step) => inspect::decline(g, step),
         Effect::OfferArchiveRemoval { target, .. } | Effect::OfferArchiveHost { target } => {
-            if !yes
-                && g.archives_alternates(target).0
-                && let Some(p) = g.piece(prompt.source)
-            {
-                return skip_copies(p, DeclineScope::Card);
+            if g.decline_scope(&Action::Answer(yes)).is_some() {
+                return skip_copies(g, &Action::Answer(yes));
             }
             let mut row = actions::answer(yes);
             if yes

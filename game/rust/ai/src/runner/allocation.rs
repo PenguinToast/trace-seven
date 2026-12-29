@@ -4,6 +4,7 @@
 mod tools;
 mod viruses;
 use super::*;
+use crate::accounts::RunFunds;
 pub(crate) use tools::grant_fee;
 pub(crate) use tools::reduction;
 use tools::{Aid, Assist};
@@ -202,13 +203,97 @@ pub(crate) enum Bank<'a> {
         site: &'a Server,
         event: bool,
         retired: Option<&'a Seen>,
+        funds: &'a RouteFunds<'a>,
     },
-    Cash(i64),
-    Launch(&'a Server, i64, &'a AbilityFunds),
-    Live(&'a Server, i64),
-    /// One pool of ability credits across multiple visits. The caller
-    /// accounts for cash and per-visit grants separately.
-    Sweep(&'a AbilityFunds),
+    #[cfg(test)]
+    Cash(&'a RouteFunds<'a>),
+    Launch(&'a Server, &'a RouteFunds<'a>),
+    Live(&'a Server, &'a RouteFunds<'a>),
+    Passage(&'a RouteFunds<'a>),
+    /// One pool of physical accounts across the whole sequence.
+    Sweep(&'a RouteFunds<'a>, &'a [Crossing<'a>]),
+}
+
+/// Fixed charges happen before the corresponding activation. An
+/// expiring grant belongs to a visit, a hosted balance to its holder.
+#[derive(Clone, Copy)]
+pub(crate) enum Crossing<'a> {
+    Visit(&'a str, i64),
+    Fee(i64),
+    Layer(&'a Seen),
+}
+
+#[derive(Clone, Default)]
+pub(crate) struct RouteFunds<'a> {
+    pub(super) pool: i64,
+    temporary: i64,
+    pub(crate) held: AbilityFunds,
+    accounts: RunFunds,
+    site: Option<&'a str>,
+}
+
+impl<'a> RouteFunds<'a> {
+    pub(crate) fn new(pool: i64, temporary: i64, mut held: AbilityFunds) -> Self {
+        held.retain_ordinary(temporary);
+        Self {
+            pool,
+            temporary,
+            held,
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn live(s: &Seat<'_>, site: &Server) -> Self {
+        let balances = s.runner_funds(site);
+        let cash = s.view.runner.credits.min(balances.ordinary);
+        Self::new(cash, balances.ordinary - cash, balances.program)
+    }
+
+    pub(super) fn sweep(pool: i64, held: AbilityFunds, accounts: RunFunds) -> Self {
+        Self {
+            pool,
+            held,
+            accounts,
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn available(&self) -> i64 {
+        self.pool + self.temporary
+    }
+
+    pub(crate) fn pay(&mut self, bill: LayerCost) -> Option<i64> {
+        bill.pay_from(&mut self.pool, &mut self.temporary, &mut self.held)
+    }
+
+    /// A defensive estimate can include the cost of earning more credits.
+    /// That deficit can never substitute for a required physical account.
+    pub(crate) fn project(&mut self, bill: LayerCost) -> Option<i64> {
+        bill.project_from(&mut self.pool, &mut self.temporary, &mut self.held)
+    }
+
+    /// Apply the same visit boundaries and fixed payments when comparing
+    /// allocations as when replaying the selected sequence.
+    pub(super) fn advance(&mut self, step: Crossing<'a>, limit: Limit) -> Option<()> {
+        match step {
+            Crossing::Visit(site, grant) => {
+                if let Some(prior) = self.site.replace(site) {
+                    self.accounts.retain_balances(
+                        prior,
+                        self.temporary,
+                        self.held.ordinary_stealth(),
+                    );
+                }
+                self.temporary = grant + self.accounts.available(site);
+                self.held.set_ordinary_stealth(self.accounts.stealth(site));
+            }
+            Crossing::Fee(n) => {
+                limit.charge(self, LayerCost::bypass(n))?;
+            }
+            Crossing::Layer(_) => {}
+        }
+        Some(())
+    }
 }
 
 /// Keep enough of both resources for access. Above the operating
@@ -398,7 +483,7 @@ impl<'a> Budget<'a> {
             && let Some(weaken) = ice
                 .hosted
                 .iter()
-                .filter(|p| seat.retired.is_none_or(|gone| gone.uid != p.uid))
+                .filter(|p| seat.retired.is_none_or(|gone| !crate::leaves_with(gone, p)))
                 .filter_map(|p| weaken_to_remove(ice, strength, p))
                 .filter(|&cost| cost > 0 && cost <= n)
                 .min()
@@ -694,25 +779,56 @@ impl Pool {
     }
 }
 
+/// A sweep reserves its payoff before crossing. Single-run forecasts
+/// may compare a shortfall (for example to plan an economy click), but
+/// only a funded line can be selected by the final traversal.
+#[derive(Clone, Copy, Default)]
+pub(super) enum Limit {
+    #[default]
+    Forecast,
+    Funded,
+}
+
+impl Limit {
+    fn charge(self, funds: &mut RouteFunds, bill: LayerCost) -> Option<i64> {
+        match self {
+            Self::Forecast => funds.project(bill),
+            Self::Funded => funds.pay(bill),
+        }
+    }
+}
+
+#[derive(Clone, Eq, PartialEq, Hash)]
+struct Position {
+    stock: Pool,
+    held: Vec<i64>,
+    pool: i64,
+    temporary: i64,
+    accounts: RunFunds,
+}
+
 #[derive(Default)]
 struct Search<'a> {
+    limit: Limit,
     tools: Vec<&'a Seen>,
     layers: Vec<&'a Seen>,
+    charges: Vec<Crossing<'a>>,
     exchange: Option<Exchange>,
     spare_weaken: i64,
     best: Option<Total>,
-    visited: Vec<std::collections::HashMap<(Pool, Vec<i64>), Total>>,
+    visited: Vec<std::collections::HashMap<Position, Total>>,
     choices: Vec<Option<Purchase>>,
     current: Vec<Option<Purchase>>,
 }
 
-impl Search<'_> {
+impl<'a> Search<'a> {
     fn visit(
         &mut self,
         budget: &mut Pool,
         menus: &[Vec<Purchase>],
         sum: Total,
-        held: &AbilityFunds,
+        mut funds: RouteFunds<'a>,
+        mut cursor: usize,
     ) {
         if self.best.is_some_and(|best| {
             self.exchange
@@ -730,11 +846,27 @@ impl Search<'_> {
             self.choices.clone_from(&self.current);
             return;
         };
+        let layer = self.layers[self.current.len()];
+        while let Some(&step) = self.charges.get(cursor) {
+            cursor += 1;
+            if matches!(step, Crossing::Layer(ice) if ice.uid == layer.uid) {
+                break;
+            }
+            if funds.advance(step, self.limit).is_none() {
+                return;
+            }
+        }
         // Equal remaining balances at the same layer have the same
         // continuations, independent of how earlier ice was broken.
         if next.len() > 1 && !rest.is_empty() {
             let visited = &mut self.visited[rest.len()];
-            let state = (budget.clone(), held.balances());
+            let state = Position {
+                stock: budget.clone(),
+                held: funds.held.balances(),
+                pool: funds.pool,
+                temporary: funds.temporary,
+                accounts: funds.accounts.clone(),
+            };
             if visited.get(&state).is_some_and(|&prev| prev <= sum) {
                 return;
             }
@@ -749,17 +881,15 @@ impl Search<'_> {
             chosen.price = price;
             // Price the same physical activation replayed by this layer.
             // Different balances can make equal gross prices diverge later.
-            let mut remaining = held.clone();
-            let mut net = price.credits;
-            if let Some(tool) = p.tool {
-                let bill =
-                    LayerCost::ability(self.layers[self.current.len()], self.tools[tool], price);
-                let payment = bill.quote(0, held);
-                if payment.debit(&mut remaining).is_none() {
-                    continue;
-                }
-                net = payment.pool;
-            }
+            let mut remaining = funds.clone();
+            let bill = if let Some(tool) = p.tool {
+                LayerCost::ability(layer, self.tools[tool], price)
+            } else {
+                LayerCost::bypass(price.credits)
+            };
+            let Some(net) = self.limit.charge(&mut remaining, bill) else {
+                continue;
+            };
             available = true;
             budget.change(&chosen, 1);
             self.current.push(Some(chosen));
@@ -784,7 +914,8 @@ impl Search<'_> {
                             .map(|(_, n)| *n as i64)
                             .sum::<i64>(),
                 },
-                &remaining,
+                remaining,
+                cursor,
             );
             budget.change(&self.current.pop().unwrap().unwrap(), -1);
         }
@@ -797,7 +928,8 @@ impl Search<'_> {
                     blocked: sum.blocked + 1,
                     ..sum
                 },
-                held,
+                funds,
+                cursor,
             );
             self.current.pop();
         }
@@ -825,6 +957,7 @@ impl Seat<'_> {
             .any(uses_grip)
     }
 
+    #[cfg(test)]
     pub(crate) fn allocation<'a>(
         &'a self,
         layers: impl Iterator<Item = &'a Seen>,
@@ -834,6 +967,7 @@ impl Seat<'_> {
         self.allocate_route(layers, grip, available, self.clicks)
     }
 
+    #[cfg(test)]
     pub(crate) fn allocate_route<'a>(
         &'a self,
         layers: impl Iterator<Item = &'a Seen>,
@@ -841,10 +975,19 @@ impl Seat<'_> {
         available: Option<i64>,
         clicks: i64,
     ) -> Option<Plan<'a>> {
+        let funds = RouteFunds::new(
+            available.unwrap_or(self.view.runner.credits),
+            0,
+            AbilityFunds::default(),
+        );
         self.allocate_prepared(
             layers,
             grip,
-            available.map(Bank::Cash),
+            if available.is_some() {
+                Bank::Cash(&funds)
+            } else {
+                Bank::Passage(&funds)
+            },
             clicks,
             None,
             BreakGoal::Pass,
@@ -855,7 +998,7 @@ impl Seat<'_> {
         &'a self,
         layers: impl Iterator<Item = &'a Seen>,
         grip: i64,
-        bank: Option<Bank<'_>>,
+        bank: Bank<'_>,
         clicks: i64,
         install: Option<&'a Seen>,
         goal: BreakGoal,
@@ -870,23 +1013,34 @@ impl Seat<'_> {
         {
             return None;
         }
-        let available = match bank {
-            Some(Bank::Live(_, n) | Bank::Cash(n)) => Some(n),
-            _ => None,
+        let funds = match bank {
+            Bank::Live(_, funds)
+            | Bank::Launch(_, funds)
+            | Bank::Passage(funds)
+            | Bank::Sweep(funds, _)
+            | Bank::Defense { funds, .. } => funds,
+            #[cfg(test)]
+            Bank::Cash(funds) => funds,
+        };
+        let immediate = match bank {
+            Bank::Live(..) => true,
+            #[cfg(test)]
+            Bank::Cash(_) => true,
+            _ => false,
         };
         let retired = match bank {
-            Some(Bank::Defense { retired, .. }) => retired,
+            Bank::Defense { retired, .. } => retired,
             _ => None,
         };
         let rig = || {
             self.rig_with(install)
-                .filter(|p| retired.is_none_or(|q| p.uid != q.uid))
+                .filter(|p| retired.is_none_or(|q| !crate::leaves_with(q, p)))
         };
         let mut budget = Budget {
             // Only launch carries the true post-setup click count. Other
             // callers may reserve clicks they still stand to lose.
-            launch_clicks: matches!(bank, Some(Bank::Launch(..))).then_some(clicks),
-            run_event: matches!(bank, Some(Bank::Defense { event: true, .. })),
+            launch_clicks: matches!(bank, Bank::Launch(..)).then_some(clicks),
+            run_event: matches!(bank, Bank::Defense { event: true, .. }),
             aids: Vec::new(),
             tools: Vec::new(),
             pool: Pool {
@@ -909,7 +1063,7 @@ impl Seat<'_> {
         }
         let mut sacrifice = false;
         let added = match bank {
-            Some(Bank::Defense { site, .. } | Bank::Launch(site, _, _)) => install
+            Bank::Defense { site, .. } | Bank::Launch(site, _) => install
                 // A changed attack face with the same UID is not an installation.
                 .filter(|p| p.uid.is_empty() || !self.view.faceup_rig(None).any(|q| q.uid == p.uid))
                 .map(|p| (p, site)),
@@ -927,13 +1081,7 @@ impl Seat<'_> {
                 budget.pool.weaken.local += stock.local;
                 budget.pool.weaken.donor = budget.pool.weaken.donor.max(stock.donor);
             }
-            if let Some(aid) = Aid::active(
-                piece,
-                d,
-                self,
-                stock.available(0),
-                available.unwrap_or(self.view.runner.credits),
-            ) {
+            if let Some(aid) = Aid::active(piece, d, self, stock.available(0), funds.available()) {
                 // Every such breaker draws from one common set of sacrifices.
                 if d.modifiers.iter().any(|m| {
                     matches!(m,Modifier::ManualBreak(x)
@@ -989,15 +1137,8 @@ impl Seat<'_> {
         }
         let mut ordinary = budget.aids.is_empty()
             && (!limited && budget.pool.weaken.available(0) == 0 || budget.tools.is_empty());
-        let current;
-        let held = match bank {
-            Some(Bank::Launch(_, _, held) | Bank::Sweep(held)) => held,
-            Some(Bank::Live(site, _) | Bank::Defense { site, .. }) => {
-                current = self.accounts_after(site, install, retired, false).program;
-                &current
-            }
-            _ => &AbilityFunds::default(),
-        };
+        let mut charges = Vec::new();
+        let held = &funds.held;
         let mut steps = Vec::new();
         let mut selected = Vec::new();
         let mut menus = Vec::new();
@@ -1008,7 +1149,7 @@ impl Seat<'_> {
             let mut projected;
             let ice = if layer.rezzed && layer.id.is_some() {
                 layer
-            } else if let Some(Bank::Defense { site, .. }) = bank
+            } else if let Bank::Defense { site, .. } = bank
                 && let Some(id) = layer.print()
             {
                 // Preserve printed rows on a proposal. Its public strength
@@ -1027,7 +1168,7 @@ impl Seat<'_> {
             } else if (removal || grant)
                 && !self.corp()
                 && !layer.rezzed
-                && let Some(Bank::Live(site, _) | Bank::Launch(site, _, _)) = bank
+                && let Bank::Live(site, _) | Bank::Launch(site, _) = bank
                 && let Some(id) = layer.print()
                 && layer
                     .rez_cost
@@ -1048,7 +1189,11 @@ impl Seat<'_> {
                 .and_then(|r| r.ice.as_ref())
                 .is_none_or(|current| current.uid != ice.uid)
             {
-                entry += LayerCost::enter(ice).total();
+                let fee = LayerCost::enter(ice).total();
+                entry += fee;
+                if fee > 0 {
+                    charges.push(Crossing::Fee(fee));
+                }
             }
             if self.breaks_needed_after(ice, budget.launch_clicks) == 0 {
                 continue;
@@ -1076,25 +1221,20 @@ impl Seat<'_> {
             {
                 continue;
             }
-            let mut options = budget.options(
-                self,
-                exposed.as_ref().unwrap_or(ice),
-                available
-                    .unwrap_or(self.view.runner.credits)
-                    .min(self.view.runner.credits),
-            );
+            let mut options = budget.options(self, exposed.as_ref().unwrap_or(ice), funds.pool);
             if options.is_empty() {
                 continue;
             }
-            if steps.is_empty()
-                && let Some(cash) = available
-            {
-                let funded =
-                    |p: &Purchase| budget.payment(p, None).bill(layer).ordinary(held) <= cash;
+            if steps.is_empty() && immediate {
+                let funded = |p: &Purchase| {
+                    let bill = budget.payment(p, None).bill(layer);
+                    bill.eligible(held) && bill.ordinary(held) <= funds.available()
+                };
                 if options.iter().any(funded) {
                     options.retain(funded);
                 }
             }
+            charges.push(Crossing::Layer(layer));
             selected.push(layer);
             steps.push(layer.uid.as_str());
             menus.push(options);
@@ -1102,14 +1242,14 @@ impl Seat<'_> {
         if steps.is_empty() {
             return None;
         }
-        let exchange = if let Some(Bank::Live(site, cash) | Bank::Launch(site, cash, _)) = bank
+        let exchange = if let Bank::Live(site, _) | Bank::Launch(site, _) = bank
             && (removal
                 || menus
                     .iter()
                     .any(|m| m.len() > 1 && m.iter().any(|p| p.assistance.clicks > 0)))
         {
             let steal = self.known_steal_cost(site).unwrap_or_default();
-            let spendable = (cash - entry - steal.credits).max(0);
+            let spendable = (funds.available() - entry - steal.credits).max(0);
             Some(Exchange {
                 spendable,
                 spare_clicks: (clicks - steal.clicks).max(0),
@@ -1120,13 +1260,23 @@ impl Seat<'_> {
             None
         };
         let mut search = Search {
+            limit: if matches!(bank, Bank::Sweep(..)) {
+                Limit::Funded
+            } else {
+                Limit::Forecast
+            },
             tools: budget.tools.iter().map(|(face, _)| *face).collect(),
             layers: selected,
+            charges: match bank {
+                Bank::Sweep(_, steps) => steps.to_vec(),
+                _ => charges,
+            },
             exchange,
             visited: vec![Default::default(); menus.len()],
             ..Search::default()
         };
-        search.visit(&mut budget.pool, &menus, Total::default(), held);
+        search.visit(&mut budget.pool, &menus, Total::default(), funds.clone(), 0);
+        search.best?;
         let focus = self.view.focus.as_ref().map(|f| f.uid.as_str());
         Some(Plan {
             spare_weaken: search.spare_weaken,
@@ -1171,11 +1321,11 @@ impl Seat<'_> {
         let run = self.view.run.as_ref()?;
         let s = self.server(&run.server);
         let inside = s.ice.iter().position(|p| p.uid == ice.uid)?;
-        let bank = self.runner_funds(s).ordinary;
+        let bank = RouteFunds::live(self, s);
         let plan = self.allocate_prepared(
             std::iter::once(ice).chain(s.ice[..inside].iter().rev()),
             self.hand.len() as i64,
-            Some(Bank::Live(s, bank)),
+            Bank::Live(s, &bank),
             self.clicks,
             None,
             goal,

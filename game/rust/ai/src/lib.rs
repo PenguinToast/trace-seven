@@ -190,6 +190,8 @@ struct Seat<'a> {
     /// Run-scoped prohibitions, including a proposed lock when comparing defenses.
     break_locks: &'a [String],
     projected_install: Option<&'a Seen>,
+    /// Debits already made by this hypothetical line, before the next decision.
+    restricted_spend: Option<&'a accounts::InstallSpend>,
     credits: i64,
     clicks: i64,
     level: u8,
@@ -199,6 +201,15 @@ struct Seat<'a> {
     /// A new remote has no installed defenses yet.
     new_server: Server,
 }
+
+/// Removing an installation also removes every installed descendant.
+/// An unnamed projection never matches a different anonymous tool.
+fn leaves_with(host: &Seen, card: &Seen) -> bool {
+    std::ptr::eq(host, card)
+        || !card.uid.is_empty() && host.uid == card.uid
+        || host.hosted.iter().any(|child| leaves_with(child, card))
+}
+
 impl Seat<'_> {
     fn corp(&self) -> bool {
         self.view.side.is_corp()
@@ -589,6 +600,7 @@ impl<'a> Seat<'a> {
             spent_rig: &[],
             break_locks: view.run.as_ref().map_or(&[], |r| &r.break_locks),
             projected_install: None,
+            restricted_spend: None,
             credits: actor.credits,
             clicks: actor.clicks,
             level: ctx.level,

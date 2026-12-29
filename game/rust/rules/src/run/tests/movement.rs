@@ -585,7 +585,7 @@ fn vanished_remote_allows_spending_run_credits_and_is_not_an_unsuccessful_run() 
             assert!(crate::priority::smart_stop(
                 &g,
                 Runner,
-                "initiation",
+                crate::priority::PaidWindow::Initiation,
                 &g.actions()
             ));
             g.apply(ability(smc)).unwrap();

@@ -240,11 +240,44 @@ impl Run {
 
     /// Firing an arrow outside its encounter does not move the Runner.
     /// A real nested encounter gets its own window until it returns.
-    pub(super) fn external_window(&self) -> Option<Window> {
+    fn external_window(&self, depth: usize) -> Option<Window> {
         self.external
             .iter()
-            .find(|frame| frame.encounters == self.forced.len())
+            .find(|frame| frame.encounters == depth)
             .map(|frame| frame.priority.phase)
+    }
+
+    /// A fired instruction and a paid toll both borrow the window at
+    /// this depth. Neither makes a new encounter at the approached ice.
+    fn frame_window(&self, depth: usize, phase: Window) -> Window {
+        if phase == Window::RunEnd {
+            return phase;
+        }
+        match self.external_window(depth).unwrap_or(phase) {
+            Window::EncounterToll => self.toll_resume.map_or(Window::EncounterToll, |(w, _)| w),
+            window => window,
+        }
+    }
+
+    pub(super) fn current_window(&self) -> Window {
+        self.frame_window(self.forced.len(), self.phase)
+    }
+
+    /// The encounter has closed by the time its ending reactions
+    /// resolve. Its layout can still be retained for presentation.
+    pub(crate) fn resolving_encounter(&self) -> bool {
+        self.current_window().resolving_encounter()
+    }
+
+    pub(super) fn encounter_frames(&self) -> impl Iterator<Item = (Window, &EncounterState)> {
+        std::iter::once((self.current_window(), &self.active.current)).chain(
+            self.forced.iter().enumerate().map(|(depth, outer)| {
+                (
+                    self.frame_window(depth, outer.priority.phase),
+                    &outer.encounter,
+                )
+            }),
+        )
     }
 
     /// Nested encounters temporarily change the encountered ice but leave
@@ -482,7 +515,7 @@ impl Run {
             .retain(|(target, _, _)| target.uid != uid);
         self.rezzed_on_approach.retain(|&ice| ice != uid);
         self.rezzed_ice.retain(|&ice| ice != uid);
-        self.broken_ice.retain(|&ice| ice != uid);
+        self.broken_ice.retain(|ice| ice.uid() != Some(uid));
         self.printed_limits.retain(|&(ice, _)| ice != uid);
         self.disabled.retain(|&program| program != uid);
         self.break_locks.retain(|lock| lock.target.uid != uid);
@@ -497,16 +530,8 @@ impl Run {
     }
 
     pub(super) fn resolving_assignment(&self, source: Uid) -> bool {
-        let active = |phase: Window, assigned: &[Uid]| {
-            phase.name() == "encounter-ice"
-                && phase != Window::LeaveEncounter
-                && assigned.contains(&source)
-        };
-        active(self.phase, &self.assigned)
-            || self
-                .forced
-                .iter()
-                .any(|r| active(r.priority.phase, &r.encounter.assigned))
+        self.encounter_frames()
+            .any(|(phase, frame)| phase.resolving_encounter() && frame.assigned.contains(&source))
     }
 
     pub fn temporary_ice(&self) -> Option<&Piece> {

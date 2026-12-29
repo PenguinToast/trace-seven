@@ -530,15 +530,10 @@ impl Seat<'_> {
             return Some(false);
         }
         let site = self.server(&run.server);
-        let accounts = self.runner_accounts(site);
-        let mut bank = self.credits + run.credits + accounts.ordinary;
-        let mut held = accounts.program;
+        let mut funds = runner::RouteFunds::live(self, site);
         // The present encounter is already paid. Traverse the remaining
         // layers outside in, preserving the distinction between accounts.
-        if LayerCost::offered(ice, action, cost)
-            .pay(&mut bank, &mut held)
-            .is_none()
-        {
+        if funds.pay(LayerCost::offered(ice, action, cost)).is_none() {
             return Some(false);
         }
         let index = site
@@ -552,12 +547,8 @@ impl Seat<'_> {
                 .rev()
                 .filter(|p| p.rezzed)
                 .all(|p| {
-                    self.funded_rows(p, &held).is_some_and(|bill| {
-                        LayerCost::enter(p)
-                            .plus(bill)
-                            .pay(&mut bank, &mut held)
-                            .is_some()
-                    })
+                    self.funded_rows(p, &funds.held)
+                        .is_some_and(|bill| funds.pay(LayerCost::enter(p).plus(bill)).is_some())
                 }),
         )
     }
@@ -921,32 +912,24 @@ impl Seat<'_> {
         self.rig()
             .filter_map(|tool| {
                 let q = self.breaker_quote_at(tool, ice, strength, rows)?;
-                Some(LayerCost::ability(ice, tool, q).ordinary(held))
+                let bill = LayerCost::ability(ice, tool, q);
+                bill.eligible(held).then(|| bill.ordinary(held))
             })
             .min()
     }
 
-    fn lethal_encounter(&self, ice: &Seen, cash: i64, grip: i64) -> bool {
-        // With no breaker, a funded toll on every row still
-        // prevents the hit. Do not count breaker-restricted money.
-        if let Some(run) = self.view.run.as_ref().filter(|r| !r.no_spend)
-            && let Some(fee) = tolls::row_tolls(&ice.forecast_rows(None))
-            && fee + LayerCost::enter(ice).total()
-                <= cash + self.runner_accounts(self.server(&run.server)).ordinary
+    fn lethal_encounter(&self, site: &Server, ice: &Seen, grip: i64) -> bool {
+        let mut funds = runner::RouteFunds::live(self, site);
+        // A failed entry ends the run before the rows resolve. An
+        // ordinary toll on every row can prevent the hit as well.
+        if funds.pay(LayerCost::enter(ice)).is_none()
+            || tolls::row_tolls(&ice.forecast_rows(None))
+                .is_some_and(|fee| fee <= funds.available())
         {
             return false;
         }
-        self.survival_price(
-            ice,
-            grip,
-            &self
-                .view
-                .run
-                .as_ref()
-                .map(|r| self.runner_accounts(self.server(&r.server)).program)
-                .unwrap_or_default(),
-        )
-        .is_none_or(|price| price > cash)
+        self.survival_price(ice, grip, &funds.held)
+            .is_none_or(|price| price > funds.available())
     }
 
     pub(super) fn current_break_funds(&self) -> Option<crate::accounts::RunnerAccounts> {
@@ -991,20 +974,14 @@ impl Seat<'_> {
 
     /// A toll is paid before a break opportunity. Abort when it
     /// strands the Runner at a stop that clicks cannot open.
-    fn stranded_after_toll(&self, ice: &Seen, cash: i64) -> bool {
+    fn stranded_after_toll(&self, site: &Server, ice: &Seen) -> bool {
         if !ice.rezzed {
             return false;
         }
         let entry = LayerCost::enter(ice);
-        let accounts = self
-            .view
-            .run
-            .as_ref()
-            .map(|r| self.runner_accounts(self.server(&r.server)))
-            .unwrap_or_default();
-        let mut left = cash + accounts.ordinary;
-        let mut held = accounts.program;
-        match entry.pay(&mut left, &mut held) {
+        let funds = runner::RouteFunds::live(self, site);
+        let mut after = funds.clone();
+        match after.pay(entry) {
             Some(0) => return false,
             None => return true,
             _ => (),
@@ -1023,16 +1000,19 @@ impl Seat<'_> {
                 clicks > 0 && clicks <= self.clicks
             })
             && self
-                .funded_rows(ice, &held)
-                .is_none_or(|price| price.ordinary(&held) > left)
+                .funded_rows(ice, &after.held)
+                .is_none_or(|price| after.pay(price).is_none())
             && self
-                .allocation(
+                .allocate_prepared(
                     std::iter::once(ice),
                     self.hand.len() as i64,
-                    Some(left + held.total()),
+                    runner::Bank::Live(site, &funds),
+                    self.clicks,
+                    None,
+                    BreakGoal::Pass,
                 )
                 .and_then(|plan| plan.layer(ice).flatten())
-                .is_none_or(|pay| pay.bill(ice).ordinary(&held) > left)
+                .is_none_or(|pay| after.pay(pay.bill(ice)).is_none())
     }
 
     fn fatal_jack(&self) -> bool {
@@ -1204,9 +1184,11 @@ impl Seat<'_> {
             }
             (LayerCost::paid(), 0, clicks)
         };
-        let payment = fee
-            .with_pool(tolls::passing(site))
-            .quote(funds.ordinary - self.credits, &funds.program);
+        let payment = fee.with_pool(tolls::passing(site)).estimate(
+            self.credits,
+            funds.ordinary - self.credits,
+            &funds.program,
+        );
         let cash = self.credits - payment.pool;
         let lost = cards + (hit - self.net_prevention(hit, true)).max(0);
         if cash < 0
@@ -1353,7 +1335,6 @@ impl Seat<'_> {
         if ahead == 0 && self.free_archives_access(site) {
             return 0;
         }
-        let budget = self.credits + run.credits;
         let ice = &site.ice;
         if self.opponent.is_none()
             && self.practice
@@ -1368,7 +1349,7 @@ impl Seat<'_> {
             // A blocked run alone is no reason to abandon it. Reconsider
             // immediate dangers at each movement window as the rig changes.
             let grip = self.hand.len() as i64;
-            if self.forced_loss(site, ahead, budget, grip)
+            if self.forced_loss(site, ahead, self.credits, run.credits, grip)
                 || (ahead == 0 && self.protect_follow_up(site))
                 || self.preserve_contest(site, ahead)
             {
@@ -1376,8 +1357,8 @@ impl Seat<'_> {
             }
             let escape = if ahead > 0 {
                 ice.get(ahead - 1).is_some_and(|p| {
-                    self.stranded_after_toll(p, budget)
-                        || self.lethal_encounter(p, budget, grip)
+                    self.stranded_after_toll(site, p)
+                        || self.lethal_encounter(site, p, grip)
                             && !self.covered_to_arrival(site, ahead)
                 })
             } else {
@@ -1393,7 +1374,7 @@ impl Seat<'_> {
                             Effect::Corp(CorpEffect::SelectCards(Selection::EncounterLocalIce))
                         )
                     });
-                forced && ice.iter().any(|p| self.lethal_encounter(p, budget, grip))
+                forced && ice.iter().any(|p| self.lethal_encounter(site, p, grip))
             };
             return if escape
                 || self.ambush_shortfall(site, grip + self.access_cover(&site.id, 0))
@@ -1405,7 +1386,11 @@ impl Seat<'_> {
             };
         }
         if self
-            .passage(&ice[..ahead.min(ice.len())], budget, self.hand.len() as i64)
+            .passage(
+                &ice[..ahead.min(ice.len())],
+                self.runner_funds(site).ordinary,
+                self.hand.len() as i64,
+            )
             .is_none()
         {
             119

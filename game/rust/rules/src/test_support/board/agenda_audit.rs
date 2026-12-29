@@ -111,7 +111,10 @@ fn private_target_identity_cannot_affect_the_smart_priority_stop() {
             unreachable!()
         };
         assert!(crate::priority::smart_ability(
-            &b.game, uid, index, "response"
+            &b.game,
+            uid,
+            index,
+            crate::priority::PaidWindow::Response
         ));
         assert_eq!(
             b.game.automation().useful_offer(&ability),

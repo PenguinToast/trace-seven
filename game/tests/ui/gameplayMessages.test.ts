@@ -44,6 +44,20 @@ test('only named trigger orders can carry a localized instruction, while plain a
   ]) assert.throws(() => label(invalid))
 })
 
+test('a localized reply preserves zero and cannot annotate a hidden, ambiguous or private decision', () => {
+  const label = (wire: unknown) => english(moveMessage(readPlaybackMove(wire)))
+  const choice = { kind: 'choice', actor: 'runner', amount: 0 }
+  const paid = { ...choice, source: { id: 'algo_trading' }, instruction: msg('Place {0}₡', 0) }
+  assert.equal(label(choice), '0')
+  assert.equal(label({ ...paid, future: true }), 'Algo Trading · Place 0₡')
+  for (const invalid of [
+    { ...paid, source: { hidden: true } },
+    { ...paid, instruction: { key: 'Place {0}₡' } },
+    { ...paid, answer: true },
+    { kind: 'private', actor: 'runner', instruction: paid.instruction },
+  ]) assert.throws(() => label(invalid))
+})
+
 test('a counter boost renders its recorded gain, with +2 only as a fallback for older tapes', () => {
   const boost = { kind: 'counter-pump', actor: 'runner', counter: 'power' }
   const label = (wire: unknown) => english(moveMessage(readPlaybackMove(wire)))

@@ -614,6 +614,15 @@ impl Offer {
         use runner::Choice::*;
         let g = b.g;
         let pending = g.runner_pending.as_ref();
+        if let Some((_, answer)) = g.access_reply(c) {
+            self.interaction = Some(Interaction::AccessCount);
+            if let Confirm(yes) = c {
+                self.answer = Some(*yes);
+            } else {
+                self.amount = Some(i64::from(answer.extra()));
+            }
+            return;
+        }
         let pick = || {
             g.selection_purpose(&crate::Action::Runner(c.clone()))
                 .map(crate::terms::PickPurpose::key)
@@ -679,9 +688,6 @@ impl Offer {
                         if *yes {
                             self.run_targets.extend(g.runner_state.mark.iter().cloned());
                         }
-                    }
-                    Some(Pending::AccessPower { .. }) => {
-                        self.interaction = Some(Interaction::AccessCount);
                     }
                     Some(Pending::AccessCredits { amount, .. }) if *yes => {
                         self.interaction = Some(Interaction::GainCredits(*amount));
@@ -773,8 +779,7 @@ impl Offer {
                     (Some(Pending::DerezPower { target, .. }), _) => Some(Interaction::Derez {
                         effective: g.power_derez_threshold(*target).is_some_and(|s| *n >= s),
                     }),
-                    (Some(Pending::AccessPower { .. } | Pending::AccessVirus { .. }), _)
-                    | (_, Some(Effect::ReplaceBreach(Instead::PayForTagAccess))) => {
+                    (_, Some(Effect::ReplaceBreach(Instead::PayForTagAccess))) => {
                         Some(Interaction::AccessCount)
                     }
                     (

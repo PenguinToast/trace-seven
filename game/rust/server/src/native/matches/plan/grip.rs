@@ -6,6 +6,7 @@ use super::Action;
 use super::{Choice, INVALID, ManualMatch, Match, Plan, Result, Side::Runner};
 use std::collections::HashSet;
 use tokio_postgres::Transaction;
+use trace7_live::manual::priority::PaidWindow;
 use trace7_live::manual::{Game, GripFollow, GripPump, RowId, Source};
 
 #[derive(Clone, PartialEq, Eq)]
@@ -28,7 +29,7 @@ impl Encounter {
     fn indices(&self, g: &Game, first: &GripPump) -> Option<Vec<usize>> {
         let run = g.run.as_ref()?;
         if !first.current(g)
-            || g.window() != Some("encounter-ice")
+            || g.paid_window() != Some(PaidWindow::EncounterIce)
             || self.server != run.server
             || run.ice != Some(self.ice.uid)
             || !g
@@ -251,7 +252,7 @@ mod tests {
         })).unwrap();
         for _ in 0..16 {
             let g = game.trusted_game();
-            if g.window() == Some("encounter-ice") && g.side == Runner {
+            if g.paid_window() == Some(PaidWindow::EncounterIce) && g.side == Runner {
                 break;
             }
             let side = g.side;

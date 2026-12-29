@@ -41,7 +41,9 @@ pub(crate) const CARDS: crate::Definitions = &[
             timing: Timing {
                 before_approach: true,
                 smart_rez: Some(|w| {
-                    matches!(w.name, "initiation" | "inward") && w.at_server && w.has_ice_ahead
+                    matches!(w.paid, PaidWindow::Initiation | PaidWindow::Inward)
+                        && w.at_server
+                        && w.has_ice_ahead
                 }),
                 ..Timing::DEFAULT
             },

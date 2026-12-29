@@ -44,6 +44,9 @@ fn quantity(n: i16) -> Value {
 }
 
 pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
+    if let Some(row) = super::super::reply::access(g, a) {
+        return row;
+    }
     if matches!(&g.runner_pending, Some(Pending::DiscountCost(_))) {
         return match a {
             Choice::Pick(uid) => g.piece(*uid).map_or(Value::Null, |p| actions::select(g, p)),
@@ -320,39 +323,6 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
             }
             row
         }
-        Choice::Amount(n) if matches!(g.runner_pending, Some(Pending::AccessPower { .. })) => {
-            let Some(Pending::AccessPower { source, .. }) = g.runner_pending else {
-                return Value::Null;
-            };
-            let label = g
-                .piece(source)
-                .and_then(|p| g.ability_text(p)?.access_amounts?.amounts.get(*n as usize));
-            let mut row = if let Some(label) = label {
-                msg(label)
-            } else if *n == 0 {
-                msg("None")
-            } else {
-                number("Spend {0}", *n)
-            }
-            .action("choice");
-            row["mode"] = (*n).into();
-            row
-        }
-        Choice::Amount(n) if matches!(g.runner_pending, Some(Pending::AccessVirus { .. })) => {
-            let Some(Pending::AccessVirus { source }) = g.runner_pending else {
-                return Value::Null;
-            };
-            let amount = format!("+{n}");
-            let mut row = Message {
-                fields: json!({"key":"Access {0}","args":{"0":amount}}),
-            }
-            .action("choice");
-            row["mode"] = (*n).into();
-            if *n >= 4 && g.piece(source).is_some_and(|p| g.viruses(p) == n + 1) {
-                row["amountOffer"] = json!({"value":n,"preferred":true});
-            }
-            row
-        }
         Choice::Subtype(kind)
             if matches!(
                 g.prompt.map(|p| p.effect),
@@ -544,23 +514,9 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
             row
         }
         Choice::Resource(c) => resource::offer(g, *c),
-        Choice::SkipEncounterCopies(uid)
-        | Choice::SkipArchiveCopies(uid)
-        | Choice::SkipProtectionCopies { source: uid, .. } => {
-            let Some(p) = g.piece(*uid) else {
-                return Value::Null;
-            };
-            skip_copies(
-                p,
-                if matches!(a, Choice::SkipProtectionCopies { .. }) {
-                    DeclineScope::Window
-                } else if matches!(a, Choice::SkipArchiveCopies(_)) {
-                    DeclineScope::Card
-                } else {
-                    DeclineScope::Encounter
-                },
-            )
-        }
+        Choice::SkipEncounterCopies(_)
+        | Choice::SkipArchiveCopies(_)
+        | Choice::SkipProtectionCopies { .. } => skip_copies(g, &Action::Runner(a.clone())),
         Choice::Order(_) | Choice::OrderPart(..) => order::choice(g, &Action::Runner(a.clone())),
         Choice::Pick(uid) => {
             let Some(p) = g.piece(*uid) else {
@@ -979,18 +935,6 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
                 }
                 .action("choice");
                 row["answer"] = (*yes).into();
-                return row;
-            }
-            if let Some(Pending::AccessPower { cost, .. }) = &g.runner_pending
-                && *cost > 0
-            {
-                let mut row = if *yes {
-                    number("Spend {0}", *cost)
-                } else {
-                    msg("None")
-                }
-                .action("choice");
-                row["mode"] = if *yes { *cost } else { 0 }.into();
                 return row;
             }
             let mut row = actions::answer(*yes);

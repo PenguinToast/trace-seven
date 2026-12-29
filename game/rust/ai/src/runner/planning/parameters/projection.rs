@@ -223,8 +223,7 @@ impl<'a> Attachment<'a> {
     }
     fn funds(&self, s: &Seat<'_>, site: &Server, bank: i64) -> bool {
         let accounts = s.accounts_after(site, Some(&self.tool), None, false);
-        let mut left = bank + accounts.ordinary;
-        let mut held = accounts.program;
+        let mut funds = crate::runner::RouteFunds::new(bank, accounts.ordinary, accounts.program);
         for ice in site.ice.iter().rev() {
             let layer = if ice.uid == self.host.uid {
                 self.host
@@ -233,14 +232,14 @@ impl<'a> Attachment<'a> {
             } else {
                 return false;
             };
-            let Some(cost) = self.pass(s, layer, site, &held) else {
+            let Some(cost) = self.pass(s, layer, site, &funds.held) else {
                 return false;
             };
-            if cost.pay(&mut left, &mut held).is_none() {
+            if funds.pay(cost).is_none() {
                 return false;
             }
         }
-        left >= 0
+        funds.available() >= 0
     }
 }
 

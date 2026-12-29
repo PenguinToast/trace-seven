@@ -188,7 +188,8 @@ impl Answers {
         &mut self,
         seat: &Seat<'_>,
         attack: &Attack,
-        targets: &[(Guard, PrintId)],
+        targets: &[PrintId],
+        defense: impl Fn(PrintId, &crate::accounts::InstallSpend) -> Guard,
     ) -> bool {
         let runner = &seat.view.runner;
         if targets.is_empty() || runner.deck <= 0 {
@@ -214,9 +215,9 @@ impl Answers {
             };
             let choices: Vec<_> = targets
                 .iter()
-                .filter_map(|&(wall, target)| {
-                    let (due, _) = seat.opening_install_price(target, None, Some(used))?;
-                    Some((wall, due + cash + i64::from(fee)))
+                .filter_map(|&target| {
+                    let (due, paid) = seat.opening_install_price(target, None, Some(&used))?;
+                    Some((defense(target, &paid), due + cash + i64::from(fee)))
                 })
                 .collect();
             if self.choices(

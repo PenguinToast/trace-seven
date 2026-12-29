@@ -16,7 +16,7 @@ impl Seat<'_> {
     ) -> Option<bool> {
         use crate::runner::access::{Breach, Funding, Outcome};
         let target = site.root.iter().find(|p| agenda(*p))?;
-        let permanent = (cash - path.drained).min(path.credits).max(0);
+        let permanent = path.pool_left(cash);
         let drawn = self.access_cover(&site.id, setup_draws);
         let funds = Funding {
             cash: permanent + income,

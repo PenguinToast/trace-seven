@@ -21,6 +21,7 @@ pub(super) struct Step<'a> {
     pub draw: i64,
     pub used: Option<&'a Seen>,
     pub install: Option<&'a Seen>,
+    pub charge: Option<crate::accounts::InstallCharge>,
     pub drains_source: bool,
 }
 
@@ -48,6 +49,7 @@ impl Step<'_> {
 
     fn same_setup(&self, other: &Self) -> bool {
         self.income == other.income
+            && self.charge == other.charge
             && self.draw == other.draw
             && self.drains_source == other.drains_source
             && self.used.map(std::ptr::from_ref) == other.used.map(std::ptr::from_ref)
@@ -203,7 +205,8 @@ impl Seat<'_> {
                 continue;
             }
             for (&id, &n) in &stack {
-                let Some((price, _)) = self.install_price(id, InstallFrom::Standard(0), None, None)
+                let Some((price, spent)) =
+                    self.install_price(id, InstallFrom::Standard(0), None, None)
                 else {
                     continue;
                 };
@@ -223,6 +226,10 @@ impl Seat<'_> {
                 };
                 let line = Step {
                     install: Some(&tool),
+                    charge: Some(crate::accounts::InstallCharge {
+                        print: id,
+                        due: price + spent.total(),
+                    }),
                     income: -price,
                     ..step
                 };
@@ -514,7 +521,7 @@ impl Seat<'_> {
     /// surcharges. Only dedicated install money reduces its pool
     /// debit without also promising those credits to the approach.
     pub(super) fn install_debit(&self, a: &Offer, id: PrintId) -> i64 {
-        self.install_payment(id, cost(a), None, 0).0
+        self.install_payment(id, cost(a), None).0
     }
 
     /// A grip install already quotes the exact memory requirement,
@@ -617,7 +624,12 @@ impl Seat<'_> {
                     {
                         return None;
                     }
-                    step.income = -self.install_debit(a, p.print()?);
+                    let print = p.print()?;
+                    step.income = -self.install_debit(a, print);
+                    step.charge = Some(crate::accounts::InstallCharge {
+                        print,
+                        due: cost(a),
+                    });
                     step.install = Some(p);
                 } else if let [Effect::Gain(n)] = d.play {
                     step.used = Some(p);
@@ -743,6 +755,10 @@ impl Seat<'_> {
                         tax: prior.tax + SETUP_CLICK,
                         step: Step {
                             income: prior.step.income - tool.price,
+                            charge: Some(crate::accounts::InstallCharge {
+                                print: tool.id,
+                                due: tool.price + tool.committed.total(),
+                            }),
                             install: Some(&self.hand[index]),
                             ..prior.step
                         },
@@ -984,6 +1000,18 @@ impl Seat<'_> {
                     new_server: Server::default(),
                     ..*self
                 };
+                // Release precedes payment. A departed sponsor cannot
+                // cover any part of the new program's installation.
+                let charge = retired.grip_install(a.id?).charge(0, false)?;
+                let (pool, paid) = retired.install_payment(charge.print, charge.due, None);
+                let step = Step {
+                    income: -pool,
+                    charge: Some(charge),
+                    ..step
+                };
+                if pool > self.credits {
+                    continue;
+                }
                 // A blind central alone cannot justify sacrificing useful
                 // coverage. Allow exhausted tools and redundant breakers.
                 // With an empty stack and two funded crossings, a
@@ -998,6 +1026,7 @@ impl Seat<'_> {
                             retired.grip_install(a.id?).retiring(Some(old)),
                             self.credits + step.income - fee * 2,
                             Some(name),
+                            &paid,
                         )
                         .is_some();
                 if central

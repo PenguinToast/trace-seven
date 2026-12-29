@@ -217,6 +217,13 @@ pub(crate) fn full_break(g: &mut Game, first_host: Option<Uid>) -> Result<bool> 
         return Ok(false);
     }
     g.run.as_mut().ok_or(INVALID)?.full_break_triggered = true;
+    // CR 6.5.7. Register the installation before any reaction can move
+    // or trash it. A temporary encounter copy has no installed lifetime.
+    if g.installed().any(|p| p.uid == ice)
+        && let Some(attack) = g.active_run_mut()
+    {
+        attack.record_full_break(ice);
+    }
     // The queue unwinds in reverse order, active player's abilities first.
     // Register both players' effects before resolving either group.
     if g.active == Corp {

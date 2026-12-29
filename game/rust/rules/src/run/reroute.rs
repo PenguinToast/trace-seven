@@ -118,7 +118,7 @@ pub(super) fn continue_outside(g: &mut Game) -> Result<()> {
     if g.server(&r.server).is_none() {
         return finish(g);
     }
-    if r.phase.name() == "encounter-ice" && r.phase != Window::LeaveEncounter {
+    if r.resolving_encounter() {
         // Redirecting a run is not passing the current ice. Encounter-end
         // reactions still see the original ice and broken rows.
         delayed::end_encounter(g)?;
@@ -138,6 +138,7 @@ pub(super) fn continue_outside(g: &mut Game) -> Result<()> {
     r.subs.clear();
     r.ice = None;
     r.bypassed = None;
+    r.full_break_triggered = false;
     r.added_types.clear();
     r.card_types.clear();
     r.allowances.encounter_bonus.clear();

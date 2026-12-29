@@ -472,7 +472,7 @@ fn borrowed_boost_stays_manual_until_it_can_help_the_recipient() {
         assert!(!crate::priority::smart_stop(
             &g,
             Runner,
-            g.window().unwrap(),
+            g.paid_window().unwrap(),
             std::slice::from_ref(&pump)
         ));
         assert_eq!(action(&g, &pump)["dynamic"], "pump");

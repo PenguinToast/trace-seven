@@ -42,7 +42,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             ai: &[crate::ai::Hint::MandatoryTurnStart(NIHILO_START)],
             timing: crate::eligibility::Timing {
-                smart_rez: Some(|w| w.name == "end-window" && w.active == Side::Corp),
+                smart_rez: Some(|w| w.paid == PaidWindow::End && w.active == Side::Corp),
                 ..crate::eligibility::Timing::DEFAULT
             },
             reactions: &[Reaction::fixed(Event::Rezzed)],
@@ -88,7 +88,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             ai: &[crate::ai::Hint::GlobalThreat],
             timing: crate::eligibility::Timing {
                 before_steal: true,
-                smart_rez: Some(|w| w.name == "approach-server" && w.may_steal),
+                smart_rez: Some(|w| w.paid == PaidWindow::ApproachServer && w.may_steal),
                 ..crate::eligibility::Timing::DEFAULT
             },
             modifiers: &[Modifier::StealTax(3)],

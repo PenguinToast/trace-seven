@@ -179,6 +179,7 @@ fn value(
             clicks: 0,
             credits: cash,
             program_spent: 0,
+            run_stealth: 0,
             drained: 0,
             grip: 3,
             pending_install: false,

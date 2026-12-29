@@ -202,15 +202,14 @@ impl TraceBudget {
 
     /// Only assume a reduction when even an unboosted trace wins. A
     /// successful defense spends trace accounts before ordinary credits.
-    pub(super) fn defend_access(&mut self, base: i64, credits: &mut i64) -> bool {
+    pub(super) fn defend_access(&mut self, base: i64, credits: i64) -> Option<i64> {
         let mut trial = *self;
         let price = trial.contest(base, 0);
-        if price > *credits {
-            return false;
+        if price > credits {
+            return None;
         }
         *self = trial;
-        *credits -= price;
-        true
+        Some(price)
     }
 }
 

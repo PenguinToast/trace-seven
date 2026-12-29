@@ -631,7 +631,12 @@ impl Seat<'_> {
         let offer = &self.view.offers[run.action];
         let mut spend = run.prize.spend;
         spend.clicks += offer.click_cost.max(1);
-        self.price_layers(run.server, breaker, combined, &mut spend)?;
+        let mut funds = (!combined && breaker.is_some() && self.restricted_spend.is_some())
+            .then(|| self.after_purchase(run.server, breaker, false));
+        let grants = funds
+            .as_ref()
+            .map_or(self.view.corp.bad_pub, RouteFunds::available);
+        self.settle_layers(run.server, breaker, combined, &mut spend, funds.as_mut())?;
         if run.prize.points > 0
             && let Some((_, base)) = access_trace::guard(run.server)
         {
@@ -642,7 +647,7 @@ impl Seat<'_> {
         }
         for (price, clicks) in site_tolls(run.server) {
             let paid = spend.credits - run.prize.spend.credits;
-            let charge = crate::accounts::run_charge(paid, self.view.corp.bad_pub);
+            let charge = crate::accounts::run_charge(paid, grants);
             let cash = self.credits - cost(offer) - charge.pool;
             if self.pay_approach_toll(
                 run.server,
@@ -657,7 +662,7 @@ impl Seat<'_> {
                 spend.clicks += clicks;
             }
         }
-        spend.credits = cost(offer) + (spend.credits - self.view.corp.bad_pub).max(0);
+        spend.credits = cost(offer) + (spend.credits - grants).max(0);
         // A complete break can fit now and still strand a known steal.
         // Reuse the launch quote with a shared grip and credit ledger.
         if spend.credits > self.credits
@@ -695,8 +700,11 @@ impl Seat<'_> {
                 && path.grip >= due.cards
                 && path.clicks >= due.clicks
             {
-                spend.credits =
-                    cost(offer) + path.drained.max(cash + due.credits - path.credits).max(0);
+                spend.credits = cost(offer)
+                    + path
+                        .pool_spent(cash)
+                        .max(cash + due.credits - path.credits)
+                        .max(0);
                 spend.clicks = self.clicks - path.clicks + due.clicks;
                 spend.cards = grip - path.grip + due.cards;
             }
@@ -723,19 +731,61 @@ impl Seat<'_> {
         combined: bool,
         spend: &mut Spend,
     ) -> Option<()> {
-        spend.credits += tolls::passing(site) * site.ice.len() as i64;
+        self.settle_layers(site, breaker, combined, spend, None)
+    }
+
+    /// Project the minimum cash still needed after a purchase. Preserve
+    /// each physical account across layers, including temporary credits.
+    pub(super) fn after_purchase(
+        &self,
+        site: &Server,
+        added: Option<&Seen>,
+        opening: bool,
+    ) -> RouteFunds<'static> {
+        let balances = self.accounts_after(site, added, None, opening);
+        RouteFunds::new(
+            0,
+            self.view.corp.bad_pub + balances.ordinary,
+            balances.program,
+        )
+    }
+
+    pub(super) fn settle_layers(
+        &self,
+        site: &Server,
+        breaker: Option<&Seen>,
+        combined: bool,
+        spend: &mut Spend,
+        mut funds: Option<&mut RouteFunds<'static>>,
+    ) -> Option<()> {
+        let passing = tolls::passing(site) * site.ice.len() as i64;
+        spend.credits += passing;
+        if let Some(funds) = funds.as_deref_mut() {
+            funds.project(LayerCost::bypass(passing))?;
+        }
         let mut uncovered = vec![];
         // Multi-visit quotes cannot reuse one-shot prevention on each leg.
         let mut pass_hit = combined || spend.cards > 0;
         for ice in site.ice.iter().rev().filter(|p| p.rezzed) {
             spend.cards += self.pass_loss(tolls::layer_damage(ice), &mut pass_hit);
-            let mut pass = self.encounter_cost(ice, breaker, combined || site.ice.len() > 1, None);
+            let mut paid = funds.as_deref().cloned();
+            let mut pass = self.settle_encounter(
+                ice,
+                breaker,
+                combined || site.ice.len() > 1,
+                None,
+                paid.as_mut(),
+            );
             // A per-row mark is repeatable, unlike a charge. Use it
             // when the ordinary crossing is impossible or dominated.
             if let Some(price) = paid_bypass(ice, site, ice.subs.len(), self.rig(), true)
                 && !self.needs_decoder(&site.id, ice)
                 && pass.is_none_or(|q| price <= q.credits)
             {
+                paid = funds.as_deref().cloned();
+                if let Some(balance) = paid.as_mut() {
+                    balance.project(LayerCost::bypass(price))?;
+                }
                 pass = Some(Spend {
                     credits: price,
                     ..Default::default()
@@ -755,6 +805,9 @@ impl Seat<'_> {
                 uncovered.push(ice);
                 continue;
             };
+            if let Some((balance, after)) = funds.as_deref_mut().zip(paid) {
+                *balance = after;
+            }
             spend.credits += pass.credits;
             spend.clicks += pass.clicks;
             spend.cards += pass.cards;
@@ -791,10 +844,38 @@ impl Seat<'_> {
         repeatable: bool,
         strength: Option<i64>,
     ) -> Option<Spend> {
+        self.settle_encounter(ice, breaker, repeatable, strength, None)
+    }
+
+    fn funded_layer(
+        &self,
+        ice: &Seen,
+        breaker: Option<&Seen>,
+        funds: &RouteFunds<'static>,
+    ) -> Option<(Spend, RouteFunds<'static>)> {
+        let mut after = funds.clone();
+        let mut spend = self.settle_encounter(ice, breaker, true, None, Some(&mut after))?;
+        spend.cards += tolls::layer_damage(ice);
+        Some((spend, after))
+    }
+
+    fn settle_encounter(
+        &self,
+        ice: &Seen,
+        breaker: Option<&Seen>,
+        repeatable: bool,
+        strength: Option<i64>,
+        mut funds: Option<&mut RouteFunds<'static>>,
+    ) -> Option<Spend> {
         let trashes = self.targetless_trashes(ice, breaker);
         let ice = trashes.as_ref().unwrap_or(ice);
+        let entry = LayerCost::enter(ice);
         let mut spend = Spend {
-            credits: crate::encounter::LayerCost::enter(ice).total(),
+            credits: if let Some(balance) = funds.as_deref_mut() {
+                balance.project(entry)?
+            } else {
+                entry.total()
+            },
             ..Default::default()
         };
         if self.break_would_divert(ice) || ice.subs.iter().all(|row| self.threat(row) == 0) {
@@ -820,15 +901,39 @@ impl Seat<'_> {
                         )
                 })
             })
-            .filter_map(|tool| match strength {
-                Some(n) => self.breaker_price_at(tool, ice, n, self.breaks_needed(ice)),
-                None => self.breaker_price(tool, ice),
+            .filter_map(|tool| {
+                let cost = self.breaker_quote_at(
+                    tool,
+                    ice,
+                    strength.unwrap_or_else(|| self.encounter_strength(ice)),
+                    self.breaks_needed(ice),
+                )?;
+                Some(LayerCost::ability(ice, tool, cost))
             })
-            .chain(tolls::row_tolls(&ice.subs))
-            .min();
-        if let Some(n) = price {
-            spend.credits += n;
+            .chain(tolls::row_tolls(&ice.subs).map(LayerCost::bypass))
+            .filter(|bill| {
+                funds
+                    .as_ref()
+                    .is_none_or(|balance| bill.eligible(&balance.held))
+            })
+            .min_by_key(|bill| {
+                (
+                    funds
+                        .as_ref()
+                        .map_or_else(|| bill.total(), |balance| bill.ordinary(&balance.held)),
+                    bill.total(),
+                )
+            });
+        if let Some(bill) = price {
+            spend.credits += if let Some(balance) = funds {
+                balance.project(bill)?
+            } else {
+                bill.total()
+            };
         } else if let Some((clicks, credits)) = printed_break(ice, &self.view.runner) {
+            if let Some(balance) = funds {
+                balance.project(LayerCost::bypass(credits))?;
+            }
             spend.clicks += clicks;
             spend.credits += credits;
         } else if ice.subs.iter().all(|row| {
@@ -854,7 +959,7 @@ impl Seat<'_> {
         let mut spare = self.clicks - spend.clicks;
         let mut initial = first;
         if let Some((index, a)) = breaker {
-            cash -= cost(a);
+            cash -= self.install_debit(a, a.id?);
             grip -= 1;
             spare -= a.click_cost.max(1);
             initial = index;
@@ -971,7 +1076,17 @@ impl Seat<'_> {
             let breaker = install.map(|(_, _, p)| p);
             for (index, a) in runs.iter().enumerate() {
                 let combined = a.prize.points < need;
-                let Some(spend) = self.route_cost(a, breaker, combined) else {
+                let route = if let Some((_, offer, card)) = install
+                    && !combined
+                {
+                    let Some(id) = card.id else { continue };
+                    let tool = self.visible_install(id, Some(&card.uid)).program(a.server);
+                    let (_, paid) = self.install_payment(id, cost(offer), None);
+                    self.with_payment(&paid, |seat| seat.route_cost(a, Some(&tool), false))
+                } else {
+                    self.route_cost(a, breaker, combined)
+                };
+                let Some(spend) = route else {
                     continue;
                 };
                 let mut attempt = |cost| {

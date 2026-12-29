@@ -100,3 +100,48 @@ fn an_arrival_preserves_only_the_unspent_hosted_money_for_the_last_click() {
     assert_eq!(forecast(&visit, 2, 0, 0., None), 0.);
     assert_eq!(forecast(&visit, 1, 0, 0., None), 1.);
 }
+
+#[test]
+fn leftover_bad_publicity_does_not_restore_a_spent_run_wide_stealth_credit() {
+    for ghost in [1, 2] {
+        let mut p = access_position(json!({
+            "runner":{"hand":["apocalypse","sure_gamble"],"credits":3},
+            "corp":{"hand":["hedge_fund"]},
+            "rig":["refractor",{"id":"ghost_runner","counters":{"credit":ghost}},{"id":"cerberus_lady_h1","counters":{"power":2}}],
+            "servers":(["rd","hq"].map(|site|json!({"id":site,"ice":[{"id":"tollbooth","rezzed":true}]})))
+        }));
+        // Five ordinary grants per visit leave one unspent after the
+        // entry fee and ordinary break. Only Ghost Runner can pump.
+        p.game.bad_pub = 5;
+        let v = p.observe();
+        let seat = Seat::new(&v, &p.memory, p.context());
+        assert_eq!(
+            seat.sweep_balance(0, None, false, false),
+            (ghost == 2).then_some(0)
+        );
+        let run = v
+            .offers
+            .iter()
+            .find(|a| a.kind == "run" && a.server.as_deref() == Some("hq"))
+            .unwrap();
+        let arrival = seat.forecast_arrival(run, None).unwrap().1.unwrap();
+        assert_eq!((arrival.temporary, arrival.run_stealth), (ghost, ghost - 1));
+
+        // Without expiring money the pool pays the toll and ordinary
+        // break. A second Ghost Runner credit remains hosted, never cash.
+        p.game.bad_pub = 0;
+        p.game.runner.credits = 4;
+        let v = p.observe();
+        let seat = Seat::new(&v, &p.memory, p.context());
+        let run = v
+            .offers
+            .iter()
+            .find(|a| a.kind == "run" && a.server.as_deref() == Some("hq"))
+            .unwrap();
+        let arrival = seat.forecast_arrival(run, None).unwrap().1.unwrap();
+        assert_eq!(
+            (arrival.wallet.cash, arrival.temporary, arrival.run_stealth),
+            (0, ghost - 1, ghost - 1)
+        );
+    }
+}

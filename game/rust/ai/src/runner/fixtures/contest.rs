@@ -53,6 +53,7 @@ fn a_single_expensive_access_can_wait_for_a_wider_breach_unless_points_are_threa
             clicks,
             credits: 2,
             program_spent: 0,
+            run_stealth: 0,
             drained: 0,
             grip: 3,
             pending_install: false,

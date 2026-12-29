@@ -233,7 +233,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     if w.mode == Some("remove-tag") {
                         w.remove_tag()
                     } else {
-                        w.runner.emergency_credits(w.name, w.source, 3)
+                        w.runner.emergency_credits(w.paid, w.source, 3)
                     }
                 }),
                 on_pass: Some(|w| w.pass_removal()),
@@ -317,17 +317,17 @@ pub(crate) const CARDS: crate::Definitions = &[
         "stoneship_chart_room",
         &Definition {
             timing: Timing {
-                smart_stop: Some(|w| match w.name {
-                    "start-window" if w.active == Side::Runner => {
+                smart_stop: Some(|w| match w.paid {
+                    PaidWindow::Start if w.active == Side::Runner => {
                         w.mode == Some("charge") && w.runner.charge_at_start()
                     }
-                    "start-window" => {
+                    PaidWindow::Start => {
                         w.mode == Some("draw") && w.stack > 0 && w.runner.turn_start_threat()
                     }
-                    "end-window" => w.active == Side::Runner && w.stack > 0,
-                    "response" => w.stack > 0,
-                    "approach-ice" => w.stack > 0 && w.runner.encounter_effect(),
-                    "approach-server" => w.mode == Some("charge") || w.stack > 0,
+                    PaidWindow::End => w.active == Side::Runner && w.stack > 0,
+                    PaidWindow::Response => w.stack > 0,
+                    PaidWindow::ApproachIce => w.stack > 0 && w.runner.encounter_effect(),
+                    PaidWindow::ApproachServer => w.mode == Some("charge") || w.stack > 0,
                     _ => false,
                 }),
                 ..Timing::DEFAULT

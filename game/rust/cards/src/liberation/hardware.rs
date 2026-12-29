@@ -66,7 +66,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             ai: &[crate::ai::Hint::TrashPayoff, crate::ai::Hint::ClearTagAtStart],
             timing: crate::eligibility::Timing {
-                reads_stack: Some(|w| w.name == "start-window" && w.active == Side::Runner && w.power > 0),
+                reads_stack: Some(|w| w.paid == PaidWindow::Start && w.active == Side::Runner && w.power > 0),
                 ..crate::eligibility::Timing::DEFAULT
             },
             turn_limits: &[crate::limits::TurnLimit::new("Power gain", crate::limits::Usage::CorpCardTrashedByRunner)],
@@ -93,7 +93,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "the_wizards_chest",
         &Definition {
             timing: crate::eligibility::Timing {
-                smart_stop: Some(|w| w.runner.hidden_install_window(w.name)),
+                smart_stop: Some(|w| w.runner.hidden_install_window(w.paid)),
                 ..crate::eligibility::Timing::DEFAULT
             },
             abilities: &[action(Cost::TrashAndPay(0), &[Effect::Runner(RunnerEffect::SetAsideInstall(2))], |_| Offer {

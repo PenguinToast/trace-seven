@@ -33,7 +33,7 @@ impl Seat<'_> {
         let runner = &self.view.runner;
         let answer = |change: crate::runner::InstallMove<'_>, discount, fee: i64| {
             let id = change.id;
-            let Some((due, _)) = change.price(discount, None) else {
+            let Some((due, paid)) = change.price(discount, None) else {
                 return Installation::None;
             };
             let setup = due + fee;
@@ -44,11 +44,22 @@ impl Seat<'_> {
                 return Installation::None;
             };
             let tool = change.program(site);
-            if self
-                .breaker_price_at(&tool, ice, strength, rows)
-                .is_none_or(|p| p + setup > bank)
-            {
+            let Some(cost) = self.breaker_quote_at(&tool, ice, strength, rows) else {
                 return Installation::None;
+            };
+            let bill = crate::encounter::LayerCost::ability(ice, &tool, cost);
+            let accounts = self.funded_accounts(site, Some(&tool), change.retired, &paid);
+            let mut funds = crate::runner::RouteFunds::new(
+                bank - setup,
+                accounts.ordinary + self.view.corp.bad_pub,
+                accounts.program,
+            );
+            if funds.pay(bill).is_none() {
+                return Installation::None;
+            }
+            // The same physical sponsor cannot be used again on the retry.
+            if !bill.eligible(&funds.held) {
+                return Installation::Once;
             }
             if let Some(breaker) = d.breaker
                 && let Pump::Power(n) = breaker.pump

@@ -512,7 +512,7 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
     let run = active(g)?;
     // The normal pass already emitted this event. Movement retains the
     // rows for pass abilities until the Runner continues inward.
-    if run.phase.name() == "encounter-ice" && run.phase != Window::LeaveEncounter {
+    if run.resolving_encounter() {
         let had_rows = !run.subs.is_empty();
         super::delayed::end_encounter(g)?;
         if had_rows {

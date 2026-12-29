@@ -92,7 +92,7 @@ impl Game {
             return tags;
         };
         let Some(ice) = r.ice else { return tags };
-        if r.phase.name() != "encounter-ice" {
+        if !r.resolving_encounter() {
             return tags;
         }
         let identity = &self.corp.identity;

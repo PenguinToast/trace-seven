@@ -89,7 +89,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Some(OrderHint::CHOICE)
             })],
             timing: crate::eligibility::Timing {
-                reads_stack: Some(|w| w.name == "start-window" && w.active == Side::Runner),
+                reads_stack: Some(|w| w.paid == PaidWindow::Start && w.active == Side::Runner),
                 ..crate::eligibility::Timing::DEFAULT
             },
             triggers: &[when(Event::TurnStarted, |_| {

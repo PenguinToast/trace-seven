@@ -195,7 +195,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "hyperbaric",
         &Definition {
             timing: crate::eligibility::Timing {
-                smart_stop: Some(|w| w.name == "response" && w.active == Side::Runner),
+                smart_stop: Some(|w| w.paid == PaidWindow::Response && w.active == Side::Runner),
                 ..crate::eligibility::Timing::DEFAULT
             },
             breaker: Some(fixed(Class::CodeGate, 1, 1, 0, 0)),

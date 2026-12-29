@@ -186,7 +186,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             turn_limits: &[TurnLimit::new("First run credit", Usage::RunStarted)],
             reactions: &[Reaction::fixed(Event::FirstRunStarted)],
             timing: Timing {
-                smart_rez: Some(|w| w.active == Side::Corp && w.name == "end-window"),
+                smart_rez: Some(|w| w.active == Side::Corp && w.paid == PaidWindow::End),
                 ..Timing::DEFAULT
             },
             triggers: &[on(Event::FirstRunStarted, Effect::Gain(1))],

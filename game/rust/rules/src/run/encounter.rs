@@ -2,6 +2,7 @@
 //! Subroutine choices keep the current row marked fired until they resume.
 mod offer;
 
+use super::at_pass::Passage;
 use super::breakers::{live, retain_run_boosts};
 use super::*;
 use trace7_cards::ice::{AfterDamage, Penalty};
@@ -70,15 +71,17 @@ pub(super) fn ice(g: &Game) -> Result<(Uid, Ice)> {
 
 /// Resolves before the movement priority window in all three paths:
 /// an unrezzed ice, a bypass, and a regular encounter.
-pub(super) fn passed(g: &mut Game, uid: Uid) -> Result<()> {
+pub(super) fn movement(g: &mut Game, pass: Option<Passage>) -> Result<()> {
+    current(g)?.movement(pass.map(Passage::ice));
+    let Some(pass) = pass else { return Ok(()) };
     // Register against the passed copy before a swap can change its server.
     // The active side resolves first on the LIFO effect stack.
     if g.active == Side::Runner {
-        g.pass_ice_reactions(uid)?;
-        super::at_pass::notify(g, uid)
+        g.pass_ice_reactions(pass)?;
+        super::at_pass::notify(g, pass)
     } else {
-        super::at_pass::notify(g, uid)?;
-        g.pass_ice_reactions(uid)
+        super::at_pass::notify(g, pass)?;
+        g.pass_ice_reactions(pass)
     }
 }
 
@@ -86,8 +89,7 @@ pub(super) fn enter(g: &mut Game) -> Result<()> {
     let (uid, _) = ice(g)?;
     let p = g.piece(uid).ok_or("Missing ice")?;
     if !p.rezzed {
-        current(g)?.movement(Some(uid));
-        return passed(g, uid);
+        return movement(g, Some(Passage::Unencountered(uid)));
     }
     let encounter = g.record_occurrence(crate::Occurrence::Encountered {
         ice: crate::Source::from(p),
@@ -406,25 +408,16 @@ impl Run {
         }
     }
 
-    pub(super) fn movement(&mut self, passed: Option<Uid>) {
+    fn movement(&mut self, passed: Option<Uid>) {
         self.no_end = None;
         self.added_types.clear();
         self.card_types.clear();
         self.broke_subroutine |= self.subs.iter().any(|row| row.broken);
         if let Some(uid) = passed {
             self.passed += 1;
-            if self.bypassed != Some(uid)
-                && self.last_encountered == Some(uid)
-                && self.full_break_triggered
-                && !self.broken_ice.contains(&uid)
-            {
-                self.broken_ice.push(uid);
+            if !self.has_passed_ice(uid) {
+                self.passed_ice.push(InstallationRef::bind(uid));
             }
-        }
-        if let Some(uid) = passed
-            && !self.has_passed_ice(uid)
-        {
-            self.passed_ice.push(InstallationRef::bind(uid));
         }
         self.allowances.blocked = false;
         self.open(Window::Movement);
@@ -601,9 +594,11 @@ pub(super) fn leave(g: &mut Game) -> Result<()> {
         let r = current(g)?;
         r.replacement_ice = None;
         r.ice = present;
-        present
+        present.map(Passage::Unencountered)
     } else {
-        r.ice.filter(|&uid| g.installed().any(|p| p.uid == uid))
+        r.ice
+            .filter(|&uid| g.installed().any(|p| p.uid == uid))
+            .map(Passage::Encountered)
     };
     retain_run_boosts(g)?;
     let r = current(g)?;
@@ -614,11 +609,7 @@ pub(super) fn leave(g: &mut Game) -> Result<()> {
         return super::forced::resume(g);
     }
 
-    r.movement(passing);
-    if let Some(uid) = passing {
-        passed(g, uid)?;
-    }
-    Ok(())
+    movement(g, passing)
 }
 
 /// Advance one printed row. A payment, install or optional jack-out can
@@ -1015,7 +1006,8 @@ pub fn displayed_layout<'a>(
     // A pass reaction and the movement window still show the encounter's
     // broken/fired rows. Its temporary grants expire for gameplay, but the
     // display retains their identities until the Runner moves inward.
-    let retain = !status.is_empty() || live.is_some_and(|r| r.phase.name() == "encounter-ice");
+    let retain =
+        !status.is_empty() || live.is_some_and(|r| r.current_window().stage() == Stage::Encounter);
     align(status, layout(g, p, retain))
 }
 
@@ -1034,7 +1026,7 @@ fn live_layout<'a>(
     impl Iterator<Item = (grants::RowOrigin, Row)> + 'a,
 ) {
     let live = current_ice(g, p);
-    let entering = live.is_some_and(|r| r.phase.name() == "encounter-ice");
+    let entering = live.is_some_and(Run::resolving_encounter);
     (live, layout(g, p, entering))
 }
 

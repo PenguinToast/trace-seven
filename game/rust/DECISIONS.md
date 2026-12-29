@@ -55,6 +55,26 @@ entry. An encounter number distinguishes two meetings with the same ice
 within a single run. A [strength increase](rules/src/run/breakers/pumps.rs)
 also needs the installation that paid for it and the printed duration.
 
+An encounter, a pass and a full break answer three different questions.
+The encounter in [run/owner.rs](rules/src/run/owner.rs) owns the current
+instruction. A nested encounter can be the most recent encounter even
+after its parent resumes. A pass consults the ice being passed. A full
+break records the installation once in that run when the condition
+becomes true, even if movement will never pass it. For The Gauntlet,
+count those installations still protecting HQ. Bypassing an Ice Wall
+does not earn that fact, but breaking the same wall in a later forced
+encounter can. Reinstalling it ends the original installation. When loading
+an older save, preserve the previous numeric references and recover explicit
+full breaks from open or suspended encounters. A completed forced encounter
+that left no such fact cannot be reconstructed from the remaining board.
+
+[PaidWindow](cards/src/eligibility/window.rs) identifies the opportunity
+to act. Card eligibility, priority, Smart stops and prepared actions ask
+about that window. The run still owns its finer progress and any pending
+decision. Keep the existing window keys at the save, signature, preference
+and display boundaries. An action prompt can interrupt a paid window
+without opening another opportunity to spend.
+
 An [encounter-start reaction](rules/src/run/encounter.rs) needs the
 original rezzed ice and its own open [encounter](rules/src/run/owner.rs).
 Check the visit and encounter number even if the same ice is encountered
@@ -504,6 +524,17 @@ leaves the original position and the script entry intact. Do not stage
 an effect that moves a card or gives another player a decision after
 each pick.
 
+### Answering an instruction
+
+The [current decision](rules/src/terms/answer.rs) interprets the command.
+An agreement to use Nyashia spends one power counter. Pretty Mary da Silva
+can give an extra access for free. Medium's virus count limits the answer
+and remains intact. An amount of zero is a choice. A decline for this card,
+encounter, window, batch of trashes or breach has a distinct scope.
+Use the same terms to build and accept the access menu, project it for the
+acting seat and describe it in replay. A button label is only an explanation.
+An ordered gain and draw is a sequence even though its command holds a bool.
+
 ## Portable puzzles
 
 Selecting all eligible rows with the same ability at the same price and
@@ -525,6 +556,16 @@ the supplied deck order. The editor and solver use `menu.rs` and
 current engine terms. `bundle.rs`, `bundle/archives.rs` and `payment.rs` resolve
 submitted handles and allocations there. The old button decoder in
 `author/encode.rs` is compiled only for tests.
+
+For a split draw the source alone cannot identify the chosen instruction.
+Bind the [draw subject](rules/src/triggers/instruction.rs) visible to the
+actor and distinguish repeated prints by occurrence among matching draws.
+The selector includes their multiplicity. Reordering different draws
+keeps the selection. Losing the print or changing that multiplicity makes
+it stale. The same check applies to every child of a grouped order.
+The digest is a selector in the authorized script, never a disclosure
+mechanism. Omit it from replay. Older rank-only steps cannot prove which
+print they meant after a deck edit.
 
 Portable scripts can address slots, ranked picks and subroutine positions in
 the reconstructed puzzle. These selectors carry no persistent physical copy

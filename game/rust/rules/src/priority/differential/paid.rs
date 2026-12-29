@@ -89,7 +89,7 @@ fn compare_turn(windows: [bool; 2]) {
             assert!(manual.piece(outer).unwrap().rezzed);
             equivalent(&manual, &other, committed);
             for (window, seats) in WINDOWS.iter().zip(seen) {
-                assert_eq!(seats, [true; 2], "missing priority at {window}");
+                assert_eq!(seats, [true; 2], "missing priority at {window:?}");
             }
             for seat in [Corp, Runner] {
                 assert_eq!(
@@ -100,7 +100,7 @@ fn compare_turn(windows: [bool; 2]) {
             }
             return;
         }
-        if let Some(window) = manual.window() {
+        if let Some(window) = manual.paid_window() {
             let i = WINDOWS.iter().position(|&w| w == window).unwrap();
             let first = &mut seen[i][manual.side as usize];
             if !*first {

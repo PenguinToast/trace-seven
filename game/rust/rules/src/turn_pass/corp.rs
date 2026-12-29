@@ -38,7 +38,7 @@ impl BeforeIncome {
 
 impl CorpResponse {
     fn quote(g: &Game, actions: &[Action], start: bool) -> Option<Self> {
-        let purge = !start && priority::purge_bluff(g, "response");
+        let purge = !start && priority::purge_bluff(g, PaidWindow::Response);
         let mut offers = vec![];
         for action in actions {
             match *action {
@@ -46,7 +46,7 @@ impl CorpResponse {
                     let p = g.piece(uid)?;
                     let text = g.printed_ability(p, index)?;
                     if start && !text.definition.timing.carry_from_start
-                        || !priority::smart_ability(g, uid, index, "response")
+                        || !priority::smart_ability(g, uid, index, PaidWindow::Response)
                     {
                         continue;
                     }
@@ -55,7 +55,7 @@ impl CorpResponse {
                 // Neither the presence nor the price of a facedown purge
                 // can be part of the authorization seen by the Runner.
                 Action::Rez { uid, .. }
-                    if !start && !purge && priority::smart_rez(g, uid, "response") =>
+                    if !start && !purge && priority::smart_rez(g, uid, PaidWindow::Response) =>
                 {
                     return None;
                 }
@@ -112,7 +112,7 @@ impl Game {
         (previous.turn == now.turn
             && previous.purge == now.purge
             && (now.purge
-                || self.purge_before("response")
+                || self.purge_before(PaidWindow::Response)
                 || previous.offers.len() == now.offers.len())
             && now.offers.iter().all(|a| previous.offers.contains(a)))
         .then_some(now)

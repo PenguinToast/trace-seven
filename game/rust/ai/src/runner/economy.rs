@@ -367,7 +367,8 @@ impl Seat<'_> {
                         >= 0
             })
             .filter_map(|(id, _)| {
-                let (price, _) = self.install_price(id, InstallFrom::Standard(0), None, used)?;
+                let (price, _) =
+                    self.install_price(id, InstallFrom::Standard(0), room, used.as_ref())?;
                 Some((source, id, fee + price))
             })
             .min_by_key(|&(_, _, fee)| fee)

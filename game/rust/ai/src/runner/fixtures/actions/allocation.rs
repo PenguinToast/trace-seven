@@ -1007,11 +1007,10 @@ fn save_the_directive_clicks_when_one_credit_still_funds_the_steal() {
                 .allocate_prepared(
                     site.ice.iter(),
                     1,
-                    Some(crate::runner::allocation::Bank::Launch(
+                    crate::runner::allocation::Bank::Launch(
                         site,
-                        cash,
-                        &s.runner_accounts(site).program,
-                    )),
+                        &RouteFunds::new(cash, 0, s.runner_accounts(site).program),
+                    ),
                     3,
                     None,
                     crate::encounter::BreakGoal::Access,
@@ -1480,7 +1479,10 @@ fn a_new_fracter_can_make_the_installed_killer_affordable_too() {
             .allocate_prepared(
                 site.ice.iter().rev(),
                 1,
-                Some(Bank::Launch(site, 4, &s.runner_accounts(site).program)),
+                Bank::Launch(
+                    site,
+                    &RouteFunds::new(4, 0, s.runner_accounts(site).program),
+                ),
                 0,
                 Some(&program),
                 crate::encounter::BreakGoal::Access,

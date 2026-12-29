@@ -78,7 +78,8 @@ struct Gap {
     site: usize,
     weight: f64,
     expiry: f64,
-    passage: i64,
+    now: Option<i64>,
+    opening: Option<i64>,
     turn: i64,
 }
 
@@ -86,22 +87,26 @@ pub(super) struct Tool {
     pub(super) id: PrintId,
     pub(super) held: Option<usize>,
     pub(super) price: i64,
-    committed: i64,
-    opening: (i64, i64),
+    pub(super) committed: crate::accounts::InstallSpend,
+    opening: (i64, crate::accounts::InstallSpend),
     count: u16,
     gaps: Vec<Gap>,
 }
 
 impl Tool {
     fn coverage(&self, turn: i64, window: InstallWindow, bank: i64, funded: Option<i64>) -> f64 {
-        let purchase = if window.next_turn() {
-            self.opening.0
-        } else {
-            self.price
-        };
         self.gaps
             .iter()
-            .map(|g| (g, g.passage + purchase))
+            .filter_map(|g| {
+                Some((
+                    g,
+                    if window.next_turn() {
+                        g.opening?
+                    } else {
+                        g.now?
+                    },
+                ))
+            })
             .filter(|(g, cost)| {
                 g.turn <= turn && *cost <= bank && funded.is_none_or(|cash| *cost > cash)
             })
@@ -356,7 +361,7 @@ impl Seat<'_> {
             {
                 continue;
             }
-            let (price, committed) = self.install_payment(id, price, None, 0);
+            let (price, committed) = self.install_payment(id, price, None);
             let Some(opening) = self.opening_install_price(id, None, None) else {
                 continue;
             };
@@ -408,7 +413,15 @@ impl Seat<'_> {
             // destination. A bare print makes finite breakers look empty.
             let installed: Vec<_> = tools
                 .iter()
-                .map(|t| self.grip_install(t.id).program(site))
+                .map(|t| {
+                    let face = self.grip_install(t.id).program(site);
+                    let balances = |paid: &crate::accounts::InstallSpend| {
+                        self.funded_accounts(site, Some(&face), None, paid)
+                    };
+                    let now = balances(&t.committed);
+                    let opening = balances(&t.opening.1);
+                    (face, now, opening)
+                })
                 .collect();
             let mut consider = |p: &Seen, probability: f64| {
                 let Some(card) = printed(p) else { return };
@@ -427,12 +440,10 @@ impl Seat<'_> {
                         && paid_bypass(p, site, p.subs.len(), self.rig(), true).is_some()
                     || searchable.as_ref().is_some_and(|(source, stack)| {
                         stack.keys().any(|&id| {
-                            self.installed_passage(
-                                self.new_install(id).retiring(Some(source)),
-                                p,
-                                site,
-                            )
-                            .is_some()
+                            let change = self.new_install(id).retiring(Some(source));
+                            change.price(0, None).is_some_and(|(_, paid)| {
+                                self.installed_passage(change, p, site, &paid).is_some()
+                            })
                         })
                     })
                 {
@@ -442,22 +453,44 @@ impl Seat<'_> {
                 let rows = self.breaks_needed(p);
                 let mut held = i64::MAX;
                 let mut held_later = i64::MAX;
-                for (t, face) in tools.iter_mut().zip(&installed) {
-                    let Some(price) = self.breaker_price_at(face, p, strength, rows) else {
+                for (t, (face, current, refreshed)) in tools.iter_mut().zip(&installed) {
+                    let Some(cost) = self.breaker_quote_at(face, p, strength, rows) else {
                         continue;
                     };
-                    let passage = (price + tax - self.view.corp.bad_pub).max(0);
+                    let bill = LayerCost::enter(p)
+                        .plus(LayerCost::ability(p, face, cost))
+                        .with_pool(tax);
+                    let total = |price: i64, funds: &crate::accounts::RunnerAccounts| {
+                        bill.eligible(&funds.program).then(|| {
+                            price
+                                + bill
+                                    .estimate(
+                                        0,
+                                        funds.ordinary + self.view.corp.bad_pub,
+                                        &funds.program,
+                                    )
+                                    .pool
+                        })
+                    };
+                    let now = total(t.price, current);
+                    let opening = total(t.opening.0, refreshed);
+                    if now.is_none() && opening.is_none() {
+                        continue;
+                    }
                     if t.held.is_some() {
-                        held = held.min(t.price + passage);
-                        held_later = held_later.min(t.opening.0 + passage);
-                    } else if t.price + passage >= held && t.opening.0 + passage >= held_later {
+                        held = held.min(now.unwrap_or(i64::MAX));
+                        held_later = held_later.min(opening.unwrap_or(i64::MAX));
+                    } else if now.is_none_or(|price| price >= held)
+                        && opening.is_none_or(|price| price >= held_later)
+                    {
                         continue;
                     }
                     t.gaps.push(Gap {
                         site: index,
                         weight,
                         expiry,
-                        passage,
+                        now,
+                        opening,
                         turn,
                     });
                 }

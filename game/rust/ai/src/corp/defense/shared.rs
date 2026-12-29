@@ -185,12 +185,13 @@ impl Seat<'_> {
             {
                 continue;
             }
-            let Some((due, _)) = install.price(chip.discount.into(), None) else {
+            let Some((due, paid)) = install.price(chip.discount.into(), None) else {
                 continue;
             };
             let tool = install.program(site);
-            let mut next =
-                self.prepared_defense(site, budget, change, Tools::Swap { spare, tool: &tool }, 0);
+            let mut next = self.with_payment(&paid, |s| {
+                s.prepared_defense(site, budget, change, Tools::Swap { spare, tool: &tool }, 0)
+            });
             next.tax += due as f64;
             if !next.stop {
                 guard.no_spend &= next.no_spend;
@@ -239,7 +240,7 @@ impl Seat<'_> {
             {
                 continue;
             }
-            let Some((due, _)) = install.price(0, None) else {
+            let Some((due, paid)) = install.price(0, None) else {
                 continue;
             };
             let setup = i64::from(fee) + due;
@@ -247,16 +248,18 @@ impl Seat<'_> {
                 continue;
             }
             let tool = install.program(site);
-            let mut alt = self.prepared_defense(
-                site,
-                budget,
-                change,
-                Tools::Swap {
-                    spare: search,
-                    tool: &tool,
-                },
-                0,
-            );
+            let mut alt = self.with_payment(&paid, |s| {
+                s.prepared_defense(
+                    site,
+                    budget,
+                    change,
+                    Tools::Swap {
+                        spare: search,
+                        tool: &tool,
+                    },
+                    0,
+                )
+            });
             alt.tax += setup as f64;
             if !alt.stop {
                 guard.no_spend &= alt.no_spend;

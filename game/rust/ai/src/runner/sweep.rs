@@ -20,85 +20,89 @@ fn install_host(d: &Definition, id: PrintId) -> bool {
 }
 
 impl Seat<'_> {
-    /// Carry program credits between visits, with ordinary money
-    /// and any qualifiers on it budgeted separately for each site.
-    pub(super) fn sweep_accounts(&self) -> AbilityFunds {
-        let mut held = self
-            .missing_centrals()
-            .next()
-            .map(|site| self.runner_accounts(site).program)
-            .unwrap_or_default();
-        held.retain_ordinary(0);
-        held
-    }
-
-    /// Allocate limited payments once across all unfinished visits. Keep
-    /// one card for the payoff and spend no extra clicks on subroutines.
-    pub(super) fn sweep_allocation(&self, held: &AbilityFunds) -> Option<allocation::Plan<'_>> {
-        self.allocate_prepared(
-            self.missing_centrals().flat_map(|s| s.ice.iter().rev()),
-            (self.hand.len() as i64 - 1).max(0),
-            Some(allocation::Bank::Sweep(held)),
+    /// Reserve a grip card for the payoff and carry each physical balance
+    /// across all unfinished visits. The requested event grant is local
+    /// to its target, as is each visit's fresh bad publicity allowance.
+    pub(super) fn sweep_balance(
+        &self,
+        cash: i64,
+        extra: Option<(&Server, i64)>,
+        deny_outer: bool,
+        mut stored: bool,
+    ) -> Option<i64> {
+        use allocation::Crossing::*;
+        let mut grip = self.hand.len() as i64;
+        if cash < 0 || grip < 1 {
+            return None;
+        }
+        let first = self.missing_centrals().next()?;
+        let held = self.runner_accounts(first).program;
+        let mut funds = RouteFunds::sweep(cash, held, self.run_funds());
+        let mut steps = Vec::new();
+        for site in self.missing_centrals() {
+            if !self.arrival_succeeds(&site.id) {
+                return None;
+            }
+            let bonus = extra
+                .filter(|(target, _)| target.id == site.id)
+                .map_or(0, |(_, n)| n);
+            steps.push(Visit(&site.id, self.view.corp.bad_pub + bonus));
+            for (i, ice) in site.ice.iter().rev().enumerate() {
+                let mut fee = tolls::passing(site);
+                if ice.rezzed {
+                    grip -= tolls::layer_damage(ice);
+                    if grip < 1 {
+                        return None;
+                    }
+                    fee += LayerCost::enter(ice).total();
+                } else if !deny_outer || i != 0 {
+                    fee += 2;
+                }
+                if fee > 0 {
+                    steps.push(Fee(fee));
+                }
+                if ice.rezzed && self.breaks_needed(ice) > 0 {
+                    steps.push(Layer(ice));
+                }
+            }
+        }
+        // Allocate limited payments and settle the chosen route against
+        // the same sequence, including entry costs before every break.
+        let plan = self.allocate_prepared(
+            steps.iter().filter_map(|step| match *step {
+                Layer(ice) => Some(ice),
+                _ => None,
+            }),
+            grip - 1,
+            allocation::Bank::Sweep(&funds, &steps),
             0,
             None,
             BreakGoal::Pass,
-        )
-    }
-
-    /// Both the payoff search and the grade of an individual setup
-    /// run must reach the same central successes. Keep allowance for
-    /// one stored break across the whole plan, and spend a site's
-    /// temporary balance only on that visit.
-    pub(super) fn sweep_payment(
-        &self,
-        site: &Server,
-        mut temporary: i64,
-        deny_outer: bool,
-        held: &mut AbilityFunds,
-        stored: &mut bool,
-        grip: &mut i64,
-        plan: Option<&allocation::Plan<'_>>,
-    ) -> Option<i64> {
-        if !self.arrival_succeeds(&site.id) {
-            return None;
-        }
-        let mut total = tolls::passing(site) * site.ice.len() as i64;
-        for (i, ice) in site.ice.iter().rev().enumerate() {
-            if !ice.rezzed {
-                if !deny_outer || i != 0 {
-                    total += 2;
-                }
+        );
+        for step in steps {
+            let Layer(ice) = step else {
+                funds.advance(step, allocation::Limit::Funded)?;
                 continue;
-            }
-            *grip -= tolls::layer_damage(ice);
-            if *grip < 1 {
-                return None;
-            }
-            let cost = LayerCost::enter(ice);
-            let cost = if self.breaks_needed(ice) == 0 {
-                cost
-            } else if let Some(payment) = plan.and_then(|p| p.layer(ice)) {
+            };
+            let bill = if let Some(payment) = plan.as_ref().and_then(|p| p.layer(ice)) {
                 let payment = payment?;
-                *grip -= payment.price.grip;
-                if *grip < 1 || payment.clicks > 0 {
+                grip -= payment.price.grip;
+                if grip < 1 || payment.clicks > 0 {
                     return None;
                 }
-                cost.plus(payment.bill(ice))
-            } else if let Some(rows) = self.row_bill(ice, 0, BreakGoal::Pass, held) {
-                cost.plus(rows)
-            } else if *stored {
-                let (_, price) = self.stored_break(ice, held)?;
-                *stored = false;
-                cost.plus(price)
+                payment.bill(ice)
+            } else if let Some(rows) = self.row_bill(ice, 0, BreakGoal::Pass, &funds.held) {
+                rows
+            } else if stored {
+                let (_, price) = self.stored_break(ice, &funds.held)?;
+                stored = false;
+                price
             } else {
                 return None;
             };
-            let bill = cost.quote(temporary, held);
-            bill.debit(held)?;
-            temporary -= bill.temporary;
-            total += bill.pool;
+            funds.pay(bill)?;
         }
-        Some((total - temporary).max(0))
+        Some(funds.pool)
     }
 
     pub(crate) fn keep_sweep(&self, a: &Offer, d: &Definition) -> Option<i64> {
@@ -175,7 +179,6 @@ impl Seat<'_> {
                 })
             })?;
         }
-        let mut grip = self.hand.len() as i64;
         let deny = (!v.runner.passage.outer_ice_block
             && self
                 .missing_centrals()
@@ -203,8 +206,6 @@ impl Seat<'_> {
         let mut clicks = self.clicks - 1;
         let mut selected = None;
         let mut best = i64::MIN;
-        let mut held = self.sweep_accounts();
-        let plan = self.sweep_allocation(&held);
         for site in self.missing_centrals() {
             let offered = v.offers.iter().enumerate().find(|(_, a)| {
                 a.kind == "run" && !a.early_answer && a.server.as_ref() == Some(&site.id)
@@ -224,20 +225,12 @@ impl Seat<'_> {
             } else {
                 return None;
             }
-            let deny_outer = v.runner.passage.outer_ice_block || deny.is_some();
-            cash -= self.sweep_payment(
-                site,
-                v.corp.bad_pub,
-                deny_outer,
-                &mut held,
-                &mut false,
-                &mut grip,
-                plan.as_ref(),
-            )?;
         }
-        if cash < 0 || clicks < 0 {
+        if clicks < 0 {
             return None;
         }
+        let deny_outer = v.runner.passage.outer_ice_block || deny.is_some();
+        self.sweep_balance(cash, None, deny_outer, false)?;
         deny.or(selected)
     }
 

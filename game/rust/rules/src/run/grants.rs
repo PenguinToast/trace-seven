@@ -316,7 +316,7 @@ fn grant_rows(g: &mut Game, uid: Uid, by: PrintId, count: usize) -> Result<()> {
         Grant::Target(InstallationRef::bind(uid), by),
         count,
     ));
-    if r.ice == Some(uid) && r.phase.name() == "encounter-ice" {
+    if r.ice == Some(uid) && r.resolving_encounter() {
         encounter::refresh_rows(g)?;
     }
     Ok(())

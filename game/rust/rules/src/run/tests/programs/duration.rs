@@ -99,8 +99,18 @@ fn a_strength_instruction_does_not_implicitly_opt_in_to_pump_shortcuts_or_smart_
         "expires immediately"
     );
     assert!(g.action_terms(&spend).dynamic_ability.is_none());
-    assert!(crate::priority::smart_ability(&g, virus, 1, "response"));
-    assert!(!crate::priority::smart_ability(&g, grip, 0, "response"));
+    assert!(crate::priority::smart_ability(
+        &g,
+        virus,
+        1,
+        crate::priority::PaidWindow::Response
+    ));
+    assert!(!crate::priority::smart_ability(
+        &g,
+        grip,
+        0,
+        crate::priority::PaidWindow::Response
+    ));
     let pump = Action::Ability {
         uid: grip,
         index: 0,

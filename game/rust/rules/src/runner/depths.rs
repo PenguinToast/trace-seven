@@ -335,12 +335,6 @@ pub fn rd_access(g: &mut Game) -> Result<()> {
     notify(g, Event::RdBreach)
 }
 
-fn numbered_access(g: &Game, uid: Uid) -> bool {
-    g.piece(uid)
-        .and_then(|p| g.ability_text(p)?.access_amounts)
-        .is_some()
-}
-
 fn spend_for_access(g: &mut Game, source: Uid, power: u8, count: u8) -> Result<()> {
     if power == 0 {
         return run::extra_access(g, usize::from(count));
@@ -581,13 +575,10 @@ pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
                 );
             }
         }
-        Pending::AccessPower { source, cost } if *cost > 1 || numbered_access(g, *source) => {
-            out.extend((0..=i16::from(*cost)).map(|n| Action::Runner(Choice::Amount(n))));
+        Pending::AccessPower { source, cost } => {
+            crate::terms::AccessOffer::power(g, *source, *cost).options(out)
         }
-        Pending::AccessPower { cost, .. } if *cost > 0 => {
-            out.extend([false, true].map(|yes| Action::Runner(Choice::Confirm(yes))))
-        }
-        Pending::ChargeInstalled { .. } | Pending::AccessPower { .. } => {
+        Pending::ChargeInstalled { .. } => {
             out.extend([true, false].map(|yes| Action::Runner(Choice::Confirm(yes))))
         }
         Pending::Modes(progress) => {
@@ -716,17 +707,12 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             finish(g)?;
             g.resolve_power_derez(source, grantor, target, index, *n)
         }
-        (Pending::AccessPower { source, cost }, Choice::Amount(n))
-            if (cost > 1 || numbered_access(g, source)) && (0..=i16::from(cost)).contains(n) =>
-        {
-            spend_for_access(g, source, *n as u8, *n as u8)?;
-            finish(g)
-        }
-        (Pending::AccessPower { source, cost }, Choice::Confirm(yes))
-            if cost <= 1 && !numbered_access(g, source) =>
-        {
-            if *yes {
-                spend_for_access(g, source, cost, 1)?;
+        (Pending::AccessPower { source, cost }, choice) => {
+            let answer = crate::terms::AccessOffer::power(g, source, cost)
+                .choose(choice)
+                .ok_or(INVALID)?;
+            if answer.extra() > 0 || matches!(choice, Choice::Amount(_)) {
+                spend_for_access(g, source, answer.power(), answer.extra() as u8)?;
             }
             finish(g)
         }

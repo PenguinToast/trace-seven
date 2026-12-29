@@ -68,7 +68,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             timing: crate::eligibility::Timing {
                 before_steal: true,
                 smart_rez: Some(|w| {
-                    (w.active == Side::Corp && w.name == "end-window")
+                    (w.active == Side::Corp && w.paid == PaidWindow::End)
                         || (w.first_agenda && w.may_steal)
                 }),
                 ..crate::eligibility::Timing::DEFAULT

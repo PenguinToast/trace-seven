@@ -36,20 +36,22 @@ const PASS_ALL: Timing = Timing {
     encounter_rez: Some(EncounterRez::Root(|ice| ice.innermost)),
     smart_rez: Some(|w| {
         w.at_server
-            && ((w.name == "initiation" && !w.has_ice_ahead)
-                || (w.name == "approach-ice" && w.innermost_ice))
+            && ((w.paid == PaidWindow::Initiation && !w.has_ice_ahead)
+                || (w.paid == PaidWindow::ApproachIce && w.innermost_ice))
     }),
     ..Timing::DEFAULT
 };
 
 const AT_ICE: Timing = Timing {
     encounter_rez: Some(EncounterRez::Root(|_| true)),
-    smart_rez: Some(|w| w.at_server && w.name == "approach-ice"),
+    smart_rez: Some(|w| w.at_server && w.paid == PaidWindow::ApproachIce),
     ..Timing::DEFAULT
 };
 
 const AT_ICE_OR_SERVER: Timing = Timing {
-    smart_rez: Some(|w| w.at_server && matches!(w.name, "approach-ice" | "approach-server")),
+    smart_rez: Some(|w| {
+        w.at_server && matches!(w.paid, PaidWindow::ApproachIce | PaidWindow::ApproachServer)
+    }),
     ..AT_ICE
 };
 
@@ -66,7 +68,7 @@ pub(crate) const RUTHERFORD_GRID: Definition = Definition {
 };
 
 pub(crate) const THREATENED: Timing = Timing {
-    smart_rez: Some(|w| w.at_server && w.name == "approach-server"),
+    smart_rez: Some(|w| w.at_server && w.paid == PaidWindow::ApproachServer),
     ..Timing::DEFAULT
 };
 
@@ -131,7 +133,9 @@ pub(crate) const CARDS: crate::Definitions = &[
             timing: Timing {
                 before_approach: true,
                 smart_rez: Some(|w| {
-                    matches!(w.name, "initiation" | "inward") && w.at_server && w.has_ice_ahead
+                    matches!(w.paid, PaidWindow::Initiation | PaidWindow::Inward)
+                        && w.at_server
+                        && w.has_ice_ahead
                 }),
                 ..Timing::DEFAULT
             },
@@ -226,7 +230,11 @@ pub(crate) const CARDS: crate::Definitions = &[
             timing: Timing {
                 before_encounter: true,
                 smart_rez: Some(|w| {
-                    w.at_server && matches!(w.name, "encounter-ice" | "approach-server")
+                    w.at_server
+                        && matches!(
+                            w.paid,
+                            PaidWindow::EncounterIce | PaidWindow::ApproachServer
+                        )
                 }),
                 ..AT_ICE
             },
@@ -278,8 +286,8 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             timing: Timing {
                 before_encounter: true,
-                smart_rez: Some(|w| w.at_server && w.name == "encounter-ice"),
-                smart_stop: Some(|w| w.at_server && w.name == "encounter-ice"),
+                smart_rez: Some(|w| w.at_server && w.paid == PaidWindow::EncounterIce),
+                smart_stop: Some(|w| w.at_server && w.paid == PaidWindow::EncounterIce),
                 ..AT_ICE
             },
             abilities: &[action(
@@ -723,7 +731,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "ruhr_valley",
         &Definition {
             timing: Timing {
-                smart_rez: Some(|w| w.name == "end-window"),
+                smart_rez: Some(|w| w.paid == PaidWindow::End),
                 ..Timing::DEFAULT
             },
             modifiers: &[Modifier::ClickRunToll(1)],
@@ -1083,7 +1091,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             timing: Timing {
                 encounter_rez: Some(EncounterRez::Root(|ice| !ice.rezzed)),
                 smart_rez: Some(|w| {
-                    w.at_server && w.name == "approach-ice" && w.approached.is_none()
+                    w.at_server && w.paid == PaidWindow::ApproachIce && w.approached.is_none()
                 }),
                 ..Timing::DEFAULT
             },

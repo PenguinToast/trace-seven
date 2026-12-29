@@ -2806,5 +2806,13 @@
     "changes": [
       "In Hard Skirmish, the Runner bot can now pass up an agenda if stealing it would cause lethal damage before the points count."
     ]
+  },
+  {
+    "id": "extra-accesses-and-replays",
+    "title": "Extra accesses and replays",
+    "changes": [
+      "The Gauntlet now counts ice protecting HQ that you fully break during a forced encounter.",
+      "Runner replays now show how many extra accesses you chose and how many power counters you spent."
+    ]
   }
 ]

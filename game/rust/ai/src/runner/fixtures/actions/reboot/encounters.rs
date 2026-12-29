@@ -449,26 +449,39 @@ fn the_identity_balance_covers_one_activation_then_refreshes_once_per_turn() {
 
 #[test]
 fn a_spent_stealth_pump_cannot_be_replaced_by_pool_money_on_the_inner_gate() {
-    let mut p = contest(
-        &["tollbooth", "tollbooth"],
-        json!(["refractor",{"id":"cloak","counters":{"credit":0}}]),
-        json!({"runner":{"credits":9}}),
-    );
-    p.game.runner.identity.id = id("ele_smoke_scovak_cynosure_of_the_net").unwrap();
-    p.game.runner.identity.credits = 1;
-    assert_eq!(prize(&p, None), None);
-    p.game.rig[1].credits = 1;
-    p.game.runner.credits = 8;
-    assert_eq!(prize(&p, None), Some(3));
-    attack(&mut p);
-    assert_eq!(
-        (
-            p.game.runner.credits,
-            p.game.runner.identity.credits,
-            p.game.rig[1].credits
-        ),
-        (0, 0, 0)
-    );
+    for manual in [false, true] {
+        for lady in [false, true] {
+            let mut rig = json!(["refractor",{"id":"cloak","counters":{"credit":0}}]);
+            if lady {
+                rig.as_array_mut()
+                    .unwrap()
+                    .push(json!({"id":"cerberus_lady_h1","counters":{"power":2}}));
+            }
+            let mut p = contest(
+                &["tollbooth", "tollbooth"],
+                rig,
+                json!({"runner":{"credits":9}}),
+            );
+            p.game.manual_funding[Runner as usize] = manual;
+            p.game.runner.identity.id = id("ele_smoke_scovak_cynosure_of_the_net").unwrap();
+            p.game.runner.identity.credits = 1;
+            assert_eq!(prize(&p, None), None);
+            p.game.rig[1].credits = 1;
+            p.game.runner.credits = 7;
+            assert_eq!(prize(&p, None), None);
+            p.game.runner.credits = 8;
+            assert_eq!(prize(&p, None), Some(3));
+            attack(&mut p);
+            assert_eq!(
+                (
+                    p.game.runner.credits,
+                    p.game.runner.identity.credits,
+                    p.game.rig[1].credits
+                ),
+                (0, 0, 0)
+            );
+        }
+    }
 }
 
 #[test]
@@ -570,4 +583,23 @@ fn a_breaker_account_discounts_the_break_once_before_a_paid_steal() {
     assert_eq!(prize(&p, None), Some(2));
     attack(&mut p);
     assert_eq!(p.game.runner.credits, 0);
+}
+
+#[test]
+fn a_toll_uses_pool_money_when_the_only_stealth_pays_for_the_pump() {
+    for manual in [false, true] {
+        let mut p = contest(
+            &["tollbooth"],
+            json!(["refractor",{"id":"ghost_runner","counters":{"credit":1}}]),
+            json!({"runner":{"credits":3}}),
+        );
+        p.game.manual_funding[Runner as usize] = manual;
+        assert_eq!(prize(&p, None), None);
+        p.game.runner.credits = 4;
+        assert_eq!(prize(&p, None), Some(3));
+        let ghost = p.game.rig[1].uid;
+        attack(&mut p);
+        assert_eq!(p.game.runner.credits, 0);
+        assert!(p.game.runner.discard.iter().any(|piece| piece.uid == ghost));
+    }
 }

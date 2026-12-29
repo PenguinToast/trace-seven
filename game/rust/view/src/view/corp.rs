@@ -868,16 +868,7 @@ pub(super) fn choice(
             row["terms"] = terms;
             row
         }
-        Choice::SkipWindow { source, scope, .. } => g.piece(*source).map_or(Value::Null, |p| {
-            use trace7_cards::reactions::Decline;
-            pending::skip_copies(
-                p,
-                match scope {
-                    Decline::Copies(_) => pending::DeclineScope::Window,
-                    Decline::Trashes(_) => pending::DeclineScope::Trashes,
-                },
-            )
-        }),
+        c @ Choice::SkipWindow { .. } => pending::skip_copies(g, &Action::CorpChoice(c.clone())),
         Choice::OrderPart(uid, id) => {
             order::choice(g, &crate::Action::CorpChoice(Choice::OrderPart(*uid, *id)))
         }

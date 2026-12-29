@@ -197,6 +197,17 @@ function checkMove(group: string, role: string, wire: unknown) {
       assert.equal(english(label), 'Resolve in order · ' + details.join(' → '))
       assert.doesNotMatch(JSON.stringify(move), /fundDeposit|fundInterest|triggerPart|triggerSubject/)
       coverage.add('ordered/' + details.length)
+    } else if (group === 'reply') {
+      assert(move.kind === 'choice' && role === 'runner' && move.source && 'id' in move.source && move.source.uid && move.instruction)
+      const id = move.source.id
+      const n = move.amount ?? Number(move.answer)
+      const text = english(move.instruction)
+      if (id === 'algo_trading') assert.equal(text, 'Credit pool → Place ' + n + '₡')
+      else if (!n) assert.equal(text, 'Decline')
+      else if (id === 'medium' || id === 'pretty_mary_da_silva') assert.equal(text, 'Access +' + n)
+      else assert.equal(text, 'Spend ' + n + ' power counter' + (n === 1 ? '' : 's') + ' · Access +' + n)
+      assert(english(label).endsWith(' · ' + text))
+      coverage.add('reply/' + id + '/' + n)
     } else if (group === 'pick') {
       assert(move.kind === 'select' && move.targets.length === 1)
       const target = move.targets[0]
@@ -220,7 +231,7 @@ for (const file of readdirSync(dir).filter(name => name.endsWith('.jsonl'))) {
   for await (const line of lines) {
     const [test, group, role, view] = JSON.parse(line)
     try {
-      if (['playback', 'replacement', 'boost', 'break', 'ordered', 'pick'].includes(group)) {
+      if (['playback', 'replacement', 'boost', 'break', 'ordered', 'pick', 'reply'].includes(group)) {
         checkMove(group, role, view)
         continue
       }
@@ -241,6 +252,9 @@ for (const seat of ['corp', 'runner']) for (const n of [1, 2])
   assert(coverage.has(`replacement/${seat}/${n}`), `Missing replacement ${seat}/${n}`)
 for (const id of Object.keys(breakQuotes)) assert(coverage.has('break/' + id), 'Missing break quote for ' + id)
 assert(coverage.has('boost/runner'), 'Missing counter boost')
+for (const [id, options] of Object.entries({
+  algo_trading: [0, 3], nyashia: [0, 1], the_twinning: [0, 1, 2], medium: [0, 1, 2], pretty_mary_da_silva: [0, 1],
+})) for (const n of options) assert(coverage.has('reply/' + id + '/' + n), 'Missing recorded reply for ' + id + '/' + n)
 for (const key of ['ordered/1', 'ordered/2', 'pick/forfeit', 'pick/trash'])
   assert(coverage.has(key), 'Missing replay choice ' + key)
 for (const key of ['corp/open', 'corp/queued', 'corp/interrupted', 'runner/open', 'runner/queued', 'runner/interrupted',

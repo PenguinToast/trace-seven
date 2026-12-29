@@ -765,7 +765,7 @@ fn a_held_run_account_buys_the_second_contest_only_after_installation() {
     let mut after = s.balances();
     after.clicks -= 1;
     after.grip -= 1;
-    let tool = s.install_into(&v.offers[play], account, &mut after);
+    let (tool, _) = s.install_into(&v.offers[play], account, &mut after);
     let uid = v.offers[play].card.as_deref().unwrap();
     s.with_rig(after, &[uid], Some(&tool), |next| {
         assert_eq!(next.runner_accounts(next.server("hq")).ordinary, 2);

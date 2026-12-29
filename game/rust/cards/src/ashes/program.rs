@@ -219,13 +219,13 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             timing: crate::eligibility::Timing {
                 smart_stop: Some(|w| {
-                    w.runner.hidden_install_window(w.name)
-                        || (w.name == "approach-ice"
+                    w.runner.hidden_install_window(w.paid)
+                        || (w.paid == PaidWindow::ApproachIce
                             && !w.passed_setup
                             && w.runner.unrezzed_program_search(w.uid, 1))
                 }),
                 on_pass: Some(|w| {
-                    (w.name == "approach-ice"
+                    (w.paid == PaidWindow::ApproachIce
                         && !w.passed_setup
                         && w.runner.unrezzed_program_search(w.uid, 1))
                     .then_some(crate::eligibility::Pass::FirstSetup)

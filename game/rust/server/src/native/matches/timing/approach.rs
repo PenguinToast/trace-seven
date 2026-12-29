@@ -1,6 +1,7 @@
 //! A pass applies only to the quoted paid window. A Corp priority stop
 //! between movement and the next approach can span requests and reconnects.
 //! Keep a digest of the private instruction inside the signed timing state.
+use super::priority::PaidWindow;
 use super::{INVALID, ManualMatch, Result, Side, Timing, priority};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -24,9 +25,9 @@ impl Offer {
 }
 
 pub(super) fn signature(g: &Game, menu: &[Action]) -> Option<[u8; 32]> {
-    let window = g.window()?;
+    let window = g.paid_window()?;
     let site = g.run.as_ref().map(|run| {
-        let ice = if window == "inward" {
+        let ice = if window == PaidWindow::Inward {
             run.position
                 .checked_sub(1)
                 .and_then(|i| g.server(&run.server)?.ice.get(i))
@@ -68,11 +69,14 @@ impl Timing {
         let run = g.run.as_ref()?;
         let seat = &self.0[g.side as usize];
         let menu = game.menu(g.side);
-        let i = match (g.side, g.phase_name()) {
-            (Side::Runner, "movement") if run.position <= 1 || seat.smart("inward") => {
+        let i = match g.side {
+            Side::Runner
+                if g.movement_decision()
+                    && (run.position <= 1 || seat.smart(PaidWindow::Inward)) =>
+            {
                 menu.iter().position(|a| *a == Action::Continue)?
             }
-            (Side::Corp, "approach-ice") => {
+            Side::Corp if g.paid_window() == Some(PaidWindow::ApproachIce) => {
                 let mut options = menu
                     .iter()
                     .enumerate()
@@ -86,7 +90,7 @@ impl Timing {
             _ => return None,
         };
         let next = g.preview_approach(&menu[i])?;
-        let window = next.window()?;
+        let window = next.paid_window()?;
         if !seat.smart(window) {
             return None;
         }
@@ -107,7 +111,10 @@ impl Timing {
         let action = game.menu(g.side).get(index).ok_or(INVALID)?;
         let carrying = g.side == Side::Corp
             && *action == Action::Continue
-            && matches!(g.window(), Some("inward" | "movement"));
+            && matches!(
+                g.paid_window(),
+                Some(PaidWindow::Inward | PaidWindow::Movement)
+            );
         if !carrying {
             self.0[Side::Runner as usize].approach = None;
         }
@@ -134,9 +141,9 @@ impl Timing {
                 && !g.is_finished()
                 && !seat.manual
                 && !seat.hold
-                && match (g.side, g.window()) {
-                    (Side::Corp, Some("movement")) => true,
-                    (_, Some("inward")) => seat.smart("inward"),
+                && match (g.side, g.paid_window()) {
+                    (Side::Corp, Some(PaidWindow::Movement)) => true,
+                    (_, Some(PaidWindow::Inward)) => seat.smart(PaidWindow::Inward),
                     _ => false,
                 }
             {
@@ -145,7 +152,7 @@ impl Timing {
             seat.approach = None;
             if !g.is_finished()
                 && g.side == owner
-                && g.window().is_some_and(|w| seat.smart(w))
+                && g.paid_window().is_some_and(|w| seat.smart(w))
                 && signature(g, game.menu(owner)) == Some(expected)
             {
                 return game.menu(owner).iter().position(|a| *a == Action::Continue);

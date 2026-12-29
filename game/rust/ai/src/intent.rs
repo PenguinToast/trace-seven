@@ -522,7 +522,7 @@ fn program(
     if id.card().kind != Kind::Program {
         return None;
     }
-    let (price, _) = change.price(discount, None)?;
+    let (price, paid) = change.price(discount, None)?;
     if price > bank {
         return None;
     }
@@ -533,10 +533,11 @@ fn program(
         credit_cost: price,
         ..Default::default()
     };
-    let mut value = s.runner_play(&offer, id.card(), definition(id)?);
+    let d = definition(id)?;
+    let mut value = s.with_payment(&paid, |s| s.play_value(&offer, id.card(), d));
     if let Some(run) = s.view.run.as_ref()
         && let Some(ice) = run.ice.as_ref()
-        && s.installed_passage(change, ice, s.server(&run.server))
+        && s.installed_passage(change, ice, s.server(&run.server), &paid)
             .is_some_and(|cost| cost + price <= bank)
     {
         value += 200;
@@ -574,19 +575,24 @@ fn rescue(s: &Seat<'_>, a: &Offer) -> Option<Install> {
     let site = s.server(&run.server);
     let retired = s.rig().find(|p| Some(&p.uid) == a.card.as_ref());
     let cash = s.credits + run.credits - a.credit_cost;
-    let quote = |change: crate::runner::InstallMove<'_>, discount, bank: i64, previous| {
+    let quote = |change: crate::runner::InstallMove<'_>,
+                 discount,
+                 bank: i64,
+                 previous: Option<&crate::accounts::InstallSpend>| {
         let change = change.retiring(retired);
-        let pass = s.installed_passage(change, ice, site)?;
-        let (price, _) = change.price(discount, previous)?;
+        let (price, paid) = change.price(discount, previous)?;
+        let pass = s.installed_passage(change, ice, site, &paid)?;
         (bank >= price + pass).then_some((bank - price - pass, bank - price))
     };
     let mut stack = None;
-    let mut from_stack = |bank, previous| {
+    let mut from_stack = |bank, previous: Option<crate::accounts::InstallSpend>| {
         let cards = stack.get_or_insert_with(|| s.remaining_stack().unwrap_or_default());
         cards
             .iter()
             .filter(|(id, n)| **n > 0 && id.card().kind == Kind::Program)
-            .filter_map(|(&id, _)| Some((quote(s.new_install(id), 0, bank, previous)?, id)))
+            .filter_map(|(&id, _)| {
+                Some((quote(s.new_install(id), 0, bank, previous.as_ref())?, id))
+            })
             .max()
     };
     if let Some(heap) = heap {
@@ -797,12 +803,10 @@ impl Seat<'_> {
             .rig()
             .find(|p| Some(&p.uid) == plan.sacrifice.as_ref().or(offer.card.as_ref()));
         let change = change.retiring(retired);
-        self.installed_passage(change, ice, self.server(&run.server))
-            .is_some_and(|price| {
-                change
-                    .price(discount, None)
-                    .is_some_and(|(install, _)| price + offer.credit_cost + install <= available)
-            })
+        change.price(discount, None).is_some_and(|(install, paid)| {
+            self.installed_passage(change, ice, self.server(&run.server), &paid)
+                .is_some_and(|price| price + offer.credit_cost + install <= available)
+        })
     }
 }
 

@@ -455,7 +455,7 @@ impl Seat<'_> {
             if copies == 0 && !held {
                 continue;
             }
-            let Some((price, _)) = self.opening_install_price(id, None, None) else {
+            let Some((price, paid)) = self.opening_install_price(id, None, None) else {
                 continue;
             };
             let setup = Setup::Install {
@@ -480,7 +480,9 @@ impl Seat<'_> {
                         alternative: &alternative,
                     };
                     routes.push((
-                        self.prepared_defense(room, rez, layer, Tools::Current, saved),
+                        self.with_payment(&paid, |s| {
+                            s.prepared_defense(room, rez, layer, Tools::Current, saved)
+                        }),
                         price,
                     ));
                 }
@@ -495,8 +497,9 @@ impl Seat<'_> {
             // Include the proposed layer, even if its stop depends on the
             // Runner's credits. A tool for a different class cannot answer
             // it simply because it has no unconditional end-run row.
-            let guard =
-                self.defense_for_attack(room, rez, change, Tools::Install(&tool), saved, launch);
+            let guard = self.with_payment(&paid, |s| {
+                s.defense_for_attack(room, rez, change, Tools::Install(&tool), saved, launch)
+            });
             let event_guard = definition(id)
                 .filter(|d| {
                     d.modifiers
@@ -504,26 +507,33 @@ impl Seat<'_> {
                         .any(|m| matches!(m, Modifier::RunEventPumpDiscount(_)))
                 })
                 .map(|_| {
-                    self.defense_for_attack(
-                        room,
-                        rez,
-                        change,
-                        Tools::Install(&tool),
-                        saved,
-                        defense::Launch {
-                            event: true,
-                            ..launch
-                        },
-                    )
+                    self.with_payment(&paid, |s| {
+                        s.defense_for_attack(
+                            room,
+                            rez,
+                            change,
+                            Tools::Install(&tool),
+                            saved,
+                            defense::Launch {
+                                event: true,
+                                ..launch
+                            },
+                        )
+                    })
                 });
             if !guard.stop && card.kind == Kind::Program && copies > usize::from(held) {
-                targets.push((guard, id));
+                targets.push(id);
             }
             if answers.choices(&attack, &[(guard, price)], setup, event_guard) {
                 return 1.;
             }
         }
-        if answers.program_search(self, &attack, &targets) {
+        if answers.program_search(self, &attack, &targets, |id, paid| {
+            let tool = self.grip_install(id).program(room);
+            self.with_payment(paid, |s| {
+                s.defense_for_attack(room, rez, change, Tools::Install(&tool), saved, launch)
+            })
+        }) {
             return 1.;
         }
         match search {

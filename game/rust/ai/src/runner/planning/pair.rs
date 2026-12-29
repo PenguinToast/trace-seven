@@ -54,7 +54,7 @@ impl Seat<'_> {
                     continue;
                 }
                 let tutor = b.held.is_none().then_some(search).flatten();
-                let Some(combo) = self.program_pair_cost(&[a.id, b.id]) else {
+                let Some((combo, paid)) = self.program_pair_cost(&[a.id, b.id]) else {
                     continue;
                 };
                 let setup = combo.credits + tutor.map_or(0, |t| cost(&offers[t]));
@@ -75,37 +75,35 @@ impl Seat<'_> {
                     let mut a_needed = false;
                     let mut b_needed = false;
                     let mut payable = true;
-                    for ice in &goal.server.ice {
-                        let [left, right] = [a, b].map(|tool| {
-                            projected.cross_layer(
-                                ice,
-                                Some(&Seen {
-                                    id: Some(tool.id),
-                                    installed_this_turn: true,
-                                    ..Default::default()
-                                }),
-                                true,
-                            )
-                        });
+                    let mut funds =
+                        self.with_payment(&paid, |s| s.after_purchase(goal.server, None, false));
+                    funds.held.preserve_stealth |=
+                        [a.id, b.id].into_iter().any(Self::stealth_breaker);
+                    let grants = funds.available();
+                    let tools = [a, b].map(|tool| self.grip_install(tool.id).program(goal.server));
+                    for ice in goal.server.ice.iter().rev() {
+                        let [left, right] = tools
+                            .each_ref()
+                            .map(|tool| projected.funded_layer(ice, Some(tool), &funds));
                         a_needed |= right.is_none();
                         b_needed |= left.is_none();
-                        let Some(price) = left
+                        let Some((price, after)) = left
                             .into_iter()
                             .chain(right)
-                            .filter(|q| q.cards == 0)
-                            .min_by_key(|q| (q.clicks, q.credits))
+                            .filter(|(q, _)| q.cards == 0)
+                            .min_by_key(|(q, _)| (q.clicks, q.credits))
                         else {
                             payable = false;
                             break;
                         };
+                        funds = after;
                         turns += price.clicks;
                         cash += price.credits;
                     }
                     if !payable || !a_needed || !b_needed {
                         continue;
                     }
-                    let price =
-                        setup + cost(&offers[goal.action]) + (cash - self.view.corp.bad_pub).max(0);
+                    let price = setup + cost(&offers[goal.action]) + (cash - grants).max(0);
                     let plan = if price > self.credits || turns > self.clicks {
                         let Some((_, action)) = self.earn(Spend {
                             credits: price,

@@ -1576,12 +1576,7 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
             }
             actions::link(g, p, row)
         }
-        SkipBypasses(uid) => {
-            let Some(p) = g.piece(uid) else {
-                return Value::Null;
-            };
-            pending::skip_copies(p, pending::DeclineScope::Encounter)
-        }
+        SkipBypasses(uid) => pending::skip_copies(g, &Action::Encounter(SkipBypasses(uid))),
         BypassDecline => mode(msg("Don’t bypass"), "decline"),
         BypassPower => {
             let last = r.bypass_quote(g).is_some_and(|q| q.last_power());
@@ -1992,16 +1987,7 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
             row["pickVerbMessage"] = verb.fields;
             row
         }
-        SkipFaceup(uid) => {
-            let Some(p) = g.piece(uid) else {
-                return Value::Null;
-            };
-            let mut row =
-                nested("Skip {0} on faceup discards this breach", printed(p.id)).action("choice");
-            row["mode"] = "skip-faceup".into();
-            row["accessSource"] = p.id.name().into();
-            row
-        }
+        SkipFaceup(uid) => pending::skip_copies(g, &Action::Encounter(SkipFaceup(uid))),
         Root(uid) | Archives(uid) => {
             let Some(p) = g.piece(uid) else {
                 return Value::Null;

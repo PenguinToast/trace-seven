@@ -6,8 +6,8 @@ use crate::limits::{TurnLimit, Usage};
 pub(crate) const CARDS: crate::Definitions = &[
     ("perfect_recall", &Definition {
         timing:Timing{
-            smart_rez:Some(|w|w.name=="approach-server" && w.hq>0 && w.runner.may_access_during_run()),
-            smart_stop:Some(|w|w.name=="approach-server" && w.runner.may_access_during_run()),
+            smart_rez:Some(|w|w.paid==PaidWindow::ApproachServer && w.hq>0 && w.runner.may_access_during_run()),
+            smart_stop:Some(|w|w.paid==PaidWindow::ApproachServer && w.runner.may_access_during_run()),
             ..Timing::DEFAULT
         },
         triggers:&[on(Event::Rezzed,Effect::Corp(CorpEffect::ChangePower(1))),
@@ -49,10 +49,10 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             modifiers: &[Modifier::RezDiscountAfterAgenda(6)],
             timing: Timing {
-                smart_rez: Some(|w| w.name == "end-window" && !w.first_agenda),
-                smart_stop: Some(|w| match w.name {
-                    "start-window" => w.active == Side::Corp && w.early_advance,
-                    "approach-server" => w.at_server,
+                smart_rez: Some(|w| w.paid == PaidWindow::End && !w.first_agenda),
+                smart_stop: Some(|w| match w.paid {
+                    PaidWindow::Start => w.active == Side::Corp && w.early_advance,
+                    PaidWindow::ApproachServer => w.at_server,
                     _ => false,
                 }),
                 ..Timing::DEFAULT

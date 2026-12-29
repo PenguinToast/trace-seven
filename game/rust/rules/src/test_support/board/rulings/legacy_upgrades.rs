@@ -87,7 +87,9 @@ fn pass_ice(b: &mut Board, ice: Uid) {
     r.ice = Some(ice);
     r.phase = run::Window::Movement;
     r.position = 1;
-    b.game.pass_ice_reactions(ice).unwrap();
+    b.game
+        .pass_ice_reactions(crate::run::at_pass::Passage::Unencountered(ice))
+        .unwrap();
     b.game.settle().unwrap();
 }
 

@@ -317,7 +317,7 @@ impl Plan {
         fallback
     }
     fn reply(&mut self, g: &Game, menu: &[Action], revision: i32) -> Option<usize> {
-        if g.active != g.side || g.phase_name() != "action" {
+        if g.active != g.side || !g.action_decision() {
             return None;
         }
         let pending = self.history.last();

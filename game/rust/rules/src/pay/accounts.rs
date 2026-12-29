@@ -44,6 +44,11 @@ enum Method {
 }
 
 impl CreditSource {
+    /// Shared by the live companion and a forecast of the same sponsor.
+    pub fn companion_install(spend: Spend) -> bool {
+        matches!(spend, Spend::Install(id) if !id.card().has_subtype("connection"))
+    }
+
     /// An ability is paid by its physical user. Host restrictions refer
     /// to that user's installation and to the current encounter, never
     /// to every card that could have activated a similar ability.
@@ -294,7 +299,7 @@ impl Account {
                         matches!(purpose, Purpose::PlayEvent | Purpose::PlayRunEvent)
                     }
                     CompanionSpend::NonConnectionInstall => {
-                        matches!(purpose, Purpose::Install(id) if !id.card().has_subtype("connection"))
+                        matches!(purpose, Purpose::Install(id) if CreditSource::companion_install(Spend::Install(id)))
                     }
                     CompanionSpend::ProgramAbilityDuringRun => {
                         server.is_some()
@@ -433,6 +438,11 @@ impl EventFunds {
             } else {
                 0
             }
+    }
+
+    /// Shared balances spent by an earlier purchase cannot fund the event.
+    pub fn reserve_shared(&mut self, used: i64) {
+        self.shared.spend(used.max(0));
     }
 
     /// Reserve the narrowest accounts first. The caller still has to

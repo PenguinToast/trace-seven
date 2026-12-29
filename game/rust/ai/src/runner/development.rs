@@ -6,7 +6,8 @@ use super::*;
 /// value the ordinary play would receive at that price.
 pub(super) struct InstallQuote {
     pub value: i64,
-    price: i64,
+    pub price: i64,
+    pub paid: crate::accounts::InstallSpend,
 }
 
 pub(super) fn repeatable(id: PrintId) -> bool {
@@ -89,7 +90,7 @@ impl Seat<'_> {
     /// trashes a selection for later Archives access, never a steal here.
     pub(crate) fn rd_trash_program(&self, retired: Option<&Seen>) -> Option<i64> {
         self.rig()
-            .filter(|p| !p.suppressed && retired.is_none_or(|old| p.uid != old.uid))
+            .filter(|p| !p.suppressed && retired.is_none_or(|old| !crate::leaves_with(old, p)))
             .filter_map(rules)
             .filter_map(routes::rd_trash_width)
             .max()
@@ -215,7 +216,6 @@ impl Seat<'_> {
         let r = &self.view.runner;
         let usable = programs.iter().any(|quote| {
             quote.hosts.is_empty()
-                && quote.credits + cost(offer) <= self.credits
                 && r.discard
                     .iter()
                     .find(|p| p.uid == quote.card)
@@ -223,6 +223,8 @@ impl Seat<'_> {
                     .and_then(|p| p.id)
                     .is_some_and(|id| {
                         economy::loaded_income(id)
+                            && self.install_payment(id, quote.credits, None).0 + cost(offer)
+                                <= self.credits
                             && !self.hand.iter().chain(self.rig()).any(|p| p.id == Some(id))
                     })
         });
@@ -243,8 +245,8 @@ impl Seat<'_> {
             .and_then(|p| p.cost)
             .map_or(0, i64::from);
         let change = self.heap_install(card)?.retiring(retired);
-        let (fee, _) = change.price(rebate, None)?;
-        let (coverage, debit) = self.funded_coverage(change, bank - fee, None)?;
+        let (fee, paid) = change.price(rebate, None)?;
+        let (coverage, debit) = self.funded_coverage(change, bank - fee, None, &paid)?;
         Some((coverage, debit - fee))
     }
 
@@ -256,6 +258,7 @@ impl Seat<'_> {
         change: InstallMove<'_>,
         cash: i64,
         target: Option<&str>,
+        paid: &crate::accounts::InstallSpend,
     ) -> Option<(i64, i64)> {
         let id = change.id;
         let retired = change.retired;
@@ -297,19 +300,29 @@ impl Seat<'_> {
                     return None;
                 }
                 let mut uncovered = 0;
-                let mut passage = 0;
-                for ice in site
-                    .ice
-                    .iter()
-                    .filter(|ice| ice.rezzed && horizon::impact(ice) > 0.)
-                {
-                    if let Some(price) = self.row_price_with_grip(ice, r.hand_size as i64, goal) {
-                        passage += price;
-                    } else {
-                        passage += self.installed_passage(change, ice, site)?;
-                        uncovered += 1;
+                let incoming = change.program(site);
+                let accounts = self.funded_accounts(site, Some(&incoming), change.retired, paid);
+                let mut funds = allocation::RouteFunds::new(
+                    cash,
+                    accounts.ordinary + self.view.corp.bad_pub,
+                    accounts.program,
+                );
+                for ice in site.ice.iter().rev().filter(|ice| ice.rezzed) {
+                    funds.pay(LayerCost::enter(ice))?;
+                    if horizon::impact(ice) <= 0. {
+                        continue;
                     }
+                    let bill = if let Some(bill) =
+                        self.row_bill(ice, r.hand_size as i64, goal, &funds.held)
+                    {
+                        bill
+                    } else {
+                        uncovered += 1;
+                        self.installed_bill(change, ice, site)?
+                    };
+                    funds.pay(bill)?;
                 }
+                let passage = cash - funds.pool;
                 // Replacing recurring income should leave funds for another
                 // breach. Unrezzed layers can still add costs after launch.
                 if uncovered == 0 || cash < passage * (1 + i64::from(income)) {
@@ -336,10 +349,10 @@ impl Seat<'_> {
         if card.kind != Kind::Program || self.installed(id.name()) || change.space() < 0 {
             return None;
         }
-        let fee = match search {
+        let (fee, paid) = match search {
             Temporary::Stack(_) if card.has_subtype("virus") => return None,
-            Temporary::Stack(discount) => change.price(discount.into(), None)?.0,
-            Temporary::EitherPile => 0,
+            Temporary::Stack(discount) => change.price(discount.into(), None)?,
+            Temporary::EitherPile => (0, Default::default()),
         };
         if bank < fee {
             return None;
@@ -352,7 +365,7 @@ impl Seat<'_> {
             }
             return Some((true, (0, -fee)));
         }
-        let (width, price) = self.funded_coverage(change, bank - fee, None)?;
+        let (width, price) = self.funded_coverage(change, bank - fee, None, &paid)?;
         Some((false, (width, price - fee)))
     }
 
@@ -479,7 +492,12 @@ impl Seat<'_> {
                 continue;
             }
             let Some(id) = o.id else { continue };
-            let Some((score, price)) = self.discounted_quote(id, discount, 0, false) else {
+            let Some(InstallQuote {
+                value: score,
+                price,
+                paid,
+            }) = self.discounted_quote(id, discount, 0, false)
+            else {
                 continue;
             };
             let card = id.card();
@@ -503,17 +521,39 @@ impl Seat<'_> {
                 0
             };
             grip += draw;
-            let mut passage = 0;
+            let change = self.grip_install(id);
+            let incoming = change.program(site);
+            let accounts = self.funded_accounts(site, Some(&incoming), None, &paid);
+            let mut funds = allocation::RouteFunds::new(
+                self.credits,
+                run.credits + accounts.ordinary,
+                accounts.program,
+            );
             let mut opens = false;
-            for ice in site.ice.iter().take(run.ice_ahead).filter(|p| p.rezzed) {
-                let old = self.row_price(ice);
-                let new = self.installed_passage(self.grip_install(id), ice, site);
-                opens |= old.is_none() && new.is_some();
-                passage += old.into_iter().chain(new).min().unwrap_or_default();
-            }
+            let funded = funds.pay(LayerCost::bypass(price)).is_some()
+                && site
+                    .ice
+                    .iter()
+                    .take(run.ice_ahead)
+                    .rev()
+                    .filter(|p| p.rezzed)
+                    .all(|ice| {
+                        if funds.pay(LayerCost::enter(ice)).is_none() {
+                            return false;
+                        }
+                        let old = self.funded_rows(ice, &funds.held);
+                        let new = self
+                            .installed_bill(change, ice, site)
+                            .filter(|q| q.eligible(&funds.held));
+                        opens |= old.is_none() && new.is_some();
+                        old.into_iter()
+                            .chain(new)
+                            .min_by_key(|q| q.ordinary(&funds.held))
+                            .is_none_or(|bill| funds.pay(bill).is_some())
+                    });
             let budget = self.success_budget(grip)?;
-            let spent = price + passage;
-            if spent > self.credits + run.credits
+            let spent = self.credits + run.credits + accounts.ordinary - funds.available();
+            if !funded
                 || spent + reserve.credits > budget.funds.cash + budget.funds.temporary
                 || budget.funds.cards < reserve.cards.max(self.known_access_damage(site))
                 || self.ambush_shortfall(site, budget.funds.cards)
@@ -1036,7 +1076,13 @@ impl Seat<'_> {
         }
         let install = a.kind == "play";
         let setup = i64::from(install);
-        let fee = i64::from(rules(a)?.program_search_fee()?) + if install { cost(a) } else { 0 };
+        let (price, previous) = if install {
+            let (pool, paid) = self.install_payment(a.id?, cost(a), None);
+            (pool, Some(paid))
+        } else {
+            (0, None)
+        };
+        let fee = i64::from(rules(a)?.program_search_fee()?) + price;
         if self.clicks < setup + 2 || fee > self.credits {
             return None;
         }
@@ -1076,10 +1122,8 @@ impl Seat<'_> {
                 {
                     continue;
                 }
-                let previous =
-                    install.then(|| printed(a).and_then(|c| c.cost).map_or(0, i64::from));
                 let (price, _) =
-                    self.install_price(id, InstallFrom::Standard(0), retired, previous)?;
+                    self.install_price(id, InstallFrom::Standard(0), retired, previous.as_ref())?;
                 let Some((money, clicks, grip)) =
                     self.access_bank_after_install(site, fee + price, setup, 2)
                 else {
@@ -1461,7 +1505,7 @@ impl Seat<'_> {
         charge: bool,
     ) -> Option<i64> {
         self.discounted_quote(id, discount, fee, charge)
-            .map(|(score, _)| score)
+            .map(|quote| quote.value)
     }
 
     pub(super) fn discounted_quote(
@@ -1470,7 +1514,7 @@ impl Seat<'_> {
         discount: i16,
         fee: i64,
         charge: bool,
-    ) -> Option<(i64, i64)> {
+    ) -> Option<InstallQuote> {
         let quote = self.install_quote(id, InstallFrom::Standard(discount.into()), fee, None)?;
         let charged = charge && definition(id)?.install_power().is_some_and(|n| n > 0);
         // An event consumes another grip card. Only buy a useful
@@ -1483,7 +1527,7 @@ impl Seat<'_> {
         } else {
             quote.value
         };
-        Some((value, quote.price))
+        Some(InstallQuote { value, ..quote })
     }
 
     /// Selection offers can have a zero menu price even when returning
@@ -1493,7 +1537,7 @@ impl Seat<'_> {
         id: PrintId,
         from: InstallFrom,
         fee: i64,
-        previous: Option<i64>,
+        previous: Option<&crate::accounts::InstallSpend>,
     ) -> Option<InstallQuote> {
         if id.card().kind == Kind::Program && self.new_install(id).space() < 0 {
             return None;
@@ -1505,7 +1549,7 @@ impl Seat<'_> {
         id: PrintId,
         from: InstallFrom,
         fee: i64,
-        previous: Option<i64>,
+        previous: Option<&crate::accounts::InstallSpend>,
     ) -> Option<InstallQuote> {
         let c = id.card();
         let d = definition(id)?;
@@ -1518,7 +1562,8 @@ impl Seat<'_> {
         {
             return None;
         }
-        let price = self.install_price(id, from, None, previous)?.0 + fee;
+        let (cash, paid) = self.install_price(id, from, None, previous)?;
+        let price = cash + fee;
         if price > self.credits {
             return None;
         }
@@ -1529,8 +1574,9 @@ impl Seat<'_> {
             ..Default::default()
         };
         Some(InstallQuote {
-            value: self.runner_play(&play, c, d),
+            value: self.with_payment(&paid, |s| s.play_value(&play, c, d)),
             price,
+            paid,
         })
     }
 
@@ -1580,7 +1626,7 @@ impl Seat<'_> {
         // Before buying the host, reserve its actual pool and sponsor payments.
         // After it resolves the live rig and balances already include them.
         let (fee, previous) = parent.map_or((0, None), |(id, price)| {
-            let (pool, spent) = self.install_payment(id, price, None, 0);
+            let (pool, spent) = self.install_payment(id, price, None);
             (pool, Some(spent))
         });
         if parent.is_some_and(|(id, _)| self.grip_install(id).space() < 0) {
@@ -1597,7 +1643,7 @@ impl Seat<'_> {
             {
                 return None;
             }
-            let quote = self.runner_install_value(id, from, fee, previous)?;
+            let quote = self.runner_install_value(id, from, fee, previous.as_ref())?;
             (quote.value > 0).then_some((quote.value, area))
         };
         let stack = self.remaining_stack().unwrap_or_default();
@@ -1756,7 +1802,7 @@ impl Seat<'_> {
         if self.hand.iter().any(|held| held.id == Some(id)) {
             return None;
         }
-        let (value, _) = self.discounted_quote(id, discount, fee, false)?;
+        let value = self.discounted_quote(id, discount, fee, false)?.value;
         (value > 0
             && self
                 .view
@@ -1830,7 +1876,7 @@ impl Seat<'_> {
     }
 
     fn recovery_bid(&self, id: PrintId, discount: i16, cash: i64) -> Option<i64> {
-        let (value, price) = self.discounted_quote(id, discount, 0, false)?;
+        let InstallQuote { value, price, .. } = self.discounted_quote(id, discount, 0, false)?;
         (price <= cash).then_some(value)
     }
 
@@ -1857,7 +1903,7 @@ impl Seat<'_> {
         }
         let payout = economy::loaded_payout(id, || self.fresh_virus_bonus(id))?;
         let (first, used) = self.install_price(id, InstallFrom::Standard(0), None, None)?;
-        let (second, _) = self.install_price(id, InstallFrom::Standard(0), None, Some(used))?;
+        let (second, _) = self.install_price(id, InstallFrom::Standard(0), None, Some(&used))?;
         let cash = self.credits - fee;
         if cash < first || cash - first + payout < second || payout <= second {
             return None;
@@ -1991,7 +2037,7 @@ impl Seat<'_> {
     /// before reserving the clear.
     pub(super) fn first_tag_install_bid(&self, cash: i64, clicks: i64, grip: i64) -> i64 {
         self.first_tag_purchase(cash, clicks, grip)
-            .map_or(0, |(_, bid, _)| bid)
+            .map_or(0, |(_, quote)| quote.value)
     }
 
     pub(super) fn first_tag_purchase(
@@ -1999,7 +2045,7 @@ impl Seat<'_> {
         cash: i64,
         clicks: i64,
         grip: i64,
-    ) -> Option<(&Seen, i64, i64)> {
+    ) -> Option<(&Seen, InstallQuote)> {
         if self.view.runner.tagged() || grip <= 0 {
             return None;
         }
@@ -2008,11 +2054,11 @@ impl Seat<'_> {
         self.hand
             .iter()
             .filter_map(|p| {
-                let (bid, price) = self.connection_quote(p.id?, discount, bank)?;
-                (!self.response_risk(grip - 1, cash - price, self.steal_threat()))
-                    .then_some((p, bid, price))
+                let quote = self.connection_quote(p.id?, discount, bank)?;
+                (!self.response_risk(grip - 1, cash - quote.price, self.steal_threat()))
+                    .then_some((p, quote))
             })
-            .max_by_key(|&(_, bid, _)| bid)
+            .max_by_key(|(_, quote)| quote.value)
     }
 
     pub(super) fn first_tag_discount(&self) -> Option<i16> {
@@ -2028,16 +2074,15 @@ impl Seat<'_> {
     }
 
     pub(super) fn connection_bid(&self, id: PrintId, discount: i16, bank: i64) -> Option<i64> {
-        self.connection_quote(id, discount, bank)
-            .map(|(bid, _)| bid)
+        self.connection_quote(id, discount, bank).map(|q| q.value)
     }
 
-    fn connection_quote(&self, id: PrintId, discount: i16, bank: i64) -> Option<(i64, i64)> {
+    fn connection_quote(&self, id: PrintId, discount: i16, bank: i64) -> Option<InstallQuote> {
         if id.card().kind != Kind::Resource || !id.card().has_subtype("connection") {
             return None;
         }
         self.discounted_quote(id, discount, 0, false)
-            .filter(|&(_, price)| price <= bank)
+            .filter(|q| q.price <= bank)
     }
 
     fn pick_recovered(&self) -> Option<usize> {

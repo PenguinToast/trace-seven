@@ -119,7 +119,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Usage::SuccessfulCentral,
             )],
             timing: crate::eligibility::Timing {
-                reads_stack: Some(|w| w.name == "approach-server" && w.first_central),
+                reads_stack: Some(|w| w.paid == PaidWindow::ApproachServer && w.first_central),
                 ..crate::eligibility::Timing::DEFAULT
             },
             reactions: &[Reaction::new(Event::FirstCentralSuccess, |g| {

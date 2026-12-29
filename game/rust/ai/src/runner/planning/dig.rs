@@ -38,7 +38,10 @@ pub(super) struct Draw {
 impl Seat<'_> {
     /// A second install may use neither the first install's discount nor
     /// an extra click granted for the first installation twice.
-    pub(in crate::runner) fn program_pair_cost(&self, ids: &[PrintId]) -> Option<Spend> {
+    pub(in crate::runner) fn program_pair_cost(
+        &self,
+        ids: &[PrintId],
+    ) -> Option<(Spend, crate::accounts::InstallSpend)> {
         let current = self
             .view
             .runner
@@ -58,16 +61,19 @@ impl Seat<'_> {
             .iter()
             .map(|&id| {
                 let (due, used) =
-                    self.install_price(id, InstallFrom::Standard(0), None, previous)?;
+                    self.install_price(id, InstallFrom::Standard(0), None, previous.as_ref())?;
                 previous = Some(used);
                 Some(due)
             })
             .sum::<Option<i64>>()?;
-        Some(Spend {
-            credits,
-            clicks: ids.len() as i64 - i64::from(joined),
-            cards: ids.len() as i64,
-        })
+        Some((
+            Spend {
+                credits,
+                clicks: ids.len() as i64 - i64::from(joined),
+                cards: ids.len() as i64,
+            },
+            previous.unwrap_or_default(),
+        ))
     }
 
     fn dig_goal<'a>(&self, site: &'a Server, run: &'a Offer, covered: bool) -> Option<Goal<'a>> {
@@ -193,7 +199,7 @@ impl Seat<'_> {
         if !self.programs_fit(draw.grip as i16, tools.iter().copied()) {
             return false;
         }
-        let Some(setup) = self.program_pair_cost(tools) else {
+        let Some((setup, paid)) = self.program_pair_cost(tools) else {
             return false;
         };
         let clicks = draw.clicks - setup.clicks;
@@ -211,8 +217,14 @@ impl Seat<'_> {
         };
         let source = via.and_then(definition);
         let mut remaining = clicks;
-        left += self.view.corp.bad_pub;
-        for (i, layer) in goal.site.ice.iter().enumerate() {
+        let mut funds = self.with_payment(&paid, |s| s.after_purchase(goal.site, None, false));
+        funds.held.preserve_stealth |= tools.iter().copied().any(Self::stealth_breaker);
+        left += funds.available();
+        let installed: Vec<_> = tools
+            .iter()
+            .map(|&id| seat.grip_install(id).program(goal.site))
+            .collect();
+        for (i, layer) in goal.site.ice.iter().enumerate().rev() {
             if source.is_some_and(|d| {
                 d.run_notes.automatic_bypass(
                     goal.site.ice.len() - i,
@@ -226,22 +238,15 @@ impl Seat<'_> {
             if !layer.rezzed {
                 return false;
             }
-            let quote = tools
+            let quote = installed
                 .iter()
-                .filter_map(|&id| {
-                    seat.cross_layer(
-                        layer,
-                        Some(&Seen {
-                            id: Some(id),
-                            installed_this_turn: true,
-                            ..Default::default()
-                        }),
-                        true,
-                    )
-                })
-                .chain(seat.cross_layer(layer, None, true))
-                .min_by_key(|q| (q.clicks, q.cards, q.credits));
-            let Some(price) = quote else { return false };
+                .filter_map(|tool| seat.funded_layer(layer, Some(tool), &funds))
+                .chain(seat.funded_layer(layer, None, &funds))
+                .min_by_key(|(q, _)| (q.clicks, q.cards, q.credits));
+            let Some((price, after)) = quote else {
+                return false;
+            };
+            funds = after;
             remaining -= price.clicks;
             left -= price.credits;
             grip -= price.cards;

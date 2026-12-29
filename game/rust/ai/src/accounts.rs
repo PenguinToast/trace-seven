@@ -62,13 +62,14 @@ pub(crate) struct Payer<'a> {
 
 #[derive(Clone)]
 struct AbilityAccount {
-    holder: Arc<str>,
+    holder: Holder,
     scope: CreditScope,
     accepts: fn(Spend) -> bool,
     recurring: bool,
     stealth: bool,
     children: Vec<Arc<str>>,
     host: Option<Arc<str>>,
+    initial: i64,
     remaining: i64,
 }
 
@@ -81,6 +82,106 @@ impl AbilityAccount {
                 .is_some_and(|target| self.children.iter().any(|uid| uid.as_ref() == target)),
             self.host.as_deref() == Some(user.ice),
         )
+    }
+}
+
+/// The charge is independent of who pays. Keep the printed target
+/// through settlement so the branch can query its actual balances.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct InstallCharge {
+    pub print: PrintId,
+    pub due: i64,
+}
+
+/// Holds the debits for a particular line of purchases. An empty debit
+/// can still follow a free purchase and consume the first install rebate.
+#[derive(Clone, Default, Debug, PartialEq, Eq)]
+pub(crate) struct InstallSpend {
+    current: Debits,
+    opening: Option<Debits>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd)]
+enum Holder {
+    Identity,
+    Installed(Arc<str>),
+    Projected(PrintId),
+}
+
+impl Holder {
+    fn of(p: &Seen) -> Self {
+        match p.id {
+            Some(id) if p.uid.is_empty() && id.card().kind == Kind::Identity => Self::Identity,
+            Some(id) if p.uid.is_empty() => Self::Projected(id),
+            _ => Self::Installed(Arc::from(p.uid.as_str())),
+        }
+    }
+}
+
+#[derive(Clone, Default, Debug, PartialEq, Eq)]
+struct Debits(Vec<(Holder, i64)>);
+
+impl Debits {
+    fn amount(&self, holder: &Holder) -> i64 {
+        self.0
+            .iter()
+            .find(|(h, _)| h == holder)
+            .map_or(0, |(_, n)| *n)
+    }
+
+    fn record(&mut self, holder: &Holder, amount: i64) {
+        if let Some((_, n)) = self.0.iter_mut().find(|(uid, _)| uid == holder) {
+            *n += amount;
+        } else {
+            self.0.push((holder.clone(), amount));
+        }
+    }
+}
+
+impl InstallSpend {
+    pub(crate) fn opening() -> Self {
+        Self {
+            opening: Some(Debits::default()),
+            ..Self::default()
+        }
+    }
+
+    fn record(&mut self, holder: &Holder, amount: i64) {
+        self.opening
+            .as_mut()
+            .unwrap_or(&mut self.current)
+            .record(holder, amount);
+    }
+
+    pub(crate) fn extend(&mut self, paid: &Self) {
+        for (holder, n) in &paid.current.0 {
+            self.record(holder, *n);
+        }
+        if let Some(opening) = &paid.opening {
+            let after = self.opening.get_or_insert_default();
+            for (holder, n) in &opening.0 {
+                after.record(holder, *n);
+            }
+        }
+    }
+
+    pub(crate) fn total(&self) -> i64 {
+        self.current
+            .0
+            .iter()
+            .chain(self.opening.iter().flat_map(|b| &b.0))
+            .map(|(_, n)| n)
+            .sum()
+    }
+
+    /// Reprice the next action against the surviving rig. A sponsor
+    /// leaving play takes its debit with it, never another card's.
+    fn apply(&self, funds: &mut AbilityFunds) {
+        for (uid, n) in &self.opening.as_ref().unwrap_or(&self.current).0 {
+            if let Some(account) = funds.accounts.iter_mut().find(|a| a.holder == *uid) {
+                account.remaining = (account.remaining - n).max(0);
+            }
+        }
     }
 }
 
@@ -100,6 +201,18 @@ impl AbilityFunds {
     /// Never use the sum as a quote for a particular activation.
     pub(crate) fn total(&self) -> i64 {
         self.accounts.iter().map(|a| a.remaining).sum()
+    }
+
+    /// Enter a follow-up projection with actual debits, including
+    /// activations sharing an account with a later install.
+    pub(crate) fn spent(&self) -> InstallSpend {
+        let mut paid = InstallSpend::default();
+        for account in &self.accounts {
+            if account.remaining < account.initial {
+                paid.record(&account.holder, account.initial - account.remaining);
+            }
+        }
+        paid
     }
 
     /// Search compares balances only within one fixed set of holders.
@@ -155,6 +268,14 @@ impl AbilityFunds {
     // Run-wide accounts share the ordinary budget. Prefer other
     // expiring money first, then cap the remaining qualifier at what
     // is physically left after an entry fee, bypass or ordinary debit.
+    pub(crate) fn ordinary_stealth(&self) -> i64 {
+        self.ordinary_stealth
+    }
+
+    pub(crate) fn set_ordinary_stealth(&mut self, amount: i64) {
+        self.ordinary_stealth = amount;
+    }
+
     pub(crate) fn retain_ordinary(&mut self, left: i64) {
         self.ordinary_stealth = self.ordinary_stealth.min(left.max(0));
     }
@@ -188,28 +309,55 @@ impl AbilityFunds {
         Some(())
     }
 
-    fn consume(&mut self, user: Payer<'_>, mut amount: i64, stealth: Option<bool>) {
-        if amount == 0 {
-            return;
+    fn consume(&mut self, user: Payer<'_>, amount: i64, stealth: Option<bool>) {
+        let unpaid = self.charge(
+            amount,
+            |a| stealth.is_none_or(|needed| a.stealth == needed) && a.allows(user),
+            |_, _| {},
+        );
+        debug_assert_eq!(unpaid, 0);
+    }
+
+    /// Install and activation may draw from the very same holder. A
+    /// source's scope orders eligible accounts, it never grants permission.
+    pub(crate) fn install(&mut self, charge: InstallCharge) -> i64 {
+        self.fund_install(charge, |_, _| {})
+    }
+
+    fn fund_install(&mut self, charge: InstallCharge, paid: impl FnMut(&Holder, i64)) -> i64 {
+        self.charge(
+            charge.due,
+            |a| (a.accepts)(Spend::Install(charge.print)),
+            paid,
+        )
+    }
+
+    fn charge(
+        &mut self,
+        mut amount: i64,
+        accepts: impl Fn(&AbilityAccount) -> bool,
+        mut paid: impl FnMut(&Holder, i64),
+    ) -> i64 {
+        if amount <= 0 {
+            return 0;
         }
         let mut eligible: Vec<_> = self
             .accounts
             .iter_mut()
-            .filter(|a| {
-                a.remaining > 0
-                    && stealth.is_none_or(|needed| a.stealth == needed)
-                    && a.allows(user)
-            })
+            .filter(|a| a.remaining > 0 && accepts(a))
             .collect();
         let mut scopes: Vec<_> = eligible.iter().map(|a| a.scope).collect();
-        while amount > 0 {
-            let i = CreditScope::first_narrowest(&scopes).expect("debit exceeds quote");
+        while amount > 0
+            && let Some(i) = CreditScope::first_narrowest(&scopes)
+        {
             scopes.remove(i);
             let a = eligible.remove(i);
             let n = amount.min(a.remaining);
             amount -= n;
             a.remaining -= n;
+            paid(&a.holder, n);
         }
+        amount
     }
 
     pub(crate) fn load(&mut self, id: PrintId, remaining: i64) {
@@ -256,11 +404,25 @@ impl AbilityFunds {
                     (|spend| matches!(spend, Spend::Ability(id) if id.card().kind == Kind::Program))
                         as fn(Spend) -> bool,
                 )
+            } else if d.modifiers.iter().any(|m| {
+                matches!(
+                    m,
+                    Modifier::CompanionCredits {
+                        spend: CompanionSpend::NonConnectionInstall,
+                        ..
+                    }
+                )
+            }) {
+                (
+                    NonConnectionInstall,
+                    trace7_rules::pay::CreditSource::companion_install as fn(Spend) -> bool,
+                )
             } else {
                 return;
             };
         let account = AbilityAccount {
-            holder: Arc::from(p.uid.as_str()),
+            holder: Holder::of(p),
+            initial: remaining,
             remaining,
             scope,
             accepts,
@@ -293,7 +455,7 @@ impl AbilityFunds {
 
 /// Keep the physical balances separate even for identical spending rules.
 /// A surplus on one card cannot satisfy another card's refill target.
-#[derive(Clone, PartialEq)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 struct RunAccount {
     /// A proposal has no live installation handle. It enters this
     /// branch once, at the install step, and never matches an old copy.
@@ -301,9 +463,10 @@ struct RunAccount {
     scope: CreditScope,
     remaining: i64,
     target: Option<i64>,
+    stealth: bool,
 }
 
-#[derive(Clone, Default, PartialEq)]
+#[derive(Clone, Default, PartialEq, Eq, Hash)]
 pub(crate) struct RunFunds(Vec<RunAccount>);
 
 fn run_spend(site: &str) -> Spend {
@@ -321,6 +484,7 @@ impl RunFunds {
             (site == "hq").then_some(CreditScope::HqRun),
             matches!(site, "hq" | "rd" | "archives").then_some(CreditScope::CentralRun),
             Some(CreditScope::Run),
+            Some(CreditScope::Any),
         ]
         .into_iter()
         .flatten()
@@ -330,13 +494,35 @@ impl RunFunds {
     /// Grants pay first, so the surviving portion of eligible accounts
     /// is capped by that quote's remaining non-pool money. Never add it.
     pub(crate) fn retain_unspent(&mut self, site: &str, left: i64) {
-        let available: i64 = self
-            .0
+        self.pay(site, (self.available(site) - left.max(0)).max(0));
+    }
+
+    /// A mandatory Stealth cost may have bypassed expiring grants.
+    /// Carry that physical payment even when the grants still cover the fee.
+    pub(crate) fn retain_balances(&mut self, site: &str, left: i64, stealth_left: i64) {
+        let remaining = stealth_left.clamp(0, left.max(0));
+        let spent = (self.stealth(site) - remaining).max(0);
+        self.charge(site, spent, |a| a.stealth);
+        self.charge(site, (self.available(site) - left.max(0)).max(0), |a| {
+            !a.stealth
+        });
+    }
+
+    fn eligible<'a>(&'a self, site: &'a str) -> impl Iterator<Item = &'a RunAccount> {
+        self.0
             .iter()
-            .filter(|a| Self::scopes(site).any(|scope| scope == a.scope))
+            .filter(move |a| Self::scopes(site).any(|scope| scope == a.scope))
+    }
+
+    pub(crate) fn available(&self, site: &str) -> i64 {
+        self.eligible(site).map(|a| a.remaining).sum()
+    }
+
+    pub(crate) fn stealth(&self, site: &str) -> i64 {
+        self.eligible(site)
+            .filter(|a| a.stealth)
             .map(|a| a.remaining)
-            .sum();
-        self.pay(site, (available - left.max(0)).max(0));
+            .sum()
     }
 
     fn ordered(mut accounts: Vec<RunAccount>) -> Self {
@@ -354,15 +540,19 @@ impl RunFunds {
             .recurring
             .map(|r| r.accepts)
             .or(d.hosted_credits)?;
-        let eligible = match d.credit_scope {
-            CreditScope::HqRun => accepts(run_spend("hq")),
-            CreditScope::CentralRun => accepts(run_spend("rd")) && accepts(run_spend("hq")),
-            CreditScope::Run => {
-                accepts(run_spend("remote")) && accepts(run_spend("rd")) && accepts(run_spend("hq"))
-            }
-            _ => false,
-        };
-        eligible.then_some(d.credit_scope)
+        // The predicate grants permission. The advice scope is needed
+        // only to spend a narrower run-only sponsor before a flexible one.
+        match (
+            accepts(run_spend("hq")),
+            accepts(run_spend("rd")),
+            accepts(run_spend("remote")),
+        ) {
+            (true, true, true) if d.credit_scope == CreditScope::Any => Some(CreditScope::Any),
+            (true, true, true) => Some(CreditScope::Run),
+            (true, true, false) => Some(CreditScope::CentralRun),
+            (true, false, false) => Some(CreditScope::HqRun),
+            _ => None,
+        }
     }
 
     pub(crate) fn refreshed(mut self) -> Self {
@@ -386,17 +576,43 @@ impl RunFunds {
                 return false;
             };
             old.target = current.target;
+            if old.target.is_none() {
+                old.remaining = old.remaining.min(current.remaining);
+            }
             true
         });
         next.extend(projected.0.iter().filter(|p| p.holder.is_none()).cloned());
         Self::ordered(next)
     }
 
+    /// Apply a planned purchase on the balances remaining after earlier
+    /// visits. A spent flexible sponsor moves its unpaid share to the pool.
+    pub(crate) fn purchase(&mut self, paid: &InstallSpend) -> i64 {
+        let debits = paid.opening.as_ref().unwrap_or(&paid.current);
+        let mut short = 0;
+        for account in &mut self.0 {
+            let Some(uid) = &account.holder else { continue };
+            let holder = if uid.is_empty() {
+                Holder::Identity
+            } else {
+                Holder::Installed(uid.clone())
+            };
+            let due = debits.amount(&holder);
+            short += (due - account.remaining).max(0);
+            account.remaining = (account.remaining - due).max(0);
+        }
+        short
+    }
+
     /// Pass only a bill incurred during the run, after expiring grants.
     /// Return the remainder due from the permanent credit pool.
-    pub(crate) fn pay(&mut self, site: &str, mut fee: i64) -> i64 {
+    pub(crate) fn pay(&mut self, site: &str, fee: i64) -> i64 {
+        self.charge(site, fee, |_| true)
+    }
+
+    fn charge(&mut self, site: &str, mut fee: i64, accepts: impl Fn(&RunAccount) -> bool) -> i64 {
         for scope in Self::scopes(site) {
-            for a in self.0.iter_mut().filter(|a| a.scope == scope) {
+            for a in self.0.iter_mut().filter(|a| a.scope == scope && accepts(a)) {
                 let paid = run_charge(fee, a.remaining);
                 fee = paid.pool;
                 a.remaining = paid.left;
@@ -432,9 +648,11 @@ impl Seat<'_> {
     }
 
     pub(crate) fn run_funds(&self) -> RunFunds {
+        let identity = self.identity_account();
         let accounts = self
             .rig()
             .filter(|p| !p.suppressed)
+            .chain(identity.as_ref())
             .filter_map(|p| {
                 let d = account_text(p)?;
                 let scope = RunFunds::scope(d)?;
@@ -451,8 +669,9 @@ impl Seat<'_> {
                 Some(RunAccount {
                     holder: (!proposed).then(|| Arc::from(p.uid.as_str())),
                     scope,
-                    remaining: p.counters.credit,
+                    remaining: self.available_balance(p, d, p.counters.credit, false, self.rig()),
                     target,
+                    stealth: p.id.is_some_and(|id| id.card().has_subtype("stealth")),
                 })
             })
             .collect::<Vec<_>>();
@@ -523,6 +742,32 @@ impl Seat<'_> {
     /// Pay before the run starts using this turn's live balances.
     pub(crate) fn event_payment(&self, id: PrintId, charge: i64) -> trace7_rules::pay::EventDebit {
         let mut funds = self.view.runner.prices.funds;
+        if let Some(paid) = self.restricted_spend
+            && paid.total() > 0
+        {
+            let used = self
+                .rig()
+                .filter_map(|p| {
+                    let d = account_text(p)?;
+                    let accepts = d
+                        .bonuses
+                        .recurring
+                        .map(|r| r.accepts)
+                        .or(d.hosted_credits)?;
+                    if !accepts(Spend::Ordinary)
+                        || !(accepts(Spend::PlayRunEvent) || accepts(Spend::PlayEvent))
+                    {
+                        return None;
+                    }
+                    let holder = Holder::of(p);
+                    Some(
+                        paid.current.amount(&holder)
+                            + paid.opening.as_ref().map_or(0, |b| b.amount(&holder)),
+                    )
+                })
+                .sum();
+            funds.reserve_shared(used);
+        }
         funds.pay(id, charge)
     }
 
@@ -531,7 +776,7 @@ impl Seat<'_> {
         retired: Option<&'a Seen>,
     ) -> impl Iterator<Item = &'a Seen> + Clone {
         self.rig()
-            .filter(move |p| retired.is_none_or(|old| old.uid != p.uid))
+            .filter(move |p| retired.is_none_or(|old| !crate::leaves_with(old, p)))
     }
 
     fn install_window(&self, window: InstallWindow) -> InstallWindow {
@@ -558,14 +803,13 @@ impl Seat<'_> {
     }
 
     /// A previous program consumes first-use rebates even when free.
-    /// Carry its restricted spend so two purchases cannot share a balance.
     pub(crate) fn install_price(
         &self,
         id: PrintId,
         from: InstallFrom,
         retired: Option<&Seen>,
-        previous: Option<i64>,
-    ) -> Option<(i64, i64)> {
+        previous: Option<&InstallSpend>,
+    ) -> Option<(i64, InstallSpend)> {
         self.install_price_on(id, from, previous, self.survivors(retired))
     }
 
@@ -573,18 +817,27 @@ impl Seat<'_> {
         &self,
         id: PrintId,
         from: InstallFrom,
-        previous: Option<i64>,
+        previous: Option<&InstallSpend>,
         rig: impl Iterator<Item = &'a Seen> + Clone,
-    ) -> Option<(i64, i64)> {
-        let window = if previous.is_some() {
+    ) -> Option<(i64, InstallSpend)> {
+        let charge = self.install_charge_on(id, from, previous.is_some(), rig.clone())?;
+        Some(self.install_payment_on(charge, InstallWindow::Current, previous, rig))
+    }
+
+    pub(crate) fn install_charge_on<'a>(
+        &self,
+        id: PrintId,
+        from: InstallFrom,
+        after_program: bool,
+        rig: impl Iterator<Item = &'a Seen> + Clone,
+    ) -> Option<InstallCharge> {
+        let window = if after_program {
             InstallWindow::AfterProgram
         } else {
             self.install_window(InstallWindow::Current)
         };
-        let due = self
-            .view
-            .projected_install_cost(id, from, window, rig.clone())?;
-        Some(self.install_payment_on(id, due, window, Some(previous.unwrap_or_default()), rig))
+        let due = self.view.projected_install_cost(id, from, window, rig)?;
+        Some(InstallCharge { print: id, due })
     }
 
     /// Forecast an opening purchase or the program found by an opening
@@ -593,8 +846,8 @@ impl Seat<'_> {
         &self,
         id: PrintId,
         retired: Option<&Seen>,
-        previous: Option<i64>,
-    ) -> Option<(i64, i64)> {
+        previous: Option<&InstallSpend>,
+    ) -> Option<(i64, InstallSpend)> {
         let window = if previous.is_some() {
             InstallWindow::NextTurnAfterProgram
         } else {
@@ -602,94 +855,105 @@ impl Seat<'_> {
         };
         let due = self.install_cost(id, InstallFrom::Standard(0), retired, window)?;
         Some(self.install_payment_on(
-            id,
-            due,
+            InstallCharge { print: id, due },
             window,
-            Some(previous.unwrap_or_default()),
+            previous,
             self.survivors(retired),
         ))
     }
 
-    /// Portion of a live quoted purchase due from the pool and total
-    /// installation funds committed so far.
+    /// A live quote has already applied its discounts and taxes.
     pub(crate) fn install_payment(
         &self,
         id: PrintId,
         due: i64,
         retired: Option<&Seen>,
-        used: i64,
-    ) -> (i64, i64) {
+    ) -> (i64, InstallSpend) {
         self.install_payment_on(
-            id,
-            due,
+            InstallCharge { print: id, due },
             InstallWindow::Current,
-            Some(used),
+            None,
             self.survivors(retired),
         )
     }
 
-    /// If the branch lacks an earlier purchase's debit, reserve all
-    /// current balances. A later refresh can still supply new credits.
     pub(crate) fn uncommitted_install(
         &self,
         id: PrintId,
         window: InstallWindow,
         offer: Option<&Offer>,
     ) -> Option<i64> {
-        let fee = match offer {
+        let due = match offer {
             Some(a) => cost(a),
             None => self.install_cost(id, InstallFrom::Standard(0), None, window)?,
         };
-        let used = self.projected_install.is_none().then_some(0);
-        Some(self.install_payment_on(id, fee, window, used, self.rig()).0)
+        Some(
+            self.install_payment_on(InstallCharge { print: id, due }, window, None, self.rig())
+                .0,
+        )
     }
 
-    /// Only dedicated installation accounts enter this sum. Shared run
-    /// and breaker credits are already allocated to passage.
     fn install_payment_on<'a>(
         &self,
-        id: PrintId,
-        due: i64,
+        charge: InstallCharge,
         window: InstallWindow,
-        used: Option<i64>,
+        previous: Option<&InstallSpend>,
         rig: impl Iterator<Item = &'a Seen> + Clone,
-    ) -> (i64, i64) {
-        let reserved = used.unwrap_or_default();
-        if due <= 0 {
-            return (0, reserved);
+    ) -> (i64, InstallSpend) {
+        let mut spent = previous.cloned().unwrap_or_else(|| {
+            if window.next_turn() {
+                InstallSpend::opening()
+            } else {
+                InstallSpend::default()
+            }
+        });
+        if charge.due <= 0 {
+            return (0, spent);
         }
-        let funds = rig
-            .clone()
-            .filter(|p| !p.suppressed && (window.next_turn() || p.counters.credit > 0))
-            .filter_map(|p| {
-                let d = account_text(p)?;
-                let accepts = if d.modifiers.iter().any(|m| {
-                    matches!(
-                        m,
-                        Modifier::CompanionCredits {
-                            spend: CompanionSpend::NonConnectionInstall,
-                            ..
-                        }
-                    )
-                }) {
-                    !id.card().has_subtype("connection")
-                } else {
-                    (d.credit_scope == CreditScope::Install
-                        || d.credit_scope.narrower_than(CreditScope::Install))
-                        && d.bonuses
-                            .recurring
-                            .map(|r| r.accepts)
-                            .or(d.hosted_credits)
-                            .is_some_and(|accepts| accepts(Spend::Install(id)))
-                };
-                let remaining = if used.is_some() { p.counters.credit } else { 0 };
-                accepts.then(|| {
-                    self.available_balance(p, d, remaining, window.next_turn(), rig.clone())
-                })
-            })
-            .sum::<i64>();
-        let paid = (funds - reserved).clamp(0, due);
-        (due - paid, reserved + paid)
+        let mut funds = self.purchase_accounts(window, rig);
+        spent.apply(&mut funds);
+        let due = funds.fund_install(charge, |holder, n| spent.record(holder, n));
+        (due, spent)
+    }
+
+    fn purchase_accounts<'a>(
+        &self,
+        window: InstallWindow,
+        rig: impl Iterator<Item = &'a Seen> + Clone,
+    ) -> AbilityFunds {
+        let mut funds = AbilityFunds::default();
+        let mut add = |p: &Seen| {
+            let Some(d) = account_text(p) else { return };
+            // A bare hypothetical rig with no known prior payment must
+            // keep unknown current funds reserved until the next refresh.
+            let remaining = if self.projected_install.is_some() && self.restricted_spend.is_none() {
+                0
+            } else {
+                p.counters.credit
+            };
+            let n = self.available_balance(p, d, remaining, window.next_turn(), rig.clone());
+            funds.add(p, std::iter::empty(), d, n);
+        };
+        rig.clone().filter(|p| !p.suppressed).for_each(&mut add);
+        if let Some(identity) = self.identity_account() {
+            add(&identity);
+        }
+        funds
+    }
+
+    /// The event quote already charged event-only accounts. Its flexible
+    /// share also leaves the rig before the next installation.
+    pub(crate) fn event_sponsors(&self, shared: i64) -> InstallSpend {
+        let mut spent = InstallSpend::default();
+        if shared > 0 {
+            self.purchase_accounts(InstallWindow::Current, self.rig())
+                .charge(
+                    shared,
+                    |a| (a.accepts)(Spend::Ordinary) && (a.accepts)(Spend::PlayRunEvent),
+                    |holder, n| spent.record(holder, n),
+                );
+        }
+        spent
     }
 
     fn available_balance<'a>(
@@ -700,11 +964,40 @@ impl Seat<'_> {
         next_turn: bool,
         rig: impl Iterator<Item = &'a Seen>,
     ) -> i64 {
-        if next_turn && let Some(r) = d.bonuses.recurring {
-            refreshed_credits(remaining, self.recurring_target(p, r.amount, rig))
-        } else {
-            remaining
+        let opening = self.restricted_spend.and_then(|s| s.opening.as_ref());
+        let holder = self.restricted_spend.map(|_| Holder::of(p));
+        let debit = |charges: &Debits| holder.as_ref().map_or(0, |h| charges.amount(h));
+        let spent = self.restricted_spend.map_or(0, |s| debit(&s.current));
+        let mut available = (remaining - spent).max(0);
+        // An opening install consumes the refill. A current install does
+        // not. Finite hosted credits pass through this boundary unchanged.
+        if (next_turn || opening.is_some())
+            && let Some(r) = d.bonuses.recurring
+        {
+            available = refreshed_credits(available, self.recurring_target(p, r.amount, rig));
         }
+        (available - opening.map_or(0, debit)).max(0)
+    }
+
+    pub(crate) fn with_payment<T>(
+        &self,
+        paid: &InstallSpend,
+        evaluate: impl FnOnce(&Seat<'_>) -> T,
+    ) -> T {
+        let mut combined;
+        let paid = if let Some(previous) = self.restricted_spend {
+            combined = previous.clone();
+            combined.extend(paid);
+            &combined
+        } else {
+            paid
+        };
+        evaluate(&Seat {
+            restricted_spend: Some(paid),
+            estimates: Default::default(),
+            new_server: Server::default(),
+            ..*self
+        })
     }
 
     /// Credits actually available on the current run. Temporary credits
@@ -752,6 +1045,18 @@ impl Seat<'_> {
         self.accounts_after(site, None, None, false)
     }
 
+    /// Fund a purchase before categorizing the leftover accounts. The
+    /// same holder may qualify for ordinary run costs and for an install.
+    pub(crate) fn funded_accounts(
+        &self,
+        site: &Server,
+        installed: Option<&Seen>,
+        retired: Option<&Seen>,
+        paid: &InstallSpend,
+    ) -> RunnerAccounts {
+        self.with_payment(paid, |s| s.accounts_after(site, installed, retired, false))
+    }
+
     pub(crate) fn accounts_after(
         &self,
         site: &Server,
@@ -770,18 +1075,15 @@ impl Seat<'_> {
         }
         let run = run_spend(&site.id);
         let rig = || {
-            self.rig_with(installed).filter(|p| {
-                !p.suppressed
-                    && retired.is_none_or(|old| {
-                        old.uid != p.uid && !old.hosted.iter().any(|child| child.uid == p.uid)
-                    })
-            })
+            self.rig_with(installed)
+                .filter(|p| !p.suppressed && retired.is_none_or(|old| !crate::leaves_with(old, p)))
         };
         let identity = self.identity_account();
-        for p in rig()
-            .chain(identity.as_ref())
-            .filter(|p| next_turn || p.counters.credit > 0)
-        {
+        for p in rig().chain(identity.as_ref()).filter(|p| {
+            next_turn
+                || self.restricted_spend.is_some_and(|s| s.opening.is_some())
+                || p.counters.credit > 0
+        }) {
             let Some(d) = account_text(p) else { continue };
             let balance = self.available_balance(p, d, p.counters.credit, next_turn, rig());
             if balance <= 0 {
@@ -811,7 +1113,7 @@ impl Seat<'_> {
         }
         // Only visible tools inform both seats' forecasts. The paying
         // player may also know of future uses in hidden zones.
-        if bank.program.accounts.iter().any(|a| a.stealth) {
+        if bank.program.ordinary_stealth > 0 || bank.program.accounts.iter().any(|a| a.stealth) {
             bank.program.preserve_stealth = rig().filter_map(|p| p.id).any(Self::stealth_breaker);
         }
         bank

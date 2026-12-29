@@ -5,7 +5,7 @@ use crate::shared::prelude::*;
 const GRID_COUNTERS: u8 = 2;
 
 fn purge_window(w: &crate::eligibility::Window<'_>) -> bool {
-    w.runner.purge_before(w.name)
+    w.runner.purge_before(w.paid)
 }
 
 pub(crate) const CARDS: crate::Definitions = &[
@@ -15,7 +15,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             timing: crate::eligibility::Timing {
                 before_approach: true,
                 smart_rez: Some(|w| {
-                    w.name == "approach-ice" && w.at_server && w.approached.is_some()
+                    w.paid == PaidWindow::ApproachIce && w.at_server && w.approached.is_some()
                 }),
                 ..crate::eligibility::Timing::DEFAULT
             },
@@ -108,21 +108,21 @@ pub(crate) const CARDS: crate::Definitions = &[
             }),
             timing: crate::eligibility::Timing {
                 after_discard_move: Some(2),
-                smart_stop: Some(|w| match w.name {
-                    "end-window" => w.active == Side::Runner,
-                    "start-window" => w.active == Side::Corp && w.early_advance,
-                    "approach-server" => w.at_server,
+                smart_stop: Some(|w| match w.paid {
+                    PaidWindow::End => w.active == Side::Runner,
+                    PaidWindow::Start => w.active == Side::Corp && w.early_advance,
+                    PaidWindow::ApproachServer => w.at_server,
                     _ => false,
                 }),
                 smart_bluff: Some(|w| {
-                    w.name == "end-window"
+                    w.paid == PaidWindow::End
                         && w.active == Side::Runner
                         && w.advancement >= 2
                         && w.other_hidden_root
                         && !w.used
                 }),
                 smart_rez: Some(|w| {
-                    w.name == "end-window"
+                    w.paid == PaidWindow::End
                         && w.active == Side::Runner
                         && w.advancement >= 2
                         && (w.other_hidden_root || w.other_advanceable_root)

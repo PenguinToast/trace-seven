@@ -47,7 +47,7 @@ struct Schedule<'a> {
     model: &'a Pressure,
     time: &'a Timeline<'a>,
     live: &'a Path,
-    upgrade: Option<(&'a Path, [i64; 2])>,
+    upgrade: Option<(&'a Path, [(i64, crate::accounts::InstallSpend); 2])>,
     draw: bool,
     wait: bool,
     limit: i64,
@@ -138,7 +138,9 @@ impl Schedule<'_> {
             return self.continue_from(at);
         };
         after.bank = bank;
-        after.funds.retain_unspent(&v.funding_site, crossing.left);
+        after
+            .funds
+            .retain_balances(&v.funding_site, crossing.left, v.run_stealth);
         // A publicly known breach was already paid by the tactical
         // branch, including any theft fees, cards and clicks.
         if settled.is_some() {
@@ -170,7 +172,8 @@ impl Schedule<'_> {
                 grip: after.grip - count * cost.cards,
                 ..after.clone()
             };
-            hit.funds.retain_unspent(&v.funding_site, theft.left);
+            hit.funds
+                .retain_balances(&v.funding_site, theft.left, v.run_stealth);
             let hit = self.continue_from(hit);
             if self.required.is_some() && !hit.is_finite() {
                 return f64::NEG_INFINITY;
@@ -266,7 +269,7 @@ impl Schedule<'_> {
     fn continue_from(&self, at: State) -> f64 {
         let t = at.bank.turn;
         let path = if at.bank.used(INSTALL) {
-            self.upgrade.unwrap().0
+            self.upgrade.as_ref().unwrap().0
         } else {
             self.live
         };
@@ -305,21 +308,22 @@ impl Schedule<'_> {
                 }
             }
         }
-        if let Some((path, purchase)) = self.upgrade
+        if let Some((path, purchase)) = &self.upgrade
             && !at.bank.used(INSTALL)
             && at.grip >= path.tool.as_ref().unwrap().grip
             && (t > 0 || !self.wait)
-            && let Some(paid) = self
-                .time
-                .pay(at.bank, 1, purchase[usize::from(t > 0)])
-                .and_then(|b| b.once(INSTALL))
         {
-            best = best.max(self.continue_from(State {
-                bank: paid,
-                funds: at.funds.after_install(&path.now),
-                grip: at.grip - path.tool.as_ref().unwrap().grip,
-                ..at
-            }));
+            let (price, debit) = &purchase[usize::from(t > 0)];
+            let mut funds = at.funds.clone();
+            let due = price + funds.purchase(debit);
+            if let Some(bank) = self.time.pay(at.bank, 1, due).and_then(|b| b.once(INSTALL)) {
+                best = best.max(self.continue_from(State {
+                    bank,
+                    funds: funds.after_install(&path.now),
+                    grip: at.grip - path.tool.as_ref().unwrap().grip,
+                    ..at
+                }));
+            }
         }
         if at.left == 0 || at.bank.clicks == 0 {
             return best;
@@ -506,11 +510,12 @@ impl Pressure {
                 }
             }
         }
-        let mut funds = live.now.clone();
+        let mut funds = s.run_funds();
         if let Some((v, settled)) = visit {
-            funds.retain_unspent(
+            funds.retain_balances(
                 &v.funding_site,
                 settled.map_or(v.temporary, |b| b.funds.temporary),
+                v.run_stealth,
             );
         } else if let Some(site) = s.view.access_server.as_deref() {
             // An unpriced live access has no committed split. Reserve its
@@ -616,10 +621,9 @@ impl Pressure {
                 if !held && (drawn + extra == 0 || tool.stack == 0) {
                     continue;
                 }
-                let price = |window| s.uncommitted_install(tool.id, window, None);
                 let (Some(now), Some(next)) = (
-                    price(InstallWindow::Current),
-                    price(InstallWindow::NextTurn),
+                    install.price(0, None),
+                    s.opening_install_price(tool.id, None, None),
                 ) else {
                     continue;
                 };

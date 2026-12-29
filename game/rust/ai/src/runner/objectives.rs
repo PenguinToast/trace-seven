@@ -334,29 +334,12 @@ impl Seat<'_> {
             .filter(|p| rules(*p).is_some_and(|d| self.central_payoff(d)))
             .map(|p| i64::from(printed(p).and_then(|f| f.cost).unwrap_or(0)))
             .min()?;
-        let mut grip = self.hand.len() as i64;
-        let mut remaining = self.credits - fee - reserve;
-        let mut stored = true;
-        let mut held = self.sweep_accounts();
-        let plan = self.sweep_allocation(&held);
-        for server in self.view.servers.iter().filter(|s| {
-            matches!(s.id.as_str(), "hq" | "rd" | "archives")
-                && !self.view.central_runs.contains(&s.id)
-        }) {
-            let extra = if server.id == target.id { funding } else { 0 };
-            remaining -= self.sweep_payment(
-                server,
-                self.view.corp.bad_pub + extra,
-                self.view.runner.passage.outer_ice_block,
-                &mut held,
-                &mut stored,
-                &mut grip,
-                plan.as_ref(),
-            )?;
-        }
-        if remaining < 0 {
-            return None;
-        }
+        let remaining = self.sweep_balance(
+            self.credits - fee - reserve,
+            Some((target, funding)),
+            self.view.runner.passage.outer_ice_block,
+            true,
+        )?;
         // The movement budget above pays the cheapest eligible payoff.
         // Check the actual point event's price before promoting the route.
         if self.hand.iter().any(|p| {

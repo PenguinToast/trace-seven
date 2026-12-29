@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use subtle::ConstantTimeEq;
 use trace7_entropy::tag;
+use trace7_live::manual::priority::PaidWindow;
 use trace7_live::manual::{Phase, view};
 
 const MISSING: &str = "That next action is unavailable.";
@@ -46,7 +47,7 @@ impl Click {
 
 fn pass(game: &ManualMatch, side: Side) -> Option<usize> {
     let state = game.trusted_game();
-    if state.window() != Some("response") || state.run.is_some() {
+    if state.paid_window() != Some(PaidWindow::Response) || state.run.is_some() {
         return None;
     }
     game.menu(side).iter().position(|a| *a == Action::Continue)
@@ -57,7 +58,7 @@ fn pass(game: &ManualMatch, side: Side) -> Option<usize> {
 fn after_passes(game: &ManualMatch, side: Side, waiting: bool) -> Option<ManualMatch> {
     let state = game.trusted_game();
     if state.phase != Phase::Response
-        || state.window() != Some("response")
+        || state.paid_window() != Some(PaidWindow::Response)
         || state.active != side
         || state.passed != waiting
         || state.side != if waiting { side.other() } else { side }

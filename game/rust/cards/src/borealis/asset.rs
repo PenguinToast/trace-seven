@@ -61,7 +61,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             }),
             timing: Timing {
                 smart_rez: Some(|w| {
-                    w.name == "approach-server"
+                    w.paid == PaidWindow::ApproachServer
                         && match w.server {
                             Some("hq") => true,
                             Some("archives") => w.runner.facedown_in_archives(),
@@ -70,8 +70,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                         }
                 }),
                 smart_stop: Some(|w| {
-                    (w.name == "start-window" && (w.rd == 0 || w.early_advance))
-                        || (w.name == "approach-server"
+                    (w.paid == PaidWindow::Start && (w.rd == 0 || w.early_advance))
+                        || (w.paid == PaidWindow::ApproachServer
                             && (w.at_server || matches!(w.server, Some("hq" | "rd" | "archives"))))
                 }),
                 ..Timing::DEFAULT
@@ -128,7 +128,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     ice.rezzed && (ice.has_subtype)("bioroid")
                 })),
                 smart_rez: Some(|w| {
-                    w.name == "approach-ice"
+                    w.paid == PaidWindow::ApproachIce
                         && w.approached
                             .is_some_and(|id| id.card().has_subtype("bioroid"))
                 }),
@@ -220,7 +220,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             timing: Timing {
                 smart_rez: Some(|w| {
-                    w.name == "response"
+                    w.paid == PaidWindow::Response
                         && w.active == Side::Runner
                         && w.runner_clicks == 0
                         && w.runner.grip_at_limit()
@@ -246,7 +246,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             )],
             timing: Timing {
                 smart_rez: Some(|w| {
-                    w.name == "approach-server" && w.runner.can_trash_first_corp_card()
+                    w.paid == PaidWindow::ApproachServer && w.runner.can_trash_first_corp_card()
                 }),
                 ..Timing::DEFAULT
             },

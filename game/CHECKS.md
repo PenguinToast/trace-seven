@@ -128,6 +128,12 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Extra accesses, deposits and private draws · December 28, 2026
+
+All 45 Chromium and 35 WebKit profiles passed with mounted decision and replay components. These included the short landscape phones, all ten iPhone Duo windows, a fold resize and the display and safe-area overrides. Both hands used real native seat snapshots, with English on the right and German on the left. Touch, keyboard and pointer checks selected every offered power, virus, free access and deposit option, plus each of three private draw triggers. They checked the submitted key, visible control width, replay captions and seeking on all twelve recorded replies. The previous reader retained the operands. These were emulated layouts without physical devices, screen readers or a full match on each viewport.
+
+The [native board check](#native-board-check) decoded 28,867 boards and 40,318 moves, rendered 14,587 panels and checked 982 gameplay keys from 562 tests. The isolated socket database check included delivery and a cold reopen for both seats. Sixteen separate server walks compared ordinary runs, bypass and two possible forced encounters in Manual and Smart, continuously and reopening at each decision. Each group produced 3, 2, 2 and 3 HQ accesses. The private draw checks also covered an edited deck, duplicate prints, a missing draw and an ordered group.
+
 ### Copied instructions and replay choices · December 28, 2026
 
 Checked 45 Chromium and 35 WebKit profiles, including short landscape phones, all iPhone Duo layouts and both mixed input settings. Each used English with the right hand and German with the left. Picked either program for a copied return, both payments for a rez and both the trash and reveal choices. Submitted a single trigger and an ordered pair from the same card. Checked the labels, submitted keys, text fit and seeking for both payments, individual triggers and both orders. Used touch, mouse and keyboard and resized from the cover to the inner display and back with the move list open.

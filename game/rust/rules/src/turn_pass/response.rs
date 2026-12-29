@@ -2,7 +2,8 @@
 //! Activation IDs are physical, target order does not matter, and the
 //! mandatory draw changes the expected hand size without exposing a card.
 use super::{
-    Action, Corp, Game, Modifier, PassCoverage, Phase, Runner, counters, definition, priority,
+    Action, Corp, Game, Modifier, PaidWindow, PassCoverage, Phase, Runner, counters, definition,
+    priority,
 };
 use serde::{Deserialize, Serialize};
 
@@ -62,14 +63,14 @@ impl ResponsePass {
                     let window = if g.active == Runner {
                         match ability.pass_coverage {
                             Some(PassCoverage::BeforeDraw | PassCoverage::TagRemoval) => {
-                                "end-window"
+                                PaidWindow::End
                             }
                             Some(PassCoverage::Counters | PassCoverage::EmergencyCredits)
                             | None => continue,
-                            Some(_) => "start-window",
+                            Some(_) => PaidWindow::Start,
                         }
                     } else {
-                        "response"
+                        PaidWindow::Response
                     };
                     if !priority::smart_ability(g, uid, index, window) {
                         continue;
@@ -97,7 +98,11 @@ impl ResponsePass {
                     abilities.push((card.handle, index));
                 }
                 Action::Continue => (),
-                Action::Encounter(c) if !priority::smart_interaction(g, c, "response") => (),
+                Action::Encounter(c)
+                    if !priority::smart_interaction(g, c, PaidWindow::Response) =>
+                {
+                    ()
+                }
                 _ => return None,
             }
         }
@@ -259,7 +264,7 @@ impl Game {
             && self.response_pass.is_some()
             && offers.iter().all(|a| match *a {
                 Action::Ability { uid, index }
-                    if priority::smart_ability(self, uid, index, "start-window") =>
+                    if priority::smart_ability(self, uid, index, PaidWindow::Start) =>
                 {
                     self.piece(uid)
                         .and_then(|p| self.printed_ability(p, index))
@@ -275,7 +280,7 @@ impl Game {
                         })
                 }
                 Action::Ability { .. } | Action::Continue => true,
-                Action::Encounter(c) => !priority::smart_interaction(self, c, "start-window"),
+                Action::Encounter(c) => !priority::smart_interaction(self, c, PaidWindow::Start),
                 _ => false,
             })
             && ResponsePass::quote(self, offers, true).as_ref() == self.response_pass.as_deref()

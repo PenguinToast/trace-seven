@@ -13,6 +13,7 @@ pub use trace7_rules::runner::{
     Choice as RunnerChoice, Pending as RunnerPending, cost as runner_install_cost, install_price,
 };
 pub use trace7_rules::runner::{grip_limit, max_memory};
+pub use trace7_rules::terms::ReplyValue;
 pub use trace7_rules::visibility::hand_order;
 pub use trace7_rules::{
     Action, BoundTarget, CURRENT_CARD_POOL, CURRENT_TIMING, Card, ClickTarget, Game, GameResult,

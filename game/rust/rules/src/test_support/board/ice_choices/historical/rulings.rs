@@ -170,7 +170,7 @@ fn troll_is_fully_broken_without_any_individual_break_by_golden() {
             .contains(&Action::Encounter(Choice::Interface(killer)))
     );
     enter(&mut g, Window::Movement);
-    assert!(g.run.as_ref().unwrap().broken_ice.contains(&troll));
+    assert!(g.run.as_ref().unwrap().fully_broke(troll));
     assert!(piece(&g, troll).rezzed);
 }
 

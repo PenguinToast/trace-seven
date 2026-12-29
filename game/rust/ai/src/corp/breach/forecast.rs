@@ -474,7 +474,7 @@ impl Routes<'_, '_> {
                 Some(i)
             };
             let old = spare.map(|i| &x.view.rig[i]);
-            let (mut cost, used) = if direct {
+            let (mut cost, mut used) = if direct {
                 (0, None)
             } else if let Some(fee) = search_fee {
                 let (tutor, used) = x.opening_install_price(id, old, None)?;
@@ -483,7 +483,9 @@ impl Routes<'_, '_> {
                 (play?.debit.pool, None)
             };
             if paid_target {
-                cost += x.opening_install_price(target, old, used)?.0;
+                let (due, paid) = x.opening_install_price(target, old, used.as_ref())?;
+                cost += due;
+                used = Some(paid);
             }
             let tool = install.retiring(old).program(path.site);
             let tools = old.map_or(defense::Tools::Install(&tool), |spare| {
@@ -492,7 +494,10 @@ impl Routes<'_, '_> {
             let change = self
                 .placed
                 .map_or(defense::Layer::Current, |p| p.change(path.site));
-            let guard = x.prepared_defense(path.site, self.bank, change, tools, 0);
+            let paid = used.unwrap_or_default();
+            let guard = x.with_payment(&paid, |seat| {
+                seat.prepared_defense(path.site, self.bank, change, tools, 0)
+            });
             let setup = Setup {
                 cards: play.map_or(1, |e| e.cards),
                 shared: play.map_or(0, |e| e.debit.shared),

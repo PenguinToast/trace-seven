@@ -82,7 +82,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             timing: crate::eligibility::Timing {
                 smart_rez: Some(|w| {
-                    w.name == "end-window" && w.active == Side::Corp && w.corp_credits > 0
+                    w.paid == PaidWindow::End && w.active == Side::Corp && w.corp_credits > 0
                 }),
                 ..crate::eligibility::Timing::DEFAULT
             },

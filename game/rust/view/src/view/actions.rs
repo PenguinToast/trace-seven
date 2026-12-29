@@ -703,26 +703,16 @@ fn offer(g: &Game, a: &Action) -> Value {
             let Some(Effect::GainOrDraw { credits, cards, .. }) = g.prompt.map(|d| d.effect) else {
                 return Value::Null;
             };
-            let (key, a, b, mode) = if *gain_first {
-                (
-                    "Gain {0}₡, then draw {1} cards",
-                    credits,
-                    i16::from(cards),
-                    "gain-draw",
-                )
+            let (key, a, b) = if *gain_first {
+                ("Gain {0}₡, then draw {1} cards", credits, i16::from(cards))
             } else {
-                (
-                    "Draw {0} cards, then gain {1}₡",
-                    i16::from(cards),
-                    credits,
-                    "draw-gain",
-                )
+                ("Draw {0} cards, then gain {1}₡", i16::from(cards), credits)
             };
             encounter::mode(
                 Message {
                     fields: json!({"key":key,"args":{"0":a,"1":b}}),
                 },
-                mode,
+                crate::terms::Reply::sequence(*gain_first),
             )
         }
         Runner(choice) => pending::runner_choice(g, choice),

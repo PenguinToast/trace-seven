@@ -34,7 +34,22 @@ impl Menu<'_> {
         copies.binary_search(&self.historical_offer(which)).ok()
     }
 
-    pub(super) fn historical_variant(&self, group: &[usize], variant: &str) -> Option<usize> {
+    pub(super) fn historical_variant(
+        &self,
+        step: &super::Step,
+        group: &[usize],
+        variant: &str,
+    ) -> Option<usize> {
+        // Before private draws had a subject, selectors could record
+        // only the occurrence within the whole source. Read but never
+        // emit that weaker form on a draw.
+        let mut legacy = group.iter().copied().filter(|&i| {
+            self.draw_variant(i).is_some()
+                && self.offer_variant(step, i).as_deref() == Some(variant)
+        });
+        if let Some(first) = legacy.next() {
+            return legacy.next().is_none().then_some(first);
+        }
         let mut matches = group.iter().copied().filter(|&i| {
             let id = Sha256::new()
                 .chain_update(b"puzzle/variant/v1")

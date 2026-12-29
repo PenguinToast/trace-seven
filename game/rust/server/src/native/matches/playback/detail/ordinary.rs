@@ -4,6 +4,7 @@
 use super::super::Reference;
 use super::{Action, CardRef, RunChoice as Encounter};
 use serde::Serialize;
+use trace7_live::manual::ReplyValue;
 use trace7_live::manual::{
     CorpChoice as Corp, FundingSource as Source, Game, RunWindow as Window, RunnerChoice as Runner,
     Side, cards::Effect, view::visit_slots,
@@ -184,12 +185,12 @@ pub(in super::super::super) enum Intent {
         remaining: Vec<Contribution>,
     },
     Choice {
+        #[serde(flatten)]
+        value: Option<ReplyValue>,
         #[serde(skip_serializing_if = "Option::is_none")]
-        mode: Option<&'static str>,
+        source: Option<Reference>,
         #[serde(skip_serializing_if = "Option::is_none")]
-        answer: Option<bool>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        amount: Option<i16>,
+        instruction: Option<serde_json::Value>,
         #[serde(skip_serializing_if = "Option::is_none")]
         server: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -221,20 +222,19 @@ impl Intent {
             targets: [target],
             purpose: g.selection_purpose(action),
         };
-        let answer = |yes| Self::Choice {
-            mode: None,
-            answer: Some(yes),
-            amount: None,
-            server: None,
-            purpose: None,
-        };
-        let amount = |n| Self::Choice {
-            mode: None,
-            amount: Some(n),
-            answer: None,
-            server: None,
-            purpose: None,
-        };
+        if let Some(reply) = g.reply(action) {
+            let source = g
+                .reply_source(action)
+                .map(card)
+                .filter(|r| matches!(r, Reference::Card(_)));
+            return Some(Self::Choice {
+                value: Some(reply.value()?),
+                source,
+                instruction: trace7_live::manual::view::reply_instruction(g, action),
+                server: None,
+                purpose: None,
+            });
+        }
         let access = || Some(card(g.accessed_card()?));
         Some(match action {
             Action::Continue => {
@@ -300,9 +300,9 @@ impl Intent {
                 types: vec![kind.as_ref().to_owned()],
             },
             Action::Runner(Runner::Area(area)) => Self::Choice {
-                mode: Some(area.name()),
-                answer: None,
-                amount: None,
+                value: Some(ReplyValue::Mode(area.name())),
+                source: None,
+                instruction: None,
                 server: None,
                 purpose: None,
             },
@@ -339,16 +339,6 @@ impl Intent {
                 index: usize::from(*index),
                 effect: "fire",
             },
-            Action::Answer(yes)
-            | Action::Both(yes)
-            | Action::Runner(Runner::Confirm(yes) | Runner::Install(yes)) => answer(*yes),
-            Action::Runner(Runner::Pass | Runner::Decline)
-            | Action::CorpChoice(Corp::Decline)
-            | Action::Encounter(Encounter::Decline) => answer(false),
-            Action::Runner(Runner::Amount(n))
-            | Action::CorpChoice(Corp::Amount(n) | Corp::Pay(n))
-            | Action::Deposit(n) => amount(*n),
-            Action::Prevent(n) => amount(i16::try_from(*n).ok()?),
             Action::Bid(n) => {
                 let prompt = g.prompt?;
                 let contest = if matches!(prompt.effect, Effect::Psi(_)) {
@@ -388,11 +378,11 @@ impl Intent {
                     pick(card(*uid))
                 }
                 Encounter::Central => Self::Choice {
-                    mode: None,
+                    value: None,
+                    source: None,
+                    instruction: None,
                     server: Some(g.run.as_ref()?.breach_server().into()),
                     purpose: Some("access"),
-                    answer: None,
-                    amount: None,
                 },
                 Encounter::Leave => Self::Leave { card: access()? },
                 Encounter::HostAccess { uid, .. } => Self::Ability {

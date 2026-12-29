@@ -140,8 +140,9 @@ fn hosted_counters_cover_the_stop_but_not_entry() {
     let actor = Seat::new(&v, &p.memory, p.context());
     let site = actor.server("remote1");
     let guard = &site.ice[0];
-    assert!(actor.closed_guard(site, guard, 6, None));
-    assert!(!actor.closed_guard(site, guard, 7, None));
+    let funds = |cash| crate::runner::RouteFunds::new(cash, 0, actor.runner_accounts(site).program);
+    assert!(actor.closed_guard(guard, funds(6), None));
+    assert!(!actor.closed_guard(guard, funds(7), None));
     let virus = id("botulus").unwrap();
     assert_eq!(actor.hosted_odds(virus, site, guard, 1, 2), 0.);
     assert_eq!(actor.hosted_odds(virus, site, guard, 1, 3), 1.);

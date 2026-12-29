@@ -6,6 +6,7 @@ use super::{Action, Choice, INVALID, ManualMatch, Match, Plan, Result, Side, Tar
 use crate::native::spans::Span;
 use tokio_postgres::Transaction;
 use trace7_live::manual::BoundTarget;
+use trace7_live::manual::priority::PaidWindow;
 
 /// Only the first step is unconditional. Both callers must settle that
 /// step before asking the bound destination for its ordinary menu index.
@@ -34,7 +35,7 @@ impl Match {
     ) -> Result<Point> {
         let preference = matches!(input, Input::Preference(_));
         let passed = matches!(&input, Input::Move(c)
-            if game.trusted_game().window() == Some("response")
+            if game.trusted_game().paid_window() == Some(PaidWindow::Response)
             && game.menu(side).get(c.index) == Some(&Action::Continue));
         let point = match input {
             Input::Move(Choice {

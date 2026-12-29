@@ -365,7 +365,7 @@ impl Seat<'_> {
                     let locked = again
                         && site.ice.len() == 1
                         && price > self.opening_bank()
-                        && self.closed_guard(site, p, self.runner_funds(site).ordinary, None);
+                        && self.closed_guard(p, crate::runner::RouteFunds::live(self, site), None);
                     let bid = bid + if locked { 50 } else { 0 };
                     Some((bid, p))
                 })
@@ -505,7 +505,7 @@ impl Seat<'_> {
                 if n == 0 || !accepts(id) {
                     return None;
                 }
-                let (price, _) =
+                let (price, paid) =
                     self.install_price(id, InstallFrom::Standard(discount), None, None)?;
                 if price > cash {
                     return None;
@@ -515,7 +515,8 @@ impl Seat<'_> {
                     credit_cost: price,
                     ..Default::default()
                 };
-                Some(self.runner_play(&a, id.card(), definition(id)?))
+                let d = definition(id)?;
+                Some(self.with_payment(&paid, |s| s.play_value(&a, id.card(), d)))
             })
             .max()
             .unwrap_or_default()

@@ -954,7 +954,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             reactions: &[Reaction::fixed(Event::CardRezzed)],
             timing: Timing {
-                smart_rez: Some(|w| w.at_server && w.name == "approach-server"),
+                smart_rez: Some(|w| w.at_server && w.paid == PaidWindow::ApproachServer),
                 ..Timing::DEFAULT
             },
             triggers: &[on(
@@ -1836,7 +1836,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             ai: &[Hint::TaggedAfterSuccess(RESPONSE_DAMAGE)],
             timing: Timing {
-                smart_rez: Some(|window| window.name == "approach-server"),
+                smart_rez: Some(|window| window.paid == PaidWindow::ApproachServer),
                 ..Timing::DEFAULT
             },
             triggers: &[on(

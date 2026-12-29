@@ -119,7 +119,9 @@ fn twins_reencounters_archer_before_jack_out_and_consumes_the_copy() {
     r.phase = run::Window::Movement;
     r.ice = Some(ice);
     r.position = 1;
-    b.game.pass_ice_reactions(ice).unwrap();
+    b.game
+        .pass_ice_reactions(crate::run::at_pass::Passage::Unencountered(ice))
+        .unwrap();
     settle(&mut b);
     resolve(&mut b, |b, a| {
         assert!(a.iter().all(|r| r["kind"] != "jack-out"));
@@ -344,7 +346,7 @@ fn the_gauntlet_counts_derezzed_broken_ice_still_protecting_hq() {
     let wall = live(&mut b, "ice_wall", "hq");
     install(&mut b, "the_gauntlet", "");
     start_run(&mut b, "hq");
-    b.game.run.as_mut().unwrap().broken_ice.push(wall);
+    b.game.run.as_mut().unwrap().record_full_break(wall);
     edit(&mut b, wall).rezzed = false;
     for bonus in [1, 0] {
         let before = run::remaining(&b.game);

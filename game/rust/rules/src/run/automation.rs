@@ -27,7 +27,7 @@ pub(super) fn pin(g: &mut Game) -> Result<()> {
         && {
             let mut paid = Vec::new();
             g.paid(g.side, &mut paid);
-            crate::priority::smart_stop(g, g.side, "movement", &paid)
+            crate::priority::smart_stop(g, g.side, crate::priority::PaidWindow::Movement, &paid)
         };
     current(g)?.manual = !smart || paid_stop;
     Ok(())

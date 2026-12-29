@@ -68,6 +68,7 @@ impl Game {
     /// Translate at live import, leaving playback and signed menus intact.
     pub(crate) fn bind_run_owners(&mut self) -> Result<()> {
         self.bind_legacy_run_owners()?;
+        self.bind_full_breaks();
         for (slot, task) in self.queue.iter_mut().enumerate() {
             if let crate::effects::Task::ForcedStop(stop) = task
                 && let Some(run) = queued_run(self.run.as_ref(), slot)
@@ -77,6 +78,35 @@ impl Game {
         }
         self.bind_paid_exceptions();
         Ok(())
+    }
+
+    /// Earlier saves added an ice to the run only on passing it. An
+    /// unfinished encounter still has the explicit full-break fact, even
+    /// when suspended by a forced encounter. Never infer from retained
+    /// movement rows, which might already belong to a different slot.
+    fn bind_full_breaks(&mut self) {
+        let Some(run) = &mut self.run else { return };
+        run.including_suspended(|r| {
+            let earned: Vec<_> = r
+                .encounter_frames()
+                .filter(|(phase, frame)| {
+                    phase.stage() == Stage::Encounter && frame.full_break_triggered
+                })
+                .filter_map(|(_, frame)| frame.ice)
+                .filter(|uid| {
+                    self.servers
+                        .iter()
+                        .any(|s| s.ice.iter().chain(&s.root).any(|p| p.uid == *uid))
+                })
+                .collect();
+            if !earned.is_empty()
+                && let Some(attack) = r.attack_mut()
+            {
+                for ice in earned {
+                    attack.record_full_break(ice);
+                }
+            }
+        });
     }
 
     fn bind_legacy_run_owners(&mut self) -> Result<()> {

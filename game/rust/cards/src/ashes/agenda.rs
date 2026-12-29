@@ -30,8 +30,8 @@ pub(crate) const CARDS: crate::Definitions = &[
     ("flower_sermon", &Definition {
         turn_limits: &[TurnLimit::new("Reveal and draw", Usage::AgendaCounter)],
         timing: Timing {
-            smart_stop: Some(|w| w.rd >= 2 && (w.name == "end-window" || w.hq < w.approach_cards
-                || w.name == "approach-server" && matches!(w.server, Some("hq" | "rd")))),
+            smart_stop: Some(|w| w.rd >= 2 && (w.paid == PaidWindow::End || w.hq < w.approach_cards
+                || w.paid == PaidWindow::ApproachServer && matches!(w.server, Some("hq" | "rd")))),
             ..Timing::DEFAULT
         },
         triggers: &[crate::Trigger::agenda_counters::<5>(Side::Corp)],
@@ -51,7 +51,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         scoring:Some(&Scoring::CORP_EFFECT),
         turn_limits:&[TurnLimit::new("Prevent run success",Usage::AgendaCounter)],
         timing:Timing{
-            smart_stop:Some(|w|w.name=="approach-server" && !w.success_blocked),
+            smart_stop:Some(|w|w.paid==PaidWindow::ApproachServer && !w.success_blocked),
             ..Timing::DEFAULT
         },
         triggers: &[crate::Trigger::agenda_counters::<2>(Side::Corp)],
@@ -66,11 +66,11 @@ pub(crate) const CARDS: crate::Definitions = &[
         timing:Timing {
             carry_from_start:true,
             smart_stop:Some(|w| w.active == Side::Runner && w.runner_clicks >= FALSE_LEAD_CLICKS
-                && match w.name {
-                    "start-window"=>true,
-                    "response"=>w.runner_clicks == FALSE_LEAD_CLICKS,
-                    "approach-ice"=>w.runner.demands_clicks(w.name),
-                    "approach-server"=>w.runner_clicks < 4 && w.runner.demands_clicks(w.name),
+                && match w.paid {
+                    PaidWindow::Start=>true,
+                    PaidWindow::Response=>w.runner_clicks == FALSE_LEAD_CLICKS,
+                    PaidWindow::ApproachIce=>w.runner.demands_clicks(w.paid),
+                    PaidWindow::ApproachServer=>w.runner_clicks < 4 && w.runner.demands_clicks(w.paid),
                     _=>false,
                 }),
             ..Timing::DEFAULT
@@ -117,7 +117,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     ("remastered_edition", &Definition {
         triggers: &[crate::Trigger::agenda_counters::<1>(Side::Corp)],
         timing: Timing {
-            smart_stop: Some(|w| w.early_advance || w.can_advance_ice || (w.name == "approach-server" && w.root_occupied)),
+            smart_stop: Some(|w| w.early_advance || w.can_advance_ice || (w.paid == PaidWindow::ApproachServer && w.root_occupied)),
             ..Timing::DEFAULT
         },
         abilities: &[action(
@@ -253,7 +253,7 @@ pub(crate) const CARDS: crate::Definitions = &[
 ];
 
 fn approach(w: &Window<'_>) -> bool {
-    matches!(w.name, "approach-ice" | "approach-server")
+    matches!(w.paid, PaidWindow::ApproachIce | PaidWindow::ApproachServer)
 }
 
 const fn sting(opponent: Side) -> crate::combat::Access {

@@ -11,7 +11,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "gachapon",
         &Definition {
-            timing:Timing{smart_stop:Some(|w|w.runner.hidden_install_window(w.name)),..Timing::DEFAULT},
+            timing:Timing{smart_stop:Some(|w|w.runner.hidden_install_window(w.paid)),..Timing::DEFAULT},
                         abilities:&[action(Cost::TrashAndPay(0),&[
                             Effect::Runner(RunnerEffect::ReserveTop{count:6,discount:2,keep:3})
                         ],|_|Offer{
@@ -29,9 +29,9 @@ pub(crate) const CARDS: crate::Definitions = &[
             timing:Timing {
                 smart_stop:Some(|w| match w.mode {
                     Some("remove-tag")=>w.remove_tag(),
-                    _=>match w.name{
-                        "approach-ice"=>w.runner.encounter_effect(),
-                        "approach-server"=>w.runner.revealed_run_threat(),
+                    _=>match w.paid{
+                        PaidWindow::ApproachIce=>w.runner.encounter_effect(),
+                        PaidWindow::ApproachServer=>w.runner.revealed_run_threat(),
                         _=>false,
                     },
                 }),
@@ -75,7 +75,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 TurnLimit::new("Stack preview",Usage::RunStarted),
                 TurnLimit::new("Reveal and install",Usage::Source)
             ],
-            timing:Timing{smart_stop:Some(|w|w.runner.hidden_install_window(w.name)),..Timing::DEFAULT},
+            timing:Timing{smart_stop:Some(|w|w.runner.hidden_install_window(w.paid)),..Timing::DEFAULT},
             reactions:&[Reaction::optional(Event::FirstRunStarted,|g|g.has_stack())],
             triggers:&[when(Event::FirstRunStarted,|g| if !g.available {
                 Decision::Done
@@ -191,7 +191,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             timing: Timing {
                 smart_stop: Some(|w| {
-                    w.runner.heap_install_window(w.name, w.new_runner_install_at_end())
+                    w.runner.heap_install_window(w.paid, w.new_runner_install_at_end())
                 }),
                 ..Timing::DEFAULT
             },
@@ -277,9 +277,9 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             timing: Timing {
                 smart_stop: Some(|w| {
-                    ((w.name == "start-window" && w.active == Side::Runner)
-                        || w.name == "approach-server")
-                        && w.runner.stack_read(w.name)
+                    ((w.paid == PaidWindow::Start && w.active == Side::Runner)
+                        || w.paid == PaidWindow::ApproachServer)
+                        && w.runner.stack_read(w.paid)
                 }),
                 ..Timing::DEFAULT
             },

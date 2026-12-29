@@ -414,7 +414,7 @@ impl Parent<'_> {
                 _ => {}
             }
         }
-        if let Some((uid, _)) = skip_copies(action) {
+        if let Some((uid, _)) = self.g.decline_scope(action) {
             return refs::card(self.g, source, uid);
         }
         if offer.early_answer {
@@ -503,8 +503,10 @@ impl Parent<'_> {
             return true;
         }
         let saved_mode = self.g.playback_mode(a);
-        let mode = skip_copies(a)
-            .map(|(_, scope)| scope)
+        let mode = self
+            .g
+            .decline_scope(a)
+            .map(|(_, scope)| scope.mode())
             .or_else(|| self.g.printed_choice(a).map(|(id, _)| id))
             .or(o.mode.as_deref())
             .or(saved_mode.as_deref())
@@ -658,29 +660,6 @@ fn encounter_mode(g: &Game, choice: RunChoice) -> Option<&'static str> {
         BypassPower => "spend",
         BypassRemove => "remove",
         Done => "done",
-        _ => return None,
-    })
-}
-
-/// A skip can decline several physical copies. TS bound the question
-/// to the print of its first source and the scope of the decline.
-fn skip_copies(a: &Action) -> Option<(u32, &'static str)> {
-    use cards::reactions::Decline;
-    Some(match *a {
-        Action::Encounter(RunChoice::SkipFaceup(uid)) => (uid, "skip-faceup"),
-        Action::Encounter(RunChoice::SkipBypasses(uid))
-        | Action::Runner(RunnerChoice::SkipEncounterCopies(uid)) => (uid, "skip-encounter"),
-        Action::Runner(RunnerChoice::SkipArchiveCopies(uid)) => (uid, "skip-card"),
-        Action::Runner(RunnerChoice::SkipProtectionCopies { source, .. }) => {
-            (source, "skip-window")
-        }
-        Action::CorpChoice(CorpChoice::SkipWindow { source, scope, .. }) => (
-            source,
-            match scope {
-                Decline::Copies(_) => "skip-window",
-                Decline::Trashes(_) => "skip-trashes",
-            },
-        ),
         _ => return None,
     })
 }

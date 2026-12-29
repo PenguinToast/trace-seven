@@ -1,3 +1,4 @@
+use super::PaidWindow;
 use trace7_catalog::Side;
 
 /// Evaluate the public board only if a paid option needs this information.
@@ -6,15 +7,19 @@ pub trait RunnerTiming {
     fn grip_at_limit(&self) -> bool;
     fn may_access_during_run(&self) -> bool;
     fn trojan_before_encounter(&self) -> bool;
-    fn emergency_credits(&self, window: &str, source: trace7_catalog::PrintId, amount: i16)
-    -> bool;
+    fn emergency_credits(
+        &self,
+        window: PaidWindow,
+        source: trace7_catalog::PrintId,
+        amount: i16,
+    ) -> bool;
     fn can_trash_first_corp_card(&self) -> bool;
-    fn demands_clicks(&self, window: &str) -> bool;
-    fn purge_before(&self, window: &str) -> bool;
-    fn stack_read(&self, window: &str) -> bool {
+    fn demands_clicks(&self, window: PaidWindow) -> bool;
+    fn purge_before(&self, window: PaidWindow) -> bool;
+    fn stack_read(&self, window: PaidWindow) -> bool {
         self.other_stack_read(window, None)
     }
-    fn other_stack_read(&self, window: &str, except: Option<u32>) -> bool;
+    fn other_stack_read(&self, window: PaidWindow, except: Option<u32>) -> bool;
     fn turn_start_threat(&self) -> bool;
     fn charge_at_start(&self) -> bool;
     fn can_affect_ice(&self) -> bool;
@@ -25,9 +30,9 @@ pub trait RunnerTiming {
     fn can_spend_outside_pool(&self) -> bool;
     fn faces_net_damage(&self) -> bool;
     fn facedown_in_archives(&self) -> bool;
-    fn hidden_install_window(&self, window: &str) -> bool;
-    fn heap_install_window(&self, window: &str, new_install_at_end: bool) -> bool;
-    fn grip_install_window(&self, window: &str) -> bool;
+    fn hidden_install_window(&self, window: PaidWindow) -> bool;
+    fn heap_install_window(&self, window: PaidWindow, new_install_at_end: bool) -> bool;
+    fn grip_install_window(&self, window: PaidWindow) -> bool;
 }
 
 /// Smart timing must never depend on private targets in HQ. This is a
@@ -35,7 +40,7 @@ pub trait RunnerTiming {
 /// keep a bluff open without exposing whether a replacement exists.
 pub struct Window<'a> {
     pub source: trace7_catalog::PrintId,
-    pub name: &'a str,
+    pub paid: PaidWindow,
     pub active: Side,
     pub installed_this_turn: bool,
     pub face: u8,
@@ -197,7 +202,7 @@ impl Window<'_> {
     /// An installation during discard has no following click or response
     /// menu. Use the public installation turn, including after restore.
     pub(crate) fn new_runner_install_at_end(&self) -> bool {
-        self.name == "end-window" && self.active == Side::Runner && self.installed_this_turn
+        self.paid == PaidWindow::End && self.active == Side::Runner && self.installed_this_turn
     }
 
     /// Returning cards can protect Archives or shuffle a known top of R&D.
@@ -211,9 +216,9 @@ impl Window<'_> {
     }
 
     fn archive_recovery(&self) -> bool {
-        match self.name {
-            "start-window" => self.active == Side::Corp && self.rd == 0 && self.archives > 0,
-            "approach-server" => self.at_server || self.central_pile(),
+        match self.paid {
+            PaidWindow::Start => self.active == Side::Corp && self.rd == 0 && self.archives > 0,
+            PaidWindow::ApproachServer => self.at_server || self.central_pile(),
             _ => false,
         }
     }
@@ -223,15 +228,16 @@ impl Window<'_> {
             && if self.server.is_some() {
                 !self.passed_removal
             } else {
-                self.name == "response"
-                    || (self.name == "end-window" && self.active == Side::Runner)
+                self.paid == PaidWindow::Response
+                    || (self.paid == PaidWindow::End && self.active == Side::Runner)
             }
     }
     pub fn pass_removal(&self) -> Option<Pass> {
         (self.tags > 0 && self.server.is_some()).then_some(Pass::UntilNextTag)
     }
     pub fn end_run(&self) -> bool {
-        self.name == "approach-server" || self.name == "encounter-ice" && self.forced_encounter
+        self.paid == PaidWindow::ApproachServer
+            || self.paid == PaidWindow::EncounterIce && self.forced_encounter
     }
 }
 

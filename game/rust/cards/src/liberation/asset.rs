@@ -49,7 +49,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             timing: Timing {
                 funds_rez: true,
                 smart_stop: Some(|w| {
-                    w.name == "approach-server" && w.runner.approach_funding(w.uid)
+                    w.paid == PaidWindow::ApproachServer && w.runner.approach_funding(w.uid)
                 }),
                 uses_advancement_at_start: true,
                 ..Timing::DEFAULT
@@ -136,7 +136,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             modifiers: &[Modifier::FirstRunCentralOnly],
             rez_restriction: Some(|s| (!s.corp_turn).then_some("Only during your turn.")),
             timing: Timing {
-                smart_rez: Some(|w| w.name == "end-window"),
+                smart_rez: Some(|w| w.paid == PaidWindow::End),
                 ..Timing::DEFAULT
             },
             reactions: &[Reaction::optional(Event::FirstArchivesRun, |f| {
@@ -159,7 +159,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             credit_scope: crate::bonuses::CreditScope::CorpInstall,
             timing: Timing {
                 smart_stop: Some(|w| {
-                    w.name == "approach-server" && w.runner.approach_funding(w.uid)
+                    w.paid == PaidWindow::ApproachServer && w.runner.approach_funding(w.uid)
                 }),
                 ..Timing::DEFAULT
             },
@@ -218,7 +218,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "b_1001",
         &Definition {
             timing: Timing {
-                smart_stop: Some(|w| w.name == "approach-server" || !w.passed_tag),
+                smart_stop: Some(|w| w.paid == PaidWindow::ApproachServer || !w.passed_tag),
                 smart_rez: Some(|w| w.end_run() && tagged_elsewhere(w)),
                 on_pass: Some(|w| tagged_elsewhere(w).then_some(Pass::UntilNextTag)),
                 ..Timing::DEFAULT

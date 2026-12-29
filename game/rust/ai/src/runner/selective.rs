@@ -136,7 +136,8 @@ impl Seat<'_> {
     ) -> Option<BreakWallet> {
         if !inner.is_empty() || site_tolls(site).next().is_some() || self.success_hit(site) > 0 {
             let path = self.finish_inner(site, inner, w.clone())?;
-            w.cash = (w.cash - path.drained).clamp(0, path.credits.max(0));
+            w.cash = path.pool_left(w.cash);
+            w.held.set_ordinary_stealth(path.run_stealth);
             w.temporary = path.credits - w.cash;
             w.clicks = path.clicks;
             w.grip = path.grip;

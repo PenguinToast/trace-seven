@@ -1,4 +1,4 @@
-//! Decisions for paid windows, following engine/priority.ts. This module
+//! Decisions for paid windows. This module
 //! never builds or removes legal moves. It only determines which offered
 //! menus need an explicit choice before the window can close.
 mod automation;
@@ -16,17 +16,7 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 
-pub const WINDOWS: &[&str] = &[
-    "start-window",
-    "response",
-    "end-window",
-    "initiation",
-    "approach-ice",
-    "encounter-ice",
-    "movement",
-    "inward",
-    "approach-server",
-];
+pub use trace7_cards::eligibility::{PaidWindow, WINDOWS};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -68,7 +58,7 @@ pub enum Pause {
 /// Only a real paid window carries an explanation. A preview question can
 /// make priority visible without itself constituting a reason to pause.
 pub fn pause(g: &Game, menu: &[Action], opening: Opening) -> Option<Pause> {
-    let window = g.window()?;
+    let window = g.paid_window()?;
     if g.is_finished()
         || menu.is_empty()
         || g.prevention.is_some()
@@ -192,8 +182,8 @@ fn possible_encounter_rez(g: &Game, ice: &Piece) -> bool {
         })
 }
 
-pub(crate) fn purge_bluff(g: &Game, window: &str) -> bool {
-    if !matches!(window, "response" | "start-window") || !g.purge_before(window) {
+pub(crate) fn purge_bluff(g: &Game, window: PaidWindow) -> bool {
+    if !matches!(window, PaidWindow::Response | PaidWindow::Start) || !g.purge_before(window) {
         return false;
     }
     let slots = g
@@ -215,7 +205,7 @@ pub(crate) fn purge_bluff(g: &Game, window: &str) -> bool {
         })
 }
 
-fn board_stop(g: &Game, side: Side, window: &str) -> bool {
+fn board_stop(g: &Game, side: Side, window: PaidWindow) -> bool {
     let id = &g.runner.identity;
     if side == Side::Runner
         && !g.suppressed(id.uid)
@@ -232,7 +222,7 @@ fn board_stop(g: &Game, side: Side, window: &str) -> bool {
     if side == Side::Corp
         && g.active == side
         && g.side == side
-        && window == "response"
+        && window == PaidWindow::Response
         && !g.passed
         && g.servers
             .iter()
@@ -258,7 +248,7 @@ fn board_stop(g: &Game, side: Side, window: &str) -> bool {
         return true;
     }
     match (side, window) {
-        (Side::Corp, "end-window") if g.active == Side::Runner => {
+        (Side::Corp, PaidWindow::End) if g.active == Side::Runner => {
             after_discard_bluff(g)
                 || g.servers.iter().flat_map(|s| &s.root).any(|p| {
                     p.rezzed
@@ -269,31 +259,33 @@ fn board_stop(g: &Game, side: Side, window: &str) -> bool {
                             })
                 })
         }
-        (Side::Corp, "start-window") => {
+        (Side::Corp, PaidWindow::Start) => {
             g.active == Side::Corp && g.servers.iter().any(|site| hidden_root(&site.root))
         }
-        (Side::Corp, "initiation" | "inward") => g.run.as_ref().is_some_and(|r| {
-            !crate::run::central(&r.server)
-                && g.server(&r.server).is_some_and(|site| {
-                    hidden_root(&site.root)
-                        && r.position
-                            .checked_sub(1)
-                            .and_then(|i| site.ice.get(i))
-                            .is_some_and(|ice| ice.rezzed)
-                })
-                && g.pool_scope().is_ok_and(|pool| {
-                    trace7_cards::before_approach_defenses()
-                        .iter()
-                        .any(|&print| pool.defense(print, g.corp.identity.id))
-                })
-        }),
-        (Side::Corp, "approach-ice") => g
+        (Side::Corp, PaidWindow::Initiation | PaidWindow::Inward) => {
+            g.run.as_ref().is_some_and(|r| {
+                !crate::run::central(&r.server)
+                    && g.server(&r.server).is_some_and(|site| {
+                        hidden_root(&site.root)
+                            && r.position
+                                .checked_sub(1)
+                                .and_then(|i| site.ice.get(i))
+                                .is_some_and(|ice| ice.rezzed)
+                    })
+                    && g.pool_scope().is_ok_and(|pool| {
+                        trace7_cards::before_approach_defenses()
+                            .iter()
+                            .any(|&print| pool.defense(print, g.corp.identity.id))
+                    })
+            })
+        }
+        (Side::Corp, PaidWindow::ApproachIce) => g
             .run
             .as_ref()
             .and_then(|r| r.ice)
             .and_then(|uid| g.piece(uid))
             .is_some_and(|p| !p.rezzed || possible_encounter_rez(g, p)),
-        (Side::Corp, "approach-server") => g.run.as_ref().is_some_and(|r| {
+        (Side::Corp, PaidWindow::ApproachServer) => g.run.as_ref().is_some_and(|r| {
             g.servers
                 .iter()
                 .any(|site| hidden_root(&site.root) && crate::run::root_at_risk(g, r, &site.id))
@@ -305,7 +297,7 @@ fn board_stop(g: &Game, side: Side, window: &str) -> bool {
                             .any(|&print| pool.defense(print, g.corp.identity.id))
                     }))
         }),
-        (Side::Runner, "encounter-ice") => g.run.as_ref().is_some_and(|r| {
+        (Side::Runner, PaidWindow::EncounterIce) => g.run.as_ref().is_some_and(|r| {
             r.phase == RunWindow::EncounterIce && r.subs.iter().any(|s| !s.broken && !s.fired)
         }),
         _ => false,
@@ -314,7 +306,7 @@ fn board_stop(g: &Game, side: Side, window: &str) -> bool {
 
 /// Only the acting player sees legal targets. Timing gets public counts
 /// and the threatened server, including when the legal menu is empty.
-fn window_facts<'a>(g: &'a Game, p: &Piece, name: &'a str) -> Window<'a> {
+fn window_facts<'a>(g: &'a Game, p: &Piece, paid: PaidWindow) -> Window<'a> {
     let site = g.run.as_ref().and_then(|r| g.server(&r.server));
     let approach_cards = site
         .into_iter()
@@ -325,7 +317,7 @@ fn window_facts<'a>(g: &'a Game, p: &Piece, name: &'a str) -> Window<'a> {
     let rez_draw = trace7_cards::economy::rez_draws(p.id);
     Window {
         source: p.id,
-        name,
+        paid,
         active: g.active,
         installed_this_turn: p.installed == g.serial,
         face: p.face,
@@ -346,7 +338,7 @@ fn window_facts<'a>(g: &'a Game, p: &Piece, name: &'a str) -> Window<'a> {
                 .servers()
                 .iter()
                 .any(|s| crate::run::central(s)),
-        may_steal: name == "approach-server"
+        may_steal: paid == PaidWindow::ApproachServer
             && g.run
                 .as_ref()
                 .is_some_and(|r| crate::run::may_steal(g, r, false)),
@@ -355,26 +347,26 @@ fn window_facts<'a>(g: &'a Game, p: &Piece, name: &'a str) -> Window<'a> {
         advancement: p.advancement,
         corp_credits: g.corp.credits,
         runner_clicks: g.runner.clicks,
-        unprotected_root: name == "start-window"
+        unprotected_root: paid == PaidWindow::Start
             && p.rezzed
             && g.servers
                 .iter()
                 .any(|s| s.ice.is_empty() && s.root.iter().any(|q| q.uid == p.uid)),
         server: site.map(|s| s.id.as_str()),
-        success_blocked: name == "approach-server"
+        success_blocked: paid == PaidWindow::ApproachServer
             && g.run.as_ref().is_some_and(|r| r.success_blocked(g)),
         at_server: site.is_some_and(|s| s.root.iter().chain(&s.ice).any(|q| p.uid == q.uid)),
-        early_advance: name == "start-window"
+        early_advance: paid == PaidWindow::Start
             && g.active == Side::Corp
             && g.servers.iter().flat_map(|s| &s.root).any(|p| {
                 p.rezzed && definition(p.id).is_some_and(|d| d.timing.uses_advancement_at_start)
             }),
         root_occupied: site.is_some_and(|s| !s.root.is_empty()),
         used: p.used == Some(g.serial),
-        other_hidden_root: name == "end-window"
+        other_hidden_root: paid == PaidWindow::End
             && crate::corp_extra::orders::local_roots(g, p.uid, false)
                 .any(|other| !other.rezzed && !other.faceup),
-        other_advanceable_root: name == "end-window"
+        other_advanceable_root: paid == PaidWindow::End
             && crate::corp_extra::orders::local_roots(g, p.uid, true)
                 .next()
                 .is_some(),
@@ -382,7 +374,7 @@ fn window_facts<'a>(g: &'a Game, p: &Piece, name: &'a str) -> Window<'a> {
             .and_then(|uid| g.piece(uid))
             .filter(|p| p.rezzed)
             .map(|p| p.id),
-        can_advance_ice: name == "approach-ice"
+        can_advance_ice: paid == PaidWindow::ApproachIce
             && g.run
                 .as_ref()
                 .and_then(|r| r.ice)
@@ -407,17 +399,17 @@ fn window_facts<'a>(g: &'a Game, p: &Piece, name: &'a str) -> Window<'a> {
         passed_tag: g.run.as_ref().is_some_and(|r| r.passed_tag),
         passed_removal: g.run.as_ref().is_some_and(|r| r.passed_removal),
         passed_setup: g.run.as_ref().is_some_and(|r| r.passed_setup),
-        advanced_ice_ahead: name == "approach-ice"
+        advanced_ice_ahead: paid == PaidWindow::ApproachIce
             && g.run
                 .as_ref()
                 .and_then(|r| r.ice)
                 .and_then(|uid| g.piece(uid))
                 .is_some_and(|p| p.advancement > 0),
-        live_subroutine: name == "encounter-ice"
+        live_subroutine: paid == PaidWindow::EncounterIce
             && g.run
                 .as_ref()
                 .is_some_and(|r| r.subs.iter().any(|s| !s.broken && !s.fired)),
-        broken_subroutine: name == "encounter-ice"
+        broken_subroutine: paid == PaidWindow::EncounterIce
             && g.run
                 .as_ref()
                 .is_some_and(|r| r.subs.iter().any(|s| s.broken)),
@@ -431,7 +423,7 @@ pub(crate) fn threatens_damage(g: &Game, p: &Piece) -> bool {
         && !g.suppressed(p.uid)
         && definition(p.id)
             .and_then(|d| d.timing.threatens_start)
-            .is_some_and(|check| check(&window_facts(g, p, "start-window")))
+            .is_some_and(|check| check(&window_facts(g, p, PaidWindow::Start)))
 }
 
 pub(crate) fn charge_before(g: &Game, p: &Piece) -> bool {
@@ -443,7 +435,7 @@ pub(crate) fn charge_before(g: &Game, p: &Piece) -> bool {
 impl Game {
     fn install_window<'a>(
         &self,
-        window: &str,
+        window: PaidWindow,
         mut candidates: impl Iterator<Item = &'a crate::Piece> + Clone,
     ) -> bool {
         let vanished = self
@@ -451,8 +443,11 @@ impl Game {
             .as_ref()
             .is_some_and(|r| !r.successful && self.server(&r.server).is_none());
         match self.run.as_ref() {
-            None if !matches!(window, "start-window" | "response") => return false,
-            Some(_) if !vanished && !matches!(window, "approach-ice" | "approach-server") => {
+            None if !matches!(window, PaidWindow::Start | PaidWindow::Response) => return false,
+            Some(_)
+                if !vanished
+                    && !matches!(window, PaidWindow::ApproachIce | PaidWindow::ApproachServer) =>
+            {
                 return false;
             }
             _ => {}
@@ -463,7 +458,7 @@ impl Game {
         let setup = candidates
             .clone()
             .any(|p| !p.id.card().has_subtype("icebreaker"));
-        if self.run.is_none() || window == "approach-server" {
+        if self.run.is_none() || window == PaidWindow::ApproachServer {
             return setup;
         }
         let Some(ice) = self
@@ -566,13 +561,13 @@ impl RunnerTiming for Game {
                 })
             })
     }
-    fn purge_before(&self, window: &str) -> bool {
+    fn purge_before(&self, window: PaidWindow) -> bool {
         match window {
-            "initiation" if self.run.as_ref().is_some_and(|r| r.position > 0) => {
+            PaidWindow::Initiation if self.run.as_ref().is_some_and(|r| r.position > 0) => {
                 self.has_purge_effect()
             }
-            "approach-server" => self.has_purge_effect(),
-            "response" if self.active == Side::Runner && self.runner.clicks > 0 => {
+            PaidWindow::ApproachServer => self.has_purge_effect(),
+            PaidWindow::Response if self.active == Side::Runner && self.runner.clicks > 0 => {
                 self.rig.iter().any(|p| {
                     p.faceup
                         && definition(p.id)
@@ -580,7 +575,7 @@ impl RunnerTiming for Game {
                             .is_some_and(|n| self.viruses(p) >= n)
                 })
             }
-            "start-window" if self.active == Side::Runner => self.rig.iter().any(|p| {
+            PaidWindow::Start if self.active == Side::Runner => self.rig.iter().any(|p| {
                 if p.faceup
                     && definition(p.id)
                         .and_then(|d| d.timing.purge_rig_at_start)
@@ -606,14 +601,14 @@ impl RunnerTiming for Game {
 
     fn emergency_credits(
         &self,
-        window: &str,
+        window: PaidWindow,
         source: trace7_catalog::PrintId,
         amount: i16,
     ) -> bool {
         match window {
-            "approach-server" => crate::run::needs_access_credits(self),
-            "approach-ice" => self.encounter_effect() && crate::pay::ordinary(self) < 3,
-            "response" => self.emergency_credit_shortfall().is_some_and(|gap| {
+            PaidWindow::ApproachServer => crate::run::needs_access_credits(self),
+            PaidWindow::ApproachIce => self.encounter_effect() && crate::pay::ordinary(self) < 3,
+            PaidWindow::Response => self.emergency_credit_shortfall().is_some_and(|gap| {
                 let copies = self
                     .rig
                     .iter()
@@ -625,7 +620,7 @@ impl RunnerTiming for Game {
             _ => false,
         }
     }
-    fn demands_clicks(&self, window: &str) -> bool {
+    fn demands_clicks(&self, window: PaidWindow) -> bool {
         let Some(run) = &self.run else { return false };
         let demands = |p: &Piece| {
             if !p.rezzed || self.suppressed(p.uid) {
@@ -641,8 +636,8 @@ impl RunnerTiming for Game {
                     && self.printed_ability_lock(p).is_none())
         };
         match window {
-            "approach-ice" => run.ice.and_then(|uid| self.piece(uid)).is_some_and(demands),
-            "approach-server" => self
+            PaidWindow::ApproachIce => run.ice.and_then(|uid| self.piece(uid)).is_some_and(demands),
+            PaidWindow::ApproachServer => self
                 .server(&run.server)
                 .is_some_and(|s| s.root.iter().any(demands)),
             _ => false,
@@ -668,7 +663,7 @@ impl RunnerTiming for Game {
         self.rig.iter().any(|p| charge_before(self, p))
     }
 
-    fn other_stack_read(&self, window: &str, except: Option<u32>) -> bool {
+    fn other_stack_read(&self, window: PaidWindow, except: Option<u32>) -> bool {
         let source = self.run.as_ref().and_then(|r| r.source).and_then(|uid| {
             self.runner
                 .resolving
@@ -693,27 +688,27 @@ impl RunnerTiming for Game {
         self.runner.hand.len() >= crate::runner::hand_size(self)
     }
 
-    fn grip_install_window(&self, window: &str) -> bool {
+    fn grip_install_window(&self, window: PaidWindow) -> bool {
         !self.runner.hand.is_empty()
             && self.run.as_ref().is_some_and(|r| {
-                matches!(window, "approach-ice" | "approach-server")
+                matches!(window, PaidWindow::ApproachIce | PaidWindow::ApproachServer)
                     || (!r.successful && self.server(&r.server).is_none())
             })
     }
 
-    fn hidden_install_window(&self, window: &str) -> bool {
+    fn hidden_install_window(&self, window: PaidWindow) -> bool {
         match self.run.as_ref() {
-            None => matches!(window, "start-window" | "response"),
+            None => matches!(window, PaidWindow::Start | PaidWindow::Response),
             Some(r) => {
                 (!r.successful && self.server(&r.server).is_none())
-                    || window == "approach-server"
-                    || (window == "approach-ice"
+                    || window == PaidWindow::ApproachServer
+                    || (window == PaidWindow::ApproachIce
                         && r.ice.and_then(|u| self.piece(u)).is_some_and(|p| p.rezzed))
             }
         }
     }
 
-    fn heap_install_window(&self, window: &str, new_install_at_end: bool) -> bool {
+    fn heap_install_window(&self, window: PaidWindow, new_install_at_end: bool) -> bool {
         // Only inspect public targets. The trade itself can put a program
         // into the heap, so it belongs in the pool while the cost applies.
         let mut candidates = self
@@ -856,7 +851,7 @@ impl RunnerTiming for Game {
     }
 }
 
-pub(crate) fn smart_rez(g: &Game, uid: Uid, window: &str) -> bool {
+pub(crate) fn smart_rez(g: &Game, uid: Uid, window: PaidWindow) -> bool {
     use trace7_cards::eligibility::EncounterRez;
     let Some(source) = g.piece(uid).filter(|_| !g.suppressed(uid)) else {
         return false;
@@ -864,7 +859,7 @@ pub(crate) fn smart_rez(g: &Game, uid: Uid, window: &str) -> bool {
     let Some(timing) = definition(source.id).map(|d| d.timing) else {
         return false;
     };
-    if window == "approach-ice"
+    if window == PaidWindow::ApproachIce
         && let Some(defense) = timing.encounter_rez
         && let Some(run) = &g.run
         && let Some(ice) = run.ice.and_then(|uid| g.piece(uid))
@@ -888,7 +883,7 @@ pub(crate) fn smart_rez(g: &Game, uid: Uid, window: &str) -> bool {
         .is_some_and(|check| check(&window_facts(g, source, window)))
 }
 
-pub(crate) fn smart_ability(g: &Game, uid: Uid, index: usize, window: &str) -> bool {
+pub(crate) fn smart_ability(g: &Game, uid: Uid, index: usize, window: PaidWindow) -> bool {
     let Some(p) = g.piece(uid) else { return false };
     let Some(def) = definition(g.ability_print(p)).filter(|_| !g.suppressed(uid)) else {
         return false;
@@ -902,7 +897,7 @@ fn smart_activation(
     p: &Piece,
     def: &trace7_cards::Definition,
     ability: Option<&trace7_cards::Ability>,
-    window: &str,
+    window: PaidWindow,
 ) -> bool {
     if ability
         .and_then(|a| a.useful_when)
@@ -928,7 +923,7 @@ fn smart_activation(
     // A pump is available whenever another reason opens the window.
     // Deciding whether to pause must never inspect private grip identities.
     let pump = ability.is_some_and(|a| a.pump.is_some());
-    if !pump && window == "response" && p.id.card().side == g.active {
+    if !pump && window == PaidWindow::Response && p.id.card().side == g.active {
         return true;
     }
     let Some(check) = def.timing.smart_stop else {
@@ -941,7 +936,7 @@ fn smart_activation(
 
 /// The same public stop governs fresh priority and the coverage of a
 /// previous pass. Use the printed timing with the activating recipient.
-pub(crate) fn smart_interaction(g: &Game, choice: Choice, window: &str) -> bool {
+pub(crate) fn smart_interaction(g: &Game, choice: Choice, window: PaidWindow) -> bool {
     match choice {
         // A pass in a recorded line is an explicit command. Dropping
         // its window would consume it at the next actual decision.
@@ -1011,7 +1006,9 @@ pub(crate) fn record_pass(g: &mut Game) {
             r.approach_pass = Some(Box::new(IcePass { ice, declined }));
         }
     }
-    let Some(window) = g.window() else { return };
+    let Some(window) = g.paid_window() else {
+        return;
+    };
     let responses = |p: &Piece| {
         let on_pass = definition(p.id)?.timing.on_pass?;
         on_pass(&window_facts(g, p, window))
@@ -1047,7 +1044,7 @@ pub(crate) fn record_pass(g: &mut Game) {
 
 /// Can be asked about the *opponent's* menu before combining a paid
 /// window and the active player's click actions. Do not use g.side for it.
-pub fn smart_stop(g: &Game, side: Side, window: &str, actions: &[Action]) -> bool {
+pub fn smart_stop(g: &Game, side: Side, window: PaidWindow, actions: &[Action]) -> bool {
     smart_reason(g, side, window, actions).is_some()
         // A decline alone does not create a paid stop. If another
         // public opportunity already stops priority, it stays available.
@@ -1058,15 +1055,15 @@ pub fn smart_stop(g: &Game, side: Side, window: &str, actions: &[Action]) -> boo
         }))
         // The active player may respond to a changed public question even
         // when no other effect would warrant a fresh paid window.
-        || (side == g.side && side == g.active && window == "end-window"
+        || (side == g.side && side == g.active && window == PaidWindow::End
             && g.start_interrupted && g.start_question().is_some()
             && actions.iter().any(|a| *a != Action::Continue && !g.early_answer(a)))
 }
 
-fn smart_reason(g: &Game, side: Side, window: &str, actions: &[Action]) -> Option<Pause> {
+fn smart_reason(g: &Game, side: Side, window: PaidWindow, actions: &[Action]) -> Option<Pause> {
     if side == Side::Corp
         && side != g.active
-        && window == "response"
+        && window == PaidWindow::Response
         && g.covered_corp_response(actions)
     {
         return None;
@@ -1074,12 +1071,12 @@ fn smart_reason(g: &Game, side: Side, window: &str, actions: &[Action]) -> Optio
     if side == Side::Runner
         && side != g.active
         && !board_stop(g, side, window)
-        && (window == "response" && g.covered_response(actions)
-            || window == "start-window" && g.covered_start(actions))
+        && (window == PaidWindow::Response && g.covered_response(actions)
+            || window == PaidWindow::Start && g.covered_start(actions))
     {
         return None;
     }
-    let prior = if side == Side::Corp && window == "approach-ice" {
+    let prior = if side == Side::Corp && window == PaidWindow::ApproachIce {
         g.run.as_ref().and_then(|r| {
             r.approach_pass
                 .as_ref()
@@ -1092,7 +1089,11 @@ fn smart_reason(g: &Game, side: Side, window: &str, actions: &[Action]) -> Optio
     if !displaced && prior.is_none() && board_stop(g, side, window) {
         return Some(Pause::Board);
     }
-    let window = if displaced { "movement" } else { window };
+    let window = if displaced {
+        PaidWindow::Movement
+    } else {
+        window
+    };
     actions
         .iter()
         .position(|a| match a {
@@ -1101,7 +1102,7 @@ fn smart_reason(g: &Game, side: Side, window: &str, actions: &[Action]) -> Optio
             _ if side == g.side && g.early_answer(a) => false,
             Action::Encounter(c) => smart_interaction(g, *c, window),
             Action::Ability { uid, index } => smart_ability(g, *uid, *index, window),
-            _ if window == "response" && side == g.active => true,
+            _ if window == PaidWindow::Response && side == g.active => true,
             Action::Rez { uid, .. } => smart_rez(g, *uid, window),
             _ => true,
         })
@@ -1118,7 +1119,7 @@ fn smart_reason(g: &Game, side: Side, window: &str, actions: &[Action]) -> Optio
 /// A hidden rez can change whether priority is offered. Both a stop and a
 /// skip convey information. Decide from public opportunities, never by
 /// checking which face-down print the opponent actually has.
-fn private_timing(g: &Game, side: Side, mode: Mode, window: &str) -> bool {
+fn private_timing(g: &Game, side: Side, mode: Mode, window: PaidWindow) -> bool {
     let hidden = || g.servers.iter().any(|s| hidden_root(&s.root));
     let run = g.run.as_ref();
     let ice = run.and_then(|r| r.ice).and_then(|uid| g.piece(uid));
@@ -1134,7 +1135,7 @@ fn private_timing(g: &Game, side: Side, mode: Mode, window: &str) -> bool {
         };
         return public_bluff
             || (side == Side::Corp
-                && !matches!(window, "movement" | "encounter-ice")
+                && !matches!(window, PaidWindow::Movement | PaidWindow::EncounterIce)
                 && (hidden() || ice.is_some_and(|p| !p.rezzed)));
     }
     if mode == Mode::Pass || side != Side::Corp {
@@ -1145,19 +1146,20 @@ fn private_timing(g: &Game, side: Side, mode: Mode, window: &str) -> bool {
             .is_some_and(|s| hidden_root(&s.root))
     };
     match window {
-        "initiation" | "inward" => {
+        PaidWindow::Initiation | PaidWindow::Inward => {
             run.is_some_and(|r| r.position > 0)
-                && (target() || (window == "initiation" && hidden() && g.has_purge_effect()))
+                && (target()
+                    || (window == PaidWindow::Initiation && hidden() && g.has_purge_effect()))
         }
-        "approach-ice" => ice.is_some_and(|p| p.rezzed) && target(),
-        "approach-server" => {
+        PaidWindow::ApproachIce => ice.is_some_and(|p| p.rezzed) && target(),
+        PaidWindow::ApproachServer => {
             hidden()
                 && (g.runner.tags > 0
                     || g.has_purge_effect()
                     || run.is_some_and(|r| crate::run::may_access(g, r)))
         }
-        "end-window" => (g.stolen_this_turn || g.scored_this_turn) && hidden(),
-        "response" => {
+        PaidWindow::End => (g.stolen_this_turn || g.scored_this_turn) && hidden(),
+        PaidWindow::Response => {
             g.active == Side::Runner
                 && g.runner.clicks == 0
                 && g.runner.hand.len() >= crate::runner::hand_size(g)
@@ -1173,7 +1175,7 @@ fn private_timing(g: &Game, side: Side, mode: Mode, window: &str) -> bool {
 /// A stop already warranted by public information, such as approaching
 /// unrezzed ice, is safe regardless of which defense is actually present.
 pub fn discloses(g: &Game, actor: Side, menu: &[Action], mode: Mode, decision: Decision) -> bool {
-    let Some(window) = g.window() else {
+    let Some(window) = g.paid_window() else {
         return g.hidden_selection(actor, menu);
     };
     if mode == Mode::Smart && matches!(decision, Decision::Pass(_)) && g.kept_start() {
@@ -1225,7 +1227,7 @@ pub fn policy_with_responder(g: &Game, menu: &[Action], mode: Mode, responder: M
     if g.is_finished() {
         return Decision::Stop;
     }
-    let Some(window) = g.window() else {
+    let Some(window) = g.paid_window() else {
         return if mode == Mode::Smart && g.public_discard(menu) {
             Decision::Pass(0)
         } else {
@@ -1239,7 +1241,7 @@ pub fn policy_with_responder(g: &Game, menu: &[Action], mode: Mode, responder: M
     let Some(pass) = menu.iter().position(|a| *a == Action::Continue) else {
         return Decision::Stop;
     };
-    if window == "response"
+    if window == PaidWindow::Response
         && g.side == g.active
         && mode == Mode::Smart
         && g.can_combine_with(responder)
@@ -1287,13 +1289,13 @@ mod tests {
         }
         g.servers.push(remote);
         g.piece_mut(source).unwrap().advancement = 1;
-        assert!(!board_stop(&g, Side::Corp, "end-window"));
+        assert!(!board_stop(&g, Side::Corp, PaidWindow::End));
         g.piece_mut(source).unwrap().advancement = 2;
         assert_eq!(policy(&g, &g.actions(), Mode::Smart, true), Decision::Stop);
         g.piece_mut(source).unwrap().id = crate::id("vladisibirsk_city_grid").unwrap();
-        assert!(board_stop(&g, Side::Corp, "end-window"));
+        assert!(board_stop(&g, Side::Corp, PaidWindow::End));
         g.piece_mut(target).unwrap().rezzed = true;
-        assert!(!board_stop(&g, Side::Corp, "end-window"));
+        assert!(!board_stop(&g, Side::Corp, PaidWindow::End));
     }
 
     #[test]
@@ -1338,7 +1340,7 @@ mod tests {
         g.servers.push(remote);
         g.apply(Action::Run("hq".into())).unwrap();
         for _ in 0..8 {
-            if g.window() == Some("approach-ice") && g.side == Side::Corp {
+            if g.paid_window() == Some(PaidWindow::ApproachIce) && g.side == Side::Corp {
                 break;
             }
             g.apply(Action::Continue).unwrap();
@@ -1364,33 +1366,48 @@ mod tests {
         let type_change = install(&mut g, "pelangi");
         g.apply(Action::Run("hq".into())).unwrap();
         for _ in 0..8 {
-            if g.window() == Some("encounter-ice") {
+            if g.paid_window() == Some(PaidWindow::EncounterIce) {
                 break;
             }
             g.apply(Action::Continue).unwrap();
         }
-        assert_eq!(g.window(), Some("encounter-ice"));
+        assert_eq!(g.paid_window(), Some(PaidWindow::EncounterIce));
         let pump = [Action::Encounter(Choice::Pump {
             uid: corsair,
             amount: -3,
             cost: 1,
         })];
-        assert!(smart_stop(&g, Side::Runner, "encounter-ice", &pump));
-        assert!(smart_ability(&g, type_change, 0, "encounter-ice"));
+        assert!(smart_stop(
+            &g,
+            Side::Runner,
+            PaidWindow::EncounterIce,
+            &pump
+        ));
+        assert!(smart_ability(&g, type_change, 0, PaidWindow::EncounterIce));
         for row in &mut g.run.as_mut().unwrap().subs {
             row.broken = true;
         }
-        assert!(!smart_stop(&g, Side::Runner, "encounter-ice", &pump));
+        assert!(!smart_stop(
+            &g,
+            Side::Runner,
+            PaidWindow::EncounterIce,
+            &pump
+        ));
         let derez = install(&mut g, "baklan_bochkin");
         let strength = crate::run::strength(&g, ice).unwrap();
         g.piece_mut(derez).unwrap().power = strength - 4;
-        assert!(!smart_ability(&g, derez, 0, "encounter-ice"));
+        assert!(!smart_ability(&g, derez, 0, PaidWindow::EncounterIce));
         g.piece_mut(weakener).unwrap().virus = 1;
-        assert!(smart_ability(&g, derez, 0, "encounter-ice"));
-        assert!(smart_stop(&g, Side::Runner, "encounter-ice", &pump));
-        assert!(!smart_ability(&g, type_change, 0, "encounter-ice"));
+        assert!(smart_ability(&g, derez, 0, PaidWindow::EncounterIce));
+        assert!(smart_stop(
+            &g,
+            Side::Runner,
+            PaidWindow::EncounterIce,
+            &pump
+        ));
+        assert!(!smart_ability(&g, type_change, 0, PaidWindow::EncounterIce));
         g.piece_mut(stealth).unwrap().credits = 0;
-        assert!(!smart_ability(&g, weakener, 0, "encounter-ice"));
+        assert!(!smart_ability(&g, weakener, 0, PaidWindow::EncounterIce));
     }
 
     #[test]
@@ -1401,12 +1418,12 @@ mod tests {
         let virus = install(&mut g, "leech");
         g.apply(Action::Run("hq".into())).unwrap();
         for _ in 0..8 {
-            if g.window() == Some("encounter-ice") {
+            if g.paid_window() == Some(PaidWindow::EncounterIce) {
                 break;
             }
             g.apply(Action::Continue).unwrap();
         }
-        assert_eq!(g.window(), Some("encounter-ice"));
+        assert_eq!(g.paid_window(), Some(PaidWindow::EncounterIce));
         for row in &mut g.run.as_mut().unwrap().subs {
             row.broken = true;
         }
@@ -1428,24 +1445,24 @@ mod tests {
         g.piece_mut(ice).unwrap().rezzed = false;
         g.apply(Action::Run("hq".into())).unwrap();
         for _ in 0..8 {
-            if g.window() == Some("approach-ice") && g.side == Side::Runner {
+            if g.paid_window() == Some(PaidWindow::ApproachIce) && g.side == Side::Runner {
                 break;
             }
             g.apply(Action::Continue).unwrap();
         }
-        assert_eq!(g.window(), Some("approach-ice"));
+        assert_eq!(g.paid_window(), Some(PaidWindow::ApproachIce));
         g.runner.credits = 2;
-        assert!(!smart_ability(&g, search, 0, "approach-ice"));
+        assert!(!smart_ability(&g, search, 0, PaidWindow::ApproachIce));
         record_pass(&mut g);
         g.runner.credits = 3;
-        assert!(smart_ability(&g, search, 0, "approach-ice"));
+        assert!(smart_ability(&g, search, 0, PaidWindow::ApproachIce));
         g.runner.deck[0].id = crate::id("saci").unwrap();
-        assert!(smart_ability(&g, search, 0, "approach-ice"));
+        assert!(smart_ability(&g, search, 0, PaidWindow::ApproachIce));
         record_pass(&mut g);
         let mut g = crate::test_support::restore(&g);
-        assert!(!smart_ability(&g, search, 0, "approach-ice"));
+        assert!(!smart_ability(&g, search, 0, PaidWindow::ApproachIce));
         g.piece_mut(ice).unwrap().rezzed = true;
-        assert!(smart_ability(&g, search, 0, "approach-ice"));
+        assert!(smart_ability(&g, search, 0, PaidWindow::ApproachIce));
     }
 
     #[test]
@@ -1465,21 +1482,21 @@ mod tests {
             Decision::Pass(_)
         ));
         assert_eq!(policy(&g, &actions, Mode::Able, false), Decision::Stop);
-        assert!(smart_ability(&g, program, 0, "response"));
+        assert!(smart_ability(&g, program, 0, PaidWindow::Response));
         g.active = Side::Corp;
-        assert!(!smart_ability(&g, program, 0, "response"));
-        assert!(!smart_stop(&g, Side::Runner, "start-window", &actions));
+        assert!(!smart_ability(&g, program, 0, PaidWindow::Response));
+        assert!(!smart_stop(&g, Side::Runner, PaidWindow::Start, &actions));
         g.piece_mut(threat).unwrap().advancement = 1;
         g.piece_mut(threat).unwrap().rezzed = false;
-        assert!(!smart_stop(&g, Side::Runner, "start-window", &actions));
+        assert!(!smart_stop(&g, Side::Runner, PaidWindow::Start, &actions));
         g.piece_mut(threat).unwrap().rezzed = true;
-        assert!(smart_ability(&g, room, 0, "start-window"));
-        assert!(!smart_ability(&g, room, 1, "start-window"));
+        assert!(smart_ability(&g, room, 0, PaidWindow::Start));
+        assert!(!smart_ability(&g, room, 1, PaidWindow::Start));
         assert_eq!(policy(&g, &actions, Mode::Smart, false), Decision::Stop);
         g.runner.deck.clear();
-        assert!(!smart_stop(&g, Side::Runner, "start-window", &actions));
-        assert!(smart_ability(&g, room, 1, "approach-server"));
-        assert!(!smart_ability(&g, room, 0, "approach-server"));
+        assert!(!smart_stop(&g, Side::Runner, PaidWindow::Start, &actions));
+        assert!(smart_ability(&g, room, 1, PaidWindow::ApproachServer));
+        assert!(!smart_ability(&g, room, 0, PaidWindow::ApproachServer));
     }
 
     #[test]
@@ -1498,22 +1515,25 @@ mod tests {
                 g.apply(Action::Run("hq".into())).unwrap();
             }
             for _ in 0..12 {
-                if g.window() == Some("approach-server") && g.side == Side::Runner {
+                if g.paid_window() == Some(PaidWindow::ApproachServer) && g.side == Side::Runner {
                     break;
                 }
                 g.apply(Action::Continue).unwrap();
             }
-            assert_eq!(g.window(), Some("approach-server"));
+            assert_eq!(g.paid_window(), Some(PaidWindow::ApproachServer));
             assert!(g.actions().contains(&Action::Ability {
                 uid: drive,
                 index: 0
             }));
-            assert_eq!(smart_ability(&g, drive, 0, "approach-server"), event);
+            assert_eq!(
+                smart_ability(&g, drive, 0, PaidWindow::ApproachServer),
+                event
+            );
             if !event {
                 install(&mut g, "dreamnet");
-                assert!(smart_ability(&g, drive, 0, "approach-server"));
+                assert!(smart_ability(&g, drive, 0, PaidWindow::ApproachServer));
                 g.successful.push("archives".into());
-                assert!(!smart_ability(&g, drive, 0, "approach-server"));
+                assert!(!smart_ability(&g, drive, 0, PaidWindow::ApproachServer));
             }
         }
     }
@@ -1589,7 +1609,7 @@ mod tests {
             g.piece_mut(uid).unwrap().rezzed = false;
             // A compulsory on-rez draw would lose before the rescue.
             assert_eq!(
-                smart_rez(&g, uid, "start-window"),
+                smart_rez(&g, uid, PaidWindow::Start),
                 print == "jackson_howard"
             );
         }
@@ -1611,13 +1631,13 @@ mod tests {
                 g.corp.discard.push(agenda);
                 g.apply(Action::Run("archives".into())).unwrap();
                 for _ in 0..10 {
-                    if g.window() == Some("approach-server") && g.side == Side::Corp {
+                    if g.paid_window() == Some(PaidWindow::ApproachServer) && g.side == Side::Corp {
                         break;
                     }
                     g.apply(Action::Continue).unwrap();
                 }
                 let paid = |g: &Game, kind: &str| {
-                    assert_eq!(g.window(), Some("approach-server"));
+                    assert_eq!(g.paid_window(), Some(PaidWindow::ApproachServer));
                     let menu = g.actions();
                     let observed = g.observe(Side::Corp, &menu).unwrap();
                     let i = observed
@@ -1629,7 +1649,7 @@ mod tests {
                     menu[i].clone()
                 };
                 if !rezzed {
-                    assert!(smart_rez(&g, source, "approach-server"));
+                    assert!(smart_rez(&g, source, PaidWindow::ApproachServer));
                     g.apply(paid(&g, "rez")).unwrap();
                 }
                 let mut g = crate::test_support::restore(&g);
@@ -1637,9 +1657,9 @@ mod tests {
                 let Action::Ability { uid, index } = action else {
                     unreachable!()
                 };
-                assert!(smart_ability(&g, uid, index, "approach-server"));
+                assert!(smart_ability(&g, uid, index, PaidWindow::ApproachServer));
                 let card = g.corp.discard.pop().unwrap();
-                assert!(!smart_ability(&g, uid, index, "approach-server"));
+                assert!(!smart_ability(&g, uid, index, PaidWindow::ApproachServer));
                 g.corp.discard.push(card);
                 g.apply(action).unwrap();
                 g.apply(Action::Select(target)).unwrap();
@@ -1661,7 +1681,7 @@ mod tests {
         g.piece_mut(ice).unwrap().rezzed = false;
         g.apply(Action::Run("hq".into())).unwrap();
         for _ in 0..8 {
-            if g.window() == Some("approach-ice") && g.side == Side::Corp {
+            if g.paid_window() == Some(PaidWindow::ApproachIce) && g.side == Side::Corp {
                 break;
             }
             g.apply(Action::Continue).unwrap();
@@ -1672,21 +1692,21 @@ mod tests {
             .find(|a| matches!(a, Action::Rez {uid, ..} if *uid == ice))
             .unwrap();
         g.apply(rez).unwrap();
-        assert_eq!(g.window(), Some("approach-ice"));
+        assert_eq!(g.paid_window(), Some(PaidWindow::ApproachIce));
         assert_eq!(g.side, Side::Corp);
         for print in ["experiential_data", "crisium_grid"] {
             g.piece_mut(hidden).unwrap().id = crate::id(print).unwrap();
             let g = crate::test_support::restore(&g);
             let legal = g.actions();
             assert!(matches!(
-                smart_reason(&g, Side::Corp, "approach-ice", &legal),
+                smart_reason(&g, Side::Corp, PaidWindow::ApproachIce, &legal),
                 Some(Pause::Board)
             ));
             assert_eq!(g.actions(), legal);
         }
         // No hidden root or alternative source left on the board.
         g.piece_mut(hidden).unwrap().rezzed = true;
-        assert!(!board_stop(&g, Side::Corp, "approach-ice"));
+        assert!(!board_stop(&g, Side::Corp, PaidWindow::ApproachIce));
     }
 
     #[test]
@@ -1705,9 +1725,9 @@ mod tests {
             card.faceup = false;
             g.apply(Action::Run("hq".into())).unwrap();
             g.apply(Action::Continue).unwrap();
-            assert_eq!(g.window(), Some("initiation"));
+            assert_eq!(g.paid_window(), Some(PaidWindow::Initiation));
             assert_eq!(g.side, Side::Corp);
-            for window in ["initiation", "approach-server"] {
+            for window in [PaidWindow::Initiation, PaidWindow::ApproachServer] {
                 assert!(private_timing(&g, Side::Corp, Mode::Smart, window));
                 assert!(!smart_stop(&g, Side::Corp, window, &[Action::Continue]));
             }
@@ -1729,7 +1749,7 @@ mod tests {
         g.piece_mut(root).unwrap().rezzed = false;
         g.apply(Action::Run("hq".into())).unwrap();
         g.apply(Action::Continue).unwrap();
-        assert_eq!(g.window(), Some("initiation"));
+        assert_eq!(g.paid_window(), Some(PaidWindow::Initiation));
         assert_eq!(g.side, Side::Corp);
         let mut consent = g.clone();
         consent.apply(Action::Continue).unwrap();
@@ -1738,7 +1758,7 @@ mod tests {
             if state.side == Side::Runner {
                 state.apply(Action::Continue).unwrap();
             }
-            assert_eq!(state.window(), Some("approach-ice"));
+            assert_eq!(state.paid_window(), Some(PaidWindow::ApproachIce));
             assert_eq!(state.side, Side::Corp);
         }
         let auto = crate::test_support::restore(&g);
@@ -1769,12 +1789,12 @@ mod tests {
         g.piece_mut(ice).unwrap().rezzed = false;
         g.apply(Action::Run("hq".into())).unwrap();
         for _ in 0..8 {
-            if g.window() == Some("approach-ice") && g.side == Side::Corp {
+            if g.paid_window() == Some(PaidWindow::ApproachIce) && g.side == Side::Corp {
                 break;
             }
             g.apply(Action::Continue).unwrap();
         }
-        assert_eq!(g.window(), Some("approach-ice"));
+        assert_eq!(g.paid_window(), Some(PaidWindow::ApproachIce));
         let ability = Action::Ability { uid, index: 0 };
         assert!(!g.actions().contains(&ability));
         assert!(crate::corp_extra::paid(&mut g, uid, 0).is_err());
@@ -1800,7 +1820,7 @@ mod tests {
         assert_eq!(policy(&g, &g.actions(), Mode::Smart, false), Decision::Stop);
         g.apply(Action::Continue).unwrap();
         g.apply(Action::Continue).unwrap();
-        assert_eq!(g.window(), Some("approach-ice"));
+        assert_eq!(g.paid_window(), Some(PaidWindow::ApproachIce));
         let mut g = crate::test_support::restore(&g);
         assert!(g.actions().contains(&ability));
         assert!(matches!(

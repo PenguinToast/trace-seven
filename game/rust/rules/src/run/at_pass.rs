@@ -10,6 +10,27 @@ use trace7_cards::selection::Passing::{self, *};
 
 const INVALID: &str = "No longer passing that ice";
 
+/// Capture how this pass arose, before queuing either seat's reactions.
+/// Bypassing still encounters the ice. A replacement or an unrezzed
+/// approach has no encounter, even if this installation was met earlier.
+#[derive(Clone, Copy)]
+pub(crate) enum Passage {
+    Encountered(Uid),
+    Unencountered(Uid),
+}
+
+impl Passage {
+    pub(crate) fn ice(self) -> Uid {
+        match self {
+            Self::Encountered(ice) | Self::Unencountered(ice) => ice,
+        }
+    }
+
+    pub(crate) fn encountered(self) -> bool {
+        matches!(self, Self::Encountered(_))
+    }
+}
+
 fn installed(g: &Game, uid: Uid) -> Option<&Piece> {
     g.servers.iter().flat_map(|s| &s.ice).find(|p| p.uid == uid)
 }
@@ -27,10 +48,11 @@ impl Game {
     /// CR 6.9.4a. Capture the whole Corp window before any swaps or nested
     /// encounters. An instruction about passing *all* ice has no target,
     /// unlike an instruction about passing this particular copy.
-    pub(crate) fn pass_ice_reactions(&mut self, ice: Uid) -> Result<()> {
+    pub(crate) fn pass_ice_reactions(&mut self, pass: Passage) -> Result<()> {
         use crate::triggers::CorpInstruction;
         use Event::*;
 
+        let ice = pass.ice();
         let Some((site, passed)) = self
             .servers
             .iter()
@@ -48,7 +70,7 @@ impl Game {
         if passed.rezzed {
             observe(passed, PassedIce);
             // Only the current encounter's break history counts.
-            let encounter = (run.last_encountered == Some(ice)).then_some(run);
+            let encounter = pass.encountered().then_some(run);
             if encounter.is_some_and(|r| r.full_break_triggered) {
                 observe(passed, PassedFullyBroken);
             }
@@ -66,7 +88,7 @@ impl Game {
             }
             observe(p, PassedIceHere);
         }
-        let by_type = passed.rezzed || run.bypassed == Some(ice);
+        let by_type = passed.rezzed || pass.encountered() && run.bypassed == Some(ice);
         if by_type {
             for p in self.corp_agenda_text() {
                 if p.used != Some(self.serial)
@@ -107,7 +129,8 @@ impl Game {
     }
 }
 
-pub(super) fn notify(g: &mut Game, ice: Uid) -> Result<()> {
+pub(super) fn notify(g: &mut Game, pass: Passage) -> Result<()> {
+    let ice = pass.ice();
     let Some(p) = installed(g, ice) else {
         return Ok(());
     };
@@ -120,14 +143,14 @@ pub(super) fn notify(g: &mut Game, ice: Uid) -> Result<()> {
         None
     };
     let first_broken_outer = g.run.as_ref().is_some_and(|run| {
-        run.last_encountered == Some(ice)
+        pass.encountered()
             && run.bypassed != Some(ice)
             && run.full_break_triggered
             && g.server(&run.server)
                 .and_then(|s| s.ice.last())
                 .is_some_and(|p| p.uid == ice)
     }) && g.runner_state.broke_outer.replace(g.serial) != Some(g.serial);
-    runner::passed_ice(g, ice, event, first_broken_outer)
+    runner::passed_ice(g, pass, event, first_broken_outer)
 }
 
 fn quote(g: &Game, ice: Uid) -> Option<i16> {

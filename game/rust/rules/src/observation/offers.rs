@@ -419,7 +419,7 @@ impl Board<'_> {
                     }
                 }
             }
-            Both(gain) => o.mode(if *gain { "gain-draw" } else { "draw-gain" }),
+            Both(gain) => o.mode(crate::terms::Reply::sequence(*gain)),
             Encounter(c) => o.encounter(self, *c),
             Funding(amount) | Bid(amount) => o.amount = Some(i64::from(*amount)),
             Deposit(amount) => {

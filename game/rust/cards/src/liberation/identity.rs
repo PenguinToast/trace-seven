@@ -88,8 +88,8 @@ pub(crate) const CARDS: crate::Definitions = &[
             identity_caption: Some("Install a program"),
             turn_limits: &[TurnLimit::new("Once per turn", Usage::Source)],
             timing: crate::eligibility::Timing {
-                smart_bluff: Some(|w| w.runner.grip_install_window(w.name)),
-                smart_stop: Some(|w| w.runner.grip_install_window(w.name)),
+                smart_bluff: Some(|w| w.runner.grip_install_window(w.paid)),
+                smart_stop: Some(|w| w.runner.grip_install_window(w.paid)),
                 ..crate::eligibility::Timing::DEFAULT
             },
             abilities: &[action(

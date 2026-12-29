@@ -459,8 +459,9 @@ fn slipstream_redirect_does_not_erase_kakugos_pending_pass_damage() {
     let p = rig(&mut g, "slipstream");
     let card = add(&mut g, "sure_gamble");
     encounter(&mut g, ice);
-    g.pass_ice_reactions(ice).unwrap();
-    runner::passed_ice(&mut g, ice, None, false).unwrap();
+    let pass = crate::run::at_pass::Passage::Encountered(ice);
+    g.pass_ice_reactions(pass).unwrap();
+    runner::passed_ice(&mut g, pass, None, false).unwrap();
     play(&mut g, |g, m| {
         target(g, m, dest).or_else(|| prefer(m, Answer(false)))
     });

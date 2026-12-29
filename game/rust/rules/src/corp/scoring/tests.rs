@@ -487,7 +487,12 @@ fn restored_counter_search_reveals_only_the_atlas_selection() {
             let mut smart = g.clone();
             smart.manual_windows[Corp as usize] = false;
             assert_eq!(smart.actions(), g.actions());
-            assert!(!crate::priority::smart_ability(&smart, uid, 0, "response"));
+            assert!(!crate::priority::smart_ability(
+                &smart,
+                uid,
+                0,
+                crate::priority::PaidWindow::Response
+            ));
             let card = g.corp.deck.pop().unwrap();
             let uid = card.uid;
             g.corp.discard.push(card);
@@ -1048,7 +1053,12 @@ fn an_empty_search_is_legal_but_a_missing_cost_or_required_target_is_not() {
             if playable {
                 assert!(!copy.automation().useful_offer(&ability), "{print}");
                 assert!(
-                    !crate::priority::smart_ability(&copy, uid, 0, "response"),
+                    !crate::priority::smart_ability(
+                        &copy,
+                        uid,
+                        0,
+                        crate::priority::PaidWindow::Response
+                    ),
                     "{print}"
                 );
             }

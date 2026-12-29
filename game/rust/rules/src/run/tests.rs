@@ -2590,6 +2590,7 @@ fn first_encounter_subtype_and_advanced_damage_are_limited_to_once_per_turn() {
 mod traces;
 
 mod fired;
+mod lifecycle;
 
 #[test]
 fn stealing_requires_two_different_installed_cards_even_after_restoring_a_pick() {

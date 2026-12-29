@@ -38,6 +38,9 @@ pub(super) struct Arrival {
     pub access: Option<ProjectedAccess>,
     pub displaces_score: bool,
     pub temporary: i64,
+    // A required Stealth pump can consume a run-wide credit even
+    // when non-Stealth temporary money survives the approach.
+    pub run_stealth: i64,
     pub income: i64,
     pub refund: i64,
     pub drawn: i64,
@@ -49,8 +52,14 @@ impl Seat<'_> {
     /// Apply the same installation to a direct play, financed setup,
     /// or the alternative order of a play and its refill. The caller
     /// has already spent the play action and removed the copy from grip.
-    pub(super) fn install_into(&self, a: &Offer, id: PrintId, after: &mut Wallet) -> Seen {
-        after.cash -= self.install_debit(a, id);
+    pub(super) fn install_into(
+        &self,
+        a: &Offer,
+        id: PrintId,
+        after: &mut Wallet,
+    ) -> (Seen, crate::accounts::InstallSpend) {
+        let (price, paid) = self.install_payment(id, cost(a), None);
+        after.cash -= price;
         after.grip -= self.install_damage(id);
         let mut tool = self
             .visible_install(id, a.card.as_deref())
@@ -58,7 +67,7 @@ impl Seat<'_> {
         if crate::intent::site_bound(id) {
             tool.marked_server = self.best_designation(id, None);
         }
-        tool
+        (tool, paid)
     }
 
     pub(crate) fn runner_forecast(
@@ -93,6 +102,7 @@ impl Seat<'_> {
         let r = &self.view.runner;
         let mut consumed = Vec::new();
         let mut installed = None;
+        let mut payment_history = None;
         let exposed = self.exposed_to_response();
         let filtered =
             a.kind == "ability" && a.direct_ability().is_some_and(draw_priority::filters_draw);
@@ -141,12 +151,13 @@ impl Seat<'_> {
                 if q.tags == -1 && r.tags == 0 && installed.is_none() {
                     let purchase = self.with_rig(after, &consumed, None, |next| {
                         next.first_tag_purchase(after.cash, after.clicks, after.grip)
-                            .filter(|(_, bid, _)| *bid > 0)
-                            .map(|(p, _, fee)| (p.clone(), fee))
+                            .filter(|(_, q)| q.value > 0)
+                            .map(|(p, q)| (p.clone(), q))
                     });
-                    if let Some((tool, fee)) = purchase {
+                    if let Some((tool, quote)) = purchase {
                         after.grip -= 1;
-                        after.cash -= fee;
+                        after.cash -= quote.price;
+                        payment_history = Some(quote.paid);
                         installed = Some(tool);
                     }
                 }
@@ -197,7 +208,9 @@ impl Seat<'_> {
                 })
                 && !self.needs_release(a, id.card())
             {
-                installed = Some(self.install_into(a, id, &mut after));
+                let (tool, paid) = self.install_into(a, id, &mut after);
+                installed = Some(tool);
+                payment_history = Some(paid);
             } else if a.kind == "ability" && self.mill_action(a).is_some() {
                 after.cash -= cost(a);
             } else if let Some(step) = self.step(a) {
@@ -224,28 +237,38 @@ impl Seat<'_> {
         {
             let play = &self.view.offers[i];
             consumed.extend(play.card.as_deref());
-            installed = play.id.map(|id| {
-                self.visible_install(id, play.card.as_deref())
-                    .program(self.server("rd"))
-            });
-            after.cash -= cost(play);
+            if let Some(id) = play.id {
+                let (tool, paid) = self.install_into(play, id, &mut after);
+                installed = Some(tool);
+                payment_history = Some(paid);
+            }
             after.grip = r.limit;
         }
-        self.price_projection(after, None, &consumed, installed.as_ref(), |next, race| {
-            let loss = !next.safe_development(after, drawn, returned, exposed, a.kind == "draw");
-            value
-                .loss(loss)
-                .contest(self.portfolio_delta(next, after, drawn, None, race, false))
-                // A triggered install, event or ability can move a card
-                // between Corp piles. Re-observe before claiming that card.
-                .follow(next.known_finish(
-                    after,
-                    r.points,
-                    None,
-                    filtered || draw_charge || matches!(a.kind, "credit" | "draw" | "remove-tag"),
-                ))
-                .contest(self.draw_value(next, after, drawn, Some(baseline)))
-        })
+        self.price_projection(
+            after,
+            None,
+            &consumed,
+            installed.as_ref(),
+            payment_history.as_ref(),
+            |next, race| {
+                let loss =
+                    !next.safe_development(after, drawn, returned, exposed, a.kind == "draw");
+                value
+                    .loss(loss)
+                    .contest(self.portfolio_delta(next, after, drawn, None, race, false))
+                    // A triggered install, event or ability can move a card
+                    // between Corp piles. Re-observe before claiming that card.
+                    .follow(next.known_finish(
+                        after,
+                        r.points,
+                        None,
+                        filtered
+                            || draw_charge
+                            || matches!(a.kind, "credit" | "draw" | "remove-tag"),
+                    ))
+                    .contest(self.draw_value(next, after, drawn, Some(baseline)))
+            },
+        )
     }
 
     /// Project a partially emptied source. A separate handle keeps

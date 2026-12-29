@@ -21,23 +21,26 @@ impl From<&Seen> for Stock {
 /// Only copies whose physical stock changed, or which left on a purge.
 /// Ordinary installs and sacrifices stay with the route's rig changes.
 #[derive(Default)]
-pub(crate) struct Balances(std::collections::BTreeMap<String, Option<Stock>>);
+pub(crate) struct Balances {
+    stock: std::collections::BTreeMap<String, Option<Stock>>,
+    pub(super) payment: Option<crate::accounts::InstallSpend>,
+}
 
 impl Balances {
     pub(crate) fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.stock.is_empty()
     }
 
     pub(crate) fn get(&self, uid: &str) -> Option<Stock> {
-        *self.0.get(uid)?
+        *self.stock.get(uid)?
     }
 
     pub(crate) fn remove(&mut self, card: &Seen) {
-        self.0.insert(card.uid.clone(), None);
+        self.stock.insert(card.uid.clone(), None);
     }
 
     pub(crate) fn change(&mut self, card: &Seen) -> &mut Stock {
-        self.0
+        self.stock
             .entry(card.uid.clone())
             .or_insert_with(|| Some(card.into()))
             .as_mut()
@@ -45,7 +48,7 @@ impl Balances {
     }
 
     fn stock(&self, card: &Seen) -> Option<Stock> {
-        self.0
+        self.stock
             .get(&card.uid)
             .copied()
             .unwrap_or_else(|| Some(card.into()))
@@ -59,7 +62,13 @@ impl Seat<'_> {
         site: &str,
         evaluate: impl FnOnce(&Seat<'_>) -> T,
     ) -> T {
-        self.with_stock_from(self, changes, site, evaluate)
+        if let Some(paid) = &changes.payment {
+            self.with_payment(paid, |next| {
+                next.with_stock_from(next, changes, site, evaluate)
+            })
+        } else {
+            self.with_stock_from(self, changes, site, evaluate)
+        }
     }
 
     /// Removing a host also removes any donor it carried. Compare the two

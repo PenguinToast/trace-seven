@@ -72,7 +72,9 @@ fn declining_pass_reactions_preserves_the_position_and_does_not_start_an_encount
         r.phase = run::Window::Movement;
         r.ice = Some(outer);
         r.position = 2;
-        b.game.pass_ice_reactions(outer).unwrap();
+        b.game
+            .pass_ice_reactions(crate::run::at_pass::Passage::Unencountered(outer))
+            .unwrap();
         b.game.settle().unwrap();
         question(&mut b, root);
         let menu = b.game.actions();

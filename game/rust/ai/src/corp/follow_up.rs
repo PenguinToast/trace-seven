@@ -78,10 +78,15 @@ impl Seat<'_> {
         (1..=clicks).any(|draws| {
             let grip = runner.hand_size as i64 + (draws + bonus).min(runner.deck) - reserve;
             let mut clicks_left = clicks - draws;
+            let mut balances = crate::runner::RouteFunds::new(
+                self.contest_bank(clicks_left),
+                self.run_funding(site),
+                self.runner_accounts(site).program,
+            );
             let Some(plan) = self.allocate_prepared(
                 change.layers(site),
                 grip,
-                None,
+                crate::runner::Bank::Passage(&balances),
                 clicks_left,
                 None,
                 crate::encounter::BreakGoal::Access,
@@ -89,17 +94,14 @@ impl Seat<'_> {
                 return false;
             };
             let mut price = self.access_and_steal(site, text) + extra;
-            let mut held = self.runner_accounts(site).program;
-            let mut available = self.contest_bank(clicks_left) + self.run_funding(site);
             let mut paid_with_grip = false;
             for ice in change.layers(site).filter(|p| !p.suppressed) {
                 let Some(Some(cost)) = plan.layer(ice) else {
                     return false;
                 };
                 clicks_left -= cost.clicks;
-                let Some(paid) = crate::encounter::LayerCost::enter(ice)
-                    .plus(cost.bill(ice))
-                    .pay(&mut available, &mut held)
+                let Some(paid) =
+                    balances.pay(crate::encounter::LayerCost::enter(ice).plus(cost.bill(ice)))
                 else {
                     return false;
                 };

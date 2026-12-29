@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use subtle::ConstantTimeEq;
 use trace7_entropy::tag;
+use trace7_live::manual::priority::PaidWindow;
 use trace7_live::manual::{Action, Game, view};
 
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -55,7 +56,7 @@ impl Play {
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Prepared {
     when: When,
-    window: String,
+    window: PaidWindow,
     serial: u32,
     quote: Option<[u8; 32]>,
     // None means explicitly request priority, including as a bluff.
@@ -89,16 +90,16 @@ impl Prepared {
     // A play is only valid after intervening passes. If the opponent
     // changes the board, preserve the chance to respond, never the spend.
     fn retain(&mut self, g: &Game, owner: Side, pass: bool) -> bool {
-        if self.follow_up && g.window().is_none() {
+        if self.follow_up && g.paid_window().is_none() {
             return true;
         }
         if g.side == owner {
             return false;
         }
-        if g.phase_name() == "movement" && self.when == When::Continue {
+        if g.movement_decision() && self.when == When::Continue {
             return pass;
         }
-        let Some(window) = g.window() else {
+        let Some(window) = g.paid_window() else {
             return false;
         };
         if pass {
@@ -127,9 +128,9 @@ fn button(kind: &str, label: &str) -> Value {
     json!({"kind":kind,"labelMessage":{"key":label}})
 }
 
-fn ice(g: &Game, window: &str) -> Option<u32> {
+fn ice(g: &Game, window: PaidWindow) -> Option<u32> {
     let run = g.run.as_ref()?;
-    if window == "inward" {
+    if window == PaidWindow::Inward {
         return Some(
             g.server(&run.server)?
                 .ice
@@ -140,44 +141,46 @@ fn ice(g: &Game, window: &str) -> Option<u32> {
     run.ice
 }
 
-fn target(g: &Game, side: Side, pending: Option<&Prepared>) -> Option<(Game, String, When)> {
+fn target(g: &Game, side: Side, pending: Option<&Prepared>) -> Option<(Game, PaidWindow, When)> {
     if g.side == side || g.is_finished() || g.combined() || g.queued_answer_for(side) {
         return None;
     }
-    if g.window().is_none()
+    if g.paid_window().is_none()
         && let Some(p) = pending.filter(|p| p.follow_up)
     {
-        return Some((g.clone(), p.window.clone(), When::Resolve));
+        return Some((g.clone(), p.window, When::Resolve));
     }
-    if g.phase_name() == "movement"
-        && g.window() != Some("inward")
+    if g.movement_decision()
+        && g.paid_window() != Some(PaidWindow::Inward)
         && g.side == Side::Runner
         && let Some(next) = g.prepare_approach()
     {
-        let window = next.window()?.to_owned();
+        let window = next.paid_window()?;
         return Some((next, window, When::Continue));
     }
-    let window = g.window()?;
-    if window == "encounter-ice"
-        && (g.phase_name() != "encounter-ice"
-            || (g.encounter_target().is_none()
-                && g.run
-                    .as_ref()
-                    .and_then(|r| r.replacement_in_place(g))
-                    .is_none()))
+    let window = g.paid_window()?;
+    if window == PaidWindow::EncounterIce
+        && (g.encounter_target().is_none()
+            && g.run
+                .as_ref()
+                .and_then(|r| r.replacement_in_place(g))
+                .is_none())
     {
         return None;
     }
-    if window == "inward"
-        && (side == Side::Runner && g.passed || pending.is_some_and(|p| p.window == "approach-ice"))
+    if window == PaidWindow::Inward
+        && (side == Side::Runner && g.passed
+            || pending.is_some_and(|p| p.window == PaidWindow::ApproachIce))
         && let Some(next) = g
             .prepare_approach()
-            .filter(|n| n.window() == Some("approach-ice"))
+            .filter(|n| n.paid_window() == Some(PaidWindow::ApproachIce))
     {
-        return Some((next, "approach-ice".into(), When::Pass));
+        return Some((next, PaidWindow::ApproachIce, When::Pass));
     }
     let rez = ice(g, window).filter(|&uid| {
-        side == Side::Runner && window == "approach-ice" && g.piece(uid).is_some_and(|p| !p.rezzed)
+        side == Side::Runner
+            && window == PaidWindow::ApproachIce
+            && g.piece(uid).is_some_and(|p| !p.rezzed)
     });
     let when = if let Some(uid) =
         rez.filter(|&uid| g.passed || pending.is_some_and(|p| p.when == When::Rez(uid)))
@@ -188,7 +191,7 @@ fn target(g: &Game, side: Side, pending: Option<&Prepared>) -> Option<(Game, Str
     } else {
         When::Pass
     };
-    Some((g.clone(), window.into(), when))
+    Some((g.clone(), window, when))
 }
 
 impl Timing {
@@ -234,8 +237,10 @@ impl Timing {
         let seat = &self.0[side as usize];
         let pending = seat.prepared.as_ref();
         let (mut g, window, when) = target(game.trusted_game(), side, pending)?;
-        if !seat.smart(&window)
-            || (when == When::Continue && window == "approach-ice" && !seat.smart("inward"))
+        if !seat.smart(window)
+            || (when == When::Continue
+                && window == PaidWindow::ApproachIce
+                && !seat.smart(PaidWindow::Inward))
         {
             return None;
         }
@@ -263,7 +268,7 @@ impl Timing {
         let (g, template, actions) = self.forecast(m, game, side)?;
         let pending = self.0[side as usize].prepared.as_ref();
         let when = template.when;
-        let window = &template.window;
+        let window = template.window;
         let uid = ice(&g, window);
         let mut options = vec![];
         let mut rows = vec![];
@@ -283,13 +288,13 @@ impl Timing {
         };
         if template.quote.is_some() {
             let live_subs = side == Side::Runner
-                && window == "encounter-ice"
+                && window == PaidWindow::EncounterIce
                 && g.run
                     .as_ref()
                     .is_some_and(|r| r.subs.iter().any(|s| !s.broken && !s.fired));
             if !live_subs && actions.contains(&Action::Continue) {
                 let leave = side == Side::Corp
-                    && window == "approach-ice"
+                    && window == PaidWindow::ApproachIce
                     && uid.and_then(|u| g.piece(u)).is_some_and(|p| !p.rezzed);
                 add(
                     Some(Play::Pass),
@@ -338,7 +343,7 @@ impl Timing {
         out: &mut Value,
     ) {
         if let Some(responder) = self.responding()
-            && game.trusted_game().window() == Some("response")
+            && game.trusted_game().paid_window() == Some(PaidWindow::Response)
         {
             out["responding"] = responder.name().into();
         }
@@ -392,13 +397,13 @@ impl Timing {
         let active = g.active;
         self.0[side as usize].prepared = Some(Prepared {
             when: When::Direct,
-            window: "response".into(),
+            window: PaidWindow::Response,
             serial: g.serial,
             quote: None,
             play: play.map(Play::Activate),
             follow_up: false,
         });
-        if self.0[active as usize].smart("response") {
+        if self.0[active as usize].smart(PaidWindow::Response) {
             let pass = game
                 .menu(active)
                 .iter()
@@ -448,25 +453,28 @@ impl Timing {
             if g.serial != p.serial || g.is_finished() {
                 continue;
             }
-            if p.follow_up && g.window().is_none()
-                || owner == Side::Corp && g.window() == Some("movement") && p.when == When::Continue
-                || g.window() == Some("inward") && p.window == "approach-ice"
+            if p.follow_up && g.paid_window().is_none()
+                || owner == Side::Corp
+                    && g.paid_window() == Some(PaidWindow::Movement)
+                    && p.when == When::Continue
+                || g.paid_window() == Some(PaidWindow::Inward)
+                    && p.window == PaidWindow::ApproachIce
             {
                 seat.prepared = Some(p);
                 continue;
             }
-            if g.window() != Some(p.window.as_str()) {
+            if g.paid_window() != Some(p.window) {
                 continue;
             }
             if g.side != owner {
                 seat.prepared = Some(p);
                 continue;
             }
-            if p.when != When::Direct && !seat.smart(&p.window) {
+            if p.when != When::Direct && !seat.smart(p.window) {
                 continue;
             }
             if let When::Rez(uid) = p.when
-                && !(ice(g, &p.window) == Some(uid) && g.piece(uid).is_some_and(|x| x.rezzed))
+                && !(ice(g, p.window) == Some(uid) && g.piece(uid).is_some_and(|x| x.rezzed))
             {
                 continue;
             }
@@ -496,6 +504,36 @@ impl Timing {
 mod tests {
     use super::*;
     use Side::{Corp, Runner};
+
+    #[test]
+    fn saved_preparations_keep_the_exact_signed_bytes_for_every_paid_window() {
+        use PaidWindow::*;
+        for (name, expected) in [
+            ("start-window", Start),
+            ("response", Response),
+            ("end-window", End),
+            ("initiation", Initiation),
+            ("approach-ice", ApproachIce),
+            ("encounter-ice", EncounterIce),
+            ("movement", Movement),
+            ("inward", Inward),
+            ("approach-server", ApproachServer),
+        ] {
+            // Prepared::key signs these exact bytes. Old writers used a
+            // String for the window, including direct response requests.
+            let when = if expected == Response {
+                "Direct"
+            } else {
+                "Pass"
+            };
+            let prior = format!(
+                r#"{{"when":"{when}","window":"{name}","serial":3,"quote":null,"play":"Pass","follow_up":false}}"#
+            );
+            let saved: Prepared = serde_json::from_str(&prior).unwrap();
+            assert_eq!(saved.window, expected);
+            assert_eq!(serde_json::to_vec(&saved).unwrap(), prior.as_bytes());
+        }
+    }
 
     #[test]
     fn a_prepared_rez_follows_the_copy_through_reordering_and_rejects_ambiguity() {
@@ -566,7 +604,7 @@ mod tests {
                 assert_eq!(expected != approach::signature(g, &without), useful);
                 timing.0[Runner as usize].prepared = Some(Prepared {
                     when: When::Pass,
-                    window: window.into(),
+                    window: PaidWindow::parse(window).unwrap(),
                     serial: g.serial,
                     quote: expected,
                     play: Some(Play::Activate(Offer::new(g, &menu[i]))),

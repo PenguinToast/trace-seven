@@ -119,6 +119,7 @@ impl Seat<'_> {
         site: &Server,
         ice: &Seen,
         bank: i64,
+        paid: &crate::accounts::InstallSpend,
     ) -> Option<i64> {
         let run = self.view.run.as_ref()?;
         if bank < 0
@@ -142,11 +143,14 @@ impl Seat<'_> {
         let pass = if !ice.rezzed || self.ice_threat(ice) == 0 {
             Some(0)
         } else {
-            self.row_price_with_grip(
+            let held = self.funded_accounts(site, None, None, paid).program;
+            self.row_bill(
                 ice,
                 self.hand.len().saturating_sub(1) as i64,
                 BreakGoal::Pass,
+                &held,
             )
+            .map(|bill| bill.ordinary(&held))
         };
         let d = definition(program)?;
         let reward = pass_reward(program, d);
@@ -161,7 +165,7 @@ impl Seat<'_> {
         {
             return None;
         }
-        let cost = self.installed_passage(self.grip_install(program), ice, site)?;
+        let cost = self.installed_passage(self.grip_install(program), ice, site, paid)?;
         (cost <= bank).then_some(10)
     }
 

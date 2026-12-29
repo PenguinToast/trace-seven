@@ -32,7 +32,42 @@ impl Binding {
     }
 }
 
+/// An actor-visible draw in the current order window. Repeated prints
+/// follow the original instruction order. A remaining copy cannot stand
+/// in for a sibling that resolved or left the player's hand.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct DrawSubject {
+    print: crate::PrintId,
+    occurrence: usize,
+    copies: usize,
+}
+
 impl Game {
+    pub fn draw_subject(&self, menu: &[Action], action: &Action) -> Option<DrawSubject> {
+        let print = self.ordered_draw_subject(action)?;
+        let (OrderKey::Occurrence(id), source, event) = self.order_binding(action)? else {
+            return None;
+        };
+        let mut occurrence = 0;
+        let mut copies = 0;
+        for sibling in menu {
+            let Some((OrderKey::Occurrence(other), by, trigger)) = self.order_binding(sibling)
+            else {
+                continue;
+            };
+            if by == source && trigger == event && self.ordered_draw_subject(sibling) == Some(print)
+            {
+                occurrence += usize::from(other.0 < id.0);
+                copies += 1;
+            }
+        }
+        Some(DrawSubject {
+            print,
+            occurrence,
+            copies,
+        })
+    }
+
     /// Project only the event and its local rank among this source's
     /// currently offered parts. The global IDs could disclose past windows.
     pub fn trigger_part<'a>(

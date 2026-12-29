@@ -72,7 +72,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             ai: &[Hint::UtilityAsset],
             timing: Timing {
                 smart_rez: Some(|w| {
-                    w.name == "approach-server"
+                    w.paid == PaidWindow::ApproachServer
                         && w.rd >= w.rez_draw
                         && (w.central_pile() || w.hq < w.approach_cards)
                 }),

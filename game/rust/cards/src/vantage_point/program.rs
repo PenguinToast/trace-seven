@@ -47,13 +47,13 @@ pub(crate) const CARDS: crate::Definitions = &[
             ],
             timing: crate::eligibility::Timing {
                 reads_stack: Some(|w| {
-                    w.name == "start-window" && w.grip > 0 && w.held < usize::from(GRIP_CAPACITY)
+                    w.paid == PaidWindow::Start && w.grip > 0 && w.held < usize::from(GRIP_CAPACITY)
                 }),
-                smart_stop: Some(|w| match w.name {
-                    "start-window" if w.active == Side::Runner => {
-                        w.runner.other_stack_read(w.name, Some(w.uid))
+                smart_stop: Some(|w| match w.paid {
+                    PaidWindow::Start if w.active == Side::Runner => {
+                        w.runner.other_stack_read(w.paid, Some(w.uid))
                     }
-                    "approach-server" if !w.success_blocked => w.runner.stack_read(w.name),
+                    PaidWindow::ApproachServer if !w.success_blocked => w.runner.stack_read(w.paid),
                     _ => false,
                 }),
                 ..crate::eligibility::Timing::DEFAULT

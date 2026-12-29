@@ -350,11 +350,8 @@ impl Seat<'_> {
         self.stealth_in(
             id,
             site,
-            self.rig().filter(|p| {
-                retired.is_none_or(|old| {
-                    old.uid != p.uid && !old.hosted.iter().any(|child| child.uid == p.uid)
-                })
-            }),
+            self.rig()
+                .filter(|p| retired.is_none_or(|old| !crate::leaves_with(old, p))),
         )
     }
 

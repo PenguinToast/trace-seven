@@ -1,6 +1,7 @@
 //! Shared selective break fixtures. Reach the encounter through legal actions
 //! so the run, its payments and all target handles survive a real checkpoint.
 use serde_json::{Value, json};
+use trace7_live::manual::priority::PaidWindow;
 use trace7_live::manual::{Action, Binding, ManualMatch, Side::Runner, view};
 
 pub(super) fn encounter(ice: &str, rig: Value, credits: i16) -> ManualMatch {
@@ -72,7 +73,7 @@ fn approach(mut game: ManualMatch, ice: &str, overclock: bool) -> ManualMatch {
         let actor = g.side;
         let menu = game.menu(actor);
         if actor == Runner
-            && g.phase_name() == "encounter-ice"
+            && g.paid_window() == Some(PaidWindow::EncounterIce)
             && g.run
                 .as_ref()
                 .and_then(|r| r.ice)

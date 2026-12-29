@@ -49,7 +49,9 @@ fn only_an_older_recording_preserves_the_extra_pass_for_a_copied_pump() {
         for _ in 0..12 {
             let menu = game.actions();
             if game.side == Runner
-                && let Some(window @ ("initiation" | "approach-ice")) = game.window()
+                && let Some(
+                    window @ (priority::PaidWindow::Initiation | priority::PaidWindow::ApproachIce),
+                ) = game.paid_window()
             {
                 let pump = menu
                     .iter()
@@ -78,7 +80,7 @@ fn only_an_older_recording_preserves_the_extra_pass_for_a_copied_pump() {
                 assert!(!saved.action_terms(pump).preparable(&saved));
                 saved.apply(pump.clone()).unwrap();
                 assert_eq!(saved.runner.credits, 4);
-                windows.push(window);
+                windows.push(window.key());
             }
             if game.window() == Some("encounter-ice") {
                 break;

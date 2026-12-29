@@ -369,6 +369,17 @@ fn played_move(
             .map(|group| group.movement(actor.name()))
             .ok_or_else(|| UNAVAILABLE.into());
     }
+    // A puzzle step selects a legal action. The matched action supplies
+    // the same pre-decision facts as a live move, including printed modes.
+    if let Some(action) = game.menu(actor).get(choice.index)
+        && g.reply(action).is_some()
+        && let Ok(selected) = choice.selected(action)
+        && let Some(detail) =
+            playback::Detail::capture(game, &selected, || std::borrow::Cow::Borrowed(view))
+                .or_else(|| playback::Detail::ordinary(g, actor, &selected, "choice", &Value::Null))
+    {
+        return Ok(playback_move(detail.movement(actor.name())));
+    }
     let mut fact = movement.clone();
     if fact["kind"] == "select"
         && let Some(action) = game.menu(actor).get(choice.index)

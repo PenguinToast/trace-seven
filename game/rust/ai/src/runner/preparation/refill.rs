@@ -289,14 +289,13 @@ impl Seat<'_> {
             }
             Kind::Program | Kind::Hardware | Kind::Resource => {
                 if self.needs_release(a, id.card())
-                    || self.install_payment(id, cost(a), None, 0).1 > 0
                     || self.install_damage(id) > 0
                     || self.enables_immediate_play(id, d)
                 {
                     return None;
                 }
-                let tool = self.install_into(a, id, &mut after);
-                if after.cash < 0 {
+                let (tool, paid) = self.install_into(a, id, &mut after);
+                if paid.total() > 0 || after.cash < 0 {
                     return None;
                 }
                 Some(tool)
@@ -318,7 +317,7 @@ impl Seat<'_> {
         both.clicks -= 1;
         both.grip += refill.kept;
         both.cash += refill.credits;
-        self.with_rig(after, &[uid], tool, |next| {
+        self.with_payment(&Default::default(), |seat| seat.with_rig(after, &[uid], tool, |next| {
             let attack = tool.map_or(0, |p| next.new_attack_clicks(p));
             attack < after.clicks
                 && !next.unlocks_last_play(before)
@@ -333,7 +332,7 @@ impl Seat<'_> {
                 // return visit can require two even when each individual
                 // attack would lose to drawing on its own.
                 && (after.clicks < 2 || self.preserves_schedule(next, uid, after, both, refill.kept))
-        })
+        }))
     }
 
     /// Keep the same budget and installed sources as the basic click.

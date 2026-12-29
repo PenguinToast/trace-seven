@@ -11,7 +11,7 @@ pub(in crate::runner) struct Route<'a> {
     tools: Vec<Seen>,
     stack: Option<List>,
     weaken: i64,
-    install_spend: Option<i64>,
+    after_program: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -182,7 +182,22 @@ impl Seat<'_> {
         change: InstallMove<'_>,
         ice: &Seen,
         site: &Server,
+        paid: &crate::accounts::InstallSpend,
     ) -> Option<i64> {
+        let tool = change.program(site);
+        let held = self
+            .funded_accounts(site, Some(&tool), change.retired, paid)
+            .program;
+        let bill = self.installed_bill(change, ice, site)?;
+        bill.eligible(&held).then(|| bill.ordinary(&held))
+    }
+
+    pub(in crate::runner) fn installed_bill<'a>(
+        &self,
+        change: InstallMove<'_>,
+        ice: &'a Seen,
+        site: &Server,
+    ) -> Option<LayerCost<'a>> {
         // A paid window can remain open after the encountered copy has
         // already left. A new install must not retarget the next ice.
         if !site.ice.iter().any(|target| target.uid == ice.uid) {
@@ -190,12 +205,7 @@ impl Seat<'_> {
         }
         let (tool, purchase) = self.buy_for_layer(change, site, ice);
         let pass = self.reactive_passage(&tool, ice, self.weaken_pool())?;
-        let held = self
-            .accounts_after(site, Some(&tool), change.retired, false)
-            .program;
-        let bill = LayerCost::activations(ice, Some(change.id), None, pass.price);
-        bill.eligible(&held)
-            .then(|| purchase + bill.ordinary(&held))
+        Some(LayerCost::activations(ice, Some(change.id), None, pass.price).with_pool(purchase))
     }
 
     pub(in crate::runner) fn reactive_route<'a>(
@@ -218,8 +228,8 @@ impl Seat<'_> {
             // A late install shares the virus counters with every
             // breaker in the preselected allocation.
             weaken: allocation.map_or_else(|| self.weaken_pool(), |plan| plan.spare_weaken),
-            // Reserve the printed price of any earlier projected purchase.
-            install_spend: install.map(|p| printed(p).and_then(|c| c.cost).map_or(0, i64::from)),
+            after_program: install
+                .is_some_and(|p| printed(p).is_some_and(|c| c.kind == Kind::Program)),
             install,
             ..Default::default()
         })
@@ -311,20 +321,14 @@ impl<'a> Route<'a> {
                 }
                 let (tool, power) = s.buy_for_layer(change, s.server(site), ice);
                 let p = s.reactive_passage(&tool, ice, self.weaken)?;
-                let (price, used) = change.price(discount, self.install_spend)?;
-                if !bill(id, p).eligible(held) {
+                let charge = change.charge(discount, self.after_program)?;
+                let cost = bill(id, p).with_install(charge).with_pool(fee + power);
+                if !cost.eligible(held) {
                     return None;
                 }
-                let cost = fee + price + power + p.price.credits;
-                let key = (
-                    cost - bill(id, p).restricted(held),
-                    cost,
-                    !p.keep,
-                    p.weaken,
-                    id,
-                );
+                let key = (cost.ordinary(held), cost.total(), !p.keep, p.weaken, id);
                 if choice.as_ref().is_none_or(|(k, _, _, _, _)| key < *k) {
-                    choice = Some((key, tool, p, target, used));
+                    choice = Some((key, tool, p, target, cost));
                 }
                 Some(())
             };
@@ -345,7 +349,7 @@ impl<'a> Route<'a> {
                     }
                 }
             }
-            if let Some(((_, cost, _, _, id), mut tool, p, target, used)) = choice {
+            if let Some(((_, _, _, _, id), mut tool, p, target, cost)) = choice {
                 self.spent.push(&source.uid);
                 if let Some(target) = target {
                     self.spent.push(target);
@@ -353,12 +357,12 @@ impl<'a> Route<'a> {
                     *self.stack.as_mut()?.get_mut(&id)? -= 1;
                 }
                 self.weaken -= p.weaken;
-                self.install_spend = Some(used);
+                self.after_program = true;
                 if p.keep {
                     pay(&mut tool, p);
                     self.tools.push(tool);
                 }
-                return Some(bill(id, p).with_pool(cost - p.price.credits));
+                return Some(cost);
             }
         }
         None

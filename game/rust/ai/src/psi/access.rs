@@ -1,5 +1,6 @@
 use super::*;
 use crate::encounter::LayerCost;
+use crate::runner::RouteFunds;
 use trace7_rules::cards::combat::AccessSite;
 
 #[derive(Default)]
@@ -210,16 +211,17 @@ impl Seat<'_> {
 
     pub(super) fn obstacle(&self, ice: &[Seen], credits: i64, forced: bool) -> Obstacle {
         let mut cost = Obstacle::default();
-        let mut bank = credits;
-        let mut held =
-            self.view
-                .run
-                .as_ref()
-                .filter(|r| !r.no_spend)
-                .map_or_else(Default::default, |r| {
-                    let site = self.server(&r.server);
-                    self.runner_accounts(site).program
-                });
+        // The post-bid balance already includes ordinary run accounts.
+        // Credits spent on the bid or an earlier toll cannot power a pump.
+        let pool = if self.view.psi.as_ref().is_some_and(|p| p.pool_locked) {
+            0
+        } else {
+            self.view.runner.credits.min(credits)
+        };
+        let held = self.view.run.as_ref().map_or_else(Default::default, |run| {
+            self.runner_funds(self.server(&run.server)).program
+        });
+        let mut funds = RouteFunds::new(pool, credits - pool, held);
         let stopped = || Obstacle {
             risk: f64::INFINITY,
             paid: credits + 1,
@@ -232,16 +234,18 @@ impl Seat<'_> {
             }
             // A forced or repeated encounter starts again at entry.
             // Inability to pay ends the run before damage can fire.
-            let Some(fee) = LayerCost::enter(f).pay(&mut bank, &mut held) else {
+            let Some(fee) = funds.pay(LayerCost::enter(f)) else {
                 return stopped();
             };
             cost.paid += fee;
             cost.risk += fee as f64;
-            let price = self.funded_rows(f, &held);
+            let price = self.funded_rows(f, &funds.held);
             let damage = self.unbroken_damage(f);
             if forced
                 && damage > grip
-                && self.survival_price(f, grip, &held).is_none_or(|n| n > bank)
+                && self
+                    .survival_price(f, grip, &funds.held)
+                    .is_none_or(|n| n > funds.available())
                 && !self.can_avoid()
             {
                 return Obstacle {
@@ -255,7 +259,7 @@ impl Seat<'_> {
                 .iter()
                 .any(|row| row.effect.end == Some("run") || row.effect.no_steal);
             if blocks {
-                let Some(n) = price.and_then(|p| p.pay(&mut bank, &mut held)) else {
+                let Some(n) = price.and_then(|p| funds.pay(p)) else {
                     return stopped();
                 };
                 cost.paid += n;
@@ -282,7 +286,14 @@ impl Seat<'_> {
     /// Price every known outer stop before a possible forced encounter.
     /// If the Corp can exceed the Runner's highest legal bid, the Runner
     /// must be able to survive the strongest available target at bid zero.
-    pub(crate) fn forced_loss(&self, site: &Server, ahead: usize, cash: i64, grip: i64) -> bool {
+    pub(crate) fn forced_loss(
+        &self,
+        site: &Server,
+        ahead: usize,
+        cash: i64,
+        temporary: i64,
+        grip: i64,
+    ) -> bool {
         let layers = &site.ice[..ahead.min(site.ice.len())];
         let forces = |p: &Seen| {
             p.rezzed && !p.suppressed && p.id.and_then(stakes) == Some(Stakes::ForceEncounter)
@@ -292,21 +303,20 @@ impl Seat<'_> {
         }
         let ceiling = self.corp_bid_ceiling(self.view.corp.credits);
         let accounts = self.runner_accounts(site);
-        let mut bid = cash + accounts.ordinary;
-        let mut held = accounts.program;
+        let mut funds = RouteFunds::new(cash, temporary + accounts.ordinary, accounts.program);
         for layer in layers.iter().rev().filter(|p| p.rezzed && !p.suppressed) {
-            if LayerCost::enter(layer).pay(&mut bid, &mut held).is_none() {
+            if funds.pay(LayerCost::enter(layer)).is_none() {
                 return false;
             }
             if forces(layer)
-                && bid < ceiling
+                && funds.available() < ceiling
                 && self.view.servers.iter().flat_map(|s| &s.ice).any(|p| {
-                    let entry = LayerCost::enter(p);
+                    let mut forced = funds.clone();
                     p.uid != layer.uid
-                        && entry.total() <= bid
+                        && forced.pay(LayerCost::enter(p)).is_some()
                         && self
-                            .survival_price(p, grip, &held)
-                            .is_none_or(|n| entry.total() + n > bid)
+                            .survival_price(p, grip, &forced.held)
+                            .is_none_or(|n| n > forced.available())
                 })
             {
                 return true;
@@ -329,11 +339,12 @@ impl Seat<'_> {
                     let q = self.breaker_quote_at(p, layer, strength, stops)?;
                     Some(LayerCost::ability(layer, p, q))
                 })
-                .min_by_key(|q| (q.ordinary(&held), q.total()))
+                .filter(|q| q.eligible(&funds.held))
+                .min_by_key(|q| (q.ordinary(&funds.held), q.total()))
             else {
                 return false;
             };
-            if fee.pay(&mut bid, &mut held).is_none() {
+            if funds.pay(fee).is_none() {
                 return false;
             }
         }
@@ -360,7 +371,7 @@ impl Seat<'_> {
         let aim = stakes(v.focus.as_ref()?.id?)?;
         let run = v.run.as_ref()?;
         let site = v.servers.iter().find(|s| s.id == run.server)?;
-        let credits = v.runner.credits + run.credits;
+        let credits = self.runner_funds(site).ordinary;
         match aim {
             Stakes::Redirect => {
                 let name = action.server.as_deref().or(action.mode.as_deref())?;

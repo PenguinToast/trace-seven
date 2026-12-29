@@ -367,8 +367,8 @@ fn an_outer_encounter_can_consume_the_last_safe_psi_bid() {
     // Three credits to enter, four to pump and break. The Corp can
     // bid two to force an encounter with an unbreakable lethal barrier.
     assert_eq!(seat.obstacle(&site.ice, 8, false).paid, 7);
-    assert!(seat.forced_loss(site, 2, 8, 1));
-    assert!(!seat.forced_loss(site, 2, 9, 1));
+    assert!(seat.forced_loss(site, 2, 8, 0, 1));
+    assert!(!seat.forced_loss(site, 2, 9, 0, 1));
     // At movement the outer encounter has already been paid.
-    assert!(!seat.forced_loss(site, 1, 2, 1));
+    assert!(!seat.forced_loss(site, 1, 2, 0, 1));
 }

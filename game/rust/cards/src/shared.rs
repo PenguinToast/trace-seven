@@ -199,6 +199,7 @@ pub(crate) mod prelude {
         action, click, collect, encounter,
     };
     pub(crate) use crate::ai::Hint;
+    pub(crate) use crate::eligibility::PaidWindow;
     pub(crate) use crate::ice::BreakLimit;
     pub(crate) use crate::reactions::{Change, Hint as OrderHint, Reaction};
     pub(crate) use crate::{

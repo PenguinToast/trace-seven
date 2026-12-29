@@ -642,8 +642,18 @@ fn drago_spends_only_hosted_advancement_on_the_corps_turn() {
     let tag = Action::Ability { uid, index: 0 };
     let menu = g.actions();
     assert!(menu.contains(&tag));
-    assert!(!smart_stop(&g, Corp, "start-window", &menu));
-    assert!(smart_stop(&g, Corp, "response", &menu));
+    assert!(!smart_stop(
+        &g,
+        Corp,
+        crate::priority::PaidWindow::Start,
+        &menu
+    ));
+    assert!(smart_stop(
+        &g,
+        Corp,
+        crate::priority::PaidWindow::Response,
+        &menu
+    ));
     let offer = crate::view::action(&g, &tag);
     assert_eq!(
         offer["labelMessage"],

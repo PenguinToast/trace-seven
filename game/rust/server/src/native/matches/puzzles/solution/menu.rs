@@ -223,14 +223,18 @@ impl<'a> Menu<'a> {
         let Some(variant) = &step.variant else {
             return self.unique(step, first, hits);
         };
-        let second = hits.next()?;
+        let Some(second) = hits.next() else {
+            // A split draw keeps a subject even when no sibling remains.
+            // Ordinary collision variants still require a collision.
+            return (self.draw_variant(first).as_ref() == Some(variant)).then_some(first);
+        };
         let group = [first, second].into_iter().chain(hits).collect::<Vec<_>>();
         let mut found = group
             .iter()
             .copied()
             .filter(|&i| self.variant(step, i).as_ref() == Some(variant));
         let Some(pick) = found.next() else {
-            return self.historical_variant(&group, variant);
+            return self.historical_variant(step, &group, variant);
         };
         self.unique(step, pick, found)
     }
@@ -403,21 +407,19 @@ impl Menu<'_> {
                     );
                 }
                 RunChoice::SkipFaceup(_) => {
-                    tag = Some("skip-faceup".into());
+                    tag = g
+                        .decline_scope(action)
+                        .map(|(_, scope)| scope.mode().into());
                 }
                 _ => {}
             }
         }
         let mut reply = o.answer;
         corp::augment(g, action, o, &mut tag, &mut reply);
-        if let Action::Runner(RunnerChoice::Confirm(yes)) = action
-            && let Some(RunnerPending::AccessPower { cost, .. }) = g.runner_pending.as_ref()
-            && *cost > 0
+        if matches!(action, Action::Runner(_) | Action::Deposit(_))
+            && let Some(trace7_live::manual::ReplyValue::Amount(n)) =
+                g.reply(action).and_then(|r| r.value())
         {
-            reply = None;
-            tag = Some(if *yes { *cost } else { 0 }.to_string());
-        }
-        if let Action::Runner(RunnerChoice::Amount(n)) = action {
             reply = None;
             tag = Some(n.to_string());
         }
@@ -549,7 +551,10 @@ impl Menu<'_> {
             } => {
                 let (kind, tag, reply) = self.answer(action, o, purpose);
                 let source_ok = source.as_ref().is_none_or(|p| {
-                    if tag.as_deref() == Some("skip-faceup") {
+                    if matches!(action, Action::Deposit(_)) {
+                        g.reply_source(action)
+                            .is_some_and(|uid| self.public_card(p, uid))
+                    } else if tag.as_deref() == Some("skip-faceup") {
                         self.access_source(action)
                             .is_some_and(|uid| self.public_card(p, uid))
                     } else {

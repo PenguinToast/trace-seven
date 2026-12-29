@@ -315,3 +315,196 @@ fn a_private_rd_permutation_names_the_same_prints_singly_and_together_without_ha
     }
     wire::capture("playback", "runner", &group);
 }
+
+fn access_menu(id: &str, smart: bool) -> ManualMatch {
+    let rig = if id == "pretty_mary_da_silva" {
+        json!([id, "r_d_interface"])
+    } else if id == "medium" {
+        json!([{"id":id,"counters":{"virus":2}}])
+    } else {
+        json!([{"id":id,"counters":{"power":2}}])
+    };
+    let mut game=ManualMatch::from_puzzle(&json!({
+        "id":"access-answer","side":"runner","clicks":4,"target":{"kind":"points"},
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":12,"deck":["hedge_fund","hedge_fund","hedge_fund","hedge_fund","hedge_fund"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":8,"deck":["diesel"]},
+        "rig":rig
+    })).unwrap();
+    game.set_priority([smart; 2], false, false);
+    for _ in 0..48 {
+        let g = game.trusted_game();
+        let side = g.side;
+        let menu = game.menu(side);
+        if menu.iter().any(|a| {
+            matches!(
+                a,
+                Action::Runner(RunnerChoice::Confirm(_) | RunnerChoice::Amount(_))
+            )
+        }) {
+            assert_eq!(side, Runner);
+            return game;
+        }
+        let i = menu
+            .iter()
+            .position(|a| matches!(a,Action::Run(site) if site=="rd"))
+            .or_else(|| menu.iter().position(|a| *a == Action::Continue))
+            .unwrap_or_else(|| panic!("unexpected {id} menu {menu:?}"));
+        game.apply(side, game.revision(), i).unwrap();
+    }
+    panic!("no {id} access decision")
+}
+
+fn reply_fact(game: &ManualMatch, action: &Action) -> Value {
+    let menu = game.menu(Runner);
+    let selected = Choice::from(menu.iter().position(|a| a == action).unwrap())
+        .selected(action)
+        .unwrap();
+    let detail = Detail::ordinary(
+        game.trusted_game(),
+        Runner,
+        &selected,
+        "choice",
+        &json!({"key":"Decision"}),
+    )
+    .unwrap();
+    let fact = detail.movement("runner");
+    assert!(
+        Decision::recorded_details(game, Runner).contains(&fact),
+        "{fact:?}"
+    );
+    for role in ["runner", "corp"] {
+        let (brief, mut steps) = playback::tests::recording(role);
+        steps[1].kind = detail.kind().into();
+        steps[1].by = Some(Runner);
+        steps[1].detail = Some(Box::new(detail.clone()));
+        let tape = playback::reply(
+            "replay",
+            &json!({"formatVersion":3,"perspective":role}),
+            &brief,
+            steps,
+        )
+        .unwrap();
+        let actual = &tape["steps"][1]["move"];
+        if role == "runner" {
+            assert_eq!(actual, &fact);
+        } else {
+            assert_eq!(actual, &json!({"kind":"private","actor":"runner"}));
+        }
+    }
+    wire::capture("reply", "runner", &fact);
+    fact
+}
+
+#[test]
+fn access_answers_distinguish_power_price_virus_limit_and_free_choice() {
+    use trace7_live::manual::RunChoice;
+    for (id, max, numbered) in [
+        ("nyashia", 1, false),
+        ("the_twinning", 2, true),
+        ("medium", 2, true),
+        ("pretty_mary_da_silva", 1, false),
+    ] {
+        for smart in [true, false] {
+            let game = access_menu(id, smart);
+            let before = game.menu(Runner);
+            assert_eq!(before.len(), max as usize + 1, "{id}");
+            wire::checkpoint("decision", &game, None, Runner, &board::view(&game, Runner));
+            for n in 0..=max {
+                let mut played = restore(&game);
+                assert_eq!(before, played.menu(Runner));
+                let action = Action::Runner(if numbered {
+                    RunnerChoice::Amount(n)
+                } else {
+                    RunnerChoice::Confirm(n != 0)
+                });
+                let index = before.iter().position(|a| a == &action).unwrap();
+                let source = played
+                    .trusted_game()
+                    .rig
+                    .iter()
+                    .find(|p| p.id.name() == id)
+                    .unwrap()
+                    .uid;
+                let fact = reply_fact(&played, &action);
+                assert_eq!(fact["source"]["id"], id);
+                let text = fact["instruction"].to_string();
+                let paid = matches!(id, "nyashia" | "the_twinning");
+                if id == "pretty_mary_da_silva" {
+                    assert_eq!(fact["answer"], n != 0);
+                } else {
+                    assert_eq!(fact["amount"], n);
+                }
+                assert_eq!(text.contains("Decline"), n == 0);
+                assert_eq!(text.contains("Access {0}"), n > 0);
+                assert_eq!(text.contains("Spend {0}"), paid && n > 0);
+                played.apply(Runner, played.revision(), index).unwrap();
+                let mut seen = 0;
+                for _ in 0..48 {
+                    played = restore(&played);
+                    let g = played.trusted_game();
+                    if g.run.is_none() {
+                        break;
+                    }
+                    let side = g.side;
+                    let menu = played.menu(side);
+                    let i = menu
+                        .iter()
+                        .position(|a| matches!(a, Action::Encounter(RunChoice::Leave)))
+                        .map(|i| {
+                            seen += 1;
+                            i
+                        })
+                        .or_else(|| menu.iter().position(|a| *a == Action::Continue))
+                        .unwrap_or_else(|| panic!("unexpected {id} menu after {n} {menu:?}"));
+                    played.apply(side, played.revision(), i).unwrap();
+                }
+                let g = played.trusted_game();
+                assert!(g.run.is_none());
+                assert_eq!(
+                    seen,
+                    1 + n + i16::from(id == "pretty_mary_da_silva"),
+                    "{id}"
+                );
+                let piece = g.piece(source).unwrap();
+                if paid {
+                    assert_eq!(piece.power, 2 - n);
+                }
+                if id == "medium" {
+                    assert_eq!(piece.virus, 3);
+                }
+                assert_eq!(g.runner.credits, 8);
+            }
+        }
+    }
+}
+
+#[test]
+fn replay_names_the_deposit_even_when_zero_is_selected() {
+    let mut game = pending(true);
+    let g = game.trusted_game();
+    let menu = game.menu(Runner);
+    let i = menu
+        .iter()
+        .position(|a| {
+            g.trigger_part(menu, a)
+                .is_some_and(|(e, _)| e == Some(trace7_rules::Event::FundDeposit))
+        })
+        .unwrap();
+    game.apply(Runner, game.revision(), i).unwrap();
+    let game = restore(&game);
+    wire::checkpoint("decision", &game, None, Runner, &board::view(&game, Runner));
+    for n in [0, 3] {
+        let movement = reply_fact(&game, &Action::Deposit(n));
+        assert_eq!(movement["source"]["id"], "algo_trading");
+        assert_eq!(movement["amount"], n);
+        assert_eq!(movement["instruction"]["args"]["1"]["args"]["0"], n);
+        let mut played = restore(&game);
+        let i = played
+            .menu(Runner)
+            .iter()
+            .position(|a| a == &Action::Deposit(n))
+            .unwrap();
+        played.apply(Runner, played.revision(), i).unwrap();
+        assert_eq!(restore(&played).trusted_game().runner.credits, 8 - n);
+    }
+}

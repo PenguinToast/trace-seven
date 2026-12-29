@@ -19,25 +19,21 @@ struct Reach {
 
 struct Kit<'a> {
     tools: Vec<&'a Tool>,
-    purchase: i64,
-    opening: i64,
-    routes: Vec<Route>,
-    // Re-evaluate the installed rig at the actual bank, so that a
-    // cheaper click break isn't mistaken for an unreachable route.
+    now: Vec<Route>,
+    opening: Vec<Route>,
     affordable: f64,
 }
 
-// All kits face the same replies at this site. A break quote depends on
-// the observed guard and the tool. Remaining cash, grip and clicks are
-// checked separately for each route by Passage::cross.
+// Cache only the ability terms. Two purchases at the same site can
+// leave quite different balances for the very same printed breaker.
 struct BreakQuotes<'a> {
     guard: &'a Seen,
-    installed: Option<i64>,
-    candidates: Vec<(PrintId, Option<i64>)>,
+    installed: Vec<LayerCost<'a>>,
+    candidates: Vec<(PrintId, Option<LayerCost<'a>>)>,
 }
 
 impl<'a> BreakQuotes<'a> {
-    fn price(seat: &Seat<'_>, guard: &Seen, tool: &Seen) -> Option<i64> {
+    fn price(seat: &Seat<'_>, guard: &Seen, tool: &Seen) -> Option<BreakCost> {
         let rule = rules(tool)?.breaker?;
         if rule.pump.counter().is_some()
             || !matches!(
@@ -47,16 +43,27 @@ impl<'a> BreakQuotes<'a> {
         {
             return None;
         }
-        seat.breaker_price(tool, guard)
+        seat.breaker_quote_at(
+            tool,
+            guard,
+            seat.encounter_strength(guard),
+            seat.breaks_needed(guard),
+        )
     }
 
-    fn new(seat: &Seat<'_>, guard: &'a Seen, tag_fee: Option<i64>) -> Self {
+    fn new(seat: &'a Seat<'_>, guard: &'a Seen, tag_fee: Option<i64>) -> Self {
         let installed = seat
             .rig()
-            .filter_map(|tool| Self::price(seat, guard, tool))
-            .chain(seat.accessory_price(guard))
-            .chain(tag_fee)
-            .min();
+            .filter_map(|tool| {
+                Some(LayerCost::ability(
+                    guard,
+                    tool,
+                    Self::price(seat, guard, tool)?,
+                ))
+            })
+            .chain(seat.accessory_price(guard).map(LayerCost::bypass))
+            .chain(tag_fee.map(LayerCost::bypass))
+            .collect();
         Self {
             guard,
             installed,
@@ -64,55 +71,85 @@ impl<'a> BreakQuotes<'a> {
         }
     }
 
-    fn cheapest(&mut self, seat: &Seat<'_>, tools: &[&Tool]) -> Option<i64> {
+    fn cheapest(
+        &mut self,
+        seat: &Seat<'_>,
+        site: &Server,
+        tools: &[&Tool],
+        path: &Passage,
+    ) -> Option<LayerCost<'a>> {
         tools
             .iter()
             .filter_map(|tool| {
                 if let Some((_, price)) = self.candidates.iter().find(|(id, _)| *id == tool.id) {
                     return *price;
                 }
-                let face = Seen {
-                    id: Some(tool.id),
-                    ..Default::default()
-                };
-                let price = Self::price(seat, self.guard, &face);
-                self.candidates.push((tool.id, price));
-                price
+                let face = seat.grip_install(tool.id).program(site);
+                let quote = Self::price(seat, self.guard, &face)
+                    .map(|cost| LayerCost::activations(self.guard, Some(tool.id), None, cost));
+                self.candidates.push((tool.id, quote));
+                quote
             })
-            .chain(self.installed)
-            .min()
+            .chain(self.installed.iter().copied())
+            .filter(|bill| bill.eligible(&path.funds.held))
+            .min_by_key(|bill| (path.cost(*bill), bill.total()))
     }
 }
 
-#[derive(Default)]
+/// A reply gets its own balances. The bank here is a ceiling for
+/// exploring answers. Undo unused cash when stating the required bank.
 struct Passage {
+    bank: i64,
+    funds: allocation::RouteFunds<'static>,
     clicks: i64,
-    spent: i64,
-    lost: i64,
     reserve: i64,
 }
 
 impl Passage {
-    fn needed(&self, bad_pub: i64, fee: i64) -> i64 {
+    fn new(bank: i64, grant: i64, accounts: &crate::accounts::RunnerAccounts) -> Self {
+        Self {
+            bank,
+            funds: allocation::RouteFunds::new(
+                bank,
+                grant + accounts.ordinary,
+                accounts.program.clone(),
+            ),
+            clicks: 0,
+            reserve: 0,
+        }
+    }
+
+    fn temporary(&self) -> i64 {
+        self.funds.available() - self.funds.pool
+    }
+
+    fn needed(&self, fee: i64) -> i64 {
         self.reserve
-            .max(self.lost + (self.spent + fee - bad_pub).max(0))
+            .max(self.bank - self.funds.pool + (fee - self.temporary()).max(0))
     }
 
-    // Combine alternatives with a maximum, never by spending a
-    // second time. A single opening bank must cover every Corp reply.
-    fn require(&mut self, path: &Passage, bad_pub: i64) {
-        self.clicks = self.clicks.max(path.clicks);
-        self.reserve = self.reserve.max(path.needed(bad_pub, 0));
-        self.spent = self.spent.max(path.spent + path.lost);
+    fn cost(&self, bill: LayerCost<'_>) -> i64 {
+        let payment = bill.estimate(self.funds.pool, self.temporary(), &self.funds.held);
+        payment.pool + payment.temporary
     }
 
-    fn approach(&mut self, seat: &Seat<'_>, site: &Server, bank: i64) {
+    fn pay(&mut self, bill: LayerCost<'_>) {
+        if self.funds.pay(bill).is_none() {
+            self.clicks = 4;
+        }
+    }
+
+    fn approach(&mut self, seat: &Seat<'_>, site: &Server) {
         for (price, clicks) in site_tolls(site) {
-            let bad_pub = seat.view.corp.bad_pub;
-            let cash = bank - self.lost - (self.spent - bad_pub).max(0);
-            let hosted = (bad_pub - self.spent).max(0);
-            if seat.pay_approach_toll(site, price, clicks, 3 - self.clicks, cash, hosted) {
-                self.spent += price;
+            if seat.pay_approach_toll(
+                site,
+                price,
+                clicks,
+                3 - self.clicks,
+                self.funds.pool,
+                self.temporary(),
+            ) {
+                self.pay(LayerCost::bypass(price));
             } else {
                 self.clicks += clicks;
             }
@@ -124,33 +161,36 @@ impl Passage {
         &mut self,
         runner: &Player,
         guard: &Seen,
-        quote: Option<i64>,
-        bad_pub: i64,
-        bank: i64,
+        quote: Option<LayerCost<'_>>,
         allow_hit: bool,
     ) -> bool {
         let quote = quote
             .into_iter()
-            .chain(crate::tolls::row_tolls(&guard.subs).filter(|&fee| {
-                self.needed(bad_pub, fee) <= bank
-                    || guard
-                        .subs
-                        .iter()
-                        .any(|r| r.unresolved() && r.effect.end.is_some())
-            }))
-            .min();
+            .chain(
+                crate::tolls::row_tolls(&guard.subs)
+                    .filter(|&fee| {
+                        self.needed(fee) <= self.bank
+                            || guard
+                                .subs
+                                .iter()
+                                .any(|r| r.unresolved() && r.effect.end.is_some())
+                    })
+                    .map(LayerCost::bypass),
+            )
+            .min_by_key(|bill| self.cost(*bill));
         if let Some(pass) = guard.pool_pass()
-            && quote.is_none_or(|cost| pass.loss < cost)
-            && pass.available(bank - self.lost - (self.spent - bad_pub).max(0))
+            && quote.is_none_or(|bill| pass.loss < self.cost(bill))
+            && pass.available(self.funds.pool)
         {
-            self.lose(bad_pub, pass.loss, pass.reserve);
-        } else if let Some(cost) = quote.filter(|&n| self.needed(bad_pub, n) <= bank) {
-            self.spent += cost;
+            self.funds.pool -= pass.loss;
+            self.reserve = self.reserve.max(self.bank - self.funds.pool + pass.reserve);
+        } else if quote.is_some_and(|bill| self.funds.pay(bill).is_some()) {
+            // Paid. The next layer uses the remaining physical accounts.
         } else if let Some((clicks, credits)) =
-            printed_break(guard, runner).filter(|(_, n)| self.needed(bad_pub, *n) <= bank)
+            printed_break(guard, runner).filter(|(_, n)| self.needed(*n) <= self.bank)
         {
             self.clicks += clicks;
-            self.spent += credits;
+            self.pay(LayerCost::bypass(credits));
         } else if allow_hit && (quote.is_none() || routes::tag_passage(guard, runner).is_some()) {
             // The price of clearing a tag later is a planning cost. If
             // the Runner cannot cover it, the tag still permits passage.
@@ -160,29 +200,20 @@ impl Passage {
         }
         false
     }
-
-    fn lose(&mut self, bad_pub: i64, loss: i64, reserve: i64) {
-        self.lost += loss;
-        // After the check, the reserve can pay for later encounters.
-        self.reserve = self
-            .reserve
-            .max(self.lost + reserve + (self.spent - bad_pub).max(0));
-    }
 }
 
 impl Kit<'_> {
     fn reach(&self, bank: i64, clicks: i64, rate: i64, window: InstallWindow) -> Reach {
-        let price = if window.next_turn() {
-            self.opening
+        let routes = if window.next_turn() {
+            &self.opening
         } else {
-            self.purchase
+            &self.now
         };
         let mut r = Reach::default();
-        for p in &self.routes {
-            let credits = price + p.credits;
-            if p.clicks <= clicks.min(4) && credits <= bank + rate * (clicks - p.clicks) {
+        for p in routes {
+            if p.clicks <= clicks.min(4) && p.credits <= bank + rate * (clicks - p.clicks) {
                 r.mass += p.weight;
-                r.required = r.required.max(credits);
+                r.required = r.required.max(p.credits);
             }
         }
         r
@@ -414,7 +445,12 @@ impl Seat<'_> {
                     .gaps
                     .iter()
                     .filter(|g| g.site == index)
-                    .map(|g| g.weight / (1. + 0.1 * (g.passage + tool.price) as f64))
+                    .filter_map(|g| {
+                        Some(
+                            g.weight
+                                / (1. + 0.1 * g.now.into_iter().chain(g.opening).min()? as f64),
+                        )
+                    })
                     .sum();
                 (weight > 0.).then_some((tool, weight))
             })
@@ -441,144 +477,153 @@ impl Seat<'_> {
             }
             // Both programs must be paid from one turn's balances. Price
             // each window independently before evaluating the attack.
-            let mut purchase = kit.first().map_or(0, |t| t.price);
-            let mut opening = kit.first().map_or(0, |t| t.opening.0);
-            if let [first, second] = kit.as_slice() {
-                let Some((now, _)) = self.install_price(
-                    second.id,
-                    InstallFrom::Standard(0),
-                    None,
-                    Some(first.committed),
-                ) else {
-                    continue;
-                };
-                let Some((later, _)) =
-                    self.opening_install_price(second.id, None, Some(first.opening.1))
-                else {
-                    continue;
-                };
-                purchase += now;
-                opening += later;
-            }
-            let price = purchase.min(opening);
-            if price > max_bank {
-                continue;
-            }
             let uninstalled =
                 self.hand.len() - kit.iter().filter(|tool| tool.held.is_some()).count();
             let even = self.hand.iter().enumerate().any(|(index, face)| {
                 !kit.iter().any(|tool| tool.held == Some(index)) && routes::even_cost(face)
             });
-            let mut routes = vec![];
             let mut affordable = 0.;
-            for world in &worlds {
-                let mut paid = Passage::default();
-                let mut live = Passage::default();
-                let mut grip = uninstalled as i64;
-                for reply in &world.replies {
-                    let mut projected = Passage::default();
-                    let mut affordable_now = Passage::default();
-                    let mut remaining = uninstalled as i64;
-                    let passed = tolls::passing(site) * site.ice.len() as i64;
-                    projected.spent += passed;
-                    affordable_now.spent += passed;
-                    let mut pass_hit = false;
-                    let mut tags = routes::EncounterTags::default();
-                    for &guard in reply {
-                        remaining -= self.pass_loss(tolls::layer_damage(guard), &mut pass_hit);
-                        let Some(entry) = tags.enter(self, &site.id, guard, None) else {
-                            projected.clicks = 4;
-                            affordable_now.clicks = 4;
-                            break;
-                        };
-                        let entry = entry.total();
-                        projected.spent += entry;
-                        affordable_now.spent += entry;
-                        if guard.suppressed || impact(guard) == 0. {
-                            continue;
-                        }
-                        let tag_fee = routes::tag_passage(guard, &self.view.runner);
-                        // Two hidden layouts can assign different prints to
-                        // the same handle. Share only this exact observed row.
-                        let slot = quotes
-                            .iter()
-                            .position(|q| std::ptr::eq(q.guard, guard))
-                            .unwrap_or_else(|| {
-                                quotes.push(BreakQuotes::new(self, guard, tag_fee));
-                                quotes.len() - 1
-                            });
-                        let quote = quotes[slot].cheapest(self, &kit);
-                        let damage = self.unbroken_damage(guard);
-                        let allow_hit = (remaining >= 3 && even && routes::odd_cost_stop(guard))
-                            || guard.subs.iter().all(|row| {
-                                row.effect.end.is_none()
-                                    && !row.effect.no_steal
-                                    && !row.effect.trash
-                            });
-                        let hit = projected.cross(
-                            &self.view.runner,
-                            guard,
-                            quote,
-                            self.view.corp.bad_pub,
-                            max_bank - price,
-                            allow_hit,
-                        );
-                        if hit {
-                            remaining -= damage;
-                        }
-                        if kit.is_empty() {
-                            affordable_now.cross(
-                                &self.view.runner,
-                                guard,
-                                quote,
-                                self.view.corp.bad_pub,
-                                self.credits,
-                                allow_hit,
-                            );
-                        }
-                        if projected.clicks > 3 {
-                            break;
-                        }
-                    }
-                    projected.approach(self, site, max_bank - price);
-                    paid.require(&projected, self.view.corp.bad_pub);
-                    if kit.is_empty() {
-                        affordable_now.approach(self, site, self.credits);
-                        live.require(&affordable_now, self.view.corp.bad_pub);
-                    }
-                    grip = grip.min(remaining);
+            let mut forecast = |opening: bool| -> Option<Vec<Route>> {
+                let (mut price, mut paid) = match kit.first() {
+                    Some(first) if opening => first.opening.clone(),
+                    Some(first) => (first.price, first.committed.clone()),
+                    None if opening => (0, crate::accounts::InstallSpend::opening()),
+                    None => (0, Default::default()),
+                };
+                if let [_, second] = kit.as_slice() {
+                    let (cash, used) = if opening {
+                        self.opening_install_price(second.id, None, Some(&paid))?
+                    } else {
+                        self.install_price(second.id, InstallFrom::Standard(0), None, Some(&paid))?
+                    };
+                    price += cash;
+                    paid = used;
                 }
-                for &(chance, fee, extra, damage) in &prices {
-                    let clicks = 1 + paid.clicks + extra;
-                    let credits = paid.needed(self.view.corp.bad_pub, fee);
-                    if clicks <= 4 && price + credits <= max_bank && grip >= damage {
-                        let weight = world.chance * chance;
-                        if kit.is_empty()
-                            && 1 + live.clicks + extra <= 4
-                            && live.needed(self.view.corp.bad_pub, fee) <= self.credits
-                        {
-                            affordable += weight;
+                if price > max_bank {
+                    return Some(Vec::new());
+                }
+                let mut accounts = self.funded_accounts(site, None, None, &paid);
+                accounts.program.preserve_stealth |=
+                    kit.iter().any(|t| Self::stealth_breaker(t.id));
+                let mut routes = vec![];
+                let live = kit.is_empty() && !opening;
+                for world in &worlds {
+                    let mut grip = uninstalled as i64;
+                    let mut replies = Vec::new();
+                    for reply in &world.replies {
+                        let mut projected =
+                            Passage::new(max_bank - price, self.view.corp.bad_pub, &accounts);
+                        let mut now = live
+                            .then(|| Passage::new(self.credits, self.view.corp.bad_pub, &accounts));
+                        let mut remaining = uninstalled as i64;
+                        let passed =
+                            LayerCost::bypass(tolls::passing(site) * site.ice.len() as i64);
+                        projected.pay(passed);
+                        if let Some(path) = now.as_mut() {
+                            path.pay(passed);
                         }
-                        routes.push(Route {
-                            weight,
-                            clicks,
-                            credits,
-                        });
+                        let mut pass_hit = false;
+                        let mut tags = routes::EncounterTags::default();
+                        for &guard in reply {
+                            remaining -= self.pass_loss(tolls::layer_damage(guard), &mut pass_hit);
+                            let Some(entry) = tags.enter(self, &site.id, guard, None) else {
+                                projected.clicks = 4;
+                                if let Some(path) = now.as_mut() {
+                                    path.clicks = 4;
+                                }
+                                break;
+                            };
+                            projected.pay(entry);
+                            if let Some(path) = now.as_mut() {
+                                path.pay(entry);
+                            }
+                            if guard.suppressed || impact(guard) == 0. {
+                                continue;
+                            }
+                            let tag_fee = routes::tag_passage(guard, &self.view.runner);
+                            // Different hidden layouts can assign different prints to the same handle.
+                            let slot = quotes
+                                .iter()
+                                .position(|q| std::ptr::eq(q.guard, guard))
+                                .unwrap_or_else(|| {
+                                    quotes.push(BreakQuotes::new(self, guard, tag_fee));
+                                    quotes.len() - 1
+                                });
+                            let damage = self.unbroken_damage(guard);
+                            let allow_hit =
+                                (remaining >= 3 && even && routes::odd_cost_stop(guard))
+                                    || guard.subs.iter().all(|row| {
+                                        row.effect.end.is_none()
+                                            && !row.effect.no_steal
+                                            && !row.effect.trash
+                                    });
+                            let mut cross = |path: &mut Passage| {
+                                let bill = quotes[slot].cheapest(self, site, &kit, path);
+                                path.cross(&self.view.runner, guard, bill, allow_hit)
+                            };
+                            if cross(&mut projected) {
+                                remaining -= damage;
+                            }
+                            if let Some(path) = now.as_mut() {
+                                cross(path);
+                            }
+                            if projected.clicks > 3 {
+                                break;
+                            }
+                        }
+                        projected.approach(self, site);
+                        if let Some(path) = now.as_mut() {
+                            path.approach(self, site);
+                        }
+                        grip = grip.min(remaining);
+                        replies.push((projected, now));
+                    }
+                    // All alternatives must fit the same opening bank. No
+                    // debit from one reply can carry into another reply.
+                    for &(chance, fee, extra, damage) in &prices {
+                        let clicks =
+                            1 + replies.iter().map(|(p, _)| p.clicks).max().unwrap_or(0) + extra;
+                        let credits = price
+                            + replies
+                                .iter()
+                                .map(|(p, _)| p.needed(fee))
+                                .max()
+                                .unwrap_or(fee);
+                        if clicks <= 4 && credits <= max_bank && grip >= damage {
+                            let weight = world.chance * chance;
+                            if live
+                                && replies.iter().all(|(_, p)| {
+                                    p.as_ref().is_some_and(|path| {
+                                        1 + path.clicks + extra <= 4
+                                            && path.needed(fee) <= self.credits
+                                    })
+                                })
+                            {
+                                affordable += weight;
+                            }
+                            routes.push(Route {
+                                weight,
+                                clicks,
+                                credits,
+                            });
+                        }
                     }
                 }
-            }
-            if !routes.is_empty() || kit.is_empty() {
-                // The first kit prices the live rig at the forecast's
-                // maximum bank. If that covers every likely defense,
-                // consider saving for it without valuing the same breach
-                // a second time as a reason to install a new breaker.
-                let covered =
-                    kit.is_empty() && routes.iter().map(|r| r.weight).sum::<f64>() >= 0.99;
+                Some(routes)
+            };
+            let Some(now) = forecast(false) else { continue };
+            let Some(opening) = forecast(true) else {
+                continue;
+            };
+            if !now.is_empty() || !opening.is_empty() || kit.is_empty() {
+                let covered = kit.is_empty()
+                    && [&now, &opening]
+                        .into_iter()
+                        .all(|routes| routes.iter().map(|r| r.weight).sum::<f64>() >= 0.99);
                 result.push(Kit {
                     tools: kit,
-                    purchase,
+                    now,
                     opening,
-                    routes,
                     affordable,
                 });
                 if covered {

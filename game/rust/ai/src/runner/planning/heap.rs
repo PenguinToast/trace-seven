@@ -5,12 +5,12 @@ use super::*;
 use trace7_rules::cards::{Event, effects};
 use trace7_rules::observation::Interaction;
 
-#[derive(Clone, Copy)]
 pub(crate) struct HeapInstall<'a> {
     pub action: usize,
     pub target: &'a Seen,
     pub sacrifice: Option<&'a Seen>,
     pub credits: i64,
+    paid: crate::accounts::InstallSpend,
     pub hosts: &'a [String],
 }
 impl HeapInstall<'_> {
@@ -84,7 +84,7 @@ impl Seat<'_> {
                         credit_cost: b.credits,
                         ..Default::default()
                     };
-                    self.runner_play(&play, id.card(), d)
+                    self.with_payment(&b.paid, |s| s.play_value(&play, id.card(), d))
                 };
                 (value >= 65).then_some((value, b))
             })
@@ -160,7 +160,8 @@ impl Seat<'_> {
             // The live heap quote excludes programs still in the rig. A
             // trade pays before choosing its target, so a spent account
             // can reinstall itself. Quote that copy from its new zone.
-            if *trade && let Some(terms) = rules(ability).and_then(|d| d.heap_install) {
+            let terms = rules(ability).and_then(|d| d.heap_install);
+            if *trade && let Some(terms) = terms {
                 for p in self.rig().filter(|p| development::expendable(p)) {
                     let Some(id) = p.id.filter(|&id| (terms.accepts)(id)) else {
                         continue;
@@ -170,7 +171,7 @@ impl Seat<'_> {
                     {
                         continue;
                     }
-                    let Some((price, _)) = self.install_price(
+                    let Some((price, paid)) = self.install_price(
                         id,
                         InstallFrom::Heap(i64::from(terms.discount)),
                         Some(p),
@@ -183,6 +184,7 @@ impl Seat<'_> {
                         target: p,
                         sacrifice: Some(p),
                         credits: price + cost(ability),
+                        paid,
                         hosts: &[],
                     });
                 }
@@ -198,18 +200,29 @@ impl Seat<'_> {
                     continue;
                 };
                 let mut add = |sacrifice: Option<&'a Seen>| {
-                    if self
-                        .heap_install(target)
-                        .is_none_or(|t| t.retiring(sacrifice).space() < 0)
-                    {
+                    let Some(change) = self.heap_install(target).map(|t| t.retiring(sacrifice))
+                    else {
+                        return;
+                    };
+                    if change.space() < 0 {
                         return;
                     }
-                    let credits = quote.credits + cost(ability);
+                    // A trade can remove both a discount and a credit
+                    // source. Otherwise keep the live, discounted quote.
+                    let (price, paid) = if let (Some(_), Some(terms)) = (sacrifice, terms) {
+                        let Some(pair) = change.price(i64::from(terms.discount), None) else {
+                            return;
+                        };
+                        pair
+                    } else {
+                        self.install_payment(change.id, quote.credits, sacrifice)
+                    };
                     let install = HeapInstall {
                         action,
                         target,
                         sacrifice,
-                        credits,
+                        credits: price + cost(ability),
+                        paid,
                         hosts: &quote.hosts,
                     };
                     offers.push(install);
@@ -379,7 +392,12 @@ impl Seat<'_> {
         retired: Option<&Seen>,
         cash: i64,
     ) -> Option<i64> {
-        let mut cash = cash;
+        let accounts = self.accounts_after(site, None, retired, false);
+        let mut funds = RouteFunds::new(
+            cash,
+            self.view.corp.bad_pub + accounts.ordinary,
+            accounts.program,
+        );
         for ice in site.ice.iter().rev() {
             if !ice.rezzed
                 || ice
@@ -390,21 +408,19 @@ impl Seat<'_> {
             }
             let payment = self
                 .rig()
-                .filter(|p| retired.is_none_or(|r| r.uid != p.uid))
-                .filter_map(|p| self.breaker_price(p, ice))
-                .min()?;
-            cash -= payment;
-            if cash < 0 {
-                return None;
-            }
-            cash += ice
+                .filter(|p| retired.is_none_or(|r| !crate::leaves_with(r, p)))
+                .filter_map(|p| self.tool_bill(ice, p))
+                .filter(|bill| bill.eligible(&funds.held))
+                .min_by_key(|bill| (bill.ordinary(&funds.held), bill.total()))?;
+            funds.pay(payment)?;
+            funds.pool += ice
                 .hosted
                 .iter()
-                .filter(|p| !p.suppressed && retired.is_none_or(|r| p.uid != r.uid))
+                .filter(|p| !p.suppressed && retired.is_none_or(|r| !crate::leaves_with(r, p)))
                 .map(|p| routes::gain_on(p.id, Event::HostPassed))
                 .sum::<i64>();
             if ice.uid == host.uid {
-                return Some(cash);
+                return Some(funds.pool);
             }
         }
         None
@@ -425,7 +441,9 @@ impl Seat<'_> {
                 continue;
             }
             let cash = self.credits - install.credits;
-            let Some(goal) = self.central_goal(self.clicks - 1, cash + gain) else {
+            let Some(goal) = self.with_payment(&install.paid, |s| {
+                s.central_goal(self.clicks - 1, cash + gain)
+            }) else {
                 continue;
             };
             if goal <= self.credits {
@@ -435,7 +453,9 @@ impl Seat<'_> {
                 for host in &site.ice {
                     if install.hosts.contains(&host.uid)
                         && self
-                            .host_payout(site, host, install.sacrifice, cash)
+                            .with_payment(&install.paid, |s| {
+                                s.host_payout(site, host, install.sacrifice, cash)
+                            })
                             .is_some_and(|n| n + gain >= goal)
                     {
                         return Some((install, host));

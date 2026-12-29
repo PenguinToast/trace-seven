@@ -85,7 +85,26 @@ impl Menu<'_> {
         Some(json!([kind, quote.rate]))
     }
 
+    // A private subject may be identified by the author, never by the
+    // other seat. Keep the draw, like every collision key, off the tape.
+    pub(super) fn draw_variant(&self, i: usize) -> Option<String> {
+        let g = self.game.trusted_game();
+        let action = &self.actions()[i];
+        let draw = g.draw_subject(self.actions(), action)?;
+        let offer = &self.seat.offers[i];
+        let event = offer.trigger_part?.0;
+        let id = Sha256::new()
+            .chain_update(b"puzzle/draw/v1")
+            .chain_update(serde_json::to_vec(&(offer.id, event, draw)).ok()?)
+            .finalize();
+        Some(format!("{id:x}")[..32].to_owned())
+    }
+
     pub(super) fn variant(&self, step: &Step, i: usize) -> Option<String> {
+        self.draw_variant(i).or_else(|| self.offer_variant(step, i))
+    }
+
+    pub(super) fn offer_variant(&self, step: &Step, i: usize) -> Option<String> {
         let action = &self.actions()[i];
         let o = &self.seat.offers[i];
         let terms = if matches!(step.command, Command::Break { .. }) {

@@ -92,7 +92,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "bahia_bands",
         &Definition {
             timing: Timing {
-                reads_stack: Some(|w| w.name == "approach-server"),
+                reads_stack: Some(|w| w.paid == PaidWindow::ApproachServer),
                 ..Timing::DEFAULT
             },
             run_notes: crate::RunNotes::CHOOSE,
@@ -110,7 +110,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "joy_ride",
         &Definition {
             timing: Timing {
-                reads_stack: Some(|w| w.name == "approach-server" && w.server == Some("rd")),
+                reads_stack: Some(|w| w.paid == PaidWindow::ApproachServer && w.server == Some("rd")),
                 ..Timing::DEFAULT
             },
             reactions: &[Reaction::new(Event::SuccessfulRun, |g| {
@@ -168,7 +168,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             run_notes: crate::RunNotes::CHOOSE,
             timing: Timing {
-                smart_stop: Some(|w|w.name=="approach-ice" && w.runner.trojan_before_encounter()),
+                smart_stop: Some(|w|w.paid==PaidWindow::ApproachIce && w.runner.trojan_before_encounter()),
                 ..Timing::DEFAULT
             },
             play: &[Effect::Runner(RunnerEffect::Power(3)),Effect::StartRun(Run::ANY)],

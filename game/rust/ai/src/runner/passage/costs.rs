@@ -141,7 +141,11 @@ impl<'a> Route<'a> {
                 };
                 let price = ending.settle(price, tool.power, tool.virus);
                 let bill = LayerCost::ability(ice, tool.face, price);
-                let due = bill.quote(self.left.temporary, &self.carry.breaker_bank);
+                let due = bill.estimate(
+                    self.left.cash,
+                    self.left.temporary,
+                    &self.carry.breaker_bank,
+                );
                 if price.subtype && tool.changed
                     || price.power > tool.power
                     || price.virus > tool.virus
@@ -164,7 +168,11 @@ impl<'a> Route<'a> {
         }
         if let Some(fee) = crate::tolls::row_tolls(&ice.subs)
             && best.as_ref().is_none_or(|(_, _, price, cost)| {
-                let bill = cost.quote(self.left.temporary, &self.carry.breaker_bank);
+                let bill = cost.estimate(
+                    self.left.cash,
+                    self.left.temporary,
+                    &self.carry.breaker_bank,
+                );
                 fee < bill.pool + bill.temporary
                     || fee == bill.pool + bill.temporary && price.grip > 0
                     || price.grip > 0

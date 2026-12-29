@@ -104,8 +104,7 @@ pub(crate) fn finish_bypass(g: &mut Game, ice: Uid, encounter: EncounterOwner) -
     };
     match r.phase {
         Window::Bypass => {
-            current(g)?.movement(Some(ice));
-            encounter::passed(g, ice)?;
+            encounter::movement(g, Some(at_pass::Passage::Encountered(ice)))?;
         }
         Window::Displaced => (),
         _ => return Ok(()),
@@ -306,44 +305,81 @@ pub enum Window {
     DisplacedApproach,
 }
 
+/// Rules phases group instructions by the lifetime of the actual encounter.
+/// Paid priority is a separate question. For example, a displaced ice leaves
+/// its original paid window open, but no longer supplies encounter effects.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Stage {
+    Initiation,
+    ApproachIce,
+    Encounter,
+    Movement,
+    ApproachServer,
+    Success,
+    Breach,
+    RunEnd,
+}
+
+use crate::priority::PaidWindow;
+
 impl Window {
-    pub fn decision(self) -> &'static str {
+    fn stage(self) -> Stage {
+        use Window::*;
         match self {
-            Self::Access => "access",
-            Self::JackOut => "movement",
-            Self::Displaced => "encounter-ice",
-            Self::DisplacedApproach => "approach-ice",
-            w if w.paid().is_some() => w.name(),
-            _ => "choice",
+            Initiation => Stage::Initiation,
+            ApproachIce => Stage::ApproachIce,
+            Movement | JackOut | Inward | Displaced | DisplacedApproach => Stage::Movement,
+            Redirect | ApproachServer | ApproachOrder | ApproachCost | CorpToll | CostCards => {
+                Stage::ApproachServer
+            }
+            Success | AccessCost => Stage::Success,
+            Breach | SelectAccess | Access | GripCost | RootFee { .. } | OtherRoot => Stage::Breach,
+            RunEnd => Stage::RunEnd,
+            EncounterIce | Bypass | TrashProgram | SelectTrash | Pick(_) | CopyIce(_) | CopyRow
+            | Install | InstallAt | Enter | Break | Fire | LeaveEncounter | IceToll
+            | EncounterToll | CorpContinue | PayOrTrash | AvoidTag | LeaveIce
+            | JackOutOrDamage(_) | InwardInstall | SufferDamage => Stage::Encounter,
         }
     }
 
-    pub fn paid(self) -> Option<&'static str> {
+    fn resolving_encounter(self) -> bool {
+        self.stage() == Stage::Encounter && self != Self::LeaveEncounter
+    }
+
+    pub fn decision(self) -> &'static str {
+        match self {
+            Self::Access => "access",
+            Self::JackOut | Self::Inward => PaidWindow::Movement.key(),
+            _ => self.paid().map_or("choice", PaidWindow::key),
+        }
+    }
+
+    /// A paid opportunity retains its original timing even if its target
+    /// has gone. The inward and jack-out decisions both display as movement,
+    /// but only the former offers a paid window.
+    pub fn paid(self) -> Option<PaidWindow> {
         use Window::*;
         Some(match self {
-            Initiation => "initiation",
-            ApproachIce | DisplacedApproach => "approach-ice",
-            EncounterIce | Displaced => "encounter-ice",
-            Movement => "movement",
-            Inward => "inward",
-            ApproachServer => "approach-server",
+            Initiation => PaidWindow::Initiation,
+            ApproachIce | DisplacedApproach => PaidWindow::ApproachIce,
+            EncounterIce | Displaced => PaidWindow::EncounterIce,
+            Movement => PaidWindow::Movement,
+            Inward => PaidWindow::Inward,
+            ApproachServer => PaidWindow::ApproachServer,
             _ => return None,
         })
     }
 
     pub fn name(self) -> &'static str {
-        use Window::*;
-        match self {
-            Initiation => "initiation",
-            ApproachIce => "approach-ice",
-            Movement | JackOut | Inward | Displaced | DisplacedApproach => "movement",
-            Redirect | ApproachServer | ApproachOrder | ApproachCost | CorpToll | CostCards => {
-                "approach-server"
-            }
-            Success | AccessCost => "success",
-            Breach | SelectAccess | Access | GripCost | RootFee { .. } | OtherRoot => "breach",
-            RunEnd => "run-end",
-            _ => "encounter-ice",
+        match self.stage() {
+            Stage::Initiation => PaidWindow::Initiation.key(),
+            Stage::ApproachIce => PaidWindow::ApproachIce.key(),
+            Stage::Encounter => PaidWindow::EncounterIce.key(),
+            Stage::Movement => PaidWindow::Movement.key(),
+            Stage::ApproachServer => PaidWindow::ApproachServer.key(),
+            Stage::Success => "success",
+            Stage::Breach => "breach",
+            Stage::RunEnd => "run-end",
         }
     }
 }
@@ -683,7 +719,7 @@ pub struct Run {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) rezzed_ice: Vec<Uid>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) broken_ice: Vec<Uid>,
+    broken_ice: Vec<InstallationRef>,
     #[serde(default)]
     pub(crate) spent_stealth: bool,
     #[serde(default)]
@@ -926,6 +962,18 @@ impl Run {
         self.passed_ice
             .iter()
             .any(|reference| reference.uid() == Some(uid))
+    }
+
+    /// A run earns this fact once per installation, even if the ice is
+    /// met repeatedly or never passed. The protecting server stays live.
+    pub(crate) fn record_full_break(&mut self, ice: Uid) {
+        if !self.fully_broke(ice) {
+            self.broken_ice.push(InstallationRef::bind(ice));
+        }
+    }
+
+    pub(crate) fn fully_broke(&self, ice: Uid) -> bool {
+        self.broken_ice.iter().any(|p| p.uid() == Some(ice))
     }
 
     /// Keep a run event's play distinct from a later activation of the
@@ -1315,6 +1363,17 @@ impl Run {
         }
     }
 
+    /// Follow only access frames borrowing this attack. A subsequent run
+    /// can itself suspend another real attack and owns separate history.
+    fn attack_mut(&mut self) -> Option<&mut Self> {
+        self.attack()?;
+        let mut r = self;
+        while r.interrupted.is_some() {
+            r = r.suspended.as_deref_mut()?;
+        }
+        Some(r)
+    }
+
     pub(crate) fn attacked_server(&self) -> Option<&str> {
         Some(&self.attack()?.server)
     }
@@ -1357,21 +1416,13 @@ impl Run {
     pub fn displayed_phase(&self) -> Window {
         if self.displaced() {
             Window::Displaced
-        } else if !self.off_run()
-            && self.phase != Window::RunEnd
-            && let Some(window) = self.external_window()
-        {
-            window
-        } else if self.phase == Window::EncounterToll
-            && let Some((window, _)) = self.toll_resume
-        {
-            // A paid ability may impose a toll in any priority window.
-            // Its cost prompt does not start another encounter.
-            window
         } else if self.single_access {
-            self.displayed_encounter().phase
-        } else {
+            self.displayed_encounter().current_window()
+        } else if self.off_run() && self.phase != Window::EncounterToll {
+            // The standalone firing still has an instruction to show.
             self.phase
+        } else {
+            self.current_window()
         }
     }
 
@@ -1431,12 +1482,10 @@ impl Game {
     /// suspended frames. A new run can suspend a completed one, so stop at
     /// the first real attack rather than the bottom of the stack.
     pub(crate) fn active_run_mut(&mut self) -> Option<&mut Run> {
-        self.active_run()?;
-        let mut r = self.run.as_mut()?;
-        while r.interrupted.is_some() {
-            r = r.suspended.as_deref_mut()?;
-        }
-        Some(r)
+        self.run
+            .as_mut()?
+            .attack_mut()
+            .filter(|r| r.phase != Window::RunEnd)
     }
 }
 
@@ -2192,6 +2241,8 @@ pub(crate) fn apply_with_break(g: &mut Game, a: Action, plan: Option<&mut Batch>
         (JackOut, Action::Continue) => {
             let run = current(g)?;
             run.ice = None;
+            run.bypassed = None;
+            run.full_break_triggered = false;
             run.replacement_ice = None;
             run.subs.clear();
             run.position = run.position.saturating_sub(1);
@@ -2321,7 +2372,7 @@ fn advance(g: &mut Game, phase: Window) -> Result<()> {
         }
         // An empty position consumes no encounter and passes no ice. The
         // movement choice will still step inward from the original slot.
-        DisplacedApproach => current(g)?.movement(None),
+        DisplacedApproach => encounter::movement(g, None)?,
         Displaced if active(g)?.active_replacement().is_some() => {
             current(g)?.open(LeaveEncounter);
         }

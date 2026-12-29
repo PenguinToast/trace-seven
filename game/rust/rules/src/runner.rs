@@ -1479,8 +1479,8 @@ pub(crate) fn pending_options(g: &Game, pending: &Pending, out: &mut Vec<Action>
         Pending::InterfaceCost(payment) => payment.options(g, out),
         Pending::SpendVirus(payment) => payment.options(g, out),
         Pending::AccessVirus { source } => {
-            if let Some(p) = g.piece(*source) {
-                out.extend((0..g.viruses(p)).map(|n| Action::Runner(Choice::Amount(n))));
+            if let Some(offer) = crate::terms::AccessOffer::virus(g, *source) {
+                offer.options(out);
             }
         }
         Pending::CombinedPump { source, fee, .. } => {
@@ -2108,13 +2108,10 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
             }
             Pending::SpendVirus(payment) => payment.resume(g, choice),
             Pending::AccessVirus { source } => {
-                let Choice::Amount(n) = *choice else {
-                    return Err(INVALID);
-                };
-                if !(0..g.viruses(g.piece(source).ok_or(INVALID)?)).contains(&n) {
-                    return Err(INVALID);
-                }
-                run::extra_access(g, n as usize)?;
+                let answer = crate::terms::AccessOffer::virus(g, source)
+                    .and_then(|offer| offer.choose(choice))
+                    .ok_or(INVALID)?;
+                run::extra_access(g, answer.extra() as usize)?;
                 finish(g)
             }
             Pending::CombinedPump { source, from, fee } => {

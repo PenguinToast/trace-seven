@@ -64,14 +64,11 @@ impl Seat<'_> {
     /// click-through bioroid as an impenetrable guard.
     pub(super) fn closed_guard(
         &self,
-        site: &Server,
         ice: &Seen,
-        bank: i64,
+        mut funds: RouteFunds,
         install: Option<&Seen>,
     ) -> bool {
-        let entry = crate::encounter::LayerCost::enter(ice);
-        let held = self.accounts_after(site, install, None, false).program;
-        if entry.total() > bank {
+        if funds.pay(LayerCost::enter(ice)).is_none() {
             return true;
         }
         rules(ice)
@@ -79,10 +76,10 @@ impl Seat<'_> {
             .is_some_and(|i| i.break_clicks == 0)
             && ice.subs.iter().any(|row| row.effect.end == Some("run"))
             && self
-                .funded_rows(ice, &held)
+                .funded_rows(ice, &funds.held)
                 .into_iter()
                 .chain(install.and_then(|p| self.tool_bill(ice, p)))
-                .all(|price| entry.plus(price).ordinary(&held) > bank)
+                .all(|price| funds.pay(price).is_none())
     }
     /// Force a decision away from an encounter. Trashing a lone guard
     /// opens a repeatable attack. Rezzing it only reveals the guard and
@@ -222,12 +219,7 @@ impl Seat<'_> {
                 continue;
             };
             let ice = horizon::possible_layer(layer, id, &site.id);
-            if !self.closed_guard(
-                site,
-                &ice,
-                self.credits + self.view.corp.bad_pub + self.runner_accounts(site).ordinary,
-                None,
-            ) {
+            if !self.closed_guard(&ice, RouteFunds::live(self, site), None) {
                 continue;
             }
             let plain = crate::encounter::LayerCost::enter(&ice).total() == 0

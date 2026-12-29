@@ -106,7 +106,7 @@ const facts = {
   'archives-pass': { actor, tools: targets, targets: optional(targets) },
   bid: { actor, contest: oneOf('psi', 'trace'), credits: count, source },
   pay: { actor, ...payment, remaining: optional(list(contribution)) },
-  choice: { actor, purpose, source, server: optional(server), mode: optional(mode), amount: optional(count),
+  choice: { actor, purpose, source, instruction: optional(message), server: optional(server), mode: optional(mode), amount: optional(count),
     answer: optional((x): x is boolean => typeof x === 'boolean'), ...cost },
 } satisfies Record<string, Fields>
 
@@ -131,6 +131,10 @@ export function validPlaybackMove(value: unknown): value is PlaybackMove {
       !Object.hasOwn(facts, value.kind)) return false
   if (!exact(value, { kind: oneOf(value.kind), ...facts[value.kind as keyof typeof facts] })) return false
   const move = value as PlaybackMove
+  if (move.kind === 'choice' && move.instruction) {
+    if (move.source && !('id' in move.source)) return false
+    if ([move.answer, move.amount, move.mode].filter(x => x !== undefined).length !== 1 || move.server) return false
+  }
   if (move.kind === 'install' && move.host && move.server) return false
   if (move.kind === 'order' && move.deck && move.targets.some(t => 'instruction' in t)) return false
   return move.kind !== 'timing' || !!parseStop('stop/' + move.window + '/' + move.policy, move.actor)
@@ -153,7 +157,7 @@ export function readPlaybackMove(value: unknown): PlaybackMove {
     const move = Object.fromEntries(Object.entries(value).filter(([key]) => moveKeys.has(key)))
     // Preserve only recognized fields within structured costs and card references.
     for (const [key, field] of Object.entries(move)) {
-      if (key === 'message') move[key] = recordedMessage(field)
+      if (key === 'message' || key === 'instruction') move[key] = recordedMessage(field)
       else if (key === 'cardPayment') continue
       else if ((key === 'counterBoost' || key === 'breakCounter') && field && typeof field === 'object' && !Array.isArray(field)) {
         const { type, count } = field as CounterCost
@@ -368,6 +372,7 @@ export function moveMessage(move: PlaybackMove, before?: View): Message {
     case 'choice': {
       if (isDeclineRestMode(move.mode) && from)
         return declineRestMessage(move.mode, from)
+      if (move.instruction) return parts(from, move.instruction)
       if (move.purpose === 'access' && move.server) return msg(move.server === 'hq' ? 'Random card from HQ' : 'Next card from R&D')
       const answer = move.answer === undefined ? undefined : msg(move.answer ? 'Yes' : 'No')
       const value = move.amount === undefined ? undefined : msg('{0}', move.amount)

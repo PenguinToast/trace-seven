@@ -85,7 +85,7 @@ pub struct Recurring {
 
 /// Which alternative uses a balance has. Only used to recommend a split
 /// between sources already accepted by the printed spending rules.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CreditScope {
     Unspecified,
     Any,

@@ -223,18 +223,16 @@ impl Seat<'_> {
             {
                 continue;
             }
-            let Some((setup, _)) = self.opening_install_price(id, None, None) else {
+            let Some((setup, paid)) = self.opening_install_price(id, None, None) else {
                 continue;
             };
             if setup > self.contest_bank(2) {
                 continue;
             }
-            let tool = Seen {
-                id: Some(id),
-                installed_this_turn: true,
-                ..Default::default()
-            };
-            let route = self.price_defense(hq, self.credits, defense::Layer::Current, Some(&tool));
+            let tool = self.grip_install(id).program(hq);
+            let route = self.with_payment(&paid, |s| {
+                s.price_defense(hq, self.credits, defense::Layer::Current, Some(&tool))
+            });
             let count = self.breaches_after_install(hq, route, Some(setup));
             if count == 0 {
                 continue;

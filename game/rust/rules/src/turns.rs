@@ -1,4 +1,5 @@
 use super::*;
+use crate::priority::PaidWindow;
 use Side::{Corp, Runner};
 
 mod decision;
@@ -32,18 +33,23 @@ impl Phase {
     pub fn name(self) -> &'static str {
         match self {
             Self::Mulligan => "mulligan",
-            Self::Start => "start-window",
-            Self::Response => "response",
+            Self::Start => PaidWindow::Start.key(),
+            Self::Response => PaidWindow::Response.key(),
             Self::Action => "action",
-            Self::End => "end-window",
+            Self::End => PaidWindow::End.key(),
             Self::Discard | Self::RaidPayout => "choice",
             Self::Run => "run",
             Self::Finished => "finished",
             Self::Replace | Self::Runner | Self::Choice => "choice",
         }
     }
-    pub fn window(self) -> Option<&'static str> {
-        matches!(self, Self::Start | Self::Response | Self::End).then(|| self.name())
+    fn paid_window(self) -> Option<PaidWindow> {
+        match self {
+            Self::Start => Some(PaidWindow::Start),
+            Self::Response => Some(PaidWindow::Response),
+            Self::End => Some(PaidWindow::End),
+            _ => None,
+        }
     }
 }
 
@@ -85,6 +91,26 @@ impl Game {
     }
 
     pub fn window(&self) -> Option<&'static str> {
+        self.paid_window().map(PaidWindow::key)
+    }
+
+    pub fn action_decision(&self) -> bool {
+        self.funding.is_none() && self.prevention.is_none() && self.phase == Phase::Action
+    }
+
+    pub fn movement_decision(&self) -> bool {
+        self.funding.is_none()
+            && self.prevention.is_none()
+            && self.phase == Phase::Run
+            && self.run.as_ref().is_some_and(|r| {
+                matches!(
+                    r.phase,
+                    run::Window::Movement | run::Window::JackOut | run::Window::Inward
+                )
+            })
+    }
+
+    pub fn paid_window(&self) -> Option<PaidWindow> {
         if self.funding.is_some() {
             return None;
         }
@@ -92,9 +118,9 @@ impl Game {
             return self.run.as_ref()?.phase.paid();
         }
         if self.combined {
-            return Some("response");
+            return Some(PaidWindow::Response);
         }
-        self.phase.window()
+        self.phase.paid_window()
     }
     pub fn combined(&self) -> bool {
         self.combined
@@ -124,7 +150,7 @@ impl Game {
         let mut other = Vec::new();
         self.paid(self.side.other(), &mut other);
         other.push(Action::Continue);
-        !priority::smart_stop(self, self.side.other(), "response", &other)
+        !priority::smart_stop(self, self.side.other(), PaidWindow::Response, &other)
     }
 
     /// Only after confirming the responder has passed or preauthorized
@@ -397,7 +423,7 @@ impl Game {
                 if matches!(batch, Batch::Single)
                     && action == Action::Continue
                     && self.phase == Phase::Run
-                    && self.window().is_some()
+                    && self.paid_window().is_some()
                 {
                     // Only the Corp's own pass can probe a queued Runner
                     // choice. An automatic pass inside the Runner's move

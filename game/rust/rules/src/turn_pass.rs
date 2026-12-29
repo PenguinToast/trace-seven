@@ -3,7 +3,11 @@
 use crate::{Action, Game, Phase, Piece, Result, Side, definition, priority};
 use Side::{Corp, Runner};
 use serde::{Deserialize, Serialize};
-use trace7_cards::{Modifier, ability::PassCoverage, eligibility::RunnerTiming};
+use trace7_cards::{
+    Modifier,
+    ability::PassCoverage,
+    eligibility::{PaidWindow, RunnerTiming},
+};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Passes([[Option<Box<Quote>>; 2]; 2]);
@@ -86,7 +90,7 @@ impl Game {
         }
         let mut paid = Vec::new();
         self.paid(self.side, &mut paid);
-        priority::smart_stop(self, self.side, "start-window", &paid).then_some(paid)
+        priority::smart_stop(self, self.side, PaidWindow::Start, &paid).then_some(paid)
     }
 
     pub fn can_keep_turn_pass(&self) -> bool {
@@ -135,7 +139,7 @@ impl Game {
         for action in self.start_offers()? {
             match action {
                 Action::Ability { uid, index } => {
-                    if !priority::smart_ability(self, uid, index, "start-window") {
+                    if !priority::smart_ability(self, uid, index, PaidWindow::Start) {
                         continue;
                     }
                     let p = self.piece(uid)?;
@@ -156,7 +160,7 @@ impl Game {
                             offers.push(Offer::ProgramTrade(p.handle, self.trashed_program()));
                         }
                         PassCoverage::BeforeDraw => {
-                            if self.active == Runner && self.stack_read("start-window") {
+                            if self.active == Runner && self.stack_read(PaidWindow::Start) {
                                 offers.push(Offer::Stack(self.runner_state.stack.changes));
                                 offers.extend(
                                     self.runner.discard.iter().map(|p| Offer::Heap(p.handle)),
@@ -167,7 +171,11 @@ impl Game {
                     offers.push(Offer::ability(p, text));
                 }
                 Action::Rez { .. } | Action::Score(_) => (),
-                Action::Encounter(c) if !priority::smart_interaction(self, c, "start-window") => (),
+                Action::Encounter(c)
+                    if !priority::smart_interaction(self, c, PaidWindow::Start) =>
+                {
+                    ()
+                }
                 _ => return None,
             }
         }
@@ -317,7 +325,7 @@ mod tests {
         }
         let other = g.hosted.pop().unwrap();
         g.side = Runner;
-        assert!(priority::smart_ability(&g, host, 1, "response"));
+        assert!(priority::smart_ability(&g, host, 1, PaidWindow::Response));
         let a = Action::Ability {
             uid: host,
             index: 1,

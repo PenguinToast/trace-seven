@@ -23,7 +23,7 @@ const MOVE_AT_END: crate::Trigger = crate::Trigger::question(
     CorpEffect::Orders(Orders::Move { optional: true }),
 );
 fn before_turn_end(w: &crate::eligibility::Window<'_>) -> bool {
-    w.name == "end-window" && w.active == Side::Corp
+    w.paid == PaidWindow::End && w.active == Side::Corp
 }
 
 pub(crate) const CARDS: crate::Definitions = &[

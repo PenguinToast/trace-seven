@@ -47,6 +47,13 @@ without removing credits already there. A purchase next turn uses that
 turn's sponsor balances and discounts together. A finite account can carry
 its unspent balance forward without refilling.
 
+A projected purchase records the amount drawn from each eligible holder
+in `InstallSpend`. A holder can fund both installation and later abilities.
+For example, installing a two-credit program from seven credits on EPIPH4NY
+can leave five there with the pool unchanged. Feed the surviving balances
+into the next purchase and the run. Keep the first-use rebate separate
+from credits actually paid.
+
 A [layer quote](rust/ai/src/encounter/cost.rs) keeps the entry cost
 separate from the selected ability, its user and any required Stealth
 credits. Check the user's eligibility for each account before comparing
@@ -54,6 +61,17 @@ routes. An unrelated decoder does not stop Dyson Fractal Generator from
 paying for a fracter. A different fracter still needs its own legal
 funding on the next ice. Each candidate starts with the same balances.
 Debit only the selected route and carry the remaining balances forward.
+
+[RouteFunds](rust/ai/src/runner/allocation.rs) carries those debits
+through a proposed sequence of visits, fixed fees and layers. A route
+must pay each fee before the corresponding activation. A defensive estimate
+can report a pool shortfall, but cannot create a missing Stealth source.
+Track the Stealth portion of ordinary run credits when a visit ends.
+When the installed rig needs Stealth, preserve it on a toll that the pool
+can pay. Bad publicity left over after a required Stealth payment cannot
+refill Ghost Runner. A flexible account such as Net Mercur can fund a
+purchase, event or run, so carry its balance through all three. Compare competing assignments of finite breaker counters
+using the balances left by each candidate.
 
 At the [first breach](rust/ai/src/runner/alternatives/strategy/schedule.rs),
 spend expiring grants first. Carry only the unused portion of eligible

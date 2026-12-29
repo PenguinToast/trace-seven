@@ -26,7 +26,7 @@ pub(crate) struct InstallMove<'a> {
     seat: &'a Seat<'a>,
     pub(crate) id: PrintId,
     origin: Origin<'a>,
-    pub(in crate::runner) retired: Option<&'a Seen>,
+    pub(crate) retired: Option<&'a Seen>,
     earlier: Earlier<'a>,
 }
 
@@ -150,18 +150,11 @@ impl<'a> InstallMove<'a> {
     }
 
     fn leaving(&self, p: &Seen) -> bool {
-        fn removes(gone: &Seen, p: &Seen) -> bool {
-            std::ptr::eq(gone, p)
-                || !p.uid.is_empty() && gone.uid == p.uid
-                || gone.hosted.iter().any(|child| removes(child, p))
-        }
-        self.retired.is_some_and(|gone| removes(gone, p))
+        self.retired.is_some_and(|gone| crate::leaves_with(gone, p))
             || !self.earlier.spent.is_empty()
-                && self
-                    .seat
-                    .rig()
-                    .chain(self.earlier.initial)
-                    .any(|gone| self.earlier.spent.contains(&gone.uid.as_str()) && removes(gone, p))
+                && self.seat.rig().chain(self.earlier.initial).any(|gone| {
+                    self.earlier.spent.contains(&gone.uid.as_str()) && crate::leaves_with(gone, p)
+                })
     }
 
     pub(super) fn rig(&self) -> impl Iterator<Item = &'a Seen> + Clone + '_ {
@@ -172,13 +165,29 @@ impl<'a> InstallMove<'a> {
             .chain(self.earlier.tools)
     }
 
-    pub(crate) fn price(&self, discount: i64, previous: Option<i64>) -> Option<(i64, i64)> {
-        let from = match self.origin {
+    fn source(&self, discount: i64) -> InstallFrom {
+        match self.origin {
             Origin::Heap(_) => InstallFrom::Heap(discount),
             _ => InstallFrom::Standard(discount),
-        };
+        }
+    }
+
+    pub(crate) fn charge(
+        &self,
+        discount: i64,
+        after_program: bool,
+    ) -> Option<crate::accounts::InstallCharge> {
         self.seat
-            .install_price_on(self.id, from, previous, self.rig())
+            .install_charge_on(self.id, self.source(discount), after_program, self.rig())
+    }
+
+    pub(crate) fn price(
+        &self,
+        discount: i64,
+        previous: Option<&crate::accounts::InstallSpend>,
+    ) -> Option<(i64, crate::accounts::InstallSpend)> {
+        self.seat
+            .install_price_on(self.id, self.source(discount), previous, self.rig())
     }
 
     /// The incoming program must fit before its own grants or counters
@@ -834,7 +843,9 @@ impl Seat<'_> {
                 continue;
             }
             let program = change.program(site);
-            let Some(travel) = self.route_cost(&trip, Some(&program), false) else {
+            let Some(travel) = self.with_payment(&tool.committed, |seat| {
+                seat.route_cost(&trip, Some(&program), false)
+            }) else {
                 continue;
             };
             if travel.cards > i64::from(grip) {
