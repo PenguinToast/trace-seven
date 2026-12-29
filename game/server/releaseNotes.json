@@ -2862,5 +2862,13 @@
       "During a breach, you can now see when net damage prevents a steal and how much you paid to remove the previous card from the game.",
       "In Skirmish, the Runner bot now counts each steal cost once and respects turn limits on stolen agendas when planning runs."
     ]
+  },
+  {
+    "id": "payments-and-nested-encounters",
+    "title": "Payments and nested encounters",
+    "changes": [
+      "When you pay multiple costs to rez a card or steal an agenda, abilities now react after you finish paying.",
+      "When one encounter interrupts another, you now return to the choice you were making in the first encounter."
+    ]
   }
 ]

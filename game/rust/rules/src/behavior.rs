@@ -630,13 +630,6 @@ impl Actions for Resolution<'_> {
     }
 
     fn queue(&mut self, effects: &[Effect]) -> Result<()> {
-        // Older readers only know how to return an installed program.
-        if !crate::resolution::WRITE_FRAMES
-            && self.event == Event::Played
-            && effects == [Effect::Runner(trace7_cards::RunnerEffect::ReturnSelfToGrip)]
-        {
-            return self.return_to_hand();
-        }
         self.game
             .enqueue(self.owner, self.source, Some(self.event), effects);
         Ok(())

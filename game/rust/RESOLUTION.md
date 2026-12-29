@@ -47,9 +47,10 @@ replacement. A win stops resolution immediately.
 
 The [checkpoint](live/src/manual/save.rs) records a capability while new
 resolution data is outstanding. A reader that cannot understand it must
-reject the position. The first release installs the reader with compatible
-writers. Only activate the new writers after that release has completed on
-both hosts. Retain the reader release for rollback.
+reject the position. The reader commit `070001e6c` understands both formats and
+continues to write the earlier format for new actions. Deploy that commit
+on all replicas and verify both hosts before deploying these writers.
+Keep that reader as the oldest rollback target while newer saves exist.
 
 Resume an old continuation at its actual remaining step. A split after
 Stealth may still owe a counter. A saved rez may already have forfeited.

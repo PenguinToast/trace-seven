@@ -147,14 +147,6 @@ impl After {
     /// Once paid, only the instruction belongs on the stack. The picker
     /// has already returned control to its caller before a reaction opens.
     pub(crate) fn paid(self, g: &mut Game, at: crate::resolution::Boundary) -> Result<()> {
-        if !crate::resolution::WRITE_FRAMES
-            && matches!(
-                self,
-                Self::PowerPurchase { .. } | Self::RemoveTag | Self::PurchasedTagRemoval(_)
-            )
-        {
-            return after(g, self);
-        }
         at.finish(g, self, |next, g| after(g, next), Task::RunnerAfter)
     }
 }

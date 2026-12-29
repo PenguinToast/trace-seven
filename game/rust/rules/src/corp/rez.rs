@@ -543,17 +543,8 @@ impl Game {
                         agenda: self.piece(agenda).ok_or("Missing forfeited agenda")?.id,
                         amount: paid - cost,
                     });
-                    if crate::resolution::WRITE_FRAMES {
-                        quote.forfeit = Some(agenda);
-                        return crate::pay::corp::Bill::QuotedRez(source, Box::new(quote))
-                            .pay(self, paid);
-                    }
-                    self.queue.push(Task::CompleteRez {
-                        source,
-                        cost: paid,
-                        quote: Box::new(quote),
-                    });
-                    self.forfeit(agenda)
+                    quote.forfeit = Some(agenda);
+                    crate::pay::corp::Bill::QuotedRez(source, Box::new(quote)).pay(self, paid)
                 }
                 Action::Answer(false) => self.pay_rez_price(source, cost),
                 _ => Err("Invalid alternative rez payment"),

@@ -1412,7 +1412,7 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
     let count = g.selected.len();
     let shuffle =
         matches!(effect, Recycle(_)) || (count > 0 && matches!(effect, RecycleIfChosen(_)));
-    if crate::resolution::WRITE_FRAMES && effect == TrashFromHand && more_hq_costs(g, source) {
+    if effect == TrashFromHand && more_hq_costs(g, source) {
         return Ok(());
     }
     if matches!(effect, TrashFromHand | DiscardAny) {

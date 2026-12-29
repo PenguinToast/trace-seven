@@ -369,13 +369,6 @@ pub(crate) fn apply(g: &mut Game, source: Uid, rule: Rule, action: Action) -> Re
                     ))
                 })
                 .ok_or("Missing bypass target")?;
-            if !crate::resolution::WRITE_FRAMES {
-                super::start(g, &site, Some(source), trace7_cards::Run::ANY)?;
-                if let Some(r) = g.run.as_mut() {
-                    r.bypass_once = Some(uid);
-                }
-                return Ok(());
-            }
             g.queue
                 .push(crate::effects::Task::BypassOnStart { source, ice });
             super::start(g, &site, Some(source), trace7_cards::Run::ANY)

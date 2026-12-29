@@ -742,3 +742,45 @@ fn foundry_moves_the_selected_copy_and_only_hq_knows_its_new_handle() {
         }
     }
 }
+
+#[test]
+fn a_last_credit_tag_payment_waits_for_damage_across_live_and_recorded_answers() {
+    use trace7_live::manual::RunnerChoice;
+    for smart in [false, true] {
+        let mut t = Table::position(json!({
+            "id":"quoted","side":"runner","clicks":4,"target":{"kind":"points"},
+            "corp":{"identity":SYNDICATE,"credits":6,"deck":["hedge_fund"]},
+            "runner":{"identity":CATALYST,"credits":2,"tags":3,
+                "hand":["diesel","diesel","diesel","sure_gamble","sure_gamble"],
+                "deck":["creative_commission"]},
+            "rig":["misdirection","dadiana_chacon","titanium_ribs"]
+        }));
+        if smart {
+            t.smart();
+        }
+        let uid = t.game.trusted_game().rig[0].uid;
+        t.step(Action::Ability { uid, index: 0 });
+        t.step(Action::Runner(RunnerChoice::Amount(2)));
+        for _ in 0..3 {
+            let g = t.game.trusted_game();
+            assert!(g.has_resolution_frames());
+            assert_eq!(
+                (g.runner.tags, g.runner.credits, g.runner.clicks),
+                (3, 0, 2)
+            );
+            for seat in ["corp", "public"] {
+                let v = t.frames.last().unwrap().view(seat);
+                assert!(v["actions"].as_array().is_none_or(Vec::is_empty));
+                assert!(!v.to_string().contains("sure_gamble"));
+            }
+            t.choose(|a| matches!(a, Action::Select(_)));
+        }
+        let g = t.game.trusted_game();
+        assert!(!g.has_resolution_frames());
+        assert_eq!(
+            (g.runner.tags, g.runner.credits, g.runner.clicks),
+            (1, 0, 2)
+        );
+        assert_eq!(g.runner.hand.len(), 2);
+    }
+}

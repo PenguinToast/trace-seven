@@ -1763,7 +1763,7 @@ pub(super) fn apply(g: &mut Game, choice: Choice) -> Result<()> {
             g.queue.push(crate::effects::Task::PaidAccessHost {
                 target: uid,
                 source,
-                installation: crate::resolution::WRITE_FRAMES.then_some(installation),
+                installation: Some(installation),
             });
             return crate::pay::ability_pay(g, source, credits);
         }
@@ -1775,13 +1775,11 @@ pub(super) fn apply(g: &mut Game, choice: Choice) -> Result<()> {
         } => {
             // The activation uses this installation's allowance now. Its
             // paid instruction no longer depends on the source staying put.
-            if crate::resolution::WRITE_FRAMES {
-                g.piece_mut(source).ok_or("Missing removal source")?.used = Some(g.serial);
-            }
+            g.piece_mut(source).ok_or("Missing removal source")?.used = Some(g.serial);
             g.queue.push(crate::effects::Task::RemoveAccess {
                 source,
                 target: uid,
-                claimed: crate::resolution::WRITE_FRAMES,
+                claimed: true,
             });
             return crate::pay::ability_pay(g, source, cost);
         }
@@ -1891,27 +1889,6 @@ impl StealQuote {
             card: agenda,
             public: access_visible(g, Side::Corp),
         };
-        if !crate::resolution::WRITE_FRAMES {
-            // Reader rollout. Older servers resume between taxes and print.
-            g.pay_grip_cost(taxes.grip, taxes.grip_sources)?;
-            let checkpoint = g.before_cost();
-            let suspended = taxes.net == 0 && fee > 0;
-            if suspended {
-                g.queue.push(crate::effects::Task::PayPrintedSteal(uid));
-            }
-            crate::pay::steal(g, fee, purpose, taxes.printed > 0, taxes.credit_sources)?;
-            if taxes.clicks > 0 {
-                checkpoint.defer_effects(g, |g| g.spend(Side::Runner, taxes.clicks))?;
-            }
-            if suspended {
-                return Ok(());
-            }
-            if taxes.net > 0 {
-                g.queue.push(crate::effects::Task::PayPrintedSteal(uid));
-                return g.damage_cost(usize::from(taxes.net), trace7_cards::behavior::Damage::Net);
-            }
-            return pay_printed(g, uid);
-        }
         // CR 1.16.10b. The entire price has one checkpoint. Debit the
         // selected credit split before a spent click can drain the pool.
         g.begin_cost_group()
@@ -1983,16 +1960,6 @@ pub(crate) fn pay_printed(g: &mut Game, uid: Uid) -> Result<()> {
     let part = StealPart::printed(uid, printed);
     if printed.steal_clicks == 0 && part.is_none() {
         return complete_steal(g, uid);
-    }
-    if !crate::resolution::WRITE_FRAMES {
-        if printed.steal_clicks > 0 {
-            g.spend(Side::Runner, printed.steal_clicks)?;
-        }
-        let Some(part) = part else {
-            return complete_steal(g, uid);
-        };
-        g.queue.push(crate::effects::Task::CompleteSteal(uid));
-        return part.resume(g);
     }
     g.begin_cost_group()
         .defer(g, crate::effects::Task::CompleteSteal(uid));

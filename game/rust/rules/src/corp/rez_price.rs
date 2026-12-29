@@ -93,11 +93,7 @@ impl RezPrice {
         // Capture the rules target even without a journal. Only the
         // price breakdown depends on the recording policy.
         let committed = Self {
-            installation: if crate::resolution::WRITE_FRAMES {
-                g.piece(uid).map(InstalledTarget::from)
-            } else {
-                None
-            },
+            installation: g.piece(uid).map(InstalledTarget::from),
             ..Self::default()
         };
         if g.activity.is_none() {

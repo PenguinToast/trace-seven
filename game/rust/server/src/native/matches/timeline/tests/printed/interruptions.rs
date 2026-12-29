@@ -142,7 +142,9 @@ fn zwickys_draw_cannot_expose_or_reprice_a_pending_discounted_rez() {
     for draw in [true, false] {
         let mut f = t.fork();
         let g = f.game.trusted_game();
-        assert_eq!(g.corp.credits, credits + 4);
+        // Both parts of the rez cost precede Zwicky. Greenmail then
+        // earns four credits before this choice. The ice is still hidden.
+        assert_eq!(g.corp.credits, credits - (14 - 10) + 4);
         assert!(g.corp.scored.is_empty());
         assert!(!g.server("remote1").unwrap().ice[0].rezzed);
         let act = f.offer(|a| a["answer"] == draw);

@@ -1393,11 +1393,6 @@ pub(crate) fn pay_initiation(
     if fee.free() {
         return enter(g, server, site.ice.len(), source, spec);
     }
-    if !crate::resolution::WRITE_FRAMES {
-        let position = site.ice.len();
-        fee.pay(g, server, source.is_none())?;
-        return enter(g, server, position, source, spec);
-    }
     let paid = PaidInitiation {
         caller: RunOwner::current(g),
         server: server.to_owned(),

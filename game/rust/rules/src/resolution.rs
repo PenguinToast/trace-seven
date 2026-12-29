@@ -7,8 +7,6 @@ pub(crate) use stack::{Scope, Stack};
 #[cfg(test)]
 mod tests;
 
-// Keep compatible writers until the upgraded readers are serving.
-pub(crate) const WRITE_FRAMES: bool = cfg!(test);
 use crate::{
     Game, Phase, Result,
     Side::{Corp, Runner},

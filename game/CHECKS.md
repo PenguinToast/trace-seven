@@ -162,6 +162,12 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Paid actions and nested encounters · December 29, 2026
+
+With the [new writers](rust/RESOLUTION.md) enabled, two independently compiled servers alternated between authenticated saves. They finished tag removal across three damage selections, paid a four-card damage cost and resolved both orders of a Corp reaction to a click and credit payment. Earlier saves kept their already-paid components. The 482 transaction fixtures compared 16,078 ordinary branches, with a separate check of both seats and the public view during damage in Manual and Smart. Interrupted rez kept the card hidden until reveal. A shield spent its last counter, left play and prevented the hit in that order. Two private HQ losses triggered one response.
+
+The extended and catalog checks repeated on the writer build. The two browser readers agreed on all 40,576 moves from the current export. The native check also covered 29,061 boards and 14,679 panels from 567 tests. All 15 isolated database tests passed. The recovery search and the 99-game deck comparison matched the reader results below.
+
 ### Resolution stack and access decisions · December 29, 2026
 
 The [resolution inventory](rust/RESOLUTION.md) lists commitments, return paths and tests. The first release installs readers before opening the new payment and encounter frames. Rules unit tests exercised the new writers. The transaction and browser checks used the compatible server writers.
