@@ -1335,6 +1335,11 @@ impl Game {
     }
 
     pub(crate) fn settle(&mut self) -> Result<()> {
+        // Entry decisions live on the run, outside the regular prompt.
+        // Stop when one opens, before the next reaction can take its place.
+        // Older saves may already be resolving a trace above such a decision.
+        // Let that trace and its consequences finish before returning to it.
+        let pending_entry = self.run.as_ref().and_then(run::Run::entry_question);
         // Earlier choices can leave an arbitrarily deep stack of callers.
         // Bound automatic work between returns to those callers. Only a
         // new minimum depth counts as progress, so pushing and popping the
@@ -1401,6 +1406,11 @@ impl Game {
                 || self.prevention.is_some()
                 || self.prompt.is_some()
                 || self.runner_pending.is_some()
+                || self
+                    .run
+                    .as_ref()
+                    .and_then(run::Run::entry_question)
+                    .is_some_and(|q| Some(q) != pending_entry)
                 || matches!(self.phase, Phase::Replace | Phase::RaidPayout)
             {
                 return Ok(());

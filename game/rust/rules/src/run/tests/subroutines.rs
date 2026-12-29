@@ -1061,6 +1061,116 @@ fn rez_quotes_count_only_other_qualifying_ice_and_spend_the_quoted_cost() {
 }
 
 #[test]
+fn an_entry_decision_finishes_before_a_hosted_trace_can_spend_the_same_credits() {
+    use trace7_cards::ice::Penalty;
+    for (print, window, choice, credits, tags) in [
+        ("data_ward", Window::EncounterToll, Choice::Pay(3), 3, 0),
+        (
+            "data_ward",
+            Window::EncounterToll,
+            Choice::Resolve(Penalty::Tag),
+            6,
+            1,
+        ),
+        ("funhouse", Window::Enter, Choice::TakeTags(1), 6, 1),
+    ] {
+        let mut g = table();
+        let ice = install(&mut g, print);
+        let mut operation = g.corp.hand.pop().unwrap();
+        operation.id = id("eavesdrop").unwrap();
+        g.attach_condition(operation, ice).unwrap();
+        g.runner.credits = 6;
+        g.apply(Action::Run("hq".into())).unwrap();
+        pass(&mut g, window);
+        let mut g = restore(&g);
+        assert_eq!(g.side, Runner);
+        g.apply(Encounter(choice)).unwrap();
+        assert_eq!((g.runner.credits, g.runner.tags), (credits, tags));
+        assert_eq!(g.side, Corp);
+        g.apply(Action::Bid(0)).unwrap();
+        let mut g = restore(&g);
+        assert_eq!(g.side, Runner);
+        assert!(g.actions().contains(&Action::Bid(credits)));
+        assert!(!g.actions().contains(&Action::Bid(credits + 1)));
+        g.apply(Action::Bid(3)).unwrap();
+        assert_eq!((g.runner.credits, g.runner.tags), (credits - 3, tags));
+        assert_eq!(active(&g).unwrap().phase, Window::EncounterIce);
+        assert!(g.actions().contains(&Continue));
+    }
+}
+
+#[test]
+fn older_saves_finish_a_nested_trace_before_rechecking_the_pending_entry_cost() {
+    use trace7_cards::ice::Penalty;
+    let mut g = table();
+    let ice = install(&mut g, "data_ward");
+    g.runner.credits = 6;
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::EncounterToll);
+    // Older games could already be bidding over the unanswered toll.
+    let mut operation = g.corp.hand.pop().unwrap();
+    operation.id = id("eavesdrop").unwrap();
+    g.attach_condition(operation, ice).unwrap();
+    g.trigger_conditions(ice, Event::HostEncountered).unwrap();
+    g.settle().unwrap();
+    g.apply(Action::Bid(2)).unwrap();
+    for (bid, tags) in [(3, 1), (5, 0)] {
+        let mut g = restore(&g);
+        g.apply(Action::Bid(bid)).unwrap();
+        let mut g = restore(&g);
+        assert_eq!((g.runner.credits, g.runner.tags), (6 - bid, tags));
+        let pay = Encounter(Choice::Pay(3));
+        let decline = Encounter(Choice::Resolve(Penalty::Tag));
+        if bid == 3 {
+            assert_eq!(g.actions(), [pay.clone(), decline]);
+            g.apply(pay).unwrap();
+            assert_eq!(g.runner.credits, 0);
+        } else {
+            assert_eq!(g.actions(), [decline.clone()]);
+            assert!(g.apply(pay).is_err());
+            g.apply(decline).unwrap();
+            assert_eq!(g.runner.credits, 1);
+        }
+        assert_eq!(g.runner.tags, 1);
+        assert_eq!(active(&g).unwrap().phase, Window::EncounterIce);
+    }
+}
+
+#[test]
+fn resumed_entry_costs_check_clicks_and_distinguish_paying_from_accepting_tags() {
+    use trace7_cards::ice::Penalty;
+    let mut g = table();
+    g.corp.points = 4;
+    install(&mut g, "jaguarundi");
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::EncounterToll);
+    assert!(g.actions().contains(&Encounter(Choice::Spend(1))));
+    g.runner.clicks = 0;
+    let mut g = restore(&g);
+    let tag = Encounter(Choice::Resolve(Penalty::Tag));
+    assert_eq!(g.actions(), [tag.clone()]);
+    g.apply(tag).unwrap();
+    assert_eq!(g.runner.tags, 1);
+
+    for print in ["funhouse", "data_raven"] {
+        let mut g = table();
+        install(&mut g, print);
+        g.apply(Action::Run("hq".into())).unwrap();
+        pass(&mut g, Window::Enter);
+        g.runner.identity.id = id("jesminder_sareen_girl_behind_the_curtain").unwrap();
+        let mut g = restore(&g);
+        assert!(g.cannot_pay_tag());
+        if print == "funhouse" {
+            assert_eq!(g.actions(), [Encounter(Choice::EndRun)]);
+        } else {
+            g.apply(Encounter(Choice::AcceptTag(1))).unwrap();
+            assert_eq!(g.runner.tags, 0);
+            assert_eq!(active(&g).unwrap().phase, Window::EncounterIce);
+        }
+    }
+}
+
+#[test]
 fn entry_tolls_restore_priority_before_firing_and_only_ask_when_affordable() {
     let mut g = table();
     install(&mut g, "data_ward");

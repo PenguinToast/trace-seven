@@ -2814,5 +2814,12 @@
       "The Gauntlet now counts ice protecting HQ that you fully break during a forced encounter.",
       "Runner replays now show how many extra accesses you chose and how many power counters you spent."
     ]
+  },
+  {
+    "id": "ice-encounter-payments",
+    "title": "Payments during ice encounters",
+    "changes": [
+      "When several abilities trigger as you encounter ice, you now decide whether to pay the ice’s cost before another ability can spend those credits. If you resume an older game, that option appears only if you can afford it."
+    ]
   }
 ]

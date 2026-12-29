@@ -86,6 +86,14 @@ Check single instructions and ordered groups before dispatch. A declined
 or prevented jack-out leaves the window open. Instructions already resolving
 and reactions to leaving the encounter keep their own continuations.
 
+An entry cost or a choice to end the run belongs to the instruction that
+opened it. Stop before the next reaction, even when the run itself holds
+the question. An older save can already be bidding in a trace over that
+question. Finish the trace and its effects, then recheck the original
+credit, click or tag cost against the current Runner resources. Preserve
+the alternative and the order of the remaining choices. Accepting a
+preventable tag is distinct from paying a tag as a cost.
+
 For [prevention](rules/src/prevention/interrupt.rs), identify the innermost
 window before testing the damage type, amount, tags or run ending. If
 the inner hit is meat damage, a net damage interrupt cannot reach a net

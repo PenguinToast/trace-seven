@@ -1445,6 +1445,11 @@ impl Run {
         self.interrupted.is_some()
     }
 
+    pub(crate) fn entry_question(&self) -> Option<(RunOwner, Window, Option<Uid>)> {
+        matches!(self.phase, Window::Enter | Window::EncounterToll)
+            .then_some((self.owner, self.phase, self.focus))
+    }
+
     pub(crate) fn awaiting_subroutine_choice(&self) -> bool {
         use Window::*;
         matches!(
@@ -2123,6 +2128,15 @@ pub fn actions(g: &Game, out: &mut Vec<Action>) {
         CopyIce(_) | CopyRow => copying::options(g, run, out),
         Break => breakers::rows(g, run, out),
         SelectAccess | Access | GripCost => breach::options(g, run, out),
+        // Older saves can have a bid or another decision over the toll.
+        // Keep the original terms and order, but only offer payable costs.
+        Enter | EncounterToll | IceToll => out.extend(
+            run.choices
+                .iter()
+                .copied()
+                .filter(|&choice| encounter::payable(g, choice))
+                .map(Encounter),
+        ),
         Success | RunEnd | ApproachOrder => {
             out.extend(run.pending.iter().map(|t| Encounter(t.order())))
         }
