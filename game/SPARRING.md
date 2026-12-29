@@ -5,7 +5,7 @@ After the teaching games, open **Skirmish**, select **Standard** and choose **Fa
 | Current format | Shortcuts in Skirmish |
 | --- | --- |
 | Standard | Faction sparring and [Advanced sparring](#advanced-sparring) |
-| Startup | Faction sparring |
+| Startup | [Startup sparring](#startup-sparring) and Faction sparring |
 | Eternal | [Faction sparring with Beyoken’s decks](#eternal-sparring) |
 | Reboot | [Reboot preconstructed](REBOOT.md) |
 
@@ -39,6 +39,28 @@ For a first pairing, try Zahya against Precision Design. You can see why protect
 
 **Both Corps.** An open R&D can supply credits as well as agendas. A second affordable layer can make repeated runs too expensive. Watch for Red Team before committing spare ice to Archives. Wait until the start of your turn to rez Nico Campaign so you keep your credits if the Runner trashes it before the first payout.
 
+## Startup sparring
+
+Choose **Startup** in Skirmish to try [seven decks built for the Vantage Point pool](data/startupSparring.json). Each uses a different identity from the Faction and Advanced decks. The Corps have 49 cards and 20 agenda points each. The Runners have 45 cards each. Switch to **Faction sparring** to keep both factions and use the smaller Gateway and Elevation lists. **All decks** lets you change just one seat. In the workshop, filter by **Startup** or search for **Startup sparring**.
+
+For a first game, try **Vic against LEO**. Run HQ with Tailgate early enough to try again if LEO sacrifices a bioroid. If LEO lets you through, decide whether the extra card from Rotary is worth a tag. Swap sides and see how long you can hold the same server.
+
+| Faction | Deck | What to try |
+| --- | --- | --- |
+| Anarch | Bad Press · Ryō | Play Take a Dive and let Stick and Poke’s extra subroutine fire. Get through and the Corp loses a card from HQ and takes bad publicity. Check your grip before the encounter. |
+| Criminal | Hot Tip · Vic | Use Transfer of Wealth to steal the Corp’s rez money. Take a tag for an extra access with Rotary when you can spare the click and credit to clear it. |
+| Shaper | Second Sight · Hiram | Install hardware before choosing a server. If the top card of R&D looks unpromising, spend a Devadatta Drone counter to see the next one too. |
+| Haas-Bioroid | Severance Pay · LEO | Let the Runner spend clicks breaking a bioroid, then trash it to end the run. Bring it back with Retirement Plan. |
+| Jinteki | Office Hours · Méliès U | Secretly predict the first successful central run. Guess right and you can change the top of R&D before the Runner gets there. |
+| NBN | Damage Control · Editorial Division | Use the bad publicity from Vulture Fund to find Luana Campos. She can turn a free credit on every run into income and a card for you. |
+| Weyland | Hidden Dividend · The Zwicky Group | Advance a faceup Sacrifice Zone Expansion to fund a four-point turn. After scoring it on a later turn, spend your last click and 10 credits on Myōshu. |
+
+**Vic against Editorial Division.** More ice on HQ makes Tailgate cheaper. Count the tags before taking another one with Rotary. Vic can clear one tag per turn, but a single tag left over lets the Corp play Retribution. As the Corp, consider fetching it with your identity on the Runner’s turn.
+
+**Hiram against Méliès U.** If you spot an agenda on top of R&D, a successful Archives run can flip the identity before you commit to R&D. Watch for Spin Doctor. Drawing two cards can move that agenda to HQ, giving you a reason to change targets.
+
+**Ryō against LEO.** Letting one subroutine fire earns nothing if LEO ends the run. Try the remote early enough to go back after the Corp sacrifices a bioroid. Save a click to steal Méliès City Luxury Line.
+
 ## Advanced sparring
 
 Ready to try another way to play your faction? Switch to **Advanced sparring** in Skirmish. Both seats keep their factions and get new identities. The rules and score target stay the same. Each Runner has 45 cards, each Corp 49 cards and 20 agenda points. The [seven lists](data/advancedSparring.json) use the full Standard card pool and obey the Standard ban list.
@@ -68,16 +90,36 @@ Beyoken published these teaching decks in January 2018, before Eternal began. Th
 
 When a list changes, update its opening guide, the advice for playing against it and the [translated text](TERMINOLOGY.md#reviewing-a-change). Check the examples against the active printing and count the actions and credits required. Run [the practice selection tests](tests/ui/practiceRules.test.ts) to check format changes, saved copies and both seats.
 
-Run this short check from `game/` to play one deal per pairing in each set. The [evaluator](policyEval.ts) reports Corp wins. A single deal exercises the pairing and does not measure balance.
+To replay Startup deals with both Hard pilots, run the [native comparison](rust/AI.md) from `game/rust/` in a POSIX shell. Set `RESULTS_PARENT` to a durable directory outside the checkout. Using the same AI in both seats and both versions gives three copies of each result. Count only the `old` result from each row.
 
 ```sh
-for set in faction advanced eternal; do
-  SPARRING=1 SPARRING_SET=$set LEVEL=hard OUTCOMES=1 \
-    ./with-bun bun --no-env-file --no-install policyEval.ts 1 local-sparring
-done
+python3 -B ../bench/scratch.py "${RESULTS_PARENT:?}" sh -ec '
+  python3 -B ai/paired/run.py ai --extended --seed startup-verify --rounds 1 \
+    --corp startup-hb --corp startup-jinteki --corp startup-nbn --corp startup-weyland \
+    --runner startup-anarch --runner startup-criminal --runner startup-shaper \
+    --output "$TRACE7_RESULTS/deals.jsonl"
+'
 ```
 
-For a policy comparison, supply `BASELINE` as the absolute path to a trusted reference checkout’s `game/ai.ts`. Keep the engine, lists, prefix and number of deals fixed. With a separate baseline, the evaluator plays four combinations with the Corp first. `bb` uses the baseline for both seats, `nb` changes the Corp, `bn` changes the Runner and `nn` changes both. Compare the same deal across combinations. For a deck change, keep both pilots fixed and set `LISTS` to the path of a JSON file keyed by the same deck IDs. See [AI checks](AI.md#checking-a-refactor).
+One round exercises the twelve pairings. The seed includes the round and both preset IDs. For deck comparisons, keep the pilots fixed and compare the same deals across revisions. Reserve fresh deals for checking the selected lists.
+
+### Startup matchup check · December 29, 2026
+
+The table shows **Corp wins**, with **Neural first and Hard second**. Each matchup had 80 Neural games and 400 Hard games. Both seats used the same pilot, Smart play and knowledge of the two decklists. Each pilot saw only its own seat’s view of the game. All games finished. At these sample sizes, a pairing near 50% has a rough 95% margin of ±11 percentage points for Neural and ±5 for Hard.
+
+| Corp | Ryō | Vic | Hiram | All Runners |
+| --- | ---: | ---: | ---: | ---: |
+| LEO | 65.0 / 53.5 | 51.3 / 45.3 | 45.0 / 47.8 | 53.8 / 48.8 |
+| Méliès U | 58.8 / 56.0 | 57.5 / 63.0 | 36.3 / 55.3 | 50.8 / 58.1 |
+| Editorial Division | 41.3 / 41.0 | 42.5 / 34.3 | 47.5 / 56.0 | 43.8 / 43.8 |
+| The Zwicky Group | 57.5 / 54.5 | 37.5 / 52.3 | 41.3 / 50.0 | 45.4 / 52.3 |
+| **All Corps** | **55.6 / 51.3** | **47.2 / 48.7** | **42.5 / 52.3** | **48.4 / 50.7** |
+
+Neural caught a fast LEO build that won 73 of 96 development games, while Hard won 211 of 408. We slowed its scoring, gave Ryō more ways to find breakers and strengthened NBN’s economy and tag punishment. For the Hard results above, use 400 rounds of `startup-verify` without NBN. Run `startup-nbn` alone with `startup-confirm` for its three matchups, which changed last. The separate Medium check found 710 Corp wins in 1,200 games.
+
+We also played the first 24 deals of each pairing twice, switching pilots between games and using the server’s policy sampling on both sides. Neural won 184 of 288 games as Corp and 175 as Runner, for 359 of 576 overall. It won both sides of 107 deals and Hard won both sides of 36.
+
+Human players may find different lines. Neural installed Luana Campos in 230 of its 240 NBN self-play games. Hard never installed her. Neither pilot used Stick and Poke or Retirement Plan in self-play. In two separate scripted games, LEO recovered the same Bumi it had trashed to end a run, and Ryō took damage from Stick and Poke before a successful Take a Dive run on HQ. Those games are excluded from the table.
 
 ### Earlier balance studies
 

@@ -6,7 +6,7 @@ fn starters() -> HashMap<&'static str, Deck<'static>> {
     serde_json::from_str(include_str!("../../../../data/decks.json")).unwrap()
 }
 
-fn series(books: &[&str], advanced: bool) -> BTreeMap<String, String> {
+fn series(books: &[&str], formats: &[&str]) -> BTreeMap<String, String> {
     let mut by_faction = BTreeMap::new();
     for book in books {
         let templates: HashMap<String, Value> = serde_json::from_str(book).unwrap();
@@ -17,14 +17,10 @@ fn series(books: &[&str], advanced: bool) -> BTreeMap<String, String> {
             }
             let bytes = serde_json::to_vec(&entry).unwrap();
             let mut deck: Deck = serde_json::from_slice(&bytes).unwrap();
-            if advanced {
-                assert_eq!(deck.format, "standard");
-                assert!(CATALOG.accepts(&deck), "{name}");
-            } else {
-                for format in ["core", "startup", "standard"] {
-                    deck.format = format.into();
-                    assert!(CATALOG.accepts(&deck), "{name} in {format}");
-                }
+            assert_eq!(deck.format, formats[0]);
+            for &format in formats {
+                deck.format = format.into();
+                assert!(CATALOG.accepts(&deck), "{name} in {format}");
             }
             let identity = &CATALOG.cards[deck.identity.as_ref()];
             assert!(
@@ -38,13 +34,13 @@ fn series(books: &[&str], advanced: bool) -> BTreeMap<String, String> {
 }
 
 #[test]
-fn sparring_lists_cover_every_faction_and_offer_distinct_standard_identities() {
+fn sparring_lists_cover_every_faction_and_offer_distinct_identities() {
     let main = series(
         &[
             include_str!("../../../../data/sparringCorp.json"),
             include_str!("../../../../data/sparringRunner.json"),
         ],
-        false,
+        &["standard", "core", "startup"],
     );
     assert_eq!(
         main.keys().map(String::as_str).collect::<Vec<_>>(),
@@ -60,10 +56,19 @@ fn sparring_lists_cover_every_faction_and_offer_distinct_standard_identities() {
     );
     let advanced = series(
         &[include_str!("../../../../data/advancedSparring.json")],
-        true,
+        &["standard"],
     );
     assert!(advanced.keys().eq(main.keys()));
     assert!(advanced.values().all(|id| !main.values().any(|v| v == id)));
+    let startup = series(
+        &[include_str!("../../../../data/startupSparring.json")],
+        &["startup"],
+    );
+    assert!(startup.keys().eq(main.keys()));
+    for (faction, id) in startup {
+        assert_ne!(main[&faction], id);
+        assert_ne!(advanced[&faction], id);
+    }
 }
 
 fn current(format: &str) -> Rules<'_> {

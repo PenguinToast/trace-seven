@@ -39,7 +39,7 @@ export function Practice({ all, solo, initial, online, neural, workshop, resume 
   })
   function changeRules(next: RuleChoice | null) {
     selectRules(next)
-    choose(practicePair(all, selection, next, org))
+    choose(practicePair(all, selection, next, org, format))
     setRemember(true)
   }
   const { side } = selection

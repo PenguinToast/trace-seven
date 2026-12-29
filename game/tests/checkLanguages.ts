@@ -11,6 +11,7 @@ import { lessons } from '../story/lessons.ts'
 import { puzzles } from '../puzzles/index.ts'
 import releaseNotes from '../server/releaseNotes.json' with { type: 'json' }
 import rebootGuides from '../data/rebootGuides.json' with { type: 'json' }
+import { sparring } from '../lists.ts'
 import { translated, type Locale } from '../ui/i18n/messages.ts'
 import { language, placeholders, rows, type Catalog } from '../ui/i18n/translator.ts'
 import { notesOnly } from '../ui/localeData.ts'
@@ -182,6 +183,9 @@ for (const [name, lesson] of Object.entries(lessons))
       if (key) keys.set(key, 'lesson · ' + name)
 for (const [id, { plan, watch }] of Object.entries(rebootGuides))
   for (const key of [plan, watch]) keys.set(key, 'data/rebootGuides.json · ' + id)
+for (const [id, { name, plan, opening, watch, counter }] of Object.entries(sparring))
+  for (const key of [name, plan, opening, watch, counter])
+    if (key) keys.set(key, 'sparring guide · ' + id)
 for (const [full, short] of shortClauses) {
   if (placeholders(full) !== placeholders(short)) problems.push('Ability button changes a slot · ' + full)
   keys.set(short, 'ui/i18n/abilityShort.ts · ' + full)

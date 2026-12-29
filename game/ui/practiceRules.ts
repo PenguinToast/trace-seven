@@ -53,7 +53,7 @@ export type PracticeWorkshop = Pair & { choice: RuleChoice; remember: boolean; s
 
 // Reconsider selected decks only when the player changes rules. Profile updates
 // must make a deleted or edited deck visible, never silently choose another.
-export function practicePair(all: Lists, pair: Pair, choice: RuleChoice | null, org?: Organization): Pair {
+export function practicePair(all: Lists, pair: Pair, choice: RuleChoice | null, org?: Organization, previousFormat?: string): Pair {
   const format = choice ? chosenFormat(choice) : undefined
   // Fixed rules temporarily use both presets. Keep the constructed selections.
   if (format && fixedList(format)) return pair
@@ -65,19 +65,25 @@ export function practicePair(all: Lists, pair: Pair, choice: RuleChoice | null, 
   // Otherwise keep each legal selection, including the player's saved decks.
   if (matchup && historicalMatchups.some(m => m[pair.side] === pair.key && m[rival(pair.side)] === pair.enemy))
     return { side: pair.side, key: matchup[pair.side], enemy: matchup[rival(pair.side)] }
+  const preferred = pool?.family === 'eternal' ? 'eternal'
+    : pool?.family === 'startup' && practiceSets(format).includes('startup') ? 'startup' : 'faction'
+  const sameFamily = previousFormat && formatSpec(previousFormat)?.pool.family === pool?.family
   function pick(side: Side, id: string, opponent = false) {
     const decks = practiceLists(all, side, format)
     const legal = (key: string) => playable(decks[key]) && !(opponent && fixedList(decks[key].format))
-    // The same faction shortcut uses different presets in Eternal. A
-    // saved copy has its own key and must never be swapped out this way.
+    // Pinning or changing a list can hide a whole shortcut while the
+    // player's chosen deck is still legal. Keep it on the same seat.
+    const keep = legal(id)
+    if (sameFamily && keep) return id
+    // Only switch published presets by faction. Saved copies keep their own keys.
     const set = sparringSet(id)
-    const eternal = pool?.family === 'eternal'
-    if (pool && pool.family !== 'reboot' && (rebootRatings[id] || set && (set === 'eternal') !== eternal)) {
-      const replacement = sparringDeck(side, eternal ? 'eternal' : 'faction', all[id]?.identity)
+    const switchSet = set && set !== preferred && (preferred !== 'faction' || set === 'startup' || set === 'eternal')
+    if (pool && pool.family !== 'reboot' && (rebootRatings[id] || switchSet)) {
+      const replacement = sparringDeck(side, preferred, all[id]?.identity)
       if (legal(replacement)) return replacement
       if (matchup) return matchup[side]
     }
-    if (legal(id)) return id
+    if (keep) return id
     if (matchup) return matchup[side]
     if (pool?.family === 'reboot') {
       const faction = cards[all[id]?.identity]?.faction
@@ -85,8 +91,8 @@ export function practicePair(all: Lists, pair: Pair, choice: RuleChoice | null, 
         ?? byComplexity.find(legal)
       if (preset) return preset
     }
-    if (pool?.family === 'eternal') {
-      const spar = Object.keys(sparringSets.eternal).find(legal)
+    if (preferred === 'eternal' || preferred === 'startup') {
+      const spar = Object.keys(sparringSets[preferred]).find(legal)
       if (spar) return spar
     }
     return Object.keys(decks).find(k => !fixedList(decks[k].format) && legal(k))
@@ -95,13 +101,14 @@ export function practicePair(all: Lists, pair: Pair, choice: RuleChoice | null, 
   return { side: pair.side, key: pick(pair.side, pair.key), enemy: pick(rival(pair.side), pair.enemy, true) }
 }
 
-// Eternal replaces the two modern shortcuts with Beyoken's faction set.
+// Offer the format's own presets first, and only expose whole legal sets.
 export function practiceSets(format?: string) {
-  if (format && formatSpec(format)?.pool.family === 'reboot') return []
-  const sets: SparringSet[] = format && formatSpec(format)?.pool.family === 'eternal'
-    ? ['eternal'] : ['faction', 'advanced']
-  return sets.filter(set =>
-    !format || Object.values(sparringSets[set]).every(deck => playable({ ...deck, format })))
+  const family = format && formatSpec(format)?.pool.family
+  if (family === 'reboot') return []
+  const sets: SparringSet[] = !format ? ['faction', 'advanced', 'startup']
+    : family === 'eternal' ? ['eternal']
+    : family === 'startup' ? ['startup', 'faction'] : ['faction', 'advanced']
+  return sets.filter(set => !format || Object.values(sparringSets[set]).every(deck => playable({ ...deck, format })))
 }
 
 // Switching sets keeps both factions, even after swapping seats.

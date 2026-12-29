@@ -2,6 +2,26 @@ import { messages } from './messages.ts'
 
 // ca, de, es, fr, it, ja, ko, pl, pt, ru, zh-Hans, zh-Hant
 export const workshop = messages({
+  'Seven new Startup decks': [
+    'Set baralles noves de Startup', 'Sieben neue Startup-Decks', 'Siete nuevos mazos de Startup',
+    'Sept nouveaux decks Startup', 'Sette nuovi mazzi Startup', 'スタートアップの新デッキ7種',
+    '새로운 스타트업 덱 7개', 'Siedem nowych talii Startup', 'Sete novos baralhos de Startup',
+    'Семь новых колод для Startup', '七套新锐赛制新牌组', '七套新銳賽制新牌組',
+  ],
+  'In Startup Skirmish, each faction now has its own deck with tips for playing it and facing it.': [
+    'A Escaramussa en format Startup, cada facció té una baralla pròpia amb consells per jugar-hi i per enfrontar-t’hi.',
+    'Im Startup-Gefecht hat jetzt jede Fraktion ein eigenes Deck mit Tipps für das Spiel mit und gegen dieses Deck.',
+    'En Escaramuza con el formato Startup, cada facción tiene ahora su propio mazo con consejos para jugar con él y contra él.',
+    'En Escarmouche au format Startup, chaque faction a désormais son propre deck avec des conseils pour le jouer et l’affronter.',
+    'In Schermaglia nel formato Startup, ogni fazione ora ha il suo mazzo con consigli per giocarlo e per affrontarlo.',
+    'スタートアップの対AI戦に各勢力の専用デッキが登場。使い方や対戦時のヒントも読めます。',
+    '스타트업 AI 대전에서 이제 각 세력의 전용 덱과 함께 덱을 사용하는 법과 상대하는 법을 확인할 수 있습니다.',
+    'W Potyczce w formacie Startup każda frakcja ma teraz własną talię ze wskazówkami, jak nią grać i jak się z nią mierzyć.',
+    'No Confronto em formato Startup, cada facção tem agora o seu próprio baralho com dicas para jogar com ele e contra ele.',
+    'В «Схватке» в формате Startup у каждой фракции теперь есть своя колода с советами по игре за неё и против неё.',
+    '在新锐赛制的人机对战中，每个派系现在都有专属牌组，附有使用和应对技巧。',
+    '在新銳賽制的人機對戰中，每個派系現在都有專屬牌組，附有使用和應對技巧。',
+  ],
   'Current and custom formats': ['Formats vigents i personalitzats','Aktuelle und eigene Formate','Formatos vigentes y personalizados','Formats en vigueur et personnalisés','Formati attuali e personalizzati','現行とカスタムのフォーマット','현행 형식과 사용자 지정 형식','Aktualne i własne formaty','Formatos atuais e personalizados','Текущие и свои форматы','现行与自定义赛制','現行與自訂賽制'],
   'New decks and rooms remember your format. Current rules follow updates, while custom rules and existing decks and games stay fixed.': [
     'En crear baralles i sales, es recorda el format triat. Les regles vigents s’actualitzen. Les regles personalitzades i les de les baralles i partides existents es mantenen.',
@@ -202,6 +222,7 @@ export const workshop = messages({
   Other: ['Altres','Andere','Otros','Autres','Altri','その他','기타','Inne','Outros','Другие','其他','其他'],
   'Faction sparring': ['Per facció','Fraktionstraining','Por facción','Par faction','Per fazione','派閥別練習','세력 연습','Trening frakcji','Por facção','По фракциям','派系练习','派系練習'],
   'Advanced sparring': ['Avançat','Für Geübte','Avanzado','Avancé','Avanzato','上級練習','고급 연습','Zaawansowane','Avançado','Для опытных','进阶练习','進階練習'],
+  'Startup sparring': ['Pràctica de Startup','Startup-Training','Práctica de Startup','Entraînement Startup','Allenamento Startup','スタートアップ練習','스타트업 연습','Trening Startup','Treino de Startup','Тренировка Startup','新锐赛制练习','新銳賽制練習'],
   'Opening hand': ['Mà inicial','Starthand','Mano inicial','Main de départ','Mano iniziale','初手','시작 손패','Ręka startowa','Mão inicial','Начальная рука','起始手牌','起始手牌'],
   'Keep in mind': ['Tingues present','Beachte','Recuerda','À retenir','Da ricordare','注意点','유의 사항','Pamiętaj','Lembre-se','Помните','注意事项','注意事項'],
   'Guide & decklist': ['Guia i llista','Tipps & Deckliste','Guía y lista','Guide et liste','Guida e lista','ガイドとデッキリスト','가이드와 덱 목록','Poradnik i lista kart','Guia e lista','Советы и список карт','攻略与牌表','攻略與牌表'],

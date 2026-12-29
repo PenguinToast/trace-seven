@@ -2832,5 +2832,12 @@
       "Replays now distinguish ordering subroutines from resolving them and show costs for stealing or trashing accessed cards.",
       "In Skirmish, the Runner bot now considers credits left on installed cards when planning another run."
     ]
+  },
+  {
+    "id": "startup-sparring",
+    "title": "Seven new Startup decks",
+    "changes": [
+      "In Startup Skirmish, each faction now has its own deck with tips for playing it and facing it."
+    ]
   }
 ]

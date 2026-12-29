@@ -7,17 +7,19 @@ import archetypes from './data/archetypes.json' with { type: 'json' }
 import sparringCorp from './data/sparringCorp.json' with { type: 'json' }
 import sparringRunner from './data/sparringRunner.json' with { type: 'json' }
 import advancedSparring from './data/advancedSparring.json' with { type: 'json' }
+import startupSparring from './data/startupSparring.json' with { type: 'json' }
 import eternalSparring from './data/eternalSparring.json' with { type: 'json' }
 import rebootLists from './data/rebootPreconstructed.json' with { type: 'json' }
 import historicalStandard from './data/historicalStandard.json' with { type: 'json' }
 
 type Guides = Record<string, Deck & { opening: string; watch: string; counter: string }>
-export const sparringSets: { faction: Guides; advanced: Guides; eternal: Record<string, Deck> } = {
+export const sparringSets: { faction: Guides; advanced: Guides; startup: Guides; eternal: Record<string, Deck> } = {
   faction: Object.assign(Object.create(null), sparringCorp, sparringRunner),
   advanced: Object.assign(Object.create(null), advancedSparring),
+  startup: Object.assign(Object.create(null), startupSparring),
   eternal: Object.assign(Object.create(null), eternalSparring),
 }
-export const sparring: Guides = Object.assign(Object.create(null), sparringSets.faction, sparringSets.advanced)
+export const sparring: Guides = Object.assign(Object.create(null), sparringSets.faction, sparringSets.advanced, sparringSets.startup)
 
 export type SparringSet = keyof typeof sparringSets
 export function sparringSet(id: string): SparringSet | undefined {
@@ -26,8 +28,8 @@ export function sparringSet(id: string): SparringSet | undefined {
 
 // Keep the original twelve pairings as the default for historical benchmarks.
 export function sparringPool(set = 'faction') {
-  if (set === 'faction' || set === 'advanced' || set === 'eternal') return sparringSets[set]
-  throw Error('Set SPARRING_SET to faction, advanced or eternal.')
+  if (Object.hasOwn(sparringSets, set)) return sparringSets[set as SparringSet]
+  throw Error('Set SPARRING_SET to faction, advanced, startup or eternal.')
 }
 // Coaching belongs to the preset. Saved copies and room submissions are ordinary decks.
 const sparringDecks = Object.fromEntries(

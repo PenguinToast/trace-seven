@@ -15,6 +15,7 @@ fn decks() -> &'static BTreeMap<String, Value> {
             include_str!("../../../../data/sparringCorp.json"),
             include_str!("../../../../data/sparringRunner.json"),
             include_str!("../../../../data/advancedSparring.json"),
+            include_str!("../../../../data/startupSparring.json"),
             include_str!("../../../../data/challengers.json"),
             include_str!("../../../../data/archetypes.json"),
             include_str!("../../../../data/worlds.json"),

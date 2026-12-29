@@ -24,7 +24,7 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT.parent / "data"
 SOURCES = "sparringCorp sparringRunner advancedSparring challengers archetypes worlds".split()
-EXTENDED = ["eternalSparring", "rebootPreconstructed", "originalDecks"]
+EXTENDED = ["startupSparring", "eternalSparring", "rebootPreconstructed", "originalDecks"]
 VARIANTS = {"old": [False, False], "corp": [True, False], "runner": [False, True]}
 
 
@@ -82,7 +82,7 @@ def schedule(args):
     decks = {}
     sources = SOURCES + (EXTENDED if getattr(args, "extended", False) else [])
     for source in sources:
-        decks.update(json.loads((DATA / f"{source}.json").read_text()))
+        decks.update(json.loads((DATA / f"{source}.json").read_text(encoding="utf-8")))
 
     def names(side, picks):
         available = sorted(k for k, deck in decks.items() if deck["side"] == side)
@@ -266,7 +266,7 @@ if __name__ == "__main__":
     parser.add_argument("--corp", action="append")
     parser.add_argument("--runner", action="append")
     parser.add_argument("--extended", action="store_true",
-                        help="Include Eternal, Reboot and original decks, reporting each format separately")
+                        help="Include Startup, Eternal, Reboot and original decks, reporting each format separately")
     parser.add_argument("--rounds", type=int, default=1)
     parser.add_argument("--level", type=int, choices=[0, 1, 2], default=2)
     parser.add_argument("--manual", action="store_true")

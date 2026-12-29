@@ -148,6 +148,14 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Startup sparring · December 29, 2026
+
+All seven decks passed construction checks and use different identities from the Faction and Advanced lists. Selection tests covered both seats, saved copies, pinned lists and older Startup pools. We checked all twelve translations, including card references in the guides. The running local server served the seven exact decklists and the expected versioned scripts, style and translated release notes.
+
+The [Startup walkthrough](tests/audit/startupSparring.mjs) passed all 45 Chromium and 35 WebKit profiles, including short landscape phones, all ten iPhone Duo layouts, folds, safe areas and mixed input. It exercised the workshop filter and search, card links, both seats, faction and format changes, pinning, guides, starting a Skirmish and choosing a deck in a private room. The first 42 Chromium profiles used earlier card counts. Three Chromium and 27 WebKit profiles passed on the final source bundle with longer timeouts. Eight WebKit profiles used the packaged app and software rendering after a WSL graphics stall. The packaged app also passed the mixed mouse-primary Chromium walkthrough and checks in all twelve translations at 390×844. These were emulated interactions without physical devices, screen readers, native-language review or full matches on each screen.
+
+The [matchup study](SPARRING.md#startup-matchup-check--december-29-2026) covers every pairing. All 7,824 evaluation games finished, including 576 with Neural and Hard swapping sides. Separate scripted checks reproduced Ryō’s successful HQ run after Stick and Poke and LEO’s recovery of the same bioroid with Retirement Plan. Those examples verify legal plays that both pilots skipped in self-play.
+
 ### Run effects and replay choices · December 29, 2026
 
 The mounted controls submitted the expected keys for all 21 live choices. The replay checks sought to 19 recorded moves, including both Grappling Hook copies, three Street Magic orderings, paid trash and steal, free and paid extra accesses, and zero and positive deposits. The previous reader retained their shared operands. All 45 Chromium and 35 WebKit profiles passed, including short landscape phones, all ten iPhone Duo layouts, a fold resize and mixed input. Each used English with the right hand and German with the left. These checks used touch, keyboard and pointer input on emulated devices, without physical hardware, screen readers or a full match on every layout.

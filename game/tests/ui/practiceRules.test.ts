@@ -81,6 +81,53 @@ test('Uprising switches tournament pairs at the ban list but keeps a legal saved
   assert.equal(practicePair({ ...library, saved }, { ...before, key: 'saved' }, ban).key, 'saved')
 })
 
+test('Startup switches both sparring seats by faction and submits its own legal lists', () => {
+  const choice = { current: 'startup' } as const
+  const format = chosenFormat(choice)
+  assert.deepEqual(practiceSets(format), ['startup', 'faction'])
+  assert.deepEqual(practiceSets(chosenFormat(defaultChoice)), ['faction', 'advanced'])
+  assert.deepEqual(initialPracticePair(library, choice), { side: 'runner', key: 'startup-anarch', enemy: 'startup-hb' })
+  const factions = (decks: typeof library) => Object.values(decks).map(d => cards[d.identity].faction).sort()
+  assert.deepEqual(factions(sparringSets.startup), factions(sparringSets.faction))
+  for (const [key, deck] of Object.entries(sparringSets.advanced)) {
+    const enemy = deck.side === 'corp' ? 'adv-criminal' : 'adv-nbn'
+    const pair = practicePair(library, { side: deck.side, key, enemy }, choice)
+    const { request } = practiceSeats(library, pair, format)
+    assert.equal(request.enemy, pair.enemy)
+    for (const [before, after] of [[key, pair.key], [enemy, pair.enemy]]) {
+      const selected = library[after]
+      assert(sparringSets.startup[after])
+      assert.equal(cards[selected.identity].faction, cards[library[before].identity].faction)
+      assert.equal(selected.format, format)
+      assert.deepEqual(deckIssues(selected), [], after)
+      assert(!('opening' in selected || 'counter' in selected || 'watch' in selected))
+    }
+  }
+})
+
+test('Startup keeps saved decks and explicit faction choices when pinning, and checks archived pools', () => {
+  const choice = { current: 'startup' } as const
+  const format = chosenFormat(choice)
+  const before = { side: 'corp', key: 'spar-nbn', enemy: 'spar-shaper' } as const
+  const pair = practicePair(library, before, choice)
+  assert.deepEqual(pair, { ...before, key: 'startup-nbn', enemy: 'startup-shaper' })
+  assert.deepEqual(practicePair(library, pair, defaultChoice), before)
+  assert.deepEqual(practicePair(library, before, { exact: format }, undefined, format), before)
+  const earlier = { exact: 'history:startup-vantage_point:startup_balance_update_26_03' }
+  const pinned = practicePair(library, pair, earlier, undefined, format)
+  for (const field of ['key', 'enemy'] as const) {
+    const deck = { ...library[pair[field]], format: earlier.exact }
+    if (!deckIssues(deck).length) assert.equal(pinned[field], pair[field])
+  }
+  const all = { ...library, saved: { ...library[before.key] } }
+  assert.deepEqual(practicePair(all, { ...before, key: 'saved' }, choice), { ...pair, key: 'saved' })
+  assert.deepEqual(initialPracticePair(library, choice, pair.key), { ...pair, enemy: 'startup-anarch' })
+  const old = 'history:startup-elevation:startup_balance_update_25_11'
+  assert(!practiceSets(old).includes('startup'))
+  const other = practicePair(library, pair, { exact: old })
+  for (const key of [other.key, other.enemy]) assert.deepEqual(deckIssues({ ...library[key], format: old }), [])
+})
+
 test('Eternal sparring covers each main faction under every archived Eternal list', () => {
   const factions = (decks: typeof library) => Object.values(decks).map(d => cards[d.identity].faction).sort()
   assert.deepEqual(factions(sparringSets.eternal), factions(sparringSets.faction))

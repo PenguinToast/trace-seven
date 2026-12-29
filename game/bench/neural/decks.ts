@@ -79,8 +79,10 @@ function variant(card: Card, base: Deck, accept = eligible): Deck | undefined {
 }
 
 function presets(side: Side, format: 'open' | 'standard') {
+  // Keep this historical rotation in sync with rust/sampling/build.rs.
+  // Startup sparring has its own head-to-head schedule.
   return Object.values(library)
-    .filter(d => d.side === side && !fixedList(d.format))
+    .filter(d => d.side === side && d.format !== 'startup' && !fixedList(d.format))
     .map(({ name, identity, cards }) => ({ name, side, identity, cards, format }))
     .filter(eligible)
 }

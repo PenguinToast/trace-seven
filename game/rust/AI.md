@@ -1909,7 +1909,7 @@ the baseline against itself, then replaces one seat at a time. Every game starts
 with empty memory. The deal and independent policy rolls use the same seed
 across all three games. The AI sees its seat observation and registered counts.
 Only fixed Hard practice supplies the opposing registration.
-Add `--extended` for native comparisons that include the Eternal,
+Add `--extended` for native comparisons that include the [Startup](../SPARRING.md#startup-sparring), Eternal,
 Reboot and original deck registries. This pairs only matching formats,
 records the format on each deal and reports each format separately.
 

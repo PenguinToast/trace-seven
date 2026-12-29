@@ -20,11 +20,12 @@ import { Details, Modal } from './shared.tsx'
 
 export type Library = Record<string, Deck>
 export const sparringLabels = {
-  faction: 'Faction sparring', advanced: 'Advanced sparring', eternal: 'Faction sparring',
+  faction: 'Faction sparring', advanced: 'Advanced sparring', startup: 'Startup sparring', eternal: 'Faction sparring',
 } as const
 
 export const deckGroups = {
-  saved: 'Saved', faction: sparringLabels.faction, advanced: sparringLabels.advanced, worlds: 'Worlds', historical: 'Historical Standard',
+  saved: 'Saved', faction: sparringLabels.faction, advanced: sparringLabels.advanced, startup: sparringLabels.startup,
+  worlds: 'Worlds', historical: 'Historical Standard',
   preconstructed: 'Reboot preconstructed', teaching: 'Teaching', other: 'Other',
 } as const
 export type DeckGroup = keyof typeof deckGroups

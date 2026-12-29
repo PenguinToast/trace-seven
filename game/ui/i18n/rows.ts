@@ -6,6 +6,7 @@ import { formatFields } from './formatFields.ts'
 import { common } from './common.ts'
 import { shell } from './shell.ts'
 import { workshop } from './workshop.ts'
+import { startupSparring } from './startupSparring.ts'
 import { lobby } from './lobby.ts'
 import { table } from './table.ts'
 import { historyHelp } from './historyHelp.ts'
@@ -18,4 +19,4 @@ import { editor } from './editor.ts'
 import { community } from './community.ts'
 import { authorErrors } from './authorErrors.ts'
 
-export const rows = { ...common, ...shell, ...workshop, ...printArt, ...lobby, ...deckSelection, ...deckOrganization, ...formatFields, ...formatChecks, ...table, ...historyHelp, ...puzzleSetup, ...soloChoices, ...historicalPilot, ...playerHistory, ...editor, ...puzzleReplies, ...community, ...authorErrors, Identity: common.identity }
+export const rows = { ...common, ...shell, ...workshop, ...startupSparring, ...printArt, ...lobby, ...deckSelection, ...deckOrganization, ...formatFields, ...formatChecks, ...table, ...historyHelp, ...puzzleSetup, ...soloChoices, ...historicalPilot, ...playerHistory, ...editor, ...puzzleReplies, ...community, ...authorErrors, Identity: common.identity }
