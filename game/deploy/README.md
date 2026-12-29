@@ -158,10 +158,14 @@ tests exercise pinned forks and replay cursors across pruned tails.
 
 The [release client](push_release.py) retries individual Kubernetes reads
 of the release intent and Deployment during asset publication, promotion,
-Ready confirmation and registry pinning. A connection timeout, interrupted
-response or transient HTTP failure allows up to three retries after 1, 2
-and 4 seconds. Rollout retries use the original deadline. Certificate,
-authorization and validation errors stop the check immediately.
+Ready confirmation and registry pinning. A control-plane restart can leave
+the game serving while these reads fail for most of a minute. For connection
+timeouts, interrupted responses and transient HTTP failures, the client
+waits 1, 2 and 4 seconds, then 8 seconds up to seven times. It starts no
+retry after 65 seconds from the first failure or the original rollout
+deadline, whichever comes first. Each failed attempt logs the resource,
+attempt number and error class or HTTP status. Certificate, authorization
+and validation errors stop the check immediately.
 
 Read retries never reissue a token request, intent patch or receipt write.
 If the game is serving but CI exhausts its attempts, check the selected

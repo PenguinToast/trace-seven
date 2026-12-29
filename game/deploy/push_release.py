@@ -6,6 +6,7 @@ import json
 import os
 import re
 import ssl
+import sys
 import time
 from urllib.parse import urlsplit
 
@@ -14,6 +15,10 @@ TOKEN = NAMESPACE + "/serviceaccounts/trace7-release/token"
 INTENT = NAMESPACE + "/configmaps/trace7-release-intent"
 DEPLOYMENT = "/apis/apps/v1/namespaces/trace7/deployments/trace7"
 IMAGE_REPOSITORY = "registry.gitlab.com/penguintoast/trace-seven-registry"
+# A control-plane replacement can interrupt reads for most of a minute.
+# Bound both quick failures and requests that spend time in the transport.
+READ_BACKOFF = (1, 2, 4) + (8,) * 7
+READ_RETRY_SECONDS = 65
 
 
 def release_image(repository, digest):
@@ -98,20 +103,27 @@ def run_number(value):
 
 def read_release(request, path, token, *, deadline=None):
     """Retry a transient Kubernetes GET without repeating any release writes."""
-    for attempt in range(4):
+    for attempt in range(len(READ_BACKOFF) + 1):
         try:
             return request("GET", path, token)
-        except ApiError as error:
-            if error.status not in (408, 429, 500, 502, 503, 504) or attempt == 3:
+        except (ApiError, TimeoutError, ConnectionError, ssl.SSLEOFError, http.client.IncompleteRead) as error:
+            if isinstance(error, ApiError) and error.status not in (408, 429, 500, 502, 503, 504):
                 raise
-        except (TimeoutError, ConnectionError, ssl.SSLEOFError, http.client.IncompleteRead):
-            if attempt == 3:
+            # Never print the request, response body or transport error text.
+            resource = "intent" if path == INTENT else "deployment"
+            reason = f"HTTP {error.status}" if isinstance(error, ApiError) else type(error).__name__
+            print(f"Kubernetes GET {resource} attempt {attempt + 1} failed ({reason}).", file=sys.stderr)
+            if attempt == len(READ_BACKOFF):
                 raise
-        delay = 2 ** attempt
-        if deadline is not None and time.monotonic() + delay >= deadline:
+        now = time.monotonic()
+        if attempt == 0:
+            limit = now + READ_RETRY_SECONDS
+            deadline = limit if deadline is None else min(deadline, limit)
+        delay = READ_BACKOFF[attempt]
+        if now + delay >= deadline:
             raise TimeoutError("No time left to retry the Kubernetes read.")
         time.sleep(delay)
-        if deadline is not None and time.monotonic() >= deadline:
+        if time.monotonic() >= deadline:
             raise TimeoutError("Timed out waiting to retry the Kubernetes read.")
 
 
@@ -248,5 +260,6 @@ if __name__ == "__main__":
                 print(f"outcome={outcome}", file=file)
     except (ApiError, TimeoutError, BundleError, WorkloadError) as error:
         raise SystemExit(str(error)) from None
-    except (ValueError, KeyError, TypeError, OSError, http.client.HTTPException):
-        raise SystemExit("Unable to verify the release. Check the cluster, credentials and intent.") from None
+    except (ValueError, KeyError, TypeError, OSError, http.client.HTTPException) as error:
+        raise SystemExit(f"Unable to verify the release ({type(error).__name__}). "
+                         "Check the cluster, credentials and intent.") from None

@@ -1,4 +1,5 @@
 import copy
+import io
 import os
 import ssl
 import unittest
@@ -6,7 +7,7 @@ from unittest.mock import Mock, call, patch
 
 from media_store import PRIVATE
 from push_release import (ApiError, DEPLOYMENT, IMAGE_REPOSITORY, INTENT, TOKEN, WorkloadError,
-                          deploy, receipt, record)
+                          deploy, read_release, receipt, record)
 from ready_record import finish, prepare
 from release_pins import confirm
 from test_ready_record import Store as MemoryStore
@@ -16,6 +17,7 @@ DIGEST = "sha256:" + "a" * 64
 OTHER = "sha256:" + "b" * 64
 IMAGE = IMAGE_REPOSITORY + "@" + DIGEST
 CANDIDATE = {"run": 9, "commit": "c" * 40, "digest": DIGEST}
+RETRY_SLEEPS = [call(1), call(2), call(4)] + [call(8)] * 7
 
 
 def ready_deployment(run=9, digest=DIGEST):
@@ -204,6 +206,59 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(self.store.writes, 1)
         self.assertEqual(self.store.value, {"version": 1, "ready": None, "pending": CANDIDATE})
 
+    def test_control_plane_turnover_after_selection_can_outlast_several_short_retries(self):
+        before = {"data": {"run": "8", "digest": OTHER}, "metadata": {"resourceVersion": "1"}}
+        elapsed = 0
+        calls = []
+
+        def sleep(delay):
+            nonlocal elapsed
+            elapsed += delay
+
+        def request(method, path, token, data=None):
+            calls.append((method, path))
+            if path == INTENT:
+                return before if method == "GET" else {}
+            if self.store.raw is None:
+                return ready_deployment(8, OTHER)
+            if elapsed < 20:
+                raise ConnectionResetError("private connection details")
+            if elapsed < 45:
+                raise ApiError(503)
+            return ready_deployment()
+
+        with (patch("push_release.release_client", return_value=(request, "release")),
+              patch("push_release.time.monotonic", side_effect=lambda: elapsed),
+              patch("push_release.time.sleep", side_effect=sleep),
+              patch("sys.stderr", new_callable=io.StringIO) as diagnostic):
+            self.assertEqual(deploy(), "ready")
+        self.assertEqual(calls[:3], [("GET", INTENT), ("GET", DEPLOYMENT), ("PATCH", INTENT)])
+        self.assertTrue(all(operation == ("GET", DEPLOYMENT) for operation in calls[3:]))
+        self.assertLessEqual(elapsed, 53)
+        self.assertEqual(self.store.writes, 1)
+        self.assertEqual(self.store.value["pending"], CANDIDATE)
+        self.assertIn("ConnectionResetError", diagnostic.getvalue())
+        self.assertIn("503", diagnostic.getvalue())
+        self.assertNotIn("private connection details", diagnostic.getvalue())
+
+    def test_slow_reads_share_one_retry_budget_even_without_a_rollout_deadline(self):
+        elapsed = 0
+        starts = []
+
+        def advance(seconds):
+            nonlocal elapsed
+            elapsed += seconds
+
+        def request(method, path, token):
+            starts.append(elapsed)
+            advance(12)
+            raise TimeoutError()
+
+        with (patch("push_release.time.monotonic", side_effect=lambda: elapsed),
+              patch("push_release.time.sleep", side_effect=advance), self.assertRaises(TimeoutError)):
+            read_release(request, INTENT, "release")
+        self.assertEqual(starts, [0, 13, 27, 43, 63])
+
     def test_final_read_retry_must_observe_a_superseding_intent(self):
         selected = {"data": {"run": "9", "digest": DIGEST}}
         newer = {"data": {"run": "10", "digest": OTHER}}
@@ -254,7 +309,7 @@ class ReleaseTests(unittest.TestCase):
                 with (patch("push_release.release_client", return_value=(request, "release")),
                       patch("push_release.time.sleep") as sleep, self.assertRaises(ApiError)):
                     deploy()
-                self.assertEqual(sleep.call_args_list, [] if failing == "PATCH" else [call(1), call(2), call(4)])
+                self.assertEqual(sleep.call_args_list, [] if failing == "PATCH" else RETRY_SLEEPS)
                 self.assertEqual(self.store.value["pending"], CANDIDATE)
                 self.assertIsNone(self.store.value["ready"])
 
@@ -321,7 +376,7 @@ class ReleaseTests(unittest.TestCase):
         prepare(self.store, CANDIDATE)
         for sequence, outcome in (([newer], "superseded"), ([older], ValueError), ([wrong], ValueError),
                                   ([selected, wrong_image], ValueError), ([selected, ApiError(403)], ApiError),
-                                  ([selected] + [ApiError(503)] * 4, ApiError),
+                                  ([selected] + [ApiError(503)] * (len(RETRY_SLEEPS) + 1), ApiError),
                                   ([selected, ready_deployment(), newer, newer], "superseded"),
                                   ([selected, ready_deployment(), wrong, wrong], ValueError)):
             with self.subTest(outcome=outcome, sequence=len(sequence)):
@@ -334,7 +389,7 @@ class ReleaseTests(unittest.TestCase):
                             deploy(confirm_ready=True)
                 self.assertTrue(all(c.args[0] == "GET" for c in request.call_args_list))
                 self.assertEqual(self.store.value, {"version": 1, "ready": None, "pending": CANDIDATE})
-        self.assertEqual(sleep.call_args_list, [call(1), call(2), call(4)])
+        self.assertEqual(sleep.call_args_list, RETRY_SLEEPS)
 
     def test_finalizer_requires_availability_and_an_existing_pending_record(self):
         selected = {"data": {"run": "9", "digest": DIGEST}}
