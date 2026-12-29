@@ -81,6 +81,33 @@ fn a_winning_steal_prevents_retaliation_after_access_but_never_an_ambush() {
 }
 
 #[test]
+fn a_larger_possible_hit_stays_lethal_even_above_the_discard_limit() {
+    let rate = |advanced, credits, cards| {
+        let mut p = access_position(json!({
+            "corp":{"credits":credits},
+            "runner":{"hand":vec!["sure_gamble";cards]},
+            "servers":[{"id":"remote1","root":[
+                {"id":"offworld_office","rezzed":false,"counters":{"advancement":advanced}}
+            ]}]
+        }));
+        p.opponent = list(json!({"project_junebug":1,"offworld_office":2}));
+        let mut v = p.observe();
+        v.runner.limit = 3;
+        v.runner.deck = 0;
+        let m = p.memory.observed(&v);
+        let s = Seat::new(&v, &m, p.context());
+        (s.ambush_buffer(s.server("remote1")), s.run("remote1", 0))
+    };
+    for advanced in [2, 3, 5] {
+        let (hit, run) = rate(advanced, 1, 3);
+        assert_eq!(hit, 2 * advanced);
+        assert!(run < 0, "{advanced} counters, run valued at {run}");
+    }
+    assert!(rate(3, 0, 3).1 > 0);
+    assert!(rate(3, 1, 6).1 > 0);
+}
+
+#[test]
 fn the_first_paid_draw_rebate_is_spent_once_in_real_and_projected_turns() {
     let mut p = access_position(
         json!({"clicks":3,"rig":["symmetrical_visage"],"runner":{"credits":1,"hand":vec!["diesel";4]}}),

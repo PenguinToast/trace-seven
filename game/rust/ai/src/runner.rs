@@ -4049,7 +4049,8 @@ impl Seat<'_> {
             }
             // Without a public registration the Corp's faction cannot
             // rule out an imported ambush, even on a fresh installation.
-            let cover = grip + self.access_cover(success_site, setup.draw);
+            let bonus = self.access_cover(success_site, setup.draw);
+            let cover = grip + bonus;
             let short = if self.opponent.is_none()
                 && self.view.mission.is_none()
                 && self.view.heist.is_none()
@@ -4059,7 +4060,6 @@ impl Seat<'_> {
                     p.print().is_none()
                         && self.memory.knowledge.known_root(&p.uid).is_none()
                         && cover < need
-                        && need <= self.view.runner.limit + 2
                 })
             } else {
                 self.ambush_shortfall(target, cover)
@@ -4067,21 +4067,15 @@ impl Seat<'_> {
             if self.level != APPRENTICE && self.view.runner.deck > setup.draw && short {
                 value -= if hard { 1500 } else { 1100 };
             }
-            if hard
-                && self.opponent.is_none()
-                && self.practice
-                && self.ambush_shortfall(target, after.grip)
-            {
+            let at_access = after.grip + bonus;
+            if self.avoid_unlisted_ambush(target, at_access) {
                 return 0;
             }
             // A run which looked survivable at launch may have spent
             // the last cover card on ice. Recheck at access separately.
             if hard
                 && self.opponent.is_some()
-                && self.ambush_shortfall(
-                    target,
-                    after.grip + self.access_cover(success_site, setup.draw),
-                )
+                && self.ambush_shortfall(target, at_access)
                 && (self.view.runner.deck > setup.draw
                     || !near_win(&self.view.corp, 2)
                     || !target.root.iter().any(|p| p.counters.advancement > 0))

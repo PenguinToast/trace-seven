@@ -1333,13 +1333,8 @@ impl Seat<'_> {
             return 0;
         }
         let ice = &site.ice;
-        if self.opponent.is_none()
-            && self.practice
-            && self.ambush_shortfall(
-                site,
-                self.hand.len() as i64 + self.access_cover(&site.id, 0),
-            )
-        {
+        let at_access = self.hand.len() as i64 + self.access_cover(&site.id, 0);
+        if self.avoid_unlisted_ambush(site, at_access) {
             return 150;
         }
         if self.opponent.is_some() {
@@ -1374,7 +1369,7 @@ impl Seat<'_> {
                 forced && ice.iter().any(|p| self.lethal_encounter(site, p, grip))
             };
             return if escape
-                || self.ambush_shortfall(site, grip + self.access_cover(&site.id, 0))
+                || self.ambush_shortfall(site, at_access)
                     && !self.last_remote_chance(site, grip, ahead)
             {
                 150

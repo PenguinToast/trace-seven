@@ -470,8 +470,23 @@ impl Seat<'_> {
     }
 
     pub(crate) fn ambush_shortfall(&self, site: &Server, grip: i64) -> bool {
-        let need = self.ambush_buffer(site);
-        grip < need && need <= self.view.runner.limit + 2
+        // Discard limits matter when planning draws. At access it is the
+        // actual cover that counts, even for a hit too big to prepare for.
+        grip < self.ambush_buffer(site)
+    }
+
+    pub(crate) fn avoid_unlisted_ambush(&self, site: &Server, grip: i64) -> bool {
+        // With an empty stack the draw incentive no longer applies. Keep
+        // respecting advanced threats supported by faction or sightings.
+        let v = self.view;
+        self.opponent.is_none()
+            && self.level == ARCHITECT
+            && (self.practice
+                || (v.runner.deck == 0
+                    && v.mission.is_none()
+                    && v.heist.is_none()
+                    && self.hidden_prize_counters(site).is_some_and(|n| n > 0)))
+            && self.ambush_shortfall(site, grip)
     }
 
     // Immediate scoring threats can beat a longer-term plan, but not

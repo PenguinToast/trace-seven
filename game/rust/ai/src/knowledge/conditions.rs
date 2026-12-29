@@ -125,6 +125,32 @@ fn remember_a_revealed_trap_without_reading_the_unknown_remote() {
 }
 
 #[test]
+fn an_empty_stack_does_not_erase_a_seen_ambush_or_create_one_without_evidence() {
+    let mut v = hidden_remote(4);
+    v.runner.deck = 0;
+    v.runner.limit = 3;
+    let avoid = |v: &Observation, grip| {
+        let m = Memory::default().observed(v);
+        let seat = Seat::new(
+            v,
+            &m,
+            Context {
+                level: ARCHITECT,
+                practice: false,
+                ..Default::default()
+            },
+        );
+        seat.avoid_unlisted_ambush(&v.servers[0], grip)
+    };
+    assert!(!avoid(&v, 3));
+    v.corp.discard.push(face("seen", "urtica_cipher"));
+    assert!(avoid(&v, 3));
+    assert!(!avoid(&v, 6));
+    v.corp.points = v.corp.goal - 2;
+    assert!(!avoid(&v, 3));
+}
+
+#[test]
 fn a_demonstrated_tag_strategy_calls_for_a_last_click_survival_draw() {
     let mut p = Pilot::open(json!({
         "side":"runner","clicks":1,

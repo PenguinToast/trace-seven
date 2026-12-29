@@ -2846,5 +2846,12 @@
     "changes": [
       "In Deck workshop, a tooltip could stop you from switching formats. Your selection now takes effect."
     ]
+  },
+  {
+    "id": "hard-ambush-risk",
+    "title": "Ambush risk",
+    "changes": [
+      "In Hard Skirmish, the Runner bot now considers the risk of a lethal ambush even on cards with many advancement counters."
+    ]
   }
 ]

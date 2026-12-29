@@ -1015,6 +1015,15 @@ opposing card. The Runner prices potential ambushes individually, so a
 sequence of paid traps can look more dangerous than the Corp can afford.
 Recheck the next legal decision after each actual payment or interruption.
 
+For [remote access](ai/src/runner/preparation.rs), compare the possible
+hit with the cards the Runner expects to have at access, including cards
+lost on the way in or drawn on success. Hand size matters at discard.
+A Runner with a three-card limit can survive six damage with six cards
+in grip. With three cards, both four and six damage are lethal. Drawing
+may be impossible. Hard still prices an advanced threat supported by
+the public list, faction or prior sightings when the stack is empty,
+and can risk the run against an immediate scoring threat.
+
 For ice, use the [ordered row terms](rules/src/observation/row.rs).
 Whitespace illustrates the distinction between an instruction and its
 preview. The public warning flags a credit loss. The first instruction
