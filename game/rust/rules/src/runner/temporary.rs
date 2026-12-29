@@ -139,7 +139,7 @@ pub(super) fn apply(
             let mut card = g.take(uid)?;
             card.faceup = true;
             g.shuffle(Runner);
-            g.runner_state.return_to = Some((g.phase, g.side));
+            super::reactions::set_return(g, (g.phase, g.side))?;
             install::begin_with(g, card, crate::Location::Other, None, Some(follow))
         }
         _ => Err(INVALID),

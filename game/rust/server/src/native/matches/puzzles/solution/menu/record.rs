@@ -93,14 +93,16 @@ impl Menu<'_> {
             step.variant = Some(subject);
             return self.names_offer(&step, i).then_some(step);
         }
-        let simple = self.command(i, false)?;
+        let mut simple = self.command(i, false)?;
         if self.names_offer(&simple, i) {
+            self.bind_rows(&mut simple, i)?;
             return Some(simple);
         }
         self.identify(i, self.command(i, true)?)
     }
 
     fn identify(&self, i: usize, mut detailed: Step) -> Option<Step> {
+        self.bind_rows(&mut detailed, i)?;
         if self.names_offer(&detailed, i) {
             return Some(detailed);
         }

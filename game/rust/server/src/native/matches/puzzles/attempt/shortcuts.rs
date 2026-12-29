@@ -215,12 +215,38 @@ fn encounter(order: [usize; 2]) -> (Value, Vec<Value>, Value) {
     let pump = find(v, |a| a["gripBreak"].is_object());
     let cards = ids(&v["runner"]["hand"]);
     let subs = &hq(v)["ice"][0]["subs"];
-    let m = record(
-        &mut p,
-        pump,
-        json!({"gripBreak":{"ice":pump["gripBreak"]["ice"],"subs":[subs[0]["rowId"],subs[2]["rowId"]],"cards":[cards[order[0]],cards[order[1]]]}}),
+    let plan = json!({"gripBreak":{"ice":pump["gripBreak"]["ice"],"subs":[subs[0]["rowId"],subs[2]["rowId"]],"cards":[cards[order[0]],cards[order[1]]]}});
+    let preview = inspect(
+        &p,
+        json!({"stop":1, "reply":{"key":pump["key"],"plan":plan}}),
     );
+    let m = preview["offer"]["preview"]["move"].clone();
+    let positional = record(&mut p, pump, plan);
+    let mut legacy = m.clone();
+    assert!(legacy.as_object_mut().unwrap().remove("variant").is_some());
+    assert_eq!(legacy, positional);
+    p["decisions"][1]["move"] = m.clone();
     (p, cards, m)
+}
+
+#[test]
+fn a_changed_grip_break_target_stops_before_spending_cards_or_counters() {
+    let (mut p, cards, _) = encounter([1, 2]);
+    p["decisions"][1]["move"]["bundle"]["gripBreak"]["subs"] = json!([0, 1]);
+    let stopped = capture(&p);
+    assert!(stopped["offer"]["step"]["rule"].is_null());
+    let view = &stopped["view"];
+    assert_eq!(ids(&view["runner"]["hand"]), cards);
+    assert_eq!(view["rig"][0]["counters"]["virus"], 1);
+    assert_eq!(broken(&hq(view)["ice"][0]), [false; 3]);
+    p["decisions"][1]["move"]
+        .as_object_mut()
+        .unwrap()
+        .remove("variant");
+    assert_eq!(
+        broken(&hq(&capture(&p)["view"])["ice"][0]),
+        [true, true, false]
+    );
 }
 
 #[test]
@@ -299,13 +325,14 @@ fn the_authored_line_inspects_both_sources_and_the_tape_omits_private_plans() {
             .any(|v| v["run"]["server"] == "hq" && hq(v)["ice"][0]["subs"][2]["broken"] == true)
     );
     assert!(!tape["moves"].to_string().contains("gripBreak"));
+    assert!(!tape["moves"].to_string().contains("variant"));
 }
 
 #[test]
 fn cupellation_declines_one_copy_hosts_the_other_and_rechecks_its_price() {
     let mut p = opening();
     p["clicks"] = 2.into();
-    p["rig"] = json!(["cupellation"]);
+    p["rig"] = json!(["cupellation", "cupellation"]);
     p["corp"]["discard"] = json!(["ice_wall", "ice_wall", "hedge_fund"]);
     choose(&mut p, |a| a["kind"] == "run" && a["server"] == "archives");
     if !capture(&p)["view"]["actions"]
@@ -327,15 +354,22 @@ fn cupellation_declines_one_copy_hosts_the_other_and_rechecks_its_price() {
     record(
         &mut p,
         copies[0],
-        json!({"archives":{"quote":v["archivesQuote"],"picks":[{"key":copies[0]["key"]},{"key":copies[1]["key"],"source":v["rig"][0]["uid"]}]}}),
+        json!({"archives":{"quote":v["archivesQuote"],"picks":[{"key":copies[0]["key"]},{"key":copies[1]["key"],"source":v["rig"][1]["uid"]}]}}),
     );
+    let picks = &mut p["decisions"].as_array_mut().unwrap().last_mut().unwrap()["move"]["bundle"]["archives"];
+    for pick in picks.as_array_mut().unwrap() {
+        let tools = pick["tools"].as_array_mut().unwrap();
+        assert_eq!(tools.len(), 2);
+        tools.reverse();
+    }
     let draft = validate_draft(&p).unwrap();
     let after = &capture(&draft)["view"];
     assert_eq!(
         after["runner"]["credits"],
         v["runner"]["credits"].as_i64().unwrap() - 1
     );
-    assert_eq!(after["rig"][0]["hosted"][0]["uid"], copies[1]["card"]);
+    assert_eq!(after["rig"][1]["hosted"][0]["uid"], copies[1]["card"]);
+    assert!(after["rig"][0]["hosted"][0].is_null());
     assert!(ids(&after["corp"]["discard"]).contains(&copies[0]["card"]));
     let last = p["decisions"].as_array_mut().unwrap().last_mut().unwrap();
     last["move"]["bundle"]["archives"][1]["tools"][0]["price"] = 0.into();

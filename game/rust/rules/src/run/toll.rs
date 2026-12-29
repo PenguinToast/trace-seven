@@ -338,6 +338,17 @@ pub(crate) fn next(g: &mut Game) -> Result<()> {
     }
 }
 
+/// The same approach resumes after one ordered trigger, an interrupted
+/// end attempt, or the paid Runner toll. A new run has its own queue.
+pub(super) fn queue_next(g: &mut Game, side: Side, source: Uid) -> Result<()> {
+    if !crate::resolution::WRITE_FRAMES {
+        return g.effects(side, source, &[Effect::ContinueApproach]);
+    }
+    g.queue
+        .push(breach::BreachStep::ContinueApproach.task(g, None)?);
+    Ok(())
+}
+
 fn resolve(g: &mut Game, choice: Choice) -> Result<()> {
     let pending = &mut current(g)?.pending;
     let i = pending
@@ -348,7 +359,7 @@ fn resolve(g: &mut Game, choice: Choice) -> Result<()> {
     let uid = trigger.uid;
     if let RunEvent::Emit(event @ (Event::ServerReached | Event::FirstApproachHere)) = trigger.event
     {
-        g.effects(Side::Corp, uid, &[Effect::ContinueApproach])?;
+        queue_next(g, Side::Corp, uid)?;
         return g.trigger(uid, event);
     }
     let id = g.piece(uid).ok_or("Missing approach source")?.id;
@@ -380,8 +391,8 @@ fn resolve(g: &mut Game, choice: Choice) -> Result<()> {
 
 // If a Runner interrupts this effect the paid toll has still been used.
 // Resume with the next server reaction instead of asking for the cost again.
-fn stop(g: &mut Game, uid: Uid) -> Result<()> {
-    g.effects(Side::Corp, uid, &[Effect::ContinueApproach])?;
+pub(super) fn stop(g: &mut Game, uid: Uid) -> Result<()> {
+    queue_next(g, Side::Corp, uid)?;
     super::end_from_card(g, uid)
 }
 
@@ -422,6 +433,7 @@ pub(super) fn offer(g: &mut Game, uid: Uid, instruction: ApproachOffer) -> Resul
 
 pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
     use Action::Encounter;
+    let checkpoint = g.before_cost();
     match a {
         Encounter(choice @ (Choice::Order(_) | Choice::OrderPart(..))) => {
             return resolve(g, choice);
@@ -454,9 +466,22 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
             let source = r.focus.ok_or("Missing approach source")?;
             let batch = r.toll.take().ok_or("Missing payment")?;
             g.trash_hq_group(batch.selected, crate::state::HqTrash::Cost)?;
+            // Pool credits were committed when the Corp accepted. The
+            // grouped HQ loss is the last part of the same price. Its
+            // observers act before an attempt to end the run can begin.
+            if crate::resolution::WRITE_FRAMES && !checkpoint.settled(g) {
+                let task = breach::BreachStep::StopApproach(source).task(g, None)?;
+                checkpoint.defer(g, task);
+                return Ok(());
+            }
             return stop(g, source);
         }
         _ => return Err("Invalid approach action"),
+    }
+    if crate::resolution::WRITE_FRAMES && !checkpoint.settled(g) {
+        let task = breach::BreachStep::ContinueApproach.task(g, None)?;
+        checkpoint.defer(g, task);
+        return Ok(());
     }
     next(g)
 }

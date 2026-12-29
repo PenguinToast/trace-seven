@@ -6,7 +6,7 @@ use serde_json::Value;
 #[cfg(test)]
 mod fixtures;
 #[cfg(test)]
-pub(super) use fixtures::{capture, checkpoint, compact, interactive};
+pub(super) use fixtures::{capture, checkpoint, compact, interactive, transitions};
 
 fn omit(row: &mut Value, pairs: &[(&str, &str)]) {
     if let Some(fields) = row.as_object_mut() {

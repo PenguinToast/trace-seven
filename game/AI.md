@@ -101,6 +101,17 @@ The live trash comparison has only a pool estimate, so it reserves the
 eligible run funds when it cannot identify a remaining balance. The
 two-program preparation estimate prices both purchases in one window.
 
+For known and sampled agendas, the [access quote](rust/ai/src/runner/prize.rs)
+uses the actual slot's advancements and suppression. The [shared taxes](rust/ai/src/prizes.rs)
+combine printed costs, local defenses and active public modifiers. Reaching an
+agenda can cost credits to reveal it. At a hosting offer that fee has already
+been paid, but on-access damage can still be avoided. After the hit the
+[ordered forecast](rust/ai/src/runner/access.rs) pays only the steal cost.
+Leaving cannot refund the fee or undo damage. Carry both the number of
+steals and any spent turn allowance to the next run. Original Haarpsichord
+permits one steal per turn. Its Reboot version allows additional steals in
+Archives.
+
 Card definitions own the [combat outcomes](rust/cards/src/combat.rs),
 [income](rust/cards/src/economy.rs) and [run instructions](rust/cards/src/run.rs).
 The policy chooses which lines to explore, how likely the opponent is to

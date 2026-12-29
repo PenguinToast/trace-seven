@@ -303,6 +303,236 @@ fn redirected_access_uses_stealth_and_bonus_is_consumed_only_on_acceptance() {
 }
 
 #[test]
+fn paid_routes_wait_for_the_observer_on_the_original_server() {
+    use crate::runner::{Choice::Mode, Mode::Draw};
+    for switching in [false, true] {
+        for smart in [false, true] {
+            for record in [false, true] {
+                let mut g = table();
+                let source = install(&mut g, if switching { "baker" } else { "mu_safecracker" });
+                let battery = install(&mut g, "penumbral_toolkit");
+                install(&mut g, "net_mercur");
+                g.piece_mut(battery).unwrap().credits = 3;
+                if record {
+                    g.begin_recording();
+                }
+                let (window, original, action, decline) = if switching {
+                    g.apply(Action::Ability {
+                        uid: source,
+                        index: 0,
+                    })
+                    .unwrap();
+                    (
+                        Window::Redirect,
+                        "archives",
+                        Encounter(Choice::Redirect(Target::Rd)),
+                        Encounter(Choice::Redirect(Target::Archives)),
+                    )
+                } else {
+                    g.apply(Action::Run("hq".into())).unwrap();
+                    (
+                        Window::AccessCost,
+                        "hq",
+                        Action::Answer(true),
+                        Action::Answer(false),
+                    )
+                };
+                pass(&mut g, window);
+                configure(&mut g, [!smart; 2]);
+                let mut declined = restore(&g);
+                declined.apply(decline).unwrap();
+                assert_eq!(declined.piece(battery).unwrap().credits, 3);
+                assert_eq!(declined.successful.servers(), [original]);
+                let grip = g.runner.hand.len();
+                let pool = g.runner.credits;
+                g.apply(action).unwrap();
+                assert!(g.actions().contains(&Action::Runner(Mode(Draw))));
+                let run = active(&g).unwrap();
+                assert_eq!((run.server.as_str(), run.phase), (original, window));
+                assert_eq!(run.central_access, [0, 0]);
+                assert_eq!(g.piece(battery).unwrap().credits, 2);
+                // An old continuation can neither redirect nor add access
+                // to a later run on the identical server.
+                let mut expired = restore(&g);
+                let paid = expired
+                    .queue
+                    .iter()
+                    .find_map(|task| match task {
+                        crate::effects::Task::Breach(paid) => Some(*paid),
+                        _ => None,
+                    })
+                    .unwrap();
+                let later = expired.open_attack().unwrap();
+                current(&mut expired).unwrap().owner = later;
+                paid.resume(&mut expired).unwrap();
+                let run = active(&expired).unwrap();
+                assert_eq!((run.server.as_str(), run.phase), (original, window));
+                assert_eq!(run.central_access, [0, 0]);
+                for mut after in [g.clone(), restore(&g)] {
+                    after.apply(Action::Runner(Mode(Draw))).unwrap();
+                    assert_eq!(after.runner.hand.len(), grip + 1);
+                    assert_eq!(after.runner.credits, pool);
+                    assert_eq!(after.piece(battery).unwrap().credits, 2);
+                    assert_eq!(
+                        after.successful.servers(),
+                        [if switching { "rd" } else { "hq" }]
+                    );
+                    assert_eq!(active(&after).unwrap().total, if switching { 1 } else { 2 });
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn the_entire_initiation_price_precedes_observers_and_the_run() {
+    use crate::runner::Choice as Pick;
+    for event in [false, true] {
+        let mut g = table();
+        g.bad_pub = 3;
+        let cold = install(&mut g, "cold_site_server");
+        g.piece_mut(cold).unwrap().power = 1;
+        install(&mut g, "dadiana_chacon");
+        install(&mut g, "titanium_ribs");
+        if event {
+            g.runner.credits = 3;
+            play(&mut g, "dirty_laundry");
+            g.apply(Action::Runner(Pick::Run("hq".into()))).unwrap();
+            let mut refused = restore(&g);
+            refused.apply(Action::Runner(Pick::Confirm(false))).unwrap();
+            assert_eq!((refused.runner.credits, refused.runner.clicks), (1, 3));
+            assert!(refused.run.is_none() && refused.ran.is_empty());
+            g.apply(Action::Runner(Pick::Confirm(true))).unwrap();
+        } else {
+            g.runner.credits = 1;
+            g.apply(Action::Run("hq".into())).unwrap();
+        }
+        assert!(g.run.is_none() && g.ran.is_empty());
+        assert_eq!((g.runner.credits, g.runner.clicks), (0, 2));
+        assert!(g.has_run_continuation());
+        let grip = g.runner.hand.len();
+        let losses: Vec<_> = g.runner.hand.iter().take(3).map(|p| p.uid).collect();
+        for mut after in [g.clone(), restore(&g)] {
+            // Even a changed position at the end of payment belongs to
+            // the chosen site. No toll or bad-publicity credit is reused.
+            install(&mut after, "ice_wall");
+            for &card in &losses {
+                after.apply(Action::Select(card)).unwrap();
+            }
+            assert_eq!(after.ran.servers(), ["hq"]);
+            let run = active(&after).unwrap();
+            assert_eq!((run.position, run.credits), (1, 3));
+            assert_eq!(after.runner.hand.len(), grip - 3);
+            assert_eq!((after.runner.credits, after.runner.clicks), (0, 2));
+            assert!(!after.has_run_continuation());
+        }
+    }
+}
+
+#[test]
+fn approach_observers_finish_before_the_next_toll_or_the_end_run_interrupt() {
+    let mut g = table();
+    g.corp.identity.id = id("au_co_the_gold_standard_in_clones").unwrap();
+    let grid = install(&mut g, "shackleton_grid");
+    let runner = install(&mut g, "manegarm_skunkworks");
+    let corp = install(&mut g, "anoetic_void");
+    let shield = install(&mut g, "lucky_charm");
+    g.successful.push("hq".into());
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::ApproachOrder);
+    g.runner.credits = 0;
+    current(&mut g).unwrap().credits = 5;
+    let picks = [runner, corp].map(|uid| Encounter(Choice::Order(uid)));
+    g.apply_order(&picks, TriggerPlan::Order).unwrap();
+    g.apply(Encounter(Choice::Pay(5))).unwrap();
+    assert_eq!(g.prompt.unwrap().source, grid);
+    let run = active(&g).unwrap();
+    assert_eq!(run.credits, 0);
+    assert!(run.pending.iter().any(|t| t.uid == corp));
+    assert!(g.has_run_continuation());
+
+    let mut g = restore(&g);
+    g.apply(Action::Answer(false)).unwrap();
+    assert_eq!(active(&g).unwrap().focus, Some(corp));
+    assert!(!g.has_schedule());
+    let credits = g.corp.credits;
+    let hq = g.corp.hand.len();
+    let first = g.corp.hand[0].uid;
+    let second = g.corp.hand[1].uid;
+    g.apply(Action::Answer(true)).unwrap();
+    g.apply(Action::Select(first)).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.corp.identity.power, 0);
+    g.apply(Action::Select(second)).unwrap();
+    assert_eq!(g.prompt.unwrap().source, shield);
+    assert_eq!(g.corp.identity.power, 1);
+    assert_eq!((g.corp.credits, g.corp.hand.len()), (credits - 2, hq - 2));
+    for prevent in [true, false] {
+        let mut after = restore(&g);
+        after.apply(Action::Answer(prevent)).unwrap();
+        assert_eq!(after.run.is_some(), prevent);
+        assert_eq!(
+            after.runner.removed.iter().any(|p| p.uid == shield),
+            prevent
+        );
+        assert_eq!(after.corp.identity.power, 1);
+        assert_eq!(
+            (after.corp.credits, after.corp.hand.len()),
+            (credits - 2, hq - 2)
+        );
+        assert!(!after.has_run_continuation());
+    }
+}
+
+#[test]
+fn rigged_results_keeps_its_selected_installation_through_the_run_toll() {
+    use crate::runner::Choice::{Amount, Confirm};
+    let mut g = table();
+    let ice = install(&mut g, "ice_wall");
+    install(&mut g, "ruhr_valley");
+    play(&mut g, "rigged_results");
+    let credits = g.runner.credits;
+    g.apply(Action::Runner(Amount(1))).unwrap();
+    g.apply(Action::Runner(Amount(0))).unwrap();
+    g.apply(Action::Select(ice)).unwrap();
+    assert!(g.run.is_none());
+    let clicks = g.runner.clicks;
+    let mut refused = restore(&g);
+    refused.apply(Action::Runner(Confirm(false))).unwrap();
+    assert!(refused.run.is_none());
+    assert_eq!(
+        (refused.runner.credits, refused.runner.clicks),
+        (credits - 1, clicks)
+    );
+    assert!(g.has_run_continuation());
+    assert!(!refused.has_run_continuation());
+
+    for reinstall in [false, true] {
+        let mut paid = restore(&g);
+        if reinstall {
+            let mut copy = paid.take(ice).unwrap();
+            paid.rotate(&mut copy);
+            paid.server_mut("hq").unwrap().ice.push(copy);
+        }
+        paid.apply(Action::Runner(Confirm(true))).unwrap();
+        assert_eq!(
+            (paid.runner.credits, paid.runner.clicks),
+            (credits - 1, clicks - 1)
+        );
+        let mut after = restore(&paid);
+        assert!(!after.has_run_continuation());
+        if reinstall {
+            pass(&mut after, Window::EncounterIce);
+            assert!(active(&after).unwrap().bypassed.is_none());
+        } else {
+            pass(&mut after, Window::Movement);
+            assert_eq!(active(&after).unwrap().bypassed, Some(ice));
+        }
+        assert_eq!(active(&after).unwrap().bypass_once, None);
+    }
+}
+
+#[test]
 fn smart_breach_only_requests_order_when_both_access_bonuses_are_available() {
     for (hosting, credits) in [(false, 1), (true, 0), (true, 1)] {
         let mut g = table();

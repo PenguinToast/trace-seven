@@ -98,7 +98,7 @@ impl Schedule<'_> {
         else {
             return self.continue_from(at);
         };
-        if site.known_prize && settled.is_none_or(|b| b.taken == 0) {
+        if site.known_prize && settled.is_none_or(|b| b.claims.count == 0) {
             return self.continue_from(at);
         }
         let passage = if site.concealed {

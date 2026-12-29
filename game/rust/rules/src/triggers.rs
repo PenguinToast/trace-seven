@@ -477,6 +477,13 @@ impl Game {
             });
         } else {
             remaining.retain(|t| {
+                // Several distinct spends can earn separate opportunities
+                // from the same once-per-turn observer in this window.
+                if t.event == Event::OutsideSpent {
+                    return self
+                        .active_source(t.source, t.event)
+                        .is_some_and(|p| self.matches_trigger(p, t.event));
+                }
                 // Access text works from inactive zones. A replacement that
                 // ended this access cannot transfer its text to another card.
                 if event == Event::Accessed && subject == Some(t.source) {
@@ -725,6 +732,10 @@ pub struct CorpInstruction {
     pub(crate) binding: Binding,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) target: Option<TriggerTarget>,
+    /// A reaction to one component of a simultaneous cost keeps the
+    /// receipt for that component, independent of the chosen order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) payment: Option<crate::EventRef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     consequence: Option<Box<Consequence>>,
 }
@@ -736,6 +747,7 @@ impl CorpInstruction {
             event,
             binding: Binding::default(),
             target: None,
+            payment: None,
             consequence: None,
         }
     }
@@ -811,7 +823,9 @@ impl CorpInstruction {
             Some(t) => g.during_event(t.movement, |g| {
                 g.trigger_instruction(self.source, self.event, Some(t.uid), sibling)
             }),
-            None => g.trigger_instruction(self.source, self.event, subject, sibling),
+            None => g.during_event(self.payment, |g| {
+                g.trigger_instruction(self.source, self.event, subject, sibling)
+            }),
         }
     }
 

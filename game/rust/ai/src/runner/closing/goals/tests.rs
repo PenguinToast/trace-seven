@@ -70,6 +70,34 @@ fn agenda_probability(g: &Goal<'_>) -> f64 {
 }
 
 #[test]
+fn a_sampled_access_pays_entry_even_if_it_cannot_afford_to_steal() {
+    let mut t = setup(
+        json!({"corp":{"identity":"gagarin_deep_space_expanding_the_horizon","scored":["utopia_fragment"]},
+            "servers":[{"id":A,"root":[{"id":"project_atlas","counters":{"advancement":1}}]}]}),
+        json!({"project_atlas":1,"utopia_fragment":1}),
+        2,
+    );
+    for known in [false, true] {
+        if known {
+            t.face(A, "project_atlas");
+        }
+        let s = t.seat();
+        let goal = t.goal(A);
+        assert_eq!(agenda_probability(&goal), 1.);
+        for (cash, paid, won) in [
+            (0, 0, false),
+            (1, 1, false),
+            (2, 1, false),
+            (3, 3, true),
+            (4, 3, true),
+        ] {
+            let result = settle(&s, goal.site, &goal.samples[0], budget(cash, 2), 1, 0).unwrap();
+            assert_eq!((result.breach.funds.cash, result.won), (cash - paid, won));
+        }
+    }
+}
+
+#[test]
 fn a_withdrawn_agenda_is_not_a_winning_access_behind_the_remaining_upgrades() {
     let mut t = setup(
         json!({"servers":[{"id":A,"root":["project_atlas",
@@ -404,7 +432,7 @@ fn both_compulsory_steals_charge_grip_before_the_measured_response() {
             let b = settle(&x, goal.site, row, budget(0, 5), 0, 0)
                 .unwrap()
                 .breach;
-            assert_eq!((b.funds.cards, b.taken, b.points), (3, 2, 4));
+            assert_eq!((b.funds.cards, b.claims.count, b.points), (3, 2, 4));
         }
         assert_eq!(goal.evaluate(&x, budget(0, 5), 0, 0).value, 0.);
         assert!(goal.evaluate(&x, budget(0, 5), 0, 8).value > 0.);

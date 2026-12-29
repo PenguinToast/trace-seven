@@ -12,6 +12,15 @@ pub(super) struct Funding {
 }
 
 impl Funding {
+    /// Ordinary run payments expire temporary credits first. A trash
+    /// payment has its own additional set of eligible accounts.
+    fn pay(mut self, credits: i64) -> Option<Self> {
+        let temporary = credits.min(self.temporary);
+        self.temporary -= temporary;
+        self.cash -= credits - temporary;
+        (self.cash >= 0).then_some(self)
+    }
+
     pub(super) fn budget(self, clicks: i64) -> planning::Spend {
         planning::Spend {
             credits: self.cash + self.temporary,
@@ -134,12 +143,8 @@ impl Seat<'_> {
     /// Price one installation before considering its trash or steal.
     /// Bad publicity can pay either bill once, and restricted trash
     /// credits cannot pay the earlier fee.
-    pub(super) fn enter_root(&self, site: &Server, mut funds: Funding) -> Option<Funding> {
-        let fee = self.root_entry_fee(site);
-        let temporary = fee.min(funds.temporary);
-        funds.temporary -= temporary;
-        funds.cash -= fee - temporary;
-        (funds.cash >= 0).then_some(funds)
+    pub(super) fn enter_root(&self, site: &Server, funds: Funding) -> Option<Funding> {
+        funds.pay(self.root_entry_fee(site))
     }
 
     /// A covered upgrade cannot earn agenda points. Reaching and
@@ -697,11 +702,11 @@ pub(super) struct Breach {
     pub funds: Funding,
     pub clicks: i64,
     pub points: i64,
-    pub taken: i64,
+    pub claims: prize::Steals,
     pub trashable: bool,
     pub return_tax: Option<SiteTax>,
     trashes: Trashes,
-    observed_agenda: Option<(PrintId, i64)>,
+    observed_agenda: Option<prize::Agenda>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -717,7 +722,7 @@ impl Breach {
             funds,
             clicks,
             points: seat.view.runner.points,
-            taken: 0,
+            claims: prize::Steals::default(),
             trashable: seat.view.runner.trashable_access,
             return_tax: None,
             trashes: Trashes::default(),
@@ -772,38 +777,33 @@ impl Breach {
                 })
     }
 
-    fn steal(
-        &mut self,
-        seat: &Seat<'_>,
-        site: &Server,
-        id: PrintId,
-        advances: i64,
-    ) -> Option<Outcome> {
-        if self.taken > 0 && seat.steal_once(site.id == "archives") {
-            return Some(Outcome::Leave);
-        }
-        let Some((fee, clicks, cards)) = seat.future_steal(site, id) else {
-            return Some(Outcome::Leave);
+    /// Entry has already depleted the relevant accounts. Apply the steal
+    /// only if every remaining cost and the turn allowance are available.
+    fn steal(&mut self, seat: &Seat<'_>, agenda: prize::Agenda, quote: prize::Quote) -> Outcome {
+        let Some(claims) = self.claims.combine(quote.claims) else {
+            return Outcome::Leave;
         };
-        let taxes = seat.steal_taxes(site);
-        // The future quote includes entry. This visit already debited it,
-        // even if the agenda must ultimately be left behind.
-        let cost = (fee - seat.root_entry_fee(site) + advances * taxes.advancement).max(0);
-        let temporary = cost.min(self.funds.temporary);
-        if self.funds.cash + temporary < cost || self.clicks < clicks || self.funds.cards < cards {
-            return Some(Outcome::Leave);
+        let due = quote.steal;
+        if self.clicks < due.clicks || self.funds.cards < due.cards {
+            return Outcome::Leave;
         }
-        self.clicks -= clicks;
-        self.funds.temporary -= temporary;
-        self.funds.cash -= cost - temporary;
-        self.funds.cards -= cards;
-        self.points += prizes::prize(id, site.id == "archives")? as i64 - taxes.points;
+        let Some(funds) = self.funds.pay(due.credits) else {
+            return Outcome::Leave;
+        };
+        self.funds = funds;
+        self.clicks -= due.clicks;
+        self.funds.cards -= due.cards;
+        self.points += quote.points;
         if self.points < seat.view.runner.goal {
-            self.funds.cards -=
-                seat.theft_hit(id, self.taken == 0, &mut self.clicks, &mut self.funds.cash);
+            self.funds.cards -= seat.theft_hit(
+                agenda.id,
+                self.claims.count == 0,
+                &mut self.clicks,
+                &mut self.funds.cash,
+            );
         }
-        self.taken += 1;
-        Some(Outcome::Steal)
+        self.claims = claims;
+        Outcome::Steal
     }
 
     pub(super) fn visit(
@@ -813,22 +813,23 @@ impl Breach {
         card: &Seen,
         installed: bool,
     ) -> Option<Outcome> {
-        self.access(seat, site, card, installed, true)
+        self.access(seat, site, card, installed, true, 0)
     }
 
     /// An incidental card does not have to leave R&D to reach another
     /// card in the same breach. Preserve the money for known steals.
     pub(super) fn inspect_rd(&mut self, seat: &Seat<'_>, card: &Seen) -> Option<Outcome> {
-        self.access(seat, seat.server("rd"), card, false, false)
+        self.access(seat, seat.server("rd"), card, false, false, 0)
     }
 
-    fn access(
+    pub(super) fn access(
         &mut self,
         seat: &Seat<'_>,
         site: &Server,
         card: &Seen,
         installed: bool,
         optional_trash: bool,
+        reserve: i64,
     ) -> Option<Outcome> {
         use trace7_rules::cards::{Event, effects};
         let id = card.print()?;
@@ -839,27 +840,44 @@ impl Breach {
         };
         let archives = place == AccessSite::Archives;
         let mut after = *self;
-        if installed {
-            let Some(funds) = seat.enter_root(site, after.funds) else {
+        let mut outcome = Outcome::Leave;
+        if id.card().kind == Kind::Agenda {
+            let agenda = if installed {
+                prize::Agenda::installed(id, card)
+            } else {
+                prize::Agenda::pile(id, site)
+            };
+            let quote = seat.quote_agenda(site, agenda, seat.local_steal_tax(site), false);
+            // Even when the theft is forbidden, access has its own cost.
+            let entry = quote.map_or_else(|| agenda.entry(seat, site), |q| q.entry);
+            let Some(funds) = after.funds.pay(entry.credits) else {
                 return Some(Outcome::Leave);
             };
             after.funds = funds;
-        }
-        let mut outcome = Outcome::Leave;
-        if id.card().kind == Kind::Agenda {
-            outcome = after.steal(seat, site, id, card.counters.advancement)?;
-            if outcome == Outcome::Leave {
-                // A paid steal already includes this hit in future_steal.
-                if !card.suppressed {
-                    after.funds.cards -=
-                        seat.single_access_damage(id, place, card.counters.advancement);
-                }
-                if installed {
-                    after.funds.cards -= seat.faceup_damage(site);
-                    after.observed_agenda = Some((id, card.counters.advancement));
+            after.funds.cards -= entry.cards;
+            if let Some(q) = quote {
+                let mut paid = after;
+                // Choosing to leave a paid steal to cover a later hit
+                // cannot refund an access fee or avoid its entry damage.
+                if paid.steal(seat, agenda, q) == Outcome::Steal
+                    && (q.steal == planning::Spend::default()
+                        || paid.points >= seat.view.runner.goal
+                        || paid.funds.cards >= reserve)
+                {
+                    after = paid;
+                    outcome = Outcome::Steal;
                 }
             }
+            if outcome == Outcome::Leave && installed {
+                after.observed_agenda = Some(agenda);
+            }
         } else {
+            if installed {
+                let Some(funds) = seat.enter_root(site, after.funds) else {
+                    return Some(Outcome::Leave);
+                };
+                after.funds = funds;
+            }
             if !card.suppressed {
                 after.funds.cards -=
                     seat.single_access_damage(id, place, card.counters.advancement);
@@ -905,7 +923,8 @@ impl Breach {
                             for m in d.modifiers {
                                 if let Modifier::RunnerPointTax(n) = m {
                                     after.points += i64::from(*n)
-                                        * (seat.view.runner.scored.len() as i64 + after.taken);
+                                        * (seat.view.runner.scored.len() as i64
+                                            + after.claims.count);
                                 }
                             }
                         }
@@ -929,29 +948,32 @@ impl Breach {
 }
 
 impl Seat<'_> {
-    /// Ignore an ordinary trace ceiling only for a disclosed, payable win.
-    pub(crate) fn winning_trace_access(&self, site: &Server, cash: i64) -> bool {
-        let Some(agenda) = self.known_root_agenda(site) else {
-            return false;
-        };
-        let local = SiteTax::active(site);
-        let points = prizes::prize(agenda.0, false).unwrap_or_default() as i64;
-        near_win(
-            &self.view.runner,
-            points - self.taxes_with_local(local).points,
-        ) && self.return_steal(site, agenda, local).is_some_and(|cost| {
-            cost.credits <= cash
-                && cost.clicks <= self.clicks
-                && cost.cards <= self.hand.len() as i64
-        })
+    /// Both bidders see the Runner's remaining clicks and grip. The trace
+    /// precedes access, so winning it must still leave the entire entry and
+    /// steal payment. Only a disclosed win can exceed the usual bid ceiling.
+    pub(crate) fn trace_steal_fee(
+        &self,
+        site: &Server,
+        slot: &Seen,
+        id: PrintId,
+        must_win: bool,
+    ) -> Option<i64> {
+        let agenda = prize::Agenda::installed(id, slot);
+        let quote = self.quote_agenda(site, agenda, SiteTax::active(site), false)?;
+        let runner = &self.view.runner;
+        let cost = quote.total();
+        ((!must_win || near_win(runner, quote.points))
+            && cost.clicks <= runner.clicks
+            && cost.cards <= runner.hand_size as i64)
+            .then_some(cost.credits)
     }
 
-    pub(super) fn known_root_agenda(&self, site: &Server) -> Option<(PrintId, i64)> {
+    pub(super) fn known_root_agenda(&self, site: &Server) -> Option<prize::Agenda> {
         site.root.iter().find_map(|p| {
             let id = p
                 .print()
                 .or_else(|| self.memory.knowledge.known_root(&p.uid))?;
-            (id.card().kind == Kind::Agenda).then_some((id, p.counters.advancement))
+            (id.card().kind == Kind::Agenda).then_some(prize::Agenda::installed(id, p))
         })
     }
 
@@ -976,6 +998,11 @@ impl Seat<'_> {
         let Some(name) = v.access_server.as_deref() else {
             return 0;
         };
+        if !SiteTax::may_steal(&v.runner, name == "archives")
+            || v.run.as_ref().is_some_and(|run| run.no_steal)
+        {
+            return 0;
+        }
         let site = self.server(name);
         if let Some(agenda) = self.known_root_agenda(site) {
             return self
@@ -987,10 +1014,16 @@ impl Seat<'_> {
         let mut reserve = 0;
         if name == "rd" {
             let mut points = v.runner.points;
-            for print in self.memory.knowledge.upcoming_rd(left).iter().flatten() {
-                if let Some(n) = prizes::prize(*print, false) {
-                    reserve += tax.pool + definition(*print).map_or(0, |d| i64::from(d.steal_fee));
-                    points += n as i64 - tax.points;
+            let mut claims = prize::Steals::default();
+            for &print in self.memory.knowledge.upcoming_rd(left).iter().flatten() {
+                let agenda = prize::Agenda::pile(print, site);
+                if let Some(price) = self.quote_agenda(site, agenda, SiteTax::active(site), false) {
+                    let Some(next) = claims.combine(price.claims) else {
+                        break;
+                    };
+                    claims = next;
+                    reserve += price.steal.credits;
+                    points += price.points;
                     if points >= v.runner.goal {
                         break;
                     }

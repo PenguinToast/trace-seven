@@ -173,6 +173,20 @@ fn compare(case: Case, out: &mut impl Write, restore: bool, walk: bool) -> TestR
                         view["decklist"] = serde_json::to_value(&m.deck(side).cards)?;
                     }
                     controls::check_menu(m, &game, &timing, by, &views)?;
+                    if restore && std::env::var_os("TRACE7_TRANSITIONS").is_some() {
+                        // Include terminal samples where the catalog driver
+                        // observes a menu without submitting another command.
+                        let binding = Binding {
+                            key: &[77; 32],
+                            id: "reference",
+                            seed: &case.seed,
+                            formats: [&case.format; 2],
+                            step,
+                        };
+                        let (_, checkpoint) = binding.save_step(&game, &(), None)?;
+                        let cold = binding.resume_step::<()>(&checkpoint)?.0;
+                        super::transitions::check(m, &game, &cold, &binding);
+                    }
                     if let Some(control) = &case.control {
                         control.submit(m, &game, &mut timing, &mut views, choices.as_slice())?;
                     }

@@ -1514,10 +1514,11 @@ fn fact(
         Fact::StealDeclined {
             id,
             restrictions,
+            unpaid,
             from,
         } => {
             if w.discloses(Side::Runner) {
-                let msg = trace7_live::manual::view::steal_declined(*id, restrictions);
+                let msg = trace7_live::manual::view::steal_declined(*id, restrictions, unpaid);
                 // A faceup Archives agenda can be passed in the same
                 // decision as the rest of the breach. Preserve the Runner's
                 // missed-steal receipt even if the card has since moved.

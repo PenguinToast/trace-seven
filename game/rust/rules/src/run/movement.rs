@@ -60,8 +60,7 @@ impl Game {
     pub fn continue_approaches(&self) -> bool {
         self.phase == crate::Phase::Run
             && self.side == Side::Runner
-            && self.funding.is_none()
-            && self.prevention.is_none()
+            && !self.answer_overlay()
             && self
                 .run
                 .as_ref()

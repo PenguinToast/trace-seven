@@ -11,6 +11,7 @@ struct Budget {
     cards: i64,
     clicks: i64,
     need: i64,
+    claims: prize::Steals,
 }
 
 impl Seat<'_> {
@@ -20,6 +21,7 @@ impl Seat<'_> {
             cards: self.hand.len() as i64,
             clicks: self.clicks,
             need: self.view.runner.goal - self.view.runner.points,
+            claims: prize::Steals::default(),
         }
     }
 
@@ -35,17 +37,10 @@ impl Seat<'_> {
             {
                 return false;
             }
-            let Some(fee) = self.known_steal_cost(site) else {
-                return false;
-            };
-            let points = site
-                .root
-                .iter()
-                .filter_map(printed)
-                .filter_map(|p| p.points)
-                .map(i64::from)
-                .sum::<i64>();
-            points >= b.need
+            let prize = self.prize(site);
+            let fee = prize.spend;
+            prize.points >= b.need
+                && b.claims.combine(prize.claims).is_some()
                 && b.cards >= fee.cards
                 && b.clicks > fee.clicks
                 && b.cash + self.successful_run_income(&site.id) + self.view.corp.bad_pub
@@ -93,6 +88,7 @@ impl Seat<'_> {
             cards: breach.funds.cards,
             clicks: breach.clicks,
             need: self.view.runner.goal - breach.points,
+            claims: breach.claims,
         })
     }
 
@@ -510,6 +506,7 @@ impl Seat<'_> {
                         cards: funds.cards,
                         clicks,
                         need,
+                        claims: prize::Steals::default(),
                     };
                     width >= v.corp.hand_size as i64
                         && !rows.is_empty()

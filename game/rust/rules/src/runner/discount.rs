@@ -498,18 +498,18 @@ impl EventPayment {
             PlayTerms::Normal { basic, from } => (basic, from, false),
             PlayTerms::WaiveAdditional => (false, crate::Location::Other, true),
         };
-        let depth = g.queue.len();
+        let payment = g.before_cost();
         if !waived && definition(self.card.id).is_some_and(|d| !d.pay_extra.is_empty()) {
             // Hold the payment reactions until the additional costs have
             // resolved. The same continuation survives an interrupted pick.
             let _ = g.begin_cost_group();
         }
         pay::play(g, (&self.card).into(), self.cost)?;
-        let payment_reactions = depth..g.queue.len();
+        let play = g.boundary();
         g.play_with_terms(self.card, None, waived, from, self.discount, quote)?;
         // Resolve spending reactions before pricing a run toll or running
         // the printed effects, including when a grant waived extra costs.
-        g.queue.before_play(payment_reactions);
+        payment.before_play(g, play);
         if basic { g.after_action() } else { Ok(()) }
     }
 }

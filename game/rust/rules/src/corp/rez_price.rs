@@ -1,6 +1,7 @@
 //! The fee and each contribution come from the same live calculation.
 //! Materialize the breakdown only when signing, presenting or recording a price.
 use super::*;
+use crate::installation::InstalledTarget;
 use cards::orders::RezWaiver;
 use cards::rez::{Budget, Change, Discount, IceAdjustment};
 
@@ -75,21 +76,39 @@ impl RezCharge {
 
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct RezPrice {
+    /// A discount or additional payment can open reactions while this
+    /// copy is still facedown. A reinstall does not inherit its payment.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    installation: Option<InstalledTarget>,
+    /// The chosen agenda is still in the score area until the credit
+    /// allocation commits. Older quotes collected this component first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) forfeit: Option<Uid>,
     pub(crate) extra: Vec<crate::AdditionalRez>,
     parts: Vec<(Option<Source>, i16)>,
 }
 
 impl RezPrice {
     pub(crate) fn capture(g: &Game, uid: Uid, paid: i16) -> Self {
+        // Capture the rules target even without a journal. Only the
+        // price breakdown depends on the recording policy.
+        let committed = Self {
+            installation: if crate::resolution::WRITE_FRAMES {
+                g.piece(uid).map(InstalledTarget::from)
+            } else {
+                None
+            },
+            ..Self::default()
+        };
         if g.activity.is_none() {
-            return Self::default();
+            return committed;
         }
         let Some(mut q) = g
             .piece(uid)
             .and_then(|p| g.rez_quote(p))
             .filter(|q| q.paid >= paid)
         else {
-            return Self::default();
+            return committed;
         };
         // Freeze the granting effect's reduction alongside the ordinary
         // modifiers. A later forfeit reduces this price a second time.
@@ -103,8 +122,23 @@ impl RezPrice {
         }
         Self {
             parts: q.parts,
-            ..Self::default()
+            ..committed
         }
+    }
+
+    pub(crate) fn bound(&self) -> bool {
+        self.installation.is_some() || self.forfeit.is_some()
+    }
+
+    pub(crate) fn pending(&self, g: &Game, source: Uid) -> bool {
+        g.pending_rez_target(source)
+            && self
+                .forfeit
+                .is_none_or(|uid| g.corp.forfeitable_agendas().any(|p| p.uid == uid))
+            && self.installation.is_none_or(|expected| {
+                g.piece(source)
+                    .is_some_and(|p| InstalledTarget::from(p) == expected)
+            })
     }
 
     pub(super) fn record(self, g: &mut Game, owner: Option<crate::EventRef>, base: i16, paid: i16) {

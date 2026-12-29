@@ -401,8 +401,9 @@ impl Seat<'_> {
         let r = &self.view.runner;
         let payable = |id| {
             definition(id).is_none_or(|d| {
-                r.clicks >= fees.clicks + i64::from(d.steal_clicks)
-                    && cash >= fees.pool + self.access_and_steal(site, d)
+                let due = fees.steal_cost(0, Some(d));
+                r.clicks >= due.clicks
+                    && cash >= self.root_entry_fee(site) + due.credits
                     && r.hand_size as i64 >= fees.grip + self.entry_grip(site, d, self.credits, 0)
                     && self.steal_rig_shortfall(d) == 0
             })

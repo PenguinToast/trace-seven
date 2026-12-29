@@ -520,6 +520,11 @@ impl Resolution<'_> {
         if !self.game.can_pay(side, self.source, branch) {
             return Err("Choice is no longer affordable");
         }
+        let payment = if price.credits > 0 && price.clicks > 0 {
+            self.game.begin_cost_group()
+        } else {
+            self.game.before_cost()
+        };
         match side {
             Side::Corp => self.game.pay(side, price.credits)?,
             Side::Runner => pay::RunnerCharge::branch(self.source, branch).settle(
@@ -533,13 +538,19 @@ impl Resolution<'_> {
             self.game.reveal_and_trash_hq(count)?;
         }
         if matches!(branch.payment, Payment::ForfeitSelf) {
-            // The stack is LIFO. Keep the accepted steps below reactions to
-            // the cost, even if a reaction suspends or moves another card.
+            // Bind the accepted instructions while the source is still scored.
             let steps = branch.instructions().ok_or("Missing paid instructions")?;
-            self.game.effects(self.owner, self.source, steps)?;
+            payment.defer_effects(self.game, |g| g.effects(self.owner, self.source, steps))?;
             return self.forfeit_self();
         }
-        branch.resolve(self)
+        // A callback can mark its activation now. Its queued instructions
+        // belong above the caller and below every observer of this payment.
+        let instructions = self.game.boundary();
+        branch.resolve(self)?;
+        if instructions > payment {
+            payment.defer_since(self.game, instructions);
+        }
+        Ok(())
     }
 
     fn detach(&mut self) -> Result<Piece> {
@@ -619,6 +630,13 @@ impl Actions for Resolution<'_> {
     }
 
     fn queue(&mut self, effects: &[Effect]) -> Result<()> {
+        // Older readers only know how to return an installed program.
+        if !crate::resolution::WRITE_FRAMES
+            && self.event == Event::Played
+            && effects == [Effect::Runner(trace7_cards::RunnerEffect::ReturnSelfToGrip)]
+        {
+            return self.return_to_hand();
+        }
         self.game
             .enqueue(self.owner, self.source, Some(self.event), effects);
         Ok(())
@@ -1422,10 +1440,112 @@ mod tests {
     use super::*;
     use crate::{
         Occurrence,
-        Side::Corp,
-        test_support::{install, table},
+        Side::{Corp, Runner},
+        test_support::{install, restore, table},
     };
     use trace7_cards::behavior::Victory;
+
+    #[test]
+    fn networking_cannot_absorb_damage_triggered_by_its_own_buyback() {
+        for lethal in [false, true] {
+            let mut g = table();
+            install(&mut g, "dadiana_chacon");
+            install(&mut g, "titanium_ribs");
+            if lethal {
+                g.runner.hand.truncate(3);
+            }
+            let event = &mut g.runner.hand[0];
+            event.id = crate::id("networking").unwrap();
+            let uid = event.uid;
+            g.runner.tags = 2;
+            g.runner.credits = 1;
+            g.apply(Action::Play { uid, cost: 0 }).unwrap();
+            assert_eq!((g.runner.tags, g.runner.credits), (1, 1));
+            let mut declined = restore(&g);
+            declined.apply(Action::Answer(false)).unwrap();
+            assert_eq!((declined.runner.tags, declined.runner.credits), (1, 1));
+            assert!(declined.runner.discard.iter().any(|p| p.uid == uid));
+            assert!(declined.winner.is_none());
+            g.apply(Action::Answer(true)).unwrap();
+            assert_eq!((g.runner.tags, g.runner.credits), (1, 0));
+            assert!(!g.runner.hand.iter().any(|p| p.uid == uid));
+            if lethal {
+                assert_eq!(g.winner, Some(Corp));
+                assert_eq!(g.reason.as_deref(), Some("flatline"));
+                continue;
+            }
+            assert!(g.runner.resolving.iter().any(|p| p.uid == uid));
+            assert!(g.has_resolution_frames());
+            assert!(!g.actions().contains(&Action::Select(uid)));
+            let losses: Vec<_> = g.runner.hand.iter().take(3).map(|p| p.uid).collect();
+            for mut branch in [restore(&g), g] {
+                for &card in &losses {
+                    branch.apply(Action::Select(card)).unwrap();
+                }
+                assert_eq!(branch.runner.hand.len(), 2);
+                assert!(branch.runner.hand.iter().any(|p| p.uid == uid));
+                assert!(branch.runner.resolving.is_empty());
+                assert_eq!((branch.runner.tags, branch.runner.credits), (1, 0));
+            }
+        }
+    }
+
+    #[test]
+    fn the_paid_anansi_draw_waits_for_the_runners_funding_reaction() {
+        use crate::runner::{Choice::Mode, Mode::Load};
+        let mut g = table();
+        let ice = install(&mut g, "anansi");
+        let bank = install(&mut g, "net_mercur");
+        g.piece_mut(bank).unwrap().credits = 1;
+        g.runner.credits = 1;
+        g.apply(Action::Run("hq".into())).unwrap();
+        // Exercise this printed instruction independently of the preceding
+        // optional Corp draw on the same subroutine.
+        g.resolve_card(Corp, ice, Event::Subroutine, None).unwrap();
+        let hand = g.runner.hand.len();
+        let top = g.runner.deck[0].uid;
+        g.apply(Action::Answer(true)).unwrap();
+        assert_eq!((g.runner.credits, g.piece(bank).unwrap().credits), (0, 0));
+        assert_eq!(g.runner.hand.len(), hand);
+        assert_eq!(g.runner.deck[0].uid, top);
+        for mut branch in [restore(&g), g] {
+            branch.apply(Action::Runner(Mode(Load))).unwrap();
+            assert_eq!(branch.runner.hand.len(), hand + 1);
+            assert!(branch.runner.hand.iter().any(|p| p.uid == top));
+            assert_eq!(branch.piece(bank).unwrap().credits, 1);
+            assert_eq!(branch.runner.credits, 0);
+        }
+    }
+
+    #[test]
+    fn paid_turn_start_programs_grant_counters_and_clicks_after_the_cost() {
+        for (print, price) in [("darwin", 1), ("reboot_darwin", 1), ("algernon", 2)] {
+            let mut g = table();
+            install(&mut g, "dadiana_chacon");
+            install(&mut g, "titanium_ribs");
+            let source = install(&mut g, print);
+            g.runner.credits = price;
+            g.resolve_card(Runner, source, Event::TurnStarted, None)
+                .unwrap();
+            g.apply(Action::Answer(true)).unwrap();
+            assert_eq!((g.runner.credits, g.runner.clicks), (0, 4));
+            assert_eq!(g.piece(source).unwrap().virus, 0);
+            let algernon = print == "algernon";
+            assert_eq!(g.piece(source).unwrap().used == Some(g.serial), algernon);
+            for mut branch in [restore(&g), g] {
+                let losses: Vec<_> = branch.runner.hand.iter().take(3).map(|p| p.uid).collect();
+                for card in losses {
+                    branch.apply(Action::Select(card)).unwrap();
+                }
+                assert_eq!(branch.runner.credits, 0);
+                assert_eq!(branch.runner.clicks, if algernon { 5 } else { 4 });
+                assert_eq!(
+                    branch.piece(source).unwrap().virus,
+                    if algernon { 0 } else { 1 }
+                );
+            }
+        }
+    }
 
     #[test]
     fn counter_victory_stays_bound_to_the_debit_after_an_unrelated_gain() {

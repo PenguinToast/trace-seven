@@ -117,8 +117,12 @@ impl Game {
         }
         // Hosting ends the access without a steal or trash. Capture its
         // original location before detaching the copy.
+        let agenda = self.piece(target).ok_or("Missing accessed agenda")?.into();
+        let tool = self.piece(source).ok_or("Missing agenda host")?.id;
+        breach::prior::begin(self, agenda, Some(tool), 0);
         crate::runner::access_left(self, target)?;
         self.host_corp(target, source)?;
+        breach::prior::hosted(self, target);
         // The set-aside continuation closes a moved access itself.
         if self.runner_state.aside.is_some() {
             Ok(())

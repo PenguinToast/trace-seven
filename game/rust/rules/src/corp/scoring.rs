@@ -269,18 +269,38 @@ impl Game {
         )
     }
 
-    pub(crate) fn after_damage(&mut self, kind: Damage, actor: Side) -> Result<()> {
-        if kind == Damage::Core {
-            self.scored_reactions(Event::CoreDamageSuffered, false)?;
-        } else if kind == Damage::Net {
-            self.trigger(self.corp.identity.uid, Event::NetDamageSuffered)?;
-        } else if kind == Damage::Meat {
-            self.trigger_rezzed_roots(Event::MeatDamageSuffered)?;
+    pub(crate) fn damage_observers(
+        &self,
+        kind: Damage,
+        actor: Side,
+        first_faction_trash: bool,
+    ) -> Vec<crate::triggers::CorpInstruction> {
+        use crate::triggers::CorpInstruction;
+        use Event::*;
+        let identity = |event| {
+            self.matches_trigger(&self.corp.identity, event)
+                .then(|| CorpInstruction::new(self.corp.identity.uid, event))
+        };
+        let roots = |event| {
+            self.rezzed_root_observers(event)
+                .map(move |p| CorpInstruction::new(p.uid, event))
+        };
+        let mut pending = Vec::new();
+        match kind {
+            Damage::Core => pending.extend(
+                self.scored_observers(CoreDamageSuffered, false)
+                    .map(|p| CorpInstruction::new(p.uid, CoreDamageSuffered)),
+            ),
+            Damage::Net => pending.extend(identity(NetDamageSuffered)),
+            Damage::Meat => pending.extend(roots(MeatDamageSuffered)),
         }
         if actor == Side::Corp {
-            self.trigger(self.corp.identity.uid, Event::CorpDamageDealt)?;
+            pending.extend(identity(CorpDamageDealt));
         }
-        Ok(())
+        if first_faction_trash {
+            pending.extend(roots(FirstFactionTrash));
+        }
+        pending
     }
 
     pub(crate) fn scored_observers(
@@ -307,6 +327,14 @@ impl Game {
     /// Check every physical copy before moving any of them. Reactions see
     /// the updated score and the whole group already removed from play.
     pub(crate) fn forfeit_group(&mut self, uids: &[crate::Uid]) -> Result<()> {
+        self.forfeit_with_hq(uids, None)
+    }
+
+    pub(super) fn forfeit_with_hq(
+        &mut self,
+        uids: &[crate::Uid],
+        hq: Option<crate::Uid>,
+    ) -> Result<()> {
         let Some(&first) = uids.first() else {
             return Ok(());
         };
@@ -350,6 +378,9 @@ impl Game {
                         .for_target(uid, movement),
                 );
             }
+        }
+        if let Some(uid) = hq {
+            return self.trash_hq_batch(vec![(uid, crate::state::HqTrash::Cost)], instructions);
         }
         self.queue_instructions(Event::Forfeited, None, instructions);
         Ok(())

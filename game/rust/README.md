@@ -737,7 +737,7 @@ as they happen. Every entry has an immutable `EventId`, an optional explicit
 parent event and the originating invocation of a rule or physical card.
 A revision supplies a fresh ID range even when a rewind repeats a command.
 Callers retain the reference returned by the mutation for related events,
-triggers, payment receipts and outcomes. Siblings share their parent. The [task stack](rules/src/activity/stack.rs)
+triggers, payment receipts and outcomes. Siblings share their parent. The [resolution stack](RESOLUTION.md)
 keeps that context across interruptions and saved prompts. A source can
 trash itself and still cause a draw. The mandatory draw has a separate
 rule origin even if both draws happen during the same command.

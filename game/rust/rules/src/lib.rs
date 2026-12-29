@@ -28,6 +28,7 @@ mod lockdown;
 pub mod mission;
 mod outcome;
 pub use outcome::{Finish, Outcome};
+mod resolution;
 mod result;
 pub use result::GameResult;
 pub mod pay;
@@ -535,7 +536,7 @@ pub struct Game {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) announced: bool,
     pub pool_version: u8,
-    queue: activity::Stack,
+    queue: resolution::Stack,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     turn_order: Option<Box<triggers::History>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

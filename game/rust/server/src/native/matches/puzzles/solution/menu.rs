@@ -204,9 +204,9 @@ impl<'a> Menu<'a> {
             return self.unique(step, first, hits);
         };
         let Some(second) = hits.next() else {
-            // A split draw keeps a subject even when no sibling remains.
-            // Ordinary collision variants still require a collision.
-            return (self.draw_variant(first).as_ref() == Some(variant)).then_some(first);
+            // An exact row or split draw keeps a subject even when no
+            // sibling remains. Ordinary collision variants still require a collision.
+            return (self.subject(step, first).as_ref() == Some(variant)).then_some(first);
         };
         let group = [first, second].into_iter().chain(hits).collect::<Vec<_>>();
         let mut found = group
@@ -643,8 +643,11 @@ impl Menu<'_> {
                             types.len() == 1 && types[0] == v.as_ref()
                         }
                         _ => o.ice_types.is_some_and(|mask| {
-                            trace7_live::manual::cards::ice::declared_types(mask)
-                                .eq(types.iter().map(String::as_str))
+                            // One declaration chooses a set. Counterfeit
+                            // duplicates cannot fill in for a missing name.
+                            types.len() == mask.count_ones() as usize
+                                && trace7_live::manual::cards::ice::declared_types(mask)
+                                    .all(|kind| types.iter().any(|name| name == kind))
                         }),
                     }
             }

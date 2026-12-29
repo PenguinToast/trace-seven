@@ -463,7 +463,7 @@ fn recording_every_row_and_the_full_button_agree_for_solver_and_opponent() {
     let recorded = &p["moves"][1];
     assert_eq!(recorded["subroutines"], json!([0, 1]));
     assert_eq!(recorded["credits"], 1);
-    assert!(recorded.get("variant").is_none());
+    assert!(recorded["variant"].is_string());
     assert_eq!(b["view"]["runner"]["credits"], 4);
     assert_eq!(broken(&b), [0, 1]);
     assert_eq!(b["view"], quick["view"]);
@@ -693,7 +693,16 @@ fn two_equal_prices_on_one_breaker_preserve_the_printed_activation() {
         let replayed = self::record(&shifted);
         assert_eq!(replayed["validCount"], 2);
         assert_eq!(broken(&replayed), [0]);
-        let restored = Step::deserialize(record).unwrap().offered(&menu).unwrap();
+        let mut legacy = Step::deserialize(record).unwrap();
+        let restored = legacy.offered(&menu).unwrap();
+        // Before row selectors, an activation variant also matched its
+        // full shortcut. Both must rebind to the same exact offer today.
+        let old = menu
+            .offer_variant(&legacy, menu.key_index(signed).unwrap())
+            .unwrap();
+        assert_ne!(legacy.variant.as_ref(), Some(&old));
+        legacy.variant = Some(old);
+        assert_eq!(legacy.offered(&menu).unwrap().index, restored.index);
         if terms.activation() == action {
             assert_eq!(record, &quick["moves"][1]);
             assert_eq!(&actions[restored.index], full);

@@ -179,9 +179,10 @@ pub(super) fn defended_targets(
             continue;
         }
         let grip = x.contest_grip(site, Some(id), d, x.credits, advance);
+        let due = tax.steal_cost(advance, Some(d));
         let cost = Cost {
-            credits: (tax.pool + tax.advancement * advance + x.access_and_steal(site, d)).max(0),
-            clicks: (tax.clicks + i64::from(d.steal_clicks)).max(0) as usize,
+            credits: x.root_entry_fee(site) + due.credits,
+            clicks: due.clicks.max(0) as usize,
             programs: usize::from(crate::prizes::steal_target(d).is_some()),
             cards: tax.grip + grip.required(true),
             saved: grip.required(true) - grip.required(false),
@@ -231,7 +232,6 @@ pub(super) fn targets(x: &Seat<'_>, site: &Server, removed: Option<&Seen>) -> Ve
         .max()
         .unwrap_or(0);
     let tax = x.steal_taxes(site);
-    let fee = tax.pool + tax.advancement * max_advance;
     let paid = |id| {
         definition(id)
             .is_some_and(|d| d.steal_fee > 0 || d.steal_clicks > 0 || d.steal_trash.is_some())
@@ -246,16 +246,14 @@ pub(super) fn targets(x: &Seat<'_>, site: &Server, removed: Option<&Seen>) -> Ve
     costs
         .into_iter()
         .map(|title| {
-            let mut price = Cost {
-                credits: fee,
-                clicks: tax.clicks as usize,
+            let text = title.and_then(definition);
+            let due = tax.steal_cost(max_advance, text);
+            let price = Cost {
+                credits: due.credits,
+                clicks: due.clicks as usize,
+                programs: usize::from(text.and_then(crate::prizes::steal_target).is_some()),
                 ..Cost::default()
             };
-            if let Some(d) = title.and_then(definition) {
-                price.credits += i64::from(d.steal_fee);
-                price.clicks += usize::from(d.steal_clicks);
-                price.programs = usize::from(crate::prizes::steal_target(d).is_some());
-            }
             let value = |id| {
                 let Some(reward) = prize(id, archives) else {
                     return 0;
@@ -267,7 +265,8 @@ pub(super) fn targets(x: &Seat<'_>, site: &Server, removed: Option<&Seen>) -> Ve
                 }
                 reward
             };
-            pile.grade(price, fee > 0 || title.is_some(), all, value)
+            let single = x.steal_once(archives) || price != Cost::default() || title.is_some();
+            pile.grade(price, single, all, value)
         })
         .collect()
 }

@@ -166,7 +166,8 @@ pub(crate) const DARWIN: Definition = Definition {
                 &Number("Pay {0}₡", 1),
                 &Key("Place 1 virus counter here."),
             )),
-            yes: Branch::new(SelectionLabel::Answer, |g| g.change_virus(1)).paying_ability(1),
+            yes: Branch::new(SelectionLabel::Answer, |g| g.queue(&[Effect::AddVirus(1)]))
+                .paying_ability(1),
             no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
         })
     })],
@@ -959,8 +960,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                             },
                             |g| {
                                 g.mark_used()?;
-                                g.queue(&[Effect::DelayUntilTurnEnd])?;
-                                g.gain_clicks(Side::Runner, 1)
+                                g.queue(&[Effect::GainClicks(1), Effect::DelayUntilTurnEnd])
                             },
                         )
                         .paying_ability(2),

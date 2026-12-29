@@ -111,6 +111,17 @@ fn steal_clicks(n: u8) -> Message {
     }
 }
 
+fn click_tax(clicks: u8) -> Message {
+    let key = if clicks == 1 {
+        "{n} click"
+    } else {
+        "{n} clicks"
+    };
+    Message {
+        fields: json!({"key":key,"args":{"n":clicks}}),
+    }
+}
+
 trait Price {
     fn printed_price(&self) -> Option<Message>;
     fn prices(&self) -> impl Iterator<Item = Message>;
@@ -131,16 +142,7 @@ impl Price for run::StealQuote {
         let clicks = self.taxes.clicks;
         [
             (self.taxes.net > 0).then(|| number("{0} net damage", self.taxes.net)),
-            (clicks > 0).then(|| {
-                let key = if clicks == 1 {
-                    "{n} click"
-                } else {
-                    "{n} clicks"
-                };
-                Message {
-                    fields: json!({"key":key,"args":{"n":clicks}}),
-                }
-            }),
+            (clicks > 0).then(|| click_tax(clicks)),
             (self.fee > 0).then(|| number("{0}₡", self.fee)),
             self.printed_price(),
             return_grip(self.taxes.grip),
@@ -162,6 +164,38 @@ fn steal_shortfall(fee: i16, available: i16) -> Message {
             available.into(),
         ),
         None,
+    )
+}
+
+fn required_card(id: PrintId) -> Option<Message> {
+    let d = definition(id)?;
+    d.steal_trash
+        .map(|(key, _)| msg(key))
+        .or_else(|| d.steal_shuffle.map(|(_, key)| msg(key)))
+}
+
+fn net_requirement(total: u8) -> Message {
+    nested("Additional cost · {0}", number("{0} net damage", total))
+}
+
+fn unpaid_costs(id: PrintId, costs: &[run::UnpaidStealCost]) -> Option<Message> {
+    use run::UnpaidStealCost::*;
+    Message::series_with(
+        " ",
+        costs.iter().filter_map(|cost| {
+            let requirement = match *cost {
+                PreventedNet => {
+                    return Some(msg("Can’t steal · you can’t pay net damage as a cost."));
+                }
+                Net { total, .. } => return Some(net_requirement(total)),
+                Clicks { total, additional } if total == additional => {
+                    return Some(nested("Additional cost · {0}", click_tax(total)));
+                }
+                Clicks { total, .. } => steal_clicks(total),
+                Card => required_card(id)?,
+            };
+            Some(nested("Can’t steal · you must {0}.", requirement))
+        }),
     )
 }
 
@@ -193,21 +227,17 @@ fn restriction(id: PrintId, rule: &run::Restriction) -> Message {
             }
         }
         Prohibited => prohibited(),
-        AdditionalCost => definition(id)
-            .and_then(|d| {
-                if let Some((key, _)) = d.steal_trash {
-                    Some(msg(key))
-                } else if let Some((_, key)) = d.steal_shuffle {
-                    Some(msg(key))
-                } else if d.steal_net > 0 {
-                    Some(number("{0} net damage", d.steal_net))
-                } else {
-                    (d.steal_clicks > 0).then(|| steal_clicks(d.steal_clicks))
-                }
-            })
-            .map_or_else(prohibited, |cost| {
-                nested("Can’t steal · you must {0}.", cost)
-            }),
+        AdditionalCost => definition(id).map_or_else(prohibited, |d| {
+            if let Some(card) = required_card(id) {
+                nested("Can’t steal · you must {0}.", card)
+            } else if d.steal_net > 0 {
+                net_requirement(d.steal_net)
+            } else if d.steal_clicks > 0 {
+                nested("Can’t steal · you must {0}.", steal_clicks(d.steal_clicks))
+            } else {
+                prohibited()
+            }
+        }),
         Credits { fee, available } => steal_shortfall(*fee, *available),
         Grip {
             sources,
@@ -227,16 +257,34 @@ fn restriction(id: PrintId, rule: &run::Restriction) -> Message {
     }
 }
 
-fn blocked(id: PrintId, reasons: &[run::Restriction]) -> Message {
-    Message::series_with(" ", reasons.iter().map(|rule| restriction(id, rule)))
-        .unwrap_or_else(|| restriction(id, &run::Restriction::Prohibited))
+fn blocked(id: PrintId, reasons: &[run::Restriction], unpaid: &[run::UnpaidStealCost]) -> Message {
+    Message::series_with(
+        " ",
+        reasons.iter().map(|rule| {
+            // Older journals have only the generic marker. A new quote retains
+            // the actual unpaid costs, including damage from another source.
+            if matches!(rule, run::Restriction::AdditionalCost)
+                && let Some(costs) = unpaid_costs(id, unpaid)
+            {
+                return costs;
+            }
+            restriction(id, rule)
+        }),
+    )
+    .unwrap_or_else(|| restriction(id, &run::Restriction::Prohibited))
 }
 
-pub fn steal_declined(id: PrintId, restrictions: &[run::Restriction]) -> Value {
+pub fn steal_declined(
+    id: PrintId,
+    restrictions: &[run::Restriction],
+    unpaid: &[run::UnpaidStealCost],
+) -> Value {
     if restrictions.is_empty() {
         json!({"key":"Runner declines to pay to steal {card}", "args":{"card":printed(id).fields}})
     } else {
-        printed(id).join(" · ", blocked(id, restrictions)).fields
+        printed(id)
+            .join(" · ", blocked(id, restrictions, unpaid))
+            .fields
     }
 }
 
@@ -250,9 +298,12 @@ fn prior_view(prior: &run::PriorAccess) -> Value {
         Left(Location::Deck) => msg("Left in R&D"),
         Left(Location::Discard) => msg("Left in Archives"),
         Left(_) => msg("Left in place"),
-        Blocked(rules) => blocked(id, rules),
+        Blocked(rules) => blocked(id, rules, &prior.unpaid),
         Stolen => msg("Stolen"),
-        Accessed => msg("Accessed"),
+        Accessed => prior.removed_by.map_or_else(
+            || msg("Accessed"),
+            |source| nested("Removed from game with {0}", printed(source)),
+        ),
         Hosted(host) => nested("Hosted on {0}", printed(*host)),
         Trashed(Some(tool)) => nested("Trashed with {0}", printed(*tool)),
         Trashed(None) => msg("Trashed"),
@@ -269,37 +320,27 @@ impl Board<'_> {
         if self.seat != Side::Runner || !g.access_decision() || g.accessed_card() != Some(p.uid) {
             return;
         }
-        let explain = |v: &mut DecisionView| {
-            let reason = restriction(p.id, &g.access_restriction(p));
+        let explain = |v: &mut DecisionView, rule: &run::Restriction| {
+            let reason = restriction(p.id, rule);
             v.selection.hint =
                 Message::series_with(" ", std::iter::once(reason).chain(v.selection.hint.take()));
         };
         if p.id.card().kind == Kind::Agenda {
             let q = g.steal_quote(p);
-            if g.runner_trash_blocked(p) || q.restricted {
-                return explain(v);
-            }
-            let count = q.taxes.grip;
-            let grip = grip_reason(
-                "steal",
-                &q.taxes.grip_prints(),
-                count,
-                usize::from(count) > g.runner.hand.len(),
-            );
-            let money = (q.fee > q.available).then(|| steal_shortfall(q.fee, q.available));
-            let missing = q.clicks > g.runner.clicks
-                || q.missing_target
-                || q.net > 0 && usize::from(q.net) + usize::from(count) > g.runner.hand.len();
-            let extra = missing.then(|| {
-                if let Some(label) = q.printed_price() {
-                    nested("Can’t steal · you must {0}.", label)
-                } else {
-                    nested(
-                        "Additional cost · {0}",
-                        Message::series(q.prices()).expect("unpaid cost"),
-                    )
-                }
-            });
+            let (short, money, extra) = match &q.block {
+                Some(run::StealBlock::Prohibited(reason)) => return explain(v, reason),
+                Some(run::StealBlock::Cost {
+                    grip,
+                    credits,
+                    unpaid,
+                }) => (
+                    *grip,
+                    credits.then(|| steal_shortfall(q.fee, q.available)),
+                    unpaid_costs(p.id, unpaid),
+                ),
+                None => (false, None, None),
+            };
+            let grip = grip_reason("steal", &q.taxes.grip_prints(), q.taxes.grip, short);
             if let Some(hint) = grip
                 .into_iter()
                 .chain(money)
@@ -312,7 +353,7 @@ impl Board<'_> {
             && let Some(cost) = g.trash_cost(p)
         {
             if g.runner_trash_blocked(p) {
-                return explain(v);
+                return explain(v, &g.access_restriction(p));
             }
             if let Some(hint) = trash_terms(g, p, cost) {
                 v.selection.hint = Some(hint);
@@ -1968,7 +2009,7 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
                 }
                 if p.id.card().kind == Kind::Agenda {
                     let q = g.steal_quote(p);
-                    if r.locked || q.restricted {
+                    if matches!(q.block, Some(run::StealBlock::Prohibited(_))) {
                         row["pickVerbMessage"] = msg("Access · can’t steal").fields;
                     } else if q.taxes.net == 0 && q.taxes.clicks == 0 {
                         let hint = match (q.fee, q.printed_price()) {

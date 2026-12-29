@@ -2,6 +2,7 @@
 //! Persist the active instruction and its inputs, never a previously computed
 //! menu. Other effects may move cards while an instruction is suspended.
 
+use crate::resolution::Boundary;
 use crate::triggers::CorpInstruction;
 use crate::{Action, Game, Kind, Phase, Piece, Result, Side, Uid, definition};
 use serde::{Deserialize, Serialize};
@@ -38,7 +39,9 @@ pub use archives::{ArchiveOffer, ArchiveTool};
 pub mod replacement;
 pub(crate) use breach::aside;
 pub(crate) use breach::{hq_candidates, select_hq};
-pub(crate) use breach::{leave_access, resolve_access, trash_after_payment, trash_with_tool};
+pub(crate) use breach::{
+    leave_access, remove_access, resolve_access, trash_after_payment, trash_with_tool,
+};
 mod breakers;
 pub(crate) use breakers::{confirm_break, report_break};
 pub mod interface;
@@ -223,11 +226,16 @@ pub(crate) use targets::{install as install_ice, lease_inward};
 mod tests;
 mod toll;
 pub(crate) use breach::needs_access_credits;
-pub(crate) use breach::prior::did_not_trash;
 pub use breach::prior::{AccessResult, PriorAccess, Restriction};
+pub(crate) use breach::prior::{averted as access_averted, trashed as access_trashed};
 pub use breach::viewed_access;
-pub use breach::{AccessDecision, StealQuote, TrashMethod, access_visible, finish_access};
-pub(crate) use breach::{collect_access_trash, complete_steal, continue_access, pay_printed};
+pub use breach::{
+    AccessDecision, StealBlock, StealQuote, TrashMethod, UnpaidStealCost, access_visible,
+    finish_access,
+};
+pub(crate) use breach::{
+    StealPart, collect_access_trash, complete_steal, continue_access, pay_printed,
+};
 pub use breakers::{BreakPlan, break_plan, tool_plan};
 pub(crate) use breakers::{PaidInteraction, plan_with_pump, select};
 pub use breakers::{breaker, pump_options};
@@ -541,6 +549,10 @@ pub struct Run {
     /// Redirected breaches can suspend across multiple access prompts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) breach_owner: Option<crate::EventRef>,
+    /// The publicly committed copy survives spending its last counter,
+    /// including in a simulation that does not allocate journal entries.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    breach_source: Option<crate::Source>,
     /// A run-end trigger can start another run before the remaining
     /// reactions, including the Corp's, have finished.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1003,7 +1015,7 @@ impl Run {
                         .filter_map(|outer| outer.encounter.trigger_parent),
                 )
                 .flat_map(crate::EventRef::receipts)
-                .chain(r.breaking.iter().flat_map(breakers::Selection::receipts))
+                .chain(r.break_selections().flat_map(breakers::Selection::receipts))
                 .chain(
                     r.trash_on_end
                         .iter()
@@ -1310,15 +1322,14 @@ pub fn start(
         }
         return Err("Invalid run target");
     }
-    if source.is_none() && g.funding.is_none() {
-        g.start_rule(crate::Rule::Run);
-    }
-    let site = g.server(server).ok_or("Missing server")?;
-    let fee = if source.is_none() {
-        fees::basic(g, site)
-    } else {
-        fees::quote(g, site)
+    let Some(uid) = source else {
+        if g.funding.is_none() {
+            g.start_rule(crate::Rule::Run);
+        }
+        return pay_initiation(g, server, source, spec);
     };
+    let site = g.server(server).ok_or("Missing server")?;
+    let fee = fees::quote(g, site);
     // Selecting the destination loads the event even when a separate
     // initiation decision still has to be made. Spending from the bank
     // requires an active run, as enforced by pay::accounts.
@@ -1329,12 +1340,79 @@ pub fn start(
         g.fund_run_event(uid, spec.credits, None)?;
     }
     if !fee.free() {
-        if let Some(source) = source {
-            return confirm_initiation(g, server, source, spec);
-        }
-        fee.pay(g, server, true)?;
+        return confirm_initiation(g, server, uid, spec);
     }
     enter(g, server, position, source, spec)
+}
+
+/// A destination and its initiator are committed before the first debit.
+/// Observers may change protection or make that destination impossible.
+/// Only the remaining instruction resumes, never the price or the choice.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct PaidInitiation {
+    caller: Option<RunOwner>,
+    server: String,
+    source: Option<Uid>,
+    spec: trace7_cards::Run,
+}
+
+impl PaidInitiation {
+    pub(crate) fn resume(self, g: &mut Game) -> Result<()> {
+        if RunOwner::current(g) != self.caller {
+            return Ok(());
+        }
+        let Some(site) = g
+            .server(&self.server)
+            .filter(|s| fees::prohibition(g, s).is_none())
+        else {
+            // A follow-up stays inside the outer run-end window. A lost
+            // site is neither an unsuccessful run nor a refused payment.
+            if self.caller.is_some() {
+                g.phase = Phase::Run;
+                g.side = Side::Runner;
+                return Ok(());
+            }
+            return g.after_action();
+        };
+        enter(g, &self.server, site.ice.len(), self.source, self.spec)
+    }
+}
+
+pub(crate) fn pay_initiation(
+    g: &mut Game,
+    server: &str,
+    source: Option<Uid>,
+    spec: trace7_cards::Run,
+) -> Result<()> {
+    let site = g.server(server).ok_or("Missing server")?;
+    let fee = if source.is_none() {
+        fees::basic(g, site)
+    } else {
+        fees::quote(g, site)
+    };
+    if fee.free() {
+        return enter(g, server, site.ice.len(), source, spec);
+    }
+    if !crate::resolution::WRITE_FRAMES {
+        let position = site.ice.len();
+        fee.pay(g, server, source.is_none())?;
+        return enter(g, server, position, source, spec);
+    }
+    let paid = PaidInitiation {
+        caller: RunOwner::current(g),
+        server: server.to_owned(),
+        source,
+        spec,
+    };
+    let checkpoint = if fee.credits > 0 && fee.clicks > 0 {
+        g.begin_cost_group()
+    } else {
+        g.before_cost()
+    };
+    fee.pay(g, server, source.is_none())?;
+    checkpoint.finish(g, paid, PaidInitiation::resume, |paid| {
+        crate::effects::Task::PaidInitiation(Box::new(paid))
+    })
 }
 
 /// A standalone breach owns a separate access window and resumes the interrupted
@@ -1344,7 +1422,7 @@ struct Interrupted {
     phase: Phase,
     side: Side,
     passed: bool,
-    pending: usize,
+    pending: Boundary,
     /// A nested breach belongs to its initiating instruction, even if
     /// an intervening access or paid window replaced the current scope.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1451,9 +1529,12 @@ impl Run {
         self.interrupted.is_some()
     }
 
-    pub(crate) fn entry_question(&self) -> Option<(RunOwner, Window, Option<Uid>)> {
-        matches!(self.phase, Window::Enter | Window::EncounterToll)
-            .then_some((self.owner, self.phase, self.focus))
+    pub(crate) fn entry_question(&self) -> Option<(EncounterOwner, Window, Option<Uid>)> {
+        matches!(self.phase, Window::Enter | Window::EncounterToll).then_some((
+            self.encounter_owner(),
+            self.phase,
+            self.focus,
+        ))
     }
 
     pub(crate) fn awaiting_subroutine_choice(&self) -> bool {
@@ -1569,7 +1650,7 @@ fn interrupt(g: &mut Game, server: &str, skip_root: bool, during_run: bool) -> R
         phase: g.phase,
         side: g.side,
         passed: g.passed,
-        pending: g.queue.len(),
+        pending: g.boundary(),
         access_scope: g.queue.suspend(),
         during_run,
         skip_root,
@@ -1597,6 +1678,7 @@ fn open_window(
         owner,
         started: None,
         breach_owner: None,
+        breach_source: None,
         suspended,
         interrupted: None,
         forced: Vec::new(),
@@ -1833,7 +1915,7 @@ pub(crate) fn set_initial_position(g: &mut Game) {
 }
 
 fn start_reactions(g: &mut Game) -> Result<()> {
-    let start = g.queue.len();
+    let start = g.boundary();
     crate::heist::systems::run_start(g)?;
     // The active player resolves their run-start effects before the
     // defender. Queue the defender first so a Runner choice can suspend.
@@ -1868,8 +1950,8 @@ fn start_reactions(g: &mut Game) -> Result<()> {
     );
     g.order_instructions_for(Event::RunStarted, None, pending)?;
     crate::runner::run_start(g)?;
-    if g.queue.len() > start {
-        g.queue.insert(start, crate::effects::Task::SetRunPosition);
+    if start.advanced(g) {
+        start.defer(g, crate::effects::Task::SetRunPosition);
     }
     Ok(())
 }

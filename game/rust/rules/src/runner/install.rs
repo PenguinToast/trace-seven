@@ -1029,7 +1029,7 @@ fn place(g: &mut Game, incoming: Piece, replacing: Vec<Uid>) -> Result<()> {
     // The trash is a prerequisite for this installation. Its destination
     // may be a Corp choice. Preserve an already selected split payment,
     // but don't spend it or activate the incoming copy during that choice.
-    if !g.runner_state.heap_targets.is_empty() {
+    if g.replacing_heap() {
         // Only older saves can still have a fully reserved debit here.
         // That reservation keeps its own review open for validation.
         let install = g

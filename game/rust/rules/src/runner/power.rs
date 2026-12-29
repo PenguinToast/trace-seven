@@ -17,9 +17,12 @@ pub(super) fn resume(g: &mut Game, source: Uid, choice: &Choice) -> Result<()> {
     let Choice::Amount(n) = *choice else {
         return Err(INVALID);
     };
-    if n > 0 {
-        pay::ability_pay(g, source, n)?;
-        g.add_power(source, n)?;
+    finish(g)?;
+    if n == 0 {
+        return Ok(());
     }
-    finish(g)
+    let target = g.piece(source).ok_or(INVALID)?.installation_id();
+    let at = g.before_cost();
+    pay::ability_pay(g, source, n)?;
+    super::After::PowerPurchase { target, amount: n }.paid(g, at)
 }

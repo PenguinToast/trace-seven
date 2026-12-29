@@ -325,7 +325,7 @@ pub(crate) fn resolve_bound(
         Cost::Power(n) => g.spend_power(uid, n)?,
         _ => return Err(INVALID),
     }
-    effects(g, uid, a)
+    checkpoint.defer_effects(g, |g| effects(g, uid, a))
 }
 
 #[cfg(test)]

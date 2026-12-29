@@ -233,8 +233,7 @@ impl Game {
         }
         match self.phase {
             Phase::Choice if !self.corp_instructions().is_empty() => {
-                self.queue
-                    .insert(self.queue.len() - 1, Task::Scheduled(plan));
+                self.before_top().defer(self, Task::Scheduled(plan));
             }
             Phase::Runner => self.queue.push(Task::Scheduled(plan)),
             _ if self.phase == Phase::Run || self.replacement_order().is_some() => {
@@ -250,10 +249,8 @@ impl Game {
         owner: Side,
         live: impl Iterator<Item = (InstructionId, Uid, Event)>,
     ) -> Option<InstructionId> {
-        let task = self.queue.last()?;
-        if !matches!(task, Task::Scheduled(plan) if plan.owner == owner)
-            || self.suspended_by_run(self.queue.len(), task)
-        {
+        let (_, task) = self.current_instructions().next()?;
+        if !matches!(task, Task::Scheduled(plan) if plan.owner == owner) {
             return None;
         }
         let Task::Scheduled(mut plan) = self.queue.pop()? else {
@@ -280,11 +277,7 @@ impl Game {
     /// A nested access, encounter or run must leave the caller's stack
     /// intact. Removing a marker below it would also shift its return depth.
     fn stack_order(&self) -> Option<(usize, &Schedule)> {
-        self.queue
-            .iter()
-            .enumerate()
-            .rev()
-            .take_while(|(i, task)| !self.suspended_by_run(i + 1, task))
+        self.current_instructions()
             .find_map(|(i, task)| match task {
                 Task::Scheduled(plan) => Some((i, plan)),
                 _ => None,

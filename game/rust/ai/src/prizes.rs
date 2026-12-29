@@ -1,5 +1,6 @@
 //! Shared point valuation and sampling without replacement.
 use super::{Kind, Modifier, PrintId, Server, Visible, definition};
+use trace7_rules::cards::combat::AccessSite;
 use trace7_rules::{
     Side,
     cards::behavior::{ScoreEntry, Scoring},
@@ -18,7 +19,81 @@ impl ContestGrip {
     }
 }
 
+#[derive(Default)]
+pub(crate) struct Taxes {
+    pub(crate) pool: i64,
+    pub(crate) clicks: i64,
+    pub(crate) grip: i64,
+    pub(crate) points: i64,
+    pub(crate) advancement: i64,
+}
+
+impl Taxes {
+    /// Printed costs apply only to active text. Global and local taxes
+    /// still apply to the physical card and its actual advancements.
+    pub(crate) fn steal_cost(
+        &self,
+        advancement: i64,
+        text: Option<&super::Definition>,
+    ) -> crate::plans::budget::Spend {
+        crate::plans::budget::Spend {
+            credits: (self.pool
+                + self.advancement * advancement
+                + text.map_or(0, |d| i64::from(d.steal_fee)))
+            .max(0),
+            clicks: self.clicks + text.map_or(0, |d| i64::from(d.steal_clicks)),
+            cards: self.grip + text.map_or(0, steal_cards),
+        }
+    }
+
+    /// Forecast a fresh agenda from public information. At the actual
+    /// decision the rules quote the physical copy, including its counters.
+    pub(crate) fn steal_points(&self, id: PrintId, origin: AccessSite, suppressed: bool) -> i64 {
+        let points = entry_points(
+            id,
+            trace7_rules::Side::Runner,
+            origin == AccessSite::Archives,
+            suppressed,
+        );
+        i64::from(points) - self.points
+    }
+}
+
 impl super::Seat<'_> {
+    pub(crate) fn steal_taxes(&self, site: &Server) -> Taxes {
+        self.taxes_with_local(SiteTax::active(site))
+    }
+
+    pub(crate) fn taxes_with_local(&self, local: SiteTax) -> Taxes {
+        let mut tax = Taxes {
+            pool: local.credits,
+            clicks: local.clicks,
+            grip: local.grip + local.net,
+            ..Default::default()
+        };
+        let cards = self
+            .view
+            .servers
+            .iter()
+            .flat_map(|site| site.root.iter().filter(|p| p.rezzed))
+            .chain(&self.view.corp.scored)
+            .chain(self.rig())
+            .filter(|p| !p.suppressed)
+            .filter_map(|p| p.id)
+            .chain(self.view.corp.active_current)
+            .chain(self.view.active_lockdown)
+            .chain(self.view.runner.active_current);
+        for modifier in cards.filter_map(definition).flat_map(|d| d.modifiers) {
+            match *modifier {
+                Modifier::StealTax(n) => tax.pool += i64::from(n),
+                Modifier::StealTaxPerAdvancement(n) => tax.advancement += i64::from(n),
+                Modifier::RunnerPointTax(n) => tax.points += i64::from(n),
+                _ => (),
+            }
+        }
+        tax
+    }
+
     pub(crate) fn root_entry_fee(&self, site: &Server) -> i64 {
         if matches!(site.id.as_str(), "hq" | "rd" | "archives") {
             return 0;
@@ -53,7 +128,7 @@ impl super::Seat<'_> {
         bank: i64,
         advancement: i64,
     ) -> ContestGrip {
-        use trace7_rules::cards::{Event, behavior::Damage, combat::AccessSite, effects};
+        use trace7_rules::cards::{Event, behavior::Damage, effects};
         if self.flatline_blocked() {
             return ContestGrip {
                 raw: steal_cards(d),
@@ -255,16 +330,22 @@ impl SiteTax {
     }
 
     /// A bid can unlock a steal only if independent restrictions allow it.
+    /// Suppression blanks a printed net cost, never a server's extra cost.
+    /// Preventing the cost is different from surviving an access hit.
     pub(super) fn permits(
         self,
-        runner: &trace7_rules::observation::Player,
+        seat: &super::Seat<'_>,
         id: PrintId,
         archives: bool,
+        text: Option<&super::Definition>,
     ) -> bool {
+        let runner = &seat.view.runner;
         let limits = &runner.steal_limits;
         Self::may_steal(runner, archives)
             && !limits.denied.contains(&id)
             && (!self.copy || runner.scored.iter().any(|p| p.id == Some(id)))
+            && !((self.net > 0 || text.is_some_and(|d| d.steal_net > 0))
+                && seat.prevents_net_costs())
     }
 
     pub(super) fn from_print(id: PrintId) -> Self {

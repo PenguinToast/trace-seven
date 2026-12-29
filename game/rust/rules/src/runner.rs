@@ -927,13 +927,13 @@ pub(crate) fn install_reverse(
         g.runner_state.cancel_install();
         return Ok(());
     }
+    reactions::set_return(g, (g.phase, g.side))?;
     let mut incoming = g.take(uid)?;
     incoming.id = reverse;
     let flip = g.record_occurrence(crate::Occurrence::Flipped(crate::Source::from(&incoming)));
     // Installing the reverse is a new instruction. Its costs and initial
     // counters belong to the installation, not the event on the front.
     g.start_rule_from(crate::Rule::Install, flip);
-    g.runner_state.return_to = Some((g.phase, g.side));
     // The run event stopped resolving before the reverse's installation.
     install::begin(g, incoming, crate::Location::Other)
 }
@@ -957,7 +957,7 @@ pub(crate) fn install_revealed_top(g: &mut Game, uid: Uid) -> Result<()> {
     }
     let mut card = g.take(uid)?;
     card.faceup = true;
-    g.runner_state.return_to = Some((g.phase, g.side));
+    reactions::set_return(g, (g.phase, g.side))?;
     install::begin(g, card, crate::Location::Deck)
 }
 
@@ -966,11 +966,11 @@ pub(crate) fn eligible_free(g: &Game, p: &Piece) -> bool {
 }
 
 pub(crate) fn install_on_source(g: &mut Game, source: Uid, uid: Uid) -> Result<()> {
+    reactions::set_return(g, (g.phase, g.side))?;
     let from = g.location_before_move(uid);
     let mut card = g.take(uid)?;
     card.faceup = true;
     card.host = Some(source);
-    g.runner_state.return_to = Some((g.phase, g.side));
     g.offer_free_install(source);
     g.runner_state.select_install(uid, from, None, None);
     install::install_on_source(g, card)
@@ -999,7 +999,7 @@ fn install_free_from(
     }
     let mut p = g.take(uid)?;
     p.faceup = true;
-    g.runner_state.return_to = Some((g.phase, g.side));
+    reactions::set_return(g, (g.phase, g.side))?;
     if !g.runner_state.free_install() {
         g.offer_free_install(uid);
     }
@@ -1027,7 +1027,7 @@ pub(crate) fn install_heap_program(g: &mut Game, uid: Uid) -> Result<()> {
     if g.runner_state.return_to.is_some() || !heap_programs(g).any(|p| p.uid == uid) {
         return Err(INVALID);
     }
-    g.runner_state.return_to = Some((g.phase, g.side));
+    reactions::set_return(g, (g.phase, g.side))?;
     install::from_pile(g, uid, crate::Location::Discard)
 }
 
@@ -1741,17 +1741,21 @@ fn use_ability(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
     } else {
         g.effects(Runner, uid, ability.effects())?;
     }
-    if let Some(extra) = ability.extra {
-        g.effects(Runner, uid, extra.effects)?;
+    // A printed additional cost can itself suspend. In particular the
+    // trash and core damage on Light the Fire form one activation cost.
+    // Hold the trash observers below that damage and above the paid run.
+    if ability.extra.is_some()
+        && matches!(
+            ability.cost,
+            Cost::ClickAndTrash(_) | Cost::ClickAndPay(_) | Cost::ClickThenPay(_)
+        )
+    {
+        let _ = g.begin_cost_group();
     }
     match ability.cost {
         Cost::ClickThenPay(n) => crate::pay::ability_pay(g, uid, n)?,
         Cost::ClickAndPay(n) => crate::pay::activation(g, n)?,
         Cost::ClickAndTrash(_) => g.trash_for_ability(uid)?,
-        Cost::ClickVirus(n) => {
-            g.after_action()?;
-            return virus::spend(g, uid, n, virus::Then::Done);
-        }
         Cost::ClickPower(n) => {
             let purpose = match ability.effects() {
                 [Effect::Draw(count)] => Some(crate::CounterPurpose::Draw {
@@ -1768,7 +1772,14 @@ fn use_ability(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
         }
         _ => (),
     }
-    g.after_action()
+    if let Some(extra) = ability.extra {
+        g.effects(Runner, uid, extra.effects)?;
+    }
+    g.after_action()?;
+    if let Cost::ClickVirus(n) = ability.cost {
+        return virus::spend(g, uid, n, virus::Then::Done);
+    }
+    Ok(())
 }
 
 pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
@@ -2192,8 +2203,9 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
         Action::RemoveTag => {
             let price = g.basic_tag_removal().ok_or(INVALID)?;
             g.spend(Runner, 1)?;
+            let at = g.before_cost();
             crate::pay::pay_remove_tag(g, price)?;
-            g.remove_paid_tag()?;
+            After::RemoveTag.paid(g, at)?;
             g.after_action()
         }
         _ => Err(INVALID),
@@ -2609,6 +2621,9 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
         RunnerEffect::ReturnSelfToGrip => {
             if g.rig.iter().any(|p| p.uid == uid) {
                 g.return_to_hand(uid)?;
+            } else if g.runner.resolving.iter().any(|p| p.uid == uid) {
+                let event = g.detach(uid)?;
+                g.give_to_hand(event, crate::Location::Resolving);
             }
             Ok(())
         }

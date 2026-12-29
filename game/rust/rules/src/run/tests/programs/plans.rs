@@ -648,17 +648,49 @@ fn a_payment_interrupt_invalidates_only_the_extra_break_target() {
     let mut g = table();
     let ice = install(&mut g, "endless_eula");
     let breaker = install(&mut g, "corroder");
-    install(&mut g, "e3_feedback_implants");
+    let extra = install(&mut g, "e3_feedback_implants");
+    install(&mut g, "stick_and_poke");
     begin(&mut g, true);
-    selection(&mut g, breaker, &[0]).unwrap();
+    assert!(active(&g).unwrap().subs[0].granted);
+    selection(&mut g, breaker, &[1]).unwrap();
     spend_overclock(&mut g, 1, 0);
-    g.apply_break(Action::Answer(true), &g.uid(ice), vec![4])
-        .unwrap();
-    spend_overclock(&mut g, 1, 1);
-    decline_damage(&mut g);
-    let mut resumed = restore(&g);
-    resumed.apply(Encounter(Choice::Sub(2))).unwrap();
-    assert_eq!(broken(&resumed), [0, 2]);
+    let credits = g.runner.credits;
+    for planned in [false, true] {
+        let mut paid = restore(&g);
+        if planned {
+            paid.apply_break(Action::Answer(true), &g.uid(ice), vec![0])
+                .unwrap();
+        } else {
+            paid.apply(Action::Answer(true)).unwrap();
+        }
+        let mut paid = restore(&paid);
+        spend_overclock(&mut paid, 1, 1);
+        assert_eq!(active(&paid).unwrap().phase, Window::EncounterIce);
+        assert_eq!(broken(&paid), [1]);
+        for remove in [false, true] {
+            let mut resumed = restore(&paid);
+            if remove {
+                current(&mut resumed).unwrap().grants.clear();
+                crate::run::encounter::refresh_rows(&mut resumed).unwrap();
+            }
+            decline_damage(&mut resumed);
+            let mut resumed = restore(&resumed);
+            if remove || !planned {
+                assert_eq!(active(&resumed).unwrap().phase, Window::Break);
+                resumed
+                    .apply(Encounter(Choice::Sub(if remove { 2 } else { 0 })))
+                    .unwrap();
+            }
+            let expected = if remove { [0, 2] } else { [0, 1] };
+            assert_eq!(broken(&resumed), expected);
+            assert_eq!(
+                active(&resumed).unwrap().subs[if remove { 2 } else { 0 }].by,
+                Some(extra)
+            );
+            assert_eq!(resumed.runner.credits, credits);
+            assert_eq!(crate::view::recorded(&resumed, Runner)["run"]["credits"], 4);
+        }
+    }
 }
 
 #[test]

@@ -151,6 +151,7 @@ pub(crate) use planning::InstallMove;
 pub(crate) use planning::heap::HeapInstall;
 mod preparation;
 mod pressure;
+mod prize;
 mod raid_choices;
 mod receipts;
 mod rig;

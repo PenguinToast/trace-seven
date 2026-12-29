@@ -106,7 +106,7 @@ impl Seat<'_> {
         let r = &self.view.runner;
         let due = self.return_steal(
             site,
-            (id, target.counters.advancement),
+            prize::Agenda::installed(id, target),
             prizes::SiteTax::forecast(site, w.corp),
         )?;
         // The same deadline applies from both seats. The Corp may

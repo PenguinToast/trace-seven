@@ -10,7 +10,7 @@ impl Game {
         let run = self.run.as_ref()?;
         if self.phase != Phase::Run
             || self.is_finished()
-            || self.funding.is_some()
+            || self.answer_overlay()
             || run.suspended.is_some()
             || run.early.is_some()
         {
@@ -37,7 +37,7 @@ impl Game {
         let run = self.run.as_ref()?;
         if self.phase != Phase::Run
             || self.is_finished()
-            || self.funding.is_some()
+            || self.answer_overlay()
             || run.suspended.is_some()
             || run.early.is_some()
         {

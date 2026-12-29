@@ -339,6 +339,17 @@ and forecasts of what the ability could pay right now.
 
 ### Evolving replay records
 
+A payment records a card with a reference or a pool or run account
+without one. Every contribution in `remaining` follows that same rule.
+An access surcharge belongs to its specific operation. For example, a
+discard-only instruction needs a source, target and count, while a
+Stealth trash records its credit amount and the power counter. A reply
+carries its amount or answer. A central access names the server. The
+[reader](engine/playbackMove.ts) derives the TypeScript variants and
+their validators from the same field declarations. Preserve meaningful
+zeroes and reject contradictory known operands even when an extension
+field can be ignored. Render the current wording from the accepted facts.
+
 An addition can stay in v3 when an older reader can safely omit it. The producer must supply everything that reader needs to display the same play with the same visibility. For example, a card slot retains the English title while identifying one of several public designs.
 
 ```diff

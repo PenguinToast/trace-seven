@@ -9,7 +9,7 @@ pub(super) enum TrashOutcome {
     Prevented,
     Trashed {
         movement: Option<EventRef>,
-        reaction_depth: usize,
+        reaction_depth: crate::resolution::Boundary,
     },
 }
 
@@ -208,7 +208,7 @@ impl Game {
     }
 
     fn commit_rezzed_trash(&mut self, group: RezzedTrash, redirects: &[Redirect]) -> Result<()> {
-        let depth = self.queue.len();
+        let depth = self.boundary();
         let loss = Trash {
             actor: Some(Side::Corp),
             reveal: false,
@@ -278,9 +278,10 @@ impl Game {
             reaction_depth,
         } = outcome
         else {
-            run::did_not_trash(self, uid);
+            run::access_averted(self, uid);
             return Ok(());
         };
+        run::access_trashed(self, uid);
         // Solving the objective closes the access and clears the stack.
         if self.is_finished() {
             return Ok(());
@@ -288,13 +289,12 @@ impl Game {
         // Capture eligibility now. The tool follows ordinary trash reactions,
         // then the earned access observers resolve under the original trash.
         if let Some(reward) = reward {
-            self.queue.insert(reaction_depth, reward);
+            reaction_depth.defer(self, reward);
         }
         let pending = runner::access_trash(self, uid, priced);
         if !pending.is_empty() {
             self.during_event(movement, |g| {
-                g.queue
-                    .insert(reaction_depth, Task::RunnerTriggers(pending));
+                reaction_depth.defer(g, Task::RunnerTriggers(pending));
             });
         }
         Ok(())

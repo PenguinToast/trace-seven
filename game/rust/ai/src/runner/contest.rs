@@ -572,16 +572,16 @@ impl Seat<'_> {
             ) {
                 return 0.;
             }
-            let Some(due) = self.return_steal(
+            let Some(price) = self.quote_agenda(
                 site,
-                (id, face.counters.advancement),
+                prize::Agenda::installed(id, face),
                 prizes::SiteTax::active(site),
+                false,
             ) else {
                 return 0.;
             };
-            let points =
-                self.steal_taxes(site)
-                    .steal_points(id, AccessSite::Installed, face.suppressed);
+            let points = price.points;
+            let due = price.total();
             if due.credits > funds.cash + funds.temporary
                 || due.clicks > after.clicks
                 || due.cards + self.contest_retaliation(id, points) > funds.cards

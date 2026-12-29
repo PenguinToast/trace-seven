@@ -21,6 +21,17 @@ type Fact<F extends Fields> =
   { [K in keyof F as undefined extends Value<F[K]> ? never : K]: Value<F[K]> } &
   { [K in keyof F as undefined extends Value<F[K]> ? K : never]?: Value<F[K]> }
 
+// Each wire kind may have several disjoint shapes. Keep fields absent
+// from a variant unassignable, even when a caller supplies a variable.
+type Shape = Fields | readonly Fields[]
+type Keys<F> = F extends Fields ? keyof F : never
+type Variant<F, K extends PropertyKey = Keys<F>> = F extends Fields
+  ? Fact<F> & Partial<Record<Exclude<K, keyof F>, never>> : never
+type Decoded<S extends Shape> = S extends readonly Fields[] ? Variant<S[number]> : Variant<S>
+function shapes(schema: Shape): readonly Fields[] {
+  return Array.isArray(schema) ? schema : [schema as Fields]
+}
+
 function oneOf<const T extends readonly string[]>(...values: T): Guard<T[number]> {
   return (x): x is T[number] => typeof x === 'string' && values.includes(x)
 }
@@ -52,8 +63,18 @@ const ref: Guard<CardRef> = (x): x is CardRef => {
 }
 const actor = oneOf('corp', 'runner')
 const source = optional(ref)
-const payment = { account: oneOf('card', 'run', 'pool'), source, credits: count }
-const contribution: Guard<Fact<typeof payment>> = (x): x is Fact<typeof payment> => exact(x, payment)
+const payment = [
+  { account: oneOf('run', 'pool'), credits: count },
+  { account: oneOf('card'), credits: count, source: ref },
+] as const
+const contribution: Guard<Decoded<typeof payment>> = (x): x is Decoded<typeof payment> =>
+  payment.some(shape => exact(x, shape))
+const answer: Guard<boolean> = (x): x is boolean => typeof x === 'boolean'
+const namedSource: Guard<Extract<CardRef, { id: string }>> = (x): x is Extract<CardRef, { id: string }> =>
+  ref(x) && 'id' in x
+const breakerCopy: Guard<{id: string; uid: string}> = (x): x is {id: string; uid: string} =>
+  namedSource(x) && x.uid !== undefined
+const rowNumber: Guard<number> = (x): x is number => count(x) && x > 0
 const purpose = optional(oneOf('access', 'markIce', 'hostOnIce', 'host', 'install', 'replace', 'trash', 'discard',
   'recover', 'order', 'run', 'targetServer', 'mode', 'jackOut', 'fireSub', 'playOperation', 'moveUpgrade',
   'advance', 'removeAdvancement', 'derez', 'recycle', 'returnToDeck', 'draw', 'forfeit', 'psiBid',
@@ -77,9 +98,13 @@ const surcharges = {
 type AccessCost = {
   [K in keyof typeof surcharges]: { kind: K } & Fact<(typeof surcharges)[K]>
 }[keyof typeof surcharges]
-const accessCost = optional((x): x is AccessCost => !!x && typeof x === 'object' && 'kind' in x &&
-  typeof x.kind === 'string' && Object.hasOwn(surcharges, x.kind) &&
-  exact(x, { kind: oneOf(x.kind), ...surcharges[x.kind as keyof typeof surcharges] }))
+function extra<K extends keyof typeof surcharges>(...kinds: K[]): Guard<Extract<AccessCost, { kind: K }>> {
+  return (x): x is Extract<AccessCost, { kind: K }> =>
+    kinds.some(kind => exact(x, { kind: oneOf(kind), ...surcharges[kind] }))
+}
+const ordinaryAbility: Guard<string> = (x): x is string => mode(x) && x !== 'discard-only'
+const captioned = { actor, source: optional(namedSource), instruction: message }
+const uncaptioned = { actor, purpose, source, ...cost }
 const cardAction = { actor, card: ref, ...cost }
 const targets = list(ref)
 // A recording can refine a named trigger with its localized instruction.
@@ -107,9 +132,21 @@ const facts = {
   credit: { actor }, draw: { actor }, purge: { actor }, 'remove-tag': { actor },
   run: { actor, server, ...cost }, approach: { actor, server, ice: optional(ref) },
   play: cardAction, rez: cardAction, score: cardAction, advance: cardAction, expend: cardAction,
-  trash: { ...cardAction, source, accessCost }, steal: { ...cardAction, accessCost }, leave: { actor, card: ref },
-  install: { ...cardAction, server: optional(server), host: optional(ref), removed: optional(targets) },
-  ability: { actor, source, accessCost, target: optional(ref), mode: optional(mode), index: optional(count), ...cost },
+  trash: [
+    { ...cardAction, source },
+    { actor, card: ref, source, credits: optional(count), accessCost: extra('return') },
+    { actor, card: ref, source: ref, credits: count, accessCost: extra('powerAndStealth') },
+    { actor, card: ref, source: ref, accessCost: extra('virus', 'grip', 'sacrifice') },
+  ] as const,
+  steal: { ...cardAction, accessCost: optional(extra('steal')) }, leave: { actor, card: ref },
+  install: [
+    { ...cardAction, server: optional(server), removed: optional(targets) },
+    { ...cardAction, host: ref, removed: optional(targets) },
+  ] as const,
+  ability: [
+    { actor, source, target: optional(ref), mode: optional(ordinaryAbility), index: optional(count), ...cost },
+    { actor, source: ref, target: ref, mode: oneOf('discard-only'), accessCost: extra('discardOnly') },
+  ] as const,
   subtypes: { actor, source, types: list(oneOf(...iceKinds2026)) },
   'stealth-pump': { actor, source, change: strength },
   'counter-pump': { actor, source, counter: oneOf(...pumpCounters), strengthGain: optional(count) },
@@ -122,13 +159,20 @@ const facts = {
   select: { actor, targets, purpose, source },
   'archives-pass': { actor, tools: targets, targets: optional(targets) },
   bid: { actor, contest: oneOf('psi', 'trace'), credits: count, source },
-  pay: { actor, ...payment, remaining: optional(list(contribution)) },
-  choice: { actor, purpose, source, rowBreaker: source, reply: optional(oneOf('powerAccess', 'virusAccess', 'freeAccess', 'deposit')), instruction: optional(message), server: optional(server), mode: optional(mode), amount: optional(count),
-    answer: optional((x): x is boolean => typeof x === 'boolean'), ...cost },
-} satisfies Record<string, Fields>
+  pay: payment.map(share => ({ actor, ...share, remaining: optional(list(contribution)) })),
+  choice: [
+    { actor, source: optional(namedSource), reply: oneOf('powerAccess', 'virusAccess', 'deposit'), amount: count },
+    { actor, source: optional(namedSource), reply: oneOf('freeAccess'), answer },
+    { actor, source: ref, mode: oneOf('order', 'copy', 'keep-paid'), amount: rowNumber },
+    { actor, source: ref, mode: oneOf('keep'), amount: rowNumber, rowBreaker: optional(breakerCopy) },
+    { ...captioned, amount: count }, { ...captioned, answer }, { ...captioned, mode },
+    { ...uncaptioned, amount: count }, { ...uncaptioned, answer },
+    { ...uncaptioned, mode }, { ...uncaptioned, server }, uncaptioned,
+  ] as const,
+} satisfies Record<string, Shape>
 
 export type PlaybackMove = {
-  [K in keyof typeof facts]: { kind: K } & Fact<(typeof facts)[K]>
+  [K in keyof typeof facts]: { kind: K } & Decoded<(typeof facts)[K]>
 }[keyof typeof facts]
 
 export type BasicClicks = { basicDraw: number; basicCredit: number }
@@ -146,34 +190,17 @@ export function advanceBasicClicks(counts: BasicClicks | undefined, side: Side, 
 export function validPlaybackMove(value: unknown): value is PlaybackMove {
   if (!value || typeof value !== 'object' || !('kind' in value) || typeof value.kind !== 'string' ||
       !Object.hasOwn(facts, value.kind)) return false
-  if (!exact(value, { kind: oneOf(value.kind), ...facts[value.kind as keyof typeof facts] })) return false
+  const kind = value.kind as keyof typeof facts
+  if (!shapes(facts[kind]).some(row => exact(value, { kind: oneOf(kind), ...row }))) return false
   const move = value as PlaybackMove
-  if ('accessCost' in move && move.accessCost) {
-    const kind = move.accessCost.kind
-    if (kind === 'steal' ? move.kind !== 'steal' : kind === 'discardOnly' ? move.kind !== 'ability' :
-      move.kind !== 'trash' || (kind !== 'return' && !move.source)) return false
-    if (kind === 'powerAndStealth' && move.credits === undefined) return false
-  }
-  if (move.kind === 'choice' && move.rowBreaker &&
-      (move.mode !== 'keep' || !move.amount || !move.source || !('id' in move.rowBreaker) || !move.rowBreaker.uid || move.instruction || move.answer !== undefined || move.server)) return false
-  if (move.kind === 'choice' && move.reply) {
-    if (move.instruction || move.mode || move.server || (move.source && !('id' in move.source))) return false
-    return move.reply === 'freeAccess'
-      ? move.answer !== undefined && move.amount === undefined
-      : move.amount !== undefined && move.answer === undefined
-  }
-  if (move.kind === 'choice' && move.instruction) {
-    if (move.source && !('id' in move.source)) return false
-    if ([move.answer, move.amount, move.mode].filter(x => x !== undefined).length !== 1 || move.server) return false
-  }
-  if (move.kind === 'install' && move.host && move.server) return false
   if (move.kind === 'order' && move.deck && move.targets.some(t => 'instruction' in t)) return false
   return move.kind !== 'timing' || !!parseStop('stop/' + move.window + '/' + move.policy, move.actor)
 }
 
 // Discard additions only. Keep fields known on *any* variant so a hidden
 // target with an id or a private move with a card still fails validation.
-const moveKeys = new Set(['kind', 'menu', ...Object.values(facts).flatMap(Object.keys)])
+const moveKeys = new Set(['kind', 'menu', ...Object.values(facts).flatMap(shapes).flatMap(Object.keys)])
+const surchargeKeys = new Set([...moveKeys, ...Object.values(surcharges).flatMap(Object.keys)])
 const refKeys = new Set([...references.flatMap(Object.keys), 'instruction'])
 function knownReference(value: unknown): unknown {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return value
@@ -189,13 +216,20 @@ export function readPlaybackMove(value: unknown): PlaybackMove {
     // Preserve only recognized fields within structured costs and card references.
     for (const [key, field] of Object.entries(move)) {
       if (key === 'message' || key === 'instruction') move[key] = recordedMessage(field)
-      else if (key === 'cardPayment' || key === 'accessCost') continue
+      else if (key === 'cardPayment') continue
+      else if (key === 'accessCost' && field && typeof field === 'object' && !Array.isArray(field)) {
+        move[key] = Object.fromEntries(Object.entries(field).filter(([key]) => surchargeKeys.has(key)))
+      }
       else if ((key === 'counterBoost' || key === 'breakCounter') && field && typeof field === 'object' && !Array.isArray(field)) {
         const { type, count } = field as CounterCost
         move[key] = { type, count }
       } else if (key === 'remaining' && Array.isArray(field) && field.length <= 512) {
-        move[key] = field.map(s => s && { account: s.account, credits: s.credits,
-          ...(s.source !== undefined && { source: knownReference(s.source) }) })
+        move[key] = field.map(s => {
+          if (!s || typeof s !== 'object' || Array.isArray(s)) return s
+          const part = Object.fromEntries(Object.entries(s).filter(([key]) => moveKeys.has(key)))
+          if ('source' in part) part.source = knownReference(part.source)
+          return part
+        })
       } else if (Array.isArray(field) && field.length <= 512) move[key] = field.map(knownReference)
       else move[key] = knownReference(field)
     }
@@ -277,7 +311,8 @@ function surcharge(cost?: AccessCost): Message | undefined {
     case 'powerAndStealth': return parts(counter(1, 'power'), returned)
     case 'virus': return parts(counter(cost.count, 'virus'), returned)
     case 'sacrifice': return parts(msg('Trash this card'), msg('Draw {0}', cost.draw), returned)
-    case 'grip': case 'discardOnly': return parts(msg('Trash {0}', parts(msg('Grip'), msg('{0}', cost.count))), returned)
+    case 'grip': case 'discardOnly': return parts(cost.count === 1
+      ? msg('Trash a card from the grip') : msg('Trash {0} cards from your grip', cost.count), returned)
   }
 }
 
@@ -378,7 +413,7 @@ export function moveMessage(move: PlaybackMove, before?: View): Message {
     case 'score': return msg('Score {0}', name(move.card))
     case 'advance': return parts(msg('Advance {0}', name(move.card)), price)
     case 'trash': return parts(from, msg('Trash {0}', name(move.card)),
-      move.accessCost?.kind === 'powerAndStealth' ? credits(move.credits!, true) : price, surcharge(move.accessCost))
+      move.accessCost?.kind === 'powerAndStealth' && move.credits !== undefined ? credits(move.credits, true) : price, surcharge(move.accessCost))
     case 'steal': return parts(msg('Steal {0}', name(move.card)), price, clicks, surcharge(move.accessCost))
     case 'leave': return parts(msg('Leave card'), name(move.card))
     case 'expend': return parts(msg('Expend'), name(move.card), price, clicks)
@@ -413,12 +448,12 @@ export function moveMessage(move: PlaybackMove, before?: View): Message {
     case 'pay': {
       const shares = move.remaining ? [move, ...move.remaining].filter(s => s.credits) : [move]
       return joinMessages(shares.map(s => msg('{0}₡ from {1}', s.credits,
-        s.source ? name(s.source) : msg(s.account === 'run' ? 'Run credits' : 'Credit pool'))))
+        s.account === 'card' ? name(s.source) : msg(s.account === 'run' ? 'Run credits' : 'Credit pool'))))
     }
     case 'choice': {
-      if (move.reply === 'deposit') return parts(from, joinMessages([msg('Credit pool'), msg('Place {0}₡', move.amount!)], ' → '))
+      if (move.reply === 'deposit') return parts(from, joinMessages([msg('Credit pool'), msg('Place {0}₡', move.amount)], ' → '))
       if (move.reply) {
-        const n = move.amount ?? Number(move.answer)
+        const n = move.reply === 'freeAccess' ? Number(move.answer) : move.amount
         if (!n) return parts(from, msg('Decline'))
         const spend = move.reply === 'powerAccess' ? msg('Spend {0}', counter(n, 'power')) : undefined
         return parts(from, spend, msg('Access +{0}', n))

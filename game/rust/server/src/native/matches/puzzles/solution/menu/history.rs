@@ -67,15 +67,14 @@ impl Menu<'_> {
         group: &[usize],
         variant: &str,
     ) -> Option<usize> {
-        // Before private draws had a subject, selectors could record
-        // only the occurrence within the whole source. Read but never
-        // emit that weaker form on a draw.
+        // Older draw and break selectors distinguished the activation
+        // alone. Keep reading that form only on an actual collision.
         let mut legacy = group.iter().copied().filter(|&i| {
-            self.draw_variant(i).is_some()
+            (step.rows().is_some() || self.draw_variant(i).is_some())
                 && self.offer_variant(step, i).as_deref() == Some(variant)
         });
         if let Some(first) = legacy.next() {
-            return legacy.next().is_none().then_some(first);
+            return self.unique(step, first, legacy);
         }
         let mut matches = group.iter().copied().filter(|&i| {
             let id = Sha256::new()

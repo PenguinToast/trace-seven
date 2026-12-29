@@ -110,11 +110,26 @@ fn unleash_records_a_focused_ice_row_or_a_real_decline_without_an_encounter() {
             let mut nested = v.clone();
             nested["run"] =
                 json!({"temporaryIce":{"id":"kessleroid","subs":[{"broken":false,"fired":false}]}});
-            let i = Step::deserialize(movement)
+            // The historical reader may only follow positional instructions.
+            assert!(
+                Step::deserialize(movement)
+                    .unwrap()
+                    .resolve(&nested)
+                    .is_none()
+            );
+            let mut legacy = movement.clone();
+            assert!(legacy.as_object_mut().unwrap().remove("variant").is_some());
+            let i = Step::deserialize(&legacy)
                 .unwrap()
                 .resolve(&nested)
                 .unwrap();
-            assert_eq!(encode::record(&nested, i).as_ref(), Some(movement));
+            assert_eq!(encode::record(&nested, i).as_ref(), Some(&legacy));
+            assert!(
+                Step::deserialize(&legacy)
+                    .unwrap()
+                    .selection(&parent.game)
+                    .is_ok()
+            );
         } else {
             assert_eq!(movement["kind"], "choice");
             assert_eq!(movement["purpose"], "fireSub");
@@ -166,6 +181,21 @@ fn every_lycian_combination_survives_a_reordered_menu_and_replays_with_only_thos
             .resolve(&shuffled)
             .unwrap();
         assert_eq!(shuffled["actions"][idx]["key"], a["key"]);
+        // Reordering the names is the same set. Repeating one cannot
+        // stand in for another name or authorize another declaration.
+        let types = line["moves"][2]["types"].as_array_mut().unwrap();
+        types.reverse();
+        let mut repeated = line["moves"][2].clone();
+        repeated["types"]
+            .as_array_mut()
+            .unwrap()
+            .push(expected[0].into());
+        assert!(
+            Step::deserialize(&repeated)
+                .unwrap()
+                .selection(&replay(&def).game)
+                .is_err()
+        );
         let settled = replay(&line);
         let g = settled.game.trusted_game();
         let ice = &g.servers[0].ice[0];

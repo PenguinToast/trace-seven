@@ -1826,7 +1826,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                         side: Side::Runner,
                         prompt: Prompt::Message(Key("Return a card to the grip")),
                         yes: Branch::new(Answer::AnswerWith(Number("{0}₡", 1)), |g| {
-                            g.return_to_hand()
+                            g.queue(&[Effect::Runner(RunnerEffect::ReturnSelfToGrip)])
                         })
                         .paying(Price::credits(1)),
                         no: Branch::new(Answer::Answer, |_| Ok(())),

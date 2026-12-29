@@ -135,10 +135,40 @@ pub enum After {
     CountAccess,
     CheckMemory,
     ResumeReaction((crate::Phase, crate::Side)),
+    PowerPurchase {
+        target: crate::InstallationId,
+        amount: i16,
+    },
+    RemoveTag,
+    PurchasedTagRemoval(u16),
+}
+
+impl After {
+    /// Once paid, only the instruction belongs on the stack. The picker
+    /// has already returned control to its caller before a reaction opens.
+    pub(crate) fn paid(self, g: &mut Game, at: crate::resolution::Boundary) -> Result<()> {
+        if !crate::resolution::WRITE_FRAMES
+            && matches!(
+                self,
+                Self::PowerPurchase { .. } | Self::RemoveTag | Self::PurchasedTagRemoval(_)
+            )
+        {
+            return after(g, self);
+        }
+        at.finish(g, self, |next, g| after(g, next), Task::RunnerAfter)
+    }
 }
 
 pub(crate) fn after(g: &mut Game, next: After) -> Result<()> {
     match next {
+        After::PowerPurchase { target, amount } => {
+            if target.in_rig(g).is_some() {
+                g.add_power(target.uid, amount)?;
+            }
+            Ok(())
+        }
+        After::RemoveTag => g.remove_paid_tag(),
+        After::PurchasedTagRemoval(n) => g.remove_tags_by(Runner, n),
         After::Move { paid, intended } => paid.announce(g, intended),
         After::SearchToGrip { source, filter } => super::routes::search_to_grip(g, source, filter),
         After::StackPurchase { offer, target } => offer.paid(g, target),

@@ -273,7 +273,7 @@ pub struct Payment {
     // Only needed to link a chosen counter's receipt to its parked pump.
     // The activation itself uses the existing queue and survives rollback.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pump: Option<crate::pay::Checkpoint>,
+    pump: Option<crate::resolution::Boundary>,
 }
 
 /// An unambiguous debit may have no receipt when recording is disabled.
@@ -383,7 +383,7 @@ impl Payment {
     pub(crate) fn choose_for_pump(
         mut self: Box<Self>,
         g: &mut Game,
-        checkpoint: crate::pay::Checkpoint,
+        checkpoint: crate::resolution::Boundary,
     ) -> Result<()> {
         self.pump = Some(checkpoint);
         interrupt(g, Pending::SpendVirus(self))

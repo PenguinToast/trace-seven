@@ -21,14 +21,41 @@ pub struct ArchiveTool {
     pub safe: bool,
 }
 
-#[derive(Clone, PartialEq, Eq, Debug, serde::Serialize)]
+#[derive(Clone, Debug)]
 pub struct ArchiveOffer {
     pub safe: bool,
     pub steal: bool,
     pub tools: Vec<ArchiveTool>,
 }
 
+impl PartialEq for ArchiveOffer {
+    fn eq(&self, other: &Self) -> bool {
+        self.terms() == other.terms()
+    }
+}
+impl Eq for ArchiveOffer {}
+
 impl ArchiveOffer {
+    /// The player chooses an ordered list of cards and one tool per card.
+    /// The available tools are a set. Compare and sign the same terms while
+    /// retaining the original order for the menu and ordinary triggers.
+    pub fn terms(&self) -> impl serde::Serialize + Eq {
+        #[derive(PartialEq, Eq, serde::Serialize)]
+        struct Terms<'a> {
+            safe: bool,
+            steal: bool,
+            tools: Vec<&'a ArchiveTool>,
+        }
+        let Self { safe, steal, tools } = self;
+        let mut tools: Vec<_> = tools.iter().collect();
+        tools.sort_unstable_by_key(|tool| tool.source);
+        Terms {
+            safe: *safe,
+            steal: *steal,
+            tools,
+        }
+    }
+
     /// Translate physical copies to public handles only for display.
     pub fn public(&self, game: &Game) -> impl serde::Serialize + use<> {
         #[derive(serde::Serialize)]
@@ -229,7 +256,7 @@ impl Game {
         let steal = if known && agenda && !run.locked {
             let q = self.steal_quote(p);
             !q.may_decline()
-                && q.payable(self)
+                && q.payable()
                 && !self.matches_trigger(p, Event::Stolen)
                 && !self.matches_trigger(&self.corp.identity, Event::Stolen)
                 && !self

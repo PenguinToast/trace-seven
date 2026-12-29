@@ -160,7 +160,7 @@ impl Seat<'_> {
             return false;
         }
         let advantage = |id| {
-            let cost = self.steal_cost(site, Some(id));
+            let cost = self.steal_cost(site, id);
             if cost.points <= 0 {
                 return 0;
             }
@@ -238,17 +238,20 @@ impl Seat<'_> {
         }
         let prize = self.view.accessing.as_ref()?;
         let id = prize.id?;
-        let site = self.server(&self.view.run.as_ref()?.server);
-        let price = self.steal_cost(site, Some(id));
-        let cash = self.view.runner.credits + self.view.run.as_ref()?.credits;
-        let wins = near_win(&self.view.runner, price.points);
-        let spend = price.spend;
-        let expensive = spend.credits > 0
-            || spend.clicks > 0
-            || spend.cards > 0
-            || self.first_agenda_damage() > 0;
-        let hold =
-            !spend.affordable(cash, self.clicks, self.hand.len() as i64) || !wins && expensive;
+        let run = self.view.run.as_ref()?;
+        let site = self.server(self.view.access_server.as_deref().unwrap_or(&run.server));
+        let agenda = prize::Agenda::candidate(self, site, id);
+        // Hosting is offered after paying to reveal this card, before
+        // the Corp's access effects. Only the hit and theft remain.
+        let hold = self
+            .quote_agenda(site, agenda, prizes::SiteTax::active(site), false)
+            .is_none_or(|price| {
+                let spend = price.after_reveal();
+                let cash = self.view.runner.credits + run.credits;
+                let expensive = spend != Spend::default() || self.first_agenda_damage() > 0;
+                !spend.affordable(cash, self.clicks, self.hand.len() as i64)
+                    || !near_win(&self.view.runner, price.points) && expensive
+            });
         self.view.offers.iter().position(|a| a.answer == Some(hold))
     }
 }

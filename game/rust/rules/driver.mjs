@@ -10,6 +10,9 @@ function run(program, args, input, env = process.env) {
     cwd, encoding: 'utf8', input, env, maxBuffer: 256 * 1024 * 1024,
   })
   if (result.error) throw result.error
+  // Scripted scenarios capture stdout as one trace. Keep opt-in branch
+  // counts on stderr, like the streaming catalog walk.
+  if (env.TRACE7_TRANSITIONS && result.status === 0 && result.stderr) process.stderr.write(result.stderr)
   if (result.status !== 0) throw Error(result.stderr || program + ' exited ' + result.status)
   return result.stdout.trim()
 }
@@ -54,6 +57,7 @@ export async function walk(scenarios, choose, mode = '--walk') {
   }
   try {
     for await (const row of lines) {
+      if (row === `test ${test[2]} has been running for over 60 seconds`) continue
       if (row === 'BEGIN TRACE') next()
       else if (row === 'END TRACE') ended = true
       else if (index >= 0 && !ended) {

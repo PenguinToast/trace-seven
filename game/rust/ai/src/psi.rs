@@ -204,11 +204,12 @@ impl Seat<'_> {
                     .map(|s| prizes::SiteTax::active(self.server(s)))
                     .unwrap_or_default();
                 let fees = self.taxes_with_local(local);
-                if !local.permits(r, bid.id, origin == Some("archives"))
+                let due = fees.steal_cost(0, Some(rule));
+                if !local.permits(self, bid.id, origin == Some("archives"), Some(rule))
                     || v.run.as_ref().is_some_and(|run| run.no_steal)
-                    || remaining < fees.pool + i64::from(rule.steal_fee)
-                    || grip < fees.grip + crate::prizes::steal_cards(rule)
-                    || r.clicks < fees.clicks + i64::from(rule.steal_clicks)
+                    || remaining < due.credits
+                    || grip < due.cards
+                    || r.clicks < due.clicks
                 {
                     return loss(0);
                 }

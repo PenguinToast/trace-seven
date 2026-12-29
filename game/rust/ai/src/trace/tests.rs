@@ -176,6 +176,50 @@ fn access_bids_spend_the_temporary_purse_first_and_preserve_the_steal_fee() {
 }
 
 #[test]
+fn ash_bids_require_a_permitted_steal_after_access_damage() {
+    for (prize, grip, guard, spent, deny, tie) in [
+        ("obokata_protocol", 5, true, false, 0, 0),
+        ("project_atlas", 5, false, true, 0, 0),
+        ("fetal_ai", 1, false, false, 0, 0),
+        ("fetal_ai", 2, false, false, 4, 3),
+    ] {
+        let mut p = Pilot::open(json!({
+            "side":"runner","clicks":1,
+            "corp":{"identity":"haarpsichord_studios_entertainment_unleashed","credits":8,"deck":vec!["hedge_fund";8]},
+            "runner":{"identity":KATE,"credits":8,"hand":vec!["sure_gamble";grip],"deck":vec!["sure_gamble";8]},
+            "rig":if guard {vec!["guru_davinder"]} else {vec![]},
+            "servers":[{"id":"remote1","root":[prize,{"id":"ash_2x3zb9cy","rezzed":true}]}]
+        }));
+        p.until_action();
+        p.game.runner.points = p.game.goal - 2;
+        p.game.stolen_this_turn = spent;
+        p.game.server_mut("remote1").unwrap().root[0].runner_seen = true;
+        p.apply(Action::Run("remote1".into()));
+        for _ in 0..16 {
+            if p.observe().trace.is_some() {
+                break;
+            }
+            p.pass();
+        }
+        let v = p.observe();
+        assert_eq!(v.side, Corp);
+        let memory = Memory::default();
+        let corp = Seat::new(&v, &memory, p.context());
+        assert_eq!(
+            corp.trace_price(v.trace.as_ref().unwrap()),
+            deny,
+            "{prize} {grip}"
+        );
+        // Let the Runner tie an unboosted four with one link, preserving
+        // two credits for Fetal AI. No registration is needed after reveal.
+        p.apply(Action::Bid(0));
+        assert_eq!(p.step().amount, Some(tie), "{prize} {grip}");
+        settle(&mut p, |_, _| {});
+        assert_eq!(p.game.winner, (tie > 0).then_some(Runner), "{prize} {grip}");
+    }
+}
+
+#[test]
 fn exceed_the_trace_ceiling_for_a_known_win_only_with_the_steal_fee_left() {
     for (cash, bid, winner) in [(12, 0, None), (13, 9, Some(Runner))] {
         let mut p = Pilot::open(json!({

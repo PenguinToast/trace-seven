@@ -399,10 +399,12 @@ impl Seat<'_> {
             if copies == 0 {
                 continue;
             }
-            if let Some(spend) = self.return_steal(site, (id, target.counters.advancement), tax) {
+            if let Some(price) =
+                self.quote_agenda(site, prize::Agenda::installed(id, target), tax, false)
+            {
                 let v = self.view;
-                let decisive = prizes::prize(id, false).unwrap_or_default() as i64
-                    >= v.runner.goal - v.runner.points
+                let spend = price.total();
+                let decisive = near_win(&v.runner, price.points)
                     || i64::from(id.card().points.unwrap_or_default())
                         >= v.corp.goal - v.corp.points;
                 candidates.push(Prize {

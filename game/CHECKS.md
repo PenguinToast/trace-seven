@@ -97,6 +97,19 @@ node --experimental-strip-types rust/rules/check.mjs --all-fields --extended
 node --experimental-strip-types rust/rules/sweep.mjs --history
 ```
 
+Set `TRACE7_TRANSITIONS=1` on the last two commands to branch at each
+interactive decision. For every sibling, compare direct play with signed
+submission after reopening the parent. Include the queue, journal, both
+seat views and next menus. Execute the same choice once more with recording
+off. Compare both menus and boards, including the exact result. A silent
+simulation has no new subroutine journal or private cause attribution.
+Compare staged picks, the recommended split
+and automatic payment with equivalent reviewed funding when available.
+A trace line counts ordinary branches, reviewed payments, split bills
+and grouped picks, in that order. The native wire export runs these checks
+on the transaction fixtures in CI. The catalog walk samples positions.
+It cannot establish reachability or correctness of every card combination.
+
 A field or choice can be consistent everywhere and still implement the
 wrong rule. Include explicit results such as a surviving copy, a refused
 payment, the balance after a charge or which ice rows actually fired.
@@ -147,6 +160,16 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
 ## Results since build 268
+
+### Resolution stack and access decisions · December 29, 2026
+
+The [resolution inventory](rust/RESOLUTION.md) lists commitments, return paths and tests. The first release installs readers before opening the new payment and encounter frames. Rules unit tests exercised the new writers. The transaction and browser checks used the compatible server writers.
+
+The extended scripts compared 11,084 choices across 186 games. The 481 transaction cases compared 16,019 choices, including 31 reviewed payments, 13 splits and 30 grouped replies. The catalog walk compared 109,152 choices at 12,369 decision points. It covered 2,709 prints, 1,690 with a move, 24,968 seat views and 24,893 events. Each ordinary branch also ran as a signed choice on a restored parent and without recording. These samples can overlap and do not cover every interaction. The separate recovery search checked 6,852 replies and 1,405 stale inputs. All 15 isolated Heist and cold delivery checks passed.
+
+Independent assertions covered balances at the first reaction, alternate orders, retiring an access after a move, the original caller on a repeated encounter, surviving targets, exact charges, refusals, hidden costs and retained receipts. The paid timing scripts checked 566 decisions. The 99-game deck comparison against build 427 matched all 27 matchup summaries, including 1,140 runs. The ruling audit kept all 914 assertions on 1,399 rows.
+
+The native browser check covered 29,009 boards, 40,476 moves and 14,653 panels. Both replay readers agreed on every move in this export and 40,384 from build 427. The access panel, Stealth response and replay actions passed in 45 Chromium and 35 WebKit profiles, including short landscape phones and all iPhone Duo layouts. These checks used captured synthetic positions with English and German controls and emulated input. They did not cover physical devices, screen readers or a full game per profile.
 
 ### Startup sparring · December 29, 2026
 

@@ -103,17 +103,19 @@ impl Outcome {
         }
     }
 
-    /// Queue the follow-up with the primary instruction so that it survives
-    /// a suspended or unsuccessful search. Zero payment still replaces HQ.
+    /// The player commits X, even when HQ or the pool currently holds
+    /// fewer than X. Clamp only when resolving the instruction, after
+    /// payment reactions. Zero payment still replaces HQ. A follow-up
+    /// survives a suspended or unsuccessful search.
     pub fn effects(self) -> SmallVec<[Effect; 2]> {
         match self {
             Self::Drain { credits: 0, .. } => smallvec![],
-            Self::Drain { loss, tags, .. } => {
-                smallvec![Effect::GainFor(Corp, -loss), Effect::Tag(tags.into()),]
+            Self::Drain { credits, tags, .. } => {
+                smallvec![Effect::GainFor(Corp, -credits), Effect::Tag(tags.into()),]
             }
-            Self::RandomTrash { count, .. } => smallvec![Effect::TrashRandomHq {
+            Self::RandomTrash { clicks, .. } => smallvec![Effect::TrashRandomHq {
                 by: Corp,
-                count: count.into()
+                count: clicks.into()
             },],
             Self::InstallProgram { discount, tags } => smallvec![
                 Effect::Runner(RunnerEffect::SearchStack(StackChoice::AnyProgram(discount))),

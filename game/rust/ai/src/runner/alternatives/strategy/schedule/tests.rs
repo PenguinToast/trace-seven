@@ -93,7 +93,7 @@ fn an_arrival_preserves_only_the_unspent_hosted_money_for_the_last_click() {
         },
         1,
     );
-    paid.taken = 1;
+    paid.claims = crate::runner::prize::Steals::one(&seat, false);
     assert_eq!(forecast(&visit, 2, 2, 1., Some(&paid)), 1.);
     assert_eq!(forecast(&visit, 3, 2, 1., Some(&paid)), 0.);
     visit.temporary = 1;

@@ -341,6 +341,7 @@ fn a_campaign_redirects_the_trash_without_undoing_the_access_or_its_rewards() {
         g.apply(Encounter(Choice::Trash(3))).unwrap();
         assert_eq!(g.side, Corp);
         assert!(g.has_trash_destination());
+        assert!(active(&g).unwrap().prior_access.is_none());
         assert!(g.installed().any(|p| p.uid == target && p.rezzed));
         assert!(!g.added_archives);
         assert_eq!((g.runner.credits, g.runner.hand.len()), (credits - 3, grip));
@@ -935,4 +936,724 @@ fn an_order_prompt_remembers_the_root_before_returning_to_hq() {
         "HQ"
     );
     assert!(view(&g, Corp, &[]).get("priorAccess").is_none());
+}
+
+fn taxed_steal(g: &mut Game, agenda: &str, upgrades: &[&str]) -> Uid {
+    for p in &mut g.corp.hand {
+        p.id = id(agenda).unwrap();
+    }
+    for upgrade in upgrades {
+        install(g, upgrade);
+    }
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(g, Window::SelectAccess);
+    g.apply(Encounter(Choice::Central)).unwrap();
+    g.accessed_card().unwrap()
+}
+
+#[test]
+fn the_corp_orders_click_and_credit_reactions_to_one_steal_payment() {
+    for recording in [false, true] {
+        let mut g = table();
+        g.corp.identity.id = id("seidr_laboratories_destiny_defined").unwrap();
+        let identity = g.corp.identity.uid;
+        g.corp.discard.push(g.corp.hand.pop().unwrap());
+        let recover = g.corp.discard[0].uid;
+        let grid = install(&mut g, "shackleton_grid");
+        g.runner.credits = 1;
+        g.bad_pub = 1;
+        let agenda = taxed_steal(&mut g, "ikawah_project", &[]);
+        if recording {
+            g.begin_recording();
+        }
+        g.apply(Encounter(Choice::Steal)).unwrap();
+        assert_eq!((g.runner.credits, g.runner.clicks), (0, 2));
+        assert_eq!(active(&g).unwrap().credits, 0);
+        assert_eq!(g.trigger_order().len(), 2);
+        let outside = g.activity().events.iter().find_map(|e| {
+            matches!(&e.fact, crate::Occurrence::Credits(t) if t.pool == crate::Pool::Run)
+                .then_some(e.id)
+        });
+        assert_eq!(outside.is_some(), recording);
+        for order in [[identity, grid], [grid, identity]] {
+            let mut branch = restore(&g);
+            if let Some(id) = outside {
+                assert!(
+                    branch
+                        .pending_receipts()
+                        .any(|r| r == crate::Receipt::Event(id))
+                );
+                branch.begin_recording();
+            }
+            branch.apply(Action::Select(order[0])).unwrap();
+            for source in order {
+                assert_eq!(branch.side, Corp);
+                assert_eq!(branch.prompt.unwrap().source, source);
+                assert_eq!(branch.accessed_card(), Some(agenda));
+                assert!(branch.runner.scored.is_empty());
+                let action = if source == identity {
+                    Action::Select(recover)
+                } else {
+                    assert_eq!(branch.queue.current_parent(), outside);
+                    Action::Answer(true)
+                };
+                branch = restore(&branch);
+                if recording {
+                    branch.begin_recording();
+                }
+                branch.apply(action).unwrap();
+            }
+            assert_eq!(branch.corp.deck[0].uid, recover);
+            assert_eq!(branch.runner.hand.len(), 1);
+            assert_eq!(branch.runner.scored[0].uid, agenda);
+            assert_eq!((branch.runner.credits, branch.runner.clicks), (0, 2));
+        }
+    }
+}
+
+#[test]
+fn moving_the_accessed_agenda_during_payment_ends_only_that_steal() {
+    use crate::effects::Task;
+    let mut g = table();
+    g.corp.identity.id = id("seidr_laboratories_destiny_defined").unwrap();
+    g.corp.discard = g.corp.hand.split_off(1);
+    g.corp.discard[0].id = id("ikawah_project").unwrap();
+    let agenda = g.corp.discard[0].uid;
+    let other = g.corp.discard[1].uid;
+    let next = g.corp.discard[2].uid;
+    g.apply(Action::Run("archives".into())).unwrap();
+    pass(&mut g, Window::SelectAccess);
+    g.apply(Encounter(Choice::Archives(agenda))).unwrap();
+    g.apply(Encounter(Choice::Steal)).unwrap();
+    assert_eq!(g.side, Corp);
+    assert_eq!(g.accessed_card(), Some(agenda));
+    assert_eq!((g.runner.clicks, g.runner.credits), (2, 10));
+    assert!(g.runner.scored.is_empty());
+    for pick in [Some(agenda), Some(other), None] {
+        let moved = pick == Some(agenda);
+        for mut branch in [g.clone(), restore(&g)] {
+            branch.begin_recording();
+            branch
+                .apply(pick.map_or(Action::Answer(false), Action::Select))
+                .unwrap();
+            if let Some(uid) = pick {
+                assert_eq!(branch.corp.deck[0].uid, uid);
+            }
+            assert_eq!(
+                branch
+                    .activity()
+                    .events
+                    .iter()
+                    .filter(|e| matches!(e.fact, crate::Occurrence::AccessEnded))
+                    .count(),
+                1
+            );
+            let branch = restore(&branch);
+            assert_eq!((branch.runner.clicks, branch.runner.credits), (2, 10));
+            assert_eq!(branch.runner.scored.is_empty(), moved);
+            assert_eq!(branch.accessed_card(), None);
+            assert!(
+                branch
+                    .actions()
+                    .contains(&Encounter(Choice::Archives(next)))
+            );
+            let prior = active(&branch).unwrap().prior_access.as_ref().unwrap();
+            assert_eq!(prior.paid, 2);
+            assert_eq!(matches!(prior.result, AccessResult::Accessed), moved);
+            assert_eq!(matches!(prior.result, AccessResult::Stolen), !moved);
+            assert!(view(&branch, Corp, &[])["priorAccess"].is_null());
+        }
+    }
+    // An earlier split payment could pause on the same reaction before
+    // paying the printed part. A closed access cannot charge it again.
+    let step = g
+        .queue
+        .iter_mut()
+        .find(|t| matches!(t, Task::CompleteSteal(uid) if *uid == agenda))
+        .unwrap();
+    *step = Task::PayPrintedSteal(agenda);
+    let mut legacy = restore(&g);
+    legacy.apply(Action::Select(agenda)).unwrap();
+    assert_eq!(legacy.runner.clicks, 2);
+    assert_eq!(legacy.corp.deck[0].uid, agenda);
+    assert!(legacy.runner.scored.is_empty());
+}
+
+#[test]
+fn steal_cost_charges_both_clicks_before_the_credit_reaction() {
+    use crate::runner::{Choice::Mode, Mode::Draw};
+    for manual in [false, true] {
+        let mut g = table();
+        let bank = install(&mut g, "net_mercur");
+        g.piece_mut(bank).unwrap().credits = 1;
+        g.runner.credits = if manual { 2 } else { 1 };
+        let agenda = taxed_steal(&mut g, "ikawah_project", &["strongbox"]);
+        let pool = g.runner.credits;
+        let hand = g.runner.hand.len();
+        assert_eq!(g.runner.clicks, 3);
+        g.manual_funding[Runner as usize] = manual;
+        let mut declined = restore(&g);
+        declined.apply(Encounter(Choice::Leave)).unwrap();
+        assert_eq!((declined.runner.clicks, declined.runner.credits), (3, pool));
+        assert_eq!(declined.piece(bank).unwrap().credits, 1);
+        g.apply(Encounter(Choice::Steal)).unwrap();
+        if manual {
+            assert_eq!((g.runner.clicks, g.runner.credits), (3, pool));
+            g = restore(&g);
+            g.apply(Action::Funding(1)).unwrap();
+        }
+        assert_eq!((g.runner.clicks, g.runner.credits), (1, pool - 1));
+        assert_eq!(g.piece(bank).unwrap().credits, 0);
+        assert_eq!(g.accessed_card(), Some(agenda));
+        assert!(g.runner.scored.is_empty());
+        assert!(active(&g).unwrap().prior_access.is_none());
+        assert!(view(&g, Corp, &[])["priorAccess"].is_null());
+        // A saved spend reaction from before the combined checkpoint has
+        // only paid Strongbox's click so far, plus the full credit split.
+        let mut legacy = g.clone();
+        legacy.runner.clicks += 1;
+        current(&mut legacy).unwrap().click_lost -= 1;
+        let task = legacy
+            .queue
+            .iter_mut()
+            .find(|t| matches!(t, crate::effects::Task::CompleteSteal(uid) if *uid == agenda))
+            .unwrap();
+        *task = crate::effects::Task::PayPrintedSteal(agenda);
+        for mut branch in [g.clone(), restore(&g), restore(&legacy)] {
+            branch.apply(Action::Runner(Mode(Draw))).unwrap();
+            assert_eq!((branch.runner.clicks, branch.runner.credits), (1, pool - 1));
+            assert_eq!(branch.piece(bank).unwrap().credits, 0);
+            assert_eq!(branch.runner.hand.len(), hand + 1);
+            assert_eq!(branch.runner.scored[0].uid, agenda);
+            let prior = active(&branch).unwrap().prior_access.as_ref().unwrap();
+            assert_eq!(prior.paid, 2);
+            assert!(matches!(prior.result, AccessResult::Stolen));
+        }
+    }
+}
+
+#[test]
+fn steal_cost_damage_keeps_two_hits_but_one_reaction_window() {
+    let mut g = table();
+    g.corp.identity.id = id("chronos_protocol_selective_mind_mapping").unwrap();
+    install(&mut g, "titanium_ribs");
+    let clan = install(&mut g, "clan_vengeance");
+    for _ in 0..2 {
+        g.runner.hand.push(g.runner.deck.pop().unwrap());
+    }
+    let cards: Vec<_> = g.runner.hand.iter().map(|p| p.uid).collect();
+    let agenda = taxed_steal(&mut g, "obokata_protocol", &["ben_musashi"]);
+    g.apply(Encounter(Choice::Steal)).unwrap();
+    assert_eq!(g.side, Corp);
+    g.apply(Action::Answer(true)).unwrap();
+    let mut g = restore(&g);
+    g.apply(Action::Select(cards[0])).unwrap();
+    assert_eq!(g.side, Runner);
+    g.apply(Action::Select(cards[1])).unwrap();
+    assert_eq!(g.runner.hand.len(), 5);
+    assert_eq!(g.piece(clan).unwrap().power, 0);
+    assert_eq!(g.accessed_card(), Some(agenda));
+    for mut branch in [g.clone(), restore(&g)] {
+        for &uid in &cards[2..6] {
+            branch.apply(Action::Select(uid)).unwrap();
+        }
+        assert_eq!(branch.runner.hand.len(), 1);
+        assert_eq!(branch.runner.hand[0].uid, cards[6]);
+        assert_eq!(branch.piece(clan).unwrap().power, 0);
+        assert!(branch.runner.scored.is_empty());
+        let orders = branch.actions();
+        assert_eq!(orders.len(), 2);
+        for order in orders {
+            assert!(
+                matches!(order, Action::Runner(crate::runner::Choice::OrderPart(uid, _)) if uid == clan)
+            );
+            let mut fork = restore(&branch);
+            fork.apply(order).unwrap();
+            assert_eq!(fork.piece(clan).unwrap().power, 2);
+            assert_eq!(fork.runner.scored[0].uid, agenda);
+            assert_eq!(fork.runner.hand.len(), 1);
+        }
+    }
+}
+
+#[test]
+fn steal_cost_trashes_only_a_survivor_of_the_random_return_and_net_hit() {
+    let mut g = table();
+    install(&mut g, "titanium_ribs");
+    let clan = install(&mut g, "clan_vengeance");
+    let agenda = taxed_steal(
+        &mut g,
+        "reboot_mindmap_optimization",
+        &["daniela_jorge_inacio", "ben_musashi"],
+    );
+    let mut short = g.clone();
+    short.runner.hand.pop();
+    assert_eq!(short.actions(), [Encounter(Choice::Leave)]);
+    let deck = g.runner.deck.len();
+    g.apply(Encounter(Choice::Steal)).unwrap();
+    assert_eq!(g.runner.deck.len(), deck + 2);
+    assert_eq!(g.runner.hand.len(), 3);
+    let picked: Vec<_> = g.runner.hand.iter().map(|p| p.uid).collect();
+    g.apply(Action::Select(picked[0])).unwrap();
+    let mut g = restore(&g);
+    g.apply(Action::Select(picked[1])).unwrap();
+    assert_eq!(g.actions(), [Action::Select(picked[2])]);
+    assert_eq!(g.piece(clan).unwrap().power, 0);
+    assert_eq!(g.accessed_card(), Some(agenda));
+    for mut branch in [g.clone(), restore(&g)] {
+        branch.apply(Action::Select(picked[2])).unwrap();
+        assert!(branch.runner.hand.is_empty());
+        assert_eq!(branch.runner.discard.len(), 3);
+        assert_eq!(branch.runner.deck.len(), deck + 2);
+        assert_eq!(branch.piece(clan).unwrap().power, 1);
+        assert_eq!(branch.runner.scored[0].uid, agenda);
+    }
+}
+
+#[test]
+fn steal_cost_shuffles_both_cards_before_a_surviving_bank_can_react() {
+    use crate::runner::{Choice::Mode, Mode::Load};
+
+    let mut g = table();
+    let bank = install(&mut g, "net_mercur");
+    let first = install(&mut g, "mimic");
+    let other = install(&mut g, "fermenter");
+    g.runner.credits = 0;
+    g.piece_mut(bank).unwrap().credits = 5;
+    let agenda = taxed_steal(&mut g, "degree_mill", &["red_herrings"]);
+    let deck = g.runner.deck.len();
+    g.apply(Encounter(Choice::Steal)).unwrap();
+    assert_eq!(g.piece(bank).unwrap().credits, 0);
+    g.apply(Action::Select(first)).unwrap();
+    assert_eq!(g.rig.len(), 3);
+    assert_eq!(g.runner.deck.len(), deck);
+    assert!(!g.actions().contains(&Action::Select(first)));
+    for second in [bank, other] {
+        for mut branch in [g.clone(), restore(&g)] {
+            branch.apply(Action::Select(second)).unwrap();
+            assert_eq!(branch.rig.len(), 1);
+            assert_eq!(branch.runner.deck.len(), deck + 2);
+            for uid in [first, second] {
+                assert!(branch.runner.deck.iter().any(|p| p.uid == uid));
+            }
+            if second == other {
+                assert_eq!(branch.accessed_card(), Some(agenda));
+                assert!(branch.runner.scored.is_empty());
+                branch = restore(&branch);
+                branch.apply(Action::Runner(Mode(Load))).unwrap();
+                assert_eq!(branch.piece(bank).unwrap().credits, 1);
+            }
+            assert_eq!(branch.runner.scored[0].uid, agenda);
+            assert_eq!(branch.runner.credits, 0);
+            assert_eq!(
+                active(&branch).unwrap().prior_access.as_ref().unwrap().paid,
+                5
+            );
+        }
+    }
+}
+
+#[test]
+fn net_damage_blockers_agree_at_offer_refusal_and_reopen() {
+    let agenda = id("obokata_protocol").unwrap();
+    for (tool, cards, prevented) in [
+        ("guru_davinder", 4, true),
+        ("guru_davinder", 3, true),
+        ("feedback_filter", 3, false),
+        ("feedback_filter", 4, false),
+    ] {
+        let mut g = table();
+        install(&mut g, tool);
+        g.runner.hand.truncate(cards);
+        g.corp.deck[0].id = agenda;
+        g.central_extra_access = 1;
+        g.apply(Action::Run("rd".into())).unwrap();
+        pass(&mut g, Window::Access);
+        for mut state in [restore(&g), g] {
+            let payable = cards == 4 && !prevented;
+            let action = Encounter(Choice::Steal);
+            let menu = state.actions();
+            assert_eq!(menu.contains(&action), payable);
+            assert!(menu.contains(&Encounter(Choice::Leave)));
+            assert_eq!(state.steal_shortfall(agenda).is_some(), !payable);
+            let hint = view(&state, Runner, &menu)["pickHintMessage"].clone();
+            assert!(view(&state, Corp, &[])["pickHintMessage"].is_null());
+            if prevented {
+                assert_eq!(
+                    hint,
+                    json!({"key":"Can’t steal · you can’t pay net damage as a cost."})
+                );
+            } else if !payable {
+                assert_eq!(hint["key"], "Additional cost · {0}");
+                assert_eq!(hint["args"]["0"]["key"], "{0} net damage");
+                assert_eq!(hint["args"]["0"]["args"]["0"], 4);
+            } else {
+                let mut yes = restore(&state);
+                yes.apply(action).unwrap();
+                assert_eq!(yes.runner.hand.len(), 0);
+                assert_eq!(yes.runner.scored[0].id, agenda);
+            }
+            state.begin_recording();
+            state.apply(Encounter(Choice::Leave)).unwrap();
+            assert_eq!(state.runner.hand.len(), cards);
+            assert!(state.runner.scored.is_empty());
+            let (reasons, unpaid) = state
+                .activity()
+                .events
+                .iter()
+                .find_map(|entry| {
+                    if let crate::Occurrence::StealDeclined {
+                        restrictions,
+                        unpaid,
+                        ..
+                    } = &entry.fact
+                    {
+                        Some((restrictions, unpaid))
+                    } else {
+                        None
+                    }
+                })
+                .unwrap();
+            assert_eq!(reasons.is_empty(), payable);
+            assert_eq!(unpaid.contains(&UnpaidStealCost::PreventedNet), prevented);
+            let next = restore(&state);
+            assert!(view(&next, Corp, &[])["priorAccess"].is_null());
+            let prior = &view(&next, Runner, &next.actions())["priorAccess"]["summaryMessage"];
+            if payable {
+                assert_eq!(prior["key"], "Left in R&D");
+            } else {
+                assert_eq!(*prior, hint);
+            }
+        }
+    }
+}
+
+#[test]
+fn standalone_net_prevention_blocks_a_set_aside_steal_without_disclosing_a_prior_slot() {
+    let mut g = table();
+    install(&mut g, "guru_davinder");
+    let source = g.runner.hand[0].uid;
+    g.runner.hand[0].id = id("deep_dive").unwrap();
+    let agenda = g.corp.deck[0].uid;
+    g.corp.deck[0].id = id("obokata_protocol").unwrap();
+    aside::set_aside(&mut g, source, 1, false).unwrap();
+    g.settle().unwrap();
+    g.apply(Action::Select(agenda)).unwrap();
+    let mut next = restore(&g);
+    assert_eq!(next.actions(), [Encounter(Choice::Leave)]);
+    let key = "Can’t steal · you can’t pay net damage as a cost.";
+    assert_eq!(
+        view(&next, Runner, &next.actions())["pickHintMessage"]["key"],
+        key
+    );
+    assert!(view(&next, Corp, &[])["pickHintMessage"].is_null());
+    next.apply(Encounter(Choice::Leave)).unwrap();
+    assert!(next.corp.deck.iter().any(|p| p.uid == agenda));
+    assert!(view(&next, Runner, &next.actions())["priorAccess"].is_null());
+}
+
+#[test]
+fn a_removal_retains_the_charge_without_reporting_a_trash_or_exposing_the_next_card() {
+    for manual in [false, true] {
+        let mut g = table();
+        let slums = install(&mut g, "salsette_slums");
+        g.manual_funding[Runner as usize] = manual;
+        g.bad_pub = 1;
+        g.runner.credits = 3;
+        g.corp.deck[0].id = id("marilyn_campaign").unwrap();
+        let first = g.corp.deck[0].uid;
+        let next = g.corp.deck[1].uid;
+        g.central_extra_access = 1;
+        g.apply(Action::Run("rd".into())).unwrap();
+        pass(&mut g, Window::Access);
+        for (choice, removed, trashed) in [
+            (
+                Choice::RemoveAccess {
+                    uid: slums,
+                    cost: 3,
+                },
+                true,
+                false,
+            ),
+            (Choice::Trash(3), false, true),
+            (Choice::Leave, false, false),
+        ] {
+            for mut state in [restore(&g), g.clone()] {
+                state.apply(Encounter(choice)).unwrap();
+                if manual && (removed || trashed) {
+                    assert_eq!(state.accessed_card(), Some(first));
+                    assert!(view(&state, Runner, &state.actions())["priorAccess"].is_null());
+                    state = restore(&state);
+                    state.apply(Action::Funding(1)).unwrap();
+                }
+                let state = restore(&state);
+                assert_eq!(state.accessed_card(), Some(next));
+                assert_eq!(state.corp.removed.iter().any(|p| p.uid == first), removed);
+                assert_eq!(state.corp.discard.iter().any(|p| p.uid == first), trashed);
+                assert_eq!(state.runner.credits, if removed || trashed { 1 } else { 3 });
+                assert_eq!(
+                    active(&state).unwrap().credits,
+                    if removed || trashed { 0 } else { 1 }
+                );
+                let prior = active(&state).unwrap().prior_access.as_deref().unwrap();
+                assert_eq!(prior.paid, if removed || trashed { 3 } else { 0 });
+                assert_eq!(
+                    prior.removed_by,
+                    removed.then(|| id("salsette_slums").unwrap())
+                );
+                let runner = view(&state, Runner, &state.actions());
+                let summary = &runner["priorAccess"]["summaryMessage"];
+                if removed {
+                    assert_eq!(summary["args"]["0"]["key"], "Removed from game with {0}");
+                    assert_eq!(summary["args"]["1"]["args"]["0"], 3);
+                } else if trashed {
+                    assert_eq!(summary["args"]["0"]["key"], "Trashed");
+                } else {
+                    assert_eq!(summary["key"], "Left in R&D");
+                }
+                let peer = view(&state, Corp, &[]);
+                assert!(peer["priorAccess"].is_null());
+                assert!(peer["accessing"].is_null());
+            }
+        }
+    }
+}
+
+#[test]
+fn paying_carnivore_under_a_prohibition_is_a_discard_without_a_trash() {
+    let mut g = table();
+    let tool = install(&mut g, "carnivore");
+    let target = g.corp.deck[0].uid;
+    g.central_extra_access = 1;
+    g.apply(Action::Run("rd".into())).unwrap();
+    current(&mut g).unwrap().locked = true;
+    pass(&mut g, Window::Access);
+    let action = Choice::TrashWithGrip {
+        uid: tool,
+        count: 2,
+    };
+    assert!(matches!(
+        g.access_quote(action),
+        Some(AccessDecision::DiscardOnly { .. })
+    ));
+    g.apply(Encounter(action)).unwrap();
+    let hand = g.runner.hand.len();
+    let picks = g
+        .runner
+        .hand
+        .iter()
+        .take(2)
+        .map(|p| p.uid)
+        .collect::<Vec<_>>();
+    g.apply(Action::Select(picks[0])).unwrap();
+    let mut next = restore(&g);
+    next.apply(Action::Select(picks[1])).unwrap();
+    assert_eq!(next.runner.hand.len(), hand - 2);
+    assert!(next.corp.deck.iter().any(|p| p.uid == target));
+    assert!(next.corp.discard.is_empty());
+    assert_eq!(
+        view(&next, Runner, &next.actions())["priorAccess"]["summaryMessage"]["key"],
+        "Accessed"
+    );
+}
+
+#[test]
+fn paying_a_tool_can_pause_before_its_destination_is_known() {
+    use crate::runner::{Choice::Mode, Mode::Draw};
+
+    for removal in [false, true] {
+        let mut g = table();
+        let tool = install(
+            &mut g,
+            if removal {
+                "salsette_slums"
+            } else {
+                "cupellation"
+            },
+        );
+        let bank = install(&mut g, "penumbral_toolkit");
+        install(&mut g, "net_mercur");
+        g.piece_mut(bank).unwrap().credits = 4;
+        g.runner.credits = 0;
+        g.central_extra_access = 1;
+        g.corp.deck[0].id = id("marilyn_campaign").unwrap();
+        let target = g.corp.deck[0].uid;
+        let next = g.corp.deck[1].uid;
+        g.apply(Action::Run("rd".into())).unwrap();
+        pass(&mut g, Window::Access);
+        let (choice, price) = if removal {
+            (Choice::RemoveAccess { uid: tool, cost: 3 }, 3)
+        } else {
+            (Choice::HostAccess { uid: tool, cost: 1 }, 1)
+        };
+        g.apply(Encounter(choice)).unwrap();
+        let draw = Action::Runner(Mode(Draw));
+        assert!(g.actions().contains(&draw), "{:?}", g.actions());
+        assert!(active(&g).unwrap().prior_access.is_none());
+        assert_eq!(g.accessed_card(), Some(target));
+        assert_eq!(g.piece(bank).unwrap().credits, 4 - price);
+        assert_eq!(g.piece(tool).unwrap().used == Some(g.serial), removal);
+        let hand = g.runner.hand.len();
+        for reinstall in [false, true] {
+            let mut paused = g.clone();
+            if reinstall {
+                let old = paused.piece(tool).unwrap().installation_id();
+                paused.return_to_hand(tool).unwrap();
+                let mut copy = paused.take(tool).unwrap();
+                copy.faceup = true;
+                paused.rig.push(copy);
+                assert_ne!(old, paused.piece(tool).unwrap().installation_id());
+            }
+            for mut fork in [restore(&paused), paused] {
+                fork.apply(draw.clone()).unwrap();
+                assert_eq!(fork.piece(bank).unwrap().credits, 4 - price);
+                assert_eq!(fork.runner.hand.len(), hand + 1);
+                assert_eq!(fork.accessed_card(), Some(next));
+                assert_eq!(fork.corp.removed.iter().any(|p| p.uid == target), removal);
+                assert_eq!(
+                    fork.corp.deck.iter().any(|p| p.uid == target),
+                    !removal && reinstall
+                );
+                assert_eq!(
+                    fork.hosted
+                        .iter()
+                        .any(|p| p.uid == target && p.host == Some(tool)),
+                    !removal && !reinstall
+                );
+                assert_eq!(
+                    fork.piece(tool).unwrap().used == Some(fork.serial),
+                    removal && !reinstall
+                );
+                let prior = active(&fork).unwrap().prior_access.as_deref().unwrap();
+                assert_eq!(prior.paid, price);
+                assert_eq!(prior.removed_by.is_some(), removal);
+                assert_eq!(
+                    matches!(prior.result, AccessResult::Hosted(_)),
+                    !removal && !reinstall
+                );
+                assert!(view(&fork, Corp, &[])["priorAccess"].is_null());
+            }
+        }
+
+        // Earlier saves had a provisional outcome and no installation binding.
+        // Their deferred action owns the use but never another credit payment.
+        let mut old = serde_json::to_value(&g).unwrap();
+        let run = &mut old["run"];
+        assert!(
+            run["active_breach"]
+                .as_object_mut()
+                .unwrap()
+                .remove("pending")
+                .is_some()
+        );
+        let target_id = g.piece(target).unwrap().id;
+        run["prior_access"] = if removal {
+            json!({"id":target_id, "index":1, "result":"Accessed"})
+        } else {
+            json!({"id":target_id, "index":1, "result":{"Hosted":g.piece(tool).unwrap().id}, "paid":1})
+        };
+        let (name, field) = if removal {
+            ("RemoveAccess", "claimed")
+        } else {
+            ("PaidAccessHost", "installation")
+        };
+        let task = old["queue"]["pending"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find_map(|q| q.get_mut("task")?.get_mut(name)?.as_object_mut())
+            .unwrap();
+        assert!(task.remove(field).is_some());
+        let mut prior: Game = serde_json::from_value(old).unwrap();
+        if removal {
+            prior.piece_mut(tool).unwrap().used = None;
+        }
+        prior
+            .bind("production-rules", [&g.formats[0], &g.formats[1]])
+            .unwrap();
+        if !removal {
+            let mut lost = restore(&prior);
+            lost.return_to_hand(tool).unwrap();
+            lost.apply(draw.clone()).unwrap();
+            assert!(lost.corp.deck.iter().any(|p| p.uid == target));
+            assert_eq!(lost.accessed_card(), Some(next));
+            let receipt = active(&lost).unwrap().prior_access.as_deref().unwrap();
+            assert!(matches!(receipt.result, AccessResult::Accessed));
+            assert_eq!(receipt.paid, price);
+        }
+        let mut prior = restore(&prior);
+        prior.apply(draw).unwrap();
+        assert_eq!(prior.accessed_card(), Some(next));
+        assert_eq!(prior.piece(bank).unwrap().credits, 4 - price);
+        assert_eq!(
+            prior.piece(tool).unwrap().used == Some(prior.serial),
+            removal
+        );
+        assert_eq!(prior.hosted.iter().any(|p| p.uid == target), !removal);
+        assert_eq!(prior.corp.removed.iter().any(|p| p.uid == target), removal);
+    }
+}
+
+#[test]
+fn hosting_an_accessed_agenda_ends_that_access_without_a_steal() {
+    let mut g = table();
+    let host = install(&mut g, "film_critic");
+    g.central_extra_access = 1;
+    g.corp.deck[0].id = id("offworld_office").unwrap();
+    let target = g.corp.deck[0].uid;
+    let next = g.corp.deck[1].uid;
+    g.apply(Action::Run("rd".into())).unwrap();
+    for _ in 0..15 {
+        if g.archives_tool_prompt().is_some() {
+            break;
+        }
+        g.apply(Continue).unwrap();
+    }
+    assert_eq!(g.archives_tool_prompt(), Some((host, target)));
+    for mut fork in [restore(&g), g] {
+        fork.apply(Action::Answer(true)).unwrap();
+        assert_eq!(fork.held_agenda(host), Some(target));
+        assert_eq!(fork.accessed_card(), Some(next));
+        assert!(fork.runner.scored.is_empty());
+        assert_eq!(
+            view(&fork, Runner, &fork.actions())["priorAccess"]["summaryMessage"]["key"],
+            "Hosted on {0}"
+        );
+        assert!(view(&fork, Corp, &[])["priorAccess"].is_null());
+    }
+}
+
+#[test]
+fn a_steal_waiver_waives_prices_but_cannot_bypass_the_run_lock() {
+    let mut g = table();
+    let print = id("bellona").unwrap();
+    g.corp.deck[0].id = print;
+    let first = g.corp.deck[0].uid;
+    let second = g.corp.deck[1].uid;
+    g.central_extra_access = 1;
+    g.runner.credits = 0;
+    g.runner.hand[0].id = id("whistleblower").unwrap();
+    let tool = crate::Source::from(&g.runner.hand[0]);
+    g.apply(Action::Run("rd".into())).unwrap();
+    current(&mut g).unwrap().free_steals.push((print, tool));
+    for locked in [false, true] {
+        let mut fork = restore(&g);
+        current(&mut fork).unwrap().locked = locked;
+        pass(&mut fork, Window::Access);
+        assert!(active(&fork).unwrap().free_steals.is_empty());
+        if locked {
+            assert_eq!(fork.accessed_card(), Some(first));
+            assert_eq!(fork.actions(), [Encounter(Choice::Leave)]);
+            assert!(fork.steal_shortfall(print).is_none());
+            fork.apply(Encounter(Choice::Leave)).unwrap();
+        }
+        let fork = restore(&fork);
+        assert_eq!(fork.accessed_card(), Some(second));
+        assert_eq!(fork.runner.credits, 0);
+        assert_eq!(fork.runner.scored.iter().any(|p| p.uid == first), !locked);
+        let prior = active(&fork).unwrap().prior_access.as_deref().unwrap();
+        assert_eq!(prior.paid, 0);
+        assert_eq!(matches!(prior.result, AccessResult::Stolen), !locked);
+        assert_eq!(matches!(prior.result, AccessResult::Blocked(_)), locked);
+    }
 }

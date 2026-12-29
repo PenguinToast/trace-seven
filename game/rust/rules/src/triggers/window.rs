@@ -249,7 +249,7 @@ impl OrderWindow {
                 Self::EncounterEnd
             }
             BeforeNetDamage => Self::BeforeDamage,
-            MeatDamageSuffered => Self::Damage,
+            DamageSuffered | MeatDamageSuffered => Self::Damage,
             BeforeBadPublicity => Self::BeforeBadPub,
             RunnerRemovedTag => Self::RemoveTag,
             RunnerTagged => Self::Tag,
@@ -258,7 +258,19 @@ impl OrderWindow {
             PassedAllIceHere => Self::PassAllIce,
             Accessed | AgendaAccessed => Self::Access,
             TagAvoided => Self::AvoidedTag,
-            OutsideSpent => Self::SpendOutside,
+            OutsideSpent
+            | FirstRunClickLost
+            | NetDamageSuffered
+            | CoreDamageSuffered
+            | CorpDamageDealt
+            | InstalledTrashedByRunner => match event {
+                OutsideSpent => Self::SpendOutside,
+                NetDamageSuffered | CoreDamageSuffered | MeatDamageSuffered | CorpDamageDealt => {
+                    Self::Damage
+                }
+                FirstFactionTrash | InstalledTrashedByRunner => Self::Trash,
+                _ => return None,
+            },
             CorpCardTrashedByRunner | FirstFactionTrash => Self::Trash,
             CorpInstalled | TechnologyInstalled => Self::Install,
             Advanced => Self::Advance,

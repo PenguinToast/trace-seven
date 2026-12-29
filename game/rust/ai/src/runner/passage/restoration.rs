@@ -218,7 +218,7 @@ impl<'a> Route<'a> {
                 continue;
             };
             if id.card().kind == Kind::Agenda {
-                agenda = Some((id, p.counters.advancement));
+                agenda = Some(prize::Agenda::installed(id, p));
                 continue;
             }
             let cost = if rezzed {

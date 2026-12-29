@@ -164,10 +164,10 @@ impl SelectedCard for ChoiceTarget<'_> {
         if !self.can_install_free() {
             return Err(INVALID);
         }
+        super::reactions::set_return(self.g, (self.g.phase, self.g.side))?;
         let mut p = self.g.take(self.uid)?;
         p.host = None;
         self.g.offer_free_install(self.source);
-        self.g.runner_state.return_to = Some((self.g.phase, self.g.side));
         install::begin(self.g, p, crate::Location::Hosted)
     }
     fn trash(&mut self) -> Result<()> {

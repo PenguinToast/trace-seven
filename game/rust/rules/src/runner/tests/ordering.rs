@@ -9,6 +9,145 @@ fn begin(g: &mut Game) {
 }
 
 #[test]
+fn both_light_the_fire_costs_precede_the_trash_window_and_the_run() {
+    let mut g = table();
+    for name in ["remote1", "remote2"] {
+        let uid = install(&mut g, "pad_campaign");
+        let asset = g.take(uid).unwrap();
+        g.servers.push(crate::Server {
+            id: name.into(),
+            root: vec![asset],
+            ice: vec![],
+        });
+    }
+    let fire = install(&mut g, "light_the_fire");
+    let trader = install(&mut g, "tech_trader");
+    let waste = install(&mut g, "wasteland");
+    let hand = g.runner.hand.len();
+    let cash = g.runner.credits;
+    g.apply(Action::Ability {
+        uid: fire,
+        index: 0,
+    })
+    .unwrap();
+    assert!(g.runner.discard.iter().any(|p| p.uid == fire));
+    assert_eq!((g.runner.core, g.runner.hand.len()), (1, hand - 1));
+    assert_eq!((g.runner.credits, g.runner.clicks), (cash, 3));
+    assert!(g.run.is_none());
+    for observer in [trader, waste] {
+        let mut branch = restore(&g);
+        branch
+            .apply(Action::Runner(Choice::Order(observer)))
+            .unwrap();
+        assert_eq!(branch.runner.credits, cash + 2);
+        assert_eq!(branch.runner.core, 1);
+        assert!(branch.run.is_none());
+        let mut branch = restore(&branch);
+        branch
+            .apply(Action::Runner(Choice::Run("remote2".into())))
+            .unwrap();
+        assert_eq!(branch.run.as_ref().unwrap().server, "remote2");
+        assert_eq!((branch.runner.core, branch.runner.clicks), (1, 3));
+    }
+}
+
+#[test]
+fn a_power_purchase_waits_for_spending_reactions_and_keeps_its_installation() {
+    let mut g = table();
+    let bank = install(&mut g, "net_mercur");
+    g.piece_mut(bank).unwrap().credits = 1;
+    g.apply(Action::Run("hq".into())).unwrap();
+    let program = install(&mut g, "atman");
+    g.trigger(program, Event::Installed).unwrap();
+    g.settle().unwrap();
+    let cash = g.runner.credits;
+    g.manual_funding[Runner as usize] = true;
+    let mut decline = restore(&g);
+    decline.apply(Action::Runner(Choice::Amount(0))).unwrap();
+    assert_eq!(decline.piece(bank).unwrap().credits, 1);
+    assert_eq!(decline.piece(program).unwrap().power, 0);
+    g.apply(Action::Runner(Choice::Amount(2))).unwrap();
+    let mut g = restore(&g);
+    g.apply(Action::Funding(1)).unwrap();
+    assert_eq!(g.runner.credits, cash - 1);
+    assert_eq!(g.piece(bank).unwrap().credits, 0);
+    assert_eq!(g.piece(program).unwrap().power, 0);
+    for changed in [false, true] {
+        let mut pending = g.clone();
+        if changed {
+            let mut replacement = pending.take(program).unwrap();
+            replacement.faceup = true;
+            pending.rig.push(replacement);
+        }
+        for mut branch in [pending.clone(), restore(&pending)] {
+            let hand = branch.runner.hand.len();
+            branch
+                .apply(Action::Runner(Choice::Mode(Mode::Draw)))
+                .unwrap();
+            assert_eq!(branch.runner.hand.len(), hand + 1);
+            assert_eq!(
+                branch.piece(program).unwrap().power,
+                if changed { 0 } else { 2 }
+            );
+            assert_eq!(branch.runner.credits, cash - 1);
+            assert_eq!(branch.piece(bank).unwrap().credits, 0);
+            assert_eq!(branch.phase, Phase::Run);
+        }
+    }
+}
+
+#[test]
+fn paid_tag_count_survives_the_last_credit_reaction_without_a_second_debit() {
+    let mut g = table();
+    let uid = install(&mut g, "misdirection");
+    install(&mut g, "dadiana_chacon");
+    install(&mut g, "titanium_ribs");
+    g.runner.credits = 2;
+    g.runner.tags = 3;
+    g.apply(Action::Ability { uid, index: 0 }).unwrap();
+    g.apply(Action::Runner(Choice::Amount(2))).unwrap();
+    assert_eq!(g.runner.credits, 0);
+    assert_eq!(g.runner.tags, 3);
+    assert_eq!(g.incoming_damage().unwrap().remaining, 3);
+    for mut state in [restore(&g), g] {
+        let hand = state.runner.hand.len();
+        for i in 0..3 {
+            let pick = state
+                .actions()
+                .into_iter()
+                .find(|a| matches!(a, Action::Select(_)))
+                .unwrap();
+            state.apply(pick).unwrap();
+            if i != 2 {
+                assert_eq!(state.runner.tags, 3);
+            }
+        }
+        assert_eq!(state.runner.hand.len(), hand - 3);
+        assert_eq!(
+            (state.runner.tags, state.runner.credits, state.runner.clicks),
+            (1, 0, 2)
+        );
+    }
+}
+
+#[test]
+fn basic_tag_removal_follows_the_installed_spend() {
+    let mut g = table();
+    let bank = install(&mut g, "crash_space");
+    g.piece_mut(bank).unwrap().credits = 2;
+    let twin = install(&mut g, "the_twinning");
+    g.runner.tags = 2;
+    g.runner.credits = 0;
+    resolve(&mut g, &Action::RemoveTag).unwrap();
+    assert_eq!(g.piece(bank).unwrap().credits, 0);
+    assert_eq!(g.runner.tags, 2);
+    g.settle().unwrap();
+    assert_eq!(g.runner.tags, 1);
+    assert_eq!(g.piece(twin).unwrap().power, 1);
+    assert_eq!(g.runner.clicks, 3);
+}
+
+#[test]
 fn runner_start_quotes_physical_copies_and_reviews_only_the_changed_payout() {
     let mut g = table();
     let first = install(&mut g, "daily_casts");

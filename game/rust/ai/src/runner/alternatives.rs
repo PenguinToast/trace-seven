@@ -403,7 +403,7 @@ impl Seat<'_> {
                 }
                 claimed = Some(breach);
                 threat = threat.max(breach.points);
-                removes_objective = breach.taken > 0;
+                removes_objective = breach.claims.count > 0;
                 win = visit.certain && breach.points >= r.goal;
             }
             after.cash += visit.income;
@@ -428,7 +428,7 @@ impl Seat<'_> {
                 next.known_finish(
                     after,
                     breach.points,
-                    Some((a, &visit.site, breach.taken)),
+                    Some((a, &visit.site, breach.claims)),
                     intact,
                 )
             });

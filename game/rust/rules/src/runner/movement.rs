@@ -1,7 +1,7 @@
 //! Picking a destination can authorize the debit before the instruction
 //! announces a target. Keep that intent only through the cost reactions.
 use super::{After, Choice, INVALID, Pending, finish, hosting, install, interrupt, program_hosts};
-use crate::{Action, Game, InstallationId, Piece, Result, Source, Uid, effects::Task, pay};
+use crate::{Action, Game, InstallationId, Piece, Result, Source, Uid, pay};
 use serde::{Deserialize, Serialize};
 use trace7_cards::selection::Program;
 
@@ -25,12 +25,11 @@ impl PaidMove {
         let checkpoint = g.before_cost();
         pay::ability_pay(g, self.program().uid, price)?;
         g.runner_state.paid_moves = true;
-        checkpoint.finish(
-            g,
-            self,
-            |paid, g| paid.announce(g, intended),
-            |paid| Task::RunnerAfter(After::Move { paid, intended }),
-        )
+        After::Move {
+            paid: self,
+            intended,
+        }
+        .paid(g, checkpoint)
     }
 
     fn targets(self, g: &Game) -> Vec<&Piece> {

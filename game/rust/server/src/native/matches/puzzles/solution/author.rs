@@ -100,7 +100,8 @@ fn recording(
         };
         *remaining = Some(super::payment::selected(menu, key, index, plan)?);
     } else if !plan.is_empty() {
-        step.bundle = Some(bundle::selected(menu, key, plan)?)
+        step.bundle = Some(bundle::selected(menu, key, plan)?);
+        menu.bind_rows(&mut step, index)?;
     }
     Some(step)
 }

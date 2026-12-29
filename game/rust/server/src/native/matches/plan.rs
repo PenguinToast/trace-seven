@@ -128,12 +128,21 @@ impl<'a> Request<'a> {
     }
 
     pub fn resolve(self, m: &Match, game: &ManualMatch, side: Side) -> Result<Choice> {
-        let signed = board::SignedMenu::new(m, game, side);
+        self.resolve_signed(m, game, side, &board::SignedMenu::new(m, game, side))
+    }
+
+    fn resolve_signed(
+        self,
+        m: &Match,
+        game: &ManualMatch,
+        side: Side,
+        signed: &board::SignedMenu,
+    ) -> Result<Choice> {
         let index = signed.authorize(self.key)?;
         let plan = match self.submission {
             Submission::Direct(plan) => plan,
             Submission::Archives(request) => {
-                Plan::Archives(archives::Order::read(m, game, side, request, &signed)?)
+                Plan::Archives(archives::Order::read(m, game, side, request, signed)?)
             }
             Submission::Group { keys, kind } => {
                 // The envelope binds the first key. Authenticate every other
@@ -160,6 +169,18 @@ impl<'a> Request<'a> {
         }
         Ok(choice)
     }
+}
+
+/// All test branches start at this one immutable parent. Sign it once,
+/// including when a naming decision offers every print in the pool.
+#[cfg(test)]
+pub(super) fn alternatives<'g>(
+    m: &'g Match,
+    game: &'g ManualMatch,
+    side: Side,
+) -> impl Fn(&Value) -> Result<Choice> + 'g {
+    let signed = board::SignedMenu::new(m, game, side);
+    move |input| Request::parse(side, input)?.resolve_signed(m, game, side, &signed)
 }
 
 impl Plan {

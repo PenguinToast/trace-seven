@@ -257,10 +257,35 @@ fn finish_cost(g: &mut Game, source: Uid, uid: Uid) -> Result<()> {
         source,
         &[Effect::RunInstruction(TrashPassedIce(uid))],
     )?;
-    for card in std::mem::take(&mut g.selected) {
+    let cards = std::mem::take(&mut g.selected);
+    if cards.len() > 1 {
+        let _ = g.begin_cost_group();
+    }
+    for card in cards {
         g.trash_as_cost(card)?;
     }
     Ok(())
+}
+
+/// Resolve only after this event has cleared any initiation and scoring
+/// tolls. A refusal owns no run. A new installation cannot take the place
+/// of the ice selected for this event, even when it is the same copy.
+pub(crate) fn bypass_on_start(
+    g: &mut Game,
+    source: Uid,
+    ice: crate::installation::InstalledTarget,
+) {
+    let uid = g
+        .installed()
+        .find(|p| crate::installation::InstalledTarget::from(*p) == ice)
+        .map(|p| p.uid);
+    if let Some(uid) = uid
+        && let Some(r) = &mut g.run
+        && r.source == Some(source)
+        && r.phase == super::Window::Initiation
+    {
+        r.bypass_once = Some(uid);
+    }
 }
 
 pub(crate) fn apply(g: &mut Game, source: Uid, rule: Rule, action: Action) -> Result<()> {
@@ -333,18 +358,27 @@ pub(crate) fn apply(g: &mut Game, source: Uid, rule: Rule, action: Action) -> Re
             crate::pay::ability_balance(g, source, bid)
         }
         (ChooseBypass, Action::Select(uid)) => {
-            let site = g
+            let (site, ice) = g
                 .servers
                 .iter()
-                .find(|s| s.ice.iter().any(|p| p.uid == uid))
-                .ok_or("Missing bypass target")?
-                .id
-                .clone();
-            super::start(g, &site, Some(source), trace7_cards::Run::ANY)?;
-            if let Some(r) = g.run.as_mut() {
-                r.bypass_once = Some(uid);
+                .find_map(|s| {
+                    let ice = s.ice.iter().find(|p| p.uid == uid)?;
+                    Some((
+                        s.id.clone(),
+                        crate::installation::InstalledTarget::from(ice),
+                    ))
+                })
+                .ok_or("Missing bypass target")?;
+            if !crate::resolution::WRITE_FRAMES {
+                super::start(g, &site, Some(source), trace7_cards::Run::ANY)?;
+                if let Some(r) = g.run.as_mut() {
+                    r.bypass_once = Some(uid);
+                }
+                return Ok(());
             }
-            Ok(())
+            g.queue
+                .push(crate::effects::Task::BypassOnStart { source, ice });
+            super::start(g, &site, Some(source), trace7_cards::Run::ANY)
         }
         (TrashMatchingIce(target), Action::Select(uid))
             if matches(g, target).any(|ice| ice == uid) =>

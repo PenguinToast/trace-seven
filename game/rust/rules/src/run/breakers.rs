@@ -1207,10 +1207,7 @@ impl Game {
         let checkpoint = self.before_cost();
         if cost > 1 {
             self.queue.push(Task::CostObservers(
-                crate::effects::CostObservers::OnePrice {
-                    pending: Vec::new(),
-                    outside_spent: false,
-                },
+                crate::effects::CostObservers::one_price(),
             ));
             self.runner_state.interface_payments = true;
         }
@@ -1427,7 +1424,8 @@ impl Game {
     /// The grip prompt suspends an activation on the current ice. Reject
     /// a stale selection before committing a private card to the heap.
     pub(crate) fn validate_grip_break(&self, source: Uid) -> Result<()> {
-        if let Some(crate::effects::Task::PaidActivation(paid)) = self.queue.last()
+        if let Some((_, crate::effects::Task::PaidActivation(paid))) =
+            self.current_instructions().next()
             && paid.source == source
             && matches!(paid.effect, PaidEffect::GripBreak)
             && paid
@@ -1475,7 +1473,7 @@ impl PaidActivation {
 
     fn finish(
         g: &mut Game,
-        checkpoint: crate::pay::Checkpoint,
+        checkpoint: Boundary,
         source: Uid,
         effect: PaidEffect,
         boost: Option<BoostOwner>,
@@ -1677,10 +1675,13 @@ impl Game {
         &mut self,
         source: Uid,
         holder: Uid,
-        checkpoint: &crate::pay::Checkpoint,
+        checkpoint: &Boundary,
     ) -> Result<()> {
         use crate::effects::Task;
-        let Some(Task::PaidActivation(paid)) = self.queue.iter().nth(checkpoint.depth()) else {
+        let Some((_, Task::PaidActivation(paid))) = self
+            .current_instructions()
+            .find(|(i, _)| *i == checkpoint.depth())
+        else {
             return Err("Missing pending pump");
         };
         if paid.source != source
@@ -1693,7 +1694,7 @@ impl Game {
             return Err("Invalid pending pump");
         }
         let receipt = self.change_virus_for(holder, -1, None)?;
-        let Some(Task::PaidActivation(paid)) = self.queue.iter_mut().nth(checkpoint.depth()) else {
+        let Some(Task::PaidActivation(paid)) = self.queue.get_mut(checkpoint.depth()) else {
             return Err("Missing pending pump");
         };
         match &mut paid.effect {
@@ -2123,15 +2124,30 @@ fn printed_break(
     } else {
         PaidInteraction::selection(g, count, false)?
     };
-    let checkpoint = g.before_cost();
+    let payment = printed.map_or(BreakPayment::Credits, |b| b.payment);
+    let checkpoint = interface_cost(g, charge.unwrap_or(0), payment);
     if let Some(cost) = charge {
         pay_break(g, uid, cost)?;
     }
-    if let Some(b) = printed {
+    if printed.is_some() {
         record_program_use(g, uid);
-        return selection.finish_interface(g, checkpoint, uid, b.payment);
     }
-    selection.finish(g, checkpoint, uid)
+    selection.finish_interface(g, checkpoint, uid, payment)
+}
+
+/// A fee and a physical counter or sacrifice are components of one
+/// activation. The grantor can supply the text, never the payment.
+pub(super) fn interface_cost(g: &mut Game, credits: i16, payment: BreakPayment) -> Boundary {
+    if credits > 0
+        && matches!(
+            payment,
+            BreakPayment::TrashSelf | BreakPayment::Power(_) | BreakPayment::Virus(_)
+        )
+    {
+        g.begin_cost_group()
+    } else {
+        g.before_cost()
+    }
 }
 
 pub(super) fn per_row(
@@ -2148,7 +2164,11 @@ pub(super) fn per_row(
         return Err("Missing variable break");
     };
     let selection = PaidInteraction::selection(g, BreakLimit::Fixed(count), true)?;
-    let checkpoint = g.before_cost();
+    let checkpoint = if cost > 0 && !matches!(extra, AdditionalCost::OncePerRun) {
+        g.begin_cost_group()
+    } else {
+        g.before_cost()
+    };
     pay_break(g, uid, cost)?;
     match extra {
         AdditionalCost::Power { count, .. } => g.spend_power(uid, count)?,
@@ -2298,7 +2318,8 @@ impl Game {
 
     pub fn has_paid_exception(&self) -> bool {
         std::iter::successors(self.run.as_ref(), |r| r.suspended.as_deref())
-            .any(|r| r.paid_exception().is_some())
+            .flat_map(Run::break_selections)
+            .any(|selection| matches!(selection, Selection::Keep { .. }))
             || self.queue.iter().any(|task| {
                 matches!(task,
                     crate::effects::Task::PaidActivation(paid)
@@ -2315,7 +2336,8 @@ impl Game {
     pub fn has_bound_break(&self) -> bool {
         use crate::effects::Task;
         std::iter::successors(self.run.as_ref(), |r| r.suspended.as_deref())
-            .any(|r| matches!(&r.breaking, Some(Selection::Rows(s)) if s.after.is_some()))
+            .flat_map(Run::break_selections)
+            .any(|selection| matches!(selection, Selection::Rows(s) if s.after.is_some()))
             || self.queue.iter().any(|task| match task {
                 Task::ConfirmBreak { resolution, .. } | Task::ReportBreak { resolution, .. } => {
                     resolution.is_some()
@@ -2888,7 +2910,7 @@ impl PaidInteraction {
     pub(super) fn finish_interface(
         self,
         g: &mut Game,
-        checkpoint: crate::pay::Checkpoint,
+        checkpoint: Boundary,
         uid: Uid,
         payment: BreakPayment,
     ) -> Result<()> {
@@ -2958,12 +2980,7 @@ impl PaidInteraction {
         encounter.is_current(g) && g.interaction_target(self.ice).is_some()
     }
 
-    pub(crate) fn finish(
-        self,
-        g: &mut Game,
-        checkpoint: crate::pay::Checkpoint,
-        source: Uid,
-    ) -> Result<()> {
+    pub(crate) fn finish(self, g: &mut Game, checkpoint: Boundary, source: Uid) -> Result<()> {
         PaidActivation::finish(g, checkpoint, source, PaidEffect::Encounter(self), None)
     }
 

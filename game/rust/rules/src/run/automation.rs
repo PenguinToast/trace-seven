@@ -79,7 +79,7 @@ pub(crate) fn offers(g: &Game, out: &mut Vec<Action>) {
 /// Translate the accepted shortcut to a legal pass and a typed conditional
 /// instruction. Automatic passes never queue a second decision implicitly.
 pub(crate) fn prepare_offer(g: &mut Game, mut a: Action) -> Result<Action> {
-    if g.phase != Phase::Run || g.funding.is_some() || g.prevention.is_some() {
+    if g.phase != Phase::Run || g.answer_overlay() {
         return Ok(a);
     }
     if active(g)?.phase == Movement {
@@ -114,11 +114,7 @@ pub(crate) fn prepare_offer(g: &mut Game, mut a: Action) -> Result<Action> {
 
 impl Game {
     pub(crate) fn automatic_run_choice(&self, menu: &[Action]) -> Option<usize> {
-        if menu.is_empty()
-            || self.funding.is_some()
-            || self.prevention.is_some()
-            || self.is_finished()
-        {
+        if menu.is_empty() || self.answer_overlay() || self.is_finished() {
             return None;
         }
         if !self.automation().smart(self.side) {

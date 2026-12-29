@@ -1,5 +1,5 @@
 use super::*;
-use crate::priority::PaidWindow;
+use crate::{priority::PaidWindow, resolution::Answer};
 use Side::{Corp, Runner};
 
 mod decision;
@@ -80,8 +80,7 @@ impl Game {
     /// A reaction or payment can keep the access open without offering it.
     pub fn access_decision(&self) -> bool {
         self.side == Runner
-            && self.funding.is_none()
-            && self.prevention.is_none()
+            && !self.answer_overlay()
             && (self.aside_access_decision()
                 || self.phase == Phase::Run
                     && self
@@ -95,12 +94,11 @@ impl Game {
     }
 
     pub fn action_decision(&self) -> bool {
-        self.funding.is_none() && self.prevention.is_none() && self.phase == Phase::Action
+        !self.answer_overlay() && self.phase == Phase::Action
     }
 
     pub fn movement_decision(&self) -> bool {
-        self.funding.is_none()
-            && self.prevention.is_none()
+        !self.answer_overlay()
             && self.phase == Phase::Run
             && self.run.as_ref().is_some_and(|r| {
                 matches!(
@@ -205,13 +203,10 @@ impl Game {
     }
 
     fn enumerate(&self, shortcuts: bool) -> Vec<Action> {
-        if let Some(pending) = &self.funding
-            && !self.is_finished()
-        {
-            return pending.actions();
-        }
-        if let Some(pending) = &self.prevention {
-            return pending.actions(self);
+        match self.answer_owner() {
+            Some(Answer::Funding) => return self.funding.as_ref().unwrap().actions(),
+            Some(Answer::Prevention) => return self.prevention.as_ref().unwrap().actions(self),
+            _ => {}
         }
         let mut out = Vec::new();
         match self.phase {
@@ -467,10 +462,7 @@ impl Game {
             }
         }
         let offer = self.resolve_forced()?;
-        if self.funding.is_none()
-            && self.prevention.is_none()
-            && matches!(self.phase, Phase::Response | Phase::Action)
-        {
+        if !self.answer_overlay() && matches!(self.phase, Phase::Response | Phase::Action) {
             self.observed.finish_action();
         }
         self.known_pick = None;
@@ -497,9 +489,7 @@ impl Game {
     /// Unknown effects, private reveals and optional decisions always stop.
     pub(crate) fn resolve_forced(&mut self) -> Result<Vec<Action>> {
         for _ in 0..128 {
-            if self.funding.is_none() {
-                self.settle()?;
-            }
+            self.settle()?;
             if self.funding.is_none() && matches!(self.phase, Phase::Action | Phase::Response) {
                 self.first_action_open = false;
             }
@@ -527,9 +517,7 @@ impl Game {
         }
         // Exhausting the automation budget must never undo a legal move.
         // Large piles can require more than 128 individual access decisions.
-        if self.funding.is_none() {
-            self.settle()?;
-        }
+        self.settle()?;
         Ok(self.actions())
     }
 
@@ -602,23 +590,24 @@ impl Game {
         if self.phase != Phase::Run && pay::reserve(self, &action)? {
             return Ok(());
         }
-        if self.prevention.is_some() {
-            return self.answer_prevention(action);
-        }
-        if self.phase == Phase::Choice {
-            if self.start_answer.as_ref().is_some_and(|a| a.changed) {
-                self.start_answer = None;
+        match self.answer_owner() {
+            Some(Answer::Funding) => return Err("Unresolved allocation"),
+            Some(Answer::Prevention) => return self.answer_prevention(action),
+            Some(Answer::Prompt) => {
+                if self.start_answer.as_ref().is_some_and(|a| a.changed) {
+                    self.start_answer = None;
+                }
+                return self.respond(action);
             }
-            return self.respond(action);
+            Some(Answer::Replacement) => return self.replace(action),
+            Some(Answer::Runner) => return runner::resolve(self, &action),
+            Some(Answer::Entry | Answer::Break) => {
+                return run::apply_with_break(self, action, plan);
+            }
+            Some(Answer::Raid) | None => {}
         }
         if self.phase == Phase::Run {
             return run::apply_with_break(self, action, plan);
-        }
-        if self.phase == Phase::Replace {
-            return self.replace(action);
-        }
-        if self.phase == Phase::Runner {
-            return runner::resolve(self, &action);
         }
         if self.phase == Phase::Action
             && action != Action::EndTurn

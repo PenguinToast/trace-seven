@@ -357,6 +357,65 @@ impl Game {
         })
     }
 
+    /// A random HQ loss is another component of the same price. Select
+    /// from the remaining copies after all explicit choices, before any
+    /// payment reaction (CR 1.16.10b). Consume the saved obligation once.
+    fn rez_surcharge(&mut self, source: Uid, reserved: &[Uid]) -> Result<Option<Uid>> {
+        let Some(Task::RevealPaid {
+            source: target,
+            random_trash,
+            ..
+        }) = self.queue.last_mut()
+        else {
+            return Ok(None);
+        };
+        if source != *target || !std::mem::take(random_trash) {
+            return Ok(None);
+        }
+        self.random_rez_card(reserved)
+            .map(Some)
+            .ok_or("Not enough cards in HQ.")
+    }
+
+    fn random_rez_card(&mut self, reserved: &[Uid]) -> Option<Uid> {
+        let available = self
+            .corp
+            .hand
+            .len()
+            .checked_sub(reserved.len())
+            .filter(|n| *n > 0)?;
+        let i = self.random(available);
+        self.corp
+            .hand
+            .iter()
+            .filter(|p| !reserved.contains(&p.uid))
+            .nth(i)
+            .map(|p| p.uid)
+    }
+
+    pub(crate) fn forfeit_payment(&mut self, source: Uid, chosen: &[Uid]) -> Result<()> {
+        for &uid in chosen {
+            self.rez_card_payment(source, uid, crate::AdditionalRez::Forfeit);
+        }
+        let loss = self.rez_surcharge(source, &[])?;
+        self.forfeit_with_hq(chosen, loss)
+    }
+
+    pub(crate) fn pay_revealed_trash(&mut self, source: Uid, chosen: Vec<Uid>) -> Result<()> {
+        use crate::state::HqTrash;
+        for &uid in &chosen {
+            self.reveal_by_corp(self.piece(uid).ok_or("Missing card in HQ")?.id);
+            self.rez_card_payment(source, uid, crate::AdditionalRez::RevealTrash);
+        }
+        let private = self.rez_surcharge(source, &chosen)?;
+        let cards = chosen
+            .into_iter()
+            .map(|uid| (uid, HqTrash::Revealed))
+            .chain(private.map(|uid| (uid, HqTrash::Cost)))
+            .collect();
+        self.trash_hq_batch(cards, Vec::new())
+    }
+
     pub(crate) fn finish_rez_costs(
         &mut self,
         source: Uid,
@@ -366,17 +425,17 @@ impl Game {
     ) -> Result<()> {
         // Printed payments and their reactions may have removed the
         // incoming card or emptied HQ. Never reveal an unpaid card.
-        if !self.pending_rez_target(source) {
+        if !quote.pending(self, source) {
             return Ok(());
         }
         if !random_trash {
             return self.complete_quoted_rez(source, paid, *quote);
         }
-        if self.corp.hand.is_empty() {
+        // A credit-only rez can reach this point directly. Older saves
+        // paused inside a printed payment reaction also still owe the loss.
+        let Some(uid) = self.random_rez_card(&[]) else {
             return Ok(());
-        }
-        let index = self.random(self.corp.hand.len());
-        let uid = self.corp.hand[index].uid;
+        };
         self.queue.push(Task::RevealPaid {
             source,
             paid,
@@ -475,8 +534,8 @@ impl Game {
                 Action::Select(agenda)
                     if self.corp.forfeitable_agendas().any(|p| p.uid == agenda) =>
                 {
-                    // An exchange resolves its reactions before charging
-                    // the reduced quote. Preserve it even if a rebate leaves.
+                    // The agenda and the remaining credits pay one price
+                    // (CR 1.16.2e). Quote before either component moves.
                     let card = self.piece(source).ok_or("Missing rez target")?;
                     let paid = self.rez_minimum_for(card, cost)?;
                     let mut quote = RezPrice::capture(self, source, cost);
@@ -484,6 +543,11 @@ impl Game {
                         agenda: self.piece(agenda).ok_or("Missing forfeited agenda")?.id,
                         amount: paid - cost,
                     });
+                    if crate::resolution::WRITE_FRAMES {
+                        quote.forfeit = Some(agenda);
+                        return crate::pay::corp::Bill::QuotedRez(source, Box::new(quote))
+                            .pay(self, paid);
+                    }
                     self.queue.push(Task::CompleteRez {
                         source,
                         cost: paid,
@@ -521,12 +585,12 @@ impl Game {
         match payment {
             Payment::Substitute(uid) => {
                 self.rez_card_payment(source, uid, AdditionalRez::Trash);
+                if let Some(loss) = self.rez_surcharge(source, &[])? {
+                    self.trash_corp_cost(loss)?;
+                }
                 self.trash_corp_cost(uid)
             }
-            Payment::Forfeit(uid) => {
-                self.rez_card_payment(source, uid, AdditionalRez::Forfeit);
-                self.forfeit(uid)
-            }
+            Payment::Forfeit(uid) => self.forfeit_payment(source, &[uid]),
             Payment::Derez(uid) => {
                 self.rez_card_payment(source, uid, AdditionalRez::Derez);
                 self.derez(uid)

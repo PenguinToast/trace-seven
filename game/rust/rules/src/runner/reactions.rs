@@ -4,6 +4,7 @@
 use super::{Choice, INVALID, Pending, active, ask, finish, install};
 use crate::{
     Action, Effect, Event, EventRef, Game, Piece, Result, Side::Runner, Uid, effects::Task,
+    resolution::Boundary,
 };
 use serde::{Deserialize, Serialize};
 use trace7_cards::behavior::Damage;
@@ -441,7 +442,9 @@ pub(super) fn on_payment(g: &mut Game, event: Event) {
     let pending: Vec<_> = active(g)
         .filter_map(|p| Trigger::new(g, p, event, None))
         .collect();
-    if !pending.is_empty() {
+    if let Some(Task::CostObservers(batch)) = g.queue.last_mut() {
+        batch.collect(pending);
+    } else if !pending.is_empty() {
         g.queue.push(Task::RunnerTriggers(pending));
     }
 }
@@ -1284,19 +1287,23 @@ pub(crate) fn queue_after_trash(g: &mut Game, pending: Vec<Trigger>) -> Result<(
     queue_window(g, pending, Checkpoint::Memory)
 }
 
-pub(crate) fn finish_cost_group(g: &mut Game, pending: Vec<Trigger>) -> Result<()> {
-    queue_window(g, pending, Checkpoint::Payment)
+pub(crate) fn finish_cost_group(
+    g: &mut Game,
+    pending: Vec<Trigger>,
+    corp: Option<Boundary>,
+) -> Result<()> {
+    queue_window(g, pending, Checkpoint::Payment(corp))
 }
 
 enum Checkpoint {
     Ready,
     Memory,
-    Payment,
+    Payment(Option<Boundary>),
     InstallConflicts,
 }
 
 fn queue_window(g: &mut Game, mut pending: Vec<Trigger>, checkpoint: Checkpoint) -> Result<()> {
-    if !matches!(checkpoint, Checkpoint::Payment)
+    if !matches!(checkpoint, Checkpoint::Payment(_))
         && let Some(Task::CostObservers(batch)) = g.queue.last_mut()
     {
         batch.collect(pending);
@@ -1309,24 +1316,16 @@ fn queue_window(g: &mut Game, mut pending: Vec<Trigger>, checkpoint: Checkpoint)
     // This can trash a matched observer, so even a single instruction
     // must go through triggers() to revalidate its source on return.
     // The checkpoint also precedes any Corp instructions on the stack.
-    if matches!(checkpoint, Checkpoint::Payment)
+    if let Checkpoint::Payment(Some(corp)) = checkpoint
         && g.active != Runner
         && !pending.is_empty()
-        && matches!(
-            g.queue.last(),
-            Some(Task::Triggers {
-                event: Event::OutsideSpent,
-                ..
-            })
-        )
     {
-        // The Corp acts first. Seal the Runner's group before that
-        // reaction can open a nested payment or another trash window.
-        let below = g.queue.len() - 1;
-        g.queue
-            .insert(below, Task::RunnerTriggers(std::mem::take(&mut pending)));
+        // The active Corp resolves this payment's whole group first.
+        // A waiting reaction below this cost belongs to its caller.
+        corp.defer(g, Task::RunnerTriggers(std::mem::take(&mut pending)));
     }
-    if matches!(checkpoint, Checkpoint::Memory | Checkpoint::Payment) && install::over_memory(g) {
+    if matches!(checkpoint, Checkpoint::Memory | Checkpoint::Payment(_)) && install::over_memory(g)
+    {
         if !pending.is_empty() {
             g.queue.push(Task::RunnerTriggers(pending));
         }
@@ -1341,7 +1340,7 @@ fn queue_window(g: &mut Game, mut pending: Vec<Trigger>, checkpoint: Checkpoint)
         // A nested effect can consume an interrupt's source. Keep the
         // observer until its turn so leaving play retires the offer.
         [t] if !matches!(checkpoint, Checkpoint::InstallConflicts)
-            && g.runner_state.heap_targets.is_empty()
+            && !g.replacing_heap()
             && t.order_window() != Some(crate::OrderWindow::Score)
             && t.encounter.is_none()
             && !matches!(
@@ -1396,7 +1395,10 @@ impl Observer {
             | Event::OwnRunEnded
             | Event::OwnRunSuccessful
             | Event::OwnTargetSuccessful => Self::Run,
-            Event::DelayedTurnEnd
+            // A leave-play trigger is earned as the card departs. It survives
+            // that departure even when grouped with other payment reactions.
+            Event::Uninstalled
+            | Event::DelayedTurnEnd
             | Event::NonzeroCostInstall
             | Event::DelayedAgendaAccess
             | Event::ChosenIceRezzed
@@ -1444,7 +1446,12 @@ impl Game {
         let uid = piece.uid;
         let run_source = self.run.as_ref().and_then(|r| r.source);
         for task in self.queue.iter_mut() {
-            if let Task::RunnerTriggers(pending) = task {
+            let pending = match task {
+                Task::RunnerTriggers(pending) => Some(pending),
+                Task::CostObservers(group) => Some(group.pending_mut()),
+                _ => None,
+            };
+            if let Some(pending) = pending {
                 pending.retain(|t| {
                     t.source != uid
                         || (t.event == Event::BeforeTrace && crate::trace::reducer(piece))

@@ -15,14 +15,9 @@ use trace7_cards::{
 /// only remaining action is to close the window. Optional decisions belong
 /// to the reaction policy, which requires the card's explicit consent.
 pub(crate) fn automatic_choice(g: &Game, menu: &[Action]) -> bool {
-    if g.side != Corp
-        || g.phase != crate::Phase::Choice
-        || g.funding.is_some()
-        || g.prevention.is_some()
-    {
+    let Some(prompt) = g.ordinary_prompt().filter(|_| g.side == Corp) else {
         return false;
-    }
-    let Some(prompt) = g.prompt else { return false };
+    };
     use trace7_cards::{Dividend, Orders as Order, Origin};
     match (prompt.effect, menu) {
         (
@@ -106,9 +101,9 @@ fn currents(g: &Game) -> impl Iterator<Item = &Piece> {
         .filter(|p| p.id.card().has_subtype("current") && g.can_grant_operation(p))
 }
 
-/// The agenda's own text and all matching observers resolve in a single
-/// Corp window, before the Runner's score reactions. Match local observers
-/// to the server the agenda left, even if a later effect moves a card.
+/// Both seats match against the awarded agenda and its original server.
+/// Among the Corp's reactions, the agenda itself joins the same order as
+/// the other instructions, even if a later effect moves a card.
 pub(crate) fn score_reactions(
     g: &mut Game,
     agenda: Uid,
@@ -164,7 +159,13 @@ pub(crate) fn score_reactions(
     {
         add(p, Event::AgendaScored);
     }
-    g.order_instructions_for(Event::Scored, Some(agenda), pending)
+    g.simultaneous(
+        |g| {
+            g.queue_instructions(Event::Scored, Some(agenda), pending);
+            Ok(())
+        },
+        |g| crate::runner::notify_on(g, Event::Scored, Some(agenda)),
+    )
 }
 
 /// A steal creates one simultaneous window. Match every instruction before
@@ -224,15 +225,13 @@ pub(crate) fn steal_reactions(
             );
         }
     }
-    // The active player's instructions resolve first on the effect stack.
-    if g.active == Corp {
-        runner::queue_observers(g, runner)?;
-        g.queue_instructions(Stolen, Some(agenda), corp);
-    } else {
-        g.queue_instructions(Stolen, Some(agenda), corp);
-        runner::queue_observers(g, runner)?;
-    }
-    Ok(())
+    g.simultaneous(
+        |g| {
+            g.queue_instructions(Stolen, Some(agenda), corp);
+            Ok(())
+        },
+        |g| runner::queue_observers(g, runner),
+    )
 }
 
 /// The same Corp cards supply click actions and paid abilities. A Current
@@ -1141,11 +1140,42 @@ fn to_hq(g: &mut Game, effect: CorpEffect, found: Vec<Piece>) {
     }
 }
 
+/// For a tagged-resource action, each additional cost is a mandatory
+/// pick on the original stack. A second one is part of the same payment.
+/// Printed instructions with the same wording are independent decisions.
+fn more_hq_costs(g: &Game, target: Uid) -> bool {
+    use crate::effects::Task;
+    let mut more = false;
+    for (_, task) in g.current_instructions() {
+        let Task::Apply {
+            owner: Corp,
+            source,
+            effect,
+            event: None,
+            subject: None,
+            sibling: None,
+        } = task
+        else {
+            return false;
+        };
+        if *source != target {
+            return false;
+        }
+        match effect {
+            Effect::Corp(TrashFromHand) => more = true,
+            Effect::TrashSelf => return more,
+            _ => return false,
+        }
+    }
+    false
+}
+
 /// All targets stay in the original zone until the whole group is confirmed.
 /// This permits restoring a partial selection without exposing the size or order
 /// of hidden movements to the other seat. Empty optional recycling still shuffles.
 fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) -> Result<()> {
     let limit = match Selection::classify(g, source, effect).ok_or("Invalid Corp selection")? {
+        Selection::Single if effect == TrashFromHand => g.selected.len() + 1,
         Selection::Single => 1,
         Selection::Group(n) => n,
     };
@@ -1297,11 +1327,7 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
                     return Err("Insufficient cards in HQ");
                 }
                 let chosen = std::mem::take(&mut g.selected);
-                for &uid in &chosen {
-                    g.reveal_by_corp(g.piece(uid).ok_or("Missing card in HQ")?.id);
-                    g.rez_card_payment(source, uid, crate::AdditionalRez::RevealTrash);
-                }
-                return g.trash_hq_group(chosen, crate::state::HqTrash::Revealed);
+                return g.pay_revealed_trash(source, chosen);
             }
             Group::ExchangeHand(_) => {
                 g.exchange = std::mem::take(&mut g.selected);
@@ -1386,12 +1412,20 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
     let count = g.selected.len();
     let shuffle =
         matches!(effect, Recycle(_)) || (count > 0 && matches!(effect, RecycleIfChosen(_)));
+    if crate::resolution::WRITE_FRAMES && effect == TrashFromHand && more_hq_costs(g, source) {
+        return Ok(());
+    }
     if matches!(effect, TrashFromHand | DiscardAny) {
         let chosen = std::mem::take(&mut g.selected);
         return g.trash_hq_group(chosen, crate::state::HqTrash::Private);
     }
     for uid in std::mem::take(&mut g.selected) {
         let mut p = g.take(uid)?;
+        // Moving an accessed Archives card to R&D ends its access, even
+        // when that move was earned by paying to steal the card itself.
+        if g.accessed_card() == Some(uid) {
+            g.defer_access_end(uid);
+        }
         p.faceup = false;
         g.rotate(&mut p);
         if matches!(effect, TopFromArchives | BottomFromArchives { .. }) {
@@ -1581,9 +1615,14 @@ pub(crate) fn apply(
                 return g.ask(crate::Side::Runner, Corp, source, Effect::Corp(effect));
             }
             let mut chosen = std::mem::take(&mut g.selected);
-            let mut moves = Vec::with_capacity(chosen.len() + 1);
-            // Uninstall children before hosts. Leaving play can trigger
-            // other effects, so each move has its own resumable instruction.
+            // Earlier saves at the picker have the return without a collector.
+            // Capture the whole cost before releasing any uninstallation triggers.
+            if matches!(g.queue.last(), Some(crate::effects::Task::CompleteSteal(uid)) if *uid == source)
+            {
+                let _ = g.begin_cost_group();
+            }
+            // Return selected children before their hosts. Otherwise leaving
+            // play would trash the hosted part of the same payment.
             while !chosen.is_empty() {
                 let i = chosen
                     .iter()
@@ -1593,11 +1632,16 @@ pub(crate) fn apply(
                             .any(|p| p.host == Some(*host) && chosen.contains(&p.uid))
                     })
                     .ok_or("Invalid host cycle")?;
-                moves.push(Effect::Corp(UninstallToStack(chosen.remove(i))));
+                let target = chosen.remove(i);
+                if !g.rig.iter().any(|p| p.uid == target) {
+                    return Err("Missing installed card");
+                }
+                g.return_to_stack(target, false)?;
             }
-            moves.push(Effect::ShuffleDeck(crate::Side::Runner));
-            g.effects(Corp, source, &moves)?;
+            g.shuffle(crate::Side::Runner);
         }
+        // A saved payment may have completed the first move under the old
+        // per-card sequence. Honor only its remaining instructions.
         UninstallToStack(uid) => {
             if g.rig.iter().any(|p| p.uid == uid) {
                 g.return_to_stack(uid, false)?;

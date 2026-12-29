@@ -28,7 +28,9 @@ impl super::Run {
     /// A replacement can be paid for by a different installed copy from
     /// the run source. Its handle survives a last-counter self-trash.
     pub fn replacement_source(&self) -> Option<crate::Source> {
-        self.breach_owner?.origin.cause.source()
+        // Before the explicit binding, only recorded positions retained it.
+        self.breach_source
+            .or_else(|| self.breach_owner?.origin.cause.source())
     }
 }
 
@@ -41,9 +43,6 @@ impl Game {
         source: Uid,
         target: Option<trace7_cards::Central>,
     ) {
-        if self.activity.is_none() {
-            return;
-        }
         let Some(run) = self.run.as_ref().filter(|r| !r.off_run()) else {
             return;
         };
@@ -68,12 +67,14 @@ impl Game {
                 _ => {}
             }
         }
+        let committed = self.piece(source).map(crate::Source::from);
         let replacement = self.record_occurrence(crate::Occurrence::BreachReplaced {
             server,
             target,
             power,
         });
         if let Some(run) = &mut self.run {
+            run.breach_source = committed;
             run.breach_owner = replacement;
         }
         // The replacement names the copy that started the run. A later
@@ -464,13 +465,15 @@ pub(crate) fn resume(g: &mut Game, source: Uid, rule: Instead, a: Action) -> Res
         commit(g, source)?;
     }
     if let Some(terms) = quoted {
+        let checkpoint = g.before_cost();
         if let Some(credits) = terms.outcome.credits().filter(|n| *n > 0) {
             pay::ability_pay(g, source, credits)?;
         }
         if let Some(clicks) = terms.outcome.clicks() {
             g.spend(Runner, clicks)?;
         }
-        return g.effects(Runner, source, &terms.outcome.effects());
+        return checkpoint
+            .defer_effects(g, |g| g.effects(Runner, source, &terms.outcome.effects()));
     }
     use runner::Choice::Amount;
     match (rule, a) {
@@ -480,6 +483,7 @@ pub(crate) fn resume(g: &mut Game, source: Uid, rule: Instead, a: Action) -> Res
             r.remaining = n as usize;
             r.breach_target = None;
             r.breach_owner = None;
+            r.breach_source = None;
             if r.server == "archives" {
                 for card in &mut g.corp.discard {
                     card.faceup = true;

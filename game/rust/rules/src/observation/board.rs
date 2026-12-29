@@ -991,6 +991,7 @@ impl Game {
             } else {
                 self.observed.corp_looks.clone()
             },
+            active_lockdown: self.lockdown().map(|card| self.ability_print(card)),
             access_server: access.map(|(server, _, _)| server.to_owned()),
             access_index: access.map_or(0, |(_, index, _)| index),
             access_total: access.and_then(|(_, _, total)| total),

@@ -340,6 +340,7 @@ mod tests {
 
         let mut g = table();
         play(&mut g, "hacktivist_meeting");
+        g.corp.identity.id = id("au_co_the_gold_standard_in_clones").unwrap();
         let source = install(&mut g, "plutus");
         g.piece_mut(source).unwrap().rezzed = false;
         let print = g.piece(source).unwrap().id;
@@ -366,6 +367,10 @@ mod tests {
             game.apply(Action::Select(revealed[2])).unwrap();
             assert_eq!(game.corp.credits, balance - cost);
             assert!(game.corp.hand.is_empty());
+            assert_eq!(
+                game.corp.identity.power, 1,
+                "all four losses are one payment"
+            );
             assert!(game.piece(source).unwrap().rezzed);
             let events: Vec<_> = game
                 .activity()
@@ -396,6 +401,284 @@ mod tests {
             assert_eq!((archives[3].id, archives[3].seen_id), (None, None));
         }
         assert_eq!(g.activity(), resumed.activity());
+    }
+
+    #[test]
+    fn degree_mill_shuffles_both_payments_before_the_first_uninstall_offer() {
+        let mut g = table();
+        let member = install(&mut g, "muertos_gang_member");
+        let other = install(&mut g, "buzzsaw");
+        let wall = install(&mut g, "ice_wall");
+        g.piece_mut(wall).unwrap().rezzed = false;
+        g.corp.deck[0].id = id("degree_mill").unwrap();
+        let agenda = g.corp.deck[0].uid;
+        g.apply(Action::Run("rd".into())).unwrap();
+        let steal = Action::Encounter(crate::run::Choice::Steal);
+        for _ in 0..32 {
+            if g.actions().contains(&steal) {
+                break;
+            }
+            g.apply(Action::Continue).unwrap();
+        }
+        g.apply(steal).unwrap();
+        g.apply(Action::Select(member)).unwrap();
+        let mut older = g.clone();
+        assert!(matches!(
+            older.queue.pop(),
+            Some(crate::effects::Task::CostObservers(_))
+        ));
+        let before = g.random_index;
+        for mut picked in [g.clone(), restore(&g), restore(&older)] {
+            picked.begin_recording();
+            picked.apply(Action::Select(other)).unwrap();
+            assert!(
+                picked.actions().contains(&Action::Select(wall)),
+                "{:?}",
+                picked.actions()
+            );
+            assert!(picked.runner.scored.is_empty());
+            assert!(picked.rig.is_empty());
+            assert!(
+                [member, other]
+                    .iter()
+                    .all(|uid| picked.runner.deck.iter().any(|p| p.uid == *uid))
+            );
+            assert_eq!(
+                picked
+                    .activity()
+                    .events
+                    .iter()
+                    .filter(|event| matches!(
+                        event.fact,
+                        crate::Occurrence::Shuffled { side: Runner, .. }
+                    ))
+                    .count(),
+                1
+            );
+            let cursor = picked.random_index;
+            assert!(cursor > before);
+            let mut done = restore(&picked);
+            done.apply(Action::Select(wall)).unwrap();
+            assert_eq!(done.runner.scored[0].uid, agenda);
+            assert_eq!(done.random_index, cursor);
+            assert!(done.piece(wall).unwrap().rezzed);
+        }
+    }
+
+    fn forfeit_rez(root: &str, identity: &str, agenda: &str) -> (Game, Uid, Uid, Uid) {
+        let mut g = table();
+        g.corp.identity.id = id(identity).unwrap();
+        g.corp.credits = 12;
+        let mut card = g.corp.deck.pop().unwrap();
+        card.id = id(agenda).unwrap();
+        let payment = card.uid;
+        g.enter_score_area(card, Corp, false).unwrap();
+        play(&mut g, "hacktivist_meeting");
+        let source = install(&mut g, root);
+        g.piece_mut(source).unwrap().rezzed = false;
+        let mut remote = crate::Server::new("remote1".into());
+        remote.root = std::mem::take(&mut g.server_mut("hq").unwrap().root);
+        g.servers.push(remote);
+        let wall = install(&mut g, "ice_wall");
+        install(&mut g, "ice_wall");
+        (g, source, payment, wall)
+    }
+
+    #[test]
+    fn the_first_forfeit_reaction_sees_the_full_rez_payment_but_no_reveal() {
+        for root in ["corporate_town", "plutus"] {
+            let (initial, source, agenda, wall) = forfeit_rez(
+                root,
+                "jemison_astronautics_sacrifice_audacity_success",
+                "project_atlas",
+            );
+            let price = initial.piece(source).unwrap().id.card().cost.unwrap();
+            let credits = initial.corp.credits - price;
+            let hand = initial.corp.hand.len() - 1;
+            let cursor = initial.random_index + 1;
+            for (manual, record) in [(true, false), (true, true), (false, false), (false, true)] {
+                let mut g = initial.clone();
+                g.manual_windows = [manual; 2];
+                if record {
+                    g.begin_recording();
+                }
+                g.begin_rez(source, price).unwrap();
+                if root == "plutus" {
+                    g.apply(Action::Answer(true)).unwrap();
+                }
+                g.apply(Action::Select(agenda)).unwrap();
+                assert!(g.actions().contains(&Action::Select(wall)));
+                assert_eq!(g.corp.points, 0);
+                assert_eq!(g.corp.credits, credits);
+                assert_eq!(g.corp.hand.len(), hand);
+                assert_eq!(g.random_index, cursor);
+                assert!(!g.piece(source).unwrap().rezzed);
+                let peer = view(&g, Runner, &[]);
+                assert_eq!(
+                    peer["corp"]["discard"][0],
+                    serde_json::json!({
+                        "uid": g.handle(&g.corp.discard[0])
+                    })
+                );
+                assert_eq!(view(&g, Corp, &[])["corp"]["discard"][0]["facedown"], true);
+                let mut reopened = restore(&g);
+                for next in [&mut g, &mut reopened] {
+                    if record {
+                        next.begin_recording();
+                    }
+                    next.apply(Action::Select(wall)).unwrap();
+                    assert_eq!(next.piece(wall).unwrap().advancement, 3);
+                    assert!(next.piece(source).unwrap().rezzed);
+                    assert_eq!(next.corp.credits, credits);
+                    assert_eq!(next.corp.hand.len(), hand);
+                    assert_eq!(next.random_index, cursor);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn biawak_forfeit_and_credit_split_commit_at_the_same_checkpoint() {
+        for manual in [false, true] {
+            let (mut g, ice, agenda, wall) = forfeit_rez(
+                "biawak",
+                "jemison_astronautics_sacrifice_audacity_success",
+                "project_atlas",
+            );
+            let bank = if manual {
+                g.manual_funding[Corp as usize] = true;
+                let uid = install(&mut g, "the_root");
+                g.piece_mut(uid).unwrap().credits = 3;
+                Some(uid)
+            } else {
+                None
+            };
+            g.begin_rez(ice, 14).unwrap();
+            g.apply(Action::Select(agenda)).unwrap();
+            if bank.is_some() {
+                assert_eq!(g.corp.credits, 12);
+                assert_eq!(g.corp.points, 2);
+                g = restore(&g);
+                g.apply(Action::Funding(1)).unwrap();
+            }
+            let pool = if let Some(bank) = bank {
+                assert_eq!(g.piece(bank).unwrap().credits, 2);
+                9
+            } else {
+                8
+            };
+            assert_eq!(g.corp.credits, pool);
+            assert_eq!(g.corp.points, 0);
+            assert!(!g.piece(ice).unwrap().rezzed);
+            assert!(g.actions().contains(&Action::Select(wall)));
+            let mut g = restore(&g);
+            g.apply(Action::Select(wall)).unwrap();
+            assert_eq!(g.piece(wall).unwrap().advancement, 3);
+            assert_eq!(g.corp.credits, pool);
+            assert!(g.piece(ice).unwrap().rezzed);
+        }
+    }
+
+    #[test]
+    fn ordering_forfeit_and_hq_observers_holds_reveal_until_both_are_done() {
+        let (mut g, source, agenda, _) =
+            forfeit_rez("plutus", "au_co_the_gold_standard_in_clones", "greenmail");
+        let credits = g.corp.credits;
+        let identity = g.corp.identity.uid;
+        g.begin_rez(source, 0).unwrap();
+        g.apply(Action::Answer(true)).unwrap();
+        g.apply(Action::Select(agenda)).unwrap();
+        assert_eq!(g.trigger_order(), [agenda, identity]);
+        assert_eq!(g.corp.identity.power, 0);
+        assert_eq!(g.corp.credits, credits);
+        assert!(!g.piece(source).unwrap().rezzed);
+        for first in [agenda, identity] {
+            let mut next = restore(&g);
+            next.apply(Action::Select(first)).unwrap();
+            assert_eq!(next.corp.credits, credits + 4);
+            assert_eq!(next.corp.identity.power, 1);
+            assert!(next.piece(source).unwrap().rezzed);
+        }
+    }
+
+    #[test]
+    fn a_reinstall_during_forfeit_does_not_inherit_the_paid_rez() {
+        let (mut g, source, agenda, wall) = forfeit_rez(
+            "corporate_town",
+            "jemison_astronautics_sacrifice_audacity_success",
+            "project_atlas",
+        );
+        let price = g.piece(source).unwrap().id.card().cost.unwrap();
+        g.begin_rez(source, price).unwrap();
+        g.apply(Action::Select(agenda)).unwrap();
+        let credits = g.corp.credits;
+        let mut copy = g.server_mut("remote1").unwrap().root.pop().unwrap();
+        g.begin_corp_installation(&mut copy);
+        g.server_mut("remote1").unwrap().root.push(copy);
+        let mut g = restore(&g);
+        g.apply(Action::Select(wall)).unwrap();
+        assert!(!g.piece(source).unwrap().rezzed);
+        assert_eq!(g.corp.credits, credits);
+    }
+
+    #[test]
+    fn a_legacy_reveal_waiting_above_paid_credits_still_owes_its_private_cost() {
+        let (mut g, source, _, _) = forfeit_rez(
+            "corporate_town",
+            "jemison_astronautics_sacrifice_audacity_success",
+            "project_atlas",
+        );
+        let price = g.piece(source).unwrap().id.card().cost.unwrap();
+        g.corp.credits -= price;
+        let credits = g.corp.credits;
+        let hand = g.corp.hand.len();
+        let cursor = g.random_index;
+        // Old callers stored an unbound quote and the unpaid random component.
+        g.queue.push(crate::effects::Task::RevealPaid {
+            source,
+            paid: price,
+            quote: Box::default(),
+            random_trash: true,
+        });
+        let mut g = restore(&g);
+        g.settle().unwrap();
+        assert!(g.piece(source).unwrap().rezzed);
+        assert_eq!(g.corp.credits, credits);
+        assert_eq!(g.corp.hand.len(), hand - 1);
+        assert_eq!(g.random_index, cursor + 1);
+        assert!(g.observe(Runner, &[]).unwrap().corp.discard[0].id.is_none());
+    }
+
+    #[test]
+    fn two_hq_taxes_for_one_resource_trash_are_paid_together() {
+        let mut g = table();
+        g.active = Corp;
+        g.side = Corp;
+        g.runner.identity.id = id("sebastiao_souza_pessoa_activist_organizer").unwrap();
+        g.corp.identity.id = id("au_co_the_gold_standard_in_clones").unwrap();
+        g.corp.clicks = 3;
+        g.corp.points = 3;
+        g.runner.tags = 1;
+        let target = install(&mut g, "manuel_lattes_de_moura");
+        let charge = Action::trash(target);
+        assert_eq!(g.action_terms(&charge).trash_from_hq(), Some(2));
+        let hand = g.corp.hand.len();
+        let credits = g.corp.credits;
+        let first = g.corp.hand[0].uid;
+        let second = g.corp.hand[1].uid;
+        g.apply(charge).unwrap();
+        g.apply(Action::Select(first)).unwrap();
+        assert_eq!(g.corp.hand.len(), hand);
+        assert_eq!(g.corp.identity.power, 0);
+        let mut g = restore(&g);
+        assert!(!g.actions().contains(&Action::Select(first)));
+        assert!(!g.actions().contains(&Action::Answer(false)));
+        g.apply(Action::Select(second)).unwrap();
+        assert_eq!(g.corp.hand.len(), hand - 2);
+        assert_eq!(g.corp.identity.power, 1);
+        assert_eq!(g.corp.credits, credits - 2);
+        assert_eq!(g.corp.clicks, 2);
+        assert!(g.runner.discard.iter().any(|p| p.uid == target));
     }
 
     #[test]

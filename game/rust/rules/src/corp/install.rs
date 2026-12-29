@@ -227,9 +227,7 @@ impl Replacement {
         } else {
             self.undiscounted()
         };
-        let depth = g.queue.len();
-        self.clear_replacements(g, price)?;
-        if depth < g.queue.len() {
+        if let Some(caller) = self.clear_replacements(g, price)? {
             // A replacement can itself be a choice. The incoming copy
             // stays in its source zone until the trash reactions finish.
             // Resume above the original granting effect and below every
@@ -238,8 +236,7 @@ impl Replacement {
                 g.phase = self.resume;
                 g.side = self.side;
             }
-            g.queue
-                .insert(depth, crate::effects::Task::FundCorpInstall(Box::new(self)));
+            caller.defer(g, crate::effects::Task::FundCorpInstall(Box::new(self)));
             return Ok(());
         }
         self.fund(g)
@@ -292,9 +289,16 @@ impl Replacement {
         crate::pay::corp::Bill::Install(self).pay(g, cost)
     }
 
-    fn clear_replacements(&mut self, g: &mut Game, price: i16) -> Result<()> {
+    /// Return the caller only when this batch has work left. Without
+    /// a batch there is no replacement step. A granting instruction may
+    /// already have an open choice of its own.
+    fn clear_replacements(
+        &mut self,
+        g: &mut Game,
+        price: i16,
+    ) -> Result<Option<crate::resolution::Boundary>> {
         if self.selected.is_empty() {
-            return Ok(());
+            return Ok(None);
         }
         let ice = self.row(g)?;
         if let Some(i) = self.inward {
@@ -310,17 +314,17 @@ impl Replacement {
         // or ice granted the installation. Retain that grant for the install.
         self.price = price;
         self.mandatory = 0;
-        g.trash_replacements(std::mem::take(&mut self.selected))
+        let caller = g.boundary();
+        g.trash_replacements(std::mem::take(&mut self.selected))?;
+        Ok((!caller.settled(g)).then_some(caller))
     }
 
     pub(crate) fn complete(mut self, g: &mut Game) -> Result<()> {
         // A save made before replacement and payment were separate may
         // still carry an unexecuted batch on a committed payment.
-        let depth = g.queue.len();
-        self.clear_replacements(g, self.undiscounted())?;
-        if depth < g.queue.len() {
-            g.queue.insert(
-                depth,
+        if let Some(caller) = self.clear_replacements(g, self.undiscounted())? {
+            caller.defer(
+                g,
                 crate::effects::Task::PlacePaidCorpInstall(Box::new(self)),
             );
             return Ok(());

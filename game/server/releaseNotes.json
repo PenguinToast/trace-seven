@@ -2839,5 +2839,14 @@
     "changes": [
       "In Startup Skirmish, each faction now has its own deck with tips for playing it and facing it."
     ]
+  },
+  {
+    "id": "access-costs-and-run-planning",
+    "title": "Access costs and run planning",
+    "changes": [
+      "When you trash an accessed card with Lampades, you now spend the power counter before abilities react to the Stealth payment.",
+      "During a breach, you can now see when net damage prevents a steal and how much you paid to remove the previous card from the game.",
+      "In Skirmish, the Runner bot now counts each steal cost once and respects turn limits on stolen agendas when planning runs."
+    ]
   }
 ]
