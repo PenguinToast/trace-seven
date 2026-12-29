@@ -123,7 +123,7 @@ impl Game {
     /// copying it into a second stack frame. Unscheduled groups have no
     /// IDs yet. The same physical source may legitimately trigger again.
     pub(crate) fn validate_pending_instructions(&self) -> Result<()> {
-        use crate::{effects::Task, runner::Pending};
+        use crate::runner::Pending;
         let mut seen = std::collections::HashSet::new();
         let mut validate = |Binding { id, .. }: Binding| {
             if id != InstructionId::default() && (id.0 > self.next_instruction || !seen.insert(id))
@@ -136,10 +136,8 @@ impl Game {
             for t in task.runner_observers() {
                 validate(t.binding)?;
             }
-            if let Task::Triggers { remaining, .. } = task {
-                for t in remaining {
-                    validate(t.binding)?;
-                }
+            for t in task.corp_observers() {
+                validate(t.binding)?;
             }
         }
         if let Some(Pending::CounterRewards { remaining, .. } | Pending::Order { remaining }) =

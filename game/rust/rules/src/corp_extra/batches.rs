@@ -1,7 +1,7 @@
 //! Commit a complete selection atomically. The card's continuation sees
 //! only direct results, before the next payment or selection is offered.
 use super::*;
-use crate::effects::Task;
+use crate::{effects::Task, resolution::Boundary};
 use trace7_cards::batches::{Outcome, Plan, Target};
 
 /// Selection fixes the copies and their printed properties. The payout
@@ -19,7 +19,7 @@ impl RezzedTrash {
         self.targets.iter().map(|t| t.uid)
     }
 
-    pub(crate) fn finish(mut self, g: &mut Game, moved: &[Uid], depth: usize) -> Result<()> {
+    pub(crate) fn finish(mut self, g: &mut Game, moved: &[Uid], caller: Boundary) -> Result<()> {
         let selected = self.targets.len();
         self.targets.retain(|t| moved.contains(&t.uid));
         finish(
@@ -28,7 +28,7 @@ impl RezzedTrash {
             Group::TrashRezzed { max: self.max },
             selected,
             &self.targets,
-            depth,
+            caller,
             self.limit,
         )
     }
@@ -54,7 +54,7 @@ fn finish(
     op: Group,
     selected: usize,
     affected: &[Target],
-    depth: usize,
+    caller: Boundary,
     limit: usize,
 ) -> Result<()> {
     let steps = (plan(g, source, op).after)(
@@ -65,14 +65,7 @@ fn finish(
         },
         limit,
     )?;
-    if !steps.is_empty() {
-        let start = g.queue.len();
-        g.effects(Corp, source, &steps)?;
-        // The queue is a stack. Reactions finish first, then every
-        // continuation runs in the exact order specified by the card.
-        g.queue.defer_effects(depth, g.queue.len() - start);
-    }
-    Ok(())
+    caller.defer_effects(g, |g| g.effects(Corp, source, &steps))
 }
 
 /// Stage the selected cards as a suffix of the inspected R&D prefix.
@@ -126,7 +119,7 @@ pub(super) fn commit(g: &mut Game, source: Uid, op: Group, limit: usize) -> Resu
             })
         })
         .collect::<Result<Vec<_>>>()?;
-    let depth = g.queue.len();
+    let caller = g.boundary();
     match op {
         Group::TrashHq { .. } => {
             g.trash_hq_group(group, crate::state::HqTrash::Private)?;
@@ -241,7 +234,7 @@ pub(super) fn commit(g: &mut Game, source: Uid, op: Group, limit: usize) -> Resu
         }
         _ => return Err("Unsupported batch mutation"),
     }
-    finish(g, source, op, selected, &affected, depth, limit)
+    finish(g, source, op, selected, &affected, caller, limit)
 }
 
 /// Each derez has its own reaction window. Count a target only if it
@@ -275,7 +268,7 @@ pub(crate) fn derez_next(
         Group::Derez,
         selected,
         &applied,
-        g.queue.len(),
+        g.boundary(),
         selected,
     )
 }

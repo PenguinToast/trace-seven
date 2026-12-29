@@ -145,6 +145,55 @@ fn protect_the_steal_price_and_use_run_credits_to_cover_more_bids() {
 }
 
 #[test]
+fn a_psi_bid_cannot_unlock_an_unpayable_net_cost() {
+    for side in [Side::Runner, Side::Corp] {
+        for printed in [true, false] {
+            let mut v = vault(side, 0);
+            v.servers[0].root[0].id = Some(
+                id(if printed {
+                    "obokata_protocol"
+                } else {
+                    "priority_requisition"
+                })
+                .unwrap(),
+            );
+            if !printed {
+                v.servers[0].lingering.push(id("ben_musashi").unwrap());
+            }
+            let memory = Memory::default();
+            let outcomes = |v: &Observation| {
+                let psi = v.psi.as_ref().unwrap();
+                Seat::new(v, &memory, Context::default()).payoff(
+                    psi,
+                    stakes(psi.id).unwrap(),
+                    psi.available[1],
+                )
+            };
+            assert!(outcomes(&v)[0] == Win);
+            v.rig.push(Seen {
+                id: Some(id("guru_davinder").unwrap()),
+                ..Default::default()
+            });
+            // Different bids still let the Runner trash Adrian Seis.
+            // Neither seat should pay to influence the outcome once
+            // that alternative is also out of reach.
+            let [same, different] = outcomes(&v);
+            assert!(same == Value(0.));
+            assert!(matches!(different, Value(n) if n > 0.));
+            v.runner.credits = 1;
+            v.psi.as_mut().unwrap().available[1] = 1;
+            if side == Side::Runner {
+                v.offers.retain(|o| o.amount != Some(2));
+            }
+            assert!(outcomes(&v) == [Value(0.); 2]);
+            assert_eq!(bid(&v, &memory, 0.99), 0);
+            v.rig[0].suppressed = true;
+            assert!(outcomes(&v)[0] == Win);
+        }
+    }
+}
+
+#[test]
 fn neither_seat_spends_on_a_steal_blocked_independently_of_the_psi_result() {
     let memory = Memory::default();
     for side in [Side::Runner, Side::Corp] {

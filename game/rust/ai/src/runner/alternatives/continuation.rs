@@ -7,7 +7,7 @@ use crate::plans::{Finish, Position, chain};
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Inventory {
     grip: i64,
-    taken: i64,
+    claims: prize::Steals,
 }
 
 impl Seat<'_> {
@@ -18,7 +18,7 @@ impl Seat<'_> {
         &self,
         after: Wallet,
         points: i64,
-        opening: Option<(&Offer, &str, i64)>,
+        opening: Option<(&Offer, &str, prize::Steals)>,
         intact_piles: bool,
     ) -> Option<Finish> {
         let r = &self.view.runner;
@@ -26,7 +26,7 @@ impl Seat<'_> {
             return None;
         }
         let claimed = opening
-            .filter(|&(_, _, taken)| taken > 0)
+            .filter(|&(_, _, claims)| claims.count > 0)
             .map(|(_, site, _)| site);
         // A paid ability can remove an Archives prize and shuffle R&D.
         // Neither leg of the forecast may assume that read survives.
@@ -42,15 +42,15 @@ impl Seat<'_> {
             .iter()
             .filter(|s| s.id.starts_with("remote") && Some(s.id.as_str()) != claimed)
         {
-            let Some((id, advancement)) = self.known_root_agenda(site) else {
+            let Some(agenda) = self.known_root_agenda(site) else {
                 continue;
             };
             // A mixed root may change the price or deny a later access.
             let [p] = site.root.as_slice() else {
                 return None;
             };
-            let value = prizes::prize(id, false)? as i64;
-            known.push((site, p, id, advancement, value));
+            let value = prizes::prize(agenda.id, false)? as i64;
+            known.push((site, p, agenda, value));
             available += value;
         }
         // One known pile access may close the line before the Corp can
@@ -82,7 +82,7 @@ impl Seat<'_> {
                 {
                     continue;
                 }
-                known.push((site, &pile, id, 0, value as i64));
+                known.push((site, &pile, prize::Agenda::pile(id, site), value as i64));
                 available += value as i64;
             }
         }
@@ -98,7 +98,8 @@ impl Seat<'_> {
         let mut rooms = Vec::new();
         let mut awards = Vec::new();
         let mut urgent = 0u8;
-        for (site, p, id, advancements, value) in known {
+        for (site, p, agenda, value) in known {
+            let id = agenda.id;
             let due_now =
                 site.id.starts_with("remote") && self.score_time(site, p, id, after) == Some(1);
             let d = definition(id)?;
@@ -122,8 +123,7 @@ impl Seat<'_> {
                 }
                 let mut pass = self.return_crossing(site)?;
                 pass.cards += self.success_hit(site);
-                let fee =
-                    self.return_steal(site, (id, advancements), prizes::SiteTax::installed(site))?;
+                let fee = self.return_steal(site, agenda, prizes::SiteTax::installed(site))?;
                 Some((a, pass, fee))
             });
             if let Some((a, pass, fee)) = price {
@@ -159,7 +159,7 @@ impl Seat<'_> {
             cash: after.cash,
             state: Inventory {
                 grip: after.grip,
-                taken: opening.map_or(0, |(_, _, n)| n),
+                claims: opening.map_or(prize::Steals::default(), |(_, _, claims)| claims),
             },
         };
         let mut future = None;
@@ -173,7 +173,7 @@ impl Seat<'_> {
                 let first = if at.turn == 0 {
                     claimed == 0 && opening.is_none()
                 } else {
-                    at.state.taken == 0
+                    at.state.claims.count == 0
                 };
                 let basic = first
                     || at.turn == 0
@@ -197,7 +197,7 @@ impl Seat<'_> {
                     // and retaliation in order, stopping at match point.
                     let mut b = access::Breach::start(self, funds, clicks);
                     b.points = at.points;
-                    b.taken = at.state.taken;
+                    b.claims = at.state.claims;
                     if b.visit(self, site, card, installed) == Some(access::Outcome::Steal)
                         && (installed || b.points >= r.goal)
                     {
@@ -208,7 +208,7 @@ impl Seat<'_> {
                             clicks: b.clicks,
                             state: Inventory {
                                 grip: b.funds.cards,
-                                taken: b.taken,
+                                claims: b.claims,
                             },
                         });
                     }
@@ -223,7 +223,10 @@ impl Seat<'_> {
                 let clicks = (*future.get_or_insert_with(|| self.runner_window(after)))?;
                 at.cash += at.clicks * rate;
                 at.clicks = clicks;
-                at.state = Inventory { grip: 0, taken: 0 };
+                at.state = Inventory {
+                    grip: 0,
+                    claims: prize::Steals::default(),
+                };
                 at.turn = 1;
             }
         })

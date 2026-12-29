@@ -1,6 +1,6 @@
-//! A breach retains only its last result. Keep the chosen quote and the
-//! original reasons, even if a reaction changes the board before the next
-//! decision. No current handle, executable offer or translated text is stored.
+//! A breach owns the charge for its open access. Payment can suspend, the
+//! destination can change, and the effect can fail. Finalize a receipt only
+//! at the actual outcome. Never look up an earlier command or translated text.
 use super::*;
 use crate::{Location, PrintId};
 
@@ -11,6 +11,12 @@ pub struct PriorAccess {
     pub result: AccessResult,
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub paid: i16,
+    /// Removal is an untrashed access to older readers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub removed_by: Option<PrintId>,
+    /// Earlier saves carry only the generic AdditionalCost marker.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unpaid: Vec<UnpaidStealCost>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -73,104 +79,126 @@ impl Game {
     }
 }
 
-fn leave(g: &Game, p: &Piece) -> AccessResult {
-    let left = || AccessResult::Left(g.location_before_move(p.uid));
-    if p.id.card().kind != Kind::Agenda {
-        return left();
-    }
-    let q = g.steal_quote(p);
-    if g.runner_trash_blocked(p) || q.restricted {
-        return AccessResult::Blocked(vec![g.access_restriction(p)]);
-    }
-    if q.payable(g) {
-        return left();
-    }
-    let mut reasons = Vec::new();
-    let grip = usize::from(q.taxes.grip);
-    if grip > 0 {
-        reasons.push(Restriction::Grip {
-            sources: q.taxes.grip_prints(),
-            count: q.taxes.grip,
-            short: grip > g.runner.hand.len(),
-        });
-    }
-    if !q.taxes.credit_sources.is_empty() {
-        reasons.push(Restriction::Fee {
-            sources: q.taxes.credit_sources.iter().map(|s| s.print).collect(),
-            amount: q.taxes.credits,
-        });
-    }
-    if q.fee > q.available {
-        reasons.push(Restriction::Credits {
-            fee: q.fee,
-            available: q.available,
-        });
-    }
-    if q.clicks > g.runner.clicks
-        || q.missing_target
-        || q.net > 0
-            && (g.net_damage_cost_blocked() || grip + usize::from(q.net) > g.runner.hand.len())
-    {
-        reasons.push(Restriction::AdditionalCost);
-    }
-    AccessResult::Blocked(reasons)
-}
-
-/// Both waived and purchased steals pass their actual charge. Do not
-/// requote the agenda for the log or disclose standalone accesses.
-pub(super) fn stolen(g: &mut Game, agenda: crate::Source, paid: i16) {
-    if let Some(run) = g
-        .run
-        .as_mut()
-        .filter(|r| !r.single_access && r.access == Some(agenda.uid))
-    {
-        run.prior_access = Some(Box::new(PriorAccess {
-            id: agenda.print,
-            index: run.index,
-            result: AccessResult::Stolen,
+impl PriorAccess {
+    fn new(id: PrintId, index: usize, paid: i16) -> Self {
+        Self {
+            id,
+            index,
+            result: AccessResult::Accessed,
             paid,
-        }));
+            removed_by: None,
+            unpaid: Vec::new(),
+        }
+    }
+
+    fn leave(&mut self, g: &Game, p: &Piece) {
+        self.result = AccessResult::Left(g.location_before_move(p.uid));
+        if p.id.card().kind != Kind::Agenda {
+            return;
+        }
+        let q = g.steal_quote(p);
+        let Some(block) = q.block else { return };
+        let mut reasons = Vec::new();
+        match block {
+            StealBlock::Prohibited(rule) => reasons.push(rule),
+            StealBlock::Cost {
+                credits,
+                grip,
+                unpaid,
+            } => {
+                // Include visible contributors alongside the actual shortfall.
+                if q.taxes.grip > 0 {
+                    reasons.push(Restriction::Grip {
+                        sources: q.taxes.grip_prints(),
+                        count: q.taxes.grip,
+                        short: grip,
+                    });
+                }
+                if !q.taxes.credit_sources.is_empty() {
+                    reasons.push(Restriction::Fee {
+                        sources: q.taxes.credit_sources.iter().map(|s| s.print).collect(),
+                        amount: q.taxes.credits,
+                    });
+                }
+                if credits {
+                    reasons.push(Restriction::Credits {
+                        fee: q.fee,
+                        available: q.available,
+                    });
+                }
+                if !unpaid.is_empty() {
+                    reasons.push(Restriction::AdditionalCost);
+                    self.unpaid = unpaid;
+                }
+            }
+        }
+        self.result = AccessResult::Blocked(reasons);
     }
 }
 
-pub(super) fn remember(g: &mut Game, uid: Uid, choice: Choice) -> Result<()> {
-    use AccessResult::*;
-    // Set-aside and standalone accesses are not steps of the active breach.
-    let Some(r) = g
-        .run
-        .as_ref()
-        .filter(|r| !r.single_access && r.access == Some(uid))
-    else {
+/// Captured during execution after manual funding has returned to the
+/// accepted choice. The named tool may itself leave play as a cost.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(super) struct Pending {
+    uid: Uid,
+    id: PrintId,
+    index: usize,
+    tool: Option<PrintId>,
+    paid: i16,
+}
+
+fn owner(g: &Game, uid: Uid) -> Option<&Run> {
+    g.run.as_ref().filter(|r| {
+        !r.single_access
+            && r.access == Some(uid)
+            && g.runner_state
+                .aside
+                .as_ref()
+                .is_none_or(|a| a.current != Some(uid))
+    })
+}
+
+pub(in crate::run) fn begin(g: &mut Game, target: crate::Source, tool: Option<PrintId>, paid: i16) {
+    let Some(r) = owner(g, target.uid) else {
+        return;
+    };
+    let pending = Pending {
+        uid: target.uid,
+        id: target.print,
+        index: r.index,
+        tool,
+        paid,
+    };
+    if let Some(breach) = g.run.as_mut().and_then(|r| r.active_breach.as_mut()) {
+        breach.pending = Some(pending);
+    }
+}
+
+pub(super) fn remember(g: &mut Game, uid: Uid, choice: &AccessDecision) -> Result<()> {
+    let Some(r) = owner(g, uid) else {
         return Ok(());
     };
     let p = g.piece(uid).ok_or("Missing access target")?;
-    let tool = |uid| g.piece(uid).map(|p| p.id).ok_or("Missing access tool");
-    let (result, paid) = match choice {
-        Choice::Leave => (leave(g, p), 0),
-        Choice::HostAccess { uid, cost } => (Hosted(tool(uid)?), cost),
-        Choice::Trash(cost) => (Trashed(None), cost),
-        Choice::TrashWithStealth { uid, cost } => (Trashed(Some(tool(uid)?)), cost),
-        Choice::FreeTrash(uid)
-        | Choice::TrashToDraw { uid, .. }
-        | Choice::TrashWithVirus(uid)
-        | Choice::TrashWithGrip { uid, .. } => (Trashed(Some(tool(uid)?)), 0),
-        Choice::RemoveAccess { .. } => (Accessed, 0),
-        _ => return Err("Unexpected access choice"),
-    };
-    let prior = PriorAccess {
-        id: p.id,
-        index: r.index,
-        result,
-        paid,
-    };
-    if g.activity.is_some() && choice == Choice::Leave && p.id.card().kind == Kind::Agenda {
+    if !matches!(choice, AccessDecision::Leave) {
+        let tool = choice
+            .source()
+            .map(|id| g.piece(id).map(|p| p.id).ok_or("Missing access tool"))
+            .transpose()?;
+        begin(g, p.into(), tool, choice.credits().unwrap_or(0));
+        return Ok(());
+    }
+
+    let mut prior = PriorAccess::new(p.id, r.index, 0);
+    prior.leave(g, p);
+    if g.activity.is_some() && p.id.card().kind == Kind::Agenda {
         let restrictions = match &prior.result {
-            Blocked(reasons) => reasons.clone(),
+            AccessResult::Blocked(reasons) => reasons.clone(),
             _ => Vec::new(),
         };
         g.record_reminder(crate::Occurrence::StealDeclined {
             id: prior.id,
             restrictions,
+            unpaid: prior.unpaid.clone(),
             from: Some(g.location_before_move(uid)),
         });
     }
@@ -178,12 +206,48 @@ pub(super) fn remember(g: &mut Game, uid: Uid, choice: Choice) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn did_not_trash(g: &mut Game, uid: Uid) {
-    if let Some(r) = &mut g.run
+/// The destination can be chosen after the access closes. The same
+/// physical copy accessed again in a later slot is a different charge.
+/// Older saves recorded a provisional result instead. Leave it intact
+/// on success and correct averted moves on that path.
+pub(super) fn settle(g: &mut Game, uid: Uid) -> Option<(&mut PriorAccess, Option<PrintId>)> {
+    let r = g.run.as_mut()?;
+    let pending = &mut r.active_breach.as_mut()?.pending;
+    if !pending
+        .as_ref()
+        .is_some_and(|p| p.uid == uid && p.index == r.index)
+    {
+        return None;
+    }
+    let p = pending.take()?;
+    let receipt = r
+        .prior_access
+        .insert(Box::new(PriorAccess::new(p.id, p.index, p.paid)));
+    Some((receipt, p.tool))
+}
+
+pub(in crate::run) fn hosted(g: &mut Game, uid: Uid) {
+    if let Some((prior, Some(tool))) = settle(g, uid) {
+        prior.result = AccessResult::Hosted(tool);
+    }
+}
+
+pub(crate) fn trashed(g: &mut Game, uid: Uid) {
+    if let Some((prior, tool)) = settle(g, uid) {
+        prior.result = AccessResult::Trashed(tool);
+    }
+}
+
+pub(crate) fn averted(g: &mut Game, uid: Uid) {
+    if settle(g, uid).is_none()
+        && let Some(r) = &mut g.run
         && r.visited.last().is_some_and(|&(last, _)| last == uid)
         && let Some(prior) = r.prior_access.as_deref_mut()
         && prior.index == r.index
-        && matches!(prior.result, AccessResult::Trashed(_))
+        && matches!(
+            prior.result,
+            AccessResult::Trashed(_) | AccessResult::Hosted(_) | AccessResult::Stolen
+        )
     {
         prior.result = AccessResult::Accessed;
     }

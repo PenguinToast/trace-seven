@@ -27,89 +27,6 @@ pub fn refreshed_credits<T: Ord>(remaining: T, target: T) -> T {
     remaining.max(target)
 }
 
-/// Capture the caller before the first debit. A payment with more than
-/// one allocation can keep this mark while collecting the second part.
-#[must_use]
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(transparent)]
-pub(crate) struct Checkpoint {
-    depth: usize,
-}
-
-impl Game {
-    pub(crate) fn before_cost(&self) -> Checkpoint {
-        Checkpoint {
-            depth: self.queue.len(),
-        }
-    }
-}
-
-impl Checkpoint {
-    pub(crate) fn depth(&self) -> usize {
-        self.depth
-    }
-
-    /// Between the two allocations only this cost's observer group can
-    /// sit above its caller, with an optional Corp spending reaction.
-    pub(crate) fn owns_group(&self, g: &Game) -> bool {
-        use crate::effects::Task;
-        let mut pending = g.queue.iter().skip(self.depth);
-        let mut group = pending.next();
-        if matches!(
-            group,
-            Some(Task::Triggers {
-                event: crate::Event::OutsideSpent,
-                ..
-            })
-        ) {
-            group = pending.next();
-        }
-        matches!(group, Some(Task::CostObservers(_))) && pending.next().is_none()
-    }
-
-    /// A trash destination can be awaiting replacement outside the stack.
-    /// Whether the journal observed the debit never decides game timing.
-    pub(crate) fn settled(&self, g: &Game) -> bool {
-        g.queue.len() == self.depth && g.runner_state.heap_targets.is_empty()
-    }
-
-    /// Keep all reactions above the continuation, and its caller below it.
-    /// For several dependent steps, insert them in execution order.
-    pub(crate) fn defer(&self, g: &mut Game, task: crate::effects::Task) {
-        g.queue.insert(self.depth, task);
-    }
-
-    /// Some costs enqueue a whole set of effects. Capture them now, but
-    /// leave them below the payment observers and above the original caller.
-    pub(crate) fn defer_effects(
-        self,
-        g: &mut Game,
-        enqueue: impl FnOnce(&mut Game) -> Result<()>,
-    ) -> Result<()> {
-        let start = g.queue.len();
-        enqueue(g)?;
-        g.queue.defer_effects(self.depth, g.queue.len() - start);
-        Ok(())
-    }
-
-    /// The common path needs no boxed task. Both paths consume the same
-    /// committed instruction, so neither can restart payment.
-    pub(crate) fn finish<T>(
-        self,
-        g: &mut Game,
-        next: T,
-        resume: impl FnOnce(T, &mut Game) -> Result<()>,
-        suspend: impl FnOnce(T) -> crate::effects::Task,
-    ) -> Result<()> {
-        if self.settled(g) {
-            resume(next, g)
-        } else {
-            self.defer(g, suspend(next));
-            Ok(())
-        }
-    }
-}
-
 /// What the committed credit payment buys. Unlike account eligibility
 /// (`Purpose`), this distinguishes Corp bills and ordinary steal costs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -584,13 +501,29 @@ pub(crate) fn extra_access(
     settle_for(g, purpose, cost, reason).map(|p| p.receipt)
 }
 
-pub(crate) fn stealth_and_power(g: &mut Game, uid: Uid, n: i16) -> Result<()> {
+/// One trigger cost. A split is selected before this call. Keep observers
+/// behind the complete debit, including when the credit part is zero.
+pub(crate) fn stealth_and_power(g: &mut Game, uid: Uid, credits: i16) -> Result<()> {
+    let _ = g.begin_cost_group();
     charge(
         g,
         Purpose::Stealth(uid),
-        n,
+        credits,
         PaymentReason::PowerAndStealth(uid),
-    )
+    )?;
+    finish_power_cost(g, uid, credits)
+}
+
+/// A save from before the combined payment can already have spent the
+/// credits. That continuation owns only the outstanding counter.
+pub(crate) fn finish_power_cost(g: &mut Game, uid: Uid, credits: i16) -> Result<()> {
+    let spent = g.spend_power_for(
+        uid,
+        1,
+        Some(crate::CounterPurpose::PayWithStealth { credits }),
+    )?;
+    g.settle_payment(PaymentReason::PowerAndStealth(uid), spent);
+    Ok(())
 }
 
 pub(crate) fn install_pay(g: &mut Game, card: crate::Source, n: i16) -> Result<()> {
@@ -656,6 +589,16 @@ pub struct Split {
 }
 
 impl Pending {
+    /// During commit the same allocation is handed back to its consumer.
+    /// That debit is already authorized and no longer owns a question.
+    pub(crate) fn awaiting_allocation(&self) -> bool {
+        self.assigned.len() < self.sources.len()
+    }
+
+    pub(crate) fn has_bound_rez(&self) -> bool {
+        matches!(&self.resume, Resume::Corp(bill, _) if matches!(bill.as_ref(), corp::Bill::QuotedRez(_,quote) if quote.bound()))
+    }
+
     pub(crate) fn installation_site(&self) -> Option<&str> {
         let Resume::Corp(bill, _) = &self.resume else {
             return None;

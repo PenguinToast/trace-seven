@@ -132,6 +132,10 @@ pub struct Observation {
     #[serde(serialize_with = "wire::standard")]
     pub mission: Option<crate::mission::MissionView>,
     pub ordering: bool,
+    /// Only the active faceup lockdown applies. The public off-board list
+    /// also includes removed copies. Keep the v1 policy wire unchanged.
+    #[serde(skip)]
+    pub active_lockdown: Option<PrintId>,
     pub access_server: Option<String>,
     pub access_index: usize,
     pub access_total: Option<usize>,

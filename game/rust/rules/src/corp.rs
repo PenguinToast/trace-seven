@@ -36,6 +36,21 @@ impl AdvancementRequirement {
 }
 
 impl Game {
+    pub(crate) fn has_corp_continuation(&self) -> bool {
+        use crate::effects::Task;
+        self.queue.iter().any(|task| match task {
+            Task::RevealPaid { quote, .. } | Task::CompleteRez { quote, .. } => quote.bound(),
+            Task::ResolvePrevention(_) => true,
+            _ => false,
+        }) || !self.selected.is_empty()
+            && self.prompt.as_ref().is_some_and(|prompt| {
+                matches!(
+                    prompt.effect,
+                    Effect::Corp(cards::CorpEffect::TrashFromHand)
+                )
+            })
+    }
+
     fn click_abilities(&self, p: &Piece, out: &mut Vec<Action>) {
         let Some(def) = definition(self.ability_print(p)) else {
             return;
@@ -446,17 +461,26 @@ impl Game {
         &mut self,
         uid: Uid,
         paid: i16,
-        quote: RezPrice,
+        mut quote: RezPrice,
     ) -> Result<()> {
+        if let Some(agenda) = quote.forfeit.take() {
+            self.queue.push(crate::effects::Task::RevealPaid {
+                source: uid,
+                paid,
+                quote: Box::new(quote),
+                random_trash: false,
+            });
+            return self.forfeit(agenda);
+        }
         let first = !self.runner_state.ice_rezzed;
-        let depth = self.queue.len();
+        let caller = self.boundary();
         let (kind, receipt) = self.activate_quoted(uid, paid, quote)?;
         let pending_loss = self
             .queue
             .iter()
-            .skip(depth)
+            .skip(caller.depth())
             .any(|task| matches!(task, crate::effects::Task::TrashDestination(_)));
-        let observers = self.queue.len();
+        let observers = self.boundary();
         let ice = kind == Kind::Ice;
         if ice
             && self
@@ -472,26 +496,20 @@ impl Game {
         if ice {
             crate::heist::systems::ice_rezzed(self)?;
         }
-        if self.active == Corp {
-            if ice {
-                runner::ice_rezzed(self, uid, first)?;
-            } else {
-                runner::notify_on(self, Event::RootRezzed, Some(uid))?;
-            }
-        }
-        self.during_event(receipt, |g| g.rez_triggers(uid, ice && first))?;
-        if self.active == Runner {
-            if ice {
-                runner::ice_rezzed(self, uid, first)?;
-            } else {
-                runner::notify_on(self, Event::RootRezzed, Some(uid))?;
-            }
-        }
+        self.simultaneous(
+            |g| g.during_event(receipt, |g| g.rez_triggers(uid, ice && first)),
+            |g| {
+                if ice {
+                    runner::ice_rezzed(g, uid, first)
+                } else {
+                    runner::notify_on(g, Event::RootRezzed, Some(uid))
+                }
+            },
+        )?;
         // Uniqueness can interrupt on a hosted card's destination. Match
         // the rez now, but finish that loss before either seat responds.
         if pending_loss {
-            self.queue
-                .defer_effects(depth, self.queue.len() - observers);
+            caller.defer_since(self, observers);
         }
         Ok(())
     }
@@ -642,16 +660,14 @@ impl Game {
     /// score, but cannot retroactively change its declaration.
     fn declare_score(&mut self, uid: Uid, cost: Option<cards::Selection>) -> Result<()> {
         let agenda = Source::from(self.piece(uid).ok_or("Missing agenda")?);
-        let depth = self.queue.len();
+        let caller = self.boundary();
         runner::notify_on(self, Event::BeforeScore, Some(uid))?;
-        if self.queue.len() == depth {
-            return self.after_score_declaration(agenda, cost);
-        }
-        self.queue.insert(
-            depth,
-            crate::effects::Task::AfterScoreDeclaration { agenda, cost },
-        );
-        Ok(())
+        caller.finish(
+            self,
+            (agenda, cost),
+            |(agenda, cost), g| g.after_score_declaration(agenda, cost),
+            |(agenda, cost)| crate::effects::Task::AfterScoreDeclaration { agenda, cost },
+        )
     }
 
     pub(crate) fn after_score_declaration(
@@ -765,7 +781,6 @@ impl Game {
                         crate::Effect::KeepRemotes(limit),
                     );
                 }
-                runner::notify_on(g, Event::Scored, Some(uid))?;
                 corp_extra::score_reactions(g, uid, origin, first, waited)
             });
         }
@@ -1019,8 +1034,9 @@ impl Game {
                             }
                         }));
                 }
-                // Settle each payment separately. A saved hand choice keeps
-                // the remaining costs and target on the normal effect stack.
+                // One required physical pick per component preserves the
+                // existing signed actions and saves. Commit the selected
+                // cards as one HQ loss before attempting the target.
                 self.during_event(payment, |g| {
                     for i in 0..=count {
                         g.queue.push(crate::effects::Task::Apply {

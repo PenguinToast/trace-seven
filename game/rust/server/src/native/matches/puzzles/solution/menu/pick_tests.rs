@@ -385,7 +385,28 @@ fn a_recorded_hook_spends_the_named_copy_and_leaves_the_selected_row() {
             wire["breaker"],
             json!({"id":"grappling_hook","uid":format!("rig.{}",slot+1)})
         );
-        assert_eq!(encode::record(&view, i), Some(wire.clone()));
+        // A positional script is still usable. The old verifier can read the
+        // new syntax but cannot verify a row, so it must refuse it.
+        let mut positional = wire.clone();
+        assert!(
+            positional
+                .as_object_mut()
+                .unwrap()
+                .remove("variant")
+                .is_some()
+        );
+        let mut legacy = view.clone();
+        for row in legacy["actions"].as_array_mut().unwrap() {
+            row.as_object_mut().unwrap().remove("variant");
+        }
+        assert_eq!(encode::record(&legacy, i), Some(positional.clone()));
+        assert_eq!(index(&menu, positional), Some(i));
+        assert_eq!(
+            serde_json::from_value::<Step>(wire.clone())
+                .unwrap()
+                .resolve(&legacy),
+            None
+        );
         assert_eq!(index(&menu, wire.clone()), Some(i));
         assert_eq!(index(&after, wire.clone()).is_some(), slot == 0);
 
@@ -445,6 +466,171 @@ fn a_temporary_access_ice_uses_its_encounter_slot_without_linking_the_deck_copy(
         game.apply(g.side, game.revision(), i).unwrap();
     }
     panic!("no temporary encounter")
+}
+
+fn eli(rezzed: bool, deck: &[&str], fire: bool) -> ManualMatch {
+    use super::RunChoice;
+    use trace7_live::manual::CorpChoice;
+    let target = if fire {
+        Action::CorpChoice(CorpChoice::Subroutine(0))
+    } else {
+        Action::Encounter(RunChoice::ClickBreak(1))
+    };
+    let mut game = ManualMatch::from_puzzle(&json!({
+        "id":"prefix", "side":"runner", "clicks":4, "target":{"kind":"points"},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":8,"deck":deck},
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,"deck":["hedge_fund"]},
+        "rig":["grappling_hook"], "servers":[{"id":"rd",
+            "ice":[{"id":"eli_1_0","rezzed":true}],
+            "root":[{"id":"warden_fatuma","rezzed":rezzed},{"id":"zato_city_grid","rezzed":fire}]}]
+    }))
+    .unwrap();
+    game.set_priority([true; 2], false, false);
+    for _ in 0..40 {
+        let side = game.trusted_game().side;
+        let actions = game.menu(side);
+        if actions.contains(&target) {
+            return game;
+        }
+        let i = actions
+            .iter()
+            .position(|a| matches!(a, Action::Run(s) if s=="rd"))
+            .or_else(|| actions.iter().position(|a| *a == Action::Continue))
+            .unwrap_or_else(|| panic!("unexpected menu {actions:?}"));
+        game.apply(side, game.revision(), i).unwrap();
+    }
+    panic!("no {target:?}")
+}
+
+#[test]
+fn a_recorded_fire_cannot_replace_click_loss_with_end_the_run() {
+    use trace7_live::manual::CorpChoice;
+    let mut game = eli(true, &["diesel"], true);
+    let mut lost = eli(false, &["diesel"], true);
+    let menu = Menu::new(&game, Corp).unwrap();
+    let fire = Action::CorpChoice(CorpChoice::Subroutine(0));
+    let i = menu.actions().iter().position(|a| *a == fire).unwrap();
+    let mut exact = menu.record(i).unwrap();
+    assert!(exact.selection(&lost).is_err());
+    for (current, grant) in [(&mut game, true), (&mut lost, false)] {
+        if !grant {
+            // A positional instruction deliberately follows the current row.
+            assert!(exact.variant.take().is_some());
+        }
+        let clicks = current.trusted_game().runner.clicks;
+        exact
+            .selection(current)
+            .unwrap()
+            .apply(current, Corp)
+            .unwrap();
+        let pay = current
+            .menu(Corp)
+            .iter()
+            .position(|a| *a == Action::Answer(true))
+            .unwrap();
+        current.apply(Corp, current.revision(), pay).unwrap();
+        let g = current.trusted_game();
+        assert_eq!(g.run.is_some(), grant);
+        assert_eq!(g.runner.clicks, if grant { clicks - 1 } else { clicks });
+        assert!(g.corp.discard.iter().any(|p| p.id.name() == "eli_1_0"));
+    }
+}
+
+#[test]
+fn a_granted_prefix_cannot_become_a_printed_row_even_at_the_same_price() {
+    use super::{RunChoice, Side::Runner};
+    let game = eli(true, &["diesel"], false);
+    // Registration assigns physical ids in print order. Carmen sorts
+    // before the Hook, so adding it really does shift the source.
+    let shifted = eli(true, &["diesel", "carmen"], false);
+    let lost = eli(false, &["diesel"], false);
+    assert_ne!(
+        game.trusted_game().rig[0].uid,
+        shifted.trusted_game().rig[0].uid
+    );
+    let menu = Menu::new(&game, Runner).unwrap();
+    let rebuilt = Menu::new(&shifted, Runner).unwrap();
+    let changed = Menu::new(&lost, Runner).unwrap();
+    let ice = &menu.seat.run.as_ref().unwrap().ice.as_ref().unwrap().uid;
+    let click = menu
+        .actions()
+        .iter()
+        .position(|a| *a == Action::Encounter(RunChoice::ClickBreak(1)))
+        .unwrap();
+    let hook = menu
+        .actions()
+        .iter()
+        .position(|a| matches!(a, Action::Encounter(RunChoice::KeepSub { except: 0, .. })))
+        .unwrap();
+    let cost = menu.partial_break(click, ice, vec![0]).unwrap();
+    assert_eq!(cost.clicks, Some(1));
+    let mut batched = game.clone();
+    let mut direct = game.clone();
+    let clicks = game.trusted_game().runner.clicks;
+    cost.selection(&batched)
+        .unwrap()
+        .apply(&mut batched, Runner)
+        .unwrap();
+    direct.apply(Runner, direct.revision(), click).unwrap();
+    let select = direct
+        .menu(Runner)
+        .iter()
+        .position(|a| *a == Action::Encounter(RunChoice::Sub(0)))
+        .unwrap();
+    let row = Menu::new(&direct, Runner).unwrap().record(select).unwrap();
+    row.selection(&direct)
+        .unwrap()
+        .apply(&mut direct, Runner)
+        .unwrap();
+    for seat in [Runner, Corp] {
+        assert_eq!(direct.view(seat), batched.view(seat));
+    }
+    let after = batched.trusted_game();
+    assert_eq!(after.runner.clicks, clicks - 1);
+    assert_eq!(
+        after
+            .run
+            .as_ref()
+            .unwrap()
+            .subs
+            .iter()
+            .map(|s| s.broken)
+            .collect::<Vec<_>>(),
+        [true, false, false]
+    );
+    let mut raised = json!(cost);
+    raised["clicks"] = 2.into();
+    assert_eq!(index(&menu, raised), None);
+    for (mut step, expected) in [(cost, click), (menu.record(hook).unwrap(), hook)] {
+        assert_eq!(menu.index(&step), Some(expected));
+        assert!(rebuilt.index(&step).is_some());
+        assert_eq!(changed.index(&step), None);
+        // Deliberately positional lines still choose the first eligible row.
+        assert!(step.variant.take().is_some());
+        assert!(changed.index(&step).is_some());
+    }
+    let mut played = shifted.clone();
+    let key = rebuilt.index(&menu.record(hook).unwrap()).unwrap();
+    played.apply(Runner, played.revision(), key).unwrap();
+    let g = played.trusted_game();
+    assert_eq!(
+        g.runner
+            .discard
+            .iter()
+            .filter(|c| c.id.name() == "grappling_hook")
+            .count(),
+        1
+    );
+    assert_eq!(
+        g.run
+            .as_ref()
+            .unwrap()
+            .subs
+            .iter()
+            .map(|r| r.broken)
+            .collect::<Vec<_>>(),
+        [false, true, true]
+    );
 }
 
 #[test]

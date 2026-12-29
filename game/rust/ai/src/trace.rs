@@ -29,8 +29,12 @@ pub(crate) fn lock_bid(resistance: i64, base: i64, fee: i64) -> i64 {
 
 impl Seat<'_> {
     pub(crate) fn lock_fee(&self, site: &Server, target: &Seen) -> i64 {
-        rules(target).map_or(0, |d| i64::from(d.steal_fee))
-            + self.taxes_with_local(prizes::SiteTax::active(site)).pool
+        self.steal_taxes(site)
+            .steal_cost(
+                target.counters.advancement,
+                rules(target).filter(|_| !target.suppressed),
+            )
+            .credits
     }
 
     pub(super) fn corp_trace_accounts(&self) -> i64 {
@@ -92,43 +96,45 @@ impl Seat<'_> {
         if let Some(improves) = self.additional_trace_access(site, bid) {
             return within_budget && improves;
         }
+        if matches!(run.server.as_str(), "hq" | "rd" | "archives") {
+            return within_budget;
+        }
+        if !within_budget && run.no_spend
+            || within_budget && self.prefer_removal_to_trace(site, cash)
+        {
+            return false;
+        }
+        // A disclosed prize is decisive even without a registered deck.
+        // Never replace it with a cheaper hypothesis for another slot.
+        let known = |slot: &Seen| {
+            slot.print()
+                .or_else(|| self.memory.knowledge.known_root(&slot.uid))
+        };
+        for slot in &site.root {
+            if let Some(id) = known(slot).filter(|p| p.card().kind == Kind::Agenda) {
+                return self
+                    .trace_steal_fee(site, slot, id, !within_budget)
+                    .is_some_and(|fee| cash >= fee);
+            }
+        }
         if !within_budget {
-            return !run.no_spend && self.winning_trace_access(site, cash);
+            return false;
         }
         let Some(list) = self.opponent else {
             return true;
         };
-        if matches!(run.server.as_str(), "hq" | "rd" | "archives") {
-            return true;
-        }
-        if self.prefer_removal_to_trace(site, cash) {
-            return false;
-        }
-        let fees = self.steal_taxes(site);
         let mut priced = false;
-        for slot in site.root.iter().filter(|p| !p.rezzed) {
-            let seen = slot
-                .id
-                .or(slot.seen_id)
-                .or_else(|| self.memory.knowledge.known_root(&slot.uid));
+        for slot in site.root.iter().filter(|p| !p.rezzed && known(p).is_none()) {
             for &id in list.keys() {
                 if id.card().kind != Kind::Agenda
-                    || seen.is_some_and(|p| p != id)
-                    || seen.is_none() && self.memory.knowledge.possible(Some(list), id.name()) == 0
+                    || self.memory.knowledge.possible(Some(list), id.name()) == 0
                 {
                     continue;
                 }
-                let Some(d) = definition(id) else {
-                    continue;
-                };
                 priced = true;
-                if cash
-                    >= fees.pool
-                        + slot.counters.advancement * fees.advancement
-                        + self.access_and_steal(site, d)
-                    && self.clicks >= fees.clicks + i64::from(d.steal_clicks)
-                    && self.steal_rig_shortfall(d) == 0
-                    && self.hand.len() as i64 >= fees.grip + crate::prizes::steal_cards(d)
+                if self
+                    .trace_steal_fee(site, slot, id, false)
+                    .is_some_and(|fee| cash >= fee)
                 {
                     return true;
                 }
@@ -188,12 +194,18 @@ impl Seat<'_> {
                         0
                     };
                 }
-                if let Some(target) = site
+                if let Some((target, id)) = site
                     .root
                     .iter()
-                    .find(|p| printed(*p).is_some_and(|f| f.kind == Kind::Agenda))
+                    .find_map(|p| Some((p, p.print().filter(|id| id.card().kind == Kind::Agenda)?)))
                 {
-                    let deny = deny_after(self.lock_fee(site, target));
+                    let fee = self.trace_steal_fee(site, target, id, false);
+                    if fee.is_none() && site.root.len() == 2 && site.id.starts_with("remote") {
+                        // The trace source itself remains accessible even
+                        // when the Runner loses. No other prize is at risk.
+                        return 0;
+                    }
+                    let deny = deny_after(fee.unwrap_or_else(|| self.lock_fee(site, target)));
                     // The last click closes the removal-and-return line.
                     // Earlier, avoid an expensive lock that leaves no score.
                     if deny <= max

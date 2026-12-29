@@ -220,11 +220,13 @@ fn hybrid_pays_after_optional_trash_and_hermes_returns_the_unrezzed_ice() {
 fn two_stegodons_stack_after_an_independent_derez_for_a_later_installed_breaker() {
     ruling!(stegodon_mk_iv);
     let mut b = setup(Runner);
-    for _ in 0..2 {
-        scored(&mut b, Corp, "stegodon_mk_iv");
-    }
+    let first = scored(&mut b, Corp, "stegodon_mk_iv");
+    scored(&mut b, Corp, "stegodon_mk_iv");
     let ice = live(&mut b, "tithe", "rd");
     start_run(&mut b, "rd");
+    // Resolve both run-start reactions before the independent derez.
+    b.game.apply(Action::Select(first)).unwrap();
+    assert!(!b.game.waiting_for_answer());
     b.game.derez(ice).unwrap();
     b.game.settle().unwrap();
     let program = install(&mut b, "cleaver", "");

@@ -84,9 +84,7 @@ pub(super) fn resolve(
         g.effects(owner, source, &[next])?;
     }
     if owner == Corp && request.actor() == Corp {
-        for &uid in &chosen {
-            g.rez_card_payment(source, uid, crate::AdditionalRez::Forfeit);
-        }
+        return g.forfeit_payment(source, &chosen);
     }
     g.forfeit_group(&chosen)
 }

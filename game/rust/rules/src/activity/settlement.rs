@@ -6,7 +6,7 @@ use super::{EventId, EventRef, Game, ModifierChange, PaymentReason, Receipt};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
-pub(super) struct OpenDebit {
+pub(crate) struct OpenDebit {
     invocation: u64,
     debit: EventId,
     purpose: PaymentReason,

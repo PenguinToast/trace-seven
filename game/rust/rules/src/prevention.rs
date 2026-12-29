@@ -33,6 +33,47 @@ pub struct Receipt {
     pub buyout: Option<Side>,
 }
 
+/// An interrupt's price has been paid, but its effect waits for all
+/// payment observers. The parent hit (or encounter) remains unchanged.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Paid {
+    card: crate::Source,
+    effect: Prevention,
+    after: Vec<Effect>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+enum Prevention {
+    Damage(usize),
+    Encounter {
+        owner: run::EncounterOwner,
+        ice: crate::Source,
+    },
+}
+
+impl Paid {
+    pub(crate) fn resume(self, g: &mut Game) -> Result<()> {
+        match self.effect {
+            Prevention::Damage(amount) => {
+                let receipt = g.reduce_incoming(self.card, amount)?;
+                g.record_occurrence(crate::Occurrence::DamagePrevented(receipt));
+            }
+            Prevention::Encounter { owner, ice } => {
+                if owner.is_current(g)
+                    && let Some(run) = g.run.as_mut().filter(|r| r.ice == Some(ice.uid))
+                {
+                    run.encounter_prevented = true;
+                    g.record_occurrence(crate::Occurrence::EncounterAbilityPrevented {
+                        card: self.card,
+                        ice,
+                    });
+                }
+            }
+        }
+        g.effects(Side::Runner, self.card.uid, &self.after)
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) enum After {
     Continue,
@@ -571,33 +612,43 @@ impl Game {
         }
     }
 
-    fn resume_after_prevention(
-        &mut self,
-        mut pending: Pending,
-        card: crate::Source,
-        prevented: usize,
-    ) {
-        pending.asked.push(card.uid);
+    fn suspend_hit(&mut self, mut pending: Pending, uid: Uid) {
+        pending.asked.push(uid);
         pending.selected = None;
         pending.choosing_trash = false;
-        pending.remaining -= prevented;
+        // Restore this hit under its own cause before entering the interrupt.
+        self.queue.push(Task::Prevent(Box::new(pending)));
+    }
+
+    fn reduce_incoming(&mut self, card: crate::Source, prevented: usize) -> Result<Receipt> {
+        let Some(Task::Prevent(pending)) = self.queue.last_mut() else {
+            return Err("Missing damage window");
+        };
+        pending.remaining = pending
+            .remaining
+            .checked_sub(prevented)
+            .ok_or("Damage already prevented")?;
         // A partial prevention is an intervention. Reoffer the other
         // player's declined interrupts without replaying a resolved copy
         // or a first-hit replacement.
-        if pending.kind == Damage::Net && prevented > 0 && pending.remaining > 0 {
+        if pending.kind == Damage::Net && pending.remaining > 0 {
             pending.corp_net.get_or_insert(false);
         }
-        let (kind, remaining) = (pending.kind, pending.remaining);
-        if prevented > 0 {
-            self.prevent_in_cascade(card.uid, pending.source, Some((kind, prevented)));
-        }
-        // Keep the incoming hit in its original frame. The new source owns
-        // its costs and their receipt, but never the subsequent damage.
-        self.queue.push(Task::Prevent(Box::new(pending)));
-        if prevented > 0 {
-            self.start_card(card.uid);
-            self.report_prevention(card, kind, prevented, remaining);
-        }
+        let (kind, remaining, source) = (pending.kind, pending.remaining, pending.source);
+        self.prevent_in_cascade(card.uid, source, Some((kind, prevented)));
+        Ok(Receipt {
+            card,
+            kind,
+            prevented,
+            remaining,
+            buyout: None,
+        })
+    }
+
+    fn prevent_before_retention(&mut self, card: crate::Source, amount: usize) -> Result<()> {
+        let receipt = self.reduce_incoming(card, amount)?;
+        self.report_prevention(card, receipt.kind, amount, receipt.remaining);
+        Ok(())
     }
 
     pub(crate) fn continue_prevention(&mut self, mut pending: Pending) -> Result<()> {
@@ -632,7 +683,9 @@ impl Game {
                 && pay::ability(self, p.uid) < price
             {
                 let card = crate::Source::from(p);
-                self.resume_after_prevention(pending, card, offer.limit);
+                self.suspend_hit(pending, card.uid);
+                self.start_card(card.uid);
+                self.prevent_before_retention(card, offer.limit)?;
                 return self.trash_by(Side::Runner, card.uid);
             }
             if let Some((p, offer)) = pending.selection(self)
@@ -723,7 +776,7 @@ impl Game {
         }
         // Repeat work is queued below damage reactions, even when a reaction
         // itself opens a new decision or causes another damage batch.
-        let before = self.queue.len();
+        let before = self.boundary();
         // A fully prevented hit still resolves under its original cause.
         // Only suffered damage fires listeners or moves cards out of grip.
         let selected: &[Uid] = pending
@@ -765,13 +818,14 @@ impl Game {
                 // queue retains that hit as parent through any interruption.
                 let source = pending.source.ok_or("Missing damage source")?;
                 self.during_event(hit, |g| {
-                    g.effects(
-                        Side::Corp,
-                        source,
-                        &[Effect::Damage(pending.kind, amount.into())],
-                    )
+                    before.defer_effects(g, |g| {
+                        g.effects(
+                            Side::Corp,
+                            source,
+                            &[Effect::Damage(pending.kind, amount.into())],
+                        )
+                    })
                 })?;
-                self.queue.defer_last(before);
             }
         }
         match pending.after {
@@ -784,8 +838,7 @@ impl Game {
                     let ice = pending.source.ok_or("Missing ice")?;
                     let owner = r.owner;
                     self.during_event(hit, |g| {
-                        g.queue
-                            .insert(before, Task::AfterIceDamage { owner, ice, next });
+                        before.defer(g, Task::AfterIceDamage { owner, ice, next });
                     });
                 }
             }
@@ -793,8 +846,8 @@ impl Game {
                 owner,
                 event,
                 named,
-            } if report.hit(named) => self.queue.insert(
-                before,
+            } if report.hit(named) => before.defer(
+                self,
                 Task::Apply {
                     sibling: None,
                     owner,
@@ -871,19 +924,77 @@ impl Game {
             self.stop_prevention(pending);
             return Ok(());
         }
-        let uid = source.uid;
-        self.resume_after_prevention(pending, crate::Source::from(source), plan.amount);
-        if plan.amount > 0 {
-            self.pay_prevention(uid, &plan, action)?;
-            if plan.cost == Cost::Power {
-                // Queue usage reactions while the hardware is still installed.
-                self.used_hardware(uid)?;
-            }
+        let card = crate::Source::from(source);
+        self.suspend_hit(pending, card.uid);
+        if plan.amount == 0 {
+            return Ok(());
         }
-        Ok(())
+        self.start_card(card.uid);
+        // Guru Davinder prevents the damage unconditionally. The following
+        // payment is to retain the card, not to prevent the damage.
+        if matches!(plan.cost, Cost::PayToKeep(_)) || !crate::resolution::WRITE_FRAMES {
+            self.prevent_before_retention(card, plan.amount)?;
+            return self.pay_prevention(card.uid, &plan, action);
+        }
+        self.commit_prevention(card, Prevention::Damage(plan.amount), plan, action)
     }
 
-    pub(crate) fn pay_prevention(&mut self, uid: Uid, plan: &Plan, action: Action) -> Result<()> {
+    pub(crate) fn prevent_encounter(
+        &mut self,
+        uid: Uid,
+        power: trace7_cards::prevention::DepletePower,
+    ) -> Result<()> {
+        let owner = run::EncounterOwner::current(self).ok_or("Missing encounter")?;
+        let ice = self
+            .run
+            .as_ref()
+            .and_then(|r| r.ice)
+            .and_then(|uid| self.piece(uid))
+            .map(crate::Source::from)
+            .ok_or("Missing encounter ice")?;
+        let shield = self.piece(uid).ok_or("Missing prevention source")?;
+        let plan = power.plan(shield.power)?;
+        let card = crate::Source::from(shield);
+        if !crate::resolution::WRITE_FRAMES {
+            self.run
+                .as_mut()
+                .ok_or("Missing encounter")?
+                .encounter_prevented = true;
+            self.record_occurrence(crate::Occurrence::EncounterAbilityPrevented { card, ice });
+            return self.pay_prevention(uid, &plan, Action::Answer(true));
+        }
+        self.commit_prevention(
+            card,
+            Prevention::Encounter { owner, ice },
+            plan,
+            Action::Answer(true),
+        )
+    }
+
+    fn commit_prevention(
+        &mut self,
+        card: crate::Source,
+        effect: Prevention,
+        mut plan: Plan,
+        action: Action,
+    ) -> Result<()> {
+        let paid = Paid {
+            card,
+            effect,
+            after: plan
+                .after
+                .take()
+                .map(|after| after.effects.into_owned())
+                .unwrap_or_default(),
+        };
+        let caller = self.before_cost();
+        self.pay_prevention(card.uid, &plan, action)?;
+        caller.finish(self, paid, Paid::resume, |paid| {
+            Task::ResolvePrevention(Box::new(paid))
+        })
+    }
+
+    fn pay_prevention(&mut self, uid: Uid, plan: &Plan, action: Action) -> Result<()> {
         // The queue is LIFO. Payment reactions go above the printed
         // effects, which in turn finish before the damage resumes.
         if !plan.effects().is_empty() {
@@ -902,10 +1013,13 @@ impl Game {
                 }
             }
             Cost::Free | Cost::Credits(_) => (),
-            Cost::Power => self.spend_power(
-                uid,
-                u8::try_from(plan.amount).map_err(|_| "Invalid power cost")?,
-            )?,
+            Cost::Power => {
+                self.spend_power(
+                    uid,
+                    u8::try_from(plan.amount).map_err(|_| "Invalid power cost")?,
+                )?;
+                self.used_hardware(uid)?;
+            }
             Cost::TrashBatch(parts) => {
                 // Capture payment copies before moving anything. Trash
                 // reactions wait on the queue until all costs are paid.
@@ -954,6 +1068,73 @@ mod tests {
         view::view,
     };
     use Side::{Corp, Runner};
+
+    #[test]
+    fn heartbeat_waits_for_the_paid_uninstall_reaction_before_reducing_the_hit() {
+        for manual in [false, true] {
+            for record in [false, true] {
+                let mut g = table();
+                g.manual_windows = [manual; 2];
+                let guard = install(&mut g, "heartbeat");
+                let payment = install(&mut g, "muertos_gang_member");
+                let wall = install(&mut g, "ice_wall");
+                g.piece_mut(wall).unwrap().rezzed = false;
+                let hand = g.runner.hand.len();
+                g.damage(2, Damage::Net).unwrap();
+                if record {
+                    g.begin_recording();
+                }
+                g.apply(Action::Answer(true)).unwrap();
+                g.apply(Action::Select(payment)).unwrap();
+                assert!(
+                    g.actions().contains(&Action::Select(wall)),
+                    "{:?}",
+                    g.actions()
+                );
+                assert!(g.has_corp_continuation());
+                assert_eq!(g.runner.discard[0].uid, payment);
+                assert_eq!(g.runner.hand.len(), hand);
+                assert_eq!(g.incoming_damage().unwrap().remaining, 2);
+                assert_eq!(g.pending_net(), 0);
+                assert!(g.prevent_net(guard, 1).is_err());
+                for seat in [Corp, Runner] {
+                    assert_eq!(view(&g, seat, &[])["incomingDamage"]["amount"], 2);
+                }
+                for mut next in [g.clone(), restore(&g)] {
+                    if record {
+                        next.begin_recording();
+                    }
+                    next.apply(Action::Select(wall)).unwrap();
+                    assert!(next.piece(wall).unwrap().rezzed);
+                    assert_eq!(next.runner.hand.len(), hand - 1);
+                    assert_eq!(
+                        next.runner
+                            .discard
+                            .iter()
+                            .filter(|p| p.uid == payment)
+                            .count(),
+                        1
+                    );
+                    assert!(next.incoming_damage().is_none());
+                    assert!(!next.has_corp_continuation());
+                    if record {
+                        let receipts = next
+                            .activity()
+                            .events
+                            .iter()
+                            .filter_map(|e| match &e.fact {
+                                crate::Occurrence::DamagePrevented(receipt) => {
+                                    Some((receipt.card.uid, receipt.prevented, receipt.remaining))
+                                }
+                                _ => None,
+                            })
+                            .collect::<Vec<_>>();
+                        assert_eq!(receipts, [(guard, 1, 1)]);
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn heartbeat_can_pay_with_itself_or_another_card_without_using_a_trash_ability() {

@@ -20,6 +20,13 @@ pub struct BreachContinuation {
 pub(super) enum BreachStep {
     Begin,
     ExtraAccess(u8),
+    Redirect {
+        destination: trace7_cards::Central,
+        on_success: bool,
+    },
+    CentralBonus(trace7_cards::Central),
+    ContinueApproach,
+    StopApproach(Uid),
     Settle,
     Finish,
 }
@@ -51,6 +58,16 @@ impl BreachStep {
 }
 
 impl BreachContinuation {
+    pub(super) fn has_paid_route(&self) -> bool {
+        matches!(
+            self.step,
+            BreachStep::Redirect { .. }
+                | BreachStep::CentralBonus(_)
+                | BreachStep::ContinueApproach
+                | BreachStep::StopApproach(_)
+        )
+    }
+
     pub(super) fn bind_run_owner(&mut self, id: RunOwner) {
         if self.owner.same_attack(id.turn, id.visit) {
             self.owner = id;
@@ -73,6 +90,13 @@ impl BreachContinuation {
         match self.step {
             BreachStep::Begin => begin_breach(g),
             BreachStep::ExtraAccess(count) => extra_access(g, count.into()),
+            BreachStep::Redirect {
+                destination,
+                on_success,
+            } => routes::redirect_after_payment(g, destination, on_success),
+            BreachStep::CentralBonus(server) => routes::access_after_payment(g, server),
+            BreachStep::ContinueApproach => toll::next(g),
+            BreachStep::StopApproach(source) => toll::stop(g, source),
             BreachStep::Settle => settle_breach(g),
             BreachStep::Finish => finish(g),
         }
@@ -123,6 +147,8 @@ pub(super) struct Active {
     // breach prevents a second breach of HQ from inheriting old hand grants.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     seen_hq: Vec<Uid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pending: Option<prior::Pending>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -172,13 +198,9 @@ impl Game {
     /// A suspended outer breach has its own close, even for the same copy.
     pub(crate) fn defer_access_end(&mut self, uid: Uid) {
         use crate::effects::Task;
-        let closing = self.queue.iter().enumerate().rev().any(|(i, task)| {
-            matches!(task, Task::CloseAccess(card) if *card == uid)
-                && self
-                    .run
-                    .as_ref()
-                    .is_none_or(|r| !r.waiting_on_access(i + 1))
-        });
+        let closing = self
+            .current_instructions()
+            .any(|(_, task)| matches!(task, Task::CloseAccess(card) if *card == uid));
         if !closing {
             self.queue.push(Task::CloseAccess(uid));
         }
@@ -297,37 +319,56 @@ impl Taxes {
     }
 }
 
+/// Only a permitted steal can be short of payment. A forbidden agenda
+/// must not advertise otherwise private payment options.
+pub enum StealBlock {
+    Prohibited(Restriction),
+    Cost {
+        credits: bool,
+        grip: bool,
+        unpaid: Vec<UnpaidStealCost>,
+    },
+}
+
+/// Additional requirements that cannot be paid. Keep the actual obligation
+/// even when the printed text changes or a protecting upgrade leaves play.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum UnpaidStealCost {
+    Clicks { total: u8, additional: u8 },
+    Net { total: u8, additional: u8 },
+    PreventedNet,
+    Card,
+}
+
 /// One access decision. Keep permission, the price and the available
 /// resources distinct: an affordable paid steal may still be declined.
 pub struct StealQuote {
     agenda: crate::Source,
-    pub restricted: bool,
+    printed: Option<StealPart>,
+    pub block: Option<StealBlock>,
     pub taxes: Taxes,
     pub fee: i16,
     pub available: i16,
     pub clicks: u8,
     pub net: u8,
     pub card_cost: Option<&'static str>,
-    pub missing_target: bool,
 }
 
 impl StealQuote {
-    pub(super) fn may_decline(&self) -> bool {
-        self.restricted
-            || self.fee > 0
+    fn has_price(&self) -> bool {
+        self.fee > 0
             || self.clicks > 0
             || self.net > 0
             || self.taxes.grip > 0
-            || self.card_cost.is_some()
+            || self.printed.is_some()
     }
 
-    pub(super) fn payable(&self, g: &Game) -> bool {
-        !self.restricted
-            && self.fee <= self.available
-            && self.clicks <= g.runner.clicks
-            && (self.net == 0 || !g.net_damage_cost_blocked())
-            && usize::from(self.net) + usize::from(self.taxes.grip) <= g.runner.hand.len()
-            && !self.missing_target
+    pub(super) fn may_decline(&self) -> bool {
+        self.block.is_some() || self.has_price()
+    }
+
+    pub(super) fn payable(&self) -> bool {
+        self.block.is_none()
     }
 }
 
@@ -496,7 +537,7 @@ impl Game {
             || self
                 .run
                 .as_ref()
-                .is_some_and(|r| r.protected_prints.iter().any(|(id, _)| *id == p.id))
+                .is_some_and(|r| r.locked || r.protected_prints.iter().any(|(id, _)| *id == p.id))
             || self
                 .run
                 .as_ref()
@@ -540,8 +581,8 @@ impl Game {
         taxes
     }
 
-    // Printed instructions remain live until their own step. Taxes
-    // already collected by the access are never part of that step.
+    // Read the printed price when quoting the decision. Older saves that
+    // already paid the taxes still need to read the remaining instruction.
     fn printed_steal(&self, p: &Piece) -> Option<&'static trace7_cards::Definition> {
         if self.suppressed(p.uid) {
             return None;
@@ -554,23 +595,61 @@ impl Game {
         let printed = self.printed_steal(p);
         let trash = printed.and_then(|d| d.steal_trash).map(|(label, _)| label);
         let shuffle = printed.and_then(|d| d.steal_shuffle);
-        StealQuote {
-            agenda: p.into(),
-            restricted: self.cannot_steal(p, &taxes),
-            fee: taxes.fee(),
-            available: available(self),
-            clicks: printed
-                .map_or(0, |d| d.steal_clicks)
-                .saturating_add(taxes.clicks),
-            net: printed.map_or(0, |d| d.steal_net).saturating_add(taxes.net),
-            card_cost: trash.or(shuffle.map(|(_, label)| label)),
-            missing_target: shuffle.is_some_and(|(count, _)| self.rig.len() < usize::from(count))
+        let fee = taxes.fee();
+        let available = available(self);
+        let clicks = printed
+            .map_or(0, |d| d.steal_clicks)
+            .saturating_add(taxes.clicks);
+        let net = printed.map_or(0, |d| d.steal_net).saturating_add(taxes.net);
+        let grip = usize::from(taxes.grip);
+        let hand = self.runner.hand.len();
+        // Permission and affordability are evaluated once on this parent.
+        // Re-evaluating when a reaction ends would misstate a past choice.
+        let block = if self.cannot_steal(p, &taxes) {
+            Some(StealBlock::Prohibited(self.access_restriction(p)))
+        } else {
+            let mut unpaid = Vec::new();
+            if clicks > self.runner.clicks {
+                unpaid.push(UnpaidStealCost::Clicks {
+                    total: clicks,
+                    additional: taxes.clicks,
+                });
+            }
+            if net > 0 {
+                if self.net_damage_cost_blocked() {
+                    unpaid.push(UnpaidStealCost::PreventedNet);
+                } else if grip + usize::from(net) > hand {
+                    unpaid.push(UnpaidStealCost::Net {
+                        total: net,
+                        additional: taxes.net,
+                    });
+                }
+            }
+            if shuffle.is_some_and(|(count, _)| self.rig.len() < usize::from(count))
                 || trash.is_some()
                     && if crate::corp_extra::selection::grip_cost(p) {
-                        usize::from(taxes.net) + usize::from(taxes.grip) >= self.runner.hand.len()
+                        usize::from(taxes.net) + grip >= hand
                     } else {
                         !crate::corp_extra::selection::has_target(self, p)
-                    },
+                    }
+            {
+                unpaid.push(UnpaidStealCost::Card);
+            }
+            (fee > available || grip > hand || !unpaid.is_empty()).then_some(StealBlock::Cost {
+                credits: fee > available,
+                grip: grip > hand,
+                unpaid,
+            })
+        };
+        StealQuote {
+            agenda: p.into(),
+            printed: printed.and_then(|d| StealPart::printed(p.uid, d)),
+            block,
+            fee,
+            available,
+            clicks,
+            net,
+            card_cost: trash.or(shuffle.map(|(_, label)| label)),
             taxes,
         }
     }
@@ -578,7 +657,7 @@ impl Game {
     /// The same private quote drives the Runner's access hint and disabled
     /// steal action. Only quote the actual, already disclosed agenda.
     pub fn steal_shortfall(&self, print: crate::PrintId) -> Option<StealQuote> {
-        if !self.access_decision() || self.run.as_ref().is_some_and(|r| r.locked) {
+        if !self.access_decision() {
             return None;
         }
         let p = self.piece(self.accessed_card()?)?;
@@ -586,7 +665,7 @@ impl Game {
             return None;
         }
         let quote = self.steal_quote(p);
-        (!quote.restricted && !quote.payable(self)).then_some(quote)
+        matches!(quote.block, Some(StealBlock::Cost { .. })).then_some(quote)
     }
 }
 
@@ -622,12 +701,7 @@ pub(super) fn observes_archive(g: &Game, r: &Run, print: trace7_catalog::PrintId
 
 impl Game {
     fn resolving_access(&self) -> Option<(Uid, bool, Option<&str>)> {
-        let run = self.run.as_ref();
-        self.queue
-            .iter()
-            .enumerate()
-            .rev()
-            .take_while(|(i, _)| !run.is_some_and(|r| r.waiting_on_access(i + 1)))
+        self.current_instructions()
             .find_map(|(_, task)| match task {
                 crate::effects::Task::EndAccess {
                     uid,
@@ -754,7 +828,7 @@ fn start_access(g: &mut Game, uid: Uid, choice: Option<Choice>) -> Result<()> {
             run.free_steals.remove(index);
             let p = g.piece(uid).ok_or("Missing access target")?;
             if !g.cannot_steal(p, &g.steal_taxes(p)) {
-                prior::stolen(g, p.into(), 0);
+                prior::begin(g, p.into(), None, 0);
                 return complete_steal(g, uid);
             }
         }
@@ -1482,11 +1556,9 @@ fn card_options(g: &Game, out: &mut Vec<Action>) {
             return;
         }
     }
-    if blocked {
-        out.push(Encounter(Choice::Leave));
-    } else if c.kind == Kind::Agenda {
+    if c.kind == Kind::Agenda {
         let quote = g.steal_quote(p);
-        if quote.payable(g) {
+        if quote.payable() {
             out.push(Encounter(Choice::Steal));
         }
         if quote.may_decline() {
@@ -1494,7 +1566,8 @@ fn card_options(g: &Game, out: &mut Vec<Action>) {
         }
     } else {
         out.push(Encounter(Choice::Leave));
-        if let Some(cost) = g.trash_cost(p)
+        if !blocked
+            && let Some(cost) = g.trash_cost(p)
             && cost <= crate::pay::trash(g)
             && grip <= g.runner.hand.len()
             && !discard
@@ -1668,7 +1741,7 @@ pub(super) fn apply(g: &mut Game, choice: Choice) -> Result<()> {
     if let D::Steal(quote) = decision {
         return quote.commit(g);
     }
-    prior::remember(g, uid, choice)?;
+    prior::remember(g, uid, &decision)?;
     let method = match decision {
         D::Trash {
             method,
@@ -1682,10 +1755,15 @@ pub(super) fn apply(g: &mut Game, choice: Choice) -> Result<()> {
         }
         D::Leave => return leave_access(g, uid, None),
         D::Host { source, credits } => {
+            let installation = g
+                .piece(source)
+                .ok_or("Missing access host")?
+                .installation_id();
             g.start_card(source);
             g.queue.push(crate::effects::Task::PaidAccessHost {
                 target: uid,
                 source,
+                installation: crate::resolution::WRITE_FRAMES.then_some(installation),
             });
             return crate::pay::ability_pay(g, source, credits);
         }
@@ -1695,9 +1773,15 @@ pub(super) fn apply(g: &mut Game, choice: Choice) -> Result<()> {
             source,
             credits: cost,
         } => {
+            // The activation uses this installation's allowance now. Its
+            // paid instruction no longer depends on the source staying put.
+            if crate::resolution::WRITE_FRAMES {
+                g.piece_mut(source).ok_or("Missing removal source")?.used = Some(g.serial);
+            }
             g.queue.push(crate::effects::Task::RemoveAccess {
                 source,
                 target: uid,
+                claimed: crate::resolution::WRITE_FRAMES,
             });
             return crate::pay::ability_pay(g, source, cost);
         }
@@ -1707,13 +1791,9 @@ pub(super) fn apply(g: &mut Game, choice: Choice) -> Result<()> {
             source,
             credits: cost,
         } => {
-            // Credit spending can open a new choice. Retain the original
-            // physical access until the counter and trash have both resolved.
-            g.queue.push(crate::effects::Task::PowerTrashAccess {
-                source,
-                target: uid,
-                credits: cost,
-            });
+            // The payment checkpoint may suspend the effect, never part of
+            // the cost. The original access must still be open on return.
+            g.queue.push(crate::effects::Task::PaidAbilityTrash(uid));
             crate::pay::stealth_and_power(g, source, cost)
         }
         T::Virus { source, count } => {
@@ -1791,90 +1871,148 @@ fn begin_grip(g: &mut Game, uid: Uid, count: u8) -> Result<()> {
 
 impl StealQuote {
     fn commit(self, g: &mut Game) -> Result<()> {
-        if !self.payable(g) || g.accessed_card() != Some(self.agenda.uid) {
+        if !self.payable() || g.accessed_card() != Some(self.agenda.uid) {
             return Err("Cannot steal this agenda");
         }
+        let uid = self.agenda.uid;
+        prior::begin(g, self.agenda, None, self.fee);
+        if !self.has_price() {
+            return complete_steal(g, uid);
+        }
         let StealQuote {
-            agenda, taxes, fee, ..
+            agenda,
+            taxes,
+            fee,
+            clicks,
+            printed,
+            ..
         } = self;
-        let uid = agenda.uid;
-        prior::stolen(g, agenda, fee);
         let purpose = crate::PaymentReason::Steal {
             card: agenda,
             public: access_visible(g, Side::Corp),
         };
+        if !crate::resolution::WRITE_FRAMES {
+            // Reader rollout. Older servers resume between taxes and print.
+            g.pay_grip_cost(taxes.grip, taxes.grip_sources)?;
+            let checkpoint = g.before_cost();
+            let suspended = taxes.net == 0 && fee > 0;
+            if suspended {
+                g.queue.push(crate::effects::Task::PayPrintedSteal(uid));
+            }
+            crate::pay::steal(g, fee, purpose, taxes.printed > 0, taxes.credit_sources)?;
+            if taxes.clicks > 0 {
+                checkpoint.defer_effects(g, |g| g.spend(Side::Runner, taxes.clicks))?;
+            }
+            if suspended {
+                return Ok(());
+            }
+            if taxes.net > 0 {
+                g.queue.push(crate::effects::Task::PayPrintedSteal(uid));
+                return g.damage_cost(usize::from(taxes.net), trace7_cards::behavior::Damage::Net);
+            }
+            return pay_printed(g, uid);
+        }
+        // CR 1.16.10b. The entire price has one checkpoint. Debit the
+        // selected credit split before a spent click can drain the pool.
+        g.begin_cost_group()
+            .defer(g, crate::effects::Task::CompleteSteal(uid));
         g.pay_grip_cost(taxes.grip, taxes.grip_sources)?;
-        // Spending non-pool credits may interrupt the steal. Keep the
-        // accessed agenda in its original zone until those reactions end.
-        let checkpoint = g.before_cost();
-        let suspended = taxes.net == 0 && fee > 0;
-        if suspended {
-            g.queue.push(crate::effects::Task::PayPrintedSteal(uid));
-        }
         crate::pay::steal(g, fee, purpose, taxes.printed > 0, taxes.credit_sources)?;
-        if taxes.clicks > 0 {
-            // Settle the quoted split before a spent click can drain the
-            // pool. Keep queued click reactions behind the payment and
-            // its continuation, just as for a click-only steal.
-            checkpoint.defer_effects(g, |g| g.spend(Side::Runner, taxes.clicks))?;
-        }
-        if suspended {
-            return Ok(());
+        if clicks > 0 {
+            g.spend(Side::Runner, clicks)?;
         }
         if taxes.net > 0 {
-            // This is a separate damage event from a printed cost. Its
-            // reactions resolve before paying any cost on the agenda.
-            g.queue.push(crate::effects::Task::PayPrintedSteal(uid));
+            // A separate damage event can suspend for card selection or
+            // replacement. Only survivors are available for the next cost.
+            if let Some(next) = printed {
+                g.continue_cost(next)?;
+            }
             return g.damage_cost(usize::from(taxes.net), trace7_cards::behavior::Damage::Net);
         }
-        pay_printed(g, uid)
+        printed.map_or(Ok(()), |part| part.resume(g))
     }
 }
 
+/// The remaining printed instruction, if any. An interrupt can change
+/// eligible cards, but cannot change the agreed price or charge it again.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub enum StealPart {
+    Net(u8),
+    Shuffle { agenda: Uid, count: u8 },
+    Trash(Uid),
+}
+
+impl StealPart {
+    fn printed(agenda: Uid, text: &trace7_cards::Definition) -> Option<Self> {
+        if let Some((count, _)) = text.steal_shuffle {
+            Some(Self::Shuffle { agenda, count })
+        } else if text.steal_trash.is_some() {
+            Some(Self::Trash(agenda))
+        } else {
+            (text.steal_net > 0).then_some(Self::Net(text.steal_net))
+        }
+    }
+
+    pub(crate) fn resume(self, g: &mut Game) -> Result<()> {
+        use trace7_cards::{CorpEffect, Selection, behavior::Damage};
+        let (agenda, selection) = match self {
+            Self::Net(n) => return g.damage_cost(usize::from(n), Damage::Net),
+            Self::Shuffle { agenda, count } => {
+                if g.rig.len() < usize::from(count) {
+                    return Err("Not enough installed cards");
+                }
+                (agenda, CorpEffect::ShuffleInstalledForSteal(count))
+            }
+            Self::Trash(agenda) => (agenda, CorpEffect::SelectCards(Selection::PayTrash)),
+        };
+        g.ask(Side::Runner, Side::Corp, agenda, Effect::Corp(selection))
+    }
+}
+
+/// Earlier saves have already paid the credits and all supplemental costs.
+/// Only the remaining printed costs get a new checkpoint.
 pub(crate) fn pay_printed(g: &mut Game, uid: Uid) -> Result<()> {
+    if g.accessed_card() != Some(uid) {
+        prior::averted(g, uid);
+        return Ok(());
+    }
     let p = g.piece(uid).ok_or("Missing agenda")?;
     let Some(printed) = g.printed_steal(p) else {
         return complete_steal(g, uid);
     };
-    let clicks = printed.steal_clicks;
-    let net = printed.steal_net;
-    if clicks > 0 {
-        g.spend(Side::Runner, clicks)?;
+    let part = StealPart::printed(uid, printed);
+    if printed.steal_clicks == 0 && part.is_none() {
+        return complete_steal(g, uid);
     }
-    if let Some((count, _)) = printed.steal_shuffle {
-        if g.rig.len() < usize::from(count) {
-            return Err("Not enough installed cards");
+    if !crate::resolution::WRITE_FRAMES {
+        if printed.steal_clicks > 0 {
+            g.spend(Side::Runner, printed.steal_clicks)?;
         }
+        let Some(part) = part else {
+            return complete_steal(g, uid);
+        };
         g.queue.push(crate::effects::Task::CompleteSteal(uid));
-        return g.ask(
-            Side::Runner,
-            Side::Corp,
-            uid,
-            Effect::Corp(trace7_cards::CorpEffect::ShuffleInstalledForSteal(count)),
-        );
+        return part.resume(g);
     }
-    if printed.steal_trash.is_some() {
-        g.queue.push(crate::effects::Task::CompleteSteal(uid));
-        return g.ask(
-            Side::Runner,
-            Side::Corp,
-            uid,
-            Effect::Corp(trace7_cards::CorpEffect::SelectCards(
-                trace7_cards::Selection::PayTrash,
-            )),
-        );
+    g.begin_cost_group()
+        .defer(g, crate::effects::Task::CompleteSteal(uid));
+    if printed.steal_clicks > 0 {
+        g.spend(Side::Runner, printed.steal_clicks)?;
     }
-    if net > 0 {
-        // The unpreventable cost can still trigger a damage reaction.
-        // Keep the card under access until those choices resolve.
-        g.queue.push(crate::effects::Task::CompleteSteal(uid));
-        return g.damage_cost(usize::from(net), trace7_cards::behavior::Damage::Net);
-    }
-    complete_steal(g, uid)
+    part.map_or(Ok(()), |next| next.resume(g))
 }
 
 pub(crate) fn complete_steal(g: &mut Game, uid: Uid) -> Result<()> {
+    // CR 7.1.7. A cost reaction can move this physical copy. Closing
+    // its access retires the instruction, even if the UID still exists.
+    if g.accessed_card() != Some(uid) {
+        prior::averted(g, uid);
+        return Ok(());
+    }
     resolve_access(g, uid)?;
+    if let Some((prior, _)) = prior::settle(g, uid) {
+        prior.result = AccessResult::Stolen;
+    }
     g.mission_collect(uid);
     if let Some(run) = &mut g.run {
         run.stolen = true;
@@ -1902,15 +2040,47 @@ pub(super) fn select(g: &mut Game, uid: Uid) -> Result<()> {
     g.trash_grip_cost(&paid.selected)
 }
 
-pub(crate) fn leave_access(g: &mut Game, uid: Uid, host: Option<Uid>) -> Result<()> {
+pub(crate) fn remove_access(g: &mut Game, source: Uid, target: Uid, claimed: bool) -> Result<()> {
+    if g.accessed_card() != Some(target) {
+        prior::settle(g, target);
+        return Ok(());
+    }
+    // Earlier tasks still owe the use. A missing source cannot undo
+    // the paid instruction or charge an unrelated card.
+    if !claimed && let Some(tool) = g.rig.iter_mut().find(|p| p.uid == source) {
+        tool.used = Some(g.serial);
+    }
+    let from = g.location_before_move(target);
+    let card = g.detach(target)?;
+    g.place_removed(card, from, trace7_cards::Removal::RemoveTarget);
+    if let Some((prior, tool)) = prior::settle(g, target) {
+        prior.removed_by = tool;
+    }
+    if !crate::runner::access_left(g, target)? {
+        finish_access(g, target)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn leave_access(
+    g: &mut Game,
+    uid: Uid,
+    host: Option<crate::installation::CardBinding>,
+) -> Result<()> {
     if g.accessed_card() != Some(uid) {
-        return Err("The accessed card changed during a payment");
+        prior::averted(g, uid);
+        return Ok(());
     }
     // Access-end reactions inspect the original zone. They may still
     // need this exact card to reveal it after it has moved to a host.
     let pending = crate::runner::access_left(g, uid)?;
-    if let Some(source) = host {
-        g.host_corp(uid, source)?;
+    if let Some(host) = host {
+        if host.in_rig(g).is_some_and(|p| p.faceup) {
+            g.host_corp(uid, host.uid())?;
+            prior::hosted(g, uid);
+        } else {
+            prior::averted(g, uid);
+        }
     }
     if pending {
         Ok(())
@@ -1945,7 +2115,7 @@ fn settle_access_trash(g: &mut Game, uid: Uid, reward: Option<crate::effects::Ta
             return g.trash_accessed_with_reward(uid, reward);
         }
     }
-    prior::did_not_trash(g, uid);
+    prior::averted(g, uid);
     Ok(())
 }
 

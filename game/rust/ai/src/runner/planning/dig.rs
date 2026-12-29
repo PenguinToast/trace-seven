@@ -101,7 +101,7 @@ impl Seat<'_> {
             let remaining = list
                 .keys()
                 .filter_map(|&p| {
-                    let prize = self.steal_cost(site, Some(p));
+                    let prize = self.steal_cost(site, p);
                     if prize.points - prize.contested < need {
                         return None;
                     }

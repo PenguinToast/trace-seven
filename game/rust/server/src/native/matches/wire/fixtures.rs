@@ -48,6 +48,25 @@ fn decisions(
     }
 }
 
+static TABLE: LazyLock<Match> = LazyLock::new(|| {
+    crate::native::KEY.get_or_init(|| [42; 32]);
+    serde_json::from_value(serde_json::json!({
+        "id":"transcript","title":"Transcript","seed":"puzzle/transcript","at":10,
+        "revision":0,"branch":0,"head":0,"score":{},"seats":super::super::test_seats()
+    }))
+    .unwrap()
+});
+
+pub(in crate::native::matches) fn transitions(
+    live: &ManualMatch,
+    restored: &ManualMatch,
+    at: &trace7_live::manual::Binding<'_>,
+) {
+    if OUTPUT.is_some() || std::env::var_os("TRACE7_TRANSITIONS").is_some() {
+        super::super::timeline::transitions::check(&TABLE, live, restored, at);
+    }
+}
+
 /// The transcript fixtures carry real receipt windows but no table metadata.
 /// Sign the live controls separately, leaving the recorded views untouched.
 pub(in crate::native::matches) fn checkpoint(
@@ -63,14 +82,6 @@ pub(in crate::native::matches) fn checkpoint(
     if game.trusted_game().is_finished() {
         return compact(group, seat.name(), view);
     }
-    static TABLE: LazyLock<Match> = LazyLock::new(|| {
-        crate::native::KEY.get_or_init(|| [42; 32]);
-        serde_json::from_value(serde_json::json!({
-            "id":"transcript","title":"Transcript","seed":"puzzle/transcript","at":10,
-            "revision":0,"branch":0,"head":0,"score":{},"seats":super::super::test_seats()
-        }))
-        .unwrap()
-    });
     static MANUAL: LazyLock<Timing> = LazyLock::new(Timing::manual);
     let timing = timing.unwrap_or(&MANUAL);
     let board = TABLE.interactive_view(game, timing, seat, view.clone());

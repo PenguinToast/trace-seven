@@ -65,18 +65,19 @@ impl Game {
         // Removing cards can also invalidate hosts, even with no explicit
         // Runner observers. A draw without observers needs no such check.
         let notify_runner = !runner.is_empty() || event == Event::CorpCardTrashedByRunner;
-        if self.active == Side::Corp {
-            if notify_runner {
-                runner::queue_observers(self, runner)?;
-            }
-            self.queue_instructions(event, subject, corp);
-        } else {
-            self.queue_instructions(event, subject, corp);
-            if notify_runner {
-                runner::queue_observers(self, runner)?;
-            }
-        }
-        Ok(())
+        self.simultaneous(
+            |g| {
+                g.queue_instructions(event, subject, corp);
+                Ok(())
+            },
+            |g| {
+                if notify_runner {
+                    runner::queue_observers(g, runner)
+                } else {
+                    Ok(())
+                }
+            },
+        )
     }
 }
 
@@ -128,9 +129,7 @@ impl Game {
                 // The checkpoint orders both sides once the group closes.
                 batch.collect(group.runner);
                 if batch.outside_spend() && !group.corp.is_empty() {
-                    let below = g.queue.len() - 1;
-                    g.queue_instructions(event, None, group.corp);
-                    g.queue.defer_last(below);
+                    return g.corp_cost_reactions(event, receipt, group.corp);
                 }
                 Ok(())
             } else {
@@ -2017,7 +2016,7 @@ impl Game {
             None
         };
         if side == Side::Runner && clicks > 0 {
-            self.during_event(debit, |g| g.after_run_click_loss(clicks))?;
+            self.during_event(debit, |g| g.after_run_click_loss(clicks, debit))?;
             if self.first_runner_click_pending() {
                 self.runner_state.first_click_spent = Some(self.serial);
                 let income: Vec<_> = self.first_runner_click_sources().collect();
@@ -2053,7 +2052,7 @@ impl Game {
             spent: false,
         });
         if side == Side::Runner {
-            self.during_event(loss, |g| g.after_run_click_loss(lost))?;
+            self.during_event(loss, |g| g.after_run_click_loss(lost, loss))?;
             self.runner_state.click_losses = self.runner_state.click_losses.saturating_add(1);
             if runner::genetics(self, self.runner_state.click_losses) {
                 let refunds = runner::modifier_rewards(self, |m| match m {
@@ -2070,7 +2069,7 @@ impl Game {
         Ok(())
     }
 
-    fn after_run_click_loss(&mut self, count: u8) -> Result<()> {
+    fn after_run_click_loss(&mut self, count: u8, payment: Option<EventRef>) -> Result<()> {
         let Some(r) = self
             .run
             .as_mut()
@@ -2079,8 +2078,12 @@ impl Game {
             return Ok(());
         };
         r.click_lost = r.click_lost.saturating_add(count);
-        if self.runner_state.lost_click_in_run.replace(self.serial) != Some(self.serial) {
-            self.trigger(self.corp.identity.uid, crate::Event::FirstRunClickLost)?;
+        let event = Event::FirstRunClickLost;
+        if self.runner_state.lost_click_in_run.replace(self.serial) != Some(self.serial)
+            && self.matches_trigger(&self.corp.identity, event)
+        {
+            let observer = crate::triggers::CorpInstruction::new(self.corp.identity.uid, event);
+            self.corp_cost_reactions(event, payment, vec![observer])?;
         }
         if self.run_click_drains_pool() {
             self.lose_to_corp(self.runner.credits);
@@ -2320,30 +2323,26 @@ impl Game {
         self.runner_state.check_grip |= self.runner.hand.is_empty();
         // Queue the active player's reactions last so they resolve first
         // even through a decision. Trash and damage share this window.
-        let corp_reactions = |g: &mut Self| -> Result<()> {
-            g.after_damage(kind, actor)?;
-            if first_faction_trash {
-                g.trigger_rezzed_roots(Event::FirstFactionTrash)?;
-            }
-            Ok(())
-        };
-        if self.active == Side::Runner {
-            self.during_event(hit, corp_reactions)?;
-        }
-        runner::trash_reactions(
-            self,
-            start,
-            runner::TrashBatch::Damage {
-                kind,
-                actor,
-                hit,
-                losses,
+        let corp = self.damage_observers(kind, actor, first_faction_trash);
+        self.simultaneous(
+            |g| {
+                g.during_event(hit, |g| {
+                    g.corp_cost_reactions(Event::DamageSuffered, hit, corp)
+                })
             },
-        )?;
-        if self.active == Side::Corp {
-            self.during_event(hit, corp_reactions)?;
-        }
-        Ok(())
+            |g| {
+                runner::trash_reactions(
+                    g,
+                    start,
+                    runner::TrashBatch::Damage {
+                        kind,
+                        actor,
+                        hit,
+                        losses,
+                    },
+                )
+            },
+        )
     }
 
     /// Expire effects on this object when it leaves play. Keep paid costs,
@@ -2668,12 +2667,20 @@ impl Game {
     }
 
     fn remove_on_uninstall(&mut self, uid: Uid) -> Result<bool> {
-        if self
+        if let Some(trigger) = self
             .rig
             .iter()
-            .any(|p| p.uid == uid && p.faceup && self.matches_trigger(p, Event::Uninstalled))
+            .find(|p| p.uid == uid && p.faceup && !self.suppressed(uid))
+            .and_then(|p| runner::Trigger::new(self, p, Event::Uninstalled, None))
         {
-            self.trigger(uid, Event::Uninstalled)?;
+            if let Some(effects::Task::CostObservers(
+                batch @ effects::CostObservers::Collecting { .. },
+            )) = self.queue.last_mut()
+            {
+                batch.collect(vec![trigger]);
+            } else {
+                self.trigger(uid, Event::Uninstalled)?;
+            }
         }
         let remove = self.rig.iter().any(|p| {
             p.uid == uid
@@ -2944,17 +2951,34 @@ impl Game {
     /// A single instruction can trash multiple HQ cards. Each copy has
     /// its own movement and disclosure, but they share one reaction window.
     pub(crate) fn trash_hq_group(&mut self, chosen: Vec<Uid>, mode: HqTrash) -> Result<()> {
+        self.trash_hq_batch(
+            chosen.into_iter().map(|uid| (uid, mode)).collect(),
+            Vec::new(),
+        )
+    }
+
+    /// A single payment can combine public and private losses, or include
+    /// a forfeiture. Match one HQ loss and let its owner order it alongside
+    /// every other trigger from that payment.
+    pub(crate) fn trash_hq_batch(
+        &mut self,
+        chosen: Vec<(Uid, HqTrash)>,
+        corp: Vec<crate::triggers::CorpInstruction>,
+    ) -> Result<()> {
         if chosen.is_empty() {
             return Ok(());
         }
         if !chosen
             .iter()
-            .all(|uid| self.corp.hand.iter().any(|p| p.uid == *uid))
+            .all(|(uid, _)| self.corp.hand.iter().any(|p| p.uid == *uid))
         {
             return Err("Missing card in HQ");
         }
-        let mut group = ReactionGroup::default();
-        for uid in chosen {
+        let mut group = ReactionGroup {
+            corp,
+            ..ReactionGroup::default()
+        };
+        for (uid, mode) in chosen {
             let (owner, reveal, cause) = match mode {
                 HqTrash::Private => (Side::Corp, false, TrashCause::Direct),
                 HqTrash::Revealed => (Side::Corp, true, TrashCause::Direct),
@@ -3217,20 +3241,10 @@ impl Game {
         self.trash_card(Some(Side::Runner), source, true, TrashCause::TrashAbility)
     }
 
-    /// Hold Runner reactions until all components have been paid, then
-    /// offer one ordering window. A deferred benefit belongs below it.
-    pub(crate) fn begin_cost_group(&mut self) -> crate::pay::Checkpoint {
-        let checkpoint = self.before_cost();
-        self.queue.push(effects::Task::CostObservers(
-            effects::CostObservers::Components(Vec::new()),
-        ));
-        checkpoint
-    }
-
     pub(crate) fn begin_ability_cost(
         &mut self,
         cost: trace7_cards::Cost,
-    ) -> crate::pay::Checkpoint {
+    ) -> crate::resolution::Boundary {
         if matches!(cost, trace7_cards::Cost::TrashAndPay(n) if n > 0) {
             self.begin_cost_group()
         } else {
@@ -3467,7 +3481,7 @@ impl Game {
         }
         // The mission checkpoint belongs below the entire trash window,
         // including access-tool rewards and the later access observers.
-        let reaction_depth = self.queue.len();
+        let reaction_depth = self.boundary();
         // A reaction may trash the copy that is still being accessed.
         // Close that access after its trash reactions, before a queued
         // encounter suspends the breach. Normal access payments have
@@ -3489,13 +3503,20 @@ impl Game {
         if actor == Some(Side::Corp) && self.corp.deck.iter().any(|p| p.uid == uid) {
             self.corp_trashed_from_rd(uid)?;
         }
-        if actor == Some(Side::Corp)
-            && self.corp.hand.iter().any(|p| p.uid == uid)
-            && local_group
-                .as_deref_mut()
-                .is_none_or(|batch| !std::mem::replace(&mut batch.hq_loss, true))
-        {
-            self.trigger(self.corp.identity.uid, Event::CorpTrashedFromHq)?;
+        if actor == Some(Side::Corp) && self.corp.hand.iter().any(|p| p.uid == uid) {
+            let event = Event::CorpTrashedFromHq;
+            if let Some(batch) = local_group.as_deref_mut() {
+                if !std::mem::replace(&mut batch.hq_loss, true)
+                    && self.matches_trigger(&self.corp.identity, event)
+                {
+                    batch.corp.push(crate::triggers::CorpInstruction::new(
+                        self.corp.identity.uid,
+                        event,
+                    ));
+                }
+            } else {
+                self.trigger(self.corp.identity.uid, event)?;
+            }
         }
         if self.rig.iter().any(|p| p.uid == uid && p.faceup) {
             self.trigger(uid, Event::TrashedFromRig)?;
@@ -3736,6 +3757,11 @@ impl Game {
                 }
                 group.corp.push(observer);
             }
+        } else if matches!(cause, TrashCause::Cost | TrashCause::TrashAbility)
+            && let Some(corp) = self.collecting_corp_reactions()
+        {
+            // Each trash has its own movement receipt inside this payment.
+            corp.extend(observers);
         } else {
             self.queue_instructions(Event::CorpCardTrashedByRunner, None, observers);
         }

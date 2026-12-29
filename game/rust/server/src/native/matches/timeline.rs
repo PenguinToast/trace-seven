@@ -12,6 +12,8 @@ mod reference;
 mod review;
 mod storage;
 #[cfg(test)]
+pub(super) mod transitions;
+#[cfg(test)]
 pub(super) use observers::{Tracks, test_tracks, test_views};
 pub(super) use review::Review;
 pub(crate) use storage::preflight;

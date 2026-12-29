@@ -52,24 +52,22 @@ impl Stop {
 enum Window<'a> {
     Damage(usize, &'a super::Pending),
     Tags,
+    Resolving,
     Stop(usize, &'a Stop),
 }
 
-fn windows(g: &Game) -> impl Iterator<Item = Window<'_>> {
-    g.queue
-        .iter()
-        .enumerate()
-        .rev()
-        .filter_map(|(slot, task)| match task {
-            Task::Prevent(hit) => Some(Window::Damage(slot, hit)),
-            Task::ForcedStop(stop) => Some(Window::Stop(slot, stop)),
-            Task::FinishTags { .. }
-            | Task::Apply {
-                effect: Effect::FinishTags,
-                ..
-            } => Some(Window::Tags),
-            _ => None,
-        })
+fn window((slot, task): (usize, &Task)) -> Option<Window<'_>> {
+    match task {
+        Task::Prevent(hit) => Some(Window::Damage(slot, hit)),
+        Task::ResolvePrevention(_) => Some(Window::Resolving),
+        Task::ForcedStop(stop) => Some(Window::Stop(slot, stop)),
+        Task::FinishTags { .. }
+        | Task::Apply {
+            effect: Effect::FinishTags,
+            ..
+        } => Some(Window::Tags),
+        _ => None,
+    }
 }
 
 fn current(g: &Game) -> Option<Window<'_>> {
@@ -78,16 +76,21 @@ fn current(g: &Game) -> Option<Window<'_>> {
     if g.prevention.is_some() || g.is_finished() {
         return None;
     }
-    windows(g).next()
+    g.current_instructions().find_map(window)
 }
 
 /// A suspended hit stays visible through a nested choice even while it
 /// cannot be targeted by an interrupt.
 pub(super) fn suspended_hit(g: &Game) -> Option<&super::Pending> {
-    windows(g).find_map(|window| match window {
-        Window::Damage(_, hit) => Some(hit),
-        _ => None,
-    })
+    g.queue
+        .iter()
+        .enumerate()
+        .rev()
+        .filter_map(window)
+        .find_map(|window| match window {
+            Window::Damage(_, hit) => Some(hit),
+            _ => None,
+        })
 }
 
 pub(super) fn net(g: &Game) -> Option<(usize, &super::Pending)> {

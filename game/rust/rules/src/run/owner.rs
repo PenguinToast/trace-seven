@@ -158,6 +158,7 @@ impl Game {
 
 impl Run {
     fn bind_sources(&mut self, rig: &[Piece]) {
+        self.bind_legacy_answers();
         // Only the resolving run event can spend a use outside the rig.
         // Older saves kept departed tools. Retire those now, before
         // reinstalling the same copy can make a later load ambiguous.
@@ -194,7 +195,7 @@ impl Run {
 /// Within that window a forced encounter can suspend its caller again.
 pub(super) fn queued_run(run: Option<&Run>, task: usize) -> Option<&Run> {
     std::iter::successors(run, |r| r.suspended.as_deref())
-        .find(|r| r.interrupted.is_none_or(|i| task >= i.pending))
+        .find(|r| r.interrupted.is_none_or(|i| task >= i.pending.depth()))
 }
 
 impl crate::effects::Task {

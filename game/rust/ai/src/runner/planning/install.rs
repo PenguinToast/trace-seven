@@ -810,12 +810,12 @@ impl Seat<'_> {
         })?;
         let search = v.offers.iter().position(horizon::tutor);
         let r = &v.runner;
-        let goal = self.price_with_rig(
+        let goal = Prize::single(self.quote_agenda(
             site,
-            Some((prize, 0)),
+            prize::Agenda::pile(prize, site),
             prizes::SiteTax::forecast(site, self.view.corp.credits),
             true,
-        );
+        )?);
         if !near_win(r, goal.points) {
             return None;
         }

@@ -55,7 +55,7 @@ impl Game {
     fn pending_break(&self) -> Option<(usize, Uid, &[run::RowId])> {
         // Select the innermost activation before checking eligibility. A
         // stale inner break must never expose an outer activation's rows.
-        for (slot, task) in self.queue.iter().enumerate().rev() {
+        for (slot, task) in self.current_instructions() {
             if let crate::effects::Task::ConfirmBreak {
                 ice,
                 source,
@@ -2356,11 +2356,9 @@ pub(crate) fn apply(
             };
             // Let the cost's reactions settle before the next instruction
             // opens a target menu. Keep the continuation's original cause.
-            let depth = g.queue.len();
+            let payment = g.before_cost();
             g.trash_installed(Some(Corp), uid)?;
-            g.effects(Corp, source, effects)?;
-            g.queue.defer_effects(depth, effects.len());
-            Ok(())
+            payment.defer_effects(g, |g| g.effects(Corp, source, effects))
         }
         (AdvanceRoot | AdvanceProtectingIce | OfferFirstAdvancement, Some(Select(uid))) => {
             g.place_advancement(uid, 1)?;

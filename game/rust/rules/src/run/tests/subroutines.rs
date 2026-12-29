@@ -840,6 +840,126 @@ fn nested_encounters_with_the_same_ice_resume_the_outer_entry_exactly_once() {
 }
 
 #[test]
+fn an_external_stop_cannot_resume_when_the_same_ice_is_encountered_again() {
+    let mut g = table();
+    let ice = install(&mut g, "ice_wall");
+    forced::encounter_ice(&mut g, ice).unwrap();
+    g.settle().unwrap();
+    let parent = active(&g).unwrap().encounter_owner();
+    let original = g.actions();
+    // Outside a run, the separately fired end instruction exits only
+    // the inner encounter. Its firing cannot retain a second return.
+    forced::encounter_ice(&mut g, ice).unwrap();
+    g.settle().unwrap();
+    fire_external(&mut g, ice, 0).unwrap();
+    g.settle().unwrap();
+    assert!(parent.is_current(&g));
+    assert_eq!(g.actions(), original);
+
+    let mut g = restore(&g);
+    forced::encounter_ice(&mut g, ice).unwrap();
+    g.settle().unwrap();
+    assert!(!parent.is_current(&g));
+    let mut g = restore(&g);
+    // The next ordinary row at this depth must fire, returning to the
+    // parent once, then returning to the original off-run action.
+    g.apply(Continue).unwrap();
+    g.apply(Continue).unwrap();
+    assert!(parent.is_current(&g));
+    assert_eq!(g.actions(), original);
+    g.apply(Continue).unwrap();
+    g.apply(Continue).unwrap();
+    assert!(g.run.is_none());
+    assert_eq!((g.phase, g.side), (Phase::Action, Runner));
+}
+
+#[test]
+fn a_nested_toll_on_the_same_ice_restores_the_callers_choice_and_priority() {
+    for record in [false, true] {
+        for manual in [false, true] {
+            let mut g = table();
+            let ice = install(&mut g, "data_ward");
+            configure(&mut g, [manual; 2]);
+            if record {
+                g.begin_recording();
+            }
+            g.apply(Action::Run("hq".into())).unwrap();
+            pass(&mut g, Window::ApproachIce);
+            if g.side == Runner {
+                g.apply(Continue).unwrap();
+            }
+            assert_eq!(g.side, Corp);
+            let clicks = g.runner.clicks;
+            let pool = g.runner.credits;
+            // Park an ability's click toll in Corp priority, then exercise
+            // the ice's own three-credit entry toll inside the same run.
+            encounter::offer_clicks(&mut g, ice, 1, trace7_cards::ice::Penalty::EndRun).unwrap();
+            let parent = active(&g).unwrap().entry_question().unwrap();
+            let offer = g.actions();
+            forced::encounter_ice(&mut g, ice).unwrap();
+            g.settle().unwrap();
+            let inner = active(&g).unwrap().entry_question().unwrap();
+            assert_ne!(parent, inner);
+            assert!(g.has_run_continuation());
+            assert_eq!((parent.1, parent.2), (inner.1, inner.2));
+            let child = active(&g).unwrap().encounter_owner();
+            for mut g in [g.clone(), restore(&g)] {
+                g.apply(Encounter(Choice::Pay(3))).unwrap();
+                assert!(child.is_current(&g));
+                assert_eq!((g.runner.clicks, g.runner.credits), (clicks, pool - 3));
+                let mut g = restore(&g);
+                forced::resume(&mut g).unwrap();
+                assert!(!g.has_run_continuation());
+                assert_eq!(g.actions(), offer);
+                let mut g = restore(&g);
+                g.apply(Encounter(Choice::Spend(1))).unwrap();
+                let r = active(&g).unwrap();
+                assert_eq!((r.phase, g.side), (Window::ApproachIce, Corp));
+                assert_eq!((g.runner.clicks, g.runner.credits), (clicks - 1, pool - 3));
+                assert!(r.caller_boundary().is_none());
+            }
+        }
+    }
+}
+
+#[test]
+fn a_pre_frame_save_parks_the_outer_toll_before_a_child_asks_its_own() {
+    use trace7_cards::ice::Penalty;
+    let mut g = table();
+    let ice = install(&mut g, "ice_wall");
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::ApproachIce);
+    if g.side == Runner {
+        g.apply(Continue).unwrap();
+    }
+    let clicks = g.runner.clicks;
+    encounter::offer_clicks(&mut g, ice, 1, Penalty::EndRun).unwrap();
+    forced::encounter_ice(&mut g, ice).unwrap();
+    g.settle().unwrap();
+
+    // Previous readers kept the return in the Run's shared slot.
+    let mut old = serde_json::to_value(&g).unwrap();
+    old["run"]["forced"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("answer");
+    old["run"]["toll_resume"] = serde_json::to_value((Window::ApproachIce, Corp)).unwrap();
+    let mut old = restore(&serde_json::from_value(old).unwrap());
+    assert!(old.has_run_continuation());
+    assert_eq!(old.actions(), g.actions());
+    encounter::offer_clicks(&mut old, ice, 2, Penalty::EndRun).unwrap();
+    old.apply(Encounter(Choice::Spend(2))).unwrap();
+    let mut old = restore(&old);
+    forced::resume(&mut old).unwrap();
+    old.apply(Encounter(Choice::Spend(1))).unwrap();
+    assert_eq!(
+        (active(&old).unwrap().phase, old.side),
+        (Window::ApproachIce, Corp)
+    );
+    assert_eq!(old.runner.clicks, clicks - 3);
+}
+
+#[test]
 fn a_trace_that_bypasses_ice_or_ends_the_run_expires_its_entry_cost() {
     for bid in [0, 4] {
         let mut g = table();

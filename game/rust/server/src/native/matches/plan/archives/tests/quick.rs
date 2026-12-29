@@ -252,6 +252,100 @@ fn cupellation_and_film_critic_price_and_host_different_kinds_of_cards() {
     assert_eq!(b.tool_uids(0), [b.source(0)]);
 }
 
+#[test]
+fn available_tools_are_a_set_but_the_selected_copy_and_card_order_are_binding() {
+    let make = || {
+        simple(
+            &["cupellation", "cupellation"],
+            &["hedge_fund", "hedge_fund", "ice_wall"],
+        )
+    };
+    let mut direct = make();
+    let mut signed = make();
+    let mut scripted = make();
+    let (first, next) = (scripted.pile[1], scripted.pile[0]);
+    let start = &scripted.game;
+    let action = Action::Encounter(RunChoice::Archives(first));
+    let index = start
+        .menu(Runner)
+        .iter()
+        .position(|a| *a == action)
+        .unwrap();
+    let g = start.trusted_game();
+    let mut terms = g.archives_offer(first).unwrap();
+    assert_eq!(terms.tools.len(), 2);
+    let bytes = |q| ManualMatch::archive_terms(&[Some((first, q))]);
+    let before = bytes(terms.clone());
+    terms.tools.reverse();
+    assert_eq!(bytes(terms.clone()), before);
+    let requests = vec![
+        (g.uid(first), terms.clone(), Some(scripted.source(1))),
+        (g.uid(next), g.archives_offer(next).unwrap(), None),
+    ];
+    for bad in 0..4 {
+        let mut edited = requests.clone();
+        let tools = &mut edited[0].1.tools;
+        match bad {
+            0 => tools[0].price += 1,
+            1 => {
+                tools.pop();
+            }
+            2 => tools[0].source = g.runner.hand[0].uid,
+            _ => tools[0] = tools[1],
+        }
+        assert_ne!(bytes(edited[0].1.clone()), before);
+        assert!(Order::scripted(start, index, edited).is_err());
+    }
+    let mut order = Order::scripted(start, index, requests).unwrap();
+    // Simulate a reordered projection at the next ordinary decision too.
+    for pick in &mut order.0 {
+        pick.quoted.tools.reverse();
+    }
+    let mut seq = Sequence::new(start, order);
+    let mut live = sequence(
+        &signed.m,
+        &signed.game,
+        &signed.picks(&[(1, Some(1)), (0, None)]),
+    )
+    .unwrap();
+    let ordinary = [
+        action,
+        Action::Encounter(RunChoice::HostAccess {
+            uid: direct.rig[1],
+            cost: 1,
+        }),
+        Action::Encounter(RunChoice::Archives(next)),
+        Action::Encounter(RunChoice::Leave),
+    ];
+    for choice in ordinary {
+        scripted.game = resume(&scripted.game);
+        let a = live.next(&signed.game).unwrap();
+        let b = seq.next(&scripted.game).unwrap();
+        let i = direct
+            .game
+            .menu(Runner)
+            .iter()
+            .position(|a| *a == choice)
+            .unwrap();
+        for (table, at) in [(&mut direct, i), (&mut signed, a), (&mut scripted, b)] {
+            assert_eq!(table.game.menu(Runner)[at], choice);
+            table.game.begin_recording();
+            table.game.apply(Runner, table.game.revision(), at).unwrap();
+            table.timing.settle(&mut table.game).unwrap();
+        }
+        for side in [Runner, Side::Corp] {
+            assert_eq!(direct.game.view(side), signed.game.view(side));
+            assert_eq!(direct.game.view(side), scripted.game.view(side));
+        }
+    }
+    assert_eq!(seq.next(&scripted.game), None);
+    assert_eq!(live.next(&signed.game), None);
+    assert_eq!(scripted.hosted(1), [first]);
+    assert!(scripted.hosted(0).is_empty());
+    assert_eq!(scripted.g().runner.credits, 4);
+    assert!(scripted.g().corp.discard.iter().any(|c| c.uid == next));
+}
+
 // archivesQuick:57
 #[test]
 fn only_the_installed_root_not_discarded_cards_triggers_maw_and_informant_on_host() {

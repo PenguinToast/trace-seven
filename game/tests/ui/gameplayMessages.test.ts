@@ -93,6 +93,42 @@ test('an amount owns the replay wording and a paid access keeps its additional c
   assert.match(tool, /Lampades.*3.*stealth.*1 power counter/i)
 })
 
+test('each contribution names exactly one real account, including the rest of a split', () => {
+  const payment = { kind: 'pay', actor: 'runner', credits: 3 }
+  const source = { id: 'penumbral_toolkit', uid: 'first' }
+  const card = { account: 'card', credits: 2, source }
+  const pool = { account: 'pool', credits: 1 }
+  const run = { account: 'run', credits: 0 }
+  const split = { ...payment, ...card, remaining: [pool, run] }
+  const label = (wire: unknown) => english(moveMessage(readPlaybackMove(wire)))
+  assert.equal(label(split), '2₡ from Penumbral Toolkit · 1₡ from Credit pool')
+  assert.throws(() => label({ ...split, remaining: [{ ...pool, amount: 1 }] }))
+  assert.equal(label({ ...split, remaining: [{ ...pool, future: 4 }, run] }), label(split))
+  for (const wrong of [{ account: 'card', credits: 3 }, { ...pool, source }, { ...run, source }]) {
+    assert.throws(() => label({ ...payment, ...wrong }))
+    assert.throws(() => label({ ...split, remaining: [pool, wrong] }))
+  }
+})
+
+test('a recording cannot combine incompatible access instructions, row choices or prices', () => {
+  const source = { id: 'carnivore' }
+  const target = { id: 'marilyn_campaign' }
+  const ability = { kind: 'ability', actor: 'runner', source, target }
+  const only = { ...ability, mode: 'discard-only', accessCost: { kind: 'discardOnly', count: 2 } }
+  assert.match(english(moveMessage(readPlaybackMove(only))), /Trash 2 cards from your grip/)
+  assert.deepEqual(readPlaybackMove({ ...only, accessCost: { ...only.accessCost, future: true } }), only)
+  const reply = { kind: 'choice', actor: 'runner', source: { id: 'nyashia' }, amount: 1 }
+  for (const wrong of [
+    { ...only, accessCost: { ...only.accessCost, net: 1 } },
+    { ...only, mode: 'host' }, { ...ability, mode: 'discard-only' }, { ...only, credits: 3 },
+    { ...reply, reply: 'powerAccess', credits: 5 }, { ...reply, reply: 'freeAccess', answer: true },
+    { ...reply, mode: 'order', answer: false }, { ...reply, mode: 'copy', amount: 0 },
+    { ...reply, reply: 'deposit', purpose: 'access' }, { ...reply, server: 'hq' },
+    { kind: 'trash', actor: 'runner', source, card: target, credits: 3,
+      accessCost: { kind: 'grip', count: 2, returned: 0 } },
+  ]) assert.throws(() => readPlaybackMove({ ...wrong, future: true }))
+})
+
 test('a counter boost renders its recorded gain, with +2 only as a fallback for older tapes', () => {
   const boost = { kind: 'counter-pump', actor: 'runner', counter: 'power' }
   const label = (wire: unknown) => english(moveMessage(readPlaybackMove(wire)))

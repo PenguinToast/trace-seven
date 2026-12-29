@@ -375,6 +375,50 @@ fn breach_prices_and_capped_consequences_survive_funding_and_restore() {
 }
 
 #[test]
+fn vamp_drains_the_paid_amount_after_the_spending_reaction() {
+    let mut g = table();
+    let grid = crate::test_support::install(&mut g, "shackleton_grid");
+    g.corp.credits = 1;
+    attempt(&mut g, "vamp");
+    g.run.as_mut().unwrap().credits = 3;
+    g.runner.credits = 0;
+    g.apply(amount(3)).unwrap();
+    assert_eq!(g.prompt.unwrap().source, grid);
+    assert_eq!(g.run.as_ref().unwrap().credits, 0);
+    assert_eq!((g.corp.credits, g.runner.tags), (1, 0));
+
+    // Isolate a balance change while payment observers own priority.
+    // The earlier offer predicted a loss of one, but X was three.
+    for (balance, left) in [(0, 0), (1, 0), (5, 2)] {
+        let mut after = restore(&g);
+        after.corp.credits = balance;
+        after.apply(Action::Answer(false)).unwrap();
+        assert_eq!((after.corp.credits, after.runner.tags), (left, 1));
+        assert!(after.run.is_none() && after.breached.is_empty());
+    }
+}
+
+#[test]
+fn wanton_destruction_counts_live_hq_only_after_spending_the_clicks() {
+    let mut g = table();
+    g.corp.hand.truncate(1);
+    attempt(&mut g, "wanton_destruction");
+    let clicks = g.runner.clicks;
+    // Stop at the instruction boundary to model an intervening HQ change.
+    g.advance(amount(3)).unwrap();
+    assert_eq!(g.runner.clicks, clicks - 3);
+    assert_eq!(g.corp.hand.len(), 1);
+    for _ in 0..3 {
+        g.corp.hand.push(g.corp.deck.pop().unwrap());
+    }
+    g.settle().unwrap();
+    assert_eq!(g.corp.hand.len(), 1);
+    assert_eq!(g.corp.discard.len(), 3);
+    assert!(g.corp.discard.iter().all(|p| !p.faceup));
+    assert!(g.run.is_none() && g.breached.is_empty());
+}
+
+#[test]
 fn stack_replacement_binds_the_discount_and_tags_once_even_after_a_failed_search() {
     use trace7_cards::selection::breach::Outcome;
     for (name, discount) in [("code_siphon", 3), ("reboot_code_siphon", 5)] {

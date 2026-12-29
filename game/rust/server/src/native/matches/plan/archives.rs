@@ -337,7 +337,7 @@ impl Sequence {
             self.expected = Check::Select;
             self.pick = Some(p);
         }
-        let p = self.pick.as_ref()?;
+        let p = self.pick.as_mut()?;
         let card = p.card;
         // Smart can finish a public leave before returning a menu. Its
         // replacement tools have expired. Check the completed target before
@@ -356,14 +356,10 @@ impl Sequence {
         // no longer apply. Validate every remaining tool and price against
         // the same signed offer without expecting those expired options.
         let replacing = g.run.as_ref()?.access != Some(card);
-        let current = g.archives_offer(card)?;
-        if current.safe != p.quoted.safe
-            || current.steal != p.quoted.steal
-            || !current
-                .tools
-                .iter()
-                .eq(p.quoted.tools.iter().filter(|t| replacing || !t.replace))
-        {
+        if !replacing {
+            p.quoted.tools.retain(|t| !t.replace);
+        }
+        if g.archives_offer(card)? != p.quoted {
             return None;
         }
         if matches!(self.expected, Check::Select)
@@ -407,12 +403,13 @@ impl Sequence {
                     continue;
                 }
                 let source = g.archives_replacement_source(a, card)?;
-                let rank = p
-                    .quoted
+                p.quoted
                     .tools
                     .iter()
-                    .position(|t| t.replace == replacing && t.source == source)?;
-                let priority = (p.tool.is_none_or(|t| t.source != source), rank);
+                    .find(|t| t.replace == replacing && t.source == source)?;
+                // Prefer the elected tool, then use the same source order
+                // as the signed set for otherwise equivalent refusals.
+                let priority = (p.tool.is_none_or(|t| t.source != source), source);
                 if selected.is_none_or(|(best, _)| priority < best) {
                     selected = Some((priority, i));
                 }

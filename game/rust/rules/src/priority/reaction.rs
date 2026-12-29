@@ -79,7 +79,7 @@ fn runner_order(g: &Game, pending: &[runner::Trigger]) -> Option<usize> {
 }
 
 pub(crate) fn take_reaction(g: &mut Game, menu: &[Action]) -> Result<bool> {
-    if g.prevention.is_some() || g.funding.is_some() {
+    if g.answer_overlay() {
         return Ok(false);
     }
     let selected = match g.phase {

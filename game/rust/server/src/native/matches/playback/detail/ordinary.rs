@@ -72,25 +72,23 @@ impl Audience<'_> {
     }
 
     fn payment(&self, source: Source, credits: i16) -> Contribution {
-        let (account, source) = match source {
-            Source::Run => ("run", None),
-            Source::Pool => ("pool", None),
-            Source::Card(uid) => ("card", Some(self.card(uid))),
-        };
-        Contribution {
-            account,
-            credits,
-            source,
+        match source {
+            Source::Run => Contribution::Run { credits },
+            Source::Pool => Contribution::Pool { credits },
+            Source::Card(uid) => Contribution::Card {
+                credits,
+                source: self.card(uid),
+            },
         }
     }
 }
 
 #[derive(Clone, Serialize)]
-pub(in super::super::super) struct Contribution {
-    account: &'static str,
-    credits: i16,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    source: Option<Reference>,
+#[serde(tag = "account", rename_all = "camelCase")]
+pub(in super::super::super) enum Contribution {
+    Run { credits: i16 },
+    Pool { credits: i16 },
+    Card { credits: i16, source: Reference },
 }
 
 #[derive(Clone, Serialize)]
@@ -194,19 +192,28 @@ pub(in super::super::super) enum Intent {
         amount: usize,
         mode: &'static str,
     },
+    // A reply always has a value. A central access chooses a server
+    // instead. Both retain the shared "choice" wire kind.
     Choice {
-        #[serde(skip_serializing_if = "Option::is_none")]
-        reply: Option<&'static str>,
         #[serde(flatten)]
-        value: Option<ReplyValue>,
+        value: ReplyValue,
         #[serde(skip_serializing_if = "Option::is_none")]
         source: Option<Reference>,
         #[serde(skip_serializing_if = "Option::is_none")]
         instruction: Option<serde_json::Value>,
+    },
+    #[serde(rename = "choice")]
+    Answer {
+        reply: &'static str,
+        #[serde(flatten)]
+        value: ReplyValue,
         #[serde(skip_serializing_if = "Option::is_none")]
-        server: Option<String>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        purpose: Option<&'static str>,
+        source: Option<Reference>,
+    },
+    #[serde(rename = "choice")]
+    Central {
+        server: String,
+        purpose: &'static str,
     },
 }
 
@@ -372,17 +379,18 @@ impl Intent {
                 Reply::Deposit(_) => Some("deposit"),
                 _ => None,
             };
-            return Some(Self::Choice {
-                reply: kind,
-                value: Some(reply.value()?),
-                source,
-                instruction: if kind.is_none() {
-                    trace7_live::manual::view::reply_instruction(g, action)
-                } else {
-                    None
+            let value = reply.value()?;
+            return Some(match kind {
+                Some(reply) => Self::Answer {
+                    reply,
+                    value,
+                    source,
                 },
-                server: None,
-                purpose: None,
+                None => Self::Choice {
+                    value,
+                    source,
+                    instruction: trace7_live::manual::view::reply_instruction(g, action),
+                },
             });
         }
         Some(match action {
@@ -449,12 +457,9 @@ impl Intent {
                 types: vec![kind.as_ref().to_owned()],
             },
             Action::Runner(Runner::Area(area)) => Self::Choice {
-                reply: None,
-                value: Some(ReplyValue::Mode(area.name())),
+                value: ReplyValue::Mode(area.name()),
                 source: None,
                 instruction: None,
-                server: None,
-                purpose: None,
             },
             Action::CorpChoice(Corp::GainTypes(mask)) => Self::Subtypes {
                 types: trace7_live::manual::cards::ice::declared_types(*mask)
@@ -522,13 +527,9 @@ impl Intent {
                 Encounter::InstallIce(uid) | Encounter::Root(uid) | Encounter::Archives(uid) => {
                     pick(card(*uid))
                 }
-                Encounter::Central => Self::Choice {
-                    reply: None,
-                    value: None,
-                    source: None,
-                    instruction: None,
-                    server: Some(g.run.as_ref()?.breach_server().into()),
-                    purpose: Some("access"),
+                Encounter::Central => Self::Central {
+                    server: g.run.as_ref()?.breach_server().into(),
+                    purpose: "access",
                 },
                 Encounter::ClickBreak(_) | Encounter::CreditBreak(_) | Encounter::GripBreak => {
                     Self::Ability {

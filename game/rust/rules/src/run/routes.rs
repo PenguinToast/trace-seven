@@ -156,11 +156,7 @@ fn approach_server(g: &mut Game) -> Result<()> {
     if active(g)?.server == "hq"
         && crate::runner::active(g).any(|p| g.matches_trigger(p, Event::ApproachHq))
     {
-        g.effects(
-            Side::Runner,
-            g.runner.identity.uid,
-            &[Effect::ContinueApproach],
-        )?;
+        toll::queue_next(g, Side::Runner, g.runner.identity.uid)?;
         return crate::runner::notify(g, Event::ApproachHq);
     }
     toll::next(g)?;
@@ -588,7 +584,7 @@ pub(super) fn pass_bypassed(g: &mut Game, uid: Uid) -> Result<()> {
 
 fn finish_bypass_cost(
     g: &mut Game,
-    checkpoint: crate::pay::Checkpoint,
+    checkpoint: Boundary,
     ice: Uid,
     encounter: EncounterOwner,
     payment: Option<super::BypassCharge>,
@@ -712,28 +708,73 @@ pub(super) fn begin(g: &mut Game) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
-    if !matches!(active(g)?.phase, Window::Bypass | Window::AccessCost)
-        && let Some((uid, n)) = stealth_cost(g, &a)
-    {
-        crate::pay::stealth_pay(g, uid, n)?;
+/// A destination can be chosen before the debit. The run stays on the
+/// original server until its payment window has closed. A switched or
+/// ended run cannot inherit an earlier route or another central's bonus.
+pub(super) fn redirect_after_payment(
+    g: &mut Game,
+    destination: trace7_cards::Central,
+    on_success: bool,
+) -> Result<()> {
+    let r = active(g)?;
+    if r.phase != Window::Redirect || r.redirecting.is_some() {
+        return Ok(());
     }
+    super::reroute::redirect_inside(g, destination.id())?;
+    if on_success {
+        success(g)
+    } else {
+        approach_server(g)
+    }
+}
+
+pub(super) fn access_after_payment(g: &mut Game, server: trace7_cards::Central) -> Result<()> {
+    let r = current(g)?;
+    if r.phase != Window::AccessCost {
+        return Ok(());
+    }
+    if r.server == server.id() {
+        let central = usize::from(server == trace7_cards::Central::Rd);
+        let n = &mut r.central_access[central];
+        *n = n.checked_add(1).ok_or("Access limit")?;
+    }
+    r.open(Window::Success);
+    Ok(())
+}
+
+pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
     let r = active(g)?;
     match (r.phase, a) {
         (Window::Redirect, Action::Encounter(Choice::Redirect(target))) => {
             let route = r.redirect_rule(g).ok_or("Invalid redirect")?;
-            let choice = route.choice(target).ok_or("Invalid destination")?;
-            super::reroute::redirect_inside(g, choice.destination.id())?;
-            if matches!(
+            let destination = route
+                .choice(target)
+                .ok_or("Invalid destination")?
+                .destination;
+            let on_success = matches!(
                 route,
                 Redirect::Optional {
                     only_on_success: true,
                     ..
                 }
-            ) {
-                success(g)
+            );
+            let action = Action::Encounter(Choice::Redirect(target));
+            if let Some((uid, cost)) = stealth_cost(g, &action) {
+                if !crate::resolution::WRITE_FRAMES {
+                    crate::pay::stealth_pay(g, uid, cost)?;
+                    return redirect_after_payment(g, destination, on_success);
+                }
+                let paid = breach::BreachStep::Redirect {
+                    destination,
+                    on_success,
+                }
+                .task(g, None)?;
+                let checkpoint = g.before_cost();
+                crate::pay::stealth_pay(g, uid, cost)?;
+                checkpoint.defer(g, paid);
+                Ok(())
             } else {
-                approach_server(g)
+                redirect_after_payment(g, destination, on_success)
             }
         }
         (
@@ -819,12 +860,17 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
                 let (source, cost) =
                     stealth_cost(g, &Action::Answer(true)).ok_or("Missing access source")?;
                 let server = Run::access_central(&r.server)?;
-                crate::pay::extra_access(g, source, cost, server, 1, true)?;
-                let central = usize::from(server == trace7_cards::Central::Rd);
-                let n = &mut current(g)?.central_access[central];
-                *n = n.checked_add(1).ok_or("Access limit")?;
+                if !crate::resolution::WRITE_FRAMES {
+                    let debit = crate::pay::extra_access(g, source, cost, server, 1, true)?;
+                    return g.during_event(debit, |g| access_after_payment(g, server));
+                }
+                let paid = breach::BreachStep::CentralBonus(server).task(g, None)?;
+                let checkpoint = g.before_cost();
+                let debit = crate::pay::extra_access(g, source, cost, server, 1, true)?;
+                g.during_event(debit, |g| checkpoint.defer(g, paid));
+            } else {
+                current(g)?.open(Window::Success);
             }
-            current(g)?.open(Window::Success);
             Ok(())
         }
         (Window::OtherRoot, Action::Select(uid)) => {

@@ -85,7 +85,7 @@ impl Game {
 
     pub(crate) fn validate_interface_payment(&self) -> Result<()> {
         if self.funding.is_some() {
-            for task in self.queue.iter() {
+            for (_, task) in self.current_instructions() {
                 if let Task::ResolveInterface(p) = task
                     && let InterfaceCost::TrashInstalled = p.terms.cost
                     && !p.picked.is_empty()

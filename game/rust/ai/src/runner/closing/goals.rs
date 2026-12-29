@@ -42,7 +42,6 @@ pub(super) fn settle(
     let r = &seat.view.runner;
     let mut uncertain = false;
     let (root, pile) = row.cards.split_at_checked(site.root.len())?;
-    let pile_site = AccessSite::pile(&site.id);
 
     // Reserve the compulsory hits in later roots before considering an
     // optional grip cost. A winning steal need not pay a subsequent hit.
@@ -52,6 +51,7 @@ pub(super) fn settle(
     let mut resolve = |face: &super::access::Face, slot: Option<&Seen>| -> Option<bool> {
         let mut possible = Seen {
             id: Some(face.print),
+            suppressed: slot.is_some_and(|p| p.suppressed),
             ..Default::default()
         };
         possible.counters.advancement = face.advances;
@@ -67,36 +67,7 @@ pub(super) fn settle(
             uncertain = true;
             return Some(false);
         }
-        let place = if slot.is_some() {
-            AccessSite::Installed
-        } else {
-            pile_site
-        };
-        let damage = definition
-            .filter(|_| active)
-            .map_or(0, |rule| rule.access_damage(place, bank, face.advances))
-            + if slot.is_some() && agenda(card) {
-                hits.before
-            } else {
-                0
-            };
-        if slot.is_some() && seat.root_entry_fee(site) > b.funds.cash + b.funds.temporary {
-            // The slot is consumed without revealing the card or triggering access.
-            return Some(false);
-        }
-        if damage > b.funds.cards {
-            return None;
-        }
-        let mut next = b;
-        next.visit(seat, site, card, slot.is_some())?;
-        if next.points < r.goal && next.funds.cards < reserve && next.taken > b.taken {
-            let (credits, clicks, cards) = seat.future_steal(site, face.print)?;
-            if credits > 0 || clicks > 0 || cards > damage {
-                b.funds.cards -= damage;
-                return Some(false);
-            }
-        }
-        b = next;
+        b.access(seat, site, card, slot.is_some(), true, reserve)?;
         Some(b.points >= r.goal)
     };
     // A sampled pile keeps its actual order. The unknown remote face, if
@@ -186,7 +157,7 @@ impl Goal<'_> {
                 if out.won {
                     result.win += p;
                 }
-                if out.breach.taken > 0 {
+                if out.breach.claims.count > 0 {
                     result.stolen += p;
                 }
                 result.value += p * out.value;

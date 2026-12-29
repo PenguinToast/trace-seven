@@ -51,7 +51,8 @@ impl Game {
 /// Keep the existing flat save fields for either kind of caller.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct SuspendedPriority {
-    depth: usize,
+    #[serde(rename = "depth")]
+    boundary: Boundary,
     phase: Window,
     #[serde(default, skip_serializing_if = "crate::is_default")]
     in_priority: bool,
@@ -63,16 +64,67 @@ struct SuspendedPriority {
     copied_rule: Option<(Uid, trace7_catalog::PrintId)>,
     focus: Option<Uid>,
     choices: Vec<Choice>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    answer: Option<SuspendedAnswer>,
+}
+
+/// Payloads another firing or encounter can also use. Access choices,
+/// approach costs and movement belong to the underlying run, which a
+/// nested encounter cannot advance. Older saves left these fields on Run.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+enum SuspendedAnswer {
+    Toll(Window, Side),
+    Break(Box<breakers::Selection>),
+    Trash(trace7_cards::ice::Trash),
+    Install(trace7_cards::ice::InstallFrom, Option<Uid>),
+}
+
+impl SuspendedAnswer {
+    // Some choices use several windows but share a single payload.
+    fn slot(window: Window) -> Window {
+        use Window::*;
+        match window {
+            TrashProgram => SelectTrash,
+            InstallAt | InwardInstall => Install,
+            other => other,
+        }
+    }
+
+    fn take(window: Window, r: &mut Run) -> Option<Self> {
+        use Window::*;
+        Some(match Self::slot(window) {
+            EncounterToll => {
+                let (window, side) = r.toll_resume.take()?;
+                Self::Toll(window, side)
+            }
+            Break => Self::Break(Box::new(r.breaking.take()?)),
+            SelectTrash => Self::Trash(r.trash.take()?),
+            Install => Self::Install(r.install_source, r.installing.take()),
+            _ => return None,
+        })
+    }
+
+    fn restore(self, r: &mut Run) {
+        match self {
+            Self::Toll(window, side) => r.toll_resume = Some((window, side)),
+            Self::Break(selection) => r.breaking = Some(*selection),
+            Self::Trash(rule) => r.trash = Some(rule),
+            Self::Install(from, card) => {
+                r.install_source = from;
+                r.installing = card;
+            }
+        }
+    }
 }
 
 impl SuspendedPriority {
     fn take(g: &mut Game) -> Result<Self> {
-        let depth = g.queue.len();
+        let boundary = g.boundary();
         let side = g.side;
         let passed = g.passed;
         let r = current(g)?;
         Ok(Self {
-            depth,
+            boundary,
             side,
             passed,
             phase: r.phase,
@@ -81,6 +133,11 @@ impl SuspendedPriority {
             copied_rule: r.copied_rule.take(),
             focus: r.focus.take(),
             choices: std::mem::take(&mut r.choices),
+            answer: if crate::resolution::WRITE_FRAMES {
+                SuspendedAnswer::take(r.phase, r)
+            } else {
+                None
+            },
         })
     }
 
@@ -91,6 +148,9 @@ impl SuspendedPriority {
         run.copied_rule = self.copied_rule;
         run.focus = self.focus;
         run.choices = self.choices;
+        if let Some(answer) = self.answer {
+            answer.restore(run);
+        }
         (self.side, self.passed)
     }
 }
@@ -167,7 +227,80 @@ enum Caller<'a> {
     Action(&'a Interrupted),
 }
 
+impl Game {
+    /// Older readers leave paused questions on the active window. Refuse
+    /// that downgrade while a child owns the same slot or an instruction
+    /// is waiting for the new post-payment dispatch.
+    pub(crate) fn has_run_continuation(&self) -> bool {
+        use crate::effects::Task;
+        std::iter::successors(self.run.as_ref(), |r| r.suspended.as_deref())
+            .any(|r| r.suspended_answers().next().is_some())
+            || self.queue.iter().any(|task| match task {
+                Task::PaidInitiation(_) | Task::BypassOnStart { .. } => true,
+                Task::Breach(paid) => paid.has_paid_route(),
+                _ => false,
+            })
+    }
+}
+
 impl Run {
+    fn suspended_priorities(&self) -> impl Iterator<Item = &SuspendedPriority> {
+        self.forced
+            .iter()
+            .map(|frame| &frame.priority)
+            .chain(self.external.iter().map(|frame| &frame.priority))
+    }
+
+    fn suspended_answers(&self) -> impl Iterator<Item = &SuspendedAnswer> {
+        self.suspended_priorities()
+            .filter_map(|p| p.answer.as_ref())
+    }
+
+    /// Pre-frame saves kept the suspended answer in the shared run slot.
+    /// Move it only when there is one unambiguous waiting parent. An
+    /// active child can already be using its own answer in the same slot.
+    pub(super) fn bind_legacy_answers(&mut self) {
+        if !crate::resolution::WRITE_FRAMES || self.forced.is_empty() && self.external.is_empty() {
+            return;
+        }
+        for slot in [
+            Window::EncounterToll,
+            Window::Break,
+            Window::SelectTrash,
+            Window::Install,
+        ] {
+            let waiting = |p: &SuspendedPriority| {
+                p.answer.is_none() && SuspendedAnswer::slot(p.phase) == slot
+            };
+            if SuspendedAnswer::slot(self.phase) == slot
+                || self.suspended_priorities().filter(|p| waiting(p)).count() != 1
+            {
+                continue;
+            }
+            let answer = SuspendedAnswer::take(slot, self);
+            if let Some(parent) = self
+                .forced
+                .iter_mut()
+                .map(|frame| &mut frame.priority)
+                .chain(self.external.iter_mut().map(|frame| &mut frame.priority))
+                .find(|p| waiting(p))
+            {
+                parent.answer = answer;
+            }
+        }
+    }
+
+    /// Paid breaks remain live for receipts and compatibility checks
+    /// even when a child has a separate selection on the same ice.
+    pub(super) fn break_selections(&self) -> impl Iterator<Item = &breakers::Selection> {
+        self.breaking
+            .iter()
+            .chain(self.suspended_answers().filter_map(|answer| match answer {
+                SuspendedAnswer::Break(selection) => Some(selection.as_ref()),
+                _ => None,
+            }))
+    }
+
     /// An attachment carries a suspended encounter's ordinary increase
     /// through a nested encounter. Leave the original in its own frame so
     /// removing the attachment there cannot erase the parent's increase.
@@ -192,16 +325,17 @@ impl Run {
     }
 
     /// A child can only run effects pushed above its caller's queue.
-    pub(super) fn caller_depth(&self) -> Option<usize> {
+    pub(crate) fn caller_boundary(&self) -> Option<Boundary> {
         Some(match self.caller()? {
-            Caller::Firing(row) => row.priority.depth,
-            Caller::Encounter(outer) => outer.priority.depth,
+            Caller::Firing(row) => row.priority.boundary,
+            Caller::Encounter(outer) => outer.priority.boundary,
             Caller::Action(action) => action.pending,
         })
     }
 
     pub(crate) fn waiting_on_access(&self, pending: usize) -> bool {
-        self.caller_depth().is_some_and(|depth| pending <= depth)
+        self.caller_boundary()
+            .is_some_and(|boundary| pending <= boundary.depth())
     }
 
     /// CR 6.2.5d–e, 6.2.8c. A forced encounter or a separately fired
@@ -231,20 +365,17 @@ impl Run {
     /// The outermost caller owns traversal, even if a separately fired
     /// row itself forces one or more encounters.
     pub(super) fn borrowed_window(&self) -> Option<Window> {
-        self.external
-            .first()
-            .filter(|row| row.encounters == 0)
-            .map(|row| row.priority.phase)
-            .or_else(|| self.forced.first().map(|outer| outer.priority.phase))
+        self.borrowed_priority(0).map(|priority| priority.phase)
     }
 
     /// Firing an arrow outside its encounter does not move the Runner.
     /// A real nested encounter gets its own window until it returns.
-    fn external_window(&self, depth: usize) -> Option<Window> {
+    fn borrowed_priority(&self, depth: usize) -> Option<&SuspendedPriority> {
         self.external
             .iter()
             .find(|frame| frame.encounters == depth)
-            .map(|frame| frame.priority.phase)
+            .map(|frame| &frame.priority)
+            .or_else(|| self.forced.get(depth).map(|outer| &outer.priority))
     }
 
     /// A fired instruction and a paid toll both borrow the window at
@@ -253,8 +384,12 @@ impl Run {
         if phase == Window::RunEnd {
             return phase;
         }
-        match self.external_window(depth).unwrap_or(phase) {
-            Window::EncounterToll => self.toll_resume.map_or(Window::EncounterToll, |(w, _)| w),
+        let caller = self.borrowed_priority(depth);
+        match caller.map_or(phase, |p| p.phase) {
+            Window::EncounterToll => match caller.and_then(|p| p.answer.as_ref()) {
+                Some(SuspendedAnswer::Toll(window, _)) => *window,
+                _ => self.toll_resume.map_or(Window::EncounterToll, |(w, _)| w),
+            },
             window => window,
         }
     }
@@ -391,6 +526,10 @@ pub(super) fn resume(g: &mut Game) -> Result<()> {
         mut encounter,
         temporary,
     } = r.forced.pop().ok_or("Missing outer encounter")?;
+    // An end-the-run instruction can close this encounter without
+    // returning to its firing window. Retire only firings inside it.
+    // Reusing its depth later must not revive an abandoned return.
+    r.external.retain(|row| row.encounters <= r.forced.len());
     let seat = priority.restore(r);
     r.broke_subroutine |= r.subs.iter().any(|s| s.broken);
     r.boosts.append(&mut encounter.boosts);
@@ -581,7 +720,7 @@ impl Run {
     pub(super) fn queued_encounter(&self, task: usize) -> u16 {
         self.forced
             .iter()
-            .find(|outer| task < outer.priority.depth)
+            .find(|outer| task < outer.priority.boundary.depth())
             .map_or_else(
                 || self.active_encounter(),
                 |outer| outer.encounter.encounter_index,

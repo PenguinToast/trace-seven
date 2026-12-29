@@ -52,11 +52,12 @@ impl ManualMatch {
 
     /// Canonicalize both sets without changing the order used for play.
     pub fn archive_terms(cards: &[Option<(u32, ArchiveOffer)>]) -> Vec<u8> {
-        let mut terms: Vec<_> = cards.iter().flatten().cloned().collect();
+        let mut terms: Vec<_> = cards
+            .iter()
+            .flatten()
+            .map(|(uid, offer)| (*uid, offer.terms()))
+            .collect();
         terms.sort_unstable_by_key(|(uid, _)| *uid);
-        for (_, offer) in &mut terms {
-            offer.tools.sort_unstable_by_key(|t| t.source);
-        }
         let mut bytes = Vec::new();
         ciborium::into_writer(&terms, &mut bytes).expect("typed Archives offers");
         bytes
@@ -196,6 +197,7 @@ fn capabilities(g: &Game) -> u64 {
         | (u64::from(g.has_paid_exception()) << 10)
         | (u64::from(g.has_trash_destination()) << 11)
         | (u64::from(g.has_bound_protection()) << 12)
+        | (u64::from(g.has_resolution_frames()) << 13)
 }
 
 pub struct Binding<'a> {
@@ -254,4 +256,66 @@ impl Binding<'_> {
         };
         Ok((game, p.annotation))
     }
+}
+
+#[test]
+fn old_archives_signatures_survive_reordered_menus() {
+    use super::{ArchiveTool, id};
+    #[derive(Serialize)]
+    struct Previous {
+        safe: bool,
+        steal: bool,
+        tools: Vec<ArchiveTool>,
+    }
+    let tool = |source| ArchiveTool {
+        source,
+        print: id("cupellation").unwrap(),
+        price: 1,
+        replace: false,
+        remove: false,
+        safe: true,
+    };
+    let mut old = Vec::new();
+    ciborium::into_writer(
+        &[
+            (
+                3u32,
+                Previous {
+                    safe: true,
+                    steal: false,
+                    tools: vec![tool(1), tool(4)],
+                },
+            ),
+            (
+                5u32,
+                Previous {
+                    safe: false,
+                    steal: true,
+                    tools: vec![],
+                },
+            ),
+        ],
+        &mut old,
+    )
+    .unwrap();
+    let current = ManualMatch::archive_terms(&[
+        Some((
+            5,
+            ArchiveOffer {
+                safe: false,
+                steal: true,
+                tools: vec![],
+            },
+        )),
+        None,
+        Some((
+            3,
+            ArchiveOffer {
+                safe: true,
+                steal: false,
+                tools: vec![tool(4), tool(1)],
+            },
+        )),
+    ]);
+    assert_eq!(current, old);
 }

@@ -475,7 +475,7 @@ impl Seat<'_> {
                 return None;
             }
             let id = self.memory.knowledge.top()?;
-            (id.card().kind == Kind::Agenda).then_some((id, 0))
+            (id.card().kind == Kind::Agenda).then_some(prize::Agenda::pile(id, site))
         });
         let reserve = known
             .and_then(|goal| self.return_steal(site, goal, prizes::SiteTax::active(site)))

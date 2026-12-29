@@ -20,14 +20,7 @@ mod sequence;
 
 pub(super) use crate::plans::budget::Spend;
 
-#[derive(Clone, Copy, Default)]
-struct Prize {
-    // A steal can have a price even if it awards no immediate points.
-    available: bool,
-    points: i64,
-    contested: i64,
-    spend: Spend,
-}
+use super::prize::Prize;
 
 struct Run<'a> {
     action: usize,
@@ -167,13 +160,13 @@ impl Seat<'_> {
     }
 
     pub(super) fn steal_terms(&self, site: &Server, id: PrintId) -> Option<(Spend, i64)> {
-        let p = self.steal_cost(site, Some(id));
-        p.available.then_some((p.spend, p.points))
+        let p = self.steal_cost(site, id);
+        (p.claims.count > 0).then_some((p.spend, p.points))
     }
 
     pub(super) fn known_steal_cost(&self, site: &Server) -> Option<Spend> {
         let prize = self.prize(site);
-        prize.available.then_some(prize.spend)
+        (prize.claims.count > 0).then_some(prize.spend)
     }
 
     pub(super) fn visible_win(&self, site: &Server) -> bool {
@@ -181,11 +174,11 @@ impl Seat<'_> {
         points > 0 && near_win(&self.view.runner, points)
     }
 
-    fn prize(&self, site: &Server) -> Prize {
+    pub(super) fn prize(&self, site: &Server) -> Prize {
         if self.view.run.is_none() && self.after_withdrawal(site).is_some() {
             return Prize::default();
         }
-        let mut prize = self.steal_cost(site, None);
+        let mut prize = self.priced_steal(site, self.local_steal_tax(site));
         // A specific steal quote includes the full possible payout. Plans
         // that join several known prizes can rely only on settled points.
         prize.points -= prize.contested;
@@ -232,155 +225,11 @@ impl Seat<'_> {
         (0..spend).contains(&(clicks - steal.clicks)) || hosted >= 3 || cash > 8
     }
 
-    /// The same visible taxes apply to a real steal and to the question
-    /// "could this breach score any of the remaining agendas?".
-    fn steal_cost(&self, site: &Server, candidate: Option<PrintId>) -> Prize {
-        let local = if self.view.run.is_some() {
-            prizes::SiteTax::active(site)
-        } else {
-            prizes::SiteTax::forecast(site, self.view.corp.credits)
-        };
-        // A prospective card in a pile has no advancement. A
-        // singleton remote carries its visible counters even when
-        // its print is still only a hypothesis.
-        let advancement = match site.root.as_slice() {
-            [p] if site.id.starts_with("remote") => p.counters.advancement,
-            _ => 0,
-        };
-        self.priced_steal(site, candidate.map(|id| (id, advancement)), local)
-    }
-
-    pub(super) fn return_steal(
-        &self,
-        site: &Server,
-        agenda: (PrintId, i64),
-        local: prizes::SiteTax,
-    ) -> Option<Spend> {
-        let p = self.priced_steal(site, Some(agenda), local);
-        p.available.then_some(p.spend)
-    }
-
-    fn priced_steal(
-        &self,
-        site: &Server,
-        candidate: Option<(PrintId, i64)>,
-        local: prizes::SiteTax,
-    ) -> Prize {
-        self.price_with_rig(site, candidate, local, false)
-    }
-
     pub(crate) fn prevents_net_costs(&self) -> bool {
         self.rig()
             .filter(|p| !p.suppressed)
             .filter_map(rules)
             .any(|d| d.modifiers.contains(&Modifier::PreventNetDamageCosts))
-    }
-
-    fn price_with_rig(
-        &self,
-        site: &Server,
-        candidate: Option<(PrintId, i64)>,
-        local: prizes::SiteTax,
-        additional_program: bool,
-    ) -> Prize {
-        let mut prize = Prize::default();
-        let taxes = self.taxes_with_local(local);
-        let mut add = |id: PrintId, advancement: i64, active: bool, place: AccessSite| {
-            let card = id.card();
-            if card.kind != Kind::Agenda
-                || !local.permits(&self.view.runner, id, site.id == "archives")
-            {
-                return;
-            }
-            let Some(d) = definition(id) else {
-                return;
-            };
-            if active && d.steal_net > 0 && self.prevents_net_costs() {
-                return;
-            }
-            let points = taxes.steal_points(id, place, !active);
-            // Keep the hypothetical rig intact for follow-up contests.
-            // A winning steal can spend every eligible installed card.
-            if active && (d.steal_shuffle.is_some() || prizes::steal_target(d).is_some()) {
-                let wins = near_win(&self.view.runner, points);
-                if !wins || self.steal_rig_shortfall(d) > i64::from(additional_program) {
-                    return;
-                }
-            }
-            prize.available = true;
-            prize.points += points;
-            prize.spend.credits += taxes.pool + advancement * taxes.advancement;
-            prize.spend.clicks += taxes.clicks;
-            prize.spend.cards += taxes.grip;
-            if place == AccessSite::Installed {
-                prize.spend.credits += self.root_entry_fee(site);
-                prize.spend.cards += self.faceup_damage(site);
-            }
-            if active {
-                // Before access, reserve the largest bid the Corp could
-                // use to deny this steal. Funding a contest makes the
-                // prize possible, not certain. During access the actual
-                // bid and remaining fee have separate menus.
-                if place != AccessSite::Installed
-                    && self.view.access_server.is_none()
-                    && d.psi.is_some()
-                {
-                    let bid = self.pile_steal_bid(id);
-                    if bid > 0 {
-                        prize.contested += points;
-                        prize.spend.credits += bid;
-                    }
-                }
-                prize.spend.credits += i64::from(d.steal_fee);
-                prize.spend.clicks += i64::from(d.steal_clicks);
-                prize.spend.cards +=
-                    prizes::entry_cards(d, place, self.view.corp.credits, advancement);
-            }
-        };
-        if let Some((print, advances)) = candidate {
-            let origin = match site.id.as_str() {
-                "hq" | "rd" | "archives" => AccessSite::pile(&site.id),
-                _ => AccessSite::Installed,
-            };
-            add(print, advances, true, origin);
-            prize.spend.credits = prize.spend.credits.max(0);
-            return prize;
-        }
-        let k = &self.memory.knowledge;
-        for p in &site.root {
-            if let Some(id) = p.print().or_else(|| k.known_root(&p.uid)) {
-                add(
-                    id,
-                    p.counters.advancement,
-                    !p.suppressed,
-                    AccessSite::Installed,
-                );
-            }
-        }
-        match site.id.as_str() {
-            "archives" => {
-                for p in &self.view.corp.discard {
-                    if let Some(id) = p.id {
-                        add(id, 0, true, AccessSite::pile(&site.id));
-                    }
-                }
-            }
-            "rd" if self.view.corp.deck > 0 => {
-                if let Some(id) = k.top() {
-                    add(id, 0, true, AccessSite::pile(&site.id));
-                }
-            }
-            "hq" if self.view.corp.hand_size == 1 => {
-                if let Some(id) = k.known_hq().next() {
-                    add(id, 0, true, AccessSite::pile(&site.id));
-                }
-            }
-            _ => (),
-        }
-        // The remaining costs are per agenda. Never budget the same
-        // credit for two steals when an Archives breach has several.
-        prize.spend.credits = prize.spend.credits.max(0);
-        prize
     }
 
     /// Once setup is out of the way, a fresh top card is more urgent
@@ -515,7 +364,7 @@ impl Seat<'_> {
                     if id.card().kind != Kind::Agenda || knowledge.copies(self.opponent, id) == 0 {
                         return false;
                     }
-                    let prize = self.steal_cost(site, Some(id));
+                    let prize = self.steal_cost(site, id);
                     prize.points > 0
                         && prize.spend.credits <= after.credits
                         && prize.spend.cards <= after.grip
@@ -1105,6 +954,7 @@ impl Seat<'_> {
                     if b.prize.points >= need
                         || a.prize.points + b.prize.points < need
                         || a.server.id == b.server.id
+                        || a.prize.claims.combine(b.prize.claims).is_none()
                     {
                         continue;
                     }

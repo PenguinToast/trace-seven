@@ -24,6 +24,16 @@ enum Instance {
     External(usize),
 }
 
+/// The address behind both a live authorization and a portable puzzle
+/// selector. Only the live authorization may include its private instance.
+#[derive(Clone, Copy)]
+struct Address {
+    origin: RowOrigin,
+    template: Template,
+    instance: Option<RowId>,
+    replacement: Option<crate::PrintId>,
+}
+
 #[derive(Serialize)]
 struct Target {
     operation: RowOperation,
@@ -134,6 +144,79 @@ impl Game {
         })
     }
 
+    fn addresses<'a>(
+        &'a self,
+        ice: &'a crate::Piece,
+    ) -> impl Iterator<Item = Option<Address>> + 'a {
+        // As with existing signatures, only the displayed encounter can
+        // supply persistent row IDs. External choices use the live layout.
+        let run = self
+            .run
+            .as_ref()
+            .map(|r| r.displayed())
+            .filter(|r| r.ice == Some(ice.uid));
+        live_layout(self, ice)
+            .1
+            .enumerate()
+            .map(move |(index, (origin, row))| {
+                let sub = run
+                    .and_then(|r| r.subs.get(index))
+                    .filter(|s| s.origin == origin);
+                Some(Address {
+                    origin,
+                    template: Template::capture(ice.id, row.label)?,
+                    instance: sub.map(|s| s.id),
+                    replacement: sub.and_then(|s| s.replacement),
+                })
+            })
+    }
+
+    /// Reconstruct a portable selection from the actor's visible copies.
+    /// A script cannot use an encounter handle, a grant's slot in the
+    /// private run, or the identity of a hidden supplier. A position alone
+    /// can hit another copy of the same instruction after a prefix is lost.
+    pub fn portable_rows<P: Serialize>(
+        &self,
+        ice: Uid,
+        indices: &[usize],
+        visible: impl Fn(Uid) -> Option<P>,
+    ) -> Option<impl Serialize> {
+        #[derive(Serialize)]
+        enum Origin<P> {
+            Printed,
+            Variable,
+            Grant,
+            Source(P),
+        }
+        let rows: Vec<_> = self.addresses(self.piece(ice)?).collect();
+        let selected = indices
+            .iter()
+            .map(|&index| {
+                let row = (*rows.get(index)?)?;
+                let origin = match row.origin {
+                    RowOrigin::Printed(_) => Origin::Printed,
+                    RowOrigin::Variable => Origin::Variable,
+                    RowOrigin::Grant(_) => Origin::Grant,
+                    RowOrigin::Source(source) => Origin::Source(visible(source.uid()?)?),
+                };
+                let occurrence = rows[..index]
+                    .iter()
+                    .flatten()
+                    .filter(|earlier| {
+                        earlier.template == row.template
+                            && (earlier.origin == row.origin
+                                || matches!(
+                                    (earlier.origin, row.origin),
+                                    (RowOrigin::Grant(_), RowOrigin::Grant(_))
+                                ))
+                    })
+                    .count();
+                Some((index, origin, row.template, occurrence, row.replacement))
+            })
+            .collect::<Option<Vec<_>>>()?;
+        Some((visible(ice)?, selected))
+    }
+
     fn subroutine_target(&self, action: &Action) -> Option<Target> {
         let RowChoice {
             operation,
@@ -141,20 +224,14 @@ impl Game {
             index,
         } = self.row_choice(action)?;
         let ice = self.piece(uid)?;
-        let (_, mut rows) = live_layout(self, ice);
-        let (origin, row) = rows.nth(index)?;
-        let template = Template::capture(ice.id, row.label)?;
-        // Existing signed picks bind rows outside the original attack
-        // by ordinal, even when a nested breach has its own encounter.
-        let sub = self
-            .run
-            .as_ref()
-            .map(|r| r.displayed())
-            .filter(|r| r.ice == Some(ice.uid))
-            .and_then(|r| r.subs.get(index))
-            .filter(|s| s.origin == origin);
-        let instance = if let Some(sub) = sub {
-            Instance::Encounter(sub.id)
+        let Address {
+            origin,
+            template,
+            instance,
+            replacement,
+        } = self.addresses(ice).nth(index)??;
+        let instance = if let Some(id) = instance {
+            Instance::Encounter(id)
         } else {
             let ordinal = live_layout(self, ice)
                 .1
@@ -169,7 +246,7 @@ impl Game {
             origin,
             template,
             instance,
-            replacement: sub.and_then(|s| s.replacement),
+            replacement,
         })
     }
 }
@@ -209,6 +286,23 @@ mod tests {
             .unwrap();
         let fire = Action::CorpChoice(orders::Choice::Subroutine(0));
         let before = terms(&external, fire.clone());
+        let portable = |g: &Game| {
+            let rows = g
+                .portable_rows(donor, &[0], |uid| match uid {
+                    u if u == donor => Some("hq.ice.1"),
+                    u if u == source => Some("hq.root.1"),
+                    u if u == spare => Some("hq.root.2"),
+                    _ => None,
+                })
+                .unwrap();
+            serde_json::to_value(rows).unwrap()
+        };
+        let original = portable(&external);
+        assert!(
+            external
+                .portable_rows(donor, &[0], |uid| (uid == donor).then_some("hq.ice.1"))
+                .is_none()
+        );
         let mut copy = restore(&g);
         copy.apply(Action::Run("hq".into())).unwrap();
         let run = copy.run.as_mut().unwrap();
@@ -221,6 +315,7 @@ mod tests {
             game.piece_mut(source).unwrap().rezzed = false;
             game.piece_mut(spare).unwrap().rezzed = true;
         }
+        assert_ne!(portable(&external), original);
         assert_ne!(terms(&external, fire), before);
         assert_ne!(terms(&copy, row), old);
     }

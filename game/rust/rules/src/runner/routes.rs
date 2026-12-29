@@ -325,12 +325,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
                 spec,
             },
             Choice::Confirm(true),
-        ) => {
-            let site = g.server(&server).ok_or(INVALID)?;
-            let position = site.ice.len();
-            run::fees::quote(g, site).pay(g, &server, false)?;
-            run::enter(g, &server, position, Some(source), spec)
-        }
+        ) => run::pay_initiation(g, &server, Some(source), spec),
         (Pending::RunToll { source, server, .. }, Choice::Confirm(false) | Choice::Pass) => {
             if g.server(&server)
                 .is_some_and(|site| run::fees::prohibition(g, site).is_some())

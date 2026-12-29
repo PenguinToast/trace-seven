@@ -167,8 +167,8 @@ pub(crate) fn start(g: &mut Game) {
 pub(crate) enum Bill {
     Install(Replacement),
     Rez(Uid, Option<Action>),
-    /// The alternative cost and its reduction were committed before
-    /// forfeiture reactions. Only the balance may be allocated now.
+    /// Allocate the balance of the chosen quote. A new quote owns
+    /// its pending forfeit. A saved older one can already have paid it.
     QuotedRez(Uid, Box<crate::corp::RezPrice>),
     RezWithDiscard(Uid),
     Advance(Uid),
@@ -215,7 +215,8 @@ impl Bill {
         match self {
             Self::Advance(uid) => cost == 1 && g.advance_targets().any(|p| p.uid == *uid),
             Self::Install(plan) => cost == plan.cost() && g.server(&plan.server).is_some(),
-            Self::Rez(uid, _) | Self::QuotedRez(uid, _) | Self::RezWithDiscard(uid) => {
+            Self::QuotedRez(uid, quote) => cost >= 0 && quote.pending(g, *uid),
+            Self::Rez(uid, _) | Self::RezWithDiscard(uid) => {
                 cost >= 0 && g.pending_rez_target(*uid)
             }
             Self::Trace(..) => cost >= 0,

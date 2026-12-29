@@ -111,6 +111,21 @@ function check(group: string, role: string, view: View) {
       !view.prepare && !view.nextActions?.length && !view.nextAction, 'Private controls in observer view')
   } else assert.equal(view.side, role)
   if (view.breakActivations) assert(role === 'runner' || role === 'omni', 'Disclosed private break activations')
+  // An unpaid prohibition and an actual removal both survive compaction.
+  // A peer never receives the Runner's private access receipt.
+  const prior = view.priorAccess
+  if (role === 'corp' || role === 'public') assert(!prior, 'Private access receipt exposed')
+  if (role === 'runner') {
+    const blocked = 'Can’t steal · you can’t pay net damage as a cost.'
+    if (view.pickHintMessage && english(view.pickHintMessage) === blocked) {
+      assert(!view.actions.some(a => a.access === 'steal'))
+      coverage.add('blocked/' + group)
+    }
+    if (prior?.id === 'obokata_protocol' && prior.summary === blocked) coverage.add('unpaid/' + group)
+    if (prior?.id === 'marilyn_campaign' && prior.summary === 'Removed from game with Salsette Slums · paid 3₡') {
+      coverage.add('removed/' + group)
+    }
+  }
   checkDecision(view)
   checkLedger(group, role, view)
   for (const line of view.logMessages) checkKey(line.message)
@@ -269,6 +284,8 @@ for (const group of ['menu/live', 'menu/restored', 'menu/decision', 'menu/resume
 for (const seat of ['corp', 'runner']) for (const n of [1, 2])
   assert(coverage.has(`replacement/${seat}/${n}`), `Missing replacement ${seat}/${n}`)
 for (const id of Object.keys(breakQuotes)) assert(coverage.has('break/' + id), 'Missing break quote for ' + id)
+for (const group of ['live', 'restored']) for (const result of ['blocked', 'unpaid', 'removed'])
+  assert(coverage.has(result + '/' + group), 'Missing ' + result + ' access in ' + group)
 for (const term of ['keep', 'paidTrash', 'paidSteal', 'rank/1', 'rank/2', 'rank/3'])
   assert(coverage.has(term), 'Missing recorded access or ordering decision ' + term)
 assert(coverage.has('boost/runner'), 'Missing counter boost')

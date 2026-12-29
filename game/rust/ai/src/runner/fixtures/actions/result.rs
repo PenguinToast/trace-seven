@@ -487,7 +487,7 @@ fn archives_skip_on_access_damage_and_pay_first_agenda_damage_once() {
         (b.funds.cash, b.funds.temporary, b.funds.cards, b.points),
         (0, 0, 0, 4)
     );
-    assert_eq!(v.corp.discard.len() as i64 - b.taken, 0);
+    assert_eq!(v.corp.discard.len() as i64 - b.claims.count, 0);
 }
 
 #[test]
@@ -624,7 +624,7 @@ fn stacked_taxes_are_cleared_in_order_and_a_spare_click_saves_the_steal_fee() {
         assert_eq!(b.points, v.runner.goal - 2);
         let next = seat.return_steal(
             site,
-            (prize, 2),
+            prize::Agenda::installed(prize, &seen),
             b.return_tax.expect("at least the cash tax"),
         );
         assert_eq!(
@@ -699,6 +699,22 @@ fn a_global_steal_limit_removes_blind_agenda_rewards_but_preserves_growth() {
 }
 
 #[test]
+fn a_spent_limit_releases_the_reserve_for_unknown_accesses() {
+    let p = access_position(json!({
+        "servers":[{"id":"rd","root":[{"id":"red_herrings","rezzed":true}]}]
+    }));
+    let mut v = p.observe();
+    v.access_server = Some("rd".into());
+    v.access_index = 1;
+    v.access_total = Some(2);
+    for (spent, expected) in [(false, 5), (true, 0)] {
+        v.runner.steal_limits.outside_archives = spent;
+        let s = Seat::new(&v, &p.memory, p.context());
+        assert_eq!(s.remaining_steal_fee(&Seen::default()), expected);
+    }
+}
+
+#[test]
 fn the_remote_entry_fee_and_a_paid_steal_share_one_purse() {
     for (bank, temporary, wins) in [(4, 0, false), (5, 0, true), (4, 1, true)] {
         let mut p = access_position(json!({
@@ -756,4 +772,231 @@ fn a_paid_trash_changes_the_grip_and_the_observers_for_the_next_visit() {
         assert_eq!(p.game.runner.hand.len(), 1);
     }
     assert_eq!(p.game.runner.credits as i64, predicted);
+}
+
+// A printed price and a per-advancement tax are one steal quote, regardless
+// of how many other cards share the root or how the entry was funded.
+#[test]
+fn the_steal_quote_and_the_access_spend_agree_at_each_threshold() {
+    for (taxing, rate) in [("utopia_fragment", 2i64), ("reboot_utopia_fragment", 3)] {
+        for (cash, temporary) in [(1i64, 0i64), (2, 0), (3, 0), (4, 0), (1, 1), (1, 2)] {
+            for mixed in [false, true] {
+                let mut root = vec![json!({"id":"project_atlas","counters":{"advancement":1}})];
+                if mixed {
+                    root.push(json!({"id":"sansan_city_grid","rezzed":true}));
+                }
+                let mut p = access_position(json!({
+                    "corp":{"scored":[taxing]},
+                    "runner":{"credits":cash},
+                    "servers":[{"id":"remote1","root":root}]
+                }));
+                p.game.bad_pub = temporary as u8;
+                p.game.server_mut("remote1").unwrap().root[0].runner_seen = true;
+                let v = p.observe();
+                let seat = Seat::new(&v, &p.memory, p.context());
+                let site = seat.server("remote1");
+                let expected = if cash + temporary >= rate {
+                    (Outcome::Steal, cash - (rate - temporary).max(0), 2)
+                } else {
+                    (Outcome::Leave, cash, 0)
+                };
+                let quote = seat.future_steal(site, id("project_atlas").unwrap());
+                assert_eq!(quote, Some((rate, 0, 0)));
+                let mut branch = breach(&seat);
+                let outcome = branch.visit(&seat, site, &site.root[0], true).unwrap();
+                assert_eq!((outcome, branch.funds.cash, branch.points), expected);
+                p.apply(Action::Run("remote1".into()));
+                settle(&mut p);
+                let actual = p.observe();
+                assert_eq!(
+                    (actual.runner.credits, actual.runner.points),
+                    (expected.1, expected.2)
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn the_host_offer_uses_the_balance_after_paying_for_access() {
+    for (cash, win) in [(4, false), (5, true)] {
+        let mut p = access_position(json!({
+            "corp":{"identity":"gagarin_deep_space_expanding_the_horizon"},
+            "runner":{"credits":cash},
+            "rig":["film_critic"],
+            "servers":[{"id":"remote1","root":["napd_contract"]}]
+        }));
+        p.game.goal = 2;
+        p.apply(Action::Run("remote1".into()));
+        settle(&mut p);
+        assert_eq!(p.game.winner == Some(Runner), win);
+        assert_eq!(p.game.runner.credits, if win { 0 } else { 3 });
+        assert_eq!(
+            p.game.hosted.iter().any(|p| p.id.name() == "napd_contract"),
+            !win
+        );
+    }
+}
+
+#[test]
+fn suppressing_the_specific_agenda_keeps_its_visible_advancement_tax() {
+    let mut p = access_position(json!({
+        "corp":{"scored":["utopia_fragment"]},
+        "runner":{"credits":8},
+        "servers":[{"id":"remote1","root":[{"id":"napd_contract","counters":{"advancement":2}},{"id":"cyberdex_virus_suite","rezzed":true}]}]
+    }));
+    p.game.server_mut("remote1").unwrap().root[0].runner_seen = true;
+    let mut v = p.observe();
+    for (suppressed, cost) in [(false, 8), (true, 4)] {
+        let room = v.servers.iter_mut().find(|s| s.id == "remote1").unwrap();
+        room.root[0].suppressed = suppressed;
+        let seat = Seat::new(&v, &p.memory, p.context());
+        let site = seat.server("remote1");
+        assert_eq!(
+            seat.future_steal(site, id("napd_contract").unwrap()),
+            Some((cost, 0, 0))
+        );
+        let mut b = breach(&seat);
+        assert_eq!(
+            b.visit(&seat, site, &site.root[0], true),
+            Some(Outcome::Steal)
+        );
+        assert_eq!((b.funds.cash, b.points), (8 - cost, 2));
+    }
+}
+
+#[test]
+fn only_the_active_lockdown_taxes_a_steal() {
+    for (active, price) in [(true, 6), (false, 0)] {
+        let mut p = access_position(json!({
+            "corp":{"hand":["napd_cordon"]},
+            "runner":{"credits":6},
+            "servers":[{"id":"remote1","root":[{"id":"project_atlas","counters":{"advancement":1}}]}]
+        }));
+        let mut cordon = p.game.corp.hand.pop().unwrap();
+        cordon.faceup = true;
+        if active {
+            p.game.corp.resolving.push(cordon);
+        } else {
+            p.game.corp.removed.push(cordon);
+        }
+        p.game.server_mut("remote1").unwrap().root[0].runner_seen = true;
+        let v = p.observe();
+        let s = Seat::new(&v, &p.memory, p.context());
+        let site = s.server("remote1");
+        assert_eq!(
+            s.future_steal(site, id("project_atlas").unwrap()),
+            Some((price, 0, 0))
+        );
+        let mut b = breach(&s);
+        assert_eq!(b.visit(&s, site, &site.root[0], true), Some(Outcome::Steal));
+        assert_eq!((b.funds.cash, b.points), (6 - price, 2));
+        p.apply(Action::Run("remote1".into()));
+        settle(&mut p);
+        let actual = p.observe();
+        assert_eq!(
+            (actual.runner.credits, actual.runner.points),
+            (6 - price, 2)
+        );
+    }
+}
+
+const HAARP: &str = "haarpsichord_studios_entertainment_unleashed";
+const REBOOT_HAARP: &str = "reboot_haarpsichord_studios_entertainment_unleashed";
+
+#[test]
+fn a_limited_steal_is_not_a_second_visible_archives_prize() {
+    for (identity, wins) in [(HAARP, false), (REBOOT_HAARP, true)] {
+        let mut p = access_position(json!({
+            "corp":{"identity":identity,"discard":["project_atlas","project_atlas"]},
+            "runner":{"scored":["priority_requisition"]}
+        }));
+        p.game.goal = 6;
+        let v = p.observe();
+        let s = Seat::new(&v, &p.memory, p.context());
+        let site = s.server("archives");
+        assert_eq!(s.visible_win(site), wins);
+        assert_eq!(s.finishing_run().is_some_and(|(_, certain)| certain), wins);
+        let mut b = breach(&s);
+        for card in &v.corp.discard {
+            b.visit(&s, site, card, false).unwrap();
+        }
+        let expected = if wins { 7 } else { 5 };
+        assert_eq!(b.points, expected);
+        p.apply(Action::Run("archives".into()));
+        settle(&mut p);
+        assert_eq!(p.game.runner.points as i64, expected);
+    }
+}
+
+#[test]
+fn two_remote_steals_share_a_single_allowance_for_either_identity() {
+    for identity in [HAARP, REBOOT_HAARP] {
+        let mut p = access_position(json!({
+            "corp":{"identity":identity},
+            "runner":{"scored":["priority_requisition"]},
+            "servers":[{"id":"remote1","root":["project_atlas"]},{"id":"remote2","root":["project_atlas"]}]
+        }));
+        p.game.goal = 7;
+        let sites = ["remote1", "remote2"];
+        for server in sites {
+            p.game.server_mut(server).unwrap().root[0].runner_seen = true;
+        }
+        let v = p.observe();
+        let s = Seat::new(&v, &p.memory, p.context());
+        assert!(!s.finishing_run().is_some_and(|(_, certain)| certain));
+        let mut b = breach(&s);
+        for server in sites {
+            let site = s.server(server);
+            b.visit(&s, site, &site.root[0], true).unwrap();
+        }
+        assert_eq!(b.points, 5);
+        for server in sites {
+            p.apply(Action::Run(server.into()));
+            settle(&mut p);
+        }
+        assert_eq!(p.game.runner.points, 5);
+    }
+}
+
+#[test]
+fn only_the_reboot_identity_allows_an_archives_steal_and_a_remote_in_either_order() {
+    for identity in [HAARP, REBOOT_HAARP] {
+        for first in ["archives", "remote1"] {
+            let mut p = access_position(json!({
+                "corp":{"identity":identity,"discard":["project_atlas"]},
+                "runner":{"scored":["priority_requisition"]},
+                "servers":[{"id":"remote1","root":["project_atlas"]}]
+            }));
+            p.game.goal = 7;
+            p.game.server_mut("remote1").unwrap().root[0].runner_seen = true;
+            let v = p.observe();
+            let s = Seat::new(&v, &p.memory, p.context());
+            let both = identity == REBOOT_HAARP;
+            assert_eq!(s.finishing_run().is_some_and(|(_, certain)| certain), both);
+            let second = if first == "archives" {
+                "remote1"
+            } else {
+                "archives"
+            };
+            let mut b = breach(&s);
+            for server in [first, second] {
+                let site = s.server(server);
+                let remote = server == "remote1";
+                let card = if remote {
+                    &site.root[0]
+                } else {
+                    &v.corp.discard[0]
+                };
+                b.visit(&s, site, card, remote).unwrap();
+            }
+            let expected = if both { 7 } else { 5 };
+            assert_eq!(b.points, expected);
+            for server in [first, second] {
+                p.apply(Action::Run(server.into()));
+                settle(&mut p);
+            }
+            assert_eq!(p.game.runner.points as i64, expected);
+        }
+    }
 }

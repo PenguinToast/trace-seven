@@ -4,29 +4,6 @@ use crate::runner::RouteFunds;
 use trace7_rules::cards::combat::AccessSite;
 
 #[derive(Default)]
-pub(crate) struct Taxes {
-    pub(crate) pool: i64,
-    pub(crate) clicks: i64,
-    pub(crate) grip: i64,
-    pub(crate) points: i64,
-    pub(crate) advancement: i64,
-}
-
-impl Taxes {
-    /// Forecast a fresh agenda from public information. At the actual
-    /// decision the rules quote the physical copy, including its counters.
-    pub(crate) fn steal_points(&self, id: PrintId, origin: AccessSite, suppressed: bool) -> i64 {
-        let points = prizes::entry_points(
-            id,
-            trace7_rules::Side::Runner,
-            origin == AccessSite::Archives,
-            suppressed,
-        );
-        i64::from(points) - self.points
-    }
-}
-
-#[derive(Default)]
 pub(super) struct Obstacle {
     pub(super) paid: i64,
     pub(super) risk: f64,
@@ -34,39 +11,6 @@ pub(super) struct Obstacle {
 }
 
 impl Seat<'_> {
-    pub(crate) fn steal_taxes(&self, site: &Server) -> Taxes {
-        self.taxes_with_local(prizes::SiteTax::active(site))
-    }
-
-    pub(crate) fn taxes_with_local(&self, local: prizes::SiteTax) -> Taxes {
-        let mut tax = Taxes {
-            pool: local.credits,
-            clicks: local.clicks,
-            grip: local.grip + local.net,
-            ..Default::default()
-        };
-        let cards = self
-            .view
-            .servers
-            .iter()
-            .flat_map(|site| site.root.iter().filter(|p| p.rezzed))
-            .chain(&self.view.corp.scored)
-            .chain(self.rig())
-            .filter(|p| !p.suppressed)
-            .filter_map(|p| p.id)
-            .chain(self.view.corp.active_current)
-            .chain(self.view.runner.active_current);
-        for modifier in cards.filter_map(definition).flat_map(|d| d.modifiers) {
-            match *modifier {
-                Modifier::StealTax(n) => tax.pool += i64::from(n),
-                Modifier::StealTaxPerAdvancement(n) => tax.advancement += i64::from(n),
-                Modifier::RunnerPointTax(n) => tax.points += i64::from(n),
-                _ => (),
-            }
-        }
-        tax
-    }
-
     fn can_avoid(&self) -> bool {
         self.rig()
             .any(|f| !f.suppressed && rules(f).is_some_and(|d| d.prevention.is_some()))
@@ -114,7 +58,8 @@ impl Seat<'_> {
             id: single,
             ..Seen::default()
         };
-        let fees = self.steal_taxes(site);
+        let local = prizes::SiteTax::active(site);
+        let fees = self.taxes_with_local(local);
         let credits = credits - self.root_entry_fee(site);
         if credits < 0 {
             return Value(0.);
@@ -162,11 +107,14 @@ impl Seat<'_> {
                 continue;
             }
             if card.kind == Kind::Agenda {
+                let text = (!p.suppressed).then_some(rule);
+                let due = fees.steal_cost(adv, text);
                 if no_steal
+                    || !local.permits(self, id, archives, text)
                     || !p.suppressed && self.steal_rig_shortfall(rule) > 0
-                    || credits < fees.pool + adv * fees.advancement + i64::from(rule.steal_fee)
-                    || r.clicks < fees.clicks + i64::from(rule.steal_clicks)
-                    || (r.hand_size as i64) < damage + fees.grip + crate::prizes::steal_cards(rule)
+                    || credits < due.credits
+                    || r.clicks < due.clicks
+                    || (r.hand_size as i64) < damage + due.cards
                 {
                     continue;
                 }

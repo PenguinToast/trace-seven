@@ -72,6 +72,78 @@ fn leaving_an_unaffordable_agenda_discloses_the_quote_only_to_the_runner() {
 }
 
 #[test]
+fn a_prevented_net_cost_is_private_at_access_and_after_refusal() {
+    let mut t = Table::position(json!({
+        "id":"prevented","target":{"kind":"points"},"side":"runner","clicks":4,
+        "corp":{"identity":SYNDICATE,"credits":8,"deck":["obokata_protocol","hedge_fund"]},
+        "runner":{"identity":CATALYST,"credits":5,"deck":["diesel"],
+            "hand":["sure_gamble","sure_gamble","diesel","diesel"]},
+        "rig":["r_d_interface","guru_davinder"]
+    }));
+    let key = "Can’t steal · you can’t pay net damage as a cost.";
+    t.smart();
+    access(&mut t, "rd");
+    assert_eq!(t.game.menu(Runner), [Action::Encounter(RunChoice::Leave)]);
+    assert_eq!(t.game.view(Runner).unwrap()["pickHintMessage"]["key"], key);
+    for viewer in ["corp", "public"] {
+        let board = t.frames.last().unwrap().view(viewer);
+        assert!(board["pickHintMessage"].is_null());
+        assert!(board["accessing"].is_null());
+    }
+    t.apply(Action::Encounter(RunChoice::Leave));
+    let g = t.game.trusted_game();
+    assert_eq!((g.runner.hand.len(), g.runner.points), (4, 0));
+    let board = t.game.view(Runner).unwrap();
+    assert_eq!(board["priorAccess"]["summaryMessage"]["key"], key);
+    assert_eq!(board["priorAccess"]["id"], "obokata_protocol");
+    assert_eq!(board["priorAccess"]["index"], 1);
+    for viewer in ["corp", "public"] {
+        let board = t.frames.last().unwrap().view(viewer);
+        assert!(board["priorAccess"].is_null());
+        assert!(!board.to_string().contains("obokata_protocol"));
+        assert!(!board.to_string().contains("Obokata Protocol"));
+        assert!(!board.to_string().contains(key));
+    }
+}
+
+#[test]
+fn removal_records_the_paid_price_and_tool_only_for_the_runner() {
+    let mut t = central(
+        "marilyn_campaign",
+        5,
+        json!(["r_d_interface", "salsette_slums"]),
+    );
+    let [first, second] = std::array::from_fn(|i| t.game.trusted_game().corp.deck[i].uid);
+    access(&mut t, "rd");
+    t.choose(|a| {
+        matches!(
+            a,
+            Action::Encounter(RunChoice::RemoveAccess { cost: 3, .. })
+        )
+    });
+    let g = t.game.trusted_game();
+    assert_eq!(g.runner.credits, 2);
+    assert_eq!(g.accessed_card(), Some(second));
+    assert_eq!(g.corp.removed[0].uid, first);
+    assert!(g.corp.discard.is_empty());
+    let board = t.game.view(Runner).unwrap();
+    let prior = &board["priorAccess"];
+    assert_eq!(prior["id"], "marilyn_campaign");
+    assert_eq!(prior["index"], 1);
+    let summary = &prior["summaryMessage"]["args"];
+    assert_eq!(summary["0"]["key"], "Removed from game with {0}");
+    let tool = &summary["0"]["args"]["0"];
+    assert_eq!(tool["key"], "@card");
+    assert_eq!(tool["args"]["0"], "Salsette Slums");
+    assert_eq!(summary["1"], json!({"key":"paid {0}₡","args":{"0":3}}));
+    for viewer in ["corp", "public"] {
+        let board = t.frames.last().unwrap().view(viewer);
+        assert!(board["priorAccess"].is_null());
+        assert!(board["accessing"].is_null());
+    }
+}
+
+#[test]
 fn two_agendas_of_the_same_print_have_independent_steal_quotes() {
     let mut t = central("bellona", 6, json!(["r_d_interface"]));
     let [first, second] = std::array::from_fn(|i| t.game.trusted_game().corp.deck[i].uid);

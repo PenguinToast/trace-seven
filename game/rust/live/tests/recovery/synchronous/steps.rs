@@ -158,7 +158,12 @@ impl Step {
                 run.access = Some(target);
                 run.phase = trace7_rules::run::Window::Access;
                 if matches!(self, Self::RemoveAccess) {
-                    return vec![Task::RemoveAccess { source, target }];
+                    // The earlier handoff still owes the once-per-turn use.
+                    return vec![Task::RemoveAccess {
+                        source,
+                        target,
+                        claimed: false,
+                    }];
                 }
                 Effect::OfferAgendaHost { target }
             }
@@ -353,7 +358,12 @@ impl Step {
                 assert_eq!(progress["payment"], "access");
                 let r = g.run.as_mut().unwrap();
                 r.access = Some(target);
-                return vec![Task::PaidAccessHost { source, target }];
+                // This frozen owner predates installation-bound hosting.
+                return vec![Task::PaidAccessHost {
+                    source,
+                    target,
+                    installation: None,
+                }];
             }
             Self::InstalledUntilTurnEnd | Self::InstalledUntilRunEnd => {
                 // Rust installs the selected program and records the return

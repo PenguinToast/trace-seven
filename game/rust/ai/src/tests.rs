@@ -18,6 +18,7 @@ pub(crate) fn position(side: Role, phase: &'static str) -> Observation {
     Observation {
         pool: trace7_rules::observation::PublicPool::current_solo(),
         restrictions: vec![],
+        active_lockdown: None,
         side,
         phase,
         window: None,

@@ -269,6 +269,43 @@ fn lampades_logs_the_power_cost_and_only_the_required_stealth_spend() {
     }
 }
 
+#[test]
+fn a_stealth_reaction_observes_the_paid_power_before_trashing_the_card() {
+    use trace7_rules::runner::{
+        Choice::Mode,
+        Mode::{Draw, Load},
+    };
+    for response in [Draw, Load] {
+        let mut t = ledger::table(
+            SYNDICATE,
+            json!(["regolith_mining_license"]),
+            json!([{"id":"lampades","counters":{"power":2}},{"id":"penumbral_toolkit","counters":{"credit":3}},"net_mercur"]),
+            json!([]),
+            8,
+            0,
+        );
+        let target = t.game.trusted_game().corp.deck[0].uid;
+        t.step(Action::Run("rd".into()));
+        t.choose(|a| matches!(a, Action::Encounter(RunChoice::TrashWithStealth { .. })));
+        let g = t.game.trusted_game();
+        assert_eq!(g.accessed_card(), Some(target));
+        assert_eq!((g.rig[0].power, g.rig[1].credits), (1, 1));
+        assert_eq!(g.corp.deck[0].uid, target);
+        t.step(Action::Runner(Mode(response)));
+        finish(&mut t);
+        let g = t.game.trusted_game();
+        assert_eq!((g.rig[0].power, g.rig[1].credits), (1, 1));
+        assert_eq!(g.corp.discard.iter().filter(|p| p.uid == target).count(), 1);
+        assert_eq!(
+            t.lines("public")
+                .iter()
+                .filter(|s| s.contains("spends") && s.contains("Lampades"))
+                .count(),
+            1
+        );
+    }
+}
+
 // runCostLog:127
 #[test]
 fn only_the_runner_sees_why_a_hidden_rd_steal_was_left_unpaid() {

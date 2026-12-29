@@ -205,7 +205,7 @@ impl<'a> Board<'a> {
     /// may address that choice, and an intervening prompt takes precedence.
     pub fn approach_preview(&self) -> Option<&'a Piece> {
         let g = self.g;
-        if self.seat != g.side || g.funding.is_some() || g.prevention.is_some() {
+        if self.seat != g.side || g.answer_overlay() {
             return None;
         }
         let source = g.piece(run::early(g)?)?;

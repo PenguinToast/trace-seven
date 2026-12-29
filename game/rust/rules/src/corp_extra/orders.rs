@@ -342,7 +342,7 @@ pub(crate) fn commit_amount(
     if !g.can_pay_tags(quote.remove_tags) {
         return Err("Missing tag");
     }
-    let depth = g.queue.len();
+    let payment = g.before_cost();
     if let Some(price) = quote.pay {
         if printed.play_cost {
             let played = crate::Source::from(g.piece(source).ok_or("Missing play source")?);
@@ -377,9 +377,7 @@ pub(crate) fn commit_amount(
     if let Some(demand) = runner_demand(&quote) {
         return super::selection::apply(g, source, None, demand);
     }
-    g.effects(Corp, source, &quote.then)?;
-    g.queue.defer_effects(depth, quote.then.len());
-    Ok(())
+    payment.defer_effects(g, |g| g.effects(Corp, source, &quote.then))
 }
 
 pub fn transfer_limit(g: &Game, source: Uid, op: trace7_cards::orders::Transfer) -> i16 {

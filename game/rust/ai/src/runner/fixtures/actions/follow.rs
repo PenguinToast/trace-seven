@@ -237,22 +237,32 @@ fn two_known_rooms_share_every_credit_and_the_intervening_score_deadline() {
                 expected
             );
             assert_eq!(
-                s.known_finish(after, points + 2, Some((via, "remote1", 1)), true)
-                    .map(|f| f.turn()),
+                s.known_finish(
+                    after,
+                    points + 2,
+                    Some((via, "remote1", crate::runner::prize::Steals::one(&s, false))),
+                    true
+                )
+                .map(|f| f.turn()),
                 expected
             );
             // Removing the only breaker from the surviving rig or
             // counting the first prize twice cannot enable a finish.
             assert!(
-                s.known_finish(after, points, Some((via, "remote1", 1)), true)
-                    .is_none()
+                s.known_finish(
+                    after,
+                    points,
+                    Some((via, "remote1", crate::runner::prize::Steals::one(&s, false))),
+                    true
+                )
+                .is_none()
             );
             let uid = s.rig().next().unwrap().uid.as_str();
             assert!(
                 s.with_rig(after, &[uid], None, |next| next.known_finish(
                     after,
                     points + 2,
-                    Some((via, "remote1", 1)),
+                    Some((via, "remote1", crate::runner::prize::Steals::one(&s, false))),
                     true
                 ))
                 .is_none()

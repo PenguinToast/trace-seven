@@ -1,0 +1,385 @@
+//! Exercise siblings the fixture author did not select. Compare the ordinary
+//! move on the original parent with the same signed decision on a cold parent.
+//! No synthetic action or journal is committed to the running fixture.
+use super::{ManualMatch, Match, SIDES, Side, board};
+use crate::native::matches::plan::{self, Request};
+use trace7_live::manual::{Action, Activity, Binding, Occurrence};
+
+pub(in crate::native::matches) fn check(
+    table: &Match,
+    live: &ManualMatch,
+    cold: &ManualMatch,
+    at: &Binding<'_>,
+) {
+    let side = live.trusted_game().side;
+    let menu = live.menu(side);
+    if menu.is_empty() {
+        return;
+    }
+    assert_eq!(menu, cold.menu(side));
+    let signed = board::SignedMenu::new(table, live, side);
+    let resolve = plan::alternatives(table, cold, side);
+    let mut reviews = 0;
+    for (i, action) in menu.iter().enumerate() {
+        let mut direct = live.clone();
+        let mut resumed = cold.clone();
+        let input = serde_json::json!({"key":signed.key(i)});
+        let choice = resolve(&input)
+            .unwrap_or_else(|e| panic!("{}: {action:?} after restore: {e}", at.seed));
+        assert_eq!(&resumed.menu(side)[choice.index], action);
+        direct.begin_recording();
+        resumed.begin_recording();
+        direct
+            .apply(side, direct.revision(), i)
+            .unwrap_or_else(|e| panic!("{}: {action:?}: {e}", at.seed));
+        choice.apply(&mut resumed, side).unwrap();
+        compare(&direct, &resumed, action);
+        // A restored game's activity recorder is transient. Leave it
+        // disabled here, exactly as in search. Journal numbers and causes
+        // need not be allocated, but the legal outcomes must agree.
+        let mut silent = cold.clone();
+        silent
+            .apply(side, silent.revision(), i)
+            .unwrap_or_else(|e| panic!("{}: {action:?} without recording: {e}", at.seed));
+        assert!(silent.trusted_game().activity().is_empty());
+        compare_silent(&direct, &silent, action);
+        if !matches!(action, Action::Funding(_)) {
+            reviews += usize::from(compare_review(live, side, i, &direct, at));
+        }
+    }
+    let bill = live.trusted_game().funding.is_some();
+    if bill {
+        split(live, at);
+    }
+    let groups = picks(table, &signed, live, cold, at);
+    if std::env::var_os("TRACE7_TRANSITIONS").is_some() {
+        eprintln!(
+            "transitions {} {reviews} {} {groups}",
+            menu.len(),
+            usize::from(bill)
+        );
+    }
+}
+
+// Take one complete legal order and its reverse where possible. Re-read
+// the ordinary menu between choices (e.g. a second copy may be excluded).
+// A short prefix is a commitment only when the player can stop there.
+fn picks(
+    table: &Match,
+    signed: &board::SignedMenu,
+    live: &ManualMatch,
+    cold: &ManualMatch,
+    at: &Binding<'_>,
+) -> usize {
+    let Some(left) = live.trusted_game().picks_remaining().filter(|n| *n > 1) else {
+        return 0;
+    };
+    let side = live.trusted_game().side;
+    let menu = live.menu(side);
+    let mut count = 0;
+    for reverse in [false, true] {
+        let mut ordinary = live.clone();
+        let mut keys = Vec::new();
+        let mut staged = live.trusted_game().clone();
+        for n in 0..left {
+            let current = ordinary.menu(side);
+            let available = menu.iter().enumerate().filter(|(_, a)| {
+                matches!(a, Action::Select(uid) if !staged.selected.contains(uid))
+                    && current.contains(a)
+            });
+            let choice = if reverse {
+                available.into_iter().next_back()
+            } else {
+                available.into_iter().next()
+            };
+            let action = if let Some((i, a)) = choice {
+                keys.push(signed.key(i));
+                let Action::Select(uid) = a else {
+                    unreachable!()
+                };
+                staged.selected.push(*uid);
+                a
+            } else if !keys.is_empty() && current.contains(&Action::Answer(false)) {
+                &Action::Answer(false)
+            } else {
+                break;
+            };
+            let i = current.iter().position(|a| a == action).unwrap();
+            ordinary.begin_recording();
+            ordinary.apply(side, ordinary.revision(), i).unwrap();
+            // The ordinary picker can infer the final card of an order.
+            // The envelope still contains that copy. Require it to be the
+            // sole legal completion of the same staged prefix, without
+            // answering a newly opened picker on the child.
+            let after = ordinary.trusted_game();
+            if n + 1 < left && after.selected != staged.selected && *action != Action::Answer(false)
+            {
+                assert_eq!(n + 2, left, "{}: unexpected early completion", at.seed);
+                let final_menu = staged.actions();
+                let [last @ Action::Select(_)] = final_menu.as_slice() else {
+                    panic!("{}: ambiguous completion {final_menu:?}", at.seed);
+                };
+                keys.push(signed.key(menu.iter().position(|a| a == last).unwrap()));
+            }
+            if keys.len() == left || *action == Action::Answer(false) {
+                let input = serde_json::json!({"key":format!("pick/{}",keys[0]),"pickKeys":keys});
+                let mut grouped = cold.clone();
+                grouped.begin_recording();
+                Request::parse(side, &input)
+                    .unwrap()
+                    .resolve(table, &grouped, side)
+                    .unwrap()
+                    .apply(&mut grouped, side)
+                    .unwrap();
+                // An envelope advances one decision. The ordinary picker
+                // also advanced the revision for each uncommitted prefix.
+                assert_eq!(grouped.revision(), cold.revision() + 1);
+                assert_eq!(ordinary.revision(), live.revision() + n as u64 + 1);
+                let log = after.activity();
+                let other = grouped.trusted_game().activity();
+                // When Smart picked the sole remaining card it can say so
+                // in a private reminder. The explicit order has no such
+                // reminder. Check its subject and every effect following it.
+                if keys.len() == n + 2
+                    && let Some((first, rest)) = log.events.split_first()
+                    && let Occurrence::ForcedChoice {
+                        side: actor, id, ..
+                    } = &first.fact
+                {
+                    let [Action::Select(uid)] = staged.actions()[..] else {
+                        unreachable!()
+                    };
+                    assert_eq!((*actor, *id), (side, staged.piece(uid).unwrap().id));
+                    assert_eq!(log.clicks, other.clicks);
+                    assert_eq!(log.modifiers, other.modifiers);
+                    assert_eq!(log.break_activations, other.break_activations);
+                    assert_eq!(rest.len(), other.events.len());
+                    // Match local references by event, keeping links to
+                    // earlier decisions unchanged. A reminder consumes
+                    // a number, but cannot become a cause of any effect.
+                    let related = |id| {
+                        rest.iter()
+                            .zip(&other.events)
+                            .find_map(|(a, b)| (b.id == id).then_some(a.id))
+                            .unwrap_or(id)
+                    };
+                    for (actual, explicit) in rest.iter().zip(&other.events) {
+                        let mut expected = explicit.clone();
+                        expected.id = related(expected.id);
+                        expected.parent = expected.parent.map(related);
+                        if let Occurrence::Resolved { by, .. } = &mut expected.fact {
+                            *by = by.map(related);
+                        }
+                        assert_eq!(actual, &expected);
+                    }
+                    compare_seats(&ordinary, &grouped, action);
+                } else {
+                    compare_outcome(&ordinary, &grouped, action);
+                }
+                count += 1;
+                break;
+            }
+            // Revealing or ordering a prefix can be visible. Staging
+            // must not spend credits or clicks before commitment.
+            let facts = ordinary.trusted_game().activity();
+            assert!(facts.transactions().next().is_none() && facts.clicks.is_empty());
+            assert_eq!(after.selected, staged.selected);
+            let (_, frame) = at.save_step(&ordinary, &(), None).unwrap();
+            ordinary = at.resume_step::<()>(&frame).unwrap().0;
+        }
+    }
+    count
+}
+
+fn compare(a: &ManualMatch, b: &ManualMatch, action: &Action) {
+    let first = a.trusted_game();
+    let second = b.trusted_game();
+    // The queue and its owners are private, but part of the next position.
+    // Include them even when the rendered views would agree.
+    assert!(
+        serde_json::to_value(first).unwrap() == serde_json::to_value(second).unwrap(),
+        "different child positions for {action:?}"
+    );
+    compare_outcome(a, b, action);
+}
+
+fn compare_outcome(a: &ManualMatch, b: &ManualMatch, action: &Action) {
+    assert_eq!(
+        a.trusted_game().activity(),
+        b.trusted_game().activity(),
+        "{action:?} journal"
+    );
+    compare_seats(a, b, action);
+}
+
+fn compare_seats(a: &ManualMatch, b: &ManualMatch, action: &Action) {
+    compare_views(a, b, action, false);
+}
+
+fn compare_silent(a: &ManualMatch, b: &ManualMatch, action: &Action) {
+    let detail = |g: &ManualMatch| g.trusted_game().outcome.as_ref().map(|o| o.detail.clone());
+    assert_eq!(detail(a), detail(b), "{action:?} result");
+    compare_views(a, b, action, true);
+}
+
+fn compare_views(a: &ManualMatch, b: &ManualMatch, action: &Action, silent: bool) {
+    for seat in SIDES {
+        assert_eq!(a.menu(seat), b.menu(seat), "{action:?} next choices");
+        let mut left = board::view(a, seat);
+        let mut right = board::view(b, seat);
+        if silent {
+            // Cascades are the last revision's subroutine journal, which
+            // is absent (or still from the parent) without a new recording.
+            // The winner and exact finish still agree. Attribution to a
+            // private recorded source can only change the cause label.
+            for view in [&mut left, &mut right] {
+                view.as_object_mut().unwrap().remove("cascades");
+            }
+            if left["resultCause"] != right["resultCause"] {
+                assert!(a.trusted_game().is_finished());
+                assert!(
+                    ["rule", "hidden"].contains(&left["resultCause"]["kind"].as_str().unwrap())
+                );
+                assert!(
+                    ["rule", "hidden"].contains(&right["resultCause"]["kind"].as_str().unwrap())
+                );
+                assert_ne!(left["resultCause"]["kind"], right["resultCause"]["kind"]);
+                for view in [&mut left, &mut right] {
+                    view.as_object_mut().unwrap().remove("resultCause");
+                }
+            }
+        }
+        if left != right {
+            let fields = |v: &serde_json::Value| {
+                v.as_object()
+                    .unwrap()
+                    .keys()
+                    .filter(|k| left[*k] != right[*k])
+                    .cloned()
+                    .collect::<Vec<_>>()
+            };
+            panic!(
+                "{action:?} {seat:?} view {:?} {:?}",
+                fields(&left),
+                fields(&right)
+            );
+        }
+    }
+}
+
+// A single bill may take several answers. Stop exactly at the revision the
+// grouped command reached. A new bill can open with the same account list.
+fn split(parent: &ManualMatch, at: &Binding<'_>) {
+    let g = parent.trusted_game();
+    let side = g.side;
+    let bill = g.funding.as_ref().unwrap();
+    let suggested = bill.suggested(g);
+    let parts: Vec<_> = bill.sources[bill.assigned.len()..]
+        .iter()
+        .zip(&suggested)
+        .map(|(a, n)| (a.name(g), *n))
+        .collect();
+    let first = Action::Funding(suggested[0]);
+    let index = parent.menu(side).iter().position(|a| a == &first).unwrap();
+    let mut grouped = parent.clone();
+    grouped.begin_recording();
+    grouped
+        .apply_funding(side, parent.revision(), index, parts)
+        .unwrap();
+    let mut ordinary = parent.clone();
+    ordinary.begin_recording();
+    for _ in 0..suggested.len() {
+        let state = ordinary.trusted_game();
+        let current = state.funding.as_ref().expect("ended a bill too early");
+        let amount = suggested[current.assigned.len() - bill.assigned.len()];
+        let i = ordinary
+            .menu(side)
+            .iter()
+            .position(|a| *a == Action::Funding(amount))
+            .unwrap();
+        ordinary.apply(side, ordinary.revision(), i).unwrap();
+        if ordinary.revision() == grouped.revision() {
+            compare(&ordinary, &grouped, &first);
+            return;
+        }
+        assert!(
+            ordinary.trusted_game().activity().events.is_empty(),
+            "uncommitted allocation debited an account"
+        );
+        let (_, frame) = at.save_step(&ordinary, &(), None).unwrap();
+        ordinary = at.resume_step::<()>(&frame).unwrap().0;
+        ordinary.begin_recording();
+    }
+    panic!("grouped allocation crossed into another bill");
+}
+
+// Turning review on may expose a split but cannot change the price. Stop
+// comparing at genuine consent or a second independent bill.
+fn compare_review(
+    parent: &ManualMatch,
+    side: Side,
+    index: usize,
+    automatic: &ManualMatch,
+    at: &Binding<'_>,
+) -> bool {
+    let g = parent.trusted_game();
+    if g.manual_funding[side as usize] || automatic.trusted_game().funding.is_some() {
+        return false;
+    }
+    let action = &parent.menu(side)[index];
+    let mut reviewed = parent.clone();
+    let mut policy = g.manual_funding;
+    policy[side as usize] = true;
+    reviewed.set_manual_funding(policy);
+    reviewed.begin_recording();
+    reviewed.apply(side, parent.revision(), index).unwrap();
+    let state = reviewed.trusted_game();
+    let Some(bill) = &state.funding else {
+        return false;
+    };
+    // The unmodified path reached a child without a funding prompt.
+    // A bill requiring consent would already have stopped it above.
+    if state.side != side {
+        return false;
+    }
+    let amounts = bill.suggested(state);
+    let parts = bill.sources[bill.assigned.len()..]
+        .iter()
+        .zip(&amounts)
+        .map(|(a, n)| (a.name(state), *n))
+        .collect();
+    let i = reviewed
+        .menu(side)
+        .iter()
+        .position(|a| *a == Action::Funding(amounts[0]))
+        .unwrap();
+    let (_, frame) = at.save_step(&reviewed, state.activity(), None).unwrap();
+    let (mut next, mut journal) = at.resume_step::<Activity>(&frame).unwrap();
+    next.set_manual_funding(g.manual_funding);
+    next.begin_recording();
+    next.apply_funding(side, next.revision(), i, parts).unwrap();
+    let tail = next.trusted_game().activity();
+    journal
+        .break_activations
+        .extend_from_slice(&tail.break_activations);
+    journal.events.extend_from_slice(&tail.events);
+    journal.clicks.extend_from_slice(&tail.clicks);
+    journal.modifiers.extend_from_slice(&tail.modifiers);
+    assert_eq!(
+        automatic.trusted_game().activity(),
+        &journal,
+        "{action:?} after manual allocation"
+    );
+    for seat in SIDES {
+        assert_eq!(
+            automatic.menu(seat),
+            next.menu(seat),
+            "{action:?} manual payment"
+        );
+        assert!(
+            board::view(automatic, seat) == board::view(&next, seat),
+            "{action:?} {seat:?} manual payment"
+        );
+    }
+    true
+}

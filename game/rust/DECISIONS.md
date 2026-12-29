@@ -7,6 +7,8 @@ Paths below are relative to this directory. Server paths beginning with
 
 ## Preserve the terms through a pause
 
+The [resolution stack](RESOLUTION.md) owns the current instruction, the
+answer it is waiting for and the return to its caller.
 The [payment and continuation inventory](PAYMENTS.md) maps each kind of
 commitment to its owner, the facts still open to change and the checks for
 adding another case.
@@ -499,6 +501,10 @@ then authenticates each offer independently. Reordering buttons leaves the key
 usable. Authorization requires exactly one matching tag. `matches/plan.rs`
 checks all submitted keys and validates the requested group or payment.
 Archives shortcuts also bind the quoted cards and replacement tools.
+Compare available tools as a set of priced physical copies after excluding
+spent and expired options. Keep the requested access order and chosen
+tool for each card. Reordering an equivalent list cannot change the
+answer. Changing the price or replacing a copy can.
 `matches/timing/approach.rs` hashes typed offers to check whether a pass
 still applies across windows. `plan/queued.rs`, `plan/respond.rs` and
 `timing/preparation.rs` under `matches/` reuse that offer digest. Preparation
@@ -573,6 +579,28 @@ when trash is blocked is its own decision. Record the quote in the move.
 Use the payment receipt to see what the player spent and from which
 accounts. Leave the target in the original access while payment suspends.
 
+### Access outcomes and forecasts
+
+A steal needs both permission and a way to pay. A waiver removes the
+price while leaving a run restriction in force. The rules quote records
+which requirements fail, including mandatory prevention of net damage.
+The Runner's hint, prior access and private refusal message use that
+decision. Declining an affordable cost is a different outcome.
+
+[Prior access](rules/src/run/breach/prior.rs) belongs to one slot of one
+breach. Keep the accepted charge with that slot through payment reactions.
+Record a trash, host or removal only when it happens. The installation
+that accepted a hosted card matters even if another copy has the same
+title. An older save can identify an access without recording the price.
+Leave that gap intact. The command history cannot prove what settled.
+
+The [Runner forecast](ai/src/runner/prize.rs) keeps entry separate from
+the additional cost of stealing. A route budget includes both. A decision
+inside the access has already paid entry. A per-turn allowance follows the
+line through later runs, with the identity deciding which steals count.
+A forecast can use visible facts and hypotheses. Only the rules decide
+what the player may do to the actual card.
+
 ### Answering an instruction
 
 The [current decision](rules/src/terms/answer.rs) interprets the command.
@@ -592,6 +620,16 @@ explanation changes. Decline scopes survive in the actor's observation
 and portable steps.
 
 ## Portable puzzles
+
+New exact encounter selections bind the visible ice and supplier slots,
+row template, occurrence, replacement, operation and, for breaks, the
+activation and what it spends. Recheck the variant before acting. Losing
+a grant can put a different instruction at the same number. Portable
+scripts can distinguish only public facts, while live offers also bind
+private instance identity. Authored positional scripts still mean that
+position. Earlier explicit variants retain their original interpretation.
+Publish the updated verifier before distributing a newly recorded exact
+solution to an older server.
 
 Selecting all eligible rows with the same ability at the same price and
 using the full shortcut are one solution. Compare the activation in the

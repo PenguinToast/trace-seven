@@ -1061,6 +1061,127 @@ fn a_power_trash_uses_the_printed_cost_and_only_stealth_credits() {
 }
 
 #[test]
+fn the_first_stealth_reaction_sees_the_whole_access_cost() {
+    use runner::{
+        Choice::Mode,
+        Mode::{Draw, Load},
+    };
+
+    let mut start = table();
+    let source = install(&mut start, "lampades");
+    let first = install(&mut start, "penumbral_toolkit");
+    let other = install(&mut start, "net_mercur");
+    start.piece_mut(source).unwrap().power = 2;
+    start.apply(Action::Run("rd".into())).unwrap();
+    pass(&mut start, Window::Access);
+    let target = start.accessed_card().unwrap();
+    let trash = Encounter(Choice::TrashWithStealth {
+        uid: source,
+        cost: 5,
+    });
+    let credits = |g: &Game| [first, other].map(|u| g.piece(u).unwrap().credits);
+    // A meaningful choice between Stealth accounts needs consent even
+    // with review off. A single eligible account can settle immediately.
+    for (manual, balances) in [(false, [6, 0]), (false, [4, 4]), (true, [4, 4])] {
+        let mut g = start.clone();
+        g.manual_windows[Runner as usize] = manual;
+        g.manual_funding[Runner as usize] = manual;
+        g.piece_mut(first).unwrap().credits = balances[0];
+        g.piece_mut(other).unwrap().credits = balances[1];
+        let left = balances.iter().sum::<i16>() - 5;
+        let mut leave = restore(&g);
+        leave.apply(Encounter(Choice::Leave)).unwrap();
+        assert_eq!(credits(&leave), balances);
+        assert_eq!(leave.piece(source).unwrap().power, 2);
+        g.apply(trash.clone()).unwrap();
+        if balances[1] > 0 {
+            assert_eq!(credits(&g), balances);
+            assert_eq!(g.piece(source).unwrap().power, 2);
+            assert!(g.actions().contains(&Action::Funding(2)));
+            g = restore(&g);
+            g.apply(Action::Funding(2)).unwrap();
+            if g.funding.is_some() {
+                g = restore(&g);
+                g.apply(Action::Funding(3)).unwrap();
+            }
+            let mut split = credits(&g);
+            split.sort();
+            assert_eq!(split, [1, 2]);
+        }
+        // Simulate another effect closing this access and moving its
+        // target while the observer owns the prompt. Never hit the new
+        // top card, refund a component or treat the move as a trash.
+        let mut moved = g.clone();
+        crate::run::finish_access(&mut moved, target).unwrap();
+        let card = moved.take(target).unwrap();
+        moved.corp.hand.push(card);
+        let next = moved.corp.deck.first().map(|p| p.uid);
+        let mut moved = restore(&moved);
+        moved.apply(Action::Runner(Mode(Draw))).unwrap();
+        assert!(moved.corp.hand.iter().any(|p| p.uid == target));
+        assert_eq!(moved.corp.deck.first().map(|p| p.uid), next);
+        assert_eq!(moved.corp.discard.len(), g.corp.discard.len());
+        assert_eq!(credits(&moved).iter().sum::<i16>(), left);
+        assert_eq!(moved.piece(source).unwrap().power, 1);
+
+        // An older save taken at this very choice has the credit debit,
+        // but its continuation still owns the counter. Preserve that debt.
+        let mut legacy = g.clone();
+        legacy.piece_mut(source).unwrap().power = 2;
+        use crate::effects::Task;
+        let pending = legacy
+            .queue
+            .iter_mut()
+            .find(|t| matches!(t, Task::PaidAbilityTrash(id) if *id == target))
+            .unwrap();
+        *pending = Task::PowerTrashAccess {
+            source,
+            target,
+            credits: 5,
+        };
+        let mut legacy = restore(&legacy);
+        legacy.apply(Action::Runner(Mode(Draw))).unwrap();
+        assert_eq!(credits(&legacy).iter().sum::<i16>(), left);
+        assert_eq!(legacy.piece(source).unwrap().power, 1);
+        assert_eq!(
+            legacy
+                .corp
+                .discard
+                .iter()
+                .filter(|p| p.uid == target)
+                .count(),
+            1
+        );
+        for choice in [Draw, Load] {
+            let action = Action::Runner(Mode(choice));
+            assert!(g.actions().contains(&action), "{:?}", g.actions());
+            for mut after in [g.clone(), restore(&g)] {
+                assert_eq!(credits(&after).iter().sum::<i16>(), left);
+                assert_eq!(after.piece(source).unwrap().power, 1);
+                assert_eq!(after.accessed_card(), Some(target));
+                assert!(after.corp.deck.iter().any(|p| p.uid == target));
+                after.apply(action.clone()).unwrap();
+                assert_eq!(after.piece(source).unwrap().power, 1);
+                assert_eq!(after.runner.credits, start.runner.credits);
+                assert_eq!(
+                    credits(&after).iter().sum::<i16>(),
+                    left + i16::from(choice == Load)
+                );
+                assert_eq!(
+                    after
+                        .corp
+                        .discard
+                        .iter()
+                        .filter(|p| p.uid == target)
+                        .count(),
+                    1
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn grappling_hook_pays_for_every_tag_granted_row_before_break_income() {
     let mut g = table();
     let ice = install(&mut g, "starlit_knight");

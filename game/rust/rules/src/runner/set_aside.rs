@@ -133,7 +133,7 @@ pub(crate) fn take_install(g: &mut Game, source: Uid, uid: Uid, keep: Option<u8>
             )],
         )?;
     }
-    g.runner_state.return_to = Some((g.phase, g.side));
+    super::reactions::set_return(g, (g.phase, g.side))?;
     // Reserved cards share a physical buffer with resolving events but
     // have already moved to the public set-aside zone.
     install::begin(g, incoming, crate::Location::Other)

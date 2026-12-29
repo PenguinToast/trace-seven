@@ -11,7 +11,7 @@ pub use location::Location;
 #[cfg(test)]
 mod resources;
 mod settlement;
-mod stack;
+pub(crate) use settlement::OpenDebit;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ScoreExit {
@@ -19,7 +19,7 @@ pub enum ScoreExit {
     Exchange,
     Move,
 }
-pub(super) use stack::{Scope, Stack};
+pub(crate) use crate::resolution::Scope;
 
 /// The physical copy and its *then-current* handle. Neither an internal UID
 /// nor this private print ID is safe to forward to a client.
@@ -140,8 +140,8 @@ pub struct Origin {
 /// Capture the physical source when scheduling an instruction, before
 /// activation costs or another reaction can move the copy.
 pub(crate) struct Activation {
-    cause: Cause,
-    public_slot: bool,
+    pub(crate) cause: Cause,
+    pub(crate) public_slot: bool,
 }
 
 impl JournalEntry {
@@ -638,6 +638,8 @@ pub enum Occurrence {
     StealDeclined {
         id: PrintId,
         restrictions: Vec<crate::run::Restriction>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        unpaid: Vec<crate::run::UnpaidStealCost>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         from: Option<Location>,
     },

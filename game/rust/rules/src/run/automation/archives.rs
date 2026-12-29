@@ -45,7 +45,7 @@ impl Game {
         }
         if p.id.card().kind == Kind::Agenda {
             let q = self.steal_quote(p);
-            if q.payable(self)
+            if q.payable()
                 || r.free_steals.iter().any(|&(id, _)| id == p.id)
                 || self.agenda_hosts(p.uid).next().is_some()
                 || observed

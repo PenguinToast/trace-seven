@@ -1,10 +1,18 @@
-//! A selector distinguishes only the offers still tied after matching the
-//! authored command, its copies, targets and total costs. Inputs are stable
-//! rules terms. No table handles, action keys or positions in a menu.
+//! A selector binds an exact subject (draw or row), or distinguishes
+//! offers still tied after matching the command, its copies and costs.
+//! Use stable rules terms, never table handles, action keys or menu order.
 use super::{Action, Command, Menu, Offer, RunChoice, Step, slot};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use trace7_live::manual::observation::Alternative;
+
+fn selector(domain: &[u8], terms: impl serde::Serialize) -> Option<String> {
+    let id = Sha256::new()
+        .chain_update(domain)
+        .chain_update(serde_json::to_vec(&terms).ok()?)
+        .finalize();
+    Some(format!("{id:x}")[..32].to_owned())
+}
 
 /// The actor can see a top-card position, or only the occurrence among
 /// indistinguishable prints in a search. These are different coordinates.
@@ -44,6 +52,26 @@ impl PrivateSlot {
                 offer.deck_position.is_none() && menu.historical_pick(i) == Some(n)
             }
             _ => Self::offered(offer) == Some(self),
+        }
+    }
+}
+
+impl Step {
+    /// A standalone instruction, a batched activation and a grip-funded
+    /// follow-up can all specify exact rows. Older authored positions with
+    /// no variant remain positional.
+    pub(super) fn rows(&self) -> Option<&[usize]> {
+        use super::super::bundle::Selection;
+        match &self.command {
+            Command::Subroutine { index, .. } => Some(std::slice::from_ref(index)),
+            Command::Break { subroutines, .. } => Some(subroutines),
+            _ => match self.bundle.as_ref()? {
+                Selection::BreakPlan { subs, .. }
+                | Selection::GripBreak {
+                    ice: Some(_), subs, ..
+                } => Some(subs),
+                _ => None,
+            },
         }
     }
 }
@@ -93,18 +121,88 @@ impl Menu<'_> {
         let draw = g.draw_subject(self.actions(), action)?;
         let offer = &self.seat.offers[i];
         let event = offer.trigger_part?.0;
-        let id = Sha256::new()
-            .chain_update(b"puzzle/draw/v1")
-            .chain_update(serde_json::to_vec(&(offer.id, event, draw)).ok()?)
-            .finalize();
-        Some(format!("{id:x}")[..32].to_owned())
+        selector(b"puzzle/draw/v1", (offer.id, event, draw))
+    }
+
+    // A row selector survives rebuilding a puzzle with different private
+    // IDs. It cannot silently select a new instruction that moved into a
+    // recorded position. Keep this variant on the script, off the tape.
+    fn row_variant(&self, step: &Step, i: usize, indices: &[usize]) -> Option<String> {
+        use super::super::bundle::Selection;
+        use trace7_live::manual::RowOperation;
+
+        let g = self.game.trusted_game();
+        let action = &self.actions()[i];
+        let visible = |uid| self.visible_print(&g.uid(uid));
+        let (ice, intent) = if let Some(row) = g.row_choice(action) {
+            let Command::Subroutine { effect, .. } = &step.command else {
+                return None;
+            };
+            if effect != row.operation.key() {
+                // Only a historical line may have called a copy a fire.
+                return None;
+            }
+            let breaker = match row.operation {
+                RowOperation::Keep(uid) => Some(visible(uid)?),
+                _ => None,
+            };
+            (row.ice, json!([row.operation.key(), breaker]))
+        } else {
+            let terms = g.action_terms(action);
+            let (quote, grip) = if matches!(step.bundle, Some(Selection::GripBreak { .. })) {
+                let pump = terms.grip_pump?;
+                let combo = pump.combo?;
+                (combo.selection, Some((pump.amount, combo.cards)))
+            } else if let Some(full) = terms.full_break {
+                (g.action_terms(full.activation()).breaks?, None)
+            } else {
+                (terms.breaks?, None)
+            };
+            let cost = quote.cost(indices)?;
+            // The old activation discriminator already unifies a full
+            // shortcut with its direct offer. Include the components the
+            // wire format intentionally omits from its credit total.
+            (
+                quote.ice?,
+                json!([
+                    self.offer_terms(step, i)?,
+                    visible(quote.source)?,
+                    grip,
+                    quote.rate,
+                    quote.rate.additional,
+                    cost,
+                    cost.card
+                ]),
+            )
+        };
+        let rows = g.portable_rows(ice, indices, visible)?;
+        selector(b"puzzle/rows/v1", (intent, rows))
+    }
+
+    pub(in super::super) fn bind_rows(&self, step: &mut Step, i: usize) -> Option<()> {
+        if let Some(rows) = step.rows() {
+            step.variant = Some(self.row_variant(step, i, rows)?);
+        }
+        Some(())
+    }
+
+    pub(super) fn subject(&self, step: &Step, i: usize) -> Option<String> {
+        match step.rows() {
+            Some(rows) => self.row_variant(step, i, rows),
+            None => self.draw_variant(i),
+        }
     }
 
     pub(super) fn variant(&self, step: &Step, i: usize) -> Option<String> {
-        self.draw_variant(i).or_else(|| self.offer_variant(step, i))
+        self.subject(step, i)
+            .or_else(|| self.offer_variant(step, i))
     }
 
-    pub(super) fn offer_variant(&self, step: &Step, i: usize) -> Option<String> {
+    pub(in super::super) fn offer_variant(&self, step: &Step, i: usize) -> Option<String> {
+        selector(b"puzzle/variant/v2", self.offer_terms(step, i)?)
+    }
+
+    fn offer_terms(&self, step: &Step, i: usize) -> Option<serde_json::Value> {
         let action = &self.actions()[i];
         let o = &self.seat.offers[i];
         let terms = if matches!(step.command, Command::Break { .. }) {
@@ -141,10 +239,6 @@ impl Menu<'_> {
                 o.pump_strength
             ])
         };
-        let id = Sha256::new()
-            .chain_update(b"puzzle/variant/v2")
-            .chain_update(serde_json::to_vec(&terms).ok()?)
-            .finalize();
-        Some(format!("{id:x}")[..32].to_owned())
+        Some(terms)
     }
 }

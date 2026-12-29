@@ -1,0 +1,65 @@
+# How an instruction returns
+
+A move can pay for work that will finish several decisions later. Its caller
+owns what comes after the instruction. Its child owns what must happen first.
+A journal entry records a fact for a viewer. A game can run without a journal.
+
+## One stack
+
+[Stack](rules/src/resolution/stack.rs) holds typed [tasks](rules/src/effects.rs).
+Each frame carries its instruction, any encounter guard on an unstarted
+reaction, and optional [recording context](rules/src/resolution/stack/recording.rs).
+The player-facing decision data stays in its existing typed payload. The
+[resolution loop](rules/src/resolution.rs) derives the outstanding answer
+from those payloads. It never infers it from a caption, event number, menu
+position, or an additional saved flag.
+
+Capture a `Boundary` before making child work. It denotes the prefix belonging
+to the caller and retains the old integer encoding. A paid continuation goes
+above that prefix and below the work just earned. When there is no child,
+decision or trash replacement, the same instruction can run synchronously.
+The boundary alone cannot authorize a card, target, activation, encounter or
+run. Carry the corresponding identity in the instruction. Two encounters
+with the same ice can have identical queue depths.
+
+Dispatch consumes the frame before running its instruction. A prompt or
+an allocation takes control until answered. An authorized allocation used
+to finish a debit no longer requests input. Check terminal state, retired
+encounters, empty servers, score and replacement work before advancing.
+Once eligible work is exhausted, check hosts and memory, then return to the
+appropriate run or turn. Preserve an install site reserved by a pending
+replacement. A win stops resolution immediately.
+
+## Ownership inventory
+
+| Family | Commitment and return | Independent checks |
+| --- | --- | --- |
+| Credit allocation, triggered costs and nested costs | [Funding](rules/src/pay.rs) owns the remaining allocation. [Cost observers](rules/src/resolution/cost.rs) collect earned reactions until all components, including a pending choice of losses, are complete. A single Stealth split can earn one reaction. Separate spends can earn several occurrences in one simultaneous window. Each occurrence keeps its own cause. | Lampades balances at the first reaction, restored second allocation, nested Corp spending, both orders of click and credit reactions, trash and spend before a search, pool-empty damage before returning Networking |
+| Installs, rez, score and trash | Keep the reserved site, surviving installation and affected copies. Pay a selected forfeit and its balance together. Preserve individual disclosure in a single HQ loss. Count the actual destination after replacement. | Two HQ charges, Jemison at the forfeiture checkpoint, removed/reinstalled target, facedown peer view, simultaneous uninstall |
+| Bids, damage, tags and prevention | A bid owes the next bidder or reveal. A paid prevention returns to the exact pending hit or encounter. A prevention cost can itself create a hit. Mandatory prevention and an optional retention payment remain separate. | Nested damage and tags, first observer before reduction, last-credit tag removal, saved trace and psi bids |
+| Run initiation, tolls, movement, replacement and access | Keep committed destination and X. Observe the current site before entering or redirecting. Recheck protection, available cards and live totals at resolution. Keep the accessed copy in place while paying. If it moves during a reaction, close its access and retire the outstanding steal. | Cold Site Server, Rigged Results, Baker, Vamp and Wanton Destruction, simultaneous steal taxes, moving the paid agenda out of Archives, removal receipt |
+| Breaks and subroutines | Pay one activation and finish its reactions. Announce targets from the current legal set. After announcement an interrupt can invalidate individual rows. Do not substitute a different row or transfer a prepaid break to a different encounter. Remaining shortcut activations are unpaid. | E3 and interrupted grouped breaks, granted prefix loss, manual funding and signed restore |
+| Borrowed priority and nested runs | [Suspended priority](rules/src/run/forced.rs) parks the owning toll, break, installation or trash answer with its caller. A separately fired row returns at its own encounter depth. | Two tolls on the same ice, terminated external fire, repeated visits and saved outer decisions |
+| Simultaneous triggers, selections and replacements | Stack each seat's work in active-player order. Keep each occurrence and explicit player order. Inspect only instructions above the current caller when consuming an order or interrupt. Set comparisons apply only to the options that have no specified ordering. | Ordered siblings after a nested interruption, reversed Archives tools, repeated copies and grouped picks |
+| Turn, start, mission, raid, priority and automation | [Decision entry](rules/src/turns.rs) and [search](rules/src/turns/decision.rs) share the resolution loop. An early answer, Smart pass or signed plan is valid only when the corresponding ordinary decision is reached. | Scripted walks, restored direct and signed siblings, both seat projections, silent execution, mission and Heist fixtures |
+
+## Persistence
+
+The [checkpoint](live/src/manual/save.rs) records a capability while new
+resolution data is outstanding. A reader that cannot understand it must
+reject the position. The first release installs the reader with compatible
+writers. Only activate the new writers after that release has completed on
+both hosts. Retain the reader release for rollback.
+
+Resume an old continuation at its actual remaining step. A split after
+Stealth may still owe a counter. A saved rez may already have forfeited.
+An earlier steal can still owe its printed cost. An old prevention report
+already applied the reduction. An older run with a single unambiguous
+suspended owner can park its existing answer there. If an earlier save
+overwrote a slot, there is no reliable way to recover the missing choice.
+Keep the old semantics in that case. Never reconstruct it from activity.
+
+See [payment details](PAYMENTS.md), [choice authority](DECISIONS.md) and
+[transition checks](../CHECKS.md). Agreement between implementations of
+the same rule cannot prove that rule correct. Retain intermediate-state and
+terminal outcome checks alongside the comparison suite.

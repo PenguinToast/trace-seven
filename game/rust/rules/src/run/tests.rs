@@ -196,10 +196,18 @@ fn replacement_order_binds_copies_and_resumes_each_optional_answer() {
         [2, 2, 2]
     );
 
+    let mut silent = restore(&g);
+    silent.apply(Action::Answer(true)).unwrap();
+    assert!(silent.activity().is_empty());
+    let source = active(&restore(&silent))
+        .unwrap()
+        .replacement_source()
+        .unwrap();
+    assert_eq!(source.uid, a);
     g.begin_recording();
     g.apply(Action::Answer(true)).unwrap();
     assert!(!g.has_schedule());
-    assert_eq!(active(&g).unwrap().replacement_source().unwrap().uid, a);
+    assert_eq!(active(&g).unwrap().replacement_source().unwrap(), source);
     assert_eq!([a, b, c].map(|uid| g.piece(uid).unwrap().power), [1, 2, 2]);
     assert!(
         g.actions()

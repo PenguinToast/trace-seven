@@ -183,6 +183,11 @@ impl Table {
         assert_eq!(watchers, observers);
         self.tracks = tracks;
         assert_eq!(game.revision(), resumed.revision());
+        // Ad-hoc puzzles can adopt the fixture seed at their first checkpoint.
+        // Check executable siblings only once the handles have the same binding.
+        if !self.frames.is_empty() || kind == "opening" {
+            wire::transitions(game, &resumed, &at);
+        }
         for seat in SIDES {
             assert_eq!(game.menu(seat), resumed.menu(seat), "menu after {kind}");
             let before = &current[seat as usize];

@@ -23,7 +23,7 @@ pub(crate) struct BreakFee {
     installations: Option<GrantOwners>,
     // Existing splits already resolved the first debit's reactions.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    group: Option<crate::pay::Checkpoint>,
+    group: Option<Boundary>,
 }
 
 impl BreakFee {
@@ -122,9 +122,7 @@ impl BreakFee {
             && batch.is_none_or(|batch| {
                 batch.accepts_balance(
                     g,
-                    self.group
-                        .as_ref()
-                        .map_or(g.queue.len(), |mark| mark.depth()),
+                    self.group.unwrap_or_else(|| g.boundary()),
                     &Action::Encounter(Choice::Granted {
                         uid,
                         from,
@@ -139,7 +137,7 @@ impl BreakFee {
     }
 
     pub(crate) fn pay(&self, g: &mut Game) -> Result<()> {
-        let checkpoint = self.group.clone().unwrap_or_else(|| g.before_cost());
+        let checkpoint = self.group.unwrap_or_else(|| g.before_cost());
         // Both old and new split bills still own the exact grantor until
         // this final debit. Carry only its paid instructions past that point.
         let breaker = definition(self.grantor.print)

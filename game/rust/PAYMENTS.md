@@ -89,8 +89,8 @@ matching caption or the last payment in the log.
 
 ### Who owns the next step
 
-A [payment checkpoint](rules/src/pay.rs) marks the caller on the
-existing effect stack before a debit. A credit can start a reaction.
+A [return boundary](rules/src/resolution.rs) marks the caller on the
+[resolution stack](RESOLUTION.md) before a debit. A credit can start a reaction.
 Trashing a card can leave its destination unresolved even when the stack
 has the same depth. Once both have settled, continue with the paid value.
 If either is outstanding, put that value in its family’s existing task
@@ -214,6 +214,23 @@ or later for rollback. That reader understands the signed group action
 in match history even though it does not offer the shortcut itself.
 
 ### One activation with multiple costs
+
+Lampades pays one power counter plus the required Stealth credits to trash
+the accessed card. [The payment](rules/src/pay.rs) collects the chosen
+allocation, debits both components and releases their observers together.
+Net Mercur can now ask to draw or load. At that prompt the card is still
+being accessed, both debits have happened, and only the trash is pending.
+
+A click and a credit spent to steal Ikawah Project can each earn a Corp
+reaction. Seidr Laboratories and Shackleton Grid belong to the same order
+choice. Each instruction keeps its own cause even if the Corp puts the
+other one first. If Seidr moves the accessed agenda out of Archives, the
+Runner still paid, but the access ends without a steal. Choosing a different
+card leaves the original steal in place.
+If the access ends in the meantime, the paid task has no other target.
+A saved `PowerTrashAccess` from before this change still owes its counter.
+It shares the counter debit and resumes the trash without buying credits
+again. New payments queue only `PaidAbilityTrash`.
 
 An [interface payment](rules/src/run/interface.rs) can spend a bank’s last
 credit and sacrifice that same card. A split must keep the installation or

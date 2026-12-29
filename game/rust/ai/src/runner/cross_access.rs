@@ -151,10 +151,10 @@ impl Seat<'_> {
         let top = (site.id == "rd")
             .then(|| self.memory.knowledge.top())
             .flatten();
-        let fee = top
-            .and_then(definition)
-            .map_or(0, |d| i64::from(d.steal_fee));
-        self.steal_taxes(site).pool + fee <= funds
+        self.steal_taxes(site)
+            .steal_cost(0, top.and_then(definition))
+            .credits
+            <= funds
             && self.virus_access(AccessSite::pile(&site.id), top, extra) > 0
     }
 

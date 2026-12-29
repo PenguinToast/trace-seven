@@ -76,7 +76,7 @@ pub(crate) struct Batch {
     // The activation can add a pending instruction at this depth and
     // queue reactions above it. Only that instruction can own this plan.
     #[serde(default, skip_serializing_if = "crate::is_default")]
-    base: usize,
+    base: Boundary,
     // Each card can be declined for this plan independently.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     declined: Option<Vec<BreakDecline>>,
@@ -95,7 +95,7 @@ pub struct ResumeBreak(Batch);
 impl ResumeBreak {
     pub(crate) fn resume(self, g: &mut Game) -> Result<()> {
         let mut batch = self.0;
-        batch.base = g.queue.len();
+        batch.base = g.boundary();
         if !batch.can_resume(g) {
             return Ok(());
         }
@@ -114,23 +114,15 @@ fn has_reactions(g: &Game) -> bool {
 impl Game {
     // A forced encounter can use the very same ice and trigger the
     // same cards. Its choices cannot read or change its caller's answers.
-    fn break_scope(&self) -> Option<(Uid, usize)> {
-        let run = self.run.as_ref()?;
-        let depth = run.caller_depth().unwrap_or(0);
-        Some((run.ice?, self.queue.len().checked_sub(depth)?))
-    }
-
-    fn planned_break(&self) -> Option<&[BreakDecline]> {
-        let (ice, active) = self.break_scope()?;
-        self.queue.iter().rev().take(active).find_map(|task| {
+    fn planned_break(&self) -> Option<(usize, &[BreakDecline])> {
+        let ice = self.run.as_ref()?.ice?;
+        self.current_instructions().find_map(|(slot, task)| {
             let plan = match task {
                 crate::effects::Task::ResumeBreak(plan) => &plan.0,
                 crate::effects::Task::PaidActivation(paid) => paid.plan.as_ref()?,
                 _ => return None,
             };
-            (plan.ice == ice)
-                .then_some(plan.declined.as_deref())
-                .flatten()
+            (plan.ice == ice).then_some((slot, plan.declined.as_deref()?))
         })
     }
 
@@ -167,7 +159,7 @@ impl Game {
     pub(super) fn declined_break_reaction(&self) -> bool {
         self.break_decline().is_some_and(|answer| {
             self.planned_break()
-                .is_some_and(|group| group.contains(&answer))
+                .is_some_and(|(_, group)| group.contains(&answer))
         })
     }
 
@@ -177,28 +169,18 @@ impl Game {
         let Some(answer) = self.break_decline() else {
             return;
         };
-        let Some((ice, active)) = self.break_scope() else {
+        let Some((slot, _)) = self.planned_break() else {
             return;
         };
-        for task in self.queue.iter_mut().rev().take(active) {
-            let plan = match task {
-                crate::effects::Task::ResumeBreak(plan) => &mut plan.0,
-                crate::effects::Task::PaidActivation(paid) => {
-                    let Some(batch) = paid.plan.as_mut() else {
-                        continue;
-                    };
-                    batch
-                }
-                _ => continue,
-            };
-            if plan.ice == ice
-                && let Some(group) = &mut plan.declined
-            {
-                if !group.contains(&answer) {
-                    group.push(answer);
-                }
-                break;
-            }
+        let Some(group) = self.queue.get_mut(slot).and_then(|task| match task {
+            crate::effects::Task::ResumeBreak(plan) => plan.0.declined.as_mut(),
+            crate::effects::Task::PaidActivation(paid) => paid.plan.as_mut()?.declined.as_mut(),
+            _ => None,
+        }) else {
+            return;
+        };
+        if !group.contains(&answer) {
+            group.push(answer);
         }
     }
 }
@@ -233,6 +215,18 @@ impl Game {
             ..Default::default()
         };
         (q.max > 0).then_some(q)
+    }
+
+    /// Accepting the offer commits one payment. The extra target belongs
+    /// to this encounter and is announced only after the cost checkpoint.
+    pub(crate) fn buy_extra_break(&mut self, source: Uid, price: i16) -> Result<()> {
+        let terms = self
+            .extra_break(source, price)
+            .ok_or("Break offer expired")?;
+        let paid = PaidInteraction::selection(self, terms.rate.per, false)?;
+        let checkpoint = self.before_cost();
+        crate::pay::ability_pay(self, source, terms.rate.credits)?;
+        paid.finish(self, checkpoint, source)
     }
 
     pub(crate) fn breaks_by(&self, source: Uid) -> usize {
@@ -274,7 +268,7 @@ pub(super) fn full_break(g: &mut Game, action: &Action) -> Result<()> {
             per,
         }),
         rows: q.rows.into_iter().rev().collect(),
-        base: g.queue.len(),
+        base: g.boundary(),
         declined: has_reactions(g).then(Vec::new),
     };
     // Counter tools are printed abilities. Enter through the same action
@@ -406,7 +400,7 @@ impl Batch {
             activation: action.clone(),
             pumps,
             rows,
-            base: g.queue.len(),
+            base: g.boundary(),
             // A payment interrupt uses its enclosing plan's decline set.
             // A new set here would hide the decision from the outer plan.
             declined: (expected == Phase::Run && has_reactions(g)).then(Vec::new),
@@ -501,7 +495,7 @@ impl Batch {
     pub(super) fn accepts_balance(
         &self,
         g: &Game,
-        base: usize,
+        base: Boundary,
         action: &Action,
         count: BreakLimit,
     ) -> bool {
@@ -519,7 +513,7 @@ impl Batch {
             && self.source.uid() == ice
             && self.rows.len() == 1
             && self.pumps.is_none()
-            && self.base.checked_add(1) == Some(g.queue.len())
+            && self.base.depth().checked_add(1) == Some(g.boundary().depth())
             && self.available(g)
     }
 
@@ -546,19 +540,17 @@ impl Batch {
         };
         let row = &run.subs[index];
         (row.broken && row.by == Some(self.source.uid()))
-            || g.queue.iter().skip(self.base).any(|task| {
-                matches!(task, crate::effects::Task::ConfirmBreak { ice, source, rows, .. }
+            || g.current_instructions()
+                .take_while(|(i, _)| *i >= self.base.depth())
+                .any(|(_, task)| {
+                    matches!(task, crate::effects::Task::ConfirmBreak { ice, source, rows, .. }
                     if *ice == self.ice && *source == self.source.uid() && rows.contains(&id))
-            })
+                })
     }
 
     pub(crate) fn finish(mut self, g: &mut Game) -> Result<()> {
         if matches!(self.source, CardBinding::Installed { .. }) {
             g.runner_state.paid_moves = true;
-        }
-        if self.activation == Action::Answer(true) && (g.funding.is_some() || g.phase != Phase::Run)
-        {
-            return Ok(());
         }
         let source = self.source.uid();
         loop {
@@ -575,7 +567,7 @@ impl Batch {
                 return Ok(());
             }
             if let Some(crate::effects::Task::PaidActivation(paid)) =
-                g.queue.iter_mut().nth(self.base)
+                g.queue.get_mut(self.base.depth())
                 && paid.source == source
                 && paid.plan.is_none()
             {
@@ -638,9 +630,10 @@ impl Batch {
             // Payment, the break itself and hosted cards can all open a
             // decision before the next activation. Never let a later break
             // change the eligible targets of that decision.
-            if g.queue.len() > self.base && (!self.rows.is_empty() || self.declined.is_some()) {
-                g.queue.insert(
-                    self.base,
+            if self.base.advanced(g) && (!self.rows.is_empty() || self.declined.is_some()) {
+                let parent = self.base;
+                parent.defer(
+                    g,
                     crate::effects::Task::ResumeBreak(Box::new(ResumeBreak(self))),
                 );
                 return Ok(());
