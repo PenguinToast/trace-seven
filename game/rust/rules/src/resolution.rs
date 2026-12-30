@@ -1,8 +1,10 @@
 //! The durable stack is the queued instructions and their saved decisions.
 //! Never rebuild a return from the journal. A boundary names the caller
 //! below its children, including when recording is disabled.
+mod answer;
 pub(crate) mod cost;
 mod stack;
+pub(crate) use answer::Answer;
 pub(crate) use stack::{Scope, Stack};
 #[cfg(test)]
 mod tests;
@@ -10,7 +12,7 @@ mod tests;
 use crate::{
     Game, Phase, Result,
     Side::{Corp, Runner},
-    effects::{Prompt, Task},
+    effects::Task,
     run, runner,
 };
 use serde::{Deserialize, Serialize};
@@ -107,21 +109,6 @@ impl Boundary {
     }
 }
 
-/// An outstanding answer owns control before the next queued instruction.
-/// The data stays on the family that consumes it. This is a view of those
-/// fields, not a second persisted status to update when a prompt changes.
-#[derive(Debug, Clone, Copy, Eq, PartialEq)]
-pub(crate) enum Answer {
-    Funding,
-    Prevention,
-    Prompt,
-    Runner,
-    Replacement,
-    Raid,
-    Entry,
-    Break,
-}
-
 impl Game {
     /// These frames cannot be executed by a reader that only recognizes
     /// the old task variants or ignores the new suspended payload.
@@ -153,62 +140,6 @@ impl Game {
                             )
                     )
             })
-    }
-
-    pub(crate) fn answer_owner(&self) -> Option<Answer> {
-        if self.is_finished() {
-            return None;
-        }
-        if self
-            .funding
-            .as_ref()
-            .is_some_and(|p| p.awaiting_allocation())
-        {
-            return Some(Answer::Funding);
-        }
-        if self.prevention.is_some() {
-            return Some(Answer::Prevention);
-        }
-        if self.prompt.is_some() {
-            return Some(Answer::Prompt);
-        }
-        if self.runner_pending.is_some() {
-            return Some(Answer::Runner);
-        }
-        if self.replacement.is_some() {
-            return Some(Answer::Replacement);
-        }
-        if self.phase == Phase::RaidPayout {
-            return Some(Answer::Raid);
-        }
-        let run = self.run.as_ref()?;
-        if run.entry_question().is_some() {
-            return Some(Answer::Entry);
-        }
-        if self.phase == Phase::Run
-            && run.phase == run::Window::Break
-            && matches!(self.queue.last(), Some(Task::ResumeBreak(_)))
-        {
-            return Some(Answer::Break);
-        }
-        None
-    }
-
-    pub(crate) fn waiting_for_answer(&self) -> bool {
-        self.answer_owner().is_some()
-    }
-
-    pub(crate) fn ordinary_prompt(&self) -> Option<&Prompt> {
-        self.prompt
-            .as_ref()
-            .filter(|_| self.answer_owner() == Some(Answer::Prompt))
-    }
-
-    pub(crate) fn answer_overlay(&self) -> bool {
-        matches!(
-            self.answer_owner(),
-            Some(Answer::Funding | Answer::Prevention)
-        )
     }
 
     pub(crate) fn replacing_heap(&self) -> bool {

@@ -854,9 +854,16 @@ impl Game {
 
     /// Keep the instructions from this activation even if the source
     /// leaves play. Reactions to the cost resolve before those instructions.
-    pub(crate) fn trash_for_corp_ability(&mut self, uid: Uid, effects: &[Effect]) -> Result<()> {
-        self.effects(Corp, uid, effects)?;
-        self.trash_corp_cost(uid)
+    pub(crate) fn trash_for_corp_ability(
+        &mut self,
+        uid: Uid,
+        effects: &[Effect],
+        price: crate::resolution::cost::Cost<impl FnOnce(&mut Game) -> Result<()>>,
+    ) -> Result<()> {
+        price.finish_with(self, |g, caller| {
+            caller.defer_effects(g, |g| g.effects(Corp, uid, effects))?;
+            g.trash_corp_cost(uid)
+        })
     }
 
     pub(crate) fn corp_apply(&mut self, a: Action) -> Result<()> {
@@ -932,69 +939,70 @@ impl Game {
                 if a.mark_on_activation() {
                     self.piece_mut(uid).ok_or("Missing ability source")?.used = Some(self.serial);
                 }
-                match a.cost {
-                    Cost::ClickAdvance(n) => {
-                        self.spend(Corp, 1)?;
-                        self.spend_advancement(uid, n)?;
+                use crate::resolution::cost::debit;
+                let clicks = a.cost.clicks().ok_or("Invalid Corp cost")?;
+                let action = debit(|g| g.spend(Corp, clicks));
+                let caller = match a.cost {
+                    Cost::ClickAdvance(n) => action
+                        .and(debit(|g| g.spend_advancement(uid, n)))
+                        .pay(self)?,
+                    Cost::ClickAgenda(n) => {
+                        action.and(debit(|g| g.spend_agenda(uid, n))).pay(self)?
                     }
                     Cost::ClickRemoveTag => {
-                        self.spend(Corp, 1)?;
-                        // The consequence waits for the cost and its responses.
-                        self.effects(Corp, uid, a.effects())?;
-                        self.pay_tags(Corp, 1, None)?;
+                        action.finish_with(self, |g, caller| {
+                            caller.defer_effects(g, |g| g.effects(Corp, uid, effects))?;
+                            g.pay_tags(Corp, 1, None)
+                        })?;
                         return self.after_action();
                     }
-                    Cost::ClickAgenda(n) => {
-                        self.spend(Corp, 1)?;
-                        self.spend_agenda(uid, n)?;
-                    }
-                    Cost::ClickAndTrash(n) => {
-                        self.spend(Corp, n)?;
-                        self.trash_for_corp_ability(uid, effects)?;
+                    Cost::ClickAndTrash(_) => {
+                        self.trash_for_corp_ability(uid, effects, action)?;
                         return self.after_action();
                     }
                     Cost::ClickPower(n) | Cost::ClickPowerAndTrash(n) => {
-                        self.spend(Corp, 1)?;
-                        self.spend_power(uid, n)?;
-                        if matches!(a.cost, Cost::ClickPowerAndTrash(_)) {
-                            self.trash_for_corp_ability(uid, effects)?;
+                        let price = action.and(debit(|g| g.spend_power(uid, n)));
+                        if a.cost.trashes_self() {
+                            self.trash_for_corp_ability(uid, effects, price)?;
                             return self.after_action();
                         }
+                        price.pay(self)?
                     }
-                    Cost::ClickThenPay(_) => self.spend(Corp, 1)?,
-                    Cost::ClickAndPay(n) => {
-                        self.spend(Corp, 1)?;
-                        self.pay_pool(Corp, n, crate::PaymentReason::Activation)?;
-                    }
+                    // Swapping ice commits the clicks at selection. The
+                    // following instruction still belongs to this activation.
                     Cost::Click(count) if a.swaps_ice() => {
                         let order = trace7_cards::Orders::SwapIce(Some(count));
-                        self.effects(
-                            Corp,
-                            uid,
-                            &[trace7_cards::Effect::Corp(
-                                trace7_cards::CorpEffect::Orders(order),
-                            )],
-                        )?;
+                        self.effects(Corp, uid, &[Effect::Corp(cards::CorpEffect::Orders(order))])?;
+                        self.boundary()
                     }
-                    Cost::Click(count) => self.spend(Corp, count)?,
-                    Cost::Expend { clicks, credits } => {
-                        self.spend(Corp, clicks)?;
-                        self.pay_pool(Corp, credits, crate::PaymentReason::Activation)?;
-                        self.trigger_on(
-                            self.corp.identity.uid,
-                            Event::OperationOrExpend,
-                            Some(uid),
-                        )?;
-                        self.corp_reveal(id, Some(crate::Location::Hand));
-                        // The effect stack runs the cost's trash reactions first.
-                        // Keep the original invocation while the source is in HQ.
-                        self.effects(Corp, uid, effects)?;
-                        self.trash_revealed_cost(Corp, uid)?;
-                        return self.after_action();
+                    // ClickThenPay's later instruction owns its own bill.
+                    Cost::Click(_) | Cost::ClickThenPay(_) => action.pay(self)?,
+                    Cost::ClickAndPay(n) | Cost::Expend { credits: n, .. } => {
+                        let price = action.and(debit(|g| {
+                            g.pay_pool(Corp, n, crate::PaymentReason::Activation)
+                                .map(drop)
+                        }));
+                        if matches!(a.cost, Cost::Expend { .. }) {
+                            price.finish_with(self, |g, caller| {
+                                // Bind the invocation before the card leaves HQ.
+                                caller.defer_effects(g, |g| {
+                                    g.trigger_on(
+                                        g.corp.identity.uid,
+                                        Event::OperationOrExpend,
+                                        Some(uid),
+                                    )?;
+                                    g.corp_reveal(id, Some(crate::Location::Hand));
+                                    g.effects(Corp, uid, effects)
+                                })?;
+                                g.trash_revealed_cost(Corp, uid)
+                            })?;
+                            return self.after_action();
+                        }
+                        price.pay(self)?
                     }
                     _ => return Err("Invalid Corp cost"),
-                }
-                self.effects(Corp, uid, effects)?;
+                };
+                caller.defer_effects(self, |g| g.effects(Corp, uid, effects))?;
             }
             Action::Purge => self.purge_for(3)?,
             Action::Trash { uid, .. } => {

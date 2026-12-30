@@ -1,6 +1,6 @@
 //! An additional cost has a single owner, the play waiting to be
 //! announced. Use the same quote when signing the choice and paying it.
-use super::{Game, Payment, Result, Task, Uid};
+use super::{Game, Payment, Result, Uid};
 use trace7_cards::{
     definition,
     payment::{AfterPayment, Forfeited, Value::*},
@@ -43,18 +43,7 @@ impl Game {
         let (paid, _) = self
             .play_payment(source, uid)
             .ok_or("Invalid additional payment")?;
-        let Some(Task::AnnouncePlay { card, payment, .. }) = self
-            .queue
-            .iter_mut()
-            .rev()
-            .find(|task| matches!(task, Task::AnnouncePlay { .. }))
-        else {
-            return Err("Missing play for additional cost");
-        };
-        if card.uid != source || payment.is_some() {
-            return Err("Unexpected additional payment");
-        }
-        *payment = Some(paid);
+        self.store_play_payment(source, paid)?;
         Ok(paid)
     }
 }

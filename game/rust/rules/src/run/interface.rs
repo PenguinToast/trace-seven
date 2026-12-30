@@ -320,11 +320,12 @@ impl Purchase {
         }
         // An installed sacrifice may supply the very last credit. Neither
         // its empty reaction nor the opponent can act mid-payment.
-        let _ = g.begin_cost_group();
-        pay::ability_pay(g, source, fee)?;
-        match cards {
-            Sacrifice::Installed(id) => g.trash_as_cost(id.uid),
-            Sacrifice::Grip(cards) => g.trash_grip_cost(&cards),
-        }
+        use crate::resolution::cost::debit;
+        debit(|g| pay::ability_pay(g, source, fee))
+            .and(debit(|g| match cards {
+                Sacrifice::Installed(id) => g.trash_as_cost(id.uid),
+                Sacrifice::Grip(cards) => g.trash_grip_cost(&cards),
+            }))
+            .settle(g)
     }
 }

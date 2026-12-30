@@ -54,7 +54,7 @@ impl Slot {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Schedule {
-    owner: Side,
+    pub(crate) owner: Side,
     remaining: Vec<Slot>,
     /// A player can arrange the currently usable instructions while others
     /// wait for a target. A newly usable instruction invalidates that plan.
@@ -69,6 +69,17 @@ impl Schedule {
 
     fn income(&self) -> bool {
         self.remaining.first().is_some_and(|s| s.income.is_some())
+    }
+
+    pub(crate) fn last_income(&self) -> Option<OrderKey> {
+        self.remaining
+            .last()
+            .filter(|s| s.income.is_some())
+            .map(|s| s.instruction)
+    }
+
+    pub(crate) fn expire(&mut self) {
+        self.remaining.clear();
     }
 
     pub(crate) fn next(
@@ -211,17 +222,11 @@ impl Game {
         // occurrence identifies the unconsumed suffix even after a prefix
         // settled. Never clear an unrelated plan on the stack.
         let last = match &batch {
-            Batch::Order(order) if order.income() => order.remaining.last().map(|s| s.instruction),
+            Batch::Order(order) => order.last_income(),
             _ => None,
         };
         let menu = self.perform(selected[0].clone(), batch)?;
-        let stopped = last.and_then(|last| {
-            self.queue.iter().rposition(|task| {
-                matches!(task, Task::Scheduled(order) if order.remaining.last().is_some_and(|s| s.instruction == last))
-            })
-        });
-        if let Some(i) = stopped {
-            self.queue.remove(i);
+        if last.is_some_and(|last| self.stop_income_at(last)) {
             return Ok(self.actions());
         }
         Ok(menu)
@@ -249,13 +254,7 @@ impl Game {
         owner: Side,
         live: impl Iterator<Item = (InstructionId, Uid, Event)>,
     ) -> Option<InstructionId> {
-        let (_, task) = self.current_instructions().next()?;
-        if !matches!(task, Task::Scheduled(plan) if plan.owner == owner) {
-            return None;
-        }
-        let Task::Scheduled(mut plan) = self.queue.pop()? else {
-            return None;
-        };
+        let mut plan = self.take_schedule(owner)?;
         let ready_only = plan.ready_only;
         let instruction = plan.next(
             self,
@@ -269,6 +268,9 @@ impl Game {
         Some(instruction)
     }
 
+    /// The saved capability and previously signed bypass answers depend on
+    /// the presence of the marker. An expired marker stays parked until
+    /// the caller returns, but offers no order and cannot choose a payout.
     pub fn has_schedule(&self) -> bool {
         self.queue.iter().any(|t| matches!(t, Task::Scheduled(_)))
             || self.run.as_ref().is_some_and(|r| r.schedule.is_some())
@@ -276,7 +278,7 @@ impl Game {
 
     /// A nested access, encounter or run must leave the caller's stack
     /// intact. Removing a marker below it would also shift its return depth.
-    fn stack_order(&self) -> Option<(usize, &Schedule)> {
+    pub(crate) fn stack_order(&self) -> Option<(usize, &Schedule)> {
         self.current_instructions()
             .find_map(|(i, task)| match task {
                 Task::Scheduled(plan) => Some((i, plan)),
@@ -336,7 +338,7 @@ impl Game {
         let (location, _) = self.review_order(side).ok_or(INVALID)?;
         let generation = self.generation.checked_add(1).ok_or("Decision limit")?;
         match location {
-            OrderLocation::Stack(i) => self.queue.remove(i),
+            OrderLocation::Stack(i) => self.cancel_scheduled_order(i)?,
             OrderLocation::Run => self.run.as_mut().ok_or(INVALID)?.schedule = None,
         }
         self.generation = generation;

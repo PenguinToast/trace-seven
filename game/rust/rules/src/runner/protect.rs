@@ -136,7 +136,7 @@ pub(crate) fn intercept(g: &mut Game, actor: Side, uid: Uid, firing_ice: Option<
         return false;
     }
     let target = CardBinding::from(target.installation_id());
-    if let Some(Task::ProtectRig(batch)) = g.queue.last_mut()
+    if let Some(batch) = g.rig_protection_mut()
         && batch.actor == actor
         && batch.firing_ice == firing_ice
         && batch.skipped.is_empty()

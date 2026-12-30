@@ -258,13 +258,7 @@ fn finish_cost(g: &mut Game, source: Uid, uid: Uid) -> Result<()> {
         &[Effect::RunInstruction(TrashPassedIce(uid))],
     )?;
     let cards = std::mem::take(&mut g.selected);
-    if cards.len() > 1 {
-        let _ = g.begin_cost_group();
-    }
-    for card in cards {
-        g.trash_as_cost(card)?;
-    }
-    Ok(())
+    crate::resolution::cost::each(cards, Game::trash_as_cost).settle(g)
 }
 
 /// Resolve only after this event has cleared any initiation and scoring

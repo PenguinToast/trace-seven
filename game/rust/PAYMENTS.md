@@ -103,7 +103,8 @@ Resolve the damage choice before bypassing, even in a simulation with
 no activity journal. The bypass still needs its original ice and encounter.
 The optional payment link identifies an actual recorded charge. Treating
 that link as a condition for waiting skipped the reaction in simulations.
-Keep multi-part costs together. A Runner ability can capture a hosted
+Use a [single cost declaration](RESOLUTION.md#declaring-a-cost) for a
+multi-part payment. A Runner ability can capture a hosted
 amount before sacrificing the source, and a steal can owe both clicks
 and credits. Their queued effects have different rules for ordering.
 

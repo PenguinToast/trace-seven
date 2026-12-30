@@ -142,7 +142,7 @@ impl Raid {
         }
     }
 
-    fn secured_audit(&self) -> bool {
+    pub(crate) fn secured_audit(&self) -> bool {
         self.audit()
             && self.complete()
             && self

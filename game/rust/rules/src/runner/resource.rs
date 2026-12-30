@@ -53,12 +53,7 @@ impl Losses {
 }
 
 fn ask(g: &mut Game, source: Uid, question: Question) -> Result<()> {
-    let sabotage = matches!(question, Question::Sabotage { .. });
-    interrupt(g, Waiting::Resource(Box::new(Pending { source, question })))?;
-    if sabotage {
-        g.side = Corp;
-    }
-    Ok(())
+    interrupt(g, Waiting::Resource(Box::new(Pending { source, question })))
 }
 
 pub(crate) fn recover(g: &mut Game, uid: Uid, top: bool) -> Result<()> {

@@ -79,7 +79,7 @@ impl BreakFee {
             let recipient = g.piece(uid).ok_or("Missing breaker")?;
             let grantor = g.piece(from).ok_or("Missing grantor")?;
             let base = Self::base(total, cost).ok_or("Invalid break price")?;
-            let fee = Self {
+            let mut fee = Self {
                 source: recipient.into(),
                 grantor: grantor.into(),
                 cost,
@@ -89,10 +89,15 @@ impl BreakFee {
                     recipient: recipient.installation_id(),
                     grantor: grantor.installation_id(),
                 }),
-                group: Some(g.begin_cost_group()),
+                group: None,
             };
-            crate::pay::ability_pay(g, uid, base)?;
-            return crate::pay::break_fee(g, Box::new(fee));
+            return cost::debit(|g| crate::pay::ability_pay(g, uid, base)).finish_with(
+                g,
+                |g, caller| {
+                    fee.group = Some(caller);
+                    crate::pay::break_fee(g, Box::new(fee))
+                },
+            );
         }
         after.with_text(g, uid, breaker)?.finish(g, checkpoint, uid)
     }

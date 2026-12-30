@@ -1891,22 +1891,27 @@ impl StealQuote {
         };
         // CR 1.16.10b. The entire price has one checkpoint. Debit the
         // selected credit split before a spent click can drain the pool.
-        g.begin_cost_group()
-            .defer(g, crate::effects::Task::CompleteSteal(uid));
-        g.pay_grip_cost(taxes.grip, taxes.grip_sources)?;
-        crate::pay::steal(g, fee, purpose, taxes.printed > 0, taxes.credit_sources)?;
-        if clicks > 0 {
-            g.spend(Side::Runner, clicks)?;
-        }
-        if taxes.net > 0 {
-            // A separate damage event can suspend for card selection or
-            // replacement. Only survivors are available for the next cost.
-            if let Some(next) = printed {
-                g.continue_cost(next)?;
-            }
-            return g.damage_cost(usize::from(taxes.net), trace7_cards::behavior::Damage::Net);
-        }
-        printed.map_or(Ok(()), |part| part.resume(g))
+        use crate::resolution::cost::{debit, optional};
+        g.queue.push(crate::effects::Task::CompleteSteal(uid));
+        debit(|g| g.pay_grip_cost(taxes.grip, taxes.grip_sources))
+            .and(debit(|g| {
+                crate::pay::steal(g, fee, purpose, taxes.printed > 0, taxes.credit_sources)
+            }))
+            .and(optional((clicks > 0).then_some(clicks), |g, n| {
+                g.spend(Side::Runner, n)
+            }))
+            .finish_with(g, |g, _| {
+                if taxes.net > 0 {
+                    // A separate damage event can suspend for card selection or
+                    // replacement. Only survivors are available for the next cost.
+                    if let Some(next) = printed {
+                        g.continue_cost(next)?;
+                    }
+                    return g
+                        .damage_cost(usize::from(taxes.net), trace7_cards::behavior::Damage::Net);
+                }
+                printed.map_or(Ok(()), |part| part.resume(g))
+            })
     }
 }
 
@@ -1961,12 +1966,14 @@ pub(crate) fn pay_printed(g: &mut Game, uid: Uid) -> Result<()> {
     if printed.steal_clicks == 0 && part.is_none() {
         return complete_steal(g, uid);
     }
-    g.begin_cost_group()
-        .defer(g, crate::effects::Task::CompleteSteal(uid));
-    if printed.steal_clicks > 0 {
-        g.spend(Side::Runner, printed.steal_clicks)?;
-    }
-    part.map_or(Ok(()), |next| next.resume(g))
+    g.queue.push(crate::effects::Task::CompleteSteal(uid));
+    crate::resolution::cost::debit(|g| {
+        if printed.steal_clicks > 0 {
+            g.spend(Side::Runner, printed.steal_clicks)?;
+        }
+        Ok(())
+    })
+    .finish_with(g, |g, _| part.map_or(Ok(()), |next| next.resume(g)))
 }
 
 pub(crate) fn complete_steal(g: &mut Game, uid: Uid) -> Result<()> {

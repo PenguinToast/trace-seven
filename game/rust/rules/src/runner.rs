@@ -783,6 +783,15 @@ impl PowerPrice {
 }
 
 impl Pending {
+    pub(crate) fn respondent(&self) -> Side {
+        match self {
+            Self::Resource(p) if matches!(p.question, resource::Question::Sabotage { .. }) => {
+                Side::Corp
+            }
+            _ => Runner,
+        }
+    }
+
     pub(crate) fn incoming(&self) -> Option<&Piece> {
         match self {
             Self::DiscountCost(offer) => offer.detached(),
@@ -830,8 +839,8 @@ pub(crate) fn ask(g: &mut Game, pending: Pending) -> Result<()> {
     if g.runner_pending.is_some() {
         return Err("Unresolved Runner decision");
     }
+    g.side = pending.respondent();
     g.runner_pending = Some(pending);
-    g.side = Runner;
     g.phase = Phase::Runner;
     Ok(())
 }
@@ -877,6 +886,12 @@ impl Game {
     ) -> Option<&'static trace7_cards::selection::Reward> {
         self.available_rewards(source)
             .find(|option| option.key == key)
+    }
+}
+
+impl State {
+    pub(crate) fn return_to(&self) -> Option<(Phase, Side)> {
+        self.return_to
     }
 }
 
@@ -1744,18 +1759,17 @@ fn use_ability(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
     // A printed additional cost can itself suspend. In particular the
     // trash and core damage on Light the Fire form one activation cost.
     // Hold the trash observers below that damage and above the paid run.
-    if ability.extra.is_some()
-        && matches!(
-            ability.cost,
-            Cost::ClickAndTrash(_) | Cost::ClickAndPay(_) | Cost::ClickThenPay(_)
-        )
-    {
-        let _ = g.begin_cost_group();
-    }
-    match ability.cost {
-        Cost::ClickThenPay(n) => crate::pay::ability_pay(g, uid, n)?,
-        Cost::ClickAndPay(n) => crate::pay::activation(g, n)?,
-        Cost::ClickAndTrash(_) => g.trash_for_ability(uid)?,
+    // A plain action has already paid its click. In particular, an
+    // amount chosen later (Misdirection) is its own payment. A virus
+    // source choice below also owns its outstanding counter debit.
+    let immediate = match ability.cost {
+        Cost::Click(_) | Cost::ClickVirus(_) => None,
+        other => Some(other),
+    };
+    let action = crate::resolution::cost::optional(immediate, |g, cost| match cost {
+        Cost::ClickThenPay(n) => crate::pay::ability_pay(g, uid, n),
+        Cost::ClickAndPay(n) => crate::pay::activation(g, n),
+        Cost::ClickAndTrash(_) => g.trash_for_ability(uid),
         Cost::ClickPower(n) => {
             let purpose = match ability.effects() {
                 [Effect::Draw(count)] => Some(crate::CounterPurpose::Draw {
@@ -1769,11 +1783,14 @@ fn use_ability(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
             if g.piece(uid).ok_or(INVALID)?.power == 0 {
                 g.trigger(uid, Event::Emptied)?;
             }
+            Ok(())
         }
-        _ => (),
-    }
+        _ => Err(INVALID),
+    });
     if let Some(extra) = ability.extra {
-        g.effects(Runner, uid, extra.effects)?;
+        action.finish_with(g, |g, _| g.effects(Runner, uid, extra.effects))?;
+    } else {
+        action.settle(g)?;
     }
     g.after_action()?;
     if let Cost::ClickVirus(n) = ability.cost {
@@ -1783,7 +1800,11 @@ fn use_ability(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
 }
 
 pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
-    if g.side != Runner && !matches!(g.runner_pending, Some(Pending::Resource(_))) {
+    if g.side
+        != g.runner_pending
+            .as_ref()
+            .map_or(Runner, Pending::respondent)
+    {
         return Err(INVALID);
     }
     if g.phase == Phase::Runner {
@@ -2202,9 +2223,10 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
         Action::Ability { uid, index } => use_ability(g, *uid, *index),
         Action::RemoveTag => {
             let price = g.basic_tag_removal().ok_or(INVALID)?;
-            g.spend(Runner, 1)?;
-            let at = g.before_cost();
-            crate::pay::pay_remove_tag(g, price)?;
+            use crate::resolution::cost::{credits, debit};
+            let at = debit(|g| g.spend(Runner, 1))
+                .and(credits(price, crate::pay::pay_remove_tag))
+                .pay(g)?;
             After::RemoveTag.paid(g, at)?;
             g.after_action()
         }

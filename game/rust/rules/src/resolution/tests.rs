@@ -4,6 +4,127 @@ use crate::{
     test_support::{install, restore, table},
 };
 
+fn ask_tag(g: &mut Game) {
+    g.runner.tags = 2;
+    let source = g.runner.identity.uid;
+    g.ask(
+        Runner,
+        Runner,
+        source,
+        crate::Effect::ChooseTags(trace7_cards::selection::TagOffer::Remove(1)),
+    )
+    .unwrap();
+}
+
+#[test]
+fn a_funded_prevention_finishes_before_returning_the_original_tag_choice_once() {
+    use trace7_cards::behavior::Damage;
+    for record in [false, true] {
+        let mut g = table();
+        if record {
+            g.begin_recording();
+        }
+        ask_tag(&mut g);
+        let source = g.prompt.unwrap().source;
+        let offer = g.actions();
+        install(&mut g, "net_shield");
+        let recurring = install(&mut g, "mantle");
+        g.piece_mut(recurring).unwrap().credits = 1;
+        g.manual_funding[Runner as usize] = true;
+        let grip = g.runner.hand.len();
+        // Isolate the timing of an interrupt over an unanswered instruction.
+        g.damage(1, Damage::Net).unwrap();
+        assert_eq!(g.answer_owner(), Some(Answer::Prevention));
+        assert!(g.ordinary_prompt().is_none());
+        let mut g = restore(&g);
+        g.apply(Action::Answer(true)).unwrap();
+        assert_eq!(g.answer_owner(), Some(Answer::Funding));
+        assert_eq!(g.actions(), [Action::Funding(1), Action::Funding(0)]);
+        let mut g = restore(&g);
+        for amount in [0, 1] {
+            let mut paid = restore(&g);
+            paid.apply(Action::Funding(amount)).unwrap();
+            assert!(paid.incoming_damage().is_none());
+            assert_eq!(paid.ordinary_prompt().unwrap().source, source);
+            assert_eq!(paid.actions(), offer);
+            assert_eq!(paid.runner.tags, 2);
+            assert_eq!(paid.runner.hand.len(), grip);
+            assert_eq!(paid.runner.credits, 11 + amount);
+            assert_eq!(paid.piece(recurring).unwrap().credits, 1 - amount);
+            let mut paid = restore(&paid);
+            paid.apply(Action::Runner(runner::Choice::Amount(1)))
+                .unwrap();
+            assert_eq!((paid.phase, paid.side), (Phase::Action, Runner));
+            assert_eq!(paid.runner.tags, 1);
+            assert!(!paid.waiting_for_answer());
+            assert_eq!(restore(&paid).runner.credits, 11 + amount);
+        }
+        assert!(g.apply(Action::Runner(runner::Choice::Amount(1))).is_err());
+    }
+}
+
+#[test]
+fn an_observer_during_prevention_cannot_take_or_replace_the_callers_question() {
+    use crate::runner::{Choice::Mode, Mode::Load};
+    let mut g = table();
+    let bank = install(&mut g, "net_mercur");
+    g.piece_mut(bank).unwrap().credits = 1;
+    install(&mut g, "net_shield");
+    g.apply(Action::Run("hq".into())).unwrap();
+    let window = g.run.as_ref().unwrap().phase;
+    let seat = g.side;
+    ask_tag(&mut g);
+    let original = g.actions();
+    g.manual_funding[Runner as usize] = true;
+    g.damage(1, trace7_cards::behavior::Damage::Net).unwrap();
+    g.apply(Action::Answer(true)).unwrap();
+    let mut g = restore(&g);
+    g.apply(Action::Funding(1)).unwrap();
+    assert_eq!(g.piece(bank).unwrap().credits, 0);
+    assert_eq!(g.incoming_damage().unwrap().remaining, 1);
+    assert_eq!(g.answer_owner(), Some(Answer::Runner));
+    assert!(g.ordinary_prompt().is_none());
+    assert!(
+        g.ask(Runner, Runner, bank, crate::Effect::OptionalRandomHqAccess)
+            .is_err()
+    );
+    let mut g = restore(&g);
+    g.apply(Action::Runner(Mode(Load))).unwrap();
+    assert_eq!(g.piece(bank).unwrap().credits, 1);
+    assert!(g.incoming_damage().is_none());
+    assert_eq!(g.actions(), original);
+    let mut g = restore(&g);
+    g.apply(Action::Runner(runner::Choice::Amount(1))).unwrap();
+    assert_eq!(g.runner.tags, 1);
+    assert_eq!((g.run.as_ref().unwrap().phase, g.side), (window, seat));
+}
+
+#[test]
+fn recovery_rejects_a_second_unrelated_answer_even_if_a_menu_is_available() {
+    let mut invalid = table();
+    ask_tag(&mut invalid);
+    invalid.runner_pending = Some(runner::Pending::Search {
+        source: invalid.runner.identity.uid,
+    });
+    assert!(!invalid.actions().is_empty());
+    assert!(invalid.bind("production-rules", ["starter"; 2]).is_err());
+    let mut wrong_phase = table();
+    ask_tag(&mut wrong_phase);
+    wrong_phase.phase = Phase::Action;
+    assert!(
+        wrong_phase
+            .bind("production-rules", ["starter"; 2])
+            .is_err()
+    );
+    let mut wrong_seat = table();
+    install(&mut wrong_seat, "net_shield");
+    wrong_seat
+        .damage(1, trace7_cards::behavior::Damage::Net)
+        .unwrap();
+    wrong_seat.side = Corp;
+    assert!(wrong_seat.bind("production-rules", ["starter"; 2]).is_err());
+}
+
 // A payment interruption on the Corp turn can be nested under an
 // unrelated, otherwise indistinguishable OutsideSpent instruction.
 fn attacked() -> (Game, crate::Uid, crate::Uid) {
@@ -16,13 +137,36 @@ fn attacked() -> (Game, crate::Uid, crate::Uid) {
 }
 
 #[test]
+fn manual_funding_cannot_be_followed_by_a_synchronous_second_debit() {
+    // A mandatory credit debit can request a split. If declared before a
+    // second component, it must stop there and leave that component unpaid.
+    let mut g = table();
+    let source = install(&mut g, "net_shield");
+    let account = install(&mut g, "mantle");
+    g.piece_mut(account).unwrap().credits = 1;
+    g.manual_funding[Runner as usize] = true;
+    let clicks = g.runner.clicks;
+    let pool = g.runner.credits;
+    let result = cost::debit(|g| crate::pay::ability_balance(g, source, 1))
+        .and(cost::debit(|g| g.spend(Runner, 1)))
+        .settle(&mut g);
+    assert_eq!(result, Err("Unfinished cost component"));
+    assert_eq!(g.answer_owner(), Some(Answer::Funding));
+    assert_eq!(g.runner.clicks, clicks);
+    assert_eq!(g.runner.credits, pool);
+    assert_eq!(g.piece(account).unwrap().credits, 1);
+}
+
+#[test]
 fn an_outer_spend_cannot_claim_a_childs_reaction() {
     let (mut g, grid, mercur) = attacked();
     g.queue_outside_spend(None, Vec::new()).unwrap();
-    let caller = g.begin_cost_group();
     let earned =
         runner::Trigger::new(&g, g.piece(mercur).unwrap(), Event::FirstStealthSpend, None).unwrap();
-    runner::queue_observers(&mut g, vec![earned]).unwrap();
+    let caller = cost::debit(|g| runner::queue_observers(g, vec![earned]))
+        .and(cost::debit(|g| g.spend(Runner, 1)))
+        .pay(&mut g)
+        .unwrap();
     assert!(caller.owns_group(&g));
     for mut branch in [restore(&g), g] {
         branch.settle().unwrap();
@@ -80,21 +224,22 @@ fn trash_and_spend_observers_share_the_window_before_a_paid_search() {
 fn the_active_seat_finishes_all_spends_before_the_other_seat_acts() {
     for one_price in [false, true] {
         let (mut g, grid, mercur) = attacked();
-        let caller = g.boundary();
+        let program = install(&mut g, "houdini");
+        let bank = install(&mut g, "penumbral_toolkit");
+        g.piece_mut(bank).unwrap().credits = 2;
+        g.runner.credits = 0;
         if one_price {
-            g.queue
-                .push(Task::CostObservers(cost::CostObservers::one_price()));
+            cost::restricted(&mut g, program, 2, |_, _, _| Ok(())).unwrap();
         } else {
-            let _ = g.begin_cost_group();
-        }
-        let earned =
-            runner::Trigger::new(&g, g.piece(mercur).unwrap(), Event::FirstStealthSpend, None)
+            cost::debit(|g| crate::pay::stealth_pay(g, program, 1))
+                .and(cost::debit(|g| crate::pay::ability_pay(g, program, 1)))
+                .settle(&mut g)
                 .unwrap();
-        g.queue_outside_spend(None, vec![earned]).unwrap();
-        g.queue_outside_spend(None, Vec::new()).unwrap();
-        assert!(caller.owns_group(&g));
+        }
+        assert_eq!(g.piece(bank).unwrap().credits, i16::from(one_price));
         for mut branch in [restore(&g), g] {
             branch.settle().unwrap();
+            assert_eq!(branch.piece(bank).unwrap().credits, 0);
             if !one_price {
                 assert_eq!(branch.trigger_order(), [grid, grid]);
                 let parts = branch.actions();
@@ -116,6 +261,7 @@ fn the_active_seat_finishes_all_spends_before_the_other_seat_acts() {
             }
             assert_eq!(branch.side, Runner);
             assert!(branch.runner_pending.is_some());
+            assert_eq!(branch.piece(mercur).unwrap().credits, 0);
             assert!(
                 !branch
                     .queue

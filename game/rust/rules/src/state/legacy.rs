@@ -34,9 +34,9 @@ impl Game {
     /// Earlier Councilman saves could pause after the credit debit
     /// with only the sacrifice and its benefit left on the stack. Decode
     /// the pair once, preserving each task's own payment and event scope.
-    pub(super) fn bind_source_costs(&mut self) {
+    pub(super) fn bind_source_costs(&mut self, binding: super::Binding) {
         let mut payer = None;
-        for task in self.queue.iter_mut() {
+        for task in binding.tasks(&mut self.queue) {
             if let crate::effects::Task::Apply {
                 owner: crate::Side::Runner,
                 source,

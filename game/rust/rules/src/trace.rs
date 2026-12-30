@@ -181,7 +181,7 @@ fn unbid(bid: &Bid) -> bool {
 
 /// Older frames named only the first active copy. Freeze their existing
 /// choice at live import before another installation can join the prompt.
-pub(crate) fn bind_reducers(g: &mut Game) {
+pub(crate) fn bind_reducers(g: &mut Game, binding: crate::state::Binding) {
     if !g.queue.iter().any(|t| {
         matches!(t, Task::TraceBids { bid, reducers, .. }
         if unbid(bid) && reducers.is_none())
@@ -189,7 +189,7 @@ pub(crate) fn bind_reducers(g: &mut Game) {
         return;
     }
     let eligible = reductions(g);
-    for task in g.queue.iter_mut() {
+    for task in binding.tasks(&mut g.queue) {
         if let Task::TraceBids { bid, reducers, .. } = task
             && unbid(bid)
             && reducers.is_none()
@@ -203,14 +203,14 @@ pub(crate) fn bind_reducers(g: &mut Game) {
 /// A paid bid awaiting its own reactions is a boundary, never permission
 /// to look through it to an older trace. The stack, including its order,
 /// survives a save. Resolve the slot anew for each synchronous operation.
-struct BeforeTrace<'a> {
-    slot: usize,
+pub(crate) struct BeforeTrace<'a> {
+    pub(crate) slot: usize,
     source: Uid,
     base: i16,
     reducers: Option<&'a [InstallationId]>,
 }
 
-fn before_trace(g: &Game) -> Option<BeforeTrace<'_>> {
+pub(crate) fn before_trace(g: &Game) -> Option<BeforeTrace<'_>> {
     // The bid frame leaves the queue when the question opens. The Corp's
     // split moves the contest again, from the prompt into the bill.
     if g.prompt
@@ -222,18 +222,14 @@ fn before_trace(g: &Game) -> Option<BeforeTrace<'_>> {
         return None;
     }
     let (slot, source, bid, reducers) =
-        g.queue
-            .iter()
-            .enumerate()
-            .rev()
-            .find_map(|(i, task)| match task {
-                Task::TraceBids {
-                    source,
-                    bid,
-                    reducers,
-                } => Some((i, *source, bid, reducers)),
-                _ => None,
-            })?;
+        g.current_instructions().find_map(|(i, task)| match task {
+            Task::TraceBids {
+                source,
+                bid,
+                reducers,
+            } => Some((i, *source, bid, reducers)),
+            _ => None,
+        })?;
     unbid(bid).then_some(BeforeTrace {
         slot,
         source,
@@ -266,12 +262,7 @@ pub fn reduction_copies(g: &Game, source: Uid) -> impl Iterator<Item = &Piece> {
 }
 
 pub(super) fn set_base(g: &mut Game, value: i16) -> Result<()> {
-    let trace = before_trace(g).ok_or("Missing pending trace")?;
-    let Some(Task::TraceBids { bid, .. }) = g.queue.get_mut(trace.slot) else {
-        return Err("Missing pending trace");
-    };
-    bid.base = value;
-    Ok(())
+    g.set_trace_base(value)
 }
 
 pub(super) fn offer(g: &mut Game, source: Uid, bid: Bid) -> Result<()> {

@@ -2,7 +2,7 @@
 //! optional costs and nested bids.
 use super::{Action, Damage, Effect, Game, Piece, Result, Side::Runner, Task, Uid};
 use crate::{
-    Event, run,
+    run,
     runner::{self, TagWindow},
 };
 use serde::{Deserialize, Serialize};
@@ -93,7 +93,7 @@ pub(super) fn suspended_hit(g: &Game) -> Option<&super::Pending> {
         })
 }
 
-pub(super) fn net(g: &Game) -> Option<(usize, &super::Pending)> {
+pub(crate) fn net(g: &Game) -> Option<(usize, &super::Pending)> {
     match current(g)? {
         Window::Damage(slot, hit) if hit.kind == Damage::Net => Some((slot, hit)),
         _ => None,
@@ -135,19 +135,7 @@ pub(crate) fn first_threat(g: &Game) -> bool {
     }
 }
 
-/// Match after the frame is present, so eligibility and the eventual
-/// answer see the same parent. With no observer, resolve synchronously.
-pub(crate) fn runner_reacts(g: &mut Game, event: Event) -> Result<bool> {
-    let mut pending = Vec::new();
-    runner::collect_observers(g, &[Some(event)], None, &mut pending);
-    if pending.is_empty() {
-        return Ok(false);
-    }
-    runner::queue_observers(g, pending)?;
-    Ok(true)
-}
-
-fn stop(g: &Game) -> Option<(usize, &Stop)> {
+pub(crate) fn stop(g: &Game) -> Option<(usize, &Stop)> {
     match current(g)? {
         Window::Stop(slot, attempt) if attempt.pending(g) => Some((slot, attempt)),
         _ => None,
@@ -181,9 +169,9 @@ pub(crate) fn pending_stop(g: &Game) -> bool {
 
 pub(crate) fn prevent_stop(g: &mut Game, source: Uid) -> Result<()> {
     let card = crate::Source::from(g.piece(source).ok_or("Missing prevention source")?);
-    let (slot, attempt) = stop(g).ok_or("No pending run stop")?;
+    let (_, attempt) = stop(g).ok_or("No pending run stop")?;
     let ice = visible_cause(g, attempt.source).map(|p| (p.uid, p.id));
-    let Some(Task::ForcedStop(attempt)) = g.queue.get_mut(slot) else {
+    let Some(attempt) = g.stop_interrupt_mut() else {
         return Err("Missing run stop");
     };
     attempt.prevented = true;

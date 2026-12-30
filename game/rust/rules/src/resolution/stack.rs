@@ -2,11 +2,14 @@
 //! The encounter guard expires an unstarted reaction. The optional
 //! scope only attributes facts after the frame gets control.
 use crate::{
+    Game,
     activity::{EventId, Origin},
     effects::Task,
 };
 use serde::{Deserialize, Serialize};
 
+mod instructions;
+mod reactions;
 mod recording;
 pub(crate) use recording::Scope;
 
@@ -55,6 +58,7 @@ pub(crate) struct Stack {
 }
 
 impl Stack {
+    #[cfg(test)]
     pub(crate) fn pop(&mut self) -> Option<Task> {
         self.pop_instruction().map(|(task, _)| task)
     }
@@ -67,7 +71,7 @@ impl Stack {
 
     /// A manual or automatic order decision runs one instruction while
     /// leaving its siblings in place, so it does not pop the scheduled task.
-    pub(crate) fn resume_pending(&mut self) {
+    fn resume_pending(&mut self) {
         if let Some(pending) = self.pending.last() {
             self.enter_scope(pending.scope);
         }
@@ -158,14 +162,15 @@ impl Stack {
     pub(crate) fn len(&self) -> usize {
         self.pending.len()
     }
+    #[cfg(test)]
     pub(crate) fn clear(&mut self) {
         self.pending.clear();
-        // A lethal additional cost can end the game before announcement.
         self.grants.clear();
     }
     pub(crate) fn get(&self, i: usize) -> Option<&Task> {
         self.pending.get(i).map(|p| &p.task)
     }
+    #[cfg(test)]
     pub(crate) fn get_mut(&mut self, i: usize) -> Option<&mut Task> {
         self.pending.get_mut(i).map(|p| &mut p.task)
     }
@@ -175,19 +180,52 @@ impl Stack {
     pub(crate) fn last_encounter(&self) -> Option<crate::run::EncounterOwner> {
         self.pending.last()?.encounter
     }
+    #[cfg(test)]
     pub(crate) fn last_mut(&mut self) -> Option<&mut Task> {
         self.pending.last_mut().map(|p| &mut p.task)
     }
     pub(crate) fn iter(&self) -> impl ExactSizeIterator<Item = &Task> + DoubleEndedIterator {
         self.pending.iter().map(|p| &p.task)
     }
+    #[cfg(test)]
     pub(crate) fn iter_mut(&mut self) -> impl DoubleEndedIterator<Item = &mut Task> {
         self.pending.iter_mut().map(|p| &mut p.task)
     }
-    pub(crate) fn retain(&mut self, keep: impl Fn(&Task) -> bool) {
-        self.pending.retain(|p| keep(&p.task));
+}
+
+// Only live checkpoint binding can repair old instructions in place. A
+// repair may not remove a frame, change its guard or overwrite its scope.
+impl crate::state::Binding {
+    pub(crate) fn tasks(self, stack: &mut Stack) -> impl Iterator<Item = &mut Task> {
+        stack.pending.iter_mut().map(|p| &mut p.task)
     }
-    pub(crate) fn remove(&mut self, i: usize) {
-        self.pending.remove(i);
+
+    pub(crate) fn task(self, stack: &mut Stack, slot: usize) -> Option<&mut Task> {
+        stack.pending.get_mut(slot).map(|p| &mut p.task)
+    }
+}
+
+impl Game {
+    pub(crate) fn retire_finished_instructions(&mut self) {
+        if self.is_finished() {
+            self.queue.pending.clear();
+            // A lethal additional cost can end the game before announcement.
+            self.queue.grants.clear();
+        }
+    }
+
+    // An intervention can change the relevant payload in this window.
+    // Only ordinary resolution can consume an arbitrary frame.
+    fn active_mut(&mut self, select: impl Fn(usize, &Task) -> bool) -> Option<&mut Task> {
+        let (slot, _) = self.current_instructions().find(|(i, t)| select(*i, t))?;
+        Some(&mut self.queue.pending[slot].task)
+    }
+
+    fn active_task_mut(&mut self, slot: usize) -> Option<&mut Task> {
+        self.active_mut(|i, _| i == slot)
+    }
+
+    fn active_top_mut(&mut self) -> Option<&mut Task> {
+        self.active_mut(|_, _| true)
     }
 }

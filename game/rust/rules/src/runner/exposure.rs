@@ -107,7 +107,7 @@ impl Game {
         })
     }
 
-    pub(crate) fn bind_exposures(&mut self) {
+    pub(crate) fn bind_exposures(&mut self, binding: crate::state::Binding) {
         for index in 0..self.queue.len() {
             // Older pauses after a successful reveal queued just the ice UID.
             // Bind it in place so the reaction above it keeps its own caller.
@@ -125,7 +125,7 @@ impl Game {
                         owner: run::RunOwner::current(self).unwrap_or_default(),
                         effect: *effect,
                     };
-                    if let Some(task) = self.queue.get_mut(index) {
+                    if let Some(task) = binding.task(&mut self.queue, index) {
                         *task = bound;
                     }
                 }
@@ -140,7 +140,7 @@ impl Game {
             let captured = self
                 .piece(attempt.target)
                 .map(|p| self.exposure_installations(p));
-            if let Some(Task::CompleteExposure(attempt)) = self.queue.get_mut(index) {
+            if let Some(Task::CompleteExposure(attempt)) = binding.task(&mut self.queue, index) {
                 attempt.prevented = captured.is_none();
                 attempt.installations = captured;
             }
@@ -148,10 +148,7 @@ impl Game {
     }
 
     fn pending_exposure(&self) -> Option<(usize, &ExposureAttempt)> {
-        self.queue
-            .iter()
-            .enumerate()
-            .rev()
+        self.current_instructions()
             .find_map(|(i, task)| match task {
                 Task::CompleteExposure(attempt) => Some((i, attempt.as_ref())),
                 _ => None,
@@ -177,10 +174,9 @@ impl Game {
     }
 
     pub(crate) fn prevent_exposure(&mut self, source: Uid, cost: i16, paid: i16) -> Result<()> {
-        let index = self.exposure_guard(source).ok_or("Exposure has ended")?;
-        let Some(Task::CompleteExposure(attempt)) = self.queue.get_mut(index) else {
-            return Err(INVALID);
-        };
+        let attempt = self
+            .guarded_exposure_mut(source)
+            .ok_or("Exposure has ended")?;
         attempt.prevented = true;
         if paid == 0 {
             self.trash_by(Side::Corp, source)

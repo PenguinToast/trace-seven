@@ -1082,7 +1082,13 @@ fn the_first_stealth_reaction_sees_the_whole_access_cost() {
     let credits = |g: &Game| [first, other].map(|u| g.piece(u).unwrap().credits);
     // A meaningful choice between Stealth accounts needs consent even
     // with review off. A single eligible account can settle immediately.
-    for (manual, balances) in [(false, [6, 0]), (false, [4, 4]), (true, [4, 4])] {
+    for (manual, balances, recording) in [
+        (false, [6, 0], false),
+        (false, [6, 0], true),
+        (false, [4, 4], false),
+        (true, [4, 4], false),
+        (true, [4, 4], true),
+    ] {
         let mut g = start.clone();
         g.manual_windows[Runner as usize] = manual;
         g.manual_funding[Runner as usize] = manual;
@@ -1093,20 +1099,51 @@ fn the_first_stealth_reaction_sees_the_whole_access_cost() {
         leave.apply(Encounter(Choice::Leave)).unwrap();
         assert_eq!(credits(&leave), balances);
         assert_eq!(leave.piece(source).unwrap().power, 2);
-        g.apply(trash.clone()).unwrap();
+        let apply = |g: &mut Game, action| {
+            if recording {
+                g.begin_recording();
+            }
+            g.apply(action).unwrap();
+        };
+        apply(&mut g, trash.clone());
         if balances[1] > 0 {
             assert_eq!(credits(&g), balances);
             assert_eq!(g.piece(source).unwrap().power, 2);
             assert!(g.actions().contains(&Action::Funding(2)));
             g = restore(&g);
-            g.apply(Action::Funding(2)).unwrap();
+            apply(&mut g, Action::Funding(2));
             if g.funding.is_some() {
                 g = restore(&g);
-                g.apply(Action::Funding(3)).unwrap();
+                apply(&mut g, Action::Funding(3));
             }
             let mut split = credits(&g);
             split.sort();
             assert_eq!(split, [1, 2]);
+        }
+        // The first observer has control. Both seats see the completed
+        // price even though only the Runner can choose how to respond.
+        for observed in [&g, &restore(&g)] {
+            for seat in [Corp, Runner] {
+                let board = crate::view::view(observed, seat, &observed.actions());
+                let rig = board["rig"].as_array().unwrap();
+                let counters = |uid| {
+                    let name = observed.uid(uid);
+                    &rig.iter().find(|p| p["uid"] == name).unwrap()["counters"]
+                };
+                assert_eq!(counters(source)["power"], 1);
+                if balances[1] == 0 {
+                    // A source that has never held credits has no counter.
+                    assert_eq!(counters(first)["credit"], 1);
+                    assert!(counters(other).get("credit").is_none());
+                } else {
+                    let mut split =
+                        [first, other].map(|uid| counters(uid)["credit"].as_i64().unwrap());
+                    split.sort();
+                    assert_eq!(split, [1, 2]);
+                }
+                let decisions = board["actions"].as_array().map_or(0, Vec::len);
+                assert_eq!(decisions, if seat == Corp { 0 } else { 2 });
+            }
         }
         // Simulate another effect closing this access and moving its
         // target while the observer owns the prompt. Never hit the new
@@ -1160,7 +1197,7 @@ fn the_first_stealth_reaction_sees_the_whole_access_cost() {
                 assert_eq!(after.piece(source).unwrap().power, 1);
                 assert_eq!(after.accessed_card(), Some(target));
                 assert!(after.corp.deck.iter().any(|p| p.uid == target));
-                after.apply(action.clone()).unwrap();
+                apply(&mut after, action.clone());
                 assert_eq!(after.piece(source).unwrap().power, 1);
                 assert_eq!(after.runner.credits, start.runner.credits);
                 assert_eq!(

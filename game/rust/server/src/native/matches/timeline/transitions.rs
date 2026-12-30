@@ -20,6 +20,7 @@ pub(in crate::native::matches) fn check(
     let signed = board::SignedMenu::new(table, live, side);
     let resolve = plan::alternatives(table, cold, side);
     let mut reviews = 0;
+    let mut suspended = 0;
     for (i, action) in menu.iter().enumerate() {
         let mut direct = live.clone();
         let mut resumed = cold.clone();
@@ -34,6 +35,7 @@ pub(in crate::native::matches) fn check(
             .unwrap_or_else(|e| panic!("{}: {action:?}: {e}", at.seed));
         choice.apply(&mut resumed, side).unwrap();
         compare(&direct, &resumed, action);
+        suspended += usize::from(check_suspension(at, &resumed, action));
         // A restored game's activity recorder is transient. Leave it
         // disabled here, exactly as in search. Journal numbers and causes
         // need not be allocated, but the legal outcomes must agree.
@@ -54,11 +56,36 @@ pub(in crate::native::matches) fn check(
     let groups = picks(table, &signed, live, cold, at);
     if std::env::var_os("TRACE7_TRANSITIONS").is_some() {
         eprintln!(
-            "transitions {} {reviews} {} {groups}",
+            "transitions {} {reviews} {} {groups} {suspended}",
             menu.len(),
             usize::from(bill)
         );
     }
+}
+
+// The fixture visits just one sibling. Also reopen every alternative that
+// stopped for a decision, including a new question from the same source.
+// Playback may display the position but must never offer an answer.
+fn check_suspension(at: &Binding<'_>, child: &ManualMatch, action: &Action) -> bool {
+    if !child.trusted_game().waiting_for_answer() {
+        return false;
+    }
+    let (_, frame) = at.save_step(child, &(), None).unwrap();
+    let (live, ()) = at
+        .resume_step(&frame)
+        .unwrap_or_else(|e| panic!("{}: reloading child of {action:?}: {e:?}", at.seed));
+    let (history, ()) = at.read_step(&frame).unwrap();
+    assert!(live.trusted_game().waiting_for_answer());
+    compare_seats(child, &live, action);
+    for seat in SIDES {
+        assert!(history.menu(seat).is_empty());
+        assert!(
+            board::view(child, seat) == board::view(&history, seat),
+            "{}: {action:?} changed {seat:?} playback",
+            at.seed
+        );
+    }
+    true
 }
 
 // Take one complete legal order and its reverse where possible. Re-read
@@ -176,6 +203,7 @@ fn picks(
                 } else {
                     compare_outcome(&ordinary, &grouped, action);
                 }
+                check_suspension(at, &grouped, action);
                 count += 1;
                 break;
             }
@@ -300,6 +328,7 @@ fn split(parent: &ManualMatch, at: &Binding<'_>) {
         ordinary.apply(side, ordinary.revision(), i).unwrap();
         if ordinary.revision() == grouped.revision() {
             compare(&ordinary, &grouped, &first);
+            check_suspension(at, &grouped, &first);
             return;
         }
         assert!(
@@ -358,6 +387,7 @@ fn compare_review(
     next.set_manual_funding(g.manual_funding);
     next.begin_recording();
     next.apply_funding(side, next.revision(), i, parts).unwrap();
+    check_suspension(at, &next, action);
     let tail = next.trusted_game().activity();
     journal
         .break_activations

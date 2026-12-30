@@ -51,24 +51,34 @@ pub(crate) fn resume(g: &mut Game, source: Uid, count: u8, mut handles: Vec<u64>
 }
 
 pub fn position(g: &Game, handle: u64) -> Option<usize> {
-    let Task::ContinueTop { handles, .. } = g.queue.last()? else {
+    let (_, Task::ContinueTop { handles, .. }) = g.current_instructions().next()? else {
         return None;
     };
     handles.iter().position(|&h| h == handle)
 }
 
-pub(super) fn options(g: &Game, source: Uid, count: u8, out: &mut Vec<Action>) {
-    let Some(Task::ContinueTop {
-        source: parent,
-        handles,
-        ..
-    }) = g.queue.last()
+pub(crate) fn handles(g: &Game, source: Uid) -> Result<&[u64]> {
+    let Some((
+        _,
+        Task::ContinueTop {
+            source: parent,
+            handles,
+            ..
+        },
+    )) = g.current_instructions().next()
     else {
-        return;
+        return Err("Missing operation choices");
     };
     if *parent != source {
-        return;
+        return Err("Stale operation choices");
     }
+    Ok(handles)
+}
+
+pub(super) fn options(g: &Game, source: Uid, count: u8, out: &mut Vec<Action>) {
+    let Ok(handles) = handles(g, source) else {
+        return;
+    };
     let mut offered: Vec<_> = g
         .corp
         .deck
@@ -82,21 +92,11 @@ pub(super) fn options(g: &Game, source: Uid, count: u8, out: &mut Vec<Action>) {
 }
 
 pub(super) fn choose(g: &mut Game, source: Uid, count: u8, action: Action) -> Result<()> {
-    let Some(Task::ContinueTop {
-        source: parent,
-        handles,
-        ..
-    }) = g.queue.last_mut()
-    else {
-        return Err("Missing operation choices");
-    };
-    if *parent != source {
-        return Err("Stale operation choices");
-    }
     if action == Action::Answer(false) {
-        let remaining = std::mem::take(handles);
+        let remaining = g.decline_operations(source)?;
         return discard(g, &remaining);
     }
+    let handles = handles(g, source)?;
     let Action::Select(uid) = action else {
         return Err("Choose an operation");
     };

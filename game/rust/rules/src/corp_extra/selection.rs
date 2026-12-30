@@ -52,7 +52,7 @@ impl Game {
         Some((site, price))
     }
 
-    fn pending_break(&self) -> Option<(usize, Uid, &[run::RowId])> {
+    pub(crate) fn pending_break(&self) -> Option<(usize, Uid, &[run::RowId])> {
         // Select the innermost activation before checking eligibility. A
         // stale inner break must never expose an outer activation's rows.
         for (slot, task) in self.current_instructions() {
@@ -1551,16 +1551,7 @@ pub(crate) fn apply(
                 .as_ref()
                 .and_then(|r| r.row_id(index as usize))
                 .ok_or("Missing protected subroutine")?;
-            let (slot, _, _) = g.pending_break().ok_or("No pending break")?;
-            let Some(crate::effects::Task::ConfirmBreak { rows, .. }) = g.queue.get_mut(slot)
-            else {
-                return Err("No pending break");
-            };
-            let i = rows
-                .iter()
-                .position(|&row| row == id)
-                .ok_or("Not a pending break")?;
-            rows.remove(i);
+            g.protect_break_row(id)?;
             g.trash_by(Corp, source)
         }
         (
@@ -1803,22 +1794,7 @@ pub(crate) fn apply(
             {
                 g.draw_replacements.push(other);
             }
-            // A replacement inherits this draw's pending instructions and
-            // their original causal event. An ordinary move out of HQ never
-            // redirects a pending draw to a different copy.
-            for task in g.queue.iter_mut() {
-                let crate::effects::Task::Triggers { remaining, .. } = task else {
-                    continue;
-                };
-                for instruction in remaining {
-                    if instruction.event == crate::Event::CorpCardDrawn
-                        && let Some(target) = &mut instruction.target
-                        && target.uid == uid
-                    {
-                        target.uid = other;
-                    }
-                }
-            }
+            g.queue.replace_draw(uid, other);
             g.rotate(&mut drawn);
             drawn.faceup = false;
             g.corp.discard.push(drawn);

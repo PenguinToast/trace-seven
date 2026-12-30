@@ -275,19 +275,24 @@ pub(crate) fn paid(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
     } else {
         ability.effects()
     };
+    use crate::resolution::cost::{credits, optional};
     match ability.cost {
         Cost::Pay(n) | Cost::TrashAndPay(n) => {
-            g.pay_pool(
-                Corp,
-                n,
-                crate::PaymentReason::Ability {
-                    source: uid,
-                    stealth: false,
-                },
-            )?;
-            if matches!(ability.cost, Cost::TrashAndPay(_)) {
-                return g.trash_for_corp_ability(uid, effects);
+            let price = credits(n, |g, amount| {
+                g.pay_pool(
+                    Corp,
+                    amount,
+                    crate::PaymentReason::Ability {
+                        source: uid,
+                        stealth: false,
+                    },
+                )
+                .map(drop)
+            });
+            if ability.cost.trashes_self() {
+                return g.trash_for_corp_ability(uid, effects, price);
             }
+            price.settle(g)?;
         }
         Cost::Power(n) => g.spend_power(uid, n)?,
         Cost::TrashAfterSelection | Cost::SelectPayment => {}
@@ -295,10 +300,8 @@ pub(crate) fn paid(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
             return selection::apply(g, uid, None, trace7_cards::Selection::TrashFromHq);
         }
         Cost::TrashAndAdvance(n) => {
-            if n > 0 {
-                g.spend_advancement(uid, n)?;
-            }
-            return g.trash_for_corp_ability(uid, effects);
+            let price = optional((n > 0).then_some(n), |g, n| g.spend_advancement(uid, n));
+            return g.trash_for_corp_ability(uid, effects, price);
         }
         // Transfers spend when a legal target is chosen, never on opening
         // the picker or a second time when a pending choice resumes.
@@ -1615,30 +1618,27 @@ pub(crate) fn apply(
                 return g.ask(crate::Side::Runner, Corp, source, Effect::Corp(effect));
             }
             let mut chosen = std::mem::take(&mut g.selected);
-            // Earlier saves at the picker have the return without a collector.
-            // Capture the whole cost before releasing any uninstallation triggers.
-            if matches!(g.queue.last(), Some(crate::effects::Task::CompleteSteal(uid)) if *uid == source)
-            {
-                let _ = g.begin_cost_group();
-            }
             // Return selected children before their hosts. Otherwise leaving
             // play would trash the hosted part of the same payment.
-            while !chosen.is_empty() {
-                let i = chosen
-                    .iter()
-                    .position(|host| {
-                        !g.rig
-                            .iter()
-                            .any(|p| p.host == Some(*host) && chosen.contains(&p.uid))
-                    })
-                    .ok_or("Invalid host cycle")?;
-                let target = chosen.remove(i);
-                if !g.rig.iter().any(|p| p.uid == target) {
-                    return Err("Missing installed card");
+            g.resume_steal_selection(source, |g| {
+                while !chosen.is_empty() {
+                    let i = chosen
+                        .iter()
+                        .position(|host| {
+                            !g.rig
+                                .iter()
+                                .any(|p| p.host == Some(*host) && chosen.contains(&p.uid))
+                        })
+                        .ok_or("Invalid host cycle")?;
+                    let target = chosen.remove(i);
+                    if !g.rig.iter().any(|p| p.uid == target) {
+                        return Err("Missing installed card");
+                    }
+                    g.return_to_stack(target, false)?;
                 }
-                g.return_to_stack(target, false)?;
-            }
-            g.shuffle(crate::Side::Runner);
+                g.shuffle(crate::Side::Runner);
+                Ok(())
+            })?;
         }
         // A saved payment may have completed the first move under the old
         // per-card sequence. Honor only its remaining instructions.

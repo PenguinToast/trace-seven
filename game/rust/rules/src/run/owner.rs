@@ -66,20 +66,20 @@ impl Game {
 
     /// Only pre-clock saves used the turn's visit count as a run address.
     /// Translate at live import, leaving playback and signed menus intact.
-    pub(crate) fn bind_run_owners(&mut self) -> Result<()> {
-        self.bind_legacy_run_owners()?;
+    pub(crate) fn bind_run_owners(&mut self, binding: crate::state::Binding) -> Result<()> {
+        self.bind_legacy_run_owners(binding)?;
         if let Some(run) = &mut self.run {
             run.including_suspended(|run| run.bind_sources(&self.rig));
         }
         self.bind_full_breaks();
-        for (slot, task) in self.queue.iter_mut().enumerate() {
+        for (slot, task) in binding.tasks(&mut self.queue).enumerate() {
             if let crate::effects::Task::ForcedStop(stop) = task
                 && let Some(run) = queued_run(self.run.as_ref(), slot)
             {
                 stop.bind(run.owner);
             }
         }
-        self.bind_paid_exceptions();
+        self.bind_paid_exceptions(binding);
         Ok(())
     }
 
@@ -112,7 +112,7 @@ impl Game {
         });
     }
 
-    fn bind_legacy_run_owners(&mut self) -> Result<()> {
+    fn bind_legacy_run_owners(&mut self, binding: crate::state::Binding) -> Result<()> {
         if self.run_clock.is_some() {
             return Ok(());
         }
@@ -140,7 +140,7 @@ impl Game {
             }
             *owner = id;
         }
-        for (index, task) in self.queue.iter_mut().enumerate() {
+        for (index, task) in binding.tasks(&mut self.queue).enumerate() {
             if let Some(run) = queued_run(self.run.as_ref(), index) {
                 task.bind_run_owner(run, index);
             }

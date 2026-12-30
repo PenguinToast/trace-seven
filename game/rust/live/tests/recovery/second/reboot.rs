@@ -103,13 +103,15 @@ pub(super) fn restore(
             let id = g.piece(source).unwrap().id;
             super::windows::restore(&mut g, seed, cp, source, id, &record["route"]);
             g.phase = Phase::Run;
-            g.side = Runner;
             g.trigger(source, Event::PassedIceHere).unwrap();
-            g.phase = Phase::Response;
-            g.passed = true;
+            // Yield priority inside the encounter to resolve the printed
+            // instruction. Ending a turn response would open the same
+            // toll in the action phase, with no run decision to return to.
+            g.side = Corp;
+            g.passed = false;
             g.apply(Action::Continue).unwrap();
-            g.phase = Phase::Run;
-            g.side = Runner;
+            assert_eq!((g.phase, g.side), (Phase::Run, Runner));
+            g.passed = false;
         }
         "grip-steal" => {
             let id = g.piece(source).unwrap().id;

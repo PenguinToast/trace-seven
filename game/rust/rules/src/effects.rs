@@ -13,6 +13,14 @@ mod picks;
 pub mod pile;
 pub mod prediction;
 
+pub(crate) fn additional_play_cost(
+    rule: &cards::Definition,
+    waived: bool,
+    quote: Option<&cards::orders::Quote>,
+) -> bool {
+    !waived && (quote.is_some_and(|q| q.remove_tags > 0) || !rule.pay_extra.is_empty())
+}
+
 // The old continuation encoded both removal and a suggested click refund
 // in one field. Even Some(0) meant removal. Only the card owns the reward.
 fn play_removal<'de, D: serde::Deserializer<'de>>(
@@ -489,6 +497,10 @@ pub struct Prompt {
 }
 
 impl Prompt {
+    pub(crate) fn return_to(&self) -> (Phase, Side) {
+        (self.resume, self.priority)
+    }
+
     /// A committed, free hosting instruction only asks which copy to move.
     /// Smart timing and its private reminder share the same target role.
     /// Optional, paid and destructive picks retain their own consent rules.
@@ -732,7 +744,7 @@ impl Game {
         let played = Source::from(&card);
         self.player_mut(owner).resolving.push(card);
         self.enter_resolving_play(played);
-        if !waive_additional && (tags > 0 || !rule.pay_extra.is_empty()) {
+        if additional_play_cost(rule, waive_additional, quote) {
             // The copy has left hand. Keep its play invocation (and spent
             // clicks) on the continuation while the cost and its reactions
             // resolve. A lethal cost never reaches the announcement.
@@ -1203,14 +1215,10 @@ impl Game {
             first_in_run: first,
             paired_net,
         };
-        if remaining > 0 || paired_net.is_some_and(|n| n > 0) {
-            self.runner_state.tag_windows.push(window);
-            self.queue.push(Task::FinishTags { notify });
-            if crate::prevention::interrupt::runner_reacts(self, Event::BeforeTag)? {
-                return Ok(());
-            }
-            self.queue.pop();
-            self.runner_state.tag_windows.pop();
+        if (remaining > 0 || paired_net.is_some_and(|n| n > 0))
+            && self.wait_before_tags(window, notify)?
+        {
+            return Ok(());
         }
         self.finish_tags(notify, window)
     }
@@ -1541,21 +1549,7 @@ impl Game {
                 // operation (including discard) before its completion reactions.
                 // A reaction may suspend before a terminal ends the phase.
                 if terminal && owner == self.active && self.phase == Phase::Response {
-                    // A grant can itself grant another play. Cancel the
-                    // pending choices at every depth, leaving the plays'
-                    // cleanup, triggers and unchosen cards intact.
-                    self.queue.retain(|task| {
-                        !matches!(
-                            task,
-                            Task::ContinueTop { .. }
-                                | Task::Apply {
-                                    effect: Effect::Corp(cards::CorpEffect::Orders(
-                                        cards::Orders::PlayOperations { .. }
-                                    )),
-                                    ..
-                                }
-                        )
-                    });
+                    self.queue.cancel_granted_operations();
                     self.queue.push_after_play(Task::EndActionPhase(owner));
                 }
                 if owner == Corp {
@@ -3187,10 +3181,7 @@ impl Game {
             }
             Effect::TraceForPrevention | Effect::PreventBadPublicity => {
                 let mut trace = false;
-                if let Some(n) = self.queue.iter_mut().rev().find_map(|task| match task {
-                    Task::GainBadPublicity(n) => Some(n),
-                    _ => None,
-                }) {
+                if let Some(n) = self.pending_bad_publicity_mut() {
                     if effect == Effect::PreventBadPublicity {
                         *n = 0;
                     } else {
@@ -3210,7 +3201,7 @@ impl Game {
             }
             Effect::RecycleSelfFromArchives => {
                 let origin = self.queue.origin();
-                if let Some(Task::TrashDestination(pending)) = self.queue.last_mut() {
+                if let Some(pending) = self.trash_destination_mut() {
                     pending.redirect(source, origin)?;
                 } else if self.corp.discard.iter().any(|p| p.uid == source) {
                     // A saved post-movement choice already entered Archives.
@@ -3329,20 +3320,11 @@ impl Game {
         }
         let a = match a {
             Action::CorpChoice(corp_extra::orders::Choice::SkipWindow { .. }) => {
-                if self.decline_window().as_ref() != Some(&a) {
-                    return Err("No matching reactions");
-                }
-                let Some(Task::Triggers { remaining, .. }) = self.queue.last_mut() else {
-                    return Err("Missing reaction window");
-                };
-                remaining.clear();
+                self.decline_corp_siblings(&a)?;
                 Action::Answer(false)
             }
             Action::Runner(runner::Choice::SkipEncounterCopies(source)) => {
-                if self.joint_encounter_decline() != Some(source) {
-                    return Err("No matching encounter copies");
-                }
-                self.queue.pop();
+                self.decline_encounter_siblings(source)?;
                 Action::Answer(false)
             }
             action => action,
@@ -3358,15 +3340,12 @@ impl Game {
             source,
             effect,
             subject,
-            resume,
-            priority,
             event,
             event_reduction,
             ..
         } = prompt;
         let respondent = self.side;
-        self.phase = resume;
-        self.side = priority;
+        (self.phase, self.side) = prompt.return_to();
         // Count an accepted optional activation before the instruction can
         // remove its source or end the encounter. The same rule applies to
         // card callbacks, run instructions and prevention.
@@ -3614,9 +3593,10 @@ impl Game {
                     // Credits and trash are one nested cost. Both are
                     // committed before any cost-paid reaction resolves.
                     self.queue_on_installation(source, uid, Effect::DerezAndLock)?;
-                    let _ = self.begin_cost_group();
-                    crate::pay::ability_pay(self, source, cost)?;
-                    self.trash_as_cost(source)?;
+                    use crate::resolution::cost::debit;
+                    debit(|g| crate::pay::ability_pay(g, source, cost))
+                        .and(debit(|g| g.trash_as_cost(source)))
+                        .settle(self)?;
                 }
             }
             (Effect::OfferOrderRd(count), Action::Answer(yes)) => {

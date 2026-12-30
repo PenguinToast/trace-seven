@@ -442,7 +442,7 @@ pub(super) fn on_payment(g: &mut Game, event: Event) {
     let pending: Vec<_> = active(g)
         .filter_map(|p| Trigger::new(g, p, event, None))
         .collect();
-    if let Some(Task::CostObservers(batch)) = g.queue.last_mut() {
+    if let Some(batch) = g.top_cost_mut() {
         batch.collect(pending);
     } else if !pending.is_empty() {
         g.queue.push(Task::RunnerTriggers(pending));
@@ -1304,7 +1304,7 @@ enum Checkpoint {
 
 fn queue_window(g: &mut Game, mut pending: Vec<Trigger>, checkpoint: Checkpoint) -> Result<()> {
     if !matches!(checkpoint, Checkpoint::Payment(_))
-        && let Some(Task::CostObservers(batch)) = g.queue.last_mut()
+        && let Some(batch) = g.top_cost_mut()
     {
         batch.collect(pending);
         return Ok(());
@@ -1445,23 +1445,13 @@ impl Game {
     pub(crate) fn retire_runner_observers(&mut self, piece: &Piece) {
         let uid = piece.uid;
         let run_source = self.run.as_ref().and_then(|r| r.source);
-        for task in self.queue.iter_mut() {
-            let pending = match task {
-                Task::RunnerTriggers(pending) => Some(pending),
-                Task::CostObservers(group) => Some(group.pending_mut()),
-                _ => None,
-            };
-            if let Some(pending) = pending {
-                pending.retain(|t| {
-                    t.source != uid
-                        || (t.event == Event::BeforeTrace && crate::trace::reducer(piece))
-                        || !matches!(
-                            Observer::for_event(t.event, uid, run_source),
-                            Observer::Active
-                        )
-                });
-            }
-        }
+        self.queue.retire_observers(uid, |t| {
+            !(t.event == Event::BeforeTrace && crate::trace::reducer(piece))
+                && matches!(
+                    Observer::for_event(t.event, uid, run_source),
+                    Observer::Active
+                )
+        });
     }
 }
 
@@ -1810,7 +1800,7 @@ impl Game {
         {
             return None;
         }
-        let Some(Task::RunnerTriggers(remaining)) = self.queue.last() else {
+        let Some((_, Task::RunnerTriggers(remaining))) = self.current_instructions().next() else {
             return None;
         };
         encounter_copies(self, remaining, prompt.source, true)?;

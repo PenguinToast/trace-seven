@@ -504,14 +504,17 @@ pub(crate) fn extra_access(
 /// One trigger cost. A split is selected before this call. Keep observers
 /// behind the complete debit, including when the credit part is zero.
 pub(crate) fn stealth_and_power(g: &mut Game, uid: Uid, credits: i16) -> Result<()> {
-    let _ = g.begin_cost_group();
-    charge(
-        g,
-        Purpose::Stealth(uid),
-        credits,
-        PaymentReason::PowerAndStealth(uid),
-    )?;
-    finish_power_cost(g, uid, credits)
+    use crate::resolution::cost::debit;
+    debit(|g| {
+        charge(
+            g,
+            Purpose::Stealth(uid),
+            credits,
+            PaymentReason::PowerAndStealth(uid),
+        )
+    })
+    .and(debit(|g| finish_power_cost(g, uid, credits)))
+    .settle(g)
 }
 
 /// A save from before the combined payment can already have spent the

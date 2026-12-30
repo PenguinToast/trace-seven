@@ -243,9 +243,8 @@ pub(super) fn activate(g: &mut Game, uid: Uid, from: Uid, grant: Grant) -> Resul
                 return breakers::BreakFee::activate(g, uid, from, cost, count, b);
             }
             let selection = breakers::PaidInteraction::printed(g, uid, count, b)?;
-            let checkpoint = breakers::interface_cost(g, cost, b.payment);
-            pay::ability_pay(g, uid, cost)?;
-            selection.finish_interface(g, checkpoint, uid, b.payment)
+            let fee = crate::resolution::cost::credits(cost, |g, n| pay::ability_pay(g, uid, n));
+            selection.pay_interface(g, uid, b.payment, fee)
         }
         Grant::Interface => {
             let terms = g

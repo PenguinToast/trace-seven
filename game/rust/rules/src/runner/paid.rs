@@ -250,10 +250,7 @@ pub(crate) fn resolve_bound(
     {
         return super::interrupt(g, super::Pending::TradeProgram { source: uid, index });
     }
-    let checkpoint = g.begin_ability_cost(a.cost);
-    if let Some(cost) = price(a) {
-        pay::ability_pay(g, uid, cost)?;
-    }
+    let checkpoint = g.before_cost();
     if a.mark_on_activation() {
         let serial = g.serial;
         g.piece_mut(uid).ok_or(INVALID)?.used = Some(serial);
@@ -300,20 +297,18 @@ pub(crate) fn resolve_bound(
             // before resolving its reactions, then resolve the ability.
             // Capture hosted amounts before the source leaves play.
             let trash = matches!(a.cost, Cost::TrashAndPay(_));
-            checkpoint.defer_effects(g, |g| {
-                if trash
-                    && let Some(effect) =
-                        a.cash_out_effect(g.ability_counters(g.piece(uid).ok_or(INVALID)?))
-                {
-                    g.effects(Runner, uid, &[effect])
-                } else {
-                    effects(g, uid, a)
-                }
-            })?;
-            if trash {
-                g.trash_for_ability(uid)?;
+            if trash
+                && let Some(effect) =
+                    a.cash_out_effect(g.ability_counters(g.piece(uid).ok_or(INVALID)?))
+            {
+                g.effects(Runner, uid, &[effect])?;
+            } else {
+                effects(g, uid, a)?;
             }
-            return Ok(());
+            use crate::resolution::cost::optional;
+            return optional(price(a), |g, n| pay::ability_pay(g, uid, n))
+                .and(optional(trash.then_some(uid), Game::trash_for_ability))
+                .settle(g);
         }
         Cost::Virus(n) => {
             effects(g, uid, a)?;

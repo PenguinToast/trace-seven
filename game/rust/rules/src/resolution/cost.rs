@@ -5,6 +5,164 @@ use super::Boundary;
 use crate::{Event, EventRef, Game, Result, effects::Task, runner, triggers::CorpInstruction};
 use serde::{Deserialize, Serialize};
 
+/// Declare the debits before executing any of them. The terms live for
+/// one call. Once a cost pauses, the stack alone owns the remaining work.
+#[must_use]
+pub(crate) struct Cost<D> {
+    debit: D,
+    components: usize,
+}
+
+pub(crate) fn debit<D: FnOnce(&mut Game) -> Result<()>>(debit: D) -> Cost<D> {
+    Cost {
+        debit,
+        components: 1,
+    }
+}
+
+pub(crate) fn optional<T>(
+    term: Option<T>,
+    charge: impl FnOnce(&mut Game, T) -> Result<()>,
+) -> Cost<impl FnOnce(&mut Game) -> Result<()>> {
+    Cost {
+        components: usize::from(term.is_some()),
+        debit: move |g: &mut Game| term.map_or(Ok(()), |t| charge(g, t)),
+    }
+}
+
+pub(crate) fn credits(
+    amount: i16,
+    charge: impl FnOnce(&mut Game, i16) -> Result<()>,
+) -> Cost<impl FnOnce(&mut Game) -> Result<()>> {
+    // A zero price can still own a bill, receipt or validation. Only an
+    // absent term skips execution. No spend is earned for zero credits.
+    Cost {
+        components: usize::from(amount != 0),
+        debit: move |g: &mut Game| charge(g, amount),
+    }
+}
+
+pub(crate) fn each<I: IntoIterator>(
+    terms: I,
+    mut charge: impl FnMut(&mut Game, I::Item) -> Result<()>,
+) -> Cost<impl FnOnce(&mut Game) -> Result<()>>
+where
+    I::IntoIter: ExactSizeIterator,
+{
+    let mut items = terms.into_iter();
+    Cost {
+        components: items.len(),
+        debit: move |g: &mut Game| {
+            while let Some(item) = items.next() {
+                component(g, items.len() != 0, |g| charge(g, item))?;
+            }
+            Ok(())
+        },
+    }
+}
+
+/// A required Stealth credit and the remaining credits are two stages
+/// of one spend. The balance is a task because it can require input.
+pub(crate) fn restricted(
+    g: &mut Game,
+    source: crate::Uid,
+    price: i16,
+    paid: impl FnOnce(&mut Game, Boundary, Option<EventRef>) -> Result<()>,
+) -> Result<()> {
+    let caller = g.before_cost();
+    let balance = (price > 1).then(|| price - 1);
+    if balance.is_some() {
+        collect(g, Spends::OnePrice { observed: false });
+        g.runner_state.interface_payments = true;
+    }
+    let receipt = crate::pay::ability_payment(g, source, 1, true)?;
+    g.during_event(receipt, |g| {
+        if let Some(cost) = balance {
+            g.queue.push(Task::AbilityBalance { source, cost });
+        }
+        paid(g, caller, receipt)
+    })
+}
+
+/// Keep a second component under the receipt of the first. The same
+/// debit order applies when recording is off and the receipt is absent.
+pub(crate) fn linked(
+    g: &mut Game,
+    first: impl FnOnce(&mut Game) -> Result<Option<EventRef>>,
+    next: impl FnOnce(&mut Game, Boundary) -> Result<()>,
+) -> Result<()> {
+    let caller = g.before_cost();
+    collect(g, Spends::Separate);
+    let receipt = component(g, true, first)?;
+    g.during_event(receipt, |g| next(g, caller))
+}
+
+fn collect(g: &mut Game, spends: Spends) {
+    g.queue
+        .push(Task::CostObservers(CostObservers::new(spends)));
+}
+
+/// A non-final component must return to its own collector. A child
+/// asking a question has to take ownership of the unpaid tail instead.
+fn component<T>(
+    g: &mut Game,
+    more: bool,
+    charge: impl FnOnce(&mut Game) -> Result<T>,
+) -> Result<T> {
+    if !more {
+        return charge(g);
+    }
+    let at = g.boundary();
+    let owner = g.answer_owner();
+    let result = charge(g)?;
+    if g.boundary() != at || g.answer_owner() != owner || g.top_cost_mut().is_none() {
+        return Err("Unfinished cost component");
+    }
+    Ok(result)
+}
+
+impl<D: FnOnce(&mut Game) -> Result<()>> Cost<D> {
+    /// Distinct debits, even of the same resource, earn separate
+    /// occurrences. Both sets of observers wait for this cost to finish.
+    pub(crate) fn and(
+        self,
+        next: Cost<impl FnOnce(&mut Game) -> Result<()>>,
+    ) -> Cost<impl FnOnce(&mut Game) -> Result<()>> {
+        Cost {
+            components: self.components.saturating_add(next.components),
+            debit: move |g: &mut Game| {
+                component(g, self.components > 0 && next.components > 0, self.debit)?;
+                (next.debit)(g)
+            },
+        }
+    }
+
+    pub(crate) fn pay(self, g: &mut Game) -> Result<Boundary> {
+        let caller = g.before_cost();
+        if self.components > 1 {
+            collect(g, Spends::Separate);
+        }
+        (self.debit)(g)?;
+        Ok(caller)
+    }
+
+    /// The continuation is already queued.
+    pub(crate) fn settle(self, g: &mut Game) -> Result<()> {
+        self.pay(g).map(drop)
+    }
+
+    /// Only the final term can open another funding choice, cost picker
+    /// or interrupt. It receives this cost's original return boundary.
+    pub(crate) fn finish_with(
+        self,
+        g: &mut Game,
+        last: impl FnOnce(&mut Game, Boundary) -> Result<()>,
+    ) -> Result<()> {
+        let caller = g.before_cost();
+        self.and(debit(|g| last(g, caller))).settle(g)
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum CostObservers {
@@ -37,10 +195,6 @@ impl CostObservers {
             corp: Vec::new(),
             next: None,
         }
-    }
-
-    pub(crate) fn one_price() -> Self {
-        Self::new(Spends::OnePrice { observed: false })
     }
 
     pub(crate) fn collect(&mut self, more: Vec<runner::Trigger>) {
@@ -142,12 +296,25 @@ impl Boundary {
 }
 
 impl Game {
+    /// Older saves could stop at the installed-card picker before there
+    /// was a collector. Rejoin a live cost or supply only its missing
+    /// collection step. Never join a different instruction's payment.
+    pub(crate) fn resume_steal_selection(
+        &mut self,
+        source: crate::Uid,
+        pay: impl FnOnce(&mut Game) -> Result<()>,
+    ) -> Result<()> {
+        if matches!(self.current_instructions().next(), Some((_, Task::CompleteSteal(uid))) if *uid == source)
+        {
+            collect(self, Spends::Separate);
+        }
+        pay(self)
+    }
+
     /// A replacement or a choice of losses may suspend one component.
     /// Finish the charge before releasing any payment reactions.
     pub(crate) fn continue_cost(&mut self, part: crate::run::StealPart) -> Result<()> {
-        let Some(Task::CostObservers(CostObservers::Collecting { next, .. })) =
-            self.queue.last_mut()
-        else {
+        let Some(CostObservers::Collecting { next, .. }) = self.top_cost_mut() else {
             return Err("Missing cost group");
         };
         if next.is_some() {
@@ -159,8 +326,8 @@ impl Game {
 
     /// Only the collector on top can acquire these occurrences.
     pub(crate) fn collecting_corp_reactions(&mut self) -> Option<&mut Vec<CorpInstruction>> {
-        match self.queue.last_mut()? {
-            Task::CostObservers(CostObservers::Collecting { corp, .. }) => Some(corp),
+        match self.top_cost_mut()? {
+            CostObservers::Collecting { corp, .. } => Some(corp),
             _ => None,
         }
     }
@@ -182,7 +349,7 @@ impl Game {
             }
             corp.append(&mut pending);
             Ok(())
-        } else if matches!(self.queue.last(), Some(Task::CostObservers(_))) {
+        } else if self.top_cost_mut().is_some() {
             // Preserve a partly paid split from an earlier save.
             self.before_top().defer_effects(self, |g| {
                 g.queue_instructions(event, None, pending);
@@ -191,13 +358,5 @@ impl Game {
         } else {
             self.order_instructions_for(event, None, pending)
         }
-    }
-
-    /// The instruction owed after payment belongs below the group.
-    pub(crate) fn begin_cost_group(&mut self) -> Boundary {
-        let checkpoint = self.before_cost();
-        self.queue
-            .push(Task::CostObservers(CostObservers::new(Spends::Separate)));
-        checkpoint
     }
 }

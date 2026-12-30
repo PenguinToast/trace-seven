@@ -203,13 +203,13 @@ impl Game {
     }
 
     fn enumerate(&self, shortcuts: bool) -> Vec<Action> {
-        match self.answer_owner() {
+        let phase = match self.answer_owner() {
             Some(Answer::Funding) => return self.funding.as_ref().unwrap().actions(),
             Some(Answer::Prevention) => return self.prevention.as_ref().unwrap().actions(self),
-            _ => {}
-        }
+            owner => owner.and_then(Answer::phase).unwrap_or(self.phase),
+        };
         let mut out = Vec::new();
-        match self.phase {
+        match phase {
             Phase::Finished => {}
             Phase::RaidPayout => {
                 use trace7_heist::Payload::*;
@@ -271,7 +271,7 @@ impl Game {
             }
         }
         if shortcuts
-            && matches!(self.phase, Phase::Runner | Phase::Choice)
+            && matches!(phase, Phase::Runner | Phase::Choice)
             && self.side == Runner
             && self.automation().smart(Runner)
         {
@@ -490,6 +490,7 @@ impl Game {
     pub(crate) fn resolve_forced(&mut self) -> Result<Vec<Action>> {
         for _ in 0..128 {
             self.settle()?;
+            self.validate_answers()?;
             if self.funding.is_none() && matches!(self.phase, Phase::Action | Phase::Response) {
                 self.first_action_open = false;
             }
@@ -518,6 +519,7 @@ impl Game {
         // Exhausting the automation budget must never undo a legal move.
         // Large piles can require more than 128 individual access decisions.
         self.settle()?;
+        self.validate_answers()?;
         Ok(self.actions())
     }
 

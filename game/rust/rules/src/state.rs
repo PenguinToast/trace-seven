@@ -8,6 +8,10 @@ mod trash;
 pub use trash::TrashDestination;
 use trash::TrashOutcome;
 
+/// Only the live checkpoint binder may repair dormant callers.
+#[derive(Clone, Copy)]
+pub(crate) struct Binding(());
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 enum TrashCause {
     GripBatch { removed: bool },
@@ -124,7 +128,7 @@ impl Game {
             );
         }
         self.during_event(receipt, |g| {
-            if let Some(effects::Task::CostObservers(batch)) = g.queue.last_mut() {
+            if let Some(batch) = g.top_cost_mut() {
                 // Keep the collector on top until every component is paid.
                 // The checkpoint orders both sides once the group closes.
                 batch.collect(group.runner);
@@ -758,11 +762,14 @@ impl Game {
     /// view needs the original handle key but never generates legal moves.
     pub fn bind(&mut self, seed: &str, formats: [&str; 2]) -> Result<()> {
         self.bind_recording(seed, formats)?;
-        self.bind_run_owners()?;
+        let binding = Binding(());
+        self.bind_run_owners(binding)?;
         self.bind_granted_uses();
-        crate::trace::bind_reducers(self);
-        self.bind_exposures();
-        self.bind_source_costs();
+        crate::trace::bind_reducers(self, binding);
+        self.bind_exposures(binding);
+        self.bind_source_costs(binding);
+        self.validate_answers()?;
+        self.validate_suspended_answers()?;
         crate::pay::validate_pending(self)?;
         self.refresh_prevention()?;
         self.validate_pending_instructions()?;
@@ -2181,7 +2188,7 @@ impl Game {
         self.prevention = None;
         self.prompt = None;
         self.start_answer = None;
-        self.queue.clear();
+        self.retire_finished_instructions();
     }
     pub fn damage(&mut self, amount: usize, kind: Damage) -> Result<()> {
         self.offer_damage(None, amount, kind, crate::prevention::After::Continue)
@@ -2673,10 +2680,7 @@ impl Game {
             .find(|p| p.uid == uid && p.faceup && !self.suppressed(uid))
             .and_then(|p| runner::Trigger::new(self, p, Event::Uninstalled, None))
         {
-            if let Some(effects::Task::CostObservers(
-                batch @ effects::CostObservers::Collecting { .. },
-            )) = self.queue.last_mut()
-            {
+            if let Some(batch @ effects::CostObservers::Collecting { .. }) = self.top_cost_mut() {
                 batch.collect(vec![trigger]);
             } else {
                 self.trigger(uid, Event::Uninstalled)?;
@@ -3097,32 +3101,10 @@ impl Game {
             uid, from, parent, ..
         } = target;
         if from == Location::Hand && self.runner.hand.iter().any(|p| p.uid == uid) {
-            let target = self.queue.iter_mut().rev().find_map(|task| match task {
-                effects::Task::DamageLosses {
-                    losses, removed, ..
-                }
-                | effects::Task::GripPayment { losses, removed }
-                    if losses.contains(&uid) && removed.is_none() =>
-                {
-                    Some(removed)
-                }
-                _ => None,
-            });
-            *target.ok_or("Missing pending grip loss")? = Some(uid);
+            self.replace_grip_loss(uid)?;
         } else if from == Location::Resolving && self.runner.resolving.iter().any(|p| p.uid == uid)
         {
-            let Some(effects::Task::FinishPlay {
-                owner: Side::Runner,
-                source,
-                remove_after,
-            }) = self.queue.last_mut()
-            else {
-                return Err("Missing event cleanup");
-            };
-            if *source != uid || remove_after.is_some() {
-                return Err("Unexpected event cleanup");
-            }
-            *remove_after = Some(cards::Removal::ReplaceTrash);
+            self.replace_event_trash(uid)?;
         } else {
             if !self.runner.discard.iter().any(|p| p.uid == uid)
                 && !self.rig.iter().any(|p| p.uid == uid && !p.faceup)
@@ -3241,23 +3223,13 @@ impl Game {
         self.trash_card(Some(Side::Runner), source, true, TrashCause::TrashAbility)
     }
 
-    pub(crate) fn begin_ability_cost(
-        &mut self,
-        cost: trace7_cards::Cost,
-    ) -> crate::resolution::Boundary {
-        if matches!(cost, trace7_cards::Cost::TrashAndPay(n) if n > 0) {
-            self.begin_cost_group()
-        } else {
-            self.before_cost()
-        }
-    }
-
     /// The additional card and the ability's source are one payment.
     /// Only the source pays [trash]. Collect all observers in one window.
     pub(crate) fn trash_for_ability_with(&mut self, source: Uid, other: Uid) -> Result<()> {
-        let _ = self.begin_cost_group();
-        self.trash_as_cost(other)?;
-        self.trash_for_ability(source)
+        use crate::resolution::cost::debit;
+        debit(|g| g.trash_as_cost(other))
+            .and(debit(|g| g.trash_for_ability(source)))
+            .settle(self)
     }
 
     pub(crate) fn trash_revealed_cost(&mut self, actor: Side, uid: Uid) -> Result<()> {

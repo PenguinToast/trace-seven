@@ -1,0 +1,197 @@
+//! Active instructions lend out only the part a decision can change.
+//! A return address refers to the exact instruction above its caller.
+use super::{Game, Stack, Task};
+use crate::{
+    Effect, Result, Side, Uid, cards, corp, prevention, resolution::Boundary, run, runner, state,
+};
+
+impl Game {
+    pub(crate) fn top_cost_mut(&mut self) -> Option<&mut crate::resolution::cost::CostObservers> {
+        match self.active_top_mut()? {
+            Task::CostObservers(group) => Some(group),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn paid_rez_mut(&mut self, uid: Uid) -> Option<(&mut corp::RezPrice, &mut bool)> {
+        match self.active_top_mut()? {
+            Task::RevealPaid {
+                source,
+                quote,
+                random_trash,
+                ..
+            } if *source == uid => Some((quote, random_trash)),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn paid_activation_mut(
+        &mut self,
+        base: Boundary,
+    ) -> Option<&mut run::PaidActivation> {
+        match self.active_task_mut(base.depth())? {
+            Task::PaidActivation(paid) => Some(paid),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn break_plan_mut(&mut self) -> Option<&mut run::Batch> {
+        let (slot, _) = self.planned_break()?;
+        run::Batch::pending_mut(self.active_task_mut(slot)?)
+    }
+
+    pub(crate) fn protect_break_row(&mut self, id: run::RowId) -> Result<()> {
+        let (slot, _, _) = self.pending_break().ok_or("No pending break")?;
+        let Some(Task::ConfirmBreak { rows, .. }) = self.active_task_mut(slot) else {
+            return Err("No pending break");
+        };
+        let i = rows
+            .iter()
+            .position(|&row| row == id)
+            .ok_or("Not a pending break")?;
+        rows.remove(i);
+        Ok(())
+    }
+
+    pub(crate) fn net_interrupt_mut(&mut self) -> Option<&mut prevention::Pending> {
+        let (slot, _) = prevention::interrupt::net(self)?;
+        match self.active_task_mut(slot)? {
+            Task::Prevent(hit) => Some(hit),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn paid_damage_mut(&mut self) -> Option<&mut prevention::Pending> {
+        match self.active_top_mut()? {
+            Task::Prevent(hit) => Some(hit),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn stop_interrupt_mut(&mut self) -> Option<&mut prevention::interrupt::Stop> {
+        let (slot, _) = prevention::interrupt::stop(self)?;
+        match self.active_task_mut(slot)? {
+            Task::ForcedStop(stop) => Some(stop),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn set_trace_base(&mut self, value: i16) -> Result<()> {
+        let slot = crate::trace::before_trace(self)
+            .ok_or("Missing pending trace")?
+            .slot;
+        let Some(Task::TraceBids { bid, .. }) = self.active_task_mut(slot) else {
+            return Err("Missing pending trace");
+        };
+        bid.base = value;
+        Ok(())
+    }
+
+    pub(crate) fn guarded_exposure_mut(
+        &mut self,
+        source: Uid,
+    ) -> Option<&mut runner::ExposureAttempt> {
+        let slot = self.exposure_guard(source)?;
+        match self.active_task_mut(slot)? {
+            Task::CompleteExposure(attempt) => Some(attempt),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn rig_protection_mut(&mut self) -> Option<&mut runner::protect::Batch> {
+        match self.active_top_mut()? {
+            Task::ProtectRig(batch) => Some(batch),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn pending_bad_publicity_mut(&mut self) -> Option<&mut u8> {
+        match self.active_mut(|_, t| matches!(t, Task::GainBadPublicity(_)))? {
+            Task::GainBadPublicity(n) => Some(n),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn trash_destination_mut(&mut self) -> Option<&mut state::TrashDestination> {
+        match self.active_top_mut()? {
+            Task::TrashDestination(pending) => Some(pending),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn replace_grip_loss(&mut self, uid: Uid) -> Result<()> {
+        let target = self.active_mut(|_, task| {
+            matches!(task, Task::DamageLosses { losses, .. } | Task::GripPayment { losses, .. }
+                if losses.contains(&uid))
+        });
+        match target {
+            Some(Task::DamageLosses { removed, .. } | Task::GripPayment { removed, .. })
+                if removed.is_none() =>
+            {
+                *removed = Some(uid);
+                Ok(())
+            }
+            _ => Err("Missing pending grip loss"),
+        }
+    }
+
+    pub(crate) fn replace_event_trash(&mut self, uid: Uid) -> Result<()> {
+        let Some(Task::FinishPlay {
+            owner: Side::Runner,
+            source,
+            remove_after,
+        }) = self.active_top_mut()
+        else {
+            return Err("Missing event cleanup");
+        };
+        if *source != uid || remove_after.is_some() {
+            return Err("Unexpected event cleanup");
+        }
+        *remove_after = Some(cards::Removal::ReplaceTrash);
+        Ok(())
+    }
+
+    pub(crate) fn store_play_payment(
+        &mut self,
+        source: Uid,
+        paid: cards::payment::Payment,
+    ) -> Result<()> {
+        let Some(Task::AnnouncePlay { card, payment, .. }) =
+            self.active_mut(|_, task| matches!(task, Task::AnnouncePlay { .. }))
+        else {
+            return Err("Missing play for additional cost");
+        };
+        if card.uid != source || payment.is_some() {
+            return Err("Unexpected additional payment");
+        }
+        *payment = Some(paid);
+        Ok(())
+    }
+
+    pub(crate) fn decline_operations(&mut self, source: Uid) -> Result<Vec<u64>> {
+        crate::corp_extra::orders::top::handles(self, source)?;
+        let Some(Task::ContinueTop { handles, .. }) = self.active_top_mut() else {
+            return Err("Missing operation choices");
+        };
+        Ok(std::mem::take(handles))
+    }
+}
+
+impl Stack {
+    // A terminal cancels unchosen grants at *every* depth. Preserve the
+    // associated cleanups, unchosen cards and earned reactions.
+    pub(crate) fn cancel_granted_operations(&mut self) {
+        self.pending.retain(|frame| {
+            !matches!(
+                frame.task,
+                Task::ContinueTop { .. }
+                    | Task::Apply {
+                        effect: Effect::Corp(cards::CorpEffect::Orders(
+                            cards::Orders::PlayOperations { .. }
+                        )),
+                        ..
+                    }
+            )
+        });
+    }
+}

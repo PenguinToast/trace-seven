@@ -143,6 +143,21 @@ pub struct Pending {
 }
 
 impl Pending {
+    pub(crate) fn respondent(&self) -> Side {
+        if matches!(
+            self.inspection,
+            Some(Inspection::Offer | Inspection::Choose)
+        ) {
+            Side::Corp
+        } else {
+            Side::Runner
+        }
+    }
+
+    pub(crate) fn return_to(&self) -> (Phase, Side) {
+        (self.resume, self.side)
+    }
+
     fn offer(&self, g: &Game, p: &Piece) -> Option<Offer> {
         if !p.faceup
             || g.suppressed(p.uid)
@@ -513,14 +528,7 @@ impl Game {
     }
 
     fn stop_prevention(&mut self, pending: Pending) {
-        self.side = if matches!(
-            pending.inspection,
-            Some(Inspection::Offer | Inspection::Choose)
-        ) {
-            Side::Corp
-        } else {
-            Side::Runner
-        };
+        self.side = pending.respondent();
         self.phase = Phase::Choice;
         self.prevention = Some(Box::new(pending));
     }
@@ -567,10 +575,7 @@ impl Game {
     }
 
     pub(crate) fn prevent_net(&mut self, source: Uid, amount: usize) -> Result<()> {
-        let (slot, _) = interrupt::net(self).ok_or("No pending net damage")?;
-        let Some(Task::Prevent(pending)) = self.queue.get_mut(slot) else {
-            return Err("Missing damage window");
-        };
+        let pending = self.net_interrupt_mut().ok_or("No pending net damage")?;
         if pending.remaining == 0 {
             return Err("Damage already prevented");
         }
@@ -621,9 +626,7 @@ impl Game {
     }
 
     fn reduce_incoming(&mut self, card: crate::Source, prevented: usize) -> Result<Receipt> {
-        let Some(Task::Prevent(pending)) = self.queue.last_mut() else {
-            return Err("Missing damage window");
-        };
+        let pending = self.paid_damage_mut().ok_or("Missing damage window")?;
         pending.remaining = pending
             .remaining
             .checked_sub(prevented)
@@ -656,14 +659,10 @@ impl Game {
             return self.net_observers(pending);
         }
         if std::mem::take(&mut pending.runner_net) && pending.remaining > 0 {
-            self.queue.push(Task::Prevent(Box::new(pending)));
-            if interrupt::runner_reacts(self, Event::BeforeNetDamage)? {
+            let Some(hit) = self.wait_before_net(pending)? else {
                 return Ok(());
-            }
-            let Some(Task::Prevent(hit)) = self.queue.pop() else {
-                return Err("Missing damage window");
             };
-            pending = *hit;
+            pending = hit;
         }
         while pending.remaining > 0 {
             if pending.selected.is_none() {
@@ -864,8 +863,7 @@ impl Game {
 
     pub(crate) fn answer_prevention(&mut self, action: Action) -> Result<()> {
         let mut pending = *self.prevention.take().ok_or("Missing damage batch")?;
-        self.phase = pending.resume;
-        self.side = pending.side;
+        (self.phase, self.side) = pending.return_to();
         match pending.inspection {
             Some(Inspection::Offer) => {
                 let Action::Answer(yes) = action else {
@@ -989,19 +987,17 @@ impl Game {
         if !on_payment.is_empty() {
             self.effects(Side::Runner, uid, on_payment)?;
         }
-        if matches!(plan.cost, Cost::TrashAndCredits(_) | Cost::TrashBatch(_)) {
-            let _ = self.begin_cost_group();
-        }
-        if let Some(price) = plan.credits {
-            pay::ability_pay(self, uid, price)?
-        }
+        use crate::resolution::cost::{debit, each, optional};
+        let price = optional(plan.credits, |g, n| pay::ability_pay(g, uid, n));
         match plan.cost {
             Cost::PayToKeep(_) => {
                 if plan.credits.is_none() {
                     self.trash_by(Side::Runner, uid)?;
+                } else {
+                    price.settle(self)?;
                 }
             }
-            Cost::Free | Cost::Credits(_) => (),
+            Cost::Free | Cost::Credits(_) => price.settle(self)?,
             Cost::Power => {
                 self.spend_power(
                     uid,
@@ -1013,12 +1009,12 @@ impl Game {
                 // Capture payment copies before moving anything. Trash
                 // reactions wait on the queue until all costs are paid.
                 let grip = self.runner.hand.iter().map(|p| p.uid).collect::<Vec<_>>();
-                for part in parts {
-                    match part {
-                        TrashPart::Source => self.trash_for_ability(uid)?,
-                        TrashPart::Grip => self.trash_grip_cost(&grip)?,
-                    }
-                }
+                price
+                    .and(each(parts, |g, part| match part {
+                        TrashPart::Source => g.trash_for_ability(uid),
+                        TrashPart::Grip => g.trash_grip_cost(&grip),
+                    }))
+                    .settle(self)?;
             }
             Cost::TrashProgram => {
                 let Action::Select(target) = action else {
@@ -1042,7 +1038,11 @@ impl Game {
                 // Runner picks Heartbeat itself.
                 self.trash_as_cost(target)?;
             }
-            Cost::Trash | Cost::TrashAndCredits(_) => self.trash_for_ability(uid)?,
+            Cost::Trash | Cost::TrashAndCredits(_) => {
+                price
+                    .and(debit(|g| g.trash_for_ability(uid)))
+                    .settle(self)?;
+            }
         }
         Ok(())
     }

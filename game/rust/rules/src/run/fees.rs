@@ -19,7 +19,7 @@ impl Price {
         u16::from(g.runner.clicks) >= u16::from(self.clicks) + u16::from(basic)
             && (self.credits == 0 || self.credits <= pay::ordinary(g))
     }
-    pub(crate) fn pay(self, g: &mut Game, server: &str, basic: bool) -> Result<()> {
+    pub(crate) fn pay(self, g: &mut Game, server: &str, basic: bool) -> Result<Boundary> {
         if !self.can_pay(g, false) {
             return Err("Unpaid run cost");
         }
@@ -38,14 +38,14 @@ impl Price {
                 }
             }
         }
-        if self.credits > 0 {
-            pay::run_toll(g, self.credits, credits)?;
-        }
-        if self.clicks > 0 {
-            // One payment, including when multiple copies charge it.
-            g.spend_run_clicks(self.clicks, clicks)?;
-        }
-        Ok(())
+        // One payment, including when multiple copies charge it.
+        use crate::resolution::cost;
+        cost::credits(self.credits, |g, n| pay::run_toll(g, n, credits))
+            .and(cost::optional(
+                (self.clicks > 0).then_some(self.clicks),
+                |g, n| g.spend_run_clicks(n, clicks),
+            ))
+            .pay(g)
     }
     pub fn add(&mut self, other: Self) {
         self.credits = self.credits.saturating_add(other.credits);

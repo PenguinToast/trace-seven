@@ -30,6 +30,55 @@ Once eligible work is exhausted, check hosts and memory, then return to the
 appropriate run or turn. Preserve an install site reserved by a pending
 replacement. A win stops resolution immediately.
 
+## Declaring a cost
+
+The [cost](rules/src/resolution/cost.rs) describes what to debit for one
+activation. An offer or quote determines the actual terms. Compose those
+terms with `and`, `optional` or `each` before charging. A zero credit
+price can still need authorization. An absent component does no work.
+The declaration is consumed once and never saved.
+
+| Payment | What waits |
+| --- | --- |
+| One ordinary bill, bid, toll or pump | The payer can still be allocating it. A single debit needs only its return boundary. |
+| One restricted price | A required Stealth credit and the remaining balance count as one outside spend. Only the outstanding balance can ask for another allocation. |
+| Several components | Activation credits, clicks, power, virus, grip, tags, trash and other costs share a collector. Separate spends keep distinct occurrences. The first observer of a Stealth and power payment sees both balances reduced. |
+| A component needs input | End the synchronous sequence with that step. A copied break keeps its unpaid surcharge. A steal keeps the remaining printed obligation during a choice of losses. The saved task owns the remainder. |
+| One physical loss or replacement | Corp rez, forfeit and HQ selections retain their own typed batch. An allocation, a selection of objects and an event reporting their movement are different operations. |
+| A subsequent payment | A later instruction, another activation in a shortcut or a reaction buying prevention has its own boundary. Never attach it to an earlier payment just because the sources match. |
+
+The collector sits below any outstanding component and above the paid
+instruction. Only its own occurrences can join its window. A non-final
+debit that pauses cannot proceed into the next debit. For example, a
+credit allocation that still needs an answer cannot also consume a
+counter. Capture the exact continuation before returning control.
+
+## Who may change a frame
+
+[Interventions](rules/src/resolution/stack/instructions.rs) and
+[reaction ordering](rules/src/resolution/stack/reactions.rs) use the current
+instruction window. They can change the specified pending hit, row,
+target or sibling group. Only dispatch enters the scope of a consumed
+instruction. Reclaiming a hit that earned no observers or declining a
+group does not dispatch it.
+
+Some changes deliberately outlive a window. Leaving play retires unchosen
+observers of that installation. A draw replacement redirects pending draw
+instructions. A terminal operation cancels outstanding grants. An interrupted
+income plan retires only its own unpaid suffix. An expired schedule below a
+child keeps its slot until the child returns, preserving both the return depth
+and the save capability. A finished game can discard pending work.
+Legacy repairs require the binding value created on live import. Tests can
+also manufacture invalid and historical positions.
+
+The [active decision](rules/src/resolution/answer.rs) comes from the typed
+questions and their return phases. Enumeration, execution and settlement
+use that same decision. A prevention choice can cover an earlier question
+and its own funding can cover prevention. An install reservation can supply
+the price for a discount question. Neither grants the right to answer the
+parent early. Interactive recovery checks that these relationships agree.
+Historical playback binds the original handles and offers no commands.
+
 ## Ownership inventory
 
 | Family | Commitment and return | Independent checks |

@@ -90,6 +90,16 @@ impl SuspendedAnswer {
         }
     }
 
+    fn belongs_to(&self, window: Window) -> bool {
+        Self::slot(window)
+            == match self {
+                Self::Toll(..) => Window::EncounterToll,
+                Self::Break(_) => Window::Break,
+                Self::Trash(_) => Window::SelectTrash,
+                Self::Install(..) => Window::Install,
+            }
+    }
+
     fn take(window: Window, r: &mut Run) -> Option<Self> {
         use Window::*;
         Some(match Self::slot(window) {
@@ -224,6 +234,23 @@ enum Caller<'a> {
 }
 
 impl Game {
+    /// Legacy runs can lack a parked answer. When one is present, only
+    /// the window which gave up that slot may reclaim it on return.
+    pub(crate) fn validate_suspended_answers(&self) -> Result<()> {
+        if !self.is_finished()
+            && std::iter::successors(self.run.as_ref(), |r| r.suspended.as_deref())
+                .flat_map(Run::suspended_priorities)
+                .any(|p| {
+                    p.answer.as_ref().is_some_and(|answer| {
+                        !answer.belongs_to(p.phase) || p.boundary > self.boundary()
+                    })
+                })
+        {
+            return Err("Invalid suspended decision");
+        }
+        Ok(())
+    }
+
     /// Older readers leave paused questions on the active window. Refuse
     /// that downgrade while a child owns the same slot or an instruction
     /// is waiting for the new post-payment dispatch.

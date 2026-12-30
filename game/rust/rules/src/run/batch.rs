@@ -114,7 +114,7 @@ fn has_reactions(g: &Game) -> bool {
 impl Game {
     // A forced encounter can use the very same ice and trigger the
     // same cards. Its choices cannot read or change its caller's answers.
-    fn planned_break(&self) -> Option<(usize, &[BreakDecline])> {
+    pub(crate) fn planned_break(&self) -> Option<(usize, &Batch)> {
         let ice = self.run.as_ref()?.ice?;
         self.current_instructions().find_map(|(slot, task)| {
             let plan = match task {
@@ -122,7 +122,7 @@ impl Game {
                 crate::effects::Task::PaidActivation(paid) => paid.plan.as_ref()?,
                 _ => return None,
             };
-            (plan.ice == ice).then_some((slot, plan.declined.as_deref()?))
+            (plan.ice == ice && plan.declined.is_some()).then_some((slot, plan))
         })
     }
 
@@ -159,7 +159,8 @@ impl Game {
     pub(super) fn declined_break_reaction(&self) -> bool {
         self.break_decline().is_some_and(|answer| {
             self.planned_break()
-                .is_some_and(|(_, group)| group.contains(&answer))
+                .and_then(|(_, plan)| plan.declined.as_ref())
+                .is_some_and(|group| group.contains(&answer))
         })
     }
 
@@ -169,14 +170,10 @@ impl Game {
         let Some(answer) = self.break_decline() else {
             return;
         };
-        let Some((slot, _)) = self.planned_break() else {
-            return;
-        };
-        let Some(group) = self.queue.get_mut(slot).and_then(|task| match task {
-            crate::effects::Task::ResumeBreak(plan) => plan.0.declined.as_mut(),
-            crate::effects::Task::PaidActivation(paid) => paid.plan.as_mut()?.declined.as_mut(),
-            _ => None,
-        }) else {
+        let Some(group) = self
+            .break_plan_mut()
+            .and_then(|plan| plan.declined.as_mut())
+        else {
             return;
         };
         if !group.contains(&answer) {
@@ -324,6 +321,14 @@ impl Game {
 }
 
 impl Batch {
+    pub(crate) fn pending_mut(task: &mut crate::effects::Task) -> Option<&mut Self> {
+        match task {
+            crate::effects::Task::ResumeBreak(plan) => Some(&mut plan.0),
+            crate::effects::Task::PaidActivation(paid) => paid.plan.as_mut(),
+            _ => None,
+        }
+    }
+
     /// A recording link authenticates no gameplay choice. Keep the same
     /// authorization bytes in a headless game and on an older reader.
     pub(crate) fn signed(&self) -> Self {
@@ -566,8 +571,7 @@ impl Batch {
                 funding.batch = Some(self);
                 return Ok(());
             }
-            if let Some(crate::effects::Task::PaidActivation(paid)) =
-                g.queue.get_mut(self.base.depth())
+            if let Some(paid) = g.paid_activation_mut(self.base)
                 && paid.source == source
                 && paid.plan.is_none()
             {

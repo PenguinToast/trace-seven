@@ -939,6 +939,20 @@ fn a_pre_frame_save_parks_the_outer_toll_before_a_child_asks_its_own() {
 
     // Previous readers kept the return in the Run's shared slot.
     let mut old = serde_json::to_value(&g).unwrap();
+    // A present answer cannot be parked against a different instruction
+    // or a caller that does not exist. The older absent slot is legal.
+    for (key, value) in [
+        ("phase", serde_json::to_value(Window::Break).unwrap()),
+        ("depth", serde_json::json!(g.boundary().depth() + 1)),
+    ] {
+        let mut invalid = old.clone();
+        invalid["run"]["forced"][0][key] = value;
+        let mut invalid: Game = serde_json::from_value(invalid).unwrap();
+        assert_eq!(
+            invalid.bind("production-rules", ["starter"; 2]),
+            Err("Invalid suspended decision")
+        );
+    }
     old["run"]["forced"][0]
         .as_object_mut()
         .unwrap()

@@ -70,16 +70,11 @@ pub(super) fn pay(g: &mut Game, source: Uid, amount: i16, intended: Option<Sourc
         paid,
         intended,
     });
-    if matches!(action, Mode::BuyTrash) {
-        let _ = g.begin_cost_group();
-    }
-    if amount > 0 {
-        pay::ability_pay(g, source, amount)?;
-    }
-    if matches!(action, Mode::BuyTrash | Mode::TrashToDerez) {
-        g.trash_for_ability(source)?;
-    }
-    Ok(())
+    use crate::resolution::cost::{credits, optional};
+    let sacrifice = matches!(action, Mode::BuyTrash | Mode::TrashToDerez).then_some(source);
+    credits(amount, |g, n| pay::ability_pay(g, source, n))
+        .and(optional(sacrifice, Game::trash_for_ability))
+        .settle(g)
 }
 
 pub(crate) fn pending_print(g: &Game, source: Uid, paid: Option<Paid>) -> Option<crate::PrintId> {

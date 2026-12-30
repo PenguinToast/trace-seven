@@ -106,8 +106,12 @@ off. Compare both menus and boards, including the exact result. A silent
 simulation has no new subroutine journal or private cause attribution.
 Compare staged picks, the recommended split
 and automatic payment with equivalent reviewed funding when available.
-A trace line counts ordinary branches, reviewed payments, split bills
-and grouped picks, in that order. The native wire export runs these checks
+Reopen each alternative that stops for an instruction's answer. Check
+both seats' choices and projected boards and read the same position in
+playback with both menus disabled. Include the grouped and reviewed paths.
+A trace line counts ordinary branches, reviewed payments, split bills,
+grouped picks and ordinary branches that suspended, in that order.
+The native wire export runs these checks
 on the transaction fixtures in CI. The catalog walk samples positions.
 It cannot establish reachability or correctness of every card combination.
 
@@ -161,6 +165,35 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
 ## Results since build 268
+
+### Compound costs, instructions and decision ownership · December 29, 2026
+
+The [resolution checks](rust/RESOLUTION.md) cover separate spends, a restricted
+split, payment observers on both turns, a grouped income order interrupted
+by a breach and conflicting saved questions. An isolated timing test
+interrupted an existing tag choice with damage. Before the fix the paid
+prevention returned to the tag choice with the hit still pending. It now
+finishes the hit before restoring the original choice, including across a
+manual split and an intervening observer. We have no ordinary play sequence
+for creating that particular overlap.
+
+The frozen ice toll fixture used to leave the run to flush a queued
+instruction, then switch back to the encounter. It now passes priority inside
+the run. The original frozen choices, receipts and outcomes passed unchanged.
+Two server builds alternated on signed saves for a pending steal, tag removal
+and both orders of a mixed payment. The 15 isolated campaign and delivery
+tests passed. The recovery search covered 6,852 replies and 1,405 stale inputs.
+
+| Sample | Parents | Ordinary choices | Children reopened with a pending answer |
+| --- | ---: | ---: | ---: |
+| Extended scripts | 1,558 | 11,084 | 647 |
+| Transaction fixtures | 5,642 | 16,080 | 1,499 |
+| Catalog walk | 12,369 | 109,152 | 8,710 |
+
+Samples can overlap. The catalog walk covered 2,709 prints, with moves for
+1,690 in the sampled positions. The separate paid timing scripts covered 566
+decisions. The browser read 29,061 boards, 40,576 replay moves and 14,679
+panels. The 99-game comparison matched all 27 deck summaries.
 
 ### Paid actions and nested encounters · December 29, 2026
 

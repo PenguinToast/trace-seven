@@ -361,15 +361,10 @@ impl Game {
     /// from the remaining copies after all explicit choices, before any
     /// payment reaction (CR 1.16.10b). Consume the saved obligation once.
     fn rez_surcharge(&mut self, source: Uid, reserved: &[Uid]) -> Result<Option<Uid>> {
-        let Some(Task::RevealPaid {
-            source: target,
-            random_trash,
-            ..
-        }) = self.queue.last_mut()
-        else {
+        let Some((_, random_trash)) = self.paid_rez_mut(source) else {
             return Ok(None);
         };
-        if source != *target || !std::mem::take(random_trash) {
+        if !std::mem::take(random_trash) {
             return Ok(None);
         }
         self.random_rez_card(reserved)
@@ -610,13 +605,7 @@ impl Game {
     /// A nested pick may finish on a later move. Write only to the
     /// continuation of the same physical card, before its observers run.
     fn rez_payment(&mut self, source: Uid, cost: crate::AdditionalRez) {
-        if let Some(Task::RevealPaid {
-            source: card,
-            quote,
-            ..
-        }) = self.queue.last_mut()
-            && source == *card
-        {
+        if let Some((quote, _)) = self.paid_rez_mut(source) {
             quote.extra.push(cost);
         }
     }

@@ -465,13 +465,11 @@ pub(crate) fn resume(g: &mut Game, source: Uid, rule: Instead, a: Action) -> Res
         commit(g, source)?;
     }
     if let Some(terms) = quoted {
-        let checkpoint = g.before_cost();
-        if let Some(credits) = terms.outcome.credits().filter(|n| *n > 0) {
-            pay::ability_pay(g, source, credits)?;
-        }
-        if let Some(clicks) = terms.outcome.clicks() {
-            g.spend(Runner, clicks)?;
-        }
+        use crate::resolution::cost::optional;
+        let credits = terms.outcome.credits().filter(|n| *n > 0);
+        let checkpoint = optional(credits, |g, n| pay::ability_pay(g, source, n))
+            .and(optional(terms.outcome.clicks(), |g, n| g.spend(Runner, n)))
+            .pay(g)?;
         return checkpoint
             .defer_effects(g, |g| g.effects(Runner, source, &terms.outcome.effects()));
     }

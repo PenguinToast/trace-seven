@@ -68,6 +68,52 @@ fn quoted_income_is_atomic_and_leaves_final_installments_for_manual_choice() {
 }
 
 #[test]
+fn a_breach_stops_grouped_income_without_moving_the_suspended_caller() {
+    let (mut g, [a, b, last, trap]) = campaigns();
+    g.corp.hand.truncate(1);
+    g.corp.hand[0].id = crate::id("offworld_office").unwrap();
+    let agenda = g.corp.hand[0].uid;
+    let before = g.corp.credits;
+    let picks = [b, a].map(Action::Select);
+    let Batch::Order(plan) = g.order_batch(&picks, TriggerPlan::Collect).unwrap() else {
+        panic!("missing income order");
+    };
+    let suffix = plan.last_income().unwrap();
+    g.schedule(plan).unwrap();
+    g.advance(picks[0].clone()).unwrap();
+
+    // Isolate a fresh question between the first choice and its settlement.
+    // The child cannot intervene in the caller's pending bad publicity or
+    // cancel its order. The original shortcut still expires at the question.
+    g.queue.push(Task::GainBadPublicity(1));
+    let (slot, _) = g.stack_order().unwrap();
+    let caller = g.boundary();
+    crate::run::access_random_hq(&mut g).unwrap();
+    g.settle().unwrap();
+    assert_eq!(g.accessed_card(), Some(agenda));
+    assert!(g.pending_bad_publicity_mut().is_none());
+    assert!(g.cancel_scheduled_order(slot).is_err());
+    assert!(g.stop_income_at(suffix));
+    assert!(!g.stop_income_at(suffix));
+    assert!(g.has_schedule());
+    assert!(g.queued_order(Corp).is_none());
+    assert!(matches!(g.queue.get(slot), Some(Task::Scheduled(plan)) if plan.is_empty()));
+    assert_eq!(g.boundary(), caller);
+    for mut branch in [restore(&g), g] {
+        assert!(branch.has_schedule());
+        branch
+            .apply(Action::Encounter(crate::run::Choice::Steal))
+            .unwrap();
+        assert_eq!(branch.runner.scored[0].uid, agenda);
+        assert!(branch.run.is_none());
+        assert!(!branch.has_schedule());
+        assert_eq!(branch.bad_pub, 1);
+        assert_eq!(branch.corp.credits, before + 3);
+        assert_eq!(branch.trigger_order(), &[a, last, trap]);
+    }
+}
+
+#[test]
 fn pause_cancel_and_resume_an_order_over_an_optional_question_after_restore() {
     let (mut g, [a, b, last, trap]) = campaigns();
     for invalid in [vec![trap, a, b], vec![trap, a, b, b]] {

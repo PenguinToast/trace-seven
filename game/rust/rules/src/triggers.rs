@@ -526,12 +526,15 @@ impl Game {
 
     /// A manual order, a grouped decline and the selected instruction
     /// must all address the same live group at the top of the stack.
-    fn pending_corp_group(&self) -> Option<(Event, &[CorpInstruction])> {
-        let Task::Triggers {
-            event,
-            subject,
-            remaining,
-        } = self.queue.last()?
+    pub(crate) fn pending_corp_group(&self) -> Option<(Event, &[CorpInstruction])> {
+        let (
+            _,
+            Task::Triggers {
+                event,
+                subject,
+                remaining,
+            },
+        ) = self.current_instructions().next()?
         else {
             return None;
         };
@@ -680,24 +683,7 @@ impl Game {
     }
 
     pub(super) fn select_trigger(&mut self, event: Event, action: Action) -> Result<()> {
-        let (pending, group) = self.pending_corp_group().ok_or("No pending abilities")?;
-        if pending != event {
-            return Err("Unexpected trigger event");
-        }
-        let i = group
-            .iter()
-            .position(|t| t.action() == action)
-            .ok_or("Unknown trigger instruction")?;
-        let Some(Task::Triggers {
-            subject, remaining, ..
-        }) = self.queue.last_mut()
-        else {
-            return Err("No pending abilities");
-        };
-        let t = remaining.remove(i);
-        let sibling = remaining.first().map(|t| t.binding.id);
-        let subject = *subject;
-        self.queue.resume_pending();
+        let (t, subject, sibling) = self.take_ordered_trigger(event, action)?;
         if event == Event::TurnStarted {
             self.note_turn_trigger(Corp, t.source, true)?;
         }

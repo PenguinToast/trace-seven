@@ -498,18 +498,23 @@ impl EventPayment {
             PlayTerms::Normal { basic, from } => (basic, from, false),
             PlayTerms::WaiveAdditional => (false, crate::Location::Other, true),
         };
-        let payment = g.before_cost();
-        if !waived && definition(self.card.id).is_some_and(|d| !d.pay_extra.is_empty()) {
-            // Hold the payment reactions until the additional costs have
-            // resolved. The same continuation survives an interrupted pick.
-            let _ = g.begin_cost_group();
+        let rule = definition(self.card.id).ok_or(INVALID)?;
+        let source = (&self.card).into();
+        let price = crate::resolution::cost::debit(|g| pay::play(g, source, self.cost));
+        let play = |g: &mut Game, payment: crate::resolution::Boundary| {
+            let start = g.boundary();
+            g.play_with_terms(self.card, None, waived, from, self.discount, quote)?;
+            // Keep the additional costs above the payment reactions and
+            // the announcement below both, including after an interruption.
+            payment.before_play(g, start);
+            Ok(())
+        };
+        if crate::effects::additional_play_cost(rule, waived, quote) {
+            price.finish_with(g, play)?;
+        } else {
+            let caller = price.pay(g)?;
+            play(g, caller)?;
         }
-        pay::play(g, (&self.card).into(), self.cost)?;
-        let play = g.boundary();
-        g.play_with_terms(self.card, None, waived, from, self.discount, quote)?;
-        // Resolve spending reactions before pricing a run toll or running
-        // the printed effects, including when a grant waived extra costs.
-        payment.before_play(g, play);
         if basic { g.after_action() } else { Ok(()) }
     }
 }

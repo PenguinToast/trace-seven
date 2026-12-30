@@ -10,6 +10,7 @@ pub(super) use pumps::{PaidWindow, Retention};
 
 use super::encounter::ice;
 use super::*;
+use crate::resolution::cost;
 use std::num::NonZeroUsize;
 use trace7_cards::ice::{AlternateQuote, BreakLimit, BreakPayment};
 use trace7_cards::{Breaker, Class, Cost, Modifier, Pump, ability::Encounter as Interaction};
@@ -1204,21 +1205,7 @@ impl Game {
         // The stealth requirement restricts one credit of the same cost.
         // Collect the remainder before either side reacts to the payment.
         let owner = Some(BoostOwner::capture(self, source)?);
-        let checkpoint = self.before_cost();
-        if cost > 1 {
-            self.queue.push(Task::CostObservers(
-                crate::effects::CostObservers::one_price(),
-            ));
-            self.runner_state.interface_payments = true;
-        }
-        let debit = crate::pay::ability_payment(self, source, 1, true)?;
-        self.during_event(debit, |g| {
-            if cost > 1 {
-                g.queue.push(Task::AbilityBalance {
-                    source,
-                    cost: cost - 1,
-                });
-            }
+        cost::restricted(self, source, cost, |g, checkpoint, debit| {
             checkpoint.defer(
                 g,
                 Task::PaidActivation(Box::new(PaidActivation {
@@ -1228,8 +1215,8 @@ impl Game {
                     plan: None,
                 })),
             );
-        });
-        Ok(())
+            Ok(())
+        })
     }
 }
 
@@ -1447,7 +1434,7 @@ impl Game {
     pub(crate) fn commit_grip_break(&mut self, source: Uid) -> Result<()> {
         self.validate_grip_break(source)?;
         let selection = PaidInteraction::selection(self, BreakLimit::Fixed(1), false)?;
-        let Some(crate::effects::Task::PaidActivation(paid)) = self.queue.last_mut() else {
+        let Some(paid) = self.paid_activation_mut(self.before_top()) else {
             return Err("Missing grip break payment");
         };
         paid.effect = PaidEffect::Encounter(selection);
@@ -1694,7 +1681,7 @@ impl Game {
             return Err("Invalid pending pump");
         }
         let receipt = self.change_virus_for(holder, -1, None)?;
-        let Some(Task::PaidActivation(paid)) = self.queue.get_mut(checkpoint.depth()) else {
+        let Some(paid) = self.paid_activation_mut(*checkpoint) else {
             return Err("Missing pending pump");
         };
         match &mut paid.effect {
@@ -2076,23 +2063,6 @@ fn select_row(g: &mut Game, index: Option<usize>) -> Result<()> {
     after_activation(g, selection.source, after, indices, printed)
 }
 
-fn pay_interface(g: &mut Game, uid: Uid, payment: BreakPayment) -> Result<Option<crate::EventRef>> {
-    match payment {
-        BreakPayment::Credits => Ok(None),
-        BreakPayment::Power(n) => g.spend_power_for(uid, n, None),
-        BreakPayment::Virus(_) => Err("A virus payment needs its continuation"),
-        BreakPayment::OncePerEncounter => {
-            let r = current(g)?;
-            if r.allowances.used.contains(&uid) {
-                return Err("Already used this encounter.");
-            }
-            r.allowances.used.push(uid);
-            Ok(None)
-        }
-        BreakPayment::TrashSelf => g.trash_for_ability(uid).map(|_| None),
-    }
-}
-
 fn pay_break(g: &mut Game, source: Uid, cost: i16) -> Result<()> {
     crate::pay::ability_pay_for(g, source, cost, crate::PaymentReason::Break)?;
     if cost > 0 && g.activity.is_some() {
@@ -2125,29 +2095,16 @@ fn printed_break(
         PaidInteraction::selection(g, count, false)?
     };
     let payment = printed.map_or(BreakPayment::Credits, |b| b.payment);
-    let checkpoint = interface_cost(g, charge.unwrap_or(0), payment);
-    if let Some(cost) = charge {
-        pay_break(g, uid, cost)?;
-    }
-    if printed.is_some() {
-        record_program_use(g, uid);
-    }
-    selection.finish_interface(g, checkpoint, uid, payment)
-}
-
-/// A fee and a physical counter or sacrifice are components of one
-/// activation. The grantor can supply the text, never the payment.
-pub(super) fn interface_cost(g: &mut Game, credits: i16, payment: BreakPayment) -> Boundary {
-    if credits > 0
-        && matches!(
-            payment,
-            BreakPayment::TrashSelf | BreakPayment::Power(_) | BreakPayment::Virus(_)
-        )
-    {
-        g.begin_cost_group()
-    } else {
-        g.before_cost()
-    }
+    let fee = cost::credits(charge.unwrap_or(0), |g, amount| {
+        if charge.is_some() {
+            pay_break(g, uid, amount)?;
+        }
+        if printed.is_some() {
+            record_program_use(g, uid);
+        }
+        Ok(())
+    });
+    selection.pay_interface(g, uid, payment, fee)
 }
 
 pub(super) fn per_row(
@@ -2164,25 +2121,29 @@ pub(super) fn per_row(
         return Err("Missing variable break");
     };
     let selection = PaidInteraction::selection(g, BreakLimit::Fixed(count), true)?;
-    let checkpoint = if cost > 0 && !matches!(extra, AdditionalCost::OncePerRun) {
-        g.begin_cost_group()
-    } else {
-        g.before_cost()
-    };
-    pay_break(g, uid, cost)?;
-    match extra {
-        AdditionalCost::Power { count, .. } => g.spend_power(uid, count)?,
-        AdditionalCost::OncePerRun => current(g)?.activated.push(uid),
-        AdditionalCost::FlipHostedCopy => {
-            let copy = g
-                .hosted
-                .iter_mut()
-                .find(|p| p.host == Some(uid) && p.faceup && p.id == id)
-                .ok_or("No faceup hosted copy")?;
-            copy.faceup = false;
-            g.record_occurrence(crate::Occurrence::HostedCopyPaid);
+    let fee = cost::credits(cost, |g, n| pay_break(g, uid, n));
+    let checkpoint = match extra {
+        AdditionalCost::Power { count, .. } => {
+            fee.and(cost::debit(|g| g.spend_power(uid, count))).pay(g)?
         }
-    }
+        AdditionalCost::OncePerRun => {
+            let caller = fee.pay(g)?;
+            current(g)?.activated.push(uid);
+            caller
+        }
+        AdditionalCost::FlipHostedCopy => fee
+            .and(cost::debit(|g| {
+                let copy = g
+                    .hosted
+                    .iter_mut()
+                    .find(|p| p.host == Some(uid) && p.faceup && p.id == id)
+                    .ok_or("No faceup hosted copy")?;
+                copy.faceup = false;
+                g.record_occurrence(crate::Occurrence::HostedCopyPaid);
+                Ok(())
+            }))
+            .pay(g)?,
+    };
     selection.finish(g, checkpoint, uid)
 }
 
@@ -2296,9 +2257,9 @@ pub struct BreakResolution {
 impl Game {
     /// Old checkpoints parked just an ice and a row below the trash
     /// reactions. Bind the owning frame on import, before play can move on.
-    pub(super) fn bind_paid_exceptions(&mut self) {
+    pub(super) fn bind_paid_exceptions(&mut self, binding: crate::state::Binding) {
         use crate::effects::Task;
-        for (index, task) in self.queue.iter_mut().enumerate() {
+        for (index, task) in binding.tasks(&mut self.queue).enumerate() {
             let Task::BreakExcept {
                 source,
                 ice,
@@ -2736,7 +2697,7 @@ pub(super) fn bound_ability(
     let source = crate::Source::from(&*p);
     let paid = PaidInteraction::bind(active(g)?, source, target, grantor, index, interaction)?;
     let cost = g.break_ability_cost(ability);
-    let checkpoint = g.begin_ability_cost(cost);
+    let checkpoint = g.before_cost();
     match cost {
         Cost::AnyInstalledVirus => {
             return crate::runner::virus::spend_any(
@@ -2776,8 +2737,9 @@ pub(super) fn bound_ability(
             let defer = g
                 .piece(uid)
                 .is_some_and(|p| g.matches_trigger(p, Event::SuccessfulRunAfterActivation));
-            crate::pay::ability_pay(g, uid, n)?;
-            g.trash_for_ability(uid)?;
+            cost::credits(n, |g, amount| crate::pay::ability_pay(g, uid, amount))
+                .and(cost::debit(|g| g.trash_for_ability(uid)))
+                .settle(g)?;
             if defer {
                 current(g)?.defer_successful_end(uid);
             }
@@ -2907,24 +2869,39 @@ impl PaidInteraction {
 
     /// The recipient pays the interface cost even when another card grants
     /// the ability. A virus source choice can pause above a fee's reactions.
-    pub(super) fn finish_interface(
+    pub(super) fn pay_interface(
         self,
         g: &mut Game,
-        checkpoint: Boundary,
         uid: Uid,
         payment: BreakPayment,
+        fee: cost::Cost<impl FnOnce(&mut Game) -> Result<()>>,
     ) -> Result<()> {
-        if let BreakPayment::Virus(n) = payment {
-            use crate::runner::virus::{Then, spend};
-            if checkpoint.settled(g) {
-                return spend(g, uid, n, Then::Ability(self));
+        let checkpoint = match payment {
+            BreakPayment::Credits => fee.pay(g)?,
+            BreakPayment::OncePerEncounter => {
+                let caller = fee.pay(g)?;
+                let r = current(g)?;
+                if r.allowances.used.contains(&uid) {
+                    return Err("Already used this encounter.");
+                }
+                r.allowances.used.push(uid);
+                caller
             }
-            // The original debit already queued observers. Park the
-            // selection below them, even if the counter is paid immediately.
-            spend(g, uid, n, Then::Done)?;
-        } else {
-            pay_interface(g, uid, payment)?;
-        }
+            BreakPayment::Power(n) => fee.and(cost::debit(|g| g.spend_power(uid, n))).pay(g)?,
+            BreakPayment::TrashSelf => fee.and(cost::debit(|g| g.trash_for_ability(uid))).pay(g)?,
+            BreakPayment::Virus(n) => {
+                use crate::runner::virus::{Then, spend};
+                // A standalone choice carries its signed paid instruction.
+                // For a compound price the collector owns that return.
+                return fee.finish_with(g, |g, caller| {
+                    if caller.settled(g) {
+                        return spend(g, uid, n, Then::Ability(self));
+                    }
+                    spend(g, uid, n, Then::Done)?;
+                    self.finish(g, caller, uid)
+                });
+            }
+        };
         self.finish(g, checkpoint, uid)
     }
 

@@ -147,13 +147,15 @@ impl Game {
         // The credits and the program are one nested cost. Queue the
         // benefit behind both, under the original debit even if the last
         // credit on a bank causes that bank to trash itself.
-        let checkpoint = self.begin_cost_group();
-        let paid = pay::extra_access(self, source, cost, server, count, false)?;
-        self.during_event(paid, |g| {
-            let access = super::breach::BreachStep::ExtraAccess(count).task(g, None)?;
-            checkpoint.defer(g, access);
-            g.trash_as_cost(source)
-        })
+        crate::resolution::cost::linked(
+            self,
+            |g| pay::extra_access(g, source, cost, server, count, false),
+            |g, checkpoint| {
+                let access = super::breach::BreachStep::ExtraAccess(count).task(g, None)?;
+                checkpoint.defer(g, access);
+                g.trash_as_cost(source)
+            },
+        )
     }
 
     pub(crate) fn declined_in_archives(&self, source: Uid, target: Uid) -> bool {

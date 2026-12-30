@@ -520,23 +520,21 @@ impl Resolution<'_> {
         if !self.game.can_pay(side, self.source, branch) {
             return Err("Choice is no longer affordable");
         }
-        let payment = if price.credits > 0 && price.clicks > 0 {
-            self.game.begin_cost_group()
-        } else {
-            self.game.before_cost()
+        use crate::resolution::cost::{credits, optional};
+        let hq = match branch.payment {
+            Payment::RevealAndTrashRandomHq(count) => Some(count),
+            _ => None,
         };
-        match side {
-            Side::Corp => self.game.pay(side, price.credits)?,
-            Side::Runner => pay::RunnerCharge::branch(self.source, branch).settle(
-                self.game,
-                self.owner,
-                price.credits,
-            )?,
-        }
-        self.game.spend(side, price.clicks)?;
-        if let Payment::RevealAndTrashRandomHq(count) = branch.payment {
-            self.game.reveal_and_trash_hq(count)?;
-        }
+        let payment = credits(price.credits, |g, n| match side {
+            Side::Corp => g.pay(side, n),
+            Side::Runner => pay::RunnerCharge::branch(self.source, branch).settle(g, self.owner, n),
+        })
+        .and(optional(
+            (price.clicks > 0).then_some(price.clicks),
+            |g, n| g.spend(side, n),
+        ))
+        .and(optional(hq, Game::reveal_and_trash_hq))
+        .pay(self.game)?;
         if matches!(branch.payment, Payment::ForfeitSelf) {
             // Bind the accepted instructions while the source is still scored.
             let steps = branch.instructions().ok_or("Missing paid instructions")?;

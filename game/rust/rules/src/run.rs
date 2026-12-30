@@ -1399,12 +1399,7 @@ pub(crate) fn pay_initiation(
         source,
         spec,
     };
-    let checkpoint = if fee.credits > 0 && fee.clicks > 0 {
-        g.begin_cost_group()
-    } else {
-        g.before_cost()
-    };
-    fee.pay(g, server, source.is_none())?;
+    let checkpoint = fee.pay(g, server, source.is_none())?;
     checkpoint.finish(g, paid, PaidInitiation::resume, |paid| {
         crate::effects::Task::PaidInitiation(Box::new(paid))
     })
