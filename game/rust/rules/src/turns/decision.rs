@@ -6,15 +6,17 @@ use crate::{Side, TriggerPlan, Uid, observation::Observation, priority::WindowPo
 #[derive(Clone)]
 pub struct DecisionPoint {
     current: Box<Snapshot>,
-    input: Input,
+    mode: DecisionMode,
 }
 
-// A recording is an authenticated view, even if its game has not ended.
-// Only the checkpoint reader can reopen it as an interactive position.
+/// What the caller can do with this materialization. Never persisted.
+/// A verified head can be closed even when its decision cannot resume.
+/// A historical frame, including one of the same game, cannot be closed.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Input {
-    Interactive,
+pub enum DecisionMode {
+    Resume,
     Playback,
+    ConcedeOnly(Side),
 }
 
 #[derive(Clone)]
@@ -40,28 +42,26 @@ pub enum Selection<'a> {
 
 impl DecisionPoint {
     pub fn new(game: Game) -> Self {
-        let menu = game.actions();
-        Self {
-            current: Box::new(Snapshot { game, menu }),
-            input: Input::Interactive,
-        }
+        Self::with_mode(game, DecisionMode::Resume)
     }
 
-    /// A historical frame must never invent offers using today's rules.
-    pub fn playback(game: Game) -> Self {
-        Self {
+    /// Bind the permitted input once, before issuing any rules offers.
+    pub fn with_mode(game: Game, mode: DecisionMode) -> Self {
+        let mut point = Self {
             current: Box::new(Snapshot {
                 game,
                 menu: Vec::new(),
             }),
-            input: Input::Playback,
-        }
+            mode,
+        };
+        point.refresh();
+        point
     }
 
     fn live(&mut self) -> Result<&mut Snapshot> {
-        match self.input {
-            Input::Interactive => Ok(&mut self.current),
-            Input::Playback => Err("No live decision"),
+        match self.mode {
+            DecisionMode::Resume => Ok(&mut self.current),
+            DecisionMode::Playback | DecisionMode::ConcedeOnly(_) => Err("No live decision"),
         }
     }
 
@@ -107,7 +107,7 @@ impl DecisionPoint {
     /// Replacing an offer does not necessarily advance the decision number.
     /// Keep observation-only changes separate from eligibility changes.
     fn refresh(&mut self) {
-        if self.input == Input::Interactive {
+        if self.mode == DecisionMode::Resume && !self.game().is_finished() {
             self.current.menu = self.current.game.actions();
         }
     }
@@ -158,7 +158,10 @@ impl DecisionPoint {
     }
 
     pub fn concede(&mut self, side: Side) -> Result<()> {
-        let game = &mut self.live()?.game;
+        if self.mode != DecisionMode::Resume && self.mode != DecisionMode::ConcedeOnly(side) {
+            return Err("No live decision");
+        }
+        let game = &mut self.current.game;
         if game.is_finished() {
             return Err("Match finished");
         }

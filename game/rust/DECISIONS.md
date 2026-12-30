@@ -140,6 +140,13 @@ Changing a future funding preference cannot reopen an existing payment.
 An authenticated playback frame has no interactive offer, even when its
 recorded position still has a player to act.
 
+Opening a frame also binds its [permitted input](rules/src/turns/decision.rs).
+Only a live decision can issue offers. A [verified current Heist head](server/src/native/matches/timeline/storage.rs)
+with a retired continuation can still accept the Runner's stamped
+concession once. That head cannot accept ordinary choices. A replay of
+the same frame cannot concede. The server checks ownership and retirement
+before granting this permission. It never writes the permission into a save.
+
 The seat's [observation](rules/src/observation/offers.rs) projects
 [typed actions and purposes](rules/src/terms/names.rs). A row choice
 can order, fire, copy, break or preserve a row. A preserved row never

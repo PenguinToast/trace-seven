@@ -181,6 +181,9 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 - [Live decisions](rust/DECISIONS.md#the-position-that-issued-a-choice)
   replace their offers when priority splits without advancing the
   revision. Changing timing on a replay still leaves it read-only.
+  The [Heist recovery test](rust/server/src/native/matches/heist/tests/recovery.rs)
+  checks that only the owner can close a verified retired head, once.
+  A damaged frame, an ordinary move and a second concession all fail.
   Catalog tests check printed purposes and the distinction between
   copying, firing and keeping a subroutine.
 - [Archives orders](rust/server/src/native/matches/plan/archives/tests/quick.rs)

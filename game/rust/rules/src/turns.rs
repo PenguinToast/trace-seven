@@ -5,7 +5,7 @@ use Side::{Corp, Runner};
 mod decision;
 #[cfg(feature = "test-fixtures")]
 pub use decision::Snapshot as DecisionSnapshot;
-pub use decision::{DecisionPoint, Selection as DecisionSelection};
+pub use decision::{DecisionMode, DecisionPoint, Selection as DecisionSelection};
 
 pub(crate) enum Batch {
     Single,

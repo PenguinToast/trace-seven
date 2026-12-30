@@ -48,7 +48,8 @@ pub mod puzzle;
 mod save;
 #[cfg(feature = "checkpoint")]
 pub use save::{
-    Binding, Failure, Frame, MAX_DELTAS, ProjectionSource, write_execution_terms, write_offer,
+    Binding, Failure, Frame, MAX_DELTAS, Mode as DecisionMode, ProjectionSource,
+    write_execution_terms, write_offer,
 };
 
 #[derive(Clone)]

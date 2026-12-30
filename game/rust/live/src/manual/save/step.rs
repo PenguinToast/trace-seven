@@ -278,7 +278,9 @@ impl Binding<'_> {
         Ok(self.frame(raw, signature, logical, base))
     }
 
-    fn load<A: DeserializeOwned>(
+    /// The caller establishes head and seat authority. Every mode still
+    /// authenticates the branch and binds the recorded position.
+    pub fn load_step<A: DeserializeOwned>(
         &self,
         frame: &Frame,
         mode: Mode,
@@ -294,7 +296,7 @@ impl Binding<'_> {
         &self,
         frame: &Frame,
     ) -> Result<(ManualMatch, A), Failure> {
-        self.load(frame, Mode::Resume)
+        self.load_step(frame, Mode::Resume)
     }
 
     /// Restore the recorded board for historical playback. The returned
@@ -303,6 +305,6 @@ impl Binding<'_> {
         &self,
         frame: &Frame,
     ) -> Result<(ManualMatch, A), Failure> {
-        self.load(frame, Mode::Playback)
+        self.load_step(frame, Mode::Playback)
     }
 }

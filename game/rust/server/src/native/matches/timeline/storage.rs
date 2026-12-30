@@ -143,10 +143,7 @@ impl Offsets {
     }
 }
 
-pub(super) enum Mode {
-    Playback,
-    Resume,
-}
+pub(super) use trace7_live::manual::DecisionMode as Mode;
 
 fn action(decision: Option<&Decision>) -> (Side, &str) {
     decision.map_or((Side::Corp, "opening"), |d| (d.by, d.kind()))
@@ -320,11 +317,15 @@ impl Match {
     fn decode(&self, frame: &Frame, mode: Mode) -> Result<(ManualMatch, Facts)> {
         let rev = frame.step() as i32;
         let binding = self.binding(rev);
-        let (game, facts): (_, Facts) = match mode {
-            Mode::Playback => binding.read_step(frame),
-            Mode::Resume => binding.resume_step(frame),
+        if let Mode::ConcedeOnly(side) = mode
+            && (rev != self.head
+                || !self.is_heist()
+                || side != Side::Runner
+                || self.winner.is_some())
+        {
+            return Err(ARCHIVE.into());
         }
-        .map_err(|_| ARCHIVE)?;
+        let (game, facts): (_, Facts) = binding.load_step(frame, mode).map_err(|_| ARCHIVE)?;
         // The summary may be read independently for profiles and rematches.
         // It cannot override the outcome sealed into this branch's head.
         if rev == self.head && game.trusted_game().result() != self.winner {
@@ -610,9 +611,14 @@ impl Match {
         if !retired {
             return Err(ARCHIVE.into());
         }
-        // Playback rechecks the registry, deck scope, capabilities and
-        // generation, skipping only validation of the live continuation.
-        let (game, point) = self.read(frame, parent.as_ref(), None, Mode::Playback)?;
+        // Only this verified, retired head permits closing the game. It
+        // has no playable offers and a replay never inherits that right.
+        let (game, point) = self.read(
+            frame,
+            parent.as_ref(),
+            None,
+            Mode::ConcedeOnly(Side::Runner),
+        )?;
         if game.trusted_game().heist.is_none() || game.trusted_game().is_finished() {
             return Err(ARCHIVE.into());
         }

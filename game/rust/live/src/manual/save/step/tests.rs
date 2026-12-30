@@ -52,6 +52,23 @@ fn replay_and_resume_follow_the_selected_fork_after_a_mulligan() {
     assert!(replay.apply(Side::Runner, 1, 0).is_err());
     assert!(replay.concede(Side::Runner).is_err());
     assert_eq!(replay.revision(), 1);
+    // The exact same frame can be the verified head of a game that can
+    // only be closed. Even the designated seat cannot play it forward.
+    let (mut head, _): (_, String) = at(9)
+        .load_step(&frame, Mode::ConcedeOnly(Side::Runner))
+        .unwrap();
+    head.set_priority([true; 2], true, true);
+    assert!(head.menu(Side::Runner).is_empty());
+    assert!(head.apply(Side::Runner, 1, 0).is_err());
+    assert!(head.concede(Side::Corp).is_err());
+    assert_eq!(head.revision(), 1);
+    head.concede(Side::Runner).unwrap();
+    assert_eq!(
+        head.trusted_game().result(),
+        Some(trace7_rules::GameResult::Won(Side::Corp))
+    );
+    assert!(head.concede(Side::Runner).is_err());
+    assert_eq!(head.revision(), 2);
     let (mut live, _): (_, String) = at(9).resume_step(&frame).unwrap();
     assert_eq!(seats(&live), views);
     live.apply(Side::Runner, 1, 1).unwrap();

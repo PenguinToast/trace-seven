@@ -221,10 +221,7 @@ pub struct Binding<'a> {
     pub step: u32,
 }
 
-enum Mode {
-    Resume,
-    Playback,
-}
+pub use trace7_rules::DecisionMode as Mode;
 
 impl Binding<'_> {
     fn scope(&self) -> [&[u8]; 4] {
@@ -251,21 +248,19 @@ impl Binding<'_> {
         }
         match mode {
             Mode::Resume => p.game.bind(self.seed, self.formats),
-            Mode::Playback => p.game.bind_recording(self.seed, self.formats),
+            Mode::Playback | Mode::ConcedeOnly(_) => p.game.bind_recording(self.seed, self.formats),
         }
         .map_err(|_| Failure::Unsupported)?;
-        let game = if matches!(mode, Mode::Resume) && !p.game.is_finished() {
-            let live = ManualMatch::interactive(*p.game);
-            if live.point.menu().is_empty() {
-                return Err(Failure::Corrupt);
-            }
-            live
-        } else {
-            ManualMatch {
-                point: super::DecisionPoint::playback(*p.game),
-                instance: Default::default(),
-            }
+        let game = ManualMatch {
+            point: super::DecisionPoint::with_mode(*p.game, mode),
+            instance: Default::default(),
         };
+        if mode == Mode::Resume
+            && !game.trusted_game().is_finished()
+            && game.point.menu().is_empty()
+        {
+            return Err(Failure::Corrupt);
+        }
         Ok((game, p.annotation))
     }
 }
