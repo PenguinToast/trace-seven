@@ -80,7 +80,12 @@ export function DeckPreview({ id, deck, opponent, row, issues, sharedRules, seat
   const card = cards[deck.identity]
   const name = library[id] ? t(catalogKey(deck.name)) : deck.name
   const identity = secondaryIdentity(name, localize(card).title, card)
-  const subtitle = <><span className="ws-faction">{t(faction(deck))}</span>{identity && ' · ' + identity}</>
+  // A browser translator may move text under its own wrapper. Keep each
+  // optional part in an element when switching decks or sparring formats.
+  const subtitle = <>
+    {!seat?.factions && <span className="ws-faction">{t(faction(deck))}</span>}
+    {identity && <span>{seat?.factions ? identity : ' · ' + identity}</span>}
+  </>
   const expanded = row ? row.expanded : open
   useLayoutEffect(() => {
     // A row near the bottom can expand below the visible part of the list.
@@ -102,14 +107,14 @@ export function DeckPreview({ id, deck, opponent, row, issues, sharedRules, seat
       </> : seat ? <div className="seatHeading">
         <small>{seat.caption}</small>
         <h3>{seat.change ? <ChangeDeck {...seat.change} name={name} /> : name}</h3>
-        {seat.factions ? identity : subtitle}
+        {subtitle}
       </div> : <div><h3>{name}</h3>{subtitle}</div>}
     </div>
     {seat?.factions}
     {!row && <div className="deckExtras">
       <button className="seatDetails bare" aria-expanded={expanded} aria-label={t('{0} details', { 0: opaque(name) })}
         onClick={() => expand(!open)}>
-        <Glyph name="chevron" />{t(open ? 'Hide details' : 'Deck details')}
+        <Glyph name="chevron" /><span>{t(open ? 'Hide details' : 'Deck details')}</span>
       </button>
       <InspectDeck id={id} deck={deck} />
     </div>}

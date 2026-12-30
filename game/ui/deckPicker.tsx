@@ -135,13 +135,11 @@ export function Level({ value, change, skirmish, neural }: {
   const id = useId()
   const options = skillLabels.map((_, i) => i)
   if (skirmish && neural) options.push(neuralLevel)
+  const description = t(skirmish && (value === 2 || value === neuralLevel) ? 'Knows your decklist' : plans[value])
   return <div className="skillPicker">
     <div className="skillHeading">
       <strong id={id}>{t('Opponent skill')}</strong>
-      <span role="status">
-        {value === neuralLevel && t('Experimental') + ' · '}
-        {t(skirmish && (value === 2 || value === neuralLevel) ? 'Knows your decklist' : plans[value])}
-      </span>
+      <span role="status">{value === neuralLevel ? t('Experimental') + ' · ' + description : description}</span>
     </div>
     <ChoiceGroup value={value} className="skillOptions" role="radiogroup" aria-labelledby={id}>
       {options.map(i => <label key={i}>

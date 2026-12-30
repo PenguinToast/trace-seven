@@ -171,6 +171,25 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Browser translation during Skirmish setup · December 30, 2026
+
+On build 440, wrapping a deck identity, a filter count or an opponent skill
+description in another element reproduced the same five React frames when
+the text disappeared. The trace alone cannot distinguish these cases.
+Clearing filters could close the deck picker. A second change during
+recovery could leave the retry button on screen.
+
+Keep optional labels in their own elements and update a changing description
+as one string. The [Skirmish check](tests/audit/skirmishRecovery.mjs) now
+wraps text before switching formats, toggling deck details, changing skill
+and clearing filters. It uses a simulated Neural option and deals once
+against Medium. The original setup stays mounted throughout.
+
+That check and a separate label and filter walkthrough in both Skirmish
+and Deck workshop each passed all 80 emulated profiles, including short
+landscape phones and every iPhone Duo layout. These checks simulate edits
+to text nodes. They do not identify a specific translation tool.
+
 ### Program memory in Deck workshop · December 30, 2026
 
 All 80 emulated Chromium and WebKit profiles above passed with local

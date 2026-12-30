@@ -169,7 +169,7 @@ export function DeckFilters({ filters: f, manager, children }: LabelTools & { ch
     f.sort !== 'default' && t(sorts[f.sort]),
   ].filter(Boolean)
   const labelButton = <button className="orgMore" aria-haspopup="dialog" onClick={() => openLabels(true)}>
-    <Glyph name="label" />{t('Labels')}{f.labels.length ? ' · ' + f.labels.length : ''}
+    <Glyph name="label" /><span>{t('Labels') + (f.labels.length ? ' · ' + f.labels.length : '')}</span>
   </button>
   // Promote additional selected labels but don't swap button positions on each tap.
   const quick = useMemo(() => {
@@ -194,8 +194,8 @@ export function DeckFilters({ filters: f, manager, children }: LabelTools & { ch
         title={[...fields, ...labelNames(f.catalog, f.labels)].join(' · ') || t('Filters')}
         data-active={!!fields.length || undefined} onClick={() => show(true)}>
         <Glyph name="settings" /><span>{fields[0] || t('Filters')}</span>
-        {fields.length > 1 && '+' + (fields.length - 1)}
-        {!!f.labels.length && <b className="orgCompact">· {f.labels.length}</b>}
+        {fields.length > 1 && <bdi>{'+' + (fields.length - 1)}</bdi>}
+        {!!f.labels.length && <b className="orgCompact">{'· ' + f.labels.length}</b>}
       </button>
     </div>
     {!!f.choices.length && <div className="orgLabels" role="group" aria-label={t('Match all selected labels')}>

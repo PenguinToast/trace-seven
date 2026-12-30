@@ -2905,5 +2905,12 @@
     "changes": [
       "In Hard Skirmish, the Corp bot can now leave an agenda installed when the Runner spends their last click on a run and can’t pay to steal it."
     ]
+  },
+  {
+    "id": "skirmish-browser-translation",
+    "title": "Skirmish setup",
+    "changes": [
+      "If your browser translates the Skirmish page, changing formats or clearing deck filters no longer resets the screen."
+    ]
   }
 ]
