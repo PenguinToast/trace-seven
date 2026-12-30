@@ -359,7 +359,9 @@ impl Seat<'_> {
                 return id.card().kind == Kind::Agenda && eligible(id);
             }
             let Some(list) = self.opponent else {
-                return false;
+                // With no list a covered prize is uncertain, but the
+                // rezzed defense and its ability to remove it are public.
+                return self.unknown_prize(face);
             };
             let mut agendas = list
                 .keys()

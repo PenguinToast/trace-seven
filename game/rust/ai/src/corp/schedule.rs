@@ -69,9 +69,12 @@ pub(super) fn mandatory_draw(agenda: &Seen) -> i64 {
 }
 
 pub(super) fn regular(card: &Seen) -> bool {
+    (3..=5).contains(&left(card)) && fixed_cost(card)
+}
+
+pub(super) fn fixed_cost(card: &Seen) -> bool {
     agenda(card)
         && card.counters.advancement == 0
-        && (3..=5).contains(&left(card))
         && rules(card).is_some_and(|d| {
             d.requirement.is_none()
                 && !d.scoring.is_some_and(|s| s.cost_restriction.is_some())

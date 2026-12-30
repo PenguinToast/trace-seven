@@ -37,6 +37,9 @@ pub(super) struct Knowledge {
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     misses: BTreeMap<String, Misses>,
     flood: Option<Flood>,
+    // A successful run alone does not say whether the Corp saved an agenda.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    withdrawal: Option<Withdrawal>,
     shown_cards: ShownCards,
     /// Public facedown slots. True means observed arriving from unseen R&D.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -99,6 +102,28 @@ struct Flood {
     turn: u32,
     points: i64,
     count: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct Withdrawal {
+    server: String,
+    turn: u32,
+    points: i64,
+    deck: i64,
+    cash: i64,
+    repeated: bool,
+}
+
+impl Withdrawal {
+    // The returned prize replaces a mandatory draw. A lower Runner balance
+    // means the repeated threat is still draining the attacker.
+    fn renewed(&self, v: &Observation, server: &str) -> bool {
+        self.server == server
+            && self.turn.checked_add(1) == Some(v.turn)
+            && self.points == v.corp.points
+            && self.deck == v.corp.deck
+            && self.cash <= v.runner.credits
+    }
 }
 
 fn rival(v: &Observation) -> &Player {
@@ -199,6 +224,28 @@ impl Knowledge {
     }
 
     pub(super) fn remember(&mut self, v: &Observation, level: u8, selected: &Offer) {
+        if level == ARCHITECT
+            && v.side.is_corp()
+            && selected.kind == trace7_rules::observation::OfferKind::Select
+            && super::agenda(selected)
+            && let Some(run) = &v.run
+            && v.focus
+                .as_ref()
+                .and_then(crate::runner::access_trace::escape)
+                .is_some()
+        {
+            self.withdrawal = Some(Withdrawal {
+                server: run.server.clone(),
+                turn: v.turn,
+                points: v.corp.points,
+                deck: v.corp.deck,
+                cash: v.runner.credits,
+                repeated: self
+                    .withdrawal
+                    .as_ref()
+                    .is_some_and(|w| w.renewed(v, &run.server)),
+            });
+        }
         if level == ARCHITECT
             && !v.side.is_corp()
             && v.phase == "access"
@@ -449,6 +496,12 @@ impl Knowledge {
                 count: self.flood_turns() + 1,
             });
         }
+    }
+
+    pub(super) fn repeated_withdrawal(&self, v: &Observation, server: &str) -> bool {
+        self.withdrawal
+            .as_ref()
+            .is_some_and(|w| w.repeated && w.renewed(v, server))
     }
 
     pub(super) fn flood_turns(&self) -> u32 {

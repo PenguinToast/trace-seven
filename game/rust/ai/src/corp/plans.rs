@@ -100,6 +100,54 @@ impl Seat<'_> {
         }
     }
 
+    // An agenda that keeps returning to R&D consumes our next draw. Spend a
+    // spare click looking for a way through, retaining the option to stage
+    // this same threat and win next turn if the Runner ignores it.
+    fn draw_after_withdrawals(&self, a: &Offer) -> Option<usize> {
+        let v = self.view;
+        if a.kind != OfferKind::Play
+            || !agenda(a)
+            || !self
+                .memory
+                .knowledge
+                .repeated_withdrawal(v, a.server.as_deref()?)
+            || self.opponent.is_none()
+            || self.clicks < 2
+            || v.corp.distinct_actions.is_some()
+            || !self.safe_optional_draw(1, 0)
+            || self.spends_last_turns(1)
+            || self.exposes_top(1)
+        {
+            return None;
+        }
+        let site = self.server(a.server.as_deref()?);
+        let card = self.hand.iter().find(|p| Some(&p.uid) == a.card.as_ref())?;
+        let id = card.id?;
+        let need = left(card);
+        let cash = self.credits - cost(a);
+        let guard = self.scoring_guard(site, self.guard(site, cash), cash);
+        // Price the attack with the defenses we could rez. If the Runner
+        // stays out, those credits instead remain available for advances.
+        // Use the live requirement, including discounts below three.
+        let spare = self.clicks - 1 - action_clicks(a) - schedule::Advances::early(need, 0);
+        if !schedule::fixed_cost(card)
+            || need == 0
+            || spare < 0
+            || !near_win(&v.corp, i64::from(id.card().points?))
+            || !schedule::advances_fit(id, self.first_advance_income(), cash + spare, 0, need)
+            || !site.root.iter().any(|p| {
+                p.rezzed && !p.suppressed && crate::runner::access_trace::escape(p).is_some()
+            })
+            || !self.contest_within(site, id, guard, self.runner_turn_clicks() - 1)
+            || !self.remaining_corp_deck()?.keys().any(|&p| race::answer(p))
+        {
+            return None;
+        }
+        v.offers
+            .iter()
+            .position(|o| o.kind == OfferKind::Draw && legal(o))
+    }
+
     pub(super) fn compare_turn(&self, menu: &crate::Menu) -> Option<usize> {
         let c = &self.view.corp;
         let actions = &self.view.offers;
@@ -417,9 +465,11 @@ impl Seat<'_> {
         let first = plans.best()?;
         if score.is_none()
             && !exposed
-            && let Some(income) = self.earn_before_first_counter(first)
+            && let Some(setup) = self
+                .earn_before_first_counter(first)
+                .or_else(|| self.draw_after_withdrawals(&actions[first]))
         {
-            return Some(income);
+            return Some(setup);
         }
         Some(first)
     }

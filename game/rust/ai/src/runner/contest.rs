@@ -609,6 +609,14 @@ impl Seat<'_> {
                 return 0;
             }
             denied(id)
+        } else if self.opponent.is_none() && self.unknown_prize(face) {
+            // With no list, don't assume a particular agenda or its
+            // cost. Contest a possible win even without removal money.
+            if face.counters.advancement > 0 && self.corp_match_point() {
+                self.memory.knowledge.remote(self.view, site, None).estimate
+            } else {
+                0.
+            }
         } else if self.unknown_prize(face) {
             self.remote_budget(site, self.credits, bank)
                 .map_or(0., |f| f.candidates().map(|(id, q)| q * denied(id)).sum())

@@ -406,3 +406,62 @@ fn convert_single_net_to_core_but_leave_a_lethal_hit_intact() {
         }
     }
 }
+
+#[test]
+fn use_a_spare_click_for_new_protection_after_consecutive_withdrawals() {
+    for discounted in [false, true] {
+        let mut t = setup();
+        if discounted {
+            t.identity("reboot_gandiva_therapeutics_tailored_security");
+        }
+        t.game.runner.credits = 2;
+        t.game.corp.points = t.game.goal - 1;
+        t.game.corp.credits = 6;
+        t.game.corp.deck.truncate(4);
+        let shield = t.live("reboot_the_sisters", "new");
+        let site = t.site(shield);
+        t.live("reboot_mastiff", &site);
+        t.top("wall_of_static");
+        let agenda = t.add("project_vitruvius");
+        t.own = super::super::office::pool(&[
+            ("project_vitruvius", 1),
+            ("reboot_the_sisters", 1),
+            ("reboot_mastiff", 1),
+            ("wall_of_static", 1),
+            ("hedge_fund", 4),
+        ]);
+        for _ in 0..2 {
+            assert_eq!(t.act().server.as_ref(), Some(&site));
+            t.game.runner.credits = 5;
+            t.game.runner.clicks = 1;
+            run(&mut t, &site);
+            t.settle();
+            assert_eq!(t.game.runner.credits, 2);
+            assert_eq!(t.game.corp.deck[0].uid, agenda);
+            t.memory = serde_json::from_slice(&serde_json::to_vec(&t.memory).unwrap()).unwrap();
+            t.game.side = Corp;
+            t.game.active = Corp;
+            t.next_turn();
+            t.game.draw(Corp, 1).unwrap();
+            t.settle();
+        }
+        // Preserve the threat if the draw would consume the installation click.
+        t.game.corp.clicks = 1;
+        assert_eq!(t.pick().card, t.handle(agenda));
+        if !discounted {
+            t.game.corp.clicks = 4;
+            assert_eq!(t.pick().card, t.handle(agenda));
+        }
+        t.game.corp.clicks = 3;
+        assert_eq!(t.act().kind, "draw");
+        let moves = [t.act().id, t.pick().id];
+        assert!(
+            moves.contains(&id("project_vitruvius").ok()),
+            "{discounted} {moves:?}"
+        );
+        assert!(
+            moves.contains(&id("wall_of_static").ok()),
+            "{discounted} {moves:?}"
+        );
+    }
+}

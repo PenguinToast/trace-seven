@@ -8,7 +8,7 @@ pub(super) fn transaction(card: &Seen) -> Option<i64> {
     (terms.credits > 0).then_some(terms.credits)
 }
 
-fn answer(id: PrintId) -> bool {
+pub(super) fn answer(id: PrintId) -> bool {
     id.card().kind == Kind::Ice
         || definition(id).is_some_and(|d| {
             d.ai.iter().any(|h| matches!(h, Hint::Scoring(_)))

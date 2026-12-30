@@ -221,14 +221,16 @@ impl Seat<'_> {
         {
             (saving * TRASH_CREDIT as f64).round() as i64
         } else if site
-            && self.opponent.is_some()
-            && (runner::access_trace::restriction(accessed).is_some()
-                || (!accessed.suppressed && runner::access_trace::escape(accessed).is_some())
-                || accessed.print().is_some_and(|id| {
-                    prizes::SiteTax::from_print(id) != prizes::SiteTax::default()
-                }))
+            && ((!accessed.suppressed
+                && (self.opponent.is_some() || (self.level == ARCHITECT && accessed.rezzed))
+                && runner::access_trace::escape(accessed).is_some())
+                || self.opponent.is_some()
+                    && (runner::access_trace::restriction(accessed).is_some()
+                        || accessed.print().is_some_and(|id| {
+                            prizes::SiteTax::from_print(id) != prizes::SiteTax::default()
+                        })))
         {
-            // A tax paid on every subsequent steal is worth removing.
+            // Remove a persistent tax or a defense that can move future prizes.
             260
         } else if site && self.opponent.is_some() && crate::corp::local_discount(accessed) > 0 {
             // Removing a persistent local discount also closes the next

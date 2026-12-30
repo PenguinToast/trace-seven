@@ -2971,5 +2971,13 @@
     "changes": [
       "In Hard Skirmish, the Corp bot can now reserve one defended remote server for an agenda and install assets in the others."
     ]
+  },
+  {
+    "id": "hard-agendas-returned-to-rd",
+    "title": "Agendas that return to R&D",
+    "changes": [
+      "On Hard, the Runner bot can now save up to trash an upgrade that sends an agenda back to R&D before access, even without the Corp’s decklist.",
+      "On Hard, if the Corp bot keeps returning the same agenda to R&D without scoring it, it can now use a spare click to draw a card."
+    ]
   }
 ]

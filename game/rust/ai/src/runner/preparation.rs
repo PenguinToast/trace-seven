@@ -742,6 +742,19 @@ impl Seat<'_> {
                 if can_bank {
                     add(i, true, step.income + 1, drawn);
                 }
+                // A second click can repeat an unrestricted income ability.
+                // Do not count a different mode, a one-shot or a limited use twice.
+                if step.income > 1
+                    && cost(action) == 0
+                    && action.kind == OfferKind::Ability
+                    && action
+                        .direct_ability()
+                        .and_then(crate::income::repeatable_gain)
+                        == Some(step.income)
+                    && self.credits + 2 * step.income <= i64::from(i16::MAX)
+                {
+                    add(i, true, 2 * step.income, drawn);
+                }
                 if let Some(first) = draw
                     && after_draw != drawn
                 {

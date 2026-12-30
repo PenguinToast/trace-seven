@@ -168,6 +168,19 @@ or an empty R&D still favors returning it. If the Runner can strip the
 defense and run again, the Corp protects the agenda now. Otherwise
 the Corp can reconsider on the next successful run.
 
+Two withdrawals from the same remote on consecutive turns can leave both
+sides stuck. Hard Corp remembers the actual withdrawals. If its score and
+R&D size stay the same and the Runner is still able to pay for the run,
+it can spend a spare click looking for new protection. It checks that
+the list still has an answer, the Runner’s credits are holding steady
+or increasing, and the agenda can still win next turn if left alone.
+
+Hard Runner can plan to trash a rezzed upgrade that moves a possible
+agenda before access, even without the Corp’s decklist. It budgets for
+both the run and the trash. Two setup clicks can use the same unrestricted
+income ability twice. If the Runner has to contest a possible winning
+score immediately, it can still run without enough to trash the upgrade.
+
 When [placing an asset](rust/ai/src/corp/assets.rs) in Hard Skirmish,
 the Corp compares legal destinations for the same copy at the same cost.
 If an agenda is in HQ or known on top of R&D, it keeps the strongest

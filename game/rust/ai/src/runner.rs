@@ -1154,9 +1154,8 @@ impl Seat<'_> {
                 // discount at the live removal bid after passage.
                 if remote
                     && self.level == ARCHITECT
-                    && self.opponent.is_some()
                     && breach.arrival.is_some()
-                    && (crate::corp::local_discount(p) > 0
+                    && (self.opponent.is_some() && crate::corp::local_discount(p) > 0
                         || p.rezzed && !p.suppressed && access_trace::escape(p).is_some())
                 {
                     return (self.removal_reward(p) + 5) / 10;

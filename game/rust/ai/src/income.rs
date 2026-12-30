@@ -217,6 +217,15 @@ pub(crate) fn draw_cap(d: &Definition) -> Option<i64> {
         .min()
 }
 
+/// Credits from repeating this particular button for another click.
+pub(crate) fn repeatable_gain(a: &trace7_rules::cards::Ability) -> Option<i64> {
+    let [Effect::Gain(n)] = a.effects() else {
+        return None;
+    };
+    (matches!(a.cost, Cost::Click(1)) && !a.once && a.requirement.is_none() && a.extra.is_none())
+        .then_some(i64::from(*n))
+}
+
 /// Regular credits bought with one unrestricted click. Used when
 /// purchasing an income engine and rebuilding either seat's estimate of
 /// the Runner's bank after a contest.
@@ -224,16 +233,7 @@ pub(crate) fn repeatable_rate(id: PrintId) -> i64 {
     definition(id)
         .into_iter()
         .flat_map(|d| d.abilities.iter())
-        .filter_map(|a| {
-            let [Effect::Gain(n)] = a.effects() else {
-                return None;
-            };
-            (matches!(a.cost, Cost::Click(1))
-                && !a.once
-                && a.requirement.is_none()
-                && a.extra.is_none())
-            .then_some(i64::from(*n))
-        })
+        .filter_map(repeatable_gain)
         .max()
         .unwrap_or(1)
         .max(1)

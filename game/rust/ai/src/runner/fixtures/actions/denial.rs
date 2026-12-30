@@ -659,3 +659,76 @@ fn fund_removal_when_a_successful_run_would_move_the_prize_before_access() {
         assert_eq!(Some(p.game.corp.deck[0].id), id("reboot_fetal_ai").ok());
     }
 }
+
+#[test]
+fn prepare_removal_of_a_visible_withdrawal_defense_without_a_decklist() {
+    for (bank, clicks, uses) in [(3, 3, 2), (5, 2, 1), (7, 1, 0), (3, 1, 0)] {
+        let mut p = access_position(json!({
+            "clicks":clicks, "rig":["magnum_opus"],
+            "runner":{"credits":bank,"hand":["inti","inti","inti"]},
+            "corp":{"credits":8,"hand":[]},
+            "servers":[
+                {"id":"rd","ice":[{"id":"reboot_monarch","rezzed":true}]},
+                {"id":"remote1","ice":[{"id":"reboot_mastiff","rezzed":true}],"root":[
+                    {"id":"nisei_mk_ii","counters":{"advancement":1}},
+                    {"id":"reboot_the_sisters","rezzed":true}
+                ]}
+            ]
+        }));
+        p.own = registered("spar-shaper");
+        p.practice = false;
+        p.game.runner.deck.clear();
+        p.game.corp.points = 5;
+        let state = (bank, clicks);
+        for _ in 0..uses {
+            let a = p.step();
+            assert_eq!(
+                (a.kind, a.id),
+                (OfferKind::Ability, Some(id("magnum_opus").unwrap())),
+                "{state:?} {:?} {:?}",
+                a.kind,
+                a.server
+            );
+            settle(&mut p);
+        }
+        let a = p.step();
+        assert_eq!(
+            a.server.as_deref(),
+            Some("remote1"),
+            "{state:?} {:?} {:?}",
+            a.kind,
+            a.id
+        );
+        for _ in 0..100 {
+            if p.game.phase == Phase::Action {
+                break;
+            }
+            if p.game.side == Runner {
+                p.step();
+            } else if p
+                .observe()
+                .offers
+                .iter()
+                .any(|a| a.kind == "select" && a.id == id("nisei_mk_ii").ok())
+            {
+                p.choose(|a| a.kind == "select" && a.id == id("nisei_mk_ii").ok());
+            } else {
+                p.pass();
+            }
+        }
+        assert_eq!(
+            Some(p.game.corp.deck[0].id),
+            id("nisei_mk_ii").ok(),
+            "{state:?}"
+        );
+        assert_eq!(
+            p.game
+                .corp
+                .discard
+                .iter()
+                .any(|p| Some(p.id) == id("reboot_the_sisters").ok()),
+            bank + uses * 2 >= 7,
+            "{state:?}"
+        );
+    }
+}
