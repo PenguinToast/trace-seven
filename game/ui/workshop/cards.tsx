@@ -90,7 +90,7 @@ export function Quantity({ card, count: n, deck, setCount, choose }: CardRowProp
 export const CardRow = memo(function CardRow(props: CardRowProps & { influenceCost: number; inspect: (card: Card) => void }) {
   const cardArt = useCardArt()
   const { card, compact, count, deck, inspect } = props
-  const { title: name, t, translate } = useLanguage()
+  const { title: name, t, translate, text } = useLanguage()
   const title = cardLabel(name(card))
   const id = cards[deck.identity]
   const max = copyLimit(id, card, deck.format)
@@ -109,8 +109,10 @@ export const CardRow = memo(function CardRow(props: CardRowProps & { influenceCo
   const type = typeLabel(card.type, t)
   const price = card.points != null ? <span title={t('Advancements / points')}>{card.advancement} / {card.points}<Glyph name="points" /></span>
     : card.cost != null ? <span title={t('Cost')}>{card.cost}<Glyph name="credits" /></span> : null
+  const memory = card.memory == null ? undefined : text(card.memory + '[mu]')
+  const costs = <>{price}{memory && <span className="ws-memory" title={memory}>{card.memory}<Glyph name="memory" /></span>}</>
   const description = [card.points != null ? t('Advancements / points') + ' ' + card.advancement + ' / ' + card.points
-    : card.cost != null && t('Cost') + ' ' + card.cost, type, subtypes, faction, perCopy, warning, effects]
+    : card.cost != null && t('Cost') + ' ' + card.cost, memory, type, subtypes, faction, perCopy, warning, effects]
   return <div className="ws-card" data-faction={card.faction}>
     <button className="bare ws-inspect" data-preview={cardArt(card.art)}
       aria-label={t('Inspect') + ' ' + title} aria-description={description.filter(Boolean).join(' · ')}
@@ -118,11 +120,13 @@ export const CardRow = memo(function CardRow(props: CardRowProps & { influenceCo
       {compact ? <span>
         <strong>{title}</strong>
         {effects && <small className="legality">{effects}</small>}
-        {warning ? <span className="ws-warning">{warning}</span> :
-          <span className="ws-stats">{price}{subtypes && <span className="ws-subtype">{subtypes}</span>}{dots}</span>}
+        {warning && <span className="ws-warning">{warning}</span>}
+        {(!warning || memory) && <span className="ws-stats">{costs}
+          {!warning && subtypes && <span className="ws-subtype">{subtypes}</span>}{!warning && dots}
+        </span>}
       </span> : <>
         <img loading="lazy" src={cardArt(card.art)} alt="" />
-        <span className="ws-heading"><strong>{title}</strong><span className="ws-stats">{price}</span></span>
+        <span className="ws-heading"><strong>{title}</strong><span className="ws-stats">{costs}</span></span>
         <span className="ws-foot">
           <span className="ws-meta">
             {subtypes && <span className="ws-subtype">{traits.map((s, i) =>

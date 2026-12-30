@@ -2891,5 +2891,12 @@
     "changes": [
       "In Hard Skirmish, the Runner bot now avoids repeating runs that refill R&D just because the Corp left an advanced card in a remote server."
     ]
+  },
+  {
+    "id": "program-memory-in-deck-workshop",
+    "title": "Program memory costs",
+    "changes": [
+      "Deck workshop now shows how much memory each program uses next to its install cost, both in the catalog and in your deck."
+    ]
   }
 ]

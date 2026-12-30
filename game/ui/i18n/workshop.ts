@@ -2,6 +2,26 @@ import { messages } from './messages.ts'
 
 // ca, de, es, fr, it, ja, ko, pl, pt, ru, zh-Hans, zh-Hant
 export const workshop = messages({
+  'Program memory costs': [
+    'Memòria dels programes', 'Speicherbedarf von Programmen', 'Memoria de los programas',
+    'Mémoire des programmes', 'Memoria dei programmi', 'プログラムのメモリ使用量',
+    '프로그램 메모리 사용량', 'Zużycie pamięci przez programy', 'Memória dos programas',
+    'Память для программ', '程序的内存占用', '程序的記憶體用量',
+  ],
+  'Deck workshop now shows how much memory each program uses next to its install cost, both in the catalog and in your deck.': [
+    'Al taller de baralles, ara veus quanta memòria fa servir cada programa al costat del cost d’instal·lació, tant al catàleg com a la teva baralla.',
+    'Im Deckbau siehst du jetzt im Katalog und in deinem Deck neben den Installationskosten jedes Programms, wie viel Speicher es benötigt.',
+    'En el taller de mazos, ahora ves cuánta memoria usa cada programa junto a su coste de instalación, tanto en el catálogo como en tu mazo.',
+    'Dans l’atelier de decks, la mémoire utilisée par chaque programme apparaît désormais à côté de son coût d’installation, dans le catalogue comme dans ton deck.',
+    'Nel Laboratorio mazzi, ora vedi quanta memoria usa ogni programma accanto al costo di installazione, sia nel catalogo che nel tuo mazzo.',
+    'デッキ編集で、カード一覧と自分のデッキの両方に、各プログラムのメモリ使用量がインストールコストの横に表示されるようになりました。',
+    '이제 덱 편집에서 카드 목록과 내 덱 모두 각 프로그램의 설치 비용 옆에 메모리 사용량이 표시됩니다.',
+    'W edytorze talii obok kosztu instalacji każdego programu widać teraz, ile pamięci zajmuje. Dotyczy to zarówno katalogu, jak i twojej talii.',
+    'Em Criar baralhos, agora vê a memória que cada programa usa junto ao custo de instalação, tanto no catálogo como no seu baralho.',
+    'В редакторе колод рядом со стоимостью установки каждой программы теперь видно, сколько памяти она занимает. Это видно и в каталоге, и в вашей колоде.',
+    '在组牌工坊中，无论是卡牌目录还是你的牌组，现在都会在每个程序的安装费用旁显示其内存占用。',
+    '在組牌工坊中，無論是卡牌目錄還是你的牌組，現在都會在每個程序的安裝費用旁顯示其記憶體用量。',
+  ],
   'Switching deck formats': [
     'Canvi de format de la baralla', 'Deckformat wechseln', 'Cambio de formato del mazo',
     'Changer de format de deck', 'Cambiare il formato del mazzo', 'デッキのフォーマット変更',

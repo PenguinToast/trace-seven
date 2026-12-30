@@ -174,7 +174,7 @@ dialog[open]:has(.roomWorkshopStart) { width: min(94%, 420px); }
 .ws-results[data-gallery=false] .ws-heading { grid-area: 1 / 2 / 2 / 4; align-self: end; }
 .ws-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
 .ws-heading strong { min-width: 0; }
-.ws-heading .ws-stats { margin: 0; font: 1.06rem cond; color: inherit; }
+.ws-heading .ws-stats { flex: none; margin: 0; font: 1.06rem cond; color: inherit; }
 .ws-foot { grid-area: 2 / 2 / 3 / 3; }
 .ws-inspect:only-child .ws-foot { grid-column-end: 4; }
 .ws-results[data-gallery=false] .ws-card > :nth-child(2) { grid-area: 2 / 3; z-index: 1; }
@@ -227,7 +227,8 @@ dialog[open]:has(.roomWorkshopStart) { width: min(94%, 420px); }
 .ws-results[data-gallery=true] { grid-template-columns: repeat(auto-fill,minmax(min(135px,100%),1fr)); }
 .ws-results[data-gallery=true] .ws-card { flex-direction: column; padding: 4px 4px 9px; }
 .ws-results[data-gallery=true] .ws-inspect { flex-direction: column; text-align: center; gap: 5px; padding: 0; }
-.ws-results[data-gallery=true] :is(.ws-meta, .ws-stats, .ws-foot:not(:has(.ws-warning))) { display: none; }
+.ws-results[data-gallery=true] .ws-heading { flex-direction: column; align-items: center; gap: 3px; }
+.ws-results[data-gallery=true] :is(.ws-meta, .ws-stats:not(:has(.ws-memory)), .ws-foot:not(:has(.ws-warning))) { display: none; }
 .ws-results[data-gallery=true] img { width: 100%; }
 
 /* Deck rows align costs and quantities. Names and warnings can wrap. */

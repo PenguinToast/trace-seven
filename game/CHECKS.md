@@ -171,6 +171,23 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Program memory in Deck workshop · December 30, 2026
+
+All 80 emulated Chromium and WebKit profiles above passed with local
+drafts, simulated guest or account sessions and the built browser files.
+The deck, catalog list and gallery showed the same MU per copy as the
+inspector. Checks covered zero MU, different printings with different
+costs, a format warning, a non-program, quantity changes and the localized
+description on the Inspect button. The release note opened and closed
+across all 80 profiles. The runs rotated through all 13 languages.
+
+Touch, desktop keyboard and mouse, and switching inputs on both mixed
+profiles worked. The inspector stayed open through phone rotation and
+cover-to-inner resizing. Another 49 runs checked the left-hand layout,
+including square windows, short landscape phones and both fold directions.
+These checks used emulation and DOM accessibility attributes. Physical
+devices and screen-reader speech were not tested.
+
 ### Offers, payments and return to play · December 29, 2026
 
 A signed turn preview can disappear when the player changes timing at
