@@ -2912,5 +2912,12 @@
     "changes": [
       "If your browser translates the Skirmish page, changing formats or clearing deck filters no longer resets the screen."
     ]
+  },
+  {
+    "id": "rewind-during-play",
+    "title": "Decision history",
+    "changes": [
+      "The list of earlier decisions now loads even if you leave Rewind open while your opponent plays."
+    ]
   }
 ]

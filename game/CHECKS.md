@@ -171,6 +171,40 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Rewind while play continues · December 30, 2026
+
+Leaving Rewind open used to start a full history read on every revision. In a
+two-seat game with 15 successive updates about 700 ms apart, Chromium and
+WebKit each sent 16 requests. Applying the production account limit to those
+timestamps would reject five reads even with no other traffic. The same
+walkthrough now sends six requests and shows all 17 decisions.
+
+Keep one reader per open dialog, seat, branch and proposal. The first
+request starts immediately. Automatic reads wait for the previous reply
+and at least 2.5 seconds between starts, leaving capacity for other actions.
+A new revision still clears the selection immediately. Only the latest
+revision can display the list or enable a rewind.
+
+When a refresh or proposal replaces a focused control, restore lost focus
+to the dialog. In desktop WebKit, hover the timing help after requesting a
+rewind and press Escape. Only the help should close. The proposal must
+remain open and unanswered.
+
+The [private draw check](tests/audit/rewindMessages.mjs) holds a reply
+across two more moves. Check the request count and spacing, the cleared
+selection, each seat's description and the accepted rewind. The
+[proposal check](tests/audit/resumeOffers.mjs) also exercises decisions
+while the supporting history is late or unavailable. Both walkthroughs
+and the localized release preview passed all 80 emulated layouts, including
+short landscape phones and every iPhone Duo layout. No physical devices
+were tested. In both desktop browsers a second Escape dismissed the dialog
+and each seat could reopen the same unanswered proposal.
+
+Solo games in both browsers covered both hand preferences, 6–13 updates
+across a turn change, resizing with a selection and a successful rewind.
+Each used two history reads. A selection survived resizing and cleared
+when play advanced.
+
 ### Browser translation during Skirmish setup · December 30, 2026
 
 On build 440, wrapping a deck identity, a filter count or an opponent skill

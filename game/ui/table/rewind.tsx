@@ -143,28 +143,59 @@ type Props = {
   answer: (agree: boolean) => void
 }
 
-// Remounted on a new revision so a click cannot confirm a longer rewind than
-// the one shown. Counts use timeline indices, never differences between IDs.
-export function RewindControls({ brief: b, request: r, disabled, updated, rewind, answer }: Props) {
-  const language = useLanguage()
-  const { t, translate } = language
-  const [history, load] = useState<HistoryPoint[]>()
-  const [error, report] = useState('')
-  const [selected, pick] = useState(-1)
-  const list = useRef<HTMLOListElement>(null)
+// A history read costs two seconds of the shared request budget. Open the
+// dialog immediately, then leave room for other commands while play continues.
+const refreshInterval = 2500
+type Decisions = { revision: number; history?: HistoryPoint[]; error?: string }
+
+// One reader per table, seat, branch and proposal. Only the newest revision
+// gets a turn after the preceding read and its refill interval have passed.
+export function RewindControls(props: Props) {
+  const { id, revision } = props.brief
+  const [page, show] = useState<Decisions>()
+  const previous = useRef<{ next: number; done: Promise<void> }>(undefined)
   useEffect(() => {
     let active = true
-    rpc<{ history: HistoryPoint[] }>('history', { match: b.id })
-      .then((data) => {
-        if (active) load(data.history)
-      })
-      .catch((e) => {
-        if (active) report(e.message)
-      })
+    let timer: number | undefined
+    function read() {
+      const next = performance.now() + refreshInterval
+      const done = rpc<{ history: HistoryPoint[] }>('history', { match: id }).then(
+        ({ history }) => { if (active) show({ revision, history }) },
+        e => { if (active) show({ revision, error: e.message }) },
+      )
+      previous.current = { next, done }
+    }
+    const last = previous.current
+    if (!last) read()
+    else void last.done.then(() => {
+      if (!active) return
+      const wait = last.next - performance.now()
+      if (wait > 0) timer = window.setTimeout(read, wait)
+      else read()
+    })
     return () => {
       active = false
+      window.clearTimeout(timer)
     }
-  }, [b.id])
+  }, [id, revision])
+  return <RewindForm key={revision} {...props} page={page?.revision === revision ? page : undefined} />
+}
+
+// A new board can remove the focused row, as can a proposal replacing the
+// Request button. Keep Escape inside the dialog without focusing a vote.
+function keepDialogFocus(element: HTMLElement | null) {
+  const dialog = element?.closest('dialog')
+  if (dialog?.open && document.activeElement === document.body) dialog.focus({ preventScroll: true })
+}
+
+// Remount the selection immediately so a click cannot confirm a longer rewind
+// than the one shown. Counts use timeline indices, never differences between IDs.
+function RewindForm({ brief: b, request: r, disabled, updated, rewind, answer, page }: Props & { page?: Decisions }) {
+  const language = useLanguage()
+  const { t, translate } = language
+  const { history, error } = page ?? {}
+  const [selected, pick] = useState(-1)
+  const list = useRef<HTMLOListElement>(null)
   useLayoutEffect(() => {
     const el = list.current
     if (el) el.scrollTop = el.scrollHeight
@@ -203,7 +234,7 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
     const context = parts ? translate(summary ? parts.board : joinMessages([parts.distance, parts.board]))
       : r.context
     return (
-      <section className="proposal">
+      <section className="proposal" ref={keepDialogFocus}>
         <div className="proposalReview" data-kept={!!r.to || undefined} tabIndex={0}
           role="region" aria-label={t('Review rewind')}>
           <p>{!b.winner && t('Play paused') + ' · '}{own ? t('Waiting for your opponent') : t('Your approval is needed')}
@@ -273,7 +304,7 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
       {!!points.length && timing}
     </p>
   )
-  if (!history) return <p role="status">{t('Loading decisions…')}</p>
+  if (!history) return <p role="status" ref={keepDialogFocus}>{t('Loading decisions…')}</p>
   if (!history.length) return <p>{t('No earlier decisions.')}</p>
   if (!points.length && limit) {
     const previous = history.at(-2)

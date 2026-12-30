@@ -60,7 +60,8 @@ responsive('Resume and rewind a repriced Revolver break', async ({ server, t, op
   const locale = process.env.REWIND_LOCALE ?? locales[next++ % locales.length]
   assert(locales.includes(locale))
   t.diagnostic(locale)
-  const strings = language(locale, locale === 'en' ? undefined : JSON.parse(readFileSync('data/languages/' + locale + '.json')))
+  const pack = locale === 'en' ? {} : JSON.parse(readFileSync('public/packs/locale-' + locale + '.json'))
+  const strings = language(locale, pack.catalog, pack.cards)
   const { id, revision, corp, runner, runKey, watch, stamp } = await oldEncounter(server, t)
   const localized = page => page.locator('html[lang="' + locale + '"] .task').waitFor()
   const [c, r] = await Promise.all([corp, runner].map(peer => open('/match/' + id, peer, locale)))
@@ -70,6 +71,15 @@ responsive('Resume and rewind a repriced Revolver break', async ({ server, t, op
   }
   const confirm = r.locator('.breakConfirm:not([data-trash])')
   const second = r.locator('button.subRow[data-sub="1"]')
+  // Scrolling the row or its new price into view can place either one
+  // under the preceding tap. Make these separate, deliberate gestures.
+  let lastTap = -Infinity
+  async function gesture(input, control) {
+    const wait = 550 - (performance.now() - lastTap)
+    if (touch && wait > 0) await r.waitForTimeout(wait)
+    await input(control)
+    lastTap = performance.now()
+  }
   async function price(n) {
     const cost = n + '₡ + ' + strings.translate(counter(n, 'power'))
     await reachable(confirm)
@@ -195,21 +205,21 @@ responsive('Resume and rewind a repriced Revolver break', async ({ server, t, op
   }
   const fresh = await rejectOld(first)
   await price(2)
-  await press(second)
+  await gesture(press, second)
   await price(1)
-  await choose(confirm)
+  await gesture(choose, confirm)
   await r.locator('.subRow.wasBroken').first().waitFor()
   await state([false, true])
   const remaining = await watch(runner)
   assert.notEqual(quote(remaining.view).key, fresh)
   // Pay the alternative cost for the other subroutine on this branch.
-  await press(r.locator('button.subRow[data-sub="0"]'))
+  await gesture(press, r.locator('button.subRow[data-sub="0"]'))
   const trash = r.locator('.breakConfirm[data-trash]')
   await reachable(trash)
   const trashPrice = (await trash.locator('.quoteSlot > span:first-child').innerText()).replace(/\s+/g, ' ')
   assert(trashPrice.includes('1₡'))
   assert((await trash.getAttribute('aria-label')).includes(strings.text('1₡')))
-  await choose(trash)
+  await gesture(choose, trash)
   await r.locator(`.table[data-revision="${remaining.brief.revision + 1}"]`).waitFor()
 
   // This time the preceding decision is the individual paid break. Its
@@ -220,7 +230,13 @@ responsive('Resume and rewind a repriced Revolver break', async ({ server, t, op
   const kept = await finishHistory(decline, 'rewind-long')
   assert(kept.includes('1₡') && kept.includes(strings.translate(counter(1, 'power'))), kept)
   const undone = await r.locator('.proposal .reviewPoint[data-status="undo"] .decisionTitle').innerText()
-  assert(undone.replace(/\s+/g, ' ').includes(trashPrice), undone)
+  // The quote names the card to trash. History names the breaker first,
+  // then lists the credit and the sacrifice as separate costs.
+  const decision = [
+    strings.title({ id: 'revolver' }), strings.title({ id: 'rototurret' }),
+    strings.translate(msg('Break {0}', msg('#{0}', 1))), '1₡', strings.t('Trash'),
+  ].join(' · ')
+  assert.equal(undone.replace(/\s+/g, ' '), decision)
   await choose(decline)
   await dismissed()
   for (const peer of [corp, runner]) {

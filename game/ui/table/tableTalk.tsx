@@ -381,7 +381,7 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, u
               </div>}
               {(picking || r) && (blocked ? <p role="status">{t(blocked)}</p> : (
                 <RewindControls
-                  key={[b.id, b.branch, b.revision, proposal].join('/')}
+                  key={[b.id, b.side, b.branch, proposal].join('/')}
                   brief={b}
                   request={r}
                   updated={historyStart.revision !== b.revision}

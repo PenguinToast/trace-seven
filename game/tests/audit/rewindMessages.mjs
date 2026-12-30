@@ -16,6 +16,7 @@ responsive('Rewind a private draw from structured history', async ({ server, ope
   const strings = language(locale, locale === 'en' ? undefined : JSON.parse(readFileSync('data/languages/' + locale + '.json')))
   const corp = await server.peer('north')
   const runner = await server.peer('south')
+  t.after(() => { corp.ws.close(); runner.ws.close() })
   const room = await corp.send('room', { format: 'starter', side: 'corp', private: true, spectators: 'off' })
   await runner.send('join', { room, side: 'runner' })
   for (const peer of [corp, runner]) await peer.send('ready', { room, ready: true })
@@ -24,12 +25,47 @@ responsive('Rewind a private draw from structured history', async ({ server, ope
   const { watch, move } = session(match)
   await move(corp, 'keep')
   await move(runner, 'keep')
-  await move(corp, 'credit')
-  const before = await watch(corp)
-  await move(corp, 'draw')
-  const [c, r] = await Promise.all([corp, runner].map(peer => open('/match/' + match, peer, locale)))
+  // Pause a real history reply while newer boards arrive on the same socket.
+  const held = Promise.withResolvers()
+  const reads = []
+  const [c, r] = await Promise.all([
+    open('/match/' + match, corp, locale, p => p.routeWebSocket('**/*', socket => {
+      const upstream = socket.connectToServer()
+      let delayed
+      socket.onMessage(raw => {
+        const frame = JSON.parse(raw)
+        if (frame.op === 'history') {
+          reads.push(performance.now())
+          if (reads.length === 2) delayed = frame.id
+        }
+        upstream.send(raw)
+      })
+      upstream.onMessage(raw => {
+        if (delayed && JSON.parse(raw).id === delayed) held.resolve(() => socket.send(raw))
+        else socket.send(raw)
+      })
+    })),
+    open('/match/' + match, runner, locale),
+  ])
   for (const page of [c, r])
     await page.locator(`html[lang="${locale}"] .task`).waitFor()
+  await press(c.locator('.historyTools button[aria-haspopup=dialog]'))
+  const selected = c.locator('.rewindStep').last()
+  await press(selected)
+  const checked = c.locator('.rewindStep input:checked')
+  assert.equal(await checked.count(), 1)
+  const advance = async kind => {
+    const revision = await move(corp, kind)
+    await c.locator(`.table[data-revision="${revision}"]`).waitFor()
+    assert.equal(await checked.count(), 0)
+  }
+  await advance('credit')
+  const release = await held.promise
+  await advance('credit')
+  const before = await watch(corp)
+  await advance('draw')
+  assert.equal(reads.length, 2)
+  release()
   const histories = await Promise.all([corp, runner].map(peer => peer.send('history', { match })))
   const [mine, theirs] = histories.map(({ history }) => history.at(-1))
   for (const p of [mine, theirs]) {
@@ -39,9 +75,12 @@ responsive('Rewind a private draw from structured history', async ({ server, ope
   assert(theirs.eventMessage)
   const draw = strings.translate(mine.labelMessage)
   const result = strings.translate(theirs.eventMessage.message)
-  await press(c.locator('.historyTools button[aria-haspopup=dialog]'))
-  const selected = c.locator('.rewindStep').last()
   await selected.waitFor()
+  assert.equal(reads.length, 3)
+  // Two automatic reads must allow at least four seconds of budget refill.
+  assert(reads[2] - reads[0] >= 4000)
+  assert.equal(await c.locator('.rewindStep').count(), histories[0].history.length)
+  assert.equal(await checked.count(), 0)
   await reachable(selected)
   await press(selected)
   assert((await selected.innerText()).includes(draw))
