@@ -286,11 +286,14 @@ fn critic_scores_without_stealing_then_turntable_preserves_the_swapped_counter_t
     let mut g = setup();
     let p = rig(&mut g, "film_critic");
     let a = add(&mut g, "hostile_takeover");
-    cast(&mut g, "power_to_the_people");
+    let payout = cast(&mut g, "power_to_the_people");
     settle(&mut g);
     let before = g.runner.credits;
     approach(&mut g, "hq");
-    drive(&mut g, done, |_, m| yes(m));
+    // Collect the credits before hosting ends this access.
+    drive(&mut g, done, |_, m| {
+        prefer(m, Action::Runner(runner::Choice::Order(payout))).or_else(|| yes(m))
+    });
     assert_eq!(piece(&g, a).host, Some(p));
     assert!(!g.stolen_this_turn);
     assert_eq!(g.runner.credits, before + 7);

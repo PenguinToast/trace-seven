@@ -181,6 +181,12 @@ bit stays set below the decision and clears in both branches. This
 release reads the grant and leaves creation of new orders to the next
 release. The focused rules check passed 678 cases.
 
+The full gate stopped build 445 before deployment. An older Film Critic
+scenario let the driver choose the order and expected seven credits even
+when hosting ended the access first. It now explicitly selects the payout
+first and keeps all its scoring, counters and credit assertions. The
+companion scenario in the access writer exercises both orders.
+
 ### Translated board updates · December 30, 2026
 
 A browser can wrap text in another element between renders. React can
