@@ -1082,6 +1082,7 @@ impl Seat<'_> {
             };
             ranks.push(value as f64 / 10.);
         }
+        self.protect_assets(&mut ranks, conceal);
         ranks
     }
 

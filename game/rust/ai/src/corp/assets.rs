@@ -180,6 +180,128 @@ impl Seat<'_> {
         })
     }
 
+    /// Allocate the install's existing value before practice variation.
+    /// This keeps the same priority when a spare wall improves the site.
+    pub(super) fn protect_assets(&self, ranks: &mut [f64], conceal: bool) {
+        if !self.shared_hard_policy() || self.opponent.is_none() || self.view.phase != "action" {
+            return;
+        }
+        let empty = |s: &Server| remote(s) && s.root.is_empty() && !s.ice.is_empty();
+        if !self.view.servers.iter().any(empty) || self.expand_remotes() {
+            return;
+        }
+        let reserve = self.hand.iter().any(agenda)
+            || self
+                .memory
+                .knowledge
+                .top()
+                .is_some_and(|id| id.card().kind == Kind::Agenda);
+        let offers = &self.view.offers;
+        for (i, a) in offers.iter().enumerate() {
+            if a.kind != OfferKind::Play
+                || a.server.as_deref() != Some("new")
+                || !legal(a)
+                || a.card.is_none()
+            {
+                continue;
+            }
+            let Some(id) = a.id.filter(|id| id.card().kind == Kind::Asset) else {
+                continue;
+            };
+            let Some(d) = definition(id) else { continue };
+            // The last-click exposure veto applies to an open bank.
+            // Keep its underlying value if the ice can stop that trash.
+            let exposed = self.exposed_income(&self.new_server, d);
+            let value = if exposed {
+                self.income_install(id, a).unwrap_or_default() as f64 / 10.
+            } else {
+                ranks[i]
+            };
+            if value <= 0.
+                || crate::income::start_bonus(d).is_some()
+                || d.ambush(AccessSite::Installed).is_some()
+                || trap_fee(d).is_some()
+                || conceal && self.disguise_value(a).is_some()
+                || self.expansion_pays(i)
+            {
+                continue;
+            }
+            let bank = self.credits - cost(a);
+            let funded = bank - i64::from(id.card().cost.unwrap_or_default());
+            if funded < 0 {
+                continue;
+            }
+            // Only equivalent legal offers for this physical copy compete.
+            let sites: Vec<_> = offers
+                .iter()
+                .enumerate()
+                .filter_map(|(j, other)| {
+                    if other.kind != a.kind
+                        || other.card != a.card
+                        || !legal(other)
+                        || cost(other) != cost(a)
+                        || other.click_cost != a.click_cost
+                    {
+                        return None;
+                    }
+                    let site = self.server(other.server.as_deref()?);
+                    empty(site).then_some((j, site))
+                })
+                .collect();
+            if sites.len() <= usize::from(reserve) {
+                continue;
+            }
+            // Reserve the best scoring room before charging the asset's
+            // own rez. Only a spare still worth defending can replace new.
+            let saved = if reserve {
+                self.best_asset_room(&sites, bank, None, false)
+            } else {
+                None
+            };
+            if let Some(j) = self.best_asset_room(&sites, funded, saved, exposed) {
+                ranks[j] = ranks[j].max(value);
+                ranks[i] = 0.;
+            }
+        }
+    }
+
+    fn best_asset_room(
+        &self,
+        sites: &[(usize, &Server)],
+        budget: i64,
+        skip: Option<usize>,
+        must_stop: bool,
+    ) -> Option<usize> {
+        sites
+            .iter()
+            .filter(|(j, _)| Some(*j) != skip)
+            .map(|&(j, s)| (j, s, self.coverage_after(s, budget, None)))
+            .filter(|(_, _, g)| g.stop || !must_stop && g.tax > 0.)
+            .max_by(|(_, a, x), (_, b, y)| {
+                x.stop
+                    .cmp(&y.stop)
+                    .then_with(|| x.tax.total_cmp(&y.tax))
+                    .then_with(|| a.ice.len().cmp(&b.ice.len()))
+                    .then_with(|| y.paid.cmp(&x.paid))
+            })
+            .map(|(j, _, _)| j)
+    }
+
+    /// Creating the remote can itself pay, including a setup rez that
+    /// the turn planner can actually afford before the install.
+    fn expansion_pays(&self, i: usize) -> bool {
+        self.view
+            .servers
+            .iter()
+            .flat_map(|s| &s.root)
+            .any(|p| p.rezzed && !p.suppressed && p.id.is_some_and(|id| expansion_income(id) > 0))
+            || self.asset_setup(i).is_some_and(|j| {
+                self.view.offers[j]
+                    .id
+                    .is_some_and(|id| expansion_income(id) > 0)
+            })
+    }
+
     pub(super) fn buy_bank(&self, a: &Offer, site: &Server, d: &Definition) -> Option<i64> {
         if self.level != ARCHITECT {
             return None;
@@ -202,34 +324,7 @@ impl Seat<'_> {
                 },
             );
         }
-        if kind != Kind::Asset {
-            return None;
-        }
-        if a.server.as_deref() != Some("new") {
-            // Without a held score, use a guard already paid for.
-            // A click withdrawal can empty the account before
-            // replacing it with the next prize.
-            if self.shared_hard_policy()
-                && self.opponent.is_some()
-                && !site.ice.is_empty()
-                && site.root.is_empty()
-                && !self.expand_remotes()
-                && matches!(
-                    crate::income::AssetBank::read(id),
-                    Some(crate::income::AssetBank::Withdrawal { .. })
-                )
-                && !self.hand.iter().any(agenda)
-                && self
-                    .memory
-                    .knowledge
-                    .top()
-                    .is_none_or(|id| id.card().kind != Kind::Agenda)
-                && self.guard(site, 0).stop
-                && let Some(rank) = self.income_install(id, a)
-                && rank > 0
-            {
-                return Some(rank + 1);
-            }
+        if kind != Kind::Asset || a.server.as_deref() != Some("new") {
             return None;
         }
         if let Some(rank) = self.savings_install(id, i64::from(id.card().cost.unwrap_or_default()))

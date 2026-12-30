@@ -298,11 +298,119 @@ fn fund_revealed_income_in_a_bare_room_and_keep_the_iced_room_for_scoring() {
     t.game.corp.clicks = 1;
     t.game.corp.credits = 7;
     t.put("ice_wall", "new");
+    t.put("ice_wall", "new");
     let income = t.add("commercial_bankers_group");
     let prior = t.handle(income);
     let action = t.act();
     assert_eq!(action.card, prior);
     assert_eq!(action.server.as_deref(), Some("new"));
+}
+
+#[test]
+fn keep_the_best_guard_for_an_agenda_and_use_the_spare_for_development() {
+    for print in [
+        "moon_pool",
+        "charlotte_cacador",
+        "nico_campaign",
+        "regolith_mining_license",
+    ] {
+        let mut t = Office::standard();
+        t.game.corp.credits = 10;
+        t.game.corp.clicks = 1;
+        t.roll = Some(0.99);
+        t.own = pool(&[(print, 3), ("ice_wall", 3), ("send_a_message", 1)]);
+        let spare = t.put("ice_wall", "new");
+        let main = t.put("ice_wall", "new");
+        t.put("ice_wall", &t.site(main));
+        t.add("send_a_message");
+        let asset = t.add(print);
+        let action = t.pick();
+        assert_eq!(action.card, t.handle(asset), "{print} {:?}", action.kind);
+        assert_eq!(action.server, Some(t.site(spare)), "{print}");
+    }
+}
+
+#[test]
+fn count_only_defense_that_can_be_funded_alongside_the_asset() {
+    for (held, affordable, protected) in [
+        (false, false, true),
+        (true, false, false),
+        (true, true, true),
+    ] {
+        let mut t = Office::standard();
+        t.game.corp.credits = 5;
+        t.game.corp.clicks = 1;
+        let wall = t.live("ice_wall", "new");
+        let second = t.put(
+            if affordable {
+                "ice_wall"
+            } else {
+                "heimdall_2_0"
+            },
+            "new",
+        );
+        if held {
+            t.add("send_a_message");
+        }
+        let asset = t.add("nico_campaign");
+        let action = t.pick();
+        assert_eq!(action.card, t.handle(asset));
+        let expected = if !protected {
+            "new".to_owned()
+        } else if held {
+            t.site(second)
+        } else {
+            t.site(wall)
+        };
+        assert_eq!(action.server, Some(expected), "{held} {affordable}");
+    }
+}
+
+#[test]
+fn a_bank_can_survive_a_trash_threat_behind_a_paid_stop() {
+    let mut t = Office::standard();
+    t.game.corp.credits = 10;
+    t.game.corp.clicks = 1;
+    t.rig("gourmand");
+    let guard = t.live("ice_wall", "new");
+    let income = t.add("regolith_mining_license");
+    // Drawing may still beat installing. The bank is only worth
+    // considering if it can survive the Runner's free trash.
+    let v = t.observe();
+    let (_, values) = crate::ranked(&v, &t.memory, t.context()).unwrap();
+    let value = |site: &str| {
+        let i = v
+            .offers
+            .iter()
+            .position(|a| a.card == t.handle(income) && a.server.as_deref() == Some(site))
+            .unwrap();
+        values[i]
+    };
+    assert_eq!(value("new"), 0.);
+    assert!(value(&t.site(guard)) > 0.);
+}
+
+#[test]
+fn pay_for_the_asset_and_spare_ice_then_reassess_the_last_room() {
+    for bank in [8, 9] {
+        let mut t = Office::standard();
+        t.game.corp.credits = bank;
+        t.game.corp.clicks = 1;
+        let wall = t.live("ice_wall", "new");
+        t.live("ice_wall", &t.site(wall));
+        let spare = t.put("boto", "new");
+        t.add("send_a_message");
+        let asset = t.add("moon_pool");
+        let first = t.pick();
+        assert_eq!(first.card, t.handle(asset));
+        if bank == 8 {
+            assert_eq!(first.server.as_deref(), Some("new"));
+        } else {
+            assert_eq!(first.server, Some(t.site(spare)));
+            t.put("nico_campaign", &t.site(spare));
+            assert_eq!(t.pick().server.as_deref(), Some("new"));
+        }
+    }
 }
 
 #[test]

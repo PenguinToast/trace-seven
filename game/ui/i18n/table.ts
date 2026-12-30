@@ -17,6 +17,26 @@ const lockdown = ['Confinament', 'Absperrung', 'Bloqueo', 'Urgence', 'Lockdown',
 const sameOrder = (s: string) => [s, s, s, s, s, s, s, s, s, s, s, s] as const
 
 export const table = messages({
+  'Room for an agenda': [
+    'Espai per a un pla', 'Platz für eine Agenda', 'Espacio para un plan',
+    'De la place pour un projet', 'Spazio per un obiettivo', '計画書用のサーバー',
+    '아젠다를 위한 자리', 'Miejsce na projekt', 'Espaço para uma agenda',
+    'Место для проекта', '为议案预留空间', '為議案預留空間',
+  ],
+  'In Hard Skirmish, the Corp bot can now reserve one defended remote server for an agenda and install assets in the others.': [
+    'A Escaramussa en mode Difícil, la IA de la Corporació ara pot reservar un dels servidors remots protegits per a un pla i instal·lar actius als altres.',
+    'Im Gefecht auf „Schwer“ kann die Konzern-KI jetzt eines ihrer geschützten ausgelagerten Systeme für eine Agenda freihalten und in den anderen Aktivposten installieren.',
+    'En Escaramuza en Difícil, la IA de la Corporación ahora puede reservar uno de los servidores remotos protegidos para un plan e instalar ventajas en los demás.',
+    'En Escarmouche au niveau Difficile, l’IA de la Corpo peut désormais réserver un de ses serveurs distants protégés à un projet et installer des avoirs dans les autres.',
+    'In Schermaglia a livello Difficile, l’IA della Corp ora può riservare uno dei server remoti protetti a un obiettivo e installare asset negli altri.',
+    '対AI戦の上級では、コーポのAIが防御された遠隔サーバーの1つを計画書用に空けておき、ほかのサーバーに資財をインストールできるようになりました。',
+    'AI 대전의 어려움 난이도에서 기업 AI는 이제 보호받는 원격 서버 중 하나를 아젠다용으로 비워 두고 나머지 서버에 자산을 설치할 수 있습니다.',
+    'W Potyczce na trudnym poziomie SI Korporacji może teraz zarezerwować jeden z chronionych serwerów zdalnych na projekt i instalować aktywa na pozostałych.',
+    'No Confronto em nível Difícil, a IA da Corp agora pode reservar um dos servidores remotos protegidos para uma agenda e instalar ativos nos demais.',
+    'В «Схватке» на сложном уровне ИИ Корпорации теперь может оставить один из защищённых удалённых серверов свободным для проекта и установить активы на остальные.',
+    '在人机对战的困难难度下，公司 AI 现在可以为议案预留一台受保护的远程服务器，并在其他受保护的远程服务器中安装资产。',
+    '在人機對戰的困難難度下，公司 AI 現在可以為議案預留一台受保護的遠端伺服器，並在其他受保護的遠端伺服器中安裝資產。',
+  ],
   'Stealing from Archives': [
     'Furtar als Arxius', 'Aus dem Archiv stehlen', 'Robar en los Archivos',
     'Voler dans les Archives', 'Rubare dagli Archivi', 'アーカイブからの窃取',

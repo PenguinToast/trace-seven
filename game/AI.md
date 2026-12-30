@@ -168,6 +168,14 @@ or an empty R&D still favors returning it. If the Runner can strip the
 defense and run again, the Corp protects the agenda now. Otherwise
 the Corp can reconsider on the next successful run.
 
+When [placing an asset](rust/ai/src/corp/assets.rs) in Hard Skirmish,
+the Corp compares legal destinations for the same copy at the same cost.
+If an agenda is in HQ or known on top of R&D, it keeps the strongest
+empty remote available. It uses a spare if the ice can still stop or tax
+the Runner after reserving the asset’s rez cost. The Corp checks again
+after each install. Assets that need an unprotected server, ambushes and
+plans that earn credits from creating a remote keep their own priorities.
+
 Before [saving for a later score](rust/ai/src/corp/horizon/lane.rs),
 Hard Corp checks how many successful HQ runs the visible rig can afford
 when the Runner lets optional effects fire and pays only required costs.

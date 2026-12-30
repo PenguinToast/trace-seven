@@ -2964,5 +2964,12 @@
     "changes": [
       "When you access cards in order in Archives, the game now pauses before you steal an agenda if a rezzed card could react to the steal."
     ]
+  },
+  {
+    "id": "hard-room-for-an-agenda",
+    "title": "Room for an agenda",
+    "changes": [
+      "In Hard Skirmish, the Corp bot can now reserve one defended remote server for an agenda and install assets in the others."
+    ]
   }
 ]
