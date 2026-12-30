@@ -129,8 +129,7 @@ impl Seat<'_> {
             .servers
             .iter()
             .flat_map(|s| &s.root)
-            .filter(|p| p.rezzed && !p.suppressed)
-            .filter_map(rules)
+            .filter_map(|p| p.rezzed_text())
             .any(|d| {
                 recycler(d).is_some_and(|n| n > agendas)
                     || recycle::capacity(d).is_some_and(|n| usize::from(n) > hidden)

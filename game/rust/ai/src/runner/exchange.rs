@@ -51,14 +51,10 @@ struct Defender<'a> {
 impl Seat<'_> {
     fn exchange_priority(&self, site: &Server) -> i64 {
         match site.id.as_str() {
-            "rd" if self
-                .rig()
-                .filter(|p| !p.suppressed)
-                .filter_map(rules)
-                .any(|d| {
-                    d.ai.iter()
-                        .any(|h| matches!(h, Hint::Setup(Setup::GrowingAccess)))
-                }) =>
+            "rd" if self.rig().filter_map(|p| p.live_text()).any(|d| {
+                d.ai.iter()
+                    .any(|h| matches!(h, Hint::Setup(Setup::GrowingAccess)))
+            }) =>
             {
                 40
             }
@@ -101,8 +97,7 @@ impl Seat<'_> {
                         // for repeatable pairs so the reverse cannot also gain.
                         let covered = self
                             .rig()
-                            .filter(|p| !p.suppressed)
-                            .filter_map(rules)
+                            .filter_map(|p| p.live_text())
                             .filter_map(|d| d.breaker)
                             .any(|b| b.class.subtype().is_none_or(|s| id.card().has_subtype(s)));
                         i64::from(id.card().strength.unwrap_or(0)) + if covered { 0 } else { 6 }

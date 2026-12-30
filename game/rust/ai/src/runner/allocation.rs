@@ -49,17 +49,14 @@ pub(super) fn host_threshold(d: &Definition) -> Option<i64> {
 }
 
 pub(super) fn weaken_to_remove(ice: &Seen, strength: i64, tool: &Seen) -> Option<i64> {
-    if tool.suppressed
-        || !ice.suppressed
-            && rules(ice).is_some_and(|d| {
-                d.modifiers.contains(&Modifier::CannotLower)
-                    || d.modifiers.contains(&Modifier::ImmuneToTrash)
-                    || d.modifiers.contains(&Modifier::SuppressHosted)
-            })
-    {
+    if ice.live_text().is_some_and(|d| {
+        d.modifiers.contains(&Modifier::CannotLower)
+            || d.modifiers.contains(&Modifier::ImmuneToTrash)
+            || d.modifiers.contains(&Modifier::SuppressHosted)
+    }) {
         return None;
     }
-    Some((strength - host_threshold(rules(tool)?)?).max(0))
+    Some((strength - host_threshold(tool.live_text()?)?).max(0))
 }
 
 pub(super) fn weakener(d: &Definition) -> bool {
@@ -388,7 +385,7 @@ impl<'a> Budget<'a> {
             }
         }
         for (ice, p) in purchased().filter(|(_, p)| p.weaken > 0) {
-            let sources = || rig().filter(|p| !p.suppressed && rules(*p).is_some_and(weakener));
+            let sources = || rig().filter(|p| p.live_text().is_some_and(weakener));
             let donor = sources().find_map(|p| Seat::virus_donor(p, rig()));
             let mut left = p.weaken;
             for holder in sources().chain(donor) {
@@ -461,12 +458,10 @@ impl<'a> Budget<'a> {
     fn purchases(&self, seat: &Seat<'_>, ice: &Seen, cash: i64) -> Vec<Purchase> {
         let mut out = Vec::new();
         let strength = seat.encounter_strength(ice);
-        let n = if !ice.suppressed
-            && rules(ice).is_some_and(|d| {
-                d.modifiers
-                    .iter()
-                    .any(|m| matches!(m, Modifier::CannotLower))
-            }) {
+        let n = if ice
+            .live_text()
+            .is_some_and(|d| d.modifiers.contains(&Modifier::CannotLower))
+        {
             0
         } else {
             self.pool.weaken.available(0).min(strength.max(0))
@@ -540,9 +535,8 @@ impl<'a> Budget<'a> {
         }
         // Clicks, cards from grip and a second source can cover disjoint
         // rows. The remaining resources belong to the whole approach.
-        if !ice.suppressed
-            && !ice.printed_abilities_locked(&seat.view.runner)
-            && let Some(d) = rules(ice)
+        if !ice.printed_abilities_locked(&seat.view.runner)
+            && let Some(d) = ice.live_text()
         {
             let click = d.ice.filter(|def| def.break_clicks > 0);
             let trash = d.modifiers.contains(&Modifier::BreakWithGrip);
@@ -943,10 +937,7 @@ impl Seat<'_> {
     }
 
     pub(crate) fn has_grip_breaker(&self) -> bool {
-        self.rig()
-            .filter(|p| !p.suppressed)
-            .filter_map(rules)
-            .any(uses_grip)
+        self.rig().filter_map(|p| p.live_text()).any(uses_grip)
     }
 
     #[cfg(test)]
@@ -1001,7 +992,7 @@ impl Seat<'_> {
             && (self.corp()
                 || !self
                     .rig_with(install)
-                    .any(|p| !p.suppressed && rules(p).is_some_and(uses_grip)))
+                    .any(|p| p.live_text().is_some_and(uses_grip)))
         {
             return None;
         }
@@ -1148,7 +1139,9 @@ impl Seat<'_> {
                 // includes the server and advancement bonuses.
                 if ordinary
                     && budget.pool.weaken.available(0) == 0
-                    && !rules(layer).is_some_and(|d| d.modifiers.contains(&Modifier::BreakWithGrip))
+                    && !layer
+                        .live_text()
+                        .is_some_and(|d| d.modifiers.contains(&Modifier::BreakWithGrip))
                     && self.extra_break_price().is_none()
                 {
                     continue;
@@ -1192,7 +1185,9 @@ impl Seat<'_> {
             }
             if ordinary
                 && (budget.pool.weaken.available(0) > 0 && !ice.hosted.is_empty()
-                    || rules(ice).is_some_and(|d| d.modifiers.contains(&Modifier::BreakWithGrip))
+                    || ice
+                        .live_text()
+                        .is_some_and(|d| d.modifiers.contains(&Modifier::BreakWithGrip))
                     || matches!(
                         ice.printed_break(&self.view.runner),
                         Some(trace7_rules::cards::ice::PrintedBreak::Clicks { .. })

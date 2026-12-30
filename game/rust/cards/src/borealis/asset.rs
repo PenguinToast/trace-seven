@@ -140,7 +140,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             )],
             order_rule: Some(&crate::orders::Rule::Target(crate::selection::Target {
                 prompt: "Choose a rezzed bioroid",
-                purpose: "",
+                purpose: crate::selection::PickPurpose::Unspecified,
                 owner: Some(Side::Corp),
                 destination: crate::selection::Destination::MarkWhileRezzed {
                     ice_subtype: Some("bioroid"),

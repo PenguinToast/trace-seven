@@ -8,6 +8,71 @@ use crate::native::matches::{
 };
 use trace7_live::manual::{RunnerChoice, Side::Corp, view};
 
+#[test]
+fn installed_targets_keep_the_operation_without_disclosing_a_hidden_print() {
+    use view::PickPurpose::{Derez, ReturnToHq};
+    KEY.get_or_init(|| [42; 32]);
+    let m: Match = serde_json::from_value(json!({
+        "id":"quoted","title":"Test","seed":"puzzle/quoted","at":10,
+        "revision":5,"branch":0,"head":5,"score":{},"seats":test_seats()
+    }))
+    .unwrap();
+    for (source, purpose, consent) in [
+        ("hermes", ReturnToHq, Action::Encounter(RunChoice::Steal)),
+        ("maglectric_rapid_748_mod", Derez, Action::Answer(true)),
+    ] {
+        let visible = purpose == Derez;
+        let mut game = ManualMatch::from_puzzle(&json!({
+            "id":"quoted","target":{"kind":"points"},"side":"runner","clicks":4,
+            "corp":{"identity":"the_syndicate_profit_over_principle","credits":8,
+                    "hand":["offworld_office"],"deck":["hedge_fund"]},
+            "runner":{"identity":"the_catalyst_convention_breaker","credits":7,
+                      "hand":["sure_gamble"],"deck":["diesel"]},
+            "rig":[source],"servers":[{"id":"rd","ice":[
+                {"id":"palisade","rezzed":visible},{"id":"ice_wall","rezzed":visible}
+            ]}]
+        }))
+        .unwrap();
+        game.set_priority([true; 2], false, false);
+        for a in [Action::Run("hq".into()), consent] {
+            let i = proceed_to(&mut game, &a);
+            game.apply(Runner, game.revision(), i).unwrap();
+        }
+        let target = game.trusted_game().server("rd").unwrap().ice[0].uid;
+        let pick = Action::Runner(RunnerChoice::Pick(target));
+        let i = proceed_to(&mut game, &pick);
+        let key = SignedMenu::new(&m, &game, Runner).key(i);
+        let mut game = restore(&game);
+        let i = SignedMenu::new(&m, &game, Runner).authorize(&key).unwrap();
+        assert_eq!(game.menu(Runner)[i], pick);
+        assert!(game.menu(Corp).is_empty());
+        let g = game.trusted_game();
+        let offer = &g.observe(Runner, game.menu(Runner)).unwrap().offers[i];
+        assert_eq!(offer.pick_purpose, Some(purpose));
+        assert_eq!(offer.id.is_some(), visible);
+        assert!(view::action(g, &pick).get("pickPurpose").is_none());
+        let movement = recorded_fact("pick", &game, &pick);
+        assert_eq!(movement["kind"], "select");
+        assert_eq!(movement["purpose"].as_str(), visible.then_some("derez"));
+        if visible {
+            assert_eq!(movement["targets"][0]["id"], "palisade");
+        } else {
+            assert_eq!(
+                movement["targets"][0],
+                json!({"server":"rd","zone":"ice","position":1})
+            );
+        }
+        game.apply(Runner, game.revision(), i).unwrap();
+        let after = game.trusted_game();
+        if visible {
+            assert!(!after.piece(target).unwrap().rezzed);
+            assert!(after.runner.discard.iter().any(|p| p.id.name() == source));
+        } else {
+            assert!(after.corp.hand.iter().any(|p| p.uid == target));
+        }
+    }
+}
+
 fn pending(order: bool) -> ManualMatch {
     let (active, clicks) = if order { ("corp", 0) } else { ("runner", 1) };
     let mut game = ManualMatch::from_puzzle(&json!({
@@ -358,7 +423,7 @@ fn access_menu(id: &str, smart: bool) -> ManualMatch {
     panic!("no {id} access decision")
 }
 
-fn reply_fact(game: &ManualMatch, action: &Action) -> Value {
+fn recorded_fact(group: &str, game: &ManualMatch, action: &Action) -> Value {
     let menu = game.menu(Runner);
     let selected = Choice::single(game, Runner, menu.iter().position(|a| a == action).unwrap())
         .unwrap()
@@ -396,7 +461,7 @@ fn reply_fact(game: &ManualMatch, action: &Action) -> Value {
             assert_eq!(actual, &json!({"kind":"private","actor":"runner"}));
         }
     }
-    wire::capture("reply", "runner", &fact);
+    wire::capture(group, "runner", &fact);
     fact
 }
 
@@ -430,7 +495,7 @@ fn access_answers_distinguish_power_price_virus_limit_and_free_choice() {
                     .find(|p| p.id.name() == id)
                     .unwrap()
                     .uid;
-                let fact = reply_fact(&played, &action);
+                let fact = recorded_fact("reply", &played, &action);
                 assert_eq!(fact["source"]["id"], id);
                 assert!(fact.get("instruction").is_none());
                 let paid = matches!(id, "nyashia" | "the_twinning");
@@ -506,7 +571,7 @@ fn replay_names_the_deposit_even_when_zero_is_selected() {
     let game = restore(&game);
     wire::checkpoint("decision", &game, None, Runner, &board::view(&game, Runner));
     for n in [0, 3] {
-        let movement = reply_fact(&game, &Action::Deposit(n));
+        let movement = recorded_fact("reply", &game, &Action::Deposit(n));
         assert_eq!(movement["source"]["id"], "algo_trading");
         assert_eq!(movement["amount"], n);
         assert_eq!(movement["reply"], "deposit");

@@ -335,7 +335,7 @@ fn selection_hint(g: &Game, a: &Action, row: &mut Value) {
         CorpEffect as C, Orders as O, Selection as S,
         selection::{Aside, Instead, RunInstruction},
     };
-    let Some(purpose) = g.selection_purpose(a) else {
+    let Some(purpose) = g.recorded_selection(a) else {
         return;
     };
     if row.is_null() {
@@ -466,6 +466,12 @@ fn selection_hint(g: &Game, a: &Action, row: &mut Value) {
                 }
                 _ => {}
             }
+        }
+        Action::Runner(runner::Choice::Pick(_))
+            if purpose.board_marker().is_none()
+                && matches!(g.runner_pending, Some(runner::Pending::BoardTarget { .. })) =>
+        {
+            return;
         }
         Action::Runner(runner::Choice::Pick(_)) if matches!(g.runner_pending,Some(runner::Pending::SelectForStorage{source,..}) if runner::holding::batch_rule(g,source).is_none_or(|rule|rule.group.is_some())) =>
         {

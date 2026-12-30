@@ -185,18 +185,14 @@ impl Seat<'_> {
         if chance == 0. {
             return None;
         }
-        let extra = self
-            .rig()
-            .filter(|p| !p.suppressed)
-            .filter_map(rules)
-            .any(|d| {
-                d.abilities.iter().any(|a| {
-                    matches!(
-                        (a.cost, a.effects()),
-                        (Cost::ClickAndTrash(1), [Effect::GainClicks(2), ..])
-                    )
-                })
-            });
+        let extra = self.rig().filter_map(|p| p.live_text()).any(|d| {
+            d.abilities.iter().any(|a| {
+                matches!(
+                    (a.cost, a.effects()),
+                    (Cost::ClickAndTrash(1), [Effect::GainClicks(2), ..])
+                )
+            })
+        });
         let clicks = 4 + usize::from(extra);
         let routes = self.dive_routes(placed, clicks)?;
         // The three routes establish the event's printed prerequisite.

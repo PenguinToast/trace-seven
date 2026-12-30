@@ -1,7 +1,7 @@
 //! Repeated optional choices are safe to decline only when the acting seat
 //! has a specific legal exit. Track visible progress across nested prompts;
 //! signed keys, log offsets and the positions of actions are irrelevant.
-use crate::{Observation, Offer, Player, Seen, Visible};
+use crate::{Observation, Offer, Player, Seen};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::hash::{DefaultHasher, Hash, Hasher};

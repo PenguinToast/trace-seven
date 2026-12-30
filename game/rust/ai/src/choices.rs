@@ -196,8 +196,7 @@ impl Seat<'_> {
         }
         if self.level == ARCHITECT
             && self.opponent.is_some()
-            && !accessed.suppressed
-            && rules(accessed).is_some_and(|d| self.draw_denial(d))
+            && accessed.live_text().is_some_and(|d| self.draw_denial(d))
         {
             return if site { 330 } else { 160 };
         }
@@ -209,10 +208,7 @@ impl Seat<'_> {
         {
             // Trashing this card awards an agenda in addition to denial.
             500
-        } else if site
-            && !accessed.suppressed
-            && rules(accessed).is_some_and(|d| self.archive_outlet(d))
-        {
+        } else if site && accessed.live_text().is_some_and(|d| self.archive_outlet(d)) {
             // Can both advance and prepare a second scored agenda.
             240
         } else if site
@@ -275,8 +271,7 @@ impl Seat<'_> {
         } else if hints.iter().any(|h| matches!(h, Hint::TrashPriority))
             || (self.level == ARCHITECT
                 && site
-                && !accessed.suppressed
-                && rules(accessed).is_some_and(|d| {
+                && accessed.live_text().is_some_and(|d| {
                     self.live_bonus(accessed).is_some()
                         || self.tempo_asset(d)
                         || self.scoring_asset(accessed.print(), d)

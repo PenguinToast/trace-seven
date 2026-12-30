@@ -45,8 +45,9 @@ impl Seat<'_> {
     /// modifiers when projecting a change to just those attachments.
     pub(crate) fn hosted_strength(ice: &Seen, shared: impl Fn(&Seen) -> i64) -> i64 {
         let Some(face) = ice.print() else { return 0 };
-        let fixed = !ice.suppressed
-            && rules(ice).is_some_and(|d| d.modifiers.contains(&Modifier::CannotLower));
+        let fixed = ice
+            .live_text()
+            .is_some_and(|d| d.modifiers.contains(&Modifier::CannotLower));
         ice.hosted
             .iter()
             .filter(|p| !p.suppressed)
@@ -71,7 +72,7 @@ impl Seat<'_> {
         let Some(face) = ice.print() else {
             return false;
         };
-        let protects = |m| !ice.suppressed && rules(ice).is_some_and(|d| d.modifiers.contains(&m));
+        let protects = |m| ice.rezzed_text().is_some_and(|d| d.modifiers.contains(&m));
         if protects(Modifier::ImmuneToTrash) {
             return false;
         }
@@ -111,8 +112,7 @@ impl<'a> Attachment<'a> {
     pub fn project(s: &Seat<'_>, program: PrintId, ice: &'a Seen, turn: u8) -> Option<Self> {
         let d = definition(program)?;
         let face = ice.print()?;
-        let protects =
-            |m| !ice.suppressed && definition(face).is_some_and(|d| d.modifiers.contains(&m));
+        let protects = |m| ice.live_text().is_some_and(|d| d.modifiers.contains(&m));
         let muted =
             protects(Modifier::SuppressHosted) && !d.modifiers.contains(&Modifier::SuppressHost);
         let mut tool = Seen {
@@ -194,14 +194,14 @@ impl<'a> Attachment<'a> {
                 price = Some(quote);
             }
         };
-        if !self.removed && !self.tool.suppressed {
-            if host
-                && hosted_breaks(rules(&self.tool)?, s.counted_viruses(&self.tool, false)) >= rows
-            {
+        if !self.removed
+            && let Some(text) = self.tool.live_text()
+        {
+            if host && hosted_breaks(text, s.counted_viruses(&self.tool, false)) >= rows {
                 consider(entry);
             }
             if host
-                && rules(&self.tool)?.bypass.is_some()
+                && text.bypass.is_some()
                 && !bypass_blocked(ice, site)
                 && let Some(fee) = hosted_bypass(ice, ice.subs.len(), Some(&self.tool))
             {
@@ -350,9 +350,7 @@ impl Seat<'_> {
         ice: &Seen,
         bank: i64,
     ) -> bool {
-        if !ice.suppressed
-            && rules(ice).is_some_and(|d| d.modifiers.contains(&Modifier::CannotHost))
-        {
+        if !crate::runner::accepts_program(ice) {
             return false;
         }
         Attachment::project(self, program, ice, 0).is_some_and(|a| a.funds(self, site, bank))

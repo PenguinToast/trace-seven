@@ -120,6 +120,27 @@ fn hand_reveals_keep_the_physical_copies_in_hq_and_pay_once() {
 }
 
 #[test]
+fn smart_reviews_a_lone_trash_only_when_the_instruction_requires_it() {
+    for (card, review) in [("best_defense", true), ("under_the_bus", false)] {
+        for manual in [false, true] {
+            let mut g = table();
+            g.manual_windows = [manual; 2];
+            g.accessed_turn = Some(g.serial - 1);
+            g.runner.tags = 4;
+            let target = install(&mut g, "film_critic");
+            operation(&mut g, card);
+            let pick = Action::Select(target);
+            assert_eq!(g.actions().contains(&pick), manual || review, "{card}");
+            if manual || review {
+                g = restore(&g);
+                g.apply(pick).unwrap();
+            }
+            assert!(g.runner.discard.iter().any(|p| p.uid == target));
+        }
+    }
+}
+
+#[test]
 fn smart_timing_requires_confirmation_before_paying_a_single_trash_cost() {
     let mut g = table();
     g.manual_windows = [false; 2];

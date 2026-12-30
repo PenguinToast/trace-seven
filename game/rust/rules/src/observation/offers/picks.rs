@@ -348,10 +348,7 @@ impl Offer {
                     .map(|p| Interaction::ExchangeStolen(g.handle(p)));
                 None
             }
-            Trade => g
-                .prompt
-                .and_then(|p| g.trade(p.source)?.intent())
-                .map(PickPurpose::printed),
+            Trade => g.prompt.and_then(|p| g.trade(p.source)?.intent()),
             VirusOnCorp => Some(PickPurpose::Virus),
             _ => purpose,
         }

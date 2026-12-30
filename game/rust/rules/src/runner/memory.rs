@@ -18,12 +18,19 @@ fn size_in<'a>(g: &'a Game, p: &Piece, rig: impl Iterator<Item = &'a Piece> + Cl
     {
         return 0;
     }
-    charged(p.id, p.power, || Some(super::link_in(g, rig.clone())))
+    charged(p.id, g.live_text(p), p.power, || {
+        Some(super::link_in(g, rig.clone()))
+    })
 }
 
-fn charged(id: PrintId, power: i16, link: impl Fn() -> Option<i16>) -> i16 {
+fn charged(
+    id: PrintId,
+    text: Option<&trace7_cards::Definition>,
+    power: i16,
+    link: impl Fn() -> Option<i16>,
+) -> i16 {
     let mut memory = id.card().memory.unwrap_or_default();
-    for modifier in crate::definition(id).map_or(&[][..], |d| d.modifiers) {
+    for modifier in text.map_or(&[][..], |d| d.modifiers) {
         match *modifier {
             Modifier::MemoryWaivedAtLink(min) if link().is_some_and(|n| n >= min) => return 0,
             Modifier::MemoryPerPower(n) => {
@@ -37,8 +44,8 @@ fn charged(id: PrintId, power: i16, link: impl Fn() -> Option<i16>) -> i16 {
 
 /// A host checks the program's own requirement, even when its final
 /// charge will be waived by that host or by link.
-pub(super) fn requirement(p: &Piece) -> i16 {
-    charged(p.id, p.power, || None)
+pub(super) fn requirement(g: &Game, p: &Piece) -> i16 {
+    charged(p.id, g.live_text(p), p.power, || None)
 }
 
 #[derive(Clone, Copy, Debug, Default, Hash, PartialEq, Eq, PartialOrd, Ord)]

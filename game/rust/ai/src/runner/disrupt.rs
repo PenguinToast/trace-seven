@@ -1,23 +1,18 @@
 //! Disruption targets and executable removal costs.
 use super::*;
-use trace7_rules::cards::{ability::Encounter, selection::BoardAction};
+use trace7_rules::cards::ability::Encounter;
 
 impl Seat<'_> {
     pub(super) fn remove_or_open(&self) -> Option<usize> {
         let v = self.view;
-        if self.level != ARCHITECT
-            || v.phase != "choice"
-            || !matches!(
-                rules(v.focus.as_ref()?)?.board_target?.action,
-                BoardAction::ReturnToHq
-            )
-        {
+        let returns = |a: &Offer| a.pick_purpose == Some(PickPurpose::ReturnToHq);
+        if self.level != ARCHITECT || !v.offers.iter().any(returns) {
             return None;
         }
         let pick = |p: &Seen| {
             v.offers
                 .iter()
-                .position(|a| a.card.as_ref() == Some(&p.uid))
+                .position(|a| returns(a) && a.card.as_ref() == Some(&p.uid))
         };
         v.servers
             .iter()
@@ -52,11 +47,11 @@ impl Seat<'_> {
 /// Quote one physical removal after any assistance already allocated
 /// to this ice. The remover can supply its own unused reduction too.
 pub(crate) fn removal(ice: &Seen, strength: i64, source: &Seen) -> Option<(i64, i64)> {
-    let protected = |m| !ice.suppressed && rules(ice).is_some_and(|d| d.modifiers.contains(&m));
-    if source.suppressed || protected(Modifier::ImmuneToTrash) {
+    let protected = |m| ice.live_text().is_some_and(|d| d.modifiers.contains(&m));
+    if protected(Modifier::ImmuneToTrash) {
         return None;
     }
-    let d = rules(source)?;
+    let d = source.live_text()?;
     let (price, maximum) = d
         .abilities
         .iter()
@@ -100,7 +95,7 @@ impl Seat<'_> {
         let strength = self.encounter_strength(ice);
         self.rig()
             .chain(install)
-            .filter(|p| !p.suppressed && !spent.contains(&p.uid.as_str()))
+            .filter(|p| !spent.contains(&p.uid.as_str()))
             .filter_map(|p| {
                 let (fee, tags) = removal(ice, strength, p)?;
                 Some((p.uid.as_str(), fee, tags))

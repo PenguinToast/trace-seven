@@ -103,7 +103,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 confirm_zero: true,
                 numeric: true,
                 prompt: |_| Some(Key("Pay for power counters")),
-                purpose: "",
+                purpose: crate::selection::PickPurpose::Unspecified,
                 limit: |b| b.credits.min(4),
                 preferred: |b, _| {
                     let extra =

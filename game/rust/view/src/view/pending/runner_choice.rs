@@ -821,7 +821,7 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
             if let Some(Pending::TradeRig { source }) = g.runner_pending
                 && let Some(trade) = g.trade(source)
             {
-                row["pickPurpose"] = trade.purpose.into();
+                row["pickPurpose"] = trade.purpose.key().into();
             }
             if (search && !play)
                 || inspect

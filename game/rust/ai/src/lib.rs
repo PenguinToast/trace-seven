@@ -117,7 +117,7 @@ impl Visible for Seen {
     }
 
     fn ability_print(&self) -> Option<PrintId> {
-        self.borrowed_print.or_else(|| self.print())
+        Seen::ability_print(self)
     }
 }
 impl<T: Visible> Visible for &T {

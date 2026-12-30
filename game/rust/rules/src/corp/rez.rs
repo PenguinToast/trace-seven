@@ -189,12 +189,10 @@ impl Game {
     /// actually forfeiting an agenda still require a scored agenda.
     pub fn forfeit_substitutes(&self) -> impl Iterator<Item = &Piece> {
         self.installed().filter(|p| {
-            p.rezzed
-                && definition(p.id)
-                    .is_some_and(|d| d.modifiers.contains(&cards::Modifier::ReplacesForfeit))
-                && !self.suppressed(p.uid)
-                && !p.fixed_installation()
-                && !p.immune_to_trash()
+            self.rezzed_text(p)
+                .is_some_and(|d| d.modifiers.contains(&cards::Modifier::ReplacesForfeit))
+                && !self.fixed_installation(p)
+                && !self.immune_to_trash(p)
         })
     }
 
@@ -205,10 +203,9 @@ impl Game {
     }
 
     fn derez_candidates(&self, subtype: &'static str) -> impl Iterator<Item = &Piece> {
-        self.servers
-            .iter()
-            .flat_map(|s| &s.ice)
-            .filter(move |p| p.rezzed && !p.fixed_installation() && self.ice_has_type(p, subtype))
+        self.servers.iter().flat_map(|s| &s.ice).filter(move |p| {
+            p.rezzed && !self.fixed_installation(p) && self.ice_has_type(p, subtype)
+        })
     }
 
     /// Reserve the public surcharge even for a root with a printed cost.

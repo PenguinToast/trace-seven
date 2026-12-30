@@ -60,7 +60,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             order_rule: Some(&Rule::Target(crate::selection::Target {
                 prompt: "Shuffle a Runner card into the stack",
                 focus: false,
-                purpose: "",
+                purpose: crate::selection::PickPurpose::Unspecified,
                 destination: crate::selection::Destination::ShuffleIntoStack,
                 ..crate::selection::Target::trash(|_| true)
             })),
@@ -139,7 +139,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 )),
                 focus: false,
                 verb: Some("Derez"),
-                purpose: Some("derez"),
+                purpose: Some(crate::selection::PickPurpose::Derez),
                 gain: Some(|id| id.card().cost.unwrap_or_default()),
                 after: |result, _| {
                     let mut steps = crate::batches::Steps::new();

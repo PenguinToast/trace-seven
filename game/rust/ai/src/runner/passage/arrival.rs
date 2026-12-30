@@ -340,9 +340,11 @@ impl Seat<'_> {
             return None;
         }
         let site = self.server(&r.server);
-        if !site.root.iter().any(|p| {
-            p.rezzed && !p.suppressed && rules(p).and_then(|d| d.approach_offer()).is_some()
-        }) && drain::Drain::from_source(r.source).is_none()
+        if !site
+            .root
+            .iter()
+            .any(|p| p.rezzed_text().and_then(|d| d.approach_offer()).is_some())
+            && drain::Drain::from_source(r.source).is_none()
         {
             return None;
         }

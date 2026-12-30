@@ -83,8 +83,8 @@ pub(super) fn host_rule_in<'a>(
     mut rig: impl Iterator<Item = &'a Piece>,
 ) -> Option<(&'a Piece, ProgramHost)> {
     let host = p.host?;
-    let parent = rig.find(|q| q.uid == host && q.faceup && !g.suppressed(host))?;
-    Some((parent, definition(parent.id)?.program_host?))
+    let parent = rig.find(|q| q.uid == host && q.faceup)?;
+    Some((parent, g.live_text(parent)?.program_host?))
 }
 
 fn pile(g: &Game, area: Area) -> &[Piece] {
@@ -246,14 +246,14 @@ pub(super) fn placement_after(
             && (!modifiers(incoming).contains(&Modifier::AttachToNonAiBreaker) || !g.is_ai(host)))
         .then_some(ProgramHost::ANY);
     }
-    let rules = definition(host.id)?.program_host?;
+    let rules = g.live_text(host)?.program_host?;
     if incoming.id.card().kind != rules.kind
         || !(rules.accepts)(incoming.id)
         || (host.id == incoming.id && incoming.id.card().unique)
     {
         return None;
     }
-    let mut memory = requirement(incoming);
+    let mut memory = requirement(g, incoming);
     for (i, p) in g
         .rig
         .iter()
@@ -263,7 +263,7 @@ pub(super) fn placement_after(
         if i + 1 >= rules.slots || (rules.distinct && p.id == incoming.id) {
             return None;
         }
-        memory = memory.saturating_add(requirement(p));
+        memory = memory.saturating_add(requirement(g, p));
     }
     (memory <= capacity(g, host, rules)).then_some(rules)
 }
@@ -284,8 +284,10 @@ impl Game {
     /// Only that program leaves, regardless of the Runner's unused MU.
     pub(crate) fn outgrew_host(&self, program: &Piece) -> bool {
         let Some(id) = program.host else { return false };
-        if !modifiers(program)
-            .iter()
+        if !self
+            .live_text(program)
+            .into_iter()
+            .flat_map(|d| d.modifiers)
             .any(|m| matches!(m, Modifier::MemoryPerPower(_)))
         {
             return false;
@@ -293,13 +295,13 @@ impl Game {
         let Some(host) = self.rig.iter().find(|p| p.uid == id && p.faceup) else {
             return false;
         };
-        definition(host.id)
+        self.live_text(host)
             .and_then(|d| d.program_host)
             .is_some_and(|rules| {
                 self.rig
                     .iter()
                     .filter(|p| p.host == Some(id))
-                    .map(requirement)
+                    .map(|p| requirement(self, p))
                     .fold(0, i16::saturating_add)
                     > capacity(self, host, rules)
             })
@@ -315,13 +317,13 @@ impl Game {
         let overflow: Vec<_> = self
             .rig
             .iter()
-            .filter(|p| p.faceup && p.id == id)
+            .filter(|p| p.faceup && p.id == id && !self.suppressed(p.uid))
             .filter(|p| {
                 let memory = self
                     .rig
                     .iter()
                     .filter(|child| child.host == Some(p.uid))
-                    .map(requirement)
+                    .map(|p| requirement(self, p))
                     .fold(0, i16::saturating_add);
                 memory > capacity(self, p, rules)
             })

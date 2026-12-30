@@ -63,7 +63,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             storage: Some(crate::selection::Storage {
                 choices: &[crate::selection::StorageChoice {
-                    purpose: "host",
+                    purpose: crate::selection::PickPurpose::Host,
                     hint: Some(Key(
                         "They stay inactive. Once per turn you can pay to install one.",
                     )),

@@ -52,14 +52,14 @@ impl Allocation {
         i64::from(self.free)
     }
 
-    fn install(&mut self, id: PrintId, power: i16) {
-        let size = charged(id, power, || Some(self.link));
+    fn install(&mut self, id: PrintId, text: Option<&trace7_cards::Definition>, power: i16) {
+        let size = charged(id, text, power, || Some(self.link));
         self.unused -= size;
         self.free -= self.pools.charge(id, size);
     }
 
     pub fn accepting(mut self, id: PrintId) -> Self {
-        self.install(id, 0);
+        self.install(id, crate::definition(id), 0);
         self
     }
 }
@@ -75,8 +75,8 @@ impl Observation {
         let runner = &self.runner;
         let mut caps = runner.memory_supply;
         let mut hosted_waivers = false;
-        for p in rig.clone().filter(|p| !p.suppressed) {
-            let Some(d) = p.borrowed_print.or(p.id).and_then(crate::definition) else {
+        for p in rig.clone() {
+            let Some(d) = p.live_text() else {
                 continue;
             };
             let grants = crate::bonus::attributes(
@@ -116,7 +116,7 @@ impl Observation {
             {
                 continue;
             }
-            allocation.install(id, p.counters.power as i16);
+            allocation.install(id, p.live_text(), p.counters.power as i16);
         }
         allocation
     }

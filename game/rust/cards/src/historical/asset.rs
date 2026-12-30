@@ -674,7 +674,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 confirm_zero: true,
                 numeric: true,
                 prompt: |_| Some(Key("spend how many credits?")),
-                purpose: "",
+                purpose: crate::selection::PickPurpose::Unspecified,
                 limit: |b| b.runner_funds,
                 preferred: |_, _| 0,
                 quote: |_, n| crate::orders::Quote {
@@ -702,7 +702,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 confirm_zero: true,
                 numeric: true,
                 prompt: |_| Some(Key("spend how many credits?")),
-                purpose: "",
+                purpose: crate::selection::PickPurpose::Unspecified,
                 limit: |b| b.credits,
                 preferred: |_, _| 0,
                 quote: |_, n| crate::orders::Quote {
@@ -746,7 +746,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 confirm_zero: true,
                 numeric: true,
                 prompt: |_| Some(Key("spend how many credits?")),
-                purpose: "",
+                purpose: crate::selection::PickPurpose::Unspecified,
                 limit: |b| b.credits.min(2),
                 preferred: |_, _| 0,
                 quote: |_, n| crate::orders::Quote {
@@ -791,7 +791,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             )],
             order_rule: Some(&crate::orders::Rule::Target(crate::selection::Target {
                 prompt: "Resource",
-                purpose: "",
+                purpose: crate::selection::PickPurpose::Unspecified,
                 destination: crate::selection::Destination::MarkWhileRezzed { ice_subtype: None },
                 ..crate::selection::Target::trash(|c| {
                     c.faceup
@@ -860,7 +860,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             )),
             order_rule: Some(&crate::orders::Rule::Target(crate::selection::Target {
                 prompt: "Return an installed card to the grip",
-                purpose: "",
+                purpose: crate::selection::PickPurpose::Unspecified,
                 destination: crate::selection::Destination::Grip,
                 ..crate::selection::Target::trash(|_| true)
             })),
@@ -928,7 +928,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             .warn_when(|g| transfer_warning(g.advancement(), g.has_target()))],
             order_rule: Some(&crate::orders::Rule::Target(crate::selection::Target {
                 prompt: "Move 1 advancement counter",
-                purpose: "",
+                purpose: crate::selection::PickPurpose::Unspecified,
                 owner: None,
                 destination: crate::selection::Destination::MoveAdvancement(1),
                 ..crate::selection::Target::trash(|c| !c.source && (c.faceup || c.rezzed))
@@ -1206,7 +1206,8 @@ pub(crate) const CARDS: crate::Definitions = &[
             })],
             order_rule: Some(&crate::orders::Rule::Target(crate::selection::Target {
                 prompt: "Trash a connection",
-                purpose: "",
+                purpose: crate::selection::PickPurpose::Unspecified,
+                destination: crate::selection::Destination::Trash { review: false },
                 ..crate::selection::Target::trash(|c| c.faceup && c.card.has_subtype("connection"))
             })),
             ..Definition::EMPTY
@@ -1516,7 +1517,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             )],
             order_rule: Some(&crate::orders::Rule::Target(crate::selection::Target {
                 prompt: "Gain {0} credits",
-                purpose: "",
+                purpose: crate::selection::PickPurpose::Unspecified,
                 owner: Some(Side::Corp),
                 optional: true,
                 destination: crate::selection::Destination::SpendAdvancementFor(3),
@@ -1538,7 +1539,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             )],
             order_rule: Some(&crate::orders::Rule::Target(crate::selection::Target {
                 prompt: "Place {0} advancement counters",
-                purpose: "",
+                purpose: crate::selection::PickPurpose::Unspecified,
                 owner: None,
                 destination: crate::selection::Destination::AdvanceAndLock(1),
                 ..crate::selection::Target::trash(|_| true)
@@ -1556,7 +1557,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             )],
             order_rule: Some(&crate::orders::Rule::Target(crate::selection::Target {
                 prompt: "Place advancement counters",
-                purpose: "",
+                purpose: crate::selection::PickPurpose::Unspecified,
                 optional: true,
                 owner: Some(Side::Corp),
                 destination: crate::selection::Destination::Advance(|_| 1),

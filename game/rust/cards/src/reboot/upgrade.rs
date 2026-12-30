@@ -47,7 +47,7 @@ pub(super) const CARDS: crate::Definitions = &[
             )],
             order_rule: Some(&crate::orders::Rule::Target(crate::selection::Target {
                 prompt: "Top of R&D",
-                purpose: "",
+                purpose: crate::selection::PickPurpose::Unspecified,
                 optional: true,
                 owner: Some(Side::Corp),
                 destination: crate::selection::Destination::ReturnToRd,

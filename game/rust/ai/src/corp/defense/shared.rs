@@ -150,18 +150,13 @@ impl Seat<'_> {
         if self.level != ARCHITECT || self.view.runner.discard.is_empty() {
             return;
         }
-        let Some(chip) = self
-            .rig()
-            .filter(|p| !p.suppressed)
-            .filter_map(rules)
-            .find_map(|d| {
-                d.heap_install.filter(|_| {
-                    d.abilities
-                        .iter()
-                        .any(|a| matches!(a.requirement, Some(Requirement::ProgramTrade)))
-                })
+        let Some(chip) = self.rig().filter_map(|p| p.live_text()).find_map(|d| {
+            d.heap_install.filter(|_| {
+                d.abilities
+                    .iter()
+                    .any(|a| matches!(a.requirement, Some(Requirement::ProgramTrade)))
             })
-        else {
+        }) else {
             return;
         };
         let Some(spare) = self.rig().find(|p| {

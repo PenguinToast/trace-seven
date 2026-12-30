@@ -115,7 +115,15 @@ impl Binding<'_> {
     }
 
     fn abilities(&self, from: &Piece, attached: bool, out: &mut Vec<Action>) {
-        let Some(d) = definition(from.id) else { return };
+        // Copying printed abilities differs from receiving abilities
+        // continuously granted by an attachment on that breaker.
+        let Some(d) = (if attached {
+            self.game.live_text(from)
+        } else {
+            definition(from.id)
+        }) else {
+            return;
+        };
         let list = if attached { d.grants_host } else { d.abilities };
         if list.is_empty() {
             return;

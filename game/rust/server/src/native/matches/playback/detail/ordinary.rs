@@ -314,7 +314,7 @@ impl Intent {
         };
         let pick = |target| Self::Select {
             targets: [target],
-            purpose: g.selection_purpose(action),
+            purpose: g.recorded_selection(action),
         };
         if let Some(pick) = g.row_choice(action) {
             let ice = card(pick.ice);

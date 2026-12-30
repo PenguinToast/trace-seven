@@ -210,20 +210,6 @@ impl Piece {
         (amount != 0 || empty).then_some(amount)
     }
 
-    pub(crate) fn fixed_installation(&self) -> bool {
-        self.rezzed
-            && definition(self.id).is_some_and(|d| {
-                d.modifiers
-                    .contains(&trace7_cards::Modifier::FixedInstallation)
-            })
-    }
-
-    pub(crate) fn immune_to_trash(&self) -> bool {
-        self.rezzed
-            && definition(self.id)
-                .is_some_and(|d| d.modifiers.contains(&trace7_cards::Modifier::ImmuneToTrash))
-    }
-
     pub(crate) fn issued(uid: Uid, id: PrintId) -> Self {
         Piece {
             uid,
@@ -2479,7 +2465,11 @@ impl Game {
     }
 
     fn uninstall(&mut self, uid: Uid, slot: IceSlot) -> Result<Piece> {
+        let reactions = self.departure_reactions(uid, false);
         let card = self.detach_copy(uid, slot)?;
+        if !reactions.is_empty() {
+            runner::queue_observers(self, reactions)?;
+        }
         self.trash_hosted(uid)?;
         Ok(card)
     }
@@ -2542,8 +2532,6 @@ impl Game {
         Ok(p)
     }
 
-    /// A faceup card can replace its destination when it leaves the rig.
-    /// Trash from grip/stack never qualifies, even for the same design.
     /// Remove a physical card as a cost or an effect. Capture its original
     /// location before detaching it can also clear a server or end access.
     pub(crate) fn remove_from_game(&mut self, uid: Uid) -> Result<()> {
@@ -2555,7 +2543,7 @@ impl Game {
         uid: Uid,
         reason: crate::cards::Removal,
     ) -> Result<()> {
-        if self.piece(uid).is_some_and(Piece::fixed_installation) {
+        if self.piece(uid).is_some_and(|p| self.fixed_installation(p)) {
             return Ok(());
         }
         let from = self.location_before_move(uid);
@@ -2595,45 +2583,34 @@ impl Game {
     }
 
     pub(crate) fn leave_play(&mut self, uid: Uid) -> Result<Option<Piece>> {
-        if self.piece(uid).is_some_and(Piece::fixed_installation) {
-            return Ok(None);
-        }
-        if self.remove_on_uninstall(uid)? {
-            self.remove_from_game(uid)?;
+        if self.piece(uid).is_some_and(|p| self.fixed_installation(p)) {
             return Ok(None);
         }
         self.detach(uid).map(Some)
     }
 
-    fn remove_on_uninstall(&mut self, uid: Uid) -> Result<bool> {
-        let remove = self.rig.iter().any(|p| {
-            p.uid == uid
-                && p.faceup
-                && definition(p.id)
-                    .is_some_and(|d| d.modifiers.contains(&cards::Modifier::RemoveOnUninstall))
-        });
-        // During the reader rollout this writer still replaces the move.
-        // Only a saved uninstall reaction may use the new instruction.
-        if remove {
-            return Ok(true);
+    /// CR 9.1.8g. Match the departing copy while its old text and host
+    /// still exist. The new zone is visible when its instructions run.
+    /// Trash and uninstall are distinct events in the same window.
+    fn departure_reactions(&self, uid: Uid, trashed: bool) -> Vec<runner::Trigger> {
+        let Some(p) = self.rig.iter().find(|p| p.uid == uid && p.faceup) else {
+            return Vec::new();
+        };
+        if self.suppressed(uid) {
+            return Vec::new();
         }
-        if let Some(trigger) = self
-            .rig
-            .iter()
-            .find(|p| p.uid == uid && p.faceup && !self.suppressed(uid))
-            .and_then(|p| runner::Trigger::new(self, p, Event::Uninstalled, None))
-        {
-            if let Some(batch @ effects::CostObservers::Collecting { .. }) = self.top_cost_mut() {
-                batch.collect(vec![trigger]);
-            } else {
-                self.trigger(uid, Event::Uninstalled)?;
-            }
-        }
-        Ok(false)
+        [
+            Some(Event::Uninstalled),
+            trashed.then_some(Event::TrashedFromRig),
+        ]
+        .into_iter()
+        .flatten()
+        .filter_map(|event| runner::Trigger::new(self, p, event, None))
+        .collect()
     }
 
-    /// Reinstall effects count the printed cost even if the returned card
-    /// replaces its own move to hand.
+    /// The price is a fact about the outgoing installation. Later
+    /// reactions can move the returned copy again.
     pub(crate) fn return_to_hand(&mut self, uid: Uid) -> Result<i16> {
         let price = self
             .piece(uid)
@@ -2653,9 +2630,8 @@ impl Game {
         Ok(price)
     }
 
-    /// Link to the installed copy before its handle rotates. Uninstall
-    /// replacements can remove that copy instead, in which case no card
-    /// actually returned to the stack.
+    /// Link to the installation before the private deck handle rotates.
+    /// A created copy is removed instead of entering the deck.
     pub(crate) fn return_to_stack(&mut self, uid: Uid, bottom: bool) -> Result<bool> {
         let p = self.piece(uid).ok_or("Missing installed card")?;
         let card = Source::from(p);
@@ -3306,9 +3282,7 @@ impl Game {
                 self.trigger(self.corp.identity.uid, event)?;
             }
         }
-        if self.rig.iter().any(|p| p.uid == uid && p.faceup) {
-            self.trigger(uid, Event::TrashedFromRig)?;
-        }
+        let mut departing = self.departure_reactions(uid, true);
         let grip_or_stack = self
             .runner
             .hand
@@ -3329,7 +3303,8 @@ impl Game {
                 cause != TrashCause::HostLost
                     && p.faceup
                     && own
-                    && definition(p.id)
+                    && self
+                        .live_text(p)
                         .is_some_and(|d| d.modifiers.contains(&cards::Modifier::TurnDownOnTrash))
                     && p.host.is_none_or(|host| {
                         self.installed().any(|q| q.uid == host)
@@ -3374,13 +3349,11 @@ impl Game {
         } else {
             None
         };
-        // Removal on uninstall replaces the destination, not the trash.
-        // Keep the original trash event and all its observers.
+        // Only a replacement or cleanup can change the destination here.
+        // Leave-play abilities join the reactions to the committed move.
         let redirected = matches!(cause, TrashCause::GripBatch { removed: true });
-        let remove_from = (redirected
-            || self.remove_on_uninstall(uid)?
-            || self.piece(uid).is_some_and(|p| p.created))
-        .then(|| self.location_before_move(uid));
+        let remove_from = (redirected || self.piece(uid).is_some_and(|p| p.created))
+            .then(|| self.location_before_move(uid));
         let replace_from = (remove_from.is_none()
             && !matches!(cause, TrashCause::GripBatch { .. })
             && self.can_replace_heap()
@@ -3586,10 +3559,14 @@ impl Game {
         // A cost observer reacts to this physical copy. First-occurrence
         // bonuses sharing the window have no selected target.
         let subject = |event| (event == Event::PaidTrash).then_some(uid);
+        for trigger in &mut departing {
+            trigger.parent = movement;
+        }
         if let Some(group) = local_group {
+            group.runner.extend(departing);
             runner::collect_observers_with(self, &events, movement, subject, &mut group.runner);
         } else if own || events.iter().any(Option::is_some) {
-            let mut pending = Vec::new();
+            let mut pending = departing;
             runner::collect_observers_with(self, &events, movement, subject, &mut pending);
             if own {
                 runner::queue_after_trash(self, pending)?;

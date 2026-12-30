@@ -522,6 +522,15 @@ the underlying lifetime of a turn boost keep their old interpretation.
 
 ## Authorizing live moves
 
+The [decision point](rules/src/turns/decision.rs) binds each refinement to
+the selected action. The program review derives the incoming installation
+from that action. A caller can suggest only a current, eligible replacement
+handle. Requesting review with no suggestion still requires a reviewable
+action. The [live adapter](live/src/manual.rs) and the direct rules API
+share that check. A kept pass belongs to a legal Continue. Both refinements
+commit with the action on a single candidate position. Rejection leaves
+the original offers, balances and preferences intact.
+
 [Decision scope and offer terms](rules/src/terms/offer.rs) separate the
 current question from each action's source, mode, targets, effects and costs.
 `matches/board/keys.rs` binds the scope to the match, branch, head and seat,
@@ -748,6 +757,14 @@ retains the chosen command, actor, committed pass masking, activity and
 branch-local seek data. Playback reads the recorded states without applying
 the commands. Resume builds current offers and checks pending payment consent.
 Puzzle demonstrations execute a script against today's rules.
+
+[Printed operations](cards/src/selection/purpose.rs) define the typed
+vocabulary and stable keys for choices, costs, amounts and targets. Resolve
+the operation before projecting it. For example, an unrezzed card returned
+to HQ and a rezzed card selected for derez can both have a neutral button.
+The AI reads the actual operation. Controls and portable selectors share
+the board marker, and replay uses the verbs its decoder supports. Smart
+timing takes compulsory trash consent from the declared destination.
 
 The [purpose of a card choice](rules/src/terms/pick.rs) belongs to the
 instruction and the chosen card at the point of decision. For example, an

@@ -17,6 +17,26 @@ const lockdown = ['Confinament', 'Absperrung', 'Bloqueo', 'Urgence', 'Lockdown',
 const sameOrder = (s: string) => [s, s, s, s, s, s, s, s, s, s, s, s] as const
 
 export const table = messages({
+  'When cards lose abilities': [
+    'Quan les cartes perden habilitats', 'Wenn Karten Fähigkeiten verlieren', 'Cuando las cartas pierden capacidades',
+    'Quand les cartes perdent des capacités', 'Quando le carte perdono abilità', 'カードが能力を失ったとき',
+    '카드가 능력을 잃을 때', 'Gdy karty tracą zdolności', 'Quando as cartas perdem habilidades',
+    'Когда карты теряют способности', '卡牌失去能力时', '卡牌失去能力時',
+  ],
+  'If ice loses its protection against trashing, the Corp can now trash it to lower the cost of installing new ice.': [
+    'Si un gel perd la protecció contra la destrucció, ara la Corporació el pot destruir per reduir el cost d’instal·lar un altre gel.',
+    'Wenn eine ICE ihren Schutz vor Zerstörung verliert, kann der Konzern sie jetzt zerstören, um die Installationskosten einer neuen ICE zu senken.',
+    'Si un hielo pierde la protección contra la destrucción, la Corporación ahora puede destruirlo para reducir el coste de instalar otro hielo.',
+    'Si une glace perd sa protection contre l’effacement, la Corpo peut désormais l’effacer pour réduire le coût d’installation d’une nouvelle glace.',
+    'Se un ICE perde la protezione contro l’eliminazione, ora la Corp può eliminarlo per ridurre il costo di installazione di un nuovo ICE.',
+    'アイスがトラッシュを防ぐ能力を失うと、コーポはそのアイスをトラッシュして新たなアイスのインストールコストを下げられるようになりました。',
+    '아이스가 폐기를 막는 능력을 잃으면 이제 기업은 그 아이스를 폐기해 새 아이스의 설치 비용을 낮출 수 있습니다.',
+    'Jeśli lód straci ochronę przed skasowaniem, Korporacja może go teraz skasować, aby obniżyć koszt instalacji nowego lodu.',
+    'Se um gelo perder a proteção contra exclusão, a Corp agora pode excluí-lo para reduzir o custo de instalar outro gelo.',
+    'Если лёд теряет защиту от сноса, Корпорация теперь может снести его, чтобы снизить стоимость установки нового льда.',
+    '如果一道防火墙失去了使其无法被销毁的能力，公司现在可以销毁它来降低安装新防火墙的费用。',
+    '如果一道防火牆失去了使其無法被銷毀的能力，公司現在可以銷毀它來降低安裝新防火牆的費用。',
+  ],
   'Agendas that return to R&D': [
     'Plans que tornen a R+D', 'Agenden, die in F&E zurückkehren', 'Planes que vuelven a I+D',
     'Projets qui retournent dans la R&D', 'Obiettivi che tornano in R&S', 'R&Dに戻る計画書',

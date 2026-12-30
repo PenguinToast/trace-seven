@@ -591,7 +591,7 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
                 out.extend(
                     site.ice
                         .iter()
-                        .filter(|p| p.rezzed && !p.fixed_installation())
+                        .filter(|p| p.rezzed && !g.fixed_installation(p))
                         .map(|p| Select(p.uid)),
                 );
             }
@@ -658,7 +658,7 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
         ),
         RefundRez => optional_pick(
             out,
-            installed(g).filter(|p| p.rezzed && !p.fixed_installation()),
+            installed(g).filter(|p| p.rezzed && !g.fixed_installation(p)),
         ),
         Place(_) | Distribute(_) | PlaceIndividually(_) | MoveAllAdvancements => out.extend(
             installed(g)
@@ -669,7 +669,8 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
             if installed(g).any(|p| p.uid == source && p.rezzed) {
                 optional_pick(
                     out,
-                    installed(g).filter(|p| p.rezzed && !p.fixed_installation() && p.uid != source),
+                    installed(g)
+                        .filter(|p| p.rezzed && !g.fixed_installation(p) && p.uid != source),
                 );
             }
         }

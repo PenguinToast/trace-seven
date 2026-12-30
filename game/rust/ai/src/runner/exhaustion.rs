@@ -542,8 +542,7 @@ impl Seat<'_> {
 
     pub(super) fn mill_installed(&self) -> bool {
         self.rig()
-            .filter(|p| !p.suppressed)
-            .filter_map(rules)
+            .filter_map(|p| p.live_text())
             .any(Self::tagged_mill)
     }
 
@@ -605,8 +604,7 @@ impl Seat<'_> {
             && tagged
             && !self
                 .rig()
-                .filter(|p| !p.suppressed)
-                .filter_map(rules)
+                .filter_map(|p| p.live_text())
                 .any(Self::guards_mill)
         {
             return Some(0);

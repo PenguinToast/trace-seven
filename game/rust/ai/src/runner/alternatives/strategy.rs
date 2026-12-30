@@ -274,8 +274,7 @@ impl Pressure {
                 .servers
                 .iter()
                 .flat_map(|s| &s.root)
-                .filter(|p| p.rezzed && !p.suppressed)
-                .filter_map(rules)
+                .filter_map(|p| p.rezzed_text())
                 .filter_map(crate::income::draw_cap)
                 .min()
                 .unwrap_or(i64::MAX),

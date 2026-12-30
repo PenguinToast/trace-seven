@@ -69,7 +69,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             order_rule: Some(&crate::orders::Rule::Target(crate::selection::Target {
                 prompt: "Place 1 advancement?",
                 detail: None,
-                purpose: "advance",
+                purpose: crate::selection::PickPurpose::Advance,
                 focus: true,
                 owner: Some(Side::Corp),
                 optional: true,

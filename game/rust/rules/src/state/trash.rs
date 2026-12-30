@@ -124,8 +124,9 @@ impl Game {
     }
 
     pub(super) fn trash_prevented(&self, actor: Option<Side>, uid: Uid) -> bool {
-        self.piece(uid)
-            .is_some_and(|p| p.fixed_installation() || (actor.is_some() && p.immune_to_trash()))
+        self.piece(uid).is_some_and(|p| {
+            self.fixed_installation(p) || (actor.is_some() && self.immune_to_trash(p))
+        })
     }
 
     /// A simultaneous batch can name both an attachment and its host.

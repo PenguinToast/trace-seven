@@ -46,7 +46,7 @@ impl Match {
         self.visit_branch(tx, &path, |_, frame, _| {
             let rev = frame.step() as i32;
             if self.playable(rev) {
-                let (game, facts) = self.decode(&frame, Mode::Resume)?;
+                let (game, facts) = self.decode(&frame, Mode::Resume).map_err(|_| ARCHIVE)?;
                 if game.trusted_game().is_finished() {
                     return Err(ARCHIVE.into());
                 }
@@ -54,7 +54,7 @@ impl Match {
                     result = Readiness::Refreshed;
                 }
             } else if rev == self.head {
-                self.decode(&frame, Mode::Playback)?;
+                self.check_playback(&frame)?;
             }
             Ok(())
         })

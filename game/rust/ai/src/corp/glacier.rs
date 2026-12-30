@@ -28,14 +28,13 @@ fn first_click_income(d: &Definition) -> bool {
 }
 
 fn ends_run(p: &Seen) -> bool {
-    !p.suppressed
-        && rules(p).is_some_and(|d| {
-            d.abilities.iter().any(|a| {
-                a.effects()
-                    .iter()
-                    .any(|e| matches!(e, Effect::Corp(CorpEffect::EndRun)))
-            })
+    p.live_text().is_some_and(|d| {
+        d.abilities.iter().any(|a| {
+            a.effects()
+                .iter()
+                .any(|e| matches!(e, Effect::Corp(CorpEffect::EndRun)))
         })
+    })
 }
 
 impl Seat<'_> {

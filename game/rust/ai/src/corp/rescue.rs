@@ -56,8 +56,7 @@ impl Seat<'_> {
             .count() as i64;
         let roots = || self.view.servers.iter().flat_map(|s| &s.root);
         let pool = roots()
-            .filter(|p| !p.suppressed)
-            .filter_map(rules)
+            .filter_map(|p| p.live_text())
             .filter_map(recycle::capacity)
             .max()
             .unwrap_or_default();
@@ -294,7 +293,7 @@ impl Seat<'_> {
         let asset = room
             .root
             .iter()
-            .find(|p| !p.suppressed && rules(*p).and_then(research::recycler).is_some())?;
+            .find(|p| p.live_text().and_then(research::recycler).is_some())?;
         let (ability, slots) = rules(asset)?.archive_recovery()?;
         if self.needed_in_archives() {
             return None;

@@ -220,11 +220,7 @@ fn available(g: &Game, rule: RunnerPile) -> impl Iterator<Item = &Piece> {
             }
             ReserveRecycle { host, .. } => g.runner_state.reserved.contains(&(host, p.uid)),
             ChallengeIce { .. } => true,
-            CorpDerez => {
-                p.rezzed
-                    && !definition(p.id)
-                        .is_some_and(|d| d.modifiers.contains(&cards::Modifier::FixedInstallation))
-            }
+            CorpDerez => p.rezzed && !g.fixed_installation(p),
             CorpRez => !p.faceup && g.waived_rez(p, RezWaiver::RezCost).is_some(),
             ReturnHostedHq { host, .. } | RetrieveHosted(host) => {
                 p.host == Some(host) && p.faceup && !p.is_condition()
@@ -270,7 +266,7 @@ fn available(g: &Game, rule: RunnerPile) -> impl Iterator<Item = &Piece> {
             WatchRez | ForceRez => !p.rezzed && p.id.card().kind == Kind::Ice,
             AccessRoot => {
                 p.id.card().kind != Kind::Ice
-                    && !p.fixed_installation()
+                    && !g.fixed_installation(p)
                     && !g.runner_state.no_access.contains(&p.uid)
             }
             AdvanceRemote { .. } => !p.rezzed,

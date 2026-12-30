@@ -170,21 +170,8 @@ impl ManualMatch {
         index: usize,
         target: Option<&str>,
     ) -> Result<Option<(Uid, Uid)>, &'static str> {
-        const INVALID: &str = "Invalid install plan";
-        if seat != Side::Runner {
-            return Err(INVALID);
-        }
-        let action = self.menu(seat).get(index).ok_or(INVALID)?;
-        let review = self.trusted_game().program_review(action).ok_or(INVALID)?;
-        let Some(handle) = target else {
-            return Ok(None);
-        };
-        let old = review
-            .targets
-            .into_iter()
-            .find(|&uid| self.trusted_game().uid(uid) == handle)
-            .ok_or(INVALID)?;
-        Ok(Some((review.incoming, old)))
+        let action = self.menu(seat).get(index).ok_or("Invalid install plan")?;
+        self.trusted_game().review_target(action, target)
     }
 
     /// A program replacement requested on an install is a *suggestion*.
@@ -196,11 +183,7 @@ impl ManualMatch {
         index: usize,
         target: Option<&str>,
     ) -> Result<(), &'static str> {
-        if self.revision() != generation {
-            return Err("Invalid install plan");
-        }
-        let suggested = self.review_target(seat, index, target)?;
-        self.apply_selected(seat, generation, index, Selection::Review(suggested))
+        self.apply_selected(seat, generation, index, Selection::Review(target))
     }
 
     /// An automatic pass belongs to the preceding command. Preserve all

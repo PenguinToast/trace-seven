@@ -627,16 +627,64 @@ fn a_facedown_trash_preserves_the_installed_slot_but_never_the_opposing_hand_han
 }
 
 #[test]
-fn removing_an_installed_program_and_losing_cards_to_damage_have_distinct_receipts() {
+fn an_uninstall_reaction_removes_from_the_heap_after_the_installation_is_trashed() {
+    use trace7_live::manual::RunnerChoice;
+    let mut t = Table::position(json!({
+        "id":"quoted","side":"runner","clicks":4,"target":{"kind":"points"},
+        "corp":{"identity":SYNDICATE,"credits":5,"deck":["hedge_fund"]},
+        "runner":{"identity":CATALYST,"credits":4,"hand":["cleaver"],"deck":["sure_gamble"]},
+        "rig":["nanuq"]
+    }));
+    let install = (0..6)
+        .find_map(|_| {
+            let install = t
+                .game
+                .menu(Runner)
+                .iter()
+                .find(|a| matches!(a, Action::Install { .. }))
+                .cloned();
+            if install.is_none() {
+                t.apply(Action::Continue);
+            }
+            install
+        })
+        .expect("Cleaver install");
+    let program = t.game.trusted_game().rig[0].uid;
+    t.commit(install, binding(&t.game), |game, actor, i| {
+        game.apply_review(actor, game.revision(), i, None).unwrap()
+    });
+    t.apply(Action::Runner(RunnerChoice::Replace(program)));
+    assert_eq!(t.game.trusted_game().runner.removed[0].uid, program);
+    for v in t.last() {
+        let rows = v["events"].as_array().unwrap();
+        let trash: Vec<_> = rows.iter().filter(|r| r["kind"] == "trash").collect();
+        assert_eq!(trash.len(), 1, "{rows:?}");
+        assert_eq!(trash[0]["id"], "nanuq");
+        assert!(trash[0].get("removed").is_none(), "{rows:?}");
+        let moves: Vec<_> = rows
+            .iter()
+            .filter(|r| {
+                r["id"] == "nanuq" && matches!(r["kind"].as_str(), Some("trash" | "remove"))
+            })
+            .map(|r| (&r["kind"], &r["zone"]))
+            .collect();
+        assert_eq!(
+            json!(moves),
+            json!([["trash", "installed"], ["remove", "discard"]]),
+            "{rows:?}"
+        );
+    }
+}
+
+#[test]
+fn losing_cards_to_damage_has_no_separate_trash_receipts() {
     let t = Table::position(json!({
         "id":"quoted","side":"runner","clicks":4,"target":{"kind":"points"},
         "corp":{"identity":SYNDICATE,"credits":5,"deck":["hedge_fund"]},
-        "runner":{"identity":CATALYST,"credits":4,"hand":["cleaver","diesel"],"deck":["sure_gamble"]},
-        "rig":["nanuq"]
+        "runner":{"identity":CATALYST,"credits":4,"hand":["cleaver","diesel"],"deck":["sure_gamble"]}
     }));
     let mut g = t.game.trusted_game().clone();
     g.begin_recording();
-    g.trash(g.rig[0].uid).unwrap();
     g.damage(2, trace7_rules::cards::behavior::Damage::Net)
         .unwrap();
     let mut events = Events::derive(&t.game, g.activity());
@@ -646,10 +694,7 @@ fn removing_an_installed_program_and_losing_cards_to_damage_have_distinct_receip
         let mut v = board::view(&post, seat);
         events.project(&post, seat, Corp, "choice", &mut v);
         let rows = v["events"].as_array().unwrap();
-        let trash: Vec<_> = rows.iter().filter(|r| r["kind"] == "trash").collect();
-        assert_eq!(trash.len(), 1, "{rows:?}");
-        assert_eq!(trash[0]["id"], "nanuq");
-        assert_eq!(trash[0]["removed"], true, "{rows:?}");
+        assert!(rows.iter().all(|r| r["kind"] != "trash"), "{rows:?}");
         let damage = rows.iter().find(|r| r["kind"] == "damage").unwrap();
         assert_eq!(damage["lost"].as_array().unwrap().len(), 2);
     }

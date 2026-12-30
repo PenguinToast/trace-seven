@@ -30,11 +30,11 @@ pub(super) fn designated_balance(id: PrintId) -> Option<(i64, i64)> {
 }
 
 pub(crate) fn bypass_blocked(ice: &Seen, site: &Server) -> bool {
-    !ice.suppressed && rules(ice).is_some_and(|d| d.modifiers.contains(&Modifier::NoBypass))
+    ice.live_text()
+        .is_some_and(|d| d.modifiers.contains(&Modifier::NoBypass))
         || site.root.iter().any(|p| {
-            p.rezzed
-                && !p.suppressed
-                && rules(p).is_some_and(|d| d.modifiers.contains(&Modifier::NoBypassHere))
+            p.rezzed_text()
+                .is_some_and(|d| d.modifiers.contains(&Modifier::NoBypassHere))
         })
 }
 

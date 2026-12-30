@@ -2,6 +2,7 @@
 //! A seek authenticates a bounded parent chain. A sequential reader holds
 //! only the preceding frame, including across SQL page boundaries.
 use super::super::{
+    delivery::Player,
     events::{Events, Slots},
     receipts::Anchors,
     store::database,
@@ -18,7 +19,7 @@ use tokio_postgres::{
     GenericClient, Row, Transaction,
     types::{ToSql, Type},
 };
-use trace7_live::manual::{Activity, MAX_DELTAS};
+use trace7_live::manual::{Activity, DecisionMode as Mode, Failure, MAX_DELTAS};
 
 mod cache;
 #[cfg(test)]
@@ -143,7 +144,31 @@ impl Offsets {
     }
 }
 
-pub(super) use trace7_live::manual::DecisionMode as Mode;
+/// Only a bound player can receive a concession-only head. Rewinds, bots
+/// and release preflight require a live continuation. Historical readers
+/// bypass continuation binding and have neither right.
+pub(in super::super) enum Head {
+    Current(ManualMatch, Point),
+    RetiredHeist(ManualMatch, Point),
+}
+
+impl Head {
+    fn current(self) -> Result<(ManualMatch, Point)> {
+        match self {
+            Self::Current(game, point) => Ok((game, point)),
+            Self::RetiredHeist(..) => Err(ARCHIVE.into()),
+        }
+    }
+}
+
+impl Player<'_> {
+    pub(in super::super) async fn head(self, tx: &Transaction<'_>) -> Result<Head> {
+        let table = self.table();
+        table
+            .restore_position(tx, table.head, true, Some(self.seat()))
+            .await
+    }
+}
 
 fn action(decision: Option<&Decision>) -> (Side, &str) {
     decision.map_or((Side::Corp, "opening"), |d| (d.by, d.kind()))
@@ -312,36 +337,45 @@ impl Match {
         Ok(frame)
     }
 
-    // Share the signed resume checks with save preflight. Validation must
-    // never depend on building a seat's display or interpreting its text.
-    fn decode(&self, frame: &Frame, mode: Mode) -> Result<(ManualMatch, Facts)> {
+    // Keep a missing proof or inconsistent summary distinct from an old
+    // continuation. Preflight and live reads use the same classification.
+    fn decode(
+        &self,
+        frame: &Frame,
+        mode: Mode,
+    ) -> std::result::Result<(ManualMatch, Facts), Failure> {
         let rev = frame.step() as i32;
-        let binding = self.binding(rev);
-        if let Mode::ConcedeOnly(side) = mode
-            && (rev != self.head
-                || !self.is_heist()
-                || side != Side::Runner
-                || self.winner.is_some())
-        {
-            return Err(ARCHIVE.into());
-        }
-        let (game, facts): (_, Facts) = binding.load_step(frame, mode).map_err(|_| ARCHIVE)?;
+        let (game, facts): (_, Facts) = self.binding(rev).load_step(frame, mode)?;
         // The summary may be read independently for profiles and rematches.
         // It cannot override the outcome sealed into this branch's head.
-        if rev == self.head && game.trusted_game().result() != self.winner {
-            return Err(ARCHIVE.into());
+        if rev == self.head && game.trusted_game().result() != self.winner
+            || facts.decision.is_none() != (rev == 0)
+        {
+            return Err(Failure::Corrupt);
         }
-        if matches!(mode, Mode::Resume) && facts.payment != payment_guard(&game) {
-            return Err(ARCHIVE.into());
-        }
-        if facts.decision.is_none() != (rev == 0) {
-            return Err(ARCHIVE.into());
+        // Only payment families with a v1 commitment require this evidence.
+        // A retired price is different from a missing proof, even if the
+        // continuation itself also failed to bind.
+        match (mode, &facts.payment) {
+            (Mode::Playback, _) => {}
+            (_, None) if game.trusted_game().payment_v1().is_some() => {
+                return Err(Failure::Corrupt);
+            }
+            (Mode::Resume, Some(_)) if facts.payment != payment_guard(&game) => {
+                return Err(Failure::Unsupported);
+            }
+            _ => {}
         }
         Ok((game, facts))
     }
 
+    fn playback(&self, frame: &Frame) -> Result<(ManualMatch, Facts)> {
+        self.decode(frame, Mode::Playback)
+            .map_err(|_| ARCHIVE.into())
+    }
+
     pub(super) fn check_playback(&self, frame: &Frame) -> Result<()> {
-        self.decode(frame, Mode::Playback).map(|_| ())
+        self.playback(frame).map(|_| ())
     }
 
     /// Every reader binds a decision and its journal to the same authenticated
@@ -388,9 +422,18 @@ impl Match {
         frame: Frame,
         base: Option<&Frame>,
         cached: Option<&(ManualMatch, Point)>,
-        mode: Mode,
     ) -> Result<(ManualMatch, Point)> {
-        let (game, facts) = self.decode(&frame, mode)?;
+        let decoded = self.playback(&frame)?;
+        self.project_position(frame, base, cached, decoded)
+    }
+
+    fn project_position(
+        &self,
+        frame: Frame,
+        base: Option<&Frame>,
+        cached: Option<&(ManualMatch, Point)>,
+        (game, facts): (ManualMatch, Facts),
+    ) -> Result<(ManualMatch, Point)> {
         let cached = cached.filter(|(_, point)| frame.parent() == Some(point.frame.step()));
         let prior = cached.map(|(before, point)| (before, Some(&point.views)));
         let activity = facts.activity.unwrap_or_default();
@@ -586,43 +629,37 @@ impl Match {
         tx: &(impl GenericClient + Sync),
         rev: i32,
     ) -> Result<(ManualMatch, Point)> {
-        let (game, mut point) = self.restore_position(tx, rev, true).await?;
-        if rev == self.head {
-            point.review = self.rewind_review(tx).await?;
-        }
-        Ok((game, point))
+        self.restore_position(tx, rev, true, None).await?.current()
     }
 
-    /// Fallback for an authenticated Heist head whose unfinished decision
-    /// cannot be bound to current rules. Never turn a corrupt frame, failed
-    /// signature or missing parent into a view or a playable position.
-    pub(in super::super) async fn retired_heist(
-        &self,
-        tx: &Transaction<'_>,
-    ) -> Result<(ManualMatch, Point)> {
-        use trace7_live::manual::Failure;
-        let cache::Pair { frame, parent, .. } =
-            Span::REPLAY.run(self.load_pair(tx, self.head)).await?;
-        let retired = match self.binding(self.head).resume_step::<Facts>(&frame) {
-            Err(Failure::Unsupported) => true,
-            Ok((game, facts)) => facts.payment.is_some() && facts.payment != payment_guard(&game),
-            Err(Failure::Limit | Failure::Corrupt) => false,
-        };
-        if !retired {
-            return Err(ARCHIVE.into());
+    /// Classify the continuation once, before any projection or timing work.
+    /// Binding a continuation can change its game before failing. In that
+    /// case use the pristine, already authenticated bytes for the recording.
+    fn recover(&self, frame: Frame, parent: Option<&Frame>, player: Option<Side>) -> Result<Head> {
+        match self.decode(&frame, Mode::Resume) {
+            Ok(decoded) => {
+                let (game, point) = self.project_position(frame, parent, None, decoded)?;
+                Ok(Head::Current(game, point))
+            }
+            Err(Failure::Unsupported)
+                if player == Some(Side::Runner)
+                    && self.is_heist()
+                    && self.winner.is_none()
+                    && frame.step() as i32 == self.head =>
+            {
+                let decoded = self
+                    .decode(&frame, Mode::ConcedeOnly(Side::Runner))
+                    .map_err(|_| ARCHIVE)?;
+                if decoded.0.trusted_game().heist.is_none()
+                    || decoded.0.trusted_game().is_finished()
+                {
+                    return Err(ARCHIVE.into());
+                }
+                let (game, point) = self.project_position(frame, parent, None, decoded)?;
+                Ok(Head::RetiredHeist(game, point))
+            }
+            Err(_) => Err(ARCHIVE.into()),
         }
-        // Only this verified, retired head permits closing the game. It
-        // has no playable offers and a replay never inherits that right.
-        let (game, point) = self.read(
-            frame,
-            parent.as_ref(),
-            None,
-            Mode::ConcedeOnly(Side::Runner),
-        )?;
-        if game.trusted_game().heist.is_none() || game.trusted_game().is_finished() {
-            return Err(ARCHIVE.into());
-        }
-        Ok((game, point))
     }
 
     /// An open vote references an authenticated edge. Both seat captions
@@ -642,7 +679,7 @@ impl Match {
             .ok_or(ARCHIVE)?;
         let (before, _): (_, serde::de::IgnoredAny) =
             self.binding(vote.to).read_step(base).map_err(|_| ARCHIVE)?;
-        let (_, point) = self.read(frame, Some(base), None, Mode::Playback)?;
+        let (_, point) = self.read(frame, Some(base), None)?;
         Ok(Some(Box::new(super::Review::new(&before, &point)?)))
     }
 
@@ -654,7 +691,7 @@ impl Match {
         rev: i32,
     ) -> Result<Point> {
         let cache::Pair { frame, parent, .. } = Span::REPLAY.run(self.load_pair(tx, rev)).await?;
-        let (_, point) = self.read(frame, parent.as_ref(), None, Mode::Playback)?;
+        let (_, point) = self.read(frame, parent.as_ref(), None)?;
         Ok(point)
     }
 
@@ -664,7 +701,7 @@ impl Match {
         tx: &(impl GenericClient + Sync),
         rev: i32,
     ) -> Result<(ManualMatch, Point)> {
-        self.restore_position(tx, rev, false).await
+        self.restore_position(tx, rev, false, None).await?.current()
     }
 
     async fn restore_position(
@@ -672,7 +709,8 @@ impl Match {
         tx: &(impl GenericClient + Sync),
         rev: i32,
         use_cache: bool,
-    ) -> Result<(ManualMatch, Point)> {
+        player: Option<Side>,
+    ) -> Result<Head> {
         #[cfg(feature = "native-metrics")]
         let restore = crate::native::metrics::observe::Restore::new();
         let cached = if use_cache {
@@ -689,8 +727,10 @@ impl Match {
             Some(pair) => pair,
             None => Span::REPLAY.run(self.load_pair(tx, rev)).await?,
         };
-        let (mut game, mut point) =
-            Span::RECOVER.sync_result(|| self.read(frame, parent.as_ref(), None, Mode::Resume))?;
+        let head = Span::RECOVER.sync_result(|| self.recover(frame, parent.as_ref(), player))?;
+        let Head::Current(mut game, mut point) = head else {
+            return Ok(head);
+        };
         point.progress = progress;
         if use_cache && !warm {
             cache::remember(self, &point.frame, parent.as_ref(), progress);
@@ -707,6 +747,9 @@ impl Match {
         } else {
             restore.success();
         }
-        Ok((game, point))
+        if rev == self.head {
+            point.review = self.rewind_review(tx).await?;
+        }
+        Ok(Head::Current(game, point))
     }
 }

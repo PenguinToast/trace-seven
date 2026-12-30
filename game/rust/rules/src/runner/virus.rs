@@ -40,7 +40,7 @@ pub(super) fn vulnerable_host(g: &Game, source: &Piece) -> Option<Uid> {
     if !source.faceup {
         return None;
     }
-    let eligible = modifiers(source).iter().any(|m| match *m {
+    let eligible = g.live_text(source)?.modifiers.iter().any(|m| match *m {
         Modifier::TrashHostAtStrength(max) => {
             g.piece(uid).is_some_and(|p| p.rezzed)
                 && run::strength(g, uid).is_some_and(|strength| strength <= max)

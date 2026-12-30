@@ -160,9 +160,7 @@ impl Game {
                     source == ice.uid
                         && trace7_cards::ice::declared_types(mask).any(|kind| kind == subtype)
                 }));
-        if ice.rezzed
-            && let Some(d) = definition(ice.id)
-        {
+        if let Some(d) = self.rezzed_text(ice) {
             for modifier in d.modifiers {
                 // Mirroring effects do not contribute their own derived
                 // types to one another, including across different editions.
@@ -189,7 +187,7 @@ impl Game {
             || (matches!(subtype,"barrier"|"sentry"|"code gate") && self.runner_state.primary_types.contains(&ice.uid))
             || self.runner_state.painted.iter().any(|(uid,class)|*uid==ice.uid&&class.subtype()==Some(subtype))
             || self.rig.iter().chain(&self.hosted).any(|p| {
-                p.faceup && p.host == Some(ice.uid) && definition(p.id).is_some_and(|d| {
+                p.faceup && p.host == Some(ice.uid) && self.live_text(p).is_some_and(|d| {
                     d.modifiers.iter().any(|m| matches!(m,
                         trace7_cards::Modifier::HostGrantsSubtype(class) if class.subtype()==Some(subtype)
                     ))
@@ -2022,6 +2020,7 @@ impl Game {
             p.host == Some(uid)
                 && p.faceup
                 && self.runner_modifier_active(p, trace7_cards::Modifier::SuppressHost)
+                && !self.suppression_for(p.uid, false)
         })
     }
 
@@ -2148,7 +2147,7 @@ impl Game {
     }
 
     pub fn runner_trash_blocked(&self, p: &Piece) -> bool {
-        p.immune_to_trash()
+        self.immune_to_trash(p)
             || self.run.as_ref().is_some_and(|r| {
                 // A title restriction can apply to a visible or currently
                 // accessed card, never to a blind trash of hidden copies.
@@ -2157,12 +2156,10 @@ impl Game {
                     || ((p.rezzed || p.faceup || self.accessed_card() == Some(p.uid))
                         && r.copy_protections().any(|(id, _)| *id == p.id))
             })
-            || (p.rezzed
-                && definition(p.id).is_some_and(|d| {
-                    d.modifiers
-                        .contains(&trace7_cards::Modifier::CannotRunnerTrash)
-                })
-                && !self.suppressed(p.uid))
+            || self.rezzed_text(p).is_some_and(|d| {
+                d.modifiers
+                    .contains(&trace7_cards::Modifier::CannotRunnerTrash)
+            })
     }
 
     /// The active run's resolved terms can differ from its printed source.

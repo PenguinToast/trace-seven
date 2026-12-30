@@ -199,7 +199,9 @@ impl Game {
         if !p.faceup {
             return false;
         }
-        !definition(p.id).is_some_and(|d| d.modifiers.contains(&cards::Modifier::LastResourceOnly))
+        !self
+            .live_text(p)
+            .is_some_and(|d| d.modifiers.contains(&cards::Modifier::LastResourceOnly))
             || !self.rig.iter().any(|other| {
                 other.uid != p.uid && other.faceup && other.id.card().kind == Kind::Resource
             })
@@ -215,7 +217,7 @@ impl Game {
     /// Restrictions on the basic advance action don't block counter placement.
     pub fn can_advance_now(&self, p: &Piece) -> bool {
         self.advancement_blocked != Some(self.serial)
-            && !definition(p.id).is_some_and(|d| {
+            && !self.live_text(p).is_some_and(|d| {
                 d.modifiers.iter().any(
                     |m| matches!(m, cards::Modifier::AdvanceAtPoints(n) if self.corp.points < *n),
                 )
@@ -226,8 +228,7 @@ impl Game {
     /// granting that permission on this particular copy.
     pub fn advanceable(&self, p: &Piece) -> bool {
         p.id.card().kind == Kind::Agenda
-            || (definition(p.id).is_some_and(|d| d.advanceable(p.rezzed))
-                && !self.suppressed(p.uid))
+            || self.live_text(p).is_some_and(|d| d.advanceable(p.rezzed))
     }
     pub fn requirement(&self, p: &Piece) -> i16 {
         self.requirement_parts(p).0
@@ -274,7 +275,7 @@ impl Game {
             }
         }
         for program in self.rig.iter().filter(|card| card.faceup) {
-            if let Some(text) = definition(program.id) {
+            if let Some(text) = self.live_text(program) {
                 for modifier in text.modifiers {
                     if let cards::Modifier::AdvancementAtVirus { count, bonus } = *modifier
                         && self.viruses(program) >= count
@@ -377,7 +378,7 @@ impl Game {
     /// but only an installed Corp card can be rezzed (CR 8.1.1, 8.1.3).
     pub fn can_derez(&self, uid: Uid) -> bool {
         self.corp_targets()
-            .any(|p| p.uid == uid && p.rezzed && !p.fixed_installation())
+            .any(|p| p.uid == uid && p.rezzed && !self.fixed_installation(p))
     }
 
     pub(crate) fn derez(&mut self, uid: Uid) -> Result<()> {

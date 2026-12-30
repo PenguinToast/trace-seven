@@ -264,7 +264,7 @@ fn evaluate(
     });
     // The board lists the card's own contribution before external
     // modifiers, including the HQ finale's grid shift.
-    let blank = rule.ice.is_some() && g.silenced_by_host(card.uid);
+    let blank = g.suppressed(card.uid);
     if let Some(bonus) = rule.protection.filter(|_| !blank) {
         let gain = bonus.bonus(ctx.server_name(), || ctx.advancement());
         total += i32::from(gain);
@@ -322,7 +322,7 @@ fn evaluate(
             .iter()
             .filter(|p| p.is_condition() && p.host == Some(card.uid))
         {
-            for m in definition(p.id).into_iter().flat_map(|d| d.modifiers) {
+            for m in g.live_text(p).into_iter().flat_map(|d| d.modifiers) {
                 let n = match *m {
                     Modifier::HostStrength(n) => n,
                     Modifier::HostStrengthPerPower(rate) => rate * p.power,
@@ -490,9 +490,7 @@ fn evaluate(
                     total += i32::from(bonus);
                 }
             }
-            if run.ice == Some(card.uid)
-                && !(card.rezzed && !blank && rule.modifiers.contains(&Modifier::CannotLower))
-            {
+            if run.ice == Some(card.uid) && !g.cannot_lower(card) {
                 let loss = i32::from(run.weakened) + if run.zero_intrinsic { intrinsic } else { 0 };
                 crate::bounded_stat(-loss)
             } else {
@@ -539,8 +537,7 @@ fn evaluate(
         };
         let value = |t| {
             let delta = adjust(t);
-            if delta < 0 && card.rezzed && !blank && rule.modifiers.contains(&Modifier::CannotLower)
-            {
+            if delta < 0 && g.cannot_lower(card) {
                 0
             } else {
                 delta

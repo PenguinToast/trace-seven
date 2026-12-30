@@ -53,8 +53,8 @@ impl ThreatOffer {
         threat >= i64::from(self.minimum) && (self.reward != Bonus::ShuffleGrip || grip > 0)
     }
 
-    pub fn purpose(self) -> Option<&'static str> {
-        matches!(self.reward, Bonus::GiveTags(_)).then_some("optional")
+    pub fn purpose(self) -> Option<crate::selection::PickPurpose> {
+        matches!(self.reward, Bonus::GiveTags(_)).then_some(crate::selection::PickPurpose::Optional)
     }
 }
 

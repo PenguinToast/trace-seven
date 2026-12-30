@@ -44,6 +44,47 @@ fn grow_on_an_unknown_host_but_keep_the_suppressing_ice_in_the_pool() {
 }
 
 #[test]
+fn a_projected_rez_keeps_tools_active_when_the_host_loses_its_text() {
+    let mut p = position(
+        json!([{"id":"rd","ice":["magnet"]}]),
+        &["botulus", "hush"],
+        &[],
+    );
+    let host = p.game.server("rd").unwrap().ice[0].uid;
+    p.game.rig[0].host = Some(host);
+    for blank in [false, true, false] {
+        p.game.rig[1].host = blank.then_some(host);
+        for side in [trace7_rules::Side::Corp, trace7_rules::Side::Runner] {
+            p.game.side = side;
+            let v = p.observe();
+            let site = v.servers.iter().find(|s| s.id == "rd").unwrap();
+            let ice = &site.ice[0];
+            let guard = possible_layer(ice, id("magnet").unwrap(), "rd");
+            let active = |p: &Seen| p.id == id("botulus").ok() && p.live_text().is_some();
+            assert_eq!(ice.hosted.iter().any(active), blank);
+            assert_eq!(guard.hosted.iter().any(active), blank);
+        }
+    }
+}
+
+#[test]
+fn a_remembered_guard_can_only_reject_a_hosted_program_while_rezzed() {
+    let program = id("botulus").unwrap();
+    let mut guard = Seen {
+        seen_id: id("tithonium").ok(),
+        ..Default::default()
+    };
+    assert!(eligible(program, &guard));
+    guard.id = guard.seen_id.take();
+    guard.rezzed = true;
+    assert!(!eligible(program, &guard));
+    guard.suppressed = true;
+    assert!(eligible(program, &guard));
+    guard.suppressed = false;
+    assert!(!eligible(program, &guard));
+}
+
+#[test]
 fn release_memory_after_immediate_destruction_but_keep_untrashable_ice_below_zero() {
     let p = position(
         json!([{"id":"remote1","ice":["ice_wall","architect"]}]),
@@ -61,6 +102,11 @@ fn release_memory_after_immediate_destruction_but_keep_untrashable_ice_below_zer
     assert_eq!(site.ice.len() - usize::from(fixed.removed), 2);
     assert_eq!(fixed.memory(&actor, 0).unused(), 5);
     assert!(fixed.strength.unwrap() <= 0);
+    let mut blank = site.ice[1].clone();
+    blank.suppressed = true;
+    let removed = Attachment::project(&actor, virus, &blank, 4).unwrap();
+    assert!(removed.removed);
+    assert_eq!(removed.memory(&actor, 0).unused(), 6);
 }
 
 #[test]

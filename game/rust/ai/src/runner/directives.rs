@@ -29,10 +29,7 @@ fn click_break(d: &Definition) -> bool {
 /// A directive is spent for the turn, regardless of which server is
 /// attacked next. During Corp development forecast the refreshed copy.
 pub(crate) fn ready_click_break(tool: &Seen, refresh: bool) -> Option<(usize, i64)> {
-    if tool.suppressed {
-        return None;
-    }
-    rules(tool)?
+    tool.live_text()?
         .abilities
         .iter()
         .enumerate()
@@ -69,14 +66,17 @@ fn sacrifice_shield(d: &Definition) -> bool {
     })
 }
 
+pub(super) fn turns_down_on_trash(p: &Seen) -> bool {
+    p.live_text()
+        .is_some_and(|d| d.modifiers.contains(&Modifier::TurnDownOnTrash))
+}
+
 /// A visible replacement leaves the same card facedown for a later
 /// payment. Never consult the print of a facedown card.
 fn sacrifice_uses(p: &Seen) -> usize {
     if p.orientation == Some(Orientation::Facedown) {
         1
-    } else if !p.suppressed
-        && rules(p).is_some_and(|d| d.modifiers.contains(&Modifier::TurnDownOnTrash))
-    {
+    } else if turns_down_on_trash(p) {
         2
     } else {
         0
@@ -93,8 +93,7 @@ impl Seat<'_> {
         spent
             * self
                 .rig()
-                .filter(|p| !p.suppressed)
-                .filter_map(rules)
+                .filter_map(Seen::live_text)
                 .filter(|d| {
                     d.ai.iter()
                         .any(|h| matches!(h, Hint::ReimburseClicksOnSuccess))
@@ -122,11 +121,7 @@ impl Seat<'_> {
         if self.sacrifice_consumer(d) {
             // Prefer an available payment or a live source of new ones.
             return (self.sacrifice_supply() > 0
-                || self
-                    .rig()
-                    .filter(|p| !p.suppressed)
-                    .filter_map(rules)
-                    .any(supplier))
+                || self.rig().filter_map(Seen::live_text).any(supplier))
             .then_some(90);
         }
         let refill = supplier(d);
@@ -135,8 +130,7 @@ impl Seat<'_> {
         }
         let live = self
             .rig()
-            .filter(|p| !p.suppressed)
-            .filter_map(rules)
+            .filter_map(Seen::live_text)
             .any(|d| self.sacrifice_consumer(d));
         (self.sacrifice_supply() < 2
             && (live
@@ -166,8 +160,7 @@ impl Seat<'_> {
         (self.sacrifice_supply() < 2
             && self
                 .rig()
-                .filter(|p| !p.suppressed)
-                .filter_map(rules)
+                .filter_map(|p| p.live_text())
                 .any(|d| self.sacrifice_consumer(d)))
         .then_some(offer)
     }

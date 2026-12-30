@@ -1068,8 +1068,7 @@ impl Seat<'_> {
                         && rules(old).and_then(|d| d.breaker).is_some_and(|b| {
                             retired
                                 .rig()
-                                .filter(|p| !p.suppressed)
-                                .filter_map(rules)
+                                .filter_map(|p| p.live_text())
                                 .any(|d| d.breaker.is_some_and(|other| other.class == b.class))
                         }))
                 {

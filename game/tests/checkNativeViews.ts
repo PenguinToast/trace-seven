@@ -244,10 +244,24 @@ function checkMove(group: string, role: string, wire: unknown) {
     } else if (group === 'pick') {
       assert(move.kind === 'select' && move.targets.length === 1)
       const target = move.targets[0]
-      assert('id' in target && target.uid)
-      assert.equal(move.purpose, target.id === 'offworld_office' ? 'forfeit' : 'trash')
-      assert.match(english(label), move.purpose === 'forfeit' ? /^Forfeit / : /^Trash /)
-      coverage.add('pick/' + move.purpose)
+      if (role === 'runner') {
+        if ('id' in target) {
+          assert(target.uid && target.id === 'palisade')
+          assert.equal(move.purpose, 'derez')
+          assert.equal(english(label), 'Derez · Palisade')
+          coverage.add('pick/derez')
+        } else {
+          assert.deepEqual(target, { server: 'rd', zone: 'ice', position: 1 })
+          assert.equal(move.purpose, undefined)
+          assert.match(english(label), /^Select /)
+          coverage.add('pick/hidden')
+        }
+      } else {
+        assert('id' in target && target.uid)
+        assert.equal(move.purpose, target.id === 'offworld_office' ? 'forfeit' : 'trash')
+        assert.match(english(label), move.purpose === 'forfeit' ? /^Forfeit / : /^Trash /)
+        coverage.add('pick/' + move.purpose)
+      }
     } else if (group === 'boost') {
       assert(move.kind === 'counter-pump' && move.strengthGain === 2 && move.counter === 'power')
       assert.equal(english(label), 'Propeller · Spend 1 power counter for +2 strength')
@@ -292,7 +306,7 @@ assert(coverage.has('boost/runner'), 'Missing counter boost')
 for (const [id, options] of Object.entries({
   algo_trading: [0, 3], nyashia: [0, 1], the_twinning: [0, 1, 2], medium: [0, 1, 2], pretty_mary_da_silva: [0, 1],
 })) for (const n of options) assert(coverage.has('reply/' + id + '/' + n), 'Missing recorded reply for ' + id + '/' + n)
-for (const key of ['ordered/1', 'ordered/2', 'pick/forfeit', 'pick/trash'])
+for (const key of ['ordered/1', 'ordered/2', 'pick/forfeit', 'pick/trash', 'pick/derez', 'pick/hidden'])
   assert(coverage.has(key), 'Missing replay choice ' + key)
 for (const key of ['corp/open', 'corp/queued', 'corp/interrupted', 'runner/open', 'runner/queued', 'runner/interrupted',
   'movement/open', 'movement/queued', 'movement/interrupted', 'observer/public', 'observer/omni'])

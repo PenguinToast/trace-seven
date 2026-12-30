@@ -224,7 +224,6 @@ pub(crate) const CARDS: crate::Definitions = &[
         "nanuq",
         &Definition {
             breaker: Some(fixed(Class::Any, 2, 2, 1, 1)),
-            modifiers: &[Modifier::RemoveOnUninstall],
             triggers: &[
                 when(Event::Uninstalled, |_| {
                     Decision::Apply(|g| g.remove_from_game(crate::Removal::Cleanup))

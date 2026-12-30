@@ -8,9 +8,14 @@ pub(super) fn eligible(program: PrintId, ice: &Seen) -> bool {
     definition(program).is_some_and(|d| {
         d.modifiers.contains(&Modifier::HostIce)
             && (ice.rezzed || !d.modifiers.contains(&Modifier::HostRezzedIce))
-    }) && (!ice.rezzed
-        || ice.suppressed
-        || !rules(ice).is_some_and(|d| d.modifiers.contains(&Modifier::CannotHost)))
+    }) && accepts_program(ice)
+}
+
+/// Check the host at placement. A remembered face can inform an encounter
+/// forecast, but cannot prohibit installing or moving onto unrezzed ice.
+pub(crate) fn accepts_program(ice: &Seen) -> bool {
+    !ice.rezzed_text()
+        .is_some_and(|d| d.modifiers.contains(&Modifier::CannotHost))
 }
 
 fn pass_reward(id: PrintId, d: &Definition) -> i64 {
@@ -50,8 +55,12 @@ pub(crate) fn altered_host(ice: &Seen, program: PrintId, server: &str) -> Option
     }
     let face = ice.print()?;
     let blank = d.modifiers.contains(&Modifier::SuppressHost);
-    let resists = |m| !ice.suppressed && rules(ice).is_some_and(|d| d.modifiers.contains(&m));
-    if resists(Modifier::CannotHost) || !blank && resists(Modifier::SuppressHosted) {
+    if !accepts_program(ice)
+        || !blank
+            && ice
+                .rezzed_text()
+                .is_some_and(|d| d.modifiers.contains(&Modifier::SuppressHosted))
+    {
         return None;
     }
     let mut layer = ice.clone();
@@ -131,9 +140,9 @@ impl Seat<'_> {
         let run = self.view.run.as_ref()?;
         if bank < 0
             || !eligible(program, ice)
-            || ice.rezzed
-                && !ice.suppressed
-                && rules(ice).is_some_and(|d| d.modifiers.contains(&Modifier::SuppressHosted))
+            || ice
+                .rezzed_text()
+                .is_some_and(|d| d.modifiers.contains(&Modifier::SuppressHosted))
         {
             return None;
         }
@@ -430,7 +439,8 @@ impl Seat<'_> {
             .filter(|s| matches!(s.id.as_str(), "rd" | "hq") || !s.root.is_empty())
             .flat_map(|s| s.ice.iter().map(move |ice| (s, ice)))
             .filter(|(_, ice)| {
-                !rules(*ice).is_some_and(|d| d.modifiers.contains(&Modifier::OnlyFracter))
+                !ice.live_text()
+                    .is_some_and(|d| d.modifiers.contains(&Modifier::OnlyFracter))
             })
             .map(|(s, ice)| {
                 let blocked = ice.rezzed
@@ -553,7 +563,9 @@ impl Seat<'_> {
                         .is_some_and(|price| price < 2)
                     || after_run && !self.removes_on_install(program, ice)
                     || breaks
-                        && rules(ice).is_some_and(|d| d.modifiers.contains(&Modifier::OnlyFracter))
+                        && ice
+                            .live_text()
+                            .is_some_and(|d| d.modifiers.contains(&Modifier::OnlyFracter))
                 {
                     continue;
                 }
@@ -592,13 +604,14 @@ pub(crate) fn paid_bypass<'a>(
 ) -> Option<i64> {
     use trace7_rules::cards::ice::{BypassCost, BypassTarget};
     let cost = rig
-        .filter(|p| !p.suppressed && p.marked_ice.as_ref() == Some(&ice.uid))
+        .filter(|p| p.marked_ice.as_ref() == Some(&ice.uid))
         .filter_map(|p| {
-            let bypass = rules(p)?.bypass?;
+            let bypass = p.live_text()?.bypass?;
             match (bypass.target, bypass.cost) {
                 (BypassTarget::HostExcept(_), _)
                     if hosted
-                        && !rules(ice)
+                        && !ice
+                            .live_text()
                             .is_some_and(|d| d.modifiers.contains(&Modifier::SuppressHosted)) =>
                 {
                     hosted_bypass(ice, rows, Some(p))
@@ -623,9 +636,8 @@ pub(crate) fn hosted_bypass(ice: &Seen, rows: usize, extra: Option<&Seen>) -> Op
     ice.hosted
         .iter()
         .chain(extra)
-        .filter(|p| !p.suppressed)
         .filter_map(|p| {
-            let bypass = rules(p)?.bypass?;
+            let bypass = p.live_text()?.bypass?;
             match (bypass.target, bypass.cost) {
                 (BypassTarget::HostExcept(class), BypassCost::PerSubroutine(n))
                     if !crate::runner::matches_class(ice, class) =>

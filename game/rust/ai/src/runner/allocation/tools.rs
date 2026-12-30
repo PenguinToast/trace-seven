@@ -320,13 +320,12 @@ impl<'a> Aid<'a> {
         )
     }
     fn eligible(&self, ice: &Seen, seat: &Seat<'_>) -> bool {
-        let locked = |test: fn(&Modifier) -> bool| {
-            !ice.suppressed && rules(ice).is_some_and(|d| d.modifiers.iter().any(test))
-        };
         match self.benefit {
             // A trash only combines with reductions, never partial breaks.
             Benefit::Trash(_) | Benefit::Grant => false,
-            Benefit::Reduce(_) => !locked(|m| matches!(m, Modifier::CannotLower)),
+            Benefit::Reduce(_) => !ice
+                .live_text()
+                .is_some_and(|d| d.modifiers.contains(&Modifier::CannotLower)),
             Benefit::Break { restriction, .. } => {
                 if let Restriction::TraceBypass(_) = restriction {
                     return seat

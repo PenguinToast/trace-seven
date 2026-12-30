@@ -49,13 +49,13 @@ impl Seat<'_> {
 
     pub(in crate::runner) fn weaken_pool(&self) -> i64 {
         self.rig()
-            .filter(|p| !p.suppressed && rules(*p).is_some_and(allocation::weakener))
+            .filter(|p| p.live_text().is_some_and(allocation::weakener))
             .map(|p| p.counters.virus)
             .sum()
     }
 
     fn host_kill(&self, tool: &Seen, ice: &Seen) -> Option<i64> {
-        let d = rules(tool)?;
+        let d = tool.live_text()?;
         let change = d.modify_strength?(StrengthTarget {
             encountered: true,
             card: printed(ice)?,
@@ -95,11 +95,11 @@ impl Seat<'_> {
     }
 
     fn reactive_passage(&self, tool: &Seen, ice: &Seen, weaken: i64) -> Option<Passage> {
-        let d = rules(tool)?;
+        let d = tool.live_text()?;
         let rows = self.breaks_needed(ice);
-        let locks = rules(ice).map_or(&[][..], |d| d.modifiers);
+        let locks = ice.live_text().map_or(&[][..], |d| d.modifiers);
         if d.modifiers.contains(&Modifier::HostIce) {
-            if locks.contains(&Modifier::CannotHost) {
+            if !crate::runner::accepts_program(ice) {
                 return None;
             }
             let spent = if !locks.contains(&Modifier::OnlyFracter)
@@ -216,10 +216,8 @@ impl Seat<'_> {
         if self.level != ARCHITECT
             || self.corp()
             || !self.rig().chain(install).any(|p| {
-                !p.suppressed
-                    && rules(p).is_some_and(|d| {
-                        d.heap_install.is_some() || d.program_search_fee().is_some()
-                    })
+                p.live_text()
+                    .is_some_and(|d| d.heap_install.is_some() || d.program_search_fee().is_some())
             })
         {
             return None;

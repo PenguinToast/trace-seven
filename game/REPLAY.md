@@ -204,6 +204,8 @@ The [native frame cache](rust/server/src/native/matches/timeline/storage/cache.r
 
 The [Rust reader](rust/server/src/native/matches/timeline/storage.rs) follows the selected head in `native_steps` and authenticates the frames before expansion. Each [T7R frame](rust/live/src/manual/save/step.rs) binds the match, deal, formats and revision to its contents. A patch also authenticates its exact parent. A rewind restores a verified earlier position and issues fresh choices on a new branch. No recorded command runs again.
 
+Live play, rewind and release preflight use the same continuation and payment checks. The [Heist owner](rust/server/src/native/matches/heist/tests/recovery.rs) can watch and concede an unfinished Runner game if the authenticated head can still be read as a recording but its continuation or recorded payment terms are obsolete. The reader uses the same verified frame and grants no ordinary moves. A missing required payment proof, invalid frame, broken parent link or projection failure grants no concession. Playback alone never grants permission to close a game.
+
 [Playback](rust/server/src/native/matches/playback/stream.rs) projects the authorized view at each recorded position. A linked report can retain a fork through a rewind. For a game copied to native storage, an [older report](rust/server/src/native/reports/pinned.sql) can still identify an archived fork when the native step is missing and the reported branch, deal, ownership and retention checks pass. This admin path grants no additional player access.
 
 ### An update while someone is choosing

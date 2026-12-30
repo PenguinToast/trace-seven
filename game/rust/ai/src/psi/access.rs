@@ -13,7 +13,7 @@ pub(super) struct Obstacle {
 impl Seat<'_> {
     fn can_avoid(&self) -> bool {
         self.rig()
-            .any(|f| !f.suppressed && rules(f).is_some_and(|d| d.prevention.is_some()))
+            .any(|f| f.live_text().is_some_and(|d| d.prevention.is_some()))
     }
 
     /// Value only disclosed prints. Even a registered deck does not associate

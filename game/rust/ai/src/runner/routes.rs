@@ -749,8 +749,7 @@ impl Seat<'_> {
             .iter()
             .filter(|s| s.id != site)
             .flat_map(|s| &s.root)
-            .filter(|p| p.rezzed && !p.suppressed)
-            .filter_map(rules)
+            .filter_map(|p| p.rezzed_text())
             .flat_map(|d| d.abilities)
             .any(|a| {
                 a.cost == Cost::RemoveTag

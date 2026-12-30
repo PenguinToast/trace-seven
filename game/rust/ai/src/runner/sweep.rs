@@ -134,9 +134,7 @@ impl Seat<'_> {
         let installed = self
             .rig()
             .filter(|p| {
-                Some(p.uid.as_str()) != paid
-                    && !p.suppressed
-                    && !rules(*p).is_some_and(|d| d.modifiers.contains(&Modifier::TurnDownOnTrash))
+                Some(p.uid.as_str()) != paid && !p.suppressed && !directives::turns_down_on_trash(p)
             })
             .count();
         let recovers = self.identities().any(|source| {

@@ -10,8 +10,9 @@ use crate::{
 fn printed_amounts_trades_batches_and_threats_keep_their_policy_purpose() {
     use trace7_cards::{CorpEffect, Effect, orders::Batch};
 
-    let check = |key: &'static str| {
-        let purpose = PickPurpose::printed(key);
+    let check = |purpose: PickPurpose| {
+        let key = purpose.key();
+        assert_eq!(PickPurpose::from_key(key), Some(purpose));
         assert_eq!(serde_json::to_value(purpose).unwrap(), key);
         purpose
     };

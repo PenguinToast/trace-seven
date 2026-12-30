@@ -1913,8 +1913,7 @@ impl Seat<'_> {
         }
         let sale = if r.tags == 0 && !self.rig().any(expendable) {
             self.rig()
-                .filter(|p| !p.suppressed)
-                .filter_map(rules)
+                .filter_map(|p| p.live_text())
                 .filter_map(setup::sale_yield)
                 .max()
                 .unwrap_or_default()
@@ -2153,9 +2152,8 @@ impl Seat<'_> {
 
     pub(crate) fn heap_locked(&self) -> bool {
         self.view.servers.iter().flat_map(|s| &s.root).any(|p| {
-            p.rezzed
-                && !p.suppressed
-                && rules(p).is_some_and(|d| d.modifiers.contains(&Modifier::LockHeap))
+            p.rezzed_text()
+                .is_some_and(|d| d.modifiers.contains(&Modifier::LockHeap))
         })
     }
 

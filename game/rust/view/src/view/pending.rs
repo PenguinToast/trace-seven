@@ -1293,7 +1293,7 @@ impl Board<'_> {
                         ) && !matches!(p.id.card().kind, Kind::Ice | Kind::Agenda)
                             && definition(p.id)
                                 .and_then(|d| d.amount)
-                                .is_some_and(|a| a.play_cost || !a.purpose.is_empty()))
+                                .is_some_and(|a| a.play_cost || a.purpose.named().is_some()))
                         && !matches!(
                             prompt.effect,
                             Effect::Corp(CorpEffect::Orders(trace7_cards::Orders::Recover(_)))
@@ -1946,7 +1946,7 @@ fn decline(g: &Game, effect: CorpEffect) -> Value {
                 .map(|q| q.source)
                 .or_else(|| g.start_question().map(|q| q.source))
                 .and_then(|uid| crate::corp_extra::selection::target(g, uid))
-                && !rule.purpose.is_empty()
+                && rule.purpose.named().is_some()
             {
                 if matches!(
                     rule.destination,
@@ -1956,7 +1956,7 @@ fn decline(g: &Game, effect: CorpEffect) -> Value {
                     row["mode"] = "decline".into();
                     row["defaultDecline"] = false.into();
                 }
-                row["pickPurpose"] = rule.purpose.into();
+                row["pickPurpose"] = rule.purpose.key().into();
             }
         }
         Orders(trace7_cards::Orders::BuyAdvancement(_)) => row["pickPurpose"] = "advance".into(),
@@ -2013,7 +2013,7 @@ fn decline(g: &Game, effect: CorpEffect) -> Value {
         }
         Batch(batch) => {
             if let Some(purpose) = g.batch_terms(batch).purpose {
-                row["pickPurpose"] = purpose.into();
+                row["pickPurpose"] = purpose.key().into();
             }
         }
         OptionalAdvance { .. } | OptionalPaidAdvance(_) | MatchAdvancementOnOtherIce => {
@@ -2107,7 +2107,7 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
     if let Some(offer) = g.threat_offer() {
         let mut row = actions::answer(yes);
         if let Some(purpose) = offer.purpose() {
-            row["pickPurpose"] = purpose.into();
+            row["pickPurpose"] = purpose.key().into();
         }
         return row;
     }

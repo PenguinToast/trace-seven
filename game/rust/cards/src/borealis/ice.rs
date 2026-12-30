@@ -97,7 +97,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             })],
             order_rule: Some(&crate::orders::Rule::Target(crate::selection::Target {
                 prompt: "Pay {0} credit to place an advancement counter",
-                purpose: "advance",
+                purpose: crate::selection::PickPurpose::Advance,
                 optional: true,
                 owner: Some(Side::Corp),
                 destination: crate::selection::Destination::PayToAdvance(1),
@@ -176,7 +176,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 confirm_zero: false,
                 numeric: true,
                 prompt: |_| Some(Key("How many cards?")),
-                purpose: "draw",
+                purpose: crate::selection::PickPurpose::Draw,
                 limit: |_| 2,
                 preferred: |_, _| 0,
                 quote: |_, n| crate::orders::Quote {

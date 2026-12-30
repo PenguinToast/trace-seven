@@ -246,8 +246,8 @@ impl Seat<'_> {
             .is_some_and(|(block, card)| block(card))
             || rules(p).is_some_and(|d| d.modifiers.contains(&Modifier::CannotScoreOnInstallTurn))
             || self.rig().any(|c| {
-                !c.suppressed
-                    && rules(c).is_some_and(|r| r.modifiers.contains(&Modifier::BlockFastScore))
+                c.live_text()
+                    .is_some_and(|r| r.modifiers.contains(&Modifier::BlockFastScore))
             })
     }
 

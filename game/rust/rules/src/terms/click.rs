@@ -228,7 +228,7 @@ impl Game {
         };
         let ice = p.id.card().kind == Kind::Ice;
         let pile = if ice { &site.ice } else { &site.root };
-        if pile.is_empty() || pile.iter().any(Piece::immune_to_trash) {
+        if pile.is_empty() || pile.iter().any(|p| self.immune_to_trash(p)) {
             return Placement::default();
         }
         let server = if ice {

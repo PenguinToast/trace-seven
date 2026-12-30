@@ -249,7 +249,7 @@ pub(crate) fn derez_next(
     while let Some(target) = remaining.pop() {
         if !g
             .corp_targets()
-            .any(|p| p.uid == target.uid && p.rezzed && !p.fixed_installation())
+            .any(|p| p.uid == target.uid && p.rezzed && !g.fixed_installation(p))
         {
             continue;
         }

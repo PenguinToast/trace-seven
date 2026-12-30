@@ -42,8 +42,7 @@ impl Seat<'_> {
         let mut bonus = 0;
         for modifier in self
             .rig()
-            .filter(|p| !p.suppressed)
-            .filter_map(rules)
+            .filter_map(|p| p.live_text())
             .flat_map(|d| d.modifiers)
         {
             match *modifier {

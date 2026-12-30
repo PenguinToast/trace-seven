@@ -609,8 +609,7 @@ impl Pressure {
                 };
                 if install.space() < 0
                     || s.rig()
-                        .filter(|p| !p.suppressed)
-                        .filter_map(rules)
+                        .filter_map(|p| p.live_text())
                         .filter_map(|d| d.reaction(Event::TurnStarted))
                         .any(|q| {
                             q.enabled_by_memory(free) && !q.enabled_by_memory(install.unused())

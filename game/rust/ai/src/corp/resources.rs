@@ -73,7 +73,7 @@ impl Seat<'_> {
             attacked: false,
             source: false,
             same_print: false,
-            advanceable: !p.suppressed && rules(p).is_some_and(|d| d.advanceable(p.rezzed)),
+            advanceable: p.live_text().is_some_and(|d| d.advanceable(p.rezzed)),
             advancement: p.counters.advancement as i16,
             can_score: false,
             power: p.counters.power as i16,
@@ -249,19 +249,14 @@ impl Seat<'_> {
         let rewarded = self
             .identity_rules()
             .any(|d| d.triggers.iter().any(|t| t.on == Event::FirstAccessTrash));
-        self.rig()
-            .filter(|p| !p.suppressed)
-            .filter_map(rules)
-            .any(|d| {
-                let alternative = d.modifiers.iter().any(|m| match *m {
-                    Modifier::TrashToAccessTrashDraw(_) => true,
-                    Modifier::AccessTrashWithGrip(n) => {
-                        rewarded && usize::from(n) <= runner.hand_size
-                    }
-                    _ => false,
-                });
-                alternative || rewarded && d.ai.iter().any(|h| matches!(h, Hint::TrashPayoff))
-            })
+        self.rig().filter_map(|p| p.live_text()).any(|d| {
+            let alternative = d.modifiers.iter().any(|m| match *m {
+                Modifier::TrashToAccessTrashDraw(_) => true,
+                Modifier::AccessTrashWithGrip(n) => rewarded && usize::from(n) <= runner.hand_size,
+                _ => false,
+            });
+            alternative || rewarded && d.ai.iter().any(|h| matches!(h, Hint::TrashPayoff))
+        })
     }
 
     /// Recycle even a modest card before finishing an optional shuffle.

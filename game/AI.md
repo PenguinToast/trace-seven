@@ -36,6 +36,13 @@ An identity effect can come from the main identity or a visible grant.
 When checking the entire rig, count each owner once. The hosted identity
 adds no second installation or budget.
 
+Use the [seat's effective text](rust/rules/src/abilities.rs) for active
+modifiers. A remembered ice can inform a forecast after a possible rez.
+Only its rezzed text can prevent a program from being hosted now. When a
+program blanks the ice, keep the printed subroutines and price the hosted
+tools that regain their abilities. Read the original instruction when
+settling an effect that has already triggered.
+
 For an [installation](rust/ai/src/runner/planning/install.rs), retire the
 chosen cards first and quote the purchase against the surviving rig.
 Move the incoming copy out of its previous zone before computing strength,

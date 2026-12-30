@@ -1737,7 +1737,7 @@ fn fact(
             }
             if *into_deck {
                 event["destination"] = "deck".into();
-            } else if w.removed_on_trash(entry.id, *card) {
+            } else if w.removed_on_trash(entry.id, *card, from) {
                 event["removed"] = true.into();
             }
             if let Some(server) = from.origin(side) {

@@ -276,8 +276,7 @@ impl Seat<'_> {
                 v.corp
                     .scored
                     .iter()
-                    .filter(|p| !p.suppressed)
-                    .filter_map(rules)
+                    .filter_map(|p| p.live_text())
                     .flat_map(|d| d.modifiers)
                     .filter_map(|m| match *m {
                         Modifier::IncomePerTraceCredits(step) if step > 0 => {

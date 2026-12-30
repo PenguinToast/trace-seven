@@ -9,14 +9,13 @@ use trace7_rules::observation::row::Sequence;
 /// a future rez checks the terms; a live stop also requires the rez.
 pub(crate) fn local_stop(ice: &Seen) -> bool {
     use trace7_rules::cards::ability::{Cost, Requirement};
-    !ice.suppressed
-        && rules(ice).is_some_and(|d| {
-            d.abilities.iter().any(|a| {
-                matches!(a.cost, Cost::TrashAndAdvance(0))
-                    && matches!(a.requirement, Some(Requirement::DuringLocalRun))
-                    && matches!(a.effects(), [Effect::Corp(CorpEffect::EndRun)])
-            })
+    ice.live_text().is_some_and(|d| {
+        d.abilities.iter().any(|a| {
+            matches!(a.cost, Cost::TrashAndAdvance(0))
+                && matches!(a.requirement, Some(Requirement::DuringLocalRun))
+                && matches!(a.effects(), [Effect::Corp(CorpEffect::EndRun)])
         })
+    })
 }
 
 /// Only the rez window can take this payment before the Runner

@@ -295,7 +295,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             order_rule: Some(&Rule::Target(Pick {
                 prompt: "Pay 1 to place an advancement?",
                 detail: None,
-                purpose: "advance",
+                purpose: crate::selection::PickPurpose::Advance,
                 focus: true,
                 owner: Some(Side::Corp),
                 optional: true,

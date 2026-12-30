@@ -5,6 +5,7 @@
 #[path = "../../rulings.rs"]
 mod rulings;
 pub use trace7_cards as cards;
+mod abilities;
 #[cfg(test)]
 mod access;
 mod activity;

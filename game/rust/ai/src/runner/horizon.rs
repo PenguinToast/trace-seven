@@ -195,13 +195,14 @@ pub(crate) fn possible_layer(layer: &Seen, id: PrintId, server: &str) -> Seen {
         suppressed: layer.suppressed,
         rez_cost: layer.rez_cost,
         virtual_advancement: layer.virtual_advancement,
-        hosted: if definition(id).is_some_and(|d| d.modifiers.contains(&Modifier::SuppressHosted)) {
-            Vec::new()
-        } else {
-            layer.hosted.clone()
-        },
         ..Default::default()
     };
+    if !p
+        .live_text()
+        .is_some_and(|d| d.modifiers.contains(&Modifier::SuppressHosted))
+    {
+        p.hosted.clone_from(&layer.hosted);
+    }
     p.counters.advancement = layer.counters.advancement;
     p.counters.virus = layer.counters.virus;
     p.subs = printed_rows(id, None);
@@ -386,9 +387,11 @@ impl Seat<'_> {
         // Exclude that layer from the *marginal* benefit of digging. A
         // complete route still has to pay for each install and can consume
         // each search program only once.
-        let search = self
-            .rig()
-            .find(|p| !p.suppressed && rules(p).and_then(Definition::program_search_fee).is_some());
+        let search = self.rig().find(|p| {
+            p.live_text()
+                .and_then(Definition::program_search_fee)
+                .is_some()
+        });
         let searchable = search.and_then(|source| {
             let mut stack = self.remaining_stack()?;
             stack.retain(|id, count| {

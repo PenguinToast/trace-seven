@@ -193,7 +193,7 @@ pub(crate) fn scores_from_archives(id: PrintId) -> bool {
 /// Removable tags can pay for a transfer. Read both the preferred
 /// amount and the payout from the same quote as the legal menu.
 pub(crate) fn tag_transfer(d: &Definition, tags: i64, cash: i64) -> Option<(i64, i64)> {
-    let amount = d.amount.filter(|a| a.purpose == "removeTags")?;
+    let amount = d.amount.filter(|a| a.purpose == PickPurpose::RemoveTags)?;
     let budget = trace7_rules::cards::orders::Budget {
         removable_tags: tags.clamp(0, i16::MAX as i64) as i16,
         runner_credits: cash.clamp(0, i16::MAX as i64) as i16,

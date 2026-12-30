@@ -280,7 +280,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             trade: Some(&Trade {
                 accepts: |id| id.card().has_subtype("trojan") && !id.card().has_subtype("virus"),
                 payment: Payment::ReturnToGrip,
-                purpose: "recover",
+                purpose: crate::selection::PickPurpose::Recover,
                 ..Trade::trash(
                     Area::OtherInstalled,
                     "Return a non-virus trojan to the grip?",

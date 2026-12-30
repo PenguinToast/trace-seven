@@ -602,13 +602,13 @@ fn targets(g: &Game, source: Uid, effect: CorpEffect) -> impl Iterator<Item = &P
                         !p.faceup || p.id.card().kind != Kind::Program
                     }
                     Batch(Group::SelectRezzed { kind, .. }) => p.id.card().kind == kind && p.rezzed,
-                    Batch(Group::Derez) => p.rezzed && !p.fixed_installation(),
+                    Batch(Group::Derez) => p.rezzed && !g.fixed_installation(p),
                     Batch(Group::RunnerTrashKind { kind, .. }) => faceup_kind(p, kind),
                     Batch(Group::TrashRezzed { .. }) => {
                         p.id.card().side == Corp
                             && p.rezzed
-                            && !p.immune_to_trash()
-                            && !p.fixed_installation()
+                            && !g.immune_to_trash(p)
+                            && !g.fixed_installation(p)
                             && ice_subtype.is_none_or(|subtype| {
                                 p.id.card().kind == Kind::Ice && g.ice_has_type(p, subtype)
                             })
@@ -1489,7 +1489,7 @@ fn derez_targets(g: &Game, source: Uid) -> impl Iterator<Item = &Piece> {
 
 fn alternate_trash_targets(g: &Game, side: crate::Side) -> impl Iterator<Item = &Piece> {
     g.installed_targets()
-        .filter(move |p| p.id.card().side == side && !p.immune_to_trash())
+        .filter(move |p| p.id.card().side == side && !g.immune_to_trash(p))
 }
 
 fn advance_targets(g: &Game, source: Uid, effect: CorpEffect) -> impl Iterator<Item = &Piece> {

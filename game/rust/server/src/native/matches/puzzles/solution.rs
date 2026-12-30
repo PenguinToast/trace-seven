@@ -394,7 +394,7 @@ fn played_move(
     }
     let mut fact = movement.clone();
     if fact["kind"] == "select" {
-        if let Some(purpose) = g.selection_purpose(action) {
+        if let Some(purpose) = g.recorded_selection(action) {
             fact["purpose"] = json!(purpose);
         } else if let Some(row) = fact.as_object_mut() {
             row.remove("purpose");

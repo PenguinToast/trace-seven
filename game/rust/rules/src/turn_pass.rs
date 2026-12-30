@@ -381,6 +381,7 @@ mod tests {
 
     #[test]
     fn a_pass_is_private_to_the_seat_and_turn_owner_and_never_skips_the_draw() {
+        use crate::{DecisionPoint, DecisionSelection};
         let mut g = opening();
         hidden(&mut g, "nico_campaign");
         install(&mut g, "self_modifying_code");
@@ -389,9 +390,22 @@ mod tests {
         install(&mut g, "cleaver");
         for seat in [Corp, Runner] {
             assert_eq!(g.side, seat);
-            g.keep_turn_pass().unwrap();
+            let mut point = DecisionPoint::new(g);
+            let pass = point
+                .menu()
+                .iter()
+                .position(|a| *a == Action::Continue)
+                .unwrap();
+            let paid = point
+                .menu()
+                .iter()
+                .position(|a| *a != Action::Continue)
+                .unwrap();
+            assert!(point.select(paid, DecisionSelection::KeepPass).is_err());
+            assert!(point.game().kept_turns(seat).is_empty());
+            point.select(pass, DecisionSelection::KeepPass).unwrap();
+            g = point.into_game();
             assert_eq!(g.kept_turns(seat), ["corp"]);
-            g.apply(Action::Continue).unwrap();
         }
         let mut g = restore(&g);
         let hand = g.corp.hand.len();

@@ -93,7 +93,7 @@ pub(super) const HATCHET_JOB: Definition = Definition {
     )),
     order_rule: Some(&Rule::Target(Pick {
         prompt: "Return a card to the grip",
-        purpose: "recover",
+        purpose: crate::selection::PickPurpose::Recover,
         destination: Destination::Grip,
         ..Pick::trash(|t| !t.faceup || !t.card.has_subtype("virtual"))
     })),
@@ -115,7 +115,7 @@ pub(crate) const fn hellion_alpha_test<const BASE: i16>() -> Definition {
             }),
             order_rule: Some(&Rule::Target(Pick {
                 prompt: "Move",
-                purpose: "",
+                purpose: crate::selection::PickPurpose::Unspecified,
                 destination: Destination::Stack,
                 ..Pick::trash(|t| t.faceup && t.card.kind == Kind::Resource)
             })),
@@ -130,7 +130,7 @@ pub(crate) const fn snatch_and_grab<const BASE: i16>() -> Definition {
         Definition {
             trace: Some(&Trace::new(BASE, Key("Trash a connection"), &[INSTALLED])),
             order_rule: Some(&Rule::Target(Pick {
-                purpose: "",
+                purpose: crate::selection::PickPurpose::Unspecified,
                 destination: Destination::TrashUnlessTag,
                 ..Pick::trash(|t| t.faceup && t.card.has_subtype("connection"))
             })),
@@ -179,7 +179,8 @@ pub(super) const TROJAN_HORSE: Definition = Definition {
     trace: Some(&by_margin(4, "Trash 1 installed program")),
     order_rule: Some(&Rule::Target(Pick {
         prompt: "Trash 1 installed program",
-        purpose: "",
+        purpose: crate::selection::PickPurpose::Unspecified,
+        destination: crate::selection::Destination::Trash { review: false },
         ..Pick::trash(|t| {
             t.faceup
                 && t.card.kind == Kind::Program

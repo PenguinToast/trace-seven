@@ -294,13 +294,18 @@ impl<'a> Writer<'a> {
     }
 
     /// Removal can replace the trash destination even if a subsequent
-    /// effect immediately moves the card again. Match the actual parent
-    /// event and physical copy, independent of printed title or adjacency.
-    pub(super) fn removed_on_trash(&self, trash: EventId, card: Source) -> bool {
+    /// effect immediately moves the card again. A reaction that removes
+    /// the same copy from the heap has its own departure zone.
+    pub(super) fn removed_on_trash(
+        &self,
+        trash: EventId,
+        card: Source,
+        from: &trace7_live::manual::Location,
+    ) -> bool {
         self.events.journal.iter().any(|e| {
             e.parent == Some(trash)
-                && matches!(e.fact, Occurrence::Removed { card: removed, public: true, .. }
-                    if removed.uid == card.uid)
+                && matches!(&e.fact, Occurrence::Removed { card: removed, from: origin, public: true, .. }
+                    if removed.uid == card.uid && origin == from)
         })
     }
 

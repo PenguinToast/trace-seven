@@ -164,7 +164,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 confirm_zero: false,
                 numeric: true,
                 prompt: |_| Some(Key("spend how many credits?")),
-                purpose: "",
+                purpose: crate::selection::PickPurpose::Unspecified,
                 limit: |b| b.credits,
                 preferred: |b, _| b.planned_installs,
                 quote: |_, n| crate::orders::Quote {
@@ -192,7 +192,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 confirm_zero: false,
                 numeric: true,
                 prompt: |_| Some(Key("spend how many credits?")),
-                purpose: "",
+                purpose: crate::selection::PickPurpose::Unspecified,
                 limit: |b| b.credits,
                 // Suggest one before searching without revealing how many
                 // distinct matching cards are in the deck.
@@ -216,7 +216,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             remove_after_play: Some(crate::Removal::Cleanup),
             order_rule: Some(&Rule::Target(Pick {
                 prompt: "Access",
-                purpose: "",
+                purpose: crate::selection::PickPurpose::Unspecified,
                 owner: Some(trace7_catalog::Side::Corp),
                 destination: Destination::OfferPenalty(
                     crate::selection::Penalty::AccessOrLosePoint,
@@ -597,7 +597,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 confirm_zero: false,
                 numeric: true,
                 prompt: |_| Some(Key("Pay for how many advancements?")),
-                purpose: "",
+                purpose: crate::selection::PickPurpose::Unspecified,
                 limit: |b| b.effective_tags.min(b.credits),
                 preferred: |_, _| 0,
                 quote: |_, n| crate::orders::Quote {
@@ -625,7 +625,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 confirm_zero: true,
                 numeric: true,
                 prompt: |_| Some(Key("How many cards?")),
-                purpose: "",
+                purpose: crate::selection::PickPurpose::Unspecified,
                 limit: |b| b.rd,
                 preferred: |_, _| 0,
                 quote: |_, n| crate::orders::Quote {
@@ -661,7 +661,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             order_rule: Some(&Rule::Target(Pick {
                 prompt: "Place {0} advancement counters",
-                purpose: "",
+                purpose: crate::selection::PickPurpose::Unspecified,
                 owner: None,
                 destination: Destination::AdvanceAndLock(3),
                 ..Pick::trash(|t| t.faceup || t.rezzed)
@@ -699,7 +699,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             remove_after_play: Some(crate::Removal::Cleanup),
             order_rule: Some(&Rule::Target(Pick {
                 prompt: "Choose a card",
-                purpose: "",
+                purpose: crate::selection::PickPurpose::Unspecified,
                 destination: Destination::OfferPenalty(crate::selection::Penalty::TrashOrMeat(4)),
                 ..Pick::trash(|t| {
                     t.faceup
@@ -721,7 +721,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             remove_after_play: Some(crate::Removal::Cleanup),
             order_rule: Some(&Rule::Target(Pick {
                 prompt: "Choose a card",
-                purpose: "",
+                purpose: crate::selection::PickPurpose::Unspecified,
                 destination: Destination::OfferPenalty(crate::selection::Penalty::TagsOrStack(2)),
                 ..Pick::trash(|_| true)
             })),
@@ -1093,7 +1093,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 confirm_zero: false,
                 numeric: true,
                 prompt: |_| Some(Key("Place advancement counters")),
-                purpose: "",
+                purpose: crate::selection::PickPurpose::Unspecified,
                 limit: |_| 2,
                 preferred: |_, _| 2,
                 quote: |_, n| crate::orders::Quote {
@@ -1335,7 +1335,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             order_rule: Some(&Rule::Target(Pick {
                 prompt: "Choose ice",
-                purpose: "",
+                purpose: crate::selection::PickPurpose::Unspecified,
                 owner: Some(Side::Corp),
                 destination: Destination::AdvancementCredits {
                     per: 1,
@@ -1638,7 +1638,8 @@ pub(crate) const CARDS: crate::Definitions = &[
             requires: &[Condition::AccessedLastTurn],
             order_rule: Some(&Rule::Target(Pick {
                 prompt: "Trash a connection",
-                purpose: "",
+                purpose: crate::selection::PickPurpose::Unspecified,
+                destination: crate::selection::Destination::Trash { review: false },
                 ..Pick::trash(|t| {
                     t.faceup
                         && t.card.kind == trace7_catalog::Kind::Resource

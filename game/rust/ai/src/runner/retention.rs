@@ -166,9 +166,9 @@ impl Seat<'_> {
             return (risk * (1. + draw as f64 + self.cash_price(self.credits, fee))).min(2.);
         }
         if self.opening_bank() > 0
-            && !self.rig().any(|q| {
-                q.uid != tool.uid && !q.suppressed && rules(q).is_some_and(|d| d.breaker.is_some())
-            })
+            && !self
+                .rig()
+                .any(|q| q.uid != tool.uid && q.live_text().is_some_and(|d| d.breaker.is_some()))
         {
             1.
         } else {

@@ -185,7 +185,7 @@ impl Seat<'_> {
 
     fn protected_mill(&self) -> Option<(usize, Value)> {
         let v = self.view;
-        let active = || self.rig().filter(|p| !p.suppressed).filter_map(rules);
+        let active = || self.rig().filter_map(|p| p.live_text());
         let copies = active().filter(|d| Self::tagged_mill(d)).count() as i64;
         if copies == 0
             || !self.compare_corp_plans() && v.servers.iter().any(|s| s.root.iter().any(agenda))

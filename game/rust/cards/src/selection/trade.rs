@@ -55,9 +55,9 @@ pub struct Trade {
     pub optional: bool,
     pub prompt: &'static str,
     pub hint: Option<Text>,
-    pub purpose: &'static str,
+    pub purpose: crate::selection::PickPurpose,
     /// A specialized tactical objective can have the same UI as other trades.
-    pub objective: Option<&'static str>,
+    pub objective: Option<crate::selection::PickPurpose>,
 }
 
 impl Trade {
@@ -74,13 +74,12 @@ impl Trade {
             optional: true,
             prompt,
             hint: None,
-            purpose: "trash",
+            purpose: crate::selection::PickPurpose::Trash,
             objective: None,
         }
     }
 
-    pub fn intent(&self) -> Option<&'static str> {
-        self.objective
-            .or((!self.purpose.is_empty()).then_some(self.purpose))
+    pub fn intent(&self) -> Option<crate::selection::PickPurpose> {
+        self.objective.or(self.purpose.named())
     }
 }

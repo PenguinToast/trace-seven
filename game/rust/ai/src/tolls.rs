@@ -243,8 +243,7 @@ impl Seat<'_> {
             && balance + trash_budget < i64::from(price)
             && !self
                 .rig()
-                .filter(|p| !p.suppressed)
-                .filter_map(rules)
+                .filter_map(|p| p.live_text())
                 .flat_map(|d| d.modifiers)
                 .any(|m| match *m {
                     Modifier::AccessTrashWithGrip(n) => self.hand.len() >= usize::from(n),

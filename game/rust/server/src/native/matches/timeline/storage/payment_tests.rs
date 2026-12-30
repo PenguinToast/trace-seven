@@ -73,11 +73,12 @@ fn a_funded_event_pays_only_once_before_its_separate_hardware_payment() {
     assert!(g.rig.iter().any(|p| p.id.name() == "akamatsu_mem_chip"));
 }
 
-fn restore(game: &ManualMatch, payment: Option<PaymentGuard>, mode: Mode) -> Result<ManualMatch> {
+fn opening(game: &ManualMatch, payment: Option<PaymentGuard>) -> (Match, Frame) {
     crate::native::KEY.get_or_init(|| [42; 32]);
     let mut seats = crate::native::matches::test_seats();
     for side in SIDES {
-        seats[side.name()]["deck"]["format"] = "puzzle".into();
+        seats[side.name()]["deck"]["format"] =
+            game.trusted_game().formats[side as usize].clone().into();
     }
     let m: Match = serde_json::from_value(json!({
         "id":"quoted","seed":"puzzle/quoted","title":"Payment","at":1,
@@ -100,7 +101,79 @@ fn restore(game: &ManualMatch, payment: Option<PaymentGuard>, mode: Mode) -> Res
         },
     };
     let (_, frame) = m.binding(0).save_step(game, &facts, None).unwrap();
-    m.read(frame, None, None, mode).map(|(g, _)| g)
+    (m, frame)
+}
+
+fn restore(game: &ManualMatch, payment: Option<PaymentGuard>, mode: Mode) -> Result<ManualMatch> {
+    let (m, frame) = opening(game, payment);
+    match mode {
+        Mode::Playback => m.read(frame, None, None).map(|(g, _)| g),
+        Mode::Resume => m.recover(frame, None, None)?.current().map(|(g, _)| g),
+        Mode::ConcedeOnly(_) => unreachable!(),
+    }
+}
+
+#[test]
+fn a_missing_payment_proof_is_never_a_retired_price() {
+    let game = pending();
+    let (table, frame) = opening(&game, None);
+    assert!(matches!(
+        table.decode(&frame, Mode::Resume),
+        Err(Failure::Corrupt)
+    ));
+    let (mut history, _) = table.read(frame, None, None).unwrap();
+    assert!(history.menu(Runner).is_empty());
+    assert!(history.concede(Runner).is_err());
+    assert_eq!(history.trusted_game().runner.credits, 7);
+    let (table, frame) = opening(
+        &game,
+        Some(PaymentGuard {
+            version: 0,
+            digest: 0,
+        }),
+    );
+    assert!(matches!(
+        table.decode(&frame, Mode::Resume),
+        Err(Failure::Unsupported)
+    ));
+    // Neither a Runner seat nor a Heist summary alone authorizes closure.
+    assert!(table.recover(frame.clone(), None, Some(Runner)).is_err());
+    let mut heist = table;
+    heist.settings.insert("heistSeed".into(), "test".into());
+    assert!(heist.recover(frame, None, Some(Runner)).is_err());
+}
+
+#[test]
+fn a_retired_heist_decision_only_allows_the_runner_to_close_the_actual_head() {
+    let seed = "warehouse";
+    let request = json!({"edition":trace7_heist::EDITION,"job":"warehouse","attempt":1,
+        "security":1,"signature":"docklands_pass"});
+    let attempt = crate::native::account::heist::entry(&request, None, seed).unwrap();
+    let deal = attempt.briefing().deal(seed).unwrap();
+    let mut game = trace7_rules::Game::from_heist("puzzle/quoted", attempt, deal).unwrap();
+    // Model a signed older writer that cannot supply today's answer owner.
+    game.phase = trace7_rules::Phase::Runner;
+    let (mut table, frame) = opening(&ManualMatch::opened(game), None);
+    table.settings.insert("heistSeed".into(), seed.into());
+    assert!(table.recover(frame.clone(), None, None).is_err());
+    assert!(
+        table
+            .recover(frame.clone(), None, Some(Side::Corp))
+            .is_err()
+    );
+    table.head = 1;
+    assert!(table.recover(frame.clone(), None, Some(Runner)).is_err());
+    table.head = 0;
+    let (mut playback, _) = table.read(frame.clone(), None, None).unwrap();
+    assert!(playback.concede(Runner).is_err());
+    let Head::RetiredHeist(mut head, _) = table.recover(frame, None, Some(Runner)).unwrap() else {
+        panic!("retired continuation issued a live menu")
+    };
+    assert!(head.menu(Runner).is_empty());
+    assert!(head.concede(Side::Corp).is_err());
+    head.concede(Runner).unwrap();
+    assert_eq!(head.trusted_game().winner, Some(Side::Corp));
+    assert!(head.concede(Runner).is_err());
 }
 
 #[test]

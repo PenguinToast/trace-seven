@@ -24,9 +24,7 @@ impl Seat<'_> {
         };
         site.id.starts_with("remote")
             && site.ice.is_empty()
-            && card.rezzed
-            && !card.suppressed
-            && rules(card).is_some_and(|d| {
+            && card.rezzed_text().is_some_and(|d| {
                 d.abilities.len() == 1
                     && d.modifiers.is_empty()
                     && d.triggers

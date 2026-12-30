@@ -42,11 +42,11 @@ impl Movement {
         }
     }
 
-    pub fn purpose(self) -> Option<&'static str> {
+    pub fn purpose(self) -> Option<crate::selection::PickPurpose> {
         match self {
             Self::TrashGrip(GripCards::Equipment) | Self::TrashInstalled => None,
-            Self::TrashGrip(_) => Some("trash"),
-            Self::BottomGrip => Some("order"),
+            Self::TrashGrip(_) => Some(crate::selection::PickPurpose::Trash),
+            Self::BottomGrip => Some(crate::selection::PickPurpose::Order),
         }
     }
 

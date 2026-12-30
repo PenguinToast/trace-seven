@@ -32,9 +32,14 @@ pub enum Selection<'a> {
     Automatic,
     Planned,
     KeepPass,
-    Review(Option<(Uid, Uid)>),
+    /// The action identifies the incoming program. Only a suggestion for
+    /// the outgoing copy can come from the player.
+    Review(Option<&'a str>),
     ReverseGroups,
-    Break { ice: &'a str, rows: Vec<usize> },
+    Break {
+        ice: &'a str,
+        rows: Vec<usize>,
+    },
     Install(Vec<Uid>),
     Funding(Vec<(String, i16)>),
     Discards(&'a [String]),
@@ -203,28 +208,10 @@ impl DecisionPoint {
             Selection::Break { ice, rows } => game.apply_break(action, ice, rows),
             Selection::Funding(parts) => game.apply_funding(action, parts),
             Selection::Discards(ids) => game.apply_discards(action, ids),
-            Selection::KeepPass => {
-                if action != Action::Continue {
-                    return Err("Invalid or stale input");
-                }
-                let mut next = game.clone();
-                next.keep_turn_pass()?;
-                let offers = next.apply_and_offer(action)?;
-                *game = next;
-                Ok(offers)
-            }
+            Selection::KeepPass => game.perform(action, Batch::KeepPass),
             Selection::Review(target) => {
-                let runner = &mut game.runner_state;
-                let prior = (runner.review_programs, runner.program_target);
-                if target.is_some() {
-                    runner.program_target = target;
-                } else {
-                    runner.review_programs = true;
-                }
-                game.apply_and_offer(action).inspect_err(|_| {
-                    let runner = &mut game.runner_state;
-                    (runner.review_programs, runner.program_target) = prior;
-                })
+                let suggestion = game.review_target(&action, target)?;
+                game.perform(action, Batch::Review(suggestion))
             }
         }?;
         Ok(())
@@ -309,5 +296,106 @@ impl Game {
         }
         self.looks = private;
         result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        Side::Runner,
+        id,
+        runner::{Choice, Pending},
+        test_support::{install, restore, table},
+    };
+
+    #[test]
+    fn an_unrelated_refinement_cannot_change_a_credit_action_or_the_next_install() {
+        let mut game = table();
+        game.manual_windows = [false; 2];
+        install(&mut game, "buzzsaw");
+        game.runner.hand[0].id = id("cleaver").unwrap();
+        let uid = game.runner.hand[0].uid;
+        let mut point = DecisionPoint::new(game);
+        let menu = point.menu().to_vec();
+        let credit = menu.iter().position(|a| *a == Action::Credit).unwrap();
+        for plan in [
+            Selection::Review(None),
+            Selection::KeepPass,
+            Selection::ReverseGroups,
+            Selection::Install(vec![]),
+            Selection::Funding(vec![("pool".into(), 1)]),
+            Selection::Discards(&[]),
+            Selection::Break {
+                ice: "",
+                rows: vec![0],
+            },
+        ] {
+            assert!(point.select(credit, plan).is_err());
+            assert_eq!(point.menu(), menu);
+            let g = point.game();
+            assert_eq!(
+                (g.generation, g.runner.clicks, g.runner.credits),
+                (0, 4, 12)
+            );
+            assert!(!g.runner_state.review_programs);
+            assert!(g.runner_state.program_target.is_none());
+        }
+        point.select(credit, Selection::Play).unwrap();
+        let mut g = restore(point.game());
+        assert_eq!((g.runner.clicks, g.runner.credits), (3, 13));
+        for _ in 0..2 {
+            if !g.actions().contains(&Action::Continue) {
+                break;
+            }
+            g.apply(Action::Continue).unwrap();
+        }
+        g.apply(Action::Install {
+            uid,
+            server: None,
+            cost: 3,
+        })
+        .unwrap();
+        assert!(g.rig.iter().any(|p| p.uid == uid));
+        assert_eq!((g.runner.clicks, g.runner.credits), (2, 10));
+    }
+
+    #[test]
+    fn a_review_can_suggest_only_a_current_replacement_and_never_commits_it() {
+        let mut g = table();
+        g.manual_windows = [false; 2];
+        let old = install(&mut g, "buzzsaw");
+        let stale = g.uid(old);
+        g.trash_by(Runner, old).unwrap();
+        let other = install(&mut g, "buzzsaw");
+        let handle = g.uid(other);
+        g.runner.hand[0].id = id("cleaver").unwrap();
+        let uid = g.runner.hand[0].uid;
+        let action = Action::Install {
+            uid,
+            server: None,
+            cost: 3,
+        };
+        let mut point = DecisionPoint::new(restore(&g));
+        let i = point.menu().iter().position(|a| *a == action).unwrap();
+        assert!(point.select(i, Selection::Review(Some(&stale))).is_err());
+        assert_eq!(point.game().generation, 0);
+        assert!(point.game().runner_state.program_target.is_none());
+        point.select(i, Selection::Review(Some(&handle))).unwrap();
+        let mut g = restore(point.game());
+        assert_eq!(g.runner_state.program_target, Some((uid, other)));
+        assert!(matches!(
+            g.runner_pending,
+            Some(Pending::Memory {
+                requested: true,
+                ..
+            })
+        ));
+        assert_eq!(g.runner.credits, 12);
+        g.apply(Action::Runner(Choice::Keep)).unwrap();
+        assert!(g.runner_state.program_target.is_none());
+        assert!(g.rig.iter().any(|p| p.uid == other));
+        assert!(g.rig.iter().any(|p| p.uid == uid));
+        assert_eq!((g.runner.clicks, g.runner.credits), (3, 9));
     }
 }

@@ -1072,7 +1072,7 @@ pub(crate) fn needs_access_credits(g: &Game) -> bool {
         .any(|s| {
             let root = s
                 .root_cards()
-                .filter(|p| !p.fixed_installation())
+                .filter(|p| !g.fixed_installation(p))
                 .filter(|p| run.access_only.is_empty() || run.access_only.contains(&p.uid))
                 .map(|p| fee(p, !central(&s.id)))
                 .sum::<i16>();
@@ -1236,7 +1236,7 @@ fn root_choices<'a>(
     site: &'a crate::Server,
 ) -> impl Iterator<Item = Choice> {
     unseen(g, site.root_cards(), run, Area::Root)
-        .filter(|p| !p.fixed_installation() && !g.runner_state.no_access.contains(&p.uid))
+        .filter(|p| !g.fixed_installation(p) && !g.runner_state.no_access.contains(&p.uid))
         .map(|p| Choice::Root(p.uid))
 }
 
@@ -1587,8 +1587,8 @@ fn card_options(g: &Game, out: &mut Vec<Action>) {
     }
     // An installed card may require any legal trash, including a tool.
     // Hosting it or removing it from the game is not a trash.
-    if definition(p.id).is_some_and(|d| d.modifiers.contains(&Modifier::TrashRequired))
-        && !g.suppressed(p.uid)
+    if g.live_text(p)
+        .is_some_and(|d| d.modifiers.contains(&Modifier::TrashRequired))
         && g.servers
             .iter()
             .any(|s| s.root.iter().any(|q| q.uid == p.uid))

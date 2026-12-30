@@ -446,10 +446,10 @@ pub enum Dividend {
 }
 
 impl Dividend {
-    pub fn pick_purpose(self) -> Option<&'static str> {
+    pub fn pick_purpose(self) -> Option<crate::selection::PickPurpose> {
         match self {
-            Self::InstallFromArchives => Some("install"),
-            Self::Advance(_) => Some("advance"),
+            Self::InstallFromArchives => Some(crate::selection::PickPurpose::Install),
+            Self::Advance(_) => Some(crate::selection::PickPurpose::Advance),
             Self::FindOperation | Self::FindCard => None,
         }
     }

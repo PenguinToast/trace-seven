@@ -137,3 +137,43 @@ fn a_card_leaving_staging_cannot_rejoin_the_offer_from_its_next_zone() {
         assert_eq!(g.runner.removed.last().unwrap().uid, remaining);
     }
 }
+
+#[test]
+fn skorpios_can_replace_an_installed_loss_before_the_uninstall_reaction() {
+    for card in ["nanuq", "muertos_gang_member"] {
+        let mut g = skorpios();
+        let uid = install(&mut g, card);
+        let wall = install(&mut g, "ice_wall");
+        g.piece_mut(wall).unwrap().rezzed = false;
+        g.trash(uid).unwrap();
+        g.settle().unwrap();
+        assert_eq!(g.side, Corp);
+        assert_eq!(g.actions(), [Action::Select(uid), Action::Answer(false)]);
+        for seat in [Corp, Runner] {
+            let board = crate::visibility::Board { g: &g, seat };
+            assert!(board.discard(Runner).next().is_none());
+        }
+        for replace in [true, false] {
+            let mut next = restore(&g);
+            next.apply(if replace {
+                Action::Select(uid)
+            } else {
+                Action::Answer(false)
+            })
+            .unwrap();
+            assert_eq!(next.corp.identity.used == Some(next.serial), replace);
+            if card == "muertos_gang_member" {
+                // It left play regardless of the chosen destination.
+                assert!(next.actions().contains(&Action::Select(wall)));
+                next.apply(Action::Answer(false)).unwrap();
+            }
+            let removed = replace || card == "nanuq";
+            assert_eq!(
+                next.runner.removed.iter().filter(|p| p.uid == uid).count(),
+                usize::from(removed)
+            );
+            assert_eq!(next.runner.discard.iter().any(|p| p.uid == uid), !removed);
+            assert_eq!(next.side, Runner);
+        }
+    }
+}

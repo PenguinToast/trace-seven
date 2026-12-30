@@ -288,7 +288,10 @@ pub fn consequence(id: PrintId, row: Row) -> Option<Consequence> {
                     Effect::Corp(CorpEffect::SelectCards(trace7_cards::Selection::Installed {
                         ..
                     })) if definition(id).and_then(|d| d.target()).is_some_and(|t| {
-                        matches!(t.destination, trace7_cards::selection::Destination::Trash)
+                        matches!(
+                            t.destination,
+                            trace7_cards::selection::Destination::Trash { .. }
+                        )
                     }) =>
                     {
                         risk.trash = true

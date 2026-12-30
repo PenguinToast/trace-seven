@@ -625,46 +625,44 @@ impl Game {
     /// The same host restrictions apply when exchanging an installed piece
     /// of ice. An unrezzed installation uses only its printed subtypes.
     pub(crate) fn accepts_install(&self, host: &Piece, incoming: &Piece) -> bool {
-        host.rezzed
-            && !self.suppressed(host.uid)
-            && definition(host.id).is_some_and(|rule| {
-                rule.modifiers.iter().any(|m| {
-                    if let cards::Modifier::HostIceSubtype(subtype) = *m {
-                        return incoming.id.card().kind == Kind::Ice
-                            && if incoming.rezzed {
-                                self.ice_has_type(incoming, subtype)
-                            } else {
-                                incoming.id.card().has_subtype(subtype)
-                            };
-                    }
-                    let cards::Modifier::HostAssets {
-                        limit,
-                        allow_agendas,
-                        allow_restricted,
-                        ..
-                    } = *m
-                    else {
+        self.rezzed_text(host).is_some_and(|rule| {
+            rule.modifiers.iter().any(|m| {
+                if let cards::Modifier::HostIceSubtype(subtype) = *m {
+                    return incoming.id.card().kind == Kind::Ice
+                        && if incoming.rezzed {
+                            self.ice_has_type(incoming, subtype)
+                        } else {
+                            incoming.id.card().has_subtype(subtype)
+                        };
+                }
+                let cards::Modifier::HostAssets {
+                    limit,
+                    allow_agendas,
+                    allow_restricted,
+                    ..
+                } = *m
+                else {
+                    return false;
+                };
+                let incoming = incoming.id.card();
+                match incoming.kind {
+                    Kind::Agenda if !allow_agendas => return false,
+                    Kind::Asset
+                        if !allow_restricted
+                            && (incoming.has_subtype("ambush")
+                                || incoming.has_subtype("executive")) =>
+                    {
                         return false;
-                    };
-                    let incoming = incoming.id.card();
-                    match incoming.kind {
-                        Kind::Agenda if !allow_agendas => return false,
-                        Kind::Asset
-                            if !allow_restricted
-                                && (incoming.has_subtype("ambush")
-                                    || incoming.has_subtype("executive")) =>
-                        {
-                            return false;
-                        }
-                        Kind::Agenda | Kind::Asset => (),
-                        _ => return false,
                     }
-                    self.corp_targets()
-                        .filter(|p| p.host == Some(host.uid))
-                        .count()
-                        < usize::from(limit)
-                })
+                    Kind::Agenda | Kind::Asset => (),
+                    _ => return false,
+                }
+                self.corp_targets()
+                    .filter(|p| p.host == Some(host.uid))
+                    .count()
+                    < usize::from(limit)
             })
+        })
     }
 
     /// A host has a public, rotating handle. The parent remains in its own
@@ -755,7 +753,7 @@ impl Game {
             return false;
         };
         if card.id.card().kind == Kind::Ice {
-            site.ice.iter().all(Piece::immune_to_trash)
+            site.ice.iter().all(|p| self.immune_to_trash(p))
         } else {
             site.root.is_empty()
         }
@@ -816,7 +814,7 @@ impl Game {
         if fee <= available {
             return HandQuote::fixed(fee, fee, available);
         }
-        let removable = site.ice.iter().filter(|p| !p.immune_to_trash()).count();
+        let removable = site.ice.iter().filter(|p| !self.immune_to_trash(p)).count();
         let minimum = self.ice_price(id, fee, site.ice.len()).after(removable);
         HandQuote::fixed(fee, minimum, available)
     }
@@ -961,7 +959,7 @@ impl Game {
         let check_funds = price > self.corp.credits && incoming.card().kind != Kind::Ice;
         let mut removed = Vec::new();
         row.iter().filter(move |p| {
-            if p.host.is_some() || p.immune_to_trash() || selected.contains(&p.uid) {
+            if p.host.is_some() || self.immune_to_trash(p) || selected.contains(&p.uid) {
                 return false;
             }
             if !check_funds {

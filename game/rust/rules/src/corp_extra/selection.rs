@@ -20,13 +20,13 @@ const fn rule(effect: Selection) -> Effect {
 
 /// Physical card picks whose purpose is fixed by the instruction alone.
 /// Offers and rendering must agree even when a subroutine fires off-run.
-pub const fn pick_purpose(effect: Selection) -> Option<&'static str> {
+pub const fn pick_purpose(effect: Selection) -> Option<crate::terms::PickPurpose> {
     match effect {
         PayTrash
         | TrashKinds { .. }
         | TrashInstalledRunner
         | TrashRunnerUpTo(_)
-        | TrashEquipment(_) => Some("trash"),
+        | TrashEquipment(_) => Some(crate::terms::PickPurpose::Trash),
         _ => None,
     }
 }
@@ -164,7 +164,7 @@ fn root_replacements(g: &Game, uid: Uid) -> impl Iterator<Item = &Piece> {
     // both cards installed and must be legal in *both* destinations.
     let hand = g.corp.hand.iter().filter(move |q| {
         outgoing.is_some_and(|(site, old)| {
-            !old.fixed_installation()
+            !g.fixed_installation(old)
                 && matches!(q.id.card().kind, Kind::Upgrade | Kind::Agenda | Kind::Asset)
                 && replacement(site, old, q)
         })
@@ -183,7 +183,7 @@ pub(crate) fn swappable(g: &Game) -> impl Iterator<Item = &Piece> {
         site.root
             .iter()
             .chain(&site.ice)
-            .filter(|p| !p.fixed_installation())
+            .filter(|p| !g.fixed_installation(p))
             .filter(move |p| g.corp.hand.iter().any(|q| replacement(site, p, q)))
     })
 }
@@ -466,7 +466,7 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
                 .as_ref()
                 .is_some_and(|r| !r.encounter_prevented && r.ice == Some(ice))
                 && g.piece(ice)
-                    .is_some_and(|p| p.rezzed && !p.immune_to_trash())
+                    .is_some_and(|p| p.rezzed && !g.immune_to_trash(p))
             {
                 out.extend([Action::Answer(true), Action::Answer(false)]);
             }
@@ -893,7 +893,7 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
         DerezCopies(0) => {}
         DerezCopies(_) => out.extend(
             g.corp_targets()
-                .filter(|p| p.rezzed && !p.fixed_installation())
+                .filter(|p| p.rezzed && !g.fixed_installation(p))
                 .map(|p| Action::Select(p.uid)),
         ),
         OrderTop(_) if g.corp.deck.len() < 2 => {}
@@ -983,7 +983,7 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
             }
         }
         SwapIn(uid) => {
-            if let Some(old) = placement(g, uid).filter(|old| !old.piece.fixed_installation()) {
+            if let Some(old) = placement(g, uid).filter(|old| !g.fixed_installation(old.piece)) {
                 out.extend(
                     g.corp
                         .hand
@@ -1128,8 +1128,8 @@ fn installed<'a>(
         .filter(move |p| {
             let card = p.id.card();
             sufficient && target.owner.is_none_or(|s| s == card.side)
-                && (!matches!(target.destination, Destination::Trash | Destination::MatchTrashCost)
-                    || !p.immune_to_trash())
+                && (!matches!(target.destination, Destination::Trash { .. } | Destination::MatchTrashCost)
+                    || !g.immune_to_trash(p))
                 && !matches!(target.destination, Destination::MarkWhileRezzed { ice_subtype: Some(s) }
                     if !g.ice_has_type(p, s))
                 && (target.eligible)(Candidate {
@@ -1167,7 +1167,7 @@ fn swap_install(
     incoming: Uid,
     entry: BreachEntry,
 ) -> Result<()> {
-    if g.piece(outgoing).is_some_and(Piece::fixed_installation) {
+    if g.piece(outgoing).is_some_and(|p| g.fixed_installation(p)) {
         return Ok(());
     }
     // The incoming card occupies the same slot without changing the number
@@ -1449,7 +1449,7 @@ pub(crate) fn apply(
             let targets: Vec<_> = attacked(g)
                 .into_iter()
                 .flat_map(|s| s.root.iter().chain(&s.ice))
-                .filter(|p| !p.immune_to_trash())
+                .filter(|p| !g.immune_to_trash(p))
                 .map(|p| p.uid)
                 .collect();
             g.effects(Corp, source, &[rule(TraceDestroyed(targets.len() as i16))])?;
@@ -2179,7 +2179,7 @@ pub(crate) fn apply(
                     )?;
                     g.trash_by(Corp, uid)?;
                 }
-                Destination::Trash => g.trash_installed(Some(Corp), uid)?,
+                Destination::Trash { .. } => g.trash_installed(Some(Corp), uid)?,
                 Destination::MatchTrashCost => {
                     let limit = p.id.card().cost.unwrap_or(0);
                     g.effects(Corp, source, &[rule(TrashRunnerUpTo(limit))])?;

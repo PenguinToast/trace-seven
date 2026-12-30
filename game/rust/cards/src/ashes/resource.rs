@@ -122,7 +122,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             storage: Some(crate::selection::Storage {
                 choices: &[crate::selection::StorageChoice {
-                    purpose: "host",
+                    purpose: crate::selection::PickPurpose::Host,
                     focus: false,
                     hint: Some(Key("It stays uninstalled until you pay to install it.")),
                     ..crate::selection::StorageChoice::host(crate::ability::Text::Source(

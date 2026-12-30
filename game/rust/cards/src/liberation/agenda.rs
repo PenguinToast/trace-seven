@@ -201,7 +201,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 confirm_zero: false,
                 numeric: false,
                 prompt: |_| Some(Key("How many cards?")),
-                purpose: "draw",
+                purpose: crate::selection::PickPurpose::Draw,
                 limit: |_| 3,
                 preferred: |_, _| 0,
                 quote: |_, n| crate::orders::Quote {
@@ -282,7 +282,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             order_rule: Some(&Rule::Placement(crate::orders::PlacementOffer {
                 prompt: |n| Number("Place {0} advancement counters", n.into()),
-                purpose: Some("advance"),
+                purpose: Some(crate::selection::PickPurpose::Advance),
             })),
             triggers: &[
                 on(Event::Scored, order(Orders::PlaceAnywhere(1))),

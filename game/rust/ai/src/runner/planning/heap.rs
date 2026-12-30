@@ -352,8 +352,7 @@ impl Seat<'_> {
                     .servers
                     .iter()
                     .flat_map(|s| &s.root)
-                    .filter(|p| p.rezzed && !p.suppressed)
-                    .filter_map(rules),
+                    .filter_map(|p| p.rezzed_text()),
             )
             .any(|d| d.modifiers.contains(&Modifier::CentralRunBeforeRemote))
     }

@@ -19,7 +19,7 @@ pub(crate) use selective::BreakWallet;
 mod directives;
 pub(crate) use central::{access_limit, bypass_blocked, grows_access, rd_charge};
 pub(crate) use directives::ready_click_break;
-pub(crate) use hosting::{altered_host, alters_host, hosted_bypass, paid_bypass};
+pub(crate) use hosting::{accepts_program, altered_host, alters_host, hosted_bypass, paid_bypass};
 mod contest;
 mod cross_access;
 pub(crate) mod danger;
@@ -303,7 +303,9 @@ enum Launch<'a> {
 pub(super) fn removable_match(ice: &Seen, class: Class) -> bool {
     matches_class(ice, class)
         && (ice.suppressed
-            || rules(ice).is_some_and(|d| !d.modifiers.contains(&Modifier::ImmuneToTrash)))
+            || ice
+                .live_text()
+                .is_some_and(|d| !d.modifiers.contains(&Modifier::ImmuneToTrash)))
 }
 
 pub fn matches_class(ice: &Seen, class: Class) -> bool {
@@ -3087,11 +3089,9 @@ impl Seat<'_> {
             && after.credits < 2
             && after.credits < self.corp_bid_ceiling(after.corp_credits)
             && target.root.iter().any(|p| {
-                p.rezzed
-                    && !p.suppressed
-                    && rules(p).and_then(|d| d.psi).is_some_and(|terms| {
-                        terms.stakes == trace7_rules::cards::psi::Stakes::EndRun
-                    })
+                p.rezzed_text()
+                    .and_then(|d| d.psi)
+                    .is_some_and(|terms| terms.stakes == trace7_rules::cards::psi::Stakes::EndRun)
             })
         {
             return 0;

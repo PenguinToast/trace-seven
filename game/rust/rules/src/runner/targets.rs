@@ -293,7 +293,44 @@ pub(super) fn apply(g: &mut Game, source: Uid, paid: Option<Paid>, choice: &Choi
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::terms::PickPurpose;
     use crate::test_support::{install, restore, table};
+
+    #[test]
+    fn an_installed_pick_describes_what_happens_to_the_target() {
+        use PickPurpose::*;
+        for (print, target, expected) in [
+            ("gamedragon_pro", "gauss", Host),
+            ("gebrselassie", "gauss", Host),
+            ("rosetta_2_0", "gauss", RemoveFromGame),
+            ("assimilator", "gauss", TurnFaceup),
+            ("dr_lovegood", "gauss", Blank),
+            ("cortez_chip", "ice_wall", TaxRez),
+        ] {
+            let mut g = table();
+            let source = install(&mut g, print);
+            let uid = install(&mut g, target);
+            if expected == TurnFaceup {
+                g.piece_mut(uid).unwrap().faceup = false;
+            }
+            start(&mut g, source).unwrap();
+            let mut g = restore(&g);
+            let actions = g.actions();
+            let pick = Action::Runner(Choice::Pick(uid));
+            let i = actions.iter().position(|a| a == &pick).unwrap();
+            let offer = &g.observe(Runner, &actions).unwrap().offers[i];
+            assert_eq!(offer.pick_purpose, Some(expected), "{print}");
+            g.apply(pick).unwrap();
+            match expected {
+                Host => assert_eq!(g.piece(source).unwrap().host, Some(uid)),
+                RemoveFromGame => assert!(g.runner.removed.iter().any(|p| p.uid == uid)),
+                TurnFaceup => assert!(g.piece(uid).unwrap().faceup),
+                Blank => assert!(g.suppressed(uid)),
+                TaxRez => assert!(g.runner_state.extra_rez.contains(&(uid, g.serial, 2))),
+                _ => unreachable!(),
+            }
+        }
+    }
 
     #[test]
     fn the_operative_pays_x_and_trashes_itself_before_either_observer_resolves() {
@@ -371,6 +408,10 @@ mod tests {
                 assert_eq!(branch.actions(), [pick(alternative)]);
                 assert!(crate::runner::ability_price(&branch, &pick(alternative)).is_none());
                 let mut branch = restore(&branch);
+                assert_eq!(
+                    branch.selection_purpose(&pick(alternative)),
+                    Some(PickPurpose::Trash)
+                );
                 branch.apply(pick(alternative)).unwrap();
                 assert!(branch.corp.discard.iter().any(|p| p.uid == alternative));
                 assert_eq!(branch.runner.credits, 0);
@@ -426,6 +467,10 @@ mod tests {
         let pick = |uid| Action::Runner(Choice::Pick(uid));
         assert_eq!(g.actions(), [pick(same)]);
         let mut paid = restore(&g);
+        assert_eq!(
+            paid.selection_purpose(&pick(same)),
+            Some(PickPurpose::Derez)
+        );
         paid.apply(pick(same)).unwrap();
         assert!(!paid.piece(same).unwrap().rezzed);
         assert!(paid.piece(costly).unwrap().rezzed);

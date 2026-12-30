@@ -70,7 +70,7 @@ impl Seat<'_> {
             .servers
             .iter()
             .flat_map(|s| &s.root)
-            .any(|p| !p.suppressed && rules(p).and_then(research::recycler).is_some());
+            .any(|p| p.live_text().and_then(research::recycler).is_some());
         let safe = v.corp.deck > count
             && !self.spends_last_turns(count)
             && (!near_win(&v.runner, 3) || rescue);

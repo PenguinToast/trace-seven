@@ -40,12 +40,11 @@ impl Seat<'_> {
     pub(crate) fn companion_bank(&self, purpose: CompanionSpend) -> i64 {
         self.rig()
             .filter(|p| {
-                !p.suppressed
-                    && rules(*p).is_some_and(|d| {
-                        d.modifiers.iter().any(
-                            |m| matches!(m,Modifier::CompanionCredits{spend,..} if *spend==purpose),
-                        )
-                    })
+                p.live_text().is_some_and(|d| {
+                    d.modifiers.iter().any(
+                        |m| matches!(m,Modifier::CompanionCredits{spend,..} if *spend==purpose),
+                    )
+                })
             })
             .map(|p| p.counters.credit)
             .sum()

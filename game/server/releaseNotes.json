@@ -2979,5 +2979,12 @@
       "On Hard, the Runner bot can now save up to trash an upgrade that sends an agenda back to R&D before access, even without the Corp’s decklist.",
       "On Hard, if the Corp bot keeps returning the same agenda to R&D without scoring it, it can now use a spare click to draw a card."
     ]
+  },
+  {
+    "id": "ice-trash-protection",
+    "title": "When cards lose abilities",
+    "changes": [
+      "If ice loses its protection against trashing, the Corp can now trash it to lower the cost of installing new ice."
+    ]
   }
 ]

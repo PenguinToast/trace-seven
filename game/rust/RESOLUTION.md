@@ -79,6 +79,34 @@ the price for a discount question. Neither grants the right to answer the
 parent early. Interactive recovery checks that these relationships agree.
 Historical playback binds the original handles and offers no commands.
 
+## Which text applies
+
+Start with the question the caller is asking. A card has a physical owner,
+a face and zone, and possibly some text it borrowed. These facts have
+different lifetimes. Evaluate them against the current position. Never
+store a second copy of the active modifiers.
+
+| Question | Rule source | Examples |
+| --- | --- | --- |
+| What is printed on this card? | Catalog characteristics and printed definition | Printed MU, basic subtype, deck face and the requirements for installing the incoming card survive a loss of abilities. |
+| Whose text supplies the instruction? | [Ability print](rules/src/current.rs) or a bound instruction | Borrowing a scored agenda or hosted identity keeps costs and usage on the owner. A copied ability and a continuous grant from an attachment have different sources. |
+| Which ability applies now? | [Live text](rules/src/abilities.rs) on a source eligible in the relevant zone | Use the rezzed query for installed Corp protections, host restrictions and ice modifiers. The rules for advancement and access can operate unrezzed. A Runner ability requires an eligible face, including explicit heap and hosted exceptions. Existing active-source iterators already filter suppression. |
+| What happened before the wait? | [Pending occurrence](rules/src/triggers/observer.rs), then the bound stack instruction | Once the move earns a departure reaction, suppressing a later installation cannot erase that reaction or make the later installation its target. |
+| What may this seat use? | Observed card and the typed offer | Apply the same text rules to the known face and grants. A forecast can model a future rez. It cannot use an undisclosed face. |
+
+For [dependent effects](https://rules.nullsignal.games/) (9.12.1d–e), apply
+the suppressor before deriving the affected card's contributions. For
+example, a hosted Hush stops Mother Goddess mirroring another ice's types.
+Hush itself can lose its ability. Resolve the host dependency in
+[one direction](rules/src/run.rs) to avoid asking recursively whether the
+two cards suppress each other. Hush preserves printed subroutines. A subtype
+from a separate active attachment still has its own source.
+
+[Active and blanked positions](rules/src/abilities/tests.rs) cover access
+to replacement installs, paid trash, projected MU, hosted subtypes,
+restoration, destination changes and order. Recheck the actual debit,
+surviving copies and both resulting zones as well as the menu.
+
 ## What can survive a wait
 
 The stack orders work. Each piece of work names the rule that keeps it
@@ -180,6 +208,15 @@ that moves again loses that staged offer, even if it returns to the heap.
 One payment can include the source and the entire grip. Replacing the
 source sends the grip to its ordinary destinations. A decline settles the
 batch and leaves the replacement ability unused.
+
+Match [departure reactions](rules/src/state.rs) on the faceup installation
+before detaching its host or resetting its face. Trash and uninstall can
+both occur in one move. The original movement joins the current payment
+or simultaneous group. Rolodex and Tri-maf Contact react to trash, while
+Muertos Gang Member and Nanuq react to uninstall. The latter can reach the
+stack through Test Run, then remove itself from there. Harbinger instead
+changes the destination of its trash. A [Skorpios decision](rules/src/state/heap/tests.rs)
+settles first, even if a later reaction would also remove the card.
 
 The active instruction supplies the eligible copies and receives the
 answer. The checkpoint writer projects the former target rows for previous

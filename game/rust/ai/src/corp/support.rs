@@ -233,8 +233,7 @@ impl Seat<'_> {
                 .any(|p| p.points.is_some_and(|n| near_win(&v.runner, i64::from(n))));
         let reports = self
             .rig()
-            .filter(|p| !p.suppressed)
-            .filter_map(rules)
+            .filter_map(|p| p.live_text())
             .any(|d| d.triggers.iter().any(|t| t.on == Event::DiscardedOperation));
         if ice {
             // Keep a two-benefit operation for a live scoring plan.
@@ -496,16 +495,7 @@ impl Seat<'_> {
                 }
                 (_, [Effect::Corp(CorpEffect::Purge)])
                     if self.hand.iter().any(agenda)
-                        && self.rig().any(|p| {
-                            !p.suppressed
-                                && rules(p).is_some_and(|d| {
-                                    d.modifiers.contains(&Modifier::BlockFastScore)
-                                })
-                                && p.id.is_some_and(|id| {
-                                    effects(id, Event::Purged)
-                                        .any(|e| matches!(e, Effect::TrashSelf))
-                                })
-                        }) =>
+                        && self.rig().any(super::purge::purgeable_lock) =>
                 {
                     return Some(180);
                 }

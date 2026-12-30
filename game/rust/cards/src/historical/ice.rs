@@ -192,7 +192,7 @@ const fn program_target(
     crate::orders::Rule::Target(crate::selection::Target {
         prompt,
         detail,
-        purpose: "",
+        purpose: crate::selection::PickPurpose::Unspecified,
         destination,
         ..crate::selection::Target::trash(|t| {
             t.faceup && t.card.kind == trace7_catalog::Kind::Program
@@ -482,7 +482,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 confirm_zero: false,
                 numeric: true,
                 prompt: |_| Some(Key("Draw")),
-                purpose: "",
+                purpose: crate::selection::PickPurpose::Unspecified,
                 limit: |_| 3,
                 preferred: |b, _| (b.rd - 1).clamp(0, 3),
                 quote: |_, n| crate::orders::Quote {

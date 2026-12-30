@@ -333,6 +333,13 @@ impl Menu<'_> {
         let g = self.game.trusted_game();
         match action {
             Action::Runner(RunnerChoice::Mode(_)) => Some("mode"),
+            Action::Runner(RunnerChoice::Pick(_))
+                if matches!(g.runner_pending, Some(RunnerPending::BoardTarget { .. })) =>
+            {
+                o.pick_purpose
+                    .and_then(PickPurpose::board_marker)
+                    .map(PickPurpose::key)
+            }
             Action::Runner(RunnerChoice::Pass)
                 if matches!(
                     g.runner_pending,

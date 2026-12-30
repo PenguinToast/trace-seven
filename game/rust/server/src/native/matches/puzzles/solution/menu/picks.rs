@@ -91,7 +91,7 @@ pub(super) fn legacy_select(
                 o.pick_purpose.is_none()
                     || g.prompt
                         .and_then(|q| g.instruction_text(q.source)?.target())
-                        .is_some_and(|t| t.purpose.is_empty())
+                        .is_some_and(|t| t.purpose.named().is_none())
             }
             Some(E::Corp(
                 C::InstallIceAnywhere

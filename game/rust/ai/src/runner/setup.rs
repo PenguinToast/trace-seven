@@ -14,8 +14,8 @@ pub(super) fn draw_charge(a: &trace7_rules::cards::Ability) -> bool {
 impl Seat<'_> {
     pub(super) fn protects_cybernetics(&self) -> bool {
         self.rig().any(|p| {
-            !p.suppressed
-                && rules(p).is_some_and(|d| d.modifiers.contains(&Modifier::ProtectCybernetics))
+            p.live_text()
+                .is_some_and(|d| d.modifiers.contains(&Modifier::ProtectCybernetics))
         })
     }
 
@@ -160,7 +160,7 @@ impl Seat<'_> {
 
     pub(super) fn breaker_count(&self) -> usize {
         self.rig()
-            .filter(|p| !p.suppressed && rules(*p).is_some_and(|d| d.breaker.is_some()))
+            .filter(|p| p.live_text().is_some_and(|d| d.breaker.is_some()))
             .count()
     }
 
@@ -1677,8 +1677,7 @@ impl Seat<'_> {
             let paired = self
                 .rig()
                 .chain(self.hand)
-                .filter(|p| !p.suppressed)
-                .filter_map(rules)
+                .filter_map(|p| p.live_text())
                 .any(|partner| {
                     allocation::host_threshold(partner).is_some()
                         || partner

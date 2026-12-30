@@ -986,12 +986,12 @@ pub enum Pick {
 }
 
 impl Pick {
-    pub const fn pick_purpose(self) -> Option<&'static str> {
+    pub const fn pick_purpose(self) -> Option<crate::selection::PickPurpose> {
         match self {
-            Self::TrashGrip => Some("trash"),
-            Self::Advance => Some("advance"),
-            Self::ReturnToDeck => Some("returnToDeck"),
-            Self::ShuffleIntoDeck => Some("recycle"),
+            Self::TrashGrip => Some(crate::selection::PickPurpose::Trash),
+            Self::Advance => Some(crate::selection::PickPurpose::Advance),
+            Self::ReturnToDeck => Some(crate::selection::PickPurpose::ReturnToDeck),
+            Self::ShuffleIntoDeck => Some(crate::selection::PickPurpose::Recycle),
             Self::RemoveHeap { .. } | Self::TopFromHq => None,
         }
     }

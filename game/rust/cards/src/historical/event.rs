@@ -45,7 +45,7 @@ const fn rez_amount(
         play_cost: true,
         confirm_zero: false,
         numeric: true,
-        purpose: "",
+        purpose: crate::selection::PickPurpose::Unspecified,
         prompt: |_| Some(crate::ability::Text::Key("Rez cost")),
         limit: |b| b.runner_funds.saturating_sub(b.event_adjustment).max(0),
         preferred,

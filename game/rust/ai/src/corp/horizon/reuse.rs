@@ -76,7 +76,7 @@ impl Seat<'_> {
             || self.view.runner.tagged()
                 && self
                     .rig()
-                    .any(|p| !p.suppressed && rules(p).is_some_and(Self::tagged_mill))
+                    .any(|p| p.live_text().is_some_and(Self::tagged_mill))
         {
             return None;
         }

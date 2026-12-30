@@ -171,6 +171,51 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Active card text and departing cards · December 30, 2026
+
+- [Effective abilities](rust/rules/src/abilities/tests.rs) distinguish
+  printed memory and subroutines from counter modifiers, subtype grants
+  and trash restrictions. At zero credits, the Corp can replace a blanked
+  Architect. Returning its text invalidates that plan without a click.
+  A tagged Runner can lose a blanked Jarogniew Mercs for two credits
+  while the other resource stays installed.
+- [Beta Build](rust/rules/src/test_support/board/rig_rulings/vantage.rs)
+  returns the original copy to the stack before Nanuq removes itself.
+  A second move before resolution ends that opportunity. Reopening a
+  simultaneous order preserves both choices and both outcomes. With
+  [Skorpios](rust/rules/src/state/heap/tests.rs), either seat sees an
+  empty heap until the Corp chooses whether to replace the destination.
+- [Action refinements](rust/rules/src/turns/decision.rs) reject an
+  unrelated action and a stale installation handle. Reviewing a copy
+  leaves Keep available. [Target operations](rust/cards/src/selection/purpose.rs)
+  distinguish what the instruction does from its optional button label.
+  Smart timing checks the declared trash decision.
+- [Head recovery](rust/server/src/native/matches/timeline/storage/payment_tests.rs)
+  checks missing evidence separately from a retired payment. Only the
+  authorized Runner can concede a verified, unfinished Heist head.
+  Historical frames never grant that permission.
+
+The [native board check](#native-board-check) covered 29,159 boards,
+40,672 replay moves and 14,729 decision panels. The two Runner selections
+require a named derez on rezzed ice and only a position for the hidden
+return. Both seats see the original trash and the separate removal from
+the heap. The isolated database run passed 173 cases including cold
+watches, saved replies, timeline recovery and replay.
+
+The [transition check](rust/server/src/native/matches/timeline/transitions.rs)
+compared 11,575 actions at 1,739 decisions in 206 games. Reopening matched
+3,488 seat views. The paid timing comparison exercised 50 scripts and
+566 decisions. The extended recovery search tried 6,852 replies and
+1,405 stale inputs from 60 roots. The [catalog sweep](rust/rules/sweep.mjs)
+checked 2,709 prints, reaching a move for 1,690 across 24,968 seat views.
+
+The [paired Hard comparison](AI.md#checking-a-refactor) used the policy at
+`df1525f8b` with a syntax adapter and the same new rules for both policies.
+Seed `board-target` paired `spar-hb` and `adv-jinteki` with `spar-shaper`,
+`adv-anarch` and `worlds26-16-runner`. Across 18 games, each arm had
+1,314 decisions, 1,156 order probes, two Corp wins and four Runner wins.
+Choices, memory and traces matched. The six fixed deals test consistency.
+
 ### Decisions and Archives orders · December 30, 2026
 
 - [Suspended instructions](rust/RESOLUTION.md) have one owner across

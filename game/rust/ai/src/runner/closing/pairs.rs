@@ -241,8 +241,7 @@ impl Seat<'_> {
             || self.memory.knowledge.top().is_some()
             || !self
                 .rig()
-                .filter(|p| !p.suppressed)
-                .filter_map(rules)
+                .filter_map(|p| p.live_text())
                 .any(|d| d.first_success_look())
         {
             return None;

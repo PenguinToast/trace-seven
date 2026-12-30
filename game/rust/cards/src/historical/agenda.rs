@@ -297,7 +297,7 @@ pub(crate) const fn award_bait<const LIMIT: u8>() -> Definition {
                 owner: Some(Corp),
                 prompt: "Advancement counters",
                 optional: true,
-                purpose: "",
+                purpose: crate::selection::PickPurpose::Unspecified,
                 destination: Destination::OfferCounters(Counter::Advancement, LIMIT),
                 ..Pick::trash(|t| t.advanceable)
             })),
@@ -314,7 +314,7 @@ pub(crate) const fn helium<const LIMIT: u8>() -> Definition {
                 owner: None,
                 prompt: "Power counters",
                 optional: true,
-                purpose: "",
+                purpose: crate::selection::PickPurpose::Unspecified,
                 destination: Destination::OfferCounters(Counter::Power, LIMIT),
                 ..Pick::trash(|t| t.power > 0)
             })),
@@ -764,7 +764,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 owner: Some(Corp),
                 optional: true,
                 prompt: "Place {0}",
-                purpose: "",
+                purpose: crate::selection::PickPurpose::Unspecified,
                 destination: Destination::Advance(|n| if n >= 6 { 2 } else { 1 }),
                 ..Pick::trash(|t| !t.source && t.advanceable)
             })),
@@ -779,7 +779,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 owner: Some(Corp),
                 optional: true,
                 prompt: "Place {0}",
-                purpose: "",
+                purpose: crate::selection::PickPurpose::Unspecified,
                 destination: Destination::Advance(|_| 1),
                 ..Pick::trash(|t| t.advanceable)
             })),
@@ -794,7 +794,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 owner: Some(Corp),
                 remote_root: true,
                 prompt: "Place {0}",
-                purpose: "",
+                purpose: crate::selection::PickPurpose::Unspecified,
                 destination: Destination::Advance(|_| 2),
                 ..Pick::trash(|_| true)
             })),
@@ -871,7 +871,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 owner: Some(Corp),
                 prompt: "Score",
                 optional: true,
-                purpose: "",
+                purpose: crate::selection::PickPurpose::Unspecified,
                 destination: Destination::Score,
                 ..Pick::trash(|t| t.same_print && t.can_score)
             })),
@@ -898,7 +898,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             order_rule: Some(&Rule::Target(Pick {
                 owner: Some(Corp),
                 prompt: "Ice",
-                purpose: "",
+                purpose: crate::selection::PickPurpose::Unspecified,
                 destination: Destination::GrantSubroutine,
                 ..Pick::trash(|t| t.card.kind == trace7_catalog::Kind::Ice)
             })),
@@ -1372,7 +1372,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 confirm_zero: false,
                 numeric: true,
                 prompt: |_| None,
-                purpose: "",
+                purpose: crate::selection::PickPurpose::Unspecified,
                 limit: |_| 3,
                 preferred: |_, _| 0,
                 quote: |_, n| Quote {
@@ -1638,7 +1638,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 confirm_zero: false,
                 numeric: false,
                 prompt: |_| None,
-                purpose: "",
+                purpose: crate::selection::PickPurpose::Unspecified,
                 limit: |b| if b.effective_tags >= 2 { 2 } else { 1 },
                 preferred: |_, _| 0,
                 quote: |_, n| {

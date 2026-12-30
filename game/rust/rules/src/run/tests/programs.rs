@@ -734,6 +734,9 @@ fn return_costs_survive_a_program_removing_itself_on_uninstall() {
     let price = g.piece(leave).unwrap().id.card().cost.unwrap();
     let mut returned = g.clone();
     assert_eq!(returned.return_to_hand(leave).unwrap(), price);
+    assert!(returned.runner.hand.iter().any(|p| p.uid == leave));
+    let mut returned = restore(&returned);
+    returned.settle().unwrap();
     assert!(returned.runner.removed.iter().any(|p| p.uid == leave));
     assert!(!returned.runner.hand.iter().any(|p| p.uid == leave));
     for event in [Event::Stolen, Event::Scored] {
@@ -743,6 +746,8 @@ fn return_costs_survive_a_program_removing_itself_on_uninstall() {
         assert!(copy.runner.removed.iter().any(|p| p.uid == leave));
     }
     g.trash(leave).unwrap();
+    assert!(g.runner.discard.iter().any(|p| p.uid == leave));
+    g.settle().unwrap();
     assert_eq!(g.runner.removed.len(), 1);
     g.runner.hand[0].id = id("nanuq").unwrap();
     g.trash(g.runner.hand[0].uid).unwrap();

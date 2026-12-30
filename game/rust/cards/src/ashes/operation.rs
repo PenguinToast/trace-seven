@@ -264,7 +264,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             )),
             order_rule: Some(&Rule::Target(Pick {
                 prompt: "Remove a chip or virtual card",
-                purpose: "",
+                purpose: crate::selection::PickPurpose::Unspecified,
                 focus: false,
                 destination: Destination::Removed,
                 ..Pick::trash(|t| {

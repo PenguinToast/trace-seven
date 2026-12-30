@@ -15,7 +15,8 @@ impl Seat<'_> {
                 let face = printed(p)?;
                 if face.kind != Kind::Resource
                     || p.orientation == Some(Orientation::Facedown)
-                    || !p.suppressed && rules(p)?.modifiers.contains(&Modifier::ImmuneToTrash)
+                    || p.live_text()
+                        .is_some_and(|d| d.modifiers.contains(&Modifier::ImmuneToTrash))
                 {
                     return None;
                 }
@@ -72,7 +73,7 @@ impl Seat<'_> {
             return None;
         }
         let target = d.target()?;
-        if !matches!(target.destination, Destination::Trash)
+        if !matches!(target.destination, Destination::Trash { .. })
             || target.owner != Some(trace7_rules::Side::Runner)
             || target.remote_root
         {
@@ -128,9 +129,9 @@ impl Seat<'_> {
         use trace7_rules::cards::selection::Destination;
         self.rig()
             .filter_map(|p| {
-                if matches!(target.destination, Destination::Trash)
-                    && p.rezzed
-                    && rules(p)?.modifiers.contains(&Modifier::ImmuneToTrash)
+                if matches!(target.destination, Destination::Trash { .. })
+                    && p.rezzed_text()
+                        .is_some_and(|d| d.modifiers.contains(&Modifier::ImmuneToTrash))
                 {
                     return None;
                 }

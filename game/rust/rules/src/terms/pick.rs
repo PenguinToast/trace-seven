@@ -10,40 +10,40 @@ use trace7_cards::{
 
 use super::PickPurpose::{self, *};
 
-// Only card selectors accepted by the shared replay and view contract
-// can name a printed pick. A policy refinement never broadens that set.
-fn declared(key: &str) -> Option<PickPurpose> {
-    let purpose = PickPurpose::from_key(key)?;
-    matches!(
-        purpose,
-        Access
-            | Advance
-            | Derez
-            | Discard
-            | Draw
-            | Forfeit
-            | Host
-            | HostOnIce
-            | Install
-            | MarkIce
-            | MoveUpgrade
-            | Order
-            | PlayOperation
-            | PreventDamage
-            | Purge
-            | Recover
-            | RecoverAgenda
-            | Recycle
-            | RemoveAdvancement
-            | RemoveTags
-            | Replace
-            | ReturnToDeck
-            | Trash
-    )
-    .then_some(purpose)
-}
-
 impl Game {
+    /// The playback decoder has a smaller vocabulary than the rules.
+    /// Preserve the selection and its target even without a recorded verb.
+    pub fn recorded_selection(&self, action: &Action) -> Option<PickPurpose> {
+        let purpose = self.selection_purpose(action)?;
+        matches!(
+            purpose,
+            Access
+                | Advance
+                | Derez
+                | Discard
+                | Draw
+                | Forfeit
+                | Host
+                | HostOnIce
+                | Install
+                | MarkIce
+                | MoveUpgrade
+                | Order
+                | PlayOperation
+                | PreventDamage
+                | Purge
+                | Recover
+                | RecoverAgenda
+                | Recycle
+                | RemoveAdvancement
+                | RemoveTags
+                | Replace
+                | ReturnToDeck
+                | Trash
+        )
+        .then_some(purpose)
+    }
+
     pub fn selection_purpose(&self, action: &Action) -> Option<PickPurpose> {
         use runner::Choice as R;
         Some(match action {
@@ -90,14 +90,10 @@ impl Game {
     fn runner_pick(&self) -> Option<PickPurpose> {
         use runner::{Pending as P, ProgramPrompt, protect::Step};
         Some(match self.runner_pending.as_ref()? {
-            P::BoardTarget { source, paid } => {
-                return declared(
-                    runner::targets::pending_rule(self, *source, *paid)?
-                        .action
-                        .purpose(),
-                );
-            }
-            P::TradeRig { source } => return declared(self.trade(*source)?.purpose),
+            P::BoardTarget { source, paid } => runner::targets::pending_rule(self, *source, *paid)?
+                .action
+                .into(),
+            P::TradeRig { source } => return self.trade(*source)?.purpose.named(),
             P::Protection(offer) if matches!(offer.step, Step::TrashFromGrip(_)) => Trash,
             P::InterfaceCost(_)
             | P::Temporary {
@@ -204,7 +200,7 @@ impl Game {
                 run::Window::OtherRoot => Access,
                 run::Window::Install => Install,
                 run::Window::CostCards | run::Window::SelectTrash | run::Window::GripCost => Trash,
-                run::Window::Pick(pick) => return declared(pick.pick_purpose()?),
+                run::Window::Pick(pick) => return pick.pick_purpose(),
                 _ => return None,
             },
         })
@@ -215,13 +211,16 @@ impl Game {
         Some(match rule {
             P::InstallProgramFree(_) | P::ReserveProgram(_) | P::ReserveInstall { .. } => Install,
             P::Storage(step) => {
-                return declared(self.storage_choice(self.prompt?.source, step)?.purpose);
+                return self
+                    .storage_choice(self.prompt?.source, step)?
+                    .purpose
+                    .named();
             }
             P::MoveCards { movement, .. } => {
-                return declared(movement.purpose().unwrap_or("trash"));
+                return Some(movement.purpose().unwrap_or(Trash));
             }
             P::OrderPrefix { .. } => Order,
-            P::Trade => return declared(self.trade(self.prompt?.source)?.purpose),
+            P::Trade => return self.trade(self.prompt?.source)?.purpose.named(),
             P::Look(_) | P::BottomProgram | P::BottomDrawn { .. } => ReturnToDeck,
             P::RecoverOne | P::RecoverFaction => Recover,
             P::RecycleDifferent(_)
@@ -368,7 +367,7 @@ impl Game {
                 ) {
                     Trash
                 } else {
-                    return declared(t.purpose);
+                    return t.purpose.named();
                 }
             }
             C::SelectCards(
@@ -385,7 +384,7 @@ impl Game {
             C::Batch(batch) => {
                 use trace7_cards::orders::Batch as B;
                 if let Some(key) = self.batch_terms(batch).purpose {
-                    return declared(key);
+                    return Some(key);
                 }
                 match batch {
                     B::RunnerTrashKind { .. }
@@ -440,8 +439,8 @@ impl Game {
                 | Search::RevealAgenda
                 | Search::AgendaOrOperation(_),
             ) => Recover,
-            C::ResolveDividend(benefit) => return declared(benefit.pick_purpose()?),
-            C::SelectCards(step) => return declared(corp_extra::selection::pick_purpose(step)?),
+            C::ResolveDividend(benefit) => return benefit.pick_purpose(),
+            C::SelectCards(step) => return corp_extra::selection::pick_purpose(step),
             _ => return None,
         })
     }

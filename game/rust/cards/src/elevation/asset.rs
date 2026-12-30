@@ -83,7 +83,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 confirm_zero: false,
                 numeric: true,
                 prompt: |_| Some(Key("Remove power to increase damage")),
-                purpose: "",
+                purpose: crate::selection::PickPurpose::Unspecified,
                 limit: |b| b.power.min(PHAT_MAX_POWER),
                 preferred: |b, _| b.power.min(PHAT_MAX_POWER),
                 quote: |_, n| crate::orders::Quote {

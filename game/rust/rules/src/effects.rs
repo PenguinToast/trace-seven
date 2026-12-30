@@ -679,7 +679,7 @@ impl Prompt {
         }
         if let Effect::Corp(CorpEffect::SelectCards(Selection::Installed { .. })) = effect {
             return crate::corp_extra::selection::target(g, source)
-                .is_some_and(|target| target.purpose != "trash");
+                .is_some_and(|target| !target.destination.requires_trash_review());
         }
         matches!(
             effect,

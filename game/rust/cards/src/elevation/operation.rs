@@ -164,7 +164,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 confirm_zero: true,
                 numeric: true,
                 prompt: |_| Some(Key("How many tags will you remove?")),
-                purpose: "removeTags",
+                purpose: crate::selection::PickPurpose::RemoveTags,
                 limit: |b| b.removable_tags,
                 preferred: |b, _| {
                     b.removable_tags.min(
@@ -209,7 +209,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                         "Pay X credits and remove X tags"
                     }))
                 },
-                purpose: "recoverAgenda",
+                purpose: crate::selection::PickPurpose::RecoverAgenda,
                 limit: enforcement_limit,
                 // The price is printed. Prioritize the points actually removed.
                 preferred: |b, agendas| {

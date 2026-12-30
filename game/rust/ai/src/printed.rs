@@ -119,8 +119,7 @@ impl Seat<'_> {
         }
         let saved = self
             .rig()
-            .filter(|p| !p.suppressed)
-            .filter_map(rules)
+            .filter_map(|p| p.live_text())
             .flat_map(|d| d.abilities)
             .filter_map(|ability| {
                 use trace7_rules::cards::{Cost, ability::Encounter};

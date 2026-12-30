@@ -8,10 +8,8 @@ use trace7_rules::cards::{
 };
 
 fn payout(p: &Seen, counters: i64) -> i64 {
-    if p.suppressed {
-        return 0;
-    }
-    let rate = rules(p)
+    let rate = p
+        .live_text()
         .and_then(|d| {
             d.abilities
                 .iter()
@@ -40,8 +38,10 @@ fn trashed_by_purge(p: &Seen) -> bool {
             .is_some_and(|id| effects(id, Event::Purged).any(|e| matches!(e, Effect::TrashSelf)))
 }
 
-fn purgeable_lock(p: &Seen) -> bool {
-    rules(p).is_some_and(|d| d.modifiers.contains(&Modifier::BlockFastScore)) && trashed_by_purge(p)
+pub(super) fn purgeable_lock(p: &Seen) -> bool {
+    p.live_text()
+        .is_some_and(|d| d.modifiers.contains(&Modifier::BlockFastScore))
+        && trashed_by_purge(p)
 }
 
 impl Seat<'_> {

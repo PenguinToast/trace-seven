@@ -219,8 +219,7 @@ impl Seat<'_> {
             for m in site
                 .root
                 .iter()
-                .filter(|p| p.rezzed && !p.suppressed)
-                .filter_map(rules)
+                .filter_map(|p| p.rezzed_text())
                 .flat_map(|d| d.modifiers)
             {
                 match *m {
@@ -763,8 +762,9 @@ impl Breach {
     pub(super) fn must_trash(&self, seat: &Seat<'_>, card: &Seen, installed: bool) -> bool {
         use trace7_rules::cards::{Event, effects};
         (installed
-            && !card.suppressed
-            && rules(card).is_some_and(|d| d.modifiers.contains(&Modifier::TrashRequired)))
+            && card
+                .live_text()
+                .is_some_and(|d| d.modifiers.contains(&Modifier::TrashRequired)))
             || !self.trashable
                 && seat.runner_texts().any(|id| {
                     effects(id, Event::FirstTrashableAccess)

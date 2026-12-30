@@ -16,6 +16,7 @@ pub(super) mod transitions;
 #[cfg(test)]
 pub(super) use observers::{Tracks, test_tracks, test_views};
 pub(super) use review::Review;
+pub(super) use storage::Head;
 pub(crate) use storage::preflight;
 #[cfg(test)]
 mod tests;
@@ -902,8 +903,7 @@ impl Match {
                 let (view, mut decision, at) = if let Some(reader) = &mut seat_reader {
                     reader.board(self, &frame, parent)?
                 } else {
-                    let (game, mut point) =
-                        self.read(frame, parent, last.as_ref(), storage::Mode::Playback)?;
+                    let (game, mut point) = self.read(frame, parent, last.as_ref())?;
                     let projected = point.projected_for(view)?.for_recording(&game, side);
                     let result = (projected, point.decision.take(), point.at);
                     last = Some((game, point));
@@ -1038,7 +1038,7 @@ impl Match {
                 let step = if frame.step() == head.frame.step() {
                     head
                 } else {
-                    let previous = self.read(frame, parent, last.as_ref(), storage::Mode::Playback)?;
+                    let previous = self.read(frame, parent, last.as_ref())?;
                     &last.insert(previous).1
                 };
                 if !self.can_take_back(step, side) {

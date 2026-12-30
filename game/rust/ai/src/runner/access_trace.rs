@@ -57,8 +57,7 @@ impl AccessChoice {
 pub(super) fn local_bonus(site: &Server) -> i64 {
     site.root
         .iter()
-        .filter(|p| p.rezzed && !p.suppressed)
-        .filter_map(rules)
+        .filter_map(|p| p.rezzed_text())
         .flat_map(|d| d.modifiers)
         .filter_map(|m| match *m {
             Modifier::TraceStrengthHere(n) => Some(i64::from(n)),
@@ -73,7 +72,8 @@ impl Seat<'_> {
     fn trace_reactions(&self, site: &Server) -> bool {
         use trace7_rules::Event;
         let observes = |p: &Seen, event| {
-            !p.suppressed && rules(p).is_some_and(|d| d.triggers.iter().any(|t| t.on == event))
+            p.live_text()
+                .is_some_and(|d| d.triggers.iter().any(|t| t.on == event))
         };
         self.view.servers.iter().any(|s| {
             s.root.iter().any(|p| {

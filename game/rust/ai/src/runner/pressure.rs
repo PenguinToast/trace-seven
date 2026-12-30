@@ -140,10 +140,9 @@ impl Seat<'_> {
                     let n = i64::from(n);
                     weight += n;
                     let guard = horizon::possible_layer(p, id, &site.id);
-                    if horizon::impact(&guard) == 0.
-                        || rules(&guard)
-                            .is_some_and(|d| d.modifiers.contains(&Modifier::ImmuneToTrash))
-                    {
+                    // Declining the rez trashes an unrezzed card. Its
+                    // protection after rezzing cannot stop that outcome.
+                    if horizon::impact(&guard) == 0. {
                         continue;
                     }
                     let Some(price) = route.estimate(p, id) else {

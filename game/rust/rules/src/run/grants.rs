@@ -200,14 +200,14 @@ pub(super) fn prefixes<'a>(
             })
     });
     encounter.chain(borrowed).chain(stamped.chain(initial).filter_map(move |source| {
-        let d = definition(source.id)?;
+        let d = g.live_text(source)?;
         let row = supplied_by(source.id)?;
         if source.host == Some(ice.uid) && source.faceup
             && d.modifiers.contains(&trace7_cards::Modifier::PrefixOnHost)
         {
             return Some((RowOrigin::Source(InstallationRef::bind(source.uid)),row));
         }
-        if !ice.rezzed || !source.rezzed || g.suppressed(source.uid) {
+        if !ice.rezzed || !source.rezzed {
             return None;
         }
         d.modifiers.iter().any(|m| {
@@ -250,7 +250,7 @@ pub(super) fn rows(
             permanent.chain(temporary)
         })
         .chain(g.operations_on(uid).filter_map(move |source| {
-            let d = definition(source.id)?;
+            let d = g.live_text(source)?;
             if d.modifiers.contains(&trace7_cards::Modifier::PrefixOnHost)
                 || g.silenced_by_host(uid)
             {

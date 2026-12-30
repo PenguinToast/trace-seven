@@ -145,7 +145,7 @@ impl Seat<'_> {
             && let Some(p) = self.view.focus.as_ref()
             && matches!(p.print().and_then(Savings::read), Some(Savings::Income))
             && let Some(spec) = rules(p)?.amount
-            && a.pick_purpose.is_some_and(|p| p.key() == spec.purpose)
+            && a.pick_purpose == Some(spec.purpose)
         {
             use trace7_rules::cards::{CorpEffect, orders::Budget};
             let budget = Budget {

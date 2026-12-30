@@ -710,10 +710,9 @@ async fn play(
     } else {
         None
     };
-    let (mut game, mut point) = match m.position(tx, m.head).await {
-        Ok(head) => head,
-        Err(e) if e == ARCHIVE && m.is_heist() && m.winner.is_none() && side == Side::Runner => {
-            let (game, point) = m.retired_heist(tx).await?;
+    let (mut game, mut point) = match player.head(tx).await? {
+        timeline::Head::Current(game, point) => (game, point),
+        timeline::Head::RetiredHeist(game, point) => {
             if op == "watch" {
                 m.check_recording()?;
                 return player.paused_heist(&game, &point).map(reply);
@@ -725,7 +724,6 @@ async fn play(
             }
             (game, point)
         }
-        Err(e) => return Err(e),
     };
     if let Authorization::CheckPauseNext(parent) = authorization {
         m.check_pause_next(tx, side, parent, &game, &point).await?;

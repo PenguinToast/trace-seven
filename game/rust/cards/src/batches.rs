@@ -58,7 +58,7 @@ pub struct Plan {
     pub focus: bool,
     pub gain: Option<fn(PrintId) -> i16>,
     pub verb: Option<&'static str>,
-    pub purpose: Option<&'static str>,
+    pub purpose: Option<crate::selection::PickPurpose>,
     /// A reveal can pay credits before the selected copies move. Reactions
     /// wait for the simultaneous reveal and movement to finish.
     pub reveal_credits: Option<fn(Outcome<'_>) -> Result<i16>>,
@@ -87,7 +87,7 @@ impl Plan {
 #[derive(Clone, Copy, Debug)]
 pub struct Terms {
     pub verb: &'static str,
-    pub purpose: Option<&'static str>,
+    pub purpose: Option<crate::selection::PickPurpose>,
     pub prompt: Option<Text>,
     pub hint: Option<Text>,
     pub focus: bool,
@@ -109,7 +109,7 @@ impl Batch {
         let purpose = plan.purpose.unwrap_or_else(|| self.default_purpose());
         Terms {
             verb: plan.verb.unwrap_or_else(|| self.default_verb()),
-            purpose: (!purpose.is_empty()).then_some(purpose),
+            purpose: purpose.named(),
             prompt: plan.prompt,
             hint: plan.hint,
             focus: plan.focus && !matches!(self, Self::Advance { focus: false, .. }),

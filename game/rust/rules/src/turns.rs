@@ -10,6 +10,8 @@ pub use decision::{DecisionMode, DecisionPoint, Selection as DecisionSelection};
 pub(crate) enum Batch {
     Single,
     ImplicitPass,
+    KeepPass,
+    Review(Option<(Uid, Uid)>),
     ReverseGroups,
     Picks(Vec<Uid>),
     EventNames(Vec<PrintId>),
@@ -405,9 +407,16 @@ impl Game {
         self.looks.iter_mut().for_each(Vec::clear);
         let action = run::prepare_offer(self, action)?;
         match batch {
-            Batch::Single | Batch::ImplicitPass => {
+            Batch::Single | Batch::ImplicitPass | Batch::KeepPass => {
+                if matches!(batch, Batch::KeepPass) {
+                    if action != Action::Continue {
+                        return Err("Invalid or stale input");
+                    }
+                    self.keep_turn_pass()?;
+                }
+                let explicit = !matches!(batch, Batch::ImplicitPass);
                 if action == Action::Continue {
-                    if matches!(batch, Batch::Single) {
+                    if explicit {
                         self.remember_corp_response();
                         self.remember_response();
                     } else if self.kept_start() {
@@ -417,7 +426,7 @@ impl Game {
                         self.remember_response();
                     }
                 }
-                if matches!(batch, Batch::Single)
+                if explicit
                     && action == Action::Continue
                     && self.phase == Phase::Run
                     && self.paid_window().is_some()
@@ -430,6 +439,14 @@ impl Game {
                         self.disclose();
                     }
                     priority::record_pass(self);
+                }
+                self.advance(action)?;
+            }
+            Batch::Review(target) => {
+                if let Some(pair) = target {
+                    self.runner_state.program_target = Some(pair);
+                } else {
+                    self.runner_state.review_programs = true;
                 }
                 self.advance(action)?;
             }

@@ -282,7 +282,7 @@ impl Group {
     ) -> Option<Self> {
         Self::from_offers(
             view,
-            actions.map(|a| (view::action(game, &a), game.selection_purpose(&a))),
+            actions.map(|a| (view::action(game, &a), game.recorded_selection(&a))),
             Batch::Select,
         )
     }

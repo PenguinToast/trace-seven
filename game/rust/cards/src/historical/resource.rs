@@ -410,7 +410,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                         step: StorageStep::SpendPower,
                         repeat: None,
                         hint: None,
-                        purpose: "",
+                        purpose: crate::selection::PickPurpose::Unspecified,
                         focus: true,
                         area: StorageArea::Held,
                         prompt: Number("Spend {0} power counter", 1),
@@ -522,7 +522,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             trade: Some(&Trade {
                 payment: Payment::TrashBothAsCost,
                 optional: false,
-                purpose: "",
+                purpose: crate::selection::PickPurpose::Unspecified,
                 ..Trade::trash(
                     Area::Grip,
                     "Trash a card from the grip",

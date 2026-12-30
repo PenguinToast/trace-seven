@@ -739,8 +739,7 @@ impl Seat<'_> {
                 .corp
                 .scored
                 .iter()
-                .filter(|p| !p.suppressed)
-                .filter_map(rules)
+                .filter_map(|p| p.live_text())
                 .any(|d| {
                     d.triggers.iter().any(|t| t.on == Event::JackOutAttempt)
                         || d.abilities.iter().any(|a| {

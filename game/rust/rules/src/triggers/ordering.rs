@@ -204,8 +204,7 @@ impl Facts for Context<'_> {
             .is_some_and(|ice| {
                 self.game
                     .piece(ice)
-                    .and_then(|p| definition(p.id))
-                    .is_some_and(|d| !d.modifiers.contains(&trace7_cards::Modifier::CannotLower))
+                    .is_some_and(|p| !self.game.cannot_lower(p))
                     && crate::run::strength(self.game, ice).is_some_and(|n| n > 0)
             })
     }

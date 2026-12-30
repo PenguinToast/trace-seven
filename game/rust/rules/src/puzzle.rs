@@ -204,7 +204,7 @@ impl Game {
         }
         let d = crate::definition(p.id)?;
         let hosts = if p.id.card().kind == crate::Kind::Ice {
-            !p.rezzed || !d.modifiers.contains(&Modifier::CannotHost)
+            self.accepts_hosted_program(p)
         } else if d.storage.is_some() {
             !installed_only
         } else {

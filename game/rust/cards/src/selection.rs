@@ -3,6 +3,8 @@ use crate::{CorpEffect, Effect};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
+mod purpose;
+pub use purpose::PickPurpose;
 pub mod batch;
 pub mod breach;
 
@@ -123,7 +125,7 @@ pub struct StorageChoice {
     pub prompt: crate::ability::Text,
     pub hint: Option<crate::ability::Text>,
     pub repeat: Option<crate::ability::Text>,
-    pub purpose: &'static str,
+    pub purpose: PickPurpose,
     pub focus: bool,
     pub accept: fn(trace7_catalog::PrintId, i16) -> bool,
     pub resolve: fn(&mut dyn SelectedCard) -> crate::behavior::Result,
@@ -137,7 +139,7 @@ impl StorageChoice {
             prompt,
             hint: None,
             repeat: None,
-            purpose: "",
+            purpose: PickPurpose::Unspecified,
             focus: true,
             accept: |_, _| true,
             resolve: |card| card.host(),
@@ -241,14 +243,6 @@ pub enum BoardAction {
 impl BoardAction {
     pub fn preselect(self) -> bool {
         matches!(self, Self::BuyTrash)
-    }
-
-    pub fn purpose(self) -> &'static str {
-        if matches!(self, Self::Trash | Self::BuyTrash) {
-            "trash"
-        } else {
-            ""
-        }
     }
 }
 
@@ -941,7 +935,11 @@ pub struct Candidate<'a> {
 
 #[derive(Debug, Clone, Copy)]
 pub enum Destination {
-    Trash,
+    /// A compulsory trash following a chosen branch can resolve its sole
+    /// target in Smart timing. A trash requiring review waits for the player.
+    Trash {
+        review: bool,
+    },
     TrashFor(i16),
     TrashForQuoted(i16),
     TrashForCost,
@@ -976,6 +974,24 @@ pub enum Destination {
     Removed,
 }
 
+impl Destination {
+    /// Which choices need a player even when a single legal target remains.
+    pub fn requires_trash_review(self) -> bool {
+        matches!(
+            self,
+            Self::Trash { review: true }
+                | Self::TrashFor(_)
+                | Self::TrashForQuoted(_)
+                | Self::TrashForCost
+                | Self::MatchTrashCost
+                | Self::TrashAsCost
+                | Self::TrashForStrength(_)
+                | Self::AdvancementCredits { trash: true, .. }
+                | Self::RevealAndTrash
+        )
+    }
+}
+
 /// The Corp picks an installed Runner card. The Runner chooses the
 /// consequence, without returning the target selection to the Corp.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -990,7 +1006,7 @@ pub struct Target {
     pub prompt: &'static str,
     /// Optional second localized phrase joined to the target prompt.
     pub detail: Option<&'static str>,
-    pub purpose: &'static str,
+    pub purpose: PickPurpose,
     pub focus: bool,
     pub owner: Option<trace7_catalog::Side>,
     pub optional: bool,
@@ -1004,7 +1020,7 @@ pub struct Target {
 impl Target {
     pub const RETURN_TO_GRIP: Self = Self {
         prompt: "Return an installed card to the grip",
-        purpose: "",
+        purpose: PickPurpose::Unspecified,
         destination: Destination::Grip,
         ..Self::trash(|_| true)
     };
@@ -1013,14 +1029,14 @@ impl Target {
         Self {
             prompt: "Trash",
             detail: None,
-            purpose: "trash",
+            purpose: PickPurpose::Trash,
             focus: true,
             owner: Some(trace7_catalog::Side::Runner),
             optional: false,
             remote_root: false,
             runner_first: false,
             eligible,
-            destination: Destination::Trash,
+            destination: Destination::Trash { review: true },
         }
     }
 }

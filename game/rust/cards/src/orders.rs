@@ -2,7 +2,7 @@
 //! and selected copies. The definitions own the text and follow-up rules.
 pub mod modes;
 mod threat;
-use crate::{CorpEffect, Effect, ability::Text};
+use crate::{CorpEffect, Effect, ability::Text, selection::PickPurpose};
 use serde::{Deserialize, Serialize};
 pub use threat::{Bonus, TagPlay, ThreatOffer};
 use trace7_catalog::Kind;
@@ -233,15 +233,17 @@ impl Batch {
         }
     }
 
-    pub(crate) fn default_purpose(self) -> &'static str {
+    pub(crate) fn default_purpose(self) -> PickPurpose {
         match self {
-            Self::OrderIce { .. } => "order",
-            Self::RunnerTrashKind { .. } | Self::Derez | Self::OrderTop(_) => "",
+            Self::OrderIce { .. } => PickPurpose::Order,
+            Self::RunnerTrashKind { .. } | Self::Derez | Self::OrderTop(_) => {
+                PickPurpose::Unspecified
+            }
             Self::GrantFromHq { .. }
             | Self::RevealHq { .. }
-            | Self::TrashHq { purpose: false, .. } => "",
+            | Self::TrashHq { purpose: false, .. } => PickPurpose::Unspecified,
             Self::TrashHq { .. } | Self::TrashRezzed { .. } | Self::TrashInstalledKind { .. } => {
-                "trash"
+                PickPurpose::Trash
             }
             Self::ExchangeHand(_)
             | Self::ExchangeArchives(_)
@@ -254,14 +256,14 @@ impl Batch {
             | Self::StageFacedown(_)
             | Self::TopStaged
             | Self::TakeFromRd(_)
-            | Self::PartitionRd(_) => "",
-            Self::DiscardHq(_) | Self::TrashExceptProgram(_) => "",
-            Self::RevealTrashHq(_) => "trash",
-            Self::RevealFacedownAndShuffle(_) => "recycle",
-            Self::ShuffleStaged(_) => "recycle",
-            Self::Advance { .. } => "advance",
-            Self::RecycleArchives(_) => "recycle",
-            Self::RecoverFacedown(_) | Self::RecycleAgendas(_) => "",
+            | Self::PartitionRd(_) => PickPurpose::Unspecified,
+            Self::DiscardHq(_) | Self::TrashExceptProgram(_) => PickPurpose::Unspecified,
+            Self::RevealTrashHq(_) => PickPurpose::Trash,
+            Self::RevealFacedownAndShuffle(_) => PickPurpose::Recycle,
+            Self::ShuffleStaged(_) => PickPurpose::Recycle,
+            Self::Advance { .. } => PickPurpose::Advance,
+            Self::RecycleArchives(_) => PickPurpose::Recycle,
+            Self::RecoverFacedown(_) | Self::RecycleAgendas(_) => PickPurpose::Unspecified,
         }
     }
 }
@@ -281,7 +283,7 @@ pub enum Placement {
 #[derive(Clone, Copy, Debug)]
 pub struct PlacementOffer {
     pub prompt: fn(u8) -> Text,
-    pub purpose: Option<&'static str>,
+    pub purpose: Option<PickPurpose>,
 }
 
 impl PlacementOffer {
@@ -740,7 +742,7 @@ pub struct Amount {
     /// Expose an explicit numeric value for amount pickers.
     pub numeric: bool,
     pub prompt: fn(Budget) -> Option<Text>,
-    pub purpose: &'static str,
+    pub purpose: PickPurpose,
     pub limit: fn(Budget) -> i16,
     pub preferred: fn(Budget, &mut dyn Iterator<Item = Scored>) -> i16,
     pub quote: fn(Budget, i16) -> Quote,
@@ -766,7 +768,7 @@ impl Amount {
             confirm_zero: false,
             numeric: true,
             prompt,
-            purpose: "",
+            purpose: PickPurpose::Unspecified,
             limit: |b| b.bad_pub.min(N),
             preferred: |b, _| b.bad_pub.min(N),
             quote: |_, n| Quote {
@@ -784,7 +786,7 @@ impl crate::Definition {
     /// printed point ceiling without drawing or inspecting either pile.
     pub fn draw_for_agenda(&self) -> Option<i16> {
         let amount = self.amount?;
-        if amount.purpose != "draw" {
+        if amount.purpose != PickPurpose::Draw {
             return None;
         }
         let quote = amount.quote_for(Budget::default(), 0)?;

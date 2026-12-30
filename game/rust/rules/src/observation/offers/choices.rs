@@ -75,7 +75,7 @@ impl Offer {
         }
         if let Some(offer) = g.threat_offer() {
             self.answer = Some(yes);
-            self.pick_purpose = offer.purpose().map(PickPurpose::printed);
+            self.pick_purpose = offer.purpose();
             self.interaction = Some(Interaction::ThreatPurchase(offer));
             return;
         }
@@ -88,7 +88,7 @@ impl Offer {
                 self.interaction = Some(Interaction::CommitSelection {
                     selected: g.selected.len(),
                 });
-                self.pick_purpose = g.batch_terms(batch).purpose.map(PickPurpose::printed);
+                self.pick_purpose = g.batch_terms(batch).purpose;
                 self.mode("decline");
             }
             Some(Effect::Corp(CorpEffect::Orders(Orders::Reveal(gain)))) => {
@@ -534,7 +534,7 @@ impl Offer {
                     {
                         self.interaction = Some(Interaction::RecoverAgenda(quote.tag_payment()));
                     }
-                    if !spec.numeric && !spec.purpose.is_empty() {
+                    if !spec.numeric && spec.purpose.named().is_some() {
                         self.mode = Some(amount.to_string());
                     }
                     self.pick_purpose = if quote.pay.is_none()
@@ -542,7 +542,7 @@ impl Offer {
                     {
                         Some(PickPurpose::RemoveBadPublicity)
                     } else {
-                        Some(PickPurpose::printed(spec.purpose))
+                        Some(spec.purpose)
                     };
                 } else if g.prompt.is_some_and(|p| {
                     matches!(
@@ -834,10 +834,7 @@ impl Offer {
                             .filter(|r| r.group.is_none())
                             .map(|_| PickPurpose::Host)
                     }
-                    Some(Pending::TradeRig { source }) => g
-                        .trade(*source)
-                        .and_then(|t| t.intent())
-                        .map(PickPurpose::printed),
+                    Some(Pending::TradeRig { source }) => g.trade(*source).and_then(|t| t.intent()),
                     Some(Pending::Stack {
                         search: search @ StackChoice::TemporaryProgram(_),
                         ..

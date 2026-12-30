@@ -1138,10 +1138,11 @@ impl Game {
     }
 
     pub(crate) fn refresh_balance(&self, p: &Piece) -> Option<i16> {
-        let amount = self.ability_text(p)?.recurring_credits()?;
-        (!self.suppressed(p.uid)).then(|| {
-            crate::pay::refreshed_credits(p.credits, crate::bonus::refill(self, p, amount))
-        })
+        let amount = self.live_text(p)?.recurring_credits()?;
+        Some(crate::pay::refreshed_credits(
+            p.credits,
+            crate::bonus::refill(self, p, amount),
+        ))
     }
 }
 

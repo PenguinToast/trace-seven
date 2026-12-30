@@ -2,7 +2,7 @@
 //! have both seats and all observer tracks. A replay or history for one
 //! seat can instead carry just that audience's receipt numbering forward.
 use super::super::{Decision, DecisionPoint, Projected};
-use super::{Events, Frame, ManualMatch, Match, Mode, Result, Side, action, board};
+use super::{Events, Frame, ManualMatch, Match, Result, Side, action, board};
 use crate::native::matches::receipts::{Anchors, Cursor, Projection};
 use serde_json::json;
 
@@ -33,7 +33,7 @@ impl SeatReader {
         base: Option<&Frame>,
         render: impl FnOnce(&ManualMatch, &Events<'_>, Side, &str) -> Result<(T, Projection)>,
     ) -> Result<(T, Option<Decision>, Option<u64>)> {
-        let (game, facts) = table.decode(frame, Mode::Playback)?;
+        let (game, facts) = table.playback(frame)?;
         let previous = self
             .previous
             .take()

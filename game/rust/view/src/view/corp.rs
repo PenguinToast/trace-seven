@@ -1283,12 +1283,12 @@ pub(super) fn choice(
             let mut row = label.action("choice");
             if printed.numeric {
                 row["mode"] = (*n).into();
-            } else if !printed.purpose.is_empty() {
+            } else if printed.purpose.named().is_some() {
                 // Named choices carry the string answer (including "0").
                 row["mode"] = n.to_string().into();
             }
-            if !printed.purpose.is_empty() {
-                row["pickPurpose"] = printed.purpose.into();
+            if printed.purpose.named().is_some() {
+                row["pickPurpose"] = printed.purpose.key().into();
             }
             let mut agendas = g.runner.scored.iter().filter_map(|p| {
                 let printed = p.id.card().points?;

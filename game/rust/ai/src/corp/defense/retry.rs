@@ -184,8 +184,7 @@ impl Seat<'_> {
         let steal = definition(agenda).map_or(0, |d| i64::from(d.steal_clicks));
         let available = 4 + self
             .rig()
-            .filter(|p| !p.suppressed)
-            .filter_map(rules)
+            .filter_map(|p| p.live_text())
             .flat_map(|d| d.modifiers)
             .map(|m| {
                 if let Modifier::RunnerClicks(n) = *m {

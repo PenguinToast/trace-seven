@@ -891,17 +891,16 @@ impl Seat<'_> {
                     || self.growth_value(name, false) > 0
                     || rd
                         && self.rig().any(|p| {
-                            !p.suppressed
-                                && rules(p).is_some_and(|d| {
-                                    d.ai.iter().any(|h| {
-                                        matches!(
-                                            h,
-                                            trace7_rules::cards::ai::Hint::Setup(
-                                                trace7_rules::cards::ai::Setup::GrowingAccess
-                                            )
+                            p.live_text().is_some_and(|d| {
+                                d.ai.iter().any(|h| {
+                                    matches!(
+                                        h,
+                                        trace7_rules::cards::ai::Hint::Setup(
+                                            trace7_rules::cards::ai::Setup::GrowingAccess
                                         )
-                                    })
+                                    )
                                 })
+                            })
                         })
                     || self.stored_access(rd) > 0
                     || !rd && self.first_hq_bonus();
@@ -1259,7 +1258,7 @@ impl Seat<'_> {
         {
             let developed = self
                 .rig()
-                .filter(|p| !p.suppressed && rules(*p).is_some_and(|d| d.breaker.is_some()))
+                .filter(|p| p.live_text().is_some_and(|d| d.breaker.is_some()))
                 .take(2)
                 .count()
                 == 2;
@@ -2072,9 +2071,9 @@ impl Seat<'_> {
                 && stop(ice)
                 && self.permits_break_source(ice, extra)
                 && !(extra
-                    .and_then(rules)
+                    .and_then(Seen::live_text)
                     .is_some_and(|d| d.modifiers.contains(&Modifier::HostIce))
-                    && rules(ice).is_some_and(|d| d.modifiers.contains(&Modifier::CannotHost)))
+                    && !crate::runner::accepts_program(ice))
             {
                 consider(entry.with_pool(price), 0, true);
             }

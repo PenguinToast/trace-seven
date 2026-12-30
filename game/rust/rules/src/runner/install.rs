@@ -208,7 +208,7 @@ impl Game {
         self.servers
             .iter()
             .flat_map(|s| &s.ice)
-            .filter(|p| !p.rezzed || !modifiers(p).contains(&Modifier::CannotHost))
+            .filter(|p| self.accepts_hosted_program(p))
     }
 }
 
@@ -615,6 +615,30 @@ pub struct ProgramReview {
 }
 
 impl Game {
+    /// Check the current offer even for an untargeted review. Only a
+    /// direct install can offer a replacement suggestion. Its handle must
+    /// still identify one of the copies eligible for this exact program.
+    pub fn review_target(
+        &self,
+        action: &Action,
+        handle: Option<&str>,
+    ) -> Result<Option<(Uid, Uid)>> {
+        const INVALID: &str = "Invalid install plan";
+        if self.side != Runner || self.funding.is_some() {
+            return Err(INVALID);
+        }
+        let review = self.program_review(action).ok_or(INVALID)?;
+        let Some(handle) = handle else {
+            return Ok(None);
+        };
+        let old = review
+            .targets
+            .into_iter()
+            .find(|&uid| self.uid(uid) == handle)
+            .ok_or(INVALID)?;
+        Ok(Some((review.incoming, old)))
+    }
+
     pub fn program_review(&self, action: &Action) -> Option<ProgramReview> {
         let offered = selectable_install(self, action)?;
         self.review_offer(

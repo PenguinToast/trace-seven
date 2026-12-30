@@ -162,7 +162,7 @@ pub(super) const CARDS: crate::Definitions = &[
         &Definition {
             trade: Some(&Trade {
                 hint: Some(Key("Access 1 additional card this breach?")),
-                objective: Some("tradeForAccess"),
+                objective: Some(crate::selection::PickPurpose::TradeForAccess),
                 ..Trade::trash(
                     Area::OtherInstalled,
                     "Trash one installed card",

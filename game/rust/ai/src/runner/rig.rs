@@ -171,8 +171,7 @@ impl Seat<'_> {
             .find(|s| s.ice.iter().any(|p| p.uid == ice.uid))
             .into_iter()
             .flat_map(|s| &s.root)
-            .filter(|p| p.rezzed && !p.suppressed)
-            .filter_map(rules)
+            .filter_map(|p| p.rezzed_text())
             .flat_map(|d| d.modifiers)
             .filter_map(|m| match m {
                 Modifier::BreakFeeHere(fee) => Some(i64::from(*fee)),
@@ -232,11 +231,8 @@ impl Seat<'_> {
     /// Ice restrictions apply even to a directive or an activation
     /// that needs neither a matching subtype nor a strength boost.
     pub(crate) fn permits_break_source(&self, ice: &Seen, tool: Option<&Seen>) -> bool {
-        if ice.suppressed {
-            return true;
-        }
         let subtype = |kind: &str| tool.and_then(printed).is_some_and(|p| p.has_subtype(kind));
-        !rules(ice)
+        !ice.live_text()
             .into_iter()
             .flat_map(|d| d.modifiers)
             .any(|modifier| match *modifier {
@@ -513,8 +509,7 @@ impl Seat<'_> {
         });
         let duplicate = self
             .rig()
-            .filter(|p| !p.suppressed)
-            .filter_map(rules)
+            .filter_map(|p| p.live_text())
             .filter_map(|d| d.breaker)
             .any(|b| b.class == breaker.class);
         if !missing && duplicate {

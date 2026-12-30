@@ -2,10 +2,9 @@
 //! Resolve the current relative positions after each swap or redirect.
 use super::{
     Action, Choice, Game, INVALID, Pending, Piece, Result, Uid, definition, finish, install,
-    interrupt, modifiers, run,
+    interrupt, run,
 };
 use trace7_cards::{
-    Modifier,
     ice::{HostMove, HostMovement, Site},
     selection::Program,
 };
@@ -49,10 +48,6 @@ impl Game {
     }
 }
 
-fn legal_host(p: &Piece) -> bool {
-    !p.rezzed || !modifiers(p).contains(&Modifier::CannotHost)
-}
-
 pub(crate) fn targets(g: &Game, uid: Uid) -> impl Iterator<Item = &Piece> {
     let program = g.rig.iter().find(|p| p.faceup && p.uid == uid);
     destinations(g, program.map(|p| p.id), program.and_then(|p| p.host))
@@ -76,7 +71,7 @@ pub(crate) fn destinations(
     });
     positions(g).filter_map(move |(to, ice)| {
         let accepts = rule?;
-        if !legal_host(ice) || Some(ice.uid) == host {
+        if !g.accepts_hosted_program(ice) || Some(ice.uid) == host {
             return None;
         }
         let occupied = g
@@ -126,7 +121,7 @@ pub(crate) fn advance(g: &mut Game, source: Uid) -> Result<HostMovement> {
         .map(|(site, _)| site);
     if let Some(site) = position
         && let Some(previous) = site.index.checked_sub(1)
-        && legal_host(&g.servers[site.server].ice[previous])
+        && g.accepts_hosted_program(&g.servers[site.server].ice[previous])
     {
         let uid = g.servers[site.server].ice[previous].uid;
         g.rehost_on_ice(source, uid)?;

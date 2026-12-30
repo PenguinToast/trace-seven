@@ -1377,7 +1377,6 @@ pub enum Modifier {
     OuterIceTax(i16),
     FirstIceRezTax(i16),
     IceSubtypeRezTax(Class, i16),
-    RemoveOnUninstall,
     TurnDownOnTrash,
     ExtraBreach(Target, u8),
     RunLongStrength,

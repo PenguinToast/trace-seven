@@ -413,16 +413,33 @@ fn beta_build_and_mayfly_can_resolve_in_either_order_and_nanuq_leaves_the_game()
             assert!(
                 matches!(e.fact, Occurrence::Returned{card,hand:None,public:true,..} if card.uid==breaker && card.print.name()=="mayfly" && card.handle!=g.runner.deck[0].handle)
             );
+        } else if destination == "removed" {
+            // Beta Build completes the return. Nanuq then removes itself from
+            // the stack in response to the uninstall (CR 9.1.8g).
+            let moves: Vec<_> = g.activity().events.iter().filter(|e| matches!(e.fact,
+                Occurrence::Returned {card,..} | Occurrence::Removed {card,..} if card.uid == breaker
+            )).collect();
+            assert_eq!(moves.len(), 2);
+            assert_eq!(moves[0].origin.cause.source().unwrap().uid, event);
+            assert!(
+                matches!(moves[0].fact, Occurrence::Returned{card,hand:None,public:true,..}
+                if card.print.name()=="nanuq")
+            );
+            assert_eq!(moves[1].origin.cause.source().unwrap().uid, breaker);
+            assert!(matches!(
+                moves[1].fact,
+                Occurrence::Removed {
+                    from: crate::Location::Deck,
+                    reason: crate::cards::Removal::Cleanup,
+                    ..
+                }
+            ));
+            assert!(has(&g.runner.removed, breaker));
+            assert!(!has(&g.runner.deck, breaker));
+            assert!(!has(&g.runner.discard, breaker));
         } else {
             assert!(returned.is_empty());
-            assert!(has(
-                if destination == "removed" {
-                    &g.runner.removed
-                } else {
-                    &g.runner.discard
-                },
-                breaker
-            ));
+            assert!(has(&g.runner.discard, breaker));
         }
     }
 }

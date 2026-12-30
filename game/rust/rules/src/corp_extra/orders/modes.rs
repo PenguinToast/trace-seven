@@ -34,7 +34,7 @@ pub fn reinstallation_targets(g: &Game) -> impl Iterator<Item = Uid> + '_ {
     g.servers
         .iter()
         .flat_map(|s| &s.ice)
-        .filter(|p| p.rezzed && !p.immune_to_trash())
+        .filter(|p| p.rezzed && !g.immune_to_trash(p))
         .map(|p| p.uid)
 }
 

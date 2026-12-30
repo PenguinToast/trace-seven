@@ -128,8 +128,7 @@ impl Seat<'_> {
                 forfeits += 1;
             }
             if !ice.rezzed
-                && !ice.suppressed
-                && rules(ice).is_some_and(|d| {
+                && ice.live_text().is_some_and(|d| {
                     d.stops_on_rez(|subtype| {
                         self.rig()
                             .any(|p| printed(p).is_some_and(|c| c.has_subtype(subtype)))

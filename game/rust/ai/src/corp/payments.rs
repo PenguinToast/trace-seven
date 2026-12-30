@@ -115,8 +115,7 @@ impl Seat<'_> {
 
     fn welcomes_tags(&self) -> bool {
         let tagged = |d: &Definition| d.tagged_central_access().is_some();
-        self.rig()
-            .any(|p| !p.suppressed && rules(p).is_some_and(tagged))
+        self.rig().any(|p| p.live_text().is_some_and(tagged))
             || self.opponent.is_some_and(|list| {
                 list.keys().any(|id| {
                     definition(*id).is_some_and(tagged)
@@ -461,8 +460,7 @@ impl Seat<'_> {
         let mut refill = 0.;
         for m in self
             .rig()
-            .filter(|p| !p.suppressed)
-            .filter_map(rules)
+            .filter_map(|p| p.live_text())
             .flat_map(|d| d.modifiers)
         {
             if let Modifier::FirstDraw(n) = m {
