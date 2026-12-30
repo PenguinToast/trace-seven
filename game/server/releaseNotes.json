@@ -2898,5 +2898,12 @@
     "changes": [
       "Deck workshop now shows how much memory each program uses next to its install cost, both in the catalog and in your deck."
     ]
+  },
+  {
+    "id": "hard-keeping-agendas-in-play",
+    "title": "Keeping agendas in play",
+    "changes": [
+      "In Hard Skirmish, the Corp bot can now leave an agenda installed when the Runner spends their last click on a run and can’t pay to steal it."
+    ]
   }
 ]

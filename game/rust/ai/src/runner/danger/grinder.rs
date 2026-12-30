@@ -79,7 +79,7 @@ impl Seat<'_> {
             .any(|a| a.effects().contains(&Effect::CollectHostedAgenda))
     }
 
-    fn empty_agenda_host(&self) -> bool {
+    pub(crate) fn empty_agenda_host(&self) -> bool {
         self.rig().any(|p| {
             !p.suppressed
                 && p.stored_count == 0

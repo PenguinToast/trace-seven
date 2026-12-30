@@ -133,6 +133,17 @@ and spend each acceleration card at most once across both agendas.
 The [follow-up tests](rust/ai/src/corp/tests/score_again.rs) also check
 when an early advance would expose the agenda without speeding up a win.
 
+Returning an installed agenda to the top of R&D can cost the Corp its
+advancement and its next draw over and over. Hard Corp
+[checks the target](rust/ai/src/corp/defense/reactions.rs)
+before using that option. If the Runner lacks the credits or clicks for
+the agenda’s own steal cost, the Corp can leave it installed. It counts
+remaining run funds and eligible accounts, without relying on a tax an
+earlier access could remove. A visible way to host or trash the agenda
+or an empty R&D still favors returning it. If the Runner can strip the
+defense and run again, the Corp protects the agenda now. Otherwise
+the Corp can reconsider on the next successful run.
+
 Before [saving for a later score](rust/ai/src/corp/horizon/lane.rs),
 Hard Corp checks how many successful HQ runs the visible rig can afford
 when the Runner lets optional effects fire and pays only required costs.

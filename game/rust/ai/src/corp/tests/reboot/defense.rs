@@ -195,6 +195,86 @@ fn return_the_agenda_to_rd_before_an_attacked_server_is_accessed() {
     assert_eq!(t.game.corp.deck[0].uid, goal);
 }
 
+#[test]
+fn keep_the_agenda_if_the_runner_cannot_steal_or_strip_the_defense_and_return() {
+    for (agenda, clicks, cash, bad_pub, tool, empty, withdraw) in [
+        ("reboot_fetal_ai", 1, 1, 0, None, false, false),
+        ("reboot_fetal_ai", 1, 2, 0, None, false, true),
+        ("reboot_fetal_ai", 1, 1, 1, None, false, true),
+        (
+            "reboot_fetal_ai",
+            1,
+            1,
+            0,
+            Some("fencer_fueno"),
+            false,
+            true,
+        ),
+        ("reboot_fetal_ai", 1, 0, 0, Some("film_critic"), false, true),
+        ("reboot_fetal_ai", 1, 0, 0, Some("imp"), false, true),
+        ("reboot_fetal_ai", 2, 0, 0, None, false, false),
+        ("bellona", 2, 4, 0, None, false, true),
+        ("bellona", 1, 4, 0, None, false, false),
+        ("reboot_fetal_ai", 1, 0, 0, None, true, true),
+        ("project_vitruvius", 1, 0, 0, None, false, true),
+        ("melies_city_luxury_line", 1, 10, 0, None, false, false),
+    ] {
+        let mut t = setup();
+        let shield = t.live("reboot_the_sisters", "new");
+        let site = t.site(shield);
+        let goal = t.put(agenda, &site);
+        for _ in 0..3 {
+            t.add("sure_gamble");
+        }
+        t.game.runner.clicks = clicks;
+        t.game.runner.credits = cash;
+        t.game.bad_pub = bad_pub;
+        if empty {
+            t.game.corp.deck.clear();
+        }
+        if let Some(tool) = tool {
+            let uid = t.rig(tool);
+            let p = t.game.piece_mut(uid).unwrap();
+            if tool == "fencer_fueno" {
+                p.credits = 1;
+            } else if tool == "imp" {
+                p.virus = 1;
+            }
+        }
+        run(&mut t, &site);
+        t.settle();
+        assert_eq!(
+            t.game.corp.deck.first().is_some_and(|p| p.uid == goal),
+            withdraw,
+            "{agenda} {clicks} {cash} {bad_pub} {tool:?} {empty}"
+        );
+        if !withdraw {
+            assert_eq!(t.site(goal), site);
+        }
+    }
+}
+
+#[test]
+fn declining_to_withdraw_preserves_progress_and_a_funded_return_run_reopens_the_choice() {
+    let mut t = Office::new();
+    let shield = t.live("reboot_the_sisters", "new");
+    let site = t.site(shield);
+    let goal = t.put("napd_contract", &site);
+    t.game.piece_mut(goal).unwrap().advancement = 1;
+    t.game.runner.clicks = 3;
+    t.game.runner.credits = 3;
+    run(&mut t, &site);
+    t.settle();
+    assert_eq!(t.site(goal), site);
+    assert_eq!(t.piece(goal).advancement, 1);
+
+    t.choose(|a| a.kind == "credit");
+    t.settle();
+    run(&mut t, &site);
+    t.settle();
+    assert_eq!(t.game.corp.deck[0].uid, goal);
+}
+
 // rebootDefense:143
 #[test]
 fn replace_only_spare_assets_and_save_the_last_mandatory_draw() {

@@ -1,7 +1,10 @@
 //! Evaluate severable defenses and the consequences of resolving a root's
 //! ability. The same trace calculation prices both passing and firing it.
 use super::*;
-use trace7_rules::cards::{CorpEffect, Selection, orders::Rule, selection::Destination};
+use trace7_rules::cards::{
+    CompanionSpend, CorpEffect, Selection, orders::Rule, selection::Destination,
+};
+use trace7_rules::observation::Run;
 
 fn destroys_server(d: &Definition) -> bool {
     d.abilities.iter().any(|a| {
@@ -90,6 +93,57 @@ impl Seat<'_> {
         })
     }
 
+    /// Withdrawing costs all advancement and the next draw. Count only
+    /// the agenda's own costs, since another access can remove a tax.
+    fn keep_installed(&self, a: &Offer, guard: &Seen, run: &Run) -> bool {
+        if !self.shared_hard_policy() || self.view.corp.deck == 0 || !Self::direct_theft(run) {
+            return false;
+        }
+        let site = self.server(&run.server);
+        let Some(target) = site.root.iter().find(|p| Some(&p.uid) == a.card.as_ref()) else {
+            return false;
+        };
+        let due = crate::prizes::Taxes::default().steal_cost(
+            target.counters.advancement,
+            rules(target).filter(|_| !target.suppressed),
+        );
+        let cash = if run.no_spend {
+            0
+        } else {
+            self.runner_funds(site).ordinary + self.companion_bank(CompanionSpend::AfterSuccess)
+        };
+        let clicks = self.view.runner.clicks;
+        if due.clicks <= clicks && due.credits <= cash {
+            return false;
+        }
+        // A second run gets its own decision if the defense survives.
+        // Otherwise the Runner can strip the upgrade and come back.
+        if clicks > 0 && self.removal_cash(guard).is_none_or(|price| cash >= price) {
+            return false;
+        }
+        !self.can_remove_without_stealing(run)
+    }
+
+    fn can_remove_without_stealing(&self, run: &Run) -> bool {
+        let trash_tool = |d: &Definition| {
+            d.modifiers.iter().any(|m| {
+                matches!(
+                    m,
+                    Modifier::TrashNamedOnAccess(_) | Modifier::StealthTrashForPower
+                )
+            })
+        };
+        self.empty_agenda_host()
+            || self.rig().any(|p| {
+                !p.suppressed && (p.access_tool_grip.is_some() || rules(p).is_some_and(trash_tool))
+            })
+            || run.source.and_then(definition).is_some_and(|d| {
+                d.modifiers
+                    .iter()
+                    .any(|m| matches!(m, Modifier::AccessTrashWithGrip(_)))
+            })
+    }
+
     pub(crate) fn root_answer(&self, a: &Offer) -> Option<i64> {
         let f = self.view.focus.as_ref()?;
         let d = rules(f)?;
@@ -120,8 +174,15 @@ impl Seat<'_> {
         }
         match d.order_rule? {
             Rule::Target(t) => match t.destination {
-                Destination::ReturnToRd if self.view.run.is_some() => {
-                    Some(if agenda(a) { 172 } else { 0 })
+                Destination::ReturnToRd => {
+                    let run = self.view.run.as_ref()?;
+                    Some(if !agenda(a) {
+                        0
+                    } else if t.optional && self.keep_installed(a, f, run) {
+                        -1
+                    } else {
+                        172
+                    })
                 }
                 Destination::TrashFor(_) => Some(if self.expendable_ice(a.card.as_deref()) {
                     142
