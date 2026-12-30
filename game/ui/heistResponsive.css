@@ -152,6 +152,7 @@
   .heistSheet :is(.raidMenu, .heistGrid > section) { grid-area: 3 / 1; overflow: auto; }
   .heistSheet :is(.raidPreview, .heistGrid > aside) { grid-area: 5 / 1; overflow: auto; }
   .heistSheet .heistActions { position: static; grid-row: 6; }
+  .heistSheet .heistActions::after { content: none; }
   .heistSheet .raidMenu .raidMap { min-height: var(--map-floor, 264px); }
   .boardSave { max-height: calc(var(--dialog-height) * .4); }
 }

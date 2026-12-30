@@ -38,6 +38,17 @@
   --dialog-height: calc(100dvh - var(--safe-top) - var(--modal-bottom) - 16px);
 }
 .screen { padding-inline: var(--safe-left) var(--safe-right); }
+/* Hide scrolling content below the sticky actions. Clip the cover at the
+   sheet border without creating a scroll container that would break sticky. */
+.practice.sheet, .heistSheet { overflow-y: clip; }
+.practice-start, .heistActions { position: sticky; bottom: var(--safe-bottom); }
+.practice-start::after, .heistActions::after {
+  content: '';
+  position: absolute;
+  inset: 100% 0 auto;
+  height: var(--safe-bottom);
+  background: inherit;
+}
 .screen > nav { padding-top: var(--safe-top); }
 .screen > nav > button.bare { min-width: 42px; }
 .screen > nav .signal { flex-shrink: 0; }

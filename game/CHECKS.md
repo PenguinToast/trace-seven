@@ -166,6 +166,12 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Opponent skill and phone footers · December 29, 2026
+
+With a simulated 34px bottom inset, the Skirmish footer used to paint 23px past the sheet. The [shared footer styles](ui/frame.css) now keep the cover inside the border and prevent raid text from showing below the Heist controls during scrolling. At 402×874 with the iOS radio radius simulated, the skill buttons stayed rectangular in Skirmish and campaign briefings. The four-choice row also fit at 320×568 in all 12 translations in Chromium.
+
+Checked the built app in 45 Chromium and 35 WebKit profiles, including short landscapes and all iPhone Duo layouts. Each used English with the right hand and Neural available, then German with the left hand and three skills. Expanded deck details, changed skills, opened both starting cards and the Heist deck, and checked the submitted requests for all three modes. Desktop WebKit drops the focus ring on arrow selection even on plain radio buttons. Rechecked focus and selection after arrows and the visible ring on keyboard entry separately. These runs used emulated displays, fixture accounts and socket replies, without physical iPhones or full matches.
+
 ### Compound costs, instructions and decision ownership · December 29, 2026
 
 The [resolution checks](rust/RESOLUTION.md) cover separate spends, a restricted

@@ -24,17 +24,9 @@
 .practice > p { margin-block: 8px; }
 .practice > :not(.practice-start) :focus-visible { scroll-margin-bottom: calc(96px + var(--safe-bottom)); }
 .practice-start.row {
-  position: sticky; bottom: var(--safe-bottom); z-index: 2;
+  z-index: 2;
   flex-wrap: nowrap; align-items: end; background: #0b1b28; padding-block: 5px 8px;
   border-top: 1px solid var(--line);
-}
-/* Cover the scrolling deck text below the sticky controls. */
-.practice-start::after {
-  content: '';
-  position: absolute;
-  inset: 100% 0 auto;
-  height: var(--safe-bottom);
-  background: inherit;
 }
 .practice-start .skillPicker { flex: 1; max-width: 460px; }
 .practice-start .primary { padding-block: 8px; min-height: 44px; }
@@ -61,6 +53,7 @@
 }
 .skillOptions input {
   appearance: none;
+  border-radius: 0;
   position: absolute;
   inset: 0;
   margin: 0;
