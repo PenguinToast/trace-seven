@@ -451,7 +451,6 @@ mod tests {
 
     #[test]
     fn restoring_a_grip_loss_checks_the_exact_batch_and_its_replacement_decision() {
-        use crate::effects::Task;
         use trace7_cards::behavior::Damage;
 
         for damage in [false, true] {
@@ -483,17 +482,32 @@ mod tests {
                 assert!(stale.runner.hand.iter().any(|card| card.uid == spared));
                 assert!(stale.runner.discard.is_empty());
             };
-            let mut stale = g.clone();
-            match stale.queue.last_mut().unwrap() {
-                Task::DamageLosses { losses, .. } | Task::GripPayment { losses, .. } => {
-                    losses[0] = spared
-                }
-                _ => panic!("Expected a suspended grip loss"),
-            }
-            reject(stale);
-            let mut stale = g.clone();
-            stale.runner_state.heap_targets.swap(0, 1);
-            reject(stale);
+            // Old readers still require a copy of the eligible rows. Only
+            // the checkpoint carries that projection, never the live game.
+            assert!(g.runner_state.staged_heap.is_empty());
+            let saved = serde_json::to_value(&g).unwrap();
+            let targets = &saved["runner_state"]["heap_targets"];
+            assert_eq!(targets[0]["uid"], first);
+            assert_eq!(targets[1]["uid"], other);
+            let mut stale = saved.clone();
+            let batch = if damage {
+                "DamageLosses"
+            } else {
+                "GripPayment"
+            };
+            let frame = stale["queue"]["pending"]
+                .as_array_mut()
+                .unwrap()
+                .last_mut()
+                .unwrap();
+            frame["task"][batch]["losses"][0] = spared.into();
+            assert!(serde_json::from_value::<Game>(stale).is_err());
+            let mut stale = saved.clone();
+            stale["runner_state"]["heap_targets"]
+                .as_array_mut()
+                .unwrap()
+                .swap(0, 1);
+            assert!(serde_json::from_value::<Game>(stale).is_err());
             let mut stale = g.clone();
             stale.prompt.as_mut().unwrap().source = stale.runner.identity.uid;
             reject(stale);
@@ -501,10 +515,10 @@ mod tests {
             stale.queue.clear();
             reject(stale);
             if damage {
-                let mut stale = g.clone();
-                let target = &mut stale.runner_state.heap_targets[0];
-                assert!(target.parent.take().is_some());
-                reject(stale);
+                let mut stale = saved;
+                let parent = &mut stale["runner_state"]["heap_targets"][0]["parent"];
+                assert!(!parent.take().is_null());
+                assert!(serde_json::from_value::<Game>(stale).is_err());
             }
 
             let mut accepted = g.clone();
@@ -515,7 +529,10 @@ mod tests {
             let mut accepted = restore(&accepted);
             accepted.settle().unwrap();
             let mut declined = g;
-            declined.apply(Action::Answer(false)).unwrap();
+            declined.respond(Action::Answer(false)).unwrap();
+            let mut declined = restore(&declined);
+            declined.settle().unwrap();
+            assert!(declined.prompt.is_none());
             for (end, removed) in [(accepted, true), (declined, false)] {
                 let end = restore(&end);
                 assert!(end.runner.hand.iter().any(|p| p.uid == spared));

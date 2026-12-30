@@ -32,7 +32,7 @@ fn walkthrough(key: &str, save_credit: bool) -> Walk {
                 _ => {}
             }
         }
-        walk.submit(i.into()).unwrap();
+        walk.submit(walk.pick(i)).unwrap();
     }
     walk
 }
@@ -59,7 +59,7 @@ fn act(walk: &mut Walk, kind: &str) {
         .iter()
         .position(|a| a.kind == kind && print(a) == Some("offworld_office"))
         .unwrap();
-    walk.play(index.into());
+    walk.play(walk.pick(index));
 }
 
 #[test]
@@ -113,7 +113,7 @@ fn strike(grip: usize, draw: bool, immediate: bool) -> Value {
         if grip == 4 && print(pick) == Some("sure_gamble") {
             // A counterfactual opponent choice outside the scripted policy.
             i = v.offers.iter().position(|a| a.kind == "credit").unwrap();
-            walk.play(i.into());
+            walk.play(walk.pick(i));
             walk.session
                 .completed(Progress::Complete, &walk.game)
                 .unwrap();
@@ -126,7 +126,7 @@ fn strike(grip: usize, draw: bool, immediate: bool) -> Value {
             i = v.offers.iter().position(|a| step.accepts(&v, a)).unwrap();
         }
         let a = &v.offers[i];
-        after = walk.submit(i.into()).unwrap();
+        after = walk.submit(walk.pick(i)).unwrap();
         let runner = &after["runner"];
         match a.kind {
             "rez" => {

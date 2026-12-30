@@ -1,4 +1,5 @@
 //! Observe the stops produced by the timing policy, keeping legal menus intact.
+use super::super::settle_priority;
 use super::*;
 use crate::priority::{self, Decision, Mode, Opening, Pause};
 
@@ -10,22 +11,18 @@ fn smart() -> Game {
 }
 
 fn next_stop(g: &mut Game) -> Vec<Action> {
-    for _ in 0..64 {
-        if g.winner.is_some()
+    let done = |g: &Game| {
+        g.winner.is_some()
             || (g.run.is_none() && matches!(g.phase, Phase::Action | Phase::Response))
-        {
-            return vec![];
+    };
+    settle_priority(g, 64, |g| {
+        if done(g) {
+            return Decision::Stop;
         }
-        let menu = g.actions();
-        match priority::policy(g, &menu, Mode::Smart, true) {
-            Decision::Stop => return menu,
-            Decision::Pass(i) => {
-                g.apply_automatic(menu[i].clone()).unwrap();
-            }
-            Decision::Combine => g.combine().unwrap(),
-        }
-    }
-    panic!("policy did not settle")
+        let mut menu = g.actions();
+        priority::policy(g, &menu, Mode::Smart, true).map_pass(|i| menu.swap_remove(i))
+    });
+    if done(g) { vec![] } else { g.actions() }
 }
 
 fn walk(

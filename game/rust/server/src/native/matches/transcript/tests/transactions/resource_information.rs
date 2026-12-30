@@ -88,7 +88,7 @@ fn until(t: &mut Table, stop: impl Fn(&Game, &[Action]) -> bool) {
         // menu combines it with the next click when the opponent permits it.
         if matches!(
             priority::policy(g, menu, Mode::Smart, true),
-            Decision::Combine
+            Decision::Combine(Mode::Smart)
         ) {
             t.game.combine().unwrap();
             continue;

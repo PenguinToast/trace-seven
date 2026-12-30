@@ -63,11 +63,11 @@ fn select(game: &ManualMatch, indices: &[usize]) -> Selection {
 
 fn pay(game: &mut ManualMatch, index: usize, selection: Selection) -> Vec<Value> {
     let mut sequence = Sequence::new(game, selection, index).unwrap();
-    let mut step = Some(Choice::from(index));
+    let mut step = Some(Choice::single(game, Runner, index).unwrap());
     let mut facts = vec![];
     while let Some(choice) = step {
         let g = game.trusted_game();
-        let action = &game.menu(Runner)[choice.index];
+        let action = choice.action();
         facts.push(view::action(g, action));
         choice.apply(game, Runner).unwrap();
         step = sequence.next(game);

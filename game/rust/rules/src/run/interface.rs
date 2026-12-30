@@ -30,6 +30,9 @@ pub struct Payment<Cards = Vec<Uid>> {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     window: Option<breakers::PaidWindow>,
     pub(crate) batch: Option<Batch>,
+    // A departed legacy sacrifice cannot be inherited by a reinstall.
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    retired: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -52,6 +55,7 @@ impl<Cards> Payment<Cards> {
                 ice: self.ice,
                 window: self.window,
                 batch: self.batch,
+                retired: self.retired,
             },
             self.picked,
         )
@@ -83,19 +87,20 @@ impl Game {
         }
     }
 
-    pub(crate) fn validate_interface_payment(&self) -> Result<()> {
-        if self.funding.is_some() {
-            for (_, task) in self.current_instructions() {
-                if let Task::ResolveInterface(p) = task
-                    && let InterfaceCost::TrashInstalled = p.terms.cost
-                    && !p.picked.is_empty()
-                    && !matches!(p.picked.as_slice(), [uid] if self.rig.iter().any(|piece| piece.uid == *uid))
-                {
-                    return Err("Invalid installed card");
-                }
-            }
+    /// A previous writer stored an installed sacrifice on the instruction
+    /// just below its ability balance. A different activation, a suspended
+    /// caller and an already paid grip cost cannot acquire this charge.
+    pub(crate) fn interface_balance(&self, source: Uid) -> Result<Option<InstallationId>> {
+        let Some((_, Task::ResolveInterface(payment))) = self.current_instructions().next() else {
+            return Ok(None);
+        };
+        if payment.source != source {
+            return Ok(None);
         }
-        Ok(())
+        payment
+            .outstanding_card()?
+            .map(|uid| installed_card(self, uid).ok_or("Invalid installed card"))
+            .transpose()
     }
 
     pub(super) fn can_pay_interface(&self, p: &Piece, terms: Interface, pump: bool) -> bool {
@@ -150,6 +155,7 @@ pub(super) fn activate_with(g: &mut Game, source: Uid, pump: bool, terms: Interf
         ice: g.run.as_ref().and_then(|r| r.ice),
         window: None,
         batch: None,
+        retired: false,
     });
     if matches!(terms.cost, InterfaceCost::Credits(_)) {
         payment.window = Some(breakers::PaidWindow::capture(g)?);
@@ -193,32 +199,17 @@ impl Payment {
         {
             return runner::interrupt(g, Pending::InterfaceCost(self));
         }
-        let fee = g.interface_fee(self.terms, self.pump);
         if self.batch.as_ref().is_some_and(|batch| !batch.available(g)) {
             return Err("Invalid subroutine selection");
         }
         self.window = Some(breakers::PaidWindow::capture(g)?);
-        if fee > 0 {
-            let cards = if installed {
-                let p = g
-                    .rig
-                    .iter()
-                    .find(|p| p.uid == uid)
-                    .ok_or("Invalid sacrifice")?;
-                Sacrifice::Installed(p.installation_id())
-            } else {
-                Sacrifice::Grip(std::mem::take(&mut self.picked))
-            };
-            let (purchase, _) = self.replace_cards(cards);
-            return pay::interface(g, Box::new(purchase));
-        }
-        let cards = std::mem::take(&mut self.picked);
-        self.enqueue(g)?;
-        if installed {
-            g.trash_as_cost(uid)
+        let cards = if installed {
+            Sacrifice::Installed(installed_card(g, uid).ok_or("Invalid sacrifice")?)
         } else {
-            g.trash_grip_cost(&cards)
-        }
+            Sacrifice::Grip(std::mem::take(&mut self.picked))
+        };
+        let (purchase, _) = self.replace_cards(cards);
+        pay::interface(g, Box::new(purchase))
     }
 
     fn enqueue(self: Box<Self>, g: &mut Game) -> Result<()> {
@@ -236,15 +227,40 @@ impl Payment {
         Ok(())
     }
 
+    pub(crate) fn retire_sacrifice(&mut self, uid: Uid) {
+        if self.outstanding_card() == Ok(Some(uid)) {
+            self.retired = true;
+        }
+    }
+
+    /// Only a legacy installed-card cost can survive on the effect.
+    /// Earlier grip splits had already moved the selected cards.
+    pub(crate) fn outstanding_card(&self) -> Result<Option<Uid>> {
+        if self.retired {
+            return Err("Expired installed card");
+        }
+        match (self.terms.cost, self.picked.as_slice()) {
+            (InterfaceCost::TrashInstalled, [uid]) => Ok(Some(*uid)),
+            (_, []) => Ok(None),
+            (InterfaceCost::TrashInstalled, _) => Err("Invalid installed card"),
+            _ => Ok(None),
+        }
+    }
+
     pub(crate) fn finish(mut self, g: &mut Game) -> Result<()> {
-        // Older saves could leave the sacrifice on the effect after
-        // collecting the credits. Only that path can still owe a card.
-        if matches!(self.terms.cost, InterfaceCost::TrashInstalled)
-            && let Some(uid) = self.picked.pop()
-            && g.rig.iter().any(|p| p.uid == uid)
-        {
+        if self.retired {
+            return Ok(());
+        }
+        if let Some(uid) = self.outstanding_card()? {
+            // A previous writer may already have run spending reactions.
+            // A vanished sacrifice leaves the credit payment in place but
+            // cannot confer the benefit or force a substitute.
+            let Some(target) = installed_card(g, uid) else {
+                return Ok(());
+            };
+            self.picked.clear();
             g.queue.push(Task::ResolveInterface(Box::new(self)));
-            return g.trash_as_cost(uid);
+            return Sacrifice::Installed(target).pay(g);
         }
         if self.pump {
             // A memory check can trash the breaker during its own payment.
@@ -291,9 +307,11 @@ impl Purchase {
     }
 
     pub(crate) fn valid(&self, g: &Game) -> bool {
-        self.version
-            .in_rig(g, self.source)
-            .is_some_and(|p| p.faceup)
+        !self.retired
+            && self
+                .version
+                .in_rig(g, self.source)
+                .is_some_and(|p| p.faceup)
             && self.window.is_some()
             && match (&self.picked, self.terms.cost) {
                 (Sacrifice::Installed(id), InterfaceCost::TrashInstalled) => id.in_rig(g).is_some(),
@@ -318,14 +336,34 @@ impl Purchase {
         if effect.window.is_some_and(|window| window.current(g)) {
             Box::new(effect).enqueue(g)?;
         }
-        // An installed sacrifice may supply the very last credit. Neither
-        // its empty reaction nor the opponent can act mid-payment.
-        use crate::resolution::cost::debit;
-        debit(|g| pay::ability_pay(g, source, fee))
-            .and(debit(|g| match cards {
-                Sacrifice::Installed(id) => g.trash_as_cost(id.uid),
-                Sacrifice::Grip(cards) => g.trash_grip_cost(&cards),
-            }))
+        cards.with_fee(g, source, fee)
+    }
+}
+
+fn installed_card(g: &Game, uid: Uid) -> Option<InstallationId> {
+    g.rig
+        .iter()
+        .find(|p| p.uid == uid)
+        .map(Piece::installation_id)
+}
+
+impl Sacrifice {
+    /// An installed sacrifice may supply the very last credit. Neither
+    /// its empty reaction nor the opponent can act mid-payment.
+    pub(crate) fn with_fee(self, g: &mut Game, source: Uid, fee: i16) -> Result<()> {
+        use crate::resolution::cost::{credits, debit};
+        credits(fee, |g, n| pay::ability_pay(g, source, n))
+            .and(debit(|g| self.pay(g)))
             .settle(g)
+    }
+
+    fn pay(self, g: &mut Game) -> Result<()> {
+        match self {
+            Self::Installed(id) => {
+                id.in_rig(g).ok_or("Invalid installed card")?;
+                g.trash_as_cost(id.uid)
+            }
+            Self::Grip(cards) => g.trash_grip_cost(&cards),
+        }
     }
 }

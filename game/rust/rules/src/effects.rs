@@ -40,6 +40,46 @@ fn play_removal<'de, D: serde::Deserializer<'de>>(
     }
 }
 
+/// The chosen destination belongs to the batch. A decline settles that
+/// batch without spending a once-per-turn use. The original checkpoint
+/// field encoded a pending decision as null and a removal as its UID.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(from = "Option<Uid>", into = "Option<Uid>")]
+pub enum HeapDestination {
+    Pending,
+    #[default]
+    Heap,
+    Remove(Uid),
+}
+
+impl From<Option<Uid>> for HeapDestination {
+    fn from(removed: Option<Uid>) -> Self {
+        removed.map_or(Self::Pending, Self::Remove)
+    }
+}
+
+impl From<HeapDestination> for Option<Uid> {
+    fn from(choice: HeapDestination) -> Self {
+        match choice {
+            HeapDestination::Remove(uid) => Some(uid),
+            _ => None,
+        }
+    }
+}
+
+impl HeapDestination {
+    fn declined(&self) -> bool {
+        *self == Self::Heap
+    }
+
+    fn removed(self) -> Result<Option<Uid>> {
+        match self {
+            Self::Pending => Err("Unanswered heap replacement"),
+            _ => Ok(self.into()),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Task {
     OpenFirstTurn,
@@ -152,6 +192,8 @@ pub enum Task {
     PayTrade {
         source: Uid,
         index: usize,
+        #[serde(default, skip_serializing_if = "crate::is_default")]
+        retired: bool,
     },
     Prevent(Box<prevention::Pending>),
     ResolvePrevention(Box<prevention::Paid>),
@@ -204,6 +246,8 @@ pub enum Task {
         target: Uid,
         #[serde(default)]
         credits: i16,
+        #[serde(default, skip_serializing_if = "crate::is_default")]
+        retired: bool,
     },
     RemoveAccess {
         source: Uid,
@@ -385,11 +429,21 @@ pub enum Task {
         actor: Side,
         hit: Option<EventRef>,
         losses: Vec<Uid>,
-        removed: Option<Uid>,
+        #[serde(
+            rename = "removed",
+            default,
+            skip_serializing_if = "HeapDestination::declined"
+        )]
+        destination: HeapDestination,
     },
     GripPayment {
         losses: Vec<Uid>,
-        removed: Option<Uid>,
+        #[serde(
+            rename = "removed",
+            default,
+            skip_serializing_if = "HeapDestination::declined"
+        )]
+        destination: HeapDestination,
     },
     /// Tag prevention suspends the original effect. Only some sources
     /// also ask to be notified if at least one tag sticks.
@@ -1417,29 +1471,15 @@ impl Game {
                 actor,
                 hit,
                 losses,
-                removed,
-            } => self.commit_damage_losses(kind, actor, hit, &losses, removed)?,
-            Task::GripPayment { losses, removed } => {
-                self.commit_grip_payment(&losses, removed)?;
+                destination,
+            } => self.commit_damage_losses(kind, actor, hit, &losses, destination.removed()?)?,
+            Task::GripPayment {
+                losses,
+                destination,
+            } => {
+                self.commit_grip_payment(&losses, destination.removed()?)?;
             }
-            Task::BeforeEventDiscard(source) => {
-                if self.can_replace_heap()
-                    && self.current(Runner).is_none_or(|p| p.uid != source)
-                    && self
-                        .runner
-                        .resolving
-                        .iter()
-                        .any(|p| p.uid == source && !p.created)
-                {
-                    self.runner_state
-                        .heap_targets
-                        .push(runner::PendingHeapTarget::new(
-                            source,
-                            Location::Resolving,
-                            None,
-                        ));
-                }
-            }
+            Task::BeforeEventDiscard(source) => self.offer_event_discard(source)?,
             Task::Expose(uid) => self.expose(uid)?,
             Task::CompleteExposure(attempt) => attempt.resolve(self)?,
             Task::ConfirmBreak {
@@ -1460,8 +1500,12 @@ impl Game {
             } => {
                 crate::corp_extra::batches::derez_next(self, source, selected, remaining, applied)?;
             }
-            Task::PayTrade { source, index } => {
-                if self.rig.iter().any(|p| p.uid == source && p.faceup) {
+            Task::PayTrade {
+                source,
+                index,
+                retired,
+            } => {
+                if !retired && self.rig.iter().any(|p| p.uid == source && p.faceup) {
                     runner::resolve_paid(self, source, index)?;
                 }
             }
@@ -1654,10 +1698,21 @@ impl Game {
                 source,
                 target,
                 credits,
+                retired,
             } => {
-                // Legacy split with the credit debit already committed.
-                crate::pay::finish_power_cost(self, source, credits)?;
-                crate::run::trash_after_payment(self, target)?;
+                // The old credit debit stands even if a spending reaction
+                // has made the outstanding counter impossible to pay.
+                if self.accessed_card() != Some(target) {
+                    run::access_averted(self, target);
+                } else if !retired
+                    && let Some(power) = crate::pay::PowerForTrash::find(self, source)
+                {
+                    power.spend(self, credits)?;
+                    run::trash_after_payment(self, target)?;
+                } else {
+                    run::access_averted(self, target);
+                    run::leave_access(self, target, None)?;
+                }
             }
             // Upgraded to a paid interaction on import unless the
             // owning run has already ended.

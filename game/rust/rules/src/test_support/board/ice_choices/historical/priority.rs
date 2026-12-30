@@ -67,8 +67,8 @@ fn run_to_end(g: &mut Game, server: &str, test: Policy) -> Vec<Offer> {
                     g.apply_automatic(actions[i].clone()).unwrap();
                     continue;
                 }
-                Decision::Combine => {
-                    g.combine().unwrap();
+                Decision::Combine(responder) => {
+                    g.combine_with(responder).unwrap();
                     continue;
                 }
                 Decision::Stop => {}

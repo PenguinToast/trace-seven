@@ -89,13 +89,9 @@ impl Movement {
                 )
             });
         let choice = plan::Choice::planned(&self.game, side, i, plan).unwrap();
-        self.timing.configure(&mut self.game);
-        self.timing.before_choice(&self.game, i).unwrap();
-        self.timing
-            .plan_approach(&self.game, i, choice.pass_on_approach())
+        choice
+            .play_step(&mut self.game, side, &mut self.timing)
             .unwrap();
-        choice.apply(&mut self.game, side).unwrap();
-        self.timing.settle_move(&mut self.game, Some(side)).unwrap();
     }
 
     fn step(&mut self, a: Action) {

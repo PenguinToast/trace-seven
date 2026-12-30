@@ -302,8 +302,9 @@ async fn practice(db: &mut Client, credit: bool) -> Session {
     .take(if credit { 3 } else { 2 })
     {
         let i = game.menu(role).iter().position(|a| a == &action).unwrap();
+        let input = Input::pick(&game, role, i);
         point = m
-            .advance(&tx, &mut game, &point, role, Input::Move(i.into()))
+            .advance(&tx, &mut game, &point, role, input)
             .await
             .unwrap();
     }

@@ -258,7 +258,7 @@ impl<'a> Board<'a> {
         let mut leaving = self
             .g
             .runner_state
-            .heap_targets
+            .staged_heap
             .iter()
             .rev()
             .filter_map(|t| t.installation.as_deref())
@@ -647,11 +647,7 @@ impl Game {
     /// faceup. Neither changes the link that existed when it was trashed.
     pub fn heap_replacement_target(&self, uid: crate::Uid) -> Option<InspectedTarget> {
         use crate::Location;
-        let target = self
-            .runner_state
-            .heap_targets
-            .iter()
-            .find(|t| t.uid == uid)?;
+        let target = self.heap_target(uid)?;
         let p = self.piece(uid)?;
         let public = match target.from {
             Location::Installed(_) => target.installation.as_ref().is_some_and(|old| {

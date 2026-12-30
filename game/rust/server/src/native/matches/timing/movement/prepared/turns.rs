@@ -361,3 +361,61 @@ fn a_single_grid_may_be_answered_at_start_but_never_preempts_another_trigger() {
         }
     }
 }
+
+#[test]
+fn a_signed_turn_preview_cannot_select_the_button_that_replaces_it() {
+    let t = last(
+        Runner,
+        json!({
+            "rig":[IRREGULARS,TIDE],"runner":{"tags":1},
+            "flags":{"iceRezzed":1},"servers":[{"id":"rd","ice":[ICE]}]
+        }),
+        &[],
+    );
+    t.turn_question(Runner, IRREGULARS);
+    let m = room();
+    let menu = t.game.menu(Runner);
+    let offered = board::SignedMenu::new(&m, &t.game, Runner);
+    let select = |i| {
+        let input = json!({"key":offered.key(i)});
+        plan::Request::parse(Runner, &input)
+            .unwrap()
+            .resolve(&m, &t.game, Runner)
+            .unwrap()
+    };
+    let early = menu.iter().position(|a| t.state().early_answer(a)).unwrap();
+    let end = menu.iter().position(|a| *a == Action::EndTurn).unwrap();
+    for mut parent in [t.game.clone(), t.resume().game] {
+        let mut policy = Timing::manual();
+        let mut manual = parent.clone();
+        policy.configure(&mut manual);
+        assert_eq!(parent.revision(), manual.revision());
+        assert!(!manual.menu(Runner).contains(&menu[early]));
+        assert!(
+            select(early)
+                .play_step(&mut parent, Runner, &mut policy)
+                .is_err()
+        );
+        assert_eq!(parent.revision(), manual.revision());
+        assert_eq!(parent.menu(Runner), manual.menu(Runner));
+        for seat in SIDES {
+            assert_eq!(board::view(&parent, seat), board::view(&manual, seat));
+        }
+        // The ordinary end is still offered. It must never buy a draw.
+        let current = manual
+            .menu(Runner)
+            .iter()
+            .position(|a| *a == Action::EndTurn)
+            .unwrap();
+        assert_eq!(select(end).index(&manual).unwrap(), current);
+        manual.apply(Runner, manual.revision(), current).unwrap();
+        select(end)
+            .play_step(&mut parent, Runner, &mut policy)
+            .unwrap();
+        assert_eq!(parent.trusted_game().runner.hand.len(), 5);
+        assert_eq!(parent.revision(), manual.revision());
+        for seat in SIDES {
+            assert_eq!(board::view(&parent, seat), board::view(&manual, seat));
+        }
+    }
+}

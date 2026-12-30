@@ -101,7 +101,12 @@ impl Stage {
             .iter()
             .position(|a| *a == choice)
             .unwrap_or_else(|| panic!("{choice:?} in {menu:?}"));
-        self.commit(tx, side, Input::Move(i.into())).await;
+        self.commit(
+            tx,
+            side,
+            Input::Move(super::super::plan::Choice::single(&self.game, side, i).unwrap()),
+        )
+        .await;
     }
     async fn step(db: &mut Client, owner: &str, id: &str, choice: Action) -> Self {
         let tx = db.transaction().await.unwrap();

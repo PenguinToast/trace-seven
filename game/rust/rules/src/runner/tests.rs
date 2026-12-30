@@ -2244,11 +2244,25 @@ fn a_legacy_simulchip_pause_pays_only_the_remaining_symbol_after_the_program_obs
     g.queue.push(crate::effects::Task::PayTrade {
         source: chip,
         index: 0,
+        retired: false,
     });
     g.trash_as_cost(program).unwrap();
     g.settle().unwrap();
     assert_eq!(g.prompt.unwrap().effect, Effect::BottomBeforeDraw(1));
     assert!(g.rig.iter().any(|p| p.uid == chip));
+    let mut moved = restore(&g);
+    let copy = moved.take(chip).unwrap();
+    moved.rig.push(copy);
+    let mut moved = restore(&moved);
+    moved
+        .apply(Action::Select(moved.runner.deck[0].uid))
+        .unwrap();
+    assert!(moved.rig.iter().any(|p| p.uid == chip));
+    assert!(
+        !moved
+            .actions()
+            .contains(&Action::Runner(Choice::Pick(program)))
+    );
     let mut resumed = restore(&g);
     resumed
         .apply(Action::Select(resumed.runner.deck[0].uid))

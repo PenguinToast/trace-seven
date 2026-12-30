@@ -53,8 +53,8 @@ impl Boundary {
         self.depth
     }
 
-    /// A trash destination can be awaiting replacement outside the stack.
-    /// Whether the journal observed the debit never decides game timing.
+    /// A detached card can still await a destination before its observers
+    /// or paid instruction can run.
     pub(crate) fn settled(self, g: &Game) -> bool {
         self == g.boundary() && !g.waiting_for_answer() && !g.replacing_heap()
     }
@@ -140,10 +140,6 @@ impl Game {
                             )
                     )
             })
-    }
-
-    pub(crate) fn replacing_heap(&self) -> bool {
-        !self.runner_state.heap_targets.is_empty()
     }
 
     /// Both resolution and order controls stop at the run's caller.

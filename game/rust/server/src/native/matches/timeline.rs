@@ -50,6 +50,13 @@ pub(super) enum Input<'a> {
     Preference(&'a str),
 }
 
+#[cfg(test)]
+impl Input<'static> {
+    pub(super) fn pick(game: &ManualMatch, side: Side, index: usize) -> Self {
+        Self::Move(super::plan::Choice::single(game, side, index).unwrap())
+    }
+}
+
 /// Transaction-local materialization. Never serialize a board or a menu.
 pub(super) struct Point {
     pub(super) progress: Option<storage::Progress>,
@@ -180,7 +187,7 @@ enum Resolution {
 }
 
 impl Command {
-    fn select(choice: &super::plan::Choice, menu: &[Action]) -> Result<Self> {
+    fn select(choice: &super::plan::Choice) -> Result<Self> {
         if let Some(picks) = choice.picks() {
             return Ok(Self::Picks(picks.to_vec()));
         }
@@ -191,9 +198,7 @@ impl Command {
                 TriggerPlan::Collect => Self::Collect(actions),
             });
         }
-        Ok(Self::Move(
-            choice.selected(menu.get(choice.index).ok_or(INVALID)?)?,
-        ))
+        Ok(Self::Move(choice.selected()?))
     }
 
     fn describe(self, by: Side, before: &ManualMatch, views: Option<&[Value; 2]>) -> Decision {
@@ -299,10 +304,13 @@ pub(super) struct PendingLog {
 }
 
 impl PendingLog {
-    pub(super) fn begin(game: &mut ManualMatch, actor: Side, index: usize) -> Result<Self> {
+    pub(super) fn begin(
+        game: &mut ManualMatch,
+        actor: Side,
+        choice: &super::plan::Choice,
+    ) -> Result<Self> {
         let prior = Slots::capture(game);
-        let choice = super::plan::Choice::from(index);
-        let decision = Command::select(&choice, game.menu(actor))?.describe(actor, game, None);
+        let decision = Command::select(choice)?.describe(actor, game, None);
         let disclosure = game.trusted_game().disclosure();
         game.begin_recording();
         Ok(Self {
@@ -333,7 +341,9 @@ impl Decision {
         let menu = game.menu(actor);
         (0..menu.len())
             .filter_map(|index| {
-                let command = Command::select(&index.into(), menu).unwrap();
+                let command =
+                    Command::select(&super::plan::Choice::single(game, actor, index).unwrap())
+                        .unwrap();
                 let decision = command.materialize(actor, game, None, Resolution::RecordedMove);
                 decision.recorded_movement()
             })
@@ -356,7 +366,7 @@ impl Decision {
         choice: &super::plan::Choice,
     ) -> Option<Value> {
         let actor = game.trusted_game().side;
-        Command::select(choice, game.menu(actor))
+        Command::select(choice)
             .ok()?
             .describe(actor, game, None)
             .actor_message()
@@ -591,7 +601,7 @@ impl Match {
         let mut timing = previous.timing.committed();
         self.pending_timing = None;
         let command = match &input {
-            Input::Move(choice) => Command::select(choice, game.menu(side))?,
+            Input::Move(choice) => Command::select(choice)?,
             Input::Respond(action, _) => Command::Respond(action.as_ref().map(|(a, _)| a.clone())),
             Input::Concede => Command::Concede,
             Input::CancelOrder => Command::CancelOrder,

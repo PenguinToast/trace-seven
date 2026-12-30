@@ -321,7 +321,7 @@ impl Step {
             let g = game.trusted_game();
             let terms = g.action_terms(&game.menu(self.actor)[index]);
             if terms.full_break.is_some() {
-                return Ok(index.into());
+                return BoardChoice::single(game, self.actor, index);
             }
             let quote = terms.breaks.ok_or(UNAVAILABLE)?;
             let ice = menu
@@ -345,7 +345,7 @@ impl Step {
             return BoardChoice::planned(game, self.actor, index, Plan::Break { ice, subs });
         }
         let Some(bundle) = &self.bundle else {
-            return Ok(index.into());
+            return BoardChoice::single(game, self.actor, index);
         };
         let plan = bundle
             .map(|copy| copy.resolve(menu), |m| menu.index(m))

@@ -3,7 +3,7 @@ use crate::native::matches::{board, plan::Request};
 use serde_json::Value;
 use trace7_live::manual::{Binding, Frame};
 
-fn activate() -> ManualMatch {
+fn search_offer() -> (ManualMatch, usize) {
     let mut game = ManualMatch::from_puzzle(&json!({
         "id":"funding","side":"runner","target":{"kind":"points"},"clicks":4,
         "corp":{"identity":"the_syndicate_profit_over_principle","credits":8},
@@ -18,14 +18,49 @@ fn activate() -> ManualMatch {
             .iter()
             .position(|a| matches!(a, Action::Ability { .. }))
         {
-            game.apply(side, game.revision(), i).unwrap();
-            assert_eq!(game.trusted_game().funding.as_ref().unwrap().cost, 2);
-            return game;
+            return (game, i);
         }
         let i = menu.iter().position(|a| *a == Action::Continue).unwrap();
         game.apply(side, game.revision(), i).unwrap();
     }
     panic!("No search window")
+}
+
+fn activate() -> ManualMatch {
+    let (mut game, i) = search_offer();
+    game.apply(Runner, game.revision(), i).unwrap();
+    assert_eq!(game.trusted_game().funding.as_ref().unwrap().cost, 2);
+    game
+}
+
+#[test]
+fn a_bound_search_cannot_lose_the_runners_request_to_choose_accounts() {
+    use crate::native::matches::Timing;
+    let m = fixture();
+    let (game, i) = search_offer();
+    let request = json!({"key": board::menu(&m, &game, Runner)[i]["key"]});
+    let choice = Request::parse(Runner, &request)
+        .unwrap()
+        .resolve(&m, &game, Runner)
+        .unwrap();
+    let mut changed = game.clone();
+    assert!(
+        choice
+            .clone()
+            .play_step(&mut changed, Runner, &mut Timing::smart())
+            .is_err()
+    );
+    assert_eq!(changed.revision(), game.revision());
+    assert_eq!(changed.trusted_game().runner.credits, 3);
+    assert_eq!(changed.trusted_game().rig.len(), 3);
+
+    // A different Corp setting has no authority over Runner spending.
+    let mut policy = Timing::smart();
+    policy.update(Runner, "funding").unwrap();
+    let mut manual = game;
+    choice.play_step(&mut manual, Runner, &mut policy).unwrap();
+    assert_eq!(manual.trusted_game().funding.as_ref().unwrap().cost, 2);
+    assert_eq!(manual.trusted_game().runner.credits, 3);
 }
 
 fn resume(game: &ManualMatch, parent: Option<&Frame>) -> (ManualMatch, Frame) {
@@ -200,7 +235,7 @@ fn a_signed_split_keeps_each_identical_card_and_a_zero_reservation_across_checkp
                 .unwrap()
                 .resolve(&m, game, Runner)
                 .unwrap();
-            let selected = command.selected(&game.menu(Runner)[command.index]).unwrap();
+            let selected = command.selected().unwrap();
             Detail::ordinary(game.trusted_game(), Runner, &selected, "pay", &Value::Null)
                 .unwrap()
                 .movement("runner")

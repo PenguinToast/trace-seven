@@ -266,11 +266,11 @@ impl Price {
         use AccessDecision as D;
         use TrashMethod as T;
         let access_cost = match *decision {
-            D::Steal(ref q) if q.net > 0 || q.taxes.grip > 0 || q.card_cost.is_some() => {
+            D::Steal(ref q) if q.due.net() > 0 || q.due.taxes.grip > 0 || q.due.has_card_cost() => {
                 Some(AccessCost::Steal {
-                    net: q.net,
-                    returned: q.taxes.grip,
-                    requirement: q.card_cost.map(|key| serde_json::json!({"key":key})),
+                    net: q.due.net(),
+                    returned: q.due.taxes.grip,
+                    requirement: q.due.card_cost().map(|key| serde_json::json!({"key":key})),
                 })
             }
             D::Trash {
@@ -291,7 +291,7 @@ impl Price {
         Self {
             credits: decision.credits(),
             clicks: match decision {
-                D::Steal(q) => (q.clicks > 0).then_some(q.clicks),
+                D::Steal(q) => (q.due.clicks() > 0).then_some(q.due.clicks()),
                 _ => None,
             },
             access_cost,

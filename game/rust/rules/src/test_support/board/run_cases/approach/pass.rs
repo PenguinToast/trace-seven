@@ -20,23 +20,16 @@ fn lead(g: &mut Game) -> Uid {
 }
 
 fn advance(g: &mut Game, manual: bool) {
-    for _ in 0..12 {
-        let actions = g.resolve_forced().unwrap();
+    settle_priority(g, 12, |g| {
+        let mut actions = g.resolve_forced().unwrap();
         let response = manual && g.phase == Phase::Response;
         let mode = if response && g.side == Corp {
             Mode::Always
         } else {
             Mode::Smart
         };
-        match priority::policy(g, &actions, mode, !response) {
-            Decision::Stop => return,
-            Decision::Combine => g.combine().unwrap(),
-            Decision::Pass(i) => {
-                g.apply_automatic(actions[i].clone()).unwrap();
-            }
-        }
-    }
-    panic!("unsettled {:?}", g.actions())
+        priority::policy(g, &actions, mode, !response).map_pass(|i| actions.swap_remove(i))
+    });
 }
 
 fn open(g: &mut Game, manual: bool) {
@@ -47,6 +40,33 @@ fn open(g: &mut Game, manual: bool) {
 fn pass(g: &mut Game, manual: bool) {
     g.apply(Action::Continue).unwrap();
     advance(g, manual);
+}
+
+#[test]
+fn a_combined_offer_keeps_the_responder_policy_that_authorized_it() {
+    let mut g = installed("open", 5);
+    let agenda = lead(&mut g);
+    g.runner.clicks = 2;
+    g.after_action().unwrap();
+    // False Lead can take both remaining clicks. Smart would ask the Corp.
+    assert!(!g.can_combine());
+    settle_priority(&mut g, 0, |g| {
+        let mut menu = g.actions();
+        priority::policy_with_responder(g, &menu, Mode::Smart, Mode::Pass)
+            .map_pass(|i| menu.swap_remove(i))
+    });
+    assert!(g.combined());
+    assert_eq!(g.runner.clicks, 2);
+
+    // A combined preview can still be split before the Runner acts.
+    let mut g = restore(&g);
+    g.reopen_response(Corp).unwrap();
+    g.apply(Action::Continue).unwrap();
+    assert_eq!(g.side, Corp);
+    assert!(g.actions().contains(&Action::Ability {
+        uid: agenda,
+        index: 0,
+    }));
 }
 
 // responsePass:219

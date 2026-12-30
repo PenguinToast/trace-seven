@@ -314,6 +314,7 @@ pub enum ScoreScope {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(remote = "Self")]
 pub struct Game {
     /// Transient facts belong to the action record, never to a checkpoint.
     #[serde(skip)]
@@ -349,7 +350,7 @@ pub struct Game {
     // Score-area transfers update both totals before testing either win.
     #[serde(skip)]
     crossings: [Option<Box<Outcome>>; 2],
-    #[serde(default)]
+    #[serde(default, getter = "Game::checkpoint_runner")]
     pub runner_state: runner::State,
     /// Once per game per title. The associated steal restriction ends with the turn.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

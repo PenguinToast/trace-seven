@@ -109,8 +109,13 @@ and automatic payment with equivalent reviewed funding when available.
 Reopen each alternative that stops for an instruction's answer. Check
 both seats' choices and projected boards and read the same position in
 playback with both menus disabled. Include the grouped and reviewed paths.
-A trace line counts ordinary branches, reviewed payments, split bills,
-grouped picks and ordinary branches that suspended, in that order.
+At the same parents rebuild the interactive menu under manual and Smart
+policies. Sign it in reverse order. Compare each live step through timing
+configuration and settlement with a silent scripted step and a separately
+owned simulation. Check the recorded action, next decision, both seats and
+their menus. A trace line counts ordinary branches, reviewed payments, split
+bills, grouped picks, ordinary branches that suspended, manual branches and
+Smart branches, in that order.
 The native wire export runs these checks
 on the transaction fixtures in CI. The catalog walk samples positions.
 It cannot establish reachability or correctness of every card combination.
@@ -165,6 +170,34 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
 ## Results since build 268
+
+### Offers, payments and return to play · December 29, 2026
+
+A signed turn preview can disappear when the player changes timing at
+the same revision. The removed preview failed before spending anything.
+End Turn still worked after moving to a different slot. A local No could
+not turn into a grouped decline. Changing the other seat’s preferences
+preserved a Runner’s choice of credit accounts.
+
+The [transition checks](rust/server/src/native/matches/timeline/transitions.rs)
+signed reversed menus and compared live, scripted and simulation steps.
+The 186 scripts covered 1,558 decisions, 11,083 manual alternatives and
+11,084 Smart alternatives. The separate recovery search followed 6,852
+replies and checked 1,405 stale inputs. In the library comparison all 27
+matchup summaries across 99 games matched the preceding engine check.
+
+The catalog walk tried 109,152 alternatives in each timing mode across
+12,369 sampled decisions. After the final consent and recovery changes,
+the ordinary walk repeated with the same 24,968 seat views and 24,893
+seat events. The final build repeated the extended script branches and
+the specific cases above. The catalog walk samples synthetic positions
+and cannot cover every combination of cards.
+
+Old checkpoints included a pending event at concession and a steal
+awaiting a two-card shuffle. The first opened to the same finished board
+for each seat. In the second, the Runner shuffled both cards into the
+stack before the first uninstall reaction. The browser checked 29,063
+native boards, 40,576 replay moves and 14,681 decision panels.
 
 ### Opponent skill and phone footers · December 29, 2026
 

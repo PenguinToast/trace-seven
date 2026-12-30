@@ -138,7 +138,7 @@ fn removed_sources_retain_their_distinct_action_history_and_are_never_playable()
             .iter()
             .position(|a| movement.matches(a))
             .unwrap_or_else(|| panic!("{movement:?} {}", v["actions"]));
-        g.apply(i.into());
+        g.apply(BoardChoice::single(&g.game, g.side, i).unwrap());
     };
     let pass = |g: &mut Attempt| {
         for _ in 0..8 {

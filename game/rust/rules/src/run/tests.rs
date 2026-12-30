@@ -131,7 +131,7 @@ fn replacement_order_keeps_grip_sources_and_their_queue_private() {
     assert_eq!(g.prompt.unwrap().source, hidden);
     g.apply(Action::Answer(false)).unwrap();
     assert!(g.runner.hand.iter().any(|p| p.uid == hidden));
-    assert!(!g.has_schedule());
+    assert!(!g.requires_schedule_reader());
 }
 
 #[test]
@@ -190,7 +190,7 @@ fn replacement_order_binds_copies_and_resumes_each_optional_answer() {
     declined.apply(Action::Answer(false)).unwrap();
     assert_eq!(declined.prompt.unwrap().source, b);
     declined.apply(Action::Answer(false)).unwrap();
-    assert!(!declined.has_schedule());
+    assert!(!declined.requires_schedule_reader());
     assert_eq!(
         [a, b, c].map(|uid| declined.piece(uid).unwrap().power),
         [2, 2, 2]
@@ -206,7 +206,7 @@ fn replacement_order_binds_copies_and_resumes_each_optional_answer() {
     assert_eq!(source.uid, a);
     g.begin_recording();
     g.apply(Action::Answer(true)).unwrap();
-    assert!(!g.has_schedule());
+    assert!(!g.requires_schedule_reader());
     assert_eq!(active(&g).unwrap().replacement_source().unwrap(), source);
     assert_eq!([a, b, c].map(|uid| g.piece(uid).unwrap().power), [1, 2, 2]);
     assert!(
@@ -1134,7 +1134,7 @@ fn scheduled_success_resumes_across_questions_unless_an_install_removed_a_source
         .apply(Action::Runner(Pick::Resource(Reward::Card(replacement))))
         .unwrap();
     changed.apply(mode(Mode::RemoveTags)).unwrap();
-    assert!(!changed.has_schedule());
+    assert!(!changed.requires_schedule_reader());
     assert_eq!(changed.actions(), [order(draw), order(virus)]);
     assert!(changed.runner.discard.iter().any(|p| p.uid == console));
 
@@ -1150,7 +1150,7 @@ fn scheduled_success_resumes_across_questions_unless_an_install_removed_a_source
     assert_eq!(returned.uid(virus), g.uid(virus));
     returned.apply(mode(Mode::RemoveTags)).unwrap();
     returned.apply(mode(Mode::TrashBudget)).unwrap();
-    assert!(!returned.has_schedule());
+    assert!(!returned.requires_schedule_reader());
     assert_eq!(returned.actions(), [order(console), order(draw)]);
     assert_eq!(returned.piece(virus).unwrap().virus, 0);
 
@@ -1161,7 +1161,7 @@ fn scheduled_success_resumes_across_questions_unless_an_install_removed_a_source
     assert_eq!(g.piece(virus).unwrap().virus, 0);
     g = restore(&g);
     g.apply(Action::Select(g.runner.deck[0].uid)).unwrap();
-    assert!(!g.has_schedule());
+    assert!(!g.requires_schedule_reader());
     assert_eq!(g.piece(console).unwrap().credits, 1);
     assert_eq!(g.piece(virus).unwrap().virus, 1);
     assert_eq!(active(&g).unwrap().phase, Window::Access);
@@ -1210,18 +1210,18 @@ fn scheduled_approach_stays_private_during_runner_payment_and_expires_on_end() {
     let picks = [runner, corp].map(|uid| Encounter(Choice::Order(uid)));
     g.apply_order(&picks, TriggerPlan::Order).unwrap();
     assert_eq!(g.side, Runner);
-    assert!(g.has_schedule());
+    assert!(g.requires_schedule_reader());
     assert!(g.queued_order(Runner).is_none());
     assert!(g.cancel_order(Runner).is_err());
     let mut ended = restore(&g);
     ended.apply(Encounter(Choice::EndRun)).unwrap();
     assert!(ended.run.is_none());
-    assert!(!ended.has_schedule());
+    assert!(!ended.requires_schedule_reader());
 
     g.apply(Encounter(Choice::Pay(5))).unwrap();
     assert_eq!(g.side, Corp);
     assert_eq!(active(&g).unwrap().focus, Some(corp));
-    assert!(!g.has_schedule());
+    assert!(!g.requires_schedule_reader());
 }
 
 #[test]
@@ -1322,7 +1322,7 @@ fn scheduled_run_end_preserves_event_income_between_optional_reactions() {
             if t.side == Runner && t.delta == 1)
     }));
     assert!(g.run.is_none());
-    assert!(!g.has_schedule());
+    assert!(!g.requires_schedule_reader());
 }
 
 #[test]

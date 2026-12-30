@@ -4,7 +4,7 @@
 use serde_json::Value;
 use trace7_live::manual::{
     Game, ManualMatch, id,
-    priority::{self, Decision, Mode},
+    priority::{self, Mode},
     view,
 };
 use trace7_rules::Deck;
@@ -71,16 +71,17 @@ pub(super) fn smart_opening(g: Game) -> ManualMatch {
 }
 
 pub(super) fn settle(game: &mut ManualMatch) {
-    for _ in 0..64 {
-        let g = game.trusted_game();
-        let side = g.side;
-        match priority::policy(g, game.menu(side), Mode::Smart, true) {
-            Decision::Stop => return,
-            Decision::Combine => game.combine().unwrap(),
-            Decision::Pass(i) => game.apply_automatic(side, game.revision(), i).unwrap(),
-        }
-    }
-    panic!("automatic paid windows did not settle")
+    priority::settle(
+        game,
+        64,
+        |game| {
+            let g = game.trusted_game();
+            priority::policy(g, game.menu(g.side), Mode::Smart, true)
+        },
+        |game, i| game.apply_automatic(game.trusted_game().side, game.revision(), i),
+        ManualMatch::combine_with,
+    )
+    .unwrap();
 }
 
 pub(super) fn choose(game: &mut ManualMatch, pick: &Value, context: &str) {

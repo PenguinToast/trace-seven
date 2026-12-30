@@ -51,7 +51,9 @@ pub(in crate::native::matches) fn check(
             observation.offers[i], reversed.offers[other],
             "observation depends on ordering of {action:?}"
         );
-        let command = Command::select(&resolved.into(), actions).unwrap();
+        let command =
+            Command::select(&super::super::plan::Choice::single(game, seat, resolved).unwrap())
+                .unwrap();
         let saved = serde_json::to_vec(&command).unwrap();
         let recorded: Command = serde_json::from_slice(&saved).unwrap();
         let live = command.describe(seat, game, None);
@@ -141,10 +143,10 @@ fn terms(g: &trace7_live::manual::Game, a: &Action, o: &Offer, live: &Value, m: 
             assert_eq!(m["credits"], n);
         }
         if let AccessDecision::Steal(q) = q {
-            assert_eq!(o.click_cost, i64::from(q.clicks));
+            assert_eq!(o.click_cost, i64::from(q.due.clicks()));
             assert_eq!(
                 m["clicks"].as_u64().unwrap_or_default(),
-                u64::from(q.clicks)
+                u64::from(q.due.clicks())
             );
         }
     }

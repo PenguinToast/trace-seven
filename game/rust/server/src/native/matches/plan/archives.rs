@@ -1,13 +1,11 @@
 //! An Archives order lasts for one request. Validate every key, source and
 //! price against the same private menu *before* resolving its first card.
 //! Every answer goes through the normal transaction and timing path.
-use super::super::{Point, quota};
 use super::{Action, INVALID, ManualMatch, Match, Result, Side, board};
 use Side::Runner;
 #[cfg(test)]
 use serde_json::Value;
 use subtle::ConstantTimeEq;
-use tokio_postgres::Transaction;
 use trace7_live::manual::{ArchiveOffer, ArchiveTool, Game, RunChoice, RunOwner, funding};
 
 /// Order validation consumes the same typed offers that were authenticated.
@@ -159,34 +157,6 @@ impl Order {
         }
         Ok(Self(picks))
     }
-
-    pub(super) async fn play(
-        self,
-        m: &mut Match,
-        tx: &Transaction<'_>,
-        game: &mut ManualMatch,
-        previous: &Point,
-    ) -> Result<Point> {
-        let mut sequence = Sequence::new(game, self);
-        let mut checkpoint = None;
-        while let Some(index) = sequence.next(game) {
-            if quota::recording(m.revision, 0).is_err() && checkpoint.is_some() {
-                break;
-            }
-            let previous = checkpoint.as_ref().unwrap_or(previous);
-            checkpoint = Some(
-                m.advance_one(
-                    tx,
-                    game,
-                    previous,
-                    Runner,
-                    super::super::Input::Move(index.into()),
-                )
-                .await?,
-            );
-        }
-        checkpoint.ok_or_else(|| INVALID.to_owned())
-    }
 }
 
 fn credits(g: &Game) -> i32 {
@@ -234,7 +204,7 @@ enum Check {
     Stolen(u32),
 }
 
-pub(super) struct Sequence {
+pub(in super::super) struct Sequence {
     picks: std::vec::IntoIter<Pick>,
     pick: Option<Pick>,
     spent: Vec<u32>,
@@ -244,21 +214,6 @@ pub(super) struct Sequence {
     balance: i32,
     boundary: Boundary,
     remaining: usize,
-}
-
-impl super::Choice {
-    /// The editor stores individual solver decisions. Use the same cursor
-    /// as live play so an interrupted plan never records unused answers.
-    pub(in super::super) fn into_archive_steps(
-        self,
-        game: &ManualMatch,
-    ) -> Result<impl FnMut(&ManualMatch) -> Option<usize> + use<>> {
-        let super::Plan::Archives(order) = self.plan else {
-            return Err(INVALID.into());
-        };
-        let mut sequence = Sequence::new(game, order);
-        Ok(move |current: &ManualMatch| sequence.next(current))
-    }
 }
 
 impl Sequence {
@@ -529,7 +484,7 @@ mod tests {
     fn sequence(m: &Match, game: &ManualMatch, p: &Value) -> Result<Sequence> {
         let frame = json!({"key":format!("archives/{}",p["picks"][0]["key"].as_str().unwrap()),"archives":p});
         let choice = Request::parse(Runner, &frame)?.resolve(m, game, Runner)?;
-        let Plan::Archives(order) = choice.plan else {
+        let Plan::Archives(order) = choice.selected.plan else {
             panic!()
         };
         Ok(Sequence::new(game, order))

@@ -119,6 +119,9 @@ fn adding_an_earlier_reply_does_not_claim_a_later_approach_or_change_saved_candi
         .unwrap()
         .unwrap()
         .into_move();
-    assert_eq!(next["actions"][choice.index]["kind"], "rez");
+    assert_eq!(
+        next["actions"][choice.index(&editor.game).unwrap()]["kind"],
+        "rez"
+    );
     assert_eq!(restored.selected(), 1);
 }

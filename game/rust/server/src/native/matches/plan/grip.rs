@@ -1,11 +1,9 @@
 //! A pump, a private choice from the grip and an optional final break.
 //! Never persist the Runner's list of unspent cards. Recheck the active
 //! encounter and the live costs after every payment and reaction.
-use super::super::{Input, Point, quota};
 use super::Action;
-use super::{Choice, INVALID, ManualMatch, Match, Plan, Result, Side::Runner};
+use super::{Choice, INVALID, ManualMatch, Plan, Result, Side::Runner};
 use std::collections::HashSet;
-use tokio_postgres::Transaction;
 use trace7_live::manual::priority::PaidWindow;
 use trace7_live::manual::{Game, GripFollow, GripPump, RowId, Source};
 
@@ -133,14 +131,17 @@ impl Selection {
                     return None;
                 }
                 match first.follow(g, action, remaining.len(), &indices)? {
-                    GripFollow::Activate => Some(index.into()),
-                    GripFollow::PickRows => Some(Choice {
+                    GripFollow::Activate => Choice::single(game, Runner, index).ok(),
+                    GripFollow::PickRows => Choice::planned(
+                        game,
+                        Runner,
                         index,
-                        plan: Plan::Break {
+                        Plan::Break {
                             ice: self.ice.clone()?,
                             subs: self.subs.clone(),
                         },
-                    }),
+                    )
+                    .ok(),
                 }
             })
     }
@@ -149,34 +150,11 @@ impl Selection {
         self.validate(game, game.menu(Runner).get(index).ok_or(INVALID)?)?;
         Ok(())
     }
-
-    pub(super) async fn play(
-        self,
-        m: &mut Match,
-        tx: &Transaction<'_>,
-        game: &mut ManualMatch,
-        previous: &Point,
-        index: usize,
-    ) -> Result<Point> {
-        let mut sequence = Sequence::new(game, self, index)?;
-        let reserve =
-            2 * sequence.selection.cards.len() - usize::from(sequence.encounter.is_none());
-        quota::recording(m.revision, u8::try_from(reserve).map_err(|_| INVALID)?)?;
-        let mut point = m
-            .advance_one(tx, game, previous, Runner, Input::Move(index.into()))
-            .await?;
-        while let Some(choice) = sequence.next(game) {
-            point = m
-                .advance_one(tx, game, &point, Runner, Input::Move(choice))
-                .await?;
-        }
-        Ok(point)
-    }
 }
 
 /// A selected pump alternates payment with the next activation or break.
 /// The editor, demonstration and live timeline stop at the same interruption.
-pub(super) struct Sequence {
+pub(in super::super) struct Sequence {
     selection: Selection,
     first: Box<GripPump>,
     encounter: Option<Encounter>,
@@ -197,13 +175,18 @@ impl Sequence {
         })
     }
 
+    pub(super) fn reserve(&self) -> Result<u8> {
+        let steps = 2 * self.selection.cards.len() - usize::from(self.encounter.is_none());
+        u8::try_from(steps).map_err(|_| INVALID.into())
+    }
+
     pub(super) fn next(&mut self, game: &ManualMatch) -> Option<Choice> {
         if self.awaiting_payment {
             let card = self.selection.cards.get(self.paid)?;
             let pick = payment_index(game, &self.first, card)?;
             self.paid += 1;
             self.awaiting_payment = false;
-            return Some(pick.into());
+            return Choice::single(game, Runner, pick).ok();
         }
         let intent = self.encounter.as_ref()?;
         self.awaiting_payment = true;

@@ -343,7 +343,10 @@ fn duplicate_trojans_keep_their_portable_paths_and_independent_counters_across_r
     assert_eq!(current, uid);
     let step = solution::Step::deserialize(movement).unwrap();
     let choice = step.selection(&g.game).unwrap();
-    assert_eq!(g.view()["actions"][choice.index]["card"], current);
+    assert_eq!(
+        g.view()["actions"][choice.index(&g.game).unwrap()]["card"],
+        current
+    );
     g.apply(choice);
     select["equals"] = 1.into();
     assert!(test(&g, select.clone()));

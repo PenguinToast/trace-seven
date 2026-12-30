@@ -17,6 +17,13 @@ use tokio_postgres::Transaction;
 use trace7_live::manual::priority::{self, Decision, Mode, Opening, PaidWindow, WINDOWS};
 use trace7_live::manual::{Phase, WindowPolicy};
 
+/// A prepared answer (including a confirmed approach) has player consent.
+/// A pass inferred by policy must not preauthorize later choices.
+enum Consent {
+    Planned(usize),
+    Automatic(usize),
+}
+
 #[derive(Clone, Default, Serialize, Deserialize)]
 struct Seat {
     manual: bool,
@@ -432,109 +439,121 @@ impl Timing {
         }
         // A paid window can cascade into triggers and another paid window.
         // Keep all of these inside the initiating action's checkpoint.
-        let mut budget = 128 + 2 * game.trusted_game().corp.discard.len();
-        loop {
-            let state = game.trusted_game();
-            // Installation consumes this once, after any host choice and
-            // before reactions that can themselves install another program.
-            self.0[Side::Runner as usize].review_programs = state.runner_state.review_programs;
-            if state.is_finished() {
-                return Ok(played);
-            }
-            let side = state.side;
-            let window = state.paid_window();
-            if stop(game) {
-                return Ok(played);
-            }
-            let requested = self.requested();
-            let prepared = self.prepared_step(game);
-            let approach = self.approach_pass(game);
-            let seat = &mut self.0[side as usize];
-            if (seat.manual || seat.hold) && !(requested && prepared.is_some()) {
-                // Pause next is spent at a paid window only. It survives
-                // ordinary questions and decisions for the other seat.
-                if window.is_some() {
-                    seat.stop(if seat.hold {
-                        Opening::Held
-                    } else {
-                        Opening::Policy(Mode::Always)
-                    });
-                    seat.hold = false;
+        let budget = 128 + 2 * game.trusted_game().corp.discard.len();
+        priority::settle(
+            &mut (self, game),
+            budget,
+            |(timing, game)| {
+                let state = game.trusted_game();
+                // Installation consumes this once, after any host choice and
+                // before reactions that can themselves install another program.
+                timing.0[Side::Runner as usize].review_programs =
+                    state.runner_state.review_programs;
+                if state.is_finished() || stop(game) {
+                    Decision::Stop
+                } else {
+                    timing.decision(game, actor)
                 }
-                if actor.is_some_and(|actor| {
-                    priority::discloses(state, actor, game.menu(side), Mode::Always, Decision::Stop)
-                }) {
-                    game.disclose();
+            },
+            |(timing, game), answer| -> Result<()> {
+                let side = game.trusted_game().side;
+                match answer {
+                    Consent::Planned(i) => {
+                        if game.menu(side)[i] != trace7_live::manual::Action::Continue {
+                            played = true;
+                            for seat in &mut timing.0 {
+                                seat.approach = None;
+                            }
+                        }
+                        game.apply_planned(side, game.revision(), i)
+                    }
+                    Consent::Automatic(i) => game.apply_automatic(side, game.revision(), i),
                 }
-                return Ok(played);
-            }
-            let mode = window
-                .and_then(|window| seat.stops.get(window.key()))
-                .copied()
-                .unwrap_or_default();
-            // Folding a prospective pass into the active click menu is
-            // independent of closing the opportunity to respond. A previous
-            // explicit pass, by contrast, cannot be taken back here.
-            let other = &self.0[side.other() as usize];
-            let allow_response = !other.manual && !other.hold && other.prepared.is_none();
-            let responder = if allow_response {
-                other.mode(PaidWindow::Response.key())
-            } else {
-                Mode::Always
-            };
-            let decision = prepared
-                .or_else(|| approach.map(Decision::Pass))
-                .unwrap_or_else(|| {
-                    priority::policy_with_responder(state, game.menu(side), mode, responder)
+                .map_err(|_| INVALID.into())
+            },
+            |(_, game), responder| Ok(game.combine_with(responder)?),
+        )?;
+        Ok(played)
+    }
+
+    fn decision(&mut self, game: &mut ManualMatch, actor: Option<Side>) -> Decision<Consent> {
+        let state = game.trusted_game();
+        let side = state.side;
+        let window = state.paid_window();
+        let requested = self.requested();
+        let prepared = self.prepared_step(game);
+        let approach = self.approach_pass(game);
+        let seat = &mut self.0[side as usize];
+        if (seat.manual || seat.hold) && !(requested && prepared.is_some()) {
+            // Pause next is spent at a paid window only. It survives
+            // ordinary questions and decisions for the other seat.
+            if window.is_some() {
+                seat.stop(if seat.hold {
+                    Opening::Held
+                } else {
+                    Opening::Policy(Mode::Always)
                 });
-            let passed = state.passed;
-            let policy = if prepared == Some(Decision::Stop) {
-                Mode::Always
-            } else {
-                mode
-            };
+                seat.hold = false;
+            }
             if actor.is_some_and(|actor| {
-                approach.is_some()
-                    || matches!(prepared, Some(Decision::Pass(_)))
-                    || priority::discloses(state, actor, game.menu(side), policy, decision)
+                priority::discloses(state, actor, game.menu(side), Mode::Always, Decision::Stop)
             }) {
                 game.disclose();
             }
-            match decision {
-                Decision::Stop => {
-                    if window.is_some() {
-                        self.0[side as usize].stop(if prepared.is_some() {
-                            Opening::Held
-                        } else {
-                            Opening::Policy(mode)
-                        });
-                    }
-                    return Ok(played);
-                }
-                Decision::Combine => {
-                    self.0[side.other() as usize].closed = passed;
-                    game.combine_with(responder)?;
-                    return Ok(played);
-                }
-                Decision::Pass(i) => {
-                    if prepared.is_some()
-                        && game.menu(side)[i] != trace7_live::manual::Action::Continue
-                    {
-                        played = true;
-                        for seat in &mut self.0 {
-                            seat.approach = None;
-                        }
-                    }
-                    budget = budget.checked_sub(1).ok_or("Unable to resolve priority")?;
-                    if prepared.is_some() || approach.is_some() {
-                        game.apply_planned(side, game.revision(), i)
+            return Decision::Stop;
+        }
+        let mode = window
+            .and_then(|window| seat.stops.get(window.key()))
+            .copied()
+            .unwrap_or_default();
+        // Folding a prospective pass into the active click menu is
+        // independent of closing the opportunity to respond. A previous
+        // explicit pass, by contrast, cannot be taken back here.
+        let other = &self.0[side.other() as usize];
+        let allow_response = !other.manual && !other.hold && other.prepared.is_none();
+        let responder = if allow_response {
+            other.mode(PaidWindow::Response.key())
+        } else {
+            Mode::Always
+        };
+        let decision = prepared
+            .or_else(|| approach.map(Decision::Pass))
+            .unwrap_or_else(|| {
+                priority::policy_with_responder(state, game.menu(side), mode, responder)
+            });
+        let passed = state.passed;
+        let policy = if prepared == Some(Decision::Stop) {
+            Mode::Always
+        } else {
+            mode
+        };
+        if actor.is_some_and(|actor| {
+            approach.is_some()
+                || matches!(prepared, Some(Decision::Pass(_)))
+                || priority::discloses(state, actor, game.menu(side), policy, decision)
+        }) {
+            game.disclose();
+        }
+        match decision {
+            Decision::Stop => {
+                if window.is_some() {
+                    self.0[side as usize].stop(if prepared.is_some() {
+                        Opening::Held
                     } else {
-                        game.apply_automatic(side, game.revision(), i)
-                    }
-                    .map_err(|_| INVALID)?;
+                        Opening::Policy(mode)
+                    });
                 }
             }
+            Decision::Combine(_) => self.0[side.other() as usize].closed = passed,
+            Decision::Pass(_) => {}
         }
+        decision.map_pass(|index| {
+            if prepared.is_some() || approach.is_some() {
+                Consent::Planned(index)
+            } else {
+                Consent::Automatic(index)
+            }
+        })
     }
 }
 

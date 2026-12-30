@@ -147,7 +147,7 @@ fn compare(case: Case, out: &mut impl Write, restore: bool, walk: bool) -> TestR
         };
         match decision {
             Decision::Pass(i) => game.apply_automatic(by, game.revision(), i)?,
-            Decision::Combine => game.combine()?,
+            Decision::Combine(responder) => game.combine_with(responder)?,
             Decision::Stop => {
                 let mut events = Events::capture(&game);
                 events.offsets(&offsets);
@@ -279,7 +279,7 @@ fn compare(case: Case, out: &mut impl Write, restore: bool, walk: bool) -> TestR
                         )
                     };
                     let command = match &choice {
-                        Some(c) => super::Command::select(c, game.menu(by))?,
+                        Some(c) => super::Command::select(c)?,
                         None => super::Command::CancelOrder,
                     };
                     previous = Some(PendingLog {
@@ -298,7 +298,8 @@ fn compare(case: Case, out: &mut impl Write, restore: bool, walk: bool) -> TestR
                     .player_indices(&game, by)
                     .nth(i)
                     .ok_or("Unknown player offer")?;
-                previous = Some(PendingLog::begin(&mut game, by, i)?);
+                let logged = super::super::plan::Choice::single(&game, by, i)?;
+                previous = Some(PendingLog::begin(&mut game, by, &logged)?);
                 if matches!(case.control, Some(Control::Retain)) && choices.as_slice().is_empty() {
                     game.apply_kept_pass(by, game.revision(), i)?;
                 } else {

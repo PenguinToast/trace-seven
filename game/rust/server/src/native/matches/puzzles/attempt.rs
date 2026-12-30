@@ -233,7 +233,7 @@ impl Attempt {
             self.winner,
             v["actions"]
         );
-        self.apply(i.unwrap().into());
+        self.apply(BoardChoice::single(&self.game, self.side, i.unwrap()).unwrap());
         self.respond();
     }
 

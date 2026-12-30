@@ -241,6 +241,17 @@ impl Game {
     /// Include the actual payment, even on effect selections whose cost
     /// depends on a target or an intervening reaction.
     pub fn offer_terms<'a>(&'a self, action: &'a Action) -> impl Serialize + 'a {
+        self.execution_terms(action).0
+    }
+
+    /// The public key pins the offer under the signed match head. A local
+    /// choice must also survive any policy refresh before it is used.
+    /// Bind only consent relevant to this instruction. A change to funding
+    /// cannot withdraw a free End Turn or reopen a committed split.
+    pub fn execution_terms<'a>(
+        &'a self,
+        action: &'a Action,
+    ) -> (impl Serialize + 'a, impl Serialize + use<>) {
         use runner::{Choice, Pending};
         let source = self.offer_source(action).and_then(|uid| self.piece(uid));
         let mut review = match action {
@@ -273,12 +284,25 @@ impl Game {
         if let Some((old, _)) = self.historical_copy(action) {
             click.price.priority = old;
         }
-        (
+        let payment = pay::offered_payment(self, action);
+        let priced = self.funding.is_none()
+            && (payment.as_ref().is_some_and(|(_, n)| *n > 0)
+                || click.price.credits.is_some_and(|n| n > 0));
+        let programs =
+            self.side == crate::Side::Runner && (review.is_some() || click.offers_program_review());
+        let policy = self.automation();
+        let consent = (
+            priced && !policy.funding(self.side, false),
+            programs && self.runner_state.review_programs,
+            programs && !policy.finish_program_review(),
+            *action == Action::Answer(false) && self.group_break_declines(),
+        );
+        let offer = (
             self.choice_contract(action),
             source.map(Source::from),
             self.activation_offer(action, source),
             click.canonical(self),
-            pay::offered_payment(self, action),
+            payment,
             review,
             mode,
             self.answer_branch(action).map(answer_contract),
@@ -286,7 +310,8 @@ impl Game {
             reward,
             steal,
             self.encounter_install_terms(action),
-        )
+        );
+        (offer, consent)
     }
 
     fn steal_terms(&self, action: &Action) -> Option<(i16, u8, u8, u8, bool)> {
@@ -294,8 +319,14 @@ impl Game {
             self.accessed_card()
                 .and_then(|uid| self.piece(uid))
                 .map(|p| {
-                    let q = self.steal_quote(p);
-                    (q.fee, q.clicks, q.net, q.taxes.grip, q.card_cost.is_some())
+                    let due = self.steal_quote(p).due;
+                    (
+                        due.fee(),
+                        due.clicks(),
+                        due.net(),
+                        due.taxes.grip,
+                        due.has_card_cost(),
+                    )
                 })
         } else {
             None

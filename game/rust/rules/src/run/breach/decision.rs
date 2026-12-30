@@ -101,7 +101,7 @@ impl AccessDecision {
 
     pub fn credits(&self) -> Option<i16> {
         match self {
-            Self::Steal(q) => Some(q.fee),
+            Self::Steal(q) => Some(q.due.fee()),
             Self::Remove { credits, .. }
             | Self::Host { credits, .. }
             | Self::Trash {

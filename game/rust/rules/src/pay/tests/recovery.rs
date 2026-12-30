@@ -1283,7 +1283,10 @@ fn strongbox_and_heinlein_grid_let_the_runner_pay_for_napd_before_losing_the_poo
     g.apply(central).unwrap();
     let agenda = g.accessed_card().unwrap();
     let quote = g.steal_quote(g.piece(agenda).unwrap());
-    assert_eq!((quote.fee, quote.clicks, quote.available), (4, 1, 6));
+    assert_eq!(
+        (quote.due.fee(), quote.due.clicks(), quote.available),
+        (4, 1, 6)
+    );
     let steal = Action::Encounter(Choice::Steal);
     assert!(g.actions().contains(&steal));
 

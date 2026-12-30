@@ -285,7 +285,7 @@ fn bypass_shortcuts(g: &Game, r: &Run, out: &mut Vec<Action>) {
             // Older paused games offered an individual decline under a
             // suspended parent order. Keep that signed answer alongside
             // the joint shortcut, which still needs its own consent.
-            if !g.has_schedule() {
+            if !g.preserve_single_bypass_decline() {
                 out.retain(|a| {
                     !matches!(
                         a,

@@ -268,12 +268,37 @@ impl Game {
         Some(instruction)
     }
 
-    /// The saved capability and previously signed bypass answers depend on
-    /// the presence of the marker. An expired marker stays parked until
-    /// the caller returns, but offers no order and cannot choose a payout.
-    pub fn has_schedule(&self) -> bool {
-        self.queue.iter().any(|t| matches!(t, Task::Scheduled(_)))
-            || self.run.as_ref().is_some_and(|r| r.schedule.is_some())
+    /// These are precisely the locations covered by the original checkpoint
+    /// bit. Suspended encounter state has its own enclosing representation.
+    /// Do not extend this traversal to decide which instruction can run.
+    fn order_markers(&self) -> impl Iterator<Item = (OrderLocation, &Schedule)> {
+        self.run
+            .iter()
+            .filter_map(|r| r.schedule.as_ref().map(|s| (OrderLocation::Run, s)))
+            .chain(
+                self.queue
+                    .iter()
+                    .enumerate()
+                    .rev()
+                    .filter_map(|(i, task)| match task {
+                        Task::Scheduled(plan) => Some((OrderLocation::Stack(i), plan)),
+                        _ => None,
+                    }),
+            )
+    }
+
+    /// A parked or expired marker still occupies a checkpoint slot. Older
+    /// readers check equality with bit 2, even for an empty suffix.
+    pub fn requires_schedule_reader(&self) -> bool {
+        self.order_markers().next().is_some()
+    }
+
+    /// The old bypass menu kept a separately signed single decline when a
+    /// stack order was suspended. The child may add a joint decline alongside
+    /// it. A run order of its own is handled by the ordinary bypass rules.
+    pub(crate) fn preserve_single_bypass_decline(&self) -> bool {
+        self.order_markers()
+            .any(|(at, _)| matches!(at, OrderLocation::Stack(_)))
     }
 
     /// A nested access, encounter or run must leave the caller's stack

@@ -127,14 +127,14 @@ trait Price {
     fn prices(&self) -> impl Iterator<Item = Message>;
 }
 
-impl Price for run::StealQuote {
+impl Price for run::StealCost {
     fn printed_price(&self) -> Option<Message> {
-        if let Some(key) = self.card_cost {
+        if let Some(key) = self.card_cost() {
             Some(msg(key))
-        } else if self.net > self.taxes.net {
-            Some(number("{0} net damage", self.net - self.taxes.net))
+        } else if self.printed_net() > 0 {
+            Some(number("{0} net damage", self.printed_net()))
         } else {
-            (self.clicks > self.taxes.clicks).then(|| steal_clicks(self.clicks - self.taxes.clicks))
+            (self.printed_clicks > 0).then(|| steal_clicks(self.printed_clicks))
         }
     }
 
@@ -143,7 +143,7 @@ impl Price for run::StealQuote {
         [
             (self.taxes.net > 0).then(|| number("{0} net damage", self.taxes.net)),
             (clicks > 0).then(|| click_tax(clicks)),
-            (self.fee > 0).then(|| number("{0}₡", self.fee)),
+            (self.fee() > 0).then(|| number("{0}₡", self.fee())),
             self.printed_price(),
             return_grip(self.taxes.grip),
         ]
@@ -153,7 +153,7 @@ impl Price for run::StealQuote {
 }
 /// Use the same cost parts as the enabled access option.
 pub fn cost_message(quote: &run::StealQuote) -> Option<Value> {
-    Message::series(quote.prices()).map(|m| m.fields)
+    Message::series(quote.due.prices()).map(|m| m.fields)
 }
 
 fn steal_shortfall(fee: i16, available: i16) -> Message {
@@ -335,12 +335,12 @@ impl Board<'_> {
                     unpaid,
                 }) => (
                     *grip,
-                    credits.then(|| steal_shortfall(q.fee, q.available)),
+                    credits.then(|| steal_shortfall(q.due.fee(), q.available)),
                     unpaid_costs(p.id, unpaid),
                 ),
                 None => (false, None, None),
             };
-            let grip = grip_reason("steal", &q.taxes.grip_prints(), q.taxes.grip, short);
+            let grip = grip_reason("steal", &q.due.taxes.grip_prints(), q.due.taxes.grip, short);
             if let Some(hint) = grip
                 .into_iter()
                 .chain(money)
@@ -1429,11 +1429,11 @@ fn access_action(g: &Game, a: Choice) -> Value {
                     return Value::Null;
                 };
                 let title = nested("Steal {0}", printed(p.id));
-                let mut row = Message::series(std::iter::once(title).chain(q.prices()))
+                let mut row = Message::series(std::iter::once(title).chain(q.due.prices()))
                     .expect("steal label")
                     .action("choice");
-                if q.fee > 0 && crate::pay::ordinary(g) == g.runner.credits {
-                    row["poolAfter"] = (g.runner.credits - q.fee).into();
+                if q.due.fee() > 0 && q.available == g.runner.credits {
+                    row["poolAfter"] = (g.runner.credits - q.due.fee()).into();
                 }
                 row
             }
@@ -2011,8 +2011,8 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
                     let q = g.steal_quote(p);
                     if matches!(q.block, Some(run::StealBlock::Prohibited(_))) {
                         row["pickVerbMessage"] = msg("Access · can’t steal").fields;
-                    } else if q.taxes.net == 0 && q.taxes.clicks == 0 {
-                        let hint = match (q.fee, q.printed_price()) {
+                    } else if q.due.taxes.net == 0 && q.due.taxes.clicks == 0 {
+                        let hint = match (q.due.fee(), q.due.printed_price()) {
                             (0, Some(price)) => Some(nested("Access · {0} to steal", price)),
                             (cost, None) if cost > 0 => {
                                 Some(number("Access · {0}₡ to steal", cost))

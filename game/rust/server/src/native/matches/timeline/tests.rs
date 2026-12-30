@@ -20,13 +20,12 @@ use tokio_postgres::Client;
 
 #[test]
 fn caption_loss_cannot_change_a_signed_draw_or_publicize_a_private_bid() {
-    use super::super::plan::Choice;
     use super::{Chosen, Command, Decision};
     use trace7_live::manual::{Action, Side::*};
 
     let game = fixed_game("caption-identity", "boosted");
     let describe = |action, row| {
-        let selected = Choice::from(0).selected(&action).unwrap();
+        let selected = crate::native::matches::plan::Selected::ordinary(action);
         Decision {
             by: Corp,
             turn: 3,
@@ -107,7 +106,7 @@ fn start_answer_remains_a_pass_until_the_public_move_and_draw() {
         .position(|a| a["mode"] == "rd" && a["earlyAnswer"] == true)
         .unwrap();
     let before = game.clone();
-    let command = Command::select(&Choice::from(i), game.menu(Corp)).unwrap();
+    let command = Command::select(&Choice::single(&game, Corp, i).unwrap()).unwrap();
     let mut decision = command.describe(Corp, &before, Some(&opened));
     game.begin_recording();
     game.apply(Corp, game.revision(), i).unwrap();
@@ -282,8 +281,9 @@ async fn record(db: &mut Client) -> (Match, BTreeMap<i32, Original>) {
         // policy selection, oracle construction or reads from earlier steps.
         let start = Instant::now();
         let tx = db.transaction().await.unwrap();
+        let input = Input::pick(&game, side, index);
         point = m
-            .advance(&tx, &mut game, &point, side, Input::Move(index.into()))
+            .advance(&tx, &mut game, &point, side, input)
             .await
             .unwrap();
         m.persist(&tx).await.unwrap();
@@ -331,14 +331,9 @@ async fn record(db: &mut Client) -> (Match, BTreeMap<i32, Original>) {
     m.track(&game);
     let side = game.trusted_game().side;
     let restored_choice = game.menu(side)[alternate].clone();
+    let input = Input::pick(&game, side, alternate);
     let child = m
-        .advance(
-            &tx,
-            &mut game,
-            &previous,
-            side,
-            Input::Move(alternate.into()),
-        )
+        .advance(&tx, &mut game, &previous, side, input)
         .await
         .unwrap_or_else(|e| panic!("branch {parent}, {side:?}, {restored_choice:?}: {e}"));
     assert_eq!(child.parent, parent);

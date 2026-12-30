@@ -344,6 +344,21 @@ fn blackat_reads_the_actual_split_of_the_combined_break_payment() {
     }
 }
 
+fn older_installed_split(g: &Game, mut former: Box<interface::Payment>, card: Uid) -> Game {
+    // The earlier writer stored the chosen sacrifice below an ordinary
+    // balance. The signed funding question has to survive the upgrade.
+    let mut previous = g.clone();
+    previous.runner_state.interface_payments = false;
+    let mut funding = serde_json::to_value(&previous.funding).unwrap();
+    funding["resume"] = "Debit".into();
+    previous.funding = serde_json::from_value(funding).unwrap();
+    former.picked.push(card);
+    previous
+        .queue
+        .push(crate::effects::Task::ResolveInterface(former));
+    previous
+}
+
 /// :236 · Endless Hunger can spend credits on its target and refuses forged trash costs.
 #[test]
 fn a_trash_target_remains_installed_through_its_own_payment() {
@@ -363,7 +378,7 @@ fn a_trash_target_remains_installed_through_its_own_payment() {
         }
         assert_eq!(action(&g, &buy)["creditCost"], 3);
         g.apply(buy).unwrap();
-        let Some(runner::Pending::InterfaceCost(mut former)) = g.runner_pending.clone() else {
+        let Some(runner::Pending::InterfaceCost(former)) = g.runner_pending.clone() else {
             panic!("Missing installed cost");
         };
         // The private question is signed. Preserve the original field names,
@@ -379,18 +394,12 @@ fn a_trash_target_remains_installed_through_its_own_payment() {
         );
         let mut g = restore(&g);
         g.apply(Action::Runner(Pick(bank))).unwrap();
-        // A previous writer put the selected sacrifice under an ordinary
-        // debit. Preserve that question and its validation on reopen.
-        let mut previous = g.clone();
-        previous.runner_state.interface_payments = false;
-        let mut funding = serde_json::to_value(&previous.funding).unwrap();
-        funding["resume"] = "Debit".into();
-        previous.funding = serde_json::from_value(funding).unwrap();
-        former.picked.push(bank);
-        previous
-            .queue
-            .push(crate::effects::Task::ResolveInterface(former));
+        let mut previous = older_installed_split(&g, former, bank);
         let mut old = restore(&previous);
+        assert_eq!(
+            serde_json::to_value(old.decision_scope()).unwrap(),
+            serde_json::to_value(previous.decision_scope()).unwrap()
+        );
         old.apply(Action::Funding(3)).unwrap();
         old.apply(Encounter(Choice::Sub(1))).unwrap();
         assert_eq!(broken(&old), [1]);
@@ -423,6 +432,65 @@ fn a_trash_target_remains_installed_through_its_own_payment() {
         g.apply(Encounter(Choice::Sub(1))).unwrap();
         assert_eq!(broken(&g), [1]);
         assert_eq!(active(&g).unwrap().subs[1].by, Some(source));
+    }
+}
+
+#[test]
+fn an_older_installed_split_owns_only_the_components_still_due() {
+    let (mut g, _, rig) = position("enigma", &["endless_hunger", "daily_casts"], 10);
+    let account = g.runner.hand[0].uid;
+    let (source, card) = (rig[0], rig[1]);
+    begin(&mut g, true, true);
+    g.apply(Encounter(Choice::Interface(source))).unwrap();
+    let Some(runner::Pending::InterfaceCost(former)) = g.runner_pending.clone() else {
+        panic!("Missing installed cost");
+    };
+    g.apply(Action::Runner(Pick(card))).unwrap();
+    let previous = older_installed_split(&g, former, card);
+
+    // Both debits remain. The first observer must see the sacrifice gone,
+    // even with the previous writer's still-open funding question.
+    for mut split in [previous.clone(), restore(&previous)] {
+        let credits = split.runner.credits;
+        spend_overclock(&mut split, 2, 2);
+        assert_eq!(split.side, Corp);
+        assert_eq!(split.piece(account).unwrap().credits, 3);
+        assert!(split.runner.discard.iter().any(|p| p.uid == card));
+        assert!(broken(&split).is_empty());
+        let mut paid = restore(&split);
+        decline_damage(&mut paid);
+        assert_eq!(broken(&paid), [1]);
+        assert_eq!(paid.runner.credits, credits);
+        assert_eq!(paid.piece(account).unwrap().credits, 3);
+    }
+
+    // After the older writer spent the credits, a reaction could move
+    // the sacrifice. The debit stands. An unpaid card can't grant a break.
+    for (moved, reinstalled) in [(false, false), (true, false), (true, true)] {
+        let mut pending = previous.clone();
+        pending.funding = None;
+        pending.runner.credits -= 2;
+        let credits = pending.runner.credits;
+        let mut pending = restore(&pending);
+        if reinstalled {
+            reinstall(&mut pending, card);
+        } else if moved {
+            let target = pending.take(card).unwrap();
+            pending.runner.hand.push(target);
+        }
+        let mut resumed = restore(&pending);
+        resumed.resolve_forced().unwrap();
+        assert_eq!(resumed.runner.credits, credits);
+        assert_eq!(resumed.piece(account).unwrap().credits, 5);
+        assert_eq!(resumed.runner.discard.iter().any(|p| p.uid == card), !moved);
+        assert_eq!(
+            resumed.runner.hand.iter().any(|p| p.uid == card),
+            moved && !reinstalled
+        );
+        assert_eq!(resumed.rig.iter().any(|p| p.uid == card), reinstalled);
+        assert_eq!(broken(&resumed), if moved { vec![] } else { vec![1] });
+        assert!(resumed.rig.iter().any(|p| p.uid == source));
+        assert!(resumed.funding.is_none());
     }
 }
 

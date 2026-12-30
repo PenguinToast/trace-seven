@@ -53,15 +53,12 @@ fn timed(
     let prior = SIDES.map(|s| board::view(game, s));
     let before = game.clone();
     let token = before.trusted_game().disclosure();
-    let mut decision = Command::select(&Choice::from(index), menu)
+    let choice = Choice::single(game, side, index).unwrap();
+    let mut decision = Command::select(&choice)
         .unwrap()
         .describe(side, game, Some(&prior));
     game.begin_recording();
-    timing.configure(game);
-    timing.before_choice(game, index).unwrap();
-    timing.plan_approach(game, index, false).unwrap();
-    game.apply(side, game.revision(), index).unwrap();
-    timing.settle_move(game, Some(side)).unwrap();
+    choice.play_step(game, side, timing).unwrap();
     decision.finish(game, token);
     assert_eq!(decision.reversible, reversible, "{action:?}");
     let heist = game.trusted_game().heist.is_some();

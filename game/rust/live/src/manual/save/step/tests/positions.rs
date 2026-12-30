@@ -567,7 +567,8 @@ fn owned_play_and_live_recovery_agree_on_entropy_passes_and_recorded_effects() {
             let seat = g.side;
             match priority::policy(g, live.menu(seat), Mode::Smart, true) {
                 Decision::Stop => break,
-                Decision::Combine => {
+                Decision::Combine(responder) => {
+                    assert_eq!(responder, Mode::Smart);
                     live.combine().unwrap();
                     break;
                 }

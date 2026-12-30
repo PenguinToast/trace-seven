@@ -145,7 +145,7 @@ impl Lesson {
             })?;
             let option = game.menu(side).get(i).ok_or(INCOMPATIBLE)?;
             let choice = if step.keep.is_empty() {
-                Choice::from(i)
+                Choice::single(&game, side, i)?
             } else {
                 let mut keep = step.keep.clone();
                 let count = game
@@ -166,11 +166,9 @@ impl Lesson {
                 if !keep.is_empty() {
                     return Err(INCOMPATIBLE.into());
                 }
-                Choice::with_discards(i, ids)
+                Choice::planned(&game, side, i, super::plan::Plan::Discards(ids))?
             };
-            timing.configure(&mut game);
-            choice.apply(&mut game, side)?;
-            timing.settle(&mut game)?;
+            choice.play_step(&mut game, side, &mut timing)?;
         }
         let continues = matches!(self.key.as_str(), "corpGame" | "runnerGame" | "runnerTerms");
         if game.trusted_game().result() != (!continues).then_some(self.side.into()) {
@@ -280,7 +278,13 @@ impl Match {
             let view = game.observation(side)?;
             let i = guide.pick(&view)?;
             *point = self
-                .advance(tx, game, point, side, Input::Move(i.into()))
+                .advance(
+                    tx,
+                    game,
+                    point,
+                    side,
+                    Input::Move(Choice::single(game, side, i)?),
+                )
                 .await?;
         }
         Ok(())
@@ -299,8 +303,8 @@ impl Match {
         let v = game.observation(side)?;
         let menu = game.menu(side);
         let expected = menu.get(guide.pick(&v)?).ok_or(INCOMPATIBLE)?;
-        let selected = menu.get(choice.index).ok_or(INVALID)?;
-        let option = v.offers.get(choice.index).ok_or(INVALID)?;
+        let selected = choice.action();
+        let option = v.offers.get(choice.index(game)?).ok_or(INVALID)?;
         let allowed = step.accepts(&v, option);
         if selected != expected && !allowed {
             if side != guide.lesson.side {

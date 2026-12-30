@@ -356,8 +356,9 @@ fn access_menu(id: &str, smart: bool) -> ManualMatch {
 
 fn reply_fact(game: &ManualMatch, action: &Action) -> Value {
     let menu = game.menu(Runner);
-    let selected = Choice::from(menu.iter().position(|a| a == action).unwrap())
-        .selected(action)
+    let selected = Choice::single(game, Runner, menu.iter().position(|a| a == action).unwrap())
+        .unwrap()
+        .selected()
         .unwrap();
     let detail = Detail::ordinary(
         game.trusted_game(),

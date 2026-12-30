@@ -4,16 +4,16 @@ use super::*;
 
 impl Editor {
     pub(super) fn record_archives(&mut self, choice: BoardChoice, req: &Input) -> Result<()> {
-        let mut next = choice.into_archive_steps(&self.game)?;
-        let mut index = next(&self.game).ok_or(STALE)?;
+        let (mut step, mut next) = choice.steps(&self.game)?;
         loop {
             if self.moves.len() >= 300 {
                 return Err("A solution can have up to 300 decisions.".into());
             }
             let menu = super::super::menu::Menu::new(&self.game, self.side).ok_or(INVALID)?;
+            let index = step.index(&self.game)?;
             let record = json!(menu.record(index).ok_or(STALE)?);
             let before = state(&menu, self.side, Some(index));
-            self.apply(self.side, index.into())?;
+            self.apply(self.side, step)?;
             self.moves.push(record);
             self.states.push(before);
             let interrupted = self.game.trusted_game().side != self.side;
@@ -21,10 +21,10 @@ impl Editor {
             if interrupted || self.offer.is_some() {
                 break;
             }
-            let Some(i) = next(&self.game) else {
+            let Some(i) = next.next(&self.game) else {
                 break;
             };
-            index = i;
+            step = i;
         }
         Ok(())
     }

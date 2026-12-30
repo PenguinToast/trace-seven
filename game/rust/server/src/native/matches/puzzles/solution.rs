@@ -339,15 +339,13 @@ fn played_move(
             .map(|g| g.movement(actor.name()))
             .ok_or_else(|| UNAVAILABLE.into());
     }
-    if let Some(action) = game.menu(actor).get(choice.index)
-        && game.trusted_game().ordered_source(action).is_some()
-    {
+    let action = choice.action();
+    if game.trusted_game().ordered_source(action).is_some() {
         return playback::Group::ordered(game.trusted_game(), view, std::iter::once(action))
             .map(|g| g.movement(actor.name()))
             .ok_or_else(|| UNAVAILABLE.into());
     }
-    if let Some(action) = game.menu(actor).get(choice.index)
-        && let Ok(selection) = choice.selected(action)
+    if let Ok(selection) = choice.selected()
         && (selection.replacements().is_some() || selection.discards().is_some())
         && let Some(detail @ (playback::Detail::Install { .. } | playback::Detail::Discard { .. })) =
             playback::Detail::capture(game, &selection, || std::borrow::Cow::Borrowed(view))
@@ -382,12 +380,11 @@ fn played_move(
     }
     // A puzzle step selects a legal action. The matched action supplies
     // the same pre-decision facts as a live move, including printed modes.
-    if let Some(action) = game.menu(actor).get(choice.index)
-        && (g.reply(action).is_some()
-            || g.printed_choice(action).is_some()
-            || g.row_choice(action).is_some()
-            || matches!(action, trace7_live::manual::Action::Encounter(c) if g.access_quote(*c).is_some()))
-        && let Ok(selected) = choice.selected(action)
+    if (g.reply(action).is_some()
+        || g.printed_choice(action).is_some()
+        || g.row_choice(action).is_some()
+        || matches!(action, trace7_live::manual::Action::Encounter(c) if g.access_quote(*c).is_some()))
+        && let Ok(selected) = choice.selected()
         && let Some(detail) =
             playback::Detail::capture(game, &selected, || std::borrow::Cow::Borrowed(view))
                 .or_else(|| playback::Detail::ordinary(g, actor, &selected, "choice", &Value::Null))
@@ -395,9 +392,7 @@ fn played_move(
         return Ok(playback_move(detail.movement(actor.name())));
     }
     let mut fact = movement.clone();
-    if fact["kind"] == "select"
-        && let Some(action) = game.menu(actor).get(choice.index)
-    {
+    if fact["kind"] == "select" {
         if let Some(purpose) = g.selection_purpose(action) {
             fact["purpose"] = json!(purpose);
         } else if let Some(row) = fact.as_object_mut() {
@@ -581,8 +576,9 @@ fn replay(def: &Value, side: Side, line: usize, playback: Option<&Value>) -> Res
             }
             let choice = step.selection(&game)?;
             let view = game.view(actor).ok_or(UNAVAILABLE)?;
-            let label = board::caption(&view["actions"][choice.index]);
-            let pair = legacy::Pair::offered(&game, &step, choice.index, moves.get(used));
+            let index = choice.index(&game)?;
+            let label = board::caption(&view["actions"][index]);
+            let pair = legacy::Pair::offered(&game, &step, index, moves.get(used));
             let fact = played_move(&game, &view, movement, &choice)?;
             (choice, fact, label, pair)
         } else {
@@ -622,11 +618,8 @@ fn replay(def: &Value, side: Side, line: usize, playback: Option<&Value>) -> Res
         };
         let early = playback.is_some()
             && actor == side
-            && game
-                .menu(actor)
-                .get(choice.index)
-                .is_some_and(|a| game.trusted_game().early_answer(a));
-        let log = PendingLog::begin(&mut game, actor, choice.index)?;
+            && game.trusted_game().early_answer(choice.action());
+        let log = PendingLog::begin(&mut game, actor, &choice)?;
         choice
             .apply_scripted(&mut game, actor, &mut timing)
             .map_err(|_| UNAVAILABLE)?;

@@ -73,8 +73,9 @@ async fn exercise(db: &mut Client, periodic: bool) -> (Vec<(i32, usize)>, Vec<Va
             moves.push((m.head, index));
             let start = Instant::now();
             let tx = db.transaction().await.unwrap();
+            let input = Input::pick(&game, side, index);
             point = m
-                .advance(&tx, &mut game, &point, side, Input::Move(index.into()))
+                .advance(&tx, &mut game, &point, side, input)
                 .await
                 .unwrap();
             m.persist(&tx).await.unwrap();
@@ -314,8 +315,9 @@ async fn rewinding_before_the_first_new_move_preserves_the_pool_across_restarts(
                 .position(|a| matches!(a, Action::Keep | Action::Continue | Action::Credit))
                 .unwrap();
             let paid = matches!(game.menu(side)[index], Action::Credit);
+            let input = Input::pick(&game, side, index);
             point = m
-                .advance(&tx, &mut game, &point, side, Input::Move(index.into()))
+                .advance(&tx, &mut game, &point, side, input)
                 .await
                 .unwrap();
             if paid {
@@ -370,14 +372,9 @@ async fn rewinding_before_the_first_new_move_preserves_the_pool_across_restarts(
                     .iter()
                     .position(|a| *a == Action::Credit)
                     .unwrap();
+                let input = Input::pick(&before, Side::Corp, index);
                 reloaded
-                    .advance(
-                        &tx,
-                        &mut before,
-                        &point,
-                        Side::Corp,
-                        Input::Move(index.into()),
-                    )
+                    .advance(&tx, &mut before, &point, Side::Corp, input)
                     .await
                     .unwrap();
                 reloaded.persist(&tx).await.unwrap();

@@ -13,6 +13,23 @@ impl Game {
         }
     }
 
+    /// Only the current ability bill can consume this older outstanding
+    /// sacrifice. Leave the frame and its original return scope in place.
+    pub(crate) fn consume_interface_sacrifice(
+        &mut self,
+        source: Uid,
+        target: crate::InstallationId,
+    ) -> Result<()> {
+        let Some(Task::ResolveInterface(payment)) = self.active_top_mut() else {
+            return Err("Missing interface payment");
+        };
+        if payment.source != source || payment.outstanding_card()? != Some(target.uid) {
+            return Err("Invalid interface payment");
+        }
+        payment.picked.clear();
+        Ok(())
+    }
+
     pub(crate) fn paid_rez_mut(&mut self, uid: Uid) -> Option<(&mut corp::RezPrice, &mut bool)> {
         match self.active_top_mut()? {
             Task::RevealPaid {
@@ -119,16 +136,15 @@ impl Game {
         }
     }
 
-    pub(crate) fn replace_grip_loss(&mut self, uid: Uid) -> Result<()> {
-        let target = self.active_mut(|_, task| {
-            matches!(task, Task::DamageLosses { losses, .. } | Task::GripPayment { losses, .. }
-                if losses.contains(&uid))
-        });
-        match target {
-            Some(Task::DamageLosses { removed, .. } | Task::GripPayment { removed, .. })
-                if removed.is_none() =>
-            {
-                *removed = Some(uid);
+    pub(crate) fn set_grip_destination(
+        &mut self,
+        choice: crate::effects::HeapDestination,
+    ) -> Result<()> {
+        match self.active_top_mut() {
+            Some(
+                Task::DamageLosses { destination, .. } | Task::GripPayment { destination, .. },
+            ) if *destination == crate::effects::HeapDestination::Pending => {
+                *destination = choice;
                 Ok(())
             }
             _ => Err("Missing pending grip loss"),

@@ -156,7 +156,7 @@ fn a_planned_turn_order_rechecks_after_losing_money() {
     finish(&mut g);
     assert_eq!((g.runner.credits, g.runner.clicks), (1, 4));
     assert_eq!(g.piece(program).unwrap().used, None);
-    assert!(!g.has_schedule());
+    assert!(!g.requires_schedule_reader());
 }
 
 #[test]

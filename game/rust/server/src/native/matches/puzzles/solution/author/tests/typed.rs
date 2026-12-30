@@ -23,7 +23,7 @@ pub(super) fn capture(def: &Value, view: &Value, index: usize, plan: &Value) -> 
     assert!(menu.key_index(&format!("{key}x")).is_none());
     let step = super::super::recording(&menu, key, plan.as_object().unwrap())?;
     let offered = step.offered(&menu).ok()?;
-    assert!(menu.represents(&step, offered.index, index));
+    assert!(menu.represents(&step, offered.index(menu.game).unwrap(), index));
     let mut result = json!(step);
     board::omit_nulls(&mut result);
     Some(result)
@@ -42,7 +42,12 @@ fn a_placement_records_its_rule_even_when_the_view_omits_the_hint() {
         .iter()
         .position(|a| matches!(a, trace7_live::manual::Action::Play { .. }))
         .unwrap();
-    editor.apply(Side::Corp, play.into()).unwrap();
+    editor
+        .apply(
+            Side::Corp,
+            BoardChoice::single(&editor.game, Side::Corp, play).unwrap(),
+        )
+        .unwrap();
     let menu = Menu::new(&editor.game, Side::Corp).unwrap();
     let v = seat(&editor.game, Side::Corp, &editor.timing).unwrap();
     assert!(menu.seat.offers.len() > 1);
@@ -52,7 +57,10 @@ fn a_placement_records_its_rule_even_when_the_view_omits_the_hint() {
         assert!(v["actions"][i].get("pickPurpose").is_none());
         let recorded = menu.record(i).unwrap();
         assert_eq!(json!(recorded)["purpose"], "advance");
-        assert_eq!(recorded.offered(&menu).unwrap().index, i);
+        assert_eq!(
+            recorded.offered(&menu).unwrap().index(menu.game).unwrap(),
+            i
+        );
     }
 }
 
@@ -117,7 +125,12 @@ fn a_reversed_partition_cannot_be_saved_as_the_original_group_labels() {
             .iter()
             .position(|o| o.kind == kind)
             .unwrap();
-        editor.apply(Side::Corp, i.into()).unwrap();
+        editor
+            .apply(
+                Side::Corp,
+                BoardChoice::single(&editor.game, Side::Corp, i).unwrap(),
+            )
+            .unwrap();
     }
     check_offers(&editor.game, Side::Corp);
     let menu = Menu::new(&editor.game, Side::Corp).unwrap();

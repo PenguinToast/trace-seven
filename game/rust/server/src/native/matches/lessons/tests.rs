@@ -193,9 +193,12 @@ impl Walk {
         (seat, primary)
     }
 
+    fn pick(&self, index: usize) -> Choice {
+        Choice::single(&self.game, self.game.trusted_game().side, index).unwrap()
+    }
     fn submit(&mut self, choice: Choice) -> Result<Value> {
         let seat = self.seat();
-        let kind = seat.offers[choice.index].kind;
+        let kind = seat.offers[choice.index(&self.game)?].kind;
         let progress = self.session.follow(&self.game, seat.side, &choice)?;
         let slots = Slots::capture(&self.game);
         self.game.begin_revision((self.session.revision + 1) as u32);
@@ -213,9 +216,9 @@ impl Walk {
 
     fn play(&mut self, choice: Choice) {
         let actor = self.game.trusted_game().side;
-        self.timing.configure(&mut self.game);
-        choice.apply(&mut self.game, actor).unwrap();
-        self.timing.settle(&mut self.game).unwrap();
+        choice
+            .play_step(&mut self.game, actor, &mut self.timing)
+            .unwrap();
     }
 }
 

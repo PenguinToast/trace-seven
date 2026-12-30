@@ -225,7 +225,7 @@ fn a_start_trigger_cannot_follow_trope_through_a_simulchip_reinstall() {
             g.apply(Continue).unwrap();
         }
         g.apply(jack).unwrap();
-        assert!(g.run.is_none() && !g.has_schedule());
+        assert!(g.run.is_none() && !g.requires_schedule_reader());
         assert_eq!(g.piece(trope).unwrap().power, 0, "scheduled={scheduled}");
         if let Some(sibling) = sibling {
             assert_eq!(g.piece(sibling).unwrap().credits, 4);
@@ -289,7 +289,7 @@ fn an_interrupted_breach_protects_its_return_depth_and_has_its_own_joint_decline
     assert_eq!(g.runner.scored[0].uid, agenda);
     assert_eq!(g.corp.scored.len(), 2);
     assert!(g.run.is_none());
-    assert!(!g.has_schedule());
+    assert!(!g.requires_schedule_reader());
     assert_eq!(
         g.history(Runner)
             .unwrap()
@@ -325,7 +325,7 @@ fn a_nested_run_owns_only_its_bypass_order_and_returns_to_the_turn_order() {
         }
         let mut g = restore(&g);
         assert!(g.actions().contains(&Encounter(Order(alarm))));
-        assert!(g.has_schedule());
+        assert!(g.requires_schedule_reader());
         assert!(g.queued_order(Runner).is_none());
         let generation = g.generation;
         assert!(g.cancel_order(Runner).is_err());
@@ -347,9 +347,12 @@ fn a_nested_run_owns_only_its_bypass_order_and_returns_to_the_turn_order() {
         assert!(menu.contains(&Encounter(BypassDecline)));
         assert_eq!(menu.contains(&Encounter(SkipBypasses(second))), smart);
         assert!(g.cancel_order(Runner).is_err());
-        assert!(g.has_schedule());
+        assert!(g.requires_schedule_reader());
 
         let mut g = restore(&g);
+        assert!(g.preserve_single_bypass_decline());
+        assert!(g.queued_order(Runner).is_none());
+        assert_eq!(g.actions(), menu);
         if smart {
             let mut together = g.clone();
             together.apply(Encounter(SkipBypasses(second))).unwrap();
@@ -366,7 +369,7 @@ fn a_nested_run_owns_only_its_bypass_order_and_returns_to_the_turn_order() {
             g.apply(Continue).unwrap();
         }
         assert!(g.run.is_none());
-        assert!(!g.has_schedule());
+        assert!(!g.requires_schedule_reader());
         assert_eq!(g.runner.credits, before + 4);
         assert_eq!([a, b].map(|uid| g.piece(uid).unwrap().credits), [4, 4]);
         assert_eq!(

@@ -63,6 +63,26 @@ fn the_review_is_private_but_the_recorded_selection_keeps_both_original_targets(
         t.apply(Action::Continue);
     }
     let i = offer(&t, |a| matches!(a, Action::Install { .. }));
+    // An identical install at the same revision must not silently lose
+    // either a single requested review or the standing preference.
+    for key in ["review-programs", "stop/program-install/always", "windows"] {
+        let mut policy = Timing::smart();
+        policy.update(Runner, key).unwrap();
+        let mut game = t.game.clone();
+        policy.configure(&mut game);
+        let install = Selection::single(&game, Runner, i).unwrap();
+        let mut changed = game.clone();
+        assert!(
+            install
+                .clone()
+                .play_step(&mut changed, Runner, &mut Timing::smart())
+                .is_err()
+        );
+        assert_eq!(game.revision(), changed.revision());
+        assert_eq!(changed.trusted_game().runner.credits, 20);
+        install.play_step(&mut game, Runner, &mut policy).unwrap();
+        assert!(game.trusted_game().program_under_review().is_some());
+    }
     t.game
         .apply_review(Runner, t.game.revision(), i, None)
         .unwrap();
@@ -72,7 +92,7 @@ fn the_review_is_private_but_the_recorded_selection_keeps_both_original_targets(
     let ids: Vec<_> = g.rig.iter().map(|p| g.handle(p)).collect();
     let i = offer(&t, |a| *a == Action::Runner(Choice::Replace(g.rig[0].uid)));
     let choice = Selection::planned(&t.game, Runner, i, Plan::Install(ids.clone())).unwrap();
-    let selected = choice.selected(&t.game.menu(Runner)[i]).unwrap();
+    let selected = choice.selected().unwrap();
     let group = playback::Group::program_removals(g, selected.replacements().unwrap()).unwrap();
     choice.apply(&mut t.game, Runner).unwrap();
     let movement = group.movement("runner");

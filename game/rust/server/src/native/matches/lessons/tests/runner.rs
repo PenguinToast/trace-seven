@@ -17,7 +17,7 @@ impl Walk {
         )
         .unwrap();
         self.memory = answer.memory;
-        self.play(answer.index.into());
+        self.play(self.pick(answer.index));
     }
 }
 
@@ -38,7 +38,7 @@ fn undefended_hq_steal_costs_one_click_and_no_credits() {
                     .is_empty()
             );
         }
-        w.submit(i.into()).unwrap();
+        w.submit(w.pick(i)).unwrap();
     }
     let v = w.view(Runner);
     assert_eq!(v["winner"], "runner");
@@ -86,7 +86,7 @@ fn failed_probe_reveals_the_barrier_before_drawing_cleaver_and_stealing_twice() 
             assert_eq!((v.runner.points, v.runner.clicks), (0, 2));
             assert_eq!(w.view(Runner)["mission"]["progress"], json!([0]));
         }
-        let after = w.submit(i.into()).unwrap();
+        let after = w.submit(w.pick(i)).unwrap();
         if draw {
             assert!(has(&after["runner"]["hand"], "cleaver"));
         }
@@ -121,7 +121,7 @@ fn the_hq_trace_lesson_spends_bad_publicity_and_leaves_two_clicks_to_clear_tags(
                 i = v.offers.iter().position(|a| step.accepts(&v, a)).unwrap();
             }
             let a = &v.offers[i];
-            let view = w.submit(i.into()).unwrap();
+            let view = w.submit(w.pick(i)).unwrap();
             let runner = &view["runner"];
             let now = runner["tags"].as_i64().unwrap_or(0);
             if now != v.runner.tags {
@@ -177,7 +177,13 @@ fn guided_discards_protect_each_required_breaker_across_every_pair_of_copies() {
                     );
                     assert_eq!(v.hand.len(), 7);
                     let ids = [first, second].map(|j| v.hand[j].uid.clone());
-                    let choice = Choice::with_discards(i, ids.into());
+                    let choice = Choice::planned(
+                        &w.game,
+                        w.game.trusted_game().side,
+                        i,
+                        crate::native::matches::plan::Plan::Discards(ids.into()),
+                    )
+                    .unwrap();
                     let both = id(&v.hand[first]) == id(&v.hand[second])
                         && matches!(id(&v.hand[first]), Some("carmen" | "unity"));
                     let before = w.game.revision();
@@ -194,7 +200,7 @@ fn guided_discards_protect_each_required_breaker_across_every_pair_of_copies() {
                         let ice = v.run.as_ref().unwrap().ice.as_ref().unwrap();
                         breaks.push((print(a).unwrap(), id(ice).unwrap()));
                     }
-                    w.submit(i.into()).unwrap();
+                    w.submit(w.pick(i)).unwrap();
                 }
             }
             assert_eq!(breaks, [("carmen", "tithe"), ("cleaver", "palisade")]);
@@ -226,7 +232,7 @@ fn learn_terms(use_conduit: bool) -> Walk {
         if use_conduit && step.allow.is_some() {
             i = v.offers.iter().position(|a| step.accepts(&v, a)).unwrap();
         }
-        w.submit(i.into()).unwrap();
+        w.submit(w.pick(i)).unwrap();
     }
     assert_eq!(accesses, 1);
     let v = w.seat();
@@ -286,7 +292,7 @@ fn funding_conduit_adds_an_access_each_round_until_the_third_breach() {
             .or_else(|| by("end-turn"))
             .or_else(|| v.offers.iter().position(|a| a.answer == Some(true)))
             .unwrap_or(0);
-        w.play(index.into());
+        w.play(w.pick(index));
     }
     let v = w.view(Runner);
     assert_eq!(accesses, [1, 2, 3]);
@@ -345,7 +351,7 @@ fn declining_the_counter_leaves_one_access_on_the_next_basic_rd_run() {
                 assert_eq!(v.offers[i].server.as_deref(), Some("rd"));
             }
         }
-        w.play(i.into());
+        w.play(w.pick(i));
     }
     panic!("No second R&D breach: {path:?}");
 }
@@ -369,7 +375,7 @@ fn starter_remote_attack_can_draw_to_safety_and_still_afford_a_steal() {
             assert_eq!(a.access, Some("trash"));
             assert_eq!(trace7_ai::choose(&v, 2).unwrap(), i);
         }
-        w.submit(i.into()).unwrap();
+        w.submit(w.pick(i)).unwrap();
     }
     let v = w.seat();
     assert_eq!((v.side, v.turn), (Runner, 2));
@@ -412,7 +418,7 @@ fn starter_remote_attack_can_draw_to_safety_and_still_afford_a_steal() {
                     && (kind != "choice" || a.access == Some("steal"))
             })
             .unwrap_or_else(|| panic!("No {kind} at {}", here.phase));
-        w.play(i.into());
+        w.play(w.pick(i));
     }
     let after = w.seat();
     assert_eq!(

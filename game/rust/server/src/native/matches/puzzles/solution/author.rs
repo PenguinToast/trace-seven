@@ -138,12 +138,12 @@ fn state(menu: &Menu<'_>, solver: Side, index: Option<usize>) -> Value {
     summary
 }
 
-fn solver_state(menu: &Menu<'_>, step: &Step, choice: &BoardChoice) -> Value {
-    let mut summary = state(menu, menu.seat.side, Some(choice.index));
+fn solver_state(menu: &Menu<'_>, step: &Step, choice: &BoardChoice) -> Result<Value> {
+    let mut summary = state(menu, menu.seat.side, Some(choice.index(menu.game)?));
     if let Some(message) = preview::caption(menu, step, choice) {
         summary["caption"] = message;
     }
-    summary
+    Ok(summary)
 }
 
 fn caption(a: &Value) -> Value {
@@ -186,7 +186,7 @@ impl Action {
         let index = menu.key_index(&self.key).ok_or(STALE)?;
         let step = recording(menu, &self.key, &self.plan).ok_or(INVALID)?;
         let choice = step.offered(menu)?;
-        if !menu.represents(&step, choice.index, index) {
+        if !menu.represents(&step, choice.index(menu.game)?, index) {
             return Err(STALE.into());
         }
         Ok((step, choice))
@@ -263,12 +263,11 @@ impl Editor {
     }
 
     fn apply(&mut self, actor: Side, choice: BoardChoice) -> Result<()> {
-        let i = choice.index;
         self.revision += 1;
         if self.revision > 400 {
             return Err(INVALID.into());
         }
-        let log = PendingLog::begin(&mut self.game, actor, i)?;
+        let log = PendingLog::begin(&mut self.game, actor, &choice)?;
         choice.apply_scripted(&mut self.game, actor, &mut self.timing)?;
         self.last_log = self.logs.each_ref().map(Vec::len);
         log.finish(&self.game, &mut self.logs);
@@ -288,7 +287,10 @@ impl Editor {
             } else {
                 self.plan
                     .reply(g, self.game.menu(actor), revision)
-                    .map(Into::into)
+                    .map(|i| {
+                        BoardChoice::single(&self.game, actor, i).map(super::super::Reply::Move)
+                    })
+                    .transpose()?
             };
             let rule = self.plan.used(revision);
             let picked = match picked {
@@ -310,7 +312,8 @@ impl Editor {
             let choice = bot::puzzle_decision(&self.game, &mut self.memory, picked)?;
             if rule.is_some() || menu.seat.offers.len() > 1 || menu.requires_plan() {
                 let actions = self.game.menu(actor);
-                let selected = actions.get(choice.index).ok_or(INVALID)?;
+                let selected = choice.action();
+                let index = choice.index(&self.game)?;
                 let label = |offer| caption(&trace7_live::manual::view::action(g, offer));
                 let recorded = rule
                     .and_then(|i| self.plan.scripts[0].decisions.get(i))
@@ -319,7 +322,7 @@ impl Editor {
                     .and_then(|m| preview::caption(&menu, m, &choice))
                     .unwrap_or_else(|| label(selected));
                 let mut step = json!({"after":self.states.len(),"at":at.display(),"rule":rule,"caption":message,
-                    "state":state(&menu,self.side,Some(choice.index))});
+                    "state":state(&menu,self.side,Some(index))});
                 if rule
                     .and_then(|i| self.plan.scripts[0].decisions.get(i))
                     .is_some_and(|d| !d.matches_condition(g))
@@ -353,7 +356,7 @@ impl Editor {
                             Some(json!({"key":keys[j],"move":menu.record(j)?,"caption":label(o)}))
                         })
                         .collect::<Vec<_>>();
-                    let mut offer = json!({"step":step,"board":both(&self.game)?,"selected":keys[choice.index],"options":options});
+                    let mut offer = json!({"step":step,"board":both(&self.game)?,"selected":keys[index],"options":options});
                     if let Some(action) = &request.reply {
                         offer["preview"] = preview::reply(&menu, &self.timing, action)?;
                     }
@@ -413,15 +416,15 @@ impl Editor {
                 };
                 trace.push(json!({
                     "view":seat(&self.game, self.side, &self.timing)?,
-                    "step":m, "key":keys[choice.index], "parts":parts,
+                    "step":m, "key":keys[choice.index(&self.game)?], "parts":parts,
                     "selective":choice.break_subs().is_some(),
                 }));
             }
-            let before = solver_state(&menu, &m, &choice);
+            let before = solver_state(&menu, &m, &choice)?;
             let pair = super::legacy::Pair::offered(
                 &self.game,
                 &m,
-                choice.index,
+                choice.index(&self.game)?,
                 self.moves.get(self.states.len() + 1),
             );
             self.apply(self.side, choice)?;
@@ -452,7 +455,7 @@ impl Editor {
             if action.plan.contains_key("archives") {
                 return self.record_archives(choice, req);
             }
-            let before = solver_state(&menu, &step, &choice);
+            let before = solver_state(&menu, &step, &choice)?;
             self.apply(self.side, choice)?;
             self.moves.push(record);
             self.states.push(before);

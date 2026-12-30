@@ -43,13 +43,10 @@ impl Offer {
         match decision {
             D::Steal(quote) => {
                 let suppressed = g.suppressed(p.uid);
-                self.click_cost = quote.clicks.into();
-                let grip = quote.card_cost.is_some() && crate::corp_extra::selection::grip_cost(p);
+                self.click_cost = quote.due.clicks().into();
                 self.steal = Some(Steal {
                     points: g.steal_points(p, suppressed).unwrap_or_default(),
-                    cards: usize::from(quote.net)
-                        + usize::from(quote.taxes.grip)
-                        + usize::from(grip),
+                    cards: quote.due.required_grip(),
                     corp_copies: g.corp.scored.iter().filter(|c| c.id == p.id).count(),
                     suppressed,
                 });

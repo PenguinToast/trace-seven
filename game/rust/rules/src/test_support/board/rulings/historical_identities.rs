@@ -501,6 +501,6 @@ fn rebirth_keeps_a_scheduled_removal_through_an_intervening_question() {
         resolve(&mut branch, |b, a| card(b, a, copy));
         assert!(has(&branch.game.runner.discard, taka));
         assert!(has(&branch.game.runner.removed, copy));
-        assert!(!branch.game.has_schedule());
+        assert!(!branch.game.requires_schedule_reader());
     }
 }

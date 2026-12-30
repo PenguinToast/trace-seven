@@ -12,17 +12,18 @@ pub(super) use trace7_ai::choose;
 /// Scripted replies advance the same seat-limited memory as free choices.
 /// Only its first offer affects policy memory. Keep the full selection for play.
 fn decide(
+    game: &ManualMatch,
     view: &Observation,
     saved: &Memory,
     ctx: Context<'_>,
     scripted: Option<Choice>,
 ) -> Result<(Choice, Memory)> {
     if let Some(choice) = scripted {
-        let memory = trace7_ai::memory_after(view, saved, ctx, choice.index)?;
+        let memory = trace7_ai::memory_after(view, saved, ctx, choice.index(game)?)?;
         Ok((choice, memory))
     } else {
         let next = trace7_ai::decide(view, saved, ctx)?;
-        Ok((next.index.into(), next.memory))
+        Ok((Choice::single(game, view.side, next.index)?, next.memory))
     }
 }
 
@@ -38,7 +39,7 @@ pub(super) fn puzzle_decision(
         level: 2,
         ..Default::default()
     };
-    let (choice, next) = decide(&visible, memory, ctx, scripted)?;
+    let (choice, next) = decide(game, &visible, memory, ctx, scripted)?;
     *memory = next;
     Ok(choice)
 }
@@ -129,7 +130,7 @@ impl Match {
         let visible = game.observation(side)?;
         if let Some(index) = self.guided_bot(&visible)? {
             return Ok(Plan {
-                choice: index.into(),
+                choice: Reply::Move(Choice::single(game, side, index)?),
                 memory: point.memory.clone(),
             });
         }
@@ -165,12 +166,12 @@ impl Match {
         let saved = point.memory.as_deref().unwrap_or(&initial);
         let choose = || {
             if !self.neural() || scripted.is_some() {
-                return decide(&visible, saved, ctx, scripted);
+                return decide(game, &visible, saved, ctx, scripted);
             }
             let weights = crate::native::neural::weights()?;
             let identities = super::SIDES.map(|side| self.seats[side].deck.identity.as_deref());
             let (index, memory) = weights.decide(&visible, saved, ctx, identities)?;
-            Ok((index.into(), memory))
+            Ok((Choice::single(game, side, index)?, memory))
         };
         #[cfg(feature = "native-metrics")]
         let choose = || crate::native::metrics::game::thought(self, side, choose);

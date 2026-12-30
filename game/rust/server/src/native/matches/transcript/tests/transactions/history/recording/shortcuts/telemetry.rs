@@ -59,7 +59,8 @@ async fn attack(m: &mut Match, tx: &Transaction<'_>) {
                 row["kind"] == kind && (kind != "run" || row["server"] == "rd")
             })
             .unwrap_or_else(|| panic!("expected {kind} at step {} in {side:?} {menu:?}", m.head));
-        point = Box::pin(m.advance(tx, &mut game, &point, side, Input::Move(index.into())))
+        let input = Input::pick(&game, side, index);
+        point = Box::pin(m.advance(tx, &mut game, &point, side, input))
             .await
             .unwrap();
     }

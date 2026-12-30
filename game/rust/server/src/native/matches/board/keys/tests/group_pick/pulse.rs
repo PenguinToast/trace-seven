@@ -225,7 +225,7 @@ fn reversed_groups_bind_the_request_to_this_partition_and_its_private_caption() 
     assert_eq!(options, solver_options(&legacy));
     assert!(options.iter().all(|m| m.get("amount").is_none()));
     let choice = parsed.resolve(&m, &g, Corp).unwrap();
-    let selected = choice.selected(&g.menu(Corp)[choice.index]).unwrap();
+    let selected = choice.selected().unwrap();
     let state = g.trusted_game();
     let label =
         trace7_live::manual::view::action(state, &selected.presentation(state))["labelMessage"]
@@ -242,7 +242,7 @@ fn reversed_groups_bind_the_request_to_this_partition_and_its_private_caption() 
         .unwrap()
         .resolve(&m, &g, Runner)
         .unwrap();
-    let answer = &g.menu(Runner)[choice.index];
-    let selected = choice.selected(answer).unwrap();
+    let answer = choice.action();
+    let selected = choice.selected().unwrap();
     assert_eq!(selected.presentation(g.trusted_game()).as_ref(), answer);
 }

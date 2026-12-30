@@ -81,6 +81,11 @@ impl ManualMatch {
         write_offer(&self.game, action, out);
     }
 
+    pub fn write_execution_terms(&self, action: &Action, out: &mut Vec<u8>) {
+        out.clear();
+        ciborium::into_writer(&self.game.execution_terms(action), out).expect("bound offer");
+    }
+
     /// Persist only the elected commitment, independently of live menu
     /// identity and presentation fields.
     pub fn write_payment_v1(&self, out: impl Write) -> Option<()> {
@@ -186,7 +191,7 @@ fn decompress(mut d: Decompress, body: &[u8], len: usize) -> Result<Vec<u8>, Fai
 fn capabilities(g: &Game) -> u64 {
     u64::from(g.objective.is_some())
         | (u64::from(g.mission.is_some()) << 1)
-        | (u64::from(g.has_schedule()) << 2)
+        | (u64::from(g.requires_schedule_reader()) << 2)
         | (u64::from(g.queued_start().is_some()) << 3)
         | (u64::from(g.runner_state.installation_ids) << 4)
         | (u64::from(g.runner_state.paid_moves) << 5)

@@ -154,7 +154,7 @@ impl Table {
             .unwrap()
             .resolve(&self.meta, &self.game, side)
             .unwrap();
-        let decision = Command::select(&choice, self.game.menu(side))
+        let decision = Command::select(&choice)
             .unwrap()
             .describe(side, &self.game, None);
         choice.apply(&mut self.game, side).unwrap();
@@ -195,7 +195,7 @@ impl Table {
             .unwrap()
             .resolve(&self.meta, &restored, side)
             .unwrap();
-        let command = Command::select(&choice, restored.menu(side)).unwrap();
+        let command = Command::select(&choice).unwrap();
         let (bytes, _) = b.save_step(&restored, &command, None).unwrap();
         let frame = b.open_step(&bytes, None).unwrap();
         let (record, command): (_, Command) = b.read_step(&frame).unwrap();

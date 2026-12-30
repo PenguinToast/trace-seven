@@ -29,11 +29,46 @@ pub enum Mode {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Decision {
+pub enum Decision<P = usize> {
     Stop,
-    /// The index of the sole consent being exercised, never a menu default.
-    Pass(usize),
-    Combine,
+    /// The sole consent being exercised. A policy returns a position scoped
+    /// to the inspected menu. The driver may bind it to an owned action.
+    Pass(P),
+    /// Carry the authorization that permits folding the response window.
+    Combine(Mode),
+}
+
+impl<P> Decision<P> {
+    pub fn map_pass<T>(self, bind: impl FnOnce(P) -> T) -> Decision<T> {
+        match self {
+            Self::Pass(p) => Decision::Pass(bind(p)),
+            Self::Stop => Decision::Stop,
+            Self::Combine(mode) => Decision::Combine(mode),
+        }
+    }
+}
+
+/// Settle one priority cascade. Only automatic moves consume budget.
+/// Both a stop and a combined offer return control to the player, even
+/// immediately after the final permitted pass. Never execute a pass beyond
+/// the limit. No pending pass or authorization survives a menu change.
+pub fn settle<S, P, E: From<&'static str>>(
+    state: &mut S,
+    mut remaining: usize,
+    mut decide: impl FnMut(&mut S) -> Decision<P>,
+    mut pass: impl FnMut(&mut S, P) -> Result<(), E>,
+    combine: impl FnOnce(&mut S, Mode) -> Result<(), E>,
+) -> Result<(), E> {
+    loop {
+        match decide(state) {
+            Decision::Stop => return Ok(()),
+            Decision::Combine(responder) => return combine(state, responder),
+            Decision::Pass(answer) => {
+                remaining = remaining.checked_sub(1).ok_or("Priority did not settle")?;
+                pass(state, answer)?;
+            }
+        }
+    }
 }
 
 /// The instruction that opened this window. A consumed hold is distinct
@@ -1181,7 +1216,7 @@ pub fn discloses(g: &Game, actor: Side, menu: &[Action], mode: Mode, decision: D
     if mode == Mode::Smart && matches!(decision, Decision::Pass(_)) && g.kept_start() {
         return true;
     }
-    if decision == Decision::Combine {
+    if matches!(decision, Decision::Combine(_)) {
         return !g.passed && actor == g.side && private_timing(g, actor.other(), mode, window);
     }
     if g.side == actor {
@@ -1246,7 +1281,7 @@ pub fn policy_with_responder(g: &Game, menu: &[Action], mode: Mode, responder: M
         && mode == Mode::Smart
         && g.can_combine_with(responder)
     {
-        return Decision::Combine;
+        return Decision::Combine(responder);
     }
     // The combined pass also commits the Runner's movement. Losing the
     // option to jack out does not automatically commit that decision.
@@ -1539,6 +1574,74 @@ mod tests {
     }
 
     #[test]
+    fn smart_budget_charges_passes_but_never_the_decision_they_reach() {
+        use crate::DecisionPoint;
+        use Side::{Corp, Runner};
+
+        let mut g = table();
+        g.side = Corp;
+        g.active = Corp;
+        g.phase = Phase::Mulligan;
+        let opening = g.corp.hand.len();
+        for _ in 0..2 {
+            g.apply(Action::Keep).unwrap();
+        }
+
+        // The second pass causes the mandatory draw. Refuse it before
+        // advancing the board if the first pass spent our whole budget.
+        let mut short = g.clone();
+        let result = settle(
+            &mut short,
+            1,
+            |g| {
+                let mut menu = g.actions();
+                policy(g, &menu, Mode::Smart, true).map_pass(|i| menu.swap_remove(i))
+            },
+            |g, action| g.follow_up_automatic(action).map(drop),
+            Game::combine_with,
+        );
+        assert!(result.is_err());
+        assert_eq!((short.phase, short.side), (Phase::Start, Runner));
+        assert_eq!(short.corp.hand.len(), opening);
+
+        // Two passes, only the last pass, or just the combined offer.
+        // None of these paths may require another budget unit to inspect it.
+        for (limit, expected) in [(2, [1, 1]), (1, [0, 1]), (0, [0, 0])] {
+            let (point, passes) = DecisionPoint::new(g.clone())
+                .settle_smart_with_limit(limit)
+                .unwrap();
+            assert_eq!(passes, expected);
+            assert!(point.game().combined());
+            assert_eq!(point.game().side, Corp);
+            assert_eq!(point.game().corp.hand.len(), opening + 1);
+            assert_eq!(point.game().corp.clicks, 3);
+            assert!(point.menu().contains(&Action::Credit));
+            if limit != 0 {
+                g.apply(Action::Continue).unwrap();
+            }
+        }
+    }
+
+    #[test]
+    fn smart_last_pass_reaches_an_uncombined_click_and_stays_there_at_zero() {
+        let mut g = table();
+        g.apply(Action::Credit).unwrap();
+        g.apply(Action::Continue).unwrap();
+        assert_eq!((g.phase, g.side), (Phase::Response, Side::Corp));
+        let point = crate::DecisionPoint::new(g);
+        assert!(point.clone().settle_smart_with_limit(0).is_err());
+        let (point, passes) = point.settle_smart_with_limit(1).unwrap();
+        assert_eq!(passes, [1, 0]);
+        let (point, none) = point.settle_smart_with_limit(0).unwrap();
+        assert_eq!(none, [0, 0]);
+        assert_eq!(point.game().phase, Phase::Action);
+        assert!(!point.game().combined());
+        assert_eq!(point.game().side, Side::Runner);
+        assert_eq!(point.game().runner.clicks, 3);
+        assert_eq!(point.game().runner.credits, 13);
+    }
+
+    #[test]
     fn smart_opening_reaches_first_click_only_after_mandatory_draw() {
         let mut g = table();
         g.side = Side::Corp;
@@ -1559,7 +1662,7 @@ mod tests {
         assert_eq!(g.corp.hand.len(), opening + 1);
         assert_eq!(
             policy(&g, &g.actions(), Mode::Smart, true),
-            Decision::Combine
+            Decision::Combine(Mode::Smart)
         );
         g.combine().unwrap();
         assert_eq!(g.side, Side::Corp);

@@ -60,7 +60,8 @@ async fn corp(db: &mut Client, id: &str, a: Action) {
     let mut m = Match::load(&tx, id, "first", true).await.unwrap();
     let (mut g, head) = m.position(&tx, m.head).await.unwrap();
     let i = g.menu(Corp).iter().position(|choice| *choice == a).unwrap();
-    m.advance_one(&tx, &mut g, &head, Corp, Input::Move(i.into()))
+    let choice = crate::native::matches::plan::Choice::single(&g, Corp, i).unwrap();
+    m.advance_one(&tx, &mut g, &head, Corp, Input::Move(choice))
         .await
         .unwrap();
     m.persist(&tx).await.unwrap();

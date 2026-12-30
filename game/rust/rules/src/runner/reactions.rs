@@ -1438,14 +1438,12 @@ impl Observer {
 }
 
 impl Game {
-    /// An unchosen observer waiting for a sibling must not follow a
-    /// reinstalled copy. Leave the stack frame at its original return
-    /// depth. Already chosen instructions and open costs have their own
-    /// continuations, separate from the waiting group.
-    pub(crate) fn retire_runner_observers(&mut self, piece: &Piece) {
+    /// A new installation inherits neither stale reactions nor unpaid
+    /// obligations. Leave the stack frame at its original return depth.
+    pub(crate) fn retire_runner_installation(&mut self, piece: &Piece) {
         let uid = piece.uid;
         let run_source = self.run.as_ref().and_then(|r| r.source);
-        self.queue.retire_observers(uid, |t| {
+        self.queue.retire_installation(uid, |t| {
             !(t.event == Event::BeforeTrace && crate::trace::reducer(piece))
                 && matches!(
                     Observer::for_event(t.event, uid, run_source),

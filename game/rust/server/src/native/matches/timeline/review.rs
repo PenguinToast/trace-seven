@@ -51,9 +51,9 @@ impl Review {
 impl Review {
     pub(in super::super) fn from_menu(before: &ManualMatch, after: &mut Point, index: usize) {
         let side = before.trusted_game().side;
-        let choice = super::super::plan::Choice::from(index);
+        let choice = super::super::plan::Choice::single(before, side, index).unwrap();
         after.decision = Some(
-            super::Command::select(&choice, before.menu(side))
+            super::Command::select(&choice)
                 .unwrap()
                 .describe(side, before, None),
         );

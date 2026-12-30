@@ -702,13 +702,13 @@ fn two_equal_prices_on_one_breaker_preserve_the_printed_activation() {
             .unwrap();
         assert_ne!(legacy.variant.as_ref(), Some(&old));
         legacy.variant = Some(old);
-        assert_eq!(legacy.offered(&menu).unwrap().index, restored.index);
+        assert_eq!(legacy.offered(&menu).unwrap().action(), restored.action());
         if terms.activation() == action {
             assert_eq!(record, &quick["moves"][1]);
-            assert_eq!(&actions[restored.index], full);
+            assert_eq!(restored.action(), full);
         } else {
             assert_ne!(record, &quick["moves"][1]);
-            assert_eq!(&actions[restored.index], action);
+            assert_eq!(restored.action(), action);
         }
         distinct += 1;
     }

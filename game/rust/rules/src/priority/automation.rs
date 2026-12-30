@@ -98,6 +98,10 @@ impl Automation<'_> {
         !needs_consent && !self.game.manual_funding[side as usize]
     }
 
+    pub(crate) fn finish_program_review(&self) -> bool {
+        self.smart(Side::Runner) && !self.game.runner_state.always_review_programs
+    }
+
     pub(crate) fn selection(&self, menu: &[Action]) -> Option<usize> {
         let g = self.game;
         if let Some(index) = g.automatic_run_choice(menu) {
@@ -105,9 +109,8 @@ impl Automation<'_> {
         }
         // Finish a memory shortage as soon as the install fits unless the
         // Runner explicitly requested a review of the remaining options.
-        if self.smart(Side::Runner)
+        if self.finish_program_review()
             && g.side == Side::Runner
-            && !g.runner_state.always_review_programs
             && matches!(
                 &g.runner_pending,
                 Some(runner::Pending::Memory {

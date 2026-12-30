@@ -9,6 +9,18 @@ use crate::{
 };
 use serde_json::{Value, from_slice, to_vec};
 
+#[track_caller]
+fn settle_priority(g: &mut Game, limit: usize, decide: impl FnMut(&mut Game) -> Decision<Action>) {
+    priority::settle(
+        g,
+        limit,
+        decide,
+        |game, action| game.follow_up_automatic(action).map(drop),
+        Game::combine_with,
+    )
+    .unwrap();
+}
+
 mod agenda;
 mod agenda_audit;
 mod asset_audit;
@@ -57,33 +69,21 @@ impl Board {
     fn present(&mut self) {
         // Apply the same automatic passes as a Smart game. Always stop on
         // an actual decision, even if the next test selector would miss it.
-        for _ in 0..64 {
-            let actions = self.game.actions();
-            let hold = self.held_window.is_some_and(|(seat, window)| {
-                seat == self.game.side && self.game.window() == Some(window)
-            });
+        settle_priority(&mut self.game, 64, |g| {
+            let mut actions = g.actions();
+            let hold = self
+                .held_window
+                .is_some_and(|(seat, window)| seat == g.side && g.window() == Some(window));
             let mode = if hold { Mode::Always } else { Mode::Smart };
-            match priority::policy(&self.game, &actions, mode, !hold) {
-                Decision::Stop => return,
-                Decision::Combine => self.game.combine().unwrap(),
-                Decision::Pass(i) => {
-                    let mut revealed = std::mem::take(&mut self.game.revealed);
-                    let mut looks = std::mem::take(&mut self.game.looks);
-                    self.game.apply_automatic(actions[i].clone()).unwrap();
-                    revealed.append(&mut self.game.revealed);
-                    self.game.revealed = revealed;
-                    for (prior, next) in looks.iter_mut().zip(&mut self.game.looks) {
-                        prior.append(next);
-                    }
-                    self.game.looks = looks;
-                }
-            }
-        }
-        panic!("automatic passes never yielded a menu");
+            priority::policy(g, &actions, mode, !hold).map_pass(|i| actions.swap_remove(i))
+        });
     }
 
     pub fn reopen(&self) -> Self {
-        let mut game: Game = from_slice(&to_vec(&self.game).unwrap()).unwrap();
+        self.reopen_saved(from_slice(&to_vec(&self.game).unwrap()).unwrap())
+    }
+
+    fn reopen_saved(&self, mut game: Game) -> Self {
         game.bind(&self.seed, self.game.formats.each_ref().map(String::as_str))
             .unwrap();
         let other = Self {

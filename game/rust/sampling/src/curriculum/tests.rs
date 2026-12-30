@@ -147,6 +147,44 @@ fn pilot(stage: Stage) -> Sample {
     curriculum(&format!("pilot/{i}"), i, Standard, Smart).unwrap()
 }
 
+#[test]
+fn movement_offers_a_real_exit_in_both_combined_and_separate_windows() {
+    let i = STAGES.iter().position(|&s| s == Defend).unwrap();
+    for mode in [Smart, Mode::Always] {
+        let mut g = curriculum(&format!("pilot/{i}"), i, Standard, mode)
+            .unwrap()
+            .game;
+        let points = g.runner.points;
+        let launch = first_run(&mut g, mode).unwrap();
+        g.apply(launch).unwrap();
+        let mut menu = settle(&mut g, mode).unwrap();
+        // Pass the unrezzed guard. Manual play must still pass both movement
+        // windows before choosing whether to proceed to the agenda.
+        for _ in 0..16 {
+            if g.continue_approaches() {
+                break;
+            }
+            assert!(menu.contains(&Action::Continue));
+            g.apply(Action::Continue).unwrap();
+            menu = settle(&mut g, mode).unwrap();
+        }
+        assert!(g.continue_approaches());
+        assert_eq!(run::combined_movement(&g), mode == Smart);
+        assert!(menu.contains(&Action::Continue));
+        let exit = Action::Encounter(Choice::JackOut);
+        assert!(menu.contains(&exit));
+        g.apply(exit).unwrap();
+        if mode == Smart {
+            assert_eq!(g.side, Corp);
+            assert!(g.movement_queued(Runner));
+            g.apply(Action::Continue).unwrap();
+        }
+        assert!(g.run.is_none());
+        assert_eq!(g.runner.points, points);
+        assert!(!g.is_finished());
+    }
+}
+
 fn play(g: &mut Game, action: Action, timing: Mode) {
     assert!(
         g.legal_actions().contains(&action),

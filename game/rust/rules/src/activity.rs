@@ -1333,7 +1333,7 @@ impl Game {
             .chain(self.pending_trigger_receipts())
             .chain(
                 self.runner_state
-                    .heap_targets
+                    .staged_heap
                     .iter()
                     .filter_map(|target| target.parent)
                     .flat_map(EventRef::receipts),

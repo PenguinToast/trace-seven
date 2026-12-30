@@ -2877,5 +2877,12 @@
     "changes": [
       "In older saved games, play now continues if a reaction stops the Runner from paying the rest of a steal cost. The agenda stays in place and earlier payments stand."
     ]
+  },
+  {
+    "id": "unfinished-ability-costs",
+    "title": "Unfinished ability costs",
+    "changes": [
+      "In older saves, if the Runner can no longer finish paying to break a subroutine or trash an accessed card, the ability now stops and earlier payments stand."
+    ]
   }
 ]

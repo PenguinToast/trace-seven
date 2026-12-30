@@ -13,9 +13,9 @@ use trace7_rules::{
     Action, Game, Phase,
     cards::{self, Modifier},
     definition,
-    priority::{self, Decision, Mode},
+    priority::{self, Mode},
     puzzle::analysis::{Installed, Piles, Position, Server},
-    run::Choice,
+    run::{self, Choice},
 };
 
 type Result<T> = std::result::Result<T, &'static str>;
@@ -126,25 +126,40 @@ impl Sampler {
     }
 }
 
-/// Resolve only priority answers authorized by the selected policy. Never
-/// choose a substantive action, even if there is only one.
+/// Use the actual decision at each step. On a combined movement offer,
+/// Continue commits to moving onward, so Jack Out must be offered beside it.
+/// Only answers authorized by the selected policy may advance automatically.
 pub fn settle(game: &mut Game, timing: Mode) -> Result<Vec<Action>> {
-    for _ in 0..128 {
-        let menu = game.legal_actions();
-        match priority::policy_with_responder(game, &menu, timing, timing) {
-            Decision::Stop => return Ok(menu),
-            Decision::Pass(i) => {
-                game.apply_automatic(menu[i].clone())?;
-            }
-            Decision::Combine => game.combine_with(timing)?,
-        }
-    }
-    Err("Priority did not settle")
+    let menu = game.actions();
+    let mut position = (game, menu);
+    priority::settle(
+        &mut position,
+        128,
+        |(game, menu)| priority::policy_with_responder(game, menu, timing, timing),
+        |(game, menu), i| -> Result<()> {
+            *menu = game.follow_up_automatic(menu.swap_remove(i))?;
+            Ok(())
+        },
+        |(game, menu), responder| {
+            game.combine_with(responder)?;
+            *menu = game.actions();
+            Ok(())
+        },
+    )?;
+    Ok(position.1)
 }
 
-fn start(seed: &str, pair: Pair, position: Position, timing: Mode) -> Result<Game> {
+/// Choose the same timing for both seats before the first action. Entering
+/// a movement window pins whether the pass and the destination are combined.
+fn open(seed: &str, pair: Pair, position: Position, timing: Mode) -> Result<Game> {
     let mut game = position.open(seed, pair.map(List::deck))?;
-    settle(&mut game, timing)?;
+    let manual = timing == Mode::Always;
+    let smart = timing == Mode::Smart;
+    run::configure(&mut game, [manual; 2]);
+    game.manual_funding = [manual; 2];
+    game.set_start_smart([smart; 2]);
+    game.set_encounter_smart([smart; 2]);
+    run::set_smart(&mut game, smart, [smart; 2]);
     Ok(game)
 }
 
@@ -153,11 +168,9 @@ pub fn curriculum(seed: &str, index: usize, pool: Pool, timing: Mode) -> Result<
     let mut random = Sampler::new(seed);
     for pair in random.pairs(pool, index / STAGES.len(), false)? {
         if let Some(position) = random.position(pair, stage, None, false) {
-            return Ok(Sample {
-                game: start(seed, pair, position, timing)?,
-                pair,
-                stage,
-            });
+            let mut game = open(seed, pair, position, timing)?;
+            settle(&mut game, timing)?;
+            return Ok(Sample { game, pair, stage });
         }
     }
     Err("No compatible training position")
@@ -260,7 +273,7 @@ pub fn breaker_lesson(
             position.runner.credits -= gear.breaker.card().cost.ok_or("Expected breaker cost")?;
             position.clicks -= 1;
         }
-        let mut game = position.open(seed, pair.map(List::deck))?;
+        let mut game = open(seed, pair, position, timing)?;
         let required = if let Some(offset) = offset {
             let quoted = price(game.clone(), gear.breaker, timing)?;
             game.runner.credits = quoted + offset;

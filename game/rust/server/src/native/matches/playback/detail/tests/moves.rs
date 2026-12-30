@@ -1,6 +1,6 @@
 use super::*;
 use crate::native::matches::{
-    plan::Choice as Resolved,
+    plan::Selected,
     playback::{self, Batch, Group},
 };
 use trace7_live::manual::{
@@ -9,7 +9,7 @@ use trace7_live::manual::{
 };
 
 fn capture(g: &Game, side: Side, action: Action) -> Detail {
-    let selected = Resolved::from(0).selected(&action).unwrap();
+    let selected = Selected::ordinary(action);
     Detail::ordinary(g, side, &selected, "choice", &json!({"key":"old caption"})).unwrap()
 }
 
@@ -53,7 +53,7 @@ fn a_waived_destination_records_zero_while_a_split_waits_for_the_allocation() {
             let action = &m.menu(Corp)[index];
             let ordinary = capture(g, Corp, action.clone()).movement("corp");
             let keep = Choice::planned(&m, Corp, index, Plan::Install(vec![])).unwrap();
-            let selected = keep.selected(action).unwrap();
+            let selected = keep.selected().unwrap();
             let detail = Detail::capture(&m, &selected, || unreachable!()).unwrap();
             let grouped = detail.movement("corp");
             let message = playback::messages::english(&detail.message()).unwrap();

@@ -178,7 +178,7 @@ impl State {
     }
 
     pub(crate) fn pending_heap(&self, uid: Uid) -> bool {
-        self.heap_targets.iter().any(|target| target.uid == uid)
+        self.staged_heap.iter().any(|target| target.uid == uid)
     }
 }
 
@@ -207,10 +207,14 @@ pub struct State {
     pub(crate) suffered_meat: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) suffered_net: Option<u32>,
-    /// Physical targets of one trash instruction, including hosted cards
-    /// lost by rule. Discard reactions are held until the choice is final.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) heap_targets: Vec<PendingHeapTarget>,
+    /// Only already detached cards need a snapshot of their origin. Losses
+    /// still in hand and a resolving play belong to their stack instructions.
+    #[serde(
+        default,
+        rename = "heap_targets",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub(crate) staged_heap: Vec<PendingHeapTarget>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) muted: Vec<(Uid, u32)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

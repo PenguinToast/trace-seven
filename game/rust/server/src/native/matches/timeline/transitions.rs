@@ -1,7 +1,7 @@
 //! Exercise siblings the fixture author did not select. Compare the ordinary
 //! move on the original parent with the same signed decision on a cold parent.
 //! No synthetic action or journal is committed to the running fixture.
-use super::{ManualMatch, Match, SIDES, Side, board};
+use super::{Command, ManualMatch, Match, SIDES, Side, Timing, board};
 use crate::native::matches::plan::{self, Request};
 use trace7_live::manual::{Action, Activity, Binding, Occurrence};
 
@@ -27,7 +27,7 @@ pub(in crate::native::matches) fn check(
         let input = serde_json::json!({"key":signed.key(i)});
         let choice = resolve(&input)
             .unwrap_or_else(|e| panic!("{}: {action:?} after restore: {e}", at.seed));
-        assert_eq!(&resumed.menu(side)[choice.index], action);
+        assert_eq!(choice.action(), action);
         direct.begin_recording();
         resumed.begin_recording();
         direct
@@ -49,6 +49,7 @@ pub(in crate::native::matches) fn check(
             reviews += usize::from(compare_review(live, side, i, &direct, at));
         }
     }
+    let timed = [false, true].map(|smart| timed_siblings(table, cold, smart));
     let bill = live.trusted_game().funding.is_some();
     if bill {
         split(live, at);
@@ -56,11 +57,82 @@ pub(in crate::native::matches) fn check(
     let groups = picks(table, &signed, live, cold, at);
     if std::env::var_os("TRACE7_TRANSITIONS").is_some() {
         eprintln!(
-            "transitions {} {reviews} {} {groups} {suspended}",
+            "transitions {} {reviews} {} {groups} {suspended} {} {}",
             menu.len(),
-            usize::from(bill)
+            usize::from(bill),
+            timed[0],
+            timed[1]
         );
     }
+}
+
+// The low-level comparison above deliberately stops before priority.
+// Now use both complete policies, rebuilding each parent's offered menu.
+// Compare a signed, recorded server step with the editor and a separately
+// owned simulator branch. The latter has no server timing or command layer.
+fn timed_siblings(table: &Match, cold: &ManualMatch, smart: bool) -> usize {
+    let policy = if smart {
+        Timing::smart()
+    } else {
+        Timing::manual()
+    };
+    let mut parent = cold.clone();
+    policy.configure(&mut parent);
+    let side = parent.trusted_game().side;
+    let menu = parent.menu(side);
+    let mut reversed = menu.to_vec();
+    reversed.reverse();
+    let signed = board::SignedMenu::reordered(table, &parent, side, &reversed);
+    let resolve = plan::alternatives(table, &parent, side);
+    let simulation = trace7_rules::DecisionPoint::new(parent.trusted_game().clone());
+    assert_eq!(simulation.menu(), menu);
+    for (i, action) in menu.iter().enumerate() {
+        let request = serde_json::json!({"key":signed.key(menu.len() - 1 - i)});
+        let answer = resolve(&request).unwrap();
+        let Command::Move(recorded) = Command::select(&answer).unwrap() else {
+            unreachable!()
+        };
+        assert_eq!(&recorded.action, action);
+        let mut live = parent.clone();
+        live.begin_recording();
+        answer
+            .play_step(&mut live, side, &mut policy.clone())
+            .unwrap_or_else(|e| panic!("live {action:?} smart={smart}: {e}"));
+        let mut scripted = parent.clone();
+        plan::Choice::single(&scripted, side, i)
+            .unwrap()
+            .apply_scripted(&mut scripted, side, &mut policy.clone())
+            .unwrap();
+        assert!(scripted.trusted_game().activity().is_empty());
+        compare_silent(&live, &scripted, action);
+
+        let branch = simulation.clone().play(i).unwrap();
+        let branch = if smart {
+            branch.settle_smart().unwrap().0
+        } else {
+            branch
+        };
+        let expected = branch.game();
+        let actual = scripted.trusted_game();
+        assert_eq!(
+            actual.generation, expected.generation,
+            "{action:?} smart={smart}"
+        );
+        assert_eq!(actual.side, expected.side, "{action:?} smart={smart}");
+        assert_eq!(actual.waiting_for_answer(), expected.waiting_for_answer());
+        assert_eq!(
+            scripted.menu(expected.side),
+            branch.menu(),
+            "{action:?} smart={smart}"
+        );
+        for seat in SIDES {
+            assert!(
+                board::view(&scripted, seat) == trace7_live::manual::view::recorded(expected, seat),
+                "different {seat:?} simulation view after {action:?} smart={smart}"
+            );
+        }
+    }
+    menu.len()
 }
 
 // The fixture visits just one sibling. Also reopen every alternative that

@@ -27,7 +27,7 @@ impl<'a> Projection<'a> {
         // The seat may still see an installation detached from the physical
         // rig. Use the ordinary staged child walk whenever a removal is pending.
         let installed_children_possible = status.has_hosts()
-            || !g.runner_state.heap_targets.is_empty()
+            || !g.runner_state.staged_heap.is_empty()
             || g.servers
                 .iter()
                 .any(|s| s.root.iter().any(|p| p.host.is_some()));
@@ -460,7 +460,7 @@ impl Projection<'_> {
                 .collect()
         };
         // Even the allocation must not reveal cards still pending a heap replacement.
-        let mut discard = if owner == Runner && !g.runner_state.heap_targets.is_empty() {
+        let mut discard = if owner == Runner && !g.runner_state.staged_heap.is_empty() {
             Vec::new()
         } else {
             Vec::with_capacity(p.discard.len())

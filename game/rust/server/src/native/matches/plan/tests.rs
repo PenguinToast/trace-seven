@@ -249,7 +249,7 @@ fn funding_requires_one_exact_pair_and_cannot_stand_in_for_an_ordinary_move() {
     assert!(matches!(&plan, Plan::Funding(parts) if parts.len()==2));
     let mut game = super::super::fixed_game("unrelated", "starter");
     let before = game.view(Side::Corp);
-    let choice = Choice { index: 0, plan };
+    let choice = Choice::planned(&game, Side::Corp, 0, plan).unwrap();
     assert!(choice.apply(&mut game, Side::Corp).is_err());
     assert_eq!(game.view(Side::Corp), before);
     for invalid in [
@@ -288,25 +288,31 @@ fn discard_batch_uses_original_slots_and_rejects_repeat_before_end_turn() {
             };
             let uids = hand(&game);
             assert!(
-                Choice {
+                Choice::planned(
+                    &game,
+                    side,
                     index,
-                    plan: Plan::Discards(vec![game.trusted_game().uid(uids[0]); count])
-                }
+                    Plan::Discards(vec![game.trusted_game().uid(uids[0]); count])
+                )
+                .unwrap()
                 .apply(&mut game, side)
                 .is_err()
             );
             assert_eq!(game.revision(), before);
             let keep = uids[count..].to_vec();
-            Choice {
+            Choice::planned(
+                &game,
+                side,
                 index,
-                plan: Plan::Discards(
+                Plan::Discards(
                     uids[..count]
                         .iter()
                         .rev()
                         .map(|slot| game.trusted_game().uid(*slot))
                         .collect(),
                 ),
-            }
+            )
+            .unwrap()
             .apply(&mut game, side)
             .unwrap();
             assert_eq!(hand(&game), keep);
@@ -421,7 +427,7 @@ fn trigger_plans_authenticate_the_whole_offer_for_one_seat_and_branch() {
     );
     assert!(restored.cancel_order(Runner).is_err());
     restored.cancel_order(Corp).unwrap();
-    assert!(!restored.trusted_game().has_schedule());
+    assert!(!restored.trusted_game().requires_schedule_reader());
 }
 
 #[test]
@@ -470,7 +476,7 @@ fn next_click_is_private_until_both_passes_and_dies_on_cancellation_or_a_respons
             .is_err()
     );
     let pass = request().start(&mut m, &game, Runner).unwrap();
-    assert_eq!(game.menu(Runner)[pass.index], Action::Continue);
+    assert_eq!(*pass.action(), Action::Continue);
     pass.apply(&mut game, Runner).unwrap();
     m.head += 1;
     assert!(m.after_pass(&game, true).is_none());
@@ -510,7 +516,7 @@ fn next_click_is_private_until_both_passes_and_dies_on_cancellation_or_a_respons
     let mut recovered = restore();
     let (side, click) = recovered.after_pass(&game, true).unwrap();
     assert_eq!(side, Runner);
-    assert_eq!(game.menu(side)[click.index], Action::Credit);
+    assert_eq!(*click.action(), Action::Credit);
     assert!(recovered.after_pass(&game, true).is_none());
     click.apply(&mut game, Runner).unwrap();
     assert_eq!(game.trusted_game().runner.credits, 6);

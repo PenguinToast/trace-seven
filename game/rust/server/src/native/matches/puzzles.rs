@@ -376,12 +376,6 @@ pub(super) enum Reply {
     Control(Control),
 }
 
-impl From<usize> for Reply {
-    fn from(index: usize) -> Self {
-        Self::Move(index.into())
-    }
-}
-
 #[cfg(test)]
 impl Reply {
     fn into_move(self) -> BoardChoice {

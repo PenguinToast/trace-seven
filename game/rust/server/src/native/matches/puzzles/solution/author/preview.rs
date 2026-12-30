@@ -29,7 +29,7 @@ pub(super) fn reply(menu: &Menu<'_>, timing: &Timing, input: &Action) -> Result<
     let message = caption(menu, &step, &choice).unwrap_or_else(|| {
         super::caption(&trace7_live::manual::view::action(
             menu.game.trusted_game(),
-            &menu.game.menu(menu.seat.side)[choice.index],
+            choice.action(),
         ))
     });
     Ok(json!({"move":step,"caption":message}))
@@ -54,7 +54,7 @@ fn numbered(title: Value, slot: Option<&str>) -> Value {
 pub(super) fn caption(menu: &Menu<'_>, step: &Step, choice: &BoardChoice) -> Option<Value> {
     let game = menu.game;
     let g = game.trusted_game();
-    let action = game.menu(menu.seat.side).get(choice.index)?;
+    let action = choice.action();
     if let Command::Pay {
         account,
         source,

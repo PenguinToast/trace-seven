@@ -248,7 +248,10 @@ impl Plan {
     pub(super) fn choose(&mut self, game: &ManualMatch, revision: i32) -> Result<Option<Reply>> {
         let g = game.trusted_game();
         if !self.scripts.iter().any(|s| !s.decisions.is_empty()) {
-            return Ok(self.reply(g, game.menu(g.side), revision).map(Into::into));
+            return self
+                .reply(g, game.menu(g.side), revision)
+                .map(|i| super::BoardChoice::single(game, g.side, i).map(Reply::Move))
+                .transpose();
         }
         let solver = if g.side.is_corp() {
             Side::Runner
@@ -332,7 +335,7 @@ impl Plan {
             let compatible = choices
                 .iter()
                 .filter(|c| match (&c.3, &choices[i].3) {
-                    (Some(Reply::Move(a)), Some(Reply::Move(b))) => a.same_as(b, game, g.side),
+                    (Some(Reply::Move(a)), Some(Reply::Move(b))) => a == b,
                     (Some(Reply::Control(a)), Some(Reply::Control(b))) => a == b,
                     (None, None) => true,
                     _ => false,
@@ -401,7 +404,8 @@ mod tests {
                         None,
                     )
                     .unwrap();
-                plan.visit(menu, at, 1, false).map(|c| c.into_move().index)
+                plan.visit(menu, at, 1, false)
+                    .map(|c| c.into_move().index(menu.game).unwrap())
             };
 
         let fresh = question(&menu.seat).unwrap();

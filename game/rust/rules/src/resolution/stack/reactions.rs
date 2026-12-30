@@ -137,20 +137,30 @@ impl Game {
 }
 
 impl Stack {
-    /// Leaving play retires still unchosen observers even in parked groups.
-    /// Keep the frame, and never touch an instruction already in progress.
-    pub(crate) fn retire_observers(
+    /// Departure expires unchosen observers and outstanding costs on
+    /// this installation, even in a parked caller. Earlier saves name
+    /// those costs by UID alone. Preserve the frame and all paid effects.
+    pub(crate) fn retire_installation(
         &mut self,
         uid: Uid,
         expired: impl Fn(&runner::Trigger) -> bool,
     ) {
         for frame in &mut self.pending {
-            let pending = match &mut frame.task {
-                Task::RunnerTriggers(pending) => pending,
-                Task::CostObservers(group) => group.pending_mut(),
-                _ => continue,
-            };
-            pending.retain(|t| t.source != uid || !expired(t));
+            match &mut frame.task {
+                Task::RunnerTriggers(pending) => pending.retain(|t| t.source != uid || !expired(t)),
+                Task::CostObservers(group) => group
+                    .pending_mut()
+                    .retain(|t| t.source != uid || !expired(t)),
+                Task::ResolveInterface(payment) => payment.retire_sacrifice(uid),
+                Task::Breach(breach) => breach.retire_sacrifice(uid),
+                Task::PowerTrashAccess {
+                    source, retired, ..
+                }
+                | Task::PayTrade {
+                    source, retired, ..
+                } if *source == uid => *retired = true,
+                _ => {}
+            }
         }
     }
 

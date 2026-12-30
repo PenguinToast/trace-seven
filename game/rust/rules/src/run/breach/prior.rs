@@ -107,22 +107,23 @@ impl PriorAccess {
                 unpaid,
             } => {
                 // Include visible contributors alongside the actual shortfall.
-                if q.taxes.grip > 0 {
+                if q.due.taxes.grip > 0 {
                     reasons.push(Restriction::Grip {
-                        sources: q.taxes.grip_prints(),
-                        count: q.taxes.grip,
+                        sources: q.due.taxes.grip_prints(),
+                        count: q.due.taxes.grip,
                         short: grip,
                     });
                 }
-                if !q.taxes.credit_sources.is_empty() {
+                let sources = q.due.taxes.credit_prints();
+                if !sources.is_empty() {
                     reasons.push(Restriction::Fee {
-                        sources: q.taxes.credit_sources.iter().map(|s| s.print).collect(),
-                        amount: q.taxes.credits,
+                        sources,
+                        amount: q.due.taxes.credits,
                     });
                 }
                 if credits {
                     reasons.push(Restriction::Credits {
-                        fee: q.fee,
+                        fee: q.due.fee(),
                         available: q.available,
                     });
                 }

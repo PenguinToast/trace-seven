@@ -79,6 +79,43 @@ the price for a discount question. Neither grants the right to answer the
 parent early. Interactive recovery checks that these relationships agree.
 Historical playback binds the original handles and offers no commands.
 
+## Decisions at a return boundary
+
+A policy inspects the current menu. The [priority driver](rules/src/priority.rs)
+charges the limit once for each automatic or prepared answer. A stop
+consumes nothing. Combining a response with the click menu retains the
+responder's policy and returns the combined menu immediately, even when
+the last permitted pass just ran. The server owns holds, prepared input,
+disclosure and per-seat preferences. Simulations own their step counts.
+A combined movement question must still include the option to jack out.
+
+[Order markers](rules/src/triggers/schedule.rs) have three distinct uses.
+The checkpoint bit covers every stack marker and the current run marker,
+including an empty suffix occupying a return slot. A parked stack marker
+preserves the older signed individual bypass decline alongside any joint
+decline. Only the current caller can review or cancel its own remaining
+instructions. Consuming the next instruction checks the live occurrences
+and sources again. A stored marker alone never orders a reaction.
+
+## Card movements and replacements
+
+A [replacement](rules/src/state/heap.rs) chooses the destination of one
+movement. For damage or a grip payment the batch retains the chosen cards
+in hand. A resolving event belongs to its cleanup instruction. Only cards
+already detached from their former location need a staged origin. A card
+that moves again loses that staged offer, even if it returns to the heap.
+One payment can include the source and the entire grip. Replacing the
+source sends the grip to its ordinary destinations. A decline settles the
+batch and leaves the replacement ability unused.
+
+The active instruction supplies the eligible copies and receives the
+answer. The checkpoint writer projects the former target rows for previous
+readers. Import checks those rows against the owner and discards the
+duplicate representation. A concession has no suspended instruction to
+restore. Keep only staged cards needed for the final board, even on older
+finished heads opened to share a replay. Neither a journal nor a scan for
+a matching card in older frames can select a parent.
+
 ## Ownership inventory
 
 | Family | Commitment and return | Independent checks |

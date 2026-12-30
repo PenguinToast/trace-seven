@@ -128,7 +128,8 @@ async fn an_aborted_draw_and_its_log_cannot_seed_a_committed_credit_at_the_same_
                 .position(|a| *a == Action::Draw)
                 .unwrap();
             let tx = db.transaction().await.unwrap();
-            m.advance_one(&tx, &mut game, &point, Corp, Input::Move(draw.into()))
+            let input = Input::pick(&game, Corp, draw);
+            m.advance_one(&tx, &mut game, &point, Corp, input)
                 .await
                 .unwrap();
             m.persist(&tx).await.unwrap();

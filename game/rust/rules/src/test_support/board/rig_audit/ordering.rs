@@ -228,7 +228,7 @@ fn collect_rejects_expiring_payouts_and_preserves_the_identity_choice() {
     assert_eq!(b.game.runner.credits, 4);
     assert_eq!(piece(&b, a).credits, 6);
     assert_eq!(piece(&b, c).credits, 6);
-    assert!(!b.game.has_schedule());
+    assert!(!b.game.requires_schedule_reader());
     assert!(b.game.apply_order(&picks, TriggerPlan::Collect).is_err());
     exact(&mut b, order(hoshiko));
     assert!(b.game.runner_pending.is_none());

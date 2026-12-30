@@ -169,13 +169,17 @@ fn failure_to_install_prevents_a_followup_run_even_if_the_run_would_be_legal() {
                 .iter()
                 .position(|a| a["kind"] == kind)
                 .unwrap();
-            e.apply(Side::Corp, i.into()).unwrap();
+            e.apply(
+                Side::Corp,
+                BoardChoice::single(&e.game, Side::Corp, i).unwrap(),
+            )
+            .unwrap();
         }
         let reply = |e: &Editor, plan: &mut Plan, rev| {
             let seat = e.game.acting_view(Side::Runner).unwrap();
             plan.choose(&e.game, rev)
                 .unwrap()
-                .map(|c| seat["actions"][c.into_move().index].clone())
+                .map(|c| seat["actions"][c.into_move().index(&e.game).unwrap()].clone())
         };
         let selected = reply(&e, &mut plan, 3);
         if hand.as_array().unwrap().is_empty() {
@@ -187,7 +191,11 @@ fn failure_to_install_prevents_a_followup_run_even_if_the_run_would_be_legal() {
                 .iter()
                 .position(|a| a["kind"] == "credit")
                 .unwrap();
-            e.apply(Side::Runner, i.into()).unwrap();
+            e.apply(
+                Side::Runner,
+                BoardChoice::single(&e.game, Side::Runner, i).unwrap(),
+            )
+            .unwrap();
             let next = e.game.acting_view(Side::Runner).unwrap();
             assert!(
                 next["actions"]

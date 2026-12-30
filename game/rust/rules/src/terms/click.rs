@@ -55,6 +55,10 @@ impl ServerInstall {
 }
 
 impl ClickTerms<'_> {
+    pub(super) fn offers_program_review(&self) -> bool {
+        self.install.as_ref().is_some_and(|p| p.review.is_some())
+    }
+
     /// Target lists are sets. Display order is allowed to change on recovery.
     pub(super) fn canonical(mut self, g: &Game) -> (Self, Vec<u64>) {
         let mut handles = Vec::new();

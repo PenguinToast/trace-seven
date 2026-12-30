@@ -230,8 +230,8 @@ pub use breach::prior::{AccessResult, PriorAccess, Restriction};
 pub(crate) use breach::prior::{averted as access_averted, trashed as access_trashed};
 pub use breach::viewed_access;
 pub use breach::{
-    AccessDecision, StealBlock, StealQuote, TrashMethod, UnpaidStealCost, access_visible,
-    finish_access,
+    AccessDecision, StealBlock, StealCost, StealQuote, TrashMethod, UnpaidStealCost,
+    access_visible, finish_access,
 };
 pub(crate) use breach::{
     StealPart, collect_access_trash, complete_steal, continue_access, pay_printed,

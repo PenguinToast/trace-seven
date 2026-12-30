@@ -281,6 +281,33 @@ Read earlier splits at their original stopping point. An existing
 `ResolveBypass` can have no linked credit or power receipt. Deploy the
 reader before writing such a pause, and retain a compatible rollback.
 
+## What remains due
+
+The [steal cost](rules/src/run/breach/steal.rs) contains the charging
+copies, printed components and taxes that still apply. The quote adds
+permission, available funds and any shortfall. Funding, debit, projections
+and receipts read the same components. A saved access that already paid
+its taxes and credit fee can owe just the printed non-credit balance.
+Recheck that balance, including the combined demand on the grip. Preserve
+earlier payments if the remaining cost becomes impossible. No benefit or
+voluntary refusal follows a failed payment.
+
+Count components from the price before opening a picker. Shuffling two
+installed cards for Degree Mill takes one selection process and moves
+two copies. Reactions wait for both copies and the shuffle. A damage tax
+and printed damage keep two distinct hits under one cost checkpoint.
+
+A mandatory debit, a selected allocation and a paid continuation are
+different steps. A copied interface can owe both an installed sacrifice
+and credits, including the last credit on the card being sacrificed.
+Collect both before the first observer. An older payment can instead owe
+only that card, or only a power counter. A paid grip loss never becomes a
+new sacrifice. Installation departure retires old outstanding sacrifices
+and counters in place, including parked extra accesses and program trades.
+A later installation cannot pay for them. An earlier save recording only
+a physical ID cannot establish a departure and reinstall that both happened
+before import. Keep the recorded identity and track departures from import.
+
 ## Inventory and completion checks
 
 For each row, check the offer and the resulting game independently. Exercise

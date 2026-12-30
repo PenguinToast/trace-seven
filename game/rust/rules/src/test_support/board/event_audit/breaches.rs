@@ -257,7 +257,7 @@ fn deep_dive_keeps_rd_as_the_origin_for_damage_and_local_steal_costs() {
         exact(&mut b, Action::Encounter(Leave));
         exact(&mut b, Action::Select(agenda));
         let balance = b.game.runner.credits;
-        assert_eq!(b.game.steal_quote(piece(&b, agenda)).fee, cost);
+        assert_eq!(b.game.steal_quote(piece(&b, agenda)).due.fee(), cost);
         exact(&mut b, Action::Encounter(Steal));
         assert_eq!(b.game.runner.credits, balance - cost);
         assert!(has(&b.game.runner.scored, agenda));
@@ -384,8 +384,8 @@ fn khusyuk_quotes_unaffordable_cards_only_to_the_runner_during_the_access() {
         assert!(view(g, Corp, &[])["pickHintMessage"].is_null());
         if print == "bellona" {
             let quote = g.steal_shortfall(name).unwrap();
-            assert_eq!((quote.fee, quote.available), (5, 0));
-            assert_eq!(hint["args"]["0"], quote.fee);
+            assert_eq!((quote.due.fee(), quote.available), (5, 0));
+            assert_eq!(hint["args"]["0"], quote.due.fee());
         } else {
             let (_, reason) = trash_shortfall(g, name).unwrap();
             assert_eq!(hint, &reason);

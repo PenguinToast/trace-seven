@@ -81,21 +81,21 @@ impl DecisionPoint {
 
     pub fn settle_smart_with_limit(mut self, limit: usize) -> Result<(Self, [u64; 2])> {
         let mut passes = [0; 2];
-        for _ in 0..limit {
-            match priority::policy(&self.game, &self.menu, priority::Mode::Smart, true) {
-                priority::Decision::Stop => return Ok((self, passes)),
-                priority::Decision::Combine => {
-                    self.game.combine()?;
-                    self.menu = self.game.actions();
-                    return Ok((self, passes));
-                }
-                priority::Decision::Pass(index) => {
-                    passes[self.game.side as usize] += 1;
-                    self.step(index, true)?;
-                }
-            }
-        }
-        Err("Smart priority did not settle")
+        priority::settle(
+            &mut self,
+            limit,
+            |p| priority::policy(&p.game, &p.menu, priority::Mode::Smart, true),
+            |p, index| {
+                passes[p.game.side as usize] += 1;
+                p.step(index, true)
+            },
+            |p, responder| {
+                p.game.combine_with(responder)?;
+                p.menu = p.game.actions();
+                Ok(())
+            },
+        )?;
+        Ok((self, passes))
     }
 }
 

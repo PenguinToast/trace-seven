@@ -113,12 +113,7 @@ impl Intent {
         // and again before execution. Never reject the other seat's pass
         // because a private selection became stale.
         if !matches!(self.plan, Click::Single | Click::Target(_)) {
-            Choice {
-                index: i,
-                plan: self.plan.plan(),
-            }
-            .apply(&mut game.clone(), self.side)
-            .ok()?;
+            choice.clone().apply(&mut game.clone(), self.side).ok()?;
         }
         Some(choice)
     }
@@ -155,7 +150,7 @@ impl Request<'_> {
         intent.find(m, &preview).ok_or(MISSING)?;
         let index = pass(game, side).ok_or(MISSING)?;
         m.next_action = Some(intent);
-        Ok(index.into())
+        Choice::single(game, side, index)
     }
 }
 
@@ -185,8 +180,7 @@ impl Match {
                 && let Some(preview) = after_passes(game, side, true)
                 && let Some(choice) = q.find(self, &preview)
             {
-                let mut offer =
-                    view::action(preview.trusted_game(), &preview.menu(side)[choice.index]);
+                let mut offer = view::action(preview.trusted_game(), choice.action());
                 offer["key"] = q.key.as_str().into();
                 out["nextAction"] = offer;
             }
@@ -278,10 +272,7 @@ fn a_queued_install_survives_reordered_destinations_but_expires_on_an_ice_price_
         .find(|a| quote(&m, m.head, Corp, &old, a) == intent.key)
         .unwrap();
     assert_eq!(selected, &action);
-    assert_eq!(
-        &old.menu(Corp)[intent.find(&m, &old).unwrap().index],
-        selected
-    );
+    assert_eq!(intent.find(&m, &old).unwrap().action(), selected);
     assert!(moved.menu(Corp).contains(&Action::Install {
         uid: old.trusted_game().corp.hand[0].uid,
         server: Some("hq".into()),
@@ -326,6 +317,6 @@ fn a_queued_cash_out_is_cancelled_if_the_same_ability_would_do_more_damage() {
         key: quote(&m, m.head, Corp, &one, action),
         plan: Click::Single,
     };
-    assert_eq!(&one.menu(Corp)[q.find(&m, &one).unwrap().index], action);
+    assert_eq!(q.find(&m, &one).unwrap().action(), action);
     assert!(q.find(&m, &two).is_none());
 }

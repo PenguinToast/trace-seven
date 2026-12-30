@@ -67,6 +67,20 @@ fn one_signed_run_survives_reordering_but_fails_on_a_new_toll_or_duplicate() {
     assert_eq!(game.trusted_game().action_terms(&action).credits, Some(0));
     assert_eq!(taxed.trusted_game().action_terms(&action).credits, Some(1));
     assert!(SignedMenu::new(&m, &taxed, Runner).authorize(&key).is_err());
+    // Recheck even after signature validation. Same generation, seat
+    // and action do not suffice when the cost has changed.
+    assert_eq!(taxed.revision(), game.revision());
+    let input = json!({"key":key});
+    let chosen = crate::native::matches::plan::Request::parse(Runner, &input)
+        .unwrap()
+        .resolve(&m, &game, Runner)
+        .unwrap();
+    let mut changed = taxed.clone();
+    assert!(chosen.apply(&mut changed, Runner).is_err());
+    assert_eq!(changed.revision(), taxed.revision());
+    assert_eq!(changed.trusted_game().runner.credits, 5);
+    assert_eq!(changed.trusted_game().runner.clicks, 4);
+    assert!(changed.trusted_game().run.is_none());
 }
 
 #[test]

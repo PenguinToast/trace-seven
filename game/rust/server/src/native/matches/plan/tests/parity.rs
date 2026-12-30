@@ -215,7 +215,7 @@ fn cancelling_an_order_restores_the_signed_group_decline_immediately() {
                 .apply(&mut branch, Corp)
                 .unwrap();
             let state = branch.trusted_game();
-            assert!(!state.has_schedule());
+            assert!(!state.requires_schedule_reader());
             assert!(state.corp.scored[1..].iter().all(|p| p.agenda == 1));
             assert!(!state.server("archives").unwrap().ice[0].rezzed);
             assert!(!branch.menu(Corp).contains(&Action::Answer(true)));
@@ -264,4 +264,84 @@ fn scripted_and_signed_install_agree_on_protected_layers() {
             }
         }
     }
+}
+
+#[test]
+fn a_parked_turn_order_keeps_the_signed_single_bypass_decline_after_reopen() {
+    use trace7_live::manual::RunnerChoice;
+    let m = room();
+    let bypass = json!({"id":"malandragem","counters":{"power":2}});
+    let casts = json!({"id":"daily_casts","counters":{"credit":6}});
+    let opening = ManualMatch::from_puzzle(&json!({
+        "id":"quoted","side":"corp","target":{"kind":"points"},"clicks":1,"turns":2,
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,"deck":["hedge_fund"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":5,"deck":["diesel"]},
+        "rig":[bypass,bypass,"alarm_clock",casts,casts],
+        "servers":[{"id":"hq","ice":[{"id":"palisade","rezzed":true}]}]
+    }))
+    .unwrap();
+    let mut g = opening.trusted_game().clone();
+    g.objective = None;
+    let [first, second, alarm, a, b] = std::array::from_fn(|i| g.rig[i].uid);
+    let mut game = ManualMatch::opened(g);
+    Timing::smart().configure(&mut game);
+    let take = |game: &mut ManualMatch, action: Action| {
+        let side = game.trusted_game().side;
+        for _ in 0..24 {
+            let by = game.trusted_game().side;
+            let menu = game.menu(by);
+            if let Some(i) = menu.iter().position(|a| *a == action) {
+                game.apply(by, game.revision(), i).unwrap();
+                return;
+            }
+            let i = menu
+                .iter()
+                .position(|a| *a == Action::Continue)
+                .unwrap_or_else(|| panic!("wanted {action:?} from {side:?}, got {menu:?}"));
+            game.apply(by, game.revision(), i).unwrap();
+        }
+        panic!("missing {action:?}");
+    };
+    take(&mut game, Action::Credit);
+    take(&mut game, Action::EndTurn);
+    let order = [alarm, b, a].map(|uid| Action::Runner(RunnerChoice::Order(uid)));
+    for _ in 0..8 {
+        if game.menu(Runner).contains(&order[0]) {
+            break;
+        }
+        take(&mut game, Action::Continue);
+    }
+    game.apply_order(Runner, game.revision(), &order, TriggerPlan::Order)
+        .unwrap();
+    take(&mut game, Action::Runner(RunnerChoice::Confirm(true)));
+    take(&mut game, Action::Encounter(RunChoice::Order(alarm)));
+    take(&mut game, Action::Answer(false));
+    if game.trusted_game().run.as_ref().unwrap().focus.is_none() {
+        take(&mut game, Action::Encounter(RunChoice::Order(second)));
+    }
+    let focused = game.trusted_game().run.as_ref().unwrap().focus.unwrap();
+    let other = if focused == first { second } else { first };
+    let single = Action::Encounter(RunChoice::BypassDecline);
+    let key = board::SignedMenu::earlier_offer(&m, &game, Runner, single.clone());
+    let request = json!({"key":key});
+    let mut cold = reopen(&m, &game);
+    assert!(cold.trusted_game().requires_schedule_reader());
+    assert!(cold.trusted_game().queued_order(Runner).is_none());
+    assert!(
+        cold.menu(Runner)
+            .contains(&Action::Encounter(RunChoice::SkipBypasses(focused)))
+    );
+    let answer = Request::parse(Runner, &request)
+        .unwrap()
+        .resolve(&m, &cold, Runner)
+        .unwrap();
+    assert_eq!(answer.action(), &single);
+    answer
+        .play_step(&mut cold, Runner, &mut Timing::smart())
+        .unwrap();
+    assert_eq!(cold.trusted_game().run.as_ref().unwrap().focus, Some(other));
+    assert!(
+        cold.menu(Runner)
+            .contains(&Action::Encounter(RunChoice::BypassPower))
+    );
 }

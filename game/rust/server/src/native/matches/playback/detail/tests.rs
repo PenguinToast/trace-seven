@@ -36,7 +36,7 @@ fn choice(game: &ManualMatch, rows: Option<&[usize]>, accept: impl Fn(&Action) -
 }
 
 fn record(game: &ManualMatch, c: &Choice) -> Detail {
-    let selected = c.selected(&game.menu(Runner)[c.index]).unwrap();
+    let selected = c.selected().unwrap();
     Detail::capture(game, &selected, || unreachable!()).unwrap()
 }
 
@@ -147,7 +147,7 @@ fn an_extra_break_has_its_own_price_and_rejects_a_preceding_offer_after_restore(
     first.apply(&mut game, Runner).unwrap();
     let yes = |a: &Action| *a == Action::Answer(true);
     let offer = choice(&game, Some(&[4]), yes);
-    let key = SignedMenu::new(&m, &game, Runner).key(offer.index);
+    let key = SignedMenu::new(&m, &game, Runner).key(offer.index(&game).unwrap());
     let detail = record(&game, &offer);
     let caption = super::super::messages::english(&detail.message()).unwrap();
     assert!(
@@ -160,7 +160,7 @@ fn an_extra_break_has_its_own_price_and_rejects_a_preceding_offer_after_restore(
         let mut g = restore(&game);
         assert_eq!(
             SignedMenu::new(&m, &g, Runner).authorize(&key).unwrap(),
-            offer.index
+            offer.index(&g).unwrap()
         );
         let take = choice(&g, bundled.then_some(&[4][..]), yes);
         take.apply(&mut g, Runner).unwrap();
@@ -252,7 +252,7 @@ fn replacing_identical_ice_records_only_the_selected_copy_for_the_actor() {
             let index = menu.iter().position(install).unwrap();
             let choice =
                 Choice::planned(game, Corp, index, Plan::Install(vec![handle.clone()])).unwrap();
-            let selected = choice.selected(&menu[index]).unwrap();
+            let selected = choice.selected().unwrap();
             let detail = Detail::capture(game, &selected, || unreachable!()).unwrap();
             (choice, detail)
         };
@@ -354,7 +354,7 @@ fn clearing_the_outer_tax_keeps_review_replay_and_both_payments_in_agreement() {
         let quote = |m: &ManualMatch| {
             let index = m.menu(Corp).iter().position(installs).unwrap();
             let choice = Choice::planned(m, Corp, index, Plan::Install(ids.clone())).unwrap();
-            let selected = choice.selected(&m.menu(Corp)[index]).unwrap();
+            let selected = choice.selected().unwrap();
             let detail = Detail::capture(m, &selected, || unreachable!()).unwrap();
             let message = super::super::messages::english(&detail.message()).unwrap();
             assert!(message.contains("R&D") && message.contains("Palisade"));
@@ -440,7 +440,7 @@ fn replayed_hq_steal_discloses_the_print_but_no_trackable_copy() {
     assert_eq!(g.accessed_card(), Some(g.corp.hand[0].uid));
     let selected = Choice::planned(&game, Runner, i, Plan::Single)
         .unwrap()
-        .selected(&action)
+        .selected()
         .unwrap();
     let detail = Detail::ordinary(g, Runner, &selected, "steal", &Value::Null).unwrap();
     let movement = detail.movement("runner");
@@ -463,7 +463,7 @@ fn replayed_split_names_the_paid_source_even_for_reordered_client_parts() {
     let active = g.handle(&g.rig[0]);
     let plan = Plan::Funding(vec![("pool".into(), 3), (active.clone(), 2)]);
     let choice = Choice::planned(&game, Runner, i, plan).unwrap();
-    let selected = choice.selected(&action).unwrap();
+    let selected = choice.selected().unwrap();
     let detail = Detail::ordinary(g, Runner, &selected, "pay", &Value::Null).unwrap();
     assert_eq!(
         detail.movement("runner"),

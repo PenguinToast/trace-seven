@@ -356,6 +356,19 @@ fn skorpios_may_replace_a_played_event_only_once_the_run_and_accesses_end() {
         b.game.actions(),
         [Action::Select(event), Action::Answer(false)]
     );
+    // Earlier writers left the resolving row in a conceded match. Sharing
+    // that replay still opens the finished head with the interactive reader.
+    let waiting = serde_json::to_value(&b.game).unwrap();
+    let mut conceded = b.reopen();
+    conceded.game.win(Runner, "concession");
+    let mut saved = serde_json::to_value(&conceded.game).unwrap();
+    saved["runner_state"]["heap_targets"] = waiting["runner_state"]["heap_targets"].clone();
+    assert_eq!(saved["runner_state"]["heap_targets"][0]["uid"], event);
+    let finished = conceded.reopen_saved(serde_json::from_value(saved).unwrap());
+    assert!(finished.game.actions().is_empty());
+    assert_eq!(finished.game.winner, Some(Runner));
+    assert!(has(&finished.game.runner.resolving, event));
+
     let mut decline = b.reopen();
     exact(&mut decline, Action::Answer(false));
     assert!(has(&decline.game.runner.discard, event));

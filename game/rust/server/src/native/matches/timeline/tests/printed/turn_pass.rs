@@ -42,9 +42,7 @@ fn pass(t: &mut Table, keep: bool) {
         .unwrap()
         .resolve(&t.meta, &t.game, owner)
         .unwrap();
-    t.timing.before_choice(&t.game, choice.index).unwrap();
-    choice.apply(&mut t.game, owner).unwrap();
-    t.timing.settle(&mut t.game).unwrap();
+    choice.play_step(&mut t.game, owner, &mut t.timing).unwrap();
     t.meta.head += 1;
     t.meta.revision += 1;
     t.resume();

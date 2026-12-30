@@ -42,7 +42,7 @@ impl Control {
                     .ok_or("Missing next action")?;
                 let frame = json!({"key":key});
                 let choice = Request::parse(side, &frame)?.start(m, game, side)?;
-                if choice.index != *pass || !m.queued_for(side) {
+                if choice.index(game)? != *pass || !m.queued_for(side) {
                     return Err("Expected a queued pass".into());
                 }
             }

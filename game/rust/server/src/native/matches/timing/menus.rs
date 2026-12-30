@@ -217,6 +217,22 @@ fn repeated_break_answers_require_that_seats_consent_even_after_resume() {
             settings.resume_pending(&mut resumed).unwrap();
             assert!(!resumed.trusted_game().group_break_declines());
             assert_eq!(resumed.trusted_game().legal_actions(), legal);
+            // The same physical button can represent a different decision.
+            // A previously authorized local No cannot acquire repeat consent.
+            let i = resumed
+                .menu(seat)
+                .iter()
+                .position(|a| *a == Action::Answer(false))
+                .unwrap();
+            let local = crate::native::matches::plan::Choice::single(&resumed, seat, i).unwrap();
+            let mut refreshed = resumed.clone();
+            assert!(
+                local
+                    .play_step(&mut refreshed, seat, &mut Timing::smart())
+                    .is_err()
+            );
+            assert_eq!(refreshed.revision(), resumed.revision());
+            assert!(refreshed.menu(seat).contains(&Action::Answer(false)));
             choose(&mut resumed, Action::Answer(false));
             assert_eq!(resumed.trusted_game().side, seat);
             assert!(resumed.menu(seat).contains(&Action::Answer(true)));

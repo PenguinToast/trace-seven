@@ -61,6 +61,38 @@ where
     }
 }
 
+/// A selected payment has a known size even before the copies are
+/// chosen. Keep its observer window across the picker. Two damage events
+/// are separate components even when the first suspends for replacement.
+pub(crate) fn steal_parts(
+    tax: u8,
+    printed: Option<crate::run::StealPart>,
+) -> Cost<impl FnOnce(&mut Game) -> Result<()>> {
+    use crate::run::StealPart;
+    let (first, next) = if tax > 0 {
+        (Some(StealPart::Net(tax)), printed)
+    } else {
+        (printed, None)
+    };
+    let components = first
+        .iter()
+        .chain(&next)
+        .map(|part| match part {
+            StealPart::Shuffle { count, .. } => usize::from(*count),
+            StealPart::Net(_) | StealPart::Trash(_) => 1,
+        })
+        .sum();
+    Cost {
+        components,
+        debit: move |g: &mut Game| {
+            if let Some(part) = next {
+                g.continue_cost(part)?;
+            }
+            first.map_or(Ok(()), |part| part.resume(g))
+        },
+    }
+}
+
 /// A required Stealth credit and the remaining credits are two stages
 /// of one spend. The balance is a task because it can require input.
 pub(crate) fn restricted(

@@ -341,11 +341,8 @@ async fn roundtrip(shared: bool) {
                 let decision = if rev == 80 {
                     Input::Concede
                 } else {
-                    Input::Move(
-                        bot::choose(&game.observation(seat).unwrap(), 1)
-                            .unwrap()
-                            .into(),
-                    )
+                    let index = bot::choose(&game.observation(seat).unwrap(), 1).unwrap();
+                    Input::pick(&game, seat, index)
                 };
                 let tx = db.transaction().await.unwrap();
                 point = m
@@ -468,8 +465,9 @@ async fn a_long_log_overlapping_two_pages_reconstructs_one_branch_with_and_witho
                 .iter()
                 .position(|a| a == &Action::Keep)
                 .unwrap();
+            let input = Input::pick(&game, side, keep);
             point = m
-                .advance_one(&tx, &mut game, &point, side, Input::Move(keep.into()))
+                .advance_one(&tx, &mut game, &point, side, input)
                 .await
                 .unwrap();
         }

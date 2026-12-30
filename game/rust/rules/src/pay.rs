@@ -501,32 +501,44 @@ pub(crate) fn extra_access(
     settle_for(g, purpose, cost, reason).map(|p| p.receipt)
 }
 
-/// One trigger cost. A split is selected before this call. Keep observers
-/// behind the complete debit, including when the credit part is zero.
-pub(crate) fn stealth_and_power(g: &mut Game, uid: Uid, credits: i16) -> Result<()> {
-    use crate::resolution::cost::debit;
-    debit(|g| {
-        charge(
-            g,
-            Purpose::Stealth(uid),
-            credits,
-            PaymentReason::PowerAndStealth(uid),
-        )
-    })
-    .and(debit(|g| finish_power_cost(g, uid, credits)))
-    .settle(g)
-}
+/// A selected power counter is payable only on the installed source.
+/// Older access continuations have already paid the Stealth credits.
+pub(crate) struct PowerForTrash(crate::InstallationId);
 
-/// A save from before the combined payment can already have spent the
-/// credits. That continuation owns only the outstanding counter.
-pub(crate) fn finish_power_cost(g: &mut Game, uid: Uid, credits: i16) -> Result<()> {
-    let spent = g.spend_power_for(
-        uid,
-        1,
-        Some(crate::CounterPurpose::PayWithStealth { credits }),
-    )?;
-    g.settle_payment(PaymentReason::PowerAndStealth(uid), spent);
-    Ok(())
+impl PowerForTrash {
+    pub(crate) fn on(card: &crate::Piece) -> Option<Self> {
+        (card.faceup && card.power > 0).then(|| Self(card.installation_id()))
+    }
+
+    pub(crate) fn find(g: &Game, uid: Uid) -> Option<Self> {
+        Self::on(g.rig.iter().find(|p| p.uid == uid)?)
+    }
+
+    pub(crate) fn with_stealth(self, g: &mut Game, credits: i16) -> Result<()> {
+        use crate::resolution::cost::debit;
+        let uid = self.0.uid;
+        debit(|g| {
+            charge(
+                g,
+                Purpose::Stealth(uid),
+                credits,
+                PaymentReason::PowerAndStealth(uid),
+            )
+        })
+        .and(debit(|g| self.spend(g, credits)))
+        .settle(g)
+    }
+
+    pub(crate) fn spend(self, g: &mut Game, credits: i16) -> Result<()> {
+        let uid = self.0.in_rig(g).ok_or("Missing power target")?.uid;
+        let spent = g.spend_power_for(
+            uid,
+            1,
+            Some(crate::CounterPurpose::PayWithStealth { credits }),
+        )?;
+        g.settle_payment(PaymentReason::PowerAndStealth(uid), spent);
+        Ok(())
+    }
 }
 
 pub(crate) fn install_pay(g: &mut Game, card: crate::Source, n: i16) -> Result<()> {
@@ -539,7 +551,7 @@ pub(crate) fn install_pay(g: &mut Game, card: crate::Source, n: i16) -> Result<(
 }
 
 /// Keep the original signed pair independent of how the bill is collected.
-pub(crate) fn offered_payment(g: &Game, action: &Action) -> impl Serialize + use<> {
+pub(crate) fn offered_payment(g: &Game, action: &Action) -> Option<(impl Serialize + use<>, i16)> {
     quote(g, action).map(|q| q.full())
 }
 
@@ -1012,7 +1024,8 @@ pub(crate) fn mandatory(g: &mut Game, cost: i16) -> Result<()> {
 }
 
 pub(crate) fn ability_balance(g: &mut Game, source: Uid, cost: i16) -> Result<()> {
-    mandatory_for(g, RunnerCharge::Ability(source), cost)
+    let charge = RunnerCharge::mandatory(g, Purpose::Ability(source))?;
+    mandatory_for(g, charge, cost)
 }
 
 fn mandatory_for(g: &mut Game, charge: RunnerCharge, cost: i16) -> Result<()> {
@@ -1194,7 +1207,7 @@ impl Pending {
             Resume::Action(action) => {
                 quote(g, action).is_some_and(|q| q.authorizes(self.purpose, self.cost))
             }
-            Resume::Debit => RunnerCharge::mandatory(self.purpose).is_ok(),
+            Resume::Debit => RunnerCharge::mandatory(g, self.purpose).is_ok(),
             Resume::Interface(purchase) => {
                 self.purpose == Purpose::Ability(purchase.source)
                     && self.cost == purchase.fee(g)
@@ -1421,7 +1434,7 @@ fn commit(g: &mut Game, mut pending: Box<Pending>) -> Result<()> {
         Resume::Debit => {
             let purpose = pending.purpose;
             g.funding = Some(pending);
-            RunnerCharge::mandatory(purpose)?.settle(g, crate::Side::Corp, cost)?;
+            RunnerCharge::mandatory(g, purpose)?.settle(g, crate::Side::Corp, cost)?;
         }
     }
     if let Some(next) = &g.funding {

@@ -650,12 +650,7 @@ pub(crate) fn options(g: &Game, source: Uid, effect: CorpEffect, out: &mut Vec<A
     }
     match effect {
         ReplaceHeapTrash => {
-            out.extend(
-                g.runner_state
-                    .heap_targets
-                    .iter()
-                    .map(|target| Action::Select(target.uid)),
-            );
+            out.extend(g.heap_options().map(Action::Select));
             out.push(Action::Answer(false));
             return;
         }
@@ -1517,20 +1512,7 @@ pub(crate) fn apply(
             }
             g.shuffle(Corp);
         }
-        ReplaceHeapTrash => {
-            let eligible = std::mem::take(&mut g.runner_state.heap_targets);
-            match answer {
-                Some(Action::Answer(false)) => {}
-                Some(Action::Select(uid)) if g.can_replace_heap() => {
-                    let target = eligible
-                        .into_iter()
-                        .find(|target| target.uid == uid)
-                        .ok_or("Invalid trash replacement")?;
-                    g.replace_heap_destination(target)?;
-                }
-                _ => return Err("Invalid trash replacement"),
-            }
-        }
+        ReplaceHeapTrash => return g.answer_heap(answer),
         Build(rule) => return build::resolve(g, source, rule, answer),
         ChooseFace => match answer {
             None => return g.ask(Corp, Corp, source, Effect::Corp(effect)),

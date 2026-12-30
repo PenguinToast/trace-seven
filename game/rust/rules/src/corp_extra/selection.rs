@@ -1049,16 +1049,16 @@ pub fn target(g: &Game, source: Uid) -> Option<&'static Target> {
     g.instruction_text(source)?.target()
 }
 
-pub(crate) fn grip_cost(p: &Piece) -> bool {
+pub(crate) fn grip_cost(print: crate::PrintId) -> bool {
     matches!(
-        definition(p.id).and_then(|d| d.order_rule),
+        definition(print).and_then(|d| d.order_rule),
         Some(trace7_cards::orders::Rule::TrashFromGrip)
     )
 }
 
 fn trash_targets<'a>(g: &'a Game, p: &Piece) -> impl Iterator<Item = &'a Piece> {
     let source = p.uid;
-    let grip = if grip_cost(p) {
+    let grip = if grip_cost(p.id) {
         &g.runner.hand[..]
     } else {
         &[][..]

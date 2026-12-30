@@ -55,7 +55,7 @@ fn recorded_play(
         .resolve(m, game, Runner)
         .unwrap();
     let menu = board::menu(m, game, Runner);
-    let kind = menu[choice.index]["kind"].as_str().unwrap();
+    let kind = menu[choice.index(game).unwrap()]["kind"].as_str().unwrap();
     let slots = Slots::capture(game);
     game.begin_recording();
     choice.apply(game, Runner).unwrap();

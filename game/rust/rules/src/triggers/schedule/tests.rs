@@ -55,7 +55,7 @@ fn quoted_income_is_atomic_and_leaves_final_installments_for_manual_choice() {
         .unwrap();
     assert_eq!(g.corp.credits, money + 6);
     assert_eq!(g.trigger_order(), &[last, trap]);
-    assert!(!g.has_schedule());
+    assert!(!g.requires_schedule_reader());
     assert_eq!(
         g.history(Corp)
             .unwrap()
@@ -95,18 +95,24 @@ fn a_breach_stops_grouped_income_without_moving_the_suspended_caller() {
     assert!(g.cancel_scheduled_order(slot).is_err());
     assert!(g.stop_income_at(suffix));
     assert!(!g.stop_income_at(suffix));
-    assert!(g.has_schedule());
+    assert!(g.requires_schedule_reader());
     assert!(g.queued_order(Corp).is_none());
     assert!(matches!(g.queue.get(slot), Some(Task::Scheduled(plan)) if plan.is_empty()));
     assert_eq!(g.boundary(), caller);
     for mut branch in [restore(&g), g] {
-        assert!(branch.has_schedule());
+        assert!(branch.requires_schedule_reader());
+        assert!(branch.queued_order(Corp).is_none());
+        assert!(
+            !branch
+                .current_instructions()
+                .any(|(_, task)| matches!(task, Task::Scheduled(_)))
+        );
         branch
             .apply(Action::Encounter(crate::run::Choice::Steal))
             .unwrap();
         assert_eq!(branch.runner.scored[0].uid, agenda);
         assert!(branch.run.is_none());
-        assert!(!branch.has_schedule());
+        assert!(!branch.requires_schedule_reader());
         assert_eq!(branch.bad_pub, 1);
         assert_eq!(branch.corp.credits, before + 3);
         assert_eq!(branch.trigger_order(), &[a, last, trap]);
@@ -124,7 +130,7 @@ fn pause_cancel_and_resume_an_order_over_an_optional_question_after_restore() {
     g.apply_order(&[trap, b, last, a].map(Action::Select), TriggerPlan::Order)
         .unwrap();
     let mut resumed = restore(&g);
-    assert!(resumed.has_schedule());
+    assert!(resumed.requires_schedule_reader());
     let v = view(&resumed, Corp, &resumed.actions());
     assert_eq!(v["reaction"]["queued"][0]["uid"], resumed.uid(b));
     assert!(
@@ -135,7 +141,7 @@ fn pause_cancel_and_resume_an_order_over_an_optional_question_after_restore() {
     assert!(resumed.cancel_order(Runner).is_err());
     let mut stopped = resumed.clone();
     stopped.cancel_order(Corp).unwrap();
-    assert!(!stopped.has_schedule());
+    assert!(!stopped.requires_schedule_reader());
     assert_eq!(stopped.actions(), resumed.actions());
     stopped.apply(Action::Answer(false)).unwrap();
     assert_eq!(stopped.trigger_order(), &[a, b, last]);
@@ -143,7 +149,7 @@ fn pause_cancel_and_resume_an_order_over_an_optional_question_after_restore() {
     let before = resumed.corp.credits;
     resumed.apply(Action::Answer(false)).unwrap();
     assert_eq!(resumed.corp.credits, before + 9);
-    assert!(!resumed.has_schedule());
+    assert!(!resumed.requires_schedule_reader());
     assert_eq!(
         resumed
             .history(Corp)
@@ -170,7 +176,7 @@ fn losing_a_later_source_cancels_the_entire_order_before_another_payout() {
     g.apply(Action::Answer(false)).unwrap();
     assert_eq!(g.trigger_order(), &[b, last]);
     assert_eq!(g.corp.credits, before);
-    assert!(!g.has_schedule());
+    assert!(!g.requires_schedule_reader());
 }
 
 #[test]
@@ -223,7 +229,7 @@ fn runner_plans_use_physical_copies_even_if_smart_would_finish_in_rig_order() {
     let picks = [b, c, a].map(|uid| Action::Runner(runner::Choice::Order(uid)));
     let before = g.runner.credits;
     g.apply_order(&picks, TriggerPlan::Order).unwrap();
-    assert!(!g.has_schedule());
+    assert!(!g.requires_schedule_reader());
     assert_eq!(g.runner.credits, before + 6);
     assert_eq!(
         g.history(Runner)
@@ -356,7 +362,7 @@ fn a_split_turn_start_schedule_identifies_each_part_across_a_nested_deposit() {
             .unwrap();
         early.apply(Action::Deposit(3)).unwrap();
         assert_eq!(early.piece(fund).unwrap().credits, 6);
-        assert!(!early.has_schedule());
+        assert!(!early.requires_schedule_reader());
 
         let before = g.player(side).credits;
         g.apply_order(&[deposit, income, interest], TriggerPlan::Order)
@@ -376,7 +382,7 @@ fn a_split_turn_start_schedule_identifies_each_part_across_a_nested_deposit() {
             g.player(side).credits,
             before - 3 + if side == Corp { 3 } else { 2 }
         );
-        assert!(!g.has_schedule());
+        assert!(!g.requires_schedule_reader());
         // A turn with repeated handles must not train a UID-only preference.
         g.serial += 1;
         assert!(g.previous_order(side).is_empty());

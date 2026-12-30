@@ -336,19 +336,11 @@ fn only_spendable_credits_need_to_be_disabled_before_the_encounter() {
 }
 
 fn stop(g: &mut Game) -> Vec<Action> {
-    for _ in 0..32 {
-        let menu = g.actions();
-        match priority::policy(g, &menu, Mode::Smart, true) {
-            Decision::Stop => return menu,
-            Decision::Pass(i) => {
-                g.apply_automatic(menu[i].clone()).unwrap();
-            }
-            Decision::Combine => {
-                g.combine().unwrap();
-            }
-        }
-    }
-    panic!("failed to stop at a decision {:?}", g.actions());
+    settle_priority(g, 32, |g| {
+        let mut menu = g.actions();
+        priority::policy(g, &menu, Mode::Smart, true).map_pass(|i| menu.swap_remove(i))
+    });
+    g.actions()
 }
 
 // corpTiming:144

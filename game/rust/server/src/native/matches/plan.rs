@@ -161,11 +161,11 @@ impl<'a> Request<'a> {
             return Err("Cannot keep that pass.".into());
         }
         let choice = Choice::planned(game, side, index, plan)?;
-        if matches!(choice.plan, Plan::Target(_))
+        if matches!(choice.selected.plan, Plan::Target(_))
             && m.option("lesson").is_string()
             && m.option("unguided") != true
         {
-            return Ok(index.into());
+            return Choice::single(game, side, index);
         }
         Ok(choice)
     }
@@ -233,15 +233,38 @@ impl Plan {
     }
 }
 
+/// An index can address an immutable menu, never a later decision. Retain
+/// the chosen instruction and its signed terms across timing configuration.
+/// Branch/head authority stays with the transaction that opened this parent.
+#[derive(Clone, PartialEq, Eq)]
+pub(super) struct Choice {
+    side: Side,
+    generation: u64,
+    terms: [u8; 32],
+    selected: Selected,
+}
+
 impl Choice {
-    /// Both requests were resolved against this menu. Compare their effects,
-    /// including every ordered trigger, while the local offsets are valid.
-    pub(super) fn same_as(&self, other: &Self, game: &ManualMatch, side: Side) -> bool {
-        let menu = game.menu(side);
-        let Some(action) = menu.get(self.index) else {
-            return false;
+    fn terms(game: &ManualMatch, selected: &Selected) -> [u8; 32] {
+        use sha2::{Digest, Sha256};
+        let mut bytes = Vec::new();
+        game.write_decision(&mut bytes);
+        let mut terms = Sha256::new();
+        terms.update(&bytes);
+        let mut include = |action: &Action| {
+            game.write_execution_terms(action, &mut bytes);
+            terms.update(&bytes);
         };
-        menu.get(other.index) == Some(action) && self.plan == other.plan
+        match &selected.plan {
+            Plan::Triggers { actions, .. } => actions.iter().for_each(include),
+            Plan::Picks(cards) => cards.iter().for_each(|id| include(&Action::Select(*id))),
+            _ => include(&selected.action),
+        }
+        terms.finalize().into()
+    }
+
+    pub(super) fn single(game: &ManualMatch, side: Side, index: usize) -> Result<Self> {
+        Self::planned(game, side, index, Plan::Single)
     }
 
     pub(super) fn planned(
@@ -250,41 +273,64 @@ impl Choice {
         index: usize,
         plan: Plan,
     ) -> Result<Self> {
-        if index >= game.menu(side).len() {
-            return Err(INVALID.into());
-        }
+        let action = game.menu(side).get(index).ok_or(INVALID)?;
         if matches!(plan, Plan::KeepTurnPass)
-            && (game.menu(side)[index] != Action::Continue
-                || !game.trusted_game().can_keep_turn_pass())
+            && (*action != Action::Continue || !game.trusted_game().can_keep_turn_pass())
         {
             return Err("Cannot keep that pass.".into());
         }
-        if let Plan::Target(target) = &plan {
-            target
-                .bind(game.trusted_game(), &game.menu(side)[index])
-                .ok_or(INVALID)?;
+        match &plan {
+            Plan::Target(target) => {
+                target.bind(game.trusted_game(), action).ok_or(INVALID)?;
+            }
+            Plan::Triggers { actions, .. } if actions.first() != Some(action) => {
+                return Err(INVALID.into());
+            }
+            Plan::Picks(ids)
+                if ids.first().copied().map(Action::Select).as_ref() != Some(action) =>
+            {
+                return Err(INVALID.into());
+            }
+            _ => {}
         }
-        Ok(Choice { index, plan })
+        let selected = Selected {
+            action: action.clone(),
+            plan,
+        };
+        Ok(Self {
+            side,
+            generation: game.revision(),
+            terms: Self::terms(game, &selected),
+            selected,
+        })
     }
-}
 
-pub(super) struct Choice {
-    pub index: usize,
-    plan: Plan,
-}
+    pub(super) fn action(&self) -> &Action {
+        &self.selected.action
+    }
 
-impl From<usize> for Choice {
-    fn from(index: usize) -> Self {
-        Self {
-            index,
-            plan: Plan::Single,
+    /// Rebind after any policy refresh, including ones that keep the same
+    /// generation. An ambiguous or vanished offer cannot authorize a debit.
+    pub(super) fn index(&self, game: &ManualMatch) -> Result<usize> {
+        if self.generation != game.revision() {
+            return Err(INVALID.into());
         }
+        let mut matches = game
+            .menu(self.side)
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| *a == self.action());
+        let (index, _) = matches.next().ok_or(INVALID)?;
+        if matches.next().is_some() || Self::terms(game, &self.selected) != self.terms {
+            return Err(INVALID.into());
+        }
+        Ok(index)
     }
 }
 
 /// Authenticated command, in terms of physical cards and explicit arguments.
 /// Labels and display modes are projections of the pre-move state.
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Selected {
     pub action: Action,
     #[serde(default, skip_serializing_if = "Plan::single")]
@@ -292,6 +338,14 @@ pub(super) struct Selected {
 }
 
 impl Selected {
+    #[cfg(test)]
+    pub(super) fn ordinary(action: Action) -> Self {
+        Self {
+            action,
+            plan: Plan::Single,
+        }
+    }
+
     /// A split's two group names depend on the reversal bit. Keep the
     /// signed action intact and render the assignment actually committed.
     pub(super) fn presentation(
@@ -350,20 +404,17 @@ impl Plan {
 }
 
 impl Choice {
-    pub(super) fn selected(&self, action: &Action) -> Result<Selected> {
+    pub(super) fn selected(&self) -> Result<Selected> {
         if self.group().is_some() || self.picks().is_some() {
             return Err(INVALID.into());
         }
-        Ok(Selected {
-            action: action.clone(),
-            plan: self.plan.clone(),
-        })
+        Ok(self.selected.clone())
     }
 
     /// Keep the same public errors for malformed and ineligible selections.
     /// Never include a private engine reason or a submitted handle.
     pub(super) fn invalid_selection(&self) -> board_move::Invalid {
-        match self.plan {
+        match self.selected.plan {
             Plan::Discards(_) => board_move::Invalid::Discard,
             Plan::Break { .. } => board_move::Invalid::Break,
             _ => board_move::Invalid::Unavailable,
@@ -371,45 +422,53 @@ impl Choice {
     }
 
     pub(super) fn pass_on_approach(&self) -> bool {
-        matches!(self.plan, Plan::PassOnApproach)
+        matches!(self.selected.plan, Plan::PassOnApproach)
     }
 
     pub(super) fn picks(&self) -> Option<&[u32]> {
-        match &self.plan {
+        match &self.selected.plan {
             Plan::Picks(ids) => Some(ids),
             _ => None,
         }
     }
 
     pub(super) fn group(&self) -> Option<(&[Action], TriggerPlan)> {
-        match &self.plan {
+        match &self.selected.plan {
             Plan::Triggers { actions, kind } => Some((actions, *kind)),
             _ => None,
         }
     }
 
     pub(super) fn break_subs(&self) -> Option<&[String]> {
-        match &self.plan {
+        match &self.selected.plan {
             Plan::Break { subs, .. } => Some(subs),
             _ => None,
         }
     }
 
     pub(super) fn discards(&self) -> Option<&[String]> {
-        self.plan.discards()
-    }
-
-    pub(super) fn with_discards(index: usize, ids: Vec<String>) -> Self {
-        Self {
-            index,
-            plan: Plan::Discards(ids),
-        }
+        self.selected.plan.discards()
     }
 
     pub fn apply(self, game: &mut ManualMatch, side: Side) -> Result<()> {
-        let index = self.index;
-        let generation = game.revision();
-        match self.plan {
+        self.apply_checked(game, side, |_, _| Ok(()))
+    }
+
+    // Timing may inspect this exact offer but cannot change the menu between
+    // rebinding and execution.
+    fn apply_checked(
+        self,
+        game: &mut ManualMatch,
+        side: Side,
+        before: impl FnOnce(&ManualMatch, usize) -> Result<()>,
+    ) -> Result<()> {
+        let index = self.index(game)?;
+        if side != self.side {
+            return Err(INVALID.into());
+        }
+        before(game, index)?;
+        let generation = self.generation;
+        match self.selected.plan {
             // A live shortcut must enter the timeline one answer at a time.
             Plan::Target(_) | Plan::Grip(_) | Plan::Archives(_) => return Err(INVALID.into()),
             Plan::Single | Plan::PassOnApproach => {}
@@ -435,22 +494,26 @@ impl Choice {
     // Authored opponents may reach a familiar decision with different resources.
     // Reject a stale script before advancing its cursor or updating AI memory.
     pub(super) fn check_scripted(&self, game: &ManualMatch, side: Side) -> Result<()> {
-        match &self.plan {
+        if self.side != side {
+            return Err(INVALID.into());
+        }
+        let index = self.index(game)?;
+        match &self.selected.plan {
             Plan::Discards(ids) => {
-                let action = game.menu(side).get(self.index).ok_or(INVALID)?;
+                let action = game.menu(side).get(index).ok_or(INVALID)?;
                 game.trusted_game().check_discards(action, ids)?;
             }
-            Plan::Funding(parts) => game.check_funding(side, self.index, parts)?,
+            Plan::Funding(parts) => game.check_funding(side, index, parts)?,
             Plan::Review(target) => {
-                game.review_target(side, self.index, target.as_deref())?;
+                game.review_target(side, index, target.as_deref())?;
             }
-            Plan::Install(ids) => game.check_install(side, self.index, ids)?,
-            Plan::Break { ice, subs } => game.check_break(side, self.index, ice, subs)?,
+            Plan::Install(ids) => game.check_install(side, index, ids)?,
+            Plan::Break { ice, subs } => game.check_break(side, index, ice, subs)?,
             Plan::Triggers { actions, kind } => game.check_order(side, actions, *kind)?,
             Plan::Picks(ids) => game.trusted_game().check_picks(ids)?,
             // Validated on construction by planned().
             Plan::Target(_) | Plan::Single => {}
-            Plan::Grip(selection) => selection.check(game, self.index)?,
+            Plan::Grip(selection) => selection.check(game, index)?,
             Plan::Archives(_) => {} // Fully validated on construction.
             // Only live controls can request these shortcuts.
             Plan::KeepTurnPass | Plan::ReverseGroups | Plan::PassOnApproach => {

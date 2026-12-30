@@ -13,6 +13,10 @@ use trace7_cards::{
 #[derive(Clone, Copy)]
 pub(crate) enum RunnerCharge {
     Ability(Uid),
+    Interface {
+        source: Uid,
+        target: crate::InstallationId,
+    },
     Ordinary(PaymentReason),
 }
 
@@ -31,17 +35,20 @@ impl RunnerCharge {
 
     /// An open Debit has no action left to execute. A fully assigned
     /// install allocation in the effect queue is checked separately.
-    pub(super) fn mandatory(purpose: Purpose) -> Result<Self> {
+    pub(super) fn mandatory(g: &Game, purpose: Purpose) -> Result<Self> {
         match purpose {
             Purpose::Ordinary => Ok(Self::Ordinary(PaymentReason::Cost)),
-            Purpose::Ability(uid) => Ok(Self::Ability(uid)),
+            Purpose::Ability(source) => Ok(match g.interface_balance(source)? {
+                Some(target) => Self::Interface { source, target },
+                None => Self::Ability(source),
+            }),
             _ => Err(INVALID),
         }
     }
 
     pub(super) fn purpose(self) -> Purpose {
         match self {
-            Self::Ability(uid) => Purpose::Ability(uid),
+            Self::Ability(uid) | Self::Interface { source: uid, .. } => Purpose::Ability(uid),
             Self::Ordinary(_) => Purpose::Ordinary,
         }
     }
@@ -53,6 +60,10 @@ impl RunnerCharge {
     pub(crate) fn settle(self, g: &mut Game, owner: crate::Side, cost: i16) -> Result<()> {
         match self {
             Self::Ability(uid) => ability_pay(g, uid, cost),
+            Self::Interface { source, target } => {
+                g.consume_interface_sacrifice(source, target)?;
+                crate::run::interface::Sacrifice::Installed(target).with_fee(g, source, cost)
+            }
             Self::Ordinary(reason) if owner == crate::Side::Corp => demand_for(g, cost, reason),
             Self::Ordinary(_) => debit(g, cost),
         }
@@ -185,7 +196,7 @@ pub(super) fn quote(g: &Game, action: &Action) -> Option<Quote> {
         Action::Encounter(Choice::Trash(cost)) => Some(Now(Purpose::Trash, cost)),
         Action::Encounter(Choice::Steal) => {
             let agenda = g.piece(g.accessed_card()?)?;
-            Some(Now(Purpose::Ordinary, g.steal_quote(agenda).fee))
+            Some(Now(Purpose::Ordinary, g.steal_quote(agenda).due.fee()))
         }
         Action::Ability { uid, index } => {
             let ability = g.printed_ability(g.piece(uid)?, index)?.ability;

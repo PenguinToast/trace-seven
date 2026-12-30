@@ -2,6 +2,7 @@ use super::*;
 use std::sync::Arc;
 use trace7_cards::behavior::{Damage, DamageReport};
 
+mod heap;
 mod legacy;
 pub use legacy::RecoveryStop;
 mod trash;
@@ -774,7 +775,6 @@ impl Game {
         self.refresh_prevention()?;
         self.validate_pending_instructions()?;
         self.validate_start_answer()?;
-        self.validate_interface_payment()?;
         self.validate_trash_choice()?;
         if self
             .run
@@ -784,16 +784,7 @@ impl Game {
         {
             return Err("Missing prior encounter");
         }
-        // Only deferred losses are still in grip. A trash that has already
-        // moved to a temporary discard slot may also have originated there.
-        let mut grip_targets = self
-            .runner_state
-            .heap_targets
-            .iter()
-            .filter(|t| self.runner.hand.iter().any(|p| p.uid == t.uid));
-        let replacing = self
-            .prompt
-            .filter(|p| matches!(p.effect, Effect::Corp(cards::CorpEffect::ReplaceHeapTrash)));
+        self.validate_heap()?;
         for task in self.queue.iter() {
             match task {
                 crate::effects::Task::Apply {
@@ -807,77 +798,8 @@ impl Game {
                 crate::effects::Task::TraceBids { source, bid, .. } => {
                     crate::trace::validate(self, *source, *bid, false)?;
                 }
-                crate::effects::Task::DamageLosses {
-                    losses, removed, ..
-                }
-                | crate::effects::Task::GripPayment { losses, removed } => {
-                    let (error, parent, payment) = match task {
-                        effects::Task::DamageLosses { hit, .. } => {
-                            ("Invalid pending damage batch", *hit, false)
-                        }
-                        _ => ("Invalid pending grip payment", None, true),
-                    };
-                    if losses.len() > self.runner.hand.len() {
-                        return Err(error);
-                    }
-                    let mut eligible = false;
-                    for (i, uid) in losses.iter().enumerate() {
-                        let card = self
-                            .runner
-                            .hand
-                            .iter()
-                            .find(|p| p.uid == *uid)
-                            .ok_or(error)?;
-                        if losses[..i].contains(uid) {
-                            return Err(error);
-                        }
-                        // A created copy still pays the cost, but its own
-                        // cleanup removes it without a replacement offer.
-                        if payment && card.created {
-                            if *removed == Some(*uid) {
-                                return Err(error);
-                            }
-                            continue;
-                        }
-                        eligible = true;
-                        if removed.is_none()
-                            && !grip_targets.next().is_some_and(|t| {
-                                t.uid == *uid
-                                    && t.from == Location::Hand
-                                    && t.parent == parent
-                                    && t.installation.is_none()
-                            })
-                        {
-                            return Err(error);
-                        }
-                    }
-                    if !eligible {
-                        return Err(error);
-                    }
-                    if let Some(uid) = removed {
-                        if !losses.contains(uid)
-                            || !self.has_heap_replacement()
-                            || self.corp.identity.used != Some(self.serial)
-                            || !self.runner_state.heap_targets.is_empty()
-                            || replacing.is_some()
-                        {
-                            return Err(error);
-                        }
-                    } else if self.phase != Phase::Choice
-                        || self.side != Side::Corp
-                        || !self.can_replace_heap()
-                        || !replacing.is_some_and(|p| {
-                            p.owner == Side::Corp && p.source == self.corp.identity.uid
-                        })
-                    {
-                        return Err(error);
-                    }
-                }
                 _ => {}
             }
-        }
-        if grip_targets.next().is_some() {
-            return Err("Missing pending grip loss");
         }
         if let Some(prompt) = self.prompt {
             match prompt.effect {
@@ -1326,7 +1248,7 @@ impl Game {
             movements.push((card.uid, movement));
             if replace {
                 self.runner_state
-                    .heap_targets
+                    .staged_heap
                     .push(runner::PendingHeapTarget::new(
                         card.uid,
                         from.clone(),
@@ -1365,7 +1287,7 @@ impl Game {
             movements.push((p.uid, movement));
             if replace && !p.created {
                 self.runner_state
-                    .heap_targets
+                    .staged_heap
                     .push(runner::PendingHeapTarget::new(
                         p.uid,
                         Location::Hand,
@@ -2365,7 +2287,7 @@ impl Game {
         self.score_locks.retain(|lock| lock.target != Some(uid));
         self.runner_state.forget_installation(uid);
         if piece.id.card().side == Side::Runner {
-            self.retire_runner_observers(piece);
+            self.retire_runner_installation(piece);
         }
         if let Some(run) = self.run.as_mut() {
             run.including_suspended(|r| r.forget_installation(piece));
@@ -2433,6 +2355,9 @@ impl Game {
                 })
             })
             .ok_or("Missing physical copy")?;
+        // A new move retires this pending destination even if the same
+        // physical copy later comes back to the very same pile.
+        self.runner_state.staged_heap.retain(|t| t.uid != uid);
         let from_deck = matches!(from, Deck);
         p.condition = false;
         if from_deck && p.id.card().side == Side::Runner {
@@ -3056,127 +2981,6 @@ impl Game {
         self.trash_card(Some(Side::Corp), uid, false, TrashCause::Cost)
     }
 
-    pub(crate) fn has_heap_replacement(&self) -> bool {
-        definition(self.corp.identity.id)
-            .is_some_and(|d| d.modifiers.contains(&cards::Modifier::RemoveBeforeHeap))
-    }
-
-    pub(crate) fn can_replace_heap(&self) -> bool {
-        let p = &self.corp.identity;
-        p.used != Some(self.serial) && self.has_heap_replacement() && !self.suppressed(p.uid)
-    }
-
-    fn resolve_damage_losses(
-        &mut self,
-        kind: Damage,
-        actor: Side,
-        hit: Option<EventRef>,
-        losses: Vec<Uid>,
-    ) -> Result<()> {
-        if !self.can_replace_heap() || losses.is_empty() {
-            return self.commit_damage_losses(kind, actor, hit, &losses, None);
-        }
-        self.runner_state.heap_targets.extend(
-            losses
-                .iter()
-                .map(|&uid| runner::PendingHeapTarget::new(uid, Location::Hand, hit)),
-        );
-        self.queue.push(effects::Task::DamageLosses {
-            kind,
-            actor,
-            hit,
-            losses,
-            removed: None,
-        });
-        Ok(())
-    }
-
-    /// Leave a suspended batch or play to perform its own movement under
-    /// the original cause. Replacement chooses only the final destination.
-    pub(crate) fn replace_heap_destination(
-        &mut self,
-        target: runner::PendingHeapTarget,
-    ) -> Result<()> {
-        let runner::PendingHeapTarget {
-            uid, from, parent, ..
-        } = target;
-        if from == Location::Hand && self.runner.hand.iter().any(|p| p.uid == uid) {
-            self.replace_grip_loss(uid)?;
-        } else if from == Location::Resolving && self.runner.resolving.iter().any(|p| p.uid == uid)
-        {
-            self.replace_event_trash(uid)?;
-        } else {
-            if !self.runner.discard.iter().any(|p| p.uid == uid)
-                && !self.rig.iter().any(|p| p.uid == uid && !p.faceup)
-            {
-                return Err("Missing trashed card");
-            }
-            let mut p = self.take(uid)?;
-            p.host = None;
-            self.during_event(parent, |g| {
-                g.place_removed(p, from, cards::Removal::ReplaceTrash)
-            });
-        }
-        self.corp.identity.used = Some(self.serial);
-        Ok(())
-    }
-
-    /// Collect physical copies, then settle the destination before executing
-    /// any reactions. A card already removed by another effect is ineligible.
-    pub(crate) fn settle_heap(&mut self) -> Result<bool> {
-        if self.runner_state.heap_targets.is_empty() {
-            return Ok(false);
-        }
-        if self.can_replace_heap() {
-            self.runner_state.heap_targets.retain(|target| {
-                let uid = target.uid;
-                self.runner.discard.iter().any(|p| p.uid == uid)
-                    || self.runner.hand.iter().any(|p| p.uid == uid)
-                    || self.runner.resolving.iter().any(|p| p.uid == uid)
-                    || self.rig.iter().any(|p| p.uid == uid && !p.faceup)
-            });
-            if !self.runner_state.heap_targets.is_empty() {
-                self.ask(
-                    Side::Corp,
-                    Side::Corp,
-                    self.corp.identity.uid,
-                    Effect::Corp(cards::CorpEffect::ReplaceHeapTrash),
-                )?;
-                return Ok(true);
-            }
-        }
-        self.runner_state.heap_targets.clear();
-        Ok(false)
-    }
-
-    pub(crate) fn trash_grip_cost(&mut self, cards: &[Uid]) -> Result<()> {
-        if self.can_replace_heap() {
-            let start = self.runner_state.heap_targets.len();
-            for (index, &uid) in cards.iter().enumerate() {
-                let p = self
-                    .runner
-                    .hand
-                    .iter()
-                    .find(|p| p.uid == uid)
-                    .filter(|_| !cards[..index].contains(&uid))
-                    .ok_or("Invalid grip payment")?;
-                if !p.created {
-                    self.runner_state
-                        .heap_targets
-                        .push(runner::PendingHeapTarget::new(uid, Location::Hand, None));
-                }
-            }
-            if self.runner_state.heap_targets.len() > start {
-                self.queue.push(effects::Task::GripPayment {
-                    losses: cards.to_vec(),
-                    removed: None,
-                });
-                return Ok(());
-            }
-        }
-        self.commit_grip_payment(cards, None)
-    }
-
     pub(crate) fn commit_grip_payment(
         &mut self,
         cards: &[Uid],
@@ -3670,7 +3474,7 @@ impl Game {
             self.discard_from(p, tracked);
         }
         if let Some(target) = pending_heap {
-            self.runner_state.heap_targets.push(target);
+            self.runner_state.staged_heap.push(target);
         }
         self.during_event(movement, |g| {
             g.trash_hosted_except(uid, remaining, redirects)

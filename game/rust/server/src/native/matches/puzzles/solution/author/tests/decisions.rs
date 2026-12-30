@@ -116,7 +116,10 @@ fn an_approach_preview_has_the_same_private_address_in_replies_and_the_editor() 
         let mut plan = Plan::load(&p).unwrap().unwrap();
         let reply = plan.choose(&editor.game, 1).unwrap().unwrap().into_move();
         let menu = Menu::new(&editor.game, Side::Corp).unwrap();
-        assert_eq!(json!(menu.record(reply.index).unwrap()), decline["move"]);
+        assert_eq!(
+            json!(menu.record(reply.index(menu.game).unwrap()).unwrap()),
+            decline["move"]
+        );
     }
 }
 
@@ -140,7 +143,10 @@ fn the_next_ice_uses_only_its_public_slot_until_rezzed() {
             slot.clone()
         };
         let expected = Step::deserialize(&step).unwrap().offered(&menu).unwrap();
-        assert_eq!(json!(menu.record(expected.index).unwrap()), step);
+        assert_eq!(
+            json!(menu.record(expected.index(menu.game).unwrap()).unwrap()),
+            step
+        );
 
         for wrong in [
             if revealed { slot } else { named },
@@ -354,7 +360,14 @@ fn identical_replay_facts_resolve_to_the_original_grip_or_stack_choice() {
         let movement = &options[i]["move"];
         assert_eq!(resolve(&v, movement), Some(keys[i].clone()));
         let quoted = Step::deserialize(movement).unwrap();
-        assert_eq!(quoted.selection(&editor.game).unwrap().index, i);
+        assert_eq!(
+            quoted
+                .selection(&editor.game)
+                .unwrap()
+                .index(&editor.game)
+                .unwrap(),
+            i
+        );
         let mut outdated = movement.clone();
         outdated["credits"] = json!(99);
         assert!(

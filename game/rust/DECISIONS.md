@@ -500,6 +500,28 @@ current question from each action's source, mode, targets, effects and costs.
 then authenticates each offer independently. Reordering buttons leaves the key
 usable. Authorization requires exactly one matching tag. `matches/plan.rs`
 checks all submitted keys and validates the requested group or payment.
+
+A [choice](server/src/native/matches/plan.rs) carries the seat, generation,
+selected action and arguments, and a fingerprint of the decision and offer
+terms. A lesson cue, a bot recommendation or a signed key can identify a
+row in the current menu. Bind it immediately. Opening a new menu under a
+different timing policy need not advance the generation. Match the action
+uniquely and recheck the terms after configuration, before touching any
+resource or prepared answer. Derive local consent with the offer. A price
+can require manual funding, an install can require a replacement review
+and a No can cover one reaction or the rest of this break. Changing a
+payment preference leaves a free End Turn usable. An absent or changed
+action fails. The same selection supplies the lesson, policy memory,
+timeline command and replay.
+The database transaction still owns the match, branch and head.
+
+[Shortcut steps](server/src/native/matches/plan/shortcuts.rs) separate the
+first accepted move from any later intent. Live play saves each ordinary
+step. The editor and scripted opponents use the same cursor and timing.
+A run destination, host, grip payment or Archives answer can follow only
+after settlement, against the resulting decision. If an interrupt gets
+there first, keep the completed steps and return control to the player.
+
 Archives shortcuts also bind the quoted cards and replacement tools.
 Compare available tools as a set of priced physical copies after excluding
 spent and expired options. Keep the requested access order and chosen

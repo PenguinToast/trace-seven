@@ -540,7 +540,7 @@ impl<'a> Seat<'a> {
             if let Some(q) = self.game.steal_shortfall(print)
                 && let Some(reason) = self.view.get("pickHintMessage")
             {
-                let mut terms = basic("Steal", 0, (q.fee > 0).then_some(q.fee as u64));
+                let mut terms = basic("Steal", 0, (q.due.fee() > 0).then_some(q.due.fee() as u64));
                 if let Some(cost) = view::cost_message(&q) {
                     terms["cost"] = cost;
                 }

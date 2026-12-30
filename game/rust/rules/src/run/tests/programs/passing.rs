@@ -1175,7 +1175,34 @@ fn the_first_stealth_reaction_sees_the_whole_access_cost() {
             source,
             target,
             credits: 5,
+            retired: false,
         };
+        // In an earlier split the source could also disappear or lose
+        // its last counter during the spending window. Never charge a card
+        // in grip, award a free trash or refund the Stealth credits.
+        for (moved, reinstalled) in [(false, false), (true, false), (true, true)] {
+            let mut short = restore(&legacy);
+            if moved {
+                let mut card = short.take(source).unwrap();
+                if reinstalled {
+                    card.faceup = true;
+                    card.power = 2;
+                    short.rig.push(card);
+                } else {
+                    short.runner.hand.push(card);
+                }
+            } else {
+                short.piece_mut(source).unwrap().power = 0;
+            }
+            let power = short.piece(source).unwrap().power;
+            let mut short = restore(&short);
+            apply(&mut short, Action::Runner(Mode(Draw)));
+            assert_eq!(credits(&short).iter().sum::<i16>(), left);
+            assert_eq!(short.piece(source).unwrap().power, power);
+            assert_eq!(short.corp.deck.first().unwrap().uid, target);
+            assert!(short.accessed_card().is_none());
+            assert!(!short.corp.discard.iter().any(|p| p.uid == target));
+        }
         let mut legacy = restore(&legacy);
         legacy.apply(Action::Runner(Mode(Draw))).unwrap();
         assert_eq!(credits(&legacy).iter().sum::<i16>(), left);

@@ -454,7 +454,7 @@ fn approach_observers_finish_before_the_next_toll_or_the_end_run_interrupt() {
     let mut g = restore(&g);
     g.apply(Action::Answer(false)).unwrap();
     assert_eq!(active(&g).unwrap().focus, Some(corp));
-    assert!(!g.has_schedule());
+    assert!(!g.requires_schedule_reader());
     let credits = g.corp.credits;
     let hq = g.corp.hand.len();
     let first = g.corp.hand[0].uid;
@@ -1293,6 +1293,14 @@ fn an_older_split_breach_sacrifice_resumes_only_its_unpaid_part() {
     g.queue.push(task);
     let mut g = restore(&g);
     let balance = g.runner.credits;
+    let mut moved = g.clone();
+    let copy = moved.take(host).unwrap();
+    moved.rig.push(copy);
+    let mut moved = restore(&moved);
+    moved.settle().unwrap();
+    assert_eq!(active(&moved).unwrap().total, 1);
+    assert_eq!(moved.runner.credits, balance);
+    assert!(moved.rig.iter().any(|p| p.uid == host));
     g.settle().unwrap();
     assert_eq!(active(&g).unwrap().total, 3);
     assert_eq!(g.runner.credits, balance);

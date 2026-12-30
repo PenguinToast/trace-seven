@@ -1326,6 +1326,85 @@ fn an_unpayable_printed_cost_never_completes_an_older_steal() {
 }
 
 #[test]
+fn an_older_steal_checks_only_the_remaining_hit_at_the_last_card_threshold() {
+    let mut g = table();
+    g.runner.hand.push(g.runner.deck.pop().unwrap());
+    g.runner.credits = 5;
+    let agenda = taxed_steal(&mut g, "obokata_protocol", &["red_herrings", "ben_musashi"]);
+    assert_eq!(g.runner.hand.len(), 6);
+    let mut decline = restore(&g);
+    decline.apply(Encounter(Choice::Leave)).unwrap();
+    assert_eq!((decline.runner.credits, decline.runner.hand.len()), (5, 6));
+    assert!(decline.runner.scored.is_empty());
+    let mut fresh = g.clone();
+    fresh.apply(Encounter(Choice::Steal)).unwrap();
+    assert_eq!((fresh.runner.credits, fresh.runner.hand.len()), (0, 0));
+    assert_eq!(fresh.runner.discard.len(), 6);
+    assert_eq!(fresh.runner.scored[0].uid, agenda);
+
+    // Older writers paid five credits and took the supplemental hit
+    // before spending reactions. Leave both upgrades in place. Neither
+    // can be charged a second time, even if the Runner is one card short.
+    g.runner.credits = 0;
+    g.runner.discard.extend(g.runner.hand.split_off(4));
+    let r = g.run.as_mut().unwrap();
+    r.prior_access = Some(Box::new(PriorAccess {
+        id: id("obokata_protocol").unwrap(),
+        index: r.index,
+        result: AccessResult::Stolen,
+        paid: 5,
+        removed_by: None,
+        unpaid: Vec::new(),
+    }));
+    g.queue.push(crate::effects::Task::PayPrintedSteal(agenda));
+    for short in [false, true] {
+        let mut pending = g.clone();
+        if short {
+            pending
+                .runner
+                .discard
+                .push(pending.runner.hand.pop().unwrap());
+        }
+        for next in [pending.clone(), restore(&pending)] {
+            for recording in [false, true] {
+                let mut branch = next.clone();
+                if recording {
+                    branch.begin_recording();
+                }
+                assert!(!branch.resolve_forced().unwrap().is_empty());
+                assert!(branch.winner.is_none());
+                assert_eq!(branch.runner.credits, 0);
+                assert_eq!(branch.runner.hand.len(), if short { 3 } else { 0 });
+                assert_eq!(branch.runner.discard.len(), if short { 3 } else { 6 });
+                assert_eq!(branch.runner.scored.iter().any(|p| p.uid == agenda), !short);
+                assert_eq!(branch.corp.hand.iter().any(|p| p.uid == agenda), short);
+                let prior = active(&branch).unwrap().prior_access.as_ref().unwrap();
+                assert_eq!(prior.paid, 5);
+                assert_eq!(matches!(prior.result, AccessResult::Stolen), !short);
+                assert_eq!(matches!(prior.result, AccessResult::Accessed), short);
+                assert!(view(&branch, Corp, &[])["priorAccess"].is_null());
+                let events = &branch.activity().events;
+                assert_eq!(
+                    events
+                        .iter()
+                        .filter(|e| matches!(e.fact, crate::Occurrence::AccessEnded))
+                        .count(),
+                    usize::from(recording)
+                );
+                assert!(!events.iter().any(|e| matches!(
+                    e.fact,
+                    crate::Occurrence::StealDeclined { .. } | crate::Occurrence::StealFees { .. }
+                )));
+                let mut reopened = restore(&branch);
+                assert_eq!(reopened.resolve_forced().unwrap(), branch.actions());
+                assert_eq!(reopened.runner.hand.len(), branch.runner.hand.len());
+                assert_eq!(reopened.runner.scored.len(), branch.runner.scored.len());
+            }
+        }
+    }
+}
+
+#[test]
 fn steal_cost_shuffles_both_cards_before_a_surviving_bank_can_react() {
     use crate::runner::{Choice::Mode, Mode::Load};
 
