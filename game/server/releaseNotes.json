@@ -2884,5 +2884,12 @@
     "changes": [
       "In older saves, if the Runner can no longer finish paying to break a subroutine or trash an accessed card, the ability now stops and earlier payments stand."
     ]
+  },
+  {
+    "id": "hard-waiting-out-a-bluff",
+    "title": "Waiting out a bluff",
+    "changes": [
+      "In Hard Skirmish, the Runner bot now avoids repeating runs that refill R&D just because the Corp left an advanced card in a remote server."
+    ]
   }
 ]

@@ -262,6 +262,14 @@ that remote. On its own it no longer makes a blind refill worthwhile.
 When R&D is already empty, Hard checks for any score that can resolve
 before the draw.
 
+Hard distinguishes contesting a remote from racing it with a blind
+central run. If the same hidden card keeps its advancement counters
+through a Corp turn and the Corp is no closer to winning, that card
+alone stops justifying a run that would replenish R&D. Hard still
+considers attacking the remote. A new install, a change in advancement
+or a change in the points needed to win prompts a fresh assessment.
+A revealed agenda keeps its usual scoring estimate.
+
 Before spending clicks on a break, [check the whole route](rust/ai/src/runner/directives.rs).
 A bioroid's printed break can cost more clicks than the Runner would
 have left. When the run can end safely and the inner ice would stop it

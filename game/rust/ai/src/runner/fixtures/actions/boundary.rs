@@ -204,6 +204,80 @@ fn a_remote_bluff_only_justifies_racing_a_refill_at_game_point() {
 }
 
 #[test]
+fn a_standing_bluff_does_not_keep_funding_blind_central_runs() {
+    for listed in [false, true] {
+        let mut p = super::historical_damage::listed_position(
+            json!({
+                "clicks":1, "runner":{"credits":10},
+                "corp":{"hand":["hedge_fund","hedge_fund"]},
+                "servers":[{"id":"hq","ice":[{"id":"miraju","rezzed":true}]},
+                           {"id":"remote1","root":[{"id":"cerebral_overwriter",
+                                                "counters":{"advancement":4}}]}]
+            }),
+            &[
+                ("miraju", 1),
+                ("project_atlas", 1),
+                ("hedge_fund", 2),
+                ("cerebral_overwriter", 1),
+            ],
+        );
+        if !listed {
+            p.opponent.clear();
+            p.practice = false;
+        }
+        p.game.corp.deck.truncate(usize::from(!listed));
+        let see = |p: &mut Pilot| {
+            let v = p.observe();
+            p.memory.knowledge.observe(&v, p.level, listed);
+        };
+        see(&mut p);
+        see(&mut p);
+        assert!(route_value(&p, "hq") > 0, "new threat, listed={listed}");
+        let saved = serde_json::to_value(&p.memory).unwrap();
+        p.memory = serde_json::from_value(saved).unwrap();
+        p.game.turn += 1;
+        see(&mut p);
+        assert_eq!(route_value(&p, "hq"), 0, "unchanged, listed={listed}");
+        assert_ne!(p.pick().server.as_deref(), Some("hq"));
+
+        // A score or a newly placed counter changes the race.
+        p.game.corp.points += 1;
+        see(&mut p);
+        assert!(route_value(&p, "hq") > 0);
+        p.game.turn += 1;
+        see(&mut p);
+        assert_eq!(route_value(&p, "hq"), 0);
+        p.game.server_mut("remote1").unwrap().root[0].advancement += 1;
+        see(&mut p);
+        assert!(route_value(&p, "hq") > 0);
+    }
+}
+
+#[test]
+fn an_identified_agenda_still_matters_after_a_missed_score() {
+    let mut p = access_position(json!({
+        "clicks":1, "runner":{"credits":10},
+        "corp":{"hand":["hedge_fund","hedge_fund"]},
+        "servers":[{"id":"hq","ice":[{"id":"miraju","rezzed":true}]},
+                   {"id":"remote1","root":[{"id":"project_atlas",
+                                             "counters":{"advancement":4}}]}]
+    }));
+    p.game.corp.deck.clear();
+    p.game.corp.points = p.game.goal - 2;
+    p.memory = p.memory.observed(&p.observe());
+    p.game.turn += 1;
+    let v = p.observe();
+    p.memory = p.memory.observed(&v);
+    assert_eq!(route_value(&p, "hq"), 0);
+    let site = v.servers.iter().find(|s| s.id == "remote1").unwrap();
+    p.memory
+        .knowledge
+        .observed_roots()
+        .insert(site.root[0].uid.clone(), id("project_atlas").unwrap());
+    assert!(route_value(&p, "hq") > 0);
+}
+
+#[test]
 fn a_blind_rd_run_should_not_supply_the_next_mandatory_draw() {
     let mut p = super::historical_damage::listed_position(
         json!({

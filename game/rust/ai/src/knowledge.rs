@@ -22,6 +22,9 @@ pub(super) struct Knowledge {
     outside: List,
     // Handles track continuity of an installed slot, never a model input.
     first_seen: BTreeMap<String, u32>,
+    // The age of an install says nothing about when it was advanced.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    advanced: BTreeMap<String, AdvancedRoot>,
     root_turn: Option<u32>,
     roots: BTreeMap<String, PrintId>,
     // Public evidence about the *kind* of an unrevealed root. It
@@ -49,6 +52,21 @@ pub(super) struct Knowledge {
     corp_balance: Option<i64>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     past_balance: BTreeMap<String, i64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct AdvancedRoot {
+    since: u32,
+    advancement: i64,
+    points_needed: i64,
+}
+
+impl AdvancedRoot {
+    fn matches(&self, v: &Observation, p: &Seen) -> bool {
+        !p.cannot_score
+            && self.advancement == p.counters.advancement
+            && self.points_needed == v.corp.goal - v.corp.points
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -145,6 +163,9 @@ impl Knowledge {
             self.observe_roots(v);
             if scouting {
                 self.observe_slots(v, listed);
+                if v.active == Side::Runner && v.phase == "action" {
+                    self.observe_pressure(v);
+                }
             } else {
                 self.upgrades.clear();
             }
@@ -345,6 +366,33 @@ impl Knowledge {
         {
             self.roots.insert(p.uid.clone(), print);
         }
+    }
+
+    // Only a Runner turn followed by a later Runner turn can bracket a
+    // Corp scoring opportunity. Multiple prompts in one turn count once.
+    fn observe_pressure(&mut self, v: &Observation) {
+        let roots = || v.servers.iter().filter(|s| remote(s)).flat_map(|s| &s.root);
+        self.advanced
+            .retain(|uid, prior| roots().any(|p| p.uid == *uid && prior.matches(v, p)));
+        for p in roots() {
+            if !p.cannot_score && p.counters.advancement > 0 && !self.advanced.contains_key(&p.uid)
+            {
+                self.advanced.insert(
+                    p.uid.clone(),
+                    AdvancedRoot {
+                        since: v.turn,
+                        advancement: p.counters.advancement,
+                        points_needed: v.corp.goal - v.corp.points,
+                    },
+                );
+            }
+        }
+    }
+
+    pub(super) fn unchanged_threat(&self, v: &Observation, p: &Seen) -> bool {
+        self.advanced
+            .get(&p.uid)
+            .is_some_and(|prior| prior.since < v.turn && prior.matches(v, p))
     }
 
     /// Replacement::required admits just one independent asset or
@@ -2005,6 +2053,7 @@ impl super::Memory {
             .filter_map(|uid| addresses.get(uid).cloned())
             .collect();
         bind(&mut k.first_seen, addresses);
+        bind(&mut k.advanced, addresses);
         bind(&mut k.past_balance, addresses);
         k.shown_cards.shuffles = target.corp_shuffles;
         k.shown_cards.draws = target.corp_draws;

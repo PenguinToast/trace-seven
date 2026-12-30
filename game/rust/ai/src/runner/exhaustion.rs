@@ -119,7 +119,7 @@ impl Seat<'_> {
     // A final countdown or a score can resolve before the draw. The
     // normal score window counts free counters but no action clicks
     // on an empty deck. Without a list, respect any advanced candidate.
-    fn can_act_before_draw(&self, site: &Server) -> bool {
+    fn can_act_before_draw(&self, site: &Server, contest: &impl Fn(&Seen) -> bool) -> bool {
         if site.root.iter().any(|p| {
             p.rezzed
                 && !p.suppressed
@@ -134,6 +134,7 @@ impl Seat<'_> {
             || !site.root.iter().any(|p| {
                 !p.cannot_score
                     && self.may_hold_agenda(p)
+                    && contest(p)
                     && (self.opponent.is_some() || p.counters.advancement > 0)
             })
         {
@@ -154,11 +155,11 @@ impl Seat<'_> {
         }
     }
 
-    fn threat_before_draw(&self) -> bool {
+    fn threat_before_draw(&self, contest: impl Fn(&Seen) -> bool) -> bool {
         self.view
             .servers
             .iter()
-            .any(|site| self.can_act_before_draw(site))
+            .any(|site| self.can_act_before_draw(site, &contest))
     }
 
     fn one_hand_left(&self) -> bool {
@@ -178,7 +179,11 @@ impl Seat<'_> {
         self.view.mission.is_none()
             && self.view.heist.is_none()
             && !self.can_refill_before_draw(0)
-            && !self.threat_before_draw()
+            // Still contest the remote itself. An unchanged bluff alone
+            // cannot justify replacing the mandatory draw every turn.
+            && !self.threat_before_draw(|p| {
+                !self.unknown_prize(p) || !self.memory.knowledge.unchanged_threat(self.view, p)
+            })
             && self.can_wait(self.hand.len() as i64, self.credits)
     }
 
@@ -358,7 +363,7 @@ impl Seat<'_> {
                 .position(|a| ready(a) && a.kind == kind)
         };
         let credit = basic("credit")?;
-        if self.threat_before_draw() {
+        if self.threat_before_draw(|_| true) {
             return None;
         }
         if let Some((i, true)) = self.finishing_run() {
