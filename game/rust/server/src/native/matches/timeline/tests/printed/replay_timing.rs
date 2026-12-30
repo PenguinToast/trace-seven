@@ -22,8 +22,7 @@ fn last(grip: usize, tags: u8, rig: &[&str], corp: Value, root: Option<Value>) -
 }
 
 fn change(t: &mut Table, side: Side, key: &str) {
-    t.timing.update(side, key).unwrap();
-    t.timing.reconfigure(&mut t.game, side, key).unwrap();
+    t.timing.apply_key(&mut t.game, side, key).unwrap();
 }
 
 #[track_caller]

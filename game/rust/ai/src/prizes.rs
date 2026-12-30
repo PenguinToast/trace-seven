@@ -1,5 +1,5 @@
 //! Shared point valuation and sampling without replacement.
-use super::{Kind, Modifier, PrintId, Server, Visible, definition};
+use super::{Kind, Modifier, PrintId, Server, StealScope, Visible, definition};
 use trace7_rules::cards::combat::AccessSite;
 use trace7_rules::{
     Side,
@@ -60,6 +60,28 @@ impl Taxes {
 }
 
 impl super::Seat<'_> {
+    /// Estimates are reusable only within the same effective rules. Current
+    /// access locks are never applied to every remaining card in a sample.
+    pub(crate) fn with_steal_scope<T>(
+        &self,
+        scope: StealScope,
+        evaluate: impl FnOnce(&super::Seat<'_>) -> T,
+    ) -> T {
+        if self.steal_window() == self.view.runner.steal_limits.at(scope) {
+            return evaluate(self);
+        }
+        evaluate(&super::Seat {
+            steal_scope: scope,
+            estimates: Default::default(),
+            new_server: Server::default(),
+            ..*self
+        })
+    }
+
+    pub(crate) fn steal_window(&self) -> trace7_rules::run::StealWindow<'_> {
+        self.view.runner.steal_limits.at(self.steal_scope)
+    }
+
     pub(crate) fn steal_taxes(&self, site: &Server) -> Taxes {
         self.taxes_with_local(SiteTax::active(site))
     }
@@ -83,12 +105,14 @@ impl super::Seat<'_> {
             .chain(self.view.corp.active_current)
             .chain(self.view.active_lockdown)
             .chain(self.view.runner.active_current);
-        for modifier in cards.filter_map(definition).flat_map(|d| d.modifiers) {
-            match *modifier {
-                Modifier::StealTax(n) => tax.pool += i64::from(n),
-                Modifier::StealTaxPerAdvancement(n) => tax.advancement += i64::from(n),
-                Modifier::RunnerPointTax(n) => tax.points += i64::from(n),
-                _ => (),
+        for text in cards.filter_map(definition) {
+            let fee = text.global_steal_fee();
+            tax.pool += i64::from(fee.base);
+            tax.advancement += i64::from(fee.per_advancement);
+            for &modifier in text.modifiers {
+                if let Modifier::RunnerPointTax(n) = modifier {
+                    tax.points += i64::from(n);
+                }
             }
         }
         tax
@@ -325,10 +349,6 @@ pub(crate) struct SiteTax {
 }
 
 impl SiteTax {
-    pub(super) fn may_steal(runner: &trace7_rules::observation::Player, archives: bool) -> bool {
-        !runner.steal_limits.all && (!runner.steal_limits.outside_archives || archives)
-    }
-
     /// A bid can unlock a steal only if independent restrictions allow it.
     /// Suppression blanks a printed net cost, never a server's extra cost.
     /// Preventing the cost is different from surviving an access hit.
@@ -340,12 +360,14 @@ impl SiteTax {
         text: Option<&super::Definition>,
     ) -> bool {
         let runner = &seat.view.runner;
-        let limits = &runner.steal_limits;
-        Self::may_steal(runner, archives)
-            && !limits.denied.contains(&id)
-            && (!self.copy || runner.scored.iter().any(|p| p.id == Some(id)))
-            && !((self.net > 0 || text.is_some_and(|d| d.steal_net > 0))
-                && seat.prevents_net_costs())
+        let window = seat.steal_window();
+        window.permits(
+            id,
+            archives,
+            self.copy,
+            runner.scored.iter().filter_map(|p| p.id),
+        ) && !((self.net > 0 || text.is_some_and(|d| d.steal_net > 0))
+            && window.net_cost_blocked(seat.rig().filter(|p| !p.suppressed).filter_map(|p| p.id)))
     }
 
     pub(super) fn from_print(id: PrintId) -> Self {
@@ -394,15 +416,12 @@ impl SiteTax {
     }
 
     pub(super) fn add(&mut self, id: PrintId) {
-        for m in definition(id).into_iter().flat_map(|d| d.modifiers) {
-            match *m {
-                Modifier::StealCreditsHere(n) => self.credits += i64::from(n),
-                Modifier::StealClicksHere(n) => self.clicks += i64::from(n),
-                Modifier::StealNetHere(n) => self.net += i64::from(n),
-                Modifier::StealGripHere(n) => self.grip += i64::from(n),
-                Modifier::StealRequiresCopy => self.copy = true,
-                _ => {}
-            }
-        }
+        let Some(text) = definition(id) else { return };
+        let tax = text.server_steal_tax();
+        self.credits += i64::from(tax.credits);
+        self.clicks += i64::from(tax.clicks);
+        self.net += i64::from(tax.net);
+        self.grip += i64::from(tax.grip);
+        self.copy |= tax.requires_copy;
     }
 }

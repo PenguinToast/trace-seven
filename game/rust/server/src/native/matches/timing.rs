@@ -6,8 +6,10 @@ mod approach;
 mod menus;
 #[cfg(test)]
 mod movement;
+mod preferences;
 mod preparation;
 pub(super) use approach::Offer;
+pub(super) use preferences::{Pause, Preference, Stop};
 
 use super::{INVALID, ManualMatch, Match, Result, SIDES, Side, store::database};
 use serde::{Deserialize, Serialize};
@@ -61,12 +63,6 @@ impl Timing {
     }
 }
 
-fn valid_mode(side: Side, name: &str, mode: Mode) -> bool {
-    PaidWindow::parse(name).is_some()
-        || ((name == "payment" || (name == "program-install" && side == Side::Runner))
-            && matches!(mode, Mode::Always | Mode::Smart))
-}
-
 impl Seat {
     /// A preparation can cross automatic passes, but expires when its
     /// owner gets a live paid decision before the quoted window.
@@ -75,9 +71,9 @@ impl Seat {
         self.opening = (opening != Opening::Policy(Mode::Smart)).then_some(opening);
     }
 
-    fn mode(&self, name: &str) -> Mode {
-        self.stops.get(name).copied().unwrap_or_else(|| {
-            if name == "payment" && self.manual_funding {
+    fn mode(&self, stop: Stop) -> Mode {
+        self.stops.get(stop.key()).copied().unwrap_or_else(|| {
+            if stop == Stop::Payment && self.manual_funding {
                 Mode::Always
             } else {
                 Mode::Smart
@@ -85,7 +81,38 @@ impl Seat {
         })
     }
     fn smart(&self, window: PaidWindow) -> bool {
-        !self.manual && !self.hold && self.mode(window.key()) == Mode::Smart
+        !self.manual && !self.hold && self.mode(Stop::Window(window)) == Mode::Smart
+    }
+}
+
+/// Opening settings are shared by unrecorded drafts, the editor and the
+/// playable puzzle. No stored live-seat or account fields are accepted.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(in crate::native) struct PuzzleTiming {
+    corp: Option<InitialStops>,
+    runner: Option<InitialStops>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct InitialStops {
+    manual_windows: Option<bool>,
+    #[serde(default)]
+    stops: BTreeMap<String, Mode>,
+}
+
+impl PuzzleTiming {
+    pub(in crate::native) fn valid(&self) -> bool {
+        [(Side::Corp, &self.corp), (Side::Runner, &self.runner)]
+            .into_iter()
+            .all(|(side, settings)| {
+                settings.as_ref().is_none_or(|s| {
+                    s.stops.iter().all(|(name, &mode)| {
+                        Stop::parse(name).is_ok_and(|stop| stop.allows(side, mode))
+                    })
+                })
+            })
     }
 }
 
@@ -97,22 +124,20 @@ impl Timing {
     /// Use the author's opening policy on both the playable board and the
     /// recorded demonstration. Neither can inherit a solver's account defaults.
     pub(super) fn puzzle(definition: &Value) -> Result<Self> {
+        let Some(opening) =
+            Option::<PuzzleTiming>::deserialize(&definition["timing"]).map_err(|_| INVALID)?
+        else {
+            return Ok(Self::smart());
+        };
+        if !opening.valid() {
+            return Err(INVALID.into());
+        }
         let mut policy = Self::smart();
-        for side in SIDES {
-            let settings = &definition["timing"][side.name()];
-            let seat = &mut policy.0[side as usize];
-            if let Some(manual) = settings.get("manualWindows") {
-                seat.manual = manual.as_bool().ok_or(INVALID)?;
-            }
-            if let Some(stops) = settings.get("stops") {
-                seat.stops = BTreeMap::deserialize(stops).map_err(|_| INVALID)?;
-                if seat
-                    .stops
-                    .iter()
-                    .any(|(name, &mode)| !valid_mode(side, name, mode))
-                {
-                    return Err(INVALID.into());
-                }
+        for (side, settings) in [(Side::Corp, opening.corp), (Side::Runner, opening.runner)] {
+            if let Some(settings) = settings {
+                let seat = &mut policy.0[side as usize];
+                seat.manual = settings.manual_windows.unwrap_or(false);
+                seat.stops = settings.stops;
             }
         }
         Ok(policy)
@@ -126,13 +151,20 @@ impl Timing {
         self.configure_start(game, preserve);
     }
 
-    pub(super) fn reconfigure(
+    pub(super) fn apply_preference(
         &mut self,
         game: &mut ManualMatch,
         actor: Side,
-        key: &str,
+        setting: Preference,
     ) -> Result<()> {
-        if key == "windows" || key.starts_with("stop/start-window/") {
+        if !self.set(actor, setting)? {
+            return Ok(());
+        }
+        if matches!(
+            setting,
+            Preference::Pause(Pause::All, _)
+                | Preference::Timing(Stop::Window(PaidWindow::Start), _)
+        ) {
             self.configure_start(game, None);
         } else {
             self.configure(game);
@@ -145,9 +177,7 @@ impl Timing {
         // A hold claims the owner's next paid window. In a combined menu
         // this is still the current window, unless the responder has
         // already passed back and cannot claim priority again.
-        if (key == "windows" || key.starts_with("stop/response/") || key == "hold")
-            && state.combined()
-            && self.can_request(responder)
+        if setting.affects(PaidWindow::Response) && state.combined() && self.can_request(responder)
         {
             game.reopen_response(responder)?;
             self.settle_move(game, Some(actor))?;
@@ -168,7 +198,7 @@ impl Timing {
                 SIDES.map(|side| self.0[side as usize].smart(PaidWindow::EncounterIce)),
             ),
             review_programs: runner.review_programs,
-            always_review_programs: runner.mode("program-install") == Mode::Always,
+            always_review_programs: runner.mode(Stop::Program) == Mode::Always,
         });
         game.set_smart(
             runner.smart(PaidWindow::Movement),
@@ -176,7 +206,7 @@ impl Timing {
         );
         game.set_manual_funding(SIDES.map(|side| {
             let seat = &self.0[side as usize];
-            seat.manual || seat.mode("payment") == Mode::Always
+            seat.manual || seat.mode(Stop::Payment) == Mode::Always
         }));
     }
 
@@ -241,14 +271,10 @@ impl Timing {
                 let saved = &settings[side.name()];
                 let seat = &mut seats[side as usize];
                 seat.manual = saved["manualWindows"] == true;
-                for name in WINDOWS
-                    .iter()
-                    .copied()
-                    .map(PaidWindow::key)
-                    .chain(["program-install", "payment"])
-                {
+                for stop in Stop::all() {
+                    let name = stop.key();
                     if let Ok(mode) = serde_json::from_value::<Mode>(saved[name].clone())
-                        && valid_mode(side, name, mode)
+                        && stop.allows(side, mode)
                         && mode != Mode::Smart
                     {
                         seat.stops.insert(name.into(), mode);
@@ -322,82 +348,34 @@ impl Timing {
         priority::pause(state, game.menu(side), opening)
     }
 
-    pub(super) fn preference(key: &str) -> bool {
-        matches!(key, "hold" | "windows" | "review-programs" | "funding")
-            || key.starts_with("stop/")
-    }
-
-    /// Apply a private stop in memory. The editor and demonstrations can
-    /// change the current position without writing account preferences.
-    pub(super) fn update(&mut self, side: Side, key: &str) -> Result<Option<Value>> {
-        let seat = &mut self.0[side as usize];
-        if matches!(key, "hold" | "windows")
-            || key.starts_with("stop/") && !key.starts_with("stop/payment/")
-        {
-            seat.prepared = None;
-        }
-        let patch = match key {
-            "review-programs" if side == Side::Runner => {
-                seat.review_programs = !seat.review_programs;
-                return Ok(None);
-            }
-            "funding" => {
-                seat.manual_funding = seat.mode("payment") != Mode::Always;
-                seat.stops.remove("payment");
-                return Ok(None);
-            }
-            "hold" => {
-                seat.hold = !seat.hold;
-                return Ok(None);
-            }
-            "windows" => {
-                seat.manual = !seat.manual;
-                json!({"manualWindows":seat.manual})
-            }
-            _ => {
-                let (name, raw) = key
-                    .strip_prefix("stop/")
-                    .and_then(|s| s.split_once('/'))
-                    .ok_or(INVALID)?;
-                let mode = serde_json::from_value(raw.into()).map_err(|_| INVALID)?;
-                // A client may set the default explicitly, including in a puzzle
-                // that starts with its own timing and never writes account stops.
-                if !valid_mode(side, name, mode) {
-                    return Err(INVALID.into());
-                }
-                if name == "payment" {
-                    seat.manual_funding = false;
-                }
-                if mode == Mode::Smart {
-                    seat.stops.remove(name);
-                } else {
-                    seat.stops.insert(name.into(), mode);
-                }
-                json!({(name):mode})
-            }
-        };
-        Ok(Some(patch))
-    }
-
-    pub(super) fn paused(&self, side: Side, key: &str) -> Option<bool> {
-        let seat = &self.0[side as usize];
-        match key {
-            "hold" => Some(seat.hold),
-            "windows" => Some(seat.manual),
-            "review-programs" if side == Side::Runner => Some(seat.review_programs),
-            "funding" => Some(seat.mode("payment") == Mode::Always),
-            _ => None,
-        }
-    }
-
-    pub(super) async fn change(
+    /// An off-turn change belongs to this seat's pending state. Refresh the
+    /// private forecast, without taking priority back from the other player.
+    pub(super) fn apply_private(
         &mut self,
+        m: &mut Match,
+        game: &mut ManualMatch,
+        side: Side,
+        setting: Preference,
+    ) -> Result<()> {
+        if self.set(side, setting)? {
+            self.configure(game);
+            if setting.affects(PaidWindow::Response) && m.queued_for(side) {
+                m.cancel_click(side)?;
+            } else {
+                m.recheck_click(game, side);
+            }
+            self.recheck_preparation(m, game, side);
+        }
+        Ok(())
+    }
+
+    pub(super) async fn save_preference(
         tx: &Transaction<'_>,
         m: &Match,
         side: Side,
-        key: &str,
+        setting: Preference,
     ) -> Result<()> {
-        let Some(patch) = self.update(side, key)? else {
+        let Some(patch) = setting.account_patch() else {
             return Ok(());
         };
         if m.option("runId") == "lessons" || m.option("puzzle").is_string() {
@@ -502,17 +480,14 @@ impl Timing {
             }
             return Decision::Stop;
         }
-        let mode = window
-            .and_then(|window| seat.stops.get(window.key()))
-            .copied()
-            .unwrap_or_default();
+        let mode = window.map_or(Mode::Smart, |window| seat.mode(Stop::Window(window)));
         // Folding a prospective pass into the active click menu is
         // independent of closing the opportunity to respond. A previous
         // explicit pass, by contrast, cannot be taken back here.
         let other = &self.0[side.other() as usize];
         let allow_response = !other.manual && !other.hold && other.prepared.is_none();
         let responder = if allow_response {
-            other.mode(PaidWindow::Response.key())
+            other.mode(Stop::Window(PaidWindow::Response))
         } else {
             Mode::Always
         };

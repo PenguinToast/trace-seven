@@ -64,7 +64,6 @@ impl Seat<'_> {
         if credits < 0 {
             return Value(0.);
         }
-        let no_steal = v.run.as_ref().is_some_and(|r| r.no_steal);
         let mut value = 0.;
         let mut unknown = false;
         for (p, installed) in roots
@@ -109,8 +108,7 @@ impl Seat<'_> {
             if card.kind == Kind::Agenda {
                 let text = (!p.suppressed).then_some(rule);
                 let due = fees.steal_cost(adv, text);
-                if no_steal
-                    || !local.permits(self, id, archives, text)
+                if !local.permits(self, id, archives, text)
                     || !p.suppressed && self.steal_rig_shortfall(rule) > 0
                     || credits < due.credits
                     || r.clicks < due.clicks
@@ -129,7 +127,8 @@ impl Seat<'_> {
                 } else {
                     4. * points as f64
                 };
-            } else if (installed || !archives)
+            } else if !self.steal_window().protects_copies(id)
+                && (installed || !archives)
                 && card.trash.is_some_and(|n| i64::from(n) <= credits)
             {
                 if near_win(r, bonus) {
@@ -138,7 +137,11 @@ impl Seat<'_> {
                 value += 2.;
             }
         }
-        if only || single.is_some() || no_steal || credits < fees.pool {
+        if only
+            || single.is_some()
+            || !self.steal_window().may_steal(archives)
+            || credits < fees.pool
+        {
             return Value(value);
         }
         let pressure = r.points.max(c.points) >= 4;

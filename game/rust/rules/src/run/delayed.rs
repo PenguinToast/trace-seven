@@ -147,5 +147,6 @@ pub(super) fn end_encounter(g: &mut Game) -> Result<()> {
             }
         }
     }
-    g.order_instructions_for(Event::NextEncounterUnbroken, None, pending)
+    g.queue_instructions(Event::NextEncounterUnbroken, None, pending);
+    Ok(())
 }

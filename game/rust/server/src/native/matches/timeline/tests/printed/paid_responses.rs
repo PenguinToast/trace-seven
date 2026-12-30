@@ -128,8 +128,7 @@ fn an_active_play_or_explicit_stop_protects_first_priority() {
         if action == "rez" {
             t.act("rez");
         } else {
-            t.timing.update(Corp, action).unwrap();
-            t.timing.reconfigure(&mut t.game, Corp, action).unwrap();
+            t.timing.apply_key(&mut t.game, Corp, action).unwrap();
             assert_eq!(t.side(), Corp);
             assert_eq!(t.view(Corp)["phase"], "response", "{action}");
             assert!(player(&t, Runner)["responses"].is_null());

@@ -2286,9 +2286,7 @@ impl Game {
         self.power_boosts.retain(|&(target, _)| target != uid);
         self.score_locks.retain(|lock| lock.target != Some(uid));
         self.runner_state.forget_installation(uid);
-        if piece.id.card().side == Side::Runner {
-            self.retire_runner_installation(piece);
-        }
+        self.lose_observer(Source::from(piece), crate::triggers::Loss::LeftPlay);
         if let Some(run) = self.run.as_mut() {
             run.including_suspended(|r| r.forget_installation(piece));
         }
@@ -2365,6 +2363,9 @@ impl Game {
         }
         let in_play = matches!(from, Installed(_) | Hosted)
             || self.current.is_some_and(|active| active.source == uid);
+        if !in_play && matches!(from, Hand | Discard | Resolving) {
+            self.lose_observer(Source::from(&p), crate::triggers::Loss::LeftZone);
+        }
         if in_play {
             // A heap reinstall can keep both the old turn and the public
             // handle. Moving between hosts in play never crosses this boundary.

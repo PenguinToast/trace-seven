@@ -35,11 +35,11 @@ function fromPosition(puzzle, plan = [], control) {
   follow({seed: 'puzzle/' + puzzle.id, format: 'puzzle', puzzle}, plan, control)
 }
 
-function follow(request, plan, control) {
+function follow(request, plan, control, outcome) {
   if (process.env.TRACE7_CASE && !request.seed.includes(process.env.TRACE7_CASE)) return
   const input = { ...request, interactive, choices: [] }
   if (control?.kind === 'review') input.control = control
-  scenarios.push({ input, plan, control, frames: [] })
+  scenarios.push({ input, plan, control, outcome, frames: [] })
 }
 
 const firstTurn = ['keep', 'keep', 'credit', 'credit', 'credit', 'end-turn', 'select']
@@ -469,6 +469,38 @@ if (process.argv.includes('--extended')) {
     [remoteRun, a => a.id === 'cleaver' && a.dynamic === 'pump', bid(0)])
 }
 
+// Both execution paths can agree on an illegal third install. Vary only
+// the source's lifetime, then check the actual option before comparing views.
+for (const manual of [false, true]) {
+  for (const [name, site, second, earned] of [
+    ['stays', 'new', 'nico_campaign', true],
+    ['leaves', 'remote2', 'nico_campaign', false],
+    ['returns', 'remote2', 'reboot_team_sponsorship', false],
+  ]) {
+    const id = 'pending-install-' + name + (manual ? '-manual' : '-smart')
+    const puzzle = {
+      id, side: 'corp', clicks: 3, target: { kind: 'points' },
+      corp: { identity: 'weyland_consortium_built_to_last', credits: 12,
+        hand: ['pad_campaign', 'nico_campaign', 'ice_wall'], deck: ['hedge_fund'] },
+      runner: { identity: 'chaos_theory_wunderkind', credits: 5, deck: ['diesel'] },
+      servers: [
+        { id: 'remote1', root: [{ id: 'reboot_license_acquisition', counters: { advancement: 5 } }] },
+        { id: 'remote2', root: [{ id: 'reboot_team_sponsorship', rezzed: true }] },
+      ],
+    }
+    const destination = site => a => a.server === site || a.mode === site
+    follow({ seed: 'puzzle/' + id, format: 'puzzle', puzzle, manual },
+      ['score', choose('reboot_license_acquisition'), choose('pad_campaign'),
+        destination(site), choose(second), destination('new')], undefined,
+      ([corp, runner]) => {
+        const install = a => a.kind === 'select' && a.id === 'ice_wall'
+        assert.equal(corp.actions.some(install), earned, id)
+        assert.equal(runner.actions.some(install), false, id)
+        if (earned) assert.ok(corp.actions.some(a => a.mode === 'decline'), id)
+      })
+  }
+}
+
 assert(scenarios.length, 'No scripted games matched the requested seed')
 await walk(scenarios, ({ input, plan, frames, control }, pair, step) => {
   const label = input.seed + '/' + step
@@ -503,7 +535,8 @@ await walk(scenarios, ({ input, plan, frames, control }, pair, step) => {
 })
 
 const requests = [], expected = []
-for (const { input, control, frames } of scenarios) {
+for (const { input, control, outcome, frames } of scenarios) {
+  outcome?.(frames.at(-1))
   input.control ??= control
   const request = JSON.stringify(input)
   requests.push(request)

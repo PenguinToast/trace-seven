@@ -169,15 +169,13 @@ struct Action {
 
 impl Action {
     fn control(&self, timing: &Timing, actor: Side) -> Result<Option<Step>> {
-        let Some(record) = super::controls::record(timing, actor, &self.key) else {
+        let Some(record) = super::controls::record(timing, actor, &self.key)? else {
             return Ok(None);
         };
         if !self.plan.is_empty() {
             return Err(INVALID.into());
         }
-        Step::deserialize(&record)
-            .map(Some)
-            .map_err(|_| INVALID.into())
+        Ok(Some(record))
     }
 
     // An author can only record a choice that the script interpreter

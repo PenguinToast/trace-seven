@@ -75,7 +75,7 @@ async fn hold(db: &mut Client, key: &str, n: u8) {
     let mut m = Match::load(&tx, key, "first", true).await.unwrap();
     let (mut game, mut point) = m.position(&tx, m.head).await.unwrap();
     point.memory = Some(Box::new(seen(n)));
-    m.advance_one(&tx, &mut game, &point, Corp, Input::Preference("hold"))
+    m.advance_one(&tx, &mut game, &point, Corp, Input::hold(&point, Corp))
         .await
         .unwrap();
     m.persist(&tx).await.unwrap();

@@ -263,8 +263,9 @@ impl Seat<'_> {
         agenda: Agenda,
         local: SiteTax,
     ) -> Option<Spend> {
-        self.quote_agenda(site, agenda, local, false)
-            .map(Quote::total)
+        self.with_steal_scope(StealScope::NextRun(None), |s| {
+            s.quote_agenda(site, agenda, local, false).map(Quote::total)
+        })
     }
 
     pub(super) fn priced_steal(&self, site: &Server, local: SiteTax) -> Prize {

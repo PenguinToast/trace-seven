@@ -6,6 +6,43 @@ use crate::{
 };
 
 impl Game {
+    /// Install terms initially name the incoming card, which may still be in
+    /// HQ during replacement and payment. Bind the granting instruction and
+    /// any split rez allowance at placement, before install reactions run.
+    pub(crate) fn bind_install_followups(&mut self, uid: Uid) -> Result<()> {
+        use cards::Orders::{AfterInstall, DiscountedRez};
+        let mut pending = Vec::new();
+        for (slot, task) in self.current_instructions() {
+            match *task {
+                Task::Apply {
+                    source,
+                    effect: effect @ Effect::Corp(cards::CorpEffect::Orders(order)),
+                    event: None,
+                    ..
+                } => {
+                    match order {
+                        DiscountedRez(_) if source == uid => {}
+                        AfterInstall { target } if target == uid => {}
+                        _ => break,
+                    }
+                    pending.push((slot, self.on_installation(source, uid, |_| effect)?));
+                    if matches!(order, AfterInstall { .. }) {
+                        break;
+                    }
+                }
+                // A charge can have earned observers above the installer.
+                Task::RunnerTriggers(_) | Task::Triggers { .. } => continue,
+                _ => break,
+            }
+        }
+        for (slot, bound) in pending {
+            *self
+                .active_task_mut(slot)
+                .ok_or("Missing install follow-up")? = bound;
+        }
+        Ok(())
+    }
+
     pub(crate) fn top_cost_mut(&mut self) -> Option<&mut crate::resolution::cost::CostObservers> {
         match self.active_top_mut()? {
             Task::CostObservers(group) => Some(group),

@@ -30,7 +30,11 @@ impl Seat<'_> {
         let Some(text) = definition(agenda) else {
             return false;
         };
-        if !self.has_grip_breaker() || text.steal_net > 0 && self.prevents_net_costs() {
+        if !self.has_grip_breaker()
+            || !self.with_steal_scope(StealScope::NextRunnerTurn, |attack| {
+                crate::prizes::SiteTax::installed(site).permits(attack, agenda, false, Some(text))
+            })
+        {
             return false;
         }
         let runner = &self.view.runner;

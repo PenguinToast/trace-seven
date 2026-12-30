@@ -407,6 +407,7 @@ impl Game {
         p.faceup = false;
         p.remember_installation();
         let card = Source::from(&*p);
+        self.lose_observer(card, crate::triggers::Loss::Derezzed);
         if let Some(source) = lock {
             self.printed_ice_locks.push(source);
         }

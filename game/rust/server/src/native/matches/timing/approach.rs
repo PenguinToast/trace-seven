@@ -5,17 +5,18 @@ use super::priority::PaidWindow;
 use super::{INVALID, ManualMatch, Result, Side, Timing, priority};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use trace7_live::manual::{Action, Game, Source, write_offer};
+use trace7_live::manual::{Action, Game, Source, write_execution_terms, write_offer};
 
-/// The offer binds the physical source, costs and effects. It can survive
-/// a menu reorder but must be matched uniquely on the next legal menu.
+/// A deferred action binds the same consent as a local choice. Only its
+/// digest crosses a wait for the other seat. A changed policy can expire
+/// that activation without withdrawing unrelated passes.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub(in super::super) struct Offer([u8; 32]);
 
 impl Offer {
     pub(in super::super) fn new(g: &Game, action: &Action) -> Self {
         let mut digest = Sha256::new();
-        write_offer(g, action, &mut digest);
+        write_execution_terms(g, action, &mut digest);
         Self(digest.finalize().into())
     }
 
@@ -51,13 +52,17 @@ pub(super) fn signature(g: &Game, menu: &[Action]) -> Option<[u8; 32]> {
         if !price.counts_for_priority() {
             continue;
         }
-        terms.push(Offer::new(g, action));
+        // Passing over a paid ability never authorizes spending. A change
+        // to how it would be funded cannot withdraw this pass.
+        let mut digest = Sha256::new();
+        write_offer(g, action, &mut digest);
+        terms.push(digest.finalize());
     }
     terms.sort_unstable();
     let mut digest = Sha256::new();
     serde_json::to_writer(&mut digest, &(g.side, window, site)).ok()?;
     for offer in terms {
-        digest.update(offer.bytes());
+        digest.update(offer);
     }
     Some(digest.finalize().into())
 }

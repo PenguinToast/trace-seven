@@ -82,14 +82,7 @@ impl TrashHits {
 
 impl Seat<'_> {
     pub(crate) fn steal_once(&self, archives: bool) -> bool {
-        self.view
-            .corp
-            .active_identity
-            .and_then(definition)
-            .is_some_and(|d| {
-                d.modifiers.contains(&Modifier::OneStealPerTurn)
-                    || !archives && d.modifiers.contains(&Modifier::OneNonArchivesStealPerTurn)
-            })
+        trace7_rules::observation::StealLimits::limited(self.view.corp.active_identity, archives)
     }
 
     /// A basic attack that needs no passage. Success income can fund
@@ -199,6 +192,9 @@ impl Seat<'_> {
     /// visible global, local, hosted and lingering modifiers. A hypothetical
     /// hidden print has no such quote. Estimate it from public roots only.
     pub(crate) fn trash_price(&self, card: &Seen, id: PrintId, installed: bool) -> Option<i64> {
+        if self.steal_window().protects_copies(id) {
+            return None;
+        }
         let base = i64::from(id.card().trash?);
         if !installed {
             return Some(base);
@@ -987,26 +983,21 @@ impl Seat<'_> {
         };
         if self.level != ARCHITECT
             || left == 0
-            || rules(card).is_some_and(|d| {
-                d.modifiers
-                    .iter()
-                    .any(|m| matches!(m, Modifier::StealTax(_)))
-            })
+            || rules(card).is_some_and(|d| d.global_steal_fee().base != 0)
         {
             return 0;
         }
         let Some(name) = v.access_server.as_deref() else {
             return 0;
         };
-        if !SiteTax::may_steal(&v.runner, name == "archives")
-            || v.run.as_ref().is_some_and(|run| run.no_steal)
-        {
+        if !self.steal_window().may_steal(name == "archives") {
             return 0;
         }
         let site = self.server(name);
         if let Some(agenda) = self.known_root_agenda(site) {
             return self
-                .return_steal(site, agenda, SiteTax::active(site))
+                .quote_agenda(site, agenda, SiteTax::active(site), false)
+                .map(prize::Quote::total)
                 .filter(|s| s.clicks <= self.clicks && s.cards <= self.hand.len() as i64)
                 .map_or(0, |s| s.credits);
         }

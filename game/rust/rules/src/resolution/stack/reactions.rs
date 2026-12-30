@@ -137,20 +137,45 @@ impl Game {
 }
 
 impl Stack {
-    /// Departure expires unchosen observers and outstanding costs on
-    /// this installation, even in a parked caller. Earlier saves name
-    /// those costs by UID alone. Preserve the frame and all paid effects.
-    pub(crate) fn retire_installation(
+    pub(crate) fn lose_observer(
         &mut self,
-        uid: Uid,
-        expired: impl Fn(&runner::Trigger) -> bool,
+        card: crate::Source,
+        loss: crate::triggers::Loss,
+        run: Option<&crate::run::Run>,
     ) {
+        use crate::triggers::{Loss, Observer};
+        let uid = card.uid;
+        let lingering = run.is_some_and(|r| r.retains_observer(uid));
+        let runner = |t: &runner::Trigger| {
+            // A trace owns its original set of interchangeable reducers.
+            // The order entry represents the set, not the first copy.
+            t.source != uid
+                || (t.event == Event::BeforeTrace && crate::trace::reducer_print(card.print))
+                || !loss.ends(
+                    Observer::for_event(t.event, uid, run.and_then(|r| r.source)),
+                    card,
+                    lingering,
+                )
+        };
+        let corp = |t: &CorpInstruction, event, subject| {
+            t.source != uid || !loss.ends(t.observer(event, subject), card, lingering)
+        };
         for frame in &mut self.pending {
             match &mut frame.task {
-                Task::RunnerTriggers(pending) => pending.retain(|t| t.source != uid || !expired(t)),
-                Task::CostObservers(group) => group
-                    .pending_mut()
-                    .retain(|t| t.source != uid || !expired(t)),
+                Task::Triggers {
+                    event,
+                    subject,
+                    remaining,
+                } => remaining.retain(|t| corp(t, *event, *subject)),
+                Task::RunnerTriggers(group) => group.retain(runner),
+                Task::CostObservers(group) => {
+                    group.pending_mut().retain(runner);
+                    if let super::super::cost::CostObservers::Collecting { corp: group, .. } = group
+                    {
+                        group.retain(|t| corp(t, t.event, None));
+                    }
+                }
+                _ if loss != Loss::LeftPlay => {}
                 Task::ResolveInterface(payment) => payment.retire_sacrifice(uid),
                 Task::Breach(breach) => breach.retire_sacrifice(uid),
                 Task::PowerTrashAccess {

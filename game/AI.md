@@ -112,6 +112,23 @@ steals and any spent turn allowance to the next run. Original Haarpsichord
 permits one steal per turn. Its Reboot version allows additional steals in
 Archives.
 
+Use the [steal window](rust/rules/src/run/breach/steal/limits.rs) for both
+seats. An access restriction expires with that copy. A title revealed by
+Perfect Recall stays protected during additional breaches of the same run,
+without identifying any hidden copies. A later run uses its own initiating
+event and keeps the turn's limits. Leverage can still forbid a damage
+payment on that run, while The Noble Path protects only its own attack.
+Check mandatory prevention against the rig projected at payment. Six cards
+in the grip can cover a six-card net damage cost only if damage is payable.
+
+The [card definition](rust/cards/src/run.rs) supplies each server charge and
+global fee to rules and forecasts. A trashed local defense can keep charging
+during this breach. The global fee ends when its source stops applying.
+Use the live quote for an actual access and the acting seat's visible facts
+for a forecast. Rebuild estimates when the applicable restrictions change.
+The native policy receives these scopes directly in the seat observation,
+including after reopening a game. The v1 export keeps its turn limits.
+
 Card definitions own the [combat outcomes](rust/cards/src/combat.rs),
 [income](rust/cards/src/economy.rs) and [run instructions](rust/cards/src/run.rs).
 The policy chooses which lines to explore, how likely the opponent is to

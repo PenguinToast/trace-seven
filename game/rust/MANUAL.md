@@ -289,6 +289,15 @@ Changing [window settings](live/src/manual.rs) refreshes affected shortcuts
 from the same position used on reconnect. It consumes no passes, answers
 or randomness. The current window retains any already committed hold.
 
+[Preferences](server/src/native/matches/timing/preferences.rs) bind a live
+toggle to its desired value before any work begins. A live request can set
+an account default that already applies here. An authored step must change
+the acting seat's effective setting, including when a payment checkbox and
+a payment stop express the same choice. Editing the opening settings can
+therefore invalidate a step. Recheck waiting actions against the new terms
+and withdraw a queued click when its owner changes the response window.
+Setting the same policy twice leaves the click intact.
+
 Use the [payment and continuation inventory](PAYMENTS.md) to decide which
 step owns a pause. The total on a full break is a quote.
 [Break plans](rules/src/run/batch.rs)

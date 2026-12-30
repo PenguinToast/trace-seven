@@ -11,6 +11,55 @@ use trace7_cards::{
     prevention::{Choice, Cost, Facts, Offer, Plan, TrashPart},
 };
 
+/// Only mandatory prevention can forbid a damage cost. A continuing effect
+/// survives another run this turn, while the current event expires on return.
+/// The rig is supplied at quote time so a projected install or removal counts.
+#[derive(Clone, Copy, Default, Debug, Hash, PartialEq, Eq)]
+pub(crate) struct DamageCosts {
+    until_runner_turn: bool,
+    during_run: bool,
+}
+
+impl DamageCosts {
+    pub(crate) fn current(g: &Game) -> Self {
+        Self {
+            until_runner_turn: g.runner_state.prevent_damage,
+            during_run: Self::from_event(g.damage_run_source().map(|p| p.id)),
+        }
+    }
+
+    fn from_event(source: Option<PrintId>) -> bool {
+        source
+            .filter(|id| id.card().kind == crate::Kind::Event)
+            .and_then(definition)
+            .is_some_and(|d| {
+                d.modifiers
+                    .contains(&trace7_cards::Modifier::PreventDamageCosts)
+            })
+    }
+
+    pub(crate) fn next_run(self, source: Option<PrintId>) -> Self {
+        Self {
+            during_run: Self::from_event(source),
+            ..self
+        }
+    }
+
+    fn blocked(self) -> bool {
+        self.until_runner_turn || self.during_run
+    }
+
+    pub(crate) fn net_blocked(self, mut active: impl Iterator<Item = PrintId>) -> bool {
+        self.blocked()
+            || active.any(|id| {
+                definition(id).is_some_and(|d| {
+                    d.modifiers
+                        .contains(&trace7_cards::Modifier::PreventNetDamageCosts)
+                })
+            })
+    }
+}
+
 pub(crate) fn attempt_bit(kind: Damage) -> u8 {
     match kind {
         Damage::Net => 1,
@@ -344,25 +393,16 @@ impl Game {
     }
 
     pub(crate) fn net_damage_cost_blocked(&self) -> bool {
-        self.damage_cost_blocked()
-            || self.rig.iter().any(|p| {
-                p.faceup
-                    && !self.suppressed(p.uid)
-                    && definition(p.id).is_some_and(|d| {
-                        d.modifiers
-                            .contains(&trace7_cards::Modifier::PreventNetDamageCosts)
-                    })
-            })
+        DamageCosts::current(self).net_blocked(
+            self.rig
+                .iter()
+                .filter(|p| p.faceup && !self.suppressed(p.uid))
+                .map(|p| p.id),
+        )
     }
 
     pub(crate) fn damage_cost_blocked(&self) -> bool {
-        self.runner_state.prevent_damage
-            || self.damage_run_source().is_some_and(|p| {
-                definition(p.id).is_some_and(|d| {
-                    d.modifiers
-                        .contains(&trace7_cards::Modifier::PreventDamageCosts)
-                })
-            })
+        DamageCosts::current(self).blocked()
     }
 
     /// Check the additional payment only. An unpreventable instruction in
@@ -556,7 +596,8 @@ impl Game {
             return self.continue_prevention(pending);
         }
         self.queue.push(Task::Prevent(Box::new(pending)));
-        self.order_instructions_for(BeforeNetDamage, None, pending_triggers)
+        self.queue_instructions(BeforeNetDamage, None, pending_triggers);
+        Ok(())
     }
 
     /// The innermost unresolved hit remains public while another choice,

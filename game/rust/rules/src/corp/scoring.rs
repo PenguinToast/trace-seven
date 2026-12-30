@@ -511,6 +511,7 @@ impl Game {
         let points = value.checked_neg().ok_or("Point limit")?;
         owner.points = owner.points.checked_add(points).ok_or("Point limit")?;
         let p = owner.scored.remove(index);
+        self.lose_observer(Source::from(&p), crate::triggers::Loss::LeftZone);
         let movement = self.record_occurrence(Occurrence::ScoreLeft {
             reason,
             card: Source::from(&p),

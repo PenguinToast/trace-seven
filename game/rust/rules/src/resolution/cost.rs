@@ -388,7 +388,8 @@ impl Game {
                 Ok(())
             })
         } else {
-            self.order_instructions_for(event, None, pending)
+            self.queue_instructions(event, None, pending);
+            Ok(())
         }
     }
 }

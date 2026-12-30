@@ -594,6 +594,12 @@ fn additive_review(g: &Game, incoming: &Piece) -> bool {
             || adjusted(g, incoming.id).signed(g) >= hosts::discount(g, incoming))
 }
 
+// In a sequential review there is no batch plan to signal the last pick.
+// Keep explicit consent across those intermediate choices.
+fn keep_reviewing(g: &Game, incoming: &Piece, requested: bool) -> bool {
+    requested && !additive_review(g, incoming)
+}
+
 fn review(g: &Game, incoming: &Piece, replacing: &[Uid]) -> bool {
     incoming.id.card().kind == Kind::Program
         && replacement_options(g, incoming, replacing).next().is_some()
@@ -782,6 +788,90 @@ pub fn install_price(g: &Game, action: &Action) -> Option<(PrintId, i16)> {
     Some(install_quote(g, action)?.price)
 }
 
+/// The same incoming card determines both a host's price adjustment and
+/// whether the Runner can review replacements at that destination.
+fn placement_pick<'a>(g: &'a Game, action: &Action) -> Option<InstallPick<'a>> {
+    match (&g.runner_pending, action) {
+        (Some(Pending::Host { incoming }), Action::Runner(Choice::Host(uid))) => {
+            let mut selected = incoming.clone();
+            selected.host = Some(*uid);
+            Some(InstallPick {
+                original: incoming,
+                proposed: Some(selected),
+                search: false,
+            })
+        }
+        (Some(Pending::Host { incoming }), Action::Runner(Choice::Decline)) => {
+            Some(InstallPick::new(incoming))
+        }
+        (Some(Pending::Searched { found, .. }), Action::Runner(Choice::Install(true))) => {
+            Some(InstallPick::new(found))
+        }
+        _ => install_pick(g, action),
+    }
+}
+
+impl Game {
+    /// A button can enter room() without itself offering a replacement,
+    /// e.g. confirming an install from the heap or choosing its host.
+    /// An open review already consumed the one-shot request.
+    pub(crate) fn install_review_consent(
+        &self,
+        action: &Action,
+        offered: bool,
+    ) -> Option<crate::terms::InstallReview> {
+        use crate::terms::InstallReview;
+        if self.side != Runner || self.funding.is_some() {
+            return None;
+        }
+        let requested = self.runner_state.review_programs;
+        let stop_when_fits = !self.automation().finish_program_review();
+        if offered {
+            return Some(InstallReview {
+                requested,
+                stop_when_fits,
+            });
+        }
+        let picked;
+        let incoming = match (&self.runner_pending, action) {
+            (
+                Some(Pending::Memory {
+                    incoming,
+                    replacing,
+                    requested,
+                }),
+                Action::Runner(Choice::Replace(uid)),
+            ) => {
+                if keep_reviewing(self, incoming, *requested) {
+                    return None;
+                }
+                let mut removed = replacing.clone();
+                removed.push(*uid);
+                return review(self, incoming, &removed).then_some(InstallReview {
+                    requested: false,
+                    stop_when_fits,
+                });
+            }
+            (
+                Some(Pending::DiscountCost(offer)),
+                Action::Runner(Choice::Pick(_) | Choice::Pass),
+            ) => offer.target(self)?,
+            _ => {
+                picked = placement_pick(self, action)?;
+                picked.for_price()
+            }
+        };
+        if incoming.id.card().kind != Kind::Program {
+            return None;
+        }
+        let can_review = review(self, incoming, &[]);
+        (requested || can_review).then_some(InstallReview {
+            requested,
+            stop_when_fits: can_review && stop_when_fits,
+        })
+    }
+}
+
 /// A host choice or a further replacement review can change the payment.
 pub(crate) fn install_quote(g: &Game, action: &Action) -> Option<InstallQuote> {
     let picked;
@@ -789,7 +879,6 @@ pub(crate) fn install_quote(g: &Game, action: &Action) -> Option<InstallQuote> {
     let mut removed = Vec::new();
     let mut commit = false;
     let mut destination = false;
-    let mut selected;
     let incoming = match (&g.runner_pending, action) {
         (Some(Pending::VariableInstall { incoming, price }), Action::Runner(Choice::Amount(n))) => {
             return Some(InstallQuote {
@@ -821,19 +910,9 @@ pub(crate) fn install_quote(g: &Game, action: &Action) -> Option<InstallQuote> {
             removed.push(*uid);
             incoming
         }
-        (Some(Pending::Host { incoming }), Action::Runner(Choice::Host(uid))) => {
-            destination = true;
-            selected = incoming.clone();
-            selected.host = Some(*uid);
-            &selected
-        }
-        (Some(Pending::Host { incoming }), Action::Runner(Choice::Decline)) => {
-            destination = true;
-            incoming
-        }
-        (Some(Pending::Searched { found, .. }), Action::Runner(Choice::Install(true))) => found,
         _ => {
-            picked = install_pick(g, action)?;
+            destination = matches!(g.runner_pending, Some(Pending::Host { .. }));
+            picked = placement_pick(g, action)?;
             search = picked.search;
             picked.for_price()
         }
@@ -980,10 +1059,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
         ) if replacement_options(g, &incoming, &replacing).any(|p| p.uid == *uid) => {
             clear_target(g, incoming.uid);
             replacing.push(*uid);
-            // In a sequential review there is no batch plan to signal the
-            // last pick. Keep explicit consent across those intermediate
-            // choices. An ordinary shortage still ends when the program fits.
-            let reviewing = requested && !additive_review(g, &incoming);
+            let reviewing = keep_reviewing(g, &incoming, requested);
             continue_review(g, incoming, replacing, reviewing)
         }
         (
@@ -1255,7 +1331,7 @@ impl PaidInstall {
             fee: charge.fee,
             receipt,
         };
-        super::reactions::installed(g, installation, &conflicts)?;
+        super::reactions::installed(g, installation)?;
         crate::heist::systems::runner_install(g, kind)?;
         // CR 10.3.1 and 9.2.4e. Match install reactions with the new copy
         // active. Rule removals and any losses of hosted cards then resolve

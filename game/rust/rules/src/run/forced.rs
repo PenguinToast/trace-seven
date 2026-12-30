@@ -630,6 +630,43 @@ impl Run {
             .chain(self.forced.iter_mut().map(|frame| &mut frame.encounter))
     }
 
+    pub(crate) fn pending_sources(&self) -> impl Iterator<Item = Uid> + '_ {
+        std::iter::successors(Some(self), |r| r.suspended.as_deref()).flat_map(|r| {
+            r.corp_end
+                .iter()
+                .chain(r.encounter_frames().flat_map(|(_, f)| &f.pending))
+                .map(|t| t.uid)
+        })
+    }
+
+    pub(crate) fn retains_observer(&self, uid: Uid) -> bool {
+        self.lingering.iter().any(|(_, p)| p.uid == uid)
+    }
+
+    pub(crate) fn lose_observer(&mut self, card: crate::Source, loss: crate::triggers::Loss) {
+        use crate::triggers::{Loss, Observer};
+        let source = self.source;
+        let lingering = self.retains_observer(card.uid);
+        let keep = |t: &Trigger| {
+            // A delayed trash follows its target, independently of its source.
+            if let RunEvent::Trash(target) = t.event {
+                return loss != Loss::LeftPlay || target != card.uid;
+            }
+            if t.uid != card.uid {
+                return true;
+            }
+            let observer = match t.event {
+                RunEvent::Emit(e) if card.print.card().side == Side::Corp => Observer::Corp(e),
+                _ => t.observer(source),
+            };
+            !loss.ends(observer, card, lingering)
+        };
+        self.corp_end.retain(keep);
+        for encounter in self.encounter_states_mut() {
+            encounter.pending.retain(keep);
+        }
+    }
+
     /// A physical card can return with the same UID. Its new installation
     /// inherits no temporary effects, even from a suspended encounter.
     pub(crate) fn forget_installation(&mut self, piece: &Piece) {
@@ -641,19 +678,7 @@ impl Run {
             self.source = None;
         }
         grants::forget_ice(self, uid);
-        // A delayed trash follows its target. An unchosen active Runner
-        // reaction follows its source. Both can be waiting in an outer frame.
         self.trash_on_end.retain(|t| t.target != uid);
-        let source = self.source;
-        let keep = |t: &Trigger| match t.event {
-            RunEvent::Trash(target) => target != uid,
-            _ => {
-                t.uid != uid
-                    || piece.id.card().side != Side::Runner
-                    || !matches!(t.observer(source), crate::runner::Observer::Active)
-            }
-        };
-        self.corp_end.retain(keep);
         self.active.history.forget_installation(uid);
         for target in [
             &mut self.last_encountered,
@@ -689,7 +714,6 @@ impl Run {
         self.marked_programs.retain(|&program| program != uid);
         self.used_breakers.retain(|&program| program != uid);
         for encounter in self.encounter_states_mut() {
-            encounter.pending.retain(keep);
             encounter.forget(uid);
         }
     }

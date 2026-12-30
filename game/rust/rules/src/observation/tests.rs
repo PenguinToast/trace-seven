@@ -51,9 +51,91 @@ fn at_rd_steal(mut g: crate::Game) -> crate::Game {
 }
 
 #[test]
+fn steal_scope_access_lock_does_not_follow_another_copy() {
+    use crate::run::{Choice, StealScope};
+    let mut g = table();
+    let print = id("bellona").unwrap();
+    for card in &mut g.corp.deck[..2] {
+        card.id = print;
+    }
+    let mut g = at_rd_steal(g);
+    let first = g.accessed_card().unwrap();
+    g.prevent_access_steal(first).unwrap();
+    let g = restore(&g);
+    let limits = g.observe(Runner, &g.actions()).unwrap().runner.steal_limits;
+    assert!(!g.actions().contains(&Action::Encounter(Choice::Steal)));
+    assert!(!limits.at(StealScope::Access).may_steal(false));
+    assert!(limits.at(StealScope::Run).may_steal(false));
+    assert!(g.steal_quote(&g.corp.deck[1]).block.is_none());
+}
+
+#[test]
+fn steal_scope_borrowed_breach_preserves_revealed_titles_without_exposing_the_next_card() {
+    use crate::run::{StealScope::*, additional_breach};
+    let mut g = table();
+    let gate = install(&mut g, "perfect_recall");
+    let source = crate::Source::from(g.piece(gate).unwrap());
+    let print = id("napd_contract").unwrap();
+    let other = id("project_atlas").unwrap();
+    g.corp.deck[0].id = print;
+    g.apply(Action::Run("hq".into())).unwrap();
+    g.run
+        .as_mut()
+        .unwrap()
+        .protected_prints
+        .push((print, source));
+    for seat in [Corp, Runner] {
+        g.side = seat;
+        let v = g.observe(seat, &g.actions()).unwrap();
+        assert!(v.accessing.is_none());
+        let limits = v.runner.steal_limits;
+        assert!(limits.at(Run).protects_copies(print));
+        assert!(!limits.at(Run).protects_copies(other));
+        assert!(!limits.at(NextRun(None)).protects_copies(print));
+    }
+    additional_breach(&mut g, "rd").unwrap();
+    let g = restore(&g);
+    assert!(matches!(
+        g.steal_quote(&g.corp.deck[0]).block,
+        Some(crate::run::StealBlock::Prohibited(crate::run::Restriction::Copies(by)))
+            if by == source.print
+    ));
+}
+
+#[test]
+fn steal_scope_damage_payment_uses_the_current_event_or_the_projected_event() {
+    use crate::run::StealScope::*;
+    let mut g = table();
+    let noble = id("the_noble_path").unwrap();
+    let mut event = g.runner.deck.pop().unwrap();
+    event.id = noble;
+    let source = event.uid;
+    g.runner.resolving.push(event);
+    g.corp.deck[0].id = id("obokata_protocol").unwrap();
+    g.apply(Action::Run("rd".into())).unwrap();
+    for (turn, via) in [(false, Some(source)), (false, None), (true, None)] {
+        g.runner_state.prevent_damage = turn;
+        g.run.as_mut().unwrap().source = via;
+        assert_eq!(
+            g.steal_quote(&g.corp.deck[0]).block.is_some(),
+            turn || via.is_some()
+        );
+        for seat in [Corp, Runner] {
+            g.side = seat;
+            let limits = g.observe(seat, &g.actions()).unwrap().runner.steal_limits;
+            let blocked = |scope| limits.at(scope).net_cost_blocked(std::iter::empty());
+            assert_eq!(blocked(Run), turn || via.is_some());
+            assert_eq!(blocked(NextRun(None)), turn);
+            assert!(blocked(NextRun(Some(noble))));
+            assert!(!blocked(NextRunnerTurn));
+        }
+    }
+}
+
+#[test]
 fn a_run_instruction_can_identify_its_source_and_shares_its_visibility() {
     let mut g = table();
-    g.runner.hand[0].id = id("overclock").unwrap();
+    g.runner.hand[0].id = id("the_noble_path").unwrap();
     let source = g.runner.hand[0].uid;
     let spec = *crate::definition(g.runner.hand[0].id)
         .unwrap()
@@ -72,6 +154,14 @@ fn a_run_instruction_can_identify_its_source_and_shares_its_visibility() {
         let observed = g.observe(side, &g.actions()).unwrap();
         assert_eq!(
             observed.run.as_ref().unwrap().source.is_some(),
+            side == Runner
+        );
+        assert_eq!(
+            observed
+                .runner
+                .steal_limits
+                .at(crate::run::StealScope::Run)
+                .net_cost_blocked(std::iter::empty()),
             side == Runner
         );
         assert_eq!(

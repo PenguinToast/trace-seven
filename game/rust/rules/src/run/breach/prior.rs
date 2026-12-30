@@ -59,7 +59,7 @@ impl Game {
         let Some(r) = &self.run else {
             return Restriction::Prohibited;
         };
-        if let Some(source) = r.lock_source {
+        if let Some(source) = r.lock_source.or_else(|| r.attack()?.lock_source) {
             return Restriction::Run(source);
         }
         if r.locked
@@ -72,7 +72,7 @@ impl Game {
         {
             return Restriction::Access(source.id);
         }
-        if let Some((_, source)) = r.protected_prints.iter().find(|(id, _)| *id == p.id) {
+        if let Some((_, source)) = r.copy_protections().find(|(id, _)| *id == p.id) {
             return Restriction::Copies(source.print);
         }
         Restriction::Prohibited

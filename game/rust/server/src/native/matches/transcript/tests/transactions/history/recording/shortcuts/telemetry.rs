@@ -36,7 +36,7 @@ async fn start(tx: &Transaction<'_>) -> Match {
 
 async fn attack(m: &mut Match, tx: &Transaction<'_>) {
     let (mut game, mut point) = Box::pin(m.position(tx, m.head)).await.unwrap();
-    point = Box::pin(m.advance(tx, &mut game, &point, Runner, Input::Preference("hold")))
+    point = Box::pin(m.advance(tx, &mut game, &point, Runner, Input::hold(&point, Runner)))
         .await
         .unwrap();
     let setup = [

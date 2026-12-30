@@ -587,16 +587,6 @@ impl Projection<'_> {
                 stats.link = runner::link(g).into();
                 stats.stolen_last_turn = g.last_stolen_points.into();
                 stats.stolen_from.clone_from(&g.observed.stolen_from);
-                stats.steal_limits.all = g.steal_restricted();
-                stats.steal_limits.outside_archives = g.steal_restricted_outside_archives();
-                // Older saves can repeat a title. Both seats see each
-                // restriction once, in the order it first took effect.
-                let denied = &mut stats.steal_limits.denied;
-                for &(id, turn) in &g.protected_titles {
-                    if turn == g.serial && !denied.contains(&id) {
-                        denied.push(id);
-                    }
-                }
                 let (used, limit) = runner::memory::visible(self);
                 stats.memory = used.into();
                 stats.max_memory = limit.into();
@@ -656,7 +646,7 @@ impl Projection<'_> {
                 .map(|p| self.ice_slot(p, self.observed(p, Zone::Installed))),
             central_access: r.central_access,
             no_access: r.active.history.no_access || r.access_limit == Some(0),
-            no_steal: r.locked && !r.single_access,
+            no_steal: live.steal_locked(),
             prevent_success: r.prevent_success,
             broke_subroutine: r.broke_subroutine || encounter.subs.iter().any(|row| row.broken),
             no_spend: r.no_spend,
@@ -976,6 +966,12 @@ impl Game {
                 f.bonus_credit(self, &advice),
             )
         });
+        let mut runner = b.player_stats(Runner);
+        runner.steal_limits = StealLimits::visible(
+            self,
+            accessed.map(|p| p.uid),
+            run.as_ref().and_then(|r| r.source),
+        );
         let mut observation = Observation {
             pool: PublicPool::observe(self),
             restrictions: simulation::restrictions(self),
@@ -1017,7 +1013,7 @@ impl Game {
             phase: self.phase_name(),
             window: self.window(),
             corp: b.player_stats(Corp),
-            runner: b.player_stats(Runner),
+            runner,
             damage_attempts: self.runner_state.damage_attempts,
             hand: b.own_hand(),
             rig: b.installations(b.rig()),

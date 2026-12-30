@@ -478,7 +478,10 @@ impl Seat<'_> {
             (id.card().kind == Kind::Agenda).then_some(prize::Agenda::pile(id, site))
         });
         let reserve = known
-            .and_then(|goal| self.return_steal(site, goal, prizes::SiteTax::active(site)))
+            .and_then(|goal| {
+                self.quote_agenda(site, goal, prizes::SiteTax::active(site), false)
+                    .map(prize::Quote::total)
+            })
             .unwrap_or(planning::Spend {
                 credits: tax.pool,
                 cards: tax.grip,

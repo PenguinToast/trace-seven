@@ -38,7 +38,7 @@ pub use ice::{Breaker, Class, Ice, Pump, Subroutine};
 pub use run::{
     Access, AccessAmounts, AlternativeBreach, ApproachOffer, BreakTarget, BypassAt, BypassLimit,
     Central, FollowUp, Initiation, NextServer, PowerChoice, Redirect, RedirectOption, Run,
-    RunNotes, RunOutcome, RunStep, RunSteps, Target,
+    RunNotes, RunOutcome, RunStep, RunSteps, ServerStealTax, StealFee, Target,
 };
 mod shared;
 pub use registry::{

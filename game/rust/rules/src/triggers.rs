@@ -4,6 +4,8 @@ mod decline;
 mod instruction;
 pub use instruction::InstructionId;
 pub(crate) use instruction::{Binding, OrderKey};
+mod observer;
+pub(crate) use observer::{Loss, Observer};
 mod ordering;
 mod schedule;
 mod window;
@@ -225,7 +227,7 @@ impl Game {
         std::iter::once(&self.corp.identity)
             .chain(
                 self.corp_targets()
-                    .filter(|p| p.rezzed || installed_start(p)),
+                    .filter(|p| p.rezzed || installed_start(p.id)),
             )
             .chain(self.corp_scored_observers())
             .chain(self.copied_agenda())
@@ -308,7 +310,8 @@ impl Game {
         if split {
             self.separate_turn_triggers(Corp);
         }
-        self.order_instructions_for(Event::TurnStarted, None, pending)
+        self.queue_instructions(Event::TurnStarted, None, pending);
+        Ok(())
     }
 
     fn corp_scored_observers(&self) -> impl Iterator<Item = &Piece> {
@@ -367,7 +370,7 @@ impl Game {
         self.piece(uid).filter(|p| {
             p.uid == self.corp.identity.uid
                 || p.rezzed
-                || (installed_start(p) && self.installed().any(|q| q.uid == p.uid))
+                || (installed_start(p.id) && self.installed().any(|q| q.uid == p.uid))
                 || (p.faceup
                     && p.id.card().kind == crate::Kind::Agenda
                     && self.installed().any(|q| q.uid == p.uid))
@@ -417,23 +420,8 @@ impl Game {
             .into_iter()
             .map(|source| CorpInstruction::new(source, event))
             .collect();
-        self.order_instructions_for(event, subject, pending)
-    }
-
-    pub(super) fn order_instructions_for(
-        &mut self,
-        event: Event,
-        subject: Option<Uid>,
-        remaining: Vec<CorpInstruction>,
-    ) -> Result<()> {
-        // An order prompt owns the instructions at the top of the stack.
-        // Other reactions may still be collected for this timing window.
-        // Only offer the choice when its frame reaches the resolver.
-        if remaining.len() > 1 {
-            self.queue_instructions(event, subject, remaining);
-            return Ok(());
-        }
-        self.resume_triggers(event, subject, remaining, None)
+        self.queue_instructions(event, subject, pending);
+        Ok(())
     }
 
     /// Delay the order decision until the active player's reactions above
@@ -466,40 +454,7 @@ impl Game {
         if self.encounter_trigger_expired(event, subject, encounter) {
             return Ok(());
         }
-        // All trash instructions were earned together, before any of the
-        // targeted copies left play. Subsequent batches collect fresh sources.
-        if event == Event::CorpCardTrashedByRunner {
-            // A once-per-turn reaction can still be declined for one copy
-            // and used on another. Recheck it after each resolved offer.
-            remaining.retain(|t| {
-                t.event != Event::TrashedOwnRezzed
-                    || self.matches_trigger(&self.corp.identity, t.event)
-            });
-        } else {
-            remaining.retain(|t| {
-                // Several distinct spends can earn separate opportunities
-                // from the same once-per-turn observer in this window.
-                if t.event == Event::OutsideSpent {
-                    return self
-                        .active_source(t.source, t.event)
-                        .is_some_and(|p| self.matches_trigger(p, t.event));
-                }
-                // Access text works from inactive zones. A replacement that
-                // ended this access cannot transfer its text to another card.
-                if event == Event::Accessed && subject == Some(t.source) {
-                    return self.accessed_card() == subject;
-                }
-                // The agenda's own steal text remains pending in the Runner's
-                // score area, even though it is no longer an active Corp card.
-                (t.event == Event::Stolen && subject == Some(t.source))
-                    || t.intrinsic()
-                    || matches!(
-                        t.event,
-                        Event::DelayedSuccess | Event::NextEncounterUnbroken | Event::Forfeited
-                    )
-                    || self.active_source(t.source, t.event).is_some()
-            });
-        }
+        remaining.retain(|t| t.pending(self, event, subject));
         let Some(first) = remaining.first().map(|t| t.source) else {
             return Ok(());
         };
@@ -826,8 +781,8 @@ impl CorpInstruction {
     }
 }
 
-fn installed_start(p: &Piece) -> bool {
-    crate::definition(p.id).is_some_and(|d| {
+fn installed_start(id: crate::PrintId) -> bool {
+    crate::definition(id).is_some_and(|d| {
         d.modifiers
             .contains(&trace7_cards::Modifier::InstalledTurnStart)
     })

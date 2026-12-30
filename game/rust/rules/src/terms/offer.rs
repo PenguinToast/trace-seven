@@ -6,6 +6,47 @@ use trace7_cards::behavior::{Branch, Decision};
 
 mod payment;
 
+/// A menu describes what is on offer. Accepting one of its actions also
+/// commits the seat to the applicable choices about how it will be resolved.
+/// Only an authorization crossing a policy refresh needs the latter.
+pub struct ExecutionTerms<T> {
+    offer: T,
+    consent: Consent,
+}
+
+#[derive(Default, PartialEq, Serialize)]
+struct Consent {
+    funding: Option<Funding>,
+    review: Option<InstallReview>,
+    decline_rest_of_break: bool,
+}
+
+#[derive(PartialEq, Serialize)]
+enum Funding {
+    Smart,
+    Manual,
+}
+
+/// A request for the next program is consumed on install. The standing
+/// preference controls whether review stops once enough memory is free.
+#[derive(PartialEq, Serialize)]
+pub(crate) struct InstallReview {
+    pub requested: bool,
+    pub stop_when_fits: bool,
+}
+
+impl<T: Serialize> Serialize for ExecutionTerms<T> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        // A policy-independent deferred action retains the ordinary offer
+        // signature. For a sensitive action even Smart must be explicit.
+        if self.consent == Consent::default() {
+            self.offer.serialize(serializer)
+        } else {
+            (&self.offer, &self.consent).serialize(serializer)
+        }
+    }
+}
+
 // Extend the consent only for a choice that actually binds a cost. Other
 // live keys retain the original action/row representation byte for byte.
 #[derive(Serialize)]
@@ -241,7 +282,7 @@ impl Game {
     /// Include the actual payment, even on effect selections whose cost
     /// depends on a target or an intervening reaction.
     pub fn offer_terms<'a>(&'a self, action: &'a Action) -> impl Serialize + 'a {
-        self.execution_terms(action).0
+        self.execution_terms(action).offer
     }
 
     /// The public key pins the offer under the signed match head. A local
@@ -251,7 +292,7 @@ impl Game {
     pub fn execution_terms<'a>(
         &'a self,
         action: &'a Action,
-    ) -> (impl Serialize + 'a, impl Serialize + use<>) {
+    ) -> ExecutionTerms<impl Serialize + 'a> {
         use runner::{Choice, Pending};
         let source = self.offer_source(action).and_then(|uid| self.piece(uid));
         let mut review = match action {
@@ -288,15 +329,19 @@ impl Game {
         let priced = self.funding.is_none()
             && (payment.as_ref().is_some_and(|(_, n)| *n > 0)
                 || click.price.credits.is_some_and(|n| n > 0));
-        let programs =
-            self.side == crate::Side::Runner && (review.is_some() || click.offers_program_review());
         let policy = self.automation();
-        let consent = (
-            priced && !policy.funding(self.side, false),
-            programs && self.runner_state.review_programs,
-            programs && !policy.finish_program_review(),
-            *action == Action::Answer(false) && self.group_break_declines(),
-        );
+        let consent = Consent {
+            funding: priced.then(|| {
+                if policy.funding(self.side, false) {
+                    Funding::Smart
+                } else {
+                    Funding::Manual
+                }
+            }),
+            review: self
+                .install_review_consent(action, review.is_some() || click.offers_program_review()),
+            decline_rest_of_break: *action == Action::Answer(false) && self.group_break_declines(),
+        };
         let offer = (
             self.choice_contract(action),
             source.map(Source::from),
@@ -311,7 +356,7 @@ impl Game {
             steal,
             self.encounter_install_terms(action),
         );
-        (offer, consent)
+        ExecutionTerms { offer, consent }
     }
 
     fn steal_terms(&self, action: &Action) -> Option<(i16, u8, u8, u8, bool)> {

@@ -2912,5 +2912,13 @@
     "changes": [
       "If your browser translates the Skirmish page, changing formats or clearing deck filters no longer resets the screen."
     ]
+  },
+  {
+    "id": "pending-abilities-and-queued-actions",
+    "title": "Pending abilities",
+    "changes": [
+      "Reinstalling a card no longer lets you trigger a pending ability from its previous installation.",
+      "If you change how you pay or review program installs, queued actions that need the old setting now stop for a new choice."
+    ]
   }
 ]

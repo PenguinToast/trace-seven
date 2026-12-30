@@ -4,7 +4,7 @@
 mod automation;
 mod corp;
 mod reaction;
-pub use automation::Automation;
+pub use automation::{Automation, WindowPolicy};
 pub(crate) use corp::decline_trigger;
 pub(crate) use reaction::take_reaction;
 

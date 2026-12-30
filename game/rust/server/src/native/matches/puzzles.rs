@@ -67,6 +67,21 @@ pub(super) fn solution(m: &Match, side: Side, p: &Value) -> Result<Value> {
     solution::tape(definition, side, line, p)
 }
 
+/// An offline book has author commands. Only the public replay can tell
+/// the socket audit which of its branches the solver actually saw.
+#[cfg(test)]
+pub(super) fn demonstrations(def: &Value) -> Result<Vec<Vec<Value>>> {
+    let side = Side::deserialize(&def["side"]).map_err(|_| ARCHIVE)?;
+    lines(def)
+        .enumerate()
+        .map(|(line, _)| {
+            let tape = solution::tape(def, side, line, &json!({"formatVersion": 3}))?;
+            let steps = tape["steps"].as_array().ok_or(ARCHIVE)?;
+            Ok(steps.iter().map(|step| step["move"].clone()).collect())
+        })
+        .collect()
+}
+
 impl Match {
     // Keep the chosen defense for the demonstration. No bot instructions
     // or mutable branch history are needed after the rewind deadline.
@@ -388,20 +403,16 @@ impl Reply {
 
 #[derive(PartialEq, Eq)]
 pub(super) enum Control {
-    Preference { key: String, enabled: Option<bool> },
+    Preference(super::timing::Preference),
     CancelOrder,
 }
 
 impl Control {
     pub(super) fn validate(&self, timing: &super::Timing, actor: Side) -> Result<()> {
-        if let Self::Preference { key, enabled } = self {
-            if let Some(desired) = enabled {
-                if timing.paused(actor, key).ok_or(UNAVAILABLE)? == *desired {
-                    return Err(UNAVAILABLE.into());
-                }
-            } else if timing.paused(actor, "windows") == Some(true) {
-                return Err(UNAVAILABLE.into());
-            }
+        if let Self::Preference(setting) = self
+            && !timing.can_record(actor, *setting)
+        {
+            return Err(UNAVAILABLE.into());
         }
         Ok(())
     }
@@ -411,10 +422,7 @@ impl Control {
         self.validate(timing, actor)?;
         match self {
             Self::CancelOrder => game.cancel_order(actor).map_err(Into::into),
-            Self::Preference { key, .. } => {
-                timing.update(actor, &key)?;
-                timing.reconfigure(game, actor, &key)
-            }
+            Self::Preference(setting) => timing.apply_preference(game, actor, setting),
         }
     }
 }

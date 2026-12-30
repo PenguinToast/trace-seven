@@ -190,6 +190,7 @@ impl Game {
     }
 
     fn checkpoint(&mut self) -> Result<()> {
+        self.retire_blanked_observers();
         if self.run.as_ref().is_some_and(run::Run::forced_encounter) {
             self.retire_lost_encounters();
         }

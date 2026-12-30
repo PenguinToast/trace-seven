@@ -232,14 +232,7 @@ pub struct RunCharge {
     pub first_basic: i64,
 }
 
-/// Public restrictions on future steals, independent of transcript retention.
-/// Denied titles were announced on reveal or on the Runner's own access.
-#[derive(Clone, Default, Debug, Hash, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct StealLimits {
-    pub all: bool,
-    pub outside_archives: bool,
-    pub denied: Vec<PrintId>,
-}
+pub use crate::run::{StealLimits, StealScope};
 
 #[derive(Clone, Default, Debug, Hash, PartialEq, serde::Serialize)]
 pub struct Player {

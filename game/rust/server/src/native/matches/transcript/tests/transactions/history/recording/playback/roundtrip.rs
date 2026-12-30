@@ -454,7 +454,7 @@ async fn a_long_log_overlapping_two_pages_reconstructs_one_branch_with_and_witho
         let tx = db.transaction().await.unwrap();
         for _ in 0..331 {
             point = m
-                .advance_one(&tx, &mut game, &point, Corp, Input::Preference("hold"))
+                .advance_one(&tx, &mut game, &point, Corp, Input::hold(&point, Corp))
                 .await
                 .unwrap();
         }

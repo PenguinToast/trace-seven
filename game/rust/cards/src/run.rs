@@ -507,7 +507,61 @@ impl ApproachOffer {
     }
 }
 
+/// Charges from this server can linger on the run after their source leaves.
+/// Global fees, including fees per advancement, only apply while active.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ServerStealTax {
+    pub credits: i16,
+    pub clicks: u8,
+    pub net: u8,
+    pub grip: u8,
+    pub requires_copy: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StealFee {
+    pub base: i16,
+    pub per_advancement: i16,
+}
+
+impl StealFee {
+    pub fn amount(self, advancement: i16) -> i16 {
+        self.base
+            .saturating_add(self.per_advancement.saturating_mul(advancement))
+    }
+}
+
 impl Definition {
+    pub fn server_steal_tax(&self) -> ServerStealTax {
+        use crate::Modifier::*;
+        let mut tax = ServerStealTax::default();
+        for &modifier in self.modifiers {
+            match modifier {
+                StealCreditsHere(n) => tax.credits = tax.credits.saturating_add(n),
+                StealClicksHere(n) => tax.clicks = tax.clicks.saturating_add(n),
+                StealNetHere(n) => tax.net = tax.net.saturating_add(n),
+                StealGripHere(n) => tax.grip = tax.grip.saturating_add(n),
+                StealRequiresCopy => tax.requires_copy = true,
+                _ => {}
+            }
+        }
+        tax
+    }
+
+    pub fn global_steal_fee(&self) -> StealFee {
+        let mut fee = StealFee::default();
+        for &modifier in self.modifiers {
+            match modifier {
+                crate::Modifier::StealTax(n) => fee.base = fee.base.saturating_add(n),
+                crate::Modifier::StealTaxPerAdvancement(n) => {
+                    fee.per_advancement = fee.per_advancement.saturating_add(n)
+                }
+                _ => {}
+            }
+        }
+        fee
+    }
+
     /// Read the same bound instruction used to schedule the run. A reminder
     /// and a suspended run both use the server chosen by this copy.
     pub fn designated_run(&self, site: crate::selection::Site) -> Option<Run> {
@@ -547,18 +601,11 @@ impl Definition {
     pub fn persists_after_access_trash(&self) -> bool {
         use crate::Modifier::*;
         !self.persistent_events.is_empty()
-            || self.modifiers.iter().any(|modifier| {
-                matches!(
-                    modifier,
-                    StealClicksHere(_)
-                        | AssetTrashCostHere(_)
-                        | StealCreditsHere(_)
-                        | StealNetHere(_)
-                        | StealGripHere(_)
-                        | StealRequiresCopy
-                        | LimitOtherAccess
-                )
-            })
+            || self.server_steal_tax() != ServerStealTax::default()
+            || self
+                .modifiers
+                .iter()
+                .any(|m| matches!(m, AssetTrashCostHere(_) | LimitOtherAccess))
     }
 
     /// Registration checks that each source has at most one approach offer.

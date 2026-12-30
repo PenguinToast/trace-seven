@@ -164,17 +164,14 @@ pub(super) fn defended_targets(
             continue;
         };
         let points = points as i64 - tax.points;
-        if points <= 0
-            || offers.contains_key(&id)
-            || (local.copy && !x.view.runner.scored.iter().any(|p| p.id == Some(id)))
-        {
+        if points <= 0 || offers.contains_key(&id) {
             continue;
         }
         let Some(d) = definition(id) else { continue };
         if d.psi.is_some()
             || d.steal_shuffle.is_some()
             || x.steal_rig_shortfall(d) > 0
-            || ((d.steal_net > 0 || local.net > 0) && x.prevents_net_costs())
+            || !local.permits(x, id, archives, Some(d))
         {
             continue;
         }
@@ -231,7 +228,8 @@ pub(super) fn targets(x: &Seat<'_>, site: &Server, removed: Option<&Seen>) -> Ve
         .map(|f| f.counters.advancement)
         .max()
         .unwrap_or(0);
-    let tax = x.steal_taxes(site);
+    let local = crate::prizes::SiteTax::active(site);
+    let tax = x.taxes_with_local(local);
     let paid = |id| {
         definition(id)
             .is_some_and(|d| d.steal_fee > 0 || d.steal_clicks > 0 || d.steal_trash.is_some())
@@ -260,7 +258,10 @@ pub(super) fn targets(x: &Seat<'_>, site: &Server, removed: Option<&Seen>) -> Ve
                 };
                 let damage = tax.grip
                     + definition(id).map_or(0, |d| x.entry_grip(site, d, x.credits, max_advance));
-                if (paid(id) && Some(id) != title) || damage > x.view.runner.hand_size as i64 {
+                if (paid(id) && Some(id) != title)
+                    || damage > x.view.runner.hand_size as i64
+                    || !local.permits(x, id, archives, definition(id))
+                {
                     return 0;
                 }
                 reward

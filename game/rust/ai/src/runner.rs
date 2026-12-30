@@ -1064,7 +1064,7 @@ impl Seat<'_> {
 
         // The current steal restriction applies to unseen agendas too.
         // A charging engine or profitable removal can still justify a run.
-        let may_steal = prizes::SiteTax::may_steal(&self.view.runner, name == "archives");
+        let may_steal = self.steal_window().may_steal(name == "archives");
         let mut prize = |p: &Seen| {
             let known = p
                 .print()
@@ -1086,7 +1086,12 @@ impl Seat<'_> {
                         return 0;
                     }
                 }
-                return if may_steal && !self.view.runner.steal_limits.denied.contains(&id) {
+                return if self.local_steal_tax(site).permits(
+                    self,
+                    id,
+                    false,
+                    definition(id).filter(|_| !p.suppressed),
+                ) {
                     self.known_agenda_reward()
                 } else {
                     0
@@ -2720,7 +2725,9 @@ impl Seat<'_> {
                 });
             }
         }
-        self.quote_destination(name, via, fee, clicks, plan, launch, None, result)
+        self.with_steal_scope(StealScope::NextRun(via), |attack| {
+            attack.quote_destination(name, via, fee, clicks, plan, launch, None, result)
+        })
     }
 
     fn quote_destination(

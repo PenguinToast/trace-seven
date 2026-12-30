@@ -365,6 +365,12 @@ fn independent_traces() -> TestResult {
             break;
         }
         match mode.as_str() {
+            "--puzzle-demonstrations" => {
+                let def = serde_json::from_str(&line)?;
+                let moves = super::super::puzzles::demonstrations(&def)?;
+                serde_json::to_writer(&mut out, &moves)?;
+                writeln!(out)?;
+            }
             "--puzzle-line" => {
                 let (def, branch): (Value, usize) = serde_json::from_str(&line)?;
                 let frames = super::super::puzzles::diagnostic_line(&def, branch)

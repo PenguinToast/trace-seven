@@ -507,13 +507,19 @@ terms. A lesson cue, a bot recommendation or a signed key can identify a
 row in the current menu. Bind it immediately. Opening a new menu under a
 different timing policy need not advance the generation. Match the action
 uniquely and recheck the terms after configuration, before touching any
-resource or prepared answer. Derive local consent with the offer. A price
-can require manual funding, an install can require a replacement review
-and a No can cover one reaction or the rest of this break. Changing a
-payment preference leaves a free End Turn usable. An absent or changed
-action fails. The same selection supplies the lesson, policy memory,
-timeline command and replay.
+resource or prepared answer. The [execution terms](rules/src/terms/offer.rs)
+pair the offer with the consent it uses. A new debit can require manual
+funding. An install can consume a one-time review or require a stop even
+when the program fits. A No can cover one reaction or the rest of this
+break. Changing a payment preference leaves a free End Turn and an
+already committed funding split usable. The same selection supplies
+the lesson, policy memory, timeline command and replay.
 The database transaction still owns the match, branch and head.
+
+The rules own the [window policy](rules/src/priority/automation.rs).
+The live menu refreshes on a policy change from the same state used on
+reconnect, without advancing priority. A previously opened movement
+window retains its pinned mode. A consumed hold keeps its opening stop.
 
 [Shortcut steps](server/src/native/matches/plan/shortcuts.rs) separate the
 first accepted move from any later intent. Live play saves each ordinary
@@ -527,11 +533,15 @@ Compare available tools as a set of priced physical copies after excluding
 spent and expired options. Keep the requested access order and chosen
 tool for each card. Reordering an equivalent list cannot change the
 answer. Changing the price or replacing a copy can.
-`matches/timing/approach.rs` hashes typed offers to check whether a pass
-still applies across windows. `plan/queued.rs`, `plan/respond.rs` and
-`timing/preparation.rs` under `matches/` reuse that offer digest. Preparation
-builds browser rows alongside its typed options. It checks the submitted
-key against those options and resolves the play against the live menu.
+`matches/timing/approach.rs` hashes the offers a pass would forgo. Passing
+never consents to a debit. A queued click, preparation or between-click
+response instead binds the selected action's execution terms before the
+wait. Changing a relevant preference withdraws the click or turns the
+activation into a stop for the owner. Reverting that setting cannot
+revive the withdrawn action. The opponent can still pass. Recheck the
+terms on return even after loading a saved position. A deferred action
+from an older writer that lacks required consent expires in the same
+way. The ordinary signed menu and prior recorded moves are unchanged.
 
 [Boost terms](rules/src/terms/encounter.rs) use the installed recipient
 for strength and duration. The granting copy identifies the text. A pump

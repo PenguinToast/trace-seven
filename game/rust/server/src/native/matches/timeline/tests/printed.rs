@@ -234,8 +234,7 @@ impl Table {
     }
     fn stop(&mut self, seat: Side, window: &str) {
         let key = format!("stop/{window}/always");
-        self.timing.update(seat, &key).unwrap();
-        self.timing.reconfigure(&mut self.game, seat, &key).unwrap();
+        self.timing.apply_key(&mut self.game, seat, &key).unwrap();
     }
     fn pass_to(&mut self, predicate: impl Fn(&Self) -> bool) {
         for _ in 0..25 {

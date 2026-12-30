@@ -230,8 +230,8 @@ pub use breach::prior::{AccessResult, PriorAccess, Restriction};
 pub(crate) use breach::prior::{averted as access_averted, trashed as access_trashed};
 pub use breach::viewed_access;
 pub use breach::{
-    AccessDecision, StealBlock, StealCost, StealQuote, TrashMethod, UnpaidStealCost,
-    access_visible, finish_access,
+    AccessDecision, StealBlock, StealCost, StealLimits, StealQuote, StealScope, StealWindow,
+    TrashMethod, UnpaidStealCost, access_visible, finish_access,
 };
 pub(crate) use breach::{
     StealPart, collect_access_trash, complete_steal, continue_access, pay_printed,
@@ -1452,6 +1452,24 @@ impl Run {
         Some(&self.attack()?.server)
     }
 
+    /// Only a nested breach borrowing this attack inherits title protection.
+    /// An unrelated access can have a suspended attack of its own.
+    pub(crate) fn copy_protections(
+        &self,
+    ) -> impl Iterator<Item = &(crate::PrintId, crate::Source)> {
+        self.protected_prints.iter().chain(
+            self.attack()
+                .filter(|outer| !std::ptr::eq(self, *outer))
+                .into_iter()
+                .flat_map(|outer| &outer.protected_prints),
+        )
+    }
+
+    pub(crate) fn steal_locked(&self) -> bool {
+        (self.locked && !self.single_access)
+            || self.attack().is_some_and(|r| r.locked && !r.single_access)
+    }
+
     pub fn displayed(&self) -> &Self {
         self.attack().unwrap_or(self)
     }
@@ -1938,7 +1956,7 @@ fn start_reactions(g: &mut Game) -> Result<()> {
             .filter(|p| g.matches_trigger(p, Event::RunStarted))
             .map(|p| CorpInstruction::new(p.uid, Event::RunStarted)),
     );
-    g.order_instructions_for(Event::RunStarted, None, pending)?;
+    g.queue_instructions(Event::RunStarted, None, pending);
     crate::runner::run_start(g)?;
     if start.advanced(g) {
         start.defer(g, crate::effects::Task::SetRunPosition);
@@ -2108,16 +2126,9 @@ impl Game {
             .chain(self.lockdown())
             .chain(crate::runner::active(self))
             .filter_map(move |p| {
-                let tax = definition(self.ability_print(p))?.modifiers.iter().fold(
-                    0i16,
-                    |sum, modifier| match modifier {
-                        trace7_cards::Modifier::StealTaxPerAdvancement(n) => {
-                            sum.saturating_add(n.saturating_mul(advancement))
-                        }
-                        trace7_cards::Modifier::StealTax(n) => sum.saturating_add(*n),
-                        _ => sum,
-                    },
-                );
+                let tax = definition(self.ability_print(p))?
+                    .global_steal_fee()
+                    .amount(advancement);
                 (tax != 0).then_some((p, tax))
             })
     }
@@ -2128,8 +2139,9 @@ impl Game {
                 // A title restriction can apply to a visible or currently
                 // accessed card, never to a blind trash of hidden copies.
                 r.locked
+                    || r.steal_locked()
                     || ((p.rezzed || p.faceup || self.accessed_card() == Some(p.uid))
-                        && r.protected_prints.iter().any(|(id, _)| *id == p.id))
+                        && r.copy_protections().any(|(id, _)| *id == p.id))
             })
             || (p.rezzed
                 && definition(p.id).is_some_and(|d| {
@@ -2808,8 +2820,8 @@ pub fn resume(g: &mut Game) -> Result<bool> {
             let success = current(g)?.trigger_parent.take();
             g.queue.push(crate::effects::Task::begin_breach(g)?);
             g.during_event(success, |g| {
-                g.order_instructions_for(Event::SuccessfulRun, None, pending)
-            })?;
+                g.queue_instructions(Event::SuccessfulRun, None, pending)
+            });
         }
         Breach => breach::next(g)?,
         RunEnd if !r.corp_end.is_empty() => {

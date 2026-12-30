@@ -35,6 +35,42 @@ fn at(g: &Game, card: Uid, site: &str) -> Option<Action> {
 }
 
 #[test]
+fn the_free_rez_is_for_the_installation_the_agenda_created() {
+    use trace7_cards::{CorpEffect, Effect, Orders};
+    let mut g = table();
+    g.active = Corp;
+    g.side = Corp;
+    g.corp.clicks = 3;
+    let mut agenda = g.corp.deck.pop().unwrap();
+    agenda.id = id("reboot_license_acquisition").unwrap();
+    let grant = agenda.uid;
+    g.corp.scored.push(agenda);
+    let target = incoming(&mut g, "pad_campaign");
+    g.effects(
+        Corp,
+        grant,
+        &[Effect::Corp(CorpEffect::Orders(Orders::AfterInstall {
+            target,
+        }))],
+    )
+    .unwrap();
+    g.install_corp(target, "new".into(), 0).unwrap();
+    let pool = g.corp.credits;
+    for replace in [true, false] {
+        let mut b = restore(&g);
+        if replace {
+            let p = b.take(target).unwrap();
+            b.corp.hand.push(p);
+            b.install_corp(target, "new".into(), 0).unwrap();
+        }
+        let mut b = restore(&b);
+        b.settle().unwrap();
+        assert_eq!(b.piece(target).unwrap().rezzed, !replace);
+        assert_eq!(b.corp.credits, pool);
+    }
+}
+
+#[test]
 fn replacing_a_rezzed_asset_does_not_offer_or_spend_obs_search() {
     use crate::{Cause, Occurrence, Rule, Server};
     for (print, upgrade) in [("azef_protocol", false), ("svyatogor_excavator", true)] {

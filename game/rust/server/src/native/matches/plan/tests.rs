@@ -490,12 +490,35 @@ fn next_click_is_private_until_both_passes_and_dies_on_cancellation_or_a_respons
     corrupt["nextAction"]["plan"] = json!("PassOnApproach");
     assert!(serde_json::from_value::<Match>(corrupt).is_err());
     let mut cancelled = restore();
-    assert!(cancelled.cancel_click(Corp, "next/cancel").is_err());
-    cancelled.cancel_click(Runner, "next/cancel").unwrap();
+    assert!(cancelled.cancel_click(Corp).is_err());
+    cancelled.cancel_click(Runner).unwrap();
     assert_eq!(options(&cancelled, &game, Runner), json!({}));
-    let mut manual = restore();
-    manual.cancel_click(Runner, "stop/response/always").unwrap();
-    assert_eq!(options(&manual, &game, Runner), json!({}));
+    // Only a genuine change to the expected response invalidates this
+    // free click. Setting an explicit default can still update the account.
+    for (key, remains) in [
+        ("stop/response/smart", true),
+        ("stop/payment/always", true),
+        ("stop/movement/always", true),
+        ("hold", false),
+        ("windows", false),
+        ("stop/response/always", false),
+    ] {
+        let mut table = restore();
+        let mut waiting = game.clone();
+        let mut timing = super::super::Timing::smart();
+        let setting = timing.preference(Runner, key).unwrap().unwrap();
+        timing
+            .apply_private(&mut table, &mut waiting, Runner, setting)
+            .unwrap();
+        if key == "stop/response/smart" {
+            assert_eq!(setting.account_patch(), Some(json!({"response":"smart"})));
+        }
+        assert_eq!(table.queued_for(Runner), remains, "{key}");
+        assert_eq!(waiting.trusted_game().side, Corp);
+        assert_eq!(waiting.revision(), game.revision());
+        assert_eq!(waiting.trusted_game().runner.credits, 5);
+        assert_eq!(options(&table, &waiting, Corp), json!({}));
+    }
     let mut reply = restore();
     let mut changed = game.clone();
     let rez = changed

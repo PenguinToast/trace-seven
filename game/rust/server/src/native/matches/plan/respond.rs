@@ -96,7 +96,7 @@ impl Request<'_> {
         game: &ManualMatch,
         timing: &Timing,
         side: Side,
-    ) -> Result<Input<'static>> {
+    ) -> Result<Input> {
         let preview = m.response_menu(game, timing, side).ok_or(INVALID)?;
         if self.key == "respond" && matches!(self.submission, Submission::Direct(Plan::Single)) {
             return Ok(Input::Respond(None, None));
@@ -177,6 +177,29 @@ mod tests {
             uid,
             game.trusted_game().server("remote2").unwrap().root[0].uid
         );
+        // An old tab cannot authorize a rez under different funding terms.
+        // Even a previously delivered request must return to the Corp at
+        // its window without charging or resolving that activation.
+        let mut changed = game.clone();
+        let mut policy = timing.clone();
+        let payment = policy
+            .preference(Corp, "stop/payment/always")
+            .unwrap()
+            .unwrap();
+        policy
+            .apply_private(&mut m, &mut changed, Corp, payment)
+            .unwrap();
+        assert!(
+            Request::parse(Corp, &frame)
+                .unwrap()
+                .response(&m, &changed, &policy, Corp)
+                .is_err()
+        );
+        policy.respond(&mut changed, Corp, Some(offer)).unwrap();
+        assert!(changed.menu(Corp).contains(&play));
+        assert_eq!(changed.trusted_game().corp.credits, 10);
+        assert!(!changed.trusted_game().piece(uid).unwrap().rezzed);
+
         // A response can be delivered after a priority pass. Even if the
         // same raw rez and price are still legal, a new handle must stop.
         let mut replaced = game.trusted_game().clone();

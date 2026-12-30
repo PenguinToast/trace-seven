@@ -944,19 +944,29 @@ impl Game {
         target: Uid,
         effect: impl FnOnce(Uid) -> Effect,
     ) -> Result<()> {
+        let task = self.on_installation(source, target, effect)?;
+        self.queue.push(task);
+        Ok(())
+    }
+
+    pub(crate) fn on_installation(
+        &self,
+        source: Uid,
+        target: Uid,
+        effect: impl FnOnce(Uid) -> Effect,
+    ) -> Result<Task> {
         let source = Source::from(self.piece(source).ok_or("Missing effect source")?);
         let installed = self
             .installed()
             .find(|p| p.uid == target)
             .map(InstalledTarget::from)
             .ok_or("Missing installed target")?;
-        self.queue.push(Task::InstalledEffect {
+        Ok(Task::InstalledEffect {
             source,
             target: installed,
             owner: run::RunOwner::current(self).unwrap_or_default(),
             effect: effect(target),
-        });
-        Ok(())
+        })
     }
 
     pub(crate) fn enqueue(
