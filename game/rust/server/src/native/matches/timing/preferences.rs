@@ -17,7 +17,7 @@ pub(in super::super) enum Pause {
 }
 
 impl Pause {
-    fn key(self) -> &'static str {
+    pub(in super::super) fn key(self) -> &'static str {
         match self {
             Self::Next => "hold",
             Self::All => "windows",

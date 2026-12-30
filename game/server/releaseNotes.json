@@ -2950,5 +2950,12 @@
     "changes": [
       "When the Corp is nearly out of cards in Hard Skirmish, the Runner bot now avoids trashing assets that would return to R&D."
     ]
+  },
+  {
+    "id": "pause-during-bot-move",
+    "title": "Pausing in Skirmish",
+    "changes": [
+      "In Skirmish, if the bot moves just as you press Pause next, the game now pauses at your next chance to act."
+    ]
   }
 ]

@@ -273,7 +273,7 @@ async fn reopening_a_stepped_puzzle_preserves_the_pending_script_and_its_pace() 
     .await;
 }
 
-async fn practice(db: &mut Client, credit: bool) -> Session {
+async fn practice(db: &mut Client, timing: Timing) -> Session {
     let game = crate::native::matches::fixed_game("bot-rewind", "starter");
     let mut seats = crate::native::matches::test_seats();
     seats["corp"]["owner"] = "AI".into();
@@ -287,21 +287,18 @@ async fn practice(db: &mut Client, credit: bool) -> Session {
         "bot-rewind",
         game,
         json!({"seats":seats,"level":1}),
-        Timing::smart(),
+        timing,
     )
     .await;
     let tx = db.transaction().await.unwrap();
     let mut m = Match::load(&tx, &s.0, "second", true).await.unwrap();
     let (mut game, mut point) = m.position(&tx, m.head).await.unwrap();
-    for (role, action) in [
-        (Corp, Action::Keep),
-        (Runner, Action::Keep),
-        (Corp, Action::Credit),
-    ]
-    .into_iter()
-    .take(if credit { 3 } else { 2 })
-    {
-        let i = game.menu(role).iter().position(|a| a == &action).unwrap();
+    for role in [Corp, Runner] {
+        let i = game
+            .menu(role)
+            .iter()
+            .position(|a| a == &Action::Keep)
+            .unwrap();
         let input = Input::pick(&game, role, i);
         point = m
             .advance(&tx, &mut game, &point, role, input)
@@ -315,10 +312,86 @@ async fn practice(db: &mut Client, credit: bool) -> Session {
 
 #[tokio::test]
 #[ignore = "requires checkout-local PostgreSQL"]
+async fn pause_next_can_follow_one_bot_play_but_cannot_repeat_or_retarget_a_move() {
+    testdb::replicas(|mut db, left, right| async move {
+        let p = left.peer("second").await;
+        // A combined menu still offered the Runner a specific response.
+        // A click that closed it cannot redirect that hold to the next one.
+        let combined = practice(&mut db, Timing::smart()).await;
+        let missed = combined.stamp(&combined.watch(&p).await, json!({"key":"hold"}));
+        bot_play(&mut db, &combined, Action::Credit).await;
+        p.reject("move", missed, "board changed").await;
+
+        let mut timing = Timing::smart();
+        timing.update(Corp, "stop/response/always").unwrap();
+        let s = practice(&mut db, timing).await;
+        let hold = s.stamp(&s.watch(&p).await, json!({"key":"hold"}));
+        bot_play(&mut db, &s, Action::Continue).await;
+        let current = s.watch(&p).await;
+        let rev = current["brief"]["revision"].as_i64().unwrap();
+        for (field, value) in [
+            ("key", json!("windows")),
+            ("key", json!("undo")),
+            ("branch", json!(1)),
+            ("revision", json!(rev - 2)),
+        ] {
+            let mut wrong = hold.clone();
+            wrong[field] = value;
+            p.reject("move", wrong, "board changed").await;
+        }
+        assert_eq!(
+            p.request("move", hold.clone(), "pause").await.unwrap(),
+            rev + 1
+        );
+        let resumed = right.resume(&p);
+        assert_eq!(
+            resumed
+                .request("move", hold.clone(), "pause")
+                .await
+                .unwrap(),
+            rev + 1
+        );
+        resumed.reject("move", hold, "board changed").await;
+        resumed
+            .reject(
+                "move",
+                s.stamp(&current, json!({"key":"hold"})),
+                "board changed",
+            )
+            .await;
+        let restored = s.watch(&resumed).await;
+        assert_eq!(restored["brief"]["revision"], rev + 1);
+        assert_eq!(restored["view"]["holding"], true);
+        bot_play(&mut db, &s, Action::Credit).await;
+        let cancel = s.stamp(&s.watch(&resumed).await, json!({"key":"hold"}));
+        bot_play(&mut db, &s, Action::Continue).await;
+        resumed.reject("move", cancel, "board changed").await;
+        let stopped = s.watch(&resumed).await;
+        assert_eq!(stopped["view"]["decision"], "runner");
+        assert_eq!(stopped["view"]["holding"], false);
+    })
+    .await;
+}
+
+async fn bot_play(db: &mut Client, s: &Session, action: Action) {
+    let tx = db.transaction().await.unwrap();
+    let mut m = Match::load(&tx, &s.0, "second", true).await.unwrap();
+    let (mut game, point) = m.position(&tx, m.head).await.unwrap();
+    let i = game.menu(Corp).iter().position(|a| a == &action).unwrap();
+    let input = Input::pick(&game, Corp, i);
+    m.advance(&tx, &mut game, &point, Corp, input)
+        .await
+        .unwrap();
+    m.persist(&tx).await.unwrap();
+    tx.commit().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires checkout-local PostgreSQL"]
 async fn only_a_finished_visible_play_pauses_and_nested_looks_keep_the_original_boundary() {
     testdb::replicas(|mut db, node, _| async move {
         let _p = node.peer("second").await;
-        let s = practice(&mut db, false).await;
+        let s = practice(&mut db, Timing::smart()).await;
         let tx = db.transaction().await.unwrap();
         let mut m = Match::load(&tx, &s.0, "second", true).await.unwrap();
         let (_, mut prior) = m.position(&tx, m.head).await.unwrap();
@@ -363,7 +436,8 @@ async fn only_a_finished_visible_play_pauses_and_nested_looks_keep_the_original_
 async fn changing_pace_during_unlocked_planning_invalidates_the_timer_and_the_next_action() {
     testdb::replicas(|mut db, node, _| async move {
         let p = node.peer("second").await;
-        let s = practice(&mut db, true).await;
+        let s = practice(&mut db, Timing::smart()).await;
+        bot_play(&mut db, &s, Action::Credit).await;
         let who = Identity::fixture("second".into(), Some("second".into()), None);
         let tx = db.transaction().await.unwrap();
         let saved = Match::load(&tx, &s.0, "second", false).await.unwrap();

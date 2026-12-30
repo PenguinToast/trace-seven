@@ -11,7 +11,7 @@ mod preparation;
 pub(super) use approach::Offer;
 pub(super) use preferences::{Pause, Preference, Stop};
 
-use super::{INVALID, ManualMatch, Match, Result, SIDES, Side, store::database};
+use super::{INVALID, ManualMatch, Match, Point, Result, SIDES, STALE, Side, store::database};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -51,6 +51,48 @@ struct Seat {
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Timing([Seat; 2]);
+
+impl Match {
+    /// An automatic opponent step can beat Pause next to the row lock.
+    /// Decode the toggle at its authenticated parent as well as the live
+    /// head. Only an unambiguous request to arm a future stop can survive.
+    pub(super) async fn check_pause_next(
+        &self,
+        tx: &Transaction<'_>,
+        side: Side,
+        stamped: i32,
+        game: &ManualMatch,
+        point: &Point,
+    ) -> Result<()> {
+        let can_arm = |p: &Point| {
+            let seat = &p.timing.0[side as usize];
+            !seat.hold && seat.prepared.is_none() && !p.timing.requested()
+        };
+        if point.parent != stamped
+            || point.decision.as_ref().is_none_or(|d| d.by != side.other())
+            || !self.bot_turn(game)
+            || self.next_action.is_some()
+            || self.pending_timing.is_some()
+            || !can_arm(point)
+        {
+            return Err(STALE.into());
+        }
+        let (previous, parent) = self.position(tx, point.parent).await?;
+        let before = previous.trusted_game();
+        let now = game.trusted_game();
+        // A hold on an open combined menu would have claimed that specific
+        // response. Never move a missed response or a cancellation forward.
+        if !self.bot_turn(&previous)
+            || before.turn != now.turn
+            || before.active != now.active
+            || (before.combined() && parent.timing.can_request(side))
+            || !can_arm(&parent)
+        {
+            return Err(STALE.into());
+        }
+        Ok(())
+    }
+}
 
 impl Timing {
     #[cfg(test)]

@@ -496,7 +496,9 @@ Refreshing the same choices keeps an open install or grip payment, even if the b
 
 When Smart shows paid abilities and clicks together, the first valid play to reach the game wins. If you respond first, Smart counts your opponent’s first pass for them. Passing without acting closes the window. If you use an ability or rez and then pass, your opponent can use a paid ability or spend a click from the same menu. If your opponent acts first, your response expires.
 
-Use **Pause next** in advance to reserve your chance to act. Set **Before and after actions** to **Always** for a separate stop each time. Responding closes free Undo. Both players can agree to rewind.
+Use **Pause next** in advance to reserve your chance to act. In Skirmish, if the bot takes one automatic step as you press it and still has priority, the pause can take effect at your next available window. It never takes back a completed play or restores an expired response.
+
+Set **Before and after actions** to **Always** for a separate stop each time. Responding closes free Undo. Both players can agree to rewind.
 
 **Prepare while your opponent decides.** In multiplayer with Smart timing, choose **Prepare** to set up one play, pass or pause. Only you see the choice and the outline on its card. Use **Change** to pick a different response or **×** to cancel before it takes effect. Your opponent keeps playing at their own pace.
 

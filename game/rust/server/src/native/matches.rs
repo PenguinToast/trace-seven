@@ -668,6 +668,11 @@ impl<'a> PrivateControl<'a> {
     }
 }
 
+enum Authorization {
+    Granted,
+    CheckPauseNext(i32),
+}
+
 async fn play(
     tx: &Transaction<'_>,
     identity: &Identity,
@@ -696,9 +701,10 @@ async fn play(
     if matches!(op, "history" | "replay" | "log") {
         return player.history(tx, op, p).await.map(reply);
     }
-    if matches!(op, "move" | "rewind" | "answer") {
-        m.authorize(op, p)?;
-    }
+    let authorization = match op {
+        "move" | "rewind" | "answer" => m.authorize(side, op, p)?,
+        _ => Authorization::Granted,
+    };
     let request = if op == "move" {
         Some(plan::Request::parse(side, p)?)
     } else {
@@ -721,6 +727,9 @@ async fn play(
         }
         Err(e) => return Err(e),
     };
+    if let Authorization::CheckPauseNext(parent) = authorization {
+        m.check_pause_next(tx, side, parent, &game, &point).await?;
+    }
     if op == "watch" {
         m.check_recording()?;
         return Ok(Update {
@@ -880,7 +889,7 @@ impl Match {
         }
         Ok(update)
     }
-    fn authorize(&self, op: &str, p: &Value) -> Result<()> {
+    fn authorize(&self, side: Side, op: &str, p: &Value) -> Result<Authorization> {
         use trace7_command::{Block, Board, Command, Operation};
         let op = match (op, p["key"].as_str()) {
             ("move", Some("concede")) => Operation::Concede,
@@ -899,25 +908,36 @@ impl Match {
             finished: self.winner.is_some(),
             puzzle: self.option("puzzle").is_string(),
         };
-        let effect = Command {
+        let command = Command {
             op,
             board,
             approve: p["agree"].as_bool(),
             result: None,
-        }
-        .decide()
-        .map_err(|block| match block {
-            Block::Stale => STALE,
-            Block::Finished => "The match is over",
-            _ => INVALID,
-        })?;
-        let trace7_command::Effect::Decide { reserve, .. } = effect else {
-            return Err(INVALID.into());
+        };
+        let (authorization, reserve) = match command.decide() {
+            Ok(trace7_command::Effect::Decide { reserve, .. }) => (Authorization::Granted, reserve),
+            Err(Block::Stale)
+                if matches!(op, Operation::Move)
+                    && p["key"] == timing::Pause::Next.key()
+                    && self.practice(side.other())
+                    && self.winner.is_none()
+                    && self.rewind.is_none()
+                    && self.option("opponentSteps") != true
+                    && self.head == self.revision
+                    && self.head > 0
+                    && p["branch"] == self.branch
+                    && p["revision"] == self.head - 1 =>
+            {
+                (Authorization::CheckPauseNext(self.head - 1), Some(0))
+            }
+            Err(Block::Stale) => return Err(STALE.into()),
+            Err(Block::Finished) => return Err("The match is over".into()),
+            _ => return Err(INVALID.into()),
         };
         if let Some(reserve) = reserve {
             quota::recording(self.revision, reserve)?;
         }
-        Ok(())
+        Ok(authorization)
     }
 }
 

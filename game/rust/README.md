@@ -176,6 +176,15 @@ follows commit. The acting socket delivers its queued board before the
 success receipt releases the controls. On a stale move or rewind, the server
 refreshes the watched seat through the authorized watch path and rejects
 the request without replaying it. Rewinds reissue offers on a new branch.
+
+In automatic Skirmish play, **Pause next** can race one bot step. Under
+the head lock, the server checks the stamped parent and its direct child
+on the same branch. Both must still mean “arm”, with the bot deciding
+in the same turn and no pending answer to replace. An open response on
+the old board, cancellation or handoff to the player still requires a
+fresh decision. The ordinary timing path records the preference once on
+the live board. It can claim a response that is still open there.
+
 Seat projections come from the authenticated position. Spectator views
 apply the current viewing grant to those projections. Signed choices are
 issued only for live play.
