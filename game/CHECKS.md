@@ -171,6 +171,30 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Translated board updates · December 30, 2026
+
+A browser can wrap text in another element between renders. React can
+then fail to insert a label before that text or remove it from its old
+parent. Keep a changing phrase inside one element. When a caption switches
+between different arrangements of icons and words, replace the caption
+and keep the control, focus and board in place.
+
+The [translated board walk](tests/audit/translatedBoard.mjs) wraps the
+Archives count before scoring, then the pile cue before choosing a card.
+Check the destination, install and spend a click to change the Purge cost
+label. Each activation must send one matching action and leave the original
+table mounted. The [Rewind walk](tests/audit/rewindMessages.mjs) changes the
+selection after wrapping the status. The [recovery walk](tests/audit/boardRecovery.mjs)
+also covers a pending move during a repair.
+
+These walks, a failed log read followed by Retry, solo Rewind and the
+localized release preview passed on 45 Chromium and 35 WebKit profiles,
+including short landscape phones and every iPhone Duo layout. A separate
+walk replaced a card title with a draw message. The board advanced on
+all 80 profiles and 59 displayed the compact caption. These checks emulate
+text wrapping and screen layouts. They do not exercise a specific translation
+tool or physical phone.
+
 ### Pending abilities and queued actions · December 30, 2026
 
 With two installs from License Acquisition, replacing Team Sponsorship

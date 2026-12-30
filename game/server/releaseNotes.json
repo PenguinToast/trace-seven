@@ -2927,5 +2927,12 @@
       "Reinstalling a card no longer lets you trigger a pending ability from its previous installation.",
       "If you change how you pay or review program installs, queued actions that need the old setting now stop for a new choice."
     ]
+  },
+  {
+    "id": "translated-board-updates",
+    "title": "Translated boards",
+    "changes": [
+      "If your browser translates the page, the board now stays open when your available actions change."
+    ]
   }
 ]

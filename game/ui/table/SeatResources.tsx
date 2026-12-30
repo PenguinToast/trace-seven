@@ -175,7 +175,10 @@ const ZoneCounts = memo(function ZoneCounts({ side, piles, handCount, handSize, 
         {...here(guided)}
         open={() => piles.discard(side)}>
         <Icon name={discardIcon} />
-        {!!available && <span className="readyPileName">{t(discard)}</span>}{discardCount}
+        {/* The label appears before the count. A browser translator can
+            move even a single digit out of the button's direct children. */}
+        {!!available && <span className="readyPileName">{t(discard)}</span>}
+        <span>{discardCount}</span>
       </Readout>
     </div>
   )

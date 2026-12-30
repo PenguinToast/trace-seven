@@ -223,7 +223,7 @@ function RewindForm({ brief: b, request: r, disabled, updated, rewind, answer, p
   const opponent = limit ? limit.side !== side :
     points.findLastIndex(p => p.side !== side) >= (first ? at : Math.max(0, points.length - 1))
   const mine = points.findLastIndex(p => p.side === side)
-  const result = b.winner && t('Rewinding clears this result and reopens the match.') + ' '
+  const result = b.winner && t('Rewinding clears this result and reopens the match.')
   const timing = t('Timing settings rewind too.')
 
   if (r) {
@@ -271,7 +271,7 @@ function RewindForm({ brief: b, request: r, disabled, updated, rewind, answer, p
             {summary || <strong>{t('Undo this decision and everything after it')}</strong>}
             <Readout className="bare timingHelp" label="Rewind" heading={false} preferAbove
               aria-label={t('{0} details', { 0: t('Rewind') })}
-              help={<>{result}{timing} {t('Chat stays. You both keep what you learned.')}</>}>
+              help={<>{[result, timing, t('Chat stays. You both keep what you learned.')].filter(Boolean).join(' ')}</>}>
               <Glyph name="info" />
             </Readout>
           </div>
@@ -296,12 +296,11 @@ function RewindForm({ brief: b, request: r, disabled, updated, rewind, answer, p
   }
   if (error) return <p role="alert">{t(catalogKey(error))}</p>
   const warning = rewindNote(b, first, instant, opponent && (!!b.heist || !!b.room || mine >= 0))
+  const noteText = [result, warning && t(warning), points.length && timing].filter(Boolean).join(' ')
   const note = (
     <p className="rewindNote" aria-live="polite">
-      {limit && <><Glyph name="lock" /> </>}
-      {result}
-      {warning && t(warning) + ' '}
-      {!!points.length && timing}
+      {limit && <Glyph name="lock" />}
+      <span>{limit ? ' ' + noteText : noteText}</span>
     </p>
   )
   if (!history) return <p role="status" ref={keepDialogFocus}>{t('Loading decisions…')}</p>
@@ -323,6 +322,7 @@ function RewindForm({ brief: b, request: r, disabled, updated, rewind, answer, p
     </>
   }
 
+  const prompt = points.length === 1 ? t('Select the decision to undo.') : t('Pick the first decision to undo. Newest at the bottom.')
   const turns = points.flatMap((p, i) => p.turn !== points[i - 1]?.turn ? [i] : [])
   function tag(p: HistoryPoint, i: number) {
     if (first) return msg(i < at ? 'Keep' : i === at ? 'Undo first' : 'Undo')
@@ -338,9 +338,8 @@ function RewindForm({ brief: b, request: r, disabled, updated, rewind, answer, p
   return (
     <>
       <p role="status">
-        {updated && !first && t('The board changed.') + ' '}
-        {points.length === 1 ? t('Select the decision to undo.') : t('Pick the first decision to undo. Newest at the bottom.')}
-        {' '}{deadline}
+        <span>{(updated && !first ? t('The board changed.') + ' ' : '') + prompt + (deadline ? ' ' : '')}</span>
+        {deadline}
       </p>
       {points.length > 1 && (
         <div className="historyNav">
@@ -384,7 +383,7 @@ function RewindForm({ brief: b, request: r, disabled, updated, rewind, answer, p
         {first && (
           <p>
             {language.translate(turnName(first.turn, b))} {t('· Resume before')}{' '}
-            {first.side === side ? richText('“' + language.translate(first.labelMessage) + '”') : t('your opponent’s decision')}
+            <span>{first.side === side ? richText('“' + language.translate(first.labelMessage) + '”') : t('your opponent’s decision')}</span>
           </p>
         )}
       </div>

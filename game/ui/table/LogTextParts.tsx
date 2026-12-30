@@ -35,7 +35,9 @@ export const LogText = memo(function LogText({ parts, source, link }: Props) {
   const language = useLanguage()
   const seen = new Set<Term>()
   function content(part: MessagePart) {
-    if (part.id) return link ? link(part) : cardLabel(language.title({ id: part.id, face: part.face }))
+    // The compact recap replaces the latest message in place. A plain
+    // title needs its own element just as a clickable card does.
+    if (part.id) return link ? link(part) : <span>{cardLabel(language.title({ id: part.id, face: part.face }))}</span>
     if (part.server) return statText(part.text, glossaryEntry(part.server)?.label ?? 'Remote server')
     if (part.symbol) return <LogAmount {...part.symbol} words={part.text} />
     // Signed payments and older prices can contain printed symbols.

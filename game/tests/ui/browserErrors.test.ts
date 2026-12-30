@@ -53,6 +53,38 @@ test('Reports include a game route and pinned script locations without access ke
   })
 })
 
+test('React commit failures keep the throw site and nearest pinned components, even if the window reports them again', t => {
+  const post = t.mock.method(globalThis, 'fetch', async () => new Response())
+  const { report, reportReact } = browserReporter(scripts, page('/match/' + match))
+  const stack = [1, 2, 3, 4, 5].map(column => '    at ' + main + ':551:' + column).join('\n')
+  const componentStack = [
+    '    at button (<anonymous>)',
+    '    at Private (https://extension.test/app.js:1:27)',
+    '    at Secret (' + lazy + '?key=secret:1:38)',
+    '    at Duplicate (' + main + ':551:1)',
+    '    at Child (' + lazy + ':15:39)',
+    '    at Wrapper (' + lazy + ':15:39)',
+    'Parent@' + main + ':72:23',
+    '    at Boundary (' + main + ':319:2394)',
+  ].join('\n')
+  reportReact(fault(stack), { componentStack })
+  report(fault(stack), 'error')
+  reportReact(fault('    at https://extension.test/app.js:1:27'), { componentStack })
+  assert.equal(post.mock.callCount(), 1)
+  assert.deepEqual(JSON.parse(String(post.mock.calls[0].arguments[1]?.body)), {
+    kind: 'TypeError', source: 'react', route: 'match', match,
+    frames: [
+      { module: 'bbbbbbbbbbbb', line: 551, column: 1 },
+      { module: 'bbbbbbbbbbbb', line: 551, column: 2 },
+      { module: 'bbbbbbbbbbbb', line: 551, column: 3 },
+      { module: 'cccccccccccc', line: 15, column: 39 },
+      { module: 'bbbbbbbbbbbb', line: 72, column: 23 },
+    ],
+  })
+  reportReact(fault(stack + '0'), { componentStack: null })
+  assert.equal(JSON.parse(String(post.mock.calls[1].arguments[1]?.body)).frames.at(-1).column, 50)
+})
+
 test('The handshaken socket carries all errors but only a reply or decode failure has a request ID', t => {
   const send = t.mock.fn((_data: string) => {})
   const socket = { send, readyState: 1, bufferedAmount: 0 }

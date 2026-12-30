@@ -589,10 +589,12 @@ export const RecentLog = memo(function RecentLog({ view, log, liveStep, heist, r
 
 function LogStatus({ log: { failed, retry }, move }: { log: Feedback['log']; move?: boolean }) {
   const { t } = useLanguage()
+  const message = failed || !retry
+    ? move ? t('Match log') : t('Recent events only.')
+    : move ? t('Loading…') : t('Loading earlier turns…')
   return <div className="eventStatus" role="status">
-    {failed || !retry
-      ? <>{move ? t('Match log') : t('Recent events only.')} {retry && <button onClick={retry}>{t('Retry')}</button>}</>
-      : move ? t('Loading…') : t('Loading earlier turns…')}
+    <span>{message + (failed && retry ? ' ' : '')}</span>
+    {failed && retry && <button onClick={retry}>{t('Retry')}</button>}
   </div>
 }
 

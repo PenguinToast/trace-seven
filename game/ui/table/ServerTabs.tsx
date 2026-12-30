@@ -107,14 +107,16 @@ export function ServerTabs({ controls, name, dest, run, install, replaceHost, pi
   </div>
   if (!dest && !pile && !status) return null
   // A decision on the attacked server takes precedence over its status.
+  // Replace only the caption when its structure changes. A translator may
+  // have moved the words or spaces between the old caption's icons.
   return <div className="siteEdge" aria-hidden="true">
-    {dest ? <span className="siteVerb">{destinationLabel(dest, t, compact)}</span>
-      : pile ? <span className="siteVerb discardCue">
+    {dest ? <span className="siteVerb" key="destination">{destinationLabel(dest, t, compact)}</span>
+      : pile ? <span className="siteVerb discardCue" key="pile">
           {choosingArchives ? t('Choosing') : (
             <span>{v.phase === 'choice' ? t('Choose') : t('Plays')} <Glyph name="launch" /></span>
           )}
         </span>
-      : <span className="siteVerb runningTab">
+      : <span className="siteVerb runningTab" key={status?.role ?? 'running'}>
           <span>{status?.role === 'success' && <Glyph name="check" />}{status && translate(status.label)}</span>
         </span>}
   </div>

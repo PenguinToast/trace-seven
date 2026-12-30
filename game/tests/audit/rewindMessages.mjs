@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import { session } from '../server/testServer.ts'
 import { translated } from '../../ui/i18n/messages.ts'
 import { language } from '../../ui/i18n/translator.ts'
+import { wrapText } from './browserEdits.mjs'
 import { responsive, reachable } from './responsive.mjs'
 
 const locales = ['en', ...translated]
@@ -81,8 +82,13 @@ responsive('Rewind a private draw from structured history', async ({ server, ope
   assert(reads[2] - reads[0] >= 4000)
   assert.equal(await c.locator('.rewindStep').count(), histories[0].history.length)
   assert.equal(await checked.count(), 0)
+  const instructions = c.locator('.talk > p[role=status]')
+  await instructions.evaluate(wrapText)
+  const form = await instructions.elementHandle()
   await reachable(selected)
   await press(selected)
+  assert(await form.evaluate(el => el.isConnected))
+  assert.equal(await checked.count(), 1)
   assert((await selected.innerText()).includes(draw))
   const request = c.getByRole('button', { name: strings.t('Request rewind'), exact: true })
   await reachable(request)

@@ -71,6 +71,12 @@ Prefetch transferred 923,831 bytes before Refresh in a median 1.08 seconds. Relo
 
 ## Resolve a browser error
 
+For React errors, start with the first three script locations. If those
+point into React's own update code, check the final two for the nearest
+components with a matching script. Older clients only report the error
+stack. The browser sends up to five locations and omits component names,
+page text and raw stacks.
+
 For a production trace, use the LF sources from Git in a separate directory. A Windows checkout can add carriage returns to multiline artwork strings and change the script hash.
 
 For each browser frame, take the module hash prefix and one-based line and column from the trace. Use the browser release the player loaded. A tab can outlive a server release. Start in `game/` with that revision's locked dependencies, `media-manifest.json` and `public/rulings.json` from the matching [build](#reproduce).
