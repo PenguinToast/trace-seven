@@ -707,6 +707,27 @@ fn double_click_interfaces_allow_two_rows_but_charge_the_full_pair() {
 }
 
 #[test]
+fn a_saved_uninstall_reaction_resolves_from_the_destination_once() {
+    // Construct the boundary directly. The reader must work independently
+    // of the version which originally committed this move.
+    let mut g = table();
+    let uid = install(&mut g, "nanuq");
+    let pending =
+        runner::Trigger::new(&g, g.piece(uid).unwrap(), Event::Uninstalled, None).unwrap();
+    let p = g.take(uid).unwrap();
+    g.discard_card(p);
+    runner::queue_observers(&mut g, vec![pending]).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.runner.discard[0].uid, uid);
+    g.settle().unwrap();
+    let mut g = restore(&g);
+    g.settle().unwrap();
+    assert_eq!(g.runner.removed.len(), 1);
+    assert_eq!(g.runner.removed[0].uid, uid);
+    assert!(g.runner.discard.is_empty());
+}
+
+#[test]
 fn return_costs_survive_a_program_removing_itself_on_uninstall() {
     let mut g = table();
     let leave = install(&mut g, "nanuq");

@@ -258,7 +258,13 @@ impl Game {
             Some(Offer::Event(uid)) => self.replace_event_trash(uid)?,
             Some(Offer::Staged(t)) => {
                 let (uid, parent, from) = (t.uid, t.parent, t.from.clone());
-                let mut p = self.take(uid)?;
+                // This is the original move, not a second departure from
+                // the heap. Preserve abilities earned on uninstall.
+                let mut p = if let Some(i) = self.runner.discard.iter().position(|p| p.uid == uid) {
+                    self.runner.discard.remove(i)
+                } else {
+                    self.take(uid)?
+                };
                 p.host = None;
                 self.during_event(parent, |g| {
                     g.place_removed(p, from, cards::Removal::ReplaceTrash)

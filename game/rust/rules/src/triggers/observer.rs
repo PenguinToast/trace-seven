@@ -56,6 +56,9 @@ pub(crate) enum Observer {
     Delayed,
     Heap,
     Trashed,
+    /// CR 9.1.8g. The source survives this move in its new zone, but
+    /// another move creates a different object (CR 1.12).
+    Departed,
 }
 
 impl Observer {
@@ -74,7 +77,8 @@ impl Observer {
             | Event::OwnTargetSuccessful => Self::Run,
             // A leave-play trigger is earned as the card departs. It survives
             // that departure even when grouped with other payment reactions.
-            Event::Uninstalled
+            Event::Uninstalled => Self::Departed,
+            Event::TrashedFromRig
             | Event::DelayedTurnEnd
             | Event::NonzeroCostInstall
             | Event::PredictedAccess
@@ -102,7 +106,7 @@ impl Observer {
             Self::Run => g.run.as_ref().is_some_and(|r| r.source == Some(source)),
             Self::Corp(event) => g.active_source(source, event).is_some() && !g.suppressed(source),
             Self::Access => g.accessed_card() == Some(source),
-            Self::Delayed => true,
+            Self::Delayed | Self::Departed => true,
             Self::Heap => g.runner.discard.iter().any(|p| p.uid == source),
             Self::Trashed => g
                 .runner
@@ -177,7 +181,7 @@ impl Loss {
         match observer {
             Observer::Delayed | Observer::Run => false,
             Observer::Access => matches!(self, Self::LeftZone | Self::LeftPlay),
-            Observer::Trashed | Observer::Heap => self == Self::LeftZone,
+            Observer::Trashed | Observer::Heap | Observer::Departed => self == Self::LeftZone,
             Observer::Active => matches!(self, Self::LeftPlay | Self::Blanked),
             Observer::Corp(event) => {
                 if self == Self::Derezzed

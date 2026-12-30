@@ -1453,6 +1453,18 @@ impl Game {
         let next = self.next_handle;
         self.next_handle += n as u64;
         if seat == Side::Runner && n > 0 {
+            // A draw bypasses take_from_slot. End any outstanding reference
+            // to the object that just entered the stack before rotating it.
+            if self
+                .queue
+                .iter()
+                .any(|task| !task.runner_observers().is_empty())
+            {
+                for index in 0..n {
+                    let source = Source::from(&self.runner.deck[index]);
+                    self.lose_observer(source, crate::triggers::Loss::LeftZone);
+                }
+            }
             self.runner_state.stack.drew(n);
         }
         // Capture the actual draw after filters and draw limits, before
@@ -2357,7 +2369,7 @@ impl Game {
         }
         let in_play = matches!(from, Installed(_) | Hosted)
             || self.current.is_some_and(|active| active.source == uid);
-        if !in_play && matches!(from, Hand | Discard | Resolving) {
+        if !in_play && matches!(from, Hand | Discard | Resolving | Deck) {
             self.lose_observer(Source::from(&p), crate::triggers::Loss::LeftZone);
         }
         if in_play {
@@ -2594,6 +2606,17 @@ impl Game {
     }
 
     fn remove_on_uninstall(&mut self, uid: Uid) -> Result<bool> {
+        let remove = self.rig.iter().any(|p| {
+            p.uid == uid
+                && p.faceup
+                && definition(p.id)
+                    .is_some_and(|d| d.modifiers.contains(&cards::Modifier::RemoveOnUninstall))
+        });
+        // During the reader rollout this writer still replaces the move.
+        // Only a saved uninstall reaction may use the new instruction.
+        if remove {
+            return Ok(true);
+        }
         if let Some(trigger) = self
             .rig
             .iter()
@@ -2606,13 +2629,7 @@ impl Game {
                 self.trigger(uid, Event::Uninstalled)?;
             }
         }
-        let remove = self.rig.iter().any(|p| {
-            p.uid == uid
-                && p.faceup
-                && definition(p.id)
-                    .is_some_and(|d| d.modifiers.contains(&cards::Modifier::RemoveOnUninstall))
-        });
-        Ok(remove)
+        Ok(false)
     }
 
     /// Reinstall effects count the printed cost even if the returned card

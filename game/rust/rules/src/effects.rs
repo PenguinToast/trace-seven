@@ -1080,7 +1080,7 @@ impl Game {
         use crate::runner::Observer;
         let run_source = self.run.as_ref().and_then(|r| r.source);
         match Observer::for_event(event, source, run_source) {
-            Observer::Delayed => true,
+            Observer::Delayed | Observer::Departed => true,
             Observer::Run if run_source == Some(source) => true,
             _ => !self.suppressed(source),
         }

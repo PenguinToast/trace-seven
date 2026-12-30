@@ -163,6 +163,15 @@ and sources again. A stored marker alone never orders a reaction.
 
 ## Card movements and replacements
 
+[CR 9.1.8g](https://rules.nullsignal.games/) lets a card react to leaving
+play in its new zone. The original departure earns the reaction. A later
+move of that object ends the reference, even if the physical copy comes
+back. A replacement that decides where the original move finishes is still
+part of that first move. The [recovery test](rules/src/run/tests/programs.rs)
+constructs a pending uninstall directly in the heap, then resumes it twice.
+Deploy a reader for any new pending instruction before publishing a writer
+that can leave it in a saved game.
+
 A [replacement](rules/src/state/heap.rs) chooses the destination of one
 movement. For damage or a grip payment the batch retains the chosen cards
 in hand. A resolving event belongs to its cleanup instruction. Only cards
