@@ -120,8 +120,7 @@ impl Table {
     }
 
     fn stop(&mut self, side: Side, key: &str) {
-        self.timing.update(side, key).unwrap();
-        self.timing.reconfigure(&mut self.game, side, key).unwrap();
+        self.timing.apply_key(&mut self.game, side, key).unwrap();
     }
     #[track_caller]
     fn index(&self, pick: impl Fn(&Action) -> bool) -> usize {

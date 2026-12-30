@@ -1331,8 +1331,8 @@ pub(super) fn apply(
                 crate::PaymentReason::Activation,
                 |g| match counters {
                     LocalAdvancement::TrashThenPlace(n) => {
-                        g.queue
-                            .push(crate::effects::Task::AdvanceInstalled { uid, counters: *n });
+                        let n = u8::try_from(*n).map_err(|_| "Invalid advancement count")?;
+                        g.queue_on_installation(uid, uid, |_| Effect::AddAdvancement(n))?;
                         g.trash_by(Corp, source)
                     }
                     LocalAdvancement::Transfer(n) => g.move_advancement(source, uid, i16::from(*n)),

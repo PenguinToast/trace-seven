@@ -225,13 +225,6 @@ impl Seat<'_> {
         (0..spend).contains(&(clicks - steal.clicks)) || hosted >= 3 || cash > 8
     }
 
-    pub(crate) fn prevents_net_costs(&self) -> bool {
-        self.rig()
-            .filter(|p| !p.suppressed)
-            .filter_map(rules)
-            .any(|d| d.modifiers.contains(&Modifier::PreventNetDamageCosts))
-    }
-
     /// Once setup is out of the way, a fresh top card is more urgent
     /// than a random HQ access: the Corp draws it on the next turn.
     pub(super) fn fresh_central(

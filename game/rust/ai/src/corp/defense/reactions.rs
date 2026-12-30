@@ -113,7 +113,17 @@ impl Seat<'_> {
             self.runner_funds(site).ordinary + self.companion_bank(CompanionSpend::AfterSuccess)
         };
         let clicks = self.view.runner.clicks;
-        if due.clicks <= clicks && due.credits <= cash {
+        if due.clicks <= clicks
+            && due.credits <= cash
+            && target.id.is_none_or(|id| {
+                crate::prizes::SiteTax::default().permits(
+                    self,
+                    id,
+                    false,
+                    definition(id).filter(|_| !target.suppressed),
+                )
+            })
+        {
             return false;
         }
         // A second run gets its own decision if the defense survives.

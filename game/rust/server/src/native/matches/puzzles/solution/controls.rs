@@ -2,41 +2,19 @@
 //! an edit must never invert a stop that is already enabled.
 use super::super::Control;
 use super::{Command, ManualMatch, Result, Side, Step, Timing, UNAVAILABLE};
-use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use crate::native::matches::timing::Preference;
 
-#[derive(Clone, Copy, Deserialize, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub(super) enum Pause {
-    Next,
-    All,
-    Program,
-    Funding,
-}
-
-impl Pause {
-    fn key(self) -> &'static str {
-        match self {
-            Self::Next => "hold",
-            Self::All => "windows",
-            Self::Program => "review-programs",
-            Self::Funding => "funding",
+pub(super) fn record(timing: &Timing, actor: Side, key: &str) -> Result<Option<Step>> {
+    let command = if key == "cancel-order" {
+        Command::CancelOrder {}
+    } else {
+        match timing.preference(actor, key)? {
+            Some(Preference::Pause(when, enabled)) => Command::Pause { when, enabled },
+            Some(Preference::Timing(window, policy)) => Command::Timing { window, policy },
+            None => return Ok(None),
         }
-    }
-}
-
-pub(super) fn record(timing: &Timing, actor: Side, key: &str) -> Option<Value> {
-    if key == "cancel-order" {
-        return Some(json!({"kind":"cancel-order","actor":actor}));
-    }
-    if let Some((window, policy)) = key.strip_prefix("stop/").and_then(|s| s.split_once('/')) {
-        return Some(json!({"kind":"timing","actor":actor,"window":window,"policy":policy}));
-    }
-    let when = [Pause::Next, Pause::All, Pause::Program, Pause::Funding]
-        .into_iter()
-        .find(|p| p.key() == key)?;
-    let enabled = !timing.paused(actor, key)?;
-    Some(json!({"kind":"pause","actor":actor,"when":when,"enabled":enabled}))
+    };
+    Ok(Some(Step::new(actor, command)))
 }
 
 impl Step {
@@ -46,14 +24,12 @@ impl Step {
         }
         let selected = match &self.command {
             _ if self.bundle.is_some() => return Ok(None),
-            Command::Pause { when, enabled } => Control::Preference {
-                key: when.key().to_owned(),
-                enabled: Some(*enabled),
-            },
-            Command::Timing { window, policy } => Control::Preference {
-                key: format!("stop/{window}/{policy}"),
-                enabled: None,
-            },
+            Command::Pause { when, enabled } => {
+                Control::Preference(Preference::Pause(*when, *enabled))
+            }
+            Command::Timing { window, policy } => {
+                Control::Preference(Preference::Timing(*window, *policy))
+            }
             Command::CancelOrder {} => Control::CancelOrder,
             _ => return Ok(None),
         };

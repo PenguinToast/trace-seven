@@ -2919,5 +2919,13 @@
     "changes": [
       "The list of earlier decisions now loads even if you leave Rewind open while your opponent plays."
     ]
+  },
+  {
+    "id": "pending-abilities-and-queued-actions",
+    "title": "Pending abilities",
+    "changes": [
+      "Reinstalling a card no longer lets you trigger a pending ability from its previous installation.",
+      "If you change how you pay or review program installs, queued actions that need the old setting now stop for a new choice."
+    ]
   }
 ]

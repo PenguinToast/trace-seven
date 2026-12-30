@@ -258,8 +258,11 @@ including changes made while a replica is delayed.
   legal choices in a fresh position. Community attempts pin a published
   edition to the solver. [The socket comparison](checkPuzzles.mjs)
   reports each of the 54 bundled puzzles separately. It checks openings,
-  demonstrations, player moves, scorecards, replay and undo. For choices
-  with a private mode, the native editor resolves the authored line in
+  demonstrations, player moves, scorecards, replay and undo. For a branching
+  book, match the public replay against the solver's projection of each line.
+  Require a unique match before playing the original commands. A public
+  trigger order or decline can omit the author's private selector. For
+  choices with a private mode, the native editor resolves the authored line in
   its reconstructed position. The [socket audit](puzzleLine.mjs) binds
   each result to a unique public offer on the live board by its visible
   terms, independently of display order, caption and signed key. Every published

@@ -18,6 +18,100 @@ fn remaining(p: &Pilot) -> (i64, i64, i64, i64) {
 }
 
 #[test]
+fn steal_scope_revealed_title_stops_reservations_for_this_run_only() {
+    let mut p = access_position(json!({
+        "corp":{"hand":["napd_contract"]},
+        "servers":[
+            {"id":"remote1","root":["napd_contract",{"id":"red_herrings","rezzed":true}]},
+            {"id":"hq","root":[{"id":"perfect_recall","rezzed":true}]}
+        ]
+    }));
+    let print = id("napd_contract").unwrap();
+    let source = trace7_rules::Source::from(&p.game.server("hq").unwrap().root[0]);
+    p.game.server_mut("remote1").unwrap().root[0].runner_seen = true;
+    p.apply(Action::Run("remote1".into()));
+    for protected in [false, true] {
+        if protected {
+            p.game
+                .run
+                .as_mut()
+                .unwrap()
+                .protected_prints
+                .push((print, source));
+        }
+        for side in [Corp, Runner] {
+            p.game.side = side;
+            let mut v = p.observe();
+            v.access_total = Some(2);
+            v.access_index = 1;
+            v.access_server = Some("remote1".to_owned());
+            let s = Seat::new(&v, &p.memory, p.context());
+            let site = s.server("remote1");
+            let charge = s.future_steal(site, print);
+            assert_eq!(charge, (!protected).then_some((9, 0, 0)));
+            assert_eq!(s.future_steal(s.server("hq"), print).is_none(), protected);
+            assert!(
+                s.future_steal(s.server("hq"), id("project_atlas").unwrap())
+                    .is_some()
+            );
+            assert_eq!(
+                s.return_steal(
+                    site,
+                    prize::Agenda::candidate(&s, site, print),
+                    SiteTax::installed(site)
+                )
+                .unwrap()
+                .credits,
+                9
+            );
+            if side == Runner {
+                assert_eq!(
+                    s.remaining_steal_fee(&site.root[1]),
+                    if protected { 0 } else { 9 }
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn steal_scope_projects_event_prevention_before_launch_and_drops_it_on_return() {
+    let mut p = access_position(json!({
+        "corp":{"hand":["obokata_protocol"]},
+        "servers":[{"id":"hq","root":[{"id":"ben_musashi","rezzed":true}]}],
+        "runner":{"hand":vec!["sure_gamble"; 6]}
+    }));
+    let print = id("obokata_protocol").unwrap();
+    let noble = id("the_noble_path").unwrap();
+    let mut event = p.game.runner.deck.pop().unwrap();
+    event.id = noble;
+    let source = event.uid;
+    for running in [false, true] {
+        if running {
+            p.game.side = Runner;
+            p.apply(Action::Run("hq".into()));
+            p.game.runner.resolving.push(event.clone());
+            p.game.run.as_mut().unwrap().source = Some(source);
+        }
+        for side in [Corp, Runner] {
+            p.game.side = side;
+            let v = p.observe();
+            let seat = Seat::new(&v, &p.memory, p.context());
+            let charge = |s: &Seat<'_>| s.future_steal(s.server("hq"), print);
+            assert_eq!(charge(&seat), (!running).then_some((0, 0, 6)));
+            assert_eq!(
+                seat.with_steal_scope(StealScope::NextRun(Some(noble)), charge),
+                None
+            );
+            assert_eq!(
+                seat.with_steal_scope(StealScope::NextRun(None), charge),
+                Some((0, 0, 6))
+            );
+        }
+    }
+}
+
+#[test]
 fn trashing_an_upgrade_leaves_its_steal_tax_only_until_the_run_ends() {
     for (name, tax) in [
         (

@@ -65,6 +65,10 @@ pub(super) struct Prepared {
 }
 
 impl Prepared {
+    pub(super) fn window(&self) -> PaidWindow {
+        self.window
+    }
+
     fn key(&self, m: &Match, side: Side) -> String {
         let terms = serde_json::to_vec(self).expect("typed preparation");
         let sig = tag(
@@ -381,6 +385,40 @@ impl Timing {
         };
         self.0[side as usize].prepared = choice;
         Ok(())
+    }
+
+    /// A private preference update may arrive while the opponent still
+    /// holds priority. Withdraw a stale activation for good, but keep the
+    /// owner's request to stop. Never apply the change to a prepared pass.
+    pub(in super::super) fn recheck_preparation(
+        &mut self,
+        m: &Match,
+        game: &ManualMatch,
+        side: Side,
+    ) {
+        let Some(p) = &self.0[side as usize].prepared else {
+            return;
+        };
+        let Some(play @ Play::Activate(_)) = p.play else {
+            return;
+        };
+        let valid = if p.when == When::Direct {
+            // A response has already reopened this window. Project just
+            // the remaining pass as in the original combined menu.
+            let mut g = game.trusted_game().clone();
+            g.side = side;
+            g.passed = true;
+            play.resolve(&g, &g.actions())
+        } else {
+            self.forecast(m, game, side)
+                .and_then(|(g, _, menu)| play.resolve(&g, &menu))
+        };
+        if valid.is_none()
+            && let Some(p) = &mut self.0[side as usize].prepared
+        {
+            p.play = None;
+            p.quote = None;
+        }
     }
 
     pub(in super::super) fn respond(
@@ -713,6 +751,43 @@ mod tests {
             .iter()
             .position(|a| *a == Action::Continue)
             .unwrap();
+        // Other stops can change without withdrawing this preparation.
+        // A funding change converts the rez to a request for priority.
+        let mut branch = game.clone();
+        let mut changed = restart.clone();
+        for setting in [
+            "stop/end-window/always",
+            "stop/payment/always",
+            "stop/payment/smart",
+        ] {
+            let preference = changed.preference(Corp, setting).unwrap().unwrap();
+            changed
+                .apply_private(&mut m, &mut branch, Corp, preference)
+                .unwrap();
+            let selected = changed.menu(&m, &branch, Corp).unwrap().selected;
+            assert_eq!(
+                selected.as_deref() == Some(key),
+                setting == "stop/end-window/always"
+            );
+            if setting == "stop/payment/always" {
+                assert!(changed.prepare(&m, &branch, Corp, key).is_err());
+            }
+        }
+        let mut changed: Timing =
+            serde_json::from_value(serde_json::to_value(changed).unwrap()).unwrap();
+        changed.before_choice(&branch, pass).unwrap();
+        branch.apply(Runner, branch.revision(), pass).unwrap();
+        changed.settle(&mut branch).unwrap();
+        assert_eq!(branch.trusted_game().side, Corp);
+        assert!(
+            branch
+                .menu(Corp)
+                .iter()
+                .any(|a| matches!(a, Action::Rez { uid, .. } if *uid == ice))
+        );
+        assert!(!branch.trusted_game().piece(ice).unwrap().rezzed);
+        assert_eq!(branch.trusted_game().corp.credits, 10);
+        assert!(changed.0[Corp as usize].prepared.is_none());
         for (timing, expect) in [(&mut cancelled, false), (&mut restart, true)] {
             let mut branch = game.clone();
             timing.before_choice(&branch, pass).unwrap();

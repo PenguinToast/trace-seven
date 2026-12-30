@@ -27,11 +27,18 @@ const communityOnly = process.argv.includes('--community')
 // Build the editor before starting any socket deadlines. It reconstructs
 // the authored opening, without match IDs or live signed choices.
 const openings = new Map()
+const demonstrations = new Map()
 if (!communityOnly) {
   const lines = native(['--puzzle'], puzzles.map(p => JSON.stringify({ ...p, moves: [] }))).split('\n')
   assert.equal(lines.length, puzzles.length)
   puzzles.forEach((p, i) => openings.set(p.id, JSON.parse(lines[i])))
   prepareLines(puzzles)
+  const branching = puzzles.filter(p => p.alternatives?.length)
+  if (branching.length) {
+    const books = native(['--puzzle-demonstrations'], branching.map(p => JSON.stringify(p))).split('\n')
+    assert.equal(books.length, branching.length)
+    branching.forEach((p, i) => demonstrations.set(p.id, JSON.parse(books[i])))
+  }
 }
 
 function checkOpening(p, { brief, view, decklist, undo, opponentDecklist }) {
@@ -134,9 +141,22 @@ async function solve(db, solver, match, p) {
   let branch = 0
   if (p.alternatives?.length) {
     const tape = await solver.send('puzzleSolution', { match, formatVersion: 3 })
-    const moves = tape.steps.slice(1).map(step => step.move).filter(move => move.actor === p.side)
-    branch = [p, ...p.alternatives].findIndex(line => isDeepStrictEqual(line.moves, moves))
-    assert.ok(branch >= 0, p.id + ' demonstration must match a published line')
+    // A public order or decline has different facts from the private
+    // selector that produced it. Match the complete projected sequence,
+    // then play the corresponding original commands against fresh menus.
+    const moves = tape.steps.map(step => step.move)
+    const matches = demonstrations.get(p.id).flatMap((line, i) => isDeepStrictEqual(line, moves) ? [i] : [])
+    assert.equal(matches.length, 1, p.id + ' demonstration must identify one published line')
+    branch = matches[0]
+    const solverMoves = moves.filter(move => move?.actor === p.side)
+    if (p.id === 'match-point') {
+      const decline = solverMoves.find(move => move.kind === 'choice' && move.answer === false)
+      assert.ok(decline && !('source' in decline), 'publish the decline without the private selector')
+    }
+    if (p.id === 'branch-office') {
+      const first = solverMoves.find(move => move.kind === 'order')
+      assert.deepEqual(first?.targets.map(t => t.id), ['world_tree'])
+    }
   }
   await play(solver, match, p, branch)
   const final = await watch(solver)

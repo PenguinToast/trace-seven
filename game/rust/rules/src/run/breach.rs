@@ -7,7 +7,9 @@ mod decision;
 pub use decision::{AccessDecision, TrashMethod};
 pub(super) mod prior;
 mod steal;
-pub use steal::{StealBlock, StealCost, StealQuote, UnpaidStealCost};
+pub use steal::{
+    StealBlock, StealCost, StealLimits, StealQuote, StealScope, StealWindow, UnpaidStealCost,
+};
 pub(crate) use steal::{StealPart, pay_printed};
 
 /// Cost observers and replacements can suspend a breach or end its run.
@@ -350,24 +352,6 @@ impl Game {
             self.place_from_hand(piece, true);
         }
         Ok(())
-    }
-
-    pub(crate) fn steal_restricted(&self) -> bool {
-        self.stolen_this_turn
-            && definition(self.corp.identity.id).is_some_and(|d| {
-                d.modifiers
-                    .contains(&trace7_cards::Modifier::OneStealPerTurn)
-            })
-            && !self.suppressed(self.corp.identity.uid)
-    }
-
-    pub(crate) fn steal_restricted_outside_archives(&self) -> bool {
-        self.stolen_outside_archives
-            && definition(self.corp.identity.id).is_some_and(|d| {
-                d.modifiers
-                    .contains(&trace7_cards::Modifier::OneNonArchivesStealPerTurn)
-            })
-            && !self.suppressed(self.corp.identity.uid)
     }
 
     /// A breach replacement can leave a run open beneath a set-aside
@@ -1596,7 +1580,12 @@ pub(super) fn apply(g: &mut Game, choice: Choice) -> Result<()> {
                         _ => None,
                     })
                 })
-                .map(|amount| crate::effects::Task::PowerIfInstalled { source, amount });
+                .map(|amount| {
+                    g.on_installation(source, source, |_| {
+                        Effect::Runner(trace7_cards::RunnerEffect::Power(amount))
+                    })
+                })
+                .transpose()?;
             settle_access_trash(g, uid, reward)
         }
         T::Sacrifice {

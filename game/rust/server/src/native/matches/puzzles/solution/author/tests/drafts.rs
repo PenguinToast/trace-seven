@@ -131,6 +131,57 @@ fn only_the_current_solver_can_change_a_pause_once() {
 }
 
 #[test]
+fn recorded_stops_require_a_change_to_the_current_seats_effective_policy() {
+    for (side, window) in [
+        (Side::Corp, "response"),
+        (Side::Runner, "response"),
+        (Side::Corp, "payment"),
+        (Side::Runner, "program-install"),
+    ] {
+        let mut draft = sample(side);
+        let action = |mode: &str| json!({"key":format!("stop/{window}/{mode}")});
+        let first = apply(&mut draft, action("always"));
+        assert_eq!(first["view"]["stops"][window], "always");
+        let step = &first["moves"][0];
+        assert_eq!(
+            step,
+            &json!({"kind":"timing","actor":side,"window":window,"policy":"always"})
+        );
+
+        // A duplicate, or an opening edited to match the first stop, must
+        // break the line precisely at the now ineffective instruction.
+        let mut duplicate = draft.clone();
+        duplicate["moves"] = json!([step, step]);
+        let mut edited = draft.clone();
+        edited["timing"][side.name()]["stops"][window] = "always".into();
+        let mut redundant = sample(side);
+        redundant["moves"] =
+            json!([{"kind":"timing","actor":side,"window":window,"policy":"smart"}]);
+        for (position, valid) in [(duplicate, 1), (edited, 0), (redundant, 0)] {
+            let result = record(&position);
+            assert!(result["error"]["key"].is_string(), "{position}");
+            assert_eq!(result["validCount"], valid);
+        }
+        let reset = apply(&mut draft, action("smart"));
+        assert_eq!(reset["validCount"], 2);
+        assert!(reset["view"]["stops"].get(window).is_none());
+        assert_eq!(record(&draft)["view"], reset["view"]);
+    }
+    // A checkbox and a per-window stop can represent the same effective
+    // payment policy, even though their storage fields differ.
+    let mut draft = sample(Side::Runner);
+    apply(&mut draft, json!({"key":"funding"}));
+    draft["moves"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"kind":"timing","actor":"runner","window":"payment","policy":"always"}));
+    let result = record(&draft);
+    assert!(result["error"]["key"].is_string());
+    assert_eq!(result["validCount"], 1);
+    assert_eq!(result["view"]["manualFunding"], true);
+}
+
+#[test]
 fn the_same_source_can_decline_two_different_batch_instructions() {
     let mut p = sample(Side::Corp);
     p["corp"]["hand"] = json!(["ice_wall"]);

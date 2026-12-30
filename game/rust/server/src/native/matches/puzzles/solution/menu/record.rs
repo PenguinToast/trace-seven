@@ -8,7 +8,7 @@ use super::{
 use trace7_live::manual::{Kind, RunChoice, cards};
 
 impl Step {
-    fn new(actor: Side, command: Command) -> Self {
+    pub(in super::super) fn new(actor: Side, command: Command) -> Self {
         Self {
             actor,
             command,

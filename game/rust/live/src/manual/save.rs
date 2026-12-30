@@ -83,7 +83,7 @@ impl ManualMatch {
 
     pub fn write_execution_terms(&self, action: &Action, out: &mut Vec<u8>) {
         out.clear();
-        ciborium::into_writer(&self.game.execution_terms(action), out).expect("bound offer");
+        write_execution_terms(&self.game, action, out);
     }
 
     /// Persist only the elected commitment, independently of live menu
@@ -99,6 +99,12 @@ impl ManualMatch {
 /// menu offers. Write directly into a digest or the caller's byte buffer.
 pub fn write_offer(g: &Game, action: &Action, out: impl Write) {
     ciborium::into_writer(&g.offer_terms(action), out).expect("typed offer");
+}
+
+/// Commit an action, whether it will run immediately or after another
+/// seat passes. Only a pass over alternatives uses the bare offer above.
+pub fn write_execution_terms(g: &Game, action: &Action, out: impl Write) {
+    ciborium::into_writer(&g.execution_terms(action), out).expect("bound offer");
 }
 
 const MAX: usize = 2 * 1024 * 1024;

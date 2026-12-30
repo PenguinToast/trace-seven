@@ -142,6 +142,54 @@ fn sonia_reprices_the_second_heap_install_in_the_same_score_window() {
 }
 
 #[test]
+fn a_pending_sponsorship_needs_uninterrupted_activity_until_chosen() {
+    for (first, second, earns_install) in [
+        ("new", "nico_campaign", true),
+        ("remote2", "nico_campaign", false),
+        ("remote2", "reboot_team_sponsorship", false),
+    ] {
+        let mut p = corp(
+            json!([
+                {"id":"remote1","root":[{"id":"reboot_license_acquisition","counters":{"advancement":5}}]},
+                {"id":"remote2","root":[{"id":"reboot_team_sponsorship","rezzed":true}]}
+            ]),
+            3,
+        );
+        p["corp"]["hand"] = json!(["pad_campaign", "nico_campaign", "ice_wall"]);
+        let mut b = Board::open(p);
+        let sponsor = b.game.server("remote2").unwrap().root[0].uid;
+        let wall = b.game.corp.hand[2].uid;
+        b.kind("score");
+        b.card("reboot_license_acquisition");
+        b.card("pad_campaign");
+        b.choose(|a| a["server"] == first || a["mode"] == first);
+        let mut b = b.reopen();
+        b.card(second);
+        b.choose(|a| a["server"] == "new" || a["mode"] == "new");
+        let mut b = b.reopen();
+        assert_eq!(
+            installed(&b, sponsor),
+            second != "nico_campaign" || first == "new"
+        );
+        assert_eq!(
+            b.offers()
+                .iter()
+                .any(|a| a["kind"] == "select" && a["id"] == "ice_wall"),
+            earns_install,
+            "{first} then {second}"
+        );
+        if earns_install {
+            let mut declined = b.reopen();
+            declined.choose(|a| a["mode"] == "decline");
+            assert!(has(&declined.game.corp.hand, wall));
+            b.card("ice_wall");
+            b.choose(|a| a["server"] == "hq" || a["mode"] == "hq");
+        }
+        assert_eq!(installed(&b, wall), earns_install);
+    }
+}
+
+#[test]
 fn installing_thistle_with_sponsorship_exhausts_its_archives_option() {
     let mut p = corp(
         json!([

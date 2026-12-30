@@ -3,6 +3,7 @@
 use serde_json::Value;
 pub use trace7_rules::observation;
 pub use trace7_rules::pay::Source as FundingSource;
+pub use trace7_rules::priority::WindowPolicy;
 pub use trace7_rules::resource::Choice as ResourceChoice;
 pub use trace7_rules::run::early as early_approach;
 pub use trace7_rules::run::{
@@ -46,7 +47,9 @@ pub mod puzzle;
 #[cfg(feature = "checkpoint")]
 mod save;
 #[cfg(feature = "checkpoint")]
-pub use save::{Binding, Failure, Frame, MAX_DELTAS, ProjectionSource, write_offer};
+pub use save::{
+    Binding, Failure, Frame, MAX_DELTAS, ProjectionSource, write_execution_terms, write_offer,
+};
 
 #[derive(Clone)]
 pub struct ManualMatch {
@@ -56,16 +59,6 @@ pub struct ManualMatch {
     menu: Vec<Action>,
     #[cfg(feature = "checkpoint")]
     instance: save::Instance,
-}
-
-/// Defaults for new windows, with optional per-seat timing overrides.
-/// The server can keep a consumed hold in effect while applying other changes.
-pub struct WindowPolicy {
-    pub manual: [bool; 2],
-    pub start_smart: Option<[bool; 2]>,
-    pub encounter_smart: Option<[bool; 2]>,
-    pub review_programs: bool,
-    pub always_review_programs: bool,
 }
 
 mod registration;
@@ -140,40 +133,12 @@ impl ManualMatch {
         });
     }
 
-    // The same preview policy also covers answering a trigger while
-    // ending the Runner's action phase after the last click.
-    fn smart_turn_preview(&self) -> bool {
-        let g = &self.game;
-        (g.phase == Phase::Start
-            || g.phase == Phase::Action && g.side == Side::Runner && g.runner.clicks == 0)
-            && g.smart_start()
-    }
-
     /// Rebuild interactive shortcuts from the same state used on reconnect.
-    /// No priority passes or queued answers are consumed by reconfiguration.
+    /// Only the engine knows which phases can offer a shortcut. Refresh on
+    /// a policy change without advancing any pass or answering a prompt.
     pub fn set_window_policy(&mut self, policy: WindowPolicy) {
-        let previous = self.game.manual_windows;
-        let preview = self.smart_turn_preview();
-        trace7_rules::run::configure(&mut self.game, policy.manual);
-        if let Some(smart) = policy.start_smart {
-            self.game.set_start_smart(smart);
-        }
-        if let Some(smart) = policy.encounter_smart {
-            self.game.set_encounter_smart(smart);
-        }
-        let runner = &mut self.game.runner_state;
-        runner.review_programs = policy.review_programs;
-        runner.always_review_programs = policy.always_review_programs;
-        // Runner joint declines are interactive shortcuts on both kinds
-        // of question. A timing change must rebuild them just as reopening
-        // would, without advancing the source or answering the prompt.
-        let changed = self.smart_turn_preview() != preview
-            || matches!(self.game.phase, Phase::Runner | Phase::Choice)
-                && self.game.side == Side::Runner
-                && self.game.manual_windows[Side::Runner as usize]
-                    != previous[Side::Runner as usize]
-            || matches!(self.game.phase, Phase::Run | Phase::End)
-                && self.game.manual_windows != previous;
+        let changed = self.game.window_policy() != policy;
+        self.game.configure_windows(policy);
         if changed {
             self.menu = self.game.actions();
         }
@@ -188,9 +153,8 @@ impl ManualMatch {
     }
 
     pub fn set_start_smart(&mut self, smart: [bool; 2]) {
-        let preview = self.smart_turn_preview();
-        self.game.set_start_smart(smart);
-        if self.smart_turn_preview() != preview {
+        if self.game.window_policy().start_smart != Some(smart) {
+            self.game.set_start_smart(smart);
             self.menu = self.game.actions();
         }
     }
@@ -198,9 +162,7 @@ impl ManualMatch {
     pub fn forget_turn_pass(&mut self, seat: Side, owner: Side) -> Result<(), &'static str> {
         self.game.forget_turn_pass(seat, owner)?;
         // A remembered pass suppresses this seat's early answers.
-        if self.game.phase == Phase::Start && self.game.side == seat && self.game.active == owner {
-            self.menu = self.game.actions();
-        }
+        self.menu = self.game.actions();
         Ok(())
     }
 

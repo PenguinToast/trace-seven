@@ -76,8 +76,8 @@ fn after_passes(game: &ManualMatch, side: Side, waiting: bool) -> Option<ManualM
     (state.side == side && state.phase == Phase::Action && state.run.is_none()).then_some(preview)
 }
 
-// Bind the physical action, price and target set, excluding wording and menu
-// position. Only a fresh offer from the exact original head may start a plan.
+// Bind the action and relevant consent, excluding wording and menu position.
+// Only a fresh offer from the exact original head may start a plan.
 fn quote(m: &Match, head: i32, side: Side, game: &ManualMatch, action: &Action) -> String {
     let offer = Offer::new(game.trusted_game(), action);
     let hash = tag(
@@ -159,16 +159,25 @@ impl Match {
         self.next_action.as_ref().is_some_and(|q| q.side == side)
     }
 
-    pub(in super::super) fn cancel_click(&mut self, side: Side, key: &str) -> Result<()> {
-        let explicit = key == "next/cancel";
-        if explicit || matches!(key, "hold" | "windows") || key.starts_with("stop/response/") {
-            if self.queued_for(side) {
-                self.next_action = None;
-            } else if explicit {
-                return Err("No action is waiting.".into());
-            }
+    pub(in super::super) fn cancel_click(&mut self, side: Side) -> Result<()> {
+        if !self.queued_for(side) {
+            return Err("No action is waiting.".into());
         }
+        self.next_action = None;
         Ok(())
+    }
+
+    /// Recheck immediately on a private settings change. Once withdrawn,
+    /// the click stays withdrawn even if a later setting would match again.
+    pub(in super::super) fn recheck_click(&mut self, game: &ManualMatch, side: Side) {
+        if let Some(q) = &self.next_action
+            && q.side == side
+            && after_passes(game, side, true)
+                .and_then(|preview| q.find(self, &preview))
+                .is_none()
+        {
+            self.next_action = None;
+        }
     }
 
     pub(in super::super) fn expose_clicks(&self, game: &ManualMatch, side: Side, out: &mut Value) {
@@ -319,4 +328,87 @@ fn a_queued_cash_out_is_cancelled_if_the_same_ability_would_do_more_damage() {
     };
     assert_eq!(q.find(&m, &one).unwrap().action(), action);
     assert!(q.find(&m, &two).is_none());
+}
+
+#[cfg(test)]
+#[test]
+fn a_waiting_program_cannot_trade_review_or_funding_consent_across_the_corps_pass() {
+    use crate::native::matches::{Timing, selective::binding};
+    use Side::{Corp, Runner};
+    use serde_json::json;
+
+    let opening = ManualMatch::from_puzzle(&json!({
+        "id":"quoted","side":"runner","clicks":4,"target":{"kind":"points"},
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,"deck":["hedge_fund"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":5,"hand":["unity"]},
+        "rig":["cleaver"]
+    }))
+    .unwrap();
+    let program = opening.trusted_game().runner.hand[0].uid;
+    let always = "stop/program-install/always";
+    let smart = "stop/program-install/smart";
+    for (before, change, withdraw) in [
+        (always, smart, true),
+        (smart, always, true),
+        ("review-programs", "review-programs", true),
+        ("stop/payment/always", "stop/payment/smart", true),
+        (smart, "stop/approach-ice/always", false),
+    ] {
+        let mut game = opening.clone();
+        let mut m = queue_match();
+        let mut timing = Timing::smart();
+        timing.update(Runner, before).unwrap();
+        timing.configure(&mut game);
+        let mut options = json!({});
+        m.expose_clicks(&game, Runner, &mut options);
+        let click = options["nextActions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|v| v["id"] == "unity")
+            .unwrap();
+        let input = json!({"key":click["key"]});
+        let queued = Request::parse(Runner, &input)
+            .unwrap()
+            .start(&mut m, &game, Runner)
+            .unwrap();
+        queued.apply(&mut game, Runner).unwrap();
+        m.head += 1;
+        assert!(m.after_pass(&game, true).is_none());
+        let peer = board::menu(&m, &game, Corp);
+        let at = binding(&game);
+        let (_, frame) = at.save_step(&game, &timing, None).unwrap();
+        let (mut game, mut timing) = at.resume_step::<Timing>(&frame).unwrap();
+        let mut m: Match = serde_json::from_value(serde_json::to_value(&m).unwrap()).unwrap();
+        timing.resume_pending(&mut game).unwrap();
+        let setting = timing.preference(Runner, change).unwrap().unwrap();
+        timing
+            .apply_private(&mut m, &mut game, Runner, setting)
+            .unwrap();
+        assert_eq!(m.queued_for(Runner), !withdraw, "{before} to {change}");
+        let mut other = json!({});
+        m.expose_clicks(&game, Corp, &mut other);
+        assert_eq!(other, json!({}));
+        assert_eq!(board::menu(&m, &game, Corp), peer);
+        // Restoring the old preference cannot reauthorize a withdrawn click.
+        if withdraw {
+            let prior = timing.preference(Runner, before).unwrap().unwrap();
+            timing
+                .apply_private(&mut m, &mut game, Runner, prior)
+                .unwrap();
+        }
+        let i = pass(&game, Corp).unwrap();
+        game.apply(Corp, game.revision(), i).unwrap();
+        let next = m.after_pass(&game, true);
+        assert_eq!(next.is_some(), !withdraw);
+        if let Some((side, choice)) = next {
+            choice.apply(&mut game, side).unwrap();
+        }
+        assert!(m.after_pass(&game, true).is_none());
+        let g = game.trusted_game();
+        assert_eq!(g.runner.hand.iter().any(|p| p.uid == program), withdraw);
+        assert_eq!(g.rig.iter().any(|p| p.uid == program), !withdraw);
+        assert_eq!(g.runner.clicks, if withdraw { 4 } else { 3 });
+        assert_eq!(g.runner.credits, if withdraw { 5 } else { 2 });
+    }
 }

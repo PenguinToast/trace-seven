@@ -32,6 +32,73 @@ fn reopen(m: &Match, game: &ManualMatch) -> ManualMatch {
 }
 
 #[test]
+fn a_host_choice_cannot_lose_the_review_between_install_and_debit() {
+    use trace7_live::manual::RunnerChoice;
+    let m = room();
+    let mut game = ManualMatch::from_puzzle(&json!({
+        "id":"quoted","target":{"kind":"points"},"side":"runner","clicks":4,
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,"deck":["hedge_fund"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":5,"hand":["botulus"]},
+        "rig":["cleaver"],
+        "servers":[{"id":"hq","ice":["palisade"]},{"id":"rd","ice":["palisade"]}]
+    }))
+    .unwrap();
+    let mut review = Timing::smart();
+    review
+        .update(Runner, "stop/program-install/always")
+        .unwrap();
+    review.configure(&mut game);
+    let incoming = game.trusted_game().runner.hand[0].uid;
+    let hq = game.trusted_game().server("hq").unwrap().ice[0].uid;
+    let install = Action::Install {
+        uid: incoming,
+        cost: 2,
+        server: None,
+    };
+    for _ in 0..3 {
+        let seat = game.trusted_game().side;
+        let menu = game.menu(seat);
+        let selected = menu.iter().position(|a| *a == install);
+        let i = selected
+            .or_else(|| menu.iter().position(|a| *a == Action::Continue))
+            .unwrap();
+        game.apply(seat, game.revision(), i).unwrap();
+        if selected.is_some() {
+            break;
+        }
+    }
+    let host = Action::Runner(RunnerChoice::Host(hq));
+    let i = game.menu(Runner).iter().position(|a| *a == host).unwrap();
+    let input = json!({"key":board::menu(&m, &game, Runner)[i]["key"]});
+    let choice = Request::parse(Runner, &input)
+        .unwrap()
+        .resolve(&m, &game, Runner)
+        .unwrap();
+    let mut stale = reopen(&m, &game);
+    assert!(
+        choice
+            .clone()
+            .play_step(&mut stale, Runner, &mut Timing::smart())
+            .is_err()
+    );
+    assert_eq!(stale.revision(), game.revision());
+    assert!(stale.menu(Runner).contains(&host));
+    assert_eq!(stale.trusted_game().runner.credits, 5);
+    let mut cold = reopen(&m, &game);
+    choice.play_step(&mut cold, Runner, &mut review).unwrap();
+    assert_eq!(cold.trusted_game().runner.credits, 5);
+    let keep = cold
+        .menu(Runner)
+        .iter()
+        .position(|a| *a == Action::Runner(RunnerChoice::Keep))
+        .unwrap();
+    cold.apply(Runner, cold.revision(), keep).unwrap();
+    assert_eq!(cold.trusted_game().runner.credits, 3);
+    assert_eq!(cold.trusted_game().piece(incoming).unwrap().host, Some(hq));
+    assert_eq!(cold.trusted_game().rig.len(), 2);
+}
+
+#[test]
 fn a_signed_swap_waits_for_damage_on_the_original_grip_across_reopen() {
     let m = room();
     let deal = ManualMatch::from_puzzle(&json!({

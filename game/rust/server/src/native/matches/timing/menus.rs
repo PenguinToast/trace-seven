@@ -32,8 +32,7 @@ fn check_windows(mut game: ManualMatch, shortcut: impl Fn(&Action) -> bool) {
     assert!(game.menu(seat).iter().any(&shortcut));
     assert!(!legal.iter().any(&shortcut));
     for (actor, smart) in [(other, true), (seat, false), (other, false), (seat, true)] {
-        timing.update(actor, "windows").unwrap();
-        timing.reconfigure(&mut game, actor, "windows").unwrap();
+        timing.apply_key(&mut game, actor, "windows").unwrap();
         assert_eq!(game.revision(), revision);
         assert_eq!(game.trusted_game().side, seat);
         assert_eq!(game.trusted_game().legal_actions(), legal);
@@ -105,8 +104,7 @@ fn hold_reveals_the_entire_order_and_its_actions_only_to_the_deciding_seat() {
         (Some(Corp), 2),
     ] {
         if let Some(actor) = toggle {
-            timing.update(actor, "hold").unwrap();
-            timing.reconfigure(&mut game, actor, "hold").unwrap();
+            timing.apply_key(&mut game, actor, "hold").unwrap();
         }
         let g = game.trusted_game();
         assert_eq!(g.legal_actions(), legal);
@@ -198,8 +196,7 @@ fn repeated_break_answers_require_that_seats_consent_even_after_resume() {
             let mut timing = Timing::smart();
             for actor in [other, seat] {
                 let private = board(&game, actor.other());
-                timing.update(actor, setting).unwrap();
-                timing.reconfigure(&mut game, actor, setting).unwrap();
+                timing.apply_key(&mut game, actor, setting).unwrap();
                 assert_eq!(game.trusted_game().legal_actions(), legal);
                 assert_eq!(game.trusted_game().group_break_declines(), actor != seat);
                 assert_eq!(board(&game, actor.other()), private);

@@ -78,7 +78,7 @@ struct Setup<'a> {
     intel: Vec<Value>,
     #[serde(default)]
     flags: HashMap<&'a str, u16>,
-    timing: Option<Timing<'a>>,
+    timing: Option<crate::native::matches::PuzzleTiming>,
     // The editor may send empty arrays before the first decision.
     #[serde(rename = "moves")]
     _moves: [(); 0],
@@ -99,23 +99,6 @@ struct Target<'a> {
     card: Option<&'a str>,
     server: Option<&'a str>,
 }
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Timing<'a> {
-    #[serde(borrow)]
-    corp: Option<Stops<'a>>,
-    runner: Option<Stops<'a>>,
-}
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
-struct Stops<'a> {
-    #[serde(rename = "manualWindows")]
-    _manual_windows: Option<bool>,
-    #[serde(default)]
-    #[serde(borrow)]
-    stops: HashMap<&'a str, &'a str>,
-}
-
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Seat<'a> {
@@ -185,21 +168,6 @@ fn counter(name: &str) -> bool {
         name,
         "advancement" | "agenda" | "credit" | "power" | "virus" | "badPub"
     )
-}
-
-impl Stops<'_> {
-    fn valid(&self, runner: bool) -> bool {
-        self.stops.iter().all(|(&name, &mode)| match name {
-            "payment" | "program-install" => {
-                (runner || name == "payment") && matches!(mode, "smart" | "always")
-            }
-            "start-window" | "response" | "end-window" | "initiation" | "approach-ice"
-            | "encounter-ice" | "movement" | "inward" | "approach-server" => {
-                matches!(mode, "smart" | "able" | "always" | "pass")
-            }
-            _ => false,
-        })
-    }
 }
 
 impl Slot<'_> {
@@ -546,9 +514,7 @@ pub(super) fn valid(p: &Value) -> bool {
             .flags
             .iter()
             .all(|(&key, &n)| flag(key, n, s.abilities_used.len()))
-        || s.timing.is_some_and(|t| {
-            t.corp.is_some_and(|c| !c.valid(false)) || t.runner.is_some_and(|r| !r.valid(true))
-        })
+        || s.timing.is_some_and(|t| !t.valid())
     {
         return false;
     }

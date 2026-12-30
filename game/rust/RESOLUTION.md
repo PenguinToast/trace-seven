@@ -79,6 +79,49 @@ the price for a discount question. Neither grants the right to answer the
 parent early. Interactive recovery checks that these relationships agree.
 Historical playback binds the original handles and offers no commands.
 
+## What can survive a wait
+
+The stack orders work. Each piece of work names the rule that keeps it
+valid. Sharing a physical card, a price or a window does not make two
+decisions interchangeable.
+
+| Question | Authority | What can change while waiting |
+| --- | --- | --- |
+| Which pending ability did the player order? | [InstructionId](rules/src/triggers/instruction.rs) | A sibling may leave the group. The surviving occurrences keep their IDs. |
+| Is the ability still pending? | [Observer](rules/src/triggers/observer.rs) and its window | A loss of activity permanently retires an unchosen instance. A target or a payment option can become available again without the ability becoming inactive. |
+| Which installation receives the effect? | [InstalledTarget](rules/src/installation.rs) | Relocation within play preserves the installation. Leaving play ends it. A grant to install a physical card can first identify the resulting installation at placement. |
+| Which protection applies? | [StealWindow](rules/src/run/breach/steal/limits.rs) | The current access, the rest of a run, another run and a new turn can have different restrictions. Plan from the facts visible to that seat. |
+| Did the player authorize this action? | [ExecutionTerms](rules/src/terms/offer.rs) | Recheck the offer and its applicable funding, program review and decline choices. Keep a committed payment separate from the next purchase. |
+| Is a setting a recorded decision? | [Preference](server/src/native/matches/timing/preferences.rs) | A live request can repeat a setting. An authored control must change it for the acting seat. |
+
+### Pending abilities
+
+Under [CR 1.12 and 9.6.10–12](https://rules.nullsignal.games/), distinguish
+matching an event, waiting for priority and starting resolution. Match once.
+Queue even a single observer if other instructions can run first. Enter
+the ability only when its frame gets control. After it starts, its own
+instructions decide which targets and costs remain necessary.
+
+Track loss of activity at movement, derez and the checkpoint for continuous
+blanking. Apply the same rule in unfinished costs, ordinary reaction groups,
+run-end groups and parked encounters. Remove an expired occurrence in place
+so return boundaries keep their meaning. The remaining group is the durable
+record. A second activity flag or a search through prior turns could disagree
+with it. Check live eligibility again when offering the group.
+
+An ability on a rezzed asset can expire without the card moving. Derezzing
+and rezzing again does not recover it. A card explicitly active while
+installed can still work unrezzed. A run event, a delayed consequence, a
+matched simultaneous leave-play batch, a persistent upgrade and access text
+each follow their own window. A trace reduction can represent a choice of
+several original copies. Losing one removes just that option. Prevention
+that has already been paid belongs to the interrupted hit.
+
+When adding a family, test an unchanged source, loss, recovery of the same
+physical card and departure after triggering. Check the actual offer or
+balance as well as the parent after the child returns. Comparing several
+drivers that use the same interpreter cannot establish that outcome.
+
 ## Decisions at a return boundary
 
 A policy inspects the current menu. The [priority driver](rules/src/priority.rs)
@@ -133,10 +176,10 @@ a matching card in older frames can select a parent.
 
 The [checkpoint](live/src/manual/save.rs) records a capability while new
 resolution data is outstanding. A reader that cannot understand it must
-reject the position. The reader commit `070001e6c` understands both formats and
-continues to write the earlier format for new actions. Deploy that commit
-on all replicas and verify both hosts before deploying these writers.
-Keep that reader as the oldest rollback target while newer saves exist.
+reject the position. The original reader `070001e6c` preceded the first
+writer. For new frame formats, deploy a reader to all replicas and verify
+both hosts before enabling the writer. Keep rollback targets able to read
+every outstanding capability.
 
 Resume an old continuation at its actual remaining step. A split after
 Stealth may still owe a counter. A saved rez may already have forfeited.

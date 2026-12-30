@@ -6,7 +6,36 @@ pub struct Automation<'a> {
     game: &'a Game,
 }
 
+/// Inputs to the current decision. The mode of an already-open movement
+/// window belongs to the run itself, independently of future defaults.
+#[derive(PartialEq, Eq)]
+pub struct WindowPolicy {
+    pub manual: [bool; 2],
+    pub start_smart: Option<[bool; 2]>,
+    pub encounter_smart: Option<[bool; 2]>,
+    pub review_programs: bool,
+    pub always_review_programs: bool,
+}
+
 impl Game {
+    pub fn window_policy(&self) -> WindowPolicy {
+        WindowPolicy {
+            manual: self.manual_windows,
+            start_smart: self.start_smart,
+            encounter_smart: self.encounter_smart,
+            review_programs: self.runner_state.review_programs,
+            always_review_programs: self.runner_state.always_review_programs,
+        }
+    }
+
+    pub fn configure_windows(&mut self, policy: WindowPolicy) {
+        run::configure(self, policy.manual);
+        self.start_smart = policy.start_smart;
+        self.encounter_smart = policy.encounter_smart;
+        self.runner_state.review_programs = policy.review_programs;
+        self.runner_state.always_review_programs = policy.always_review_programs;
+    }
+
     pub fn automation(&self) -> Automation<'_> {
         Automation { game: self }
     }

@@ -53,8 +53,7 @@ impl Movement {
             .uid
     }
     pub(super) fn preference(&mut self, side: Side, key: &str) {
-        self.timing.update(side, key).unwrap();
-        self.timing.reconfigure(&mut self.game, side, key).unwrap();
+        self.timing.apply_key(&mut self.game, side, key).unwrap();
     }
     pub(super) fn advance_to(&mut self, at: impl Fn(&Game) -> bool) {
         for _ in 0..20 {

@@ -97,7 +97,7 @@ impl Pressure {
         };
         // These lanes can claim two non-Archives prizes in one
         // turn. Defer to the capped breach quote under a steal lock.
-        if v.corp.deck < 2 || s.steal_once(false) || !prizes::SiteTax::may_steal(r, false) {
+        if v.corp.deck < 2 || s.steal_once(false) || !s.steal_window().may_steal(false) {
             return None;
         }
         let k = &s.memory.knowledge;

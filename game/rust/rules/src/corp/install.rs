@@ -386,6 +386,7 @@ impl Replacement {
         }
         g.phase = self.resume;
         g.side = self.side;
+        g.bind_install_followups(self.uid)?;
         let receipt = g.record_install(installed, original, from, None);
         g.record_grant(receipt, base, charge);
         Placement {

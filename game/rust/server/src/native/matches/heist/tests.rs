@@ -88,7 +88,7 @@ impl Stage {
         let v = self.view();
         [0, 1].map(|i| v["runner"]["hand"][i]["id"].as_str().unwrap().to_owned())
     }
-    async fn commit(&mut self, tx: &Transaction<'_>, side: Side, input: Input<'_>) {
+    async fn commit(&mut self, tx: &Transaction<'_>, side: Side, input: Input) {
         self.point = Box::pin(self.m.advance(tx, &mut self.game, &self.point, side, input))
             .await
             .unwrap();

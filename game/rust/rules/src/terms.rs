@@ -11,6 +11,8 @@ mod encounter;
 mod grip;
 mod modes;
 mod offer;
+pub use offer::ExecutionTerms;
+pub(crate) use offer::InstallReview;
 mod pick;
 pub use pick::PickPurpose;
 mod price;

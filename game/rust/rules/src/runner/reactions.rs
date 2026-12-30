@@ -1,7 +1,7 @@
 //! Resolve one simultaneous Runner trigger at a time. An installation or
 //! counter prompt can suspend an opponent's action or an access. Both the
 //! interrupted window and any unchosen sources must survive a checkpoint.
-use super::{Choice, INVALID, Pending, active, ask, finish, install};
+use super::{Choice, INVALID, Observer, Pending, active, ask, finish, install};
 use crate::{
     Action, Effect, Event, EventRef, Game, Piece, Result, Side::Runner, Uid, effects::Task,
     resolution::Boundary,
@@ -818,7 +818,7 @@ pub(super) struct Installation {
     pub receipt: Option<EventRef>,
 }
 
-pub(super) fn installed(g: &mut Game, facts: Installation, conflicts: &[Uid]) -> Result<()> {
+pub(super) fn installed(g: &mut Game, facts: Installation) -> Result<()> {
     let Installation {
         uid,
         from,
@@ -856,25 +856,6 @@ pub(super) fn installed(g: &mut Game, facts: Installation, conflicts: &[Uid]) ->
         })
     };
     let installed = own(Event::Installed);
-    if conflicts.is_empty()
-        && identity.is_none()
-        && !paid_print
-        && !free
-        && !technology
-        && !equipment
-        && !from_heap
-        && !companion
-        && sponsor.is_none()
-        && !first_install
-        && p.host.is_none()
-        && g.chosen_type != Some(p.id.card().kind)
-    {
-        return if installed.is_some() {
-            g.during_event(receipt, |g| g.trigger_on(uid, Event::Installed, Some(uid)))
-        } else {
-            Ok(())
-        };
-    }
     // Only the installed copy's own opening balance belongs to its install.
     // Keep the link on that trigger across simultaneous choices and saves.
     let mut pending = Vec::new();
@@ -981,12 +962,7 @@ pub(super) fn installed(g: &mut Game, facts: Installation, conflicts: &[Uid]) ->
     if technology {
         g.trigger_rezzed_roots(Event::TechnologyInstalled)?;
     }
-    let checkpoint = if conflicts.is_empty() {
-        Checkpoint::Ready
-    } else {
-        Checkpoint::InstallConflicts
-    };
-    queue_window(g, pending, checkpoint)
+    queue(g, pending)
 }
 
 /// Capture copies now. Installing a new observer during this event
@@ -1299,7 +1275,6 @@ enum Checkpoint {
     Ready,
     Memory,
     Payment(Option<Boundary>),
-    InstallConflicts,
 }
 
 fn queue_window(g: &mut Game, mut pending: Vec<Trigger>, checkpoint: Checkpoint) -> Result<()> {
@@ -1324,38 +1299,16 @@ fn queue_window(g: &mut Game, mut pending: Vec<Trigger>, checkpoint: Checkpoint)
         // A waiting reaction below this cost belongs to its caller.
         corp.defer(g, Task::RunnerTriggers(std::mem::take(&mut pending)));
     }
+    // The opponent, a replacement or an interrupt can still act before
+    // a lone observer. Only the resolver can turn it into instructions.
+    if !pending.is_empty() {
+        g.queue.push(Task::RunnerTriggers(pending));
+    }
     if matches!(checkpoint, Checkpoint::Memory | Checkpoint::Payment(_)) && install::over_memory(g)
     {
-        if !pending.is_empty() {
-            g.queue.push(Task::RunnerTriggers(pending));
-        }
         g.queue.push(Task::RunnerAfter(super::After::CheckMemory));
-        return Ok(());
     }
-    match pending.as_slice() {
-        [] => Ok(()),
-        // Keep even a single trigger pending if a checkpoint or the Corp's
-        // reactions can intervene before it resolves. In particular, an
-        // agenda can move an installed or heap observer during scoring.
-        // A nested effect can consume an interrupt's source. Keep the
-        // observer until its turn so leaving play retires the offer.
-        [t] if !matches!(checkpoint, Checkpoint::InstallConflicts)
-            && !g.replacing_heap()
-            && t.order_window() != Some(crate::OrderWindow::Score)
-            && t.encounter.is_none()
-            && !matches!(
-                t.event,
-                Event::BeforeTrace | Event::BeforeTag | Event::BeforeNetDamage | Event::WouldEndRun
-            )
-            && (t.event != Event::RootRezzed || g.active == Runner) =>
-        {
-            t.resolve(g)
-        }
-        _ => {
-            g.queue.push(Task::RunnerTriggers(pending));
-            Ok(())
-        }
-    }
+    Ok(())
 }
 
 pub(crate) fn interrupt(g: &mut Game, pending: Pending) -> Result<()> {
@@ -1369,88 +1322,6 @@ pub(super) fn set_return(g: &mut Game, resume: (crate::Phase, crate::Side)) -> R
     }
     g.runner_state.return_to = Some(resume);
     Ok(())
-}
-
-/// What must still exist when the player gets to this instruction?
-/// A run or delayed effect can keep observing after its source leaves play.
-pub(crate) enum Observer {
-    Active,
-    Run,
-    Delayed,
-    Heap,
-    Trashed,
-}
-
-impl Observer {
-    pub(crate) fn for_event(event: Event, source: Uid, run_source: Option<Uid>) -> Self {
-        match event {
-            Event::WouldEndRun if Some(source) == run_source => Self::Run,
-            Event::OwnRunStarted
-            | Event::OwnEncounter
-            | Event::OwnFirstEncounter
-            | Event::OwnFirstMatchingBreak
-            | Event::OwnPassInReach
-            | Event::OwnHqAccessCount
-            | Event::OwnTagApplied
-            | Event::OwnRunEnded
-            | Event::OwnRunSuccessful
-            | Event::OwnTargetSuccessful => Self::Run,
-            // A leave-play trigger is earned as the card departs. It survives
-            // that departure even when grouped with other payment reactions.
-            Event::Uninstalled
-            | Event::DelayedTurnEnd
-            | Event::NonzeroCostInstall
-            | Event::DelayedAgendaAccess
-            | Event::ChosenIceRezzed
-            | Event::SuccessfulRunAfterActivation => Self::Delayed,
-            Event::GripOrDeckTrash => Self::Trashed,
-            Event::NetOrMeatDamageTrash
-            | Event::BypassFromHeap
-            | Event::EncounterFromHeap
-            | Event::ThreeSuccessesFromHeap
-            | Event::ScoreFromHeap
-            | Event::StartFromHeap
-            | Event::BrokeAtStartFromHeap => Self::Heap,
-            _ => Self::Active,
-        }
-    }
-
-    pub(crate) fn available(self, g: &Game, source: Uid) -> bool {
-        match self {
-            Self::Run => g.run.as_ref().is_some_and(|r| r.source == Some(source)),
-            Self::Delayed => true,
-            Self::Heap => g.runner.discard.iter().any(|p| p.uid == source),
-            Self::Trashed => g
-                .runner
-                .discard
-                .iter()
-                .chain(&g.runner.removed)
-                .any(|p| p.uid == source),
-            // Older orders stored the hosted identity's UID. Keep its
-            // signed choice while the same active card holds that guest.
-            Self::Active => active(g).any(|p| {
-                p.uid == source
-                    || g.hosted_identity(p)
-                        .is_some_and(|guest| guest.uid == source)
-            }),
-        }
-    }
-}
-
-impl Game {
-    /// A new installation inherits neither stale reactions nor unpaid
-    /// obligations. Leave the stack frame at its original return depth.
-    pub(crate) fn retire_runner_installation(&mut self, piece: &Piece) {
-        let uid = piece.uid;
-        let run_source = self.run.as_ref().and_then(|r| r.source);
-        self.queue.retire_installation(uid, |t| {
-            !(t.event == Event::BeforeTrace && crate::trace::reducer(piece))
-                && matches!(
-                    Observer::for_event(t.event, uid, run_source),
-                    Observer::Active
-                )
-        });
-    }
 }
 
 pub fn triggers(g: &mut Game, mut pending: Vec<Trigger>) -> Result<()> {

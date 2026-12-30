@@ -36,9 +36,9 @@ pub(crate) use reactions::{
 };
 pub use virus::{retained_viruses, virus_donor};
 mod returns;
+pub(crate) use crate::triggers::Observer;
 pub(crate) use reactions::{
-    Observer, TrashBatch, after_break, encounter_triggers, interrupt, notify_host, notify_on,
-    trash_reactions,
+    TrashBatch, after_break, encounter_triggers, interrupt, notify_host, notify_on, trash_reactions,
 };
 pub use reactions::{Trigger, notify, triggers};
 pub(crate) use reactions::{

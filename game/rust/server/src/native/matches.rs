@@ -49,6 +49,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 pub(super) use store::lobby;
 use timeline::{Input, Point};
+pub(super) use timing::PuzzleTiming;
 use timing::Timing;
 use tokio_postgres::Transaction;
 use trace7_live::manual::{Binding, GameResult, ManualMatch, Pair, Side};
@@ -640,6 +641,33 @@ fn requested_id(p: &Value) -> Result<&str> {
         .ok_or_else(|| UNAVAILABLE.into())
 }
 
+/// These commands affect the requester's pending choices without
+/// consuming the other seat's live decision or advancing the match head.
+enum PrivateControl<'a> {
+    CancelClick,
+    ForgetPass(Side),
+    Prepare(&'a str),
+    Preference(timing::Preference),
+}
+
+impl<'a> PrivateControl<'a> {
+    fn parse(key: &'a str, off_turn: Option<timing::Preference>) -> Result<Option<Self>> {
+        if key == "next/cancel" {
+            Ok(Some(Self::CancelClick))
+        } else if let Some(owner) = key.strip_prefix("forget-turn/") {
+            let turn = SIDES
+                .into_iter()
+                .find(|s| s.name() == owner)
+                .ok_or(INVALID)?;
+            Ok(Some(Self::ForgetPass(turn)))
+        } else if key.starts_with("prepare/") {
+            Ok(Some(Self::Prepare(key)))
+        } else {
+            Ok(off_turn.map(Self::Preference))
+        }
+    }
+}
+
 async fn play(
     tx: &Transaction<'_>,
     identity: &Identity,
@@ -752,7 +780,33 @@ async fn play(
             if m.rewind.is_some() && key != "concede" {
                 return Err("Resolve the pending rewind first".into());
             }
-            m.cancel_click(side, key)?;
+            let preference = point.timing.preference(side, key)?;
+            let off_turn = preference
+                .filter(|_| m.option("room").is_string() && game.trusted_game().side != side);
+            if let Some(control) = PrivateControl::parse(key, off_turn)? {
+                match control {
+                    PrivateControl::CancelClick => m.cancel_click(side)?,
+                    PrivateControl::ForgetPass(turn) => {
+                        point.timing.forget(&mut game, side, turn)?
+                    }
+                    PrivateControl::Prepare(key) => point.timing.prepare(&m, &game, side, key)?,
+                    PrivateControl::Preference(setting) => {
+                        point
+                            .timing
+                            .apply_private(&mut m, &mut game, side, setting)?;
+                        Timing::save_preference(tx, &m, side, setting).await?;
+                    }
+                }
+                if !matches!(control, PrivateControl::CancelClick) {
+                    m.pending_timing = Some(point.timing.clone());
+                }
+                m.persist(tx).await?;
+                let mut update = reply(m.revision.into());
+                update.private = true;
+                let recipient = delivery::Player::authenticate(&m, identity)?;
+                update.notifications.push(recipient.notice(&game, &point)?);
+                return Ok(update);
+            }
             let choice = if key == "concede" {
                 m.rewind = None;
                 Input::Concede
@@ -760,41 +814,8 @@ async fn play(
                 Input::CancelOrder
             } else if key == "respond" || key.starts_with("respond/") {
                 request.response(&m, &game, &point.timing, side)?
-            } else if key == "next/cancel"
-                || key.starts_with("prepare/")
-                || Timing::preference(key)
-                || key.starts_with("forget-turn/")
-            {
-                let forget = key.strip_prefix("forget-turn/");
-                if key == "next/cancel"
-                    || key.starts_with("prepare/")
-                    || forget.is_some()
-                    || m.option("room").is_string() && game.trusted_game().side != side
-                {
-                    // Neither cancelling a saved pass nor changing an off-turn
-                    // stop invalidates the other seat's live offer.
-                    if let Some(owner) = forget {
-                        let turn = SIDES
-                            .into_iter()
-                            .find(|s| s.name() == owner)
-                            .ok_or(INVALID)?;
-                        point.timing.forget(&mut game, side, turn)?;
-                    } else if key.starts_with("prepare/") {
-                        point.timing.prepare(&m, &game, side, key)?;
-                    } else if key != "next/cancel" {
-                        point.timing.change(tx, &m, side, key).await?;
-                    }
-                    if key != "next/cancel" {
-                        m.pending_timing = Some(point.timing.clone());
-                    }
-                    m.persist(tx).await?;
-                    let mut update = reply(m.revision.into());
-                    update.private = true;
-                    let recipient = delivery::Player::authenticate(&m, identity)?;
-                    update.notifications.push(recipient.notice(&game, &point)?);
-                    return Ok(update);
-                }
-                Input::Preference(key)
+            } else if let Some(setting) = preference {
+                Input::Preference(setting)
             } else {
                 if key.starts_with("next/") && point.timing.requested() {
                     return Err(INVALID.into());

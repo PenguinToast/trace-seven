@@ -242,7 +242,7 @@ impl Seat<'_> {
             self.view.corp.hand_size
         };
         let width = size.min(width.max(0) as usize);
-        if width == 0 || !prizes::SiteTax::may_steal(&self.view.runner, archives) {
+        if width == 0 || !self.steal_window().may_steal(archives) {
             return None;
         }
         let k = &self.memory.knowledge;
@@ -524,7 +524,7 @@ impl Seat<'_> {
             || size < 2
             || quota.source == Access::Bottom
             || self.access_width(false, quota, via) < size as i64
-            || !prizes::SiteTax::may_steal(&self.view.runner, false)
+            || !self.steal_window().may_steal(false)
             || sample.is_none()
                 && self.memory.runs.repeated(
                     self.view,

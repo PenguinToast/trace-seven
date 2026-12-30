@@ -19,6 +19,11 @@ pub(in crate::native::matches) fn check(
     assert_eq!(menu, cold.menu(side));
     let signed = board::SignedMenu::new(table, live, side);
     let resolve = plan::alternatives(table, cold, side);
+    let switched = switch_policy(cold, at);
+    let mut peer = cold.clone();
+    let mut funding = cold.trusted_game().manual_funding;
+    funding[side.other() as usize] ^= true;
+    peer.set_manual_funding(funding);
     let mut reviews = 0;
     let mut suspended = 0;
     for (i, action) in menu.iter().enumerate() {
@@ -28,6 +33,30 @@ pub(in crate::native::matches) fn check(
         let choice = resolve(&input)
             .unwrap_or_else(|e| panic!("{}: {action:?} after restore: {e}", at.seed));
         assert_eq!(choice.action(), action);
+        // Bind before the switch. Another seat's funding must never
+        // withdraw this action. A new price-bearing action, in contrast,
+        // cannot inherit the authority to choose different accounts.
+        assert_eq!(choice.index(&peer).ok(), Some(i), "{action:?} peer funding");
+        let bound = choice.index(&switched).ok();
+        if !switched.menu(side).contains(action)
+            || matches!(action, Action::Install { cost, .. } | Action::Rez { cost, .. } if *cost > 0)
+            || side == Side::Runner && cold.trusted_game().program_review(action).is_some()
+            || *action == Action::Answer(false)
+                && cold.trusted_game().group_break_declines()
+                    != switched.trusted_game().group_break_declines()
+        {
+            assert!(bound.is_none(), "{}: stale {action:?}", at.seed);
+        } else if matches!(
+            action,
+            Action::Keep
+                | Action::Mulligan
+                | Action::Credit
+                | Action::Draw
+                | Action::EndTurn
+                | Action::Funding(_)
+        ) {
+            assert_eq!(bound.map(|i| &switched.menu(side)[i]), Some(action));
+        }
         direct.begin_recording();
         resumed.begin_recording();
         direct
@@ -64,6 +93,34 @@ pub(in crate::native::matches) fn check(
             timed[1]
         );
     }
+}
+
+// One policy change per position covers every already-bound sibling.
+// A shortcut can disappear, but a preference cannot change the ordinary
+// rules menu. Reopening must see exactly the same interactive alternatives.
+fn switch_policy(parent: &ManualMatch, at: &Binding<'_>) -> ManualMatch {
+    let g = parent.trusted_game();
+    let mut changed = parent.clone();
+    let mut policy = g.window_policy();
+    let actor = g.side as usize;
+    policy.manual[actor] ^= true;
+    policy.start_smart = Some(policy.manual.map(|manual| !manual));
+    policy.encounter_smart = policy.start_smart;
+    if g.side == Side::Runner {
+        policy.review_programs ^= true;
+    }
+    changed.set_window_policy(policy);
+    let mut funding = g.manual_funding;
+    funding[actor] ^= true;
+    changed.set_manual_funding(funding);
+    assert_eq!(changed.revision(), parent.revision());
+    assert_eq!(changed.trusted_game().legal_actions(), g.legal_actions());
+    let (_, frame) = at.save_step(&changed, &(), None).unwrap();
+    let (cold, ()) = at.resume_step(&frame).unwrap();
+    for seat in SIDES {
+        assert_eq!(changed.menu(seat), cold.menu(seat), "{}: {seat:?}", at.seed);
+    }
+    cold
 }
 
 // The low-level comparison above deliberately stops before priority.

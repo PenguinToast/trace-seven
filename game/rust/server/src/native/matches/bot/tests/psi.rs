@@ -168,8 +168,7 @@ fn two_runs_keep_distinct_action_and_contest_ordinals_across_timing_and_restart(
                 bids.push(r.to_bits());
                 if manual {
                     for _ in 0..2 {
-                        t.update(side, "hold").unwrap();
-                        t.reconfigure(&mut game, side, "hold").unwrap();
+                        t.apply_key(&mut game, side, "hold").unwrap();
                     }
                     game = restore(&game);
                     assert_eq!(next(&mut game, &mut t, &mut funding), r);

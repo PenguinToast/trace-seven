@@ -39,7 +39,7 @@ pub(super) struct Recording<'a> {
     pub brief: &'a Value,
 }
 
-pub(super) enum Input<'a> {
+pub(super) enum Input {
     Move(super::plan::Choice),
     Respond(
         Option<(Action, super::timing::Offer)>,
@@ -47,13 +47,17 @@ pub(super) enum Input<'a> {
     ),
     Concede,
     CancelOrder,
-    Preference(&'a str),
+    Preference(super::timing::Preference),
 }
 
 #[cfg(test)]
-impl Input<'static> {
+impl Input {
     pub(super) fn pick(game: &ManualMatch, side: Side, index: usize) -> Self {
         Self::Move(super::plan::Choice::single(game, side, index).unwrap())
+    }
+
+    pub(super) fn hold(point: &Point, side: Side) -> Self {
+        Self::Preference(point.timing.preference(side, "hold").unwrap().unwrap())
     }
 }
 
@@ -585,7 +589,7 @@ impl Match {
         game: &mut ManualMatch,
         previous: &Point,
         side: Side,
-        input: Input<'_>,
+        input: Input,
     ) -> Result<Point> {
         // Automatic follow-ups and bot actions also consume a revision.
         if !matches!(input, Input::Concede) {
@@ -605,7 +609,7 @@ impl Match {
             Input::Respond(action, _) => Command::Respond(action.as_ref().map(|(a, _)| a.clone())),
             Input::Concede => Command::Concede,
             Input::CancelOrder => Command::CancelOrder,
-            Input::Preference(key) => Command::Preference((*key).into()),
+            Input::Preference(setting) => Command::Preference(setting.key()),
         };
         #[cfg(feature = "native-metrics")]
         let choice = matches!(input, Input::Move(_));
@@ -626,12 +630,12 @@ impl Match {
             }
             Input::Concede => game.concede(side)?,
             Input::CancelOrder => game.cancel_order(side)?,
-            Input::Preference(key) => {
-                timing.change(tx, self, side, key).await?;
+            Input::Preference(setting) => {
+                timing.apply_preference(game, side, setting)?;
+                Timing::save_preference(tx, self, side, setting).await?;
                 if self.option("lesson").is_string() {
                     self.leave_guide();
                 }
-                timing.reconfigure(game, side, key)?;
             }
         }
         decision.finish(game, disclosure);
@@ -700,8 +704,13 @@ impl Match {
         use super::puzzles::{Control, Reply};
         let input = match plan.choice {
             Reply::Move(choice) => Input::Move(choice),
-            Reply::Control(Control::Preference { ref key, .. }) => Input::Preference(key),
-            Reply::Control(Control::CancelOrder) => Input::CancelOrder,
+            Reply::Control(control) => {
+                control.validate(&point.timing, side)?;
+                match control {
+                    Control::Preference(setting) => Input::Preference(setting),
+                    Control::CancelOrder => Input::CancelOrder,
+                }
+            }
         };
         self.advance(tx, game, &point, side, input).await
     }

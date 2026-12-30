@@ -397,12 +397,14 @@ impl Seat<'_> {
         purged: bool,
     ) -> Option<(f64, f64)> {
         let draws = self.central_access_width(&site.id, purged).max(0) as usize;
-        let fees = self.steal_taxes(site);
+        let local = crate::prizes::SiteTax::active(site);
+        let fees = self.taxes_with_local(local);
         let r = &self.view.runner;
         let payable = |id| {
             definition(id).is_none_or(|d| {
                 let due = fees.steal_cost(0, Some(d));
-                r.clicks >= due.clicks
+                local.permits(self, id, site.id == "archives", Some(d))
+                    && r.clicks >= due.clicks
                     && cash >= self.root_entry_fee(site) + due.credits
                     && r.hand_size as i64 >= fees.grip + self.entry_grip(site, d, self.credits, 0)
                     && self.steal_rig_shortfall(d) == 0

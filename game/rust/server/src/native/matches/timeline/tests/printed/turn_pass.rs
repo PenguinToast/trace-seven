@@ -183,8 +183,7 @@ fn an_explicit_ask_hold_manual_stop_or_intervening_rez_supersedes_a_saved_pass()
                 .prepare(&t.meta, &t.game, Runner, ask["key"].as_str().unwrap())
                 .unwrap();
         } else if mode != "rez" {
-            t.timing.update(Runner, mode).unwrap();
-            t.timing.reconfigure(&mut t.game, Runner, mode).unwrap();
+            t.timing.apply_key(&mut t.game, Runner, mode).unwrap();
         }
         if mode == "rez" {
             t.act("rez");

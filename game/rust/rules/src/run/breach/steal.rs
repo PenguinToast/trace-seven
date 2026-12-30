@@ -1,6 +1,8 @@
 //! A steal has one offer, but a saved payment may start partway through.
 //! Only the outstanding components participate in affordability and debit.
 use super::*;
+mod limits;
+pub use limits::{StealLimits, StealScope, StealWindow};
 
 #[derive(Default)]
 pub struct Taxes {
@@ -36,22 +38,20 @@ impl Taxes {
     }
 
     fn add(&mut self, source: crate::Source) {
-        let id = source.print;
-        for m in definition(id).into_iter().flat_map(|d| d.modifiers) {
-            match *m {
-                Modifier::StealCreditsHere(n) => {
-                    self.credits = self.credits.saturating_add(n);
-                    self.credit_sources.push(source);
-                }
-                Modifier::StealClicksHere(n) => self.clicks = self.clicks.saturating_add(n),
-                Modifier::StealNetHere(n) => self.net = self.net.saturating_add(n),
-                Modifier::StealRequiresCopy => self.requires_copy = true,
-                Modifier::StealGripHere(n) => {
-                    self.grip = self.grip.saturating_add(n);
-                    self.grip_sources.push(source);
-                }
-                _ => {}
-            }
+        let Some(d) = definition(source.print) else {
+            return;
+        };
+        let tax = d.server_steal_tax();
+        self.credits = self.credits.saturating_add(tax.credits);
+        self.clicks = self.clicks.saturating_add(tax.clicks);
+        self.net = self.net.saturating_add(tax.net);
+        self.grip = self.grip.saturating_add(tax.grip);
+        self.requires_copy |= tax.requires_copy;
+        if tax.credits != 0 {
+            self.credit_sources.push(source);
+        }
+        if tax.grip > 0 {
+            self.grip_sources.push(source);
         }
     }
 }
@@ -105,24 +105,14 @@ impl StealQuote {
 
 impl Game {
     pub fn cannot_steal(&self, p: &Piece, taxes: &Taxes) -> bool {
-        self.steal_restricted()
-            || (self.steal_restricted_outside_archives()
-                && !self.corp.discard.iter().any(|q| q.uid == p.uid))
-            || self.protected_titles.contains(&(p.id, self.serial))
-            || self
-                .run
-                .as_ref()
-                .is_some_and(|r| r.locked || r.protected_prints.iter().any(|(id, _)| *id == p.id))
-            || self
-                .run
-                .as_ref()
-                .is_some_and(|r| r.prevent_steal && r.access == Some(p.uid))
-            || self
-                .runner_state
-                .aside
-                .as_ref()
-                .is_some_and(|a| a.prevent_steal && a.current == Some(p.uid))
-            || (taxes.requires_copy && !self.runner.scored.iter().any(|q| q.id == p.id))
+        !StealLimits::capture(self, Some(p.uid))
+            .at(StealScope::Access)
+            .permits(
+                p.id,
+                self.corp.discard.iter().any(|q| q.uid == p.uid),
+                taxes.requires_copy,
+                self.runner.scored.iter().map(|q| q.id),
+            )
     }
 
     /// The accessed card's actual origin determines its protections even

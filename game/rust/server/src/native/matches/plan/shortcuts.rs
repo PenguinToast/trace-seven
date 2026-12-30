@@ -115,7 +115,7 @@ impl Match {
         game: &mut ManualMatch,
         previous: &Point,
         side: Side,
-        input: Input<'_>,
+        input: Input,
     ) -> Result<Point> {
         let preference = matches!(input, Input::Preference(_));
         let passed = matches!(&input, Input::Move(c)

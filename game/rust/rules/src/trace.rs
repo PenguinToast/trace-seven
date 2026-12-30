@@ -160,7 +160,11 @@ pub(super) fn begin_at(g: &mut Game, source: Uid, mut bid: Bid) -> Result<()> {
 }
 
 pub(crate) fn reducer(p: &Piece) -> bool {
-    trace7_cards::effects(p.id, Event::BeforeTrace).any(|e| {
+    reducer_print(p.id)
+}
+
+pub(crate) fn reducer_print(id: crate::PrintId) -> bool {
+    trace7_cards::effects(id, Event::BeforeTrace).any(|e| {
         matches!(
             e,
             Effect::Interrupt(trace7_cards::selection::Interrupt::TrashToReduce)

@@ -131,8 +131,7 @@ fn intervening_controls_cannot_reroll_the_corp_or_reauthorize_a_stale_key() {
     ] {
         let (mut m, mut game, mut timing) = opening();
         let stale = sample(&m, &game, Corp, None).2;
-        timing.update(actor, key).unwrap();
-        timing.reconfigure(&mut game, actor, key).unwrap();
+        timing.apply_key(&mut game, actor, key).unwrap();
         m.head += 1;
         assert_eq!(game.trusted_game().phase, Phase::Response, "{key}");
         assert_eq!(game.trusted_game().side, actor);

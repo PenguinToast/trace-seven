@@ -171,6 +171,44 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Pending abilities and queued actions · December 30, 2026
+
+With two installs from License Acquisition, replacing Team Sponsorship
+and reinstalling it could offer a third install. The
+[rules case](rust/rules/src/test_support/board/installation/conditions.rs)
+checks the extra offer, the option to decline and the resulting board.
+The [signed scripts](rust/rules/check.mjs) leave the source in play, remove
+it or bring the same card back. In both manual and Smart timing, only
+the first allows another install. The Runner sees no private options.
+
+The [transition check](rust/server/src/native/matches/timeline/transitions.rs)
+now changes policy after signing, compares both menus across reopening
+and checks when consent has expired. The 192 extended scripts compared
+3,210 seat views and tried 11,239 manual and 11,240 Smart alternatives.
+The [three-decision search](rust/live/tests/recovery/branches.rs) checked
+6,852 replies and 1,405 stale inputs. Separate cases changed the host,
+funding or review policy while an action was waiting.
+
+The catalog walk visited 2,709 prints, with a move for 1,690 of them.
+Across 12,369 sampled decisions it exercised 109,152 alternatives in
+each timing mode and compared 24,968 seat views. These samples cannot
+cover every combination of cards.
+
+The [puzzle socket check](rust/checkPuzzles.mjs) used to compare a
+private author command with the public replay. Match Point reports a
+decline without its replacement selector. Branch Office reports the
+ordered ability. Both demonstrations matched exactly one projected
+line and both solutions played through fresh signed menus. All 54
+published puzzles passed, along with 136 database-backed checks covering
+recording, reconnects, shortcuts and private settings.
+
+For steal decisions, compare the current access, another copy, another
+breach and a new run. Direct cases check title protection and whether
+damage can be paid. Comparing each policy seat with `18cb49901` on the
+same rules gave identical decision traces over 92 paired deals in Standard,
+Startup, Eternal and Reboot. None of the 276 games hit a cap or fault.
+These deals did not exercise a changed policy choice.
+
 ### Rewind while play continues · December 30, 2026
 
 Leaving Rewind open used to start a full history read on every revision. In a

@@ -62,6 +62,82 @@ fn order(source: Uid) -> Action {
     Action::Runner(runner::Choice::Order(source))
 }
 
+// Hold the same earned opportunity across different changes. Inspect
+// the actual payout as well as the identity of the remaining work.
+#[test]
+fn activity_must_be_continuous_until_triggering_but_not_afterward() {
+    use crate::{Event::RunnerCreditAction, triggers::CorpInstruction};
+    for record in [false, true] {
+        for change in ["relocate", "derez", "blank", "trigger"] {
+            let mut g = table();
+            let uid = install(&mut g, "cpc_generator");
+            let pool = g.corp.credits;
+            if record {
+                g.begin_recording();
+            }
+            if change == "trigger" {
+                g.trigger(uid, RunnerCreditAction).unwrap();
+            } else {
+                g.queue_instructions(
+                    RunnerCreditAction,
+                    None,
+                    vec![CorpInstruction::new(uid, RunnerCreditAction)],
+                );
+            }
+            let caller = g.boundary();
+            match change {
+                "relocate" => {
+                    let card = g.server_mut("hq").unwrap().root.pop().unwrap();
+                    g.server_mut("rd").unwrap().root.push(card);
+                }
+                "blank" => {
+                    g.runner_state.muted.push((uid, g.serial));
+                    g.retire_blanked_observers();
+                    g.runner_state.muted.clear();
+                }
+                _ => {
+                    g.mark_derezzed(Runner, uid).unwrap();
+                    g.piece_mut(uid).unwrap().rezzed = true;
+                }
+            }
+            assert_eq!(caller, g.boundary());
+            let mut cold = restore(&g);
+            for branch in [&mut g, &mut cold] {
+                branch.settle().unwrap();
+                branch.settle().unwrap();
+                let earned = matches!(change, "trigger" | "relocate");
+                assert_eq!(branch.corp.credits, pool + i16::from(earned), "{change}");
+                assert_eq!(branch.boundary(), Default::default());
+            }
+        }
+    }
+}
+
+#[test]
+fn returning_to_the_heap_cannot_reclaim_a_pending_recovery() {
+    use crate::Event::BrokeAtStartFromHeap;
+    let mut g = table();
+    let mut card = g.runner.deck.pop().unwrap();
+    card.id = id("reboot_blue_monday").unwrap();
+    let uid = card.uid;
+    let recovery = runner::Trigger::new(&g, &card, BrokeAtStartFromHeap, None).unwrap();
+    g.runner.discard.push(card);
+    runner::queue_observers(&mut g, vec![recovery]).unwrap();
+    for moved in [false, true] {
+        let mut child = restore(&g);
+        if moved {
+            let card = child.take(uid).unwrap();
+            child.runner.hand.push(card);
+            let card = child.take(uid).unwrap();
+            child.runner.discard.push(card);
+        }
+        let mut reopened = restore(&child);
+        reopened.settle().unwrap();
+        assert_eq!(reopened.runner.hand.iter().any(|p| p.uid == uid), !moved);
+        assert_eq!(reopened.runner.discard.iter().any(|p| p.uid == uid), moved);
+    }
+}
+
 #[test]
 fn first_runner_credit_orders_each_rezzed_generator_once_across_restore() {
     let mut g = table();
