@@ -2,7 +2,45 @@
 //! how long that option exists. Neither is a receipt or a menu position.
 //! Once triggered, the instructions are independent of this check (CR 9.6).
 use super::CorpInstruction;
-use crate::{Event, Game, Source, Uid, runner};
+use crate::{Event, Game, Source, Uid, effects::Task, runner};
+
+pub(crate) enum TriggerOrigin {
+    Current,
+    Play(crate::Origin),
+    Persistent(Source),
+}
+
+impl Source {
+    pub(crate) fn persists_for(self, event: Event) -> bool {
+        crate::definition(self.print).is_some_and(|d| d.persistent_events.contains(&event))
+    }
+}
+
+impl Game {
+    /// CR 1.12 and 9.12.5. A persistent ability belongs to its original
+    /// root object. Moving or blanking a later copy cannot affect it.
+    pub(crate) fn trigger_origin(
+        &self,
+        uid: Uid,
+        event: Event,
+        handle: Option<u64>,
+    ) -> Option<TriggerOrigin> {
+        if let Some(source) = self
+            .run
+            .as_ref()
+            .and_then(|run| run.persistent_upgrade(uid, handle))
+            .filter(|source| source.persists_for(event))
+        {
+            return Some(TriggerOrigin::Persistent(source));
+        }
+        if let Some(handle) = handle
+            && self.piece(uid).is_none_or(|p| p.handle != handle)
+        {
+            return None;
+        }
+        Some(TriggerOrigin::Current)
+    }
+}
 
 /// What must still exist when the player gets to this instruction?
 /// A run or delayed effect can keep observing after its source leaves play.
@@ -24,9 +62,7 @@ impl Observer {
     pub(crate) fn for_event(event: Event, source: Uid, run_source: Option<Uid>) -> Self {
         match event {
             Event::WouldEndRun if Some(source) == run_source => Self::Run,
-            Event::OwnFirstNonAgenda
-            | Event::OwnFirstRemoteNonAgenda
-            | Event::OwnRunStarted
+            Event::OwnRunStarted
             | Event::OwnEncounter
             | Event::OwnFirstEncounter
             | Event::OwnFirstMatchingBreak
@@ -43,6 +79,8 @@ impl Observer {
             | Event::NonzeroCostInstall
             | Event::PredictedAccess
             | Event::PredictionMatched
+            | Event::OwnFirstNonAgenda
+            | Event::OwnFirstRemoteNonAgenda
             | Event::DelayedCardAccess
             | Event::DelayedAgendaAccess
             | Event::ChosenIceRezzed
@@ -108,7 +146,18 @@ impl CorpInstruction {
                 .is_some_and(|p| g.matches_trigger(p, self.event)),
             _ => true,
         };
-        can_use && self.observer(window, subject).available(g, self.source)
+        if !can_use {
+            return false;
+        }
+        let observer = self.observer(window, subject);
+        if let Observer::Corp(event) = observer {
+            match g.trigger_origin(self.source, event, self.upgrade_handle) {
+                Some(TriggerOrigin::Persistent(_)) => return true,
+                None => return false,
+                _ => {}
+            }
+        }
+        observer.available(g, self.source)
     }
 }
 
@@ -138,11 +187,28 @@ impl Loss {
                     return false;
                 }
                 // Only the printed persistent events are kept by the original run.
-                !(lingering
-                    && crate::definition(card.print)
-                        .is_some_and(|d| d.persistent_events.contains(&event)))
+                !(lingering && card.persists_for(event))
             }
         }
+    }
+}
+
+impl Task {
+    fn pending_sources(&self) -> impl Iterator<Item = Uid> + '_ {
+        // One BeforeTrace trigger can stand for multiple original copies.
+        // Check every candidate, even when its sibling represents the group.
+        let reducers = match self {
+            Task::TraceBids {
+                reducers: Some(copies),
+                ..
+            } => copies.as_slice(),
+            _ => &[],
+        };
+        self.corp_observers()
+            .iter()
+            .map(|i| i.source)
+            .chain(self.runner_observers().iter().map(|i| i.source))
+            .chain(reducers.iter().map(|i| i.uid))
     }
 }
 
@@ -160,12 +226,7 @@ impl Game {
     /// to pay is not a loss of the printed ability.
     pub(crate) fn retire_blanked_observers(&mut self) {
         let mut blanked = Vec::new();
-        let active = self.queue.iter().flat_map(|t| {
-            t.corp_observers()
-                .iter()
-                .map(|i| i.source)
-                .chain(t.runner_observers().iter().map(|i| i.source))
-        });
+        let active = self.queue.iter().flat_map(Task::pending_sources);
         let runs = self.run.iter();
         for uid in active.chain(runs.flat_map(|r| r.pending_sources())) {
             if self.suppressed(uid)

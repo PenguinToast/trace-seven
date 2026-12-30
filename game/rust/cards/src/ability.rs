@@ -254,7 +254,7 @@ impl BreakClasses {
     }
 }
 
-#[derive(Clone, Copy, Debug, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 pub enum Edge {
     First,
     Last,

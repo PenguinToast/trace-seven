@@ -156,14 +156,14 @@ impl Game {
                 (true, CorpCardTrashedByRunner),
             ] {
                 if eligible && self.matches_trigger(card, event) {
-                    instructions.push(CorpInstruction::new(card.uid, event));
+                    instructions.push(CorpInstruction::observing(card.into(), event));
                 }
             }
         }
         if content && let Some(site) = origin {
             for card in self.persistent_observers(site, RunnerTrashedContentHere) {
-                if card.uid != uid && self.matches_trigger(card, RunnerTrashedContentHere) {
-                    instructions.push(CorpInstruction::new(card.uid, RunnerTrashedContentHere));
+                if Some(card) != departing.map(crate::Source::from) {
+                    instructions.push(CorpInstruction::observing(card, RunnerTrashedContentHere));
                 }
             }
         }

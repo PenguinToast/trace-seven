@@ -718,7 +718,12 @@ impl Game {
         self.can_trigger_from(uid, event).then_some(uid)
     }
 
-    fn matches_occurrence(&self, source: &Piece, event: Event, target: Option<Uid>) -> bool {
+    pub(super) fn matches_occurrence(
+        &self,
+        source: &Piece,
+        event: Event,
+        target: Option<Uid>,
+    ) -> bool {
         definition(self.ability_print(source)).is_some_and(|d| {
             d.triggers.iter().any(|t| t.on == event)
                 && (!d.hand_events.contains(&event)

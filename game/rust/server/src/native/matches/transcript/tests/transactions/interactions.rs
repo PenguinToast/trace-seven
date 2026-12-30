@@ -92,6 +92,13 @@ fn power_spend_and_derez_result_share_the_original_action_across_reconnect() {
             assert_eq!(rd_ice(&v)["uid"], handle, "{viewer}");
             assert_eq!(rd_ice(&v)["rezzed"] == true, spent == 0, "{viewer}");
             let lines = v["logMessages"].as_array().unwrap();
+            assert!(
+                !v["boardReceipts"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .any(|r| { r["kind"] == "counter" && r["counter"] == "power" })
+            );
             let outcomes: Vec<_> = lines
                 .iter()
                 .filter(|line| line["message"]["args"]["0"]["key"] == "Runner spends {counter}")
@@ -117,6 +124,60 @@ fn power_spend_and_derez_result_share_the_original_action_across_reconnect() {
                 assert_eq!(receipts.len(), 1);
                 assert_eq!(receipts[0]["uid"], handle, "{viewer}");
             }
+        }
+    }
+}
+
+#[test]
+fn a_power_spend_is_visible_at_trash_replacement_and_the_result_is_not_a_second_payment() {
+    for (spent, met) in [(1, false), (4, true)] {
+        let mut t = Table::position(json!({
+            "id":"power", "target":{"kind":"points"}, "side":"runner", "clicks":4,
+            "corp":{"identity":"skorpios_defense_systems_persuasive_power","credits":10,"deck":["hedge_fund"]},
+            "runner":{"identity":"the_catalyst_convention_breaker","credits":10,"hand":["sure_gamble"],"deck":["diesel"]},
+            "rig":[{"id":"baklan_bochkin","counters":{"power":4}}],
+            "servers":[{"id":"rd","ice":[{"id":"palisade","rezzed":true}]}]
+        }));
+        let tool = t.game.trusted_game().rig[0].uid;
+        t.step(Action::Run("rd".into()));
+        t.choose(|a| matches!(a, Action::Ability { uid, .. } if *uid == tool));
+        t.step(Action::Runner(trace7_rules::runner::Choice::Amount(spent)));
+        let pause = t.frames.len() - 1;
+        assert_eq!(t.game.trusted_game().side, Side::Corp);
+        assert_eq!(t.game.trusted_game().runner.tags, 0);
+        t.step(Action::Select(tool));
+        assert_eq!(t.game.trusted_game().runner.tags, 1);
+        for viewer in ["corp", "runner", "public", "omni"] {
+            let first = t.frames[pause].view(viewer);
+            let receipts = &first["boardReceipts"];
+            let payments: Vec<_> = receipts
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|r| r["kind"] == "counter" && r["counter"] == "power")
+                .collect();
+            assert_eq!(payments.len(), 1, "{viewer}: {receipts:?}");
+            assert_eq!(payments[0]["amount"], -spent);
+            assert!(
+                !receipts
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|r| r["kind"] == "derez")
+            );
+            let result = t.frames.last().unwrap().view(viewer);
+            let log = result["logMessages"].to_string();
+            assert!(!log.contains("Runner spends {counter}"));
+            assert!(
+                log.contains(if met { "Derezzed {card}" } else { "No derez" }),
+                "{viewer}: {log}"
+            );
+            let mut flips = 0;
+            for r in result["boardReceipts"].as_array().into_iter().flatten() {
+                assert_ne!(r["counter"], "power");
+                flips += usize::from(r["kind"] == "derez");
+            }
+            assert_eq!(flips, usize::from(met));
         }
     }
 }

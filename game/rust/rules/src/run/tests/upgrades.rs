@@ -5,6 +5,365 @@ fn run_hq(g: &mut Game) {
     g.apply(Action::Run("hq".into())).unwrap();
 }
 
+fn trash_borrowed_upgrade(g: &mut Game, uid: Uid) {
+    let parent = RunOwner::current(g);
+    access_root(g, uid).unwrap();
+    g.settle().unwrap();
+    let price = g.piece(uid).unwrap().id.card().trash.unwrap();
+    let before = g.runner.credits;
+    let mut reopened = restore(g);
+    if g.activity.is_some() {
+        reopened.begin_recording();
+    }
+    reopened.apply(Encounter(Choice::Trash(price))).unwrap();
+    assert_eq!(RunOwner::current(&reopened), parent);
+    assert_eq!(reopened.runner.credits, before - price);
+    *g = reopened;
+}
+
+#[test]
+fn flagship_limits_actual_accesses_on_the_attack_including_borrowed_windows() {
+    for trash in [false, true] {
+        let mut g = table();
+        g.corp.identity.id = id("gagarin_deep_space_expanding_the_horizon").unwrap();
+        let flagship = install(&mut g, "flagship");
+        let remote = roots::remote(&mut g, "remote1", &[("project_atlas", false)])[0];
+        install(&mut g, "r_d_interface");
+        run_hq(&mut g);
+        let parent = RunOwner::current(&g);
+        access_root(&mut g, remote).unwrap();
+        g.settle().unwrap();
+        g.apply(Action::Answer(false)).unwrap();
+        assert_eq!(active(&g).unwrap().actual_accesses, 0);
+        assert!(!g.piece(remote).unwrap().runner_seen);
+        if trash {
+            trash_borrowed_upgrade(&mut g, flagship);
+        }
+        let mut g = restore(&g);
+        additional_breach(&mut g, "rd").unwrap();
+        g.settle().unwrap();
+        pass(&mut g, Window::Access);
+        let accessed = g.accessed_card().unwrap();
+        assert_eq!(accessed, g.corp.deck[0].uid);
+        assert_eq!(g.access_position(accessed), ("rd", 1, None));
+        let mut g = restore(&g);
+        g.apply(Encounter(Choice::Leave)).unwrap();
+        assert_eq!(RunOwner::current(&g), parent);
+        // Neither another direct access nor the normal breach can grant
+        // a second non-exempt card. The upgrade remains a legal target.
+        access_random_hq(&mut g).unwrap();
+        assert_eq!(RunOwner::current(&g), parent);
+        assert_eq!(
+            g.active_run().unwrap().actual_accesses,
+            if trash { 2 } else { 1 }
+        );
+        if !trash {
+            pass(&mut g, Window::Access);
+            assert_eq!(g.accessed_card(), Some(flagship));
+            g.apply(Encounter(Choice::Leave)).unwrap();
+        } else {
+            for _ in 0..16 {
+                if g.run.is_none() {
+                    break;
+                }
+                g.apply(Continue).unwrap();
+            }
+        }
+        assert!(g.run.is_none());
+    }
+}
+
+#[test]
+fn flagship_allows_both_extra_accesses_to_a_server_that_was_not_attacked() {
+    for borrowed in [false, true] {
+        let mut g = table();
+        install(&mut g, "flagship");
+        install(&mut g, "hq_interface");
+        g.apply(Action::Run("rd".into())).unwrap();
+        let parent = RunOwner::current(&g);
+        if borrowed {
+            additional_breach(&mut g, "hq").unwrap();
+        } else {
+            breach_server(&mut g, trace7_cards::Central::Hq, true).unwrap();
+        }
+        g.settle().unwrap();
+        let mut seen = Vec::new();
+        for index in 1..=2 {
+            pass(&mut g, Window::Access);
+            let uid = g.accessed_card().unwrap();
+            assert!(!seen.contains(&uid));
+            seen.push(uid);
+            assert_eq!(g.access_position(uid), ("hq", index, Some(2)));
+            g = restore(&g);
+            g.apply(Encounter(Choice::Leave)).unwrap();
+        }
+        assert_eq!(RunOwner::current(&g), parent);
+        assert_eq!(
+            active(&g).unwrap().actual_accesses,
+            if borrowed { 2 } else { 0 }
+        );
+    }
+}
+
+#[test]
+fn run_wide_and_local_asset_fees_follow_their_respective_scopes() {
+    for blanked in [false, true] {
+        let mut g = table();
+        let local = roots::remote(
+            &mut g,
+            "remote1",
+            &[("mahkota_langit_grid", true), ("pad_campaign", true)],
+        );
+        let other = roots::remote(&mut g, "remote2", &[("pad_campaign", true)])[0];
+        let curator = install(&mut g, "reboot_curator");
+        g.apply(Action::Run("remote1".into())).unwrap();
+        current(&mut g).unwrap().spec.suppress_root = blanked;
+        trash_borrowed_upgrade(&mut g, local[0]);
+        access_root(&mut g, local[1]).unwrap();
+        g.settle().unwrap();
+        // Isolate Curator's encounter text resolving in a borrowed window.
+        effect(&mut g, curator, Effect::RunAssetTrashTax(2)).unwrap();
+        let base = id("pad_campaign").unwrap().card().trash.unwrap();
+        let price = base + if blanked { 2 } else { 4 };
+        let mut g = restore(&g);
+        assert!(g.actions().contains(&Encounter(Choice::Trash(price))));
+        assert_eq!(g.trash_cost(g.piece(other).unwrap()), Some(base + 2));
+        g.apply(Encounter(Choice::Leave)).unwrap();
+        assert_eq!(g.trash_cost(g.piece(local[1]).unwrap()), Some(price));
+        let mut outside = restore(&g);
+        interrupt(&mut outside, "hq", true, false).unwrap();
+        assert_eq!(
+            outside.trash_cost(outside.piece(local[1]).unwrap()),
+            Some(base)
+        );
+        finish(&mut outside).unwrap();
+        assert_eq!(
+            outside.trash_cost(outside.piece(local[1]).unwrap()),
+            Some(price)
+        );
+    }
+}
+
+#[test]
+fn borrowed_access_keeps_the_original_servers_price_and_public_source_for_one_attack() {
+    for record in [false, true] {
+        let mut g = table();
+        if record {
+            g.begin_recording();
+        }
+        let grid = install(&mut g, "red_herrings");
+        for p in g.corp.hand.iter_mut().chain(&mut g.corp.deck) {
+            p.id = id("project_atlas").unwrap();
+        }
+        run_hq(&mut g);
+        let parent = RunOwner::current(&g);
+        trash_borrowed_upgrade(&mut g, grid);
+        assert_eq!(g.steal_quote(&g.corp.deck[0]).due.taxes.credits, 0);
+        assert_eq!(g.steal_quote(&g.corp.hand[0]).due.taxes.credits, 5);
+
+        // An unrelated breach can suspend the same server. Neither its
+        // legal steal nor either player's projection inherits the old fee.
+        let mut outside = restore(&g);
+        breach_server(&mut outside, trace7_cards::Central::Hq, true).unwrap();
+        outside.settle().unwrap();
+        pass(&mut outside, Window::Access);
+        assert_eq!(outside.actions(), [Encounter(Choice::Steal)]);
+        assert_eq!(
+            outside.steal_quote(&outside.corp.hand[0]).due.taxes.credits,
+            0
+        );
+        for seat in [Runner, Corp] {
+            assert!(
+                view(&outside, seat, &outside.actions())["servers"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|s| s["persistentUpgrades"].is_null())
+            );
+        }
+        let credits = outside.runner.credits;
+        outside.apply(Encounter(Choice::Steal)).unwrap();
+        assert_eq!(outside.runner.credits, credits);
+        assert_eq!(RunOwner::current(&outside), parent);
+        assert!(!active(&outside).unwrap().stolen);
+
+        access_random_hq(&mut g).unwrap();
+        g.settle().unwrap();
+        let mut g = restore(&g);
+        for seat in [Runner, Corp] {
+            let board = view(&g, seat, &g.actions());
+            for site in board["servers"].as_array().unwrap() {
+                if site["id"] == "hq" {
+                    assert_eq!(
+                        site["persistentUpgrades"],
+                        serde_json::json!(["red_herrings"])
+                    );
+                } else {
+                    assert!(site["persistentUpgrades"].is_null());
+                }
+            }
+        }
+        let observed = g.observe(Runner, &g.actions()).unwrap();
+        let hq = observed.servers.iter().find(|s| s.id == "hq").unwrap();
+        assert_eq!(hq.lingering, [id("red_herrings").unwrap()]);
+        g.runner.credits = 4;
+        assert_eq!(g.actions(), [Encounter(Choice::Leave)]);
+        g.runner.credits = 5;
+        assert!(g.actions().contains(&Encounter(Choice::Steal)));
+        let mut declined = restore(&g);
+        declined.apply(Encounter(Choice::Leave)).unwrap();
+        assert_eq!(RunOwner::current(&declined), parent);
+        assert_eq!(declined.runner.credits, 5);
+        assert!(declined.runner.scored.is_empty());
+        g.apply(Encounter(Choice::Steal)).unwrap();
+        assert_eq!(RunOwner::current(&g), parent);
+        assert_eq!(g.runner.credits, 0);
+        assert_eq!(g.runner.scored.len(), 1);
+        assert!(active(&g).unwrap().stolen);
+        pass(&mut g, Window::Access);
+        assert_eq!(g.actions(), [Encounter(Choice::Leave)]);
+        g.apply(Encounter(Choice::Leave)).unwrap();
+        assert!(g.run.is_none());
+        assert_eq!(g.steal_quote(&g.corp.hand[0]).due.taxes.credits, 0);
+    }
+}
+
+#[test]
+fn a_parked_persistent_observer_follows_its_own_queue_boundary() {
+    use crate::triggers::CorpInstruction;
+    let mut g = table();
+    let roots = roots::remote(
+        &mut g,
+        "remote1",
+        &[("tucana", true), ("project_atlas", false)],
+    );
+    let source = roots[0];
+    g.corp.hand[0].id = id("ice_wall").unwrap();
+    g.apply(Action::Run("remote1".into())).unwrap();
+    let parent = RunOwner::current(&g);
+    trash_borrowed_upgrade(&mut g, source);
+    // Isolate the loss edge during a separate window. The same physical
+    // upgrade leaves Archives while the original reaction is pending.
+    let event = Event::StolenFromServer;
+    let mut current = restore(&g);
+    let saved = active(&current).unwrap().persistent_upgrades()[0].1;
+    current.queue_instructions(
+        event,
+        Some(roots[1]),
+        vec![CorpInstruction::observing(saved, event)],
+    );
+    g.queue_instructions(
+        event,
+        Some(roots[1]),
+        vec![CorpInstruction::new(source, event)],
+    );
+    let signed = |game: &Game| {
+        let actions = game.actions();
+        serde_json::to_vec(&(
+            game.decision_scope(),
+            actions
+                .iter()
+                .map(|a| game.offer_terms(a))
+                .collect::<Vec<_>>(),
+            actions
+                .iter()
+                .map(|a| game.execution_terms(a))
+                .collect::<Vec<_>>(),
+        ))
+        .unwrap()
+    };
+    let mut old = restore(&g);
+    old.settle().unwrap();
+    current.settle().unwrap();
+    assert!(current.actions().contains(&Action::Answer(false)));
+    assert_eq!(signed(&old), signed(&current));
+    assert_eq!(signed(&old), signed(&restore(&current)));
+    interrupt(&mut g, "hq", true, false).unwrap();
+    let mut g = restore(&g);
+    let upgrade = g.take(source).unwrap();
+    g.corp.hand.push(upgrade);
+    finish(&mut g).unwrap();
+    g.settle().unwrap();
+    assert_eq!(RunOwner::current(&g), parent);
+    assert_eq!(g.side, Corp);
+    assert_eq!(g.prompt.as_ref().unwrap().source, source);
+    let mut g = restore(&g);
+    g.apply(Action::Answer(false)).unwrap();
+    assert!(g.prompt.is_none());
+    assert_eq!(RunOwner::current(&g), parent);
+    assert_eq!(g.corp.hand.iter().filter(|p| p.uid == source).count(), 1);
+}
+
+#[test]
+fn a_persistent_matrix_can_be_funded_by_another_reaction_to_the_same_trash() {
+    let mut g = table();
+    g.pool_version = 5;
+    let matrix = install(&mut g, "overseer_matrix");
+    run_hq(&mut g);
+    g.corp.credits = 0;
+    trash_borrowed_upgrade(&mut g, matrix);
+    let income = install(&mut g, "yakov_erikovich_avdakov");
+    let trash = install(&mut g, "red_herrings");
+    g.piece_mut(trash).unwrap().rezzed = false;
+    g.trash_by(Runner, trash).unwrap();
+    g.settle().unwrap();
+    let offered = g.trigger_order();
+    assert_eq!(offered.len(), 2);
+    assert!(offered.contains(&matrix) && offered.contains(&income));
+    let mut g = restore(&g);
+    g.apply(Action::Select(income)).unwrap();
+    assert_eq!((g.runner.tags, g.corp.credits), (0, 2));
+    let mut decline = restore(&g);
+    decline.apply(Action::Answer(false)).unwrap();
+    assert_eq!((decline.runner.tags, decline.corp.credits), (0, 2));
+    g.apply(Action::Answer(true)).unwrap();
+    assert_eq!((g.runner.tags, g.corp.credits), (1, 1));
+}
+
+#[test]
+fn blanking_a_new_installation_retires_only_its_own_pending_tucana() {
+    use crate::triggers::CorpInstruction;
+    let mut g = table();
+    let root = roots::remote(
+        &mut g,
+        "remote1",
+        &[("tucana", true), ("project_atlas", false)],
+    );
+    let uid = root[0];
+    let original = crate::Source::from(g.piece(uid).unwrap());
+    let event = Event::StolenFromServer;
+    g.apply(Action::Run("remote1".into())).unwrap();
+    trash_borrowed_upgrade(&mut g, uid);
+    let mut card = g.take(uid).unwrap();
+    g.rotate(&mut card);
+    card.rezzed = true;
+    let new = crate::Source::from(&card);
+    assert_ne!(original.handle, new.handle);
+    g.server_mut("remote1").unwrap().root.push(card);
+    // Isolate two occurrences with one physical UID. The old ability is
+    // continuous. The reinstalled card loses its opportunity when blanked.
+    g.queue_instructions(
+        event,
+        Some(root[1]),
+        vec![
+            CorpInstruction::observing(original, event),
+            CorpInstruction::observing(new, event),
+        ],
+    );
+    g.runner_state.muted.push((uid, g.serial));
+    g.retire_blanked_observers();
+    let mut g = restore(&g);
+    g.begin_recording();
+    g.settle().unwrap();
+    assert_eq!(g.prompt.as_ref().unwrap().source, uid);
+    assert!(g.actions().contains(&Action::Answer(false)));
+    let mut g = restore(&g);
+    g.runner_state.muted.clear();
+    g.apply(Action::Answer(false)).unwrap();
+    assert!(g.prompt.is_none());
+    assert_eq!(g.side, Runner);
+}
+
 #[test]
 fn trash_reactions_precede_the_reapproach_and_runner_exit_offer() {
     let mut g = table();
@@ -531,6 +890,23 @@ fn suppressed_success_still_breaches_and_only_the_limiting_upgrade_is_exempt() {
     assert!(first.run.is_none());
 
     g.apply(Encounter(Choice::Root(flagship))).unwrap();
+    // The prior reader kept only the consumed root slot and active
+    // limiter. A new snapshot must never rebind it to a new installation.
+    let mut legacy = serde_json::to_value(&g).unwrap();
+    legacy["run"]
+        .as_object_mut()
+        .unwrap()
+        .remove("only_accessed_upgrade");
+    let mut legacy: Game = serde_json::from_value(legacy).unwrap();
+    legacy.bind("production-rules", ["starter"; 2]).unwrap();
+    assert_eq!(legacy.actions(), g.actions());
+    assert!(legacy.required_access_source().is_none());
+    let mut moved = restore(&g);
+    let mut card = moved.take(flagship).unwrap();
+    moved.rotate(&mut card);
+    moved.server_mut("hq").unwrap().root.push(card);
+    let moved = restore(&moved);
+    assert_eq!(moved.required_access_source().unwrap().uid, flagship);
     let trash = g
         .actions()
         .into_iter()

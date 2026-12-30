@@ -13,6 +13,7 @@ impl Trigger {
             uid,
             event,
             binding: Default::default(),
+            upgrade_handle: None,
         }
     }
 
@@ -742,9 +743,13 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
             .filter(|p| p.rezzed);
         corp_end.extend(
             active
-                .chain(g.persistent_observers(&run.server, event))
                 .filter(|p| g.matches_trigger(p, event))
-                .map(|p| Trigger::new(p.uid, RunEvent::Emit(event))),
+                .map(crate::Source::from)
+                .chain(g.persistent_observers(&run.server, event))
+                .map(|p| Trigger {
+                    upgrade_handle: Some(p.handle),
+                    ..Trigger::new(p.uid, RunEvent::Emit(event))
+                }),
         );
     }
     // Even a failed run consumes the first occurrence. Redirected breaches
@@ -870,7 +875,9 @@ pub(super) fn resolve(g: &mut Game, choice: Choice) -> Result<()> {
         | RunEvent::EncounterReaction(_)
         | RunEvent::EncounterPrefix
         | RunEvent::EncounterSubtype(_) => Err("Expected an encounter reaction"),
-        RunEvent::Emit(event) => g.during_event(outcome, |g| g.trigger(uid, event)),
+        RunEvent::Emit(event) => g.during_event(outcome, |g| {
+            g.trigger_instruction(uid, event, None, None, instruction.upgrade_handle)
+        }),
         RunEvent::BuyAccess(n) => {
             if instruction.success_ready(g) {
                 let r = current(g)?;

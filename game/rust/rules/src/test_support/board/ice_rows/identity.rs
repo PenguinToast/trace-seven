@@ -452,10 +452,36 @@ fn a_strength_reward_waits_for_the_reaction_to_its_trash_cost() {
     g.settle().unwrap();
     g.apply(Action::Select(paid)).unwrap();
     assert!(in_pile(&g.corp.discard, paid));
-    let mut g = restore(&g);
-    assert_eq!(run::strength(&g, ice), Some(2));
-    g.apply(Action::Answer(false)).unwrap();
-    assert_eq!(run::strength(&g, ice), Some(7));
+    let mut legacy = g.clone();
+    legacy
+        .queue
+        .iter_mut()
+        .find_map(|task| match task {
+            crate::effects::Task::StrengthenIce { bound, .. } => bound.take(),
+            _ => None,
+        })
+        .unwrap();
+    for mut original in [restore(&legacy), restore(&g), g] {
+        assert_eq!(run::strength(&original, ice), Some(2));
+        // At the real payment pause, isolate two ways the reward can
+        // expire. The already trashed card stays paid in both cases.
+        let mut replaced = original.clone();
+        let mut copy = replaced.take(ice).unwrap();
+        replaced.begin_corp_installation(&mut copy);
+        copy.rezzed = true;
+        replaced.server_mut("rd").unwrap().ice.push(copy);
+        let mut later = original.clone();
+        let owner = later.open_attack().unwrap();
+        later.run.as_mut().unwrap().owner = owner;
+        for mut expired in [restore(&replaced), replaced, restore(&later), later] {
+            expired.apply(Action::Answer(false)).unwrap();
+            assert_eq!(run::strength(&expired, ice), Some(2));
+            assert!(in_pile(&expired.corp.discard, paid));
+            assert_eq!(expired.corp.credits, original.corp.credits);
+        }
+        original.apply(Action::Answer(false)).unwrap();
+        assert_eq!(run::strength(&original, ice), Some(7));
+    }
 }
 
 #[test]

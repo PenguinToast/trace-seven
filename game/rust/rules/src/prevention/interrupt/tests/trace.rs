@@ -88,6 +88,59 @@ fn an_empty_trace_group_does_not_admit_a_later_installation_on_restore() {
 }
 
 #[test]
+fn temporary_blanking_retires_only_the_original_trace_opportunities() {
+    for lost in [1, 2, 3] {
+        let mut g = table();
+        let outer = install(&mut g, "troll");
+        let inner = install(&mut g, "eavesdrop");
+        let a = install(&mut g, "flip_switch");
+        let b = install(&mut g, "flip_switch");
+        crate::trace::begin(&mut g, outer, Bid::ABILITY).unwrap();
+        // Isolate a checkpoint while the original ability is still waiting.
+        // The same installations can earn new opportunities on a later trace.
+        for (bit, uid) in [(1, a), (2, b)] {
+            if lost & bit != 0 {
+                g.runner_state.muted.push((uid, g.serial));
+            }
+        }
+        g.retire_blanked_observers();
+        g.runner_state.muted.clear();
+        crate::trace::begin(&mut g, inner, Bid::ABILITY).unwrap();
+        g.settle().unwrap();
+        assert_eq!(
+            g.actions(),
+            [Action::Select(a), Action::Select(b), Action::Answer(false)]
+        );
+        for mut g in [restore(&g), g] {
+            g.apply(Action::Answer(false)).unwrap();
+            assert_eq!(g.prompt.unwrap().source, inner);
+            g.apply(Action::Bid(0)).unwrap();
+            g.apply(Action::Bid(0)).unwrap();
+            if lost == 3 {
+                assert_eq!(g.prompt.unwrap().source, outer);
+                assert!(matches!(g.prompt.unwrap().effect, Effect::Trace(b) if b.base == 2));
+                continue;
+            }
+            let (retired, other) = if lost == 1 { (a, b) } else { (b, a) };
+            assert_eq!(g.prompt.unwrap().source, other);
+            assert_eq!(g.actions(), [Action::Answer(true), Action::Answer(false)]);
+            assert_eq!(
+                crate::view::view(&g, Corp, &g.actions())["actions"],
+                serde_json::json!([])
+            );
+            let mut decline = restore(&g);
+            decline.apply(Action::Answer(false)).unwrap();
+            assert!(matches!(decline.prompt.unwrap().effect, Effect::Trace(b) if b.base == 2));
+            g.apply(Action::Answer(true)).unwrap();
+            assert!(g.runner.discard.iter().any(|p| p.uid == other));
+            assert!(g.rig.iter().any(|p| p.uid == retired));
+            assert_eq!(g.prompt.unwrap().source, outer);
+            assert!(matches!(g.prompt.unwrap().effect, Effect::Trace(b) if b.base == 0));
+        }
+    }
+}
+
+#[test]
 fn either_copy_can_reduce_the_inner_trace_without_losing_its_sibling() {
     for legacy in [false, true] {
         let mut g = table();

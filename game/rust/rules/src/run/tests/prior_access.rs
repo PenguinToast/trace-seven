@@ -1818,6 +1818,136 @@ fn hosting_an_accessed_agenda_ends_that_access_without_a_steal() {
 }
 
 #[test]
+fn hosting_before_whistleblower_consumes_the_waiver_on_the_first_matching_agenda() {
+    let mut g = table();
+    let critic = install(&mut g, "film_critic");
+    let whistle = install(&mut g, "whistleblower");
+    let print = id("bellona").unwrap();
+    for card in &mut g.corp.deck[..2] {
+        card.id = print;
+    }
+    let first = g.corp.deck[0].uid;
+    let next = g.corp.deck[1].uid;
+    g.runner.credits = 0;
+    g.central_extra_access = 1;
+    g.apply(Action::Run("rd".into())).unwrap();
+    pass(&mut g, Window::Success);
+    g.apply(Action::Answer(true)).unwrap();
+    g.apply(Action::Name(print)).unwrap();
+    assert!(g.runner.discard.iter().any(|p| p.uid == whistle));
+    pass(&mut g, Window::Access);
+    let order = |uid| Action::Runner(crate::runner::Choice::Order(uid));
+    let choices = g.actions();
+    assert_eq!(choices.len(), 2);
+    assert!(choices.contains(&order(critic)) && choices.contains(&order(whistle)));
+    assert_eq!(g.accessed_card(), Some(first));
+    assert!(active(&g).unwrap().free_steals.is_empty());
+
+    for mut steal in [restore(&g), g] {
+        let mut host = restore(&steal);
+        host.apply(order(critic)).unwrap();
+        assert_eq!(host.archives_tool_prompt(), Some((critic, first)));
+        let mut host = restore(&host);
+        host.apply(Action::Answer(true)).unwrap();
+        assert_eq!(host.held_agenda(critic), Some(first));
+        assert!(host.runner.scored.is_empty());
+        assert_eq!(host.accessed_card(), Some(next));
+        assert_eq!(host.actions(), [Encounter(Choice::Leave)]);
+
+        // Stealing first closes that access. The unused host is offered
+        // exactly once on the second copy, whose price still applies.
+        steal.apply(order(whistle)).unwrap();
+        assert_eq!(steal.runner.scored.len(), 1);
+        assert_eq!(steal.runner.scored[0].uid, first);
+        assert_eq!(steal.runner.credits, 0);
+        assert_eq!(steal.archives_tool_prompt(), Some((critic, next)));
+        let mut steal = restore(&steal);
+        steal.apply(Action::Answer(false)).unwrap();
+        assert_eq!(steal.accessed_card(), Some(next));
+        assert_eq!(steal.actions(), [Encounter(Choice::Leave)]);
+        assert_eq!(steal.runner.credits, 0);
+    }
+}
+
+#[test]
+fn a_prediction_competes_with_edward_on_the_first_access_and_never_moves_to_the_second() {
+    let mut g = table();
+    g.runner.identity.id = id("edward_kim_humanitys_hammer").unwrap();
+    let edward = g.runner.identity.uid;
+    let key = install(&mut g, "rng_key");
+    // Both operations match the chosen number. A leaked prediction
+    // would reveal and pay out on the second Hedge Fund.
+    let first = g.corp.deck[0].uid;
+    let next = g.corp.deck[1].uid;
+    g.central_extra_access = 1;
+    g.apply(Action::Run("rd".into())).unwrap();
+    pass(&mut g, Window::Success);
+    let before = g.runner.credits;
+    g.apply(Action::Runner(crate::runner::Choice::Amount(5)))
+        .unwrap();
+    pass(&mut g, Window::Access);
+    let order = |uid| Action::Runner(crate::runner::Choice::Order(uid));
+    let choices = g.actions();
+    assert_eq!(choices.len(), 2);
+    assert!(choices.contains(&order(key)) && choices.contains(&order(edward)));
+    assert_eq!(g.accessed_card(), Some(first));
+    assert!(g.revealed.is_empty());
+
+    for mut fork in [restore(&g), g] {
+        let mut trash = restore(&fork);
+        trash.apply(order(edward)).unwrap();
+        assert!(trash.revealed.is_empty());
+        assert_eq!(trash.runner.credits, before);
+
+        fork.apply(order(key)).unwrap();
+        assert_eq!(fork.revealed, [id("hedge_fund").unwrap()]);
+        assert_eq!(fork.accessed_card(), Some(first));
+        assert!(fork.corp.discard.is_empty());
+        let mut reward = restore(&fork);
+        reward.apply(Action::Answer(true)).unwrap();
+        assert_eq!(reward.runner.credits, before + 3);
+        for game in [trash, reward] {
+            assert_eq!(game.corp.discard.len(), 1);
+            assert_eq!(game.corp.discard[0].uid, first);
+            assert!(active(&game).unwrap().predictions.is_empty());
+            assert_eq!(game.accessed_card(), Some(next));
+            assert_eq!(game.actions(), [Encounter(Choice::Leave)]);
+        }
+    }
+}
+
+#[test]
+fn hosting_the_horde_target_does_not_trash_the_next_access() {
+    let mut g = table();
+    g.runner.identity.id = id("reboot_the_horde_defiant_disenfrancistos").unwrap();
+    g.runner.identity.power = 4;
+    let horde = g.runner.identity.uid;
+    let critic = install(&mut g, "film_critic");
+    let first = g.corp.deck[0].uid;
+    g.corp.deck[0].id = id("project_atlas").unwrap();
+    let next = g.corp.deck[1].uid;
+    g.central_extra_access = 1;
+    g.apply(Action::Run("rd".into())).unwrap();
+    pass(&mut g, Window::Access);
+    let order = |uid| Action::Runner(crate::runner::Choice::Order(uid));
+    assert_eq!(g.actions().len(), 2);
+    assert!(g.actions().contains(&order(critic)) && g.actions().contains(&order(horde)));
+    let mut trash = restore(&g);
+    trash.apply(order(horde)).unwrap();
+    assert_eq!(trash.corp.discard[0].uid, first);
+    g.apply(order(critic)).unwrap();
+    let mut host = restore(&g);
+    host.apply(Action::Answer(true)).unwrap();
+    assert_eq!(host.piece(first).unwrap().host, Some(critic));
+    assert!(host.corp.discard.is_empty());
+    for fork in [host, trash] {
+        assert_eq!(fork.accessed_card(), Some(next));
+        assert_eq!(fork.runner.identity.power, 5);
+        assert!(active(&fork).unwrap().trash_next_access.is_none());
+    }
+}
+
+#[test]
 fn a_steal_waiver_waives_prices_but_cannot_bypass_the_run_lock() {
     let mut g = table();
     let print = id("bellona").unwrap();

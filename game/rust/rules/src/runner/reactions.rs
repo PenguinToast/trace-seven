@@ -173,6 +173,18 @@ impl Trigger {
         }
     }
 
+    pub(crate) fn access(
+        g: &Game,
+        source: crate::Source,
+        target: Uid,
+        grant: crate::run::AccessGrant,
+    ) -> Self {
+        Self {
+            granted: Some((source, grant)),
+            ..Self::bound(g, source.uid, Event::DelayedCardAccess, Some(target))
+        }
+    }
+
     fn resolve(self, g: &mut Game) -> Result<()> {
         if self.expired(g) {
             return Ok(());
@@ -211,7 +223,10 @@ impl Trigger {
                 self.event,
                 self.target,
                 None,
-                self.delayed.and_then(|d| d.play),
+                self.delayed.and_then(|d| d.play).map_or(
+                    crate::triggers::TriggerOrigin::Current,
+                    crate::triggers::TriggerOrigin::Play,
+                ),
             )
         })
     }
@@ -368,30 +383,91 @@ pub(super) fn run_start(g: &mut Game) -> Result<()> {
     queue(g, pending)
 }
 
-/// Resolve delayed access instructions before the steal quote. Keep
-/// physical copies independent and the private access out of order menus.
-pub(crate) fn agenda_accessed(g: &mut Game, uid: Uid) -> Result<()> {
-    if !g
-        .piece(uid)
-        .is_some_and(|p| p.id.card().kind == crate::Kind::Agenda)
-    {
-        return Ok(());
+impl Delayed {
+    fn observes(self, event: Event) -> bool {
+        self.removal.is_none()
+            && crate::definition(self.source.print)
+                .is_some_and(|d| d.triggers.iter().any(|t| t.on == event))
     }
-    let mut pending: Vec<_> = g
-        .agenda_hosts(uid)
-        .filter_map(|source| Trigger::new(g, g.piece(source)?, Event::AgendaAccessed, Some(uid)))
-        .collect();
-    for source in std::mem::take(&mut g.runner_state.delayed) {
-        if let Some(t) = source.trigger(g, Event::DelayedAgendaAccess, None) {
-            pending.push(t);
-        } else {
-            g.runner_state.delayed.push(source);
+}
+
+impl super::State {
+    pub(crate) fn has_agenda_grant(&self) -> bool {
+        self.delayed
+            .iter()
+            .any(|d| d.observes(Event::DelayedAgendaAccess))
+    }
+
+    pub(crate) fn access_removal(&self, print: crate::PrintId) -> Option<crate::Source> {
+        self.access_removals
+            .iter()
+            .find_map(|&(id, source)| (id == print).then_some(source))
+    }
+
+    pub(crate) fn repeated_access_sources(&self) -> impl Iterator<Item = Uid> + '_ {
+        self.delayed
+            .iter()
+            .filter(|d| d.observes(Event::DelayedCardAccess))
+            .map(|d| d.source.uid)
+    }
+}
+
+impl Game {
+    /// Earlier checkpoints saved only the physical event, without its
+    /// invocation. Never infer a play from the current recording scope.
+    pub(crate) fn import_delayed_access(&mut self) -> Result<()> {
+        let old = std::mem::take(&mut self.runner_state.legacy_access);
+        if old.is_empty()
+            || self
+                .runner_state
+                .repeated_access_sources()
+                .eq(old.iter().copied())
+        {
+            return Ok(());
+        }
+        if self.runner_state.repeated_access_sources().next().is_some() {
+            return Err("Inconsistent access effects");
+        }
+        for uid in old {
+            let grant = Delayed {
+                source: self.piece(uid).ok_or(INVALID)?.into(),
+                program: None,
+                removal: None,
+                play: None,
+            };
+            if !grant.observes(Event::DelayedCardAccess) {
+                return Err(INVALID);
+            }
+            self.runner_state.delayed.push(grant);
+        }
+        Ok(())
+    }
+}
+
+/// All Runner reactions to beginning this access share one order. A first
+/// agenda consumes its one-shot grant at matching. A turn-long grant can
+/// trigger again even after the event leaves the heap (CR 9.6.13b).
+pub(crate) fn access_reactions(g: &mut Game, uid: Uid, agenda: bool) -> Vec<Trigger> {
+    let mut pending = Vec::new();
+    if agenda {
+        pending.extend(g.agenda_hosts(uid).filter_map(|source| {
+            Trigger::new(g, g.piece(source)?, Event::AgendaAccessed, Some(uid))
+        }));
+    }
+    if !g.runner_state.delayed.is_empty() {
+        let in_archives = g.corp.discard.iter().any(|p| p.uid == uid);
+        for grant in std::mem::take(&mut g.runner_state.delayed) {
+            if agenda && let Some(t) = grant.trigger(g, Event::DelayedAgendaAccess, Some(uid)) {
+                pending.push(t);
+                continue;
+            }
+            if !in_archives {
+                pending.extend(grant.trigger(g, Event::DelayedCardAccess, Some(uid)));
+            }
+            g.runner_state.delayed.push(grant);
         }
     }
-    if pending.is_empty() {
-        return Ok(());
-    }
-    queue(g, pending)
+    pending
 }
 
 impl Game {
@@ -1305,8 +1381,7 @@ fn a_saved_access_grant_waits_below_a_host_decision_and_expires_only_on_acceptan
     card.id = crate::id("whistleblower").unwrap();
     let source = crate::Source::from(&card);
     g.runner.discard.push(card);
-    let mut waiver = Trigger::bound(&g, source.uid, Event::DelayedCardAccess, Some(agenda));
-    waiver.granted = Some((source, crate::run::AccessGrant::Steal));
+    let waiver = Trigger::access(&g, source, agenda, crate::run::AccessGrant::Steal);
     triggers(&mut g, vec![host, waiver]).unwrap();
     assert!(g.has_access_grant());
     let mut g = restore(&g);

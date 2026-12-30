@@ -132,7 +132,7 @@ impl Game {
                 }
             }
             if let Some(run) = &self.run {
-                for (server, source) in &run.lingering {
+                for (server, source) in run.persistent_upgrades() {
                     if server == &site.id {
                         taxes.add(*source);
                     }

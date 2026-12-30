@@ -105,6 +105,70 @@ fn attacked_breach_can_suspend_for_two_central_accesses_without_their_roots() {
 }
 
 #[test]
+fn divide_and_conquer_steals_count_once_for_the_attacked_archives_at_run_end() {
+    for trash in [false, true] {
+        let mut g = table();
+        let uid = crate::test_support::install(&mut g, "amaze_amusements");
+        let upgrade = g.take(uid).unwrap();
+        g.server_mut("archives").unwrap().root.push(upgrade);
+        for card in g.corp.hand.iter_mut().chain(&mut g.corp.deck) {
+            card.id = id("hostile_takeover").unwrap();
+        }
+        let p = &mut g.runner.hand[0];
+        p.id = id("divide_and_conquer").unwrap();
+        let play = Action::Play {
+            uid: p.uid,
+            cost: p.id.card().cost.unwrap_or(0),
+        };
+        g.apply(play).unwrap();
+        for _ in 0..16 {
+            if g.accessed_card() == Some(uid) {
+                break;
+            }
+            g.apply(Action::Continue).unwrap();
+        }
+        assert_eq!(g.accessed_card(), Some(uid));
+        let action = if trash {
+            Choice::Trash(g.piece(uid).unwrap().id.card().trash.unwrap())
+        } else {
+            Choice::Leave
+        };
+        g.apply(Action::Encounter(action)).unwrap();
+        for server in ["hq", "rd"] {
+            for _ in 0..20 {
+                let actions = g.actions();
+                if actions.contains(&Action::Encounter(Choice::Steal)) {
+                    break;
+                }
+                // A trashed root can now be accessed in Archives itself.
+                if g.accessed_card() == Some(uid) {
+                    assert!(trash);
+                    assert_eq!(actions, [Action::Encounter(Choice::Leave)]);
+                    g.apply(Action::Encounter(Choice::Leave)).unwrap();
+                } else {
+                    assert!(
+                        actions.contains(&Action::Continue),
+                        "{trash} {server} {actions:?}"
+                    );
+                    g.apply(Action::Continue).unwrap();
+                }
+            }
+            assert_eq!(g.run.as_ref().unwrap().server, server);
+            assert_eq!(g.active_run().unwrap().server, "archives");
+            assert_eq!(g.runner.tags, 0);
+            g = restore(&g);
+            if trash {
+                g.begin_recording();
+            }
+            g.apply(Action::Encounter(Choice::Steal)).unwrap();
+        }
+        assert_eq!(g.runner.scored.len(), 2);
+        assert_eq!(g.runner.tags, 2);
+        assert!(g.run.is_none());
+    }
+}
+
+#[test]
 fn off_run_steals_keep_the_actual_origin_even_while_the_attacked_server_is_archives() {
     let mut g = table();
     for card in g.corp.hand.iter_mut().chain(&mut g.corp.deck) {

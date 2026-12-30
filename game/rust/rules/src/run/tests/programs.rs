@@ -149,7 +149,8 @@ fn granted_strength_does_not_take_a_long_pump_duration() {
         index: 0,
     })
     .unwrap();
-    assert_eq!(g.piece(support).unwrap().power, 2);
+    assert_eq!(g.piece(support).unwrap().power, 0);
+    assert_eq!(strength(&g, target), Some(base));
     let mut g = restore(&g);
     let pick = |uid| Action::Runner(runner::Choice::Pick(uid));
     assert!(!g.actions().contains(&pick(ai)));
@@ -162,6 +163,87 @@ fn granted_strength_does_not_take_a_long_pump_duration() {
     assert_eq!(g.piece(support).unwrap().power, 1);
     pass(&mut g, Window::Movement);
     assert_eq!(strength(&g, target), Some(base));
+}
+
+#[test]
+fn the_boost_target_sees_the_paid_cost_and_a_legacy_prompt_still_pays_it_once() {
+    let mut g = table();
+    install(&mut g, "enigma");
+    let source = install(&mut g, "takobi");
+    let target = install(&mut g, "gordian_blade");
+    install(&mut g, "mayfly");
+    let activate = Action::Ability {
+        uid: source,
+        index: 0,
+    };
+    let pick = Action::Runner(runner::Choice::Pick(target));
+    encounter(&mut g, "hq");
+    let base = strength(&g, target).unwrap();
+    g.piece_mut(source).unwrap().power = 1;
+    assert!(!g.actions().contains(&activate));
+    g.piece_mut(source).unwrap().power = 3;
+    g.begin_recording();
+    g.apply(activate).unwrap();
+    for mut paid in [restore(&g), g.clone()] {
+        assert_eq!(paid.actions(), std::slice::from_ref(&pick));
+        assert_eq!(strength(&paid, target), Some(base));
+        for seat in [Corp, Runner] {
+            let board = crate::view::view(&paid, seat, &paid.actions());
+            assert_eq!(board["rig"][0]["counters"]["power"], 1);
+            let choices = board["actions"].as_array().map_or(0, Vec::len);
+            assert_eq!(choices, usize::from(seat == Runner));
+        }
+        paid.apply(pick.clone()).unwrap();
+        assert_eq!(paid.piece(source).unwrap().power, 1);
+        assert_eq!(strength(&paid, target), Some(base + 3));
+        assert_eq!(active(&paid).unwrap().phase, Window::EncounterIce);
+    }
+    // The previous reader saved this question before paying. The amount
+    // still due is part of the prompt, independent of the live balance.
+    g.piece_mut(source).unwrap().power = 3;
+    let Some(runner::Pending::BoostBreaker { unpaid_power, .. }) = &mut g.runner_pending else {
+        panic!("missing boost target");
+    };
+    *unpaid_power = 2;
+    let mut old = restore(&g);
+    old.apply(pick).unwrap();
+    assert_eq!(old.piece(source).unwrap().power, 1);
+    assert_eq!(strength(&old, target), Some(base + 3));
+}
+
+#[test]
+fn an_adjacent_swap_offers_only_live_neighbors_after_the_payment_reaction() {
+    let mut g = table();
+    let source = install(&mut g, "surfer");
+    let inner = install(&mut g, "enigma");
+    let outer = install(&mut g, "ice_wall");
+    selective::begin(&mut g, false, true);
+    let activate = Action::Ability {
+        uid: source,
+        index: 0,
+    };
+    let pick = Action::Runner(runner::Choice::Pick(inner));
+    let before = g.runner.credits;
+    g.apply(activate.clone()).unwrap();
+    selective::spend_overclock(&mut g, 2, 1);
+    for mut paid in [restore(&g), g] {
+        let mut lost = paid.clone();
+        lost.trash(inner).unwrap();
+        plans::decline_damage(&mut lost);
+        assert_eq!(lost.runner.credits, before - 1);
+        assert!(lost.runner_pending.is_none());
+        assert_eq!(active(&lost).unwrap().phase, Window::EncounterIce);
+        assert_eq!(active(&lost).unwrap().ice, Some(outer));
+        assert!(!lost.actions().contains(&activate));
+        assert!(lost.actions().contains(&Continue));
+
+        plans::decline_damage(&mut paid);
+        assert_eq!(paid.actions(), std::slice::from_ref(&pick));
+        paid.apply(pick.clone()).unwrap();
+        assert_eq!(paid.runner.credits, before - 1);
+        assert_eq!(active(&paid).unwrap().ice, Some(outer));
+        assert_eq!(active(&paid).unwrap().position, 1);
+    }
 }
 
 #[test]
@@ -2508,7 +2590,7 @@ fn shared_counter_effects_track_the_physical_pool_through_payout_and_purge() {
 }
 
 #[test]
-fn a_self_trashed_edge_break_waits_for_the_draw_then_follows_its_original_row() {
+fn a_self_trashed_edge_break_waits_for_the_draw_then_breaks_the_current_first_row() {
     let mut g = table();
     install(&mut g, "eli_1_0");
     let warden = install(&mut g, "warden_fatuma");
@@ -2517,7 +2599,7 @@ fn a_self_trashed_edge_break_waits_for_the_draw_then_follows_its_original_row() 
     install(&mut g, "the_class_act");
     let source = install(&mut g, "kongamato");
     encounter(&mut g, "hq");
-    let chosen = active(&g).unwrap().row_id(0).unwrap();
+    let original = active(&g).unwrap().row_id(0).unwrap();
     let hand = g.runner.hand.len();
 
     g.begin_recording();
@@ -2547,20 +2629,20 @@ fn a_self_trashed_edge_break_waits_for_the_draw_then_follows_its_original_row() 
         g.actions()
     );
 
-    // Exercise the same free rez a card can grant during the cost. This
-    // inserts a row in front of the one selected on activation.
+    // Isolate a free rez during the real Class Act interruption. The
+    // ability says "first" and the granted row now holds that position.
     g.rez(warden, 0).unwrap();
     let mut g = restore(&g);
     g.begin_recording();
     g.apply(Action::Select(bottom)).unwrap();
     assert_eq!(g.runner.hand.len(), hand + 1);
     let r = active(&g).unwrap();
-    assert_eq!(r.row_index(chosen), Some(1));
+    assert_eq!(r.row_index(original), Some(1));
     assert_eq!(
         r.subs.iter().map(|s| s.broken).collect::<Vec<_>>(),
-        [false, true, false]
+        [true, false, false]
     );
-    assert_eq!(r.subs[1].by, Some(source));
+    assert_eq!(r.subs[0].by, Some(source));
     let entries = &g.activity().events;
     assert!(
         entries
@@ -2573,6 +2655,54 @@ fn a_self_trashed_edge_break_waits_for_the_draw_then_follows_its_original_row() 
         .map(|e| e.origin)
         .collect::<Vec<_>>();
     assert_eq!(breaks, [cost]);
+}
+
+#[test]
+fn a_paid_edge_break_rechecks_the_position_only_in_the_original_encounter() {
+    for (name, edge) in [("kongamato", 0), ("gbahali", 1)] {
+        let mut g = table();
+        let ice = install(&mut g, "eli_1_0");
+        let warden = install(&mut g, "warden_fatuma");
+        install(&mut g, "reaver");
+        install(&mut g, "the_class_act");
+        let source = install(&mut g, name);
+        encounter(&mut g, "hq");
+        grants::grant(&mut g, ice, id("marker").unwrap()).unwrap();
+        assert_eq!(active(&g).unwrap().subs.len(), 4);
+        g.apply(Action::Ability {
+            uid: source,
+            index: 0,
+        })
+        .unwrap();
+        let bottom = Action::Select(g.runner.deck[0].uid);
+        assert!(g.actions().contains(&bottom));
+        assert!(g.runner.discard.iter().any(|p| p.uid == source));
+        assert!(plans::broken(&g).is_empty());
+        // Neither edge that existed before paying is still on the ice.
+        current(&mut g).unwrap().grants.clear();
+        g.derez(warden).unwrap();
+        crate::run::encounter::refresh_rows(&mut g).unwrap();
+        assert_eq!(active(&g).unwrap().subs.len(), 2);
+        for mut live in [g.clone(), restore(&g)] {
+            let mut later = live.clone();
+            let run = current(&mut later).unwrap();
+            run.encounters += 1;
+            run.encounter_index = run.encounters;
+            later.apply(bottom.clone()).unwrap();
+            assert!(plans::broken(&later).is_empty());
+
+            let mut blocked = live.clone();
+            current(&mut blocked).unwrap().subs[edge].broken = true;
+            blocked.apply(bottom.clone()).unwrap();
+            assert_eq!(plans::broken(&blocked), [edge]);
+            assert_eq!(active(&blocked).unwrap().subs[edge].by, None);
+
+            live.apply(bottom.clone()).unwrap();
+            assert_eq!(plans::broken(&live), [edge]);
+            assert_eq!(active(&live).unwrap().subs[edge].by, Some(source));
+            assert_eq!(active(&live).unwrap().phase, Window::EncounterIce);
+        }
+    }
 }
 
 #[test]

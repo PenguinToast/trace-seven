@@ -5,7 +5,7 @@ mod instruction;
 pub use instruction::InstructionId;
 pub(crate) use instruction::{Binding, OrderKey};
 mod observer;
-pub(crate) use observer::{Loss, Observer};
+pub(crate) use observer::{Loss, Observer, TriggerOrigin};
 mod ordering;
 mod schedule;
 mod window;
@@ -344,26 +344,22 @@ impl Game {
         })
     }
 
-    fn persistent_sources(&self, event: Event) -> impl Iterator<Item = (&str, Uid)> {
-        self.run
-            .iter()
-            .flat_map(|r| &r.lingering)
-            .filter_map(move |(id, source)| {
-                crate::definition(source.print)?
-                    .persistent_events
-                    .contains(&event)
-                    .then_some((id.as_str(), source.uid))
-            })
-    }
-
     pub(crate) fn persistent_observers<'a>(
         &'a self,
         site: &'a str,
         event: Event,
-    ) -> impl Iterator<Item = &'a Piece> {
-        self.persistent_sources(event)
-            .filter(move |&(id, _)| id == site)
-            .filter_map(|(_, uid)| self.piece(uid))
+    ) -> impl Iterator<Item = crate::Source> + 'a {
+        self.active_run()
+            .into_iter()
+            .flat_map(|run| run.persistent_upgrades())
+            .filter(move |(id, source)| {
+                id == site
+                    && source.persists_for(event)
+                    && self
+                        .piece(source.uid)
+                        .is_some_and(|p| self.matches_occurrence(p, event, None))
+            })
+            .map(|(_, source)| *source)
     }
 
     fn active_source(&self, uid: Uid, event: Event) -> Option<&Piece> {
@@ -378,9 +374,6 @@ impl Game {
                 || self.lockdown().is_some_and(|c| c.uid == uid)
                 || (p.host.is_some() && p.faceup && p.id.card().kind == crate::Kind::Operation)
                 || self.hand_observers(event).any(|q| q.uid == uid)
-                || self
-                    .persistent_sources(event)
-                    .any(|(_, source)| source == uid)
                 || (crate::definition(p.id).is_some_and(|d| d.archives_event == Some(event))
                     && self.corp.discard.iter().any(|q| q.uid == uid))
                 || self.corp_scored_observers().any(|a| a.uid == uid)
@@ -673,6 +666,9 @@ enum Consequence {
 pub struct CorpInstruction {
     pub(crate) source: Uid,
     pub(crate) event: Event,
+    /// A persistent upgrade and a new installation can share a UID.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) upgrade_handle: Option<u64>,
     pub(crate) binding: Binding,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) target: Option<TriggerTarget>,
@@ -690,10 +686,19 @@ impl CorpInstruction {
             source,
             event,
             binding: Binding::default(),
+            upgrade_handle: None,
             target: None,
             payment: None,
             consequence: None,
         }
+    }
+
+    pub(crate) fn observing(card: crate::Source, event: Event) -> Self {
+        let mut instruction = Self::new(card.uid, event);
+        if card.persists_for(event) {
+            instruction.upgrade_handle = Some(card.handle);
+        }
+        instruction
     }
 
     pub(crate) fn for_target(mut self, uid: Uid, movement: Option<crate::EventRef>) -> Self {
@@ -765,10 +770,22 @@ impl CorpInstruction {
         }
         match self.target {
             Some(t) => g.during_event(t.movement, |g| {
-                g.trigger_instruction(self.source, self.event, Some(t.uid), sibling)
+                g.trigger_instruction(
+                    self.source,
+                    self.event,
+                    Some(t.uid),
+                    sibling,
+                    self.upgrade_handle,
+                )
             }),
             None => g.during_event(self.payment, |g| {
-                g.trigger_instruction(self.source, self.event, subject, sibling)
+                g.trigger_instruction(
+                    self.source,
+                    self.event,
+                    subject,
+                    sibling,
+                    self.upgrade_handle,
+                )
             }),
         }
     }

@@ -430,6 +430,40 @@ fn watch_the_world_burn_removes_future_accessed_copies_after_ending_actions() {
 }
 
 #[test]
+fn a_game_long_removal_and_turn_long_trash_compete_on_the_later_copy() {
+    use crate::{Action, runner::Choice};
+    let mut t = Table::new("watch_the_world_burn");
+    let a = t.put("pad_campaign", "new", false);
+    let b = t.put("pad_campaign", "new", false);
+    t.play_with(&[Site("remote1")]);
+    assert!(removed(&t, a));
+    t.end_turn();
+    let trash = t.add("by_any_means");
+    t.add("diesel");
+    t.play_card(trash, &[]);
+    let grip = t.b.game.runner.hand.len();
+    t.b = t.b.reopen();
+    t.b.run("remote2");
+    for _ in 0..12 {
+        if t.b.game.accessed_card() == Some(b) {
+            break;
+        }
+        t.b.kind("continue");
+    }
+    let order = |uid| Action::Runner(Choice::Order(uid));
+    let choices = t.b.game.actions();
+    assert_eq!(choices.len(), 2);
+    assert!(choices.contains(&order(t.source)) && choices.contains(&order(trash)));
+    let mut burn = t.b.reopen();
+    burn.game.apply(order(t.source)).unwrap();
+    assert!(burn.game.corp.removed.iter().any(|p| p.uid == b));
+    assert_eq!(burn.game.runner.hand.len(), grip);
+    t.b.game.apply(order(trash)).unwrap();
+    assert!(t.in_archives(b));
+    assert_eq!(t.b.game.runner.hand.len(), grip - 1);
+}
+
+#[test]
 fn information_sifting_accesses_only_the_chosen_pile_even_when_shuffled() {
     for pile in [0, 1] {
         for shuffle in [false, true] {
@@ -574,6 +608,98 @@ fn chastushka_sabotages_hq_then_rd_instead_of_accessing() {
         assert_eq!(t.b.game.corp.discard.len(), 4);
         assert_eq!(t.b.game.runner.points, 0);
     }
+}
+
+#[test]
+fn an_access_reaction_can_end_only_the_unstarted_siblings() {
+    use crate::{Action, runner::Choice};
+    for print in ["by_any_means", "power_to_the_people"] {
+        let mut t = Table::new(print);
+        let critic = t.rig("film_critic");
+        let agenda = t.add("project_atlas");
+        let loss = t.add("diesel");
+        t.play();
+        let balance = t.b.game.runner.credits;
+        t.b.run("hq");
+        for _ in 0..12 {
+            if t.b.game.accessed_card() == Some(agenda) {
+                break;
+            }
+            t.b.kind("continue");
+        }
+        let order = |uid| Action::Runner(Choice::Order(uid));
+        let choices = t.b.game.actions();
+        assert_eq!(choices.len(), 2, "{print}: {choices:?}");
+        assert!(choices.contains(&order(critic)) && choices.contains(&order(t.source)));
+        for mut b in [t.b.reopen(), t.b] {
+            // Hosting first ends access. The unstarted damage or payout
+            // expires with it, even though the source still exists.
+            let mut host = b.reopen();
+            host.game.apply(order(critic)).unwrap();
+            assert_eq!(host.game.archives_tool_prompt(), Some((critic, agenda)));
+            let mut host = host.reopen();
+            host.game.apply(Action::Answer(true)).unwrap();
+            assert_eq!(host.game.piece(agenda).unwrap().host, Some(critic));
+            assert_eq!(host.game.runner.credits, balance);
+            assert_eq!(host.game.runner.hand[0].uid, loss);
+            assert!(host.game.accessed_card().is_none());
+
+            // In reverse order an already started event finishes all of
+            // its instructions. Only an unmoved agenda can still be hosted.
+            b.game.apply(order(t.source)).unwrap();
+            if print == "by_any_means" {
+                assert!(b.game.corp.discard.iter().any(|p| p.uid == agenda));
+                assert!(b.game.runner.discard.iter().any(|p| p.uid == loss));
+                assert!(b.game.archives_tool_prompt().is_none());
+                assert!(b.game.accessed_card().is_none());
+            } else {
+                assert_eq!(b.game.runner.credits, balance + 7);
+                assert_eq!(b.game.archives_tool_prompt(), Some((critic, agenda)));
+                b.game.apply(Action::Answer(false)).unwrap();
+                assert_eq!(b.game.accessed_card(), Some(agenda));
+                assert_eq!(b.game.runner.credits, balance + 7);
+            }
+        }
+    }
+}
+
+#[test]
+fn recovering_a_played_access_event_does_not_end_its_turn_long_effect() {
+    let mut t = Table::new("by_any_means");
+    let agenda = t.add("project_atlas");
+    let recover = t.add("deja_vu");
+    t.play();
+    assert!(t.discarded(t.source));
+    t.play_card(recover, &[Card(t.source)]);
+    assert_eq!(t.copies(), [t.source]);
+    let mut old = t.b.game.clone();
+    old.runner_state.delayed.clear();
+    old.runner_state.legacy_access.push(t.source);
+    let loaded: crate::Game = serde_json::from_slice(&serde_json::to_vec(&old).unwrap()).unwrap();
+    assert!(loaded.runner_state.repeated_access_sources().eq([t.source]));
+    assert!(loaded.runner_state.legacy_access.is_empty());
+    t.b = t.b.reopen();
+    t.run("hq", &[]);
+    assert!(t.in_archives(agenda));
+    assert_eq!(t.b.game.runner.points, 0);
+    // Damage puts the event back in the heap. The same delayed ability
+    // still applies on the next access and still excludes Archives.
+    assert!(t.discarded(t.source));
+    let next = t.add("ice_wall");
+    let loss = t.add("diesel");
+    t.run("hq", &[]);
+    assert!(t.in_archives(next));
+    assert!(t.discarded(loss));
+    t.run("archives", &[]);
+    assert!(stolen(&t, agenda));
+    t.end_turn();
+    assert!(
+        t.b.game
+            .runner_state
+            .repeated_access_sources()
+            .next()
+            .is_none()
+    );
 }
 
 #[test]

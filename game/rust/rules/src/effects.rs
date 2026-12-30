@@ -80,6 +80,31 @@ impl HeapDestination {
     }
 }
 
+/// A strength modifier follows an installation through in-play moves
+/// and the attack through borrowed accesses. Neither lifetime can restart.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct IceBonus {
+    attack: run::RunOwner,
+    ice: crate::installation::CardVersion,
+}
+
+impl IceBonus {
+    pub(crate) fn bind(servers: &[Server], attack: &run::Run, source: Uid) -> Option<Self> {
+        let ice = servers
+            .iter()
+            .flat_map(|s| &s.ice)
+            .find(|p| p.uid == source)?;
+        Some(Self {
+            attack: attack.owner,
+            ice: ice.version(),
+        })
+    }
+
+    pub(crate) fn current(g: &Game, source: Uid) -> Option<Self> {
+        Self::bind(&g.servers, g.active_run()?, source)
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Task {
     OpenFirstTurn,
@@ -403,6 +428,8 @@ pub enum Task {
     StrengthenIce {
         source: Uid,
         amount: i16,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bound: Option<IceBonus>,
     },
     /// Keep the firing's causal scope until the instruction and its
     /// interruptions, including a pending attempt to end the run, finish.
@@ -1048,7 +1075,13 @@ impl Game {
         event: Event,
         subject: Option<Uid>,
     ) -> Result<()> {
-        self.trigger_instruction(source, event, subject, None)
+        self.schedule_trigger(
+            source,
+            event,
+            subject,
+            None,
+            crate::triggers::TriggerOrigin::Current,
+        )
     }
 
     /// Delayed instructions were created by an earlier ability. Blanking
@@ -1069,8 +1102,12 @@ impl Game {
         event: Event,
         subject: Option<Uid>,
         sibling: Option<crate::InstructionId>,
+        upgrade_handle: Option<u64>,
     ) -> Result<()> {
-        self.schedule_trigger(source, event, subject, sibling, None)
+        let Some(origin) = self.trigger_origin(source, event, upgrade_handle) else {
+            return Ok(());
+        };
+        self.schedule_trigger(source, event, subject, sibling, origin)
     }
 
     pub(crate) fn schedule_trigger(
@@ -1079,14 +1116,19 @@ impl Game {
         event: Event,
         subject: Option<Uid>,
         sibling: Option<crate::InstructionId>,
-        play: Option<crate::Origin>,
+        origin: crate::triggers::TriggerOrigin,
     ) -> Result<()> {
-        if !self.can_trigger_from(source, event) {
+        use crate::triggers::TriggerOrigin;
+        let persistent = match origin {
+            TriggerOrigin::Persistent(card) => Some(card),
+            _ => None,
+        };
+        if persistent.is_none() && !self.can_trigger_from(source, event) {
             return Ok(());
         }
-        let id = self
-            .piece(source)
-            .map(|p| self.ability_print(p))
+        let id = persistent
+            .map(|p| p.print)
+            .or_else(|| self.piece(source).map(|p| self.ability_print(p)))
             .ok_or("Missing trigger source")?;
         let print = subject.and_then(|uid| self.piece(uid)).map(|p| p.id);
         let designation = || self.runner_state.designated_site(source);
@@ -1100,7 +1142,7 @@ impl Game {
                 sibling,
                 effect,
             });
-        if let Some(play) = play {
+        if let TriggerOrigin::Play(play) = origin {
             self.queue.extend_play(play, tasks);
             return Ok(());
         }
@@ -1124,8 +1166,7 @@ impl Game {
         let card = self
             .activity
             .as_ref()
-            .and_then(|_| self.piece(source))
-            .map(Source::from);
+            .and_then(|_| persistent.or_else(|| self.piece(source).map(Source::from)));
         self.queue.extend_card(
             card.map(|source| {
                 self.activation(match event {
@@ -1404,12 +1445,14 @@ impl Game {
             Task::RunnerPlayed(source) => runner::played(self, source)?,
             Task::OpenRunEnd => run::open_run_end(self)?,
             Task::AwaitRun(_) => (),
-            Task::StrengthenIce { source, amount } => {
-                if self
-                    .servers
-                    .iter()
-                    .any(|s| s.ice.iter().any(|p| p.uid == source))
-                    && let Some(run) = &mut self.run
+            Task::StrengthenIce {
+                source,
+                amount,
+                bound,
+            } => {
+                if let Some(original) = bound
+                    && IceBonus::current(self, source) == Some(original)
+                    && let Some(run) = self.active_run_mut()
                 {
                     run.strengthen(source, amount);
                 }

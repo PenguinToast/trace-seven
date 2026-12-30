@@ -501,6 +501,100 @@ for (const manual of [false, true]) {
   }
 }
 
+// A play lasts for this turn even if its card returns to the grip.
+// Hosting and trashing are siblings. The Corp cannot choose their order.
+for (const manual of [false, true]) {
+  for (const recover of [false, true]) {
+    const id = 'turn-access-' + (recover ? 'recover' : 'order') + (manual ? '-manual' : '-smart')
+    const puzzle = {
+      id, side: 'runner', clicks: 4, target: { kind: 'points' },
+      corp: { identity: 'weyland_consortium_built_to_last', credits: 5, hand: ['project_atlas'], deck: ['hedge_fund'] },
+      runner: { identity: 'chaos_theory_wunderkind', credits: 10, deck: ['diesel'],
+        hand: ['by_any_means', recover ? 'deja_vu' : 'diesel'] },
+      rig: recover ? [] : ['film_critic'], servers: [],
+    }
+    const passes = n => Array(manual ? n : 0).fill('continue')
+    const retrieve = recover ? [choose('deja_vu'), choose('by_any_means'), ...passes(2)] : []
+    const start = [...passes(2), choose('by_any_means'), ...passes(2), ...retrieve,
+      a => a.kind === 'run' && a.server === 'hq', 'continue', ...passes(6)]
+    const request = { seed: 'puzzle/' + id, format: 'puzzle', puzzle, manual }
+    follow(request, start, undefined,
+      ([corp, runner]) => {
+        assert.equal(runner.runner.points, 0, id)
+        assert.equal(runner.runner.hand.length, recover ? 0 : 1, id)
+        if (recover) {
+          assert.ok(!runner.run, id)
+          assert.equal(corp.corp.hand.length, 0, id)
+        } else {
+          assert.deepEqual(corp.actions, [], id)
+          assert.deepEqual(runner.actions.map(a => a.id).sort(), ['by_any_means', 'film_critic'], id)
+        }
+      })
+    if (recover) continue
+    for (const host of [true, false]) {
+      const branch = { ...puzzle, id: id + (host ? '-host' : '-decline') }
+      follow({ ...request, puzzle: branch, seed: 'puzzle/' + branch.id },
+        [...start, choose('film_critic'), a => a.answer === host], undefined,
+        ([corp, runner]) => {
+          assert.ok(!runner.run, id)
+          assert.equal(runner.runner.points, 0, id)
+          assert.equal(runner.runner.hand.length, host ? 1 : 0, id)
+          assert.equal(corp.corp.hand.length, 0, id)
+        })
+    }
+  }
+}
+
+// The payment is already public when only the Runner can pick a target.
+for (const manual of [false, true]) {
+  const id = 'paid-boost-' + (manual ? 'manual' : 'smart')
+  const puzzle = {
+    id, side: 'runner', clicks: 4, target: { kind: 'points' },
+    corp: { identity: 'weyland_consortium_built_to_last', credits: 5, deck: ['hedge_fund'] },
+    runner: { identity: 'chaos_theory_wunderkind', credits: 10, deck: ['diesel'] },
+    rig: [{ id: 'takobi', counters: { power: 3 } }, 'gordian_blade', 'mayfly'],
+    servers: [{ id: 'hq', ice: [{ id: 'enigma', rezzed: true }] }],
+  }
+  const passes = n => Array(manual ? n : 0).fill('continue')
+  follow({ seed: 'puzzle/' + id, format: 'puzzle', puzzle, manual },
+    [...passes(2), a => a.kind === 'run' && a.server === 'hq', ...passes(4), choose('takobi')], undefined,
+    ([corp, runner]) => {
+      for (const seat of [corp, runner]) {
+        assert.equal(seat.rig.find(p => p.id === 'takobi').counters.power, 1, id)
+      }
+      assert.deepEqual(corp.actions, [], id)
+      assert.deepEqual(runner.actions.map(a => a.id), ['gordian_blade'], id)
+    })
+}
+
+// Both extra breaches are part of one run on Archives. Each steal
+// contributes to the same run-end condition, even after the upgrade leaves.
+for (const manual of [false, true]) {
+  for (const disposition of ['leave', 'trash']) {
+    const id = 'extra-breaches-' + disposition + (manual ? '-manual' : '-smart')
+    const puzzle = {
+      id, side: 'runner', clicks: 4, target: { kind: 'points' },
+      corp: { identity: 'weyland_consortium_built_to_last', credits: 5,
+        hand: ['hostile_takeover'], deck: ['hostile_takeover', 'hedge_fund'] },
+      runner: { identity: 'chaos_theory_wunderkind', credits: 10, hand: ['divide_and_conquer'], deck: ['diesel'] },
+      servers: [{ id: 'archives', root: [{ id: 'amaze_amusements', rezzed: true }] }],
+    }
+    const passes = n => Array(manual ? n : 0).fill('continue')
+    const steal = a => a.access === 'steal'
+    const discard = manual && disposition === 'trash' ? [a => a.access === 'leave'] : []
+    follow({ seed: 'puzzle/' + id, format: 'puzzle', puzzle, manual },
+      [...passes(2), choose('divide_and_conquer'), 'continue', ...passes(6),
+        a => a.access === disposition, ...discard, steal, steal], undefined,
+      pair => {
+        for (const seat of pair) {
+          assert.equal(seat.runner.points, 2, id)
+          assert.equal(seat.runner.tags, 2, id)
+          assert.ok(!seat.run, id)
+        }
+      })
+  }
+}
+
 assert(scenarios.length, 'No scripted games matched the requested seed')
 await walk(scenarios, ({ input, plan, frames, control }, pair, step) => {
   const label = input.seed + '/' + step

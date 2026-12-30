@@ -69,14 +69,24 @@ impl Game {
     pub(crate) fn bind_run_owners(&mut self, binding: crate::state::Binding) -> Result<()> {
         self.bind_legacy_run_owners(binding)?;
         if let Some(run) = &mut self.run {
-            run.including_suspended(|run| run.bind_sources(&self.rig));
+            run.including_suspended(|run| run.bind_sources(&self.rig, &self.servers));
         }
         self.bind_full_breaks();
         for (slot, task) in binding.tasks(&mut self.queue).enumerate() {
-            if let crate::effects::Task::ForcedStop(stop) = task
-                && let Some(run) = queued_run(self.run.as_ref(), slot)
-            {
-                stop.bind(run.owner);
+            use crate::effects::{IceBonus, Task};
+            let Some(run) = queued_run(self.run.as_ref(), slot) else {
+                continue;
+            };
+            match task {
+                Task::ForcedStop(stop) => stop.bind(run.owner),
+                // Older paused trash costs named just the physical card.
+                // Bind once at import, before another card can move.
+                Task::StrengthenIce { source, bound, .. } if bound.is_none() => {
+                    *bound = run
+                        .attack()
+                        .and_then(|r| IceBonus::bind(&self.servers, r, *source));
+                }
+                _ => {}
             }
         }
         self.bind_paid_exceptions(binding);
@@ -157,8 +167,37 @@ impl Game {
 }
 
 impl Run {
-    fn bind_sources(&mut self, rig: &[Piece]) {
+    fn bind_sources(&mut self, rig: &[Piece], servers: &[crate::Server]) {
         self.bind_legacy_answers();
+        // Earlier saves kept run-wide facts on the temporary access.
+        // Move them once, only along a chain borrowing the same attack.
+        if self.interrupted.is_some_and(|i| i.during_run)
+            && let Some(attack) = self.suspended.as_deref_mut().and_then(Run::attack_mut)
+        {
+            attack.lingering.append(&mut self.lingering);
+            attack.stolen |= std::mem::take(&mut self.stolen);
+            attack.asset_trash_tax += std::mem::take(&mut self.asset_trash_tax);
+        }
+        // An older breach retained the exempt root and its consumed
+        // slot separately. An unpaid slot alone is not an access.
+        if self.interrupted.is_none()
+            && self.actual_accesses == 1
+            && self.only_accessed_upgrade.is_none()
+            && let Some((uid, _)) = self.one_other
+            && self.visited.contains(&(uid, breach::Area::Root))
+        {
+            self.only_accessed_upgrade = self
+                .lingering
+                .iter()
+                .find_map(|(_, source)| (source.uid == uid).then_some(*source))
+                .or_else(|| {
+                    servers
+                        .iter()
+                        .flat_map(|s| &s.root)
+                        .find(|p| p.uid == uid)
+                        .map(Into::into)
+                });
+        }
         // Only the resolving run event can spend a use outside the rig.
         // Older saves kept departed tools. Retire those now, before
         // reinstalling the same copy can make a later load ambiguous.
@@ -193,7 +232,7 @@ impl Run {
 
 /// The first window whose queue includes this instruction owns it.
 /// Within that window a forced encounter can suspend its caller again.
-pub(super) fn queued_run(run: Option<&Run>, task: usize) -> Option<&Run> {
+pub(crate) fn queued_run(run: Option<&Run>, task: usize) -> Option<&Run> {
     std::iter::successors(run, |r| r.suspended.as_deref())
         .find(|r| r.interrupted.is_none_or(|i| task >= i.pending.depth()))
 }

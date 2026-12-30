@@ -864,7 +864,6 @@ impl Game {
         self.printed_ice_locks.clear();
         self.runner_state.no_rez.clear();
         self.runner_state.no_access.clear();
-        self.runner_state.access_from_heap.clear();
         self.runner_state.rez_observers.clear();
         self.runner_state.gained_virus.clear();
         self.runner_state.event_played = false;

@@ -161,16 +161,34 @@ a matching card in older frames can select a parent.
 
 ## Ownership inventory
 
-| Family | Commitment and return | Independent checks |
-| --- | --- | --- |
-| Credit allocation, triggered costs and nested costs | [Funding](rules/src/pay.rs) owns the remaining allocation. [Cost observers](rules/src/resolution/cost.rs) collect earned reactions until all components, including a pending choice of losses, are complete. A single Stealth split can earn one reaction. Separate spends can earn several occurrences in one simultaneous window. Each occurrence keeps its own cause. | Lampades balances at the first reaction, restored second allocation, nested Corp spending, both orders of click and credit reactions, trash and spend before a search, pool-empty damage before returning Networking |
-| Installs, rez, score and trash | Keep the reserved site, surviving installation and affected copies. Pay a selected forfeit and its balance together. Preserve individual disclosure in a single HQ loss. Count the actual destination after replacement. | Two HQ charges, Jemison at the forfeiture checkpoint, removed/reinstalled target, facedown peer view, simultaneous uninstall |
-| Bids, damage, tags and prevention | A bid owes the next bidder or reveal. A paid prevention returns to the exact pending hit or encounter. A prevention cost can itself create a hit. Mandatory prevention and an optional retention payment remain separate. | Nested damage and tags, first observer before reduction, last-credit tag removal, saved trace and psi bids |
-| Run initiation, tolls, movement, replacement and access | Keep committed destination and X. Observe the current site before entering or redirecting. Recheck protection, available cards and live totals at resolution. Keep the accessed copy in place while paying. If it moves during a reaction, close its access and retire the outstanding steal. | Cold Site Server, Rigged Results, Baker, Vamp and Wanton Destruction, simultaneous steal taxes, moving the paid agenda out of Archives, removal receipt |
-| Breaks and subroutines | Pay one activation and finish its reactions. Announce targets from the current legal set. After announcement an interrupt can invalidate individual rows. Do not substitute a different row or transfer a prepaid break to a different encounter. Remaining shortcut activations are unpaid. | E3 and interrupted grouped breaks, granted prefix loss, manual funding and signed restore |
-| Borrowed priority and nested runs | [Suspended priority](rules/src/run/forced.rs) parks the owning toll, break, installation or trash answer with its caller. A separately fired row returns at its own encounter depth. | Two tolls on the same ice, terminated external fire, repeated visits and saved outer decisions |
-| Simultaneous triggers, selections and replacements | Stack each seat's work in active-player order. Keep each occurrence and explicit player order. Inspect only instructions above the current caller when consuming an order or interrupt. Set comparisons apply only to the options that have no specified ordering. | Ordered siblings after a nested interruption, reversed Archives tools, repeated copies and grouped picks |
-| Turn, start, mission, raid, priority and automation | [Decision entry](rules/src/turns.rs) and [search](rules/src/turns/decision.rs) share the resolution loop. An early answer, Smart pass or signed plan is valid only when the corresponding ordinary decision is reached. | Scripted walks, restored direct and signed siblings, both seat projections, silent execution, mission and Heist fixtures |
+Start at the point where a choice can still change. A card definition
+selects the instruction. It does not specify how far an earlier choice
+continues to authorize work. Follow [the task](rules/src/effects.rs)
+through the corresponding [answer](rules/src/resolution/answer.rs),
+[funding](rules/src/pay.rs), [Runner prompt](rules/src/runner.rs) or
+[run window](rules/src/run.rs). Each row below identifies something to
+check independently of a second execution through the same interpreter.
+Save at the indicated wait and check the return in both branches.
+
+| Work | Fixed at the wait | What may change and where to return | Outcome checks |
+| --- | --- | --- | --- |
+| Ordinary and simultaneous observers | Event, subject, instruction ID and active seat's group | Loss of activity retires each unstarted occurrence, even below a child. Money and targets can return. A started instruction continues. | [Eligibility](rules/src/triggers/tests/eligibility.rs) covers derez, a return to the heap and income funding a sibling. [Team Sponsorship](rules/src/test_support/board/installation/conditions.rs) loses the third install. |
+| Delayed effects and captured instructions | The grant names an installation, a server or a firing | Losing the grantor need not end an earned effect. Moving the same ice preserves its installation. Reinstalling it ends the old grant. | [Leases](rules/src/test_support/board/agenda_audit/delayed.rs) keep their order after forfeiture. [Separate firings](rules/src/run/tests/fired.rs) keep their own removals. |
+| Persistent upgrades and run events | Original server, source and attack of each frame, including parked frames | Borrowed access can use that attack's persistent text. Another attack or off-run breach cannot. Blanking a new installation affects only that copy. | [Tucana, Matrix and a parked caller](rules/src/run/tests/upgrades.rs) check source identity, both payment decisions and one return. |
+| Ordering and shortcuts | Only the ordering or shortcut the player submitted | Resolve the next ordinary choice. A stopped order releases its own unpaid suffix. A child cannot use the parent's order or joint decline. | [Scheduled income](rules/src/triggers/schedule/tests.rs), [nested bypass and private picks](rules/src/triggers/schedule/tests/reactions.rs) and [prepared commands](server/src/native/matches/plan.rs) |
+| Activations, bids and funding | The selected X, exact accounts and remaining obligation | Collect one complete cost before its observers. Splitting an account, making two spends and buying a child effect have different returns. | [First observer balances](rules/src/run/tests/programs/selective.rs), [nested contests](rules/src/pay/tests/contests.rs) and [credit, click and trash ordering](rules/src/resolution/tests.rs) |
+| Installation, rez and score | A grant to install names a physical copy until placement. The resulting installation owns the benefit, even inside a trigger. | A reserved site survives review. A later installation cannot take the free rez. A paid forfeit stays paid. | [Both install paths](rules/src/corp/install/tests.rs), [replacement before funding](rules/src/pay/tests/recovery.rs) and [rez before disclosure](rules/src/current.rs) |
+| Movement, replacement and hidden selections | The chosen batch, origin and any costs already paid | Replace just the affected movement. Declining preserves unused protection. Disclose only the permitted cards and finish the surviving batch once. | [Hardware and trash batches](rules/src/runner/tests/protection.rs), [grip returns](rules/src/effects/tests/returns.rs) and [Archives and HQ alternatives](rules/src/run/replacement/tests.rs) |
+| Prevention, damage, tags and trace | Pending hit, contest and original eligible copies | The first trace reducer represents a set. Remove any copy that becomes inactive. A paid reduction stays with that trace. A nested hit shields its parent. | [Copy loss and paid reduction](rules/src/prevention/interrupt/tests/trace.rs), [nested windows](rules/src/prevention/interrupt/tests/windows.rs) and [funded prevention](rules/src/resolution/tests.rs) |
+| Encounter abilities | Activation, paid cost and encounter. First or last means a position until the effect is imminent. | Select from current rows, neighbors or breakers after payment. After announcement, keep surviving row IDs only. Stop future unpaid activations separately. | [Takobi, Surfer and edge breaks](rules/src/run/tests/programs.rs), [partial target loss](rules/src/run/tests/programs/selective.rs), [Baklan's spend and result](server/src/native/matches/transcript/tests/transactions/interactions.rs) |
+| Run, encounter and subroutine returns | Visit, encounter, firing and suspended answer | Resume the original toll or break once. A new encounter on the same ice cannot inherit it. An ice bonus also needs the same installation. | [Same-ice nesting](rules/src/run/tests/subroutines.rs) and [Stavka before and after payment reactions](rules/src/test_support/board/ice_rows/identity.rs) |
+| Breach, access and steal | Breach owns choices and visited slots. Attack owns steals, actual access count and run-wide modifiers. | An unpaid access fee can consume a slot without an access. Moving a paid agenda closes that steal. Extra breaches return to the original attack. | [Fee, exemption and server limits](rules/src/run/tests/upgrades.rs), [moving an agenda](rules/src/run/tests/prior_access.rs) and [two steals, one two-tag effect](rules/check.mjs) |
+| Access reactions | Accessed card, first or next occurrence, both players' groups, named waiver or prediction | Active player goes first. If a sibling moves the card, drop pending abilities on both sides. Finish an ability that began. Resume the breach once. | [Gang Sign and Film Critic](rules/src/runner/tests.rs), [waivers, predictions and The Horde](rules/src/run/tests/prior_access.rs), [game-long removal and turn-long trash](rules/src/test_support/rig/event_access.rs) |
+| Turn, mission, raid, priority and automatic play | Current answer owner and the policy for that seat | After a child finishes, check the next decision before passing or applying prepared input. End the game without running the remaining queue. | [Opening, first click and exit stops](rules/src/priority.rs), [rejected overlays](rules/src/resolution/tests.rs) and [signed, direct and silent transitions](server/src/native/matches/timeline/transitions.rs) |
+
+See [CR 1.12, 7.1.7, 9.2.8, 9.5–9.6 and 9.12](https://rules.nullsignal.games/).
+A receipt can link a visible payment and outcome across frames. It cannot
+establish that a cost was paid, choose an installation or locate a caller.
 
 ## Persistence
 
@@ -185,10 +203,27 @@ The access grant reader recognizes a captured steal waiver, trash,
 removal or prediction inside a pending Runner order. Capability bit 14
 follows the grant from the order prompt to a waiting sibling on the stack
 and clears on resolution or expiry. Readers without this support reject
-the checkpoint. Deploy and verify the reader before emitting these orders.
+the checkpoint. Reader `70f3f984f` precedes the writer. Keep that capability
+on every rollback target.
+
+The [access window](rules/src/run/breach.rs) consumes a next-access
+grant when it matches, including a number that will be checked only if
+its owner gets to reveal the card. Ongoing effects remain with their
+own play for the turn or the game. An older `ContinueAccess` resumes
+after its host and delayed agenda choices. Import an old heap marker
+as a turn grant and a removal title with its one-per-deck source.
+There is no way to infer an earlier first operation that an old save
+did not track when a different identity was active.
 
 Resume an old continuation at its actual remaining step. A split after
 Stealth may still owe a counter. A saved rez may already have forfeited.
+An old breaker boost still owes its saved power price. New target prompts
+owe zero. Old positional breaks retain a row hint. Recover the position
+only when the printing uniquely determines it. Bind an older ice bonus
+at live import against its own queued attack and current installation.
+An older breach can supply the original exempt root from its own state.
+It cannot recover a slot or an installation already discarded before saving.
+
 An earlier steal can still owe its printed cost. Check that remainder
 against the cards, clicks and damage the Runner can pay after the old
 spending reactions. If payment has become impossible, keep the earlier

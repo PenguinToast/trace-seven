@@ -1025,7 +1025,7 @@ impl Game {
                     lingering: self
                         .run
                         .iter()
-                        .flat_map(|r| &r.lingering)
+                        .flat_map(|r| r.persistent_upgrades())
                         .filter(|(id, _)| id == &s.id)
                         .map(|(_, source)| source.print)
                         .collect(),

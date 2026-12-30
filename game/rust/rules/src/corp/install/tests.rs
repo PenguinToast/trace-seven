@@ -35,6 +35,43 @@ fn at(g: &Game, card: Uid, site: &str) -> Option<Action> {
 }
 
 #[test]
+fn a_triggered_install_cannot_rez_a_later_installation_of_the_same_card() {
+    for record in [false, true] {
+        let mut g = table();
+        g.active = Corp;
+        g.side = Corp;
+        g.phase = Phase::Action;
+        g.corp.clicks = 3;
+        let source = install(&mut g, "new_construction");
+        let mut site = crate::Server::new("remote1".into());
+        let mut agenda = g.server_mut("hq").unwrap().root.pop().unwrap();
+        agenda.rezzed = false;
+        agenda.faceup = true;
+        agenda.advancement = 5;
+        site.root.push(agenda);
+        g.servers.push(site);
+        g.next_remote = 2;
+        let target = incoming(&mut g, "pad_campaign");
+        if record {
+            g.begin_recording();
+        }
+        g.trigger(source, Event::Advanced).unwrap();
+        g.settle().unwrap();
+        assert!(g.actions().contains(&Action::Select(target)));
+        let pool = g.corp.credits;
+        g.respond(Action::Select(target)).unwrap();
+        assert!(
+            g.server("remote2")
+                .unwrap()
+                .root
+                .iter()
+                .any(|p| p.uid == target)
+        );
+        assert_install_reward(&g, target, pool);
+    }
+}
+
+#[test]
 fn the_free_rez_is_for_the_installation_the_agenda_created() {
     use trace7_cards::{CorpEffect, Effect, Orders};
     let mut g = table();
@@ -55,18 +92,24 @@ fn the_free_rez_is_for_the_installation_the_agenda_created() {
     )
     .unwrap();
     g.install_corp(target, "new".into(), 0).unwrap();
-    let pool = g.corp.credits;
+    assert_install_reward(&g, target, g.corp.credits);
+}
+
+fn assert_install_reward(g: &Game, target: Uid, pool: i16) {
+    // Inject a movement at the install checkpoint. The normal player
+    // cannot take a click action in the middle of this trigger.
     for replace in [true, false] {
-        let mut b = restore(&g);
+        let mut b = g.clone();
         if replace {
-            let p = b.take(target).unwrap();
-            b.corp.hand.push(p);
+            let card = b.take(target).unwrap();
+            b.corp.hand.push(card);
             b.install_corp(target, "new".into(), 0).unwrap();
         }
-        let mut b = restore(&b);
-        b.settle().unwrap();
-        assert_eq!(b.piece(target).unwrap().rezzed, !replace);
-        assert_eq!(b.corp.credits, pool);
+        for mut branch in [restore(&b), b] {
+            branch.settle().unwrap();
+            assert_eq!(branch.piece(target).unwrap().rezzed, !replace);
+            assert_eq!(branch.corp.credits, pool);
+        }
     }
 }
 

@@ -723,9 +723,9 @@ pub enum Occurrence {
         card: Source,
         paid: i16,
     },
-    /// Committed X compared with the ice after all costs resolved. This
-    /// can be zero, and spending a trashed card's counters is no longer
-    /// observable as a change to an installed counter balance.
+    /// Compare committed X with the ice after all costs have resolved.
+    /// The payment is the parent counter debit unless X was zero or the
+    /// activation predates separate counter receipts.
     PowerCheck {
         target: Source,
         spent: i16,

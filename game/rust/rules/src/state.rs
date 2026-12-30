@@ -275,11 +275,11 @@ impl Piece {
         Ok(())
     }
 
-    pub(crate) fn spend_power(&mut self, count: u8) -> Result<()> {
-        if self.power < i16::from(count) {
+    pub(crate) fn spend_power(&mut self, count: i16) -> Result<()> {
+        if !(0..=self.power).contains(&count) {
             return Err("Insufficient power counters");
         }
-        self.power -= i16::from(count);
+        self.power -= count;
         if count > 0 {
             self.empty.power = self.power == 0;
         }
@@ -972,25 +972,19 @@ impl Game {
         self.handle(card)
     }
     pub(crate) fn spend_power(&mut self, uid: Uid, count: u8) -> Result<()> {
-        self.spend_power_for(uid, count, None).map(drop)
+        self.spend_power_for(uid, count.into(), None).map(drop)
     }
 
     pub(crate) fn spend_power_for(
         &mut self,
         uid: Uid,
-        count: u8,
+        count: i16,
         purpose: Option<CounterPurpose>,
     ) -> Result<Option<crate::EventRef>> {
         let p = self.piece_mut(uid).ok_or("Missing power target")?;
         p.spend_power(count)?;
         let (card, remaining) = (Source::from(&*p), p.power);
-        Ok(self.record_counter_for(
-            card,
-            CounterKind::Power,
-            -i16::from(count),
-            remaining,
-            purpose,
-        ))
+        Ok(self.record_counter_for(card, CounterKind::Power, -count, remaining, purpose))
     }
 
     pub fn handle(&self, card: &Piece) -> String {

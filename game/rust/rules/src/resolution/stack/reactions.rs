@@ -145,22 +145,30 @@ impl Stack {
     ) {
         use crate::triggers::{Loss, Observer};
         let uid = card.uid;
-        let lingering = run.is_some_and(|r| r.retains_observer(uid));
-        let runner = |t: &runner::Trigger| {
-            // A trace owns its original set of interchangeable reducers.
-            // The order entry represents the set, not the first copy.
-            t.source != uid
-                || (t.event == Event::BeforeTrace && crate::trace::reducer_print(card.print))
-                || !loss.ends(
-                    Observer::for_event(t.event, uid, run.and_then(|r| r.source)),
-                    card,
-                    lingering,
-                )
-        };
-        let corp = |t: &CorpInstruction, event, subject| {
-            t.source != uid || !loss.ends(t.observer(event, subject), card, lingering)
-        };
-        for frame in &mut self.pending {
+        for (slot, frame) in self.pending.iter_mut().enumerate() {
+            // A source can leave while a different access owns priority.
+            // Its parked instruction still belongs to the original window.
+            let run = crate::run::queued_run(run, slot);
+            let runner = |t: &runner::Trigger| {
+                // A trace owns its original set of interchangeable reducers.
+                // The order entry represents the set, not the first copy.
+                t.source != uid
+                    || (t.event == Event::BeforeTrace && crate::trace::reducer_print(card.print))
+                    || !loss.ends(
+                        Observer::for_event(t.event, uid, run.and_then(|r| r.source)),
+                        card,
+                        false,
+                    )
+            };
+            let corp = |t: &CorpInstruction, event, subject| {
+                t.source != uid
+                    || !loss.ends(
+                        t.observer(event, subject),
+                        card,
+                        run.and_then(|r| r.persistent_upgrade(uid, t.upgrade_handle))
+                            .is_some(),
+                    )
+            };
             match &mut frame.task {
                 Task::Triggers {
                     event,
@@ -168,6 +176,14 @@ impl Stack {
                     remaining,
                 } => remaining.retain(|t| corp(t, *event, *subject)),
                 Task::RunnerTriggers(group) => group.retain(runner),
+                // Keep an empty group final. A later trace captures its own
+                // copies and an already paid reduction has its own instruction.
+                Task::TraceBids {
+                    reducers: Some(copies),
+                    ..
+                } if loss.ends(Observer::Active, card, false) => {
+                    copies.retain(|copy| copy.uid != uid);
+                }
                 Task::CostObservers(group) => {
                     group.pending_mut().retain(runner);
                     if let super::super::cost::CostObservers::Collecting { corp: group, .. } = group

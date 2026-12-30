@@ -58,7 +58,7 @@ pub use install::{
 };
 pub(crate) use install::{InstallStage, after_program_trash};
 pub use install::{Suspended as SuspendedInstall, memory_cost};
-pub(crate) use reactions::{agenda_accessed, bypassed};
+pub(crate) use reactions::{access_reactions, bypassed};
 pub(crate) use returns::has_install;
 pub(crate) use routes::can_offer as can_offer_run;
 pub use routes::{choose_run, targets};
@@ -187,12 +187,17 @@ impl State {
 pub struct State {
     #[serde(skip_serializing_if = "crate::is_default")]
     pub(crate) stack: stack::Knowledge,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub(crate) access_from_heap: Vec<Uid>,
+    // Checkpoint projection only. The play itself lives in delayed.
+    #[serde(rename = "access_from_heap", skip_serializing_if = "Vec::is_empty")]
+    pub(crate) legacy_access: Vec<Uid>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) next_ice_tax: Option<(Uid, i16)>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) remove_on_access: Vec<crate::PrintId>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) access_removals: Vec<(crate::PrintId, crate::Source)>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) operation_access: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) memory_loss: Option<memory::Penalty>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -569,7 +574,10 @@ pub enum Pending {
     },
     BoostBreaker {
         source: Uid,
-        cost: u8,
+        // Earlier saves asked for a target before debiting this price.
+        // Today's paid instructions always arrive with nothing owed.
+        #[serde(rename = "cost")]
+        unpaid_power: u8,
         amount: i16,
         allow_ai: bool,
     },
@@ -1783,7 +1791,7 @@ fn use_ability(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
                 }),
                 _ => None,
             };
-            g.spend_power_for(uid, n, purpose)?;
+            g.spend_power_for(uid, n.into(), purpose)?;
             if g.piece(uid).ok_or(INVALID)?.power == 0 {
                 g.trigger(uid, Event::Emptied)?;
             }
@@ -2105,7 +2113,7 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
             }
             Pending::BoostBreaker {
                 source,
-                cost,
+                unpaid_power,
                 amount,
                 allow_ai,
             } => {
@@ -2115,7 +2123,9 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
                 if !g.boost_targets(allow_ai).any(|p| p.uid == target) {
                     return Err(INVALID);
                 }
-                g.spend_power(source, cost)?;
+                if unpaid_power > 0 {
+                    g.spend_power(source, unpaid_power)?;
+                }
                 g.grant_encounter_bonus(target, amount)?;
                 finish(g)
             }

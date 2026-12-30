@@ -554,14 +554,8 @@ impl Game {
         self.register_prefix(uid, print);
         if definition(print)
             .is_some_and(|d| d.modifiers.contains(&cards::Modifier::LimitOtherAccess))
-            && self.run.as_ref().is_some_and(|r| {
-                self.server(&r.server)
-                    .is_some_and(|site| site.root.iter().any(|p| p.uid == uid))
-            })
-            && !self.suppressed(uid)
-            && let Some(run) = &mut self.run
         {
-            run.limit_breach_on_rez(card);
+            self.snapshot_breach_limit();
         }
         self.during_event(receipt, |g| crate::pay::corp::refill_rezzed(g, uid));
         if print.card().kind == Kind::Ice {

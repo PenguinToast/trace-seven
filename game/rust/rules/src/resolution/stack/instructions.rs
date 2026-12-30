@@ -12,12 +12,14 @@ impl Game {
     pub(crate) fn bind_install_followups(&mut self, uid: Uid) -> Result<()> {
         use cards::Orders::{AfterInstall, DiscountedRez};
         let mut pending = Vec::new();
+        // An automatic destination inherits its triggering event. A picked
+        // destination often arrives through a new prompt with no event.
+        // Both instructions name the same incoming card explicitly.
         for (slot, task) in self.current_instructions() {
             match *task {
                 Task::Apply {
                     source,
                     effect: effect @ Effect::Corp(cards::CorpEffect::Orders(order)),
-                    event: None,
                     ..
                 } => {
                     match order {

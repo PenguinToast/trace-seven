@@ -364,6 +364,25 @@ fn baklan_waits_for_the_heap_replacement_then_checks_power_before_derez_reaction
             .unwrap()
             .origin;
         assert_eq!(cost.cause.source(), Some(tool));
+        let mut payments = first.iter().filter_map(|e| {
+            let crate::Occurrence::Counter {
+                card,
+                kind: crate::CounterKind::Power,
+                delta,
+                remaining,
+                ..
+            } = e.fact
+            else {
+                return None;
+            };
+            (card == tool && delta < 0).then_some((e.id, e.origin, delta, remaining))
+        });
+        let payment = payments.next();
+        assert_eq!(payment.is_some(), spent > 0);
+        if let Some((_, origin, delta, remaining)) = payment {
+            assert_eq!((origin, delta, remaining), (cost, -spent, 4 - spent));
+        }
+        assert!(payments.next().is_none());
 
         // The cost can remove the source before its instruction resumes.
         let mut b = b.reopen();
@@ -380,6 +399,7 @@ fn baklan_waits_for_the_heap_replacement_then_checks_power_before_derez_reaction
         });
         let check = events.next().unwrap();
         assert_eq!(check.origin, cost);
+        assert_eq!(check.parent, payment.map(|(id, ..)| id));
         assert_eq!(check.fact, PowerCheck { target, spent, met });
         if met {
             let derez = events.next().unwrap();

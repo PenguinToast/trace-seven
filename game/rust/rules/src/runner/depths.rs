@@ -364,7 +364,7 @@ fn spend_for_access(g: &mut Game, source: Uid, power: u8, count: u8) -> Result<(
     let server = g.run.as_ref().ok_or("Missing run")?.breach_server();
     let server = run::Run::access_central(server)?;
     let purpose = crate::CounterPurpose::Access { count, server };
-    g.spend_power_for(source, power, Some(purpose))?;
+    g.spend_power_for(source, power.into(), Some(purpose))?;
     g.run
         .as_mut()
         .ok_or("Missing run")?

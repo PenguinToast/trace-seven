@@ -639,14 +639,24 @@ impl Run {
         })
     }
 
-    pub(crate) fn retains_observer(&self, uid: Uid) -> bool {
-        self.lingering.iter().any(|(_, p)| p.uid == uid)
+    pub(crate) fn persistent_upgrade(
+        &self,
+        uid: Uid,
+        handle: Option<u64>,
+    ) -> Option<crate::Source> {
+        self.persistent_upgrades()
+            .iter()
+            .find_map(|(_, p)| (p.uid == uid && handle.is_none_or(|h| h == p.handle)).then_some(*p))
     }
 
     pub(crate) fn lose_observer(&mut self, card: crate::Source, loss: crate::triggers::Loss) {
         use crate::triggers::{Loss, Observer};
         let source = self.source;
-        let lingering = self.retains_observer(card.uid);
+        let lingering = self.persistent_upgrade(card.uid, None).is_some();
+        let original = lingering
+            && self
+                .persistent_upgrade(card.uid, Some(card.handle))
+                .is_some();
         let keep = |t: &Trigger| {
             // A delayed trash follows its target, independently of its source.
             if let RunEvent::Trash(target) = t.event {
@@ -659,7 +669,12 @@ impl Run {
                 RunEvent::Emit(e) if card.print.card().side == Side::Corp => Observer::Corp(e),
                 _ => t.observer(source),
             };
-            !loss.ends(observer, card, lingering)
+            let persists = match t.upgrade_handle {
+                None => lingering,
+                Some(h) if h != card.handle => return true,
+                Some(_) => original,
+            };
+            !loss.ends(observer, card, persists)
         };
         self.corp_end.retain(keep);
         for encounter in self.encounter_states_mut() {

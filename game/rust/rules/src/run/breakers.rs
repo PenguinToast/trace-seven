@@ -2646,9 +2646,16 @@ impl Game {
         // Keep the final effects below the paid interaction. If the cost
         // ends the encounter, they still apply to the original activation.
         self.effects(Side::Runner, source, after)?;
-        let checkpoint = self.before_cost();
-        self.effects(Side::Runner, source, cost)?;
-        paid.finish(self, checkpoint, source)
+        // X is paid while the source is still installed. Trashing it
+        // clears any unspent balance and can interrupt before the check.
+        cost::linked(
+            self,
+            |g| g.spend_power_for(source, spent, None),
+            |g, checkpoint| {
+                g.effects(Side::Runner, source, cost)?;
+                paid.finish(g, checkpoint, source)
+            },
+        )
     }
 }
 
@@ -2679,20 +2686,6 @@ pub(super) fn bound_ability(
     // duration and payment receipt as an ordinary granted pump.
     if let (Cost::Pay(cost), Interaction::BoostSelf(amount)) = (ability.cost, interaction) {
         return granted_pump(g, uid, grantor, cost, amount);
-    }
-    // A target choice must not spend a power counter until a legal target is confirmed.
-    if let (Cost::Power(cost), Interaction::BoostBreaker { amount, allow_ai }) =
-        (ability.cost, interaction)
-    {
-        return crate::runner::interrupt(
-            g,
-            crate::runner::Pending::BoostBreaker {
-                source: uid,
-                cost,
-                amount,
-                allow_ai,
-            },
-        );
     }
     let source = crate::Source::from(&*p);
     let paid = PaidInteraction::bind(active(g)?, source, target, grantor, index, interaction)?;
@@ -2749,9 +2742,8 @@ pub(super) fn bound_ability(
     paid.finish(g, checkpoint, uid)
 }
 
-/// Once a cost starts resolving, neither the target nor the instruction
-/// can be looked up again by position. A self-trash can remove the ability
-/// and a reaction can change or end the encounter before its effect.
+/// Payment binds the interaction and the encounter. Its instructions still
+/// address the current rows when they become imminent, after cost reactions.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub(crate) struct PaidInteraction {
     // Keep the four original fields in signing order. The event link is
@@ -2763,6 +2755,10 @@ pub(crate) struct PaidInteraction {
     instruction: Instruction,
     #[serde(default, skip_serializing_if = "crate::is_default")]
     owner: RunOwner,
+    // Old readers require BreakRow's numeric hint. Carry the actual
+    // positional instruction even if the paying card leaves all zones.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    edge: Option<trace7_cards::ability::Edge>,
 }
 
 /// Execution only. The card's price, prerequisites and menu callbacks
@@ -2776,6 +2772,7 @@ enum Instruction {
     SwapAdjacent,
     GrantSubtype,
     Sweep,
+    // Preserve the old readers' row hint. No row has been announced yet.
     BreakRow(RowId),
     Select(BreakLimit),
     TrashIce,
@@ -2801,6 +2798,25 @@ enum Instruction {
         spent: i16,
     },
     BreakExcept(RowId),
+    // Power alone has no observers on the current print, so this resolves
+    // inline and the existing target prompt is the first save boundary.
+    BoostBreaker {
+        amount: i16,
+        allow_ai: bool,
+    },
+}
+
+/// Both edge abilities are unique to their physical resource. Its printed
+/// instruction survives self-trash, even in checkpoints that stored only
+/// the original row. Never guess between several abilities by menu order.
+fn legacy_edge(g: &Game, source: Uid) -> Option<trace7_cards::ability::Edge> {
+    let text = definition(g.piece(source)?.id)?;
+    let mut edges = text.abilities.iter().filter_map(|a| match a.encounter()? {
+        Interaction::BreakEdge(edge) => Some(edge),
+        _ => None,
+    });
+    let edge = edges.next()?;
+    edges.next().is_none().then_some(edge)
 }
 
 impl PaidInteraction {
@@ -2823,6 +2839,7 @@ impl PaidInteraction {
             encounter,
             instruction,
             owner,
+            edge: None,
         }
     }
 
@@ -2914,7 +2931,9 @@ impl PaidInteraction {
         interaction: Interaction,
     ) -> Result<Self> {
         let instruction = match interaction {
-            Interaction::BoostBreaker { .. } => return Err("Expected a paid strength target"),
+            Interaction::BoostBreaker { amount, allow_ai } => {
+                Instruction::BoostBreaker { amount, allow_ai }
+            }
             Interaction::BoostSelf(_) => return Err("Expected a paid pump"),
             Interaction::PreventEnd(_) => Instruction::PreventEnd(source),
             Interaction::Infect(_) => Instruction::Infect,
@@ -2928,7 +2947,9 @@ impl PaidInteraction {
                     .index(run.subs.len())
                     .and_then(|i| run.row_id(i))
                     .ok_or("No subroutines")?;
-                Instruction::BreakRow(row)
+                let mut paid = Self::new(run, ice, Instruction::BreakRow(row));
+                paid.edge = Some(edge);
+                return Ok(paid);
             }
             Interaction::ManualBreak(_) => Instruction::Select(BreakLimit::Fixed(1)),
             Interaction::BreakType { count, .. } | Interaction::Break { count, .. } => {
@@ -2965,9 +2986,26 @@ impl PaidInteraction {
         let target = self.ice;
         match self.instruction {
             Instruction::Boost(n) => apply_boost(g, uid, n),
+            Instruction::BoostBreaker { amount, allow_ai } => {
+                if g.boost_targets(allow_ai).next().is_none() {
+                    return Ok(());
+                }
+                return crate::runner::interrupt(
+                    g,
+                    crate::runner::Pending::BoostBreaker {
+                        source: uid,
+                        unpaid_power: 0,
+                        amount,
+                        allow_ai,
+                    },
+                );
+            }
             Instruction::PreventEnd(source) => current(g)?.no_end = Some(source),
             Instruction::Infect => g.change_virus(target, 1)?,
             Instruction::SwapAdjacent => {
+                if g.encounter_neighbors().next().is_none() {
+                    return Ok(());
+                }
                 return crate::runner::interrupt(
                     g,
                     crate::runner::Pending::SwapAdjacent {
@@ -3005,10 +3043,18 @@ impl PaidInteraction {
                 after_activation(g, uid, AfterBreak::Done, indices, printed)?;
             }
             Instruction::BreakExcept(intent) => g.paid_break_except(uid, intent)?,
-            Instruction::BreakRow(id) => {
+            Instruction::BreakRow(hint) => {
+                // CR 9.5.7. A self-trash pays for "first" or "last". A
+                // cost reaction can change which row occupies that position.
+                // Only the subsequent guard window fixes the actual RowId.
+                let edge = self.edge.or_else(|| legacy_edge(g, uid));
                 let limits = g.break_limits(uid);
                 let r = current(g)?;
-                let Some(index) = r.row_index(id) else {
+                let index = match edge {
+                    Some(edge) => edge.index(r.subs.len()),
+                    None => r.row_index(hint),
+                };
+                let Some(index) = index else {
                     return Ok(());
                 };
                 let no_end = r.subroutine_end_prevented();

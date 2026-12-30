@@ -2224,9 +2224,12 @@ pub(crate) fn apply(
                 Destination::TrashForStrength(amount) => {
                     // A reaction to the trash may ask another question
                     // before the ice's strength can change.
-                    if g.active_run().is_some() {
-                        g.queue
-                            .push(crate::effects::Task::StrengthenIce { source, amount });
+                    if let Some(bound) = crate::effects::IceBonus::current(g, source) {
+                        g.queue.push(crate::effects::Task::StrengthenIce {
+                            source,
+                            amount,
+                            bound: Some(bound),
+                        });
                     }
                     g.trash_installed(Some(Corp), uid)?;
                 }

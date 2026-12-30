@@ -342,7 +342,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "by_any_means",
         &Definition {
             requires: &[Condition::FirstAction],
-            play: &[Effect::RunInstruction(Instruction::ActivateInHeap)],
+            play: &[Effect::DelayUntilTurnEnd],
             triggers: &[
                 crate::on_subject(Event::DelayedCardAccess, |uid| {
                     Effect::RunInstruction(Instruction::TrashAccess(uid))

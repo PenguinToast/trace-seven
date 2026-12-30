@@ -2698,6 +2698,51 @@ fn a_standalone_hq_breach_excludes_the_root_and_resumes_the_granting_ability() {
 }
 
 #[test]
+fn a_gang_sign_breach_gives_the_active_player_first_access_priority() {
+    for (active, damage_before_host) in [(Side::Corp, 2), (Runner, 0)] {
+        let mut g = table();
+        let sign = install(&mut g, "gang_sign");
+        let critic = install(&mut g, "film_critic");
+        g.corp.hand.truncate(1);
+        g.corp.hand[0].id = id("fetal_ai").unwrap();
+        let agenda = g.corp.hand[0].uid;
+        g.active = active;
+        g.side = active;
+        g.phase = Phase::Response;
+        let grip = g.runner.hand.len();
+        let credits = g.runner.credits;
+        // Keep the same parent below the breach while varying only turn priority.
+        g.effects(Runner, sign, &[Effect::Gain(3)]).unwrap();
+        g.trigger(sign, Event::Scored).unwrap();
+        g.settle().unwrap();
+        for pending in [restore(&g), g] {
+            assert_eq!(pending.side, Runner);
+            assert_eq!(pending.archives_tool_prompt(), Some((critic, agenda)));
+            assert_eq!(pending.runner.hand.len(), grip - damage_before_host);
+            assert_eq!(pending.runner.credits, credits);
+            for host in [true, false] {
+                let mut branch = pending.clone();
+                branch.apply(Action::Answer(host)).unwrap();
+                if !host {
+                    assert_eq!(branch.accessed_card(), Some(agenda));
+                    assert_eq!(branch.runner.hand.len(), grip - 2);
+                    assert_eq!(branch.runner.credits, credits);
+                    branch = restore(&branch);
+                    branch.apply(Action::Encounter(run::Choice::Leave)).unwrap();
+                }
+                let damage = if host { damage_before_host } else { 2 };
+                assert_eq!(branch.runner.hand.len(), grip - damage);
+                assert_eq!(branch.piece(agenda).unwrap().host, host.then_some(critic));
+                assert!(!branch.stolen_this_turn);
+                assert!(branch.run.is_none());
+                assert_eq!((branch.side, branch.phase), (active, Phase::Response));
+                assert_eq!(branch.runner.credits, credits + 3);
+            }
+        }
+    }
+}
+
+#[test]
 fn click_refunds_count_instances_but_never_include_spending() {
     let mut g = table();
     install(&mut g, "adjusted_chronotype");

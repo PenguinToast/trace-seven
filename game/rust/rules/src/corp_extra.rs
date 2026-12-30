@@ -112,44 +112,48 @@ pub(crate) fn score_reactions(
     waited: bool,
 ) -> Result<()> {
     let mut pending = Vec::new();
-    let mut add = |p: &Piece, event| {
+    let add = |pending: &mut Vec<_>, p: &Piece, event| {
         if g.matches_trigger(p, event) {
-            pending.push(crate::triggers::CorpInstruction::new(p.uid, event));
+            pending.push(crate::triggers::CorpInstruction::observing(p.into(), event));
         }
     };
     let scored = g.piece(agenda).ok_or("Missing scored agenda")?;
-    add(scored, Event::Scored);
-    add(&g.corp.identity, Event::Scored);
+    add(&mut pending, scored, Event::Scored);
+    add(&mut pending, &g.corp.identity, Event::Scored);
     if !g
         .corp
         .scored
         .iter()
         .any(|p| p.uid != agenda && p.id.card().title == scored.id.card().title)
     {
-        add(&g.corp.identity, Event::FirstScoredTitle);
+        add(&mut pending, &g.corp.identity, Event::FirstScoredTitle);
     }
     if waited {
-        add(&g.corp.identity, Event::ScoredWithoutInstallOrAdvance);
+        add(
+            &mut pending,
+            &g.corp.identity,
+            Event::ScoredWithoutInstallOrAdvance,
+        );
     }
     for (i, site) in g.servers.iter().enumerate() {
         for p in site.root.iter().filter(|p| p.rezzed) {
-            add(p, Event::AgendaScored);
+            add(&mut pending, p, Event::AgendaScored);
             if first {
-                add(p, Event::FirstAgenda);
+                add(&mut pending, p, Event::FirstAgenda);
             }
             if Some(i) == origin {
-                add(p, Event::ScoredFromServer);
+                add(&mut pending, p, Event::ScoredFromServer);
             }
         }
         if Some(i) == origin {
-            for p in site
-                .ice
-                .iter()
-                .filter(|p| p.rezzed)
-                .chain(g.persistent_observers(&site.id, Event::ScoredFromServer))
-            {
-                add(p, Event::ScoredFromServer);
+            for p in site.ice.iter().filter(|p| p.rezzed) {
+                add(&mut pending, p, Event::ScoredFromServer);
             }
+            let event = Event::ScoredFromServer;
+            pending.extend(
+                g.persistent_observers(&site.id, event)
+                    .map(|source| crate::triggers::CorpInstruction::observing(source, event)),
+            );
         }
     }
     for p in g
@@ -157,7 +161,7 @@ pub(crate) fn score_reactions(
         .chain(g.current(Corp))
         .chain(g.archive_observers(Event::AgendaScored))
     {
-        add(p, Event::AgendaScored);
+        add(&mut pending, p, Event::AgendaScored);
     }
     g.simultaneous(
         |g| {
@@ -186,7 +190,7 @@ pub(crate) fn steal_reactions(
     let mut corp = Vec::new();
     let mut add = |p: &Piece, event| {
         if g.matches_subject(p, event, Some(agenda)) {
-            corp.push(CorpInstruction::new(p.uid, event));
+            corp.push(CorpInstruction::observing(p.into(), event));
         }
     };
     if !suppressed {
@@ -211,9 +215,10 @@ pub(crate) fn steal_reactions(
         add(p, AgendaStolen);
     }
     if let Some(i) = origin {
-        for p in g.persistent_observers(&g.servers[i].id, StolenFromServer) {
-            add(p, StolenFromServer);
-        }
+        corp.extend(
+            g.persistent_observers(&g.servers[i].id, StolenFromServer)
+                .map(|source| CorpInstruction::observing(source, StolenFromServer)),
+        );
     }
     let mut runner = Vec::new();
     for p in runner::active(g) {

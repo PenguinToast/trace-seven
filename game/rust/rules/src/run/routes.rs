@@ -659,6 +659,7 @@ fn other_root_ids<'a>(g: &'a Game, r: &'a Run) -> impl Iterator<Item = Uid> + 'a
         .iter()
         .filter(|s| s.id != r.server)
         .flat_map(|s| s.root_cards().map(|p| p.uid))
+        .filter(|&uid| g.may_access_installation(uid))
         .filter(|uid| r.access_only.is_empty() || r.access_only.contains(uid))
 }
 

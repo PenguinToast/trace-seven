@@ -90,7 +90,11 @@ impl Game {
                 .run
                 .as_ref()
                 .map_or(0, |r| i16::try_from(r.rd_accessed).unwrap_or(i16::MAX)),
-            stole_during_run: self.run.as_ref().is_some_and(|r| r.stolen),
+            stole_during_run: self
+                .run
+                .as_ref()
+                .and_then(|r| r.attack())
+                .is_some_and(|r| r.stolen),
             physical_advancement: piece.advancement.max(0) as usize,
             advancement: if event == Event::Scored {
                 piece.scored_advancement
@@ -108,7 +112,7 @@ impl Game {
                         "rd" => self.corp.deck.len(),
                         _ => return true,
                     };
-                    r.one_other.is_some()
+                    self.access_limiter().is_some()
                         || r.access_limit.is_some()
                         || run::remaining(self) >= size
                 }),

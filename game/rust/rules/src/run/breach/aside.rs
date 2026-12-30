@@ -62,9 +62,10 @@ impl Game {
 
 fn choices(g: &Game) -> impl Iterator<Item = Uid> {
     let first = g.runner_state.aside.as_ref().and_then(|s| s.first);
+    let allowed = g.required_access_source().is_none();
     g.aside_pieces()
         .map(|p| p.uid)
-        .filter(move |uid| Some(*uid) != first)
+        .filter(move |uid| allowed && Some(*uid) != first)
 }
 
 pub(crate) fn options(g: &Game, step: Aside, out: &mut Vec<Action>) {
@@ -136,7 +137,7 @@ pub(crate) fn set_aside(g: &mut Game, source: Uid, n: u8, second: bool) -> Resul
         grip: None,
     });
 
-    if g.run.as_ref().is_some_and(|r| !r.access_only.is_empty()) {
+    if g.run.as_ref().is_some_and(|r| !r.access_only.is_empty()) || choices(g).next().is_none() {
         return finish(g);
     }
     g.ask(

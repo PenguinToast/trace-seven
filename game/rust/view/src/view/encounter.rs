@@ -582,7 +582,8 @@ impl Board<'_> {
             Window::SelectAccess if r.direct_accesses.is_some() => msg("Access").prompt(v),
             Window::SelectAccess => {
                 let next = r.index as i32 + 1;
-                let label = if r.access_limit.is_none() && r.one_other.is_none() {
+                let limiter = g.access_limiter();
+                let label = if r.access_limit.is_none() && limiter.is_none() {
                     Message::from_text(
                         trace7_cards::ability::Text::Numbers(
                             "Choose access {0} of {1}",
@@ -595,8 +596,8 @@ impl Board<'_> {
                     number("Choose access {0}", next)
                 };
                 server(r.breach_server()).join(" · ", label).prompt(v);
-                if let Some((_, source)) = r.one_other {
-                    let hint = nested("{0} limits you to 1 other card.", printed(source));
+                if let Some(source) = limiter {
+                    let hint = nested("{0} limits you to 1 other card.", printed(source.print));
                     v.selection.hint = Some(hint);
                 }
             }

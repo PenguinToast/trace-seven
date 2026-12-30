@@ -67,6 +67,10 @@ fn trashing_the_first_operation_retires_only_its_own_access_obligations() {
 
     breach(&mut g, "rd");
     let mut g = restore(&g);
+    let order = Action::Runner(crate::runner::Choice::Order(g.runner.identity.uid));
+    assert_eq!(g.actions().len(), 2);
+    assert!(g.actions().contains(&order));
+    g.apply(order).unwrap();
     assert_eq!(g.corp.discard.len(), 1);
     assert_eq!(g.corp.discard[0].id, operation);
     assert_eq!(g.runner.credits, credits);

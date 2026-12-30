@@ -184,7 +184,7 @@ impl Game {
     pub fn trash_cost(&self, target: &Piece) -> Option<i16> {
         let mut printed = target.id.card().trash?;
         if target.id.card().kind == crate::Kind::Asset
-            && let Some(run) = &self.run
+            && let Some(run) = self.active_run()
         {
             printed += run.asset_trash_tax;
         }
@@ -198,7 +198,7 @@ impl Game {
             }
         }
         if asset && let Some(run) = &self.run {
-            for (site, source) in &run.lingering {
+            for (site, source) in run.persistent_upgrades() {
                 if self
                     .server(site)
                     .is_some_and(|s| s.root.iter().any(|p| p.uid == target.uid))

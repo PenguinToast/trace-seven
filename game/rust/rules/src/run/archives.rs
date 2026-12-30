@@ -113,11 +113,7 @@ impl Game {
         let mut p = self.detach(card)?;
         // Hosting does not trash the accessed card. A persistent access
         // restriction therefore ends when its source leaves the root.
-        if let Some(run) = &mut self.run
-            && run.one_other.is_some_and(|(source, _)| source == card)
-        {
-            run.one_other = None;
-        }
+        self.snapshot_breach_limit();
         p.host = Some(host.uid);
         p.faceup = true;
         p.rezzed = false;
@@ -198,7 +194,7 @@ impl Game {
             r.breach_server() == "archives"
                 && r.direct_accesses.is_none()
                 && r.access_penalty == 0
-                && r.one_other.is_none()
+                && self.access_limiter().is_none()
                 && r.access_limit.is_none()
                 && !r.single_access
         })
@@ -248,7 +244,7 @@ impl Game {
             .find(|p| p.uid == uid && p.faceup)?;
         let agenda = p.id.card().kind == Kind::Agenda;
         let predictable = super::instructions::matching_offer(self, uid).is_none();
-        let bypass = self.runner_state.remove_on_access.contains(&p.id)
+        let bypass = self.runner_state.access_removal(p.id).is_some()
             || (agenda && run.free_steals.iter().any(|(named, _)| *named == p.id));
         let known = predictable
             && !bypass
@@ -292,7 +288,7 @@ impl Game {
                 safe: true,
             });
         }
-        if agenda && !bypass {
+        if agenda {
             for source in self.agenda_hosts(uid) {
                 tools.push(ArchiveTool {
                     source,
@@ -300,7 +296,7 @@ impl Game {
                     price: 0,
                     replace: false,
                     remove: false,
-                    safe: known && self.runner_state.delayed.is_empty(),
+                    safe: known && !self.runner_state.has_agenda_grant(),
                 });
             }
         }

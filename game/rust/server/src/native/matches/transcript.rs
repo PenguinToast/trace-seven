@@ -69,7 +69,22 @@ fn click_message(n: u16) -> Value {
     json!({"key":key,"args":{"n":n}})
 }
 
-fn power_check(spent: i16, source: Option<PrintId>, derezzed: Option<Source>) -> Value {
+fn power_check(
+    w: &Writer<'_>,
+    check: &JournalEntry,
+    spent: i16,
+    source: Option<PrintId>,
+    derezzed: Option<Source>,
+) -> Value {
+    let result = match derezzed {
+        Some(card) => json!({"key": "Derezzed {card}", "args": {"card": title(card)}}),
+        None => language::msg("No derez"),
+    };
+    // A replacement decision in an earlier frame already disclosed the
+    // payment. A zero price or an older save has no separate debit.
+    if spent > 0 && check.parent.is_some() && w.parent_of(check).is_none() {
+        return attributed(result, source);
+    }
     let key = if spent == 1 {
         "{n} power counter"
     } else {
@@ -78,10 +93,7 @@ fn power_check(spent: i16, source: Option<PrintId>, derezzed: Option<Source>) ->
     let counter = json!({"key": key, "args": {"n": spent}});
     let mut parts = vec![json!({"key": "Runner spends {counter}", "args": {"counter": counter}})];
     parts.extend(source.map(printed_title));
-    parts.push(match derezzed {
-        Some(card) => json!({"key": "Derezzed {card}", "args": {"card": title(card)}}),
-        None => language::msg("No derez"),
-    });
+    parts.push(result);
     join(parts)
 }
 
@@ -316,6 +328,21 @@ pub(super) fn render(
             }
         }
         match entry.fact {
+            // Fold only this check's own debit into its result. If the
+            // check is still pending, show the spend immediately.
+            Fact::Counter {
+                kind: CounterKind::Power,
+                delta,
+                ..
+            } if delta < 0
+                && events.journal[i + 1..].iter().any(|e| {
+                    e.parent == Some(entry.id)
+                        && e.origin == entry.origin
+                        && matches!(e.fact, Fact::PowerCheck { spent, .. } if spent == -delta)
+                }) =>
+            {
+                continue;
+            }
             Fact::HandToDeck(_) | Fact::DiscardToDeck(_) => {
                 placements.push(entry);
                 continue;
@@ -1755,7 +1782,7 @@ fn fact(
             row(
                 "other",
                 Some(Side::Runner),
-                power_check(*spent, origin, None),
+                power_check(w, entry, *spent, origin, None),
             ),
             json!({"kind":"effect","type":"board"}),
         ),
@@ -1797,7 +1824,7 @@ fn fact(
                 } = parent.fact
                 && target == *card
             {
-                power_check(spent, via, Some(*card))
+                power_check(w, parent, spent, via, Some(*card))
             } else {
                 attributed(message, via)
             };

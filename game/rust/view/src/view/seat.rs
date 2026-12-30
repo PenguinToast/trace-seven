@@ -108,7 +108,7 @@ impl Board<'_> {
         out["servers"] = g.servers.iter().map(|s| {
             let mut site = json!({"id":s.id, "marked":g.runner_state.mark.as_deref()==Some(&s.id), "label":server_label(&s.id)});
             if let Some(r) = &g.run {
-                let upgrades: Vec<_> = r.lingering.iter().filter(|(id,_)| id == &s.id).map(|(_,source)| source.print.name()).collect();
+                let upgrades: Vec<_> = r.persistent_upgrades().iter().filter(|(id,_)| id == &s.id).map(|(_,source)| source.print.name()).collect();
                 if !upgrades.is_empty() { site["persistentUpgrades"] = upgrades.into(); }
             }
             site["root"]=self.installed(s.root.iter());

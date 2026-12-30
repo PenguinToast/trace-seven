@@ -521,6 +521,8 @@ struct Trigger {
     binding: crate::triggers::Binding,
     uid: Uid,
     event: RunEvent,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    upgrade_handle: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -596,10 +598,10 @@ pub struct Run {
     /// This is separate from the original run that owns a subsequent steal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) suppressor: Option<crate::EventRef>,
-    /// Capture at breach. Moving or trashing the source during an access
-    /// cannot expand this breach, and only the physical source is exempt.
+    /// Compatibility snapshot for readers that applied the restriction
+    /// per breach. Current decisions use the attack's live access limiter.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub one_other: Option<(Uid, crate::PrintId)>,
+    one_other: Option<(Uid, crate::PrintId)>,
     pub access: Option<Uid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prior_access: Option<Box<PriorAccess>>,
@@ -608,6 +610,10 @@ pub struct Run {
     /// The local breach index can advance even if an access fee goes unpaid.
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub(crate) actual_accesses: usize,
+    /// The limiting upgrade itself is exempt. A direct access can finish
+    /// before the first breach, which has its own independent seen cards.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    only_accessed_upgrade: Option<crate::Source>,
     /// Accessing an upgrade in the root does not count as seeing a card
     /// from the deck. This survives multiple breaches on the same run.
     #[serde(default, skip_serializing_if = "crate::is_default")]
@@ -801,7 +807,7 @@ pub struct Run {
     /// Original site and physical source at access. Only the printed
     /// persistent modifiers and reactions survive removal from play.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub lingering: Vec<(String, crate::Source)>,
+    pub(crate) lingering: Vec<(String, crate::Source)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub protected_prints: Vec<(crate::PrintId, crate::Source)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1155,6 +1161,7 @@ impl Run {
 mod owner;
 pub use owner::EncounterOwner;
 pub use owner::RunOwner;
+pub(crate) use owner::queued_run;
 
 fn active(g: &Game) -> Result<&Run> {
     g.run.as_ref().ok_or("Missing run")
@@ -1452,6 +1459,13 @@ impl Run {
         Some(&self.attack()?.server)
     }
 
+    /// CR 9.12.5. The original server stays fixed and the creating attack
+    /// owns the effect through its end reactions. A borrowed access can
+    /// use it. An unrelated access or a follow-up attack cannot.
+    pub fn persistent_upgrades(&self) -> &[(String, crate::Source)] {
+        self.attack().map_or(&[], |r| &r.lingering)
+    }
+
     /// Only a nested breach borrowing this attack inherits title protection.
     /// An unrelated access can have a suspended attack of its own.
     pub(crate) fn copy_protections(
@@ -1521,12 +1535,6 @@ impl Run {
     pub fn is_deferred_rd(&self, target: Uid) -> bool {
         std::iter::successors(Some(self), |r| r.suspended.as_deref())
             .any(|r| r.deferred_rd.iter().any(|&(_, uid)| uid == target))
-    }
-
-    pub(crate) fn limit_breach_on_rez(&mut self, source: crate::Source) {
-        if self.active_breach.is_some() {
-            self.one_other = Some((source.uid, source.print));
-        }
     }
 
     pub fn access_blocked(&self) -> bool {
@@ -1614,6 +1622,9 @@ pub(crate) fn breach_hq_first(g: &mut Game, uid: Uid) -> Result<()> {
 
 /// A single direct access does not breach a server or inherit a run target.
 pub(crate) fn access_random_hq(g: &mut Game) -> Result<()> {
+    if g.required_access_source().is_some() {
+        return Ok(());
+    }
     interrupt(g, "hq", true, g.active_run().is_some())?;
     let r = current(g)?;
     r.single_access = true;
@@ -1634,6 +1645,9 @@ pub(crate) fn access_root(g: &mut Game, uid: Uid) -> Result<()> {
 }
 
 pub(crate) fn access_installed(g: &mut Game, uid: Uid) -> Result<()> {
+    if !g.may_access_installation(uid) {
+        return Ok(());
+    }
     let site = g
         .servers
         .iter()
@@ -1714,6 +1728,7 @@ fn open_window(
         prior_access: None,
         index: 0,
         actual_accesses: 0,
+        only_accessed_upgrade: None,
         rd_accessed: 0,
         hq_accessed: 0,
         rezzed_on_approach: Vec::new(),
@@ -2096,9 +2111,8 @@ impl Game {
     /// Losing abilities depends on the current root, not the original
     /// server or the cards installed when the run started.
     pub fn run_suppresses(&self, uid: Uid) -> bool {
-        self.run.as_ref().is_some_and(|r| {
+        self.active_run().is_some_and(|r| {
             r.spec.suppress_root
-                && r.phase != Window::RunEnd
                 && self
                     .server(&r.server)
                     .is_some_and(|s| s.root.iter().any(|p| p.uid == uid))
@@ -2625,7 +2639,11 @@ pub fn effect(g: &mut Game, source: Uid, instruction: Effect) -> Result<()> {
         Effect::AtRunSuccess => delayed::at_success(g, source)?,
         Effect::OnNextEncounter { strength } => delayed::mark_next(g, source, strength)?,
 
-        Effect::RunAssetTrashTax(n) => current(g)?.asset_trash_tax += n,
+        Effect::RunAssetTrashTax(n) => {
+            if let Some(run) = g.active_run_mut() {
+                run.asset_trash_tax += n;
+            }
+        }
         Effect::LoseClicksOrEnd(n) => {
             if g.runner.clicks < n {
                 return end_from_card(g, source);

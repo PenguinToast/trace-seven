@@ -421,6 +421,30 @@ fn noise_mills_the_top_copy_facedown() {
     assert!(!piece(&b, top).faceup);
 }
 
+#[test]
+fn rebirth_does_not_restart_the_first_operation_of_the_turn() {
+    for earlier in [true, false] {
+        let mut b = with_identity("noise_hacker_extraordinaire");
+        let copy = top(&mut b, "hedge_fund");
+        if earlier {
+            b.run("rd");
+            resolve(&mut b, |_, _| None);
+            assert!(has(&b.game.corp.deck, copy));
+        }
+        play(&mut b, "rebirth");
+        exact(
+            &mut b,
+            Action::Name(id("edward_kim_humanitys_hammer").unwrap()),
+        );
+        resolve(&mut b, |_, _| None);
+        let mut b = b.reopen();
+        b.run("rd");
+        resolve(&mut b, |_, _| None);
+        assert_eq!(has(&b.game.corp.discard, copy), !earlier);
+        assert_eq!(has(&b.game.corp.deck, copy), earlier);
+    }
+}
+
 fn change_identity_after_installing(program: &str) -> (Board, Uid, String) {
     let mut b = with_identity("kabonesa_wu_netspace_thrillseeker");
     let wu = b.game.runner.identity.uid;

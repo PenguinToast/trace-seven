@@ -2934,5 +2934,14 @@
     "changes": [
       "If your browser translates the page, the board now stays open when your available actions change."
     ]
+  },
+  {
+    "id": "multi-server-runs-and-power-spends",
+    "title": "Runs across multiple servers",
+    "changes": [
+      "When a run lets you breach another server, agendas stolen there now count for abilities that trigger when the run ends.",
+      "During an encounter, you now see the power counters you spent before you choose which icebreaker to boost.",
+      "When several of your abilities trigger on access, you can choose to host an agenda before another ability trashes it."
+    ]
   }
 ]

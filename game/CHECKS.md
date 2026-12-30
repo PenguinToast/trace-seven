@@ -171,6 +171,61 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Pending abilities and access timing · December 30, 2026
+
+The [ownership inventory](rust/RESOLUTION.md#ownership-inventory)
+links each kind of wait to expected legal choices, charges and returns.
+The audit grouped 682 variants from 62 runtime and control enums. Those
+counts measure what was reviewed. A catalog walk cannot by itself tell
+whether all drivers agreed on the wrong result.
+
+- Temporary blanking retires only the affected trace reducers. Already
+  paid reductions stand. A parked caller keeps its own persistent upgrades.
+  Reinstallation gives neither an old free rez nor an ice strength bonus.
+- Takobi spends two of three power before showing the breaker choice.
+  Baklan's selected spend survives trash replacement. A paid edge break
+  reads the current position in the same encounter. Tests inject changes
+  at these waits to distinguish target timing from a second activation.
+- In the extra-breach checks, two steals lead to one two-tag consequence.
+  An access fee declined before seeing the card does not spend the
+  attack's actual access allowance.
+- Recovering By Any Means with Déjà Vu leaves the turn effect in force.
+  Film Critic can end the access before a pending ability triggers.
+  Once By Any Means starts, both the trash and the damage resolve.
+  The [priority pair](rust/rules/src/runner/tests.rs) checks two net
+  damage before hosting on the Corp turn and zero when hosting first
+  on the Runner turn. Both branches return to the same parent once.
+
+The full rules suite passed 6,177 tests. The native server passed 1,352
+standard tests and 136 selected checks against disposable PostgreSQL.
+The extended recovery search covered 6,852 replies and 1,405 stale
+choices. The scripted driver matched 206 games and 3,488 seat views
+through restore. The first attempt used different puzzle and binding
+seeds in two new branches. Giving each branch a matching ID and seed
+restored identical handles. Paid timing passed 50 scripts covering
+566 decisions and 39 outcomes.
+
+In an isolated compatibility check, the candidate saved an order for
+a free steal or hosting, then a second decision after selecting the host.
+Reader `21a73270c` resumed and replayed both positions. The encoded
+offers and both seat views matched. The reader saved the second decision
+again and the candidate completed both answers from that save. Build
+444 rejected both new pauses for resume and playback, as intended.
+
+The unfiltered history walk checked 2,709 prints, 24,968 seat views
+and 24,893 seat events. Four disjoint print lists covered 109,152
+action transitions across 12,369 positions with choices. The 92
+paired AI results were byte-identical to the preceding deal set.
+The AI library passed 2,429 tests. Clippy reported the same 37
+diagnostics as the previous comparison after normalizing line numbers.
+
+The synthetic native-board checks exercised Film Critic ordering,
+Takobi targeting, Flagship's access hint and the second extra-breach
+steal in 45 Chromium and 35 WebKit profiles. They checked reachability
+and the submitted key on short landscape phones, all iPhone Duo sizes,
+tablets and desktops, with fold, safe-area and mixed-input variants.
+These were headless browser profiles. Physical devices were not used.
+
 ### Suspended access reader · December 30, 2026
 
 The [order recovery check](rust/rules/src/runner/reactions.rs) starts

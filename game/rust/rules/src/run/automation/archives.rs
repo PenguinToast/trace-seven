@@ -17,13 +17,13 @@ impl Game {
         use AccessOrder::*;
         // No eligibility or price queries against an unknown title.
         if !p.faceup
-            || self.runner_state.remove_on_access.contains(&p.id)
+            || self.runner_state.access_removal(p.id).is_some()
             || !r.predictions.is_empty()
             || r.trash_next_access.is_some()
             || self.hosts_on_access(p).next().is_some()
             || self.before_archives_access(p.uid).next().is_some()
             || (p.id.card().kind == Kind::Operation
-                && self.runner.identity.used != Some(self.serial)
+                && self.first_operation_available()
                 && self.matches_trigger(&self.runner.identity, Event::FirstOperationAccess))
         {
             return Choose;

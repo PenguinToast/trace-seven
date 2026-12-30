@@ -104,7 +104,8 @@ pub(crate) fn start(g: &mut Game, source: Uid, rule: Rule) -> Result<()> {
         DerezUpTo(n) if derez_targets(g, n).next().is_some() => return ask(g, source, rule),
         SecretBid => return ask(g, source, rule),
         ChooseBypass if g.servers.iter().any(|s| !s.ice.is_empty()) => return ask(g, source, rule),
-        ActivateInHeap => g.runner_state.access_from_heap.push(source),
+        // Old saves can still have this play instruction in flight.
+        ActivateInHeap => g.delay_effect(source, None)?,
         TrashAccess(uid) => trash(g, uid)?,
         TrashUnlessProtected(target) if g.accessed_card() == Some(target) => {
             if g.corp.discard.iter().any(|p| p.uid == target) {
@@ -127,7 +128,8 @@ pub(crate) fn start(g: &mut Game, source: Uid, rule: Rule) -> Result<()> {
         }
         RemovePrint(uid) if g.accessed_card() == Some(uid) => {
             let print = g.piece(uid).ok_or("Missing accessed card")?.id;
-            g.runner_state.remove_on_access.push(print);
+            let owner = g.piece(source).ok_or("Missing removal source")?.into();
+            g.runner_state.access_removals.push((print, owner));
             remove(g, uid)?;
         }
         TrashDefenses => {
@@ -435,28 +437,16 @@ pub(super) fn remove(g: &mut Game, uid: Uid) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn accessed(g: &mut Game, uid: Uid, kind: Kind) -> Result<()> {
-    if kind != Kind::Agenda
-        && let Some(r) = g.run.as_ref().filter(|r| !r.claimed_nonagenda)
-        && let Some(source) = r.source.and_then(|u| g.piece(u))
-    {
-        let candidate = if r.successful
-            && !super::central(&r.server)
-            && g.matches_trigger(source, Event::OwnFirstRemoteNonAgenda)
-        {
-            Some(Event::OwnFirstRemoteNonAgenda)
-        } else if g.matches_trigger(source, Event::OwnFirstNonAgenda) {
-            Some(Event::OwnFirstNonAgenda)
-        } else {
-            None
-        };
-        if let Some(event) = candidate {
-            let actor = source.uid;
-            current(g)?.claimed_nonagenda = true;
-            g.trigger_on(actor, event, Some(uid))?;
-        }
-    }
-    Ok(())
+pub(super) fn accessed(g: &mut Game, uid: Uid) -> Option<crate::runner::Trigger> {
+    let attack = g.active_run().filter(|r| !r.claimed_nonagenda)?;
+    let source = g.piece(attack.source?)?;
+    let reaction = |event| crate::runner::Trigger::new(g, source, event, Some(uid));
+    let trigger = (attack.successful && !super::central(&attack.server))
+        .then(|| reaction(Event::OwnFirstRemoteNonAgenda))
+        .flatten()
+        .or_else(|| reaction(Event::OwnFirstNonAgenda))?;
+    g.active_run_mut()?.claimed_nonagenda = true;
+    Some(trigger)
 }
 
 /// Only counts and ordering options cross the table. Values 0 and 1 preserve

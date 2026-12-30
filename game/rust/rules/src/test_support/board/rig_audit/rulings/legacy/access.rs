@@ -375,7 +375,7 @@ fn by_any_means_preempts_access_traps_but_allows_steals_in_archives() {
     edit(&mut b, trap).advancement = 2;
     let source = cast(&mut b, "by_any_means", &[]);
     assert!(has(&b.game.runner.discard, source));
-    assert!(b.game.runner_state.access_from_heap.contains(&source));
+    assert!(b.game.runner_state.repeated_access_sources().eq([source]));
     grip(&mut b, "sure_gamble", 3);
     let credits = b.game.corp.credits;
     let ice = hand(&mut b, "archangel");

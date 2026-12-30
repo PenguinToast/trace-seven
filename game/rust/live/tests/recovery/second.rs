@@ -218,7 +218,7 @@ pub(super) fn resume(
             },
             "boost" => Pending::BoostBreaker {
                 source,
-                cost: 2,
+                unpaid_power: 2,
                 amount: 3,
                 allow_ai: false,
             },

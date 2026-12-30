@@ -340,6 +340,12 @@ impl Game {
     /// older readers. The duplicated rows exist only in this projection.
     pub(crate) fn checkpoint_runner(&self) -> Cow<'_, runner::State> {
         let mut state = Cow::Borrowed(&self.runner_state);
+        for &(print, _) in &self.runner_state.access_removals {
+            state.to_mut().remove_on_access.push(print);
+        }
+        for uid in self.runner_state.repeated_access_sources() {
+            state.to_mut().legacy_access.push(uid);
+        }
         if self.heap_prompt().is_some() {
             for target in self.deferred_targets() {
                 state
@@ -349,6 +355,43 @@ impl Game {
             }
         }
         state
+    }
+
+    // The old field named only the printed target. Its sole generator
+    // is limited to one per deck. Never consult an optional event log.
+    fn import_removal_grants(&mut self) -> Result<()> {
+        let prints = std::mem::take(&mut self.runner_state.remove_on_access);
+        if prints.is_empty()
+            || self
+                .runner_state
+                .access_removals
+                .iter()
+                .map(|&(p, _)| p)
+                .eq(prints.iter().copied())
+        {
+            return Ok(());
+        }
+        if !self.runner_state.access_removals.is_empty() {
+            return Err("Inconsistent access removals");
+        }
+        let source = self
+            .runner
+            .pieces()
+            .chain(&self.rig)
+            .chain(&self.hosted)
+            .find(|p| {
+                crate::definition(p.id).is_some_and(|d| {
+                    d.triggers
+                        .iter()
+                        .any(|t| t.on == crate::Event::OwnFirstRemoteNonAgenda)
+                })
+            })
+            .map(crate::Source::from)
+            .ok_or("Missing access removal source")?;
+        self.runner_state
+            .access_removals
+            .extend(prints.into_iter().map(|id| (id, source)));
+        Ok(())
     }
 
     fn import_heap(&mut self) -> Result<()> {
@@ -398,6 +441,10 @@ impl<'de> Deserialize<'de> for Game {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
         let mut game = Game::deserialize(d)?;
         game.import_heap().map_err(serde::de::Error::custom)?;
+        game.import_removal_grants()
+            .map_err(serde::de::Error::custom)?;
+        game.import_delayed_access()
+            .map_err(serde::de::Error::custom)?;
         Ok(game)
     }
 }
