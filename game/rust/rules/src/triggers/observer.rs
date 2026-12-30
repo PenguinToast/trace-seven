@@ -24,7 +24,9 @@ impl Observer {
     pub(crate) fn for_event(event: Event, source: Uid, run_source: Option<Uid>) -> Self {
         match event {
             Event::WouldEndRun if Some(source) == run_source => Self::Run,
-            Event::OwnRunStarted
+            Event::OwnFirstNonAgenda
+            | Event::OwnFirstRemoteNonAgenda
+            | Event::OwnRunStarted
             | Event::OwnEncounter
             | Event::OwnFirstEncounter
             | Event::OwnFirstMatchingBreak
@@ -39,6 +41,9 @@ impl Observer {
             Event::Uninstalled
             | Event::DelayedTurnEnd
             | Event::NonzeroCostInstall
+            | Event::PredictedAccess
+            | Event::PredictionMatched
+            | Event::DelayedCardAccess
             | Event::DelayedAgendaAccess
             | Event::ChosenIceRezzed
             | Event::SuccessfulRunAfterActivation => Self::Delayed,

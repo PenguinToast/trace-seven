@@ -221,7 +221,14 @@ impl OrderWindow {
             ArchivesFlipped => Self::ArchivesFlipped,
             LeftOutsideArchives | LeftTrashableCard | LeftRdCard => Self::AccessEnd,
             BeforeArchivesAccess => Self::BeforeArchivesAccess,
-            AgendaAccessed | DelayedAgendaAccess => Self::Access,
+            AgendaAccessed
+            | DelayedAgendaAccess
+            | DelayedCardAccess
+            | FirstTrashableAccess
+            | FirstOperationAccess
+            | PredictedAccess
+            | OwnFirstNonAgenda
+            | OwnFirstRemoteNonAgenda => Self::Access,
             _ => return None,
         })
     }

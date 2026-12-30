@@ -650,7 +650,8 @@ pub enum Event {
     OwnHqAccessCount,
     OwnFirstNonAgenda,
     OwnFirstRemoteNonAgenda,
-    AccessFromHeap,
+    #[serde(rename = "AccessFromHeap")]
+    DelayedCardAccess,
     OwnRunEnded,
     OwnEncounter,
     SuccessfulCentral,

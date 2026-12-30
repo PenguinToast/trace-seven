@@ -451,7 +451,9 @@ impl Game {
         mut remaining: Vec<CorpInstruction>,
         encounter: Option<crate::run::EncounterOwner>,
     ) -> Result<()> {
-        if self.encounter_trigger_expired(event, subject, encounter) {
+        if self.access_trigger_expired(event, subject)
+            || self.encounter_trigger_expired(event, subject, encounter)
+        {
             return Ok(());
         }
         remaining.retain(|t| t.pending(self, event, subject));
@@ -493,8 +495,9 @@ impl Game {
         else {
             return None;
         };
-        (!self.encounter_trigger_expired(*event, *subject, self.queue.last_encounter()))
-            .then_some((*event, remaining))
+        (!self.access_trigger_expired(*event, *subject)
+            && !self.encounter_trigger_expired(*event, *subject, self.queue.last_encounter()))
+        .then_some((*event, remaining))
     }
 
     pub(crate) fn corp_instructions(&self) -> &[CorpInstruction] {

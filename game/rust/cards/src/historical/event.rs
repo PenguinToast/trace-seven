@@ -344,10 +344,10 @@ pub(crate) const CARDS: crate::Definitions = &[
             requires: &[Condition::FirstAction],
             play: &[Effect::RunInstruction(Instruction::ActivateInHeap)],
             triggers: &[
-                crate::on_subject(Event::AccessFromHeap, |uid| {
+                crate::on_subject(Event::DelayedCardAccess, |uid| {
                     Effect::RunInstruction(Instruction::TrashAccess(uid))
                 }),
-                on(Event::AccessFromHeap, Effect::Damage(Damage::Meat, 1)),
+                on(Event::DelayedCardAccess, Effect::Damage(Damage::Meat, 1)),
             ],
             ..Definition::EMPTY
         },

@@ -171,6 +171,16 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Suspended access reader · December 30, 2026
+
+The [order recovery check](rust/rules/src/runner/reactions.rs) starts
+with a free steal and an optional host on the same agenda. Reopen the
+order, choose the host and reopen the yes/no decision. Accepting hosts
+the agenda. Declining steals it with zero credits. The required reader
+bit stays set below the decision and clears in both branches. This
+release reads the grant and leaves creation of new orders to the next
+release. The focused rules check passed 678 cases.
+
 ### Translated board updates · December 30, 2026
 
 A browser can wrap text in another element between renders. React can

@@ -12,6 +12,41 @@ pub use steal::{
 };
 pub(crate) use steal::{StealPart, pay_printed};
 
+/// An ability that has already granted work on the next matching access.
+/// Capture the number or waiver now so an earlier sibling can never
+/// transfer the grant to a different access.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub(crate) enum AccessGrant {
+    Steal,
+    Trash,
+    Remove,
+    Prediction(i16),
+}
+
+impl AccessGrant {
+    pub(crate) fn resolve(self, g: &mut Game, source: Uid, uid: Uid) -> Result<()> {
+        match self {
+            Self::Steal => {
+                let p = g.piece(uid).ok_or("Missing access target")?;
+                if g.cannot_steal(p, &g.steal_taxes(p)) {
+                    return Ok(());
+                }
+                prior::begin(g, p.into(), None, 0);
+                complete_steal(g, uid)
+            }
+            Self::Trash => g.effects(
+                Side::Runner,
+                source,
+                &[Effect::Runner(trace7_cards::RunnerEffect::TrashOnAccess(
+                    uid,
+                ))],
+            ),
+            Self::Remove => super::instructions::remove(g, uid),
+            Self::Prediction(n) => crate::effects::prediction::check_access(g, source, uid, n),
+        }
+    }
+}
+
 /// Cost observers and replacements can suspend a breach or end its run.
 /// Only the original run may consume the remaining instruction.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -367,9 +402,19 @@ impl Game {
     /// close it before ordering or resolution. Compare the physical copy,
     /// even if it has moved. Earned rewards (e.g. for trashing it) survive.
     pub(crate) fn access_trigger_expired(&self, event: Event, subject: Option<Uid>) -> bool {
+        // A first-agenda grant carries no target on older signed orders.
+        if event == Event::DelayedAgendaAccess {
+            return self.accessed_card().is_none();
+        }
         matches!(
             event,
-            Event::FirstOperationAccess
+            Event::Accessed
+                | Event::AgendaAccessed
+                | Event::PredictedAccess
+                | Event::OwnFirstNonAgenda
+                | Event::OwnFirstRemoteNonAgenda
+                | Event::DelayedCardAccess
+                | Event::FirstOperationAccess
                 | Event::FirstTrashableAccess
                 | Event::LeftTrashableCard
                 | Event::LeftRdCard
@@ -608,7 +653,7 @@ fn start_access(g: &mut Game, uid: Uid, choice: Option<Choice>) -> Result<()> {
         if heap {
             for source in g.runner_state.access_from_heap.clone().into_iter().rev() {
                 if g.runner.discard.iter().any(|p| p.uid == source) {
-                    g.trigger_on(source, Event::AccessFromHeap, Some(uid))?;
+                    g.trigger_on(source, Event::DelayedCardAccess, Some(uid))?;
                 }
             }
         }

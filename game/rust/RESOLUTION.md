@@ -181,6 +181,12 @@ writer. For new frame formats, deploy a reader to all replicas and verify
 both hosts before enabling the writer. Keep rollback targets able to read
 every outstanding capability.
 
+The access grant reader recognizes a captured steal waiver, trash,
+removal or prediction inside a pending Runner order. Capability bit 14
+follows the grant from the order prompt to a waiting sibling on the stack
+and clears on resolution or expiry. Readers without this support reject
+the checkpoint. Deploy and verify the reader before emitting these orders.
+
 Resume an old continuation at its actual remaining step. A split after
 Stealth may still owe a counter. A saved rez may already have forfeited.
 An earlier steal can still owe its printed cost. Check that remainder

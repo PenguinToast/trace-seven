@@ -37,7 +37,7 @@ pub mod instructions;
 pub(crate) use archives::Declines;
 pub use archives::{ArchiveOffer, ArchiveTool};
 pub mod replacement;
-pub(crate) use breach::aside;
+pub(crate) use breach::{AccessGrant, aside};
 pub(crate) use breach::{hq_candidates, select_hq};
 pub(crate) use breach::{
     leave_access, remove_access, resolve_access, trash_after_payment, trash_with_tool,

@@ -17,6 +17,15 @@ fn candidates(g: &Game) -> impl Iterator<Item = Uid> + '_ {
         .map(|p| p.uid)
 }
 
+pub(crate) fn check_access(g: &mut Game, source: Uid, uid: Uid, n: i16) -> Result<()> {
+    let id = g.piece(uid).ok_or(INVALID)?.id;
+    g.reveal_by_corp(id);
+    if id.card().advancement.or(id.card().cost) == Some(n) {
+        g.trigger(source, Event::PredictionMatched)?;
+    }
+    Ok(())
+}
+
 pub(super) fn begin(g: &mut Game, source: Uid, rule: Prediction) -> Result<()> {
     match rule {
         CheckAccess(uid) => {
@@ -27,14 +36,7 @@ pub(super) fn begin(g: &mut Game, source: Uid, rule: Prediction) -> Result<()> {
                 return Ok(());
             };
             let (_, n) = run.predictions.remove(i);
-            let Some(id) = g.piece(uid).map(|p| p.id) else {
-                return Ok(());
-            };
-            g.reveal_by_corp(id);
-            if id.card().advancement.or(id.card().cost) == Some(n) {
-                g.trigger(source, Event::PredictionMatched)?;
-            }
-            Ok(())
+            check_access(g, source, uid, n)
         }
         ReturnMatch(uid, class) => {
             if let Some(card) = g.servers.iter().flat_map(|s| &s.ice).find(|p| p.uid == uid)

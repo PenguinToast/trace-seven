@@ -57,6 +57,8 @@ impl Delayed {
 pub struct Trigger {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     delayed: Option<Delayed>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    granted: Option<(crate::Source, crate::run::AccessGrant)>,
     pub(crate) binding: crate::triggers::Binding,
     pub source: Uid,
     pub event: Event,
@@ -89,7 +91,8 @@ impl Trigger {
     }
 
     fn expired(&self, g: &Game) -> bool {
-        g.encounter_trigger_expired(self.window(), self.target, self.encounter)
+        g.access_trigger_expired(self.event, self.target)
+            || g.encounter_trigger_expired(self.window(), self.target, self.encounter)
     }
 
     pub(crate) fn ready(&self, g: &Game) -> bool {
@@ -111,7 +114,9 @@ impl Trigger {
     }
 
     pub fn original_source(&self) -> Option<crate::Source> {
-        self.delayed.map(|d| d.source)
+        self.granted
+            .map(|(s, _)| s)
+            .or_else(|| self.delayed.map(|d| d.source))
     }
 
     pub(crate) fn receipts(&self) -> impl Iterator<Item = crate::Receipt> {
@@ -157,6 +162,7 @@ impl Trigger {
         Self {
             binding: Default::default(),
             delayed: None,
+            granted: None,
             source,
             event,
             window: None,
@@ -175,6 +181,15 @@ impl Trigger {
             g.piece_mut(self.source).ok_or(INVALID)?.used = Some(g.serial);
         }
         g.during_event(self.parent, |g| {
+            if let Some((source, grant)) = self.granted {
+                let target = self.target.ok_or(INVALID)?;
+                if source.uid != self.source || g.accessed_card() != Some(target) {
+                    return Err(INVALID);
+                }
+                return g.with_source(crate::Cause::CardOnly(source), |g| {
+                    grant.resolve(g, source.uid, target)
+                });
+            }
             if let Some(Delayed {
                 source,
                 removal: Some(_),
@@ -248,6 +263,14 @@ impl Game {
         self.runner_state.delayed.iter().find_map(|d| {
             (d.source.uid == owner && d.removal?.in_rig(self).is_some()).then_some(d.source)
         })
+    }
+
+    /// Includes siblings waiting below a decision made by another card.
+    pub fn has_access_grant(&self) -> bool {
+        self.pending_runner_triggers()
+            .iter()
+            .chain(self.queue.iter().flat_map(Task::runner_observers))
+            .any(|t| t.granted.is_some())
     }
 
     fn pending_runner_triggers(&self) -> &[Trigger] {
@@ -1255,6 +1278,51 @@ pub(crate) fn archive_replacements(g: &mut Game, target: Uid) -> Result<bool> {
     Ok(true)
 }
 
+#[test]
+fn a_saved_access_grant_waits_below_a_host_decision_and_expires_only_on_acceptance() {
+    use crate::test_support::{install, restore, table};
+    let mut g = table();
+    let agenda = g.corp.deck[0].uid;
+    g.corp.deck[0].id = crate::id("bellona").unwrap();
+    g.runner.credits = 0;
+    g.apply(Action::Run("rd".into())).unwrap();
+    for _ in 0..20 {
+        if g.accessed_card() == Some(agenda) {
+            break;
+        }
+        g.apply(Action::Continue).unwrap();
+    }
+    assert_eq!(g.accessed_card(), Some(agenda));
+    let critic = install(&mut g, "film_critic");
+    let host = Trigger::new(
+        &g,
+        g.piece(critic).unwrap(),
+        Event::AgendaAccessed,
+        Some(agenda),
+    )
+    .unwrap();
+    let mut card = g.runner.hand.pop().unwrap();
+    card.id = crate::id("whistleblower").unwrap();
+    let source = crate::Source::from(&card);
+    g.runner.discard.push(card);
+    let mut waiver = Trigger::bound(&g, source.uid, Event::DelayedCardAccess, Some(agenda));
+    waiver.granted = Some((source, crate::run::AccessGrant::Steal));
+    triggers(&mut g, vec![host, waiver]).unwrap();
+    assert!(g.has_access_grant());
+    let mut g = restore(&g);
+    g.apply(Action::Runner(Choice::Order(critic))).unwrap();
+    assert!(g.has_access_grant());
+    for accept in [true, false] {
+        let mut fork = restore(&g);
+        fork.apply(Action::Answer(accept)).unwrap();
+        assert!(!fork.has_access_grant());
+        assert!(fork.accessed_card().is_none());
+        assert_eq!(fork.piece(agenda).unwrap().host, accept.then_some(critic));
+        assert_eq!(fork.runner.scored.iter().any(|p| p.uid == agenda), !accept);
+        assert_eq!(fork.runner.credits, 0);
+    }
+}
+
 pub(crate) fn queue(g: &mut Game, pending: Vec<Trigger>) -> Result<()> {
     queue_window(g, pending, Checkpoint::Ready)
 }
@@ -1333,7 +1401,7 @@ pub fn triggers(g: &mut Game, mut pending: Vec<Trigger>) -> Result<()> {
             };
             e.source = source.uid;
         }
-        if g.access_trigger_expired(e.event, e.target) || e.expired(g) {
+        if e.expired(g) {
             return false;
         }
         if e.event == Event::WouldEndRun && !crate::prevention::interrupt::pending_stop(g) {

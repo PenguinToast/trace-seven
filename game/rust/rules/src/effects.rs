@@ -2032,11 +2032,8 @@ impl Game {
                 sibling,
                 subject,
             } => {
-                // A lone reaction can already be on the stack when
-                // another ability closes its timing window.
-                if event.is_some_and(|e| self.access_trigger_expired(e, subject)) {
-                    return Ok(());
-                }
+                // The order group already admitted this ability. Closing
+                // its window retires pending siblings, never its later steps.
                 let dispatch = Dispatch::new(owner, source, event, sibling, effect, subject);
                 self.dispatch(dispatch, |g| g.instruction(owner, source, effect, subject))?;
             }
