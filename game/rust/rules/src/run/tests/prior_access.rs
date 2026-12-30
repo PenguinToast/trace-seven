@@ -1211,6 +1211,121 @@ fn steal_cost_trashes_only_a_survivor_of_the_random_return_and_net_hit() {
 }
 
 #[test]
+fn emptying_a_bank_does_not_preempt_its_selection_for_a_steal() {
+    let mut g = table();
+    let bank = install(&mut g, "ghost_runner");
+    let program = install(&mut g, "mimic");
+    g.piece_mut(bank).unwrap().credits = 1;
+    g.runner.credits = 4;
+    let agenda = taxed_steal(&mut g, "degree_mill", &["red_herrings"]);
+    let deck = g.runner.deck.len();
+    g.apply(Encounter(Choice::Steal)).unwrap();
+    assert_eq!((g.runner.credits, g.piece(bank).unwrap().credits), (0, 0));
+    for [first, second] in [[program, bank], [bank, program]] {
+        let mut branch = restore(&g);
+        branch.apply(Action::Select(first)).unwrap();
+        let mut branch = restore(&branch);
+        branch.apply(Action::Select(second)).unwrap();
+        assert_eq!(branch.runner.scored[0].uid, agenda);
+        assert_eq!(branch.runner.deck.len(), deck + 2);
+        assert!(branch.runner.discard.is_empty());
+        assert!(branch.rig.is_empty());
+    }
+}
+
+#[test]
+fn an_older_steal_can_lose_a_required_install_during_a_spending_reaction() {
+    use crate::effects::Task;
+    let mut g = table();
+    let bank = install(&mut g, "ghost_runner");
+    let mercur = install(&mut g, "net_mercur");
+    g.piece_mut(bank).unwrap().credits = 1;
+    g.runner.credits = 4;
+    let agenda = taxed_steal(&mut g, "degree_mill", &["red_herrings"]);
+    let card = g.piece(agenda).unwrap().into();
+    // Older writers provisionally recorded a steal and settled credit
+    // reactions before requesting the two installed cards.
+    let r = g.run.as_mut().unwrap();
+    r.prior_access = Some(Box::new(PriorAccess {
+        id: id("degree_mill").unwrap(),
+        index: r.index,
+        result: AccessResult::Stolen,
+        paid: 5,
+        removed_by: None,
+        unpaid: Vec::new(),
+    }));
+    g.queue.push(Task::PayPrintedSteal(agenda));
+    crate::pay::steal(
+        &mut g,
+        5,
+        crate::PaymentReason::Steal { card, public: true },
+        false,
+        vec![],
+    )
+    .unwrap();
+    let orders = g.resolve_forced().unwrap();
+    assert_eq!(orders.len(), 2);
+    for order in orders {
+        let mut fork = restore(&g);
+        fork.apply(order).unwrap();
+        assert_eq!(fork.actions().len(), 2);
+        for answer in fork.actions() {
+            let mut branch = restore(&fork);
+            branch.begin_recording();
+            branch.apply(answer).unwrap();
+            assert_eq!(branch.runner.credits, 0);
+            assert!(branch.runner.scored.is_empty());
+            assert!(branch.corp.hand.iter().any(|p| p.uid == agenda));
+            assert_eq!(branch.runner.discard[0].uid, bank);
+            assert_eq!(branch.rig[0].uid, mercur);
+            let next = branch.accessed_card().unwrap();
+            assert_eq!(branch.piece(next).unwrap().id, id("red_herrings").unwrap());
+            let prior = active(&branch).unwrap().prior_access.as_ref().unwrap();
+            assert_eq!(prior.paid, 5);
+            assert!(matches!(prior.result, AccessResult::Accessed));
+            let events = &branch.activity().events;
+            assert_eq!(
+                events
+                    .iter()
+                    .filter(|e| matches!(e.fact, crate::Occurrence::AccessEnded))
+                    .count(),
+                1
+            );
+            assert!(
+                !events
+                    .iter()
+                    .any(|e| matches!(e.fact, crate::Occurrence::StealDeclined { .. }))
+            );
+            assert!(!restore(&branch).actions().is_empty());
+        }
+    }
+}
+
+#[test]
+fn an_unpayable_printed_cost_never_completes_an_older_steal() {
+    for title in [
+        "sds_drone_deployment",
+        "reboot_mindmap_optimization",
+        "obokata_protocol",
+        "ikawah_project",
+    ] {
+        let mut g = table();
+        let agenda = taxed_steal(&mut g, title, &["red_herrings"]);
+        g.runner.credits = 0;
+        g.runner.clicks = 0;
+        g.runner.discard.append(&mut g.runner.hand);
+        g.queue.push(crate::effects::Task::PayPrintedSteal(agenda));
+        let mut branch = restore(&g);
+        assert!(!branch.resolve_forced().unwrap().is_empty(), "{title}");
+        let next = branch.accessed_card().unwrap();
+        assert_eq!(branch.piece(next).unwrap().id, id("red_herrings").unwrap());
+        assert!(branch.corp.hand.iter().any(|p| p.uid == agenda));
+        assert!(branch.runner.scored.is_empty());
+        assert!(branch.winner.is_none());
+    }
+}
+
+#[test]
 fn steal_cost_shuffles_both_cards_before_a_surviving_bank_can_react() {
     use crate::runner::{Choice::Mode, Mode::Load};
 

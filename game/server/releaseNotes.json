@@ -2870,5 +2870,12 @@
       "When you pay multiple costs to rez a card or steal an agenda, abilities now react after you finish paying.",
       "When one encounter interrupts another, you now return to the choice you were making in the first encounter."
     ]
+  },
+  {
+    "id": "interrupted-steals-in-older-saves",
+    "title": "Interrupted steals",
+    "changes": [
+      "In older saved games, play now continues if a reaction stops the Runner from paying the rest of a steal cost. The agenda stays in place and earlier payments stand."
+    ]
   }
 ]

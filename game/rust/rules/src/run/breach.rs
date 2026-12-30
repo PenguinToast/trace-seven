@@ -590,9 +590,54 @@ impl Game {
         definition(p.id)
     }
 
+    // Check only outstanding obligations. At the offer, the totals include
+    // the taxes. An older split steal has already paid every tax.
+    fn unpaid_steal_costs(
+        &self,
+        agenda: &Piece,
+        taxes: &Taxes,
+        clicks: u8,
+        net: u8,
+        part: Option<&StealPart>,
+    ) -> Vec<UnpaidStealCost> {
+        use crate::corp_extra::selection;
+        let mut unpaid = Vec::new();
+        let grip = usize::from(taxes.grip);
+        let hand = self.runner.hand.len();
+        if clicks > self.runner.clicks {
+            unpaid.push(UnpaidStealCost::Clicks {
+                total: clicks,
+                additional: taxes.clicks,
+            });
+        }
+        if net > 0 {
+            if self.net_damage_cost_blocked() {
+                unpaid.push(UnpaidStealCost::PreventedNet);
+            } else if grip + usize::from(net) > hand {
+                unpaid.push(UnpaidStealCost::Net {
+                    total: net,
+                    additional: taxes.net,
+                });
+            }
+        }
+        let missing = match part {
+            Some(StealPart::Shuffle { count, .. }) => self.rig.len() < usize::from(*count),
+            Some(StealPart::Trash(_)) if selection::grip_cost(agenda) => {
+                grip + usize::from(net) >= hand
+            }
+            Some(StealPart::Trash(_)) => !selection::has_target(self, agenda),
+            Some(StealPart::Net(_)) | None => false,
+        };
+        if missing {
+            unpaid.push(UnpaidStealCost::Card);
+        }
+        unpaid
+    }
+
     pub fn steal_quote(&self, p: &Piece) -> StealQuote {
         let taxes = self.steal_taxes(p);
         let printed = self.printed_steal(p);
+        let part = printed.and_then(|d| StealPart::printed(p.uid, d));
         let trash = printed.and_then(|d| d.steal_trash).map(|(label, _)| label);
         let shuffle = printed.and_then(|d| d.steal_shuffle);
         let fee = taxes.fee();
@@ -608,33 +653,7 @@ impl Game {
         let block = if self.cannot_steal(p, &taxes) {
             Some(StealBlock::Prohibited(self.access_restriction(p)))
         } else {
-            let mut unpaid = Vec::new();
-            if clicks > self.runner.clicks {
-                unpaid.push(UnpaidStealCost::Clicks {
-                    total: clicks,
-                    additional: taxes.clicks,
-                });
-            }
-            if net > 0 {
-                if self.net_damage_cost_blocked() {
-                    unpaid.push(UnpaidStealCost::PreventedNet);
-                } else if grip + usize::from(net) > hand {
-                    unpaid.push(UnpaidStealCost::Net {
-                        total: net,
-                        additional: taxes.net,
-                    });
-                }
-            }
-            if shuffle.is_some_and(|(count, _)| self.rig.len() < usize::from(count))
-                || trash.is_some()
-                    && if crate::corp_extra::selection::grip_cost(p) {
-                        usize::from(taxes.net) + grip >= hand
-                    } else {
-                        !crate::corp_extra::selection::has_target(self, p)
-                    }
-            {
-                unpaid.push(UnpaidStealCost::Card);
-            }
+            let unpaid = self.unpaid_steal_costs(p, &taxes, clicks, net, part.as_ref());
             (fee > available || grip > hand || !unpaid.is_empty()).then_some(StealBlock::Cost {
                 credits: fee > available,
                 grip: grip > hand,
@@ -643,7 +662,7 @@ impl Game {
         };
         StealQuote {
             agenda: p.into(),
-            printed: printed.and_then(|d| StealPart::printed(p.uid, d)),
+            printed: part,
             block,
             fee,
             available,
@@ -1965,6 +1984,20 @@ pub(crate) fn pay_printed(g: &mut Game, uid: Uid) -> Result<()> {
     let part = StealPart::printed(uid, printed);
     if printed.steal_clicks == 0 && part.is_none() {
         return complete_steal(g, uid);
+    }
+    // A spending reaction in an older save could remove the last legal
+    // target. Keep the debit, but neither award the agenda nor record a
+    // voluntary decline. Close this access through its normal reactions.
+    let unpaid = g.unpaid_steal_costs(
+        p,
+        &Taxes::default(),
+        printed.steal_clicks,
+        printed.steal_net,
+        part.as_ref(),
+    );
+    if !unpaid.is_empty() {
+        prior::averted(g, uid);
+        return leave_access(g, uid, None);
     }
     g.queue.push(crate::effects::Task::CompleteSteal(uid));
     crate::resolution::cost::debit(|g| {

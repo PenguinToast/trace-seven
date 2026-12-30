@@ -103,10 +103,18 @@ Keep that reader as the oldest rollback target while newer saves exist.
 
 Resume an old continuation at its actual remaining step. A split after
 Stealth may still owe a counter. A saved rez may already have forfeited.
-An earlier steal can still owe its printed cost. An old prevention report
-already applied the reduction. An older run with a single unambiguous
-suspended owner can park its existing answer there. If an earlier save
-overwrote a slot, there is no reliable way to recover the missing choice.
+An earlier steal can still owe its printed cost. Check that remainder
+against the cards, clicks and damage the Runner can pay after the old
+spending reactions. If payment has become impossible, keep the earlier
+debits, correct the provisional steal receipt and end that access once.
+The agenda stays put. Record the access without a voluntary decline.
+New steals finish the whole payment before spending reactions can remove
+a required card.
+
+An old prevention report already applied the reduction. An older run
+with a single unambiguous suspended owner can park its existing answer
+there. If an earlier save overwrote a slot, there is no reliable way to
+recover the missing choice.
 Keep the old semantics in that case. Never reconstruct it from activity.
 
 See [payment details](PAYMENTS.md), [choice authority](DECISIONS.md) and
