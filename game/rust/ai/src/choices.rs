@@ -460,7 +460,10 @@ impl Seat<'_> {
                 _ => false,
             })
         });
-        (!card.suppressed && wins).then_some(400)
+        if !card.suppressed && wins {
+            return Some(400);
+        }
+        (installed && self.would_sustain_on_trash(card)).then_some(-1)
     }
 
     /// Deny the same threat by either payment. A tool with no pool fee

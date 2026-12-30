@@ -23,8 +23,7 @@ fn reclaim(card: &Seen) -> i64 {
         return 0;
     }
     let contract = card.hosted.iter().any(|p| rules(p).is_some_and(free_rez));
-    let final_draw=effects(id,Event::TurnStarted).any(|e|matches!(e,Effect::Take(n) if i64::from(n)>=card.counters.credit&&card.counters.credit>0))
-        && effects(id,Event::Emptied).any(|e|matches!(e,Effect::TrashSelf));
+    let final_draw = card.counters.credit > 0 && crate::income::empties_by_start(card, 1);
     if contract || final_draw {
         i64::from(id.card().cost.unwrap_or_default())
     } else {

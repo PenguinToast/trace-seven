@@ -2,6 +2,15 @@
 //! hosted cards, and alternate modes to their own evaluations.
 use super::*;
 
+/// A campaign can have reactions beyond its income. Count its last
+/// payout even when those reactions rule out treating it as a pure bank.
+pub(crate) fn empties_by_start(card: &Seen, starts: i64) -> bool {
+    let Some(id) = card.id else { return false };
+    effects(id, Event::TurnStarted).any(
+        |effect| matches!(effect, Effect::Take(n) if i64::from(n) * starts >= card.counters.credit),
+    ) && effects(id, Event::Emptied).any(|e| matches!(e, Effect::TrashSelf))
+}
+
 #[derive(Clone, Copy)]
 pub(crate) enum AssetBank {
     Campaign { per_turn: i64, draw: i64 },

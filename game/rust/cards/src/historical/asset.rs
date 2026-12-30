@@ -1448,16 +1448,11 @@ pub(crate) const CARDS: crate::Definitions = &[
                 on(Event::Rezzed, Effect::Load(8)),
                 on(Event::TurnStarted, Effect::Take(2)),
                 on(Event::Emptied, Effect::TrashSelf),
-                when(Event::TrashedRezzed, |_| {
-                    Decision::Choose(Choice {
-                        side: Side::Corp,
-                        prompt: Prompt::Message(Key("Shuffle into R&D")),
-                        yes: Branch::steps(
-                            Confirmation::Optional,
-                            &[Effect::RecycleSelfFromArchives],
-                        ),
-                        no: Branch::steps(Confirmation::Optional, &[]),
-                    })
+                crate::Trigger::optional(Event::TrashedRezzed, || Choice {
+                    side: Side::Corp,
+                    prompt: Prompt::Message(Key("Shuffle into R&D")),
+                    yes: Branch::steps(Confirmation::Optional, &[Effect::RecycleSelfFromArchives]),
+                    no: Branch::steps(Confirmation::Optional, &[]),
                 }),
             ],
             ..Definition::EMPTY

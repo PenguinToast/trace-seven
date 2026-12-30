@@ -2,6 +2,70 @@ use super::*;
 use crate::tests::pilot::deck;
 
 #[test]
+fn a_campaign_must_empty_before_the_failed_draw_to_recycle_without_a_run() {
+    for (remaining, balance, rezzed, leave) in [
+        (0, 8, true, true),
+        (1, 8, true, true),
+        (2, 8, true, true),
+        (3, 8, true, false),
+        (1, 4, true, false),
+        (1, 0, false, false),
+    ] {
+        let mut p = access_position(json!({
+            "clicks": 4, "runner": {"credits": 20, "hand": []},
+            "corp": {"hand": []},
+            "servers": [{"id": "remote1", "root": [{
+                "id": "marilyn_campaign", "rezzed": rezzed, "counters": {"credit": balance}
+            }]}]
+        }));
+        p.game.runner.deck.clear();
+        p.game.corp.deck.truncate(remaining);
+        let state = (remaining, balance, rezzed);
+        if leave {
+            assert_ne!(p.pick().server.as_deref(), Some("remote1"), "{state:?}");
+        }
+        // An independent run reward can still bring the Runner to this access.
+        p.choose(|a| a.kind == "run" && a.server.as_deref() == Some("remote1"));
+        settle(&mut p);
+        assert_eq!(
+            p.game.server("remote1").is_some_and(|s| !s.root.is_empty()),
+            leave,
+            "{state:?}"
+        );
+        assert_eq!(
+            p.game.runner.credits,
+            if leave { 20 } else { 17 },
+            "{state:?}"
+        );
+    }
+}
+
+#[test]
+fn a_free_trash_can_also_replace_the_last_draw_but_a_required_trash_still_resolves() {
+    for forced in [false, true] {
+        let rig = if forced {
+            json!(["neutralize_all_threats"])
+        } else {
+            json!([{"id": "imp", "counters": {"virus": 1}}])
+        };
+        let mut p = access_position(json!({
+            "runner": {"credits": 6}, "rig": rig,
+            "servers": [{"id": "remote1", "root": [{
+                "id": "marilyn_campaign", "rezzed": true, "counters": {"credit": 8}
+            }]}]
+        }));
+        p.game.corp.deck.truncate(1);
+        p.apply(Action::Run("remote1".into()));
+        settle(&mut p);
+        assert_eq!(
+            p.game.server("remote1").is_some_and(|s| !s.root.is_empty()),
+            !forced
+        );
+        assert_eq!(p.game.runner.credits, if forced { 3 } else { 6 });
+    }
+}
+
+#[test]
 fn a_single_withdrawal_can_fund_two_advances_unless_the_bank_is_removed() {
     for loaded in [1, 9] {
         let mut p = super::historical_damage::listed_position(

@@ -2943,5 +2943,12 @@
       "During an encounter, you now see the power counters you spent before you choose which icebreaker to boost.",
       "When several of your abilities trigger on access, you can choose to host an agenda before another ability trashes it."
     ]
+  },
+  {
+    "id": "hard-returning-assets",
+    "title": "Assets that return to R&D",
+    "changes": [
+      "When the Corp is nearly out of cards in Hard Skirmish, the Runner bot now avoids trashing assets that would return to R&D."
+    ]
   }
 ]

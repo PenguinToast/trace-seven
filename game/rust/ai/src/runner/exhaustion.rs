@@ -187,6 +187,28 @@ impl Seat<'_> {
             && self.can_wait(self.hand.len() as i64, self.credits)
     }
 
+    /// Trashing can give the Corp a draw it could not replace by waiting.
+    /// The campaign also pays out at the start before the first failed
+    /// mandatory draw. If it empties by then it can recycle on its own.
+    pub(crate) fn would_sustain_on_trash(&self, card: &Seen) -> bool {
+        if self.level != ARCHITECT || !card.rezzed || card.suppressed {
+            return false;
+        }
+        let Some(id) = card.id else { return false };
+        let returns = definition(id)
+            .and_then(|d| d.optional_choice(Event::TrashedRezzed, Default::default()))
+            .is_some_and(|q| {
+                q.side == Side::Corp
+                    && matches!(
+                        q.yes.instructions(),
+                        Some([Effect::RecycleSelfFromArchives])
+                    )
+            });
+        returns
+            && !crate::income::empties_by_start(card, self.view.corp.deck + 1)
+            && self.can_wait_out_refill()
+    }
+
     /// An encounter can replace the next draw on the way to either
     /// central. Check what survives before projecting away card titles.
     pub(super) fn would_sustain_on_passage(

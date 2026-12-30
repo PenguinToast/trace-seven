@@ -4,7 +4,7 @@
 mod bank;
 mod savings;
 use super::*;
-pub(crate) use bank::AssetBank;
+pub(crate) use bank::{AssetBank, empties_by_start};
 pub(crate) use savings::{Savings, deposit};
 use trace7_rules::cards::{Cost, Event, economy::start::Counts, effects};
 

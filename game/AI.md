@@ -216,6 +216,13 @@ can pay for removal, survive the reactions and cover the next start
 window. The approach and access spend the trash fee before reserving
 pool credits for repeatable net damage prevention.
 
+An asset that can return to R&D when trashed reverses that incentive.
+Hard checks the visible balance and payouts before a run and again at
+access. If the Runner can wait safely, it avoids giving the Corp an
+extra draw. A campaign that will empty on its own in time can already
+recycle, even on the start of the turn when the Corp would fail to draw.
+In that case Hard still weighs the income it can deny.
+
 A scored agenda or a Current copying it can put a card from Archives
 back in R&D before the mandatory draw. Hard checks for an available
 card, including one the proposed mill would trash. The start-of-turn
