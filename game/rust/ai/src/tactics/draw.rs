@@ -82,7 +82,7 @@ impl Seat<'_> {
         let prefix = self.memory.knowledge.depths();
         if c.deck <= 4 || !prefix.is_empty() {
             for (i, a) in self.view.offers.iter().enumerate() {
-                if a.kind != "rez" || a.secondary || a.early_answer {
+                if a.kind != OfferKind::Rez || a.secondary || a.early_answer {
                     continue;
                 }
                 let Some(id) = a.id else {
@@ -109,7 +109,7 @@ impl Seat<'_> {
             .view
             .offers
             .iter()
-            .position(|a| a.kind == "draw" && !a.early_answer)?;
+            .position(|a| a.kind == OfferKind::Draw && !a.early_answer)?;
         for n in 1..self.clicks.min(4) {
             if self.winning_damage_draw(prefix, n as usize, self.clicks - n, 0) {
                 return Some(draw);
@@ -134,7 +134,7 @@ impl Seat<'_> {
         let draw = v
             .offers
             .iter()
-            .position(|a| a.kind == "draw" && !a.early_answer)?;
+            .position(|a| a.kind == OfferKind::Draw && !a.early_answer)?;
         let mut pool = self.remaining_corp_deck()?;
         for id in prefix.iter().flatten() {
             let count = pool.get_mut(id)?;

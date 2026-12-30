@@ -87,7 +87,7 @@ struct BreachEstimate<'a> {
 /// funding plan only while the action is on the menu. Its printed
 /// payout alone does not establish that it has the counters.
 fn offered_click_gain(a: &Offer) -> Option<i64> {
-    if a.kind != "ability" || a.early_answer || a.secondary || a.play_warning {
+    if a.kind != OfferKind::Ability || a.early_answer || a.secondary || a.play_warning {
         return None;
     }
     let ability = a.direct_ability()?;
@@ -2600,7 +2600,7 @@ impl Seat<'_> {
             && self.view.phase == "action"
             && matches!(launch, Launch::Now)
             && self.projected_install.is_none()
-            && selected.kind == "ability"
+            && selected.kind == OfferKind::Ability
             && opening.is_some_and(|step| step.takes_tag())
             && selected.id.and_then(|id| self.alternate(id)).is_some()
             && let Some((tool, purchase)) = self.first_tag_purchase(
@@ -3731,7 +3731,7 @@ impl Seat<'_> {
                 && !self.can_remove_prize(breach, via)
                 && self.steal_taxes(breach).pool > left
                 && self.clicks > clicks
-                && self.view.offers.iter().any(|a| a.kind == "credit")
+                && self.view.offers.iter().any(|a| a.kind == OfferKind::Credit)
             {
                 return 0;
             }
@@ -3822,7 +3822,7 @@ impl Seat<'_> {
                     || after.clicks == 0 && layers.iter().all(|ice| ice.rezzed)
                     || event
                         && self.view.runner.draw_limit != Some(0)
-                        && self.view.offers.iter().any(|a| a.kind == "draw"))
+                        && self.view.offers.iter().any(|a| a.kind == OfferKind::Draw))
                 && drain.is_none()
                 && via
                     .and_then(definition)
@@ -4468,8 +4468,10 @@ impl Seat<'_> {
         // A real install offer quotes the whole payment. Evaluate the
         // purchase and its follow-ups against the same remaining accounts.
         if self.level == ARCHITECT
-            && (self.view.phase == "action" && action.kind == "play" && action.card.is_some()
-                || action.pick_purpose == Some("install"))
+            && (self.view.phase == "action"
+                && action.kind == OfferKind::Play
+                && action.card.is_some()
+                || action.pick_purpose == Some(PickPurpose::Install))
             && matches!(face.kind, Kind::Program | Kind::Resource | Kind::Hardware)
             && let Some(id) = action.id
             && let (debit, paid) = self.install_payment(id, cost(action), None)

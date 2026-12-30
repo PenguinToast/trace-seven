@@ -248,9 +248,9 @@ impl Seat<'_> {
             return None;
         }
         let launch = |s: &str| {
-            v.offers
-                .iter()
-                .position(|a| a.kind == "run" && a.server.as_deref() == Some(s) && !a.early_answer)
+            v.offers.iter().position(|a| {
+                a.kind == OfferKind::Run && a.server.as_deref() == Some(s) && !a.early_answer
+            })
         };
         let b = self.finish_budget();
         for s in ["rd", "hq"] {
@@ -307,7 +307,7 @@ impl Seat<'_> {
                         .any(|m| matches!(m, Modifier::CentralRunBeforeRemote))
                 })
             || v.offers.iter().any(|a| {
-                a.kind == "run"
+                a.kind == OfferKind::Run
                     && a.server
                         .as_deref()
                         .is_some_and(|s| !matches!(s, "rd" | "hq" | "archives"))
@@ -323,7 +323,7 @@ impl Seat<'_> {
                 .offers
                 .iter()
                 .enumerate()
-                .filter(|(_, a)| a.kind == "run" && !a.early_answer)
+                .filter(|(_, a)| a.kind == OfferKind::Run && !a.early_answer)
             {
                 let Some(server @ ("rd" | "hq")) = a.server.as_deref() else {
                     continue;
@@ -355,7 +355,7 @@ impl Seat<'_> {
                 if p > chance {
                     chance = p;
                     best = if extra > 0 {
-                        v.offers.iter().position(|a| a.kind == "credit")
+                        v.offers.iter().position(|a| a.kind == OfferKind::Credit)
                     } else {
                         Some(i)
                     };
@@ -414,10 +414,10 @@ impl Seat<'_> {
         if a.early_answer || a.secondary || a.play_warning {
             return None;
         }
-        let pending = a.pick_purpose == Some("run") && a.mode.as_deref() == Some(name);
+        let pending = a.pick_purpose == Some(PickPurpose::Run) && a.mode.as_deref() == Some(name);
         let (plan, via) = if pending {
             (v.pending_run.as_ref(), self.memory.runs.pending_source(v))
-        } else if a.kind == "run" && a.server.as_deref() == Some(name) {
+        } else if a.kind == OfferKind::Run && a.server.as_deref() == Some(name) {
             (None, None)
         } else {
             let plan = runs::run_plan(a)?;
@@ -452,7 +452,7 @@ impl Seat<'_> {
             return None;
         }
         let mut fee = self.repeat_cost(site, i)?;
-        fee.cards += i64::from(a.kind == "play");
+        fee.cards += i64::from(a.kind == OfferKind::Play);
         fee.clicks -= i64::from(pending);
         let returns = self.hq_returns_on_path(site, via);
         let rows = if rd {
@@ -529,7 +529,7 @@ impl Seat<'_> {
     pub(in crate::runner) fn wider_breach(&self, pilot: usize) -> Option<usize> {
         self.opponent?;
         let fixed = self.view.offers.get(pilot)?;
-        if self.clicks != 1 || fixed.kind != "run" {
+        if self.clicks != 1 || fixed.kind != OfferKind::Run {
             return None;
         }
         let quote = |index: usize| {
@@ -560,7 +560,7 @@ impl Seat<'_> {
             _ => return None,
         };
         let other = self.view.offers.iter().position(|a| {
-            a.kind == "run" && !a.early_answer && a.server.as_deref() == Some(opposite)
+            a.kind == OfferKind::Run && !a.early_answer && a.server.as_deref() == Some(opposite)
         })?;
         if self.access_width(opposite == "rd", Access::None, None)
             <= self.access_width(opposite == "hq", Access::None, None)

@@ -12,8 +12,8 @@ fn ready(a: &Offer) -> bool {
 
 fn corp_draw(a: &Offer) -> Option<i64> {
     let steps = match a.kind {
-        "play" => rules(a)?.play,
-        "ability" => a.direct_ability()?.effects(),
+        OfferKind::Play => rules(a)?.play,
+        OfferKind::Ability => a.direct_ability()?.effects(),
         _ => return None,
     };
     match steps {
@@ -23,7 +23,7 @@ fn corp_draw(a: &Offer) -> Option<i64> {
 }
 
 fn repeatable(a: &Offer) -> bool {
-    a.kind == "ability" && a.direct_ability().is_some_and(Seat::tagged_activation)
+    a.kind == OfferKind::Ability && a.direct_ability().is_some_and(Seat::tagged_activation)
 }
 
 fn start_refill(card: &Seen) -> bool {
@@ -106,7 +106,7 @@ impl Seat<'_> {
         }
         self.view.offers.iter().position(|a| {
             ready(a)
-                && a.kind == "run"
+                && a.kind == OfferKind::Run
                 && a.server.as_deref().is_some_and(|name| {
                     matches!(name, "rd" | "hq" | "archives")
                         && self.arrival_succeeds(name)
@@ -341,7 +341,7 @@ impl Seat<'_> {
             return None;
         }
         self.view.offers.iter().position(|run| {
-            if !ready(run) || run.kind != "run" {
+            if !ready(run) || run.kind != OfferKind::Run {
                 return false;
             }
             let Some(name) = run.server.as_deref().filter(|id| id.starts_with("remote")) else {
@@ -384,7 +384,7 @@ impl Seat<'_> {
                 .iter()
                 .position(|a| ready(a) && a.kind == kind)
         };
-        let credit = basic("credit")?;
+        let credit = basic(OfferKind::Credit)?;
         if self.threat_before_draw(|_| true) {
             return None;
         }
@@ -401,7 +401,7 @@ impl Seat<'_> {
         if self.available_draws(1) > 0
             && self.can_wait(self.grip_after_draws(grip, self.clicks), self.credits)
         {
-            return basic("draw");
+            return basic(OfferKind::Draw);
         }
         None
     }
@@ -440,10 +440,10 @@ impl Seat<'_> {
             } else {
                 continue;
             };
-            let play = i64::from(a.kind == "play");
+            let play = i64::from(a.kind == OfferKind::Play);
             let spare = self.clicks - clicks - a.click_cost.max(play) - (deck - n);
             let grip = self.hand.len() as i64 - clicks - play;
-            let both = a.kind == "play"
+            let both = a.kind == OfferKind::Play
                 && rules(a).is_some_and(|d| matches!(d.play, [Effect::DrawTogether(_)]));
             let refill = if both {
                 n.min(self.view.runner.deck)
@@ -478,7 +478,7 @@ impl Seat<'_> {
         }
         let play = |test: fn(&Definition) -> bool| {
             menu.iter()
-                .position(|a| ready(a) && a.kind == "play" && rules(a).is_some_and(test))
+                .position(|a| ready(a) && a.kind == OfferKind::Play && rules(a).is_some_and(test))
         };
         let mut installs = [None; 2];
         if !self.mill_installed() {
@@ -533,7 +533,7 @@ impl Seat<'_> {
         }
         self.view.offers.iter().position(|a| {
             ready(a)
-                && a.kind == "play"
+                && a.kind == OfferKind::Play
                 && rules(a).is_some_and(Self::guards_mill)
                 && !self.fatal_tag_swap(self.view.runner.tags)
                 && self.tag_damage_at(self.view.runner.tags, true) < self.hand.len() as i64

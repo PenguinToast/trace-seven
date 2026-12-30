@@ -12,7 +12,7 @@ impl Seat<'_> {
     /// Account for both wallets at the next contest. Use only visible
     /// prizes and the same public tools and recovery clicks as staging.
     pub(super) fn joint_income_rank(&self, a: &Offer) -> Option<i64> {
-        if !self.shared_hard_policy() || a.kind != "play" || a.server.is_some() {
+        if !self.shared_hard_policy() || a.kind != OfferKind::Play || a.server.is_some() {
             return None;
         }
         let d = rules(a)?;

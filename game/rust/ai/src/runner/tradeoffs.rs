@@ -44,10 +44,9 @@ impl Seat<'_> {
             let r = &v.runner;
             for p in self.hand.iter().filter(|_| !self.corp()) {
                 let Some(id) = p.id else { continue };
-                let offer = v
-                    .offers
-                    .iter()
-                    .find(|a| a.kind == "play" && !a.secondary && a.card.as_ref() == Some(&p.uid));
+                let offer = v.offers.iter().find(|a| {
+                    a.kind == OfferKind::Play && !a.secondary && a.card.as_ref() == Some(&p.uid)
+                });
                 if let Some(e) = economy::Income::from_print(id, offer)
                     && e.credits - e.cost > e.clicks * if repeatable { 2 } else { 1 }
                     && e.cost > 0
@@ -472,12 +471,12 @@ impl Seat<'_> {
             || r.deck > 0 && r.draw_limit != Some(0)
             || r.hand_size > 0
             || self.click_repayment(1) > 0
-            || !self.view.offers.iter().any(|a| a.kind == "credit")
+            || !self.view.offers.iter().any(|a| a.kind == OfferKind::Credit)
             || self
                 .view
                 .offers
                 .iter()
-                .any(|a| a.click_cost > 0 && !matches!(a.kind, "credit" | "run"))
+                .any(|a| a.click_cost > 0 && !matches!(a.kind, OfferKind::Credit | OfferKind::Run))
         {
             return clicks as f64;
         }

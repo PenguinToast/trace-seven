@@ -27,7 +27,7 @@ pub use trace7_rules::{
     Outcome, PaymentReason, Pool, Receipt, Rule, ScoreExit, ShuffleBatch, Source, TagPurpose,
     Transaction, WagerGuess, mission::MissionView, play::HandBlock, terms::CardPayment,
 };
-use trace7_rules::{Deck, Uid, definition};
+use trace7_rules::{DecisionPoint, DecisionSelection as Selection, Deck, Uid, definition};
 pub use trace7_rules::{corp_extra::orders::Choice as CorpChoice, run::Window as RunWindow};
 pub use trace7_view::view::{self, ability_terms};
 
@@ -53,10 +53,7 @@ pub use save::{
 
 #[derive(Clone)]
 pub struct ManualMatch {
-    game: Game,
-    // A successful move returns the next offer. Its revision always comes
-    // from the position that produced it, including for order cancellation.
-    menu: Vec<Action>,
+    point: DecisionPoint,
     #[cfg(feature = "checkpoint")]
     instance: save::Instance,
 }
@@ -65,18 +62,17 @@ mod registration;
 pub use registration::{Pair, RegisteredDeck, registration};
 
 pub fn board(game: &ManualMatch, seat: Side) -> Value {
-    view::view(&game.game, seat, game.menu(seat))
+    view::view(game.trusted_game(), seat, game.menu(seat))
 }
 
 impl ManualMatch {
     /// Record the chosen action and any automatic steps as one unit.
     pub fn begin_revision(&mut self, revision: u32) {
-        self.game.begin_revision(revision);
-        self.game.begin_recording();
+        self.point.begin_revision(revision);
     }
 
     pub fn begin_recording(&mut self) {
-        self.game.begin_recording();
+        self.point.begin_recording();
     }
 
     pub fn from_decks(seed: &str, bytes: &[u8]) -> Result<Self, String> {
@@ -111,8 +107,7 @@ impl ManualMatch {
 
     fn interactive(game: Game) -> Self {
         Self {
-            menu: game.actions(),
-            game,
+            point: DecisionPoint::new(game),
             #[cfg(feature = "checkpoint")]
             instance: Default::default(),
         }
@@ -137,33 +132,23 @@ impl ManualMatch {
     /// Only the engine knows which phases can offer a shortcut. Refresh on
     /// a policy change without advancing any pass or answering a prompt.
     pub fn set_window_policy(&mut self, policy: WindowPolicy) {
-        let changed = self.game.window_policy() != policy;
-        self.game.configure_windows(policy);
-        if changed {
-            self.menu = self.game.actions();
-        }
+        self.point.set_window_policy(policy);
     }
 
     pub fn set_manual_funding(&mut self, manual: [bool; 2]) {
-        self.game.manual_funding = manual;
+        self.point.set_manual_funding(manual);
     }
 
     pub fn set_smart(&mut self, movement: bool, approach_server: [bool; 2]) {
-        trace7_rules::run::set_smart(&mut self.game, movement, approach_server);
+        self.point.set_smart(movement, approach_server);
     }
 
     pub fn set_start_smart(&mut self, smart: [bool; 2]) {
-        if self.game.window_policy().start_smart != Some(smart) {
-            self.game.set_start_smart(smart);
-            self.menu = self.game.actions();
-        }
+        self.point.set_start_smart(smart);
     }
 
     pub fn forget_turn_pass(&mut self, seat: Side, owner: Side) -> Result<(), &'static str> {
-        self.game.forget_turn_pass(seat, owner)?;
-        // A remembered pass suppresses this seat's early answers.
-        self.menu = self.game.actions();
-        Ok(())
+        self.point.forget_turn_pass(seat, owner)
     }
 
     /// Save consent for this seat and active turn only if the pass succeeds.
@@ -173,14 +158,7 @@ impl ManualMatch {
         generation: u64,
         index: usize,
     ) -> Result<(), &'static str> {
-        if self.revision() != generation || self.menu(seat).get(index) != Some(&Action::Continue) {
-            return Err("Invalid or stale input");
-        }
-        let mut next = self.clone();
-        next.game.keep_turn_pass()?;
-        next.apply(seat, generation, index)?;
-        *self = next;
-        Ok(())
+        self.apply_selected(seat, generation, index, Selection::KeepPass)
     }
 
     /// Resolve the current install's review offer before committing a reply.
@@ -196,14 +174,14 @@ impl ManualMatch {
             return Err(INVALID);
         }
         let action = self.menu(seat).get(index).ok_or(INVALID)?;
-        let review = self.game.program_review(action).ok_or(INVALID)?;
+        let review = self.trusted_game().program_review(action).ok_or(INVALID)?;
         let Some(handle) = target else {
             return Ok(None);
         };
         let old = review
             .targets
             .into_iter()
-            .find(|&uid| self.game.uid(uid) == handle)
+            .find(|&uid| self.trusted_game().uid(uid) == handle)
             .ok_or(INVALID)?;
         Ok(Some((review.incoming, old)))
     }
@@ -221,19 +199,7 @@ impl ManualMatch {
             return Err("Invalid install plan");
         }
         let suggested = self.review_target(seat, index, target)?;
-        let runner = &mut self.game.runner_state;
-        let prior = (runner.review_programs, runner.program_target);
-        if suggested.is_some() {
-            runner.program_target = suggested;
-        } else {
-            runner.review_programs = true;
-        }
-        if let Err(e) = self.apply(seat, generation, index) {
-            let runner = &mut self.game.runner_state;
-            (runner.review_programs, runner.program_target) = prior;
-            return Err(e);
-        }
-        Ok(())
+        self.apply_selected(seat, generation, index, Selection::Review(suggested))
     }
 
     /// An automatic pass belongs to the preceding command. Preserve all
@@ -244,7 +210,7 @@ impl ManualMatch {
         generation: u64,
         index: usize,
     ) -> Result<(), &'static str> {
-        self.apply_selected(seat, generation, index, Game::follow_up_automatic)
+        self.apply_selected(seat, generation, index, Selection::Automatic)
     }
 
     /// A prepared answer already has the player's consent, including a
@@ -255,20 +221,20 @@ impl ManualMatch {
         generation: u64,
         index: usize,
     ) -> Result<(), &'static str> {
-        self.apply_selected(seat, generation, index, Game::follow_up_planned)
+        self.apply_selected(seat, generation, index, Selection::Planned)
     }
 
     /// Mark an information-bearing priority decision, including any
     /// automatic pass consumed as part of this same player command.
     pub fn disclose(&mut self) {
-        self.game.disclose();
+        self.point.disclose();
     }
     pub fn trusted_game(&self) -> &Game {
-        &self.game
+        self.point.game()
     }
     pub fn menu(&self, seat: Side) -> &[Action] {
-        if self.game.side == seat {
-            &self.menu
+        if self.trusted_game().side == seat {
+            self.point.menu()
         } else {
             &[]
         }
@@ -276,51 +242,41 @@ impl ManualMatch {
     /// Capture only the decision maker's information, including its exact
     /// authenticated menu order. Do not derive AI data from signed JSON.
     pub fn observation(&self, seat: Side) -> Result<observation::Observation, String> {
-        self.game.observe(seat, self.menu(seat))
+        self.trusted_game().observe(seat, self.menu(seat))
     }
     pub fn acting_view(&self, seat: Side) -> Option<Value> {
-        (seat == self.game.side && !self.game.is_finished()).then(|| board(self, seat))
+        (seat == self.trusted_game().side && !self.trusted_game().is_finished())
+            .then(|| board(self, seat))
     }
     pub fn view(&self, seat: Side) -> Option<Value> {
-        (!self.game.is_finished()).then(|| board(self, seat))
+        (!self.trusted_game().is_finished()).then(|| board(self, seat))
     }
     pub fn revision(&self) -> u64 {
-        self.game.generation
+        self.trusted_game().generation
     }
     pub fn combine(&mut self) -> Result<(), &'static str> {
         self.combine_with(priority::Mode::Smart)
     }
     pub fn combine_with(&mut self, responder: priority::Mode) -> Result<(), &'static str> {
-        self.game.combine_with(responder)?;
-        self.menu = self.game.actions();
-        Ok(())
+        self.point.combine_with(responder)
     }
-    /// Split a combined menu at the current revision. Any pass that
-    /// follows must use normal turn order and the newly issued menu.
+    /// Splitting a combined menu changes the offer at the same revision.
     pub fn reopen_response(&mut self, side: Side) -> Result<(), &'static str> {
-        self.game.reopen_response(side)?;
-        self.menu = self.game.actions();
-        Ok(())
+        self.point.reopen_response(side)
     }
     pub fn concede(&mut self, side: Side) -> Result<(), &'static str> {
-        if self.game.is_finished() {
-            return Err("Match finished");
-        }
-        self.game.generation = self.revision().checked_add(1).ok_or("Decision limit")?;
-        self.game.win(side.other(), "concession");
-        self.menu.clear();
-        Ok(())
+        self.point.concede(side)
     }
     /// Decode the runner's ordered selection against the current encounter.
     /// Validate the entire set before starting a payment or spending a click.
     pub fn break_rows(&self, handles: &[String]) -> Option<Vec<RowId>> {
-        let run = self.game.run.as_ref()?.displayed_encounter();
+        let run = self.trusted_game().run.as_ref()?.displayed_encounter();
         if handles.is_empty() || handles.len() > run.subs.len() {
             return None;
         }
         let mut offered = (0..run.subs.len())
             .filter_map(|i| run.row_id(i))
-            .map(|id| (self.game.row_handle(id), id))
+            .map(|id| (self.trusted_game().row_handle(id), id))
             .collect::<std::collections::HashMap<_, _>>();
         handles
             .iter()
@@ -339,7 +295,11 @@ impl ManualMatch {
         }
         let action = self.menu(seat).get(index).ok_or("Invalid or stale input")?;
         let rows = self.break_rows(handles).ok_or("Invalid or stale input")?;
-        let run = self.game.run.as_ref().ok_or("Invalid or stale input")?;
+        let run = self
+            .trusted_game()
+            .run
+            .as_ref()
+            .ok_or("Invalid or stale input")?;
         let rows = rows
             .into_iter()
             .map(|id| run.row_index(id))
@@ -356,7 +316,7 @@ impl ManualMatch {
         handles: &[String],
     ) -> Result<(), &'static str> {
         let (action, rows) = self.break_selection(seat, index, handles)?;
-        self.game.check_break_plan(action, ice, rows)
+        self.trusted_game().check_break_plan(action, ice, rows)
     }
 
     pub fn apply_break(
@@ -370,9 +330,8 @@ impl ManualMatch {
         if self.revision() != generation {
             return Err("Invalid or stale input");
         }
-        let (action, rows) = self.break_selection(seat, index, handles)?;
-        self.menu = self.game.apply_break(action.clone(), ice, rows)?;
-        Ok(())
+        let (_, rows) = self.break_selection(seat, index, handles)?;
+        self.point.select(index, Selection::Break { ice, rows })
     }
 
     pub fn check_funding(
@@ -384,11 +343,11 @@ impl ManualMatch {
         let Some(Action::Funding(amount)) = self.menu(seat).get(index) else {
             return Err("Invalid or stale input");
         };
-        self.game
+        self.trusted_game()
             .funding
             .as_ref()
             .ok_or("Invalid or stale input")?
-            .plan(&self.game, *amount, parts)
+            .plan(self.trusted_game(), *amount, parts)
             .map(drop)
     }
 
@@ -399,9 +358,7 @@ impl ManualMatch {
         index: usize,
         parts: Vec<(String, i16)>,
     ) -> Result<(), &'static str> {
-        self.apply_selected(seat, generation, index, |game, first| {
-            game.apply_funding(first, parts)
-        })
+        self.apply_selected(seat, generation, index, Selection::Funding(parts))
     }
 
     pub fn apply_discards(
@@ -411,7 +368,7 @@ impl ManualMatch {
         index: usize,
         ids: &[String],
     ) -> Result<(), &'static str> {
-        self.apply_selected(seat, generation, index, |g, a| g.apply_discards(a, ids))
+        self.apply_selected(seat, generation, index, Selection::Discards(ids))
     }
 
     pub fn apply_picks(
@@ -420,11 +377,10 @@ impl ManualMatch {
         generation: u64,
         picks: Vec<trace7_rules::Uid>,
     ) -> Result<(), &'static str> {
-        if self.game.side != seat || self.revision() != generation {
+        if self.trusted_game().side != seat || self.revision() != generation {
             return Err("Invalid or stale input");
         }
-        self.menu = self.game.apply_picks(picks)?;
-        Ok(())
+        self.point.apply_picks(picks)
     }
 
     fn validate_order(&self, seat: Side, actions: &[Action]) -> Result<(), &'static str> {
@@ -442,7 +398,7 @@ impl ManualMatch {
         plan: TriggerPlan,
     ) -> Result<(), &'static str> {
         self.validate_order(seat, actions)?;
-        self.game.check_order(actions, plan)
+        self.trusted_game().check_order(actions, plan)
     }
 
     pub fn apply_order(
@@ -456,17 +412,15 @@ impl ManualMatch {
             return Err("Invalid or stale input");
         }
         self.validate_order(seat, actions)?;
-        self.menu = self.game.apply_order(actions, plan)?;
-        Ok(())
+        self.point.apply_order(actions, plan)
     }
 
     pub fn cancel_order(&mut self, seat: Side) -> Result<(), &'static str> {
-        self.menu = self.game.cancel_order(seat)?;
-        Ok(())
+        self.point.cancel_order(seat)
     }
 
     pub fn apply(&mut self, seat: Side, generation: u64, index: usize) -> Result<(), &'static str> {
-        self.apply_selected(seat, generation, index, Game::apply_and_offer)
+        self.apply_selected(seat, generation, index, Selection::Play)
     }
 
     pub fn apply_reverse_groups(
@@ -475,7 +429,7 @@ impl ManualMatch {
         generation: u64,
         index: usize,
     ) -> Result<(), &'static str> {
-        self.apply_selected(seat, generation, index, Game::apply_reverse_groups)
+        self.apply_selected(seat, generation, index, Selection::ReverseGroups)
     }
 
     fn apply_selected(
@@ -483,18 +437,28 @@ impl ManualMatch {
         seat: Side,
         generation: u64,
         index: usize,
-        execute: impl FnOnce(&mut Game, Action) -> Result<Vec<Action>, &'static str>,
+        selection: Selection<'_>,
     ) -> Result<(), &'static str> {
-        if self.game.side != seat || self.revision() != generation {
+        if self.trusted_game().side != seat || self.revision() != generation {
             return Err("Invalid or stale input");
         }
-        let action = self
-            .menu
-            .get(index)
-            .ok_or("Invalid or stale input")?
-            .clone();
-        self.menu = execute(&mut self.game, action)?;
-        Ok(())
+        self.point.select(index, selection)
+    }
+}
+
+// Synthetic fixtures deliberately perturb a board, reorder offers and
+// inject old checkpoints. Production only sees the bound, immutable pair.
+#[cfg(test)]
+impl std::ops::Deref for ManualMatch {
+    type Target = trace7_rules::DecisionSnapshot;
+    fn deref(&self) -> &Self::Target {
+        self.point.fixture()
+    }
+}
+#[cfg(test)]
+impl std::ops::DerefMut for ManualMatch {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.point.fixture_mut()
     }
 }
 
@@ -678,6 +642,54 @@ mod tests {
         m.apply(Side::Corp, m.revision(), credit).unwrap();
         assert!(m.game.revealed.is_empty());
         assert!(m.game.looks.iter().all(Vec::is_empty));
+    }
+
+    #[test]
+    fn splitting_priority_retires_the_click_offer_even_at_the_same_revision() {
+        use Side::{Corp, Runner};
+        let mut game = starter("same-revision");
+        for seat in [Corp, Runner] {
+            let keep = game
+                .menu(seat)
+                .iter()
+                .position(|a| *a == Action::Keep)
+                .unwrap();
+            game.apply(seat, game.revision(), keep).unwrap();
+        }
+        for seat in [Corp, Runner] {
+            let pass = game
+                .menu(seat)
+                .iter()
+                .position(|a| *a == Action::Continue)
+                .unwrap();
+            game.apply_automatic(seat, game.revision(), pass).unwrap();
+        }
+        let revision = game.revision();
+        let balance = game.trusted_game().corp.credits;
+        game.combine().unwrap();
+        assert!(game.menu(Corp).contains(&Action::Credit));
+        assert!(game.reopen_response(Corp).is_err());
+        assert!(game.menu(Corp).contains(&Action::Credit));
+        game.reopen_response(Runner).unwrap();
+        assert_eq!(game.revision(), revision);
+        assert!(!game.menu(Corp).contains(&Action::Credit));
+        assert!(game.menu(Corp).contains(&Action::Continue));
+        assert!(game.menu(Runner).is_empty());
+        assert_eq!(game.trusted_game().corp.credits, balance);
+        game.combine().unwrap();
+        let index = game
+            .menu(Corp)
+            .iter()
+            .position(|a| *a == Action::Credit)
+            .unwrap();
+        let branch = DecisionPoint::new(game.trusted_game().clone())
+            .play(index)
+            .unwrap();
+        game.apply(Corp, revision, index).unwrap();
+        assert_eq!(game.revision(), revision + 1);
+        assert_eq!(game.trusted_game().corp.credits, balance + 1);
+        assert_eq!(branch.game().corp.credits, balance + 1);
+        assert_eq!(branch.menu(), game.menu(branch.game().side));
     }
 
     #[test]

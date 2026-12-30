@@ -51,9 +51,13 @@ fn deny_the_bioroid_rez_discount_on_rd_without_emptying_the_bank() {
             assert!(
                 v.offers
                     .iter()
-                    .any(|a| a.access == Some("trash") && a.credit_cost == 4)
+                    .any(|a| a.access == Some(AccessKind::Trash) && a.credit_cost == 4)
             );
-            assert_eq!(p.step().access, Some(answer), "{asset}, {credits} credits");
+            assert_eq!(
+                p.step().access.map(|k| k.key()),
+                Some(answer),
+                "{asset}, {credits} credits"
+            );
             settle(&mut p);
             assert_eq!(p.game.runner.credits, remaining);
             assert_eq!(
@@ -184,8 +188,9 @@ fn remember_only_the_remote_card_actually_accessed_by_a_replacement() {
         if p.game.side == Runner {
             // The reference driver explicitly chooses Server 1 for the
             // event. A destination picker carries the server in its mode.
-            let first =
-                |a: &Offer| a.pick_purpose == Some("run") && a.mode.as_deref() == Some("remote1");
+            let first = |a: &Offer| {
+                a.pick_purpose == Some(PickPurpose::Run) && a.mode.as_deref() == Some("remote1")
+            };
             if p.observe().offers.iter().any(first) {
                 p.choose(first);
             } else {

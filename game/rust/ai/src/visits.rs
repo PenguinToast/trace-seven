@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use trace7_rules::cards::{Effect, Event, Subroutine, definition, effects, ice::Outside};
+use trace7_rules::observation::{OfferKind, PickPurpose};
 
 mod copies;
 mod replacement;
@@ -90,12 +91,15 @@ fn exit(v: &Observation, a: &Offer) -> Option<usize> {
     {
         return None;
     }
-    let find = |kind: &str| {
+    let find = |kind: OfferKind| {
         v.offers
             .iter()
             .position(|o| !o.early_answer && o.kind == kind)
     };
-    if matches!(a.kind, "ability" | "runner-ability" | "dynamic-ability") {
+    if matches!(
+        a.kind,
+        OfferKind::Ability | OfferKind::RunnerAbility | OfferKind::DynamicAbility
+    ) {
         if v.window.is_some()
             && let Some(pass) = pass(v)
         {
@@ -104,30 +108,30 @@ fn exit(v: &Observation, a: &Offer) -> Option<usize> {
         if v.phase == "action" && v.active == v.side && v.run.is_none() {
             let player = if v.side.is_corp() { &v.corp } else { &v.runner };
             return find(if player.clicks > 0 {
-                "credit"
+                OfferKind::Credit
             } else {
-                "end-turn"
+                OfferKind::EndTurn
             });
         }
     }
     if v.phase != "choice" {
         return None;
     }
-    if a.kind == "choice"
+    if a.kind == OfferKind::Choice
         && a.answer == Some(true)
-        && (a.pick_purpose == Some("optional") || inclusion(v, a).is_some())
+        && (a.pick_purpose == Some(PickPurpose::Optional) || inclusion(v, a).is_some())
     {
         return v.offers.iter().position(|o| {
             !o.early_answer
-                && o.kind == "choice"
+                && o.kind == OfferKind::Choice
                 && o.answer == Some(false)
                 && o.decline_scope().is_none()
                 && o.pick_purpose == a.pick_purpose
         });
     }
-    if a.kind == "select" || (a.kind == "choice" && a.card_pick) {
+    if a.kind == OfferKind::Select || (a.kind == OfferKind::Choice && a.card_pick) {
         return v.offers.iter().position(|o| {
-            o.kind == "choice"
+            o.kind == OfferKind::Choice
                 && !o.early_answer
                 && !o.card_pick
                 // A local repetition cannot authorize skipping other
@@ -151,13 +155,13 @@ fn exit(v: &Observation, a: &Offer) -> Option<usize> {
 fn pass(v: &Observation) -> Option<usize> {
     v.offers
         .iter()
-        .position(|o| !o.early_answer && matches!(o.kind, "continue" | "pass"))
+        .position(|o| !o.early_answer && matches!(o.kind, OfferKind::Continue))
 }
 
 fn restarts(v: &Observation, a: &Offer) -> bool {
-    let ice = if a.pick_purpose == Some("jackOut") {
+    let ice = if a.pick_purpose == Some(PickPurpose::JackOut) {
         v.focus.as_ref()
-    } else if a.kind == "rez" {
+    } else if a.kind == OfferKind::Rez {
         v.servers
             .iter()
             .flat_map(|s| &s.ice)
@@ -188,7 +192,10 @@ struct Reinstall<'a> {
 // appends the new root before asking whether to include it in the breach.
 // Never infer its title from the Corp's recovery or private install offers.
 fn inclusion<'a>(v: &'a Observation, a: &Offer) -> Option<Reinstall<'a>> {
-    if v.side.is_corp() || a.pick_purpose != Some("includeInBreach") || a.answer != Some(true) {
+    if v.side.is_corp()
+        || a.pick_purpose != Some(PickPurpose::IncludeInBreach)
+        || a.answer != Some(true)
+    {
         return None;
     }
     let run = v.run.as_ref()?;
@@ -216,7 +223,7 @@ fn reinstall<'a>(v: &'a Observation, a: &'a Offer) -> Option<Reinstall<'a>> {
     if !v.side.is_corp() {
         return inclusion(v, a);
     }
-    if a.kind != "select" {
+    if a.kind != OfferKind::Select {
         return None;
     }
     let focus = v.focus.as_ref()?;
@@ -539,7 +546,7 @@ fn redirect_bid(v: &Observation, a: &Offer) -> Option<(u64, usize)> {
     if !v.side.is_corp()
         || v.run.is_none()
         || v.ordering
-        || a.kind != "choice"
+        || a.kind != OfferKind::Choice
         || a.amount? <= 0
         || psi.available[1].min(psi.limit) != 0
         || definition(psi.copied_from.unwrap_or(psi.id))?.psi?.stakes
@@ -550,7 +557,7 @@ fn redirect_bid(v: &Observation, a: &Offer) -> Option<(u64, usize)> {
     let tie = v
         .offers
         .iter()
-        .position(|o| !o.early_answer && o.kind == "choice" && o.amount == Some(0))?;
+        .position(|o| !o.early_answer && o.kind == OfferKind::Choice && o.amount == Some(0))?;
     // Another card still matters until the Runner can no longer pay.
     // The encounter count keeps growing even on an unchanged round trip.
     let returns = psi.exit_returns.min(v.rig.len() + 1);
@@ -576,7 +583,10 @@ fn redirect_bid(v: &Observation, a: &Offer) -> Option<(u64, usize)> {
 // ahead, returning the original to Archives. Both handles change on each
 // trip. Only compare this optional pick, before any replacement is chosen.
 fn renewed_ice(v: &Observation, a: &Offer) -> Option<(u64, usize)> {
-    if !v.side.is_corp() || a.kind != "select" || a.pick_purpose != Some("install") {
+    if !v.side.is_corp()
+        || a.kind != OfferKind::Select
+        || a.pick_purpose != Some(PickPurpose::Install)
+    {
         return None;
     }
     let run = v.run.as_ref()?;
@@ -642,7 +652,9 @@ impl LoopGuard {
     fn record_replacement(&mut self, v: &Observation, choice: &Offer) {
         if v.run.is_none() && v.accessing.is_none() {
             self.replacement = None;
-        } else if choice.pick_purpose == Some("accessReplacement") && choice.answer == Some(true) {
+        } else if choice.pick_purpose == Some(PickPurpose::AccessReplacement)
+            && choice.answer == Some(true)
+        {
             self.replacement = v
                 .access_server
                 .clone()
@@ -713,7 +725,9 @@ impl LoopGuard {
             }
             if !v.side.is_corp() && next.repeats >= limit && a.answer != Some(true) {
                 return v.offers.iter().position(|o| {
-                    !o.early_answer && o.pick_purpose == Some("jackOut") && o.answer == Some(true)
+                    !o.early_answer
+                        && o.pick_purpose == Some(PickPurpose::JackOut)
+                        && o.answer == Some(true)
                 });
             }
         }
@@ -901,8 +915,8 @@ mod tests {
 
     fn answer(purpose: &'static str, yes: bool) -> Offer {
         Offer {
-            kind: "choice",
-            pick_purpose: Some(purpose),
+            kind: OfferKind::Choice,
+            pick_purpose: PickPurpose::from_key(purpose),
             answer: Some(yes),
             ..Default::default()
         }
@@ -946,9 +960,9 @@ mod tests {
         let mut v = position(Side::Runner, "choice");
         for scope in [Card, Encounter, Faceup, Trashes, Window] {
             let skip = Offer {
-                kind: "choice",
+                kind: OfferKind::Choice,
                 answer: (scope == Card).then_some(false),
-                pick_purpose: Some("optional"),
+                pick_purpose: Some(PickPurpose::Optional),
                 mode: Some(scope.mode().into()),
                 alternative: Some(Box::new(Alternative::DeclineCopies {
                     scope,
@@ -960,7 +974,7 @@ mod tests {
             v.offers = vec![answer("optional", true), skip];
             assert_eq!(exit(&v, &v.offers[0]), None);
             v.offers[0] = Offer {
-                kind: "select",
+                kind: OfferKind::Select,
                 card: Some("target".into()),
                 ..Default::default()
             };
@@ -969,7 +983,7 @@ mod tests {
                 assert_eq!(guard.choose(&v, 0), 0, "{scope:?}");
             }
             v.offers.push(Offer {
-                kind: "choice",
+                kind: OfferKind::Choice,
                 mode: Some("decline".into()),
                 ..Default::default()
             });
@@ -992,7 +1006,7 @@ mod tests {
         assert_eq!(m.choose(&v, 0), 1);
         v.offers[1].pick_purpose = None;
         assert_eq!(m.choose(&v, 0), 0);
-        v.offers[1].pick_purpose = Some("optional");
+        v.offers[1].pick_purpose = Some(PickPurpose::Optional);
         v.turn += 1;
         assert_eq!(m.choose(&v, 0), 0);
     }
@@ -1025,12 +1039,12 @@ mod tests {
         let mut v = position(Side::Corp, "choice");
         v.offers = vec![
             Offer {
-                kind: "select",
+                kind: OfferKind::Select,
                 card: Some("ice".into()),
                 ..Default::default()
             },
             Offer {
-                kind: "choice",
+                kind: OfferKind::Choice,
                 mode: Some("decline".into()),
                 ..Default::default()
             },
@@ -1149,7 +1163,7 @@ mod tests {
         changed = v.clone();
         changed.run.as_mut().unwrap().ice = None;
         assert_eq!(m.redirect(&changed, 1), None);
-        v.offers[0].pick_purpose = Some("accessLimit");
+        v.offers[0].pick_purpose = Some(PickPurpose::AccessLimit);
         assert_eq!(m.redirect(&v, 1), None);
     }
 }

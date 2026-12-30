@@ -1545,7 +1545,18 @@ fn confirming_a_firing_after_its_grant_leaves_keeps_the_chosen_instruction() {
     install(&mut g, "zato_city_grid");
     g.apply(Action::Run("hq".into())).unwrap();
     pass(&mut g, Window::EncounterIce);
-    g.apply(Action::CorpChoice(Subroutine(0))).unwrap();
+    let mut menu = g.actions();
+    menu.reverse();
+    let actor = g.observe(Corp, &menu).unwrap();
+    let first = menu
+        .iter()
+        .position(|a| *a == Action::CorpChoice(Subroutine(0)))
+        .unwrap();
+    let offered = &actor.offers[first];
+    assert_eq!(offered.sub_operation, Some(crate::terms::RowAction::Fire));
+    assert_eq!(offered.sub_index, Some(0));
+    assert!(g.observe(Runner, &menu).is_err());
+    g.apply(menu[first].clone()).unwrap();
     let clicks = g.runner.clicks;
 
     // Removing the prefix makes the first live row "End the run".

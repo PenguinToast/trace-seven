@@ -139,7 +139,7 @@ impl Seat<'_> {
         {
             return Some(if (payout > 0) == yes { 125 } else { 0 });
         }
-        if a.pick_purpose == Some("trash")
+        if a.pick_purpose == Some(PickPurpose::Trash)
             && let Some(gain) = sale_payout(d)
         {
             let uid = a.card.as_ref()?;

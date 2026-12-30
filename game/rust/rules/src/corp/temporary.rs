@@ -38,14 +38,7 @@ impl Game {
         self.deferred_derezzes.iter().chain(
             self.queue
                 .iter()
-                .filter_map(|task| {
-                    if let crate::effects::Task::Triggers { remaining, .. } = task {
-                        Some(remaining)
-                    } else {
-                        None
-                    }
-                })
-                .flatten()
+                .flat_map(crate::effects::Task::corp_observers)
                 .filter_map(crate::triggers::CorpInstruction::derez),
         )
     }

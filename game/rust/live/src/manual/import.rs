@@ -33,12 +33,9 @@ pub fn order_candidates(
             if paths.len() >= 64 {
                 return Err("history budget");
             }
-            paths.push(ManualMatch {
-                game,
-                menu,
-                #[cfg(feature = "checkpoint")]
-                instance: Default::default(),
-            });
+            let mut next = ManualMatch::interactive(game);
+            next.menu = menu;
+            paths.push(next);
         }
         index += 1;
     }

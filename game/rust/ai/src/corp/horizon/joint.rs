@@ -253,7 +253,7 @@ impl Seat<'_> {
             || self.view.servers.iter().any(|s| s.root.iter().any(agenda))
             || !(side.is_some()
                 || self.joint_income(a)
-                || a.kind == "play"
+                || a.kind == OfferKind::Play
                     && printed(a).is_some_and(|f| matches!(f.kind, Kind::Ice | Kind::Agenda)))
             || room_name == Some("archives")
         {
@@ -313,7 +313,7 @@ impl Seat<'_> {
         let opportunity = |i: usize| {
             let offer = &acts[i];
             legal(offer)
-                && offer.kind == "play"
+                && offer.kind == OfferKind::Play
                 && offer.click_cost <= 1
                 && cost(offer) == 0
                 && agenda(offer)

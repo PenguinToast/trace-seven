@@ -48,7 +48,7 @@ fn turn(t: &mut Office, credits: i16, clicks: u8) -> Vec<Offer> {
 }
 
 fn name(offer: &Offer) -> &'static str {
-    offer.id.map_or(offer.kind, |p| p.name())
+    offer.id.map_or(offer.kind.key(), |p| p.name())
 }
 fn names(actions: &[Offer]) -> Vec<&'static str> {
     actions.iter().map(name).collect()

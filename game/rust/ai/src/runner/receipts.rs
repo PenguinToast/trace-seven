@@ -116,7 +116,9 @@ impl Seat<'_> {
             o.mode.as_deref() == Some("breach")
                 || heap
                     && o.answer == Some(false)
-                    && offers.iter().any(|o| o.pick_purpose == Some("install"))
+                    && offers
+                        .iter()
+                        .any(|o| o.pick_purpose == Some(PickPurpose::Install))
         })?;
         let site = self.server(&self.view.run.as_ref()?.server);
         let access = self.reward(
@@ -168,7 +170,10 @@ impl Seat<'_> {
                 .iter()
                 .filter_map(|a| {
                     let name = a.server.as_deref().filter(|s| s.starts_with("remote"))?;
-                    if a.kind != "run" || a.early_answer || next.clicks < runs::entry_clicks(a) {
+                    if a.kind != OfferKind::Run
+                        || a.early_answer
+                        || next.clicks < runs::entry_clicks(a)
+                    {
                         return None;
                     }
                     let mut visit = None;

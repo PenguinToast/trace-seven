@@ -58,7 +58,7 @@ impl Seat<'_> {
         menu.iter()
             .enumerate()
             .filter(|(_, a)| {
-                a.kind == "select"
+                a.kind == OfferKind::Select
                     && !a.unselect
                     && printed(*a).is_some_and(|p| p.kind == Kind::Ice)
             })
@@ -81,7 +81,7 @@ impl Seat<'_> {
         }
         let corp = &self.view.corp;
         self.view.offers.iter().enumerate().find_map(|(i, a)| {
-            if !legal(a) || a.kind != "play" {
+            if !legal(a) || a.kind != OfferKind::Play {
                 return None;
             }
             let cost_in_agendas = rules(a)?.forfeits_to_repeat_score()?;
@@ -109,7 +109,7 @@ impl Seat<'_> {
             .enumerate()
             .filter(|(_, a)| {
                 let a = *a;
-                a.kind == "play"
+                a.kind == OfferKind::Play
                     && legal(a)
                     && rules(a).is_some_and(|d| {
                         matches!(
@@ -198,7 +198,7 @@ impl Seat<'_> {
             return (0, 0, 0);
         };
         let play = Offer {
-            kind: "play",
+            kind: OfferKind::Play,
             id: Some(id),
             credit_cost: price,
             ..Default::default()
@@ -227,7 +227,7 @@ impl Seat<'_> {
             return menu.iter().position(|a| {
                 a.answer == Some(spare)
                     || spare
-                        && a.kind == "select"
+                        && a.kind == OfferKind::Select
                         && printed(a).is_some_and(|c| c.kind == Kind::Ice)
             });
         }
@@ -237,7 +237,7 @@ impl Seat<'_> {
                 .iter()
                 .enumerate()
                 .filter(|(_, a)| {
-                    a.kind == "select"
+                    a.kind == OfferKind::Select
                         && !a.unselect
                         && printed(*a).is_some_and(|c| c.has_subtype("current"))
                 })
@@ -264,7 +264,7 @@ impl Seat<'_> {
                 .iter()
                 .enumerate()
                 .filter(|(_, a)| {
-                    a.kind == "select"
+                    a.kind == OfferKind::Select
                         && !a.unselect
                         && printed(*a).is_some_and(|c| c.kind == Kind::Operation)
                 })
@@ -295,7 +295,7 @@ impl Seat<'_> {
         if conversion(d).is_some() {
             return menu
                 .iter()
-                .position(|a| a.kind == "select" && agenda(a) && !a.unselect)
+                .position(|a| a.kind == OfferKind::Select && agenda(a) && !a.unselect)
                 .or_else(|| self.select_layer());
         }
         if d.forfeits_to_repeat_score().is_some() {
@@ -303,9 +303,9 @@ impl Seat<'_> {
             return menu
                 .iter()
                 .enumerate()
-                .filter(|(_, a)| a.kind == "select" && agenda(*a) && !a.unselect)
+                .filter(|(_, a)| a.kind == OfferKind::Select && agenda(*a) && !a.unselect)
                 .min_by_key(|(_, a)| {
-                    let replay = a.pick_purpose == Some("repeatScore");
+                    let replay = a.pick_purpose == Some(PickPurpose::RepeatScore);
                     (
                         (a.card.as_ref() == Some(&effect.uid)) != replay,
                         printed(*a).and_then(|p| p.points),

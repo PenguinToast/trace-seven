@@ -77,7 +77,7 @@ impl Seat<'_> {
                 if a.early_answer
                     || a.secondary
                     || a.play_warning
-                    || !(a.kind == "run" && a.server.as_deref() == Some(name)
+                    || !(a.kind == OfferKind::Run && a.server.as_deref() == Some(name)
                         || plan.is_some_and(|r| runs::destinations(a, r.target).any(|s| s == name)))
                 {
                     continue;

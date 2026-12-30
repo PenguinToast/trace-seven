@@ -71,7 +71,7 @@ impl Seat<'_> {
                     .view
                     .offers
                     .iter()
-                    .position(|a| a.kind == "credit" && legal(a))
+                    .position(|a| a.kind == OfferKind::Credit && legal(a))
                     .map(|i| (i, prevented));
             }
             if let Some(i) = self
@@ -80,7 +80,7 @@ impl Seat<'_> {
                 .iter()
                 .enumerate()
                 .filter_map(|(i, a)| {
-                    if a.kind != "play"
+                    if a.kind != OfferKind::Play
                         || !legal(a)
                         || a.server.as_deref() != Some("rd")
                         || printed(a)?.kind != Kind::Ice
@@ -101,7 +101,10 @@ impl Seat<'_> {
     }
 
     pub(super) fn recycle_choice(&self, offer: &Offer) -> Option<i64> {
-        if !matches!(offer.pick_purpose, Some("trash" | "recycle")) {
+        if !matches!(
+            offer.pick_purpose,
+            Some(PickPurpose::Trash | PickPurpose::Recycle)
+        ) {
             return None;
         }
         let limit = rules(self.view.focus.as_ref()?).and_then(capacity)?;
@@ -109,7 +112,7 @@ impl Seat<'_> {
             return Some(-20);
         }
         let card = offer.card.as_ref()?;
-        if self.view.run.is_some() && offer.pick_purpose == Some("trash") {
+        if self.view.run.is_some() && offer.pick_purpose == Some(PickPurpose::Trash) {
             let keep_out = self.view.run.as_ref().is_some_and(|run| run.server == "hq")
                 && self.rescue_from_hq(limit).contains(&card.as_str());
             return Some(if keep_out { 180 } else { -20 });
@@ -124,7 +127,7 @@ impl Seat<'_> {
             && let Some(target) = target
         {
             let plan = self.recycling_plan(target, limit);
-            let take = if offer.pick_purpose == Some("trash") {
+            let take = if offer.pick_purpose == Some(PickPurpose::Trash) {
                 plan.from_hand
             } else {
                 plan.from_archives
@@ -218,7 +221,7 @@ impl Seat<'_> {
         let source = rules(self.view.focus.as_ref()?)?;
         let c = &self.view.corp;
         if let Some(yes) = a.answer
-            && a.pick_purpose == Some("draw")
+            && a.pick_purpose == Some(PickPurpose::Draw)
             && let Some(look) = source.start_filter()
         {
             let keep = trace7_rules::cards::Selection::kept_after_filter(look.into()) as i64;
@@ -230,7 +233,7 @@ impl Seat<'_> {
         if !matches!(
             source.order_rule,
             Some(trace7_rules::cards::orders::Rule::TrashOrReveal { .. })
-        ) || a.kind != "select"
+        ) || a.kind != OfferKind::Select
         {
             return None;
         }
@@ -251,7 +254,7 @@ impl Seat<'_> {
             });
         }
         // Only the alternative paid from HQ actually trashes a card.
-        if a.pick_purpose != Some("trash") {
+        if a.pick_purpose != Some(PickPurpose::Trash) {
             return None;
         }
         if c.deck <= 2

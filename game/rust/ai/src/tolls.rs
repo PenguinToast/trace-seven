@@ -178,7 +178,10 @@ impl Seat<'_> {
         let total = identity + printed + quote.cards + self.first_agenda_damage() as usize + later;
         let total =
             total + self.pending_exit_damage(self.hand.len().saturating_sub(total) as i64) as usize;
-        self.view.offers.iter().any(|o| o.access == Some("leave"))
+        self.view
+            .offers
+            .iter()
+            .any(|o| o.access == Some(AccessKind::Leave))
             && (total > self.hand.len()
                 || self.exposed_after_steal(self.hand.len() - total, clicks, cash))
     }
@@ -449,8 +452,8 @@ mod tests {
         v.runner.clicks = 0;
         v.offers = [Toll::EndRun, Toll::Tags(1)]
             .map(|toll| Offer {
-                kind: "choice",
-                pick_purpose: Some("mode"),
+                kind: OfferKind::Choice,
+                pick_purpose: Some(PickPurpose::Mode),
                 toll: Some(toll),
                 ..Default::default()
             })
@@ -544,13 +547,13 @@ mod tests {
         v.runner.clicks = 2;
         v.offers = vec![
             Offer {
-                kind: "choice",
+                kind: OfferKind::Choice,
                 toll: Some(Toll::Spend),
                 click_cost: 2,
                 ..Default::default()
             },
             Offer {
-                kind: "choice",
+                kind: OfferKind::Choice,
                 toll: Some(Toll::EndRun),
                 ..Default::default()
             },

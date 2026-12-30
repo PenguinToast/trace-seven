@@ -76,7 +76,7 @@ impl Seat<'_> {
     /// after the probe so charge only its installation here.
     pub(in crate::corp) fn fund_central_reply(&self, first: usize) -> Option<(usize, f64)> {
         let a = &self.view.offers[first];
-        let draw = a.kind == "draw";
+        let draw = a.kind == OfferKind::Draw;
         if self.clicks != 1
             || self.opponent.is_none()
             || self.own.is_none()
@@ -87,7 +87,7 @@ impl Seat<'_> {
         // Installing an outer layer can consume precisely the
         // credit an inner layer needs. Include its actual added
         // protection, not just the debit.
-        let central_ice = a.kind == "play"
+        let central_ice = a.kind == OfferKind::Play
             && matches!(a.server.as_deref(), Some("hq" | "rd"))
             && printed(a).is_some_and(|p| p.kind == Kind::Ice);
         let ice = if central_ice {
@@ -108,7 +108,7 @@ impl Seat<'_> {
             .view
             .offers
             .iter()
-            .position(|b| b.kind == "credit" && legal(b))?;
+            .position(|b| b.kind == OfferKind::Credit && legal(b))?;
         let raised = self.credits + 1;
         if !sites.iter().any(|s| self.guard(s, raised).paid > b) {
             return None;
@@ -143,7 +143,7 @@ impl Seat<'_> {
             || c.deck <= 1
             || self.archive_points(None) > 0
             || line.recycle != 0
-            || self.view.offers[line.action].kind != "advance"
+            || self.view.offers[line.action].kind != OfferKind::Advance
             || line.quality.3 != 0
             || line.hq? != self.hand.len()
         {
@@ -190,7 +190,7 @@ impl Seat<'_> {
             .offers
             .iter()
             .enumerate()
-            .filter(|(_, a)| a.kind != "play" && self.joint_income(a))
+            .filter(|(_, a)| a.kind != OfferKind::Play && self.joint_income(a))
             .max_by_key(|&(i, a)| (self.cash_gain(a), Reverse(i)))?;
         // Debit every spare advance now. Even with zero cash after
         // rezzing, one wage and one advance fit next turn.

@@ -10,9 +10,7 @@ use trace7_rules::{
 
 impl ManualMatch {
     pub fn offer_trial(&mut self, match_id: &str) {
-        if let Some(raid) = &mut self.game.heist {
-            raid.offer_trial(match_id);
-        }
+        self.point.offer_trial(match_id);
     }
 
     pub fn from_heist(

@@ -21,10 +21,10 @@ impl Seat<'_> {
         view.offers.retain(|a| {
             action_clicks(a) <= r.clicks
                 && cost(a) <= r.credits
-                && !(a.kind == "play"
+                && !(a.kind == OfferKind::Play
                     && (printed(a).is_some_and(|p| p.has_subtype("priority"))
                         || rules(a).is_some_and(|d| d.requires_first_action())))
-                && (a.kind != "draw" || r.deck > 0 && r.draw_limit != Some(0))
+                && (a.kind != OfferKind::Draw || r.deck > 0 && r.draw_limit != Some(0))
         });
         let next = Seat {
             view: &view,
@@ -46,7 +46,7 @@ impl Seat<'_> {
         let source = &self.view.offers[draw];
         let mut view = self.view.clone();
         let r = &mut view.runner;
-        let n = if source.kind == "draw" {
+        let n = if source.kind == OfferKind::Draw {
             let count = self.available_draws(1);
             r.credits += r.basic_draw_rewards[0];
             r.basic_draw_rewards[0] = r.basic_draw_rewards[1];
@@ -122,9 +122,9 @@ impl Seat<'_> {
         view.offers.retain(|a| a.card.as_deref() != Some(uid));
         let planned = self.next_click(view)?;
         let source = &self.view.offers[draw];
-        let refill = planned.kind == "draw"
-            || (planned.kind == "ability"
-                && source.kind == "ability"
+        let refill = planned.kind == OfferKind::Draw
+            || (planned.kind == OfferKind::Ability
+                && source.kind == OfferKind::Ability
                 && planned.card == source.card
                 && planned.ability_id == source.ability_id);
         (refill && self.keeps_play(play, draw)?).then_some(draw)
@@ -141,7 +141,7 @@ impl Seat<'_> {
         if self.opponent.is_none()
             || r.tags > 0 && !self.keep_tag(r.tags)
             || grip > r.limit
-            || a.kind != "play"
+            || a.kind != OfferKind::Play
             || a.early_answer
             || a.secondary
             || a.play_warning
@@ -155,7 +155,7 @@ impl Seat<'_> {
             return None;
         }
         let draw = offers.iter().position(|o| {
-            o.kind == "draw"
+            o.kind == OfferKind::Draw
                 && !o.early_answer
                 && !o.secondary
                 && !o.play_warning

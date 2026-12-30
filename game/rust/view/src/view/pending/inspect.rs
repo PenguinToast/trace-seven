@@ -129,7 +129,7 @@ pub(super) fn target_card(g: &Game, p: &Piece, step: Inspection) -> Value {
             let Some(pick) = hand_pick(g, step, p.uid) else {
                 return Value::Null;
             };
-            let mut row = actions::print_pick(pick.id, pick.kind);
+            let mut row = actions::print_pick(pick.id, pick.kind.key());
             if pick.by_title {
                 row["pickByTitle"] = true.into();
             }

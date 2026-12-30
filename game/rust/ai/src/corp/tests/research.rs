@@ -2,6 +2,7 @@
 //! deciding player's memory, even in puzzles with no registered lists.
 use super::office::Office;
 use crate::tests::pilot::registered;
+use trace7_rules::observation::PickPurpose;
 use trace7_rules::{
     Action, Phase, Piece,
     Side::{Corp, Runner},
@@ -160,7 +161,7 @@ fn closed_list_ordering_buries_an_agenda_below_three_identical_covers() {
                 .any(|o| o.id == Some(id("bellona").unwrap()))
         );
         let pick = t.step();
-        assert_eq!(pick.pick_purpose, Some("order"));
+        assert_eq!(pick.pick_purpose, Some(PickPurpose::Order));
         assert_eq!(pick.id, Some(id("hedge_fund").unwrap()));
     }
     assert_eq!(t.game.corp.deck[3].uid, prize);

@@ -193,26 +193,26 @@ impl Loss {
     }
 }
 
-impl Task {
-    fn pending_sources(&self) -> impl Iterator<Item = Uid> + '_ {
-        // One BeforeTrace trigger can stand for multiple original copies.
-        // Check every candidate, even when its sibling represents the group.
-        let reducers = match self {
-            Task::TraceBids {
-                reducers: Some(copies),
-                ..
-            } => copies.as_slice(),
-            _ => &[],
-        };
-        self.corp_observers()
-            .iter()
-            .map(|i| i.source)
-            .chain(self.runner_observers().iter().map(|i| i.source))
-            .chain(reducers.iter().map(|i| i.uid))
-    }
-}
-
 impl Game {
+    /// Every occurrence still waiting for control, including parked runs.
+    /// A Runner order moves out of these frames while being answered. It
+    /// returns its siblings before the chosen effect can change the board.
+    pub(super) fn queued_reactions(&self) -> impl Iterator<Item = (Uid, super::Binding)> + '_ {
+        self.queue
+            .iter()
+            .flat_map(|task| {
+                task.corp_observers()
+                    .iter()
+                    .map(|t| (t.source, t.binding))
+                    .chain(
+                        task.runner_observers()
+                            .iter()
+                            .map(|t| (t.source, t.binding)),
+                    )
+            })
+            .chain(self.run.iter().flat_map(|run| run.pending_reactions()))
+    }
+
     pub(crate) fn lose_observer(&mut self, card: Source, loss: Loss) {
         let run = self.run.as_ref();
         self.queue.lose_observer(card, loss, run);
@@ -226,9 +226,11 @@ impl Game {
     /// to pay is not a loss of the printed ability.
     pub(crate) fn retire_blanked_observers(&mut self) {
         let mut blanked = Vec::new();
-        let active = self.queue.iter().flat_map(Task::pending_sources);
-        let runs = self.run.iter();
-        for uid in active.chain(runs.flat_map(|r| r.pending_sources())) {
+        let active = self.queued_reactions().map(|(uid, _)| uid);
+        // A grouped trace has one occurrence, but every original copy can
+        // independently lose eligibility before it is chosen.
+        let reducers = self.queue.iter().flat_map(Task::trace_observers);
+        for uid in active.chain(reducers.map(|copy| copy.uid)) {
             if self.suppressed(uid)
                 && let Some(p) = self.piece(uid)
                 && !blanked.contains(&Source::from(p))

@@ -221,6 +221,57 @@ fn trash_and_spend_observers_share_the_window_before_a_paid_search() {
 }
 
 #[test]
+fn losing_one_observer_inside_a_cost_keeps_the_other_seats_reaction_and_both_debits() {
+    let (mut g, grid, mercur) = attacked();
+    let program = install(&mut g, "houdini");
+    let bank = install(&mut g, "penumbral_toolkit");
+    g.piece_mut(bank).unwrap().credits = 1;
+    g.runner.credits = 0;
+    let clicks = g.runner.clicks;
+    cost::debit(|g| crate::pay::stealth_pay(g, program, 1))
+        .and(cost::debit(|g| g.spend(Runner, 1)))
+        .settle(&mut g)
+        .unwrap();
+
+    // Isolate a loss at the checkpoint before releasing the collector.
+    // Both cards have regained their text by the time either seat acts.
+    for lost in [grid, mercur] {
+        let mut branch = restore(&g);
+        branch.runner_state.muted.push((lost, branch.serial));
+        branch.retire_blanked_observers();
+        branch.runner_state.muted.clear();
+        for mut b in [restore(&branch), branch] {
+            b.settle().unwrap();
+            if lost == mercur {
+                assert_eq!(b.side, Corp);
+                assert_eq!(b.prompt.unwrap().source, grid);
+                b.apply(Action::Answer(false)).unwrap();
+            } else {
+                assert_eq!(b.side, Runner);
+                assert!(b.prompt.is_none());
+                // The last Stealth credit also emptied the Toolkit. Both
+                // Runner reactions survive the loss of the Corp observer.
+                let order = |uid| Action::Runner(runner::Choice::Order(uid));
+                assert_eq!(b.actions().len(), 2);
+                assert!(b.actions().contains(&order(bank)));
+                assert!(b.actions().contains(&order(mercur)));
+                b.apply(order(mercur)).unwrap();
+                assert_eq!(b.piece(bank).unwrap().credits, 0);
+                assert_eq!(b.runner.clicks, clicks - 1);
+                b = restore(&b);
+                b.apply(Action::Runner(runner::Choice::Mode(runner::Mode::Load)))
+                    .unwrap();
+            }
+            assert!(!b.waiting_for_answer());
+            assert_eq!(b.piece(mercur).unwrap().credits, i16::from(lost == grid));
+            assert!(b.runner.discard.iter().any(|p| p.uid == bank));
+            assert_eq!(b.piece(bank).unwrap().credits, 0);
+            assert_eq!(b.runner.clicks, clicks - 1);
+        }
+    }
+}
+
+#[test]
 fn the_active_seat_finishes_all_spends_before_the_other_seat_acts() {
     for one_price in [false, true] {
         let (mut g, grid, mercur) = attacked();

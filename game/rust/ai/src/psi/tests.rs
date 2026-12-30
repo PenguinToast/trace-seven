@@ -55,7 +55,7 @@ fn vault(side: Side, temporary: i64) -> Observation {
     });
     v.offers = (0..=2)
         .map(|i| Offer {
-            kind: "choice",
+            kind: OfferKind::Choice,
             amount: Some(i),
             ..Default::default()
         })

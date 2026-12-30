@@ -196,7 +196,9 @@ fn the_card_selected_for_a_rez_distinguishes_a_forfeit_from_its_substitute() {
             .unwrap();
         let live = view::action(g, &menu[index]);
         assert_eq!(
-            g.observe(Corp, menu).unwrap().offers[index].pick_purpose,
+            g.observe(Corp, menu).unwrap().offers[index]
+                .pick_purpose
+                .map(|p| p.key()),
             Some(purpose)
         );
         assert!(
@@ -264,7 +266,9 @@ fn a_turn_start_trash_and_an_archive_reveal_share_a_prompt_but_not_a_purpose() {
         let index = game.menu(Corp).iter().position(|a| *a == action).unwrap();
         let row = view::action(g, &action);
         assert_eq!(
-            g.observe(Corp, game.menu(Corp)).unwrap().offers[index].pick_purpose,
+            g.observe(Corp, game.menu(Corp)).unwrap().offers[index]
+                .pick_purpose
+                .map(|p| p.key()),
             purpose
         );
         assert_eq!(row["pickPurpose"].as_str(), purpose);

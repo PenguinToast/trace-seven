@@ -173,7 +173,7 @@ impl Seat<'_> {
             .iter()
             .enumerate()
             .filter_map(|(index, offer)| {
-                if offer.kind != "play"
+                if offer.kind != OfferKind::Play
                     || offer.secondary
                     || offer.early_answer
                     || offer.play_warning
@@ -217,7 +217,7 @@ impl Seat<'_> {
             .view
             .offers
             .iter()
-            .filter(|a| a.kind == "run" && !a.early_answer)
+            .filter(|a| a.kind == OfferKind::Run && !a.early_answer)
         {
             let Some(site) = run.server.as_deref().map(|s| self.server(s)) else {
                 continue;

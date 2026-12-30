@@ -191,7 +191,7 @@ fn reconnect(game: &ManualMatch) -> ManualMatch {
 fn the_last_click_preview_tracks_both_timing_controls_across_reconnect() {
     use crate::manual::Phase;
     use Side::{Corp, Runner};
-    let mut g = starter("test").game;
+    let mut g = starter("test").point.into_game();
     g.active = Runner;
     g.side = Runner;
     g.phase = Phase::Action;
@@ -237,7 +237,7 @@ fn forgetting_a_kept_pass_reopens_the_same_draw_offer_before_and_after_reconnect
     for _ in 0..2 {
         apply(&mut game, Action::Keep);
     }
-    let mut g = game.game;
+    let mut g = game.point.into_game();
     for (site, print, rezzed) in [
         ("remote1", "csr_campaign", true),
         ("remote2", "nico_campaign", false),
@@ -603,7 +603,7 @@ fn charge_targets_reopen_with_the_same_signed_lifetime_and_decline() {
         Phase, id,
         runner::{Choice, Pending},
     };
-    let mut g = starter("test").game;
+    let mut g = starter("test").point.into_game();
     g.active = Runner;
     g.side = Runner;
     g.phase = Phase::Runner;
@@ -663,7 +663,7 @@ fn charge_targets_reopen_with_the_same_signed_lifetime_and_decline() {
 fn choosing_a_rig_protector_survives_reopen_without_repaying_the_corp_action() {
     use Side::{Corp, Runner};
     use trace7_rules::{Phase, id, runner::Choice};
-    let mut g = starter("test").game;
+    let mut g = starter("test").point.into_game();
     g.active = Corp;
     g.side = Corp;
     g.phase = Phase::Action;

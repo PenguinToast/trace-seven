@@ -1,4 +1,5 @@
 use super::*;
+use trace7_rules::observation::OfferKind;
 mod pool;
 use crate::decks::{Pool, matchups};
 use serde_json::{Value, json};
@@ -384,7 +385,7 @@ fn hold_route_budget_until_attack_or_final_click() {
     assert!(!wait_for_run(
         &v,
         &Offer {
-            kind: "ability",
+            kind: OfferKind::Ability,
             run_targets: vec!["rd".into()],
             ..Offer::default()
         }

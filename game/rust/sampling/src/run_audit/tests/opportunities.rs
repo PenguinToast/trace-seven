@@ -33,7 +33,7 @@ fn a_skipped_advanced_remote_stays_eligible_until_the_following_turn_ends() {
     let mut p = table(json!([defended()]));
     credit(&mut p, 4);
     let row = &p.audit.summary().opportunities[0];
-    assert_eq!((row.first.kind, row.first.id), ("credit", None));
+    assert_eq!((row.first.kind.key(), row.first.id), ("credit", None));
     assert_eq!(row.next_corp, None);
     assert_eq!(
         row.sites,

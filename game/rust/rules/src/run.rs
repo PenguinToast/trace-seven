@@ -2737,11 +2737,12 @@ pub fn resume(g: &mut Game) -> Result<bool> {
         finish(g)?;
         return Ok(true);
     }
-    if matches!(r.phase, Success | RunEnd)
-        && let Some(uid) = events::scheduled(g)
-    {
-        resolve(g, uid)?;
-        return Ok(true);
+    if matches!(r.phase, Success | RunEnd) {
+        events::reconcile_pending(g)?;
+        if let Some(choice) = events::scheduled(g) {
+            resolve(g, choice)?;
+            return Ok(true);
+        }
     }
     let r = active(g)?;
     match r.phase {

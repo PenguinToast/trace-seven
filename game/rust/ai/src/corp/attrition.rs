@@ -60,7 +60,7 @@ impl Seat<'_> {
     fn develop_open_hit(&self) -> Option<(usize, Value)> {
         let v = self.view;
         let (asset, amount) = v.offers.iter().enumerate().find_map(|(i, a)| {
-            if a.kind != "play" || !legal(a) || a.id?.card().kind != Kind::Asset {
+            if a.kind != OfferKind::Play || !legal(a) || a.id?.card().kind != Kind::Asset {
                 return None;
             }
             let amount = open_net(rules(a)?)?;
@@ -195,7 +195,7 @@ impl Seat<'_> {
         let trash = |matches: fn(&Definition) -> bool| {
             v.offers
                 .iter()
-                .position(|a| a.kind == "trash-resource" && rules(a).is_some_and(matches))
+                .position(|a| a.kind == OfferKind::TrashResource && rules(a).is_some_and(matches))
         };
         let tag_source = |d: &Definition| d.modifiers.contains(&Modifier::AlwaysTagged);
         let disable =
@@ -270,18 +270,18 @@ impl Seat<'_> {
                             a.kind == kind
                                 && legal(a)
                                 && a.card.as_ref() == Some(&card.uid)
-                                && (kind != "ability" || a.ability_id == Some(text.id))
+                                && (kind != OfferKind::Ability || a.ability_id == Some(text.id))
                         })
                     };
                     let flip = if card.rezzed {
                         None
                     } else {
-                        Some(option("rez")?)
+                        Some(option(OfferKind::Rez)?)
                     };
                     let first = if hit.advances > 0 {
-                        option("advance")?
+                        option(OfferKind::Advance)?
                     } else {
-                        flip.or_else(|| option("ability"))?
+                        flip.or_else(|| option(OfferKind::Ability))?
                     };
                     Some(Attack {
                         first,
@@ -326,10 +326,10 @@ impl Seat<'_> {
         let mut hits: Vec<_> = self.staged_attacks().collect();
         let mut credit = None;
         for (index, a) in view.offers.iter().enumerate() {
-            if a.kind == "credit" {
+            if a.kind == OfferKind::Credit {
                 credit = Some(index);
             }
-            if a.kind == "play" && legal(a) && rules(a).is_some_and(single_net_hit) {
+            if a.kind == OfferKind::Play && legal(a) && rules(a).is_some_and(single_net_hit) {
                 hits.push(Attack {
                     first: index,
                     price: cost(a),

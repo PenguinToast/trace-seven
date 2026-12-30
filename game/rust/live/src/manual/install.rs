@@ -19,21 +19,20 @@ impl ManualMatch {
         }
         let first = self.menu(seat).get(index).ok_or(INVALID)?;
         let order = self.install_removals(seat, first, ids)?;
-        self.menu = self.game.apply_install_plan(first.clone(), order)?;
-        Ok(())
+        self.point.select(index, Selection::Install(order))
     }
 
     pub fn check_install(&self, seat: Side, index: usize, ids: &[String]) -> Result<()> {
         let first = self.menu(seat).get(index).ok_or(INVALID)?;
         let order = self.install_removals(seat, first, ids)?;
-        self.game.check_install_plan(first, &order)
+        self.trusted_game().check_install_plan(first, &order)
     }
 
     fn install_removals(&self, seat: Side, first: &Action, ids: &[String]) -> Result<Vec<Uid>> {
         match seat {
-            Side::Runner => self.resolve_removals(&self.game.rig, ids),
+            Side::Runner => self.resolve_removals(&self.trusted_game().rig, ids),
             Side::Corp => {
-                let (uid, site, _) = self.game.server_install(first).ok_or(INVALID)?;
+                let (uid, site, _) = self.trusted_game().server_install(first).ok_or(INVALID)?;
                 self.server_removals(uid, site, ids)
             }
         }
@@ -48,7 +47,7 @@ impl ManualMatch {
         }
         let mut available = row
             .iter()
-            .map(|p| (self.game.handle(p), p.uid))
+            .map(|p| (self.trusted_game().handle(p), p.uid))
             .collect::<HashMap<_, _>>();
         ids.iter()
             .map(|id| available.remove(id).ok_or(INVALID))
@@ -57,12 +56,15 @@ impl ManualMatch {
 
     /// Playback and live commitments agree on the same physical copies.
     pub fn server_removals(&self, uid: Uid, server: &str, ids: &[String]) -> Result<Vec<Uid>> {
-        let row = self.game.installation_row(uid, server).ok_or(INVALID)?;
+        let row = self
+            .trusted_game()
+            .installation_row(uid, server)
+            .ok_or(INVALID)?;
         self.resolve_removals(row, ids)
     }
 
     pub fn server_install<'a>(&'a self, first: &'a Action) -> Option<(Uid, &'a str, i16)> {
-        self.game.server_install(first)
+        self.trusted_game().server_install(first)
     }
 }
 

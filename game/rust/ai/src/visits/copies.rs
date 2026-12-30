@@ -2,6 +2,7 @@
 //! decline, and a narrow copy can be the only route out of a cycle.
 use super::*;
 use std::collections::BTreeMap;
+use trace7_rules::observation::{PickPurpose, RowAction};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(super) struct Chain {
@@ -17,21 +18,22 @@ pub(super) struct Menu<'a> {
 
 impl<'a> Menu<'a> {
     pub(super) fn new(view: &'a Observation) -> Option<Self> {
-        let purpose = view.offers.first()?.pick_purpose?;
-        if !matches!(purpose, "copySub" | "fireSub")
-            || !view.side.is_corp()
+        let first = view.offers.first()?;
+        let targets = first.pick_purpose == Some(PickPurpose::CopySub);
+        if !view.side.is_corp()
             || view.ordering
-            || !view
-                .offers
-                .iter()
-                .all(|a| a.pick_purpose == Some(purpose) && !a.early_answer)
+            || !view.offers.iter().all(|a| {
+                !a.early_answer
+                    && if targets {
+                        a.pick_purpose == Some(PickPurpose::CopySub)
+                    } else {
+                        a.sub_operation.is_some_and(RowAction::fires)
+                    }
+            })
         {
             return None;
         }
-        Some(Self {
-            view,
-            targets: purpose == "copySub",
-        })
+        Some(Self { view, targets })
     }
 
     // Picking an ice changes the focus, and firing a copy changes it again.

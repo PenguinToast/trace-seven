@@ -191,7 +191,7 @@ mod tests {
         v.offers = ["keep", "mulligan"]
             .into_iter()
             .map(|kind| Offer {
-                kind,
+                kind: trace7_rules::observation::OfferKind::from_key(kind).unwrap(),
                 ..Default::default()
             })
             .collect();

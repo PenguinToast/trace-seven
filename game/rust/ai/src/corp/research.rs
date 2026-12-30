@@ -435,7 +435,7 @@ impl Seat<'_> {
             .filter_map(|p| Some(copy(p.id?, p.uid.clone())))
             .collect::<Vec<_>>();
         match a.pick_purpose {
-            Some("trash") if focus.is_some_and(|d| d.start_filter().is_some()) => {
+            Some(PickPurpose::Trash) if focus.is_some_and(|d| d.start_filter().is_some()) => {
                 hand.extend(self.view.offers.iter().filter_map(|t| {
                     let pos = t.deck_position?;
                     if pos == position {
@@ -450,7 +450,7 @@ impl Seat<'_> {
                 };
                 Some(self.research_finish(&hand, Some(&p)) - risk - self.research_value(&p, &hand))
             }
-            Some("order") => {
+            Some(PickPurpose::Order) => {
                 // Leave the highest-value affordable scoring target beneath
                 // the optional and mandatory draws for an install from R&D.
                 let draws = self.view.active.is_corp() && self.draw_after_look().is_some();

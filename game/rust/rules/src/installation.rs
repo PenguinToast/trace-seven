@@ -13,6 +13,10 @@ pub struct InstallationId {
 }
 
 impl InstallationId {
+    pub(crate) fn original(uid: Uid) -> Self {
+        Saved::Original(uid).into()
+    }
+
     pub fn in_rig(self, g: &Game) -> Option<&Piece> {
         g.rig.iter().find(|p| p.installation_id() == self)
     }

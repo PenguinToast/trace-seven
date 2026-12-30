@@ -5,6 +5,7 @@ use crate::{
 };
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
+use trace7_rules::observation::OfferKind;
 use trace7_rules::{
     Game, PrintId, Side,
     Side::{Corp, Runner},
@@ -153,7 +154,7 @@ fn paired_terminal_results_follow_root_intent_and_reject_incompatible_or_unregis
         }
     );
     let unavailable = Offer {
-        kind: "play",
+        kind: OfferKind::Play,
         id: None,
         ..Default::default()
     };

@@ -2,6 +2,7 @@
 //! its optional prompt. Only the Corp's legal menu and authorized lists
 //! cross into the decision function.
 use super::office::Office;
+use trace7_rules::observation::PickPurpose;
 use trace7_rules::{
     Action,
     Side::{Corp, Runner},
@@ -33,7 +34,7 @@ fn payment(t: &mut Office) -> bool {
     );
     assert!(v.offers.iter().any(|a| a.answer == Some(false)));
     let a = t.pick();
-    assert_eq!(a.pick_purpose, Some("optional"), "{a:?}");
+    assert_eq!(a.pick_purpose, Some(PickPurpose::Optional), "{a:?}");
     a.answer.unwrap()
 }
 

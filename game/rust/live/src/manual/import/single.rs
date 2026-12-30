@@ -10,6 +10,7 @@ use crate::manual::{
     runner_install_cost,
 };
 use serde_json::Value;
+use trace7_rules::observation::{AccessKind, OfferKind, PickPurpose, RowAction};
 use trace7_rules::runner::resource;
 
 /// TS privateBoard can replace the accessed card's handle with a temporary
@@ -166,9 +167,9 @@ pub(super) fn select(game: &ManualMatch, playback: &Value, target: &Value) -> Ve
             }
             _ => refs::offered(parent.g, target, o) || target["hidden"] == true && o.card_pick,
         };
-        matches!(o.kind, "select" | "choice")
+        matches!(o.kind, OfferKind::Select | OfferKind::Choice)
             && (playback["kind"] != "order"
-                || o.pick_purpose == Some("order") && o.deck_position.is_some())
+                || o.pick_purpose == Some(PickPurpose::Order) && o.deck_position.is_some())
             && matches_target
             && parent.question(a, o)
     })
@@ -246,7 +247,7 @@ impl Parent<'_> {
                     // The decision may still have a memory or host review.
                     // In that case the picker quotes the proposed install.
                     .or_else(|| {
-                        if g.side.is_corp() || o.pick_purpose != Some("install") {
+                        if g.side.is_corp() || o.pick_purpose != Some(PickPurpose::Install) {
                             return None;
                         }
                         let uid = match a {
@@ -289,7 +290,7 @@ impl Parent<'_> {
                 Action::Run(site) | Action::Runner(RunnerChoice::Run(site)) => {
                     Some(site.as_str()) == server
                 }
-                _ => o.pick_purpose == Some("run") && o.mode.as_deref() == server,
+                _ => o.pick_purpose == Some(PickPurpose::Run) && o.mode.as_deref() == server,
             },
             "rez" | "advance" | "score" | "expend" | "play" => {
                 o.kind == kind && !matches!(a, Action::Install { .. }) && refs::offered(g, card, o)
@@ -309,16 +310,17 @@ impl Parent<'_> {
                     };
                     return destination && refs::card(g, card, uid);
                 }
-                (matches!(a, Action::Install { .. }) || o.pick_purpose == Some("install"))
+                (matches!(a, Action::Install { .. })
+                    || o.pick_purpose == Some(PickPurpose::Install))
                     && p.get("host").is_none()
                     && o.server.as_deref() == server
                     && refs::offered(g, card, o)
             }
-            "trash" if o.kind == "trash-resource" => {
+            "trash" if o.kind == OfferKind::TrashResource => {
                 p.get("source").is_none() && refs::offered(g, card, o)
             }
             "steal" | "leave" | "trash" => {
-                o.access == Some(kind)
+                o.access.map(AccessKind::key) == Some(kind)
                     && self.access(card)
                     && match (p.get("source"), access_source(a)) {
                         (Some(source), Some(uid)) => refs::card(g, source, uid),
@@ -345,7 +347,7 @@ impl Parent<'_> {
                 }
             }
             "subroutine" => {
-                let firing = o.pick_purpose == Some("fireSub");
+                let firing = o.sub_operation.is_some_and(RowAction::fires);
                 let ice = seat
                     .focus
                     .as_ref()
@@ -371,7 +373,7 @@ impl Parent<'_> {
             // particular a central breach and the root cards can all have
             // the same purpose and server.
             "choice" => {
-                o.kind == "choice"
+                o.kind == OfferKind::Choice
                     && !o.card_pick
                     && o.sub_index.is_none()
                     && o.access.is_none()
@@ -461,15 +463,17 @@ impl Parent<'_> {
         let p = self.playback;
         let source = &p["source"];
         if let Some(uid) = access_source(a) {
-            return o.access == Some("ability")
+            return o.access == Some(AccessKind::Ability)
                 && refs::card(self.g, source, uid)
                 && self.access(&p["target"]);
         }
         if let Some(target) = self.g.ordered_trigger_subject(a) {
             return refs::offered(self.g, source, o) && refs::matches(self.g, &p["target"], target);
         }
-        if !matches!(o.kind, "ability" | "runner-ability" | "dynamic-ability")
-            || o.auto_break
+        if !matches!(
+            o.kind,
+            OfferKind::Ability | OfferKind::RunnerAbility | OfferKind::DynamicAbility
+        ) || o.auto_break
             || !refs::offered(self.g, source, o)
         {
             return false;
@@ -491,7 +495,7 @@ impl Parent<'_> {
     fn question(&self, a: &Action, o: &Offer) -> bool {
         let p = self.playback;
         if let (Some(given), Some(actual)) = (p["purpose"].as_str(), o.pick_purpose)
-            && !same_purpose(given, actual)
+            && !same_purpose(given, actual.key())
         {
             return false;
         }
@@ -718,7 +722,7 @@ mod tests {
     #[test]
     fn a_fixed_new_remote_pick_cannot_be_retargeted_to_an_existing_server() {
         let mut game = runner_turn();
-        let g = &mut game.game;
+        let trace7_rules::DecisionSnapshot { game: g, menu } = game.point.fixture_mut();
         g.side = Side::Corp;
         g.active = Side::Corp;
         g.corp.clicks = 3;
@@ -732,7 +736,7 @@ mod tests {
             .into_iter()
             .find(|a| matches!(a, Action::Play { uid, .. } if *uid == source))
             .unwrap();
-        game.menu = g.apply_and_offer(play).unwrap();
+        *menu = g.apply_and_offer(play).unwrap();
         let mut saved = json!({
             "kind":"install","actor":"corp","card":{"id":"flyswatter","uid":g.uid(ice)},
             "credits":0,"server":"new"
@@ -760,7 +764,7 @@ mod tests {
         ] {
             for has_target in [false, true] {
                 let mut game = runner_turn();
-                let g = &mut game.game;
+                let trace7_rules::DecisionSnapshot { game: g, menu } = game.point.fixture_mut();
                 g.side = Side::Corp;
                 g.active = Side::Corp;
                 g.corp.clicks = 3;
@@ -779,7 +783,7 @@ mod tests {
                     .into_iter()
                     .find(|a| matches!(a, Action::Play { uid, .. } if *uid == source))
                     .unwrap();
-                game.menu = g.apply_and_offer(play).unwrap();
+                *menu = g.apply_and_offer(play).unwrap();
                 let mut saved = json!({
                     "kind":"choice","actor":g.side.name(),"source":{"id":operation,"uid":g.uid(source)},
                     "mode":yes
@@ -799,7 +803,7 @@ mod tests {
     #[test]
     fn consecutive_breach_answers_cannot_switch_their_sources() {
         let mut game = runner_turn();
-        let g = &mut game.game;
+        let trace7_rules::DecisionSnapshot { game: g, menu } = game.point.fixture_mut();
         g.manual_windows = [true; 2];
         g.runner.identity.id = id("mercury_chrome_libertador").unwrap();
         let identity = g.runner.identity.uid;
@@ -817,12 +821,8 @@ mod tests {
         g.rig.push(device);
         g.apply(Action::Run("hq".into())).unwrap();
         for _ in 0..32 {
-            game.menu = g.actions();
-            if game
-                .menu
-                .iter()
-                .any(|a| g.ordered_source(a) == Some(identity))
-            {
+            *menu = g.actions();
+            if menu.iter().any(|a| g.ordered_source(a) == Some(identity)) {
                 break;
             }
             g.apply(Action::Continue).unwrap();
@@ -850,7 +850,7 @@ mod tests {
     #[test]
     fn a_paid_success_answer_must_name_the_pending_source_not_the_credit_account() {
         let mut game = runner_turn();
-        let g = &mut game.game;
+        let trace7_rules::DecisionSnapshot { game: g, menu } = game.point.fixture_mut();
         let mut device = g.runner.hand.pop().unwrap();
         device.id = id("mu_safecracker").unwrap();
         device.faceup = true;
@@ -865,8 +865,8 @@ mod tests {
         g.rig.push(account);
         g.apply(Action::Run("hq".into())).unwrap();
         for _ in 0..32 {
-            game.menu = g.actions();
-            if game.menu.contains(&Action::Answer(true)) {
+            *menu = g.actions();
+            if menu.contains(&Action::Answer(true)) {
                 break;
             }
             g.apply(Action::Continue).unwrap();
@@ -899,7 +899,7 @@ mod tests {
             ("wake_implant_v2a_jrj", 4, 3, false),
         ] {
             let mut game = runner_turn();
-            let g = &mut game.game;
+            let trace7_rules::DecisionSnapshot { game: g, menu } = game.point.fixture_mut();
             let mut card = g.runner.hand.pop().unwrap();
             card.id = id(print).unwrap();
             card.faceup = true;
@@ -908,7 +908,7 @@ mod tests {
             g.rig.push(card);
             g.apply(Action::Run("rd".into())).unwrap();
             for _ in 0..32 {
-                game.menu = g.actions();
+                *menu = g.actions();
                 if matches!(g.runner_pending, Some(RunnerPending::AccessPower { .. })) {
                     break;
                 }
@@ -1047,7 +1047,7 @@ mod tests {
     #[test]
     fn an_early_draw_answer_commits_to_one_source_without_spending_before_priority_passes() {
         let mut game = runner_turn();
-        let g = &mut game.game;
+        let trace7_rules::DecisionSnapshot { game: g, menu } = game.point.fixture_mut();
         g.phase = Phase::Start;
         g.side = Side::Corp;
         g.active = Side::Corp;
@@ -1058,7 +1058,7 @@ mod tests {
         asset.advancement = 1;
         let source = asset.uid;
         g.server_mut("hq").unwrap().root.push(asset);
-        game.menu = g.actions();
+        *menu = g.actions();
         let mut saved = json!({
             "kind":"choice","actor":"corp","source":{"id":"charlotte_cacador","uid":g.uid(source)},
             "purpose":"draw","answer":true
@@ -1090,7 +1090,7 @@ mod tests {
     #[test]
     fn a_single_tag_is_a_different_answer_from_paying_to_avoid_it() {
         let mut game = runner_turn();
-        let g = &mut game.game;
+        let trace7_rules::DecisionSnapshot { game: g, menu } = game.point.fixture_mut();
         g.side = Side::Corp;
         g.active = Side::Corp;
         g.corp.clicks = 3;
@@ -1104,7 +1104,7 @@ mod tests {
             .into_iter()
             .find(|a| matches!(a, Action::Play { uid, .. } if *uid == source))
             .unwrap();
-        game.menu = g.apply_and_offer(play).unwrap();
+        *menu = g.apply_and_offer(play).unwrap();
         let mut saved = json!({
             "kind":"choice","actor":"runner","source":{"id":"public_trail","uid":g.uid(source)},
             "purpose":"mode","mode":"take-tag"
@@ -1141,7 +1141,7 @@ mod tests {
     #[test]
     fn repeating_an_encounter_preserves_the_agenda_and_payment_method() {
         let mut game = runner_turn();
-        let g = &mut game.game;
+        let trace7_rules::DecisionSnapshot { game: g, menu } = game.point.fixture_mut();
         let mut agenda = g.corp.deck.pop().unwrap();
         agenda.id = id("sisyphus_protocol").unwrap();
         agenda.faceup = true;
@@ -1153,8 +1153,8 @@ mod tests {
         g.server_mut("rd").unwrap().ice.push(ice);
         g.apply(Action::Run("rd".into())).unwrap();
         for _ in 0..32 {
-            game.menu = g.actions();
-            if !game.menu.contains(&Action::Continue) {
+            *menu = g.actions();
+            if !menu.contains(&Action::Continue) {
                 break;
             }
             g.apply(Action::Continue).unwrap();
@@ -1175,7 +1175,7 @@ mod tests {
     #[test]
     fn the_jack_out_answer_binds_to_the_ice_that_would_deal_damage() {
         let mut game = runner_turn();
-        let g = &mut game.game;
+        let trace7_rules::DecisionSnapshot { game: g, menu } = game.point.fixture_mut();
         let [source, other] = ["hq", "rd"].map(|site| {
             let mut ice = g.corp.deck.pop().unwrap();
             ice.id = id("lionsmane").unwrap();
@@ -1186,12 +1186,12 @@ mod tests {
         });
         g.apply(Action::Run("hq".into())).unwrap();
         for _ in 0..32 {
-            game.menu = g.actions();
-            if game.menu.contains(&Action::Answer(true)) {
+            *menu = g.actions();
+            if menu.contains(&Action::Answer(true)) {
                 break;
             }
             let pay = Action::Encounter(RunChoice::Pay(3));
-            g.apply(if game.menu.contains(&pay) {
+            g.apply(if menu.contains(&pay) {
                 pay
             } else {
                 Action::Continue
@@ -1219,7 +1219,7 @@ mod tests {
             ("semak_samun", "damage", 0, 3),
         ] {
             let mut game = runner_turn();
-            let g = &mut game.game;
+            let trace7_rules::DecisionSnapshot { game: g, menu } = game.point.fixture_mut();
             let mut wall = g.corp.hand.pop().unwrap();
             wall.id = id(ice).unwrap();
             wall.rezzed = true;
@@ -1235,8 +1235,8 @@ mod tests {
             let hand = g.runner.hand.len();
             g.apply(Action::Run("hq".into())).unwrap();
             for _ in 0..32 {
-                game.menu = g.actions();
-                if game.menu.contains(&Action::Encounter(RunChoice::EndRun)) {
+                *menu = g.actions();
+                if menu.contains(&Action::Encounter(RunChoice::EndRun)) {
                     break;
                 }
                 g.apply(Action::Continue).unwrap();
@@ -1260,7 +1260,7 @@ mod tests {
     fn paying_an_encounter_cost_requires_the_recorded_effect_and_live_eligibility() {
         use cards::ice::Alternative;
         let mut game = runner_turn();
-        let g = &mut game.game;
+        let trace7_rules::DecisionSnapshot { game: g, menu } = game.point.fixture_mut();
         let mut ice = g.corp.hand.pop().unwrap();
         ice.id = id("cloud_eater").unwrap();
         ice.rezzed = true;
@@ -1273,7 +1273,7 @@ mod tests {
             cards::Effect::EncounterOffer,
         )
         .unwrap();
-        game.menu = g.actions();
+        *menu = g.actions();
         let mut saved = json!({
             "kind":"choice","actor":"runner","source":{"id":"cloud_eater","uid":g.uid(source)},
             "purpose":"mode"
@@ -1297,7 +1297,7 @@ mod tests {
     #[test]
     fn selecting_one_trigger_preserves_the_next_question_before_the_other_install_effect() {
         let mut game = runner_turn();
-        let g = &mut game.game;
+        let trace7_rules::DecisionSnapshot { game: g, menu } = game.point.fixture_mut();
         let mut hardware = g.runner.hand.pop().unwrap();
         hardware.id = id("lilypad").unwrap();
         hardware.faceup = true;
@@ -1305,7 +1305,7 @@ mod tests {
         g.rig.push(hardware);
         g.runner.hand[0].id = id("read_write_share").unwrap();
         let incoming = g.runner.hand[0].uid;
-        game.menu = g
+        *menu = g
             .apply_and_offer(Action::Install {
                 uid: incoming,
                 server: None,
@@ -1383,7 +1383,7 @@ mod tests {
     #[test]
     fn a_private_grip_selection_checks_the_storage_host_and_target_independently() {
         let mut game = runner_turn();
-        let g = &mut game.game;
+        let trace7_rules::DecisionSnapshot { game: g, menu } = game.point.fixture_mut();
         let program = id("read_write_share").unwrap();
         g.runner.hand[0].id = program;
         g.runner.hand[1].id = program;
@@ -1391,7 +1391,7 @@ mod tests {
         let other = g.runner.hand[1].uid;
         let target = g.runner.hand[2].uid;
         let card = g.runner.hand[2].id;
-        game.menu = g
+        *menu = g
             .apply_and_offer(Action::Install {
                 uid: first,
                 cost: 0,
@@ -1418,12 +1418,12 @@ mod tests {
     #[test]
     fn declining_a_private_stack_pick_does_not_bottom_either_card() {
         let mut game = runner_turn();
-        let g = &mut game.game;
+        let trace7_rules::DecisionSnapshot { game: g, menu } = game.point.fixture_mut();
         g.runner.hand[0].id = id("blueberry_diesel").unwrap();
         let source = g.runner.hand[0].uid;
         let top = g.runner.deck[0].uid;
         let second = g.runner.deck[1].uid;
-        game.menu = g
+        *menu = g
             .apply_and_offer(Action::Play {
                 uid: source,
                 cost: 0,
@@ -1539,7 +1539,7 @@ mod tests {
     #[test]
     fn choosing_a_set_aside_card_preserves_the_public_handle_across_duplicate_prints() {
         let mut game = runner_turn();
-        let g = &mut game.game;
+        let trace7_rules::DecisionSnapshot { game: g, menu } = game.point.fixture_mut();
         g.successful = ["hq", "rd", "archives"].map(String::from).into();
         let source = g.runner.hand[0].uid;
         g.runner.hand[0].id = id("deep_dive").unwrap();
@@ -1552,7 +1552,7 @@ mod tests {
             .into_iter()
             .find(|a| matches!(a, Action::Play { uid, .. } if *uid == source))
             .unwrap();
-        game.menu = g.apply_and_offer(play).unwrap();
+        *menu = g.apply_and_offer(play).unwrap();
         let mut saved = json!({
             "kind":"select", "actor":"runner",
             "targets":[{"id":"hedge_fund","uid":g.uid(chosen)}]
@@ -1565,7 +1565,7 @@ mod tests {
     #[test]
     fn approach_toll_clicks_cannot_be_confused_with_the_credit_payment() {
         let mut game = runner_turn();
-        let g = &mut game.game;
+        let trace7_rules::DecisionSnapshot { game: g, menu } = game.point.fixture_mut();
         let mut upgrade = g.corp.hand.pop().unwrap();
         upgrade.id = id("manegarm_skunkworks").unwrap();
         upgrade.rezzed = true;
@@ -1573,8 +1573,8 @@ mod tests {
         g.server_mut("hq").unwrap().root.push(upgrade);
         g.apply(Action::Run("hq".into())).unwrap();
         for _ in 0..32 {
-            game.menu = g.actions();
-            if game.menu.contains(&Action::Encounter(RunChoice::Spend(2))) {
+            *menu = g.actions();
+            if menu.contains(&Action::Encounter(RunChoice::Spend(2))) {
                 break;
             }
             g.apply(Action::Continue).unwrap();
@@ -1623,15 +1623,15 @@ mod tests {
     #[test]
     fn a_prediction_of_zero_never_picks_decline() {
         let mut game = runner_turn();
-        let g = &mut game.game;
+        let trace7_rules::DecisionSnapshot { game: g, menu } = game.point.fixture_mut();
         let mut tool = g.runner.hand.pop().unwrap();
         tool.id = id("rng_key").unwrap();
         tool.faceup = true;
         g.rig.push(tool);
         g.apply(Action::Run("rd".into())).unwrap();
         for _ in 0..32 {
-            game.menu = g.actions();
-            if game.menu.contains(&Action::Runner(RunnerChoice::Amount(0))) {
+            *menu = g.actions();
+            if menu.contains(&Action::Runner(RunnerChoice::Amount(0))) {
                 break;
             }
             g.apply(Action::Continue).unwrap();
@@ -1650,7 +1650,7 @@ mod tests {
     #[test]
     fn a_faceup_set_aside_install_preserves_the_discount_and_the_chosen_copy() {
         let mut game = runner_turn();
-        let g = &mut game.game;
+        let trace7_rules::DecisionSnapshot { game: g, menu } = game.point.fixture_mut();
         g.phase = Phase::Response;
         let mut installed = g.runner.hand.pop().unwrap();
         installed.id = id("cleaver").unwrap();
@@ -1664,7 +1664,7 @@ mod tests {
         g.runner.deck[0].id = id("afterimage").unwrap();
         g.runner.deck[1].id = id("afterimage").unwrap();
         let chosen = g.runner.deck[1].uid;
-        game.menu = g
+        *menu = g
             .apply_and_offer(Action::Ability { uid, index: 0 })
             .unwrap();
         let mut saved = json!({
@@ -1687,7 +1687,7 @@ mod tests {
     #[test]
     fn a_charge_after_install_answers_the_resolving_event_not_the_installed_program() {
         let mut game = runner_turn();
-        let g = &mut game.game;
+        let trace7_rules::DecisionSnapshot { game: g, menu } = game.point.fixture_mut();
         g.runner.hand[0].id = id("rigging_up").unwrap();
         g.runner.hand[1].id = id("hyperbaric").unwrap();
         let event = g.runner.hand[0].uid;
@@ -1698,7 +1698,7 @@ mod tests {
             .find(|a| matches!(a, Action::Play { uid, .. } if *uid == event))
             .unwrap();
         g.apply(play).unwrap();
-        game.menu = g
+        *menu = g
             .apply_and_offer(Action::Runner(RunnerChoice::Pick(program)))
             .unwrap();
         let mut saved = json!({
@@ -1726,7 +1726,7 @@ mod tests {
     #[test]
     fn a_discounted_install_keeps_its_quote_before_the_program_review() {
         let mut game = runner_turn();
-        let g = &mut game.game;
+        let trace7_rules::DecisionSnapshot { game: g, menu } = game.point.fixture_mut();
         let mut event = g.runner.hand.pop().unwrap();
         event.id = id("bahia_bands").unwrap();
         let source = event.uid;
@@ -1743,7 +1743,7 @@ mod tests {
             source,
             question: resource::Question::Install,
         })));
-        game.menu = g.actions();
+        *menu = g.actions();
         let mut saved = json!({
             "actor":"runner","kind":"install","card":{"id":"revolver","uid":g.uid(incoming)},
             "credits":1
@@ -1811,7 +1811,7 @@ mod tests {
     #[test]
     fn bypass_costs_keep_the_recorded_mode_when_both_are_affordable() {
         let mut game = runner_turn();
-        let g = &mut game.game;
+        let trace7_rules::DecisionSnapshot { game: g, menu } = game.point.fixture_mut();
         g.corp.points = 4;
         let mut wall = g.corp.hand.pop().unwrap();
         wall.id = id("ice_wall").unwrap();
@@ -1826,11 +1826,8 @@ mod tests {
         g.rig.push(tool);
         g.apply(Action::Run("hq".into())).unwrap();
         for _ in 0..32 {
-            game.menu = g.actions();
-            if game
-                .menu
-                .contains(&Action::Encounter(RunChoice::BypassPower))
-            {
+            *menu = g.actions();
+            if menu.contains(&Action::Encounter(RunChoice::BypassPower)) {
                 break;
             }
             g.apply(Action::Continue).unwrap();
@@ -1932,7 +1929,7 @@ mod tests {
     #[test]
     fn an_access_picks_the_recorded_server_slot_even_when_the_observation_masks_its_handle() {
         let mut game = starter("archived-access");
-        let g = &mut game.game;
+        let trace7_rules::DecisionSnapshot { game: g, menu } = game.point.fixture_mut();
         g.phase = Phase::Action;
         g.side = Side::Runner;
         g.active = Side::Runner;
@@ -1947,8 +1944,8 @@ mod tests {
         });
         g.apply(Action::Run("remote1".into())).unwrap();
         for _ in 0..32 {
-            game.menu = g.actions();
-            if game.menu.contains(&Action::Encounter(RunChoice::Leave)) {
+            *menu = g.actions();
+            if menu.contains(&Action::Encounter(RunChoice::Leave)) {
                 break;
             }
             g.apply(Action::Continue).unwrap();
@@ -1972,7 +1969,7 @@ mod tests {
     #[test]
     fn hansei_uses_the_archived_public_purpose_and_only_discards_the_picked_copy() {
         let mut game = starter("archived-trash");
-        let g = &mut game.game;
+        let trace7_rules::DecisionSnapshot { game: g, menu } = game.point.fixture_mut();
         g.phase = Phase::Action;
         g.side = Side::Corp;
         g.active = Side::Corp;
@@ -1989,7 +1986,7 @@ mod tests {
             .into_iter()
             .find(|a| matches!(a, Action::Play { uid, .. } if *uid == source))
             .unwrap();
-        game.menu = g.apply_and_offer(play).unwrap();
+        *menu = g.apply_and_offer(play).unwrap();
         let mut pick = json!({
             "actor": "corp", "kind": "select", "purpose": "trash",
             "source": {"id": "hansei_review"},

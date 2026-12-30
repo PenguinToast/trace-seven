@@ -69,7 +69,12 @@ impl Seat<'_> {
             return None;
         }
         let mut reserve = false;
-        for (slot, offer) in v.offers.iter().enumerate().filter(|(_, a)| a.kind == "run") {
+        for (slot, offer) in v
+            .offers
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| a.kind == OfferKind::Run)
+        {
             let site = self.server(offer.server.as_deref()?);
             let Some(scores) = self.installation_finish(site, None) else {
                 continue;
@@ -80,7 +85,7 @@ impl Seat<'_> {
             reserve = true;
         }
         reserve
-            .then(|| v.offers.iter().position(|a| a.kind == "credit"))
+            .then(|| v.offers.iter().position(|a| a.kind == OfferKind::Credit))
             .flatten()
     }
 }

@@ -10,7 +10,7 @@ impl Seat<'_> {
         if self.corp()
             || self.view.phase != "choice"
             || self.view.ordering
-            || a.kind != "select"
+            || a.kind != OfferKind::Select
             || a.interaction.is_some()
             || a.credit_cost != 0
             || a.click_cost != 0
@@ -54,7 +54,11 @@ impl Seat<'_> {
         };
         let uid = a.card.as_ref()?;
         match (trigger.on, effect, a.pick_purpose) {
-            (Event::FirstFullBreak, RunnerEffect::Response(Response::Exchange), Some("trash")) => {
+            (
+                Event::FirstFullBreak,
+                RunnerEffect::Response(Response::Exchange),
+                Some(PickPurpose::Trash),
+            ) => {
                 let card = self.hand.iter().find(|p| &p.uid == uid)?;
                 let reward = rules(card)?.trash_reward()?;
                 let r = &self.view.runner;

@@ -806,7 +806,7 @@ impl Seat<'_> {
             }) && prizes::prize(id, true).is_some_and(|p| near_win(&v.runner, p as i64))
         })?;
         let launch = v.offers.iter().position(|a| {
-            a.kind == "run" && a.server.as_deref() == Some("archives") && !a.early_answer
+            a.kind == OfferKind::Run && a.server.as_deref() == Some("archives") && !a.early_answer
         })?;
         let search = v.offers.iter().position(horizon::tutor);
         let r = &v.runner;
@@ -827,9 +827,9 @@ impl Seat<'_> {
         let mut choices = Vec::new();
         for tool in self.tools() {
             let install = tool.held.and_then(|slot| {
-                v.offers
-                    .iter()
-                    .position(|a| a.kind == "play" && a.card.as_ref() == Some(&self.hand[slot].uid))
+                v.offers.iter().position(|a| {
+                    a.kind == OfferKind::Play && a.card.as_ref() == Some(&self.hand[slot].uid)
+                })
             });
             let seeking = tool.held.is_none();
             let Some(action) = (if seeking { search } else { install }) else {
@@ -861,7 +861,7 @@ impl Seat<'_> {
                 let Some(credit) = v
                     .offers
                     .iter()
-                    .position(|a| a.kind == "credit" && !a.early_answer)
+                    .position(|a| a.kind == OfferKind::Credit && !a.early_answer)
                 else {
                     continue;
                 };

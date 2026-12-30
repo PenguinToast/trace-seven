@@ -49,7 +49,7 @@ fn play(t: &mut Office, stop_on_action: bool) -> Vec<String> {
 fn name(a: &Offer) -> String {
     a.id.map(|i| i.name())
         .or(a.server.as_deref())
-        .unwrap_or(a.kind)
+        .unwrap_or(a.kind.key())
         .into()
 }
 

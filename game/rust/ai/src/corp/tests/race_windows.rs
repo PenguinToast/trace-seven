@@ -68,7 +68,7 @@ fn find_the_agenda_before_banking_two_credits_for_a_new_layer() {
 
 fn act(t: &mut Office, clicks: u8) -> &'static str {
     t.game.corp.clicks = clicks;
-    t.pick().kind
+    t.pick().kind.key()
 }
 
 #[test]
@@ -92,7 +92,7 @@ fn forecast_the_free_hq_slot_after_income_but_keep_cover_on_rd() {
             .position(|a| a.card == t.handle(payout))
             .unwrap();
         seat.draw_before_plan(plan, &seat.development_scores())
-            .map(|i| view.offers[i].kind)
+            .map(|i| view.offers[i].kind.key())
     };
     // Playing the transaction leaves one winning agenda in four cards
     // against two accesses. Its refill fits even if the draw comes first.
@@ -315,7 +315,7 @@ fn price_every_immediate_steal_before_preferring_rd_over_drawing() {
         let turn = t.game.turn;
         t.memory.runs.prior_success(turn);
         let a = t.pick();
-        a.server.unwrap_or_else(|| a.kind.into())
+        a.server.unwrap_or_else(|| a.kind.key().into())
     };
     for target in ["melies_city_luxury_line", "bellona", "sds_drone_deployment"] {
         assert_eq!(attack(target, false), "draw", "{target}");

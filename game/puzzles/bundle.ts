@@ -32,7 +32,7 @@ export function bundlePlan(view: View, first: Action, bundle: PuzzleBundle, sele
   if ('archives' in bundle) {
     if (view.side !== 'runner' || !view.archivesQuote) return
     const picks: ArchivesPlan = []
-    const sources = new Set<string>()
+    const sources = new Map<string, number>()
     for (const row of bundle.archives) {
       const target = resolve(row.target), source = row.source && resolve(row.source)
       if (!target || !/^archives\.\d+$/.test(row.target.slot)) return
@@ -46,13 +46,22 @@ export function bundlePlan(view: View, first: Action, bundle: PuzzleBundle, sele
       if (tools.size !== archives.tools.length) return
       for (const { slot, ...terms } of row.tools) {
         const uid = resolve({ slot, id: terms.id })
-        if (!uid || stableJSON(tools.get(uid)) !== stableJSON({ ...terms, uid })) return
+        if (!uid) return
+        const tool = tools.get(uid)
+        if (!tool) return
+        // Earlier puzzles named a tool once. Compare their original terms
+        // without granting the new allowance to the authored selection.
+        const { remaining: _remaining, ...original } = tool
+        if (stableJSON(terms.remaining === undefined ? original : tool) !== stableJSON({ ...terms, uid })) return
         tools.delete(uid)
       }
       if (tools.size) return
       if (row.source) {
-        if (!source || sources.has(source) || !archives.tools.some(t => t.uid === source)) return
-        sources.add(source)
+        const tool = row.tools.find(t => t.slot === row.source?.slot)
+        if (!source || !tool) return
+        const remaining = sources.get(source) ?? tool.remaining ?? 1
+        if (remaining < 1 || (sources.has(source) && tool.remaining === undefined)) return
+        sources.set(source, remaining - 1)
       }
       picks.push({ key, ...(source && { source }) })
     }

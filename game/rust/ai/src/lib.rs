@@ -78,7 +78,8 @@ mod trace;
 
 use trace7_rules::cards::{Class, Definition, Effect, Modifier, ai::Hint, definition};
 use trace7_rules::observation::{
-    Card as Seen, Observation, Offer, Player, Row, Server, StealScope,
+    AccessKind, Card as Seen, Observation, Offer, OfferKind, PickPurpose, Player, Row, RowAction,
+    Server, StealScope,
 };
 use trace7_rules::runner::{InstallFrom, InstallWindow};
 use trace7_rules::{Card, Kind, PrintId};
@@ -178,8 +179,12 @@ fn agenda(piece: &impl Visible) -> bool {
 fn action_clicks(a: &Offer) -> i64 {
     let implicit = matches!(
         a.kind,
-        "credit" | "draw" | "remove-tag" | "advance" | "trash-resource"
-    ) || a.kind == "play"
+        OfferKind::Credit
+            | OfferKind::Draw
+            | OfferKind::RemoveTag
+            | OfferKind::Advance
+            | OfferKind::TrashResource
+    ) || a.kind == OfferKind::Play
         && printed(a).is_some_and(|c| !matches!(c.kind, Kind::Operation | Kind::Event));
     a.click_cost.max(i64::from(implicit))
 }
@@ -546,7 +551,7 @@ impl Seat<'_> {
             return 400;
         }
         if self.corp()
-            && action.kind == "ability"
+            && action.kind == OfferKind::Ability
             && !action.early_answer
             && let Some(rank) = self.top_install_priority(action)
         {
@@ -578,7 +583,7 @@ impl Seat<'_> {
         }
         if self.corp()
             && self.view.phase != "action"
-            && action.kind == "ability"
+            && action.kind == OfferKind::Ability
             && let Some(value) = self.support_action(action)
         {
             return value;
@@ -592,60 +597,58 @@ impl Seat<'_> {
             return value;
         }
         match action.kind {
-            "keep" if self.redraw() => 0,
-            "keep" => 100,
-            "mulligan" => 50,
-            "score" if self.draw_reserve(action).is_some() => -1,
-            "score" if self.lethal_score(action) => 425,
-            "score" => 400,
-            "advance" if agenda(action) => self.advance(action),
-            "rez" => self.rez(action),
-            "dynamic-ability" if action.auto_break => self.full_break(action),
-            "ability" | "runner-ability" if action.direct_break().is_some() => {
+            OfferKind::Keep if self.redraw() => 0,
+            OfferKind::Keep => 100,
+            OfferKind::Mulligan => 50,
+            OfferKind::Score if self.draw_reserve(action).is_some() => -1,
+            OfferKind::Score if self.lethal_score(action) => 425,
+            OfferKind::Score => 400,
+            OfferKind::Advance if agenda(action) => self.advance(action),
+            OfferKind::Rez => self.rez(action),
+            OfferKind::DynamicAbility if action.auto_break => self.full_break(action),
+            OfferKind::Ability | OfferKind::RunnerAbility if action.direct_break().is_some() => {
                 self.partial_break(action)
             }
-            "ability" if action.pump_strength > 0 && self.pump_to_survive(action) => 183,
-            "ability" if !self.corp() && self.preserve_charge(action) => -10,
-            "ability" if !self.corp() && self.local_virus_income(action) => 150,
-            "ability" if !self.corp() && self.open_reserve(action) => 145,
-            "ability"
+            OfferKind::Ability if action.pump_strength > 0 && self.pump_to_survive(action) => 183,
+            OfferKind::Ability if !self.corp() && self.preserve_charge(action) => -10,
+            OfferKind::Ability if !self.corp() && self.local_virus_income(action) => 150,
+            OfferKind::Ability if !self.corp() && self.open_reserve(action) => 145,
+            OfferKind::Ability
                 if !self.corp()
                     && (self.run_trojan(action).is_some()
                         || self.search_during_encounter(action)) =>
             {
                 106
             }
-            "ability" if self.view.phase == "action" && !self.corp() => self.runner_click(action),
-            "ability"
+            OfferKind::Ability if self.view.phase == "action" && !self.corp() => {
+                self.runner_click(action)
+            }
+            OfferKind::Ability
                 if matches!(self.view.phase, "action" | "response" | "end-window")
                     && self.profitable_ability(action) =>
             {
                 103
             }
-            "continue"
-            | "pass"
-            | "start-turn"
-            | "end-phase-12"
-            | "unbroken-subroutines"
-            | "start-next-phase" => 60,
-            "end-turn" => 40,
-            "credit" | "draw" if !self.corp() => self.basic_priority(action.kind == "draw"),
-            "credit" if self.credits < 3 => 101,
-            "credit" if self.credits < 5 => 73,
-            "credit" => 49,
-            "draw" if self.corp() && self.hand.len() < 4 && self.view.corp.deck > 6 => 67,
-            "play" => self.play(action),
-            "run" => run(),
-            "jack-out" => self.jack_out(),
-            "remove-tag" => self.tag_priority(),
-            "trash-resource"
+            OfferKind::Continue => 60,
+            OfferKind::EndTurn => 40,
+            OfferKind::Credit | OfferKind::Draw if !self.corp() => {
+                self.basic_priority(action.kind == OfferKind::Draw)
+            }
+            OfferKind::Credit if self.credits < 3 => 101,
+            OfferKind::Credit if self.credits < 5 => 73,
+            OfferKind::Credit => 49,
+            OfferKind::Draw if self.corp() && self.hand.len() < 4 && self.view.corp.deck > 6 => 67,
+            OfferKind::Play => self.play(action),
+            OfferKind::Run => run(),
+            OfferKind::JackOut => self.jack_out(),
+            OfferKind::RemoveTag => self.tag_priority(),
+            OfferKind::TrashResource
                 if self.level > APPRENTICE
                     && self.hand.iter().filter(|p| !agenda(*p)).count() >= action.trash_from_hq =>
             {
                 104
             }
-            "purge" => self.purge(),
-            "undo" | "concede" | "hold" => -1000,
+            OfferKind::Purge => self.purge(),
             // Unknown/free actions may leave the same paid window open.
             _ => 0,
         }
@@ -692,7 +695,7 @@ impl<'a> Seat<'a> {
     /// Only an actual play authorizes an immediate score. A held card can
     /// require a sequence of successful runs or scoring an older install.
     fn play_points(&self, a: &Offer) -> Option<i64> {
-        if a.kind != "play" || a.play_warning || a.secondary {
+        if a.kind != OfferKind::Play || a.play_warning || a.secondary {
             return None;
         }
         rules(a)?
@@ -704,7 +707,7 @@ impl<'a> Seat<'a> {
     /// An activation can consume the entire turn. Only a guaranteed win
     /// puts it ahead of development, income and protection.
     fn winning_activation(&self, a: &Offer) -> bool {
-        a.kind == "ability"
+        a.kind == OfferKind::Ability
             && self.corp()
             && !a.early_answer
             && !a.secondary
@@ -920,7 +923,7 @@ fn ordered_choice(
             && view
                 .offers
                 .get(preferred)
-                .is_some_and(|a| a.pick_purpose == Some("optional"))
+                .is_some_and(|a| a.pick_purpose == Some(PickPurpose::Optional))
     {
         memory.visits.record(view, preferred);
         preferred
@@ -935,7 +938,7 @@ fn ordered_choice(
                 .then_some(view.turn);
         }
         memory.title_rewards.retain(|(turn, _)| *turn == view.turn);
-        if selected.kind == "play"
+        if selected.kind == OfferKind::Play
             && let Some(id) = selected.id
             && trace7_rules::cards::effects(id, trace7_rules::cards::Event::FirstPlayOfTitle)
                 .next()
@@ -950,7 +953,7 @@ fn ordered_choice(
                 .push((view.turn, id.card().title.clone()));
         }
         memory.bluff.remember(selected, ctx.own);
-        if practice && selected.kind == "purge" {
+        if practice && selected.kind == OfferKind::Purge {
             memory.last_purge = Some(view.turn);
         }
     }
@@ -960,7 +963,7 @@ fn ordered_choice(
             .and_then(|p| p.deferred)
             .and_then(|i| view.offers[i].card.clone());
     }
-    if planning || moving && selected.kind == "jack-out" {
+    if planning || moving && selected.kind == OfferKind::JackOut {
         memory.runs.goal = turn
             .filter(|p| p.index == index)
             .and_then(|p| p.goal)
@@ -968,7 +971,7 @@ fn ordered_choice(
     } else if listed
         && !view.side.is_corp()
         && view.window == Some("start-window")
-        && selected.kind == "continue"
+        && selected.kind == OfferKind::Continue
         && memory.runs.goal.is_none()
     {
         memory.runs.goal = Seat::new(view, &memory, ctx).start_visit_goal();

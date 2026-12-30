@@ -49,7 +49,7 @@ impl Seat<'_> {
             .filter(|s| {
                 hand.iter().all(|(p, _)| {
                     self.view.offers.iter().any(|a| {
-                        a.kind == "play"
+                        a.kind == OfferKind::Play
                             && legal(a)
                             && a.card.as_ref() == Some(&p.uid)
                             && a.server.as_deref() == Some(s.id.as_str())

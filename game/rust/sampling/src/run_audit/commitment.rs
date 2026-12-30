@@ -1,6 +1,7 @@
 //! Pre-run evidence is restricted to a single observation. Record every
 //! legal target now, then keep just the declared server when the run begins.
 use super::{Opportunity, OpportunitySite, RunAudit};
+use trace7_rules::observation::OfferKind;
 use trace7_rules::{
     Kind, PrintId, Side,
     observation::{Card, Observation, Offer, Server},
@@ -72,7 +73,7 @@ impl From<&Server> for Site {
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Choice {
-    pub kind: &'static str,
+    pub kind: OfferKind,
     pub id: Option<PrintId>,
     pub server: Option<String>,
 }
@@ -128,9 +129,9 @@ impl RunAudit {
                     s.server.starts_with("remote")
                         && s.ice > 0
                         && s.advancement > 0
-                        && v.offers
-                            .iter()
-                            .any(|a| a.kind == "run" && a.server.as_ref() == Some(&s.server))
+                        && v.offers.iter().any(|a| {
+                            a.kind == OfferKind::Run && a.server.as_ref() == Some(&s.server)
+                        })
                 });
                 self.summary.opportunities.push(Opportunity {
                     turn: v.turn,

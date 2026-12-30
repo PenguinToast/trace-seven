@@ -42,7 +42,7 @@ fn play(p: &mut Pilot) {
     let grades: Vec<_> = v
         .offers
         .iter()
-        .map(|a| (a.kind, a.id, seat.menu_score(a)))
+        .map(|a| (a.kind.key(), a.id, seat.menu_score(a)))
         .collect();
     assert_eq!(p.step().id, id("pinhole_threading").ok(), "{grades:?}");
     settle(p);
@@ -108,7 +108,7 @@ fn a_remembered_agenda_in_another_root_cannot_be_stolen_through_archives() {
     p.memory.knowledge.observed_roots().insert(uid, root.id);
     let action = p.pick();
     assert_eq!(
-        (action.kind, action.server.as_deref()),
+        (action.kind.key(), action.server.as_deref()),
         ("run", Some("archives"))
     );
 }

@@ -58,7 +58,7 @@ impl Seat<'_> {
         {
             return None;
         }
-        v.offers.iter().position(|a| a.kind == "draw")
+        v.offers.iter().position(|a| a.kind == OfferKind::Draw)
     }
 
     /// Don't spend a run click to return to the same unpaid danger. A
@@ -105,11 +105,9 @@ impl Seat<'_> {
                 && self.central_danger(alternate, grip).is_none()
                 && self.central_danger(alternate, 0).is_some()
             {
-                return self
-                    .view
-                    .offers
-                    .iter()
-                    .position(|a| a.kind == "run" && a.server.as_deref() == Some(alternate));
+                return self.view.offers.iter().position(|a| {
+                    a.kind == OfferKind::Run && a.server.as_deref() == Some(alternate)
+                });
             }
             self.central_danger("hq", grip).is_some() || self.central_danger("rd", grip).is_some()
         } else {
@@ -117,7 +115,12 @@ impl Seat<'_> {
             hit > 0 && grip < need && need < grip + self.clicks
         };
         (danger && self.clicks >= 2 && r.deck > 0 && grip < r.limit)
-            .then(|| self.view.offers.iter().position(|a| a.kind == "draw"))
+            .then(|| {
+                self.view
+                    .offers
+                    .iter()
+                    .position(|a| a.kind == OfferKind::Draw)
+            })
             .flatten()
     }
 

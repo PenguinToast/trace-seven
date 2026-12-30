@@ -168,7 +168,7 @@ mod tests {
         for charlotte in [false, true] {
             let mut game = starter("turn order subset");
             game.set_priority([false; 2], false, false);
-            let g = &mut game.game;
+            let trace7_rules::DecisionSnapshot { game: g, menu } = game.point.fixture_mut();
             g.phase = Phase::Start;
             g.side = Corp;
             g.active = Corp;
@@ -188,7 +188,7 @@ mod tests {
             }
             g.set_recovery_stop(Some(RecoveryStop::Order(Corp)));
             g.apply(Action::Continue).unwrap();
-            game.menu = g.apply_and_offer(Action::Continue).unwrap();
+            *menu = g.apply_and_offer(Action::Continue).unwrap();
             let mut list = vec![];
             let mut pieces = json!({});
             let mut ready = vec![];
@@ -243,7 +243,7 @@ mod tests {
     fn smart_order_checks_the_full_queue_and_the_exact_ready_occurrences() {
         let mut game = starter("smart order subset");
         game.set_priority([false; 2], false, false);
-        let g = &mut game.game;
+        let trace7_rules::DecisionSnapshot { game: g, menu } = game.point.fixture_mut();
         g.phase = Phase::Action;
         g.active = Runner;
         g.side = Runner;
@@ -265,8 +265,8 @@ mod tests {
         g.set_recovery_stop(Some(RecoveryStop::Order(Runner)));
         g.apply(Action::Run("hq".into())).unwrap();
         for _ in 0..32 {
-            game.menu = g.actions();
-            if game.menu.iter().any(|a| g.ordered_source(a).is_some()) {
+            *menu = g.actions();
+            if menu.iter().any(|a| g.ordered_source(a).is_some()) {
                 break;
             }
             g.apply(Action::Continue).unwrap();

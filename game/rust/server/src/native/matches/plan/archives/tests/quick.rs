@@ -290,7 +290,7 @@ fn available_tools_are_a_set_but_the_selected_copy_and_card_order_are_binding() 
             1 => {
                 tools.pop();
             }
-            2 => tools[0].source = g.runner.hand[0].uid,
+            2 => tools[0].source = g.runner.hand[0].installation_id(),
             _ => tools[0] = tools[1],
         }
         assert_ne!(bytes(edited[0].1.clone()), before);
@@ -496,3 +496,55 @@ fn an_inert_tail_and_two_free_steals_can_follow_the_last_host() {
 
 mod final_pick;
 mod interruptions;
+
+#[test]
+fn removal_orders_spend_only_the_remaining_uses_of_one_installation() {
+    let entries = [(1, Some(0)), (0, Some(0)), (3, Some(0)), (2, Some(0))];
+    let pile = [
+        "ice_wall",
+        "hedge_fund",
+        "project_atlas",
+        "offworld_office",
+        "napd_contract",
+    ];
+    let ordinary = simple(&["archives_interface"], &pile);
+    ordinary.reject(&ordinary.picks(&entries[..2]));
+
+    let mut full = simple(&["reboot_archives_interface"], &pile);
+    assert_eq!(full.tools(1)[0]["remaining"], 3);
+    full.reject(&full.picks(&entries));
+    assert_eq!(full.g().corp.discard.len(), pile.len());
+    assert!(full.g().corp.removed.is_empty());
+
+    // A previously issued one-use signature still works but cannot
+    // authorize two assignments of the same physical tool.
+    let mut previous = cards(&full.game).unwrap();
+    for (_, offer) in previous.iter_mut().flatten() {
+        offer.tools[0] = offer.tools[0].single_assignment();
+    }
+    let old = board::SignedMenu::new(&full.m, &full.game, Runner).archive_quote(&previous);
+    let mut request = full.picks(&entries[..2]);
+    assert_ne!(request["quote"], old);
+    request["quote"] = old.into();
+    full.reject(&request);
+    request["picks"].as_array_mut().unwrap().pop();
+    assert!(sequence(&full.m, &full.game, &request).is_ok());
+
+    let mut split = simple(&["reboot_archives_interface"], &pile);
+    split.play(&entries[..1]);
+    split.game = resume(&split.game);
+    assert_eq!(split.tools(0)[0]["remaining"], 2);
+    split.reject(&split.picks(&entries[1..]));
+    split.play(&entries[1..3]);
+    full.play(&entries[..3]);
+    for b in [full, split] {
+        assert_eq!(
+            b.g().corp.removed.iter().map(|p| p.uid).collect::<Vec<_>>(),
+            [b.pile[1], b.pile[0], b.pile[3]]
+        );
+        assert!(b.discarded(2));
+        assert_eq!(b.count, 0);
+        assert_eq!(b.g().runner.credits, 5);
+        assert!(b.scored().is_empty());
+    }
+}

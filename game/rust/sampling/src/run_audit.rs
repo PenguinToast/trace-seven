@@ -1,6 +1,7 @@
 //! Passive run accounting. A commitment is captured from the acting
 //! Runner's observation. The authoritative journal supplies consequences
 //! only, so an eventual steal can never identify a hidden pre-run card.
+use trace7_rules::observation::{AccessKind, OfferKind};
 mod commitment;
 mod opportunity;
 
@@ -122,7 +123,7 @@ impl RunAudit {
             self.commit(view, choice);
         }
         if view.phase == "access"
-            && choice.access == Some("leave")
+            && choice.access == Some(AccessKind::Leave)
             && view.access_server.as_deref() == Some("rd")
             && view.access_total.is_some_and(|n| n > 0)
             && self.knowledge.access_retained() == 1
@@ -157,7 +158,7 @@ impl RunAudit {
             Some(id) if id.card().kind == Kind::Event => Initiator::Event,
             Some(_) => Initiator::Ability,
             None if before.as_ref().is_some_and(|p| {
-                p.commitment.choice.kind == "run"
+                p.commitment.choice.kind == OfferKind::Run
                     && p.commitment.choice.server.as_deref() == Some(server)
             }) =>
             {

@@ -179,11 +179,11 @@ impl Seat<'_> {
             if a.secondary || a.play_warning || a.early_answer {
                 continue;
             }
-            if a.kind == "run" && a.server.as_deref() == Some(site.id.as_str()) {
+            if a.kind == OfferKind::Run && a.server.as_deref() == Some(site.id.as_str()) {
                 basic = Some(index);
                 routes.push(index);
             }
-            if a.kind == "play"
+            if a.kind == OfferKind::Play
                 && let Some(p) = runs::run_plan(a)
                 && runs::destinations(a, p.target).any(|s| s == site.id)
                 && p.ice_rez_limit != Some(0)
@@ -324,7 +324,7 @@ impl Seat<'_> {
                 (
                     x.value,
                     x.setup.is_none(),
-                    self.view.offers[x.action].kind == "run",
+                    self.view.offers[x.action].kind == OfferKind::Run,
                 )
             })
     }

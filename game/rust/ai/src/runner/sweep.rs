@@ -172,7 +172,7 @@ impl Seat<'_> {
         if needed == 0 {
             return self.valuable_reset(None).then(|| {
                 v.offers.iter().position(|a| {
-                    a.kind == "play"
+                    a.kind == OfferKind::Play
                         && a.card.as_ref() == Some(&payoff.uid)
                         && !a.secondary
                         && !a.play_warning
@@ -185,7 +185,7 @@ impl Seat<'_> {
                 .any(|s| s.ice.last().is_some_and(|p| !p.rezzed)))
         .then(|| {
             v.offers.iter().position(|a| {
-                a.kind == "ability"
+                a.kind == OfferKind::Ability
                     && !a.early_answer
                     && rules(a).is_some_and(|d| {
                         d.abilities.iter().any(|b| {
@@ -208,7 +208,7 @@ impl Seat<'_> {
         let mut best = i64::MIN;
         for site in self.missing_centrals() {
             let offered = v.offers.iter().enumerate().find(|(_, a)| {
-                a.kind == "run" && !a.early_answer && a.server.as_ref() == Some(&site.id)
+                a.kind == OfferKind::Run && !a.early_answer && a.server.as_ref() == Some(&site.id)
             });
             if let Some((index, a)) = offered {
                 clicks -= a.click_cost.max(1);
@@ -281,7 +281,8 @@ impl Seat<'_> {
             .iter()
             .enumerate()
             .filter(|(_, a)| {
-                a.kind == "select" && self.hand.iter().any(|p| Some(&p.uid) == a.card.as_ref())
+                a.kind == OfferKind::Select
+                    && self.hand.iter().any(|p| Some(&p.uid) == a.card.as_ref())
             })
             .max_by_key(|(_, a)| {
                 if self
@@ -319,7 +320,8 @@ impl Seat<'_> {
             }
             let id = p.id?;
             return v.offers.iter().position(|a| {
-                a.pick_purpose == Some("host") && rules(a).is_some_and(|d| install_host(d, id))
+                a.pick_purpose == Some(PickPurpose::Host)
+                    && rules(a).is_some_and(|d| install_host(d, id))
             });
         }
         if v.phase != "action" || v.active.is_corp() {
@@ -328,8 +330,9 @@ impl Seat<'_> {
         let burst = self.hand.iter().find(|p| rules(*p).is_some_and(cache))?;
         let id = burst.id?;
 
-        let play =
-            |a: &Offer| a.kind == "play" && !a.secondary && !a.play_warning && !a.early_answer;
+        let play = |a: &Offer| {
+            a.kind == OfferKind::Play && !a.secondary && !a.play_warning && !a.early_answer
+        };
         if self.grip_install(id).space() >= 0
             || self.rig().filter_map(rules).any(|d| install_host(d, id))
         {

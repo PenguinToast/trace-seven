@@ -37,12 +37,12 @@ impl Seat<'_> {
     pub(crate) fn refunded_run(&self, proposed: usize) -> Option<usize> {
         use trace7_rules::cards::Run;
         let basic = self.view.offers.get(proposed)?;
-        if basic.kind != "run" || basic.id.is_some() {
+        if basic.kind != OfferKind::Run || basic.id.is_some() {
             return None;
         }
         let room = basic.server.as_ref()?;
         let (slot, a) = self.view.offers.iter().enumerate().find(|(_, a)| {
-            if a.kind != "ability"
+            if a.kind != OfferKind::Ability
                 || a.secondary
                 || a.play_warning
                 || a.early_answer
@@ -133,7 +133,7 @@ impl Seat<'_> {
         self.view
             .offers
             .iter()
-            .position(|a| a.kind == "choice" && a.mode.as_deref() == Some(mode))
+            .position(|a| a.kind == OfferKind::Choice && a.mode.as_deref() == Some(mode))
     }
 
     /// Use the same route at install and assignment. A visible agenda
@@ -198,7 +198,7 @@ impl Seat<'_> {
             return None;
         }
         v.offers.iter().position(|a| {
-            a.kind == "run"
+            a.kind == OfferKind::Run
                 && a.server.as_deref() == Some(target)
                 && a.click_cost == 1
                 && cost(a) == 0

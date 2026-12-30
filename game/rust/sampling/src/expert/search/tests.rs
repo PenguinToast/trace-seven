@@ -238,7 +238,12 @@ fn privacy(mut g: Game, m: Memory, lists: [List; 2], briefing: Briefing) {
         let action = &v.offers[decision.index];
         let trace = &report.choices[report.selected];
         assert_eq!(
-            (action.kind, action.id, &action.server, action.ability_mode),
+            (
+                action.kind.key(),
+                action.id,
+                &action.server,
+                action.ability_mode
+            ),
             (trace.kind, trace.id, &trace.server, trace.mode)
         );
         assert!(

@@ -22,7 +22,7 @@ impl Seat<'_> {
             .offers
             .iter()
             .enumerate()
-            .filter(|(_, a)| a.pick_purpose == Some("targetServer"))
+            .filter(|(_, a)| a.pick_purpose == Some(PickPurpose::TargetServer))
             .filter_map(|(index, a)| {
                 let name = a.mode.as_deref()?;
                 if name == "decline" {

@@ -880,7 +880,7 @@ mod tests {
             id,
         };
         let mut game = starter("waived-install");
-        let g = &mut game.game;
+        let trace7_rules::DecisionSnapshot { game: g, menu } = game.point.fixture_mut();
         g.side = Corp;
         g.active = Corp;
         g.phase = Phase::Action;
@@ -908,7 +908,7 @@ mod tests {
             Effect::Corp(CorpEffect::Orders(Orders::InstallFrom(Origin::Hand))),
         )
         .unwrap();
-        game.menu = g.apply_and_offer(Action::Select(incoming)).unwrap();
+        *menu = g.apply_and_offer(Action::Select(incoming)).unwrap();
         let mut played = json!({"actor":"corp","kind":"install","server":"remote1",
             "card":{"id":"ice_wall","uid":g.uid(incoming)}});
         for (removed, legacy) in [(false, 2), (true, 1)] {
@@ -935,7 +935,7 @@ mod tests {
     fn an_absent_removal_list_can_keep_the_server_or_wait_for_confirmation() {
         use trace7_rules::id;
         let mut game = starter("saved-corp-review");
-        let g = &mut game.game;
+        let trace7_rules::DecisionSnapshot { game: g, menu } = game.point.fixture_mut();
         g.side = Side::Corp;
         g.active = Side::Corp;
         g.phase = Phase::Action;
@@ -947,7 +947,7 @@ mod tests {
         old.id = id("palisade").unwrap();
         let old_ref = json!({"id":"palisade","uid":g.handle(&old)});
         g.server_mut("hq").unwrap().ice.push(old);
-        game.menu = g.actions();
+        *menu = g.actions();
         let mut saved = json!({"actor":"corp","kind":"install","server":"hq","credits":1,
             "card":{"id":"whitespace","uid":g.uid(incoming)}});
         let possible = candidates(&game, &saved).unwrap().unwrap();
@@ -1281,7 +1281,7 @@ mod tests {
             cards::{CorpEffect, Orders},
         };
         let mut game = starter("prior-corp-deck-order");
-        let g = &mut game.game;
+        let trace7_rules::DecisionSnapshot { game: g, menu } = game.point.fixture_mut();
         g.active = Side::Corp;
         g.side = Side::Corp;
         g.phase = Phase::Action;
@@ -1311,8 +1311,8 @@ mod tests {
             Effect::Corp(CorpEffect::Orders(Orders::Arrange(3))),
         )
         .unwrap();
-        game.menu = g.actions();
-        game.menu.reverse();
+        *menu = g.actions();
+        menu.reverse();
         let targets = [2, 0, 1].map(|i| json!({"id":g.corp.deck[i].id.name()}));
         let expected = [2, 0, 1, 3].map(|i| g.corp.deck[i].uid);
         let order = |targets: Value| {
@@ -1395,7 +1395,7 @@ mod tests {
     #[test]
     fn a_print_only_deck_order_leaves_duplicate_copies_for_checkpoint_verification() {
         let mut game = starter("import-private-order");
-        let g = &mut game.game;
+        let trace7_rules::DecisionSnapshot { game: g, menu } = game.point.fixture_mut();
         g.active = Side::Runner;
         g.phase = Phase::Action;
         g.runner.clicks = 4;
@@ -1411,7 +1411,7 @@ mod tests {
             },
         )
         .unwrap();
-        game.menu = g.actions();
+        *menu = g.actions();
         let copies = [g.corp.deck[0].uid, g.corp.deck[1].uid];
         let card = json!({"id":g.corp.deck[0].id.name()});
         game.begin_recording();

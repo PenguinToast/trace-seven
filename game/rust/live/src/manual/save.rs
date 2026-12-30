@@ -67,29 +67,30 @@ impl ManualMatch {
     /// A decision is encoded once per menu, then each option independently.
     pub fn write_decision(&self, out: &mut Vec<u8>) {
         out.clear();
-        ciborium::into_writer(&self.game.decision_scope(), out).expect("typed decision");
+        ciborium::into_writer(&self.trusted_game().decision_scope(), out).expect("typed decision");
     }
 
     /// An edited draft can have a different position at the same revision.
     /// Bind author choices to the game, excluding menu order and projections.
     pub fn write_position(&self, out: impl Write) {
-        ciborium::into_writer(self.game.author_position().as_ref(), out).expect("typed position");
+        ciborium::into_writer(self.trusted_game().author_position().as_ref(), out)
+            .expect("typed position");
     }
 
     pub fn write_offer(&self, action: &Action, out: &mut Vec<u8>) {
         out.clear();
-        write_offer(&self.game, action, out);
+        write_offer(self.trusted_game(), action, out);
     }
 
     pub fn write_execution_terms(&self, action: &Action, out: &mut Vec<u8>) {
         out.clear();
-        write_execution_terms(&self.game, action, out);
+        write_execution_terms(self.trusted_game(), action, out);
     }
 
     /// Persist only the elected commitment, independently of live menu
     /// identity and presentation fields.
     pub fn write_payment_v1(&self, out: impl Write) -> Option<()> {
-        let terms = self.game.payment_v1()?;
+        let terms = self.trusted_game().payment_v1()?;
         ciborium::into_writer(&terms, out).expect("typed payment commitment");
         Some(())
     }
@@ -140,9 +141,9 @@ struct Position<G, A> {
 
 fn snapshot<'a, A>(game: &'a ManualMatch, annotation: &'a A) -> Position<&'a Game, &'a A> {
     Position {
-        requires: capabilities(&game.game),
+        requires: capabilities(game.trusted_game()),
         decision: game.revision(),
-        game: &game.game,
+        game: game.trusted_game(),
         annotation,
     }
 }
@@ -255,14 +256,13 @@ impl Binding<'_> {
         .map_err(|_| Failure::Unsupported)?;
         let game = if matches!(mode, Mode::Resume) && !p.game.is_finished() {
             let live = ManualMatch::interactive(*p.game);
-            if live.menu.is_empty() {
+            if live.point.menu().is_empty() {
                 return Err(Failure::Corrupt);
             }
             live
         } else {
             ManualMatch {
-                game: *p.game,
-                menu: Vec::new(),
+                point: super::DecisionPoint::playback(*p.game),
                 instance: Default::default(),
             }
         };
@@ -274,12 +274,21 @@ impl Binding<'_> {
 fn old_archives_signatures_survive_reordered_menus() {
     use super::{ArchiveTool, id};
     #[derive(Serialize)]
+    struct PreviousTool {
+        source: u32,
+        print: super::PrintId,
+        price: i16,
+        replace: bool,
+        remove: bool,
+        safe: bool,
+    }
+    #[derive(Serialize)]
     struct Previous {
         safe: bool,
         steal: bool,
-        tools: Vec<ArchiveTool>,
+        tools: Vec<PreviousTool>,
     }
-    let tool = |source| ArchiveTool {
+    let tool = |source| PreviousTool {
         source,
         print: id("cupellation").unwrap(),
         price: 1,
@@ -310,6 +319,18 @@ fn old_archives_signatures_survive_reordered_menus() {
         &mut old,
     )
     .unwrap();
+    let game = ManualMatch::from_puzzle(&serde_json::json!({
+        "id":"quick","side":"runner","target":{"kind":"points"},"clicks":4,
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,"deck":["hedge_fund"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":5},
+        "rig":["cupellation"]
+    }))
+    .unwrap();
+    let host = |uid| {
+        let mut piece = game.trusted_game().rig[0].clone();
+        piece.uid = uid;
+        ArchiveTool::host(&piece, 1, true)
+    };
     let current = ManualMatch::archive_terms(&[
         Some((
             5,
@@ -325,7 +346,7 @@ fn old_archives_signatures_survive_reordered_menus() {
             ArchiveOffer {
                 safe: true,
                 steal: false,
-                tools: vec![tool(4), tool(1)],
+                tools: vec![host(4), host(1)],
             },
         )),
     ]);

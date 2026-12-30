@@ -811,28 +811,32 @@ impl Game {
 
     /// Independent instructions can resolve alongside one compatible group.
     /// Count all required draws together to avoid choosing who decks out.
-    pub(crate) fn automatic_first(
+    /// Keep the occurrence attached to its hint. Two instructions from
+    /// the same card may have different targets in the same window.
+    pub(crate) fn automatic_first<T: Copy>(
         &self,
-        hints: impl Iterator<Item = (Uid, Option<Hint>)>,
-    ) -> Option<usize> {
+        hints: impl Iterator<Item = (T, Uid, Option<Hint>)>,
+    ) -> Option<T> {
+        let mut earliest = None;
         let mut group = None;
         let mut draws = 0;
         let mut first_fixed = None;
         let mut no_targets = false;
         let mut needs_choice = false;
         let mut movers = Vec::new();
-        for (i, (uid, hint)) in hints.enumerate() {
+        for (occurrence, uid, hint) in hints {
+            earliest.get_or_insert(occurrence);
             let Some(hint) = hint else {
                 needs_choice = true;
                 continue;
             };
             if let Some(next) = hint.group {
                 if next == Group::Inert {
-                    return Some(i);
+                    return Some(occurrence);
                 }
                 if next == Group::NoTargets {
                     no_targets = true;
-                    first_fixed.get_or_insert(i);
+                    first_fixed.get_or_insert(occurrence);
                     continue;
                 }
                 // Assignment prompts and movement prompts commute unless
@@ -848,7 +852,7 @@ impl Game {
                 }
                 group = Some(next);
             } else {
-                first_fixed.get_or_insert(i);
+                first_fixed.get_or_insert(occurrence);
             }
             draws += usize::from(hint.corp_draws);
         }
@@ -870,11 +874,11 @@ impl Game {
             group,
             Some(Group::SingleChoice | Group::OptionalCorpDraw | Group::Assignment)
         ) {
-            first_fixed.unwrap_or(0)
+            first_fixed.or(earliest)
         } else {
-            0
+            earliest
         };
-        (!needs_choice && self.corp.deck.len() >= draws).then_some(first)
+        first.filter(|_| !needs_choice && self.corp.deck.len() >= draws)
     }
 }
 

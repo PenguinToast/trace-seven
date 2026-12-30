@@ -135,17 +135,17 @@ impl Seat<'_> {
     /// Save just enough to reach the printed interest threshold. Never
     /// consume the liquid reserve required to withdraw or defend.
     pub(crate) fn savings_choice(&self, a: &Offer) -> Option<i64> {
-        if self.level != ARCHITECT || !matches!(a.kind, "choice" | "ability") {
+        if self.level != ARCHITECT || !matches!(a.kind, OfferKind::Choice | OfferKind::Ability) {
             return None;
         }
         // A power investment spends pool credits now. Price only the
         // increment to this copy's eventual cash-out, at its printed rate.
-        if a.kind == "choice"
+        if a.kind == OfferKind::Choice
             && let Some(n) = a.amount
             && let Some(p) = self.view.focus.as_ref()
             && matches!(p.print().and_then(Savings::read), Some(Savings::Income))
             && let Some(spec) = rules(p)?.amount
-            && a.pick_purpose == Some(spec.purpose)
+            && a.pick_purpose.is_some_and(|p| p.key() == spec.purpose)
         {
             use trace7_rules::cards::{CorpEffect, orders::Budget};
             let budget = Budget {
@@ -199,7 +199,7 @@ impl Seat<'_> {
             };
             return Some(100 - (a.amount? - put).abs());
         }
-        if a.kind != "ability"
+        if a.kind != OfferKind::Ability
             || a.direct_ability()?
                 .cash_out_effect(Counters::default())
                 .is_none()

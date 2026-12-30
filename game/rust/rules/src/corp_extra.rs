@@ -172,19 +172,23 @@ pub(crate) fn score_reactions(
     )
 }
 
-/// A steal creates one simultaneous window. Match every instruction before
-/// either player acts, including observers whose conditions depend on where
-/// the stolen card came from or what happened earlier this turn.
-pub(crate) fn steal_reactions(
-    g: &mut Game,
-    agenda: Uid,
+/// Only public Corp sources and the Runner's own active cards observe a
+/// steal. Archives can inspect the same candidates before moving a faceup
+/// card. Never consult unrezzed cards or private timing preferences here.
+fn steal_observers(
+    g: &Game,
+    card: &Piece,
     origin: Option<usize>,
     first_steal: bool,
     suppressed: bool,
-) -> Result<()> {
+) -> (
+    Vec<crate::triggers::CorpInstruction>,
+    Vec<crate::runner::Trigger>,
+) {
     use crate::{runner, triggers::CorpInstruction};
     use Event::{AgendaStolen, FirstAgenda, FirstInterference, Stolen, StolenFromServer};
 
+    let agenda = card.uid;
     let first_agenda = first_steal && !g.scored_this_turn;
     let first_interference = first_steal && !g.trashed_corp_this_turn;
     let mut corp = Vec::new();
@@ -194,7 +198,7 @@ pub(crate) fn steal_reactions(
         }
     };
     if !suppressed {
-        add(g.piece(agenda).ok_or("Missing stolen agenda")?, Stolen);
+        add(card, Stolen);
     }
     add(&g.corp.identity, Stolen);
     if first_interference {
@@ -230,12 +234,33 @@ pub(crate) fn steal_reactions(
             );
         }
     }
+    (corp, runner)
+}
+
+pub(crate) fn observed_archive_steal(g: &Game, card: &Piece) -> bool {
+    let origin = g.servers.iter().position(|s| s.id == "archives");
+    let (corp, runner) =
+        steal_observers(g, card, origin, !g.stolen_this_turn, g.suppressed(card.uid));
+    !corp.is_empty() || !runner.is_empty()
+}
+
+/// Match again after the move. The forecast cannot create pending work
+/// or authorize the choice of an observer for either player.
+pub(crate) fn steal_reactions(
+    g: &mut Game,
+    agenda: Uid,
+    origin: Option<usize>,
+    first_steal: bool,
+    suppressed: bool,
+) -> Result<()> {
+    let card = g.piece(agenda).ok_or("Missing stolen agenda")?;
+    let (corp, runner) = steal_observers(g, card, origin, first_steal, suppressed);
     g.simultaneous(
         |g| {
-            g.queue_instructions(Stolen, Some(agenda), corp);
+            g.queue_instructions(Event::Stolen, Some(agenda), corp);
             Ok(())
         },
-        |g| runner::queue_observers(g, runner),
+        |g| crate::runner::queue_observers(g, runner),
     )
 }
 

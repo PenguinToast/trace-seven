@@ -34,7 +34,7 @@ fn advance(bank: i16, clicks: u8, active: bool) -> (bool, bool, Vec<&'static str
             t.pass();
             continue;
         }
-        kinds.push(t.step().kind);
+        kinds.push(t.step().kind.key());
     }
     (t.scored(target), t.piece(worker).rezzed, kinds)
 }

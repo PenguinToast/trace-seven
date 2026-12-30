@@ -329,7 +329,10 @@ impl Seat<'_> {
 
     pub(super) fn corp_target(&self, action: &Offer) -> Option<String> {
         if !self.corp()
-            || !matches!(action.kind, "play" | "ability" | "expend")
+            || !matches!(
+                action.kind,
+                OfferKind::Play | OfferKind::Ability | OfferKind::Expend
+            )
             || self.level == APPRENTICE
             || !score::placement(action)
         {
@@ -393,14 +396,14 @@ impl Seat<'_> {
         if !legal(a) {
             return 0;
         }
-        if a.kind == "credit" {
+        if a.kind == OfferKind::Credit {
             return 1;
         }
         if a.click_cost > 1 {
             return 0;
         }
         let Some(d) = rules(a) else { return 0 };
-        if a.kind == "ability" {
+        if a.kind == OfferKind::Ability {
             let counter = self
                 .view
                 .servers
@@ -414,7 +417,7 @@ impl Seat<'_> {
                 .map_or(0, |payout| payout.amount(counter))
                 - cost(a);
         }
-        if a.kind != "play"
+        if a.kind != OfferKind::Play
             || a.server.is_some()
             || !printed(a).is_some_and(|p| p.kind == Kind::Operation && !p.has_subtype("terminal"))
         {
@@ -737,7 +740,7 @@ impl Seat<'_> {
         };
         // A cash estimate is for one repeatable mode. When the actual menu
         // offers a larger payout for more power, price that activation too.
-        if a.kind == "ability"
+        if a.kind == OfferKind::Ability
             && let Some(ability) = a.direct_ability()
             && matches!(ability.cost, Cost::ClickPower(_))
             && let Payout::Fixed(ordinary) = payout
@@ -748,7 +751,7 @@ impl Seat<'_> {
             }
             return if n > ordinary { 140 } else { 130 };
         }
-        if a.kind == "ability" && a.ability_id != Some(source.id) {
+        if a.kind == OfferKind::Ability && a.ability_id != Some(source.id) {
             return 0;
         }
         // Keep a counter that gives the Runner money on every future run
@@ -835,8 +838,8 @@ impl Seat<'_> {
                 return false;
             }
             let bid = match a.kind {
-                "play" if rules(a).and_then(tag_offer).is_some() => 0,
-                "ability"
+                OfferKind::Play if rules(a).and_then(tag_offer).is_some() => 0,
+                OfferKind::Ability
                     if self
                         .view
                         .corp
@@ -917,7 +920,7 @@ impl Seat<'_> {
     /// With a credit-based limit, a transaction builds both the next
     /// scoring budget and room for cards. Check any simultaneous draw.
     fn fund_hq(&self, a: &Offer) -> Option<i64> {
-        if a.kind != "play" || a.server.is_some() || !self.bank_hq() {
+        if a.kind != OfferKind::Play || a.server.is_some() || !self.bank_hq() {
             return None;
         }
         let d = rules(a)?;
@@ -939,11 +942,11 @@ impl Seat<'_> {
             0
         } else if let Some(rank) = self.joint_income_rank(a) {
             rank
-        } else if a.kind == "rez" {
+        } else if a.kind == OfferKind::Rez {
             // A combined action menu must preserve the same timing,
             // funding and duplicate checks as a standalone paid window.
             self.rez(a)
-        } else if a.kind == "play"
+        } else if a.kind == OfferKind::Play
             && rules(a).and_then(|d| d.archive_play).is_some_and(|p| {
                 i64::from(p.refund) >= a.click_cost.max(1) && i64::from(p.gain) > cost(a)
             })
@@ -973,10 +976,10 @@ impl Seat<'_> {
             rank
         } else {
             match a.kind {
-                "advance" if !agenda(a) => self
+                OfferKind::Advance if !agenda(a) => self
                     .invest_in_ice(a)
                     .unwrap_or_else(|| self.advance_decoy(a)),
-                "play" if a.id.is_some_and(|id| id.name() == "hansei_review") => {
+                OfferKind::Play if a.id.is_some_and(|id| id.name() == "hansei_review") => {
                     // The operation itself leaves HQ before the trash. An empty
                     // hand is safe, but a hand of agendas needs a spare first.
                     if self.level == ARCHITECT
@@ -993,16 +996,16 @@ impl Seat<'_> {
                         45
                     }
                 }
-                "end-turn" => 0,
-                "credit" => self.credit_priority(),
-                "trash-resource"
+                OfferKind::EndTurn => 0,
+                OfferKind::Credit => self.credit_priority(),
+                OfferKind::TrashResource
                     if self.level == ARCHITECT
                         && self.hand.iter().filter(|p| !agenda(*p)).count() >= a.trash_from_hq
                         && self.rd_redirect(a) =>
                 {
                     115
                 }
-                "trash-resource" => {
+                OfferKind::TrashResource => {
                     if self.level == ARCHITECT
                         && self.hand.iter().filter(|p| !agenda(*p)).count() >= a.trash_from_hq
                     {
@@ -1025,8 +1028,8 @@ impl Seat<'_> {
                         0
                     }
                 }
-                "draw" => self.draw_priority(self.hand.len() as i64),
-                "play"
+                OfferKind::Draw => self.draw_priority(self.hand.len() as i64),
+                OfferKind::Play
                     if printed(a).is_some_and(|f| f.kind == Kind::Operation)
                         && rules(a).is_some_and(|d| {
                             d.ai.iter().any(|h| matches!(h, Hint::FlexibleIncome))
@@ -1039,7 +1042,7 @@ impl Seat<'_> {
                         45
                     }
                 }
-                "ability" => rules(a)
+                OfferKind::Ability => rules(a)
                     .filter(|d| income(d))
                     .map_or_else(|| self.rank(a), |d| self.income_priority(a, d)),
                 _ => self.rank(a),
@@ -1063,7 +1066,7 @@ impl Seat<'_> {
                 continue;
             }
             if legal(a)
-                && a.kind == "play"
+                && a.kind == OfferKind::Play
                 && let Some(face) = printed(a).filter(|f| f.kind == Kind::Ice)
             {
                 ranks.push(self.quoted_ice(i, face));
@@ -1099,7 +1102,7 @@ impl Seat<'_> {
         if let Some(free) = self.refunded_income(&actions[best]) {
             return Some(free);
         }
-        if actions[best].kind == "purge"
+        if actions[best].kind == OfferKind::Purge
             && let Some(ice) = self.cover_instead_of_purge(ranks)
         {
             return Some(ice);
@@ -1125,7 +1128,7 @@ impl Seat<'_> {
             || self.spends_last_turns(1)
             || self.exposes_top(1)
             || scores[best] >= 12.
-            || !matches!(plan.kind, "play" | "credit")
+            || !matches!(plan.kind, OfferKind::Play | OfferKind::Credit)
             || plan.click_cost >= self.clicks
             || self.fragile_hq_space(self.hand.len() as i64)
             || agenda(plan)
@@ -1139,17 +1142,19 @@ impl Seat<'_> {
         {
             return None;
         }
-        let draw = offers.iter().position(|a| a.kind == "draw" && legal(a))?;
+        let draw = offers
+            .iter()
+            .position(|a| a.kind == OfferKind::Draw && legal(a))?;
         let room = self.view.corp.limit - self.hand.len() as i64;
         let agendas = self.hand.iter().filter(agenda).count();
-        if room < -1 || (agendas >= 2 && (room <= 0 || plan.kind != "play")) {
+        if room < -1 || (agendas >= 2 && (room <= 0 || plan.kind != OfferKind::Play)) {
             return None;
         }
         let installed = printed(plan);
         // An install can create this turn's next income actions.
         // Keep time to take them before the account can be trashed.
         if self.shared_hard_policy()
-            && plan.kind == "play"
+            && plan.kind == OfferKind::Play
             && let Some(id) = plan.id
             && let Some(crate::income::AssetBank::Withdrawal { per_click, .. }) =
                 crate::income::AssetBank::read(id)
@@ -1169,7 +1174,7 @@ impl Seat<'_> {
         // Only schedule a transaction whose credit gain we can account for.
         let first_only = |a: &Offer| rules(a).is_some_and(|d| d.requires_first_action());
         if first_only(plan)
-            || plan.kind == "credit" && self.funds_locked_install()
+            || plan.kind == OfferKind::Credit && self.funds_locked_install()
             || (installed.is_some_and(|p| p.kind == Kind::Operation) && income(plan).is_none())
         {
             return None;
@@ -1206,7 +1211,7 @@ impl Seat<'_> {
         for i in std::iter::once(best).chain(0..offers.len()) {
             let a = &offers[i];
             if i != best && (scores[i] < 4.7 || first_only(a))
-                || !(a.kind == "play" || a.kind == "ability" && a.click_cost > 0)
+                || !(a.kind == OfferKind::Play || a.kind == OfferKind::Ability && a.click_cost > 0)
                 || cost(a) > cash
                 || seen.contains(&a.id)
             {
@@ -1215,7 +1220,7 @@ impl Seat<'_> {
             seen.push(a.id);
             spent += a.click_cost.max(1);
             cash -= cost(a);
-            if a.kind == "play" {
+            if a.kind == OfferKind::Play {
                 played += 1;
                 cash += income(a).unwrap_or(0);
             }
@@ -1223,7 +1228,7 @@ impl Seat<'_> {
                 break;
             }
         }
-        if plan.kind == "credit" && spent < self.clicks {
+        if plan.kind == OfferKind::Credit && spent < self.clicks {
             // A transaction absent from the current menu may become playable
             // after taking one or more credits. Reserve both the fee and play.
             for card in self.hand {
@@ -1257,7 +1262,7 @@ impl Seat<'_> {
             reserve
         };
         spent += (target - cash).max(0);
-        let refill = plan.kind == "play" && agendas > 0 && self.hand.len() <= 3;
+        let refill = plan.kind == OfferKind::Play && agendas > 0 && self.hand.len() <= 3;
         let fund = self.credits < 4 && income(plan).is_none() && self.hand.len() >= 3;
         if !fund && (refill || spent < self.clicks) {
             return Some(draw);
@@ -1268,10 +1273,10 @@ impl Seat<'_> {
         // prize in HQ, only reorder paid income and keep the full rez bank.
         let reorder_income = self.shared_hard_policy()
             && agendas == 1
-            && (plan.kind == "credit"
+            && (plan.kind == OfferKind::Credit
                 || rules(plan).is_some_and(|d| matches!(d.play, [Effect::Gain(_)])));
         if self.clicks <= 3
-            && (agendas == 0 && (ice.is_some() || plan.kind == "credit") || reorder_income)
+            && (agendas == 0 && (ice.is_some() || plan.kind == OfferKind::Credit) || reorder_income)
             && self.expects_draw(best, scores, reorder_income.then_some(reserve))
         {
             return Some(draw);
@@ -1283,7 +1288,7 @@ impl Seat<'_> {
         if agendas != 0
             || self.clicks > 3
             || room < 0
-            || !offers.iter().any(|a| a.kind == "credit")
+            || !offers.iter().any(|a| a.kind == OfferKind::Credit)
             || !matches!(rules(plan)?.play, [Effect::Gain(_)])
         {
             return None;
@@ -1303,7 +1308,7 @@ impl Seat<'_> {
         let better = offers
             .iter()
             .filter(|a| {
-                a.kind == "play"
+                a.kind == OfferKind::Play
                     && a.card != plan.card
                     && !first_only(a)
                     && cost(a) <= next.credits

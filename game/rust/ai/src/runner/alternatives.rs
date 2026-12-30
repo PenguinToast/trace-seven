@@ -93,7 +93,7 @@ impl Seat<'_> {
         if a.early_answer || a.secondary || a.play_warning {
             return value;
         }
-        if a.kind == "play"
+        if a.kind == OfferKind::Play
             && let Some(value) = self.altered_arrival(a)
         {
             return value;
@@ -104,8 +104,8 @@ impl Seat<'_> {
         let mut installed = None;
         let mut payment_history = None;
         let exposed = self.exposed_to_response();
-        let filtered =
-            a.kind == "ability" && a.direct_ability().is_some_and(draw_priority::filters_draw);
+        let filtered = a.kind == OfferKind::Ability
+            && a.direct_ability().is_some_and(draw_priority::filters_draw);
         let mut draw_charge = false;
         let mut drawn = 0;
         if let Some((card, bank)) = payment {
@@ -115,12 +115,12 @@ impl Seat<'_> {
             after.grip -= 1;
         }
         after.clicks -= action_clicks(a);
-        if a.kind == "play" {
+        if a.kind == OfferKind::Play {
             consumed.extend(a.card.as_deref());
             // The legal play can originate in the heap or on a host.
             after.grip -= i64::from(self.hand.iter().any(|p| a.card.as_ref() == Some(&p.uid)));
         }
-        if a.kind == "run" || runs::run_plan(a).is_some() {
+        if a.kind == OfferKind::Run || runs::run_plan(a).is_some() {
             // Use the same best destination and payments as the live bid.
             // Replacements and unsupported lines retain their own estimates.
             let Some((score, visit)) = self.forecast_arrival(a, site) else {
@@ -167,16 +167,16 @@ impl Seat<'_> {
                 after.clicks = self.clicks - e.clicks;
                 after.cash += e.credits - e.cost;
                 drawn = e.draw;
-            } else if a.kind == "ability"
+            } else if a.kind == OfferKind::Ability
                 && let Some((gain, clear)) = a.direct_ability().and_then(tags::click_refund)
             {
                 after.clicks = self.clicks - a.click_cost.max(1) + gain;
                 after.tags = (after.tags - clear).max(0);
                 consumed.extend(a.card.as_deref());
-            } else if a.kind == "remove-tag" || a.ability_mode == Some("remove-tag") {
+            } else if a.kind == OfferKind::RemoveTag || a.ability_mode == Some("remove-tag") {
                 after.cash -= cost(a);
                 after.tags = (after.tags - 1).max(0);
-            } else if a.kind == "ability"
+            } else if a.kind == OfferKind::Ability
                 && let Some(b) = a
                     .direct_ability()
                     .filter(|b| setup::draw_charge(b) && b.extra.is_none())
@@ -190,16 +190,16 @@ impl Seat<'_> {
                 draw_charge = true;
             } else if filtered {
                 drawn = 2;
-            } else if a.kind == "draw" {
+            } else if a.kind == OfferKind::Draw {
                 drawn = self.basic_cards(1);
                 after.cash += r.basic_draw_rewards[0];
-            } else if a.kind == "play"
+            } else if a.kind == OfferKind::Play
                 && let Some((n, _)) = rules(a).and_then(Definition::clear_or_draw)
                 && self.event_clears_threat(n)
             {
                 after.cash -= cost(a);
                 after.tags = (after.tags - n).max(0);
-            } else if a.kind == "play"
+            } else if a.kind == OfferKind::Play
                 && let Some(id) = a.id.filter(|id| {
                     matches!(
                         id.card().kind,
@@ -211,7 +211,7 @@ impl Seat<'_> {
                 let (tool, paid) = self.install_into(a, id, &mut after);
                 installed = Some(tool);
                 payment_history = Some(paid);
-            } else if a.kind == "ability" && self.mill_action(a).is_some() {
+            } else if a.kind == OfferKind::Ability && self.mill_action(a).is_some() {
                 after.cash -= cost(a);
             } else if let Some(step) = self.step(a) {
                 after.cash += step.income;
@@ -231,7 +231,7 @@ impl Seat<'_> {
         // Only the net gain is available against retaliation.
         let returned = i64::from(filtered && drawn > 0);
         after.grip += drawn - returned;
-        if a.kind == "draw"
+        if a.kind == OfferKind::Draw
             && after.grip > r.limit
             && let Some(i) = self.discard_purchase()
         {
@@ -251,8 +251,13 @@ impl Seat<'_> {
             installed.as_ref(),
             payment_history.as_ref(),
             |next, race| {
-                let loss =
-                    !next.safe_development(after, drawn, returned, exposed, a.kind == "draw");
+                let loss = !next.safe_development(
+                    after,
+                    drawn,
+                    returned,
+                    exposed,
+                    a.kind == OfferKind::Draw,
+                );
                 value
                     .loss(loss)
                     .contest(self.portfolio_delta(next, after, drawn, None, race, false))
@@ -264,7 +269,10 @@ impl Seat<'_> {
                         None,
                         filtered
                             || draw_charge
-                            || matches!(a.kind, "credit" | "draw" | "remove-tag"),
+                            || matches!(
+                                a.kind,
+                                OfferKind::Credit | OfferKind::Draw | OfferKind::RemoveTag
+                            ),
                     ))
                     .contest(self.draw_value(next, after, drawn, Some(baseline)))
             },
@@ -328,12 +336,12 @@ impl Seat<'_> {
         setup_draw: i64,
     ) -> Value {
         let mut consumed: Vec<_> = visit.spent.iter().map(String::as_str).collect();
-        if a.kind == "play" {
+        if a.kind == OfferKind::Play {
             consumed.extend(a.card.as_deref());
         }
         let prior_count = consumed.len();
         if visit.succeeds
-            && a.kind == "ability"
+            && a.kind == OfferKind::Ability
             && let Some(run) = runs::run_plan(a).filter(|p| p.take_on_success > 0)
             && let Some(source) = self.rig().find(|p| a.card.as_ref() == Some(&p.uid))
             && source.counters.credit <= i64::from(run.take_on_success)
@@ -420,7 +428,7 @@ impl Seat<'_> {
                 || next.concedes_known_score(after, except)
                 || !next.reply_reachable(after, drawn, 0, exposed, threat, setup_draw > 0);
             let finish = claimed.and_then(|breach| {
-                let intact = a.kind == "run"
+                let intact = a.kind == OfferKind::Run
                     && visit.site.starts_with("remote")
                     && visit.installed.is_none()
                     && visit.counters.is_empty()
@@ -526,7 +534,7 @@ impl Seat<'_> {
         let offers = &self.view.offers;
         let mut best = None;
         for (first, a) in offers.iter().enumerate() {
-            if a.kind != "ability" || a.early_answer || a.secondary || a.play_warning {
+            if a.kind != OfferKind::Ability || a.early_answer || a.secondary || a.play_warning {
                 continue;
             }
             let Some(run) = runs::run_plan(a).filter(|r| r.take_on_success > 1) else {
@@ -545,7 +553,7 @@ impl Seat<'_> {
                 }
                 let Some(target) = offers
                     .iter()
-                    .position(|o| o.kind == "run" && o.server.as_deref() == Some(room))
+                    .position(|o| o.kind == OfferKind::Run && o.server.as_deref() == Some(room))
                 else {
                     continue;
                 };
@@ -580,7 +588,7 @@ impl Seat<'_> {
             let score = self.quote_offer(a, site, 0, Launch::Now, Some(&mut result));
             (score, result)
         };
-        if a.kind == "run" {
+        if a.kind == OfferKind::Run {
             return Some(quote(a.server.as_deref()?));
         }
         runs::destinations(a, runs::run_plan(a)?.target)

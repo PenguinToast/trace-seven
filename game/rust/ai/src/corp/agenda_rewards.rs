@@ -57,7 +57,8 @@ impl Seat<'_> {
             Effect::Corp(CorpEffect::Build(Build::OfferTop(n))) => Some(i64::from(n)),
             _ => None,
         })?;
-        let ice = |o: &Offer| o.pick_purpose == Some("install") && o.deck_position.is_some();
+        let ice =
+            |o: &Offer| o.pick_purpose == Some(PickPurpose::Install) && o.deck_position.is_some();
         if ice(a) {
             return Some(60 + 10 * i64::from(printed(a)?.cost.unwrap_or(0)));
         }
@@ -99,8 +100,8 @@ impl Seat<'_> {
                 .filter(|(_, a)| legal(a) && a.click_cost <= self.clicks && cost(a) <= self.credits)
                 .filter_map(|(i, a)| {
                     let gain = match a.kind {
-                        "credit" => 1,
-                        "play" => self.cash_gain(a),
+                        OfferKind::Credit => 1,
+                        OfferKind::Play => self.cash_gain(a),
                         _ => return None,
                     };
                     (gain > 0 && self.credits + gain + self.clicks - a.click_cost.max(1) >= goal)
@@ -142,7 +143,7 @@ impl Seat<'_> {
         if useful <= needed || self.credits < needed || self.clicks < needed {
             return None;
         }
-        let first = self.offer("advance", p)?;
+        let first = self.offer(OfferKind::Advance, p)?;
         let a = &self.view.offers[first];
         let credits = self.credits - needed * cost(a);
         let clicks = self.clicks - needed * a.click_cost.max(1);

@@ -13,10 +13,32 @@ pub(super) fn save_uses<S: serde::Serializer>(
     serializer.collect_seq(uses.iter().copied().map(CardBinding::uid))
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Replacement {
     Host,
-    Remove(u8),
+    Remove(std::num::NonZeroU8),
+}
+
+impl Replacement {
+    pub(super) fn remaining(self) -> u8 {
+        match self {
+            Self::Host => 1,
+            Self::Remove(n) => n.get(),
+        }
+    }
+
+    /// An order previews the same next use as the ordinary rules. The
+    /// original installation owns the allowance throughout this breach.
+    pub(super) fn after(self, uses: usize) -> Option<Self> {
+        match self {
+            Self::Host => (uses == 0).then_some(self),
+            Self::Remove(n) => n
+                .get()
+                .checked_sub(u8::try_from(uses).ok()?)
+                .and_then(std::num::NonZeroU8::new)
+                .map(Self::Remove),
+        }
+    }
 }
 
 impl Game {
@@ -46,16 +68,14 @@ impl Game {
             )
             .find_map(|effect| match effect {
                 Effect::OfferArchiveHost { .. } => Some(Replacement::Host),
-                Effect::OfferArchiveRemoval { limit, .. } => Some(Replacement::Remove(limit)),
+                Effect::OfferArchiveRemoval { limit, .. } => {
+                    std::num::NonZeroU8::new(limit).map(Replacement::Remove)
+                }
                 _ => None,
             })?;
-            let limit = match replacement {
-                Replacement::Host => 1,
-                Replacement::Remove(limit) => usize::from(limit),
-            };
             let owner = CardBinding::from(source.installation_id());
             let uses = run.archive_uses.iter().filter(|&&u| u == owner).count();
-            (uses < limit).then_some((source, replacement))
+            Some((source, replacement.after(uses)?))
         })
     }
 
@@ -329,6 +349,48 @@ mod tests {
     }
 
     #[test]
+    fn the_first_agenda_pauses_for_damage_but_later_steals_have_no_such_instruction() {
+        let mut g = table();
+        crate::run::configure(&mut g, [false; 2]);
+        install(&mut g, "archives_interface");
+        let watcher = install(&mut g, "phat_gioan_baotixita");
+        g.piece_mut(watcher).unwrap().power = 3;
+        g.corp.discard = g.corp.deck.drain(..3).collect();
+        for card in &mut g.corp.discard {
+            card.id = id("project_atlas").unwrap();
+            card.faceup = true;
+        }
+        let grip = g.runner.hand.len();
+        let picks: Vec<_> = g.corp.discard.iter().map(|p| p.uid).collect();
+        g.apply(Action::Run("archives".into())).unwrap();
+        for _ in 0..15 {
+            if g.archives_order() {
+                break;
+            }
+            g.apply(Action::Continue).unwrap();
+        }
+        for (index, &uid) in picks[..2].iter().enumerate() {
+            let offer = g.archives_offer(uid).unwrap();
+            assert_eq!((offer.safe, offer.steal), (index == 1, index == 1));
+            g.apply(Action::Encounter(Choice::Archives(uid))).unwrap();
+            g.apply(Action::Answer(false)).unwrap();
+            g.apply(Action::Encounter(Choice::Steal)).unwrap();
+            if index == 0 {
+                assert_eq!(g.side, Side::Corp);
+                g = restore(&g);
+                g.apply(Action::CorpChoice(
+                    crate::corp_extra::orders::Choice::Amount(2),
+                ))
+                .unwrap();
+            }
+            assert_eq!(g.side, Side::Runner);
+            assert_eq!(g.runner.scored[index].uid, uid);
+            assert_eq!(g.runner.hand.len(), grip - 3);
+            assert_eq!(g.piece(watcher).unwrap().power, 1);
+        }
+    }
+
+    #[test]
     fn removal_is_limited_per_printed_copy_and_precedes_disclosure() {
         for (print, limit) in [("archives_interface", 1), ("reboot_archives_interface", 3)] {
             let mut g = table();
@@ -469,6 +531,7 @@ mod tests {
     fn an_archives_allowance_survives_rehosting_but_not_a_new_installation() {
         for print in ["heliamphora", "archives_interface"] {
             let mut g = table();
+            crate::run::configure(&mut g, [false; 2]);
             let tool = install(&mut g, print);
             let host = install(&mut g, "leprechaun");
             g.corp.discard = g.corp.deck.drain(..4).collect();
@@ -486,6 +549,7 @@ mod tests {
                 }
                 g.apply(Action::Continue).unwrap();
             }
+            let original_offer = g.archives_offer(next).unwrap();
             g.apply(pick(first)).unwrap();
             g.apply(Action::Answer(true)).unwrap();
             if print == "heliamphora" {
@@ -505,6 +569,9 @@ mod tests {
                 branch.rig.push(piece);
                 assert_ne!(branch.piece(tool).unwrap().installation_id(), old);
                 assert!(branch.before_archives_access(next).any(|uid| uid == tool));
+                let restored_offer = branch.archives_offer(next).unwrap();
+                assert_eq!(restored_offer.tools[0].uid(), original_offer.tools[0].uid());
+                assert_ne!(restored_offer, original_offer);
                 let mut resumed = restore(&branch);
                 resumed.apply(pick(next)).unwrap();
                 assert_eq!(resumed.archives_tool_prompt(), Some((tool, next)));

@@ -208,6 +208,6 @@ fn a_last_click_tag_exposes_remaining_payouts_not_the_sunk_install_price() {
         table["runner"]["tags"] = json!(1);
         let mut c = Pilot::open(table);
         c.game.phase = trace7_rules::Phase::Action;
-        assert_eq!(c.pick().kind == "trash-resource", balance == 8);
+        assert_eq!(c.pick().kind == OfferKind::TrashResource, balance == 8);
     }
 }

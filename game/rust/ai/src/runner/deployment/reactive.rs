@@ -89,9 +89,9 @@ impl Seat<'_> {
         {
             return None;
         }
-        v.offers
-            .iter()
-            .position(|a| a.kind == "ability" && rules(a).is_some_and(allocation::weakener))
+        v.offers.iter().position(|a| {
+            a.kind == OfferKind::Ability && rules(a).is_some_and(allocation::weakener)
+        })
     }
 
     fn reactive_passage(&self, tool: &Seen, ice: &Seen, weaken: i64) -> Option<Passage> {

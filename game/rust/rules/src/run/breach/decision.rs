@@ -90,13 +90,20 @@ impl Game {
 }
 
 impl AccessDecision {
-    pub fn kind(&self) -> &'static str {
+    pub fn category(&self) -> crate::terms::AccessKind {
+        use crate::terms::AccessKind;
         match self {
-            Self::Leave => "leave",
-            Self::Steal(_) => "steal",
-            Self::Trash { .. } => "trash",
-            Self::Host { .. } | Self::Remove { .. } | Self::DiscardOnly { .. } => "ability",
+            Self::Leave => AccessKind::Leave,
+            Self::Steal(_) => AccessKind::Steal,
+            Self::Trash { .. } => AccessKind::Trash,
+            Self::Host { .. } | Self::Remove { .. } | Self::DiscardOnly { .. } => {
+                AccessKind::Ability
+            }
         }
+    }
+
+    pub fn kind(&self) -> &'static str {
+        self.category().key()
     }
 
     pub fn credits(&self) -> Option<i16> {

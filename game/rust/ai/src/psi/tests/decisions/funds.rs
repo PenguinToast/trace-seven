@@ -50,7 +50,7 @@ fn play_run(
             legal[v
                 .offers
                 .iter()
-                .position(|a| a.access == Some(response))
+                .position(|a| a.access.map(AccessKind::key) == Some(response))
                 .unwrap_or_else(|| panic!("{response:?} missing in {legal:?}"))]
             .clone()
         } else if legal.contains(&Action::Continue) {
@@ -95,7 +95,7 @@ fn caprice_prices_success_income_for_the_steal_but_never_for_the_bid() {
                 if override_bid { 0 } else { n as i16 }
             },
             |v| {
-                if v.offers.iter().any(|a| a.access == Some("steal")) {
+                if v.offers.iter().any(|a| a.access == Some(AccessKind::Steal)) {
                     "steal"
                 } else {
                     "leave"
@@ -137,7 +137,7 @@ fn an_aircheck_run_cannot_spend_success_income_from_the_locked_pool() {
         |v| {
             if v.accessing.as_ref().and_then(Visible::print) == id("bellona").ok() {
                 accessed = true;
-                assert!(!v.offers.iter().any(|a| a.access == Some("steal")));
+                assert!(!v.offers.iter().any(|a| a.access == Some(AccessKind::Steal)));
             }
             "leave"
         },

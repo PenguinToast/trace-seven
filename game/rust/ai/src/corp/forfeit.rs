@@ -121,9 +121,9 @@ impl Seat<'_> {
                     };
                     self.play_at(target, destination)
                 } else if !tool.rezzed {
-                    self.offer("rez", tool)
+                    self.offer(OfferKind::Rez, tool)
                 } else {
-                    self.offer("advance", target)
+                    self.offer(OfferKind::Advance, target)
                 };
                 if let Some(i) = action {
                     let net = worth(target) - i64::from(!tool.rezzed);
@@ -139,7 +139,7 @@ impl Seat<'_> {
 
     fn play_at(&self, card: &Seen, site: &str) -> Option<usize> {
         self.view.offers.iter().position(|a| {
-            a.kind == "play"
+            a.kind == OfferKind::Play
                 && a.server.as_deref() == Some(site)
                 && a.card.as_ref() == Some(&card.uid)
                 && legal(a)
@@ -162,7 +162,7 @@ impl Seat<'_> {
         }
         if v.focus.as_ref().is_some_and(|f| f.id == v.corp.identity) {
             if let Some(p) = reclaimable {
-                return self.offer("select", p);
+                return self.offer(OfferKind::Select, p);
             }
             return v.offers.iter().position(crate::choices::closes_selection);
         }
@@ -216,8 +216,8 @@ impl Seat<'_> {
                     if staged.is_none() {
                         self.play_at(target, &site.id)
                     } else {
-                        self.offer("rez", grid)
-                            .or_else(|| self.offer("rez", upgrade))
+                        self.offer(OfferKind::Rez, grid)
+                            .or_else(|| self.offer(OfferKind::Rez, upgrade))
                     }
                 } else {
                     self.play_at(grid, "new")
@@ -245,7 +245,7 @@ impl Seat<'_> {
             .filter_map(|p| printed(p)?.cost)
             .max()
         {
-            let i = self.offer("play", op)?;
+            let i = self.offer(OfferKind::Play, op)?;
             return Some((i, income(i64::from(refund) - cost(&v.offers[i]))));
         }
         if self.clicks < 2 {
@@ -256,7 +256,7 @@ impl Seat<'_> {
             .iter()
             .enumerate()
             .filter(|(_, a)| {
-                a.kind == "play"
+                a.kind == OfferKind::Play
                     && legal(a)
                     && matches!(a.server.as_deref(), Some("hq" | "rd"))
                     && self.credits >= cost(a) + operation
@@ -308,7 +308,7 @@ impl Seat<'_> {
         }
         let id = self.view.corp.identity?;
         if definition(id)?.forfeit_reward.is_some() {
-            let pick = |p: &Seen| self.offer("select", p);
+            let pick = |p: &Seen| self.offer(OfferKind::Select, p);
             if let Some((i, _)) = self
                 .view
                 .corp

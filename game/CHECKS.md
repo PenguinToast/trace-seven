@@ -171,6 +171,43 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Decisions and Archives orders · December 30, 2026
+
+- [Suspended instructions](rust/RESOLUTION.md) have one owner across
+  active and parked groups. Recovery rejects a duplicated occurrence.
+  When a cost loses one observer, the other seat keeps its reactions
+  and both debits stand. Manual and Smart play discard an expired
+  reaction on return even when no order was submitted.
+- [Live decisions](rust/DECISIONS.md#the-position-that-issued-a-choice)
+  replace their offers when priority splits without advancing the
+  revision. Changing timing on a replay still leaves it read-only.
+  Catalog tests check printed purposes and the distinction between
+  copying, firing and keeping a subroutine.
+- [Archives orders](rust/server/src/native/matches/plan/archives/tests/quick.rs)
+  check first and later steals, public and unrezzed reactions, a replaced
+  installation, one or three available uses and an oversubscribed order.
+  An older quote can authorize only one use per tool.
+- Synthetic Archives interactions passed both hand settings in 45
+  Chromium and 35 WebKit profiles, including short landscape phones
+  and all ten iPhone Duo layouts. The 1,440 command checks covered
+  order, pause, replacement and renewed quotes. WebKit used software
+  rendering after a graphics driver stall. Offline checks covered
+  puzzle capacity and replay import.
+
+The [signed scripts](rust/rules/check.mjs) matched 3,488 seat views
+across 206 games. At 1,739 decision points, 11,575 ordinary alternatives
+agreed with signed, reopened and unrecorded play. The timing comparison
+also checked reversed offers and consumed search branches against live
+play under each policy. The [extended recovery search](rust/live/tests/recovery/branches.rs)
+covered 6,852 replies and 1,405 stale inputs from 60 roots. The 165
+PostgreSQL transcript, timeline and puzzle checks used private schemas.
+
+The [paired comparison](AI.md#checking-a-refactor) used the policy from
+`f94804364` with an adapter for its text inputs. Two rounds of `spar-hb`
+and `adv-jinteki` against `spar-shaper` and `adv-anarch` with seed
+`retirement` gave eight deals per arm. Choices and memory matched,
+including 1,628 menu probes per arm. Both policies saw the updated rules.
+
 ### Pending abilities and access timing · December 30, 2026
 
 The [ownership inventory](rust/RESOLUTION.md#ownership-inventory)

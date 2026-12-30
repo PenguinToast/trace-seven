@@ -92,14 +92,14 @@ impl Seat<'_> {
             && self.credits >= 5
             && let Some(i) = menu
                 .iter()
-                .position(|a| a.kind == "play" && legal(a) && arranges_top(a))
+                .position(|a| a.kind == OfferKind::Play && legal(a) && arranges_top(a))
         {
             return Some(i);
         }
         if self.memory.arranged_top == Some(self.view.turn) {
             return menu
                 .iter()
-                .position(|a| a.kind == "play" && play_top(a) && legal(a));
+                .position(|a| a.kind == OfferKind::Play && play_top(a) && legal(a));
         }
         let Finish {
             agenda: p,
@@ -110,7 +110,7 @@ impl Seat<'_> {
             if !insert {
                 return menu
                     .iter()
-                    .position(|a| a.kind == "play" && play_top(a) && legal(a));
+                    .position(|a| a.kind == OfferKind::Play && play_top(a) && legal(a));
             }
         } else {
             let source = self
@@ -120,7 +120,7 @@ impl Seat<'_> {
                 .flat_map(|s| &s.root)
                 .find(|p| recycle(*p) && !p.suppressed)?;
             if !source.rezzed {
-                return self.offer("rez", source);
+                return self.offer(OfferKind::Rez, source);
             }
             if self.clicks < 1 + i64::from(insert) + i64::from(c.deck > 0)
                 || self.credits < 1 + i64::from(c.deck > 0)
@@ -130,20 +130,20 @@ impl Seat<'_> {
             if c.deck > 0 {
                 let i = menu
                     .iter()
-                    .position(|a| a.kind == "play" && shutdown(a) && legal(a))?;
+                    .position(|a| a.kind == OfferKind::Play && shutdown(a) && legal(a))?;
                 if !insert {
                     return Some(i);
                 }
             } else if !insert {
                 return menu.iter().position(|a| {
-                    a.kind == "ability"
+                    a.kind == OfferKind::Ability
                         && a.card.as_ref() == Some(&source.uid)
                         && a.ability_mode == Some("shuffle")
                 });
             }
         }
         menu.iter().position(|a| {
-            a.kind == "play"
+            a.kind == OfferKind::Play
                 && a.card.as_ref() == Some(&p.uid)
                 && a.server.as_deref() == Some("new")
                 && legal(a)

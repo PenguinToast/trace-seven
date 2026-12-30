@@ -2,6 +2,7 @@
 //! and committed decisions. Both the ice choice and row choice are mandatory.
 use super::office::*;
 use serde_json::json;
+use trace7_rules::observation::{PickPurpose, RowAction};
 use trace7_rules::{Action, Side::Runner, Uid, cards::ice::Template, id, run::Window};
 
 fn run(t: &mut Office) {
@@ -56,10 +57,15 @@ fn wormholes_take_orions_exit_on_both_mandatory_menus() {
             let target = t.handle(orion);
             let selected = t.step();
             assert_eq!(selected.card, target);
+            assert_eq!(selected.pick_purpose, Some(PickPurpose::CopySub));
+            assert!(selected.sub_operation.is_none());
             assert_eq!(selected.id, Some(id("orion").unwrap()));
             assert!(until_copy(&mut t));
             let arrow = t.step();
-            assert_eq!(arrow.pick_purpose, Some("fireSub"));
+            assert_eq!(arrow.sub_operation, Some(RowAction::Copy));
+            let wire = serde_json::to_value(&arrow).unwrap();
+            assert_eq!(wire["pick_purpose"], "fireSub");
+            assert_eq!(wire["sub_operation"], "copy");
             assert!(arrow.row.effect.end.is_some());
             assert!(!until_copy(&mut t));
             assert!(t.game.successful.is_empty());
@@ -110,7 +116,7 @@ fn a_doubled_copy_prefix_keeps_the_two_printed_stops_recognizable() {
         [true, true, false, false]
     );
     let fired = t.step();
-    assert_eq!(fired.pick_purpose, Some("fireSub"));
+    assert_eq!(fired.sub_operation, Some(RowAction::Copy));
     assert!(matches!(fired.sub_index, Some(2 | 3)));
     assert!(!until_copy(&mut t), "must exit within two choices");
     assert!(t.game.successful.is_empty());
@@ -209,6 +215,10 @@ fn copies_restricted_by_ice_class_are_not_terminal_rows() {
             .collect::<Vec<_>>(),
         [false, false, true, true]
     );
-    assert!(v.offers.iter().all(|a| a.pick_purpose == Some("fireSub")));
+    assert!(
+        v.offers
+            .iter()
+            .all(|a| a.sub_operation == Some(RowAction::Copy))
+    );
     assert!(!t.step().row.effect.copy_sub);
 }

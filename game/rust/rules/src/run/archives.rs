@@ -2,7 +2,8 @@
 //! and the server's one-shot Archives shortcut. Internal physical IDs
 //! never cross the wire; the projection translates them to public slots.
 use super::{
-    Action, Choice, Event, Game, Kind, Piece, Result, Side, Uid, Window, current, definition,
+    Action, Choice, Event, Game, Kind, Piece, Result, Side, Uid, Window, archive_host::Replacement,
+    current, definition,
 };
 use crate::{PrintId, cards::Modifier, pay};
 
@@ -11,14 +12,82 @@ pub(crate) struct Declines {
     cards: Vec<Uid>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct ArchiveTool {
-    pub source: Uid,
+    pub source: crate::InstallationId,
     pub print: PrintId,
     pub price: i16,
-    pub replace: bool,
-    pub remove: bool,
+    replacement: Option<Replacement>,
     pub safe: bool,
+}
+
+impl ArchiveTool {
+    pub fn host(source: &Piece, price: i16, safe: bool) -> Self {
+        Self {
+            source: source.installation_id(),
+            print: source.id,
+            price,
+            replacement: None,
+            safe,
+        }
+    }
+
+    pub fn uid(self) -> Uid {
+        self.source.uid
+    }
+
+    pub fn replaces(self) -> bool {
+        self.replacement.is_some()
+    }
+
+    pub fn removes(self) -> bool {
+        matches!(self.replacement, Some(Replacement::Remove(_)))
+    }
+
+    /// The original public and signed forms imply a single assignment.
+    pub fn multiple(self) -> Option<u8> {
+        let remaining = self.replacement?.remaining();
+        (remaining > 1).then_some(remaining)
+    }
+
+    /// Pre-capacity signatures named physical copies and allowed at most
+    /// one assignment each. Used only to verify an outstanding request.
+    pub fn single_assignment(mut self) -> Self {
+        self.source = crate::InstallationId::original(self.uid());
+        if self.removes() {
+            self.replacement = Some(Replacement::Remove(std::num::NonZeroU8::MIN));
+        }
+        self
+    }
+}
+
+impl serde::Serialize for ArchiveTool {
+    fn serialize<S: serde::Serializer>(
+        &self,
+        serializer: S,
+    ) -> std::result::Result<S::Ok, S::Error> {
+        #[derive(serde::Serialize)]
+        struct Signed {
+            source: crate::InstallationId,
+            print: PrintId,
+            price: i16,
+            replace: bool,
+            remove: bool,
+            safe: bool,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            remaining: Option<u8>,
+        }
+        Signed {
+            source: self.source,
+            print: self.print,
+            price: self.price,
+            replace: self.replaces(),
+            remove: self.removes(),
+            safe: self.safe,
+            remaining: self.multiple(),
+        }
+        .serialize(serializer)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -36,6 +105,18 @@ impl PartialEq for ArchiveOffer {
 impl Eq for ArchiveOffer {}
 
 impl ArchiveOffer {
+    /// Compute the offer after an earlier pick succeeds. Actual spending
+    /// still happens only in ordinary play and every step has to match.
+    pub fn reserve(&mut self, used: ArchiveTool) {
+        self.tools.retain_mut(|tool| {
+            if tool.source != used.source {
+                return true;
+            }
+            tool.replacement = tool.replacement.and_then(|r| r.after(1));
+            tool.replacement.is_some()
+        });
+    }
+
     /// The player chooses an ordered list of cards and one tool per card.
     /// The available tools are a set. Compare and sign the same terms while
     /// retaining the original order for the menu and ordinary triggers.
@@ -48,7 +129,7 @@ impl ArchiveOffer {
         }
         let Self { safe, steal, tools } = self;
         let mut tools: Vec<_> = tools.iter().collect();
-        tools.sort_unstable_by_key(|tool| tool.source);
+        tools.sort_unstable_by_key(|tool| tool.uid());
         Terms {
             safe: *safe,
             steal: *steal,
@@ -66,6 +147,8 @@ impl ArchiveOffer {
             action: &'static str,
             safe: bool,
             replace: bool,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            remaining: Option<u8>,
         }
         #[derive(serde::Serialize)]
         struct Offer {
@@ -81,11 +164,12 @@ impl ArchiveOffer {
                 .iter()
                 .map(|tool| Tool {
                     id: tool.print,
-                    uid: game.uid(tool.source),
+                    uid: game.uid(tool.uid()),
                     price: tool.price,
-                    action: if tool.remove { "remove" } else { "host" },
+                    action: if tool.removes() { "remove" } else { "host" },
                     safe: tool.safe,
-                    replace: tool.replace,
+                    replace: tool.replaces(),
+                    remaining: tool.multiple(),
                 })
                 .collect(),
             steal: self.steal.then_some(true),
@@ -214,8 +298,8 @@ impl Game {
             let mut sources = offer
                 .tools
                 .iter()
-                .filter(|tool| tool.replace == replace)
-                .map(|tool| tool.source);
+                .filter(|tool| tool.replaces() == replace)
+                .map(|tool| tool.uid());
             let Some((first, second)) = sources.next().zip(sources.next()) else {
                 continue;
             };
@@ -230,7 +314,7 @@ impl Game {
             if self.equivalent_order(Side::Runner, Some(uid), &ids) {
                 offer
                     .tools
-                    .retain(|tool| tool.replace != replace || tool.source == first);
+                    .retain(|tool| tool.replaces() != replace || tool.uid() == first);
             }
         }
         Some(offer)
@@ -253,51 +337,31 @@ impl Game {
                 .is_none();
         let steal = if known && agenda && !run.locked {
             let q = self.steal_quote(p);
-            !q.may_decline()
-                && q.payable()
-                && !self.matches_trigger(p, Event::Stolen)
-                && !self.matches_trigger(&self.corp.identity, Event::Stolen)
-                && !self
-                    .corp
-                    .scored
-                    .iter()
-                    .any(|c| self.matches_trigger(c, Event::AgendaStolen))
-                && !crate::runner::active(self).any(|c| self.matches_trigger(c, Event::Stolen))
+            !q.may_decline() && q.payable() && !crate::corp_extra::observed_archive_steal(self, p)
         } else {
             false
         };
         let mut tools = Vec::new();
         for (source, price) in self.hosts_on_access(p).filter(|_| !bypass) {
-            tools.push(ArchiveTool {
-                source,
-                print: self.piece(source)?.id,
-                price,
-                replace: false,
-                remove: false,
-                safe: known,
-            });
+            tools.push(ArchiveTool::host(self.piece(source)?, price, known));
         }
         // A competing unquoted replacement needs a real ordering decision.
         for (source, action) in self.archive_replacements(uid).filter(|_| predictable) {
             tools.push(ArchiveTool {
-                source: source.uid,
+                source: source.installation_id(),
                 print: source.id,
                 price: 0,
-                replace: true,
-                remove: matches!(action, super::archive_host::Replacement::Remove(_)),
+                replacement: Some(action),
                 safe: true,
             });
         }
         if agenda {
             for source in self.agenda_hosts(uid) {
-                tools.push(ArchiveTool {
-                    source,
-                    print: self.piece(source)?.id,
-                    price: 0,
-                    replace: false,
-                    remove: false,
-                    safe: known && !self.runner_state.has_agenda_grant(),
-                });
+                tools.push(ArchiveTool::host(
+                    self.piece(source)?,
+                    0,
+                    known && !self.runner_state.has_agenda_grant(),
+                ));
             }
         }
         Some(ArchiveOffer {
@@ -403,7 +467,7 @@ impl Game {
                 if let Some((_, _, n)) = counts.iter_mut().find(|(id, ..)| *id == t.print) {
                     *n += 1;
                 } else {
-                    counts.push((t.print, t.source, 1));
+                    counts.push((t.print, t.uid(), 1));
                 }
             }
         }

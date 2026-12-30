@@ -192,7 +192,7 @@ impl<'a> Route<'a> {
                 let offered = view
                     .offers
                     .iter()
-                    .find(|a| a.kind == "play" && a.card.as_ref() == Some(&piece.uid));
+                    .find(|a| a.kind == OfferKind::Play && a.card.as_ref() == Some(&piece.uid));
                 let price =
                     offered.map_or_else(|| i64::from(source.card().cost.unwrap_or_default()), cost);
                 let payment = self.actor.event_payment(source, price);
@@ -227,10 +227,9 @@ impl<'a> Route<'a> {
         clicks += extra;
         if self.via.is_none() {
             if first
-                && let Some(offered) = view
-                    .offers
-                    .iter()
-                    .find(|a| a.kind == "run" && a.server.as_deref() == Some(self.site.id.as_str()))
+                && let Some(offered) = view.offers.iter().find(|a| {
+                    a.kind == OfferKind::Run && a.server.as_deref() == Some(self.site.id.as_str())
+                })
             {
                 cash = cash.max(cost(offered));
                 clicks = clicks.max(offered.click_cost);
@@ -602,9 +601,11 @@ impl Seat<'_> {
     /// This cautious preparation only applies when one draw buys survival.
     pub(crate) fn draw_against_rez(&self, index: usize) -> Option<usize> {
         let a = &self.view.offers[index];
-        let event = a.kind == "play";
-        if !matches!(a.kind, "play" | "run" | "ability")
-            || event && rules(a).is_none_or(|d| d.has_play_restrictions())
+        let event = a.kind == OfferKind::Play;
+        if !matches!(
+            a.kind,
+            OfferKind::Play | OfferKind::Run | OfferKind::Ability
+        ) || event && rules(a).is_none_or(|d| d.has_play_restrictions())
             || self.view.runner.deck == 0
             || self.flatline_blocked()
         {
@@ -620,7 +621,7 @@ impl Seat<'_> {
         if covered <= grip {
             return None;
         }
-        let target = if a.kind == "run" {
+        let target = if a.kind == OfferKind::Run {
             a.server.as_deref()?
         } else {
             runs::destinations(a, runs::run_plan(a)?.target)
@@ -643,16 +644,16 @@ impl Seat<'_> {
             .view
             .offers
             .iter()
-            .position(|a| a.kind == "draw" && !a.secondary)?;
+            .position(|a| a.kind == OfferKind::Draw && !a.secondary)?;
         let pool = self.available_guards();
         let accounts = self.runner_funds(site);
         let lethal = |a: &Offer, grip: i64, cover: i64, rez_only: bool| {
             // A regular installed run ability spends no grip card. The
             // route's event constructor expects its source in hand.
             let via =
-                a.id.filter(|&id| a.kind != "ability" || self.alternate(id).is_some());
+                a.id.filter(|&id| a.kind != OfferKind::Ability || self.alternate(id).is_some());
             let route = Route::launch(self, site, via)?;
-            let funds = if a.kind == "play" {
+            let funds = if a.kind == OfferKind::Play {
                 route.left.cash + route.left.temporary
             } else {
                 accounts.ordinary - cost(a) + runs::run_plan(a).map_or(0, |p| i64::from(p.credits))
@@ -705,7 +706,7 @@ impl Seat<'_> {
         // its actual launch price, refund and success effects.
         if event
             && let Some((i, basic)) = self.view.offers.iter().enumerate().find(|(_, o)| {
-                o.kind == "run" && o.server.as_deref() == Some(target) && !o.secondary
+                o.kind == OfferKind::Run && o.server.as_deref() == Some(target) && !o.secondary
             })
         {
             let prepared = Launch::Prepared(preparation::Step {
@@ -732,7 +733,7 @@ impl Seat<'_> {
         let first = ice.subs.first()?;
         let hit = Sequence::new(&self.view.runner).fire(first);
         if !matches!(hit.passage, Passage::Damage { jack_out: true, .. })
-            || a.kind != "run" && a.run_start().is_none_or(|step| step.run.no_jack_out)
+            || a.kind != OfferKind::Run && a.run_start().is_none_or(|step| step.run.no_jack_out)
             || self
                 .view
                 .corp

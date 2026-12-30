@@ -1,5 +1,45 @@
 use super::*;
 
+#[test]
+fn archives_quotes_only_public_steal_reactions_and_stops_before_their_steal() {
+    let make = |id: &str, rezzed: bool| {
+        trial(
+            &["film_critic", "cupellation"],
+            &["project_atlas", "hedge_fund", "ice_wall"],
+            |p| {
+                p["servers"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(json!({"id":"remote1","root":[{"id":id,"rezzed":rezzed}]}))
+            },
+        )
+    };
+    let hidden = make("vera_ivanovna_shuyskaya", false);
+    let other = make("pad_campaign", false);
+    assert_eq!(hidden.row(0)["archives"], other.row(0)["archives"]);
+    assert_eq!(hidden.row(0)["archives"]["steal"], true);
+    let mut b = make("vera_ivanovna_shuyskaya", true);
+    assert_eq!(b.row(0)["archives"]["safe"], false);
+    assert!(b.row(0)["archives"]["steal"].is_null());
+    b.play(&[(0, None), (1, Some(1))]);
+    assert!(b.scored().is_empty());
+    assert_eq!(b.g().side, Runner);
+    assert!(b.menu().iter().any(|a| a["access"] == "steal"));
+    b.game = resume(&b.game);
+    b.choose(|a| a["access"] == "steal");
+    assert_eq!(b.g().side, Side::Corp);
+    assert!(b.game.menu(Runner).is_empty());
+    assert_eq!(b.scored(), [b.pile[0]]);
+    assert_eq!(b.g().runner.points, 2);
+    b.game = resume(&b.game);
+    b.choose(|a| a["answer"] == false);
+    assert_eq!(b.g().side, Runner);
+    assert!(b.hosted(1).is_empty());
+    assert_eq!(b.g().runner.credits, 5);
+    assert_eq!(b.g().runner.hand.len(), 1);
+    assert_eq!(b.remaining(), b.pile[1..]);
+}
+
 // archivesQuick:150
 #[test]
 fn both_a_steal_price_and_a_free_steal_reaction_drop_queued_assignments() {

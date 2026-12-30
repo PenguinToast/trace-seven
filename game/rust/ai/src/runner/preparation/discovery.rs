@@ -33,7 +33,7 @@ impl<'a> Line<'a> {
         }
         self.setup.install = step.install.or(self.setup.install);
         self.setup.used = step.used.or(self.setup.used);
-        if action.kind == "ability" {
+        if action.kind == OfferKind::Ability {
             if self.payout {
                 return None;
             }
@@ -70,17 +70,22 @@ impl Seat<'_> {
             .filter_map(|(i, a)| Some((i, self.step(a)?)))
             .collect();
         moves.sort_by_key(|&(i, step)| match self.view.offers[i].kind {
-            "play" if step.used.is_some() => 0,
-            "credit" => 1,
-            "draw" => 2,
-            "ability" => 3,
+            OfferKind::Play if step.used.is_some() => 0,
+            OfferKind::Credit => 1,
+            OfferKind::Draw => 2,
+            OfferKind::Ability => 3,
             _ => 4,
         });
         let mut frontier = vec![Line::default()];
         let mut winner = None;
         let mut best = floor;
         let mut estimates = 128;
-        let basic = |i: usize| matches!(self.view.offers[i].kind, "credit" | "draw");
+        let basic = |i: usize| {
+            matches!(
+                self.view.offers[i].kind,
+                OfferKind::Credit | OfferKind::Draw
+            )
+        };
         for clicks in 1..=3.min(self.clicks - 1) {
             let mut next = Vec::new();
             for before in frontier {

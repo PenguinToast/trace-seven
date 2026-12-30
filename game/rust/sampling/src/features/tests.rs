@@ -1,5 +1,6 @@
 //! Native scenarios from tests/ai/neuralView.test.ts.
 use super::*;
+use trace7_rules::observation::PickPurpose;
 use trace7_rules::{
     Action, Deck, Game, Phase, Server,
     Side::{Corp, Runner},
@@ -246,7 +247,7 @@ fn a_mark_retains_the_selected_copy_and_server_after_the_decision() {
         for _ in 0..12 {
             let v = view(&g);
             if let Some(pick) = v.offers.iter().position(|a| {
-                a.pick_purpose == Some("markIce") && a.card.as_ref() == Some(&targets[i])
+                a.pick_purpose == Some(PickPurpose::MarkIce) && a.card.as_ref() == Some(&targets[i])
             }) {
                 let previous = encode(&v, &Context::default()).unwrap().actions[pick];
                 g.apply(g.actions()[pick].clone()).unwrap();

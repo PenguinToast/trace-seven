@@ -552,7 +552,14 @@ fn optional_trash_does_not_spend_a_held_install_plus_passage_and_steal_fee() {
         // Either bank funds the installation and break even after
         // trashing. Only one still pays the four-credit theft.
         assert_eq!(s.trash_opportunity(s.credits, 4) > 0., !trash);
-        assert_eq!(p.step().access, Some(if trash { "trash" } else { "leave" }));
+        assert_eq!(
+            p.step().access,
+            Some(if trash {
+                AccessKind::Trash
+            } else {
+                AccessKind::Leave
+            })
+        );
         settle(&mut p);
         p.choose(|a| a.kind == "play" && a.id == id("corroder").ok());
         settle(&mut p);
@@ -1121,12 +1128,14 @@ fn an_event_and_its_destination_toll_both_debit_the_pre_access_bank() {
             .observe()
             .offers
             .iter()
-            .any(|a| a.pick_purpose == Some("run"));
+            .any(|a| a.pick_purpose == Some(PickPurpose::Run));
         if source == "dirty_laundry" {
             assert!(choose_server);
         }
         if choose_server {
-            p.choose(|a| a.pick_purpose == Some("run") && a.mode.as_deref() == Some("hq"));
+            p.choose(|a| {
+                a.pick_purpose == Some(PickPurpose::Run) && a.mode.as_deref() == Some("hq")
+            });
         }
         let mut payment = p.observe();
         assert_eq!(p.game.runner.credits, 5);

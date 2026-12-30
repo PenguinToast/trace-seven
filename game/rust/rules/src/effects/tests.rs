@@ -1,4 +1,5 @@
 use super::*;
+use crate::observation::PickPurpose;
 use crate::{
     id,
     test_support::{install, restore, table},
@@ -851,7 +852,7 @@ fn off_run_trash_targets_keep_the_same_purpose_after_restore() {
     let seat = g.observe(Corp, &legal).unwrap();
     for (a, offer) in legal.iter().zip(&seat.offers) {
         assert!(matches!(a, Action::Select(uid) if programs.contains(uid)));
-        assert_eq!(offer.pick_purpose, Some("trash"));
+        assert_eq!(offer.pick_purpose, Some(PickPurpose::Trash));
         assert_eq!(crate::view::action(&g, a)["pickPurpose"], "trash");
     }
     g.apply(Action::Select(programs[1])).unwrap();

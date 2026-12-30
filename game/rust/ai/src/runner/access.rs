@@ -381,10 +381,9 @@ impl Seat<'_> {
     /// Would a reachable trash use enough of the new account to
     /// repay the purchase? Check entry fees before any trash subsidy.
     fn sponsored_removal(&self, ready: &Seat<'_>, site: &Server, price: i64) -> bool {
-        let run =
-            self.view.offers.iter().find(|a| {
-                a.kind == "run" && !a.early_answer && a.server.as_deref() == Some(&site.id)
-            });
+        let run = self.view.offers.iter().find(|a| {
+            a.kind == OfferKind::Run && !a.early_answer && a.server.as_deref() == Some(&site.id)
+        });
         let Some(funds) = run.and_then(|a| ready.open_arrival(site, a)) else {
             return false;
         };

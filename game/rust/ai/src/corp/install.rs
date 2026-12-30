@@ -64,7 +64,7 @@ impl Seat<'_> {
             .iter()
             .filter_map(|offer| {
                 let name = offer.server.as_deref()?;
-                if offer.kind != "play"
+                if offer.kind != OfferKind::Play
                     || !legal(offer)
                     || !remote(self.server(name))
                     || cost(offer) > next.credits
@@ -130,7 +130,7 @@ impl Seat<'_> {
             .view
             .offers
             .iter()
-            .filter(|o| o.kind == "play" && legal(o))
+            .filter(|o| o.kind == OfferKind::Play && legal(o))
             .filter_map(|o| {
                 let name = o.server.as_deref()?;
                 let uid = o.card.as_deref()?;
@@ -320,7 +320,7 @@ impl Seat<'_> {
             );
         }
         let action = Offer {
-            kind: "play",
+            kind: OfferKind::Play,
             id: card.id,
             card: Some(card.uid.clone()),
             server: Some(name.to_owned()),
@@ -462,7 +462,7 @@ impl Seat<'_> {
             .offers
             .iter()
             .enumerate()
-            .filter(|(_, a)| legal(a) && a.kind == "select" && a.pick_purpose.is_none())
+            .filter(|(_, a)| legal(a) && a.kind == OfferKind::Select && a.pick_purpose.is_none())
             .filter_map(|(i, a)| {
                 let id = a.id?;
                 if id.card().kind != Kind::Ice || credits_only && definition(id)?.rez_cost.is_some()
@@ -507,7 +507,9 @@ impl Seat<'_> {
                                 .filter_map(|(name, fee)| funded(id, name, (*fee).into()))
                                 .max()
                         }
-                        None if a.pick_purpose == Some("install") && a.server.is_some() => {
+                        None if a.pick_purpose == Some(PickPurpose::Install)
+                            && a.server.is_some() =>
+                        {
                             let target = self.view.focus.as_ref()?;
                             if !agenda(target)
                                 || self
@@ -556,7 +558,7 @@ impl Seat<'_> {
                     .reduce(f64::max)?
             } else if let Some(name) = &a.server
                 && a.interaction.is_none()
-                && a.pick_purpose == Some("install")
+                && a.pick_purpose == Some(PickPurpose::Install)
             {
                 let source = self.view.focus.as_ref()?;
                 // A searched asset has a visible print but no link to
@@ -595,7 +597,7 @@ impl Seat<'_> {
             || !self.practice
             || v.active.is_corp()
             || v.accessing.is_some()
-            || a.pick_purpose != Some("install")
+            || a.pick_purpose != Some(PickPurpose::Install)
         {
             return None;
         }
@@ -673,7 +675,7 @@ impl Seat<'_> {
         if a.answer == Some(false) || a.mode.as_deref() == Some("decline") {
             return Some(7);
         }
-        if a.pick_purpose != Some("install") {
+        if a.pick_purpose != Some(PickPurpose::Install) {
             return None;
         }
         let uid = match a.server {
@@ -1025,7 +1027,7 @@ impl Seat<'_> {
     pub(super) fn protect_discard(&self, score: Option<&score::Line<'_>>) -> Option<usize> {
         let actions = &self.view.offers;
         if let Some(i) = actions.iter().position(|a| {
-            a.kind == "play"
+            a.kind == OfferKind::Play
                 && legal(a)
                 && rules(a).is_some_and(|d| {
                     d.ai.iter().any(|h| {
@@ -1063,10 +1065,12 @@ impl Seat<'_> {
             return None;
         }
         if self.guard(site, self.credits + self.clicks).stop {
-            return actions.iter().position(|a| a.kind == "credit" && legal(a));
+            return actions
+                .iter()
+                .position(|a| a.kind == OfferKind::Credit && legal(a));
         }
         actions.iter().position(|a| {
-            a.kind == "play"
+            a.kind == OfferKind::Play
                 && legal(a)
                 && a.server.as_deref() == Some("archives")
                 && self.hand.iter().any(|c| {
@@ -1111,7 +1115,7 @@ impl Seat<'_> {
                 .iter()
                 .find(|p| agenda(*p) && p.cannot_score && p.installed_this_turn)?;
             return actions.iter().position(|a| {
-                a.kind == "play"
+                a.kind == OfferKind::Play
                     && legal(a)
                     && a.server.as_deref() == Some(&room.id)
                     && self.hand.iter().any(|p| {
@@ -1122,7 +1126,7 @@ impl Seat<'_> {
             });
         }
         actions.iter().position(|a| {
-            if a.kind != "play" || !legal(a) {
+            if a.kind != OfferKind::Play || !legal(a) {
                 return false;
             }
             let Some(route) = self.install_route(a) else {
@@ -1177,7 +1181,7 @@ impl Seat<'_> {
         // next operation. Keep both the card and site choices in the same
         // funded plan, including its comparison with declining the install.
         if self.view.offers.iter().any(|a| {
-            a.pick_purpose == Some("install")
+            a.pick_purpose == Some(PickPurpose::Install)
                 && legal(a)
                 && self.remote_choice(a).is_some_and(|rank| rank > 0)
         }) {
@@ -1191,7 +1195,7 @@ impl Seat<'_> {
         let decline = || {
             actions
                 .iter()
-                .position(|a| crate::choices::closes_selection(a) || a.kind == "continue")
+                .position(|a| crate::choices::closes_selection(a) || a.kind == OfferKind::Continue)
         };
         // The focus is only a decision handle. Resolve its physical
         // installation against the authorized server before accepting.
@@ -1220,10 +1224,12 @@ impl Seat<'_> {
             });
         }
         let route = self.install_route(source)?;
-        if !actions
-            .iter()
-            .any(|a| matches!(a.pick_purpose, Some("install" | "trash")))
-        {
+        if !actions.iter().any(|a| {
+            matches!(
+                a.pick_purpose,
+                Some(PickPurpose::Install | PickPurpose::Trash)
+            )
+        }) {
             return None;
         }
         if matches!(route, Route::Delayed(_))

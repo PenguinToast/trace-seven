@@ -409,7 +409,7 @@ fn leave_an_optional_damage_cost_if_the_run_end_would_flatline_us() {
             p.game.runner.points = p.game.goal - 3;
         }
         p.choose(|a| a.kind == "play" && a.id == id("stimhack").ok());
-        p.choose(|a| a.pick_purpose == Some("run") && a.mode.as_deref() == Some("hq"));
+        p.choose(|a| a.pick_purpose == Some(PickPurpose::Run) && a.mode.as_deref() == Some("hq"));
         settle(&mut p);
         assert_eq!(claimed(&p, "obokata_protocol"), winning);
         assert_eq!(p.game.runner.core, if winning { 0 } else { 1 });
@@ -653,7 +653,7 @@ fn preserve_draw_clicks_when_an_advanced_remote_can_fund_a_lethal_activation() {
         let v = p.observe();
         let m = p.memory.observed(&v);
         let s = Seat::new(&v, &m, p.context());
-        s.defend_net_reply().map(|i| v.offers[i].kind)
+        s.defend_net_reply().map(|i| v.offers[i].kind.key())
     };
     // The unknown installed asset must not count as a known hit.
     assert_eq!(defend(&p), None);

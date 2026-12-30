@@ -117,7 +117,7 @@ impl Seat<'_> {
         }
         let threat = v.corp.points.max(v.runner.points);
         let ability = v.offers.iter().position(|a| {
-            a.kind == "ability"
+            a.kind == OfferKind::Ability
                 && !a.secondary
                 && !a.early_answer
                 && a.direct_ability().is_some_and(recovers)
@@ -138,7 +138,7 @@ impl Seat<'_> {
             let need =
                 1 + self.response_coverage(terms, v.runner.credits, v.runner.hand_size as i64);
             let play = v.offers.iter().position(|a| {
-                a.kind == "play"
+                a.kind == OfferKind::Play
                     && a.id == Some(id)
                     && !a.play_warning
                     && !a.secondary
@@ -162,7 +162,7 @@ impl Seat<'_> {
                     return None;
                 }
                 return v.offers.iter().position(|a| {
-                    a.kind == "ability"
+                    a.kind == OfferKind::Ability
                         && a.click_cost <= 1
                         && !a.secondary
                         && !a.early_answer
@@ -174,9 +174,9 @@ impl Seat<'_> {
                     // The typed recovery ability may grant a plain
                     // select. Match its physical target in Archives.
                     a.id == Some(id)
-                        && a.kind == "select"
+                        && a.kind == OfferKind::Select
                         && !a.unselect
-                        && (a.pick_purpose == Some("recover")
+                        && (a.pick_purpose == Some(PickPurpose::Recover)
                             || a.pick_purpose.is_none()
                                 && v.corp
                                     .discard
@@ -188,7 +188,7 @@ impl Seat<'_> {
                 return Some(i);
             }
             if self.credits < price {
-                return v.offers.iter().position(|a| a.kind == "credit");
+                return v.offers.iter().position(|a| a.kind == OfferKind::Credit);
             }
             (held == 0).then_some(ability).flatten()
         })

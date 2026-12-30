@@ -331,7 +331,7 @@ impl Match {
                 return Err("Keep at least one of each breaker named in this lesson".into());
             }
         }
-        if step.repeat_on.iter().any(|k| option.kind == k) {
+        if step.repeat_on.iter().any(|k| option.kind.key() == k) {
             return Ok(Progress::Unchanged);
         }
         if step.practice == Some(true) && choice.break_subs().is_some() {

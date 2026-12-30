@@ -2,6 +2,7 @@
 //! boards. The same trash instruction should keep valuable friendly cards
 //! and deny the Runner the most useful target.
 use super::office::Office;
+use trace7_rules::observation::PickPurpose;
 use trace7_rules::{
     Action,
     Side::{Corp, Runner},
@@ -26,7 +27,11 @@ fn a_fired_trash_instruction_chooses_the_breaker_from_the_rig() {
             assert_eq!(t.game.side, Corp);
             let v = t.observe();
             assert_eq!(v.offers.len(), 3);
-            assert!(v.offers.iter().all(|o| o.pick_purpose == Some("trash")));
+            assert!(
+                v.offers
+                    .iter()
+                    .all(|o| o.pick_purpose == Some(PickPurpose::Trash))
+            );
             let answer = t.step();
             assert_eq!(answer.id, id("abaasy").ok());
             assert!(t.game.runner.discard.iter().any(|p| p.uid == breaker));
@@ -54,7 +59,7 @@ fn a_score_spends_the_expendable_installed_copy_and_offers_the_search_once() {
     t.add("sure_gamble");
     t.apply(Action::Score(prize));
     let cost = t.step();
-    assert_eq!(cost.pick_purpose, Some("trash"));
+    assert_eq!(cost.pick_purpose, Some(PickPurpose::Trash));
     assert_eq!(cost.id, id("spin_doctor").ok());
     assert!(t.game.corp.discard.iter().any(|p| p.uid == asset));
     assert_eq!(t.site(gate), "hq");

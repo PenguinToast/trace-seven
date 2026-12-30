@@ -416,7 +416,10 @@ mod tests {
         for yes in [true, false] {
             let i = menu.iter().position(|a| *a == Action::Answer(yes)).unwrap();
             assert_eq!(rendered["actions"][i]["pickPurpose"], "draw");
-            assert_eq!(observed.offers[i].pick_purpose, Some("draw"));
+            assert_eq!(
+                observed.offers[i].pick_purpose,
+                Some(crate::terms::PickPurpose::Draw)
+            );
             assert_eq!(observed.offers[i].question, Some(TurnQuestion::Draw(1)));
         }
         let before = g.corp.hand.len();

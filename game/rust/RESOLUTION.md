@@ -109,6 +109,27 @@ so return boundaries keep their meaning. The remaining group is the durable
 record. A second activity flag or a search through prior turns could disagree
 with it. Check live eligibility again when offering the group.
 
+The [stack](rules/src/resolution/stack/reactions.rs) declares each kind
+of pending group once for both reading and editing. A collecting cost
+can hold both seats. A trace group has one ordering occurrence and
+several eligible installations. [Run frames](rules/src/run/forced.rs)
+also own their parked encounter and end-of-run groups. The
+[occurrence walk](rules/src/triggers/observer.rs) covers those owners
+for blanking and recovery. A Runner order currently awaiting an answer
+holds its own group. Its siblings return to the stack before the chosen
+ability can change the board. During recovery a bound occurrence can
+appear only once across all of these locations. An older unbound
+singleton has no instruction number to compare.
+
+On returning to success or run end, [reconcile the pending group](rules/src/run/events.rs)
+before consulting any submitted order. This also runs in manual play and
+after cancellation. A resolving event can still own the run. A console
+that left play loses an unstarted reaction. A temporarily unaffordable
+instruction can wait. [Smart ordering](rules/src/triggers/ordering.rs)
+keeps the occurrence with its hint and returns the selected instruction
+directly. A filtered position cannot identify an instruction in another
+list.
+
 An ability on a rezzed asset can expire without the card moving. Derezzing
 and rezzing again does not recover it. A card explicitly active while
 installed can still work unrezzed. A run event, a delayed consequence, a

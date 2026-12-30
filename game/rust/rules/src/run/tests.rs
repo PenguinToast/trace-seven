@@ -1,4 +1,5 @@
 use super::*;
+use crate::observation::PickPurpose;
 use crate::{
     TriggerPlan, id,
     test_support::{install, restore, table},
@@ -152,7 +153,7 @@ fn replacement_order_binds_copies_and_resumes_each_optional_answer() {
         observed
             .offers
             .iter()
-            .all(|o| o.trigger && o.pick_purpose == Some("order"))
+            .all(|o| o.trigger && o.pick_purpose == Some(PickPurpose::Order))
     );
     let planned = [c, a, b].map(Action::Select);
     assert_eq!(g.ordered_source(&planned[0]), Some(c));

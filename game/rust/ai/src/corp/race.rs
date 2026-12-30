@@ -37,8 +37,10 @@ impl Seat<'_> {
             return None;
         }
         let d = match a.kind {
-            "ability" if cost(a) == 0 && a.click_cost == 0 => rules(a)?,
-            "select" if a.pick_purpose == Some("advance") => rules(self.view.focus.as_ref()?)?,
+            OfferKind::Ability if cost(a) == 0 && a.click_cost == 0 => rules(a)?,
+            OfferKind::Select if a.pick_purpose == Some(PickPurpose::Advance) => {
+                rules(self.view.focus.as_ref()?)?
+            }
             _ => return None,
         };
         let [ability] = d.abilities else { return None };
@@ -54,7 +56,7 @@ impl Seat<'_> {
         if !matches!(ability.cost, Cost::Agenda(1)) {
             return None;
         }
-        if a.kind == "ability" {
+        if a.kind == OfferKind::Ability {
             return (a.ability_id == Some(ability.id)).then_some(125);
         }
         let (site, ice) = self
@@ -213,7 +215,10 @@ impl Seat<'_> {
         income_reserve: Option<i64>,
     ) -> bool {
         let offers = &self.view.offers;
-        let Some(credit) = offers.iter().find(|a| a.kind == "credit" && legal(a)) else {
+        let Some(credit) = offers
+            .iter()
+            .find(|a| a.kind == OfferKind::Credit && legal(a))
+        else {
             return false;
         };
         let mut cash = self.credits;
@@ -221,7 +226,7 @@ impl Seat<'_> {
         let mut projected = Vec::<Server>::new();
         let mut candidate = &offers[first];
         for clicks in (1..self.clicks).rev() {
-            if candidate.kind == "credit" {
+            if candidate.kind == OfferKind::Credit {
                 cash += 1;
                 // A newly affordable operation was absent from the original
                 // menu. Its future priority cannot be inferred from that menu.
@@ -232,7 +237,7 @@ impl Seat<'_> {
                     return false;
                 }
             } else {
-                if candidate.kind != "play" || candidate.click_cost > 1 {
+                if candidate.kind != OfferKind::Play || candidate.click_cost > 1 {
                     return false;
                 }
                 let Some(position) = hand
@@ -283,7 +288,7 @@ impl Seat<'_> {
             candidate = credit;
             let mut score = next.development_rank(credit) as f64 / 10.;
             for (a, &prior) in offers.iter().zip(scores) {
-                if a.kind != "play"
+                if a.kind != OfferKind::Play
                     || prior < 0.
                     || !legal(a)
                     || cost(a) > cash
@@ -325,8 +330,10 @@ impl Seat<'_> {
                     return false;
                 }
                 if offers.iter().any(|a| {
-                    !matches!(a.kind, "credit" | "draw" | "play")
-                        && a.click_cost > 0
+                    !matches!(
+                        a.kind,
+                        OfferKind::Credit | OfferKind::Draw | OfferKind::Play
+                    ) && a.click_cost > 0
                         && a.click_cost <= clicks
                         && legal(a)
                         && next.development_rank(a) as f64 / 10.

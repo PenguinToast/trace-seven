@@ -22,7 +22,7 @@ fn the_final_click_only_gives_up_a_multiaccess_for_a_funded_win() {
         p.game.corp.credits = cash;
         let mut v = p.observe();
         v.offers
-            .retain(|o| matches!(o.kind, "credit" | "run" | "draw"));
+            .retain(|o| matches!(o.kind, OfferKind::Credit | OfferKind::Run | OfferKind::Draw));
         let s = Seat::new(&v, &p.memory, p.context());
         let site = s.server(REMOTE);
         assert!(site.root[0].print().is_none());

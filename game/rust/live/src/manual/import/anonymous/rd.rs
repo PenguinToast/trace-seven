@@ -113,7 +113,7 @@ mod tests {
     fn inspected() -> (ManualMatch, Value) {
         let mut parent = starter("anonymous-rd-return");
         parent.begin_revision(1);
-        let g = &mut parent.game;
+        let trace7_rules::DecisionSnapshot { game: g, menu } = parent.point.fixture_mut();
         g.active = Runner;
         g.side = Runner;
         g.phase = Phase::Action;
@@ -141,7 +141,7 @@ mod tests {
             },
         )
         .unwrap();
-        parent.menu = g.actions();
+        *menu = g.actions();
         let top: Vec<_> = g.corp.deck[..4]
             .iter()
             .map(|c| json!({"$piece":g.handle(c)}))

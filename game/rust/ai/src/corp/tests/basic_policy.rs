@@ -2,6 +2,7 @@
 //! matching the independent policy inputs used in the reference scenarios.
 use super::office::Office;
 use crate::{ARCHITECT, Memory, Seat, decide};
+use trace7_rules::observation::OfferKind;
 use trace7_rules::{
     Action, Phase,
     Side::{Corp, Runner},
@@ -27,8 +28,12 @@ fn actor(runner: bool) -> Office {
 }
 fn think(t: &Office) -> Offer {
     let mut v = t.observe();
-    v.offers
-        .retain(|a| !matches!(a.kind, "rez" | "ability" | "score"));
+    v.offers.retain(|a| {
+        !matches!(
+            a.kind,
+            OfferKind::Rez | OfferKind::Ability | OfferKind::Score
+        )
+    });
     let i = decide(&v, &t.memory, t.context()).unwrap().index;
     v.offers.swap_remove(i)
 }

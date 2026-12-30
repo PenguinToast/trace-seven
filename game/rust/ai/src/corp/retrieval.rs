@@ -272,8 +272,8 @@ impl Seat<'_> {
             .filter(|(_, a)| {
                 legal(a)
                     && match a.kind {
-                        "play" => printed(*a).is_some_and(|c| c.kind == Kind::Operation),
-                        "ability" => {
+                        OfferKind::Play => printed(*a).is_some_and(|c| c.kind == Kind::Operation),
+                        OfferKind::Ability => {
                             printed(*a).is_some_and(|c| c.kind == Kind::Agenda)
                                 && a.direct_ability().is_some_and(|b| {
                                     matches!(b.cost, trace7_rules::cards::Cost::Agenda(_))
@@ -403,7 +403,7 @@ impl Seat<'_> {
                 }
                 let play = Offer {
                     id: Some(id),
-                    kind: "play",
+                    kind: OfferKind::Play,
                     credit_cost: price,
                     ..Default::default()
                 };
@@ -438,7 +438,7 @@ impl Seat<'_> {
         let first = self.view.offers.iter().position(|b| {
             b.kind == a.kind && b.card == a.card && b.ability_id == a.ability_id && legal(b)
         })?;
-        let effort = a.click_cost.max(i64::from(a.kind == "play"));
+        let effort = a.click_cost.max(i64::from(a.kind == OfferKind::Play));
         let hand: Vec<_> = self
             .hand
             .iter()
@@ -511,7 +511,9 @@ impl Seat<'_> {
         // room that made the score feasible when it is offered separately.
         if agenda(f) && self.view.corp.discard.iter().any(|p| p.uid == f.uid) {
             return offered()
-                .filter(|(_, a)| a.pick_purpose == Some("install") && a.interaction.is_none())
+                .filter(|(_, a)| {
+                    a.pick_purpose == Some(PickPurpose::Install) && a.interaction.is_none()
+                })
                 .filter_map(|(i, a)| {
                     Some((
                         i,
@@ -532,7 +534,7 @@ impl Seat<'_> {
         let source = f.id?;
         let from = fetch(definition(source)?)?;
         offered()
-            .filter(|(_, a)| a.kind == "select" && !a.unselect)
+            .filter(|(_, a)| a.kind == OfferKind::Select && !a.unselect)
             .filter(|(_, a)| {
                 from != Fetch::Install
                     || self

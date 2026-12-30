@@ -145,7 +145,7 @@ impl Seat<'_> {
             .and_then(|r| r.ice.as_ref())
             .is_some_and(|p| p.uid == ice.uid)
             && let Some(cost) = self.view.offers.iter().find_map(|a| {
-                if a.kind == "ability"
+                if a.kind == OfferKind::Ability
                     && a.card.as_deref() == Some(&tool.uid)
                     && a.credit_cost >= minimum
                 {
@@ -928,7 +928,7 @@ mod tests {
             ..Default::default()
         };
         let decoder = Offer {
-            kind: "play",
+            kind: OfferKind::Play,
             id: Some(id("buzzsaw").unwrap()),
             credit_cost: 4,
             ..Default::default()

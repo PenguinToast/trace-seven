@@ -16,6 +16,13 @@ Keep physical handles and deck order outside policy code. Opponent hand
 inspections must use the [same visible ordering](rust/rules/src/visibility.rs)
 for eligible cards and actions. Permuting the opponent's hidden cards
 must leave the observation and policy choice unchanged.
+Use the [action, selection, access and row types](rust/rules/src/terms/names.rs)
+in the observation. For example, firing a subroutine and copying its
+effect can share a forecast while remaining distinct choices. Keeping
+a row does not disclose which private breaker exception allows it.
+The engine supplies stable text keys for serialized features and
+fingerprints. A menu position identifies an offer only in that decision.
+
 Use its quoted price, targets and effects for an offered action. For a future
 play, pass the hypothetical changes to [the rules](rust/rules/src/play.rs).
 For example, a tag paid now can turn off the next attack. A missing private

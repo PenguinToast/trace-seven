@@ -156,7 +156,10 @@ impl Seat<'_> {
     pub(super) fn follow_known_rd(&self, pilot: usize) -> Option<Proposal> {
         let v = self.view;
         let selected = &v.offers[pilot];
-        if self.clicks < 2 || selected.kind != "run" || selected.server.as_deref() != Some("rd") {
+        if self.clicks < 2
+            || selected.kind != OfferKind::Run
+            || selected.server.as_deref() != Some("rd")
+        {
             return None;
         }
         self.memory.knowledge.top()?;
@@ -265,7 +268,11 @@ impl Seat<'_> {
     }
 
     fn detour_value(&self, action: &Offer, pool: &Breaches<'_>) -> Option<f64> {
-        if action.kind != "run" || action.early_answer || action.secondary || action.play_warning {
+        if action.kind != OfferKind::Run
+            || action.early_answer
+            || action.secondary
+            || action.play_warning
+        {
             return None;
         }
         let remote = self.server(action.server.as_deref()?);
@@ -339,7 +346,10 @@ impl Seat<'_> {
         let keep_setup = !warm
             && slack >= selected.click_cost.max(1)
             && self.credits - cost(selected) >= 2 * trip.pass.credits
-            && matches!(selected.kind, "play" | "draw" | "run");
+            && matches!(
+                selected.kind,
+                OfferKind::Play | OfferKind::Draw | OfferKind::Run
+            );
         if both > one
             && both >= MIN_VALUE
             && !keep_setup

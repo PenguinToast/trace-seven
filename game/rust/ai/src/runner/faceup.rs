@@ -293,13 +293,13 @@ impl Seat<'_> {
                 .position(|a| a.kind == kind && !a.early_answer)
         };
         if v.runner.tags > 0 && penalty.tags > 0 {
-            return basic("remove-tag").or_else(|| basic("credit"));
+            return basic(OfferKind::RemoveTag).or_else(|| basic(OfferKind::Credit));
         }
         let hand = self.hand.len() as i64;
         for (i, a) in options
             .iter()
             .enumerate()
-            .filter(|(_, a)| a.kind == "run" && !a.early_answer)
+            .filter(|(_, a)| a.kind == OfferKind::Run && !a.early_answer)
         {
             let site = self.server(a.server.as_deref()?);
             if !site.ice.is_empty() {
@@ -322,7 +322,7 @@ impl Seat<'_> {
             let required = if wins { hits.before } else { hits.total() }
                 + terms.map_or(0, prizes::steal_cards);
             if hand < required {
-                return basic("draw");
+                return basic(OfferKind::Draw);
             }
             if let Some(d) = terms.filter(|d| self.steal_rig_shortfall(d) > 0) {
                 if prizes::steal_target(d).is_none() || !wins || self.clicks < 2 {
@@ -331,7 +331,7 @@ impl Seat<'_> {
                 return options
                     .iter()
                     .enumerate()
-                    .filter(|(_, a)| a.kind == "play" && !a.early_answer && !a.secondary)
+                    .filter(|(_, a)| a.kind == OfferKind::Play && !a.early_answer && !a.secondary)
                     .filter(|(_, a)| {
                         a.id.is_some_and(|id| {
                             id.card().kind == Kind::Program
@@ -351,7 +351,7 @@ impl Seat<'_> {
             let spare = self.clicks - 1 - penalty.tags;
             let clear = fee + self.view.runner.basic_remove_tag_cost() * penalty.tags;
             if spare < 0 {
-                return basic("draw").or_else(|| basic("credit"));
+                return basic(OfferKind::Draw).or_else(|| basic(OfferKind::Credit));
             }
             if spare > 0 && self.level == ARCHITECT {
                 let reserve = clear + self.post_steal_reserve(prize, hand - required);
@@ -374,7 +374,7 @@ impl Seat<'_> {
                 }
             }
             if self.credits < clear {
-                return basic("credit");
+                return basic(OfferKind::Credit);
             }
             return Some(i);
         }

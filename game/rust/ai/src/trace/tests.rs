@@ -318,7 +318,7 @@ fn deny_the_future_perfect_by_exceeding_the_last_credit() {
             seen = true;
         }
         if v.accessing.is_some() {
-            assert_ne!(a.access, Some("steal"));
+            assert_ne!(a.access, Some(AccessKind::Steal));
         }
     });
     assert!(seen);

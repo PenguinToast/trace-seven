@@ -8,7 +8,7 @@ impl Seat<'_> {
         if self.corp() {
             let source = self.view.focus.as_ref()?;
             let id = source.id?.name();
-            if !matches!(id, "toshiyuki_sakai" | "hangeki") || a.kind != "select" {
+            if !matches!(id, "toshiyuki_sakai" | "hangeki") || a.kind != OfferKind::Select {
                 return None;
             }
             let candidate = printed(a)?;
@@ -40,10 +40,10 @@ impl Seat<'_> {
         let answer = a.answer?;
         let grip = self.view.runner.hand_size as i64;
         let accept = match a.pick_purpose {
-            Some("damageOrPoints") => a.amount? <= grip,
-            Some("accessLimit") => false,
-            Some("includeInBreach") => true,
-            Some("accessReplacement") => {
+            Some(PickPurpose::DamageOrPoints) => a.amount? <= grip,
+            Some(PickPurpose::AccessLimit) => false,
+            Some(PickPurpose::IncludeInBreach) => true,
+            Some(PickPurpose::AccessReplacement) => {
                 let name = self
                     .view
                     .access_server

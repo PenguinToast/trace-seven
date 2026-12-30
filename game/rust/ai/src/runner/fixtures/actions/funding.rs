@@ -52,7 +52,9 @@ fn reserve_run_credits_for_inner_ice_but_stop_a_funded_bioroid_install() {
                 });
                 continue;
             }
-            let dest = |a: &Offer| a.pick_purpose == Some("run") && a.mode.as_deref() == Some("rd");
+            let dest = |a: &Offer| {
+                a.pick_purpose == Some(PickPurpose::Run) && a.mode.as_deref() == Some("rd")
+            };
             let a = if p.game.run.is_none() && p.observe().offers.iter().any(dest) {
                 p.choose(dest)
             } else {

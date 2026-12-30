@@ -1,9 +1,61 @@
+use super::{AccessKind, PickPurpose};
 use crate::{
     Action,
     Side::{Corp, Runner},
     id,
     test_support::{install, restore, table},
 };
+
+#[test]
+fn printed_amounts_trades_batches_and_threats_keep_their_policy_purpose() {
+    use trace7_cards::{CorpEffect, Effect, orders::Batch};
+
+    let check = |key: &'static str| {
+        let purpose = PickPurpose::printed(key);
+        assert_eq!(serde_json::to_value(purpose).unwrap(), key);
+        purpose
+    };
+    for print in trace7_catalog::prints() {
+        let Some(card) = crate::definition(print) else {
+            continue;
+        };
+        if let Some(amount) = card.amount {
+            // An unnamed amount still has a purpose on the policy wire.
+            check(amount.purpose);
+        }
+        if let Some(key) = card.trade.and_then(|trade| trade.intent()) {
+            check(key);
+        }
+        for &step in card.play {
+            let Effect::Corp(effect) = step else { continue };
+            let key = match effect {
+                CorpEffect::Batch(batch) => batch.terms(Some(print)).purpose,
+                _ => effect.threat_offer().and_then(|offer| offer.purpose()),
+            };
+            if let Some(key) = key {
+                check(key);
+            }
+        }
+    }
+    // Delayed instructions can open one of these batches without appearing
+    // in the source's initial play sequence.
+    for (batch, expected) in [
+        (Batch::OrderIce { first: 1 }, PickPurpose::Order),
+        (Batch::RevealTrashHq(1), PickPurpose::Trash),
+        (Batch::RecycleArchives(1), PickPurpose::Recycle),
+        (
+            Batch::Advance {
+                max: 1,
+                each: 1,
+                single_prompt: false,
+                focus: true,
+            },
+            PickPurpose::Advance,
+        ),
+    ] {
+        assert_eq!(batch.terms(None).purpose.map(check), Some(expected));
+    }
+}
 
 #[test]
 fn policy_v1_reads_the_signed_event_adjustment_from_both_seat_views() {
@@ -188,7 +240,7 @@ fn a_paid_steal_exposes_its_grip_cost_only_at_the_runners_access() {
     let steal = actor
         .offers
         .iter()
-        .find(|o| o.access == Some("steal"))
+        .find(|o| o.access == Some(AccessKind::Steal))
         .unwrap();
     assert_eq!(steal.id, Some(print));
     let quote = steal.steal.unwrap();
@@ -198,7 +250,7 @@ fn a_paid_steal_exposes_its_grip_cost_only_at_the_runners_access() {
         actor
             .offers
             .iter()
-            .any(|o| o.access == Some("leave") && o.steal.is_none())
+            .any(|o| o.access == Some(AccessKind::Leave) && o.steal.is_none())
     );
 }
 
@@ -378,7 +430,7 @@ fn optional_mark_quotes_only_the_announced_server_after_restore() {
         .iter()
         .find(|o| o.answer == Some(true))
         .unwrap();
-    assert_eq!(run.pick_purpose, Some("run"));
+    assert_eq!(run.pick_purpose, Some(PickPurpose::Run));
     assert_eq!(run.run_targets, [mark]);
     assert!(
         board

@@ -1,6 +1,7 @@
 //! Keep settlement within the window under test. A support asset should
 //! not get credit for a rez during a later encounter or breach.
 use super::office::Office;
+use trace7_rules::observation::OfferKind;
 use trace7_rules::{
     Action, Phase,
     Side::{Corp, Runner},
@@ -15,10 +16,15 @@ pub(super) fn actions(t: &mut Office, clicks: u8) -> usize {
     let mut taken = 0;
     for _ in 0..24 {
         let a = t.pick();
-        if matches!(a.kind, "end-turn" | "continue") {
+        if matches!(a.kind, OfferKind::EndTurn | OfferKind::Continue) {
             return taken;
         }
-        if a.click_cost > 0 || matches!(a.kind, "credit" | "draw" | "play" | "advance") {
+        if a.click_cost > 0
+            || matches!(
+                a.kind,
+                OfferKind::Credit | OfferKind::Draw | OfferKind::Play | OfferKind::Advance
+            )
+        {
             taken += 1;
         }
         t.act();
@@ -55,7 +61,7 @@ fn an_uncombined_response_can_rez_a_mine_when_a_click_remains() {
         t.add("regolith_mining_license");
         t.choose(|a| a.kind == "play" && a.server.as_deref() == Some("new"));
         assert_eq!(t.observe().window, Some("response"));
-        assert_eq!(t.pick().kind == "rez", left > 0);
+        assert_eq!(t.pick().kind.key() == "rez", left > 0);
     }
 }
 
@@ -271,7 +277,7 @@ fn late_rez_counts_completed_actions_but_never_backdates_click_spend() {
         let v = t.observe();
         let seat = crate::Seat::new(&v, &t.memory, t.context());
         let next = v.offers.iter().position(|a| a.kind == "advance").unwrap();
-        let setup = seat.asset_setup(next).map(|i| v.offers[i].kind);
+        let setup = seat.asset_setup(next).map(|i| v.offers[i].kind.key());
         assert_eq!(setup, late_refund.then_some("rez"), "{source}");
 
         t.choose(|a| a.kind == "rez");

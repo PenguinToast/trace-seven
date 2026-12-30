@@ -427,7 +427,7 @@ fn top_access_gains_urgency_before_the_draw_but_bottom_access_does_not() {
         let rd = if bottom {
             seat.offered_route(
                 &Offer {
-                    kind: "play",
+                    kind: OfferKind::Play,
                     id: Some(id("showing_off").unwrap()),
                     click_cost: 1,
                     ..Default::default()

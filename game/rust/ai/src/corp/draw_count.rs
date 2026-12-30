@@ -3,7 +3,7 @@
 use super::*;
 impl Seat<'_> {
     pub(super) fn draw_count(&self, a: &Offer) -> Option<i64> {
-        if a.pick_purpose != Some("draw") {
+        if a.pick_purpose != Some(PickPurpose::Draw) {
             return None;
         }
         let amount = a.amount?;

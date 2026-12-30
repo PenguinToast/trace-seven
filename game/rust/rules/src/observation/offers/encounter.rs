@@ -20,7 +20,7 @@ impl Offer {
             self.target(b, source);
             return;
         }
-        self.access = Some(decision.kind());
+        self.access = Some(decision.category());
         self.access_source = decision.source().is_some();
         if let Some(uid) = decision.source()
             && let Some(source) = g.rig.iter().find(|p| p.uid == uid && p.faceup)
@@ -149,7 +149,7 @@ impl Offer {
             }
             BypassDecline | Decline => self.mode("decline"),
             Redirect(target) => {
-                self.pick_purpose = Some("targetServer");
+                self.pick_purpose = Some(PickPurpose::TargetServer);
                 match target {
                     Target::Hq => self.mode("hq"),
                     Target::Rd => self.mode("rd"),
@@ -158,12 +158,7 @@ impl Offer {
                 }
             }
             Order(uid) | OrderPart(uid, _) => self.target(b, uid),
-            InstallIce(uid) => self.pick(
-                b,
-                uid,
-                g.selection_purpose(&Action::Encounter(c))
-                    .map(crate::terms::PickPurpose::key),
-            ),
+            InstallIce(uid) => self.pick(b, uid, g.selection_purpose(&Action::Encounter(c))),
             Pay(n) => {
                 self.toll = Some(Toll::Pay);
                 self.credit_cost = n.into();
@@ -174,12 +169,10 @@ impl Offer {
                 self.click_cost = n.into();
             }
             Root(uid) | Archives(uid) => {
-                self.pick_purpose = g
-                    .selection_purpose(&Action::Encounter(c))
-                    .map(crate::terms::PickPurpose::key);
+                self.pick_purpose = g.selection_purpose(&Action::Encounter(c));
                 self.target(b, uid);
             }
-            Central => self.pick_purpose = Some("access"),
+            Central => self.pick_purpose = Some(PickPurpose::Access),
             Steal
             | Leave
             | Trash(_)

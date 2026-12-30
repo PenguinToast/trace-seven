@@ -3,6 +3,7 @@
 use super::optional;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
+use trace7_rules::observation::{AccessKind, OfferKind};
 use trace7_rules::{
     DecisionPoint, Game, Occurrence, PrintId,
     cards::{Cost, Effect},
@@ -99,7 +100,7 @@ impl Remotes {
         if v.active == v.side && v.phase == "action" && v.run.is_none() && !act.early_answer {
             let preceding_leave = self.completed.take();
             self.run = None;
-            if act.kind == "run" {
+            if act.kind == OfferKind::Run {
                 let site = act.server.as_ref()?;
                 self.run = Some(BasicRun {
                     site: site.clone(),
@@ -111,7 +112,7 @@ impl Remotes {
             }
             return None;
         }
-        if act.access != Some("leave") {
+        if act.access != Some(AccessKind::Leave) {
             return None;
         }
         let site = v.access_server.as_ref()?;
@@ -287,7 +288,7 @@ impl Audit {
                 .offers
                 .iter()
                 .enumerate()
-                .filter(|(_, o)| o.kind == "rez" && !o.early_answer && !o.play_warning)
+                .filter(|(_, o)| o.kind == OfferKind::Rez && !o.early_answer && !o.play_warning)
             {
                 let (Some(id), Some(handle)) = (o.id, &o.card) else {
                     continue;
@@ -326,14 +327,14 @@ impl Audit {
         if v.phase != "action"
             || v.side.is_corp()
             || v.runner.clicks < 2
-            || !matches!(act.kind, "draw" | "credit")
+            || !matches!(act.kind, OfferKind::Draw | OfferKind::Credit)
             || act.early_answer
         {
             return;
         }
         let mut basic = None;
         for (j, o) in v.offers.iter().enumerate() {
-            if o.kind != "ability"
+            if o.kind != OfferKind::Ability
                 || o.click_cost != 1
                 || o.early_answer
                 || !o.direct_ability().is_some_and(|a| {

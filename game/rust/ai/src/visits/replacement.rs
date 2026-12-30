@@ -2,6 +2,7 @@
 //! installation handle nor the number of visits measures progress here.
 use super::*;
 use trace7_rules::observation::Interaction;
+use trace7_rules::observation::PickPurpose;
 
 /// Return the visible cycle key and the explicit exit for this proposal.
 /// The Corp knows what it can install. The Runner sees only the public
@@ -14,7 +15,7 @@ pub(super) fn cycle(v: &Observation, a: &Offer) -> Option<(u64, usize)> {
         ) {
             return None;
         }
-    } else if a.pick_purpose != Some("accessReplacement") || a.answer != Some(true) {
+    } else if a.pick_purpose != Some(PickPurpose::AccessReplacement) || a.answer != Some(true) {
         return None;
     }
     let decline = v.offers.iter().position(|o| {

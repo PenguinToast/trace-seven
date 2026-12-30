@@ -1,4 +1,5 @@
 use super::*;
+use trace7_live::manual::observation::OfferKind;
 
 fn walkthrough(key: &str, save_credit: bool) -> Walk {
     let mut walk = Walk::open(key);
@@ -129,14 +130,14 @@ fn strike(grip: usize, draw: bool, immediate: bool) -> Value {
         after = walk.submit(walk.pick(i)).unwrap();
         let runner = &after["runner"];
         match a.kind {
-            "rez" => {
+            OfferKind::Rez => {
                 assert_eq!(runner["clicks"], 0);
                 assert_eq!(runner["tags"], 1);
                 let hand = runner["hand"].as_array().unwrap();
                 assert_eq!(hand.len(), grip);
                 assert!(hand.iter().all(|p| p.get("id").is_none()));
             }
-            "trash-resource" => {
+            OfferKind::TrashResource => {
                 assert_eq!(after["corp"]["clicks"], v.corp.clicks - 1);
                 assert_eq!(after["corp"]["credits"], v.corp.credits - 2);
                 assert_eq!(runner["tags"], 1);

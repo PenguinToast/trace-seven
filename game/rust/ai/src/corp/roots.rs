@@ -27,7 +27,7 @@ impl Seat<'_> {
         if let Some(total) = action.rez.with_ice
             && let Some(r) = self.view.run.as_ref()
             && let Some(ice) = r.ice.as_ref()
-            && self.offer("rez", ice).is_none()
+            && self.offer(OfferKind::Rez, ice).is_none()
             && self.theft_risk(self.server(&r.server))
             && !self.breaks_reserve(self.credits - total, Some(self.server(&r.server)))
         {
@@ -63,7 +63,7 @@ impl Seat<'_> {
                 && (self.view.phase == "action" || self.view.window == Some("response"))
                 && self.clicks >= clicks.max(1)
                 && first > clicks
-                && !self.view.offers.iter().any(|a| a.kind == "score")
+                && !self.view.offers.iter().any(|a| a.kind == OfferKind::Score)
                 && !self.view.servers.iter().flat_map(|s| &s.root).any(|p| {
                     p.rezzed
                         && !p.suppressed

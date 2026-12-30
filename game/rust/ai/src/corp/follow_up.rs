@@ -138,7 +138,7 @@ impl Seat<'_> {
         }
         let mut best = None;
         for (index, offer) in self.view.offers.iter().enumerate() {
-            if offer.kind != "play" || !legal(offer) || !agenda(offer) {
+            if offer.kind != OfferKind::Play || !legal(offer) || !agenda(offer) {
                 continue;
             }
             let Some(site) = offer

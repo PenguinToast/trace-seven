@@ -64,16 +64,20 @@ pub struct RowChoice {
 }
 
 impl RowOperation {
-    /// Public name, excluding the private handle of a paid exception.
-    pub fn key(self) -> &'static str {
+    pub fn public(self) -> crate::terms::RowAction {
+        use crate::terms::RowAction;
         match self {
-            Self::Break => "break",
-            Self::Keep(_) => "keep",
-            Self::KeepPaid(_) => "keep-paid",
-            Self::Order => "order",
-            Self::Copy => "copy",
-            Self::Fire => "fire",
+            Self::Break => RowAction::Break,
+            Self::Keep(_) => RowAction::Keep,
+            Self::KeepPaid(_) => RowAction::KeepPaid,
+            Self::Order => RowAction::Order,
+            Self::Copy => RowAction::Copy,
+            Self::Fire => RowAction::Fire,
         }
+    }
+
+    pub fn key(self) -> &'static str {
+        self.public().key()
     }
 }
 

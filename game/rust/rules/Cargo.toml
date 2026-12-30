@@ -4,6 +4,10 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
+[features]
+# Only test fixtures can perturb a bound menu independently of its game.
+test-fixtures = []
+
 [dependencies]
 trace7-heist = { path = "../heist" }
 trace7-catalog = { path = "../catalog" }

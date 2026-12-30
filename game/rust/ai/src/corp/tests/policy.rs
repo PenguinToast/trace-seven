@@ -1,6 +1,7 @@
 //! tests/ai/corpPolicy.test.ts. Keep action selection separate from the
 //! physical state checks. No action is identified by localized text.
 use super::office::*;
+use trace7_rules::observation::OfferKind;
 use trace7_rules::{Kind, id};
 
 fn office(items: &[(&str, u16)]) -> Office {
@@ -524,7 +525,7 @@ fn anoetic_void_only_empties_hq_to_protect_a_score() {
         });
         v.offers = [true, false]
             .map(|yes| Offer {
-                kind: "choice",
+                kind: OfferKind::Choice,
                 answer: Some(yes),
                 ..Default::default()
             })

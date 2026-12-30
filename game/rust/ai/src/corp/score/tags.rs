@@ -106,7 +106,7 @@ impl Seat<'_> {
 
     pub(in crate::corp) fn trace_for_points(&self) -> Option<crate::corp::plans::Award> {
         self.view.offers.iter().enumerate().find_map(|(i, a)| {
-            if a.kind != "play" || !legal(a) {
+            if a.kind != OfferKind::Play || !legal(a) {
                 return None;
             }
             let d = rules(a)?;
@@ -184,7 +184,7 @@ impl Seat<'_> {
             .iter()
             .enumerate()
             .filter_map(|(i, a)| {
-                if a.kind != "play" || !legal(a) {
+                if a.kind != OfferKind::Play || !legal(a) {
                     return None;
                 }
                 let net = self.tagged_debit(rules(a)?, 0, cost(a))?;

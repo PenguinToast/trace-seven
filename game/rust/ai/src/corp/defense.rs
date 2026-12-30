@@ -851,7 +851,7 @@ impl Seat<'_> {
                     .view
                     .offers
                     .iter()
-                    .any(|a| a.pick_purpose == Some("install")))
+                    .any(|a| a.pick_purpose == Some(PickPurpose::Install)))
         {
             return 0.;
         }
@@ -1723,7 +1723,7 @@ impl Seat<'_> {
             // accounts are authoritative. A forecast that includes this
             // layer commits to its purchase. Only future layers can wait.
             let quote = (pos == 0 && matches!(change, Layer::Inside(_) | Layer::DuringRun { .. }))
-                .then(|| self.offer("rez", ice))
+                .then(|| self.offer(OfferKind::Rez, ice))
                 .flatten()
                 .map(|i| &self.view.offers[i]);
             let before = budget - paid;
@@ -2696,9 +2696,9 @@ impl Seat<'_> {
             .filter(|(_, a)| legal(a))
         {
             let gain = self.cash_gain(a);
-            let score = if a.kind == "play" && gain >= 3 {
+            let score = if a.kind == OfferKind::Play && gain >= 3 {
                 if self.credits < fee { 19 } else { 11 }
-            } else if a.kind == "play"
+            } else if a.kind == OfferKind::Play
                 && a.server.as_deref() == Some("new")
                 && !agenda(a)
                 && rules(a).is_some_and(income)
@@ -2710,12 +2710,11 @@ impl Seat<'_> {
                     .any(|p| p.id == a.id)
             {
                 9
-            } else if a.kind == "ability" || a.kind == "rez" {
+            } else if a.kind == OfferKind::Ability || a.kind == OfferKind::Rez {
                 let Some(d) = rules(a) else { continue };
-                let Some((ability, mine)) = d
-                    .income_abilities()
-                    .find(|(ability, _)| a.kind == "rez" || a.ability_id == Some(ability.id))
-                else {
+                let Some((ability, mine)) = d.income_abilities().find(|(ability, _)| {
+                    a.kind == OfferKind::Rez || a.ability_id == Some(ability.id)
+                }) else {
                     continue;
                 };
                 let Some(clicks) = ability.cost.clicks().filter(|&n| n > 0).map(i64::from) else {
@@ -2734,7 +2733,7 @@ impl Seat<'_> {
                     };
                     uses = uses.min(copy.counters.agenda / i64::from(n));
                 }
-                if a.kind == "rez" && self.rez(a) <= 0 {
+                if a.kind == OfferKind::Rez && self.rez(a) <= 0 {
                     continue;
                 }
                 let stored = self
@@ -2752,7 +2751,7 @@ impl Seat<'_> {
                             }
                     });
                 let gross = mine.repeated(uses, stored);
-                let fee = if a.kind == "rez" {
+                let fee = if a.kind == OfferKind::Rez {
                     a.rez_pool_cost()
                 } else {
                     cost(a)

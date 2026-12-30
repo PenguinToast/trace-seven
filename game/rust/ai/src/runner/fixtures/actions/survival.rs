@@ -5,6 +5,7 @@ use super::{
     *,
 };
 use trace7_rules::Side::Corp;
+use trace7_rules::observation::{AccessKind, PickPurpose};
 
 #[test]
 fn a_revealed_clean_stop_can_preserve_a_second_contest() {
@@ -672,7 +673,7 @@ fn cover_a_payable_after_run_hit_before_using_the_income_engine() {
             &[("hedge_fund", 9), ("neural_emp", copies)],
         );
         attack(&mut p, "archives");
-        assert_eq!(p.pick().kind == "draw", copies > 0);
+        assert_eq!(p.pick().kind.key() == "draw", copies > 0);
     }
 }
 
@@ -1019,7 +1020,7 @@ fn refill_to_pay_a_blind_damaging_steal_and_survive_a_post_run_reply() {
             .iter()
             .position(|a| a.kind == "run" && a.server.as_deref() == Some("rd"))
             .unwrap();
-        let proposed = s.prepare_blind_steal(run).map(|i| v.offers[i].kind);
+        let proposed = s.prepare_blind_steal(run).map(|i| v.offers[i].kind.key());
         assert_eq!(proposed, reserve.then_some("draw"), "{grip} {reply}");
     }
 }
@@ -1161,7 +1162,7 @@ fn decline_a_discard_install_that_spends_the_last_response_buyout() {
             p.observe()
                 .offers
                 .iter()
-                .any(|a| a.pick_purpose == Some("install"))
+                .any(|a| a.pick_purpose == Some(PickPurpose::Install))
         );
         let offer = p.step();
         assert_eq!(offer.id == id("unity").ok(), install);
@@ -1231,14 +1232,18 @@ fn reserve_buyout_money_on_access_unless_another_click_can_restore_it() {
         p.game.runner.points = 4;
         p.apply(Action::Run("remote1".into()));
         for _ in 0..20 {
-            if p.game.side == Runner && p.observe().offers.iter().any(|a| a.access == Some("trash"))
+            if p.game.side == Runner
+                && p.observe()
+                    .offers
+                    .iter()
+                    .any(|a| a.access == Some(AccessKind::Trash))
             {
                 break;
             }
             p.pass();
         }
         assert_eq!(
-            p.pick().access,
+            p.pick().access.map(|k| k.key()),
             Some(if trash { "trash" } else { "leave" }),
             "{clicks} {bank} {asset}"
         );

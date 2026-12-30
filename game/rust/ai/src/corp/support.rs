@@ -128,7 +128,7 @@ impl Seat<'_> {
             return None;
         }
         self.view.offers.iter().position(|a| {
-            if a.kind != "play" || a.server.is_some() || !legal(a) {
+            if a.kind != OfferKind::Play || a.server.is_some() || !legal(a) {
                 return false;
             }
             let Some(id) = a.id else { return false };
@@ -154,10 +154,10 @@ impl Seat<'_> {
             .view
             .offers
             .iter()
-            .position(|a| a.kind == "credit" && legal(a))?;
+            .position(|a| a.kind == OfferKind::Credit && legal(a))?;
         let i = self.fund_corp_action(credit)?;
         let a = &self.view.offers[i];
-        (a.kind == "play"
+        (a.kind == OfferKind::Play
             && legal(a)
             && printed(a).is_some_and(|c| !c.has_subtype("terminal"))
             && rules(a)?.pay_extra.is_empty()
@@ -180,7 +180,7 @@ impl Seat<'_> {
         // A staged score needs another turn. Spending an advance
         // first can close the only transaction this turn. Preserve
         // the deadline and the current score's follow-up.
-        if pick.kind == "advance" && self.compare_corp_plans() && agenda(pick) {
+        if pick.kind == OfferKind::Advance && self.compare_corp_plans() && agenda(pick) {
             let target = v
                 .servers
                 .iter()
@@ -210,8 +210,9 @@ impl Seat<'_> {
                 .closing_transaction(self.credits - cost(pick) + refund)
                 .filter(|&i| v.offers[i].prior_actions == 0);
         }
-        let ice = pick.kind == "play" && printed(pick).is_some_and(|p| p.kind == Kind::Ice);
-        if !ice && pick.kind != "credit" {
+        let ice =
+            pick.kind == OfferKind::Play && printed(pick).is_some_and(|p| p.kind == Kind::Ice);
+        if !ice && pick.kind != OfferKind::Credit {
             return None;
         }
         // Preserve the refund for a distinct basic action. A first
@@ -241,7 +242,7 @@ impl Seat<'_> {
                 && !reports
                 && v.servers.iter().all(|s| !s.root.iter().any(agenda))
                 && let Some(play) = v.offers.iter().position(|a| {
-                    a.kind == "play"
+                    a.kind == OfferKind::Play
                         && a.server.is_none()
                         && a.click_cost == 1
                         && a.prior_actions == 0
@@ -267,7 +268,7 @@ impl Seat<'_> {
             .filter(|(_, a)| {
                 a.click_cost == 1
                     && match a.kind {
-                        "play" => {
+                        OfferKind::Play => {
                             !retain
                                 && !reports
                                 && (!ice
@@ -277,7 +278,7 @@ impl Seat<'_> {
                                     d.triggers.is_empty() && matches!(d.play, [Effect::Gain(_)])
                                 })
                         }
-                        "ability" if !ice => a.direct_ability().is_some_and(|b| {
+                        OfferKind::Ability if !ice => a.direct_ability().is_some_and(|b| {
                             matches!(b.cost, Cost::Click(1))
                                 && matches!(b.effects(), [Effect::Gain(_)])
                         }),
@@ -320,7 +321,7 @@ impl Seat<'_> {
     pub(super) fn funds_locked_install(&self) -> bool {
         self.level == ARCHITECT
             && self.view.offers.iter().any(|op| {
-                if op.kind != "play" || !legal(op) || op.click_cost >= self.clicks {
+                if op.kind != OfferKind::Play || !legal(op) || op.click_cost >= self.clicks {
                     return false;
                 }
                 let Some(n) = self.locked_counters(op) else {
@@ -354,12 +355,12 @@ impl Seat<'_> {
         {
             return Some(rank);
         }
-        if a.kind == "credit" && self.funds_locked_install() {
+        if a.kind == OfferKind::Credit && self.funds_locked_install() {
             return Some(82);
         }
         let d = rules(a)?;
         let name = a.id?.name();
-        if a.kind == "play" {
+        if a.kind == OfferKind::Play {
             if let Some(n) = self.locked_counters(a) {
                 let target = self.locked_target(
                     n,
@@ -417,7 +418,7 @@ impl Seat<'_> {
                 _ => None,
             };
         }
-        if a.kind == "ability"
+        if a.kind == OfferKind::Ability
             && self.level == ARCHITECT
             && self.view.corp.active_identity == a.id
             && a.direct_ability()
@@ -438,10 +439,10 @@ impl Seat<'_> {
                     .unwrap_or_default(),
             );
         }
-        if !matches!(a.kind, "ability" | "rez") {
+        if !matches!(a.kind, OfferKind::Ability | OfferKind::Rez) {
             return None;
         }
-        let rez = a.kind == "rez";
+        let rez = a.kind == OfferKind::Rez;
         // A recycler can also spend a click to draw into a score.
         // Match the actual draw ability so a free shuffle never
         // borrows its priority or vice versa.
@@ -541,7 +542,8 @@ impl Seat<'_> {
                 .enumerate()
                 .filter(|(_, a)| legal(a))
                 .filter(|(_, a)| {
-                    a.kind == "credit" || (a.kind == "ability" && self.cash_gain(a) > 1)
+                    a.kind == OfferKind::Credit
+                        || (a.kind == OfferKind::Ability && self.cash_gain(a) > 1)
                 })
                 .max_by_key(|(_, a)| self.cash_gain(a))
                 .map(|(i, _)| i);
@@ -552,7 +554,9 @@ impl Seat<'_> {
             .offers
             .iter()
             .enumerate()
-            .filter(|(_, a)| a.kind == "play" && a.server.as_deref() == Some("hq") && legal(a))
+            .filter(|(_, a)| {
+                a.kind == OfferKind::Play && a.server.as_deref() == Some("hq") && legal(a)
+            })
             .filter(|(_, a)| {
                 printed(a).is_some_and(|f| f.kind == Kind::Ice)
                     && self
@@ -591,10 +595,14 @@ impl Seat<'_> {
                 .chain(self.view.servers.iter().flat_map(|s| &s.root))
         };
         let source = self.view.focus.as_ref().and_then(Visible::print);
-        if a.kind == "select" && source.is_some_and(replenishes_at_start) {
+        if a.kind == OfferKind::Select && source.is_some_and(replenishes_at_start) {
             // Staged cards remain in Archives but disappear from the menu.
             // Commit the first pick instead of exposing another agenda in R&D.
-            let choices = self.view.offers.iter().filter(|o| o.kind == "select");
+            let choices = self
+                .view
+                .offers
+                .iter()
+                .filter(|o| o.kind == OfferKind::Select);
             if choices.count() < c.discard.len() {
                 return Some(-10);
             }
@@ -636,10 +644,10 @@ impl Seat<'_> {
         let target = available().find(|p| a.card.as_ref() == Some(&p.uid))?;
         let needed = left(target);
         let hide = campaign && needed <= 3 && target.counters.advancement == 0;
-        if a.kind == "advance" && !hide && needed > self.clicks && self.credits >= needed {
+        if a.kind == OfferKind::Advance && !hide && needed > self.clicks && self.credits >= needed {
             return Some(100);
         }
-        if a.kind != "play"
+        if a.kind != OfferKind::Play
             || self.view.servers.iter().any(|s| s.root.iter().any(agenda))
             || self.credits < 20 + needed
             || !(hide || self.clicks == 1 + needed % 3)

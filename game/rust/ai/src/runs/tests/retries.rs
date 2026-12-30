@@ -1,6 +1,7 @@
 //! The original toll is an injected rule with no AI hint. Supply its public
 //! stop and credit loss as observation facts without teaching the AI a card.
 use super::*;
+use trace7_rules::observation::OfferKind;
 
 fn visit(v: &mut Observation, server: &str, success: bool) {
     append(
@@ -65,7 +66,7 @@ fn a_costly_unknown_stop_survives_restore_and_an_unrelated_success() {
     restored.runs.observe(&v, ARCHITECT);
     assert!(score(&v, &restored, "rd") > 0);
     let overclock = Offer {
-        kind: "play",
+        kind: OfferKind::Play,
         id: Some(id("overclock").unwrap()),
         credit_cost: 1,
         click_cost: 1,
@@ -81,7 +82,7 @@ fn a_costly_unknown_stop_survives_restore_and_an_unrelated_success() {
     assert!(restored.runs.repeats_stop(&v, &v.servers[0], None, 1));
     v.runner.tags = 0;
     let rd = Offer {
-        kind: "run",
+        kind: OfferKind::Run,
         server: Some("rd".into()),
         click_cost: 1,
         ..Default::default()

@@ -3,6 +3,7 @@
 use super::*;
 use crate::{List, tests::pilot::Pilot};
 use serde_json::{Value, json};
+use trace7_rules::observation::{OfferKind, PickPurpose};
 use trace7_rules::{Action, Phase, Side::Runner, Uid, id};
 
 fn board(hand: &[&str], servers: Value, cash: i16, rig: &[&str]) -> Pilot {
@@ -53,7 +54,7 @@ fn install(p: &mut Pilot, title: &str, choice: Parameter) -> Uid {
     let i = v
         .offers
         .iter()
-        .position(|a| a.kind == "play" && a.card.as_ref() == Some(&source))
+        .position(|a| a.kind == OfferKind::Play && a.card.as_ref() == Some(&source))
         .unwrap();
     let mut intent = Intent::default();
     intent.observe(&v, p.level);
@@ -216,9 +217,9 @@ fn reorder_a_declaration_and_validate_both_physical_copy_and_live_target() {
     view.offers = ["remote1", "rd"]
         .into_iter()
         .map(|name| Offer {
-            kind: "choice",
+            kind: OfferKind::Choice,
             mode: Some(name.into()),
-            pick_purpose: Some("targetServer"),
+            pick_purpose: Some(PickPurpose::TargetServer),
             ..Default::default()
         })
         .collect();

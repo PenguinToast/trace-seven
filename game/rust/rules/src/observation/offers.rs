@@ -39,16 +39,17 @@ impl Offer {
     }
 
     fn subroutine(&mut self, board: &Board<'_>, pick: run::RowChoice) {
-        use run::RowOperation::*;
-        self.sub_operation = Some(pick.operation.key());
-        match pick.operation {
-            Keep(_) | KeepPaid(_) => return, // A breaker exception, not a row to break.
+        use RowAction::*;
+        let operation = pick.operation.public();
+        self.sub_operation = Some(operation);
+        match operation {
+            Keep | KeepPaid => return, // A breaker exception, not a row to break.
             Order => {
                 self.amount = Some(pick.index as i64);
                 // Never feed a ranking into the AI's break target selector.
                 return;
             }
-            Fire | Copy => self.pick_purpose = Some("fireSub"),
+            Fire | Copy => self.pick_purpose = Some(PickPurpose::FireSub),
             Break => {}
         }
         self.amount = Some(pick.index as i64);
@@ -58,8 +59,8 @@ impl Offer {
         }
     }
 
-    fn pick(&mut self, b: &Board<'_>, uid: Uid, purpose: Option<&'static str>) {
-        self.kind = "select";
+    fn pick(&mut self, b: &Board<'_>, uid: Uid, purpose: Option<PickPurpose>) {
+        self.kind = OfferKind::Select;
         self.card_pick = true;
         self.pick_purpose = purpose;
         self.target(b, uid);
@@ -164,7 +165,7 @@ impl Game {
             seat: self.side,
         }
         .identify(action, &mut offer);
-        offer.kind
+        offer.kind.key()
     }
 }
 
@@ -175,16 +176,16 @@ impl Board<'_> {
     fn identify(&self, a: &Action, o: &mut Offer) {
         use Action::*;
         let g = self.g;
-        o.kind = "choice";
+        o.kind = OfferKind::Choice;
         o.kind = match a {
-            Keep => "keep",
-            Mulligan => "mulligan",
-            Continue => "continue",
-            EndTurn => "end-turn",
-            Credit => "credit",
-            Draw => "draw",
-            Discard(_) => "select",
-            Play { .. } => "play",
+            Keep => OfferKind::Keep,
+            Mulligan => OfferKind::Mulligan,
+            Continue => OfferKind::Continue,
+            EndTurn => OfferKind::EndTurn,
+            Credit => OfferKind::Credit,
+            Draw => OfferKind::Draw,
+            Discard(_) => OfferKind::Select,
+            Play { .. } => OfferKind::Play,
             Install { uid, server, .. } => {
                 let Some(p) = g.piece(*uid) else { return };
                 if server.is_some()
@@ -192,37 +193,37 @@ impl Board<'_> {
                         && g.run.as_ref().is_some_and(|r| r.installing == Some(p.uid))
                         || g.install_destination(p).is_some())
                 {
-                    o.pick_purpose = Some("install");
-                    "choice"
+                    o.pick_purpose = Some(PickPurpose::Install);
+                    OfferKind::Choice
                 } else {
-                    "play"
+                    OfferKind::Play
                 }
             }
-            Rez { .. } => "rez",
-            Advance(_) => "advance",
-            Score(_) => "score",
-            Trash { .. } => "trash-resource",
+            Rez { .. } => OfferKind::Rez,
+            Advance(_) => OfferKind::Advance,
+            Score(_) => OfferKind::Score,
+            Trash { .. } => OfferKind::TrashResource,
             Ability { uid, index } => {
                 let Some(p) = g.piece(*uid) else { return };
                 if g.printed_ability(p, *index)
                     .is_some_and(|text| text.ability.is_expend())
                 {
-                    "expend"
+                    OfferKind::Expend
                 } else {
-                    "ability"
+                    OfferKind::Ability
                 }
             }
-            Run(_) => "run",
-            RemoveTag => "remove-tag",
-            Purge => "purge",
+            Run(_) => OfferKind::Run,
+            RemoveTag => OfferKind::RemoveTag,
+            Purge => OfferKind::Purge,
             Select(uid) => return o.select(self, *uid),
             CorpChoice(c) => return o.corp(self, c),
             Runner(c) => return o.runner(self, c),
             Encounter(c) => {
                 use run::Choice::*;
                 match c {
-                    FullBreak { .. } => "dynamic-ability",
-                    ClickBreak(_) | GripBreak | CreditBreak(_) => "runner-ability",
+                    FullBreak { .. } => OfferKind::DynamicAbility,
+                    ClickBreak(_) | GripBreak | CreditBreak(_) => OfferKind::RunnerAbility,
                     Pump { .. }
                     | KeepSub { .. }
                     | Granted { .. }
@@ -230,14 +231,14 @@ impl Board<'_> {
                     | PerRow { .. }
                     | Alternate { .. }
                     | Interface(_)
-                    | HostAccess { .. } => "ability",
-                    JackOut => "jack-out",
-                    InstallIce(_) => "select",
-                    _ => "choice",
+                    | HostAccess { .. } => OfferKind::Ability,
+                    JackOut => OfferKind::JackOut,
+                    InstallIce(_) => OfferKind::Select,
+                    _ => OfferKind::Choice,
                 }
             }
             Bid(_) | Deposit(_) | Name(_) | Answer(_) | Both(_) | Funding(_) | Prevent(_)
-            | RaidPayout(_) => "choice",
+            | RaidPayout(_) => OfferKind::Choice,
         };
     }
 
@@ -316,11 +317,7 @@ impl Board<'_> {
         match a {
             Keep | Mulligan | Continue | EndTurn | Credit | Draw | RemoveTag | Select(_)
             | CorpChoice(_) | Runner(_) => {}
-            Discard(uid) => o.pick(
-                self,
-                *uid,
-                g.selection_purpose(a).map(crate::terms::PickPurpose::key),
-            ),
+            Discard(uid) => o.pick(self, *uid, g.selection_purpose(a)),
             Play { uid, .. } => {
                 o.target(self, *uid);
                 if let Some(p) = g.piece(*uid)
@@ -341,7 +338,7 @@ impl Board<'_> {
             Install { uid, server, cost } => {
                 o.server = server.clone();
                 if let Some(p) = g.piece(*uid) {
-                    if o.pick_purpose == Some("install") {
+                    if o.pick_purpose == Some(PickPurpose::Install) {
                         if let Some(charge) = g.install_charge(p, *cost) {
                             o.credit_cost = charge.into();
                         }
@@ -440,7 +437,7 @@ impl Board<'_> {
             }
             Prevent(n) => {
                 o.amount = Some(*n as i64);
-                o.pick_purpose = Some("preventDamage");
+                o.pick_purpose = Some(PickPurpose::PreventDamage);
             }
             RaidPayout(payload) => o.mode(match payload {
                 trace7_heist::Payload::Sell => "sell",

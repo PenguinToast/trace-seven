@@ -21,14 +21,14 @@ pub(crate) fn repeatable_swap(v: &Observation) -> Option<(usize, bool)> {
         return None;
     }
     let finish = v.offers.iter().position(|o| {
-        o.kind == "choice" && !o.early_answer && crate::choices::closes_selection(o)
+        o.kind == OfferKind::Choice && !o.early_answer && crate::choices::closes_selection(o)
     })?;
     let n = v.servers.iter().map(|s| s.ice.len()).sum::<usize>();
     let targets = v
         .offers
         .iter()
         .filter(|o| {
-            o.kind == "select"
+            o.kind == OfferKind::Select
                 && !o.early_answer
                 && o.card.as_ref().is_some_and(|uid| {
                     v.servers
@@ -86,7 +86,7 @@ impl Seat<'_> {
         let offers = &self.view.offers;
         let decline = offers
             .iter()
-            .position(|o| o.kind == "choice" && o.card.is_none());
+            .position(|o| o.kind == OfferKind::Choice && o.card.is_none());
         let mut defenders = Vec::new();
         for site in &self.view.servers {
             let value = self.exchange_priority(site);

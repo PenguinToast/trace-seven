@@ -138,7 +138,10 @@ fn duplicate_keyhole_targets_survive_reordering_without_disclosing_deck_slots() 
     p.choose(|a| a.kind == "ability" && a.id == Some(id("keyhole").unwrap()));
     for _ in 0..40 {
         let v = p.observe();
-        if v.offers.iter().any(|a| a.pick_purpose == Some("trash")) {
+        if v.offers
+            .iter()
+            .any(|a| a.pick_purpose == Some(PickPurpose::Trash))
+        {
             assert_eq!(v.offers.len(), 3);
             assert!(
                 v.offers

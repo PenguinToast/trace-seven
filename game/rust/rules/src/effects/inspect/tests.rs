@@ -73,8 +73,11 @@ fn inspections_offer_only_eligible_prints_independently_of_opposing_hand_order()
             assert_eq!(offer.id, Some(id(print).unwrap()));
             assert!(offer.card_pick && offer.card.is_none());
             assert_eq!(rows[i]["id"], print);
-            assert_eq!(rows[i]["kind"], offer.kind);
-            assert_eq!(rows[i]["pickPurpose"].as_str(), offer.pick_purpose);
+            assert_eq!(rows[i]["kind"], offer.kind.key());
+            assert_eq!(
+                rows[i]["pickPurpose"].as_str(),
+                offer.pick_purpose.map(crate::terms::PickPurpose::key)
+            );
             assert_eq!(rows[i]["cardPick"], true);
             assert!(rows[i].get("card").is_none());
         }

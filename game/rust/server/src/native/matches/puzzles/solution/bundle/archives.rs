@@ -18,7 +18,7 @@ pub(in super::super) struct Pick {
     steal: Option<bool>,
     tools: Vec<Tool>,
 }
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Tool {
     id: PrintId,
@@ -27,12 +27,34 @@ struct Tool {
     price: i16,
     safe: bool,
     replace: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    remaining: Option<u8>,
 }
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum ToolAction {
     Host,
     Remove,
+}
+
+impl Tool {
+    fn capture(menu: &Menu<'_>, tool: ArchiveTool) -> Option<Self> {
+        let handle = menu.game.trusted_game().uid(tool.uid());
+        let slot = menu.slot_of(&handle)?;
+        (menu.location(&slot)?.print == Some(tool.print)).then_some(Self {
+            id: tool.print,
+            slot,
+            price: tool.price,
+            action: if tool.removes() {
+                ToolAction::Remove
+            } else {
+                ToolAction::Host
+            },
+            safe: tool.safe,
+            replace: tool.replaces(),
+            remaining: tool.multiple(),
+        })
+    }
 }
 
 impl Pick {
@@ -78,25 +100,7 @@ impl Pick {
         let tools = quote
             .tools
             .into_iter()
-            .map(|tool| {
-                let handle = g.uid(tool.source);
-                let slot = menu.slot_of(&handle)?;
-                if menu.location(&slot)?.print != Some(tool.print) {
-                    return None;
-                }
-                Some(Tool {
-                    id: tool.print,
-                    slot,
-                    price: tool.price,
-                    action: if tool.remove {
-                        ToolAction::Remove
-                    } else {
-                        ToolAction::Host
-                    },
-                    safe: tool.safe,
-                    replace: tool.replace,
-                })
-            })
+            .map(|tool| Tool::capture(menu, tool))
             .collect::<Option<_>>()?;
         Some(Self {
             target,
@@ -152,23 +156,26 @@ impl Pick {
             Some(copy) => Some(copy.resolve(v)?),
             None => None,
         };
+        let card = g
+            .corp
+            .discard
+            .iter()
+            .find(|p| p.faceup && g.handle(p) == target)?;
+        let live = g.archives_offer(card.uid)?;
         let tools = self
             .tools
             .iter()
             .map(|t| {
                 let card = v.location(&t.slot)?;
-                let p = g
-                    .rig
+                let tool = live
+                    .tools
                     .iter()
-                    .find(|p| p.faceup && p.id == t.id && card.uid == g.handle(p))?;
-                Some(ArchiveTool {
-                    source: p.uid,
-                    print: t.id,
-                    price: t.price,
-                    replace: t.replace,
-                    remove: matches!(t.action, ToolAction::Remove),
-                    safe: t.safe,
-                })
+                    .find(|tool| g.uid(tool.uid()) == card.uid)?;
+                let mut expected = Tool::capture(v, *tool)?;
+                if t.remaining.is_none() {
+                    expected.remaining = None;
+                }
+                (expected == *t).then_some(*tool)
             })
             .collect::<Option<_>>()?;
         Some((
@@ -189,6 +196,23 @@ pub(super) fn order(
     index: usize,
     picks: Vec<Pick>,
 ) -> Result<Plan> {
+    // Older authored replies could assign a tool once. Multiple picks
+    // require an explicit allowance on every selected row.
+    for pick in &picks {
+        if let Some(source) = &pick.source
+            && !pick
+                .tools
+                .iter()
+                .any(|t| t.slot == source.slot && t.remaining.is_some())
+            && picks
+                .iter()
+                .filter(|p| p.source.as_ref().is_some_and(|s| s.slot == source.slot))
+                .nth(1)
+                .is_some()
+        {
+            return Err(UNAVAILABLE.into());
+        }
+    }
     let requests = picks
         .iter()
         .map(|p| p.resolve(game, v))

@@ -3,6 +3,7 @@
 //! into the policy or log target identities, private options or mode names.
 use serde::Serialize;
 use std::collections::BTreeMap;
+use trace7_rules::observation::PickPurpose;
 use trace7_rules::{DecisionPoint, Game, Piece, observation::Observation};
 
 #[derive(Default, Serialize)]
@@ -129,7 +130,7 @@ impl Audit {
         let key = |o: &trace7_rules::observation::Offer| {
             let side = if v.side.is_corp() { "corp" } else { "runner" };
             let source = super::optional::source(point.game(), v).map_or("-", |id| id.name());
-            let purpose = o.pick_purpose.unwrap_or(o.kind);
+            let purpose = o.pick_purpose.map_or(o.kind.key(), PickPurpose::key);
             format!("{side} {} {source} {purpose}", v.phase)
         };
         let count = |counts: &mut BTreeMap<String, Hit>, key| {

@@ -184,7 +184,7 @@ impl Seat<'_> {
             return;
         }
         for (first, a) in self.view.offers.iter().enumerate() {
-            if a.kind != "ability"
+            if a.kind != OfferKind::Ability
                 || a.secondary
                 || a.early_answer
                 || a.play_warning
@@ -209,7 +209,7 @@ impl Seat<'_> {
                         && !rules(*r).is_some_and(|d| d.requires_first_action())
                 })
                 .flat_map(|run| {
-                    let basic = (run.kind == "run")
+                    let basic = (run.kind == OfferKind::Run)
                         .then_some(run.server.as_deref())
                         .flatten();
                     let others = runs::run_plan(run)

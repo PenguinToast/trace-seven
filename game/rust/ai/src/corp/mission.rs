@@ -61,9 +61,13 @@ impl Seat<'_> {
         if matches!(m.progress, Progress::Seal(..)) {
             let wanted = (4 - self.view.corp.points).min(2);
             match a.kind {
-                "play" if id == Some("hedge_fund") && self.credits <= 6 => return Some(220),
-                "play" if ice && self.credits < 6 && roots().any(agenda) => return Some(0),
-                "draw"
+                OfferKind::Play if id == Some("hedge_fund") && self.credits <= 6 => {
+                    return Some(220);
+                }
+                OfferKind::Play if ice && self.credits < 6 && roots().any(agenda) => {
+                    return Some(0);
+                }
+                OfferKind::Draw
                     if self.view.corp.deck > 4
                         && self.hand.len() as i64 <= self.view.corp.limit
                         && !self.hand.iter().any(|p| {
@@ -78,17 +82,17 @@ impl Seat<'_> {
         }
         if let Progress::Fraud(0..=2, _) = m.progress {
             match (a.kind, id) {
-                ("play", Some("public_trail")) => return Some(150),
-                ("play", Some("oppo_research")) => return Some(210),
+                (OfferKind::Play, Some("public_trail")) => return Some(150),
+                (OfferKind::Play, Some("oppo_research")) => return Some(210),
                 _ => (),
             }
         }
-        if hold && matches!(a.kind, "draw" | "credit" | "rez") {
+        if hold && matches!(a.kind, OfferKind::Draw | OfferKind::Credit | OfferKind::Rez) {
             let site = self.server(m.targets.first()?);
             let need = self.guard(site, i64::MAX / 2).paid;
             match a.kind {
-                "credit" if self.credits < need => return Some(79),
-                "draw"
+                OfferKind::Credit if self.credits < need => return Some(79),
+                OfferKind::Draw
                     if self.view.corp.deck > 4
                         && site.ice.len() < 3
                         && self.credits >= need
@@ -99,7 +103,7 @@ impl Seat<'_> {
                 {
                     return Some(78);
                 }
-                "rez"
+                OfferKind::Rez
                     if attacked.is_some_and(|s| s.id != site.id)
                         && self.credits - a.rez_pool_cost() < need =>
                 {
@@ -108,7 +112,7 @@ impl Seat<'_> {
                 _ => (),
             }
         }
-        if a.kind != "play" {
+        if a.kind != OfferKind::Play {
             return None;
         }
         let name = a.server.as_deref()?;

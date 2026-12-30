@@ -86,10 +86,10 @@ impl Seat<'_> {
             if let Some((source, cost)) = self.shift_past(current, next) {
                 let choice = menu
                     .iter()
-                    .position(|a| a.kind == "select" && a.card.as_ref() == Some(&next.uid))
+                    .position(|a| a.kind == OfferKind::Select && a.card.as_ref() == Some(&next.uid))
                     .or_else(|| {
                         menu.iter().position(|a| {
-                            a.kind == "ability"
+                            a.kind == OfferKind::Ability
                                 && a.card.as_deref() == Some(source)
                                 && a.credit_cost == cost
                         })
@@ -103,7 +103,7 @@ impl Seat<'_> {
             return None;
         }
         menu.iter().position(|a| {
-            a.kind == "ability"
+            a.kind == OfferKind::Ability
                 && a.pump_strength == 0
                 && rules(a).and_then(|d| infection(d, current)) == Some(a.credit_cost)
         })

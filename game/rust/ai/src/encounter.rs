@@ -596,7 +596,7 @@ impl Seat<'_> {
                 return v
                     .offers
                     .iter()
-                    .position(|a| a.kind == "continue")
+                    .position(|a| a.kind == OfferKind::Continue)
                     .map(|i| (LayerCost::paid(), i));
             }
             v.offers
@@ -604,7 +604,7 @@ impl Seat<'_> {
                 .enumerate()
                 .filter_map(|(i, a)| {
                     let q = a.break_quote.as_deref()?;
-                    if !matches!(a.kind, "ability" | "runner-ability")
+                    if !matches!(a.kind, OfferKind::Ability | OfferKind::RunnerAbility)
                         || a.early_answer
                         || a.auto_break
                         || q.ice != ice.uid
@@ -682,7 +682,7 @@ impl Seat<'_> {
     /// of breaks. The initial price can be just the minimum bid. Compare
     /// the full cost, including further activations, with automatic breaks.
     pub(super) fn combined_break(&self, action: &Offer) -> Option<i64> {
-        if self.corp() || self.view.phase != "encounter-ice" || action.kind != "ability" {
+        if self.corp() || self.view.phase != "encounter-ice" || action.kind != OfferKind::Ability {
             return None;
         }
         let tool = self.rig().find(|p| Some(&p.uid) == action.card.as_ref())?;
@@ -786,7 +786,7 @@ impl Seat<'_> {
         };
         let clicks = i64::from(quote.rate.clicks);
         if clicks > 0
-            && action.kind == "runner-ability"
+            && action.kind == OfferKind::RunnerAbility
             && action.credit_cost == 0
             && self.ice().is_some_and(|ice| {
                 action.card.as_ref() == Some(&ice.uid) && self.click_to_keep_steal(ice)
@@ -1124,7 +1124,7 @@ impl Seat<'_> {
         if v.runner.deck > 0
             && v.runner.draw_limit != Some(0)
             && let Some(i) = v.offers.iter().position(|a| {
-                a.kind == "ability"
+                a.kind == OfferKind::Ability
                     && a.direct_ability()
                         .is_some_and(|b| matches!(b.effects(), [Effect::Draw(1..)]))
             })
@@ -1133,7 +1133,7 @@ impl Seat<'_> {
         }
         let next = ice.subs.iter().find(|r| r.unresolved())?;
         if next.effect.end == Some("run") && next.effect.damage.is_none() {
-            v.offers.iter().position(|a| a.kind == "continue")
+            v.offers.iter().position(|a| a.kind == OfferKind::Continue)
         } else {
             None
         }
@@ -1163,7 +1163,11 @@ impl Seat<'_> {
         {
             return None;
         }
-        let advance = self.view.offers.iter().position(|a| a.kind == "continue")?;
+        let advance = self
+            .view
+            .offers
+            .iter()
+            .position(|a| a.kind == OfferKind::Continue)?;
         let hit = tolls::layer_damage(ice);
         let funds = self.runner_funds(site);
         let (fee, cards, clicks) = if let Some(p) = self.encounter_payment(ice, BreakGoal::Access) {
@@ -1523,7 +1527,7 @@ mod tests {
         });
         v.offers = vec![
             Offer {
-                kind: "ability",
+                kind: OfferKind::Ability,
                 break_quote: Some(Box::new(trace7_rules::observation::ObservedBreak {
                     rate: trace7_rules::terms::BreakRate {
                         clicks: 1,
@@ -1536,7 +1540,7 @@ mod tests {
                 ..Default::default()
             },
             Offer {
-                kind: "continue",
+                kind: OfferKind::Continue,
                 ..Default::default()
             },
         ];
@@ -1559,7 +1563,7 @@ mod tests {
         assert_eq!(pick(&v, ARCHITECT), 1);
         v.corp.hand_size = 1;
         v.offers.push(Offer {
-            kind: "dynamic-ability",
+            kind: OfferKind::DynamicAbility,
             auto_break: true,
             credit_cost: 6,
             ..Default::default()

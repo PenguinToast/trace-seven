@@ -1349,7 +1349,7 @@ impl Seat<'_> {
         {
             return menu.iter().position(|a| {
                 a.card.as_deref() == Some(source)
-                    && a.kind == "ability"
+                    && a.kind == OfferKind::Ability
                     && a.direct_ability()
                         .is_some_and(|b| match (b.cost, b.encounter()) {
                             (Cost::TakeTags(_), Some(Encounter::Weaken(_))) => pay.tags > 0,
@@ -1370,7 +1370,7 @@ impl Seat<'_> {
                 .view
                 .offers
                 .iter()
-                .position(|a| a.kind == "ability" && rules(a).is_some_and(weakener));
+                .position(|a| a.kind == OfferKind::Ability && rules(a).is_some_and(weakener));
         }
         if let Some((source, name)) = pay.grant {
             if self.view.phase == "choice"
@@ -1393,7 +1393,7 @@ impl Seat<'_> {
             }
             return menu.iter().position(|a| {
                 a.card.as_deref() == Some(source)
-                    && (a.kind == "ability" || a.auto_break)
+                    && (a.kind == OfferKind::Ability || a.auto_break)
                     && if pay.price.credits > 0 && pay.power > 0 && pay.tool.is_none() {
                         a.pump_strength > 0
                     } else {
@@ -1403,7 +1403,7 @@ impl Seat<'_> {
         }
         if pay.printed {
             return menu.iter().position(|a| {
-                a.kind == "runner-ability"
+                a.kind == OfferKind::RunnerAbility
                     && a.card.as_deref() == Some(&ice.uid)
                     && a.direct_break().is_some()
             });

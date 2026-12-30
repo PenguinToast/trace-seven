@@ -142,7 +142,7 @@ const action = shape({
   mode: opt(v => text(v) || integer(v)),
   access: opt(oneOf('steal', 'leave', 'trash', 'ability')), accessSource: opt(text), accessUid: opt(token), answer: opt(bool),
   archives: opt(shape({ safe: bool, steal: opt(v => v === true), tools: list(shape({
-    uid: token, id: card, action: oneOf('host', 'remove'), price: count, safe: bool, replace: bool,
+    uid: token, id: card, action: oneOf('host', 'remove'), price: count, safe: bool, replace: bool, remaining: opt(ordinal),
   })) })),
   abilityIndex: opt(integer), deckPosition: opt(count), pickByTitle: opt(bool),
   fullBreakActivation: opt(bool), breakQuote: opt(shape(breakQuote)),

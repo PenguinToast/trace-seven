@@ -79,7 +79,7 @@ impl Seat<'_> {
                 && self.clicks >= 2
                 && let Some(a) = self.view.offers.iter().find(|a| {
                     a.id == Some(id)
-                        && a.kind == "play"
+                        && a.kind == OfferKind::Play
                         && !a.play_warning
                         && !a.secondary
                         && cost(a) + price <= self.credits
@@ -208,7 +208,11 @@ impl Seat<'_> {
     /// regular emergency installer available if no lasting tool helps.
     pub(crate) fn run_trojan(&self, offer: &Offer) -> Option<(&Seen, &Seen)> {
         let v = self.view;
-        if self.level != ARCHITECT || self.corp() || offer.kind != "ability" || offer.play_warning {
+        if self.level != ARCHITECT
+            || self.corp()
+            || offer.kind != OfferKind::Ability
+            || offer.play_warning
+        {
             return None;
         }
         let [
@@ -295,7 +299,7 @@ impl Seat<'_> {
         let pick = |id| {
             v.offers
                 .iter()
-                .position(|a| a.pick_purpose == Some("install") && a.id == Some(id))
+                .position(|a| a.pick_purpose == Some(PickPurpose::Install) && a.id == Some(id))
         };
         if v.phase == "choice" {
             if let Some((id, price)) = self.encounter_install(ice, &accounts.program) {
@@ -333,7 +337,9 @@ impl Seat<'_> {
                     .offers
                     .iter()
                     .enumerate()
-                    .filter(|(_, a)| a.pick_purpose == Some("install") && !a.play_warning)
+                    .filter(|(_, a)| {
+                        a.pick_purpose == Some(PickPurpose::Install) && !a.play_warning
+                    })
                     .filter_map(|(i, a)| {
                         let price = self
                             .deployed_price(ice, self.new_install(a.id?), discount.into(), false)?
@@ -350,7 +356,7 @@ impl Seat<'_> {
                 return Some(index);
             }
             if v.offers.iter().any(|a| {
-                a.pick_purpose == Some("install")
+                a.pick_purpose == Some(PickPurpose::Install)
                     && a.card
                         .as_ref()
                         .is_some_and(|uid| self.hand.iter().any(|p| p.uid == *uid))
@@ -360,7 +366,7 @@ impl Seat<'_> {
             return None;
         }
         v.offers.iter().position(|a| {
-            if a.kind != "ability" {
+            if a.kind != OfferKind::Ability {
                 return false;
             }
             let Some(d) = rules(a) else {

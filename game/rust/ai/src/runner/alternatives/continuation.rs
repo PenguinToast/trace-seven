@@ -103,11 +103,9 @@ impl Seat<'_> {
             let due_now =
                 site.id.starts_with("remote") && self.score_time(site, p, id, after) == Some(1);
             let d = definition(id)?;
-            let offer = self
-                .view
-                .offers
-                .iter()
-                .find(|a| a.kind == "run" && a.server.as_deref() == Some(site.id.as_str()));
+            let offer = self.view.offers.iter().find(|a| {
+                a.kind == OfferKind::Run && a.server.as_deref() == Some(site.id.as_str())
+            });
             let price = offer.and_then(|a| {
                 if value <= 0
                     || !site.ice.is_empty() && variable_breaks
@@ -178,7 +176,7 @@ impl Seat<'_> {
                 let basic = first
                     || at.turn == 0
                         && claimed == 0
-                        && opening.is_some_and(|(a, _, _)| a.kind != "run");
+                        && opening.is_some_and(|(a, _, _)| a.kind != OfferKind::Run);
                 let (mut entry, mut extra) = runs::entry_fees(self.view, site, first, basic);
                 if first {
                     entry = entry.max(cost(offer));

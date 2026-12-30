@@ -1,4 +1,5 @@
 use super::*;
+use trace7_live::manual::observation::{AccessKind, OfferKind};
 
 fn id(c: &trace7_live::manual::observation::Card) -> Option<&'static str> {
     c.id.map(|i| i.name())
@@ -128,21 +129,21 @@ fn the_hq_trace_lesson_spends_bad_publicity_and_leaves_two_clicks_to_clear_tags(
                 tags.push(now);
             }
             match a.kind {
-                "run" => {
+                OfferKind::Run => {
                     assert_eq!(view["corp"]["badPub"], 1);
                     assert_eq!(view["run"]["credits"], 1);
                     assert_eq!(runner["credits"], 5);
                 }
-                "dynamic-ability" => {
+                OfferKind::DynamicAbility => {
                     assert_eq!(view["run"]["credits"], 0);
                     assert_eq!(runner["credits"], 4);
                     assert_eq!(runner["tags"], 1);
                 }
-                "remove-tag" => {
+                OfferKind::RemoveTag => {
                     assert_eq!(runner["clicks"], v.runner.clicks - 1);
                     assert_eq!(runner["credits"], v.runner.credits - 2);
                 }
-                _ if a.access == Some("steal") => {
+                _ if a.access == Some(AccessKind::Steal) => {
                     assert_eq!(runner["scored"][0]["id"], "tomorrows_headline");
                     assert_eq!(runner["tags"], 2);
                     assert_eq!(runner["clicks"], 2);
@@ -372,7 +373,7 @@ fn starter_remote_attack_can_draw_to_safety_and_still_afford_a_steal() {
                 (0, 3, 6)
             );
             assert_eq!(v.focus.as_ref().and_then(id), Some("nico_campaign"));
-            assert_eq!(a.access, Some("trash"));
+            assert_eq!(a.access, Some(AccessKind::Trash));
             assert_eq!(trace7_ai::choose(&v, 2).unwrap(), i);
         }
         w.submit(w.pick(i)).unwrap();
@@ -415,7 +416,7 @@ fn starter_remote_attack_can_draw_to_safety_and_still_afford_a_steal() {
             .position(|a| {
                 a.kind == kind
                     && (kind != "run" || a.server.as_deref() == Some("remote1"))
-                    && (kind != "choice" || a.access == Some("steal"))
+                    && (kind != "choice" || a.access == Some(AccessKind::Steal))
             })
             .unwrap_or_else(|| panic!("No {kind} at {}", here.phase));
         w.play(w.pick(i));

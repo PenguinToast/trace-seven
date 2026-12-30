@@ -179,7 +179,10 @@ impl Seat<'_> {
     /// Value the advancement on the selected copy. Wait for a second
     /// counter before exposing it unless this run threatens that server.
     pub(super) fn advancement_bank(&self, a: &Offer) -> Option<i64> {
-        if !matches!(a.kind, "advance" | "rez" | "ability") {
+        if !matches!(
+            a.kind,
+            OfferKind::Advance | OfferKind::Rez | OfferKind::Ability
+        ) {
             return None;
         }
         let d = rules(a)?;
@@ -198,7 +201,7 @@ impl Seat<'_> {
         };
         let threatened = self.view.run.as_ref().is_some_and(|r| r.server == site.id);
         Some(match a.kind {
-            "ability" if n > 0 => {
+            OfferKind::Ability if n > 0 => {
                 let counters = i16::try_from(n).ok()?;
                 let offered = a.direct_ability()?.advancement_cash_out(counters)?;
                 if offered == d.advancement_cash_out(counters)? {
@@ -207,12 +210,12 @@ impl Seat<'_> {
                     0
                 }
             }
-            "rez" if n >= 2 || n > 0 && (threatened || self.credits == 0) => 90,
-            "advance" if n < 2 && self.credits < 9 && rate - cost(a) > 1 => {
+            OfferKind::Rez if n >= 2 || n > 0 && (threatened || self.credits == 0) => 90,
+            OfferKind::Advance if n < 2 && self.credits < 9 && rate - cost(a) > 1 => {
                 self.net_income_priority(rate - cost(a))
             }
-            "advance" if n == 0 => 60,
-            "advance" if n == 1 => 44,
+            OfferKind::Advance if n == 0 => 60,
+            OfferKind::Advance if n == 1 => 44,
             _ => 0,
         })
     }
@@ -296,7 +299,7 @@ impl Seat<'_> {
             // beat the only way to survive the next mandatory draw.
             return Some(0);
         }
-        if !done && a.pick_purpose != Some("recycle") {
+        if !done && a.pick_purpose != Some(PickPurpose::Recycle) {
             return None;
         }
         let from_asset = self
@@ -318,14 +321,15 @@ impl Seat<'_> {
             {
                 return None;
             }
-            return (a.pick_purpose == Some("recycle") && !a.unselect && agenda(a)).then_some(145);
+            return (a.pick_purpose == Some(PickPurpose::Recycle) && !a.unselect && agenda(a))
+                .then_some(145);
         }
         if done {
             return self
                 .view
                 .offers
                 .iter()
-                .any(|p| p.pick_purpose == Some("recycle"))
+                .any(|p| p.pick_purpose == Some(PickPurpose::Recycle))
                 .then_some(-5);
         }
         if a.unselect {
@@ -389,7 +393,7 @@ impl Seat<'_> {
     }
     pub(super) fn restore_priority(&self, a: &Offer) -> Option<i64> {
         let v = self.view;
-        if a.kind != "select"
+        if a.kind != OfferKind::Select
             || !v
                 .corp
                 .discard
@@ -494,9 +498,9 @@ impl Seat<'_> {
             return false;
         };
         price > i64::from(printed(ice).and_then(|p| p.cost).unwrap_or(0))
-            && v.offers.iter().any(|a| a.kind == "continue")
+            && v.offers.iter().any(|a| a.kind == OfferKind::Continue)
             && v.offers.iter().any(|a| {
-                a.kind == "rez"
+                a.kind == OfferKind::Rez
                     && a.card.as_ref() == Some(&gate.uid)
                     && self.credits - price < a.rez_pool_cost()
             })

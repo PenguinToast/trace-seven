@@ -234,7 +234,7 @@ impl Seat<'_> {
             }
             let price = if fresh {
                 let Some(a) = self.view.offers.iter().find(|a| {
-                    a.kind == "play"
+                    a.kind == OfferKind::Play
                         && legal(a)
                         && a.card.as_ref() == Some(&p.uid)
                         && a.server.as_deref() == Some("new")
@@ -244,7 +244,7 @@ impl Seat<'_> {
                 };
                 cost(a) + due
             } else {
-                if self.offer("advance", p).is_none() {
+                if self.offer(OfferKind::Advance, p).is_none() {
                     continue;
                 }
                 due

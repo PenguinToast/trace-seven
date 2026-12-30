@@ -160,7 +160,7 @@ impl Seat<'_> {
         }
         let offers = &self.view.offers;
         let flexible = |a: &Offer| {
-            a.kind == "ability"
+            a.kind == OfferKind::Ability
                 && a.direct_ability().is_some_and(|b| {
                     b.cost == Cost::Click(1)
                         && b.requirement.is_none()
@@ -176,7 +176,7 @@ impl Seat<'_> {
         let scores = self.menu_scores(menu);
         let draw = offers
             .iter()
-            .position(|a| a.kind == "draw" && !a.early_answer)?;
+            .position(|a| a.kind == OfferKind::Draw && !a.early_answer)?;
         let floor = *scores.iter().max()?;
         if floor <= scores[draw]
             || offers
@@ -187,7 +187,10 @@ impl Seat<'_> {
             return None;
         }
         let stack = self.remaining_stack()?;
-        for a in offers.iter().filter(|a| a.kind == "run" && !a.early_answer) {
+        for a in offers
+            .iter()
+            .filter(|a| a.kind == OfferKind::Run && !a.early_answer)
+        {
             let Some(site) = a.server.as_deref().map(|s| self.server(s)) else {
                 continue;
             };
@@ -276,7 +279,7 @@ impl Seat<'_> {
                 .view
                 .offers
                 .iter()
-                .position(|a| a.kind == "draw" && !a.early_answer);
+                .position(|a| a.kind == OfferKind::Draw && !a.early_answer);
         }
         if self.opponent.is_none()
             || self.clicks < 2
@@ -290,14 +293,14 @@ impl Seat<'_> {
         let offers = &self.view.offers;
         let draw = offers
             .iter()
-            .position(|a| a.kind == "draw" && !a.early_answer)?;
+            .position(|a| a.kind == OfferKind::Draw && !a.early_answer)?;
         // Sequence the action that would win the menu. The generic rank
         // of a run ability need not include its actual breach value.
         let scores = self.menu_scores(menu);
         let best = (0..scores.len()).rev().max_by_key(|&i| scores[i])?;
         let score = scores[best] / 10;
         let best = &offers[best];
-        if best.kind == "run" {
+        if best.kind == OfferKind::Run {
             // One run, even with several destinations, still leaves the
             // remaining clicks free. Draw now when the attack can wait.
             return self
@@ -351,7 +354,7 @@ impl Seat<'_> {
         let mut cash = self.credits - cost(best);
         let mut seen = Vec::new();
         for (a, &rank) in self.view.offers.iter().zip(ranks) {
-            if !matches!(a.kind, "play" | "ability")
+            if !matches!(a.kind, OfferKind::Play | OfferKind::Ability)
                 || action_clicks(a) == 0
                 || !a.run_targets.is_empty()
                 || cost(a) > cash
@@ -541,7 +544,7 @@ impl Seat<'_> {
     /// including waivers and restricted pools. A hypothetical program
     /// uses the same allocation over the surviving rig.
     pub(super) fn needs_release(&self, a: &Offer, print: &Card) -> bool {
-        if a.kind == "play" && a.card.is_some() {
+        if a.kind == OfferKind::Play && a.card.is_some() {
             return matches!(a.interaction, Some(Interaction::ReleaseProgram(_)));
         }
         a.id.or_else(|| trace7_rules::id(&print.id).ok())
@@ -573,9 +576,9 @@ impl Seat<'_> {
         }
         let mut step = Step::default();
         match a.kind {
-            "credit" => step.income = 1,
-            "draw" if self.view.runner.deck > 0 => step.draw = 1,
-            "ability" => {
+            OfferKind::Credit => step.income = 1,
+            OfferKind::Draw if self.view.runner.deck > 0 => step.draw = 1,
+            OfferKind::Ability => {
                 let p = self.rig().find(|p| a.card.as_deref() == Some(&p.uid))?;
                 // This short setup quotes only cash. The full first
                 // action forecast handles a voluntary tag and purchase.
@@ -595,7 +598,7 @@ impl Seat<'_> {
                     matches!(payout, Payout::FromCounters(_)) && gain == p.counters.credit;
                 step.income = gain - cost(a);
             }
-            "play" => {
+            OfferKind::Play => {
                 let p = self
                     .hand
                     .iter()
@@ -664,8 +667,10 @@ impl Seat<'_> {
         let two = self.level == ARCHITECT && self.clicks > 2;
         let draw = offers
             .iter()
-            .position(|p| p.kind == "draw" && !p.early_answer);
-        let can_bank = offers.iter().any(|p| p.kind == "credit" && !p.early_answer);
+            .position(|p| p.kind == OfferKind::Draw && !p.early_answer);
+        let can_bank = offers
+            .iter()
+            .any(|p| p.kind == OfferKind::Credit && !p.early_answer);
         let one_draw = self.available_draws(1);
         let two_draws = if two && draw.is_some() {
             self.available_draws(2)
@@ -859,7 +864,7 @@ impl Seat<'_> {
             let Some(name) = a
                 .server
                 .as_deref()
-                .filter(|_| a.kind == "run" && !a.early_answer)
+                .filter(|_| a.kind == OfferKind::Run && !a.early_answer)
             else {
                 continue;
             };
@@ -952,7 +957,7 @@ impl Seat<'_> {
         let Interaction::ReleaseProgram(choices) = a.interaction.as_ref()? else {
             return None;
         };
-        if a.kind != "play"
+        if a.kind != OfferKind::Play
             || self.clicks < 2
             || self.level == APPRENTICE
             || self.view.phase != "action"
@@ -973,7 +978,7 @@ impl Seat<'_> {
             .view
             .offers
             .iter()
-            .filter(|o| o.kind == "run" && !o.early_answer)
+            .filter(|o| o.kind == OfferKind::Run && !o.early_answer)
         {
             let Some(name) = run.server.as_deref() else {
                 continue;
@@ -1108,7 +1113,7 @@ impl Seat<'_> {
         let mut best = None;
         for site in &self.view.servers {
             let Some(run) = self.view.offers.iter().find(|a| {
-                a.kind == "run" && !a.early_answer && a.server.as_ref() == Some(&site.id)
+                a.kind == OfferKind::Run && !a.early_answer && a.server.as_ref() == Some(&site.id)
             }) else {
                 continue;
             };
@@ -1287,7 +1292,7 @@ impl Seat<'_> {
                 }
             }
             let attack = event.map(|p| Offer {
-                kind: "play",
+                kind: OfferKind::Play,
                 id: via,
                 card: Some(p.uid.clone()),
                 ..Default::default()
@@ -1302,7 +1307,9 @@ impl Seat<'_> {
             let first = &self.view.offers[line.first];
             let parameter = step
                 .install
-                .filter(|tool| first.kind == "play" && first.card.as_ref() == Some(&tool.uid))
+                .filter(|tool| {
+                    first.kind == OfferKind::Play && first.card.as_ref() == Some(&tool.uid)
+                })
                 .and_then(|tool| {
                     tool.marked_ice
                         .clone()

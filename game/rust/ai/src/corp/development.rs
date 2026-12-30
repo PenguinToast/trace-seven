@@ -21,10 +21,10 @@ impl Seat<'_> {
                 continue;
             }
             let group = match a.kind {
-                "credit" => 0,
-                "draw" => 1,
-                "ability" | "play" if self.cash_gain(a) > 0 => 0,
-                "play" | "rez" => match printed(a).map(|c| c.kind) {
+                OfferKind::Credit => 0,
+                OfferKind::Draw => 1,
+                OfferKind::Ability | OfferKind::Play if self.cash_gain(a) > 0 => 0,
+                OfferKind::Play | OfferKind::Rez => match printed(a).map(|c| c.kind) {
                     Some(Kind::Ice) => 2,
                     Some(Kind::Asset | Kind::Upgrade) => 3,
                     Some(Kind::Agenda) => 4,
@@ -52,7 +52,7 @@ impl Seat<'_> {
     /// a central to a winning steal. Leave earlier actions to the
     /// normal income and setup comparisons while recovery is possible.
     pub(super) fn development_exposure(&self, a: &Offer) -> f64 {
-        if self.clicks != 1 || a.kind != "play" || cost(a) <= 0 || self.cash_gain(a) > 0 {
+        if self.clicks != 1 || a.kind != OfferKind::Play || cost(a) <= 0 || self.cash_gain(a) > 0 {
             return 0.;
         }
         let bank = self.credits - cost(a);
@@ -145,7 +145,10 @@ impl Seat<'_> {
                 if room.id == "hq"
                     && v.corp.deck > 1
                     && (self.hand.len() as i64) < v.corp.limit
-                    && let Some(i) = v.offers.iter().position(|a| legal(a) && a.kind == "draw")
+                    && let Some(i) = v
+                        .offers
+                        .iter()
+                        .position(|a| legal(a) && a.kind == OfferKind::Draw)
                     && ranks[i] > 0.
                     && let Some(saved) = self.dilution(before)
                     && saved > 0.
@@ -160,7 +163,7 @@ impl Seat<'_> {
             if room.id == "hq" {
                 if let Some(i) = first {
                     let a = &v.offers[i];
-                    if a.kind == "purge" && self.purge_hq().is_some_and(|n| n > 0) {
+                    if a.kind == OfferKind::Purge && self.purge_hq().is_some_and(|n| n > 0) {
                         add(i, exposure * stake);
                     }
                     if self.clicks > action_clicks(a)
@@ -192,7 +195,7 @@ impl Seat<'_> {
                         .iter()
                         .enumerate()
                         .filter_map(|(i, a)| {
-                            if (a.kind == "play") != card || a.prior_actions != 0 {
+                            if (a.kind == OfferKind::Play) != card || a.prior_actions != 0 {
                                 return None;
                             }
                             let gain = self.cash_gain(a);
@@ -259,7 +262,7 @@ impl Seat<'_> {
                 .enumerate()
                 .filter(|(_, a)| {
                     legal(a)
-                        && a.kind == "play"
+                        && a.kind == OfferKind::Play
                         && a.server.as_deref() == Some(room.id.as_str())
                         && printed(*a).is_some_and(|c| c.kind == Kind::Ice)
                 })

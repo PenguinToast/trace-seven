@@ -247,7 +247,10 @@ impl Seat<'_> {
         ) {
             return None;
         }
-        self.view.offers.iter().position(|a| a.kind == "continue")
+        self.view
+            .offers
+            .iter()
+            .position(|a| a.kind == OfferKind::Continue)
     }
 
     fn compare_subset(

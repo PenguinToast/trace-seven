@@ -45,7 +45,7 @@ impl Seat<'_> {
         for (i, a) in tools.iter().enumerate() {
             let Some(slot) = a.held else { continue };
             let install = offers.iter().position(|offer| {
-                offer.kind == "play"
+                offer.kind == OfferKind::Play
                     && !offer.secondary
                     && offer.card.as_ref() == Some(&self.hand[slot].uid)
             });

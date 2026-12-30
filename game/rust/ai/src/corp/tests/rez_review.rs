@@ -2,6 +2,7 @@
 //! varied independently. No private Runner cards go into the forecast.
 use super::office::{Office, pool};
 use crate::{Seat, decide};
+use trace7_rules::observation::OfferKind;
 use trace7_rules::{
     Action,
     Side::{Corp, Runner},
@@ -16,7 +17,8 @@ fn first(t: &mut Office, credits: i16, listed: &str) -> Offer {
     t.opponent = pool(&[(listed, 1), ("sure_gamble", 8)]);
     // The reference requests only basic actions.
     let mut v = t.observe();
-    v.offers.retain(|a| !matches!(a.kind, "rez" | "ability"));
+    v.offers
+        .retain(|a| !matches!(a.kind, OfferKind::Rez | OfferKind::Ability));
     let i = decide(&v, &t.memory, t.context()).unwrap().index;
     v.offers.swap_remove(i)
 }

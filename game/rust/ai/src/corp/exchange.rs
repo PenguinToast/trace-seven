@@ -146,7 +146,7 @@ impl Seat<'_> {
             return Some(i);
         }
         self.view.offers.iter().enumerate().find_map(|(i, a)| {
-            if !legal(a) || a.kind != "play" && !self.scored_trace(a) {
+            if !legal(a) || a.kind != OfferKind::Play && !self.scored_trace(a) {
                 return None;
             }
             let d = rules(a)?;
@@ -171,7 +171,7 @@ impl Seat<'_> {
         // Both score areas remain unchanged until the second pick.
         let pair = self.score_exchange()?;
         self.view.offers.iter().position(|a| {
-            a.kind == "select"
+            a.kind == OfferKind::Select
                 && a.card
                     .as_ref()
                     .is_some_and(|uid| *uid == pair.give.uid || *uid == pair.take.uid)

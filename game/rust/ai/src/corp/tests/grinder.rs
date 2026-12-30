@@ -4,6 +4,7 @@ use super::{
     office::{Office, pool},
     turn_assets::start,
 };
+use trace7_rules::observation::PickPurpose;
 use trace7_rules::{
     Action, DamageType, Phase,
     Side::{Corp, Runner},
@@ -146,7 +147,7 @@ fn a_non_prison_deck_funds_two_taxed_resource_attacks_through_a_sacrifice() {
     for goal in [2, 1, 0] {
         let a = t.step();
         assert_eq!(
-            (a.kind, a.credit_cost),
+            (a.kind.key(), a.credit_cost),
             if goal == 2 {
                 ("play", 5)
             } else {
@@ -230,16 +231,14 @@ fn without_a_follow_up_remove_income_instead_of_enabling_drawing_or_heap_install
     t.opponent = pool(&[("paperclip", 1), ("ive_had_worse", 1), ("sure_gamble", 3)]);
     t.game.damage(1, DamageType::Net).unwrap();
     let answer = t.step();
-    assert_eq!(answer.pick_purpose, Some("inspectGrip"));
+    assert_eq!(answer.pick_purpose, Some(PickPurpose::InspectGrip));
     assert_eq!(answer.answer, Some(true));
     // The one-effect inspection exposes printed alternatives only.
     let menu = t.observe();
     assert_eq!(menu.offers.len(), 3);
-    assert!(
-        menu.offers
-            .iter()
-            .all(|a| a.card.is_none() && a.id.is_some() && a.pick_purpose == Some("damageTrash"))
-    );
+    assert!(menu.offers.iter().all(|a| a.card.is_none()
+        && a.id.is_some()
+        && a.pick_purpose == Some(PickPurpose::DamageTrash)));
     t.settle();
     assert!(t.game.runner.discard.iter().any(|p| p.uid == money));
     for uid in [program, draw] {

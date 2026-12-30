@@ -23,7 +23,7 @@ impl Seat<'_> {
         self.view
             .offers
             .iter()
-            .position(|a| a.kind == "rez" && a.id.is_some_and(collect_loss))
+            .position(|a| a.kind == OfferKind::Rez && a.id.is_some_and(collect_loss))
     }
 
     /// Invest a click only when a live partner can return more than
@@ -121,7 +121,7 @@ impl Seat<'_> {
     /// first. Charge the account's full price so existing funds are not
     /// spent twice. Ice uses the engine's exact paired quote instead.
     pub(super) fn funded_root(&self, pick: &Offer) -> Option<(i64, usize)> {
-        if self.level != ARCHITECT || pick.kind != "rez" || pick.rez_pool_cost() == 0 {
+        if self.level != ARCHITECT || pick.kind != OfferKind::Rez || pick.rez_pool_cost() == 0 {
             return None;
         }
         let target = pick.id?;
@@ -134,7 +134,7 @@ impl Seat<'_> {
             .iter()
             .enumerate()
             .filter_map(|(i, a)| {
-                if a.kind != "rez" || !legal(a) || a.id == Some(target) {
+                if a.kind != OfferKind::Rez || !legal(a) || a.id == Some(target) {
                     return None;
                 }
                 let source = a.id?;
@@ -171,7 +171,7 @@ impl Seat<'_> {
             return None;
         }
         self.view.offers.iter().enumerate().find_map(|(i, a)| {
-            if !matches!(a.kind, "rez" | "ability") || !legal(a) {
+            if !matches!(a.kind, OfferKind::Rez | OfferKind::Ability) || !legal(a) {
                 return None;
             }
             let Some(crate::income::DevelopmentPayout { clicks, gain, draw }) =
@@ -179,7 +179,7 @@ impl Seat<'_> {
             else {
                 return None;
             };
-            let fee = if a.kind == "rez" {
+            let fee = if a.kind == OfferKind::Rez {
                 a.rez_pool_cost()
             } else {
                 cost(a)
@@ -203,19 +203,20 @@ impl Seat<'_> {
         if let Some(rez) = self.upgrade_before(pick) {
             return Some(rez);
         }
-        let ice = pick.kind == "rez" && printed(pick).is_some_and(|p| p.kind == Kind::Ice);
-        let double = pick.kind == "play"
+        let ice = pick.kind == OfferKind::Rez && printed(pick).is_some_and(|p| p.kind == Kind::Ice);
+        let double = pick.kind == OfferKind::Play
             && pick.server.is_none()
             && pick.click_cost > 1
             && printed(pick).is_some_and(|p| p.has_subtype("double"));
         let times = pick.prior_actions + 1;
-        let creates =
-            self.level == ARCHITECT && pick.kind == "play" && pick.server.as_deref() == Some("new");
+        let creates = self.level == ARCHITECT
+            && pick.kind == OfferKind::Play
+            && pick.server.as_deref() == Some("new");
         if !ice && !double && !creates && times == 1 && pick.click_cost <= 1 {
             return None;
         }
         v.offers.iter().position(|a| {
-            if a.kind != "rez" || !legal(a) || self.credits < cost(a) + cost(pick) {
+            if a.kind != OfferKind::Rez || !legal(a) || self.credits < cost(a) + cost(pick) {
                 return false;
             }
             let Some(id) = a.id else {
@@ -261,7 +262,7 @@ impl Seat<'_> {
     /// Price it as recurring pressure, never as a guaranteed tag.
     fn tag_asset(&self, a: &Offer) -> Option<i64> {
         if self.level != ARCHITECT
-            || !matches!(a.kind, "play" | "rez")
+            || !matches!(a.kind, OfferKind::Play | OfferKind::Rez)
             || printed(a)?.kind != Kind::Asset
         {
             return None;
@@ -278,7 +279,7 @@ impl Seat<'_> {
             return None;
         }
         let tagged = v.runner.effective_tags() > 0;
-        if a.kind == "play" {
+        if a.kind == OfferKind::Play {
             let fee = cost(a) + i64::from(printed(a)?.cost.unwrap_or_default());
             if a.server.as_deref() != Some("new")
                 || self.credits - fee < 3
@@ -324,7 +325,8 @@ impl Seat<'_> {
         if let Some(rank) = self.advancement_bank(a) {
             return Some(rank);
         }
-        if !matches!(a.kind, "rez" | "ability") || printed(a)?.kind != Kind::Asset {
+        if !matches!(a.kind, OfferKind::Rez | OfferKind::Ability) || printed(a)?.kind != Kind::Asset
+        {
             return None;
         }
         let id = a.id?;
@@ -340,7 +342,7 @@ impl Seat<'_> {
             .map(|r| self.server(&r.server));
         let steal = || breach.is_some_and(|s| self.theft_risk(s));
         if self.level == ARCHITECT
-            && a.kind == "rez"
+            && a.kind == OfferKind::Rez
             && v.active.is_corp()
             && self.clicks == 0
             && v.window == Some("response")
@@ -354,7 +356,10 @@ impl Seat<'_> {
         {
             return Some(80);
         }
-        if self.level == ARCHITECT && a.kind == "rez" && Self::observer_trash_hit(id, true) > 0 {
+        if self.level == ARCHITECT
+            && a.kind == OfferKind::Rez
+            && Self::observer_trash_hit(id, true) > 0
+        {
             let imminent = breach.is_some_and(|s| {
                 let used = v
                     .servers
@@ -404,7 +409,7 @@ impl Seat<'_> {
                 },
             );
         }
-        if a.kind != "rez" {
+        if a.kind != OfferKind::Rez {
             return None;
         }
         if d.modifiers.contains(&Modifier::PreventBreakMarked) {

@@ -20,7 +20,7 @@ pub(super) fn relief(a: &Offer) -> Option<Relief> {
 /// Signed tag removal. The larger payment can take a tag instead.
 pub(super) fn change(a: &Offer) -> Option<Relief> {
     use trace7_rules::cards::Response;
-    if a.kind != "ability" || a.early_answer || a.secondary || a.play_warning {
+    if a.kind != OfferKind::Ability || a.early_answer || a.secondary || a.play_warning {
         return None;
     }
     let b = a.direct_ability()?;
@@ -98,7 +98,7 @@ impl Seat<'_> {
             .iter()
             .enumerate()
             .filter(|(_, a)| self.refunds_clear(a))
-            .min_by_key(|(_, a)| a.kind != "ability")
+            .min_by_key(|(_, a)| a.kind != OfferKind::Ability)
             .map(|(i, _)| i)
     }
 
@@ -109,8 +109,8 @@ impl Seat<'_> {
         let refunds =
             |b: &trace7_rules::cards::Ability| click_refund(b).is_some_and(|(_, clear)| clear > 0);
         match a.kind {
-            "ability" => cost(a) == 0 && a.direct_ability().is_some_and(refunds),
-            "play" => {
+            OfferKind::Ability => cost(a) == 0 && a.direct_ability().is_some_and(refunds),
+            OfferKind::Play => {
                 self.clicks >= 2
                     && a.click_cost <= 1
                     && cost(a) <= self.view.runner.basic_remove_tag_cost()
@@ -469,11 +469,11 @@ impl Seat<'_> {
         }
         let remove = choices
             .iter()
-            .position(|a| a.kind == "remove-tag" && !a.early_answer);
+            .position(|a| a.kind == OfferKind::RemoveTag && !a.early_answer);
         let compound = self.compound_clear(tags);
         let alt = compound.map(|(i, _)| i).or_else(|| {
             choices.iter().position(|a| {
-                a.kind == "ability" && ready(a) && a.ability_mode == Some("remove-tag")
+                a.kind == OfferKind::Ability && ready(a) && a.ability_mode == Some("remove-tag")
             })
         });
         // A modal event can clear the entire stack without first
@@ -481,7 +481,7 @@ impl Seat<'_> {
         // if a single basic removal does the same work for no more.
         if let Some(i) = choices.iter().position(|a| {
             ready(a)
-                && a.kind == "play"
+                && a.kind == OfferKind::Play
                 && a.click_cost <= 1
                 && (need > 1 || alt.is_none() && remove.is_none_or(|i| cost(a) < cost(&choices[i])))
                 && rules(a)
@@ -509,9 +509,11 @@ impl Seat<'_> {
                 return Some(action);
             }
             if clears <= self.clicks {
-                return alt
-                    .or(remove)
-                    .or_else(|| choices.iter().position(|a| a.kind == "credit" && ready(a)));
+                return alt.or(remove).or_else(|| {
+                    choices
+                        .iter()
+                        .position(|a| a.kind == OfferKind::Credit && ready(a))
+                });
             }
         }
         if clears < self.clicks {
@@ -528,7 +530,7 @@ impl Seat<'_> {
             && !self.partial_clear_helps(tags)
             && let Some(draw) = choices
                 .iter()
-                .position(|a| a.kind == "draw" && !a.early_answer)
+                .position(|a| a.kind == OfferKind::Draw && !a.early_answer)
         {
             return Some(draw);
         }
@@ -559,7 +561,7 @@ impl Seat<'_> {
         {
             return choices
                 .iter()
-                .position(|a| a.kind == "draw" && !a.early_answer);
+                .position(|a| a.kind == OfferKind::Draw && !a.early_answer);
         }
         if self.opponent.is_some() && clears > self.clicks && !self.partial_clear_helps(tags) {
             return None;
@@ -569,7 +571,7 @@ impl Seat<'_> {
             .or_else(|| {
                 choices
                     .iter()
-                    .position(|a| a.kind == "credit" && !a.early_answer)
+                    .position(|a| a.kind == OfferKind::Credit && !a.early_answer)
             })
     }
     pub(crate) fn tag_priority(&self) -> i64 {
@@ -699,7 +701,7 @@ impl Seat<'_> {
             .offers
             .iter()
             .position(|a| {
-                if a.kind != "run" || a.secondary || a.play_warning || a.early_answer {
+                if a.kind != OfferKind::Run || a.secondary || a.play_warning || a.early_answer {
                     return false;
                 }
                 let Some(dest) = a.server.as_deref() else {
@@ -721,7 +723,7 @@ impl Seat<'_> {
                 self.view
                     .offers
                     .iter()
-                    .position(|a| a.kind == "draw" && !a.early_answer)
+                    .position(|a| a.kind == OfferKind::Draw && !a.early_answer)
             })
     }
 }

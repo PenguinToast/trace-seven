@@ -13,6 +13,7 @@ pub mod row;
 #[cfg(test)]
 mod tests;
 mod wire;
+pub use crate::terms::{AccessKind, OfferKind, PickPurpose, RowAction};
 pub use row::Consequence;
 pub mod simulation;
 pub use trace7_heist::{
@@ -887,7 +888,7 @@ pub struct Offer {
     pub granted_by: Option<Box<(String, Option<usize>)>>,
     pub alternative: Option<Box<Alternative>>,
     pub deck_position: Option<usize>,
-    pub kind: &'static str,
+    pub kind: OfferKind,
     pub id: Option<PrintId>,
     pub card: Option<String>,
     pub server: Option<String>,
@@ -895,8 +896,8 @@ pub struct Offer {
     pub amount: Option<i64>,
     pub answer: Option<bool>,
     pub interaction: Option<Interaction>,
-    pub pick_purpose: Option<&'static str>,
-    pub access: Option<&'static str>,
+    pub pick_purpose: Option<PickPurpose>,
+    pub access: Option<AccessKind>,
     pub access_source: bool,
     /// Optional tool activation versus the installed target's additional tax.
     pub trash_grip: u8,
@@ -936,7 +937,7 @@ pub struct Offer {
     pub ice_types: Option<u8>,
     /// What the actor is doing to the row, independent of the row's text.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub sub_operation: Option<&'static str>,
+    pub sub_operation: Option<RowAction>,
     pub sub_index: Option<usize>,
     pub row: Row,
 }
@@ -964,7 +965,7 @@ impl Offer {
 
     pub fn advances_target(&self) -> bool {
         matches!(self.interaction, Some(Interaction::PlaceAdvancement(_)))
-            || self.pick_purpose == Some("advance")
+            || self.pick_purpose == Some(PickPurpose::Advance)
     }
 
     pub fn direct_ability(&self) -> Option<&'static trace7_cards::Ability> {
@@ -978,8 +979,8 @@ impl Offer {
     /// destination prompt instead uses the already resolved instruction.
     pub fn run_start(&self) -> Option<trace7_cards::RunStep> {
         match self.kind {
-            "play" => crate::definition(self.id?)?.play_runs().next(),
-            "ability" => self.direct_ability()?.runs().next(),
+            OfferKind::Play => crate::definition(self.id?)?.play_runs().next(),
+            OfferKind::Ability => self.direct_ability()?.runs().next(),
             _ => None,
         }
     }

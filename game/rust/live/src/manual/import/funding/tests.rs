@@ -611,7 +611,7 @@ fn an_emptied_bank_and_equal_final_balances_do_not_erase_which_activation_used_t
 fn paid_access_binds_the_actual_target_and_two_same_print_accounts() {
     let mut game = starter("trash-allocation");
     game.set_manual_funding([false, true]);
-    let g = &mut game.game;
+    let trace7_rules::DecisionSnapshot { game: g, menu } = game.point.fixture_mut();
     g.phase = Phase::Action;
     g.active = Side::Runner;
     g.side = Side::Runner;
@@ -635,11 +635,8 @@ fn paid_access_binds_the_actual_target_and_two_same_print_accounts() {
     });
     g.apply(Action::Run("remote1".into())).unwrap();
     for _ in 0..32 {
-        game.menu = g.actions();
-        if game
-            .menu
-            .contains(&Action::Encounter(trace7_rules::run::Choice::Trash(4)))
-        {
+        *menu = g.actions();
+        if menu.contains(&Action::Encounter(trace7_rules::run::Choice::Trash(4))) {
             break;
         }
         g.apply(Action::Continue).unwrap();

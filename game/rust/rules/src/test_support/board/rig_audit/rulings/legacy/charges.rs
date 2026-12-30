@@ -101,6 +101,12 @@ fn street_magic_collects_the_complete_order_before_the_first_fired_instruction()
             prompts += 1;
             assert!(b.game.run.as_ref().unwrap().subs.iter().all(|r| !r.fired));
             assert_eq!(offers.len(), 4 - prompts);
+            let actor = b.game.observe(b.game.side, &b.game.actions()).unwrap();
+            assert!(actor.offers.iter().all(|o| {
+                o.sub_operation == Some(crate::terms::RowAction::Order)
+                    && o.sub_index.is_none()
+                    && o.pick_purpose.is_none()
+            }));
             b.choose_index(0, None);
         } else {
             step(&mut b, &[]);

@@ -2957,5 +2957,12 @@
     "changes": [
       "In Skirmish, if the bot moves just as you press Pause next, the game now pauses at your next chance to act."
     ]
+  },
+  {
+    "id": "archives-steal-reactions",
+    "title": "Stealing from Archives",
+    "changes": [
+      "When you access cards in order in Archives, the game now pauses before you steal an agenda if a rezzed card could react to the steal."
+    ]
   }
 ]

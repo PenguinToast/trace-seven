@@ -4,6 +4,7 @@ use super::super::{Side, board};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use trace7_live::manual::observation::{Card, Observation, Offer, Row};
+use trace7_live::manual::observation::{OfferKind, PickPurpose};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -76,7 +77,7 @@ impl Selector {
         };
         let action = match &self.kind {
             Some(Action::BreakAll) => a.auto_break,
-            Some(Action::Kind(kind)) => kind == a.kind,
+            Some(Action::Kind(kind)) => kind == a.kind.key(),
             None => true,
         };
         action
@@ -86,9 +87,10 @@ impl Selector {
             && eq(&self.phase, Some(v.phase))
             && eq(&self.run_server, v.run.as_ref().map(|r| r.server.as_str()))
             && eq(&self.mode, a.mode.as_deref())
-            && eq(&self.pick_purpose, a.pick_purpose)
+            && eq(&self.pick_purpose, a.pick_purpose.map(PickPurpose::key))
             && self.answer.is_none_or(|yes| a.answer == Some(yes))
-            && (self.access.is_none() || (!a.access_source && eq(&self.access, a.access)))
+            && (self.access.is_none()
+                || (!a.access_source && eq(&self.access, a.access.map(|op| op.key()))))
     }
 }
 
@@ -184,7 +186,7 @@ impl Step {
             .enumerate()
             .filter(|(_, a)| {
                 if self.allow == Some(Alternative::RetryArchives) && v.run.is_none() {
-                    a.kind == "run" && a.server.as_deref() == Some("archives")
+                    a.kind == OfferKind::Run && a.server.as_deref() == Some("archives")
                 } else {
                     self.pick.matches(v, a)
                 }
@@ -220,16 +222,16 @@ impl Step {
         let clicks = v.runner.clicks;
         let id = a.id.map(|id| id.name());
         self.allow.as_ref().is_some_and(|alt| match alt {
-            Alternative::Credit => a.kind == "credit",
-            Alternative::ExtraCredit => a.kind == "credit" && clicks > 1,
-            Alternative::RetryArchives => a.kind == "continue" && clicks > 0,
+            Alternative::Credit => a.kind == OfferKind::Credit,
+            Alternative::ExtraCredit => a.kind == OfferKind::Credit && clicks > 1,
+            Alternative::RetryArchives => a.kind == OfferKind::Continue && clicks > 0,
             Alternative::PartialBreak => {
-                a.kind == "continue" || (id == Some("carmen") && a.break_quote.is_some())
+                a.kind == OfferKind::Continue || (id == Some("carmen") && a.break_quote.is_some())
             }
-            Alternative::UseConduit => a.kind == "ability" && id == Some("conduit"),
+            Alternative::UseConduit => a.kind == OfferKind::Ability && id == Some("conduit"),
             Alternative::Decline => a.answer == Some(false),
             Alternative::Draw => a.mode.as_deref() == Some("draw"),
-            Alternative::Damage => a.kind == "play" && id == Some("end_of_the_line"),
+            Alternative::Damage => a.kind == OfferKind::Play && id == Some("end_of_the_line"),
         })
     }
 

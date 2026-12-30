@@ -74,7 +74,7 @@ impl Seat<'_> {
     /// survives, without assigning a useful card to the mandatory draw.
     fn needed_for_next_score(&self, a: &Offer) -> bool {
         if !self.shared_hard_policy()
-            || a.pick_purpose != Some("discard")
+            || a.pick_purpose != Some(PickPurpose::Discard)
             || self.clicks != 0
             || !self.view.active.is_corp()
             || self.view.corp.deck <= 0

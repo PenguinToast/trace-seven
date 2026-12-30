@@ -158,11 +158,11 @@ impl Seat<'_> {
             return None;
         }
         let menu = &v.offers;
-        let name = |a: &Offer| a.pick_purpose == Some("nameHeap");
+        let name = |a: &Offer| a.pick_purpose == Some(PickPurpose::NameHeap);
         let naming = menu.iter().any(name);
-        let play = menu
-            .iter()
-            .position(|a| a.kind == "play" && legal(a) && a.id.is_some_and(expels_heap_title));
+        let play = menu.iter().position(|a| {
+            a.kind == OfferKind::Play && legal(a) && a.id.is_some_and(expels_heap_title)
+        });
         if !naming && (play.is_none() || self.heap_locked()) {
             return None;
         }
@@ -218,16 +218,15 @@ impl Seat<'_> {
         {
             return None;
         }
-        if let Some(i) = menu
-            .iter()
-            .position(|a| a.pick_purpose == Some("inspectGrip") && a.answer == Some(true))
-        {
+        if let Some(i) = menu.iter().position(|a| {
+            a.pick_purpose == Some(PickPurpose::InspectGrip) && a.answer == Some(true)
+        }) {
             return Some(neutral(i));
         }
         if let Some(i) = menu
             .iter()
             .enumerate()
-            .filter(|(_, a)| a.pick_purpose == Some("damageTrash"))
+            .filter(|(_, a)| a.pick_purpose == Some(PickPurpose::DamageTrash))
             .max_by_key(|(_, a)| a.id.map(|id| self.selection_value(id, false)))
             .map(|(i, _)| i)
         {
@@ -236,9 +235,9 @@ impl Seat<'_> {
         if v.corp.net_selection_used || v.runner.hand_size == 0 || self.net_guard(1) > 0 {
             return None;
         }
-        let shot = menu
-            .iter()
-            .position(|a| a.kind == "play" && legal(a) && rules(a).is_some_and(single_net_hit))?;
+        let shot = menu.iter().position(|a| {
+            a.kind == OfferKind::Play && legal(a) && rules(a).is_some_and(single_net_hit)
+        })?;
         // Choosing between several held cards costs more than a random refill.
         let recovery = if v.runner.hand_size > 1 { 2.25 } else { 1. };
         let a = &menu[shot];

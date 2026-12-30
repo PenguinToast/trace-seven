@@ -56,7 +56,7 @@ fn drive(t: &mut Office) -> Vec<Offer> {
 fn names(actions: &[Offer]) -> Vec<&str> {
     actions
         .iter()
-        .map(|a| a.id.map_or(a.kind, |id| id.name()))
+        .map(|a| a.id.map_or(a.kind.key(), |id| id.name()))
         .collect()
 }
 fn turn(t: &mut Office) -> Vec<String> {

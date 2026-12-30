@@ -185,7 +185,7 @@ impl Seat<'_> {
             return None;
         }
         let best = &self.view.offers[selected];
-        if best.kind != "play" || printed(best)?.kind != Kind::Agenda {
+        if best.kind != OfferKind::Play || printed(best)?.kind != Kind::Agenda {
             return None;
         }
         let room = self.server(best.server.as_deref()?);
@@ -256,9 +256,9 @@ impl Seat<'_> {
             .enumerate()
             .filter(|(_, a)| legal(a))
         {
-            let step = if a.kind == "credit" {
+            let step = if a.kind == OfferKind::Credit {
                 Preparation::Income(1)
-            } else if a.kind == "play"
+            } else if a.kind == OfferKind::Play
                 && a.server
                     .as_deref()
                     .is_some_and(|n| matches!(n, "hq" | "rd"))

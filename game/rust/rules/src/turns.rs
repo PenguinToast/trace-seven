@@ -3,7 +3,9 @@ use crate::{priority::PaidWindow, resolution::Answer};
 use Side::{Corp, Runner};
 
 mod decision;
-pub use decision::DecisionPoint;
+#[cfg(feature = "test-fixtures")]
+pub use decision::Snapshot as DecisionSnapshot;
+pub use decision::{DecisionPoint, Selection as DecisionSelection};
 
 pub(crate) enum Batch {
     Single,

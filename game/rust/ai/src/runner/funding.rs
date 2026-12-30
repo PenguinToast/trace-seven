@@ -140,7 +140,7 @@ impl Seat<'_> {
             .offers
             .iter()
             .enumerate()
-            .filter(|(_, a)| a.kind == "ability" && a.pump_strength > 0)
+            .filter(|(_, a)| a.kind == OfferKind::Ability && a.pump_strength > 0)
             .filter_map(|(i, a)| {
                 let source = self.rig().find(|t| Some(&t.uid) == a.card.as_ref())?;
                 let price = self.tool_bill(ice, source)?.ordinary(&funds.program);

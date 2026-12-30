@@ -369,12 +369,12 @@ fn capped_breaker_search_prefers_the_grip_refill_over_a_basic_draw() {
     });
     v.offers = vec![
         Offer {
-            kind: "draw",
+            kind: OfferKind::Draw,
             click_cost: 1,
             ..Default::default()
         },
         Offer {
-            kind: "play",
+            kind: OfferKind::Play,
             card: Some("draw-event".into()),
             id: Some(event),
             click_cost: 1,

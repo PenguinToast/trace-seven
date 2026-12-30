@@ -4,6 +4,7 @@ use super::*;
 use crate::milestones::Milestones;
 use serde_json::{Value, json};
 use trace7_live::manual::{ManualMatch, view};
+use trace7_rules::observation::{AccessKind, PickPurpose};
 use trace7_rules::{
     Phase,
     Side::{Corp, Runner},
@@ -112,8 +113,8 @@ impl Pair {
             }
             self.step(|a| {
                 a.kind == "continue"
-                    || matches!(a.access, Some("steal" | "leave"))
-                    || a.pick_purpose == Some("access")
+                    || matches!(a.access, Some(AccessKind::Steal | AccessKind::Leave))
+                    || a.pick_purpose == Some(PickPurpose::Access)
             });
         }
         panic!("unfinished run: {:?}", self.game.actions())

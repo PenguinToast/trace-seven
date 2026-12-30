@@ -146,7 +146,7 @@ impl Seat<'_> {
         }
         let target = Offer {
             id: Some(id),
-            pick_purpose: Some("recover"),
+            pick_purpose: Some(PickPurpose::Recover),
             ..Default::default()
         };
         200 - self.discard_from_grip(&target)
@@ -157,7 +157,7 @@ impl Seat<'_> {
     /// so an unrelated menu naming the same print keeps its own policy.
     pub(crate) fn starting_card_choice(&self, a: &Offer) -> Option<i64> {
         let id = a.id?;
-        if a.kind == "ability"
+        if a.kind == OfferKind::Ability
             && a.direct_ability().is_some_and(|b| {
                 matches!(b.cost, Cost::Click(1))
                     && matches!(b.effects(), [Effect::RunnerPile(RunnerPile::TakeHeld)])
@@ -211,7 +211,9 @@ impl Seat<'_> {
     pub(crate) fn directive_pick(&self, a: &Offer) -> Option<i64> {
         let id = a.id?;
         match a.pick_purpose {
-            Some("install" | "recover" | "search") if !a.unselect => {
+            Some(PickPurpose::Install | PickPurpose::Recover | PickPurpose::Search)
+                if !a.unselect =>
+            {
                 self.directive_value(id, false).map(|value| {
                     if self.installed(id.name()) || value == 0 {
                         0
@@ -220,7 +222,9 @@ impl Seat<'_> {
                     }
                 })
             }
-            Some("trash") if !a.unselect && self.rig().any(|p| Some(&p.uid) == a.card.as_ref()) => {
+            Some(PickPurpose::Trash)
+                if !a.unselect && self.rig().any(|p| Some(&p.uid) == a.card.as_ref()) =>
+            {
                 self.directive_value(id, true).map(|value| 90 - value)
             }
             _ => None,

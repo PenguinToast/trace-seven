@@ -1,5 +1,6 @@
 use super::*;
 use crate::{ARCHITECT, Memory, Seat};
+use trace7_rules::observation::PickPurpose;
 use trace7_rules::{Side, observation::Observation};
 
 fn menu(t: &Office, side: Side) -> Observation {
@@ -85,7 +86,7 @@ fn start(t: &mut Office, scripted: bool) {
         }
         if t.game.side == Corp && !scripted {
             let selected = t.step();
-            if selected.pick_purpose == Some("predict") {
+            if selected.pick_purpose == Some(PickPurpose::Predict) {
                 // The memory checkpoint immediately after prediction,
                 // before observing any subsequent mandatory draw.
                 assert_eq!(t.memory.knowledge.top(), id("ping").ok());
@@ -100,7 +101,7 @@ fn start(t: &mut Office, scripted: bool) {
             .position(|a| {
                 a.id == id("public_health_portal").ok()
                     || a.id == id("hedge_fund").ok()
-                    || a.answer == Some(a.pick_purpose != Some("draw"))
+                    || a.answer == Some(a.pick_purpose != Some(PickPurpose::Draw))
             })
             .or_else(|| menu.iter().position(|a| *a == Action::Continue))
             .unwrap_or(0);

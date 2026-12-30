@@ -298,7 +298,7 @@ impl Seat<'_> {
         {
             // Derez only once a full break has unlocked the ability.
             if let Some(index) = actions.iter().position(|a| {
-                a.kind == "ability"
+                a.kind == OfferKind::Ability
                     && !a.secondary
                     && matches!(
                         a.interaction,
@@ -332,7 +332,7 @@ impl Seat<'_> {
                 };
                 let offered = actions
                     .iter()
-                    .filter(|a| a.pick_purpose == Some("replace"))
+                    .filter(|a| a.pick_purpose == Some(PickPurpose::Replace))
                     .filter_map(|a| a.amount)
                     .max()?;
                 drain.quoted(offered)
@@ -348,14 +348,14 @@ impl Seat<'_> {
                     if credits==loss && i64::from(loss)==change.lost)
                 }
                 Drain::Take { .. } => {
-                    a.pick_purpose == Some("replace") && a.amount == Some(change.lost)
+                    a.pick_purpose == Some(PickPurpose::Replace) && a.amount == Some(change.lost)
                 }
             })
         {
             return Some(index);
         }
         actions.iter().position(|a| {
-            a.pick_purpose == Some("replace")
+            a.pick_purpose == Some(PickPurpose::Replace)
                 && (a.answer == Some(false) || a.mode.as_deref() == Some("decline"))
         })
     }

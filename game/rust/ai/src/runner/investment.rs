@@ -82,7 +82,7 @@ impl Seat<'_> {
     pub(super) fn inspection_payment(&self) -> Option<(usize, i64, bool)> {
         self.opponent?;
         let i = self.view.offers.iter().position(|o| {
-            o.kind == "ability"
+            o.kind == OfferKind::Ability
                 && !o.secondary
                 && !o.play_warning
                 && o.click_cost == 0
@@ -179,7 +179,7 @@ impl Seat<'_> {
     pub(crate) fn power_income_terms(&self, a: &Offer) -> Option<PowerIncome> {
         if self.level != ARCHITECT
             || self.opponent.is_none()
-            || a.kind != "ability"
+            || a.kind != OfferKind::Ability
             || action_clicks(a) != 0
             || cost(a) != 0
             || a.early_answer
@@ -206,7 +206,7 @@ impl Seat<'_> {
 /// live projection. Taking *all* hosted credits can leave a source
 /// that accrues a new balance on the very next successful attack.
 pub(super) fn limited_payout(offer: &Offer) -> bool {
-    offer.kind == "ability"
+    offer.kind == OfferKind::Ability
         && offer.direct_ability().is_some_and(|a| {
             matches!(
                 a.payout,
@@ -293,7 +293,9 @@ impl Seat<'_> {
         let bid = self.end_turn_install(a)?;
         let committed = self.hand.iter().any(|p| {
             !self.view.offers.iter().any(|o| {
-                o.pick_purpose == Some("discard") && !o.unselect && o.card.as_ref() == Some(&p.uid)
+                o.pick_purpose == Some(PickPurpose::Discard)
+                    && !o.unselect
+                    && o.card.as_ref() == Some(&p.uid)
             }) && self
                 .end_turn_install(&Offer {
                     id: p.id,
@@ -326,7 +328,7 @@ impl Seat<'_> {
             .iter()
             .enumerate()
             .filter_map(|(i, a)| {
-                if a.kind != "play"
+                if a.kind != OfferKind::Play
                     || a.secondary
                     || a.early_answer
                     || a.play_warning
@@ -362,7 +364,7 @@ impl Seat<'_> {
         }
         if self.credits >= 3
             && self.view.offers.iter().any(|a| {
-                a.kind == "play"
+                a.kind == OfferKind::Play
                     && !a.secondary
                     && !a.play_warning
                     && self.end_turn_install(a).is_some_and(|score| score >= 190)
@@ -399,7 +401,7 @@ impl Seat<'_> {
 
     pub(crate) fn end_turn_install(&self, a: &Offer) -> Option<i64> {
         self.opponent?;
-        if a.pick_purpose == Some("install")
+        if a.pick_purpose == Some(PickPurpose::Install)
             && self.view.runner.tags > 0
             && a.id?.card().has_subtype("connection")
             && let Some(discount) = self.first_tag_discount()
@@ -477,7 +479,7 @@ impl Seat<'_> {
             if self.spends_response_defense(grip, r.credits, fee, 0) {
                 // Stop favoring this discard. If offered the install
                 // itself, explicitly rank it below the option to pass.
-                return (a.pick_purpose == Some("install")).then_some(0);
+                return (a.pick_purpose == Some(PickPurpose::Install)).then_some(0);
             }
         }
         let rank = if discount {
@@ -743,7 +745,7 @@ impl Seat<'_> {
         {
             return self.program_sale(program).map(|sale| 100 + sale);
         }
-        if a.pick_purpose == Some("trash")
+        if a.pick_purpose == Some(PickPurpose::Trash)
             && power_income(d).is_some()
             && self
                 .rig()
@@ -757,7 +759,7 @@ impl Seat<'_> {
             .as_ref()
             .and_then(rules)
             .and_then(|def| def.storage);
-        if a.pick_purpose == Some("host") {
+        if a.pick_purpose == Some(PickPurpose::Host) {
             if storage.is_some_and(|s| s.install.is_some()) {
                 return Some(if self.hand.len() <= 2 {
                     0
@@ -779,7 +781,7 @@ impl Seat<'_> {
                 return Some(if self.central_payoff(d) { -1 } else { 105 });
             }
         }
-        if a.pick_purpose == Some("install")
+        if a.pick_purpose == Some(PickPurpose::Install)
             && storage?.install.is_some()
             && self.storage_income(id)
         {

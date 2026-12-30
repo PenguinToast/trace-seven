@@ -3,7 +3,8 @@ use super::*;
 
 fn basic(p: &Pilot) -> Observation {
     let mut v = p.observe();
-    v.offers.retain(|a| matches!(a.kind, "credit" | "draw"));
+    v.offers
+        .retain(|a| matches!(a.kind, OfferKind::Credit | OfferKind::Draw));
     v
 }
 

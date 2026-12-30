@@ -219,29 +219,35 @@ impl Game {
             // reconsider the full order after each instruction. Income
             // already holds the exact amount earned at the end of the run.
             Window::RunEnd if run.pending.len() > 1 && !run.follows(self) => {
-                let mut live = run
+                let live = run
                     .pending
                     .iter()
                     .filter(|t| !matches!(t.event, RunEvent::FollowUp));
-                let index = self.automatic_first(live.clone().map(|t| {
-                    let hint = match t.event {
-                        RunEvent::Emit(event) => self.order_hint(t.uid, event),
-                        RunEvent::Income(_) => Some(trace7_cards::reactions::Hint::FIXED),
-                        _ => None,
-                    };
-                    (t.uid, hint)
-                }))?;
-                let first = live.nth(index)?.order();
+                let first = self
+                    .automatic_first(live.map(|t| {
+                        let hint = match t.event {
+                            RunEvent::Emit(event) => self.order_hint(t.uid, event),
+                            RunEvent::Income(_) => Some(trace7_cards::reactions::Hint::FIXED),
+                            _ => None,
+                        };
+                        (t, t.uid, hint)
+                    }))?
+                    .order();
                 menu.iter().position(|a| *a == Action::Encounter(first))
             }
             Success if run.pending.len() > 1 => {
                 if menu.len() == 1 {
                     return Some(0);
                 }
-                let index = self.automatic_first(run.pending_order(self).map(|(uid, event)| {
-                    (uid, event.and_then(|event| self.order_hint(uid, event)))
-                }))?;
-                let first = run.offered_instructions(self).nth(index)?.order();
+                let first = self
+                    .automatic_first(run.offered_instructions(self).map(|t| {
+                        let hint = t
+                            .event
+                            .reaction()
+                            .and_then(|event| self.order_hint(t.uid, event));
+                        (t, t.uid, hint)
+                    }))?
+                    .order();
                 menu.iter().position(|a| *a == Action::Encounter(first))
             }
             SelectAccess if self.side == Side::Runner && self.archives_quick() => {

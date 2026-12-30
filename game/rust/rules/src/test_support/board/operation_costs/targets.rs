@@ -5,6 +5,7 @@ use super::super::{
 };
 use super::*;
 use crate::corp_extra::orders::Choice;
+use crate::observation::PickPurpose;
 
 pub(super) fn revealed(b: &Board, card: Uid) -> bool {
     let print = piece(b, card).id;
@@ -272,7 +273,7 @@ fn realloc_only_refunds_the_two_selected_ice() {
         let observed = resumed.game.observe(Corp, &resumed.game.actions()).unwrap();
         assert_eq!(observed.offers.len(), 3);
         for (offer, row) in observed.offers.iter().zip(resumed.offers()) {
-            assert_eq!(offer.pick_purpose, Some("derez"));
+            assert_eq!(offer.pick_purpose, Some(PickPurpose::Derez));
             assert_eq!(row["pickPurpose"], "derez");
             assert_eq!(row["pickGain"], cost(offer.id.unwrap().name()));
         }

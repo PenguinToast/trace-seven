@@ -123,28 +123,13 @@ impl Game {
     /// copying it into a second stack frame. Unscheduled groups have no
     /// IDs yet. The same physical source may legitimately trigger again.
     pub(crate) fn validate_pending_instructions(&self) -> Result<()> {
-        use crate::runner::Pending;
         let mut seen = std::collections::HashSet::new();
-        let mut validate = |Binding { id, .. }: Binding| {
+        let queued = self.queued_reactions().map(|(_, binding)| binding);
+        let offered = self.offered_runner_group().iter().map(|t| t.binding);
+        for Binding { id, .. } in queued.chain(offered) {
             if id != InstructionId::default() && (id.0 > self.next_instruction || !seen.insert(id))
             {
                 return Err("Invalid trigger identity");
-            }
-            Ok(())
-        };
-        for task in self.queue.iter() {
-            for t in task.runner_observers() {
-                validate(t.binding)?;
-            }
-            for t in task.corp_observers() {
-                validate(t.binding)?;
-            }
-        }
-        if let Some(Pending::CounterRewards { remaining, .. } | Pending::Order { remaining }) =
-            &self.runner_pending
-        {
-            for t in remaining {
-                validate(t.binding)?;
             }
         }
         Ok(())

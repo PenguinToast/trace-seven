@@ -25,7 +25,7 @@ impl Seat<'_> {
         self.view
             .offers
             .iter()
-            .position(|a| a.kind == "credit" && !a.secondary && !a.early_answer)
+            .position(|a| a.kind == OfferKind::Credit && !a.secondary && !a.early_answer)
     }
 
     pub(super) fn mission_reward(&self, site: &Server, via: Option<PrintId>) -> Option<i64> {
@@ -122,12 +122,16 @@ impl Seat<'_> {
         let id = action.id.map(|id| id.name());
         if let Progress::License(_, breached, _) = mission.progress {
             match action.kind {
-                "end-turn" if breached == 1 && r.tags == 0 && r.points >= 2 => return Some(500),
-                "remove-tag" => return Some(360),
-                "play" if id == Some("marjanah") && !self.rig().any(|p| p.id == action.id) => {
+                OfferKind::EndTurn if breached == 1 && r.tags == 0 && r.points >= 2 => {
+                    return Some(500);
+                }
+                OfferKind::RemoveTag => return Some(360),
+                OfferKind::Play
+                    if id == Some("marjanah") && !self.rig().any(|p| p.id == action.id) =>
+                {
                     return Some(91);
                 }
-                "draw"
+                OfferKind::Draw
                     if r.deck > 0
                         && self.hand.len() < 4
                         && self.memory.runs.successful()
@@ -137,21 +141,21 @@ impl Seat<'_> {
                 {
                     return Some(120);
                 }
-                "ability"
+                OfferKind::Ability
                     if id == Some("telework_contract")
                         && r.tags > 0
                         && r.credits < r.basic_remove_tag_cost() =>
                 {
                     return Some(320);
                 }
-                "credit"
+                OfferKind::Credit
                     if r.tags > 0
                         && r.credits < r.basic_remove_tag_cost()
                         && r.clicks > r.basic_remove_tag_cost() - r.credits =>
                 {
                     return Some(300);
                 }
-                "draw"
+                OfferKind::Draw
                     if r.tags > 0
                         && r.credits < r.basic_remove_tag_cost()
                         && self.hand.len() < 4 =>
@@ -190,7 +194,7 @@ impl Seat<'_> {
             !self.rig().any(|b| b.id == p.id)
                 && walls().any(|ice| self.breaker_price(p, ice).is_some())
         };
-        if action.kind == "play"
+        if action.kind == OfferKind::Play
             && self
                 .hand
                 .iter()
@@ -199,11 +203,11 @@ impl Seat<'_> {
             return Some(95);
         }
         if self.hand.iter().any(missing_tool) {
-            return (action.kind == "credit" && r.credits < 6).then_some(73);
+            return (action.kind == OfferKind::Credit && r.credits < 6).then_some(73);
         }
         match action.kind {
-            "play" if id == Some("mutual_favor") => Some(105),
-            "draw" if r.deck > 0 && self.hand.len() as i64 <= r.limit + 1 => {
+            OfferKind::Play if id == Some("mutual_favor") => Some(105),
+            OfferKind::Draw if r.deck > 0 && self.hand.len() as i64 <= r.limit + 1 => {
                 Some(if matches!(mission.progress, Progress::Photo(_)) {
                     89
                 } else {

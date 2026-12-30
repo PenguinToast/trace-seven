@@ -98,17 +98,21 @@ impl Seat<'_> {
         self.view
             .offers
             .iter()
-            .position(|a| a.kind == "rez" && rules(a).is_some_and(score_counter))
+            .position(|a| a.kind == OfferKind::Rez && rules(a).is_some_and(score_counter))
     }
     pub(super) fn upgrade_before(&self, pick: &Offer) -> Option<usize> {
         let v = self.view;
         // A discounted install at action-phase end saves a click only
         // if the upgrade is active before ending the turn. Leave a rez
         // reserve for at least one piece in HQ.
-        if self.practice && self.level == ARCHITECT && pick.kind == "end-turn" && self.clicks == 0 {
+        if self.practice
+            && self.level == ARCHITECT
+            && pick.kind == OfferKind::EndTurn
+            && self.clicks == 0
+        {
             use trace7_rules::cards::{CorpEffect, Orders, Origin, orders::Filter};
             return v.offers.iter().position(|a| {
-                a.kind == "rez"
+                a.kind == OfferKind::Rez
                     && legal(a)
                     && a.id.is_some_and(|id| {
                         definition(id)
@@ -131,7 +135,7 @@ impl Seat<'_> {
                     })
             });
         }
-        if pick.kind == "rez" && printed(pick).is_some_and(|p| p.kind == Kind::Ice) {
+        if pick.kind == OfferKind::Rez && printed(pick).is_some_and(|p| p.kind == Kind::Ice) {
             // Buy the support only for the ice we actually intend to
             // rez, after comparing its price with the direct purchase.
             return v
@@ -144,14 +148,14 @@ impl Seat<'_> {
                 .min()
                 .map(|(_, i)| i);
         }
-        if pick.kind != "play" || printed(pick)?.kind == Kind::Ice {
+        if pick.kind != OfferKind::Play || printed(pick)?.kind == Kind::Ice {
             return None;
         }
         let server = v.servers.iter().find(|s| {
             Some(&s.id) == pick.server.as_ref() && !s.root.iter().any(|p| p.installed_this_turn)
         })?;
         v.offers.iter().position(|a| {
-            a.kind == "rez"
+            a.kind == OfferKind::Rez
                 && legal(a)
                 && a.rez_pool_cost() < 2
                 && self.credits - a.rez_pool_cost() >= cost(pick)
@@ -179,7 +183,9 @@ impl Seat<'_> {
     }
 
     pub(super) fn upgrade_window(&self, a: &Offer) -> Option<i64> {
-        if !matches!(a.kind, "rez" | "ability") || printed(a)?.kind != Kind::Upgrade {
+        if !matches!(a.kind, OfferKind::Rez | OfferKind::Ability)
+            || printed(a)?.kind != Kind::Upgrade
+        {
             return None;
         }
         let v = self.view;
@@ -191,13 +197,13 @@ impl Seat<'_> {
         })?;
         let d = rules(f)?;
         if purge::purge_upgrade(d) {
-            return Some(self.local_purge(s, a.kind == "rez"));
+            return Some(self.local_purge(s, a.kind == OfferKind::Rez));
         }
         if let Some(rank) = self.local_defense(a, d, s) {
             return Some(rank);
         }
         let bank = self.credits
-            - if a.kind == "rez" {
+            - if a.kind == OfferKind::Rez {
                 a.rez_pool_cost()
             } else {
                 cost(a)
@@ -250,7 +256,7 @@ impl Seat<'_> {
                 && self.theft_risk(s)
                 && self.purchasable_breach(s).is_none_or(|(hit, _)| hit > 0.)
         };
-        if a.kind == "rez" {
+        if a.kind == OfferKind::Rez {
             use crate::prizes::SiteTax;
             if self.shared_hard_policy()
                 && d.modifiers
@@ -328,7 +334,7 @@ impl Seat<'_> {
         }
         if score_counter(d) {
             return Some(
-                if a.kind == "ability"
+                if a.kind == OfferKind::Ability
                     && approach.is_some_and(|s| self.theft_risk(s) && !stopped(s))
                 {
                     107
@@ -403,7 +409,7 @@ impl Seat<'_> {
                 return Some(92);
             }
         }
-        if a.kind == "rez"
+        if a.kind == OfferKind::Rez
             && let Some(event) = a.rez.reaction
         {
             // Use eligibility from the same card predicates that the
@@ -476,7 +482,7 @@ impl Seat<'_> {
                 return Some(if yes { 128 } else { 0 });
             }
         }
-        if protected_copies(d) && a.kind == "select" {
+        if protected_copies(d) && a.kind == OfferKind::Select {
             let s = self.server(&self.view.run.as_ref()?.server);
             return Some(if a.id == self.recall(s) { 150 } else { 0 });
         }
@@ -490,7 +496,7 @@ impl Seat<'_> {
                     },
                 );
             }
-            if a.kind == "select" {
+            if a.kind == OfferKind::Select {
                 return Some(if agenda(a) { 20 - value(a) } else { 100 });
             }
         }

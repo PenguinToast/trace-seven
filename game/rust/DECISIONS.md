@@ -127,6 +127,27 @@ a pick. [Live games](live/src/manual.rs) use the rules generation as their
 only revision. Check [both signed menus](server/src/native/matches/plan/tests/parity.rs)
 against ordinary actions and a cold checkpoint at that revision.
 
+### The position that issued a choice
+
+[DecisionPoint](rules/src/turns/decision.rs) owns the game and the offer
+that it issued. A local index is meaningful only within that pair.
+The server authenticates the seat and resolves signed input against that
+offer. A search branch can consume the pair. A live match must retain the
+original on rejection. Both take the next menu from the rules transition.
+Splitting a combined click and paid window, changing the timing policy
+or forgetting a pass can replace the offer without advancing the revision.
+Changing a future funding preference cannot reopen an existing payment.
+An authenticated playback frame has no interactive offer, even when its
+recorded position still has a player to act.
+
+The seat's [observation](rules/src/observation/offers.rs) projects
+[typed actions and purposes](rules/src/terms/names.rs). A row choice
+can order, fire, copy, break or preserve a row. A preserved row never
+discloses the private identity of the breaker exception. Copying a row
+and firing it may use the same scoring method. They retain distinct
+operations in policy input and playback. Stable spellings belong at the
+serialization, sorting and fingerprint boundaries.
+
 ## What a copy owns
 
 A Current that copies an agenda still occupies the Current zone. Its
@@ -528,11 +549,21 @@ A run destination, host, grip payment or Archives answer can follow only
 after settlement, against the resulting decision. If an interrupt gets
 there first, keep the completed steps and return control to the player.
 
-Archives shortcuts also bind the quoted cards and replacement tools.
-Compare available tools as a set of priced physical copies after excluding
-spent and expired options. Keep the requested access order and chosen
-tool for each card. Reordering an equivalent list cannot change the
-answer. Changing the price or replacing a copy can.
+The [Archives offer](rules/src/run/archives.rs) binds each installed
+tool, its price, timing and remaining allowance. One remaining use is
+implicit. The [server](server/src/native/matches/plan/archives.rs)
+reserves the submitted uses in order before starting. Each successful
+ordinary step spends its own allowance. Compare the next live offer to
+the expected remainder as a set, independent of tool display order.
+An older single-use quote authorizes at most one assignment per tool.
+If an installation changes or a decision intervenes, stop the shortcut.
+Keep the choices already resolved.
+
+A faceup agenda's preview uses the same [steal reactions](rules/src/corp_extra.rs)
+as ordinary play. A possible public reaction can require a pause.
+The preview cannot reveal an unrezzed card or commit a reaction.
+Recheck the actual event after the agenda moves.
+
 `matches/timing/approach.rs` hashes the offers a pass would forgo. Passing
 never consents to a debit. A queued click, preparation or between-click
 response instead binds the selected action's execution terms before the

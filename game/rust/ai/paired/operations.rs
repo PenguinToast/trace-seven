@@ -3,6 +3,7 @@
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
+use trace7_rules::observation::OfferKind;
 use trace7_rules::{
     Action, DecisionPoint, Effect, Game, Kind,
     cards::{CorpEffect, Selection, definition},
@@ -140,7 +141,7 @@ impl Audit {
         if acting {
             let mut selected = None;
             for (k, o) in v.offers.iter().enumerate() {
-                if o.kind != "play" || o.click_cost <= 0 {
+                if o.kind != OfferKind::Play || o.click_cost <= 0 {
                     continue;
                 }
                 let Some(id) = o.id.filter(|p| p.card().kind == Kind::Operation) else {

@@ -167,9 +167,9 @@ impl Seat<'_> {
     /// A tutor is a selection of a printed tool, not a purchase. Reserve
     /// pricing applies later if the search also offers installation.
     pub(crate) fn breaker_pick(&self, a: &Offer) -> Option<i64> {
-        let decline = a.kind == "choice" && a.mode.as_deref() == Some("decline");
+        let decline = a.kind == OfferKind::Choice && a.mode.as_deref() == Some("decline");
         if self.view.side.is_corp()
-            || !(decline || a.card_pick && a.kind == "select")
+            || !(decline || a.card_pick && a.kind == OfferKind::Select)
             || !self
                 .view
                 .focus
@@ -232,7 +232,7 @@ impl Seat<'_> {
         if let Some(score) = self.keep_sweep(a, d) {
             return score;
         }
-        if a.pick_purpose == Some("discard")
+        if a.pick_purpose == Some(PickPurpose::Discard)
             && let Some(score) = self.discard_install_bid(a)
         {
             return score;
@@ -456,7 +456,7 @@ impl Seat<'_> {
                             && !self.hand.iter().any(|p| p.id == Some(id))
                             && self.discard_from_grip(&Offer {
                                 id: Some(id),
-                                pick_purpose: Some("recover"),
+                                pick_purpose: Some(PickPurpose::Recover),
                                 ..Default::default()
                             }) <= 115
                     })
@@ -1324,7 +1324,7 @@ impl Seat<'_> {
         launch: Option<&Offer>,
     ) -> Option<(usize, i64)> {
         use trace7_rules::cards::{RunnerEffect, selection::GripInstall};
-        let sponsor = launch.filter(|a| a.kind == "ability");
+        let sponsor = launch.filter(|a| a.kind == OfferKind::Ability);
         let line = if let Some(a) = sponsor {
             let mode = a.direct_ability()?;
             if !matches!(mode.cost, Cost::Click(1)) || mode.extra.is_some() {
@@ -1384,7 +1384,7 @@ impl Seat<'_> {
                 let saved = if let Some(event) = launch {
                     // Basic installs omit the implicit action click from
                     // their price terms. Event terms quote it explicitly.
-                    if o.kind != "play" || event.click_cost > o.click_cost.max(1) {
+                    if o.kind != OfferKind::Play || event.click_cost > o.click_cost.max(1) {
                         return None;
                     }
                     let saved = cost(o).min(i64::from(*amount)) - cost(event);
@@ -1403,7 +1403,7 @@ impl Seat<'_> {
                     }
                     saved
                 } else {
-                    if o.pick_purpose != Some("install") {
+                    if o.pick_purpose != Some(PickPurpose::Install) {
                         return None;
                     }
                     // These offers already use the reduced price.
@@ -1920,7 +1920,7 @@ mod tests {
     fn play(name: &str) -> Offer {
         let print = id(name).unwrap();
         Offer {
-            kind: "play",
+            kind: OfferKind::Play,
             card: Some(name.to_owned()),
             id: Some(print),
             credit_cost: i64::from(print.card().cost.unwrap_or(0)),
@@ -1954,7 +1954,7 @@ mod tests {
         let mut v = position(Runner, "choice");
         v.offers = [false, true]
             .map(|answer| Offer {
-                kind: "choice",
+                kind: OfferKind::Choice,
                 answer: Some(answer),
                 ..Default::default()
             })
@@ -2006,7 +2006,7 @@ mod tests {
     fn facedown_advancement_is_a_route_risk_before_it_is_a_reason_to_draw() {
         let mut v = opening(vec![
             Offer {
-                kind: "draw",
+                kind: OfferKind::Draw,
                 ..Default::default()
             },
             play("red_team"),
@@ -2039,14 +2039,14 @@ mod tests {
         });
         for name in ["cleaver", "unity"] {
             v.offers.push(Offer {
-                kind: "select",
+                kind: OfferKind::Select,
                 card_pick: true,
                 id: Some(id(name).unwrap()),
                 ..Default::default()
             });
         }
         v.offers.push(Offer {
-            kind: "choice",
+            kind: OfferKind::Choice,
             mode: Some("decline".into()),
             ..Default::default()
         });
@@ -2080,7 +2080,7 @@ mod tests {
         });
         for name in ["cleaver", "unity"] {
             v.offers.push(Offer {
-                kind: "select",
+                kind: OfferKind::Select,
                 card_pick: true,
                 id: play(name).id,
                 ..Default::default()
@@ -2091,7 +2091,7 @@ mod tests {
             ..Default::default()
         });
         v.offers.push(Offer {
-            kind: "choice",
+            kind: OfferKind::Choice,
             mode: Some("decline".into()),
             ..Default::default()
         });
@@ -2124,13 +2124,13 @@ mod tests {
     fn preparation_draw_only_changes_a_run_when_it_can_cover_the_ambush() {
         let mut v = opening(vec![
             Offer {
-                kind: "draw",
+                kind: OfferKind::Draw,
                 click_cost: 1,
                 ..Default::default()
             },
             play("red_team"),
             Offer {
-                kind: "run",
+                kind: OfferKind::Run,
                 server: Some("remote1".into()),
                 click_cost: 1,
                 ..Default::default()
@@ -2164,7 +2164,7 @@ mod tests {
         let mut v = opening(vec![
             play("sure_gamble"),
             Offer {
-                kind: "draw",
+                kind: OfferKind::Draw,
                 click_cost: 1,
                 ..Default::default()
             },
@@ -2222,7 +2222,7 @@ mod tests {
             );
             let offer = via.map_or_else(
                 || Offer {
-                    kind: "run",
+                    kind: OfferKind::Run,
                     click_cost: 1,
                     ..Default::default()
                 },
@@ -2262,8 +2262,8 @@ mod tests {
                 ..Default::default()
             });
             v.offers.push(Offer {
-                kind: "choice",
-                pick_purpose: Some("run"),
+                kind: OfferKind::Choice,
+                pick_purpose: Some(PickPurpose::Run),
                 mode: Some(name.into()),
                 ..Default::default()
             });
@@ -2292,8 +2292,8 @@ mod tests {
         let mut v = position(Runner, "choice");
         for target in ["rd", "remote1"] {
             v.offers.push(Offer {
-                kind: "choice",
-                pick_purpose: Some("run"),
+                kind: OfferKind::Choice,
+                pick_purpose: Some(PickPurpose::Run),
                 mode: Some(target.into()),
                 ..Default::default()
             });
@@ -2374,8 +2374,8 @@ mod tests {
         v.phase = "choice";
         v.offers = ["hq", "rd"]
             .map(|site| Offer {
-                kind: "choice",
-                pick_purpose: Some("run"),
+                kind: OfferKind::Choice,
+                pick_purpose: Some(PickPurpose::Run),
                 mode: Some(site.into()),
                 ..Default::default()
             })
@@ -2420,12 +2420,12 @@ mod tests {
     fn draw_before_a_modest_run_only_if_a_click_can_be_spared() {
         let mut v = opening(vec![
             Offer {
-                kind: "draw",
+                kind: OfferKind::Draw,
                 click_cost: 1,
                 ..Default::default()
             },
             Offer {
-                kind: "run",
+                kind: OfferKind::Run,
                 server: Some("hq".into()),
                 click_cost: 1,
                 ..Default::default()
@@ -2479,10 +2479,10 @@ mod tests {
                 ..Default::default()
             });
             v.offers.push(Offer {
-                kind: "select",
+                kind: OfferKind::Select,
                 id: id(name).ok(),
                 card: Some(name.into()),
-                pick_purpose: Some("discard"),
+                pick_purpose: Some(PickPurpose::Discard),
                 card_pick: true,
                 ..Default::default()
             });
@@ -2518,11 +2518,11 @@ mod tests {
                 ..Default::default()
             });
             v.offers.push(Offer {
-                kind: "select",
+                kind: OfferKind::Select,
                 card_pick: true,
                 card: Some(name.into()),
                 id: Some(print),
-                pick_purpose: Some("discard"),
+                pick_purpose: Some(PickPurpose::Discard),
                 ..Default::default()
             });
         }
@@ -2587,7 +2587,7 @@ mod tests {
         let mut v = opening(vec![
             play("verbal_plasticity"),
             Offer {
-                kind: "run",
+                kind: OfferKind::Run,
                 server: Some("rd".into()),
                 click_cost: 1,
                 ..Default::default()

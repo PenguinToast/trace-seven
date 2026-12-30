@@ -240,7 +240,9 @@ impl Seat<'_> {
             return (left(target) > 3 && (central || self.can_race(target)))
                 .then(|| {
                     self.view.offers.iter().position(|a| {
-                        a.kind == "advance" && legal(a) && a.card.as_ref() == Some(&target.uid)
+                        a.kind == OfferKind::Advance
+                            && legal(a)
+                            && a.card.as_ref() == Some(&target.uid)
                     })
                 })
                 .flatten();
@@ -275,10 +277,10 @@ impl Seat<'_> {
             .enumerate()
             .filter(|(_, a)| legal(a))
         {
-            if a.kind == "credit" && central && !agendas.is_empty() && self.credits < 9 {
+            if a.kind == OfferKind::Credit && central && !agendas.is_empty() && self.credits < 9 {
                 consider(5., i);
             }
-            if a.kind != "play" {
+            if a.kind != OfferKind::Play {
                 continue;
             }
             let Some(card) = self.hand.iter().find(|p| Some(&p.uid) == a.card.as_ref()) else {

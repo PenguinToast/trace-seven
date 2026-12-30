@@ -35,7 +35,7 @@ pub(super) fn legacy_select(
     // shuffleHQ). It must still be the refinement on this exact offer.
     if matches!(a, Action::Select(_) | Action::Runner(RunnerChoice::Pick(_)))
         && saved.is_some()
-        && saved == o.pick_purpose
+        && saved == o.pick_purpose.map(|purpose| purpose.key())
     {
         return true;
     }

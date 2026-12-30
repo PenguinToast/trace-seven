@@ -74,8 +74,10 @@ impl Temporary {
             return None;
         }
         match a.kind {
-            "play" => Self::from_effects(rules(a)?.play),
-            "ability" | "runner-ability" => Self::from_effects(a.direct_ability()?.effects()),
+            OfferKind::Play => Self::from_effects(rules(a)?.play),
+            OfferKind::Ability | OfferKind::RunnerAbility => {
+                Self::from_effects(a.direct_ability()?.effects())
+            }
             _ => None,
         }
     }
@@ -176,7 +178,7 @@ impl Seat<'_> {
         if a.mode.as_deref() == Some("decline") {
             return Some(7);
         }
-        if a.kind != "select" || a.pick_purpose != Some("trash") {
+        if a.kind != OfferKind::Select || a.pick_purpose != Some(PickPurpose::Trash) {
             return None;
         }
         let card = self
@@ -197,7 +199,7 @@ impl Seat<'_> {
     /// missing account that needs no trade or host choice.
     pub(crate) fn recovery_value(&self, offer: &Offer) -> Option<i64> {
         use trace7_rules::observation::Interaction;
-        if offer.kind != "ability" || self.corp() {
+        if offer.kind != OfferKind::Ability || self.corp() {
             return None;
         }
         if self.level == ARCHITECT {
@@ -400,7 +402,7 @@ impl Seat<'_> {
     /// Count a reinstall as another setup click for a temporary tool.
     pub(super) fn income_payback(&self, a: &Offer) -> Option<i64> {
         let id = a.id?;
-        let (id, price, clicks) = if a.kind == "play" && repeatable(id) {
+        let (id, price, clicks) = if a.kind == OfferKind::Play && repeatable(id) {
             (id, cost(a), a.click_cost.max(1))
         } else if let Some(search) = Temporary::offer(a) {
             let (true, _, target, install) =
@@ -414,7 +416,7 @@ impl Seat<'_> {
             if source != id {
                 return None;
             }
-            (target, fee, i64::from(a.kind == "play"))
+            (target, fee, i64::from(a.kind == OfferKind::Play))
         } else {
             return None;
         };
@@ -488,7 +490,7 @@ impl Seat<'_> {
                 clicks: tax.clicks,
             });
         for (i, o) in v.offers.iter().enumerate() {
-            if o.pick_purpose != Some("install")
+            if o.pick_purpose != Some(PickPurpose::Install)
                 || o.play_warning
                 || !self.hand.iter().any(|p| Some(&p.uid) == o.card.as_ref())
             {
@@ -583,7 +585,7 @@ impl Seat<'_> {
             .iter()
             .enumerate()
             .rev()
-            .filter(|(_, o)| o.pick_purpose == Some("install") && !o.play_warning)
+            .filter(|(_, o)| o.pick_purpose == Some(PickPurpose::Install) && !o.play_warning)
             .filter_map(|(i, o)| {
                 let host = self
                     .rig()
@@ -612,7 +614,7 @@ impl Seat<'_> {
             && focus.is_some_and(|d| d.abilities.iter().any(draw_priority::filters_draw))
             && menu.iter().all(|a| {
                 a.card_pick
-                    && a.pick_purpose == Some("returnToDeck")
+                    && a.pick_purpose == Some(PickPurpose::ReturnToDeck)
                     && self.hand.iter().any(|p| Some(&p.uid) == a.card.as_ref())
             })
         {
@@ -647,7 +649,7 @@ impl Seat<'_> {
             {
                 return menu.iter().position(|o| {
                     use trace7_rules::cards::selection::{RunnerPile, StorageStep};
-                    o.kind == "ability"
+                    o.kind == OfferKind::Ability
                         && o.direct_ability().is_some_and(|a| {
                             matches!(a.cost, Cost::Pay(_))
                                 && matches!(
@@ -677,9 +679,9 @@ impl Seat<'_> {
             return Some(i);
         }
         if focus.is_some_and(setup::free_recovery)
-            && let Some(i) = menu
-                .iter()
-                .position(|o| o.kind == "select" && o.id.is_some_and(economy::loaded_income))
+            && let Some(i) = menu.iter().position(|o| {
+                o.kind == OfferKind::Select && o.id.is_some_and(economy::loaded_income)
+            })
         {
             return Some(i);
         }
@@ -692,8 +694,8 @@ impl Seat<'_> {
         // must leave, prefer a redundant search to a live source of income.
         let release = || {
             menu.iter().enumerate().filter(|(_, a)| {
-                a.kind == "select"
-                    && a.pick_purpose == Some("replace")
+                a.kind == OfferKind::Select
+                    && a.pick_purpose == Some(PickPurpose::Replace)
                     && a.id.is_some_and(|id| id.card().kind == Kind::Program)
             })
         };
@@ -707,7 +709,7 @@ impl Seat<'_> {
             // The same review can stay open after enough memory has been
             // freed. Accept the installation before considering more losses.
             if let Some(i) = menu.iter().position(|o| {
-                o.pick_purpose == Some("replace") && o.mode.as_deref() == Some("decline")
+                o.pick_purpose == Some(PickPurpose::Replace) && o.mode.as_deref() == Some("decline")
             }) {
                 return Some(i);
             }
@@ -753,7 +755,7 @@ impl Seat<'_> {
                 && let Some((target, _)) = self.heap_target(0, false)
                 && let Some(i) = menu
                     .iter()
-                    .position(|a| a.kind == "select" && a.id == Some(target))
+                    .position(|a| a.kind == OfferKind::Select && a.id == Some(target))
             {
                 return Some(i);
             }
@@ -761,7 +763,7 @@ impl Seat<'_> {
                 .iter()
                 .enumerate()
                 .rev()
-                .filter(|(_, a)| a.kind == "select")
+                .filter(|(_, a)| a.kind == OfferKind::Select)
                 .filter_map(|(i, a)| {
                     let id = a.id.filter(|id| id.card().has_subtype("virus"))?;
                     let mut bid = self.virus_recovery(id, self.credits).unwrap_or(0);
@@ -786,7 +788,7 @@ impl Seat<'_> {
                 .iter()
                 .enumerate()
                 .filter(|(_, a)| {
-                    a.kind == "select"
+                    a.kind == OfferKind::Select
                         && a.id.is_some_and(|child| self.can_stage(source, child))
                         && self.hand.iter().any(|p| Some(&p.uid) == a.card.as_ref())
                 })
@@ -814,7 +816,9 @@ impl Seat<'_> {
                 .enumerate()
                 .rev()
                 .filter(|(_, o)| {
-                    o.kind == "select" && o.pick_purpose == Some("install") && !o.play_warning
+                    o.kind == OfferKind::Select
+                        && o.pick_purpose == Some(PickPurpose::Install)
+                        && !o.play_warning
                 })
                 .filter_map(|(i, o)| {
                     let change = match self
@@ -836,7 +840,7 @@ impl Seat<'_> {
         }
         if focus.is_some_and(reinstall) {
             if let Some(i) = menu.iter().position(|o| {
-                o.kind == "select"
+                o.kind == OfferKind::Select
                     && o.card.as_ref().is_some_and(|uid| {
                         self.rig()
                             .any(|p| p.uid == *uid && self.replay_sacrifice(p))
@@ -847,7 +851,7 @@ impl Seat<'_> {
             if let Some(p) = self.trade_for_coverage(self.credits)
                 && let Some(i) = menu
                     .iter()
-                    .position(|o| o.kind == "select" && o.card.as_ref() == Some(&p.uid))
+                    .position(|o| o.kind == OfferKind::Select && o.card.as_ref() == Some(&p.uid))
             {
                 return Some(i);
             }
@@ -856,7 +860,7 @@ impl Seat<'_> {
             if let Some((i, _)) = menu
                 .iter()
                 .enumerate()
-                .filter(|(_, o)| o.kind == "select" && !o.play_warning)
+                .filter(|(_, o)| o.kind == OfferKind::Select && !o.play_warning)
                 .filter_map(|(i, o)| {
                     let id = o.id?;
                     let rebate = i64::from(id.card().cost.unwrap_or_default()) - cost(o);
@@ -876,7 +880,7 @@ impl Seat<'_> {
                 return Some(i);
             }
             if let Some(i) = menu.iter().position(|o| {
-                o.kind == "select"
+                o.kind == OfferKind::Select
                     && rules(o)
                         .and_then(|d| d.breaker)
                         .is_some_and(|b| matches!(b.payment, BreakPayment::Power(_)))
@@ -887,7 +891,7 @@ impl Seat<'_> {
         if focus.is_some_and(|d| reinstall(d) || d.program_search_fee().is_some()) {
             return menu
                 .iter()
-                .position(|o| o.kind == "select" && o.id.is_some_and(repeatable));
+                .position(|o| o.kind == OfferKind::Select && o.id.is_some_and(repeatable));
         }
         // Optional install during another install. An offered program can
         // be legal via replacement yet still cost more than the saved click.
@@ -921,7 +925,10 @@ impl Seat<'_> {
                 .enumerate()
                 .rev()
                 .filter_map(|(i, o)| {
-                    if o.pick_purpose != Some("install") || o.kind != "select" || o.play_warning {
+                    if o.pick_purpose != Some(PickPurpose::Install)
+                        || o.kind != OfferKind::Select
+                        || o.play_warning
+                    {
                         return None;
                     }
                     let face = printed(o)?;
@@ -984,7 +991,7 @@ impl Seat<'_> {
         if self.clicks <= 0
             || self.view.active.is_corp()
             || self.view.run.is_some()
-            || a.kind != "ability"
+            || a.kind != OfferKind::Ability
             || a.play_warning
         {
             return None;
@@ -1033,7 +1040,7 @@ impl Seat<'_> {
             };
             if self.breach_reward(name).is_some()
                 || !self.view.offers.iter().any(|a| {
-                    a.kind == "run" && a.server.as_deref() == Some(name) && !a.play_warning
+                    a.kind == OfferKind::Run && a.server.as_deref() == Some(name) && !a.play_warning
                 })
             {
                 return false;
@@ -1069,7 +1076,7 @@ impl Seat<'_> {
         {
             return None;
         }
-        let install = a.kind == "play";
+        let install = a.kind == OfferKind::Play;
         let setup = i64::from(install);
         let (price, previous) = if install {
             let (pool, paid) = self.install_payment(a.id?, cost(a), None);
@@ -1147,7 +1154,7 @@ impl Seat<'_> {
         let menu = &self.view.offers;
         let plays = || {
             menu.iter().enumerate().filter(|(_, a)| {
-                a.kind == "play" && !a.secondary && !a.early_answer && !a.play_warning
+                a.kind == OfferKind::Play && !a.secondary && !a.early_answer && !a.play_warning
             })
         };
         if let Some(i) = self.defend_mill() {
@@ -1202,7 +1209,7 @@ impl Seat<'_> {
                                 && let Some((_, first)) = self.earn(planning::Spend {
                                     credits: self.credits + extra,
                                     clicks,
-                                    cards: 1 + i64::from(a.kind == "play"),
+                                    cards: 1 + i64::from(a.kind == OfferKind::Play),
                                 })
                             {
                                 preparation = Some(first);
@@ -1564,7 +1571,7 @@ impl Seat<'_> {
             return None;
         }
         let play = Offer {
-            kind: "play",
+            kind: OfferKind::Play,
             id: Some(id),
             credit_cost: price,
             ..Default::default()
@@ -1849,8 +1856,8 @@ impl Seat<'_> {
                     return None;
                 }
                 let discount = match a.pick_purpose? {
-                    "install" => terms.discount,
-                    "returnToDeck"
+                    PickPurpose::Install => terms.discount,
+                    PickPurpose::ReturnToDeck
                         if self.view.runner.deck == 0
                             && d.play
                                 .contains(&Effect::RunnerPile(RunnerPile::BottomProgram)) =>
@@ -2092,7 +2099,7 @@ impl Seat<'_> {
         // actual run source and offered location, leaving triggered
         // installations from grip to their own policy.
         if !self.view.offers.iter().any(|a| {
-            a.pick_purpose == Some("install")
+            a.pick_purpose == Some(PickPurpose::Install)
                 && r.discard.iter().any(|p| Some(&p.uid) == a.card.as_ref())
         }) {
             return None;
@@ -2104,7 +2111,7 @@ impl Seat<'_> {
             .enumerate()
             .rev()
             .filter_map(|(i, o)| {
-                if o.pick_purpose != Some("install") {
+                if o.pick_purpose != Some(PickPurpose::Install) {
                     return None;
                 }
                 if o.mode.as_deref() == Some("decline") {
@@ -2258,12 +2265,16 @@ impl Seat<'_> {
                     .iter()
                     .position(|a| a.mode.as_deref() == Some(area.name()));
             }
-            if menu.iter().any(|a| a.pick_purpose == Some("install")) {
+            if menu
+                .iter()
+                .any(|a| a.pick_purpose == Some(PickPurpose::Install))
+            {
                 return menu
                     .iter()
                     .enumerate()
                     .filter_map(|(i, a)| {
-                        let id = a.id.filter(|_| a.pick_purpose == Some("install"))?;
+                        let id =
+                            a.id.filter(|_| a.pick_purpose == Some(PickPurpose::Install))?;
                         use trace7_rules::cards::selection::ProgramArea;
                         let area = if self
                             .view
@@ -2300,10 +2311,9 @@ impl Seat<'_> {
                     .or_else(|| reserve(d).map(|(_, discount)| discount))?;
                 // The second menu returns reserved cards to the stack.
                 // Protect the same tools we would keep on a grip discard.
-                if menu
-                    .iter()
-                    .all(|a| a.kind == "select" && a.pick_purpose == Some("recycle"))
-                {
+                if menu.iter().all(|a| {
+                    a.kind == OfferKind::Select && a.pick_purpose == Some(PickPurpose::Recycle)
+                }) {
                     return menu
                         .iter()
                         .enumerate()
@@ -2316,7 +2326,7 @@ impl Seat<'_> {
         };
         if !menu
             .iter()
-            .any(|a| a.kind == "select" && a.pick_purpose == Some("install"))
+            .any(|a| a.kind == OfferKind::Select && a.pick_purpose == Some(PickPurpose::Install))
         {
             return None;
         }
@@ -2327,7 +2337,10 @@ impl Seat<'_> {
                 if a.answer == Some(false) || a.mode.as_deref() == Some("decline") {
                     return Some((i, 1));
                 }
-                if a.kind != "select" || a.pick_purpose != Some("install") || a.play_warning {
+                if a.kind != OfferKind::Select
+                    || a.pick_purpose != Some(PickPurpose::Install)
+                    || a.play_warning
+                {
                     return None;
                 }
                 let id = a.id?;

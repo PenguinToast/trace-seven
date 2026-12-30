@@ -48,7 +48,7 @@ impl Seat<'_> {
             .find(|s| s.root.iter().any(|p| Some(&p.uid) == score.card.as_ref()))?;
         let mut fallback = None;
         for (index, a) in self.view.offers.iter().enumerate() {
-            if a.kind != "rez"
+            if a.kind != OfferKind::Rez
                 || !legal(a)
                 || !s.root.iter().any(|p| Some(&p.uid) == a.card.as_ref())
             {
@@ -102,14 +102,18 @@ impl Seat<'_> {
         }
         if self.view.phase == "end-window" {
             return self.view.offers.iter().position(|a| {
-                a.kind == "rez"
+                a.kind == OfferKind::Rez
                     && a.id.is_some_and(relocates)
                     && self.view.servers.iter().any(|s| {
                         protects_prize(s) && !s.root.iter().any(|p| Some(&p.uid) == a.card.as_ref())
                     })
             });
         }
-        let score = self.view.offers.iter().find(|a| a.kind == "score")?;
+        let score = self
+            .view
+            .offers
+            .iter()
+            .find(|a| a.kind == OfferKind::Score)?;
         self.before_score_rez(score)
     }
 

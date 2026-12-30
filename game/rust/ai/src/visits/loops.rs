@@ -3,6 +3,7 @@
 use super::*;
 use crate::{ARCHITECT, Context, Memory, decide, tests::pilot::Pilot};
 use serde_json::json;
+use trace7_rules::observation::{OfferKind, PickPurpose};
 use trace7_rules::{
     Action, Phase,
     Side::{Corp, Runner},
@@ -78,8 +79,16 @@ fn repeating_a_free_reveal_can_pass_once_the_title_is_already_protected() {
     for visit in 0..=3 {
         let v = p.observe();
         assert_eq!(v.side, Corp);
-        let ability = v.offers.iter().position(|o| o.kind == "ability").unwrap();
-        let pass = v.offers.iter().position(|o| o.kind == "continue").unwrap();
+        let ability = v
+            .offers
+            .iter()
+            .position(|o| o.kind == OfferKind::Ability)
+            .unwrap();
+        let pass = v
+            .offers
+            .iter()
+            .position(|o| o.kind == OfferKind::Continue)
+            .unwrap();
         assert_eq!(v.corp.credits, if visit == 0 { 1 } else { 2 });
         let allowed = guard.allowed(&v);
         assert!(allowed[pass]);
@@ -288,10 +297,9 @@ fn portal_resets_recognize_the_same_facedown_install_on_another_server() {
         for _ in 0..200 {
             let v = p.observe();
             let index = |kind| v.offers.iter().position(|o| o.kind == kind);
-            let reset = v
-                .offers
-                .iter()
-                .position(|o| restarts(&v, o) && (o.kind == "rez" || o.answer == Some(false)));
+            let reset = v.offers.iter().position(|o| {
+                restarts(&v, o) && (o.kind == OfferKind::Rez || o.answer == Some(false))
+            });
             let selected = if let Some(i) = reset {
                 if v.side == bot {
                     visits += 1;
@@ -366,7 +374,7 @@ fn portal_repetitions_stop_on_sustainable_income_but_continue_for_a_funded_break
             p.apply(Action::Run("rd".into()));
             let mut rezzes = 0;
             resolve(&mut p, |_, o| {
-                if o.kind == "rez" {
+                if o.kind == OfferKind::Rez {
                     rezzes += 1;
                     assert!(rezzes <= 5, "{income:?} {route}");
                 }
@@ -433,74 +441,73 @@ fn growing_power_and_virus_rewards_do_not_keep_reopening_the_same_access() {
             let v = p.observe();
             let menu = p.game.actions();
             let index = |a| menu.iter().position(|o| *o == a).unwrap();
-            let selected =
-                if let Some(yes) = v.offers.iter().position(|o| {
-                    o.pick_purpose == Some("includeInBreach") && o.answer == Some(true)
-                }) {
-                    assert_eq!(v.side, Runner);
-                    let no = index(Answer(false));
-                    visits += 1;
-                    let root = &v.servers.iter().find(|s| s.id == "hq").unwrap().root[0];
-                    let event = v
-                        .runner
-                        .other
-                        .iter()
-                        .find(|p| p.id == id("raindrops_cut_stone").ok())
-                        .unwrap();
-                    let power = event.counters.power;
-                    assert_eq!(v.rig[0].counters.virus, visits);
-                    if let Some((handle, prior)) = last.replace((root.uid.clone(), power)) {
-                        assert_ne!(handle, root.uid);
-                        assert_eq!(power, prior + 2);
-                    }
-                    let moved = advance && visits == 3;
-                    assert_eq!(v.corp.hand_size, 1 + usize::from(moved));
-                    let stop = visits == 3 && !moved;
-                    let allowed = guard.allowed(&v);
-                    assert!(allowed[no]);
-                    assert_eq!(guard.redirect(&v, no), None);
-                    assert_eq!(allowed[yes], !stop, "visit {visits}, moved {moved}");
-                    assert_eq!(guard.redirect(&v, yes), stop.then_some(no));
-                    if stop {
-                        // A cost on one card still matters even if the event
-                        // continues to gain power on every encounter.
-                        let mut spent = v.clone();
-                        spent.rig[0].counters.virus = 0;
-                        assert_eq!(guard.redirect(&spent, yes), None);
-                    }
-                    if moved {
-                        break;
-                    }
-                    guard.redirect(&v, yes).unwrap_or(yes)
+            let selected = if let Some(yes) = v.offers.iter().position(|o| {
+                o.pick_purpose == Some(PickPurpose::IncludeInBreach) && o.answer == Some(true)
+            }) {
+                assert_eq!(v.side, Runner);
+                let no = index(Answer(false));
+                visits += 1;
+                let root = &v.servers.iter().find(|s| s.id == "hq").unwrap().root[0];
+                let event = v
+                    .runner
+                    .other
+                    .iter()
+                    .find(|p| p.id == id("raindrops_cut_stone").ok())
+                    .unwrap();
+                let power = event.counters.power;
+                assert_eq!(v.rig[0].counters.virus, visits);
+                if let Some((handle, prior)) = last.replace((root.uid.clone(), power)) {
+                    assert_ne!(handle, root.uid);
+                    assert_eq!(power, prior + 2);
+                }
+                let moved = advance && visits == 3;
+                assert_eq!(v.corp.hand_size, 1 + usize::from(moved));
+                let stop = visits == 3 && !moved;
+                let allowed = guard.allowed(&v);
+                assert!(allowed[no]);
+                assert_eq!(guard.redirect(&v, no), None);
+                assert_eq!(allowed[yes], !stop, "visit {visits}, moved {moved}");
+                assert_eq!(guard.redirect(&v, yes), stop.then_some(no));
+                if stop {
+                    // A cost on one card still matters even if the event
+                    // continues to gain power on every encounter.
+                    let mut spent = v.clone();
+                    spent.rig[0].counters.virus = 0;
+                    assert_eq!(guard.redirect(&spent, yes), None);
+                }
+                if moved {
+                    break;
+                }
+                guard.redirect(&v, yes).unwrap_or(yes)
+            } else {
+                // Drafter normally returns Ganked to HQ and reinstalls it.
+                // It can also keep IPO and install Ganked from Archives.
+                let recover = if advance && visits == 2 {
+                    operation
                 } else {
-                    // Drafter normally returns Ganked to HQ and reinstalls it.
-                    // It can also keep IPO and install Ganked from Archives.
-                    let recover = if advance && visits == 2 {
-                        operation
-                    } else {
-                        trap
-                    };
-                    let action = [
-                        Encounter(Root(trap)),
-                        Select(drafter),
-                        Select(recover),
-                        Select(trap),
-                        Action::Install {
-                            uid: trap,
-                            server: Some("hq".into()),
-                            cost: 0,
-                        },
-                        Encounter(Central),
-                        Encounter(Steal),
-                        Answer(false),
-                        Encounter(Decline),
-                        Continue,
-                    ]
-                    .into_iter()
-                    .find(|a| menu.contains(a))
-                    .unwrap_or_else(|| panic!("{menu:?}"));
-                    index(action)
+                    trap
                 };
+                let action = [
+                    Encounter(Root(trap)),
+                    Select(drafter),
+                    Select(recover),
+                    Select(trap),
+                    Action::Install {
+                        uid: trap,
+                        server: Some("hq".into()),
+                        cost: 0,
+                    },
+                    Encounter(Central),
+                    Encounter(Steal),
+                    Answer(false),
+                    Encounter(Decline),
+                    Continue,
+                ]
+                .into_iter()
+                .find(|a| menu.contains(a))
+                .unwrap_or_else(|| panic!("{menu:?}"));
+                index(action)
+            };
             if v.side == Runner {
                 guard.record(&v, selected);
                 guard = serde_json::from_slice(&serde_json::to_vec(&guard).unwrap()).unwrap();
@@ -605,7 +612,7 @@ fn repeated_access_ignores_reinstalled_handles_and_rewards_but_still_pursues_let
                 if p.observe()
                     .offers
                     .iter()
-                    .any(|a| a.pick_purpose == Some("access"))
+                    .any(|a| a.pick_purpose == Some(PickPurpose::Access))
                 {
                     break;
                 }

@@ -79,7 +79,7 @@ fn last_clicks(p: &mut Pilot, open: Option<&str>, defend: bool) -> ResultLine {
         if first.is_none()
             && (a.kind != "continue" || v.offers.iter().any(|x| x.kind == "jack-out"))
         {
-            first = Some((a.id.map_or(a.kind, PrintId::name), v));
+            first = Some((a.id.map_or(a.kind.key(), PrintId::name), v));
         }
     }
     let (first, start) = first.expect("a Runner decision");

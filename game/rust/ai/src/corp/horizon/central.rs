@@ -156,7 +156,7 @@ impl Seat<'_> {
         let acts = &self.view.offers;
         let is_wall = |a: &Offer| {
             legal(a)
-                && a.kind == "play"
+                && a.kind == OfferKind::Play
                 && a.click_cost <= 1
                 && cost(a) == 0
                 && printed(a).is_some_and(|p| p.kind == Kind::Ice)

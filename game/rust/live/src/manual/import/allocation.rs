@@ -16,7 +16,10 @@ pub(super) fn apply(
     if let Some(Action::Select(uid)) = game.menu(seat).get(index)
         && staged(game.trusted_game(), *uid, parent, next).is_some()
     {
-        game.apply_selected(seat, revision, index, Game::apply_staged_allocation)
+        let offer = game.point.fixture_mut();
+        let action = offer.menu[index].clone();
+        offer.menu = offer.game.apply_staged_allocation(action)?;
+        Ok(())
     } else {
         if let Some(stop) = super::priority::recorded_trash(game, index, parent, next) {
             game.game.set_recovery_stop(Some(stop));

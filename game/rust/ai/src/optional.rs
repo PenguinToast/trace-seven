@@ -231,7 +231,8 @@ impl Seat<'_> {
     pub(crate) fn generic_yes(&self, a: &Offer) -> bool {
         a.answer == Some(true)
             && self.view.phase == "choice"
-            && (a.pick_purpose == Some("optional") || a.pick_purpose.is_none() && a.mode.is_some())
+            && (a.pick_purpose == Some(PickPurpose::Optional)
+                || a.pick_purpose.is_none() && a.mode.is_some())
             && a.question.is_none()
             && a.interaction.is_none()
             && self.view.accessing.is_none()
@@ -538,16 +539,16 @@ impl Seat<'_> {
                         .is_none_or(|deck| deck.into_iter().any(|(id, n)| n > 0 && paid_event(id))),
             ));
         }
-        if a.pick_purpose == Some("run") {
+        if a.pick_purpose == Some(PickPurpose::Run) {
             // The earlier effect has resolved. Compare the remaining legal
             // routes against stopping, without charging the play cost twice.
             return Some(take(a.run_targets.iter().any(|site| self.run(site, 0) > 0)));
         }
-        if a.pick_purpose == Some("includeInBreach") {
+        if a.pick_purpose == Some(PickPurpose::IncludeInBreach) {
             // Including a new root does not displace a prior access.
             return Some(take(true));
         }
-        if a.pick_purpose == Some("accessLimit") {
+        if a.pick_purpose == Some(PickPurpose::AccessLimit) {
             return Some(0);
         }
         let source = self.view.focus.as_ref().or(self.view.accessing.as_ref())?;
@@ -631,7 +632,7 @@ impl Seat<'_> {
                     self.view.corp.bad_pub > 0 && self.accept_extra_tag()
                 }
                 Optional::TagForAccess => {
-                    a.pick_purpose == Some("optional")
+                    a.pick_purpose == Some(PickPurpose::Optional)
                         && self.view.run.as_ref().is_some_and(|r| !r.no_access)
                         && self.accept_extra_tag()
                 }
@@ -959,13 +960,13 @@ mod tests {
         p.game.rig.push(tool);
         p.until_action();
         p.game.runner.tags = 1;
-        p.choose(|o| o.kind == "remove-tag");
+        p.choose(|o| o.kind == OfferKind::RemoveTag);
         assert_eq!(p.step().answer, Some(true));
         assert_eq!(p.game.runner.hand.len(), 3);
         p.game.draw(Side::Runner, 2).unwrap();
         p.until_action();
         p.game.runner.tags = 1;
-        p.choose(|o| o.kind == "remove-tag");
+        p.choose(|o| o.kind == OfferKind::RemoveTag);
         assert_eq!(p.step().answer, Some(false));
         assert_eq!(p.game.piece(uid).unwrap().power, 1);
     }

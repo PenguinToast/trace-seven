@@ -82,10 +82,11 @@ impl Seat<'_> {
         // Additional setup has no priced end position for the chain.
         let value = value.follow(None);
         let a = &self.view.offers[i];
-        if (can_delay || a.kind == "credit")
+        if (can_delay || a.kind == OfferKind::Credit)
             && let Some(fund) = self.fund_corp_action(i)
         {
-            let gain = self.cash_gain(&self.view.offers[fund]) - i64::from(a.kind == "credit");
+            let gain =
+                self.cash_gain(&self.view.offers[fund]) - i64::from(a.kind == OfferKind::Credit);
             plans.add(fund, value.contest(0.01 * gain.max(1) as f64));
         }
         if let Some(setup) = self.asset_setup(i) {
@@ -240,7 +241,7 @@ impl Seat<'_> {
         // below a single confirmed score or returned stolen point.
         let first = self
             .development(menu)
-            .or_else(|| actions.iter().position(|a| a.kind == "end-turn"));
+            .or_else(|| actions.iter().position(|a| a.kind == OfferKind::EndTurn));
         if let Some(first) = first {
             self.development_lines(ranks, first, |i, rank| {
                 let cost = self.development_exposure(&actions[i]);
@@ -369,7 +370,7 @@ impl Seat<'_> {
                 .filter(agenda)
                 .find(|p| Some(&p.uid) == a.card.as_ref());
             let mut payout = target.map_or(prospects, progress);
-            if a.kind == "play"
+            if a.kind == OfferKind::Play
                 && printed(a).is_some_and(|p| p.kind == Kind::Upgrade)
                 && self
                     .remaining_corp_deck()
@@ -378,7 +379,7 @@ impl Seat<'_> {
                 payout = payout.max(0.5);
             }
             if combo::distributed(a)
-                || a.kind == "advance" && printed(a).is_some_and(|p| p.kind == Kind::Ice)
+                || a.kind == OfferKind::Advance && printed(a).is_some_and(|p| p.kind == Kind::Ice)
             {
                 payout = payout.max(0.5);
             }

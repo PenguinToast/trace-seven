@@ -2,6 +2,7 @@
 //! covers both forecast pricing and actual multi-step payment selection.
 use super::office::{Office, pool};
 use crate::Seat;
+use trace7_rules::observation::PickPurpose;
 
 fn discard(t: &mut Office, name: &str, faceup: bool) {
     let mut piece = t.copy(name);
@@ -27,7 +28,7 @@ fn a_free_shuffle_refills_empty_rd_before_sacrificing_hq_cover() {
         super::secure::run_with(&mut t, "hq", |t| {
             let offer = t.step();
             if let Some(Interaction::IcePick(Pick::ShuffleIntoDeck)) = offer.interaction {
-                assert_eq!(offer.pick_purpose, Some("recycle"));
+                assert_eq!(offer.pick_purpose, Some(PickPurpose::Recycle));
                 picked = true;
             }
         });

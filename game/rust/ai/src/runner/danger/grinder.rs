@@ -184,7 +184,7 @@ impl Seat<'_> {
             self.view
                 .offers
                 .iter()
-                .position(|o| o.kind == "run" && o.server.as_deref() == Some(name))
+                .position(|o| o.kind == OfferKind::Run && o.server.as_deref() == Some(name))
         };
         if let Some(i) = offered(&site.id) {
             return Some(i);
@@ -229,7 +229,7 @@ impl Seat<'_> {
             self.view
                 .offers
                 .iter()
-                .position(|o| o.kind == "run" && o.server.as_deref() == Some(name))
+                .position(|o| o.kind == OfferKind::Run && o.server.as_deref() == Some(name))
         };
         let c = &self.view.corp;
         for site in self

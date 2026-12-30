@@ -85,7 +85,7 @@ impl Seat<'_> {
         let (jack, damage) = self.jack_effects();
         let mut trips = Vec::new();
         for (action, a) in self.view.offers.iter().enumerate() {
-            if a.kind != "run" || a.early_answer {
+            if a.kind != OfferKind::Run || a.early_answer {
                 continue;
             }
             let Some(server) = a.server.as_deref() else {

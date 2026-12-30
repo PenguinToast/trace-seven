@@ -64,7 +64,7 @@ impl Seat<'_> {
             return None;
         }
         self.view.offers.iter().enumerate().find_map(|(i, a)| {
-            if !legal(a) || a.kind != "play" || !ends_run(a.id?) {
+            if !legal(a) || a.kind != OfferKind::Play || !ends_run(a.id?) {
                 return None;
             }
             let card = self.hand.iter().find(|p| Some(&p.uid) == a.card.as_ref())?;
@@ -141,7 +141,7 @@ mod tests {
                 .unwrap()
                 .uid;
             let first = p.step();
-            if first.kind == "play" && first.id == id("hyoubu_precog_manifold").ok() {
+            if first.kind == OfferKind::Play && first.id == id("hyoubu_precog_manifold").ok() {
                 p.step();
             }
             let target = if hq { "hq" } else { "remote1" };

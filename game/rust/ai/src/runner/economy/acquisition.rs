@@ -131,7 +131,7 @@ impl Seat<'_> {
                 self.view
                     .offers
                     .iter()
-                    .find(|a| a.kind == "play" && a.card.as_ref() == Some(&p.uid))
+                    .find(|a| a.kind == OfferKind::Play && a.card.as_ref() == Some(&p.uid))
             });
             if offer.is_some_and(|a| a.secondary || a.early_answer || a.play_warning) {
                 return None;

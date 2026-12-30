@@ -104,7 +104,7 @@ impl Seat<'_> {
     pub(super) fn save_trojan_click(&self, action: &Offer) -> bool {
         self.level == ARCHITECT
             && self.view.phase == "action"
-            && action.kind == "play"
+            && action.kind == OfferKind::Play
             && action.card.is_some()
             && action.id.is_some_and(|id| {
                 id.card().has_subtype("trojan")
@@ -353,7 +353,7 @@ impl Seat<'_> {
                 let Interaction::MoveHost { program, targets } = a.interaction.as_ref()? else {
                     return None;
                 };
-                if a.kind == "ability"
+                if a.kind == OfferKind::Ability
                     && (self.clicks <= a.click_cost || a.play_warning || a.secondary)
                 {
                     return None;
@@ -365,7 +365,7 @@ impl Seat<'_> {
                     .modifiers
                     .iter()
                     .any(|m| matches!(m, Modifier::HostServerRezTax(_)));
-                let old = if a.kind == "ability" && (rule.breaker.is_some() || tax) {
+                let old = if a.kind == OfferKind::Ability && (rule.breaker.is_some() || tax) {
                     self.view.servers.iter().find_map(|site| {
                         site.ice.iter().find_map(|ice| {
                             ice.hosted

@@ -1,6 +1,7 @@
 //! Resolve authored commands against the same filtered choices the engine
 //! gives an acting player. This module never renders a board, reads a caption,
 //! or accepts an internal card identifier from the puzzle.
+use trace7_live::manual::observation::{AccessKind, OfferKind, PickPurpose};
 mod corp;
 mod history;
 mod identity;
@@ -309,7 +310,7 @@ impl Menu<'_> {
             let action = &self.actions()[i];
             // A legacy Install selector also included the program's
             // install price when identifying a used program to trash.
-            if o.pick_purpose != Some("install")
+            if o.pick_purpose != Some(PickPurpose::Install)
                 && !picks::legacy_install(g, action, self.purpose(action, o))
             {
                 return o.credit_cost;
@@ -354,7 +355,7 @@ impl Menu<'_> {
                 .selection_purpose(action)
                 .map(|p| p.key())
                 .or_else(|| corp::purpose(g, action, o))
-                .or(o.pick_purpose),
+                .or(o.pick_purpose.map(PickPurpose::key)),
         }
     }
     fn answer(
@@ -424,11 +425,11 @@ impl Menu<'_> {
         };
         let purpose = self.purpose(action, o);
         match cmd {
-            Advance { card } => o.kind == "advance" && card.offered(self, i),
-            Score { card } => o.kind == "score" && card.offered(self, i),
-            Rez { card } => o.kind == "rez" && card.offered(self, i),
-            Play { card } => o.kind == "play" && card.offered(self, i),
-            Expend { card } => o.kind == "expend" && card.offered(self, i),
+            Advance { card } => o.kind == OfferKind::Advance && card.offered(self, i),
+            Score { card } => o.kind == OfferKind::Score && card.offered(self, i),
+            Rez { card } => o.kind == OfferKind::Rez && card.offered(self, i),
+            Play { card } => o.kind == OfferKind::Play && card.offered(self, i),
+            Expend { card } => o.kind == OfferKind::Expend && card.offered(self, i),
             Install { card, server } => {
                 let site = o
                     .server
@@ -438,7 +439,7 @@ impl Menu<'_> {
                     return false;
                 }
                 if o.id.is_some() || o.card.is_some() {
-                    (o.kind == "play"
+                    (o.kind == OfferKind::Play
                         || purpose == Some("install")
                         || picks::legacy_install(g, action, purpose))
                         && card.offered(self, i)
@@ -447,13 +448,13 @@ impl Menu<'_> {
                 }
             }
             Pause { .. } | Timing { .. } | CancelOrder {} => false,
-            EndTurn {} => o.kind == "end-turn",
-            JackOut {} => o.kind == "jack-out",
-            RemoveTag {} => o.kind == "remove-tag",
-            Purge {} => o.kind == "purge",
-            Credit {} => o.kind == "credit",
-            Draw {} => o.kind == "draw",
-            Pass {} => o.kind == "continue" && !g.continue_approaches(),
+            EndTurn {} => o.kind == OfferKind::EndTurn,
+            JackOut {} => o.kind == OfferKind::JackOut,
+            RemoveTag {} => o.kind == OfferKind::RemoveTag,
+            Purge {} => o.kind == OfferKind::Purge,
+            Credit {} => o.kind == OfferKind::Credit,
+            Draw {} => o.kind == OfferKind::Draw,
+            Pass {} => o.kind == OfferKind::Continue && !g.continue_approaches(),
             Bid { contest, source } => {
                 matches!(action, Action::Bid(_))
                     && source.as_ref().is_none_or(focus)
@@ -474,11 +475,11 @@ impl Menu<'_> {
             }
             Run { server } => {
                 matches!(action,Action::Runner(RunnerChoice::Run(site)) if site==server)
-                    || o.kind == "run" && o.server.as_ref() == Some(server)
+                    || o.kind == OfferKind::Run && o.server.as_ref() == Some(server)
                     || purpose == Some("run") && o.mode.as_ref() == Some(server)
             }
             Approach { server, ice } => {
-                o.kind == "continue"
+                o.kind == OfferKind::Continue
                     && v.phase == "movement"
                     && g.continue_approaches()
                     && v.run.as_ref().is_some_and(|r| r.server == *server)
@@ -496,13 +497,13 @@ impl Menu<'_> {
                         _ => false,
                     }
             }
-            Steal { card } => o.access == Some("steal") && access(card),
-            Leave { card } => o.access == Some("leave") && access(card),
+            Steal { card } => o.access == Some(AccessKind::Steal) && access(card),
+            Leave { card } => o.access == Some(AccessKind::Leave) && access(card),
             Trash { card, source } => {
-                if o.kind == "trash-resource" {
+                if o.kind == OfferKind::TrashResource {
                     source.is_none() && card.offered(self, i)
                 } else {
-                    o.access == Some("trash")
+                    o.access == Some(AccessKind::Trash)
                         && access(card)
                         && match (source, self.access_source(action)) {
                             (Some(p), Some(uid)) => self.public_card(p, uid),
@@ -534,7 +535,7 @@ impl Menu<'_> {
                 let (kind, tag, reply) = self.answer(action, o, purpose);
                 let scoped = o.decline_scope().is_some();
                 if scoped && mode != &tag {
-                    return o.kind == "choice"
+                    return o.kind == OfferKind::Choice
                         && why.as_deref() == kind
                         && amount.is_none()
                         && server.is_none()
@@ -550,7 +551,7 @@ impl Menu<'_> {
                         focus(p)
                     }
                 });
-                o.kind == "choice"
+                o.kind == OfferKind::Choice
                     && source_ok
                     && *answer == reply
                     && why.as_deref() == kind
@@ -599,7 +600,10 @@ impl Menu<'_> {
                     _ => false,
                 };
                 (subject.is_some()
-                    || matches!(o.kind, "ability" | "runner-ability" | "dynamic-ability"))
+                    || matches!(
+                        o.kind,
+                        OfferKind::Ability | OfferKind::RunnerAbility | OfferKind::DynamicAbility
+                    ))
                     && !o.auto_break
                     && source.offered(self, i)
                     && mode.as_deref() == offered
@@ -614,7 +618,7 @@ impl Menu<'_> {
                 let [target] = targets.as_slice() else {
                     return false;
                 };
-                matches!(o.kind, "select" | "choice")
+                matches!(o.kind, OfferKind::Select | OfferKind::Choice)
                     && source.as_ref().is_none_or(focus)
                     && (why.as_deref() == purpose
                         || picks::legacy_select(g, action, o, why.as_deref(), purpose)

@@ -149,7 +149,7 @@ impl Seat<'_> {
         let funds = self.current_break_funds()?;
         if v.phase == "encounter-ice" {
             return v.offers.iter().enumerate().find_map(|(i, a)| {
-                if a.kind != "ability" {
+                if a.kind != OfferKind::Ability {
                     return None;
                 }
                 let amount = rate(a.direct_ability()?)? * v.runner.link;
@@ -166,7 +166,7 @@ impl Seat<'_> {
         v.offers
             .iter()
             .enumerate()
-            .filter(|(_, a)| a.kind == "select")
+            .filter(|(_, a)| a.kind == OfferKind::Select)
             .filter_map(|(i, a)| {
                 let p = self.rig().find(|p| Some(&p.uid) == a.card.as_ref())?;
                 let cloud = printed(p)?.has_subtype("cloud");

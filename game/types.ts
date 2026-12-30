@@ -153,7 +153,7 @@ export type ArchivesPlan = { key: string; source?: string }[]
 export type ArchivesOffer = {
   safe: boolean
   steal?: true
-  tools: { uid: string; id: string; action: 'host' | 'remove'; price: number; safe: boolean; replace: boolean }[]
+  tools: { uid: string; id: string; action: 'host' | 'remove'; price: number; safe: boolean; replace: boolean; remaining?: number }[]
 }
 // Every unassigned account, in any order. A card source is its physical UID.
 export type FundingPlan = { source: string; amount: number }[]

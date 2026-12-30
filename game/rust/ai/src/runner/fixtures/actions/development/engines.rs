@@ -183,7 +183,10 @@ fn cash_out_local_viruses_before_passing_priority_even_with_a_full_bank() {
     for n in 1..=3 {
         assert_eq!(p.game.phase, Phase::Response);
         let gain = p.step();
-        assert_eq!((gain.kind, gain.id), ("ability", Some(print("cache"))));
+        assert_eq!(
+            (gain.kind.key(), gain.id),
+            ("ability", Some(print("cache")))
+        );
         assert_eq!(p.game.rig[0].virus, 3 - n);
         assert_eq!(p.game.runner.credits, credits + n);
         assert_eq!(p.game.runner.clicks, clicks);
@@ -926,7 +929,7 @@ fn buy_an_alternative_route_when_hq_is_closed() {
     assert_eq!(step(&mut p).id, Some(print("sneakdoor_beta")));
     let attack = step(&mut p);
     assert_eq!(
-        (attack.kind, attack.id),
+        (attack.kind.key(), attack.id),
         ("ability", Some(print("sneakdoor_beta"))),
         "{attack:?}"
     );

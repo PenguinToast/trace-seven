@@ -137,7 +137,7 @@ impl Seat<'_> {
         }
         if self.central_danger("rd", grip).is_some()
             || self.view.offers.iter().any(|a| {
-                if a.kind != "play" || a.secondary {
+                if a.kind != OfferKind::Play || a.secondary {
                     return false;
                 }
                 let Some(id) = a.id.filter(|p| p.card().has_subtype("run")) else {
@@ -157,7 +157,7 @@ impl Seat<'_> {
             let draw = self
                 .available_draws(self.clicks - 1)
                 .min(runner.limit - grip);
-            for a in self.view.offers.iter().filter(|a| a.kind == "run") {
+            for a in self.view.offers.iter().filter(|a| a.kind == OfferKind::Run) {
                 let Some(name @ ("rd" | "hq")) = a.server.as_deref() else {
                     continue;
                 };
@@ -248,9 +248,9 @@ impl Seat<'_> {
             return None;
         }
         match self.view.offers[basic].kind {
-            "credit"
+            OfferKind::Credit
                 if self.hand.len() as i64 <= runner.limit && runner.deck > runner.limit.max(6) => {}
-            "draw" if runner.basic_draw_rewards[0] == 0 && self.basic_cards(1) == 1 => {}
+            OfferKind::Draw if runner.basic_draw_rewards[0] == 0 && self.basic_cards(1) == 1 => {}
             _ => return None,
         }
         self.view.offers.iter().position(|a| {
@@ -265,7 +265,7 @@ impl Seat<'_> {
     pub(crate) fn substitute_draw(&self, basic: usize) -> Option<usize> {
         let v = self.view;
         let a = &v.offers[basic];
-        if a.kind != "draw"
+        if a.kind != OfferKind::Draw
             || a.early_answer
             || a.secondary
             || self.corp()
@@ -290,7 +290,7 @@ impl Seat<'_> {
             // actions remain to put the extra cards to work before discard.
             // Keep the click and cash budget of whichever plan asked to draw.
             if let Some(i) = v.offers.iter().position(|a| {
-                a.kind == "ability"
+                a.kind == OfferKind::Ability
                     && a.click_cost == 1
                     && cost(a) == 0
                     && !a.early_answer
@@ -312,7 +312,7 @@ impl Seat<'_> {
             return None;
         }
         v.offers.iter().position(|a| {
-            a.kind == "ability"
+            a.kind == OfferKind::Ability
                 && a.click_cost == 1
                 && cost(a) == 0
                 && !a.early_answer
@@ -323,7 +323,7 @@ impl Seat<'_> {
     }
 
     fn stored_refill(&self, a: &Offer) -> bool {
-        if a.kind != "ability"
+        if a.kind != OfferKind::Ability
             || a.click_cost != 0
             || cost(a) != 0
             || a.play_warning
@@ -415,8 +415,8 @@ impl Seat<'_> {
             return None;
         }
         let (draw, cash) = match action.kind {
-            "credit" => (0, 1),
-            "draw"
+            OfferKind::Credit => (0, 1),
+            OfferKind::Draw
                 if v.runner.draw_limit != Some(0)
                     && v.runner.basic_draw_rewards == [0, 0]
                     && self.basic_cards(1) == 1 =>
@@ -426,7 +426,7 @@ impl Seat<'_> {
             _ => return None,
         };
         let paid = v.offers.iter().position(|a| {
-            if a.kind != "ability"
+            if a.kind != OfferKind::Ability
                 || a.click_cost != 1
                 || cost(a) != 0
                 || a.early_answer
@@ -469,7 +469,7 @@ impl Seat<'_> {
     /// wage after pricing the spent activation or removal of the account.
     pub(super) fn wage_withdrawal(&self, basic: usize, limited: bool) -> Option<usize> {
         let action = &self.view.offers[basic];
-        if action.kind != "credit" || action.early_answer || action.secondary {
+        if action.kind != OfferKind::Credit || action.early_answer || action.secondary {
             return None;
         }
 
@@ -478,7 +478,7 @@ impl Seat<'_> {
             .iter()
             .enumerate()
             .filter_map(|(i, a)| {
-                if a.kind != "ability"
+                if a.kind != OfferKind::Ability
                     || a.click_cost != 1
                     || cost(a) != 0
                     || a.early_answer
@@ -524,7 +524,7 @@ impl Seat<'_> {
     pub(in crate::runner) fn plan_extra_access(&self, menu: &crate::Menu) -> Option<usize> {
         let list = self.opponent?;
         let (install, play) = self.view.offers.iter().enumerate().find(|(_, o)| {
-            o.kind == "play"
+            o.kind == OfferKind::Play
                 && !o.secondary
                 && !o.early_answer
                 && rules(*o).is_some_and(|d| {
@@ -559,7 +559,7 @@ impl Seat<'_> {
                 .view
                 .offers
                 .iter()
-                .position(|a| a.kind == "run" && a.server.as_deref() == Some("rd"))?;
+                .position(|a| a.kind == OfferKind::Run && a.server.as_deref() == Some("rd"))?;
             let scores = self.menu_scores(menu);
             return (scores[run] > 0
                 && scores

@@ -112,7 +112,9 @@ impl Seat<'_> {
             if !self.payable_layer(ice, forfeits) {
                 continue;
             }
-            let quote = self.offer("rez", ice).map(|i| &self.view.offers[i]);
+            let quote = self
+                .offer(OfferKind::Rez, ice)
+                .map(|i| &self.view.offers[i]);
             let Some(price) = recurring.spend(self, site, ice, quote, budget - paid, |_| false)
             else {
                 continue;

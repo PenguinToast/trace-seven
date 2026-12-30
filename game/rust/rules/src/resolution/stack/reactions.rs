@@ -2,9 +2,45 @@
 //! or invalidated. Only executing an instruction adopts its recording scope.
 use super::{Game, Stack, Task};
 use crate::{
-    Action, Event, InstructionId, Result, Side, Uid, prevention, runner,
+    Action, Event, InstallationId, InstructionId, Result, Side, Uid,
+    effects::CostObservers,
+    prevention, runner,
     triggers::{CorpInstruction, OrderKey, Schedule},
 };
+
+// The read-only slice and the stack's private edit borrow must find exactly
+// the same group. In particular, collecting a cost parks BOTH seats and a
+// grouped trace still owns every copy, even if its representative leaves.
+macro_rules! observer_group {
+    ($read:ident, $edit:ident, $item:ty, $owner:pat => $group:ident) => {
+        pub(crate) fn $read(&self) -> &[$item] {
+            match self {
+                $owner => $group,
+                _ => &[],
+            }
+        }
+
+        fn $edit(&mut self) -> Option<&mut Vec<$item>> {
+            match self {
+                $owner => Some($group),
+                _ => None,
+            }
+        }
+    };
+}
+
+impl Task {
+    observer_group!(corp_observers, corp_group_mut, CorpInstruction,
+        Task::Triggers { remaining: corp, .. }
+        | Task::CostObservers(CostObservers::Collecting { corp, .. }) => corp);
+    observer_group!(runner_observers, runner_group_mut, runner::Trigger,
+        Task::RunnerTriggers(pending)
+        | Task::CostObservers(CostObservers::Collecting { pending, .. }
+            | CostObservers::Components(pending)
+            | CostObservers::OnePrice { pending, .. }) => pending);
+    observer_group!(trace_observers, trace_group_mut, InstallationId,
+        Task::TraceBids { reducers: Some(copies), .. } => copies);
+}
 
 impl Game {
     // Eligibility depends on the suspended window. With no observers
@@ -149,49 +185,46 @@ impl Stack {
             // A source can leave while a different access owns priority.
             // Its parked instruction still belongs to the original window.
             let run = crate::run::queued_run(run, slot);
-            let runner = |t: &runner::Trigger| {
-                // A trace owns its original set of interchangeable reducers.
-                // The order entry represents the set, not the first copy.
-                t.source != uid
-                    || (t.event == Event::BeforeTrace && crate::trace::reducer_print(card.print))
-                    || !loss.ends(
-                        Observer::for_event(t.event, uid, run.and_then(|r| r.source)),
-                        card,
-                        false,
-                    )
+            if let Some(group) = frame.task.runner_group_mut() {
+                group.retain(|t| {
+                    t.source != uid
+                        || (t.event == Event::BeforeTrace
+                            && crate::trace::reducer_print(card.print))
+                        || !loss.ends(
+                            Observer::for_event(t.event, uid, run.and_then(|r| r.source)),
+                            card,
+                            false,
+                        )
+                });
+            }
+            // Before a cost closes each component still owns its own event.
+            let window = match &frame.task {
+                Task::Triggers { event, subject, .. } => Some((*event, *subject)),
+                _ => None,
             };
-            let corp = |t: &CorpInstruction, event, subject| {
-                t.source != uid
-                    || !loss.ends(
-                        t.observer(event, subject),
-                        card,
-                        run.and_then(|r| r.persistent_upgrade(uid, t.upgrade_handle))
-                            .is_some(),
-                    )
-            };
+            if let Some(group) = frame.task.corp_group_mut() {
+                group.retain(|t| {
+                    let (event, subject) = window.unwrap_or((t.event, None));
+                    t.source != uid
+                        || !loss.ends(
+                            t.observer(event, subject),
+                            card,
+                            run.and_then(|r| r.persistent_upgrade(uid, t.upgrade_handle))
+                                .is_some(),
+                        )
+                });
+            }
+            // Keep an empty group final. An already paid reduction has its
+            // own instruction and never depends on these candidates.
+            if let Some(copies) = frame.task.trace_group_mut()
+                && loss.ends(Observer::Active, card, false)
+            {
+                copies.retain(|copy| copy.uid != uid);
+            }
+            if loss != Loss::LeftPlay {
+                continue;
+            }
             match &mut frame.task {
-                Task::Triggers {
-                    event,
-                    subject,
-                    remaining,
-                } => remaining.retain(|t| corp(t, *event, *subject)),
-                Task::RunnerTriggers(group) => group.retain(runner),
-                // Keep an empty group final. A later trace captures its own
-                // copies and an already paid reduction has its own instruction.
-                Task::TraceBids {
-                    reducers: Some(copies),
-                    ..
-                } if loss.ends(Observer::Active, card, false) => {
-                    copies.retain(|copy| copy.uid != uid);
-                }
-                Task::CostObservers(group) => {
-                    group.pending_mut().retain(runner);
-                    if let super::super::cost::CostObservers::Collecting { corp: group, .. } = group
-                    {
-                        group.retain(|t| corp(t, t.event, None));
-                    }
-                }
-                _ if loss != Loss::LeftPlay => {}
                 Task::ResolveInterface(payment) => payment.retire_sacrifice(uid),
                 Task::Breach(breach) => breach.retire_sacrifice(uid),
                 Task::PowerTrashAccess {
@@ -209,7 +242,7 @@ impl Stack {
     /// other movement leaves the original target and its causal event.
     pub(crate) fn replace_draw(&mut self, uid: Uid, other: Uid) {
         for frame in &mut self.pending {
-            let Task::Triggers { remaining, .. } = &mut frame.task else {
+            let Some(remaining) = frame.task.corp_group_mut() else {
                 continue;
             };
             for instruction in remaining {

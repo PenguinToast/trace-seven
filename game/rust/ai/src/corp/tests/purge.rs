@@ -1,6 +1,7 @@
 //! Compare purging with taking a real action while that same registered
 //! grip and stack can replace the lost cash or counters.
 use super::office::*;
+use trace7_rules::observation::PickPurpose;
 use trace7_rules::{Uid, id};
 
 fn table() -> Office {
@@ -194,9 +195,13 @@ fn accessed_purge(t: &mut Office, accept: bool) {
         }
         let offer = t.step();
         if offer.answer == Some(true) {
-            assert_eq!(offer.pick_purpose, Some("purge"), "unexpected generic yes");
+            assert_eq!(
+                offer.pick_purpose,
+                Some(PickPurpose::Purge),
+                "unexpected generic yes"
+            );
         }
-        if offer.pick_purpose == Some("purge") {
+        if offer.pick_purpose == Some(PickPurpose::Purge) {
             answers.push(offer.answer);
         }
     });

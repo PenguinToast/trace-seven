@@ -300,7 +300,7 @@ impl Seat<'_> {
     /// *before* the deadline. Refill only the copy due to run dry.
     pub(super) fn refill_bank(&self, a: &Offer) -> Option<i64> {
         use crate::income::AssetBank;
-        if self.level != ARCHITECT || !matches!(a.kind, "rez" | "ability") {
+        if self.level != ARCHITECT || !matches!(a.kind, OfferKind::Rez | OfferKind::Ability) {
             return None;
         }
         let id = a.id?;
@@ -320,10 +320,10 @@ impl Seat<'_> {
         let balance = p.counters.credit;
         // A reactivated source may still hold counters. Let the normal
         // turn-start window collect those without spending another click.
-        if a.kind == "rez" && balance >= per_turn {
+        if a.kind == OfferKind::Rez && balance >= per_turn {
             return None;
         }
-        let price = if a.kind == "rez" {
+        let price = if a.kind == OfferKind::Rez {
             a.rez_pool_cost()
         } else {
             0
@@ -345,13 +345,13 @@ impl Seat<'_> {
 
     pub(super) fn prepare_savings(&self, a: &Offer) -> Option<i64> {
         use crate::income::{Savings, deposit};
-        if self.level != ARCHITECT || !matches!(a.kind, "ability" | "rez") {
+        if self.level != ARCHITECT || !matches!(a.kind, OfferKind::Ability | OfferKind::Rez) {
             return None;
         }
         let id = a.id?;
         let d = definition(id)?;
         if deposit(d).is_some() {
-            if a.kind == "ability" {
+            if a.kind == OfferKind::Ability {
                 let p = self
                     .view
                     .servers
@@ -360,7 +360,7 @@ impl Seat<'_> {
                     .find(|p| Some(&p.uid) == a.card.as_ref())?;
                 return self.deposit_priority(a, d, p, self.credits < 14);
             }
-        } else if a.kind != "rez" || Savings::read(id).is_none() {
+        } else if a.kind != OfferKind::Rez || Savings::read(id).is_none() {
             return None;
         }
         let timing = if matches!(
@@ -448,9 +448,11 @@ impl Seat<'_> {
                 .unwrap_or_default()
                 .max(0);
             return Some(match a.kind {
-                "ability" => best,
-                "rez" if !self.breaks_reserve(self.credits - a.rez_pool_cost(), None) => best,
-                "play" if a.server.as_deref() == Some("new") => {
+                OfferKind::Ability => best,
+                OfferKind::Rez if !self.breaks_reserve(self.credits - a.rez_pool_cost(), None) => {
+                    best
+                }
+                OfferKind::Play if a.server.as_deref() == Some("new") => {
                     best.min(self.investment(id).unwrap_or_default())
                 }
                 _ => 0,
@@ -460,10 +462,10 @@ impl Seat<'_> {
         if identity.remote_access_fee() == 0 {
             return None;
         }
-        if a.kind == "rez" && funds_rez(id, d) {
+        if a.kind == OfferKind::Rez && funds_rez(id, d) {
             return Some(180);
         }
-        if a.kind == "play" && id.card().kind == Kind::Asset {
+        if a.kind == OfferKind::Play && id.card().kind == Kind::Asset {
             let value = self.investment(id)?;
             return Some(if a.server.as_deref() == Some("new") {
                 value
@@ -475,7 +477,10 @@ impl Seat<'_> {
     }
 
     pub(super) fn horizontal_offer(&self, a: &Offer) -> Option<i64> {
-        if !matches!(a.kind, "advance" | "play" | "ability" | "rez") {
+        if !matches!(
+            a.kind,
+            OfferKind::Advance | OfferKind::Play | OfferKind::Ability | OfferKind::Rez
+        ) {
             return None;
         }
         let id = a.id?;
@@ -485,9 +490,9 @@ impl Seat<'_> {
         }
         if self.ice_free() && !self.view.servers.iter().flat_map(|s| &s.root).any(agenda) {
             let access = d.ambush(AccessSite::Installed);
-            let new = a.kind == "play" && a.server.as_deref() == Some("new");
+            let new = a.kind == OfferKind::Play && a.server.as_deref() == Some("new");
             if id.card().kind == Kind::Asset {
-                if a.kind == "play" && d.ambush(AccessSite::Other).is_some() {
+                if a.kind == OfferKind::Play && d.ambush(AccessSite::Other).is_some() {
                     return Some(0);
                 }
                 if access.is_some_and(|hit| hit.grows())
@@ -510,7 +515,7 @@ impl Seat<'_> {
                         .flat_map(|s| &s.root)
                         .any(|p| p.counters.advancement >= 2)
                 {
-                    if a.kind == "advance" && self.credits >= 4 {
+                    if a.kind == OfferKind::Advance && self.credits >= 4 {
                         return Some(100);
                     }
                     if new && self.clicks >= 3 && self.credits >= 5 {
@@ -609,7 +614,7 @@ impl Seat<'_> {
         if let Some(value) = self.recycle_choice(a) {
             return Some(value);
         }
-        if a.kind == "discard" || a.pick_purpose == Some("discard") {
+        if a.pick_purpose == Some(PickPurpose::Discard) {
             return self.keep_for_kill(a.id?, true);
         }
         let source = self.view.focus.as_ref()?.id?;
@@ -627,7 +632,7 @@ impl Seat<'_> {
         if publicity_income(source) && self.ice_free() {
             return a.amount.map(|n| 10 + 10 * n);
         }
-        if a.kind != "select" || a.server.is_some() {
+        if a.kind != OfferKind::Select || a.server.is_some() {
             return None;
         }
         let id = a.id?;

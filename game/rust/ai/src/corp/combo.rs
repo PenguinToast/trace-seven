@@ -72,7 +72,7 @@ fn focusable_ice(p: &Seen) -> bool {
 
 impl Seat<'_> {
     pub(crate) fn arranged_for_operations(&self, a: &Offer) -> bool {
-        a.kind == "play" && arranges_top(a) && self.hand.iter().any(diagnostics::play_top)
+        a.kind == OfferKind::Play && arranges_top(a) && self.hand.iter().any(diagnostics::play_top)
     }
 
     fn click_boost(&self, p: &impl Visible) -> bool {
@@ -95,7 +95,7 @@ impl Seat<'_> {
         }
         if let Some(p) = self.hand.iter().find(|p| agenda(*p)) {
             if let Some(i) = offers.iter().position(|a| {
-                a.kind == "play" && tool(a) == Some(ScoringTool::RecoverCopies) && legal(a)
+                a.kind == OfferKind::Play && tool(a) == Some(ScoringTool::RecoverCopies) && legal(a)
             }) && self.view.corp.discard.iter().any(|p| self.click_boost(p))
                 && !self.hand.iter().any(|p| self.click_boost(p))
             {
@@ -105,7 +105,7 @@ impl Seat<'_> {
                 && self.credits >= left(p) + 4
                 && !self.hand.iter().any(|p| self.click_boost(p))
                 && let Some(i) = offers.iter().position(|a| {
-                    a.kind == "ability" && tool(a) == Some(ScoringTool::Search) && legal(a)
+                    a.kind == OfferKind::Ability && tool(a) == Some(ScoringTool::Search) && legal(a)
                 })
             {
                 return Some(i);
@@ -113,7 +113,7 @@ impl Seat<'_> {
         }
         if let Some(amount) = self.hand.iter().filter_map(placement).max()
             && let Some((i, gain)) = offers.iter().enumerate().find_map(|(i, a)| {
-                if a.kind == "ability"
+                if a.kind == OfferKind::Ability
                     && legal(a)
                     && tool(a) == Some(ScoringTool::LockAdvance)
                     && let [Effect::GainClicks(clicks), ..] = a.direct_ability()?.effects()
@@ -131,12 +131,12 @@ impl Seat<'_> {
             for s in &self.view.servers {
                 if let Some(p) = s.root.iter().find(|p| !p.cannot_score && viable(p, 0)) {
                     if left(p) > amount {
-                        return self.offer("advance", p);
+                        return self.offer(OfferKind::Advance, p);
                     }
                     return offers
                         .iter()
                         .position(|a| {
-                            a.kind == "play"
+                            a.kind == OfferKind::Play
                                 && legal(a)
                                 && placement(a).is_some_and(|n| n >= left(p))
                         })
@@ -145,7 +145,7 @@ impl Seat<'_> {
             }
             if let Some(p) = self.hand.iter().find(|p| viable(p, 1)) {
                 return offers.iter().position(|a| {
-                    a.kind == "play"
+                    a.kind == OfferKind::Play
                         && a.card.as_ref() == Some(&p.uid)
                         && a.server.as_deref() == Some("new")
                         && legal(a)
@@ -159,11 +159,11 @@ impl Seat<'_> {
             .servers
             .iter()
             .flat_map(|s| &s.ice)
-            .filter(|p| self.offer("advance", p).is_some());
+            .filter(|p| self.offer(OfferKind::Advance, p).is_some());
         if ice.clone().take(2).count() == 2
             && let Some(i) = offers
                 .iter()
-                .position(|a| a.kind == "play" && distributed(a) && legal(a))
+                .position(|a| a.kind == OfferKind::Play && distributed(a) && legal(a))
         {
             return Some(i);
         }
@@ -172,7 +172,7 @@ impl Seat<'_> {
             && !self.view.servers.iter().flat_map(|s| &s.root).any(agenda)
             && let Some(p) = ice.find(|p| focusable_ice(p))
         {
-            return self.offer("advance", p);
+            return self.offer(OfferKind::Advance, p);
         }
         None
     }
@@ -198,10 +198,10 @@ impl Seat<'_> {
                 if left(p) <= stock {
                     return ops
                         .iter()
-                        .position(|a| a.kind == "play" && transfer(a) && legal(a));
+                        .position(|a| a.kind == OfferKind::Play && transfer(a) && legal(a));
                 }
                 if left(p) - stock <= self.clicks {
-                    return self.offer("advance", p);
+                    return self.offer(OfferKind::Advance, p);
                 }
             }
         }
@@ -212,7 +212,7 @@ impl Seat<'_> {
                 continue;
             }
             for (i, a) in ops.iter().enumerate() {
-                if a.kind != "play" || a.card.as_ref() != Some(&p.uid) || !legal(a) {
+                if a.kind != OfferKind::Play || a.card.as_ref() != Some(&p.uid) || !legal(a) {
                     continue;
                 }
                 let Some(site) = a.server.as_deref().map(|s| self.server(s)) else {
@@ -241,7 +241,7 @@ impl Seat<'_> {
         if placement(f).is_some() || transfer(f) {
             return offers
                 .iter()
-                .position(|a| a.kind == "select" && agenda(a) && !a.unselect)
+                .position(|a| a.kind == OfferKind::Select && agenda(a) && !a.unselect)
                 .or_else(|| {
                     offers
                         .iter()
@@ -253,7 +253,9 @@ impl Seat<'_> {
         }
         if distributed(f) {
             return offers.iter().position(|a| {
-                a.kind == "select" && !a.unselect && printed(a).is_some_and(|p| p.kind == Kind::Ice)
+                a.kind == OfferKind::Select
+                    && !a.unselect
+                    && printed(a).is_some_and(|p| p.kind == Kind::Ice)
             });
         }
         if tool(f) == Some(ScoringTool::RecoverCopies) {

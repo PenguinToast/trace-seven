@@ -100,7 +100,7 @@ impl Seat<'_> {
             }
             return self.optional_recovery(a);
         }
-        if a.kind != "select" {
+        if a.kind != OfferKind::Select {
             return None;
         }
         let card = printed(a)?;
@@ -149,7 +149,7 @@ impl Seat<'_> {
     /// Rescue an Archives prize during the attack. On other servers,
     /// recover a useful card to dilute HQ before the breach.
     pub(super) fn optional_recovery(&self, a: &Offer) -> Option<i64> {
-        if a.kind != "select"
+        if a.kind != OfferKind::Select
             || a.unselect
             || !self
                 .view
@@ -180,7 +180,7 @@ impl Seat<'_> {
         let menu = &self.view.offers;
         menu.iter()
             .enumerate()
-            .filter(|(_, a)| a.kind == "select" && !a.unselect && legal(a))
+            .filter(|(_, a)| a.kind == OfferKind::Select && !a.unselect && legal(a))
             .filter_map(|(i, a)| Some((rank(a)?, std::cmp::Reverse(i))))
             .max()
             .map(|(_, i)| i.0)
@@ -339,9 +339,9 @@ impl Seat<'_> {
             }
             _ => None,
         }) && let Some(run) = &self.view.run
-            && menu
-                .iter()
-                .any(|a| a.kind == "select" && printed(a).is_some_and(|c| c.kind == Kind::Resource))
+            && menu.iter().any(|a| {
+                a.kind == OfferKind::Select && printed(a).is_some_and(|c| c.kind == Kind::Resource)
+            })
         {
             let site = self.server(&run.server);
             let bank = self.runner_accounts(site);
@@ -394,7 +394,7 @@ impl Seat<'_> {
                 .iter()
                 .enumerate()
                 .filter(|(_, a)| {
-                    a.kind == "select"
+                    a.kind == OfferKind::Select
                         && !a.unselect
                         && printed(*a).is_some_and(|f| f.kind == Kind::Ice)
                 })

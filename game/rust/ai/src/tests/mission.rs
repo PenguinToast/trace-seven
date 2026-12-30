@@ -3,6 +3,7 @@
 //! prompted choice at a cache). Rules fixtures supply normal click actions.
 use super::{pilot::Pilot, *};
 use serde_json::{Value, json};
+use trace7_rules::observation::{OfferKind, PickPurpose};
 use trace7_rules::{
     Side::{Corp, Runner},
     id,
@@ -69,7 +70,7 @@ fn mission(progress: Progress, targets: &[&str]) -> Option<MissionView> {
 }
 fn offer(kind: &'static str) -> Offer {
     Offer {
-        kind,
+        kind: OfferKind::from_key(kind).unwrap(),
         ..Default::default()
     }
 }
@@ -408,7 +409,7 @@ fn bankhar_declines_a_blind_hit_then_remembers_the_visible_barrier_for_one_turn(
         v.focus = Some(focus);
         v.offers = modes(&["remote1", "decline"]);
         for a in &mut v.offers {
-            a.pick_purpose = Some("targetServer");
+            a.pick_purpose = Some(PickPurpose::TargetServer);
         }
         let picked = decide(&v, &m, ctx).unwrap();
         assert_eq!(v.offers[picked.index].mode.as_deref(), Some(want));

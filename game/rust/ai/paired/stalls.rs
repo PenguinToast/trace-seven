@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use sha2::Sha256;
 use std::collections::{BTreeMap, BTreeSet};
 use trace7_ai::{Context, List, Memory};
+use trace7_rules::observation::OfferKind;
 use trace7_rules::{
     DecisionPoint, Kind, Occurrence, PrintId, definition,
     observation::{Card, Interaction, Observation, Server},
@@ -51,7 +52,7 @@ fn runner(v: &Observation) -> bool {
 fn run(v: &Observation, site: &str) -> Option<usize> {
     v.offers
         .iter()
-        .position(|a| a.kind == "run" && a.server.as_deref() == Some(site))
+        .position(|a| a.kind == OfferKind::Run && a.server.as_deref() == Some(site))
 }
 fn agenda(p: &Card) -> bool {
     p.id.or(p.seen_id)
@@ -234,7 +235,7 @@ impl Audit {
         let mut held = BTreeMap::new();
         for (i, a) in v.offers.iter().enumerate() {
             if let Some(id) = a.id
-                && a.kind == "play"
+                && a.kind == OfferKind::Play
                 && matches!(
                     id.card().kind,
                     Kind::Program | Kind::Hardware | Kind::Resource
@@ -248,7 +249,7 @@ impl Audit {
         }
         self.deferred.retain(|id, _| held.contains_key(id));
         let selected = v.offers[index].kind;
-        if !matches!(selected, "draw" | "credit") {
+        if !matches!(selected, OfferKind::Draw | OfferKind::Credit) {
             return Ok(());
         }
         for id in held.keys() {

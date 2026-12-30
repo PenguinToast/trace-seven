@@ -2,6 +2,7 @@
 //! state are deliberately absent. Each attempted draw has its own stream.
 use std::{collections::BTreeMap, sync::Arc};
 use trace7_ai::{List, Memory};
+use trace7_rules::observation::OfferKind;
 use trace7_rules::{
     Game, Kind, PrintId, Side,
     cards::Modifier,
@@ -98,9 +99,9 @@ impl World {
 }
 
 pub fn wait_for_run(v: &Observation, preferred: &Offer) -> bool {
-    let attacking = preferred.kind == "run"
+    let attacking = preferred.kind == OfferKind::Run
         || !preferred.run_targets.is_empty()
-        || preferred.kind == "play"
+        || preferred.kind == OfferKind::Play
             && preferred
                 .id
                 .is_some_and(|p| p.card().subtypes.iter().any(|s| s == "run"));

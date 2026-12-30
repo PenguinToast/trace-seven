@@ -516,11 +516,15 @@ impl Seat<'_> {
 
     pub(super) fn restricted_remote(&self) -> Option<usize> {
         self.opponent?;
-        let credit = self.view.offers.iter().position(|a| a.kind == "credit")?;
+        let credit = self
+            .view
+            .offers
+            .iter()
+            .position(|a| a.kind == OfferKind::Credit)?;
         let mut blocked = Vec::new();
         let mut best = None;
         for (i, a) in self.view.offers.iter().enumerate() {
-            if a.kind != "run" || a.early_answer {
+            if a.kind != OfferKind::Run || a.early_answer {
                 continue;
             }
             let Some(name) = a.server.as_deref() else {

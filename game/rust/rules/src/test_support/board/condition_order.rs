@@ -9,6 +9,7 @@ use super::{
         select, site, start, table,
     },
 };
+use crate::observation::PickPurpose;
 use crate::{
     Action, Phase,
     Side::{Corp, Runner},
@@ -287,7 +288,7 @@ fn sericulture_targets_ice_then_roots_then_the_rig_even_when_only_the_rig_remain
             offered
                 .offers
                 .iter()
-                .all(|o| o.pick_purpose == Some("advance"))
+                .all(|o| o.pick_purpose == Some(PickPurpose::Advance))
         );
         exact(&mut b, Action::Select(rig));
         turn(&mut b, Runner);

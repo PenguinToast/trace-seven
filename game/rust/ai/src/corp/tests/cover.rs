@@ -2,6 +2,7 @@
 //! steal. Compare with the same known order available to the Corp pilot.
 use super::office::*;
 use crate::{Memory, Seat};
+use trace7_rules::observation::{OfferKind, PickPurpose};
 use trace7_rules::{
     Side::Runner,
     observation::{DistinctActions, Offer},
@@ -12,7 +13,12 @@ fn basics(t: &Office, top: &[&str]) -> Offer {
     v.offers.retain(|a| {
         matches!(
             a.kind,
-            "credit" | "draw" | "install" | "play" | "advance" | "end-turn" | "purge"
+            OfferKind::Credit
+                | OfferKind::Draw
+                | OfferKind::Play
+                | OfferKind::Advance
+                | OfferKind::EndTurn
+                | OfferKind::Purge
         )
     });
     let mut memory = Memory::default();
@@ -138,7 +144,7 @@ fn a_future_free_rez_does_not_justify_trashing_live_defenses_during_install() {
     assert!(
         v.offers
             .iter()
-            .any(|p| p.pick_purpose == Some("replace") && p.kind == "select")
+            .any(|p| p.pick_purpose == Some(PickPurpose::Replace) && p.kind == "select")
     );
     let keep = t.step();
     assert_eq!(keep.mode.as_deref(), Some("decline"));

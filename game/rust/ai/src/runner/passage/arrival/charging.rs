@@ -67,7 +67,7 @@ impl Seat<'_> {
             let Some(server) = offer.server.as_deref() else {
                 continue;
             };
-            if offer.kind != "run"
+            if offer.kind != OfferKind::Run
                 || offer.early_answer
                 || !matches!(server, "hq" | "rd" | "archives")
                 || site.id == server

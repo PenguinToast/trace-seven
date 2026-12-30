@@ -339,7 +339,7 @@ fn a_known_forced_loss_is_rejected_before_the_run_and_again_before_the_inner_ice
                         .credit,
                     1
                 );
-                movement = Some(v.offers[i].kind);
+                movement = Some(v.offers[i].kind.key());
             }
             Some(i)
         });

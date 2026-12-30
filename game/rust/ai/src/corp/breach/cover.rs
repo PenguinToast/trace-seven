@@ -86,7 +86,7 @@ impl Seat<'_> {
             .iter()
             .enumerate()
             .filter_map(move |(i, a)| {
-                if a.kind != "play"
+                if a.kind != OfferKind::Play
                     || !legal(a)
                     || a.server.as_deref() != Some(site.id.as_str())
                     || printed(a)?.kind != Kind::Ice
@@ -176,7 +176,7 @@ impl Seat<'_> {
             .offers
             .iter()
             .enumerate()
-            .filter(|(_, a)| a.kind == "play" && cost(a) >= floor + 2)
+            .filter(|(_, a)| a.kind == OfferKind::Play && cost(a) >= floor + 2)
             .map(|(i, a)| (i, self.cash_gain(a)))
             .filter(|(_, gain)| *gain > 1)
             .max_by_key(|(_, gain)| *gain)?;
@@ -311,7 +311,7 @@ impl Seat<'_> {
             return None;
         }
         let ice = match best.kind {
-            "play"
+            OfferKind::Play
                 if !matches!(best.server.as_deref(), Some("hq" | "archives") | None)
                     && printed(best)?.kind == Kind::Ice =>
             {
@@ -321,15 +321,17 @@ impl Seat<'_> {
                         .find(|p| Some(&p.uid) == best.card.as_ref())?,
                 )
             }
-            "credit" => None,
+            OfferKind::Credit => None,
             _ => return None,
         };
-        let credit = self.view.offers.iter().position(|a| a.kind == "credit")?;
-        let draw = self
+        let credit = self
             .view
             .offers
             .iter()
-            .position(|a| a.kind == "draw" && (self.hand.len() as i64) < c.limit && c.deck > 3);
+            .position(|a| a.kind == OfferKind::Credit)?;
+        let draw = self.view.offers.iter().position(|a| {
+            a.kind == OfferKind::Draw && (self.hand.len() as i64) < c.limit && c.deck > 3
+        });
         let hq = self.server("hq");
         let wall = self.guard(hq, self.credits);
         if self.hq_win(wall, None, None) < 0.15 {

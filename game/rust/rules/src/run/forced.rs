@@ -597,6 +597,17 @@ impl EncounterState {
     }
 }
 
+// Borrow just this run's groups, in place, for both validation and retirement.
+// A parked run visits these same owners with its own source and persistent text.
+macro_rules! reaction_groups {
+    ($run:ident $(, $mutable:ident)?) => {
+        std::iter::once(&$($mutable)? $run.corp_end)
+            .chain(std::iter::once(&$($mutable)? $run.active.current.pending))
+            .chain(IntoIterator::into_iter(&$($mutable)? $run.forced)
+                .map(|outer| &$($mutable)? outer.encounter.pending))
+    };
+}
+
 impl Run {
     /// Once this copy enters play again, an interrupted approach or
     /// encounter can finish but can no longer address an installed card.
@@ -630,13 +641,13 @@ impl Run {
             .chain(self.forced.iter_mut().map(|frame| &mut frame.encounter))
     }
 
-    pub(crate) fn pending_sources(&self) -> impl Iterator<Item = Uid> + '_ {
-        std::iter::successors(Some(self), |r| r.suspended.as_deref()).flat_map(|r| {
-            r.corp_end
-                .iter()
-                .chain(r.encounter_frames().flat_map(|(_, f)| &f.pending))
-                .map(|t| t.uid)
-        })
+    pub(crate) fn pending_reactions(
+        &self,
+    ) -> impl Iterator<Item = (Uid, crate::triggers::Binding)> + '_ {
+        std::iter::successors(Some(self), |r| r.suspended.as_deref())
+            .flat_map(|run| reaction_groups!(run))
+            .flatten()
+            .map(|t| (t.uid, t.binding))
     }
 
     pub(crate) fn persistent_upgrade(
@@ -676,9 +687,8 @@ impl Run {
             };
             !loss.ends(observer, card, persists)
         };
-        self.corp_end.retain(keep);
-        for encounter in self.encounter_states_mut() {
-            encounter.pending.retain(keep);
+        for group in reaction_groups!(self, mut) {
+            group.retain(keep);
         }
     }
 

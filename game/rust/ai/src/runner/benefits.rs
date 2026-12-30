@@ -70,7 +70,7 @@ impl Seat<'_> {
             let value = self.breaker_install(
                 &Offer {
                     id: Some(id),
-                    kind: "select",
+                    kind: OfferKind::Select,
                     ..Default::default()
                 },
                 breaker,
@@ -209,7 +209,7 @@ impl Seat<'_> {
             .iter()
             .enumerate()
             .filter_map(|(i, a)| {
-                if a.pick_purpose != Some("host") || a.kind != "select" {
+                if a.pick_purpose != Some(PickPurpose::Host) || a.kind != OfferKind::Select {
                     return None;
                 }
                 let tool = self.rig().find(|p| a.card.as_ref() == Some(&p.uid))?;
@@ -242,7 +242,7 @@ impl Seat<'_> {
             })
         {
             return menu.iter().position(|a| {
-                a.kind == "play"
+                a.kind == OfferKind::Play
                     && !a.secondary
                     && v.runner
                         .discard

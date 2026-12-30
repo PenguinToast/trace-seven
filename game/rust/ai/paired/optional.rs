@@ -2,6 +2,7 @@
 //! or the private alternatives of a search or install.
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
+use trace7_rules::observation::{OfferKind, PickPurpose};
 use trace7_rules::{
     Game, PrintId,
     cards::Effect,
@@ -48,7 +49,7 @@ fn declines(a: &Offer) -> bool {
 
 fn terms(a: &Offer) -> String {
     let mut key = a.kind.to_string();
-    if let Some(purpose) = a.pick_purpose {
+    if let Some(purpose) = a.pick_purpose.map(PickPurpose::key) {
         key.push_str(&format!(" {purpose}"));
     }
     // Card-specific prices and quoted target lists could identify a held
@@ -102,7 +103,7 @@ pub(super) fn record(
     if !v.offers.iter().any(declines)
         || v.offers.iter().any(|o| {
             o.toll.is_some()
-                || o.kind == "continue"
+                || o.kind == OfferKind::Continue
                 || o.unselect
                 || matches!(o.interaction, Some(Interaction::Alternatives { .. }))
         })

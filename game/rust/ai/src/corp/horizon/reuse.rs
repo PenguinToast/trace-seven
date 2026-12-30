@@ -137,7 +137,7 @@ impl Seat<'_> {
         if !lane::comparable(next)
             || !draw
                 && !self.view.offers.iter().any(|a| {
-                    a.kind == "play"
+                    a.kind == OfferKind::Play
                         && a.card.as_ref() == Some(&next.uid)
                         && a.server.as_ref() == Some(&room.id)
                         && cost(a) == 0

@@ -17,6 +17,26 @@ const lockdown = ['Confinament', 'Absperrung', 'Bloqueo', 'Urgence', 'Lockdown',
 const sameOrder = (s: string) => [s, s, s, s, s, s, s, s, s, s, s, s] as const
 
 export const table = messages({
+  'Stealing from Archives': [
+    'Furtar als Arxius', 'Aus dem Archiv stehlen', 'Robar en los Archivos',
+    'Voler dans les Archives', 'Rubare dagli Archivi', 'アーカイブからの窃取',
+    '기록보관소에서 훔치기', 'Kradzież z Archiwum', 'Roubar dos Arquivos',
+    'Кража из Архивов', '从档案库窃取', '從檔案庫竊取',
+  ],
+  'When you access cards in order in Archives, the game now pauses before you steal an agenda if a rezzed card could react to the steal.': [
+    'Quan accedeixes a les cartes dels Arxius per ordre, ara la partida s’atura abans que furtis un pla si una carta executada pot reaccionar al furt.',
+    'Wenn du der Reihe nach auf Karten im Archiv zugreifst, hält das Spiel jetzt vor dem Diebstahl einer Agenda an, falls eine geladene Karte darauf reagieren könnte.',
+    'Cuando accedes a las cartas de los Archivos en orden, la partida ahora se detiene antes de que robes un plan si una carta ejecutada puede reaccionar al robo.',
+    'Quand vous accédez aux cartes des Archives dans l’ordre, la partie s’interrompt désormais avant le vol d’un projet si une carte activée peut réagir à ce vol.',
+    'Quando accedi in ordine alle carte degli Archivi, ora la partita si ferma prima che tu rubi un obiettivo se una carta materializzata può reagire al furto.',
+    'アーカイブのカードに順番にアクセスする際、計画書を盗むことでレゾされたカードの能力が誘発する可能性がある場合は、盗む前にゲームが一時停止するようになりました。',
+    '기록보관소의 카드에 순서대로 액세스할 때, 레즈된 카드가 아젠다를 훔치는 것에 반응할 수 있다면 이제 훔치기 전에 게임이 일시 정지됩니다.',
+    'Gdy uzyskujesz dostęp do kart w Archiwum po kolei, gra zatrzymuje się teraz przed kradzieżą projektu, jeśli zrezowana karta może na nią zareagować.',
+    'Ao acessar as cartas dos Arquivos em ordem, o jogo agora pausa antes de você roubar uma agenda se uma carta acionada puder reagir ao roubo.',
+    'Когда вы по порядку получаете доступ к картам в Архивах, игра теперь приостанавливается перед кражей проекта, если развёрнутая карта может на неё отреагировать.',
+    '按顺序读取档案库中的卡牌时，如果有已激活的卡牌能对窃取议案作出反应，游戏现在会在你窃取议案前暂停。',
+    '依序讀取檔案庫中的卡牌時，如果有已啟動的卡牌能對竊取議案作出反應，遊戲現在會在你竊取議案前暫停。',
+  ],
   'Pausing in Skirmish': [
     'Pauses a Escaramussa',
     'Pausen im Gefecht',

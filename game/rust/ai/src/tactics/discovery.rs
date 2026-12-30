@@ -199,11 +199,11 @@ impl Search<'_, '_> {
                     && a.card.as_ref() == Some(&p.uid)
                     && !a.play_warning
                     && !a.secondary
-                    && (kind != "play" || a.server.as_deref() == Some("new"))
+                    && (kind != OfferKind::Play || a.server.as_deref() == Some("new"))
             })
         };
         if !installed {
-            let index = offer("play");
+            let index = offer(OfferKind::Play);
             if index.is_none() && (!projecting || !p.uid.is_empty()) {
                 return None;
             }
@@ -238,7 +238,7 @@ impl Search<'_, '_> {
                     let uses = scored.counters.agenda / i64::from(price.max(1));
                     self.moves.push(Move {
                         action: self.seat.view.offers.iter().position(|a| {
-                            a.kind == "ability" && a.card.as_ref() == Some(&scored.uid)
+                            a.kind == OfferKind::Ability && a.card.as_ref() == Some(&scored.uid)
                         }),
                         play: Play::Ability(source),
                         price: 0,
@@ -248,7 +248,7 @@ impl Search<'_, '_> {
                     });
                 }
             }
-            let action = offer("advance");
+            let action = offer(OfferKind::Advance);
             self.moves.push(Move {
                 action,
                 play: Play::Advance,
@@ -259,7 +259,7 @@ impl Search<'_, '_> {
             });
         }
         self.moves.push(Move {
-            action: offer("score"),
+            action: offer(OfferKind::Score),
             play: Play::Score(id),
             price: 0,
             clicks: 0,
@@ -304,7 +304,7 @@ impl Seat<'_> {
                 continue;
             };
             let action = self.view.offers.iter().position(|a| {
-                a.kind == "play"
+                a.kind == OfferKind::Play
                     && a.card.as_ref() == Some(&p.uid)
                     && !a.secondary
                     && !a.play_warning
@@ -357,7 +357,12 @@ impl Seat<'_> {
                 effect: Step::Tags(n),
             });
         }
-        if let Some(i) = self.view.offers.iter().position(|a| a.kind == "credit") {
+        if let Some(i) = self
+            .view
+            .offers
+            .iter()
+            .position(|a| a.kind == OfferKind::Credit)
+        {
             resources.push(Move {
                 action: Some(i),
                 play: Play::Credit,

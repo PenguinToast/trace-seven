@@ -234,13 +234,13 @@ impl Seat<'_> {
                     .view
                     .offers
                     .iter()
-                    .any(|a| a.kind == "run" && a.server.as_deref() == Some(&site.id))
+                    .any(|a| a.kind == OfferKind::Run && a.server.as_deref() == Some(&site.id))
             {
                 return self
                     .view
                     .offers
                     .iter()
-                    .position(|a| a.kind == "credit" && !a.early_answer && !a.secondary);
+                    .position(|a| a.kind == OfferKind::Credit && !a.early_answer && !a.secondary);
             }
         }
         let need = match raid.plan {
@@ -265,7 +265,7 @@ impl Seat<'_> {
             .or_else(|| {
                 offers
                     .iter()
-                    .position(|a| a.kind == "draw" && !a.early_answer)
+                    .position(|a| a.kind == OfferKind::Draw && !a.early_answer)
             })
     }
 }

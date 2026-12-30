@@ -147,7 +147,7 @@ impl Seat<'_> {
             .enumerate()
             .filter(|(_, o)| !o.early_answer && !o.secondary)
         {
-            let basic = offer.kind == "draw";
+            let basic = offer.kind == OfferKind::Draw;
             let (cards, cash, clicks) = if basic {
                 (
                     self.basic_cards(1),
@@ -180,7 +180,7 @@ impl Seat<'_> {
                         + cash
                         + i64::from(follow) * self.view.runner.basic_draw_rewards[1],
                     clicks: self.clicks - clicks - i64::from(follow),
-                    grip: self.hand.len() as i64 + n - i64::from(offer.kind == "play"),
+                    grip: self.hand.len() as i64 + n - i64::from(offer.kind == OfferKind::Play),
                     follow,
                 });
             }
@@ -292,7 +292,7 @@ impl Seat<'_> {
         };
         let plays = || {
             self.view.offers.iter().enumerate().filter(|(_, a)| {
-                a.kind == "play" && !a.secondary && !a.early_answer && !a.play_warning
+                a.kind == OfferKind::Play && !a.secondary && !a.early_answer && !a.play_warning
             })
         };
         let tools = || {
@@ -325,7 +325,7 @@ impl Seat<'_> {
             .offers
             .iter()
             .enumerate()
-            .filter(|(_, a)| a.kind == "run" && !a.early_answer)
+            .filter(|(_, a)| a.kind == OfferKind::Run && !a.early_answer)
         {
             let Some(name) = run.server.as_deref() else {
                 continue;
@@ -384,7 +384,7 @@ impl Seat<'_> {
             .view
             .offers
             .iter()
-            .filter(|a| a.kind == "run" && !a.early_answer)
+            .filter(|a| a.kind == OfferKind::Run && !a.early_answer)
             .filter_map(|a| self.dig_goal(self.server(a.server.as_deref()?), a, false))
             .collect::<Vec<_>>();
         if goals.is_empty() {

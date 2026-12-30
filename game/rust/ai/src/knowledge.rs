@@ -5,6 +5,7 @@ use super::{
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
+use trace7_rules::observation::{AccessKind, PickPurpose};
 use trace7_rules::{
     Side,
     cards::{Access, Effect, Target},
@@ -212,7 +213,7 @@ impl Knowledge {
                 self.misses.remove(&s.id);
             } else if self.misses.get(&s.id).is_none_or(|old| old.uid != p.uid) {
                 let prior = self.misses.get(&s.id).map_or(0, |old| old.recent(v.turn));
-                let returns = selected.access == Some("leave")
+                let returns = selected.access == Some(AccessKind::Leave)
                     && definition(id)
                         .and_then(crate::income::start_bonus)
                         .is_some_and(|b| b.returns);
@@ -1417,7 +1418,7 @@ impl ShownCards {
                 retained: position - 1,
             });
         }
-        if matches!(selected.access, Some("steal" | "trash"))
+        if matches!(selected.access, Some(AccessKind::Steal | AccessKind::Trash))
             && let Some(print) = v.focus.as_ref().and_then(|p| p.id)
         {
             match v.access_server.as_deref() {
@@ -1449,7 +1450,7 @@ impl ShownCards {
             && (selected.mode.as_deref() == Some("decline") || selected.answer == Some(false))
             && v.offers
                 .iter()
-                .any(|a| a.deck_position.is_some() && a.pick_purpose == Some("install"))
+                .any(|a| a.deck_position.is_some() && a.pick_purpose == Some(PickPurpose::Install))
         {
             self.declined = Some(v.turn);
         }
@@ -1459,7 +1460,7 @@ impl ShownCards {
         if print.card().side != Side::Corp || pos == 0 {
             return;
         }
-        if selected.pick_purpose != Some("order") {
+        if selected.pick_purpose != Some(PickPurpose::Order) {
             self.pick = Some(pos - 1);
             return;
         }
@@ -1568,7 +1569,7 @@ mod tests {
             &v,
             ARCHITECT,
             &Offer {
-                access: Some("leave"),
+                access: Some(AccessKind::Leave),
                 ..Default::default()
             },
         );
@@ -1704,7 +1705,7 @@ mod tests {
             &v,
             ARCHITECT,
             &Offer {
-                access: Some("steal"),
+                access: Some(AccessKind::Steal),
                 ..Default::default()
             },
         );
@@ -1923,7 +1924,7 @@ mod tests {
             &v,
             ARCHITECT,
             &Offer {
-                access: Some("trash"),
+                access: Some(AccessKind::Trash),
                 ..Default::default()
             },
         );

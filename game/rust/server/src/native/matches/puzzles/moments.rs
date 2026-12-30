@@ -33,7 +33,7 @@ fn purpose(offers: &[Offer]) -> &'static str {
     if offers.iter().any(|o| o.trigger) {
         "trigger"
     } else if let Some(pick) = offers.iter().filter_map(|o| o.pick_purpose).min() {
-        pick
+        pick.key()
     } else if offers.iter().any(|o| o.card_pick) {
         "card"
     } else if offers.iter().any(|o| o.amount.is_some()) {
@@ -366,6 +366,7 @@ impl Plan {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use trace7_live::manual::observation::OfferKind;
 
     #[test]
     fn recorded_choices_survive_rewording_and_only_old_scripts_consult_message_keys() {
@@ -380,7 +381,7 @@ mod tests {
         seat.offers = [false, true]
             .into_iter()
             .map(|answer| Offer {
-                kind: "choice",
+                kind: OfferKind::Choice,
                 answer: Some(answer),
                 ..Default::default()
             })

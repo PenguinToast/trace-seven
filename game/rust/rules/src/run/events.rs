@@ -57,7 +57,7 @@ pub(super) fn replace_pending(g: &mut Game, mut pending: Vec<Trigger>) -> Result
 }
 
 impl RunEvent {
-    fn reaction(self) -> Option<Event> {
+    pub(super) fn reaction(self) -> Option<Event> {
         match self {
             Self::Emit(event) | Self::EncounterReaction(event) => Some(event),
             Self::Source => Some(Event::SuccessfulRun),
@@ -257,22 +257,27 @@ impl Run {
     }
 }
 
-/// A nested choice may have moved or replaced a source. Drop a stale
-/// schedule and let the normal decision for the live group take over.
-pub(super) fn scheduled(g: &mut Game) -> Option<Choice> {
-    let run = g.run.as_mut()?;
+/// Recheck the original group on return from a child, including
+/// manual play and cancelled orders. A resolving event still owns its run.
+pub(super) fn reconcile_pending(g: &mut Game) -> Result<()> {
     // During a successful run a nested install can replace a console
     // awaiting its own reaction. A trashed copy no longer participates,
     // even though its UID still exists in the heap.
-    if matches!(run.phase, Window::Success | Window::RunEnd) && g.side == Side::Runner {
+    if g.side == Side::Runner {
+        let run = current(g)?;
         let source = run.source;
         let mut pending = std::mem::take(&mut run.active.current.pending);
         pending.retain(|t| {
             t.observer(source).available(g, t.uid)
                 || (source == Some(t.uid) && g.runner.resolving.iter().any(|p| p.uid == t.uid))
         });
-        g.run.as_mut()?.active.current.pending = pending;
+        current(g)?.active.current.pending = pending;
     }
+    Ok(())
+}
+
+/// An order can select only among the ordinary offers still available.
+pub(super) fn scheduled(g: &mut Game) -> Option<Choice> {
     let mut schedule = g.run.as_mut()?.schedule.take()?;
     let run = g.run.as_ref()?;
     let id = schedule.next(g, run.offered_instructions(g).map(|t| t.binding.id))?;

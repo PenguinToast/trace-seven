@@ -505,16 +505,6 @@ pub enum Task {
 
 pub use crate::resolution::cost::CostObservers;
 
-impl Task {
-    pub(crate) fn runner_observers(&self) -> &[runner::Trigger] {
-        match self {
-            Self::RunnerTriggers(pending) => pending,
-            Self::CostObservers(batch) => batch.observers(),
-            _ => &[],
-        }
-    }
-}
-
 /// A card can ask several questions and compose more effects before the
 /// next decision. Only continuations of the same instruction share this
 /// origin. New triggers and delayed tasks supply their own.

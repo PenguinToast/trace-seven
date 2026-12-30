@@ -107,9 +107,9 @@ impl Seat<'_> {
             return None;
         }
         match a.kind {
-            "credit" => return Some((Supply::Credit, i64::MAX)),
-            "draw" => return Some((Supply::Draw, i64::MAX)),
-            "play" => {
+            OfferKind::Credit => return Some((Supply::Credit, i64::MAX)),
+            OfferKind::Draw => return Some((Supply::Draw, i64::MAX)),
+            OfferKind::Play => {
                 use trace7_rules::cards::economy::Income as Instruction;
                 let d = rules(a)?;
                 let mut steps = d.play_income();
@@ -129,7 +129,7 @@ impl Seat<'_> {
                 }
                 return Some((Supply::Event(Income::from_offer(self, a)?), 1));
             }
-            "ability" => {}
+            OfferKind::Ability => {}
             _ => return None,
         }
         let source = self

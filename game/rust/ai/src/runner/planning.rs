@@ -49,10 +49,9 @@ impl Seat<'_> {
         if self.level == ARCHITECT
             && self.opponent.is_some()
             && near_win(&self.view.runner, 3)
-            && let Some(run) =
-                self.view.offers.iter().find(|a| {
-                    a.kind == "run" && a.server.as_deref() == Some("hq") && !a.early_answer
-                })
+            && let Some(run) = self.view.offers.iter().find(|a| {
+                a.kind == OfferKind::Run && a.server.as_deref() == Some("hq") && !a.early_answer
+            })
             && self.hq_win_density(self.server("hq")) >= 1. / 3.
         {
             let now = self.offered_route(run, "hq");
@@ -99,7 +98,7 @@ impl Seat<'_> {
                 if central && (self.level != ARCHITECT || run.gain_after == 0)
                     || !central && !site.root.iter().any(|p| self.may_hold_agenda(p))
                     || !self.view.offers.iter().any(|o| {
-                        o.kind == "run"
+                        o.kind == OfferKind::Run
                             && o.server.as_deref() == Some(site.id.as_str())
                             && !o.early_answer
                     })
@@ -136,7 +135,7 @@ impl Seat<'_> {
                         continue;
                     }
                     let event = Offer {
-                        kind: "play",
+                        kind: OfferKind::Play,
                         id: Some(id),
                         card: Some(piece.uid.clone()),
                         ..Default::default()
@@ -312,7 +311,7 @@ impl Seat<'_> {
         }
         if width == 1
             && self.view.offers.iter().any(|a| {
-                a.kind == "play"
+                a.kind == OfferKind::Play
                     && self.credits - cost(a) >= 3
                     && !a.play_warning
                     && rules(a).is_some_and(|d| {
@@ -812,11 +811,11 @@ impl Seat<'_> {
         let credit = v
             .offers
             .iter()
-            .position(|a| a.kind == "credit" && !a.early_answer);
+            .position(|a| a.kind == OfferKind::Credit && !a.early_answer);
         let draw = v
             .offers
             .iter()
-            .position(|a| a.kind == "draw" && !a.early_answer);
+            .position(|a| a.kind == OfferKind::Draw && !a.early_answer);
         let mut best = None;
         let mut consider = |payment: Option<(usize, Income)>| {
             let (mut money, mut hand, mut left) = (cash, grip, spare);
@@ -877,7 +876,7 @@ impl Seat<'_> {
             .offers
             .iter()
             .enumerate()
-            .filter(|(_, a)| a.kind == "run" && !a.early_answer)
+            .filter(|(_, a)| a.kind == OfferKind::Run && !a.early_answer)
             .filter_map(|(action, a)| {
                 let server = self.server(a.server.as_deref()?);
                 let prize = self.prize(server);
@@ -964,7 +963,7 @@ impl Seat<'_> {
         };
         plan(None);
         for (index, a) in v.offers.iter().enumerate() {
-            if a.kind != "play" || a.secondary || a.play_warning || a.early_answer {
+            if a.kind != OfferKind::Play || a.secondary || a.play_warning || a.early_answer {
                 continue;
             }
             let Some(d) = rules(a) else {
@@ -1029,7 +1028,7 @@ impl Seat<'_> {
         self.view
             .offers
             .iter()
-            .position(|a| a.kind == "draw" && !a.early_answer)
+            .position(|a| a.kind == OfferKind::Draw && !a.early_answer)
     }
 }
 
@@ -1055,7 +1054,7 @@ mod tests {
             ..Default::default()
         });
         v.offers.push(Offer {
-            kind: "credit",
+            kind: OfferKind::Credit,
             ..Default::default()
         });
         for server in ["hq", "rd", "remote1"] {
@@ -1064,7 +1063,7 @@ mod tests {
                 ..Default::default()
             });
             v.offers.push(Offer {
-                kind: "run",
+                kind: OfferKind::Run,
                 server: Some(server.into()),
                 click_cost: 1,
                 ..Default::default()
@@ -1087,7 +1086,7 @@ mod tests {
         assert_eq!(pick(&v), 1, "do not save for a run we cannot start");
         v.runner.credits += 1;
         v.offers.push(Offer {
-            kind: "play",
+            kind: OfferKind::Play,
             id: Some(event),
             run_targets: vec!["remote1".into()],
             credit_cost: 3,
@@ -1113,11 +1112,11 @@ mod tests {
         });
         v.offers = vec![
             Offer {
-                kind: "draw",
+                kind: OfferKind::Draw,
                 ..Default::default()
             },
             Offer {
-                kind: "run",
+                kind: OfferKind::Run,
                 server: Some("rd".into()),
                 click_cost: 1,
                 ..Default::default()
@@ -1151,7 +1150,7 @@ mod tests {
         v.runner.credits = 9;
         v.runner.clicks = 3;
         v.offers.push(Offer {
-            kind: "credit",
+            kind: OfferKind::Credit,
             ..Default::default()
         });
         for name in ["remote1", "remote2"] {
@@ -1165,7 +1164,7 @@ mod tests {
                 ..Default::default()
             });
             v.offers.push(Offer {
-                kind: "run",
+                kind: OfferKind::Run,
                 server: Some(name.into()),
                 click_cost: 1,
                 ..Default::default()
@@ -1210,13 +1209,13 @@ mod tests {
             ..Default::default()
         });
         v.offers.push(Offer {
-            kind: "run",
+            kind: OfferKind::Run,
             server: Some("archives".into()),
             click_cost: 1,
             ..Default::default()
         });
         v.offers.push(Offer {
-            kind: "draw",
+            kind: OfferKind::Draw,
             ..Default::default()
         });
         let ctx = Context {

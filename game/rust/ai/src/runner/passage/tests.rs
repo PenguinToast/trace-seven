@@ -669,7 +669,7 @@ fn draw_over_the_discard_limit_to_survive_an_unrevealed_rez_and_damage_row() {
     assert_eq!(s.hand.len(), 2);
     assert_eq!(s.grip_after_draws(2, 1), 2);
     assert_eq!(
-        s.draw_against_rez(run).map(|i| v.offers[i].kind),
+        s.draw_against_rez(run).map(|i| v.offers[i].kind.key()),
         Some("draw")
     );
 }
@@ -700,7 +700,7 @@ fn protect_a_basic_or_installed_central_run_from_a_lethal_paid_rez() {
                 })
                 .unwrap();
             assert_eq!(
-                seat.draw_against_rez(run).map(|i| v.offers[i].kind),
+                seat.draw_against_rez(run).map(|i| v.offers[i].kind.key()),
                 expected.then_some("draw")
             );
         }
@@ -723,7 +723,7 @@ fn draw_before_a_possible_lethal_trace_only_if_the_reply_is_funded() {
             .iter()
             .position(|a| a.kind == "run" && a.server.as_deref() == Some("hq"))
             .unwrap();
-        s.draw_against_rez(run).map(|i| v.offers[i].kind)
+        s.draw_against_rez(run).map(|i| v.offers[i].kind.key())
     };
     assert_eq!(prepare(&p), None);
     p.game.runner.credits = 5;

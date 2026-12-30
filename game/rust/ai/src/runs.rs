@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{Hash, Hasher};
 use trace7_rules::cards::{Central, Run, Target};
 use trace7_rules::observation::RunEvent;
+use trace7_rules::observation::{AccessKind, OfferKind, PickPurpose};
 mod central;
 pub(crate) use central::Alternate;
 
@@ -446,7 +447,7 @@ impl Runs {
     }
 
     pub(super) fn after_steal(&mut self, v: &Observation, selected: &Offer) {
-        if selected.access == Some("steal")
+        if selected.access == Some(AccessKind::Steal)
             && v.runner.clicks > 0
             && v.access_server
                 .as_deref()
@@ -740,7 +741,7 @@ impl Runs {
         if v.side.is_corp() {
             return;
         }
-        if selected.pick_purpose == Some("targetServer")
+        if selected.pick_purpose == Some(PickPurpose::TargetServer)
             && v.focus
                 .as_ref()
                 .and_then(|p| p.id)
@@ -772,18 +773,18 @@ impl Runs {
         {
             // Once a retained card stays on top, stealing a deeper card in
             // the same multiaccess breach cannot expose a fresh top card.
-            let removed = matches!(action, "steal" | "trash");
+            let removed = matches!(action, AccessKind::Steal | AccessKind::Trash);
             self.fresh_rd = Some(self.fresh_rd != Some(false) && removed);
             self.retained_rd = (self.fresh_rd == Some(false))
                 .then_some((v.corp_shuffles, v.corp.deck - i64::from(removed)));
         }
         if let Some(focus) = &v.focus {
-            if selected.pick_purpose == Some("targetServer")
+            if selected.pick_purpose == Some(PickPurpose::TargetServer)
                 && rules(focus).is_some_and(|d| d.assignment.is_some())
             {
                 self.replacement_server = selected.mode.clone().filter(|name| name != "decline");
             }
-            if selected.pick_purpose == Some("markIce")
+            if selected.pick_purpose == Some(PickPurpose::MarkIce)
                 && let Some(target) = &selected.card
             {
                 self.marks.insert(focus.uid.clone(), target.clone());
@@ -802,17 +803,22 @@ impl Runs {
                 self.marks.insert(focus.uid.clone(), name.clone());
             }
         }
-        if v.run.is_some() || !matches!(selected.kind, "run" | "choice" | "play" | "ability") {
+        if v.run.is_some()
+            || !matches!(
+                selected.kind,
+                OfferKind::Run | OfferKind::Choice | OfferKind::Play | OfferKind::Ability
+            )
+        {
             return;
         }
-        let via = if selected.kind == "choice" {
+        let via = if selected.kind == OfferKind::Choice {
             self.pending_source(v)
         } else {
             self.source = selected.id;
             selected.id
         };
         let target = selected.server.as_deref().or_else(|| {
-            if selected.pick_purpose == Some("run") {
+            if selected.pick_purpose == Some(PickPurpose::Run) {
                 selected.mode.as_deref().or_else(|| {
                     let [server] = selected.run_targets.as_slice() else {
                         return None;
@@ -832,7 +838,9 @@ impl Runs {
                 started: false,
             });
         }
-        if selected.kind == "play" && selected.id.is_some_and(|id| id.card().has_subtype("run")) {
+        if selected.kind == OfferKind::Play
+            && selected.id.is_some_and(|id| id.card().has_subtype("run"))
+        {
             self.played_run_event = true;
         }
     }
@@ -848,7 +856,7 @@ mod tests {
     #[test]
     fn run_pricing_uses_the_selected_ability_and_refunds_only_its_opening_click() {
         let mut offer = Offer {
-            kind: "ability",
+            kind: OfferKind::Ability,
             id: Some(id("hannah_wheels_pilintra").unwrap()),
             ability_id: Some(0),
             click_cost: 1,
@@ -880,13 +888,13 @@ mod tests {
             });
         }
         v.offers.push(Offer {
-            kind: "run",
+            kind: OfferKind::Run,
             server: Some("hq".into()),
             click_cost: 1,
             ..Default::default()
         });
         v.offers.push(Offer {
-            kind: "credit",
+            kind: OfferKind::Credit,
             ..Default::default()
         });
         v
@@ -1031,7 +1039,7 @@ mod tests {
                 &v,
                 ARCHITECT,
                 &Offer {
-                    access: Some("leave"),
+                    access: Some(AccessKind::Leave),
                     ..Default::default()
                 },
             );
@@ -1067,7 +1075,7 @@ mod tests {
                     &v,
                     ARCHITECT,
                     &Offer {
-                        access: Some(access),
+                        access: Some(AccessKind::from_key(access).unwrap()),
                         ..Default::default()
                     },
                 );

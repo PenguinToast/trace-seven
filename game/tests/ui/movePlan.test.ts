@@ -65,6 +65,26 @@ test('an Archives puzzle binds the selected tool copy and verifies its live pric
   assert.equal(bundlePlan(view, first, bundle, []), undefined)
 })
 
+test('an Archives puzzle can assign a replacement up to its current remaining allowance', () => {
+  const view = examples('replayBreak').view('live-breaks-bind-the-chosen/view')
+  view.archivesQuote = 'fresh'
+  const tool = { id: 'reboot_archives_interface', action: 'remove' as const, replace: true, safe: true, price: 0, remaining: 2 }
+  view.rig = [{ ...view.rig[0], uid: 'source', id: tool.id }]
+  view.corp.discard = ['a', 'b', 'c'].map(uid => ({ ...view.rig[0], uid, id: 'hedge_fund' }))
+  view.actions = view.corp.discard.map(({ uid }) => ({
+    ...view.actions[0], key: key + uid, card: uid, archives: { safe: true, tools: [{ ...tool, uid: 'source' }] },
+  }))
+  const rows = view.corp.discard.map((card, i) => ({
+    target: { id: 'hedge_fund', slot: 'archives.' + (i + 1) }, safe: true,
+    source: { id: tool.id, slot: 'rig.1' }, tools: [{ ...tool, slot: 'rig.1' }],
+  }))
+  const plan = (n: number) => bundlePlan(view, view.actions[0], { archives: rows.slice(0, n) }, [])
+  assert.deepEqual(plan(2), { archives: { quote: 'fresh', picks: ['a', 'b'].map(uid => ({ key: key + uid, source: 'source' })) } })
+  assert.equal(plan(3), undefined)
+  rows[0].tools[0].remaining = 3
+  assert.equal(plan(1), undefined)
+})
+
 test('conflicting plans cannot lose a qualifier or become an ordinary click', () => {
   const funding = { fundingPlan: [{ source: 'pool', amount: 2 }] }
   for (const encode of [boardMove, authorMove]) {

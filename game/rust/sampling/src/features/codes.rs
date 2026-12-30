@@ -1,5 +1,6 @@
 //! Stable coordinates used by the training data. Append new entries only.
 use super::Offer;
+use trace7_rules::observation::{OfferKind, PickPurpose};
 
 const PHASES: &[&str] = &[
     "mulligan",
@@ -88,11 +89,16 @@ pub fn phase(p: &str) -> i32 {
 }
 pub fn kind(a: &Offer) -> i32 {
     if let Some(access) = a.access {
-        code(&["steal", "trash", "leave", "ability"], access, 112, 111)
-    } else if let Some(purpose) = a.pick_purpose {
-        let base = if a.kind == "select" { 72 } else { 32 };
+        code(
+            &["steal", "trash", "leave", "ability"],
+            access.key(),
+            112,
+            111,
+        )
+    } else if let Some(purpose) = a.pick_purpose.map(PickPurpose::key) {
+        let base = if a.kind == OfferKind::Select { 72 } else { 32 };
         code(PURPOSES, purpose, base, base - 1)
     } else {
-        code(KINDS, a.kind, 1, 127)
+        code(KINDS, a.kind.key(), 1, 127)
     }
 }

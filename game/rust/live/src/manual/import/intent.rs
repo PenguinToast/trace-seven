@@ -308,13 +308,13 @@ mod tests {
     fn a_pass_defers_the_saved_grid_destination_until_priority_closes() {
         let mut m = position("the_holo_man", 8, &["hedge_fund"; 2], json!([]));
         m.set_start_smart([true; 2]);
-        let g = &mut m.game;
+        let trace7_rules::DecisionSnapshot { game: g, menu } = m.point.fixture_mut();
         g.phase = trace7_rules::Phase::Start;
         g.side = Corp;
         g.active = Corp;
         g.passed = false;
         g.manual_windows = [false, true];
-        m.menu = g.actions();
+        *menu = g.actions();
         let source = g.start_question().unwrap().source;
         let card = g.piece(source).unwrap();
         let uid = g.handle(card);

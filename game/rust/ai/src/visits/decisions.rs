@@ -2,6 +2,7 @@
 //! renewed action signatures, text and transcript offsets.
 use super::*;
 use crate::{ARCHITECT, Context, Memory, decide, tests::position};
+use trace7_rules::observation::{OfferKind, PickPurpose};
 use trace7_rules::{Side, id, observation::Server};
 
 fn play(v: &Observation, memory: &mut Memory, level: u8, practice: bool) -> usize {
@@ -21,7 +22,7 @@ fn play(v: &Observation, memory: &mut Memory, level: u8, practice: bool) -> usiz
 
 fn offer(kind: &'static str) -> Offer {
     Offer {
-        kind,
+        kind: OfferKind::from_key(kind).unwrap(),
         ..Offer::default()
     }
 }
@@ -76,7 +77,7 @@ fn paid_menu_mask_tracks_each_ability_and_only_the_current_board() {
             ..offer("ability")
         });
     }
-    v.offers.push(offer("pass"));
+    v.offers.push(offer("continue"));
     let mut guard = LoopGuard::default();
     guard.record(&v, 0);
     guard.record(&v, 1);
@@ -125,7 +126,7 @@ fn optional_questions_are_distinct_per_seat_and_scripted_or_ambiguous_answers_ar
         v.offers = [true, false]
             .map(|answer| Offer {
                 answer: Some(answer),
-                pick_purpose: Some("optional"),
+                pick_purpose: Some(PickPurpose::Optional),
                 ..offer("choice")
             })
             .into();
@@ -157,7 +158,7 @@ fn a_free_choice_can_repeat_once_but_an_anonymous_priority_option_is_declined() 
         v.offers = [true, false]
             .map(|yes| Offer {
                 answer: Some(yes),
-                pick_purpose: Some("optional"),
+                pick_purpose: Some(PickPurpose::Optional),
                 ..offer("choice")
             })
             .into();
@@ -182,7 +183,7 @@ fn a_long_cycle_of_reordered_paid_choices_exits_without_a_turn_cap() {
             ability_id: Some(1),
             ..offer("ability")
         },
-        offer("pass"),
+        offer("continue"),
     ];
     let mut guard = LoopGuard::default();
     for i in 0..50 {
@@ -192,7 +193,11 @@ fn a_long_cycle_of_reordered_paid_choices_exits_without_a_turn_cap() {
     // More distinct choices than the rolling history can hold.
     for i in 0..160 {
         v.offers.reverse();
-        let n = v.offers.iter().position(|a| a.kind == "ability").unwrap();
+        let n = v
+            .offers
+            .iter()
+            .position(|a| a.kind == OfferKind::Ability)
+            .unwrap();
         v.offers[n].ability_order = Some(i);
         v.offers[n].ability_id = Some(usize::from(i % 19));
         if i == 57 {

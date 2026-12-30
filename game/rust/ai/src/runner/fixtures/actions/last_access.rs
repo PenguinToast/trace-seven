@@ -70,7 +70,11 @@ fn only_immediate_winning_points_beat_lethal_retaliation() {
 
         p.apply(Action::Run(server.into()));
         for _ in 0..32 {
-            if p.observe().offers.iter().any(|o| o.access == Some("steal")) {
+            if p.observe()
+                .offers
+                .iter()
+                .any(|o| o.access == Some(AccessKind::Steal))
+            {
                 break;
             }
             p.pass();
@@ -78,10 +82,10 @@ fn only_immediate_winning_points_beat_lethal_retaliation() {
         let view = p.observe();
         let steal = view.offers.iter().find_map(|o| o.steal).unwrap();
         assert_eq!(steal.points, points, "{server}");
-        assert_eq!(p.pick().access, Some(choice), "{server}");
+        assert_eq!(p.pick().access.map(|k| k.key()), Some(choice), "{server}");
 
         // Actually take both offers, including the one Hard would decline.
-        p.choose(|o| o.access == Some("steal"));
+        p.choose(|o| o.access == Some(AccessKind::Steal));
         settle(&mut p);
         assert_eq!(p.game.runner.points, 3 + points);
         assert_eq!(p.game.winner, Some(winner), "{server}");

@@ -359,9 +359,9 @@ impl Seat<'_> {
         }
         let offers = &self.view.offers;
         let a = &offers[clear];
-        let (cash, extra, draw) = if a.kind == "remove-tag" {
+        let (cash, extra, draw) = if a.kind == OfferKind::RemoveTag {
             (-cost(a), 0, 0)
-        } else if a.kind == "ability" && a.direct_ability()?.requirement.is_none() {
+        } else if a.kind == OfferKind::Ability && a.direct_ability()?.requirement.is_none() {
             if let Some(q) = tags::relief(a) {
                 (q.cash, 0, q.cards)
             } else {
@@ -388,7 +388,10 @@ impl Seat<'_> {
             .zip(bids)
             .filter_map(|(o, &bid)| {
                 (ready(o)
-                    && matches!(o.kind, "draw" | "credit" | "play")
+                    && matches!(
+                        o.kind,
+                        OfferKind::Draw | OfferKind::Credit | OfferKind::Play
+                    )
                     && cost(o) <= self.credits + cash + refund
                     && action_clicks(o) <= self.clicks - action_clicks(a) + extra)
                     .then_some(bid)
@@ -400,7 +403,7 @@ impl Seat<'_> {
             .enumerate()
             .filter_map(|(i, run)| {
                 let name = run.server.as_deref()?;
-                if run.kind != "run"
+                if run.kind != OfferKind::Run
                     || !ready(run)
                     || bids[i] < alternative
                     || !matches!(name, "hq" | "rd")
@@ -587,7 +590,7 @@ impl Seat<'_> {
     pub(crate) fn prepare_known_steal(&self, index: usize) -> Option<usize> {
         let v = self.view;
         let run = &v.offers[index];
-        if run.kind != "run" || self.clicks < run.click_cost.max(1) {
+        if run.kind != OfferKind::Run || self.clicks < run.click_cost.max(1) {
             return None;
         }
         let name = run.server.as_deref()?;
@@ -619,8 +622,8 @@ impl Seat<'_> {
             return None;
         }
         let pick = |kind| v.offers.iter().position(|a| a.kind == kind && !a.secondary);
-        let draw = pick("draw");
-        let credit = pick("credit");
+        let draw = pick(OfferKind::Draw);
+        let credit = pick(OfferKind::Credit);
         let left = self.clicks - run.click_cost.max(1);
         for setup in 0..=left.min(3) {
             for cards in (0..=setup).rev() {
@@ -771,7 +774,7 @@ impl Seat<'_> {
             .iter()
             .enumerate()
             .filter_map(|(i, a)| {
-                if a.kind != "run" || a.early_answer {
+                if a.kind != OfferKind::Run || a.early_answer {
                     return None;
                 }
                 let name = a.server.as_deref()?;
@@ -1322,13 +1325,13 @@ mod tests {
         });
         v.offers = vec![
             Offer {
-                kind: "run",
+                kind: OfferKind::Run,
                 server: Some("hq".into()),
                 click_cost: 1,
                 ..Default::default()
             },
             Offer {
-                kind: "draw",
+                kind: OfferKind::Draw,
                 ..Default::default()
             },
         ];

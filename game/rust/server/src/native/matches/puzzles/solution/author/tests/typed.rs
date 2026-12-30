@@ -2,6 +2,7 @@
 //! receiving the menu. Only a key and the submitted plan return to the editor.
 use super::super::super::menu::Menu;
 use super::*;
+use trace7_live::manual::observation::PickPurpose;
 
 #[track_caller]
 pub(super) fn capture(def: &Value, view: &Value, index: usize, plan: &Value) -> Option<Value> {
@@ -53,7 +54,7 @@ fn a_placement_records_its_rule_even_when_the_view_omits_the_hint() {
     assert!(menu.seat.offers.len() > 1);
     for (i, option) in menu.seat.offers.iter().enumerate() {
         assert!(option.advances_target());
-        assert_eq!(option.pick_purpose, Some("advance"));
+        assert_eq!(option.pick_purpose, Some(PickPurpose::Advance));
         assert!(v["actions"][i].get("pickPurpose").is_none());
         let recorded = menu.record(i).unwrap();
         assert_eq!(json!(recorded)["purpose"], "advance");

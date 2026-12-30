@@ -16,8 +16,8 @@ mod tests;
 /// hand handle. The private Action::Select retains the exact copy.
 pub struct HandPick {
     pub id: PrintId,
-    pub kind: &'static str,
-    pub purpose: Option<&'static str>,
+    pub kind: crate::terms::OfferKind,
+    pub purpose: Option<crate::terms::PickPurpose>,
     pub by_title: bool,
     pub verb: Option<&'static str>,
 }
@@ -29,22 +29,22 @@ fn hand_targets(g: &Game, step: Inspection) -> impl Iterator<Item = (&Piece, Han
         }
         let mut pick = HandPick {
             id: p.id,
-            kind: "select",
+            kind: crate::terms::OfferKind::Select,
             purpose: None,
             by_title: false,
             verb: None,
         };
         match (g.side, step) {
             (Corp, TrashNamed(kind)) if p.id.card().kind == kind => {
-                pick.purpose = Some("trash");
+                pick.purpose = Some(crate::terms::PickPurpose::Trash);
                 pick.by_title = true;
             }
             (Corp, ShuffleGrip { kind, .. }) if p.id.card().kind == kind => {
-                pick.kind = "choice";
+                pick.kind = crate::terms::OfferKind::Choice;
                 pick.by_title = true;
             }
             (Corp, TrashGrip(_)) if can_trash(p) => {
-                pick.purpose = Some("trash");
+                pick.purpose = Some(crate::terms::PickPurpose::Trash);
                 pick.verb = Some("Trash");
             }
             (Runner, ShuffleHq(_)) => pick.verb = Some("Shuffle"),

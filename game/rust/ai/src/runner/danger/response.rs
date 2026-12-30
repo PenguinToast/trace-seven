@@ -183,10 +183,9 @@ impl Seat<'_> {
             .iter()
             .filter_map(|p| {
                 let id = p.print()?;
-                let offer =
-                    self.view.offers.iter().find(|a| {
-                        a.kind == "play" && a.card.as_ref() == Some(&p.uid) && !a.secondary
-                    });
+                let offer = self.view.offers.iter().find(|a| {
+                    a.kind == OfferKind::Play && a.card.as_ref() == Some(&p.uid) && !a.secondary
+                });
                 let terms = match offer {
                     Some(a) => crate::runner::economy::Income::from_offer(self, a)?,
                     None => crate::runner::economy::Income::from_print(id, None)?,

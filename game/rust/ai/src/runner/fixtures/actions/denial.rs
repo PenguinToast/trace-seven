@@ -135,7 +135,7 @@ fn probe_the_occupied_remote_unless_the_corp_can_recover_an_operation() {
         p.opponent = registered("nrdb99046");
         p.choose(|a| a.kind == "play" && a.id == id("clean_getaway").ok());
         let chosen = p.pick();
-        assert_eq!(chosen.pick_purpose, Some("run"));
+        assert_eq!(chosen.pick_purpose, Some(PickPurpose::Run));
         assert_eq!(
             chosen.mode.as_deref(),
             Some(target),

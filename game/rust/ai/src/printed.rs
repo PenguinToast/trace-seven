@@ -196,7 +196,7 @@ impl Seat<'_> {
             return Some(rank);
         }
         if self.corp()
-            && a.kind == "select"
+            && a.kind == OfferKind::Select
             && let Some(copy) = a.card.as_deref()
             && let Some(d) = self.view.focus.as_ref().and_then(rules)
             && let Some(amount) = self
@@ -221,7 +221,7 @@ impl Seat<'_> {
             return Some(self.search_pick(a.id?, first));
         }
         if self.corp()
-            && a.kind == "select"
+            && a.kind == OfferKind::Select
             && self
                 .view
                 .focus
@@ -242,7 +242,7 @@ impl Seat<'_> {
             });
         }
         match a.pick_purpose {
-            Some("priceSearch") => {
+            Some(PickPurpose::PriceSearch) => {
                 let bank = self.view.corp.credits;
                 let target = if self.credits <= 2 {
                     (bank + 1).max(self.credits)
@@ -253,13 +253,13 @@ impl Seat<'_> {
                 };
                 return Some(100 - (target - a.amount?).abs());
             }
-            Some("payToSearch") if a.answer == Some(true) => {
+            Some(PickPurpose::PayToSearch) if a.answer == Some(true) => {
                 let worth_it = self.view.corp.deck > 1
                     && (a.credit_cost == 0
                         || a.credit_cost < 3 && self.credits - a.credit_cost >= 2);
                 return Some(if worth_it { 120 } else { 0 });
             }
-            Some("reverse") if self.corp() => {
+            Some(PickPurpose::Reverse) if self.corp() => {
                 let damage = trace7_rules::cards::effects(a.id?, trace7_rules::Event::RunStarted)
                     .any(|e| matches!(e, Effect::Damage(..)));
                 return Some(if damage {
@@ -270,7 +270,7 @@ impl Seat<'_> {
                     30
                 });
             }
-            Some("nameDiscard") if !self.corp() => {
+            Some(PickPurpose::NameDiscard) if !self.corp() => {
                 let id = a.id?;
                 if !id.card().side.is_corp()
                     || matches!(id.card().kind, Kind::Identity | Kind::Agenda)
@@ -293,10 +293,12 @@ impl Seat<'_> {
                         ),
                 );
             }
-            Some("hostEvent") => return Some(self.hosted_event_value(a.id?)),
-            Some("grantCounters" | "removeBadPublicity") => return Some(110 + a.amount?),
-            Some("virus") => return self.virus_target(a),
-            Some("tradeForAccess") => return Some(self.extra_access_trade(a)),
+            Some(PickPurpose::HostEvent) => return Some(self.hosted_event_value(a.id?)),
+            Some(PickPurpose::GrantCounters | PickPurpose::RemoveBadPublicity) => {
+                return Some(110 + a.amount?);
+            }
+            Some(PickPurpose::Virus) => return self.virus_target(a),
+            Some(PickPurpose::TradeForAccess) => return Some(self.extra_access_trade(a)),
             _ => (),
         }
         if let Some(Interaction::EffectsGroup(mask)) = a.interaction {

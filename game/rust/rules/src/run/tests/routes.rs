@@ -775,6 +775,49 @@ fn smart_combines_fixed_run_end_income_but_manual_can_order_either_payout_first(
 }
 
 #[test]
+fn a_suspended_run_end_payout_cannot_be_replayed_by_copying_its_occurrence() {
+    let (mut g, hardware, event) = marked_bravado("virtuoso");
+    let before = g.runner.credits;
+    g.apply(Encounter(Choice::Leave)).unwrap();
+    g.apply(Encounter(Choice::Order(hardware))).unwrap();
+    let mut invalid = restore(&g);
+    let parent = current(&mut invalid)
+        .unwrap()
+        .suspended
+        .as_deref_mut()
+        .unwrap();
+    let [payout] = parent.pending.as_slice() else {
+        panic!("only the run payment should be waiting");
+    };
+    assert_eq!(payout.uid, event);
+    let duplicate = *payout;
+    parent.pending.push(duplicate);
+    assert_eq!(
+        invalid.bind("production-rules", ["starter"; 2]),
+        Err("Invalid trigger identity")
+    );
+
+    // Older singletons can lack a binding. The original caller still
+    // receives exactly one payout when the borrowed access ends.
+    for unbound in [false, true] {
+        let mut branch = restore(&g);
+        if unbound {
+            let parent = current(&mut branch)
+                .unwrap()
+                .suspended
+                .as_deref_mut()
+                .unwrap();
+            parent.pending[0].binding = Default::default();
+        }
+        let mut resumed = restore(&branch);
+        assert_eq!(resumed.runner.credits, before);
+        resumed.apply(Encounter(Choice::Leave)).unwrap();
+        assert!(resumed.run.is_none());
+        assert_eq!(resumed.runner.credits, before + 7);
+    }
+}
+
+#[test]
 fn a_marked_follow_up_breach_and_run_event_income_share_the_end_window() {
     let (mut g, hardware, event) = marked_bravado("virtuoso");
     let credits = g.runner.credits;
@@ -812,18 +855,27 @@ fn losing_the_untriggered_mark_ability_grants_no_follow_up_breach() {
     pass(&mut game, Window::Success);
     assert!(game.actions().contains(&Encounter(Choice::Order(console))));
     let credits = game.runner.credits;
-    for remove in [true, false] {
-        let mut g = restore(&game);
-        if remove {
-            g.return_to_hand(console).unwrap();
-        } else {
-            g.runner_state.muted.push((console, g.serial));
+    for smart in [false, true] {
+        for remove in [true, false] {
+            let mut g = restore(&game);
+            g.manual_windows[Runner as usize] = !smart;
+            assert!(active(&g).unwrap().schedule.is_none());
+            if remove {
+                // Return from a child in which the source left. Simulate a
+                // lost opportunity without eager cancellation by movement.
+                let at = g.rig.iter().position(|p| p.uid == console).unwrap();
+                g.runner.hand.push(g.rig.remove(at));
+            } else {
+                g.runner_state.muted.push((console, g.serial));
+            }
+            g.settle().unwrap();
+            assert_eq!(g.runner.credits, credits + 6);
+            assert_eq!(active(&g).unwrap().breach_server(), "rd");
+            let mut resumed = restore(&g);
+            resumed.apply(Encounter(Choice::Leave)).unwrap();
+            assert!(resumed.run.is_none());
+            assert_eq!(resumed.runner.credits, credits + 6);
         }
-        g.settle().unwrap();
-        assert_eq!(g.runner.credits, credits + 6);
-        assert_eq!(active(&g).unwrap().breach_server(), "rd");
-        g.apply(Encounter(Choice::Leave)).unwrap();
-        assert!(g.run.is_none());
     }
 }
 

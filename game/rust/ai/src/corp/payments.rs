@@ -254,7 +254,7 @@ impl Seat<'_> {
             .view
             .offers
             .iter()
-            .any(|a| a.answer == Some(true) && a.pick_purpose == Some("optional"))
+            .any(|a| a.answer == Some(true) && a.pick_purpose == Some(PickPurpose::Optional))
         {
             return None;
         }
@@ -298,7 +298,7 @@ struct Terminal {
 }
 
 fn terminal(a: &Offer) -> Option<Terminal> {
-    if a.kind != "play" || !legal(a) || !printed(a)?.has_subtype("terminal") {
+    if a.kind != OfferKind::Play || !legal(a) || !printed(a)?.has_subtype("terminal") {
         return None;
     }
     let play = rules(a)?.tag_play()?;
@@ -359,7 +359,7 @@ impl Seat<'_> {
             return None;
         }
         self.view.offers.iter().position(|a| {
-            a.kind == "play"
+            a.kind == OfferKind::Play
                 && legal(a)
                 && a.server.as_deref() == Some("new")
                 && printed(a).is_some_and(|p| p.kind == Kind::Asset)
@@ -374,7 +374,11 @@ impl Seat<'_> {
         let v = self.view;
         let mut best = None;
         let r = &v.runner;
-        for a in v.offers.iter().filter(|a| legal(a) && a.kind == "play") {
+        for a in v
+            .offers
+            .iter()
+            .filter(|a| legal(a) && a.kind == OfferKind::Play)
+        {
             let (before, extra) = if let Some(play) = terminal(a) {
                 let gap = play.price + play.cost - self.credits;
                 let before = r.tags + play.count;
@@ -413,7 +417,7 @@ impl Seat<'_> {
         let i = v
             .offers
             .iter()
-            .position(|a| a.kind == "credit" && legal(a))?;
+            .position(|a| a.kind == OfferKind::Credit && legal(a))?;
         Some((i, (burden as f64 / 4.).clamp(0., 1.)))
     }
 

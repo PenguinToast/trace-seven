@@ -74,7 +74,7 @@ impl Seat<'_> {
     pub(in crate::runner) fn keep_reset(&self, a: &Offer) -> bool {
         let r = &self.view.runner;
         self.level == ARCHITECT
-            && a.pick_purpose == Some("discard")
+            && a.pick_purpose == Some(PickPurpose::Discard)
             && a.id.and_then(reset).is_some_and(|(draw, removed)| {
                 let recovered = r.discard.len() as i64 - removed;
                 recovered > 0 && r.deck <= recovered + draw
@@ -88,7 +88,7 @@ impl Seat<'_> {
     }
 
     fn reset_tools(&self, extra: &[PrintId]) -> Vec<Need> {
-        let offered = |p: &Seen, kind: &str| {
+        let offered = |p: &Seen, kind: OfferKind| {
             self.view.offers.iter().position(|a| {
                 a.kind == kind
                     && !a.secondary
@@ -100,7 +100,7 @@ impl Seat<'_> {
         let held = || {
             self.hand
                 .iter()
-                .filter_map(|p| Some((p.id?, offered(p, "play"))))
+                .filter_map(|p| Some((p.id?, offered(p, OfferKind::Play))))
                 .chain(extra.iter().copied().map(|id| (id, None)))
         };
         let mut paths = vec![];
@@ -133,7 +133,7 @@ impl Seat<'_> {
             for (id, live, first) in held().map(|(id, i)| (id, false, i)).chain(
                 self.rig()
                     .filter(|p| !p.suppressed)
-                    .filter_map(|p| Some((p.id?, true, Some(offered(p, "ability")?)))),
+                    .filter_map(|p| Some((p.id?, true, Some(offered(p, OfferKind::Ability)?)))),
             ) {
                 let Some(route) = tool(id) else { continue };
                 let offer = first.map(|i| &self.view.offers[i]);
@@ -236,7 +236,9 @@ impl Seat<'_> {
                 continue;
             }
             for (i, source) in sources.iter().enumerate() {
-                if draw == Some(source.action) && self.view.offers[source.action].kind == "play" {
+                if draw == Some(source.action)
+                    && self.view.offers[source.action].kind == OfferKind::Play
+                {
                     continue;
                 }
                 let mut future = bank.clone();
@@ -309,7 +311,7 @@ impl Seat<'_> {
             && r.draw_limit != Some(0)
             && (self.hand.len() as i64) < r.limit
             && let Some(action) = self.view.offers.iter().position(|a| {
-                a.kind == "ability"
+                a.kind == OfferKind::Ability
                     && a.click_cost == 0
                     && cost(a) == 0
                     && !a.play_warning
@@ -354,7 +356,7 @@ impl Seat<'_> {
             let offers = &self.view.offers;
             if self.view.phase == "action"
                 && let Some(i) = offers.iter().position(|a| {
-                    a.kind == "ability"
+                    a.kind == OfferKind::Ability
                         && !a.early_answer
                         && !a.secondary
                         && !a.play_warning
@@ -376,7 +378,9 @@ impl Seat<'_> {
                 && let Some((i, _)) = offers
                     .iter()
                     .enumerate()
-                    .filter(|(_, a)| a.pick_purpose == Some("returnToDeck") && !a.unselect)
+                    .filter(|(_, a)| {
+                        a.pick_purpose == Some(PickPurpose::ReturnToDeck) && !a.unselect
+                    })
                     .min_by_key(|(_, a)| {
                         (a.id.and_then(reset).is_none(), self.discard_from_grip(a))
                     })
@@ -396,7 +400,7 @@ impl Seat<'_> {
         if self.view.phase == "choice" {
             self.view.focus.as_ref().and_then(|p| p.id).and_then(tool)?;
             let action = self.view.offers.iter().position(|a| {
-                a.kind == "select" && !a.unselect && a.id.and_then(reset).is_some()
+                a.kind == OfferKind::Select && !a.unselect && a.id.and_then(reset).is_some()
             })?;
             return Some(ready(action));
         }
@@ -534,7 +538,7 @@ impl Seat<'_> {
         if site.ice.iter().any(|p| !p.rezzed)
             || v.phase == "action"
                 && !v.offers.iter().any(|o| {
-                    o.kind == "run" && o.server.as_deref() == Some(name) && !o.play_warning
+                    o.kind == OfferKind::Run && o.server.as_deref() == Some(name) && !o.play_warning
                 })
         {
             return None;
@@ -615,7 +619,7 @@ impl Seat<'_> {
                     && site.ice.iter().all(|ice| ice.rezzed)
                     && (v.phase != "action"
                         || v.offers.iter().any(|a| {
-                            a.kind == "run"
+                            a.kind == OfferKind::Run
                                 && a.server.as_deref() == Some(&site.id)
                                 && !a.play_warning
                         }))
@@ -627,7 +631,7 @@ impl Seat<'_> {
     pub(in crate::runner) fn replay_clicks(&self, a: &Offer) -> Option<i64> {
         if self.level != ARCHITECT
             || self.view.phase != "action"
-            || !matches!(a.kind, "play" | "ability")
+            || !matches!(a.kind, OfferKind::Play | OfferKind::Ability)
         {
             return None;
         }
@@ -635,7 +639,7 @@ impl Seat<'_> {
         let RecoveryTool::Replay(clicks) = tool(id)? else {
             return None;
         };
-        let install = a.kind == "play";
+        let install = a.kind == OfferKind::Play;
         let clicks = if install {
             clicks + a.click_cost.max(1)
         } else {
@@ -649,7 +653,7 @@ impl Seat<'_> {
 
     pub(in crate::runner) fn replay_bid(&self, a: &Offer) -> Option<i64> {
         let clicks = self.replay_clicks(a)?;
-        let install = a.kind == "play";
+        let install = a.kind == OfferKind::Play;
         let best = self
             .view
             .runner
@@ -673,7 +677,7 @@ impl Seat<'_> {
         v.offers
             .iter()
             .enumerate()
-            .filter(|(_, a)| a.kind == "select" && !a.unselect && !a.play_warning)
+            .filter(|(_, a)| a.kind == OfferKind::Select && !a.unselect && !a.play_warning)
             .filter_map(|(i, a)| {
                 use trace7_rules::cards::Central;
                 let id = a.id?;

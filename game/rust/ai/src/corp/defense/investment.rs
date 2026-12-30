@@ -76,7 +76,7 @@ impl Seat<'_> {
         if a.answer == Some(false) {
             return Some(1);
         }
-        if a.kind != "select" {
+        if a.kind != OfferKind::Select {
             return None;
         }
         let uid = a.card.as_ref()?;
@@ -311,7 +311,11 @@ impl Seat<'_> {
         if price > 0
             && objective.is_none()
             && self.opponent.is_none()
-            && self.view.offers.iter().any(|a| a.kind == "continue")
+            && self
+                .view
+                .offers
+                .iter()
+                .any(|a| a.kind == OfferKind::Continue)
             && self.breaks_reserve(after, Some(site))
         {
             return 0;
@@ -421,7 +425,11 @@ impl Seat<'_> {
         if !remote(site)
             || price <= 0
             || self.view.run.as_ref().is_none_or(|r| r.source.is_some())
-            || !self.view.offers.iter().any(|a| a.kind == "continue")
+            || !self
+                .view
+                .offers
+                .iter()
+                .any(|a| a.kind == OfferKind::Continue)
         {
             return false;
         }
@@ -439,7 +447,7 @@ impl Seat<'_> {
         let Some((toll, _)) = gate.id.and_then(crate::tolls::approach_toll) else {
             return false;
         };
-        let Some(rez) = self.offer("rez", gate) else {
+        let Some(rez) = self.offer(OfferKind::Rez, gate) else {
             return false;
         };
         let reserve = self.view.offers[rez].rez_pool_cost();

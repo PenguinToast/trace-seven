@@ -8,6 +8,7 @@ use trace7_rules::cards::{
     Event, RunnerEffect, definition, effects,
     ice::{Budget, Defense},
 };
+use trace7_rules::observation::{OfferKind, PickPurpose};
 use trace7_rules::observation::{RunEvent, Toll};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -73,7 +74,7 @@ impl Expend {
     }
 
     fn plan(s: &Seat<'_>, a: &Offer) -> Option<Self> {
-        if !s.corp() || a.kind != "expend" || !a.direct_ability()?.is_expend() {
+        if !s.corp() || a.kind != OfferKind::Expend || !a.direct_ability()?.is_expend() {
             return None;
         }
         let recipient = s.corp_target(a)?;
@@ -146,11 +147,14 @@ impl Reinstall {
 
     fn matches(&self, a: &Offer) -> bool {
         if self.placing {
-            a.pick_purpose == Some("install") && a.server.as_ref() == Some(&self.server)
+            a.pick_purpose == Some(PickPurpose::Install) && a.server.as_ref() == Some(&self.server)
         } else {
-            a.kind == "select"
+            a.kind == OfferKind::Select
                 && a.id == Some(self.title)
-                && matches!(a.pick_purpose, Some("recover" | "install"))
+                && matches!(
+                    a.pick_purpose,
+                    Some(PickPurpose::Recover | PickPurpose::Install)
+                )
         }
     }
 }
@@ -241,7 +245,7 @@ impl Want {
         match self {
             Self::Advance(card)
                 if a.advances_target()
-                    || (a.kind == "select"
+                    || (a.kind == OfferKind::Select
                         && a.id.is_some_and(|id| id.card().kind == Kind::Ice)
                         && v.focus
                             .as_ref()
@@ -256,26 +260,36 @@ impl Want {
             {
                 Some(target(card))
             }
-            Self::Tutor(print) if a.card_pick && a.kind == "select" => Some(a.id == Some(*print)),
-            Self::Run(site) if a.pick_purpose == Some("run") => server(v, a).map(|s| s == site),
+            Self::Tutor(print) if a.card_pick && a.kind == OfferKind::Select => {
+                Some(a.id == Some(*print))
+            }
+            Self::Run(site) if a.pick_purpose == Some(PickPurpose::Run) => {
+                server(v, a).map(|s| s == site)
+            }
             Self::Install(w) if !v.side.is_corp() => {
                 if let Some(uid) = &w.sacrifice
                     && a.pick_purpose
                         == Some(if w.target.is_none() && w.title.is_none() {
-                            "replace"
+                            PickPurpose::Replace
                         } else {
-                            "trash"
+                            PickPurpose::Trash
                         })
                 {
                     return Some(target(uid));
                 }
                 if w.target.is_some() || w.title.is_some() {
-                    return matches!(a.pick_purpose, Some("install" | "search"))
-                        .then(|| w.target.as_ref().map_or_else(|| a.id == w.title, target));
+                    return matches!(
+                        a.pick_purpose,
+                        Some(PickPurpose::Install | PickPurpose::Search)
+                    )
+                    .then(|| w.target.as_ref().map_or_else(|| a.id == w.title, target));
                 }
                 match w.finish.as_ref()? {
                     Parameter::Ice(card)
-                        if matches!(a.pick_purpose, Some("hostOnIce" | "markIce")) =>
+                        if matches!(
+                            a.pick_purpose,
+                            Some(PickPurpose::HostOnIce | PickPurpose::MarkIce)
+                        ) =>
                     {
                         Some(target(card))
                     }
@@ -321,7 +335,7 @@ impl Boundary {
         let replaces = v
             .offers
             .iter()
-            .any(|o| o.pick_purpose == Some("replace") && o.amount.is_some());
+            .any(|o| o.pick_purpose == Some(PickPurpose::Replace) && o.amount.is_some());
         if !toll && !replaces {
             return None;
         }
@@ -338,7 +352,7 @@ impl Boundary {
                         }
                         Payment::Breach => {
                             replaces
-                                && a.pick_purpose == Some("replace")
+                                && a.pick_purpose == Some(PickPurpose::Replace)
                                 && a.amount.is_none()
                                 && (a.mode.as_deref() == Some("decline") || a.answer == Some(false))
                         }
@@ -415,7 +429,7 @@ impl Seat<'_> {
         if !v
             .offers
             .iter()
-            .any(|a| a.pick_purpose == Some("targetServer"))
+            .any(|a| a.pick_purpose == Some(PickPurpose::TargetServer))
             || !site_bound(id)
         {
             return None;
@@ -527,7 +541,7 @@ fn program(
         return None;
     }
     let offer = Offer {
-        kind: "play",
+        kind: OfferKind::Play,
         id: Some(id),
         card: change.heap_uid().map(str::to_owned),
         credit_cost: price,
@@ -560,7 +574,7 @@ impl Install {
 /// first step. Price the tutor and actual breaker against separate
 /// funds. Commit only this step and quote again after any memory trash.
 fn rescue(s: &Seat<'_>, a: &Offer) -> Option<Install> {
-    if a.kind != "ability" || s.level != ARCHITECT || s.view.phase != "encounter-ice" {
+    if a.kind != OfferKind::Ability || s.level != ARCHITECT || s.view.phase != "encounter-ice" {
         return None;
     }
     let heap = rules(a)?.heap_install;
@@ -648,7 +662,7 @@ fn install(s: &Seat<'_>, a: &Offer) -> Option<Install> {
             ..Default::default()
         });
     }
-    if a.kind == "ability"
+    if a.kind == OfferKind::Ability
         && let Some((slot, _)) = s.via_discount(d, Some(a))
     {
         let purchase = &s.view.offers[slot];
@@ -656,7 +670,7 @@ fn install(s: &Seat<'_>, a: &Offer) -> Option<Install> {
         chosen.target = purchase.card.clone();
         return Some(chosen);
     }
-    if a.kind == "play" {
+    if a.kind == OfferKind::Play {
         let sacrifice = s.attack_replacement(a).map(|(_, uid)| uid.to_owned());
         let finish = s
             .bound_install()
@@ -762,7 +776,9 @@ impl Seat<'_> {
     /// encounter time a necessary breaker is worth searching for only if
     /// the search, installation and actual passage can all be funded.
     pub(super) fn search_during_encounter(&self, offer: &Offer) -> bool {
-        if self.level != ARCHITECT || offer.kind != "ability" || self.view.phase != "encounter-ice"
+        if self.level != ARCHITECT
+            || offer.kind != OfferKind::Ability
+            || self.view.phase != "encounter-ice"
         {
             return false;
         }
@@ -812,7 +828,7 @@ impl Seat<'_> {
 
 impl Goal {
     fn plan(s: &Seat<'_>, a: &Offer) -> Option<Self> {
-        if !matches!(a.kind, "play" | "ability") {
+        if !matches!(a.kind, OfferKind::Play | OfferKind::Ability) {
             return None;
         }
         let source = a.card.as_ref()?;
@@ -933,11 +949,14 @@ impl Intent {
                 }
             }
             if let Placement::Transfer(limit) = plan
-                && v.offers.iter().any(|o| o.pick_purpose == Some("moveFrom"))
+                && v.offers
+                    .iter()
+                    .any(|o| o.pick_purpose == Some(PickPurpose::MoveFrom))
             {
                 let (donor, _) = crate::corp::transfer_donor(v, recipient, limit)?;
                 return v.offers.iter().position(|o| {
-                    o.pick_purpose == Some("moveFrom") && o.card.as_ref() == Some(&donor.uid)
+                    o.pick_purpose == Some(PickPurpose::MoveFrom)
+                        && o.card.as_ref() == Some(&donor.uid)
                 });
             }
             if matches!(plan, Placement::Payment)
@@ -1029,12 +1048,16 @@ impl Intent {
             // A different selection, a decline or the destination itself
             // consumes the plan. Do not retarget a later install prompt.
             if plan.matches(a) && !plan.placing {
-                plan.placing = a.pick_purpose == Some("install");
-            } else if v.offers.iter().any(|o| o.pick_purpose == Some("install")) {
+                plan.placing = a.pick_purpose == Some(PickPurpose::Install);
+            } else if v
+                .offers
+                .iter()
+                .any(|o| o.pick_purpose == Some(PickPurpose::Install))
+            {
                 self.reinstall = None;
             }
         }
-        if v.phase == "movement" && a.kind == "continue" {
+        if v.phase == "movement" && a.kind == OfferKind::Continue {
             self.plan_exit(v, s.completion_choices().unwrap_or_default());
         } else if let Some(b) = &mut self.boundary
             && let Some((i, _)) = b.answer(v)
@@ -1074,9 +1097,12 @@ impl Intent {
                 // Intermediate batch payments are not placement decisions.
                 // Keep the recipient through both pickers and confirmation.
                 Some(Placement::Distribution(_))
-                    if v.offers
-                        .iter()
-                        .any(|o| matches!(o.pick_purpose, Some("trash" | "recycle"))) =>
+                    if v.offers.iter().any(|o| {
+                        matches!(
+                            o.pick_purpose,
+                            Some(PickPurpose::Trash | PickPurpose::Recycle)
+                        )
+                    }) =>
                 {
                     true
                 }
@@ -1094,14 +1120,18 @@ impl Intent {
             return;
         }
         if let Want::Install(w) = &mut g.want {
-            if matches!(a.pick_purpose, Some("trash" | "replace"))
-                && w.sacrifice.is_some()
+            if matches!(
+                a.pick_purpose,
+                Some(PickPurpose::Trash | PickPurpose::Replace)
+            ) && w.sacrifice.is_some()
                 && a.card == w.sacrifice
             {
                 w.sacrifice = None;
                 self.goal = Some(g);
-            } else if matches!(a.pick_purpose, Some("install" | "search"))
-                && w.finish.is_some()
+            } else if matches!(
+                a.pick_purpose,
+                Some(PickPurpose::Install | PickPurpose::Search)
+            ) && w.finish.is_some()
                 && let Some(card) = &a.card
                 && (w.target.as_ref() == Some(card) || w.title.is_some() && a.id == w.title)
             {
@@ -1155,8 +1185,8 @@ mod tests {
             ..Default::default()
         };
         let select = |uid: &str, purpose| Offer {
-            kind: "select",
-            pick_purpose: Some(purpose),
+            kind: OfferKind::Select,
+            pick_purpose: PickPurpose::from_key(purpose),
             id: Some(id("parasite").unwrap()),
             card: Some(uid.into()),
             ..Default::default()
@@ -1205,7 +1235,7 @@ mod tests {
             ..Default::default()
         });
         v.offers.push(Offer {
-            kind: "continue",
+            kind: OfferKind::Continue,
             ..Default::default()
         });
         let mut intent = Intent::default();
@@ -1244,12 +1274,12 @@ mod tests {
         v.focus.as_mut().unwrap().uid = "event".into();
         v.offers = vec![
             Offer {
-                pick_purpose: Some("replace"),
+                pick_purpose: Some(PickPurpose::Replace),
                 amount: Some(0),
                 ..Default::default()
             },
             Offer {
-                pick_purpose: Some("replace"),
+                pick_purpose: Some(PickPurpose::Replace),
                 answer: Some(false),
                 ..Default::default()
             },

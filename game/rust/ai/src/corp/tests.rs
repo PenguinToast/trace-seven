@@ -21,7 +21,7 @@ fn seat<'a>(v: &'a Observation, m: &'a Memory) -> Seat<'a> {
 }
 fn action(kind: &'static str, p: &Seen, price: i64) -> Offer {
     Offer {
-        kind,
+        kind: OfferKind::from_key(kind).unwrap(),
         id: p.id,
         card: Some(p.uid.clone()),
         credit_cost: price,
@@ -30,7 +30,7 @@ fn action(kind: &'static str, p: &Seen, price: i64) -> Offer {
 }
 fn credit() -> Offer {
     Offer {
-        kind: "credit",
+        kind: OfferKind::Credit,
         click_cost: 1,
         ..Default::default()
     }
@@ -129,7 +129,7 @@ fn acceleration_requires_an_older_target_and_retains_its_physical_identity() {
         .servers
         .iter()
         .map(|s| Offer {
-            pick_purpose: Some("advance"),
+            pick_purpose: Some(PickPurpose::Advance),
             ..action("select", &s.root[0], 0)
         })
         .collect();
@@ -270,7 +270,7 @@ fn a_flooded_hq_scores_the_payout_first_only_when_it_funds_the_last_window() {
     v.offers = vec![
         credit(),
         Offer {
-            kind: "draw",
+            kind: OfferKind::Draw,
             ..Default::default()
         },
     ];
@@ -469,7 +469,7 @@ fn a_campaign_waits_for_the_corp_start_instead_of_rezzing_before_access() {
     v.offers = vec![
         action("rez", &campaign, 2),
         Offer {
-            kind: "continue",
+            kind: OfferKind::Continue,
             ..Default::default()
         },
     ];
@@ -538,7 +538,7 @@ fn hq_discards_preserve_acceleration_and_prefer_a_redundant_copy() {
         .hand
         .iter()
         .map(|p| Offer {
-            pick_purpose: Some("discard"),
+            pick_purpose: Some(PickPurpose::Discard),
             ..action("select", p, 0)
         })
         .collect();
@@ -547,7 +547,7 @@ fn hq_discards_preserve_acceleration_and_prefer_a_redundant_copy() {
     }
     v.hand.push(card("palisade", "extra"));
     v.offers.push(Offer {
-        pick_purpose: Some("discard"),
+        pick_purpose: Some(PickPurpose::Discard),
         ..action("select", &v.hand[4], 0)
     });
     assert_eq!(choose(&v, APPRENTICE).unwrap(), 1);
@@ -559,7 +559,7 @@ fn a_free_rez_takes_the_costliest_offered_ice_even_when_the_pool_is_empty() {
     v.focus = Some(card("send_a_message", "scored"));
     v.offers = vec![
         Offer {
-            kind: "choice",
+            kind: OfferKind::Choice,
             answer: Some(false),
             ..Default::default()
         },
@@ -582,7 +582,7 @@ fn when_the_runner_gets_the_reward_the_corp_denies_them_cash() {
     v.offers = ["gain", "draw"]
         .into_iter()
         .map(|mode| Offer {
-            kind: "choice",
+            kind: OfferKind::Choice,
             mode: Some(mode.into()),
             ..Default::default()
         })
@@ -678,7 +678,7 @@ fn the_corp_does_not_open_a_click_asset_when_there_is_no_click_left() {
     v.offers = vec![
         action("rez", &mine, 2),
         Offer {
-            kind: "end-turn",
+            kind: OfferKind::EndTurn,
             ..Default::default()
         },
     ];
@@ -969,7 +969,7 @@ fn trashing_a_duplicate_breaker_does_not_close_the_scoring_remote() {
         .rig
         .iter()
         .map(|p| Offer {
-            pick_purpose: Some("trash"),
+            pick_purpose: Some(PickPurpose::Trash),
             ..action("select", p, 0)
         })
         .collect();
@@ -1039,7 +1039,7 @@ fn save_the_complete_agenda_defense_before_spending_on_another_server() {
     v.offers = vec![
         action("rez", &v.servers[0].ice[0], fee),
         Offer {
-            kind: "continue",
+            kind: OfferKind::Continue,
             ..Default::default()
         },
     ];
@@ -1066,7 +1066,7 @@ fn a_transaction_can_free_the_last_click_for_a_draw_but_not_displace_a_useful_pl
     v.offers = vec![
         credit(),
         Offer {
-            kind: "draw",
+            kind: OfferKind::Draw,
             click_cost: 1,
             ..Default::default()
         },
@@ -1113,7 +1113,7 @@ fn draw_before_an_income_play_only_if_it_remains_legal_after_the_draw() {
                 i64::from(v.hand[0].id.unwrap().card().cost.unwrap()),
             ),
             Offer {
-                kind: "draw",
+                kind: OfferKind::Draw,
                 click_cost: 1,
                 ..Default::default()
             },
@@ -1695,7 +1695,7 @@ fn purge_a_cheap_winning_breach_before_installing_another_layer() {
             ..install(&v.hand[0], "rd")
         },
         Offer {
-            kind: "purge",
+            kind: OfferKind::Purge,
             click_cost: 3,
             ..Default::default()
         },
@@ -1749,7 +1749,7 @@ fn medium_builds_a_scoring_room_before_purging_three_conduit_counters() {
     ];
     v.offers = vec![
         Offer {
-            kind: "purge",
+            kind: OfferKind::Purge,
             click_cost: 3,
             ..Default::default()
         },

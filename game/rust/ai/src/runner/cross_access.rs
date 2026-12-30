@@ -410,15 +410,13 @@ impl Seat<'_> {
             + self.runner_accounts(self.server(&run.server)).ordinary
             + self.companion_bank(CompanionSpend::AfterSuccess);
         if let Some(card) = &v.accessing {
-            if let Some(index) = v
-                .offers
-                .iter()
-                .position(|a| a.kind == "ability" && rules(a).and_then(host_cost).is_some())
-                && (self.trash_hits(true) > 0
-                    || card
-                        .id
-                        .and_then(|id| self.trash_price(v.focus.as_ref().unwrap_or(card), id, true))
-                        .is_some_and(|fee| fee > cost(&v.offers[index])))
+            if let Some(index) = v.offers.iter().position(|a| {
+                a.kind == OfferKind::Ability && rules(a).and_then(host_cost).is_some()
+            }) && (self.trash_hits(true) > 0
+                || card
+                    .id
+                    .and_then(|id| self.trash_price(v.focus.as_ref().unwrap_or(card), id, true))
+                    .is_some_and(|fee| fee > cost(&v.offers[index])))
             {
                 return Some(index);
             }
@@ -427,12 +425,15 @@ impl Seat<'_> {
                 // including any credits needed to survive the observers.
                 return None;
             }
-            return v.offers.iter().position(|a| a.access == Some("leave"));
+            return v
+                .offers
+                .iter()
+                .position(|a| a.access == Some(AccessKind::Leave));
         }
         v.offers
             .iter()
             .enumerate()
-            .filter(|(_, a)| a.pick_purpose == Some("access"))
+            .filter(|(_, a)| a.pick_purpose == Some(PickPurpose::Access))
             .filter_map(|(index, a)| {
                 let uid = a.card.as_ref()?;
                 let (site, target) = v

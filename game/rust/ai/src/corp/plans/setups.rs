@@ -128,7 +128,7 @@ impl Seat<'_> {
         if !legal(a) || action_clicks(a) != 1 || a.trash_from_hq > 0 {
             return None;
         }
-        let slot = if a.kind == "play" {
+        let slot = if a.kind == OfferKind::Play {
             Some(
                 self.hand
                     .iter()
@@ -149,7 +149,9 @@ impl Seat<'_> {
         let step = if self.joint_income(a) {
             payout = self.cash_gain(a) + cost(a);
             match a.direct_ability().and_then(|ability| ability.payout) {
-                Some(Payout::FromCounters(_) | Payout::TakeAllPlus(_)) if a.kind == "ability" => {
+                Some(Payout::FromCounters(_) | Payout::TakeAllPlus(_))
+                    if a.kind == OfferKind::Ability =>
+                {
                     let (i, j) = self.view.servers.iter().enumerate().find_map(|(i, s)| {
                         s.root
                             .iter()
@@ -164,9 +166,9 @@ impl Seat<'_> {
                 }
                 _ => Step::Raise,
             }
-        } else if a.kind == "draw" && self.memory.knowledge.top().is_none() {
+        } else if a.kind == OfferKind::Draw && self.memory.knowledge.top().is_none() {
             Step::Draw
-        } else if a.kind == "advance" && agenda(a) {
+        } else if a.kind == OfferKind::Advance && agenda(a) {
             let (i, j) = self.view.servers.iter().enumerate().find_map(|(i, s)| {
                 s.root
                     .iter()
@@ -174,7 +176,7 @@ impl Seat<'_> {
                     .map(|j| (i, j))
             })?;
             Step::Advance(i, j)
-        } else if a.kind == "play" {
+        } else if a.kind == OfferKind::Play {
             let d = rules(a)?;
             if d.requires_first_action() || !d.pay_extra.is_empty() {
                 return None;

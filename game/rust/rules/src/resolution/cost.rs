@@ -230,14 +230,10 @@ impl CostObservers {
     }
 
     pub(crate) fn collect(&mut self, more: Vec<runner::Trigger>) {
-        self.pending_mut().extend(more);
-    }
-
-    pub(crate) fn observers(&self) -> &[runner::Trigger] {
         let (Self::Collecting { pending, .. }
         | Self::Components(pending)
         | Self::OnePrice { pending, .. }) = self;
-        pending
+        pending.extend(more);
     }
 
     /// A Stealth allocation and the balance of the same price count once.
@@ -257,13 +253,6 @@ impl CostObservers {
                 ..
             } => !std::mem::replace(outside_spent, true),
         }
-    }
-
-    pub(crate) fn pending_mut(&mut self) -> &mut Vec<runner::Trigger> {
-        let (Self::Collecting { pending, .. }
-        | Self::Components(pending)
-        | Self::OnePrice { pending, .. }) = self;
-        pending
     }
 
     pub(crate) fn finish(mut self, g: &mut Game) -> Result<()> {
@@ -289,16 +278,6 @@ impl CostObservers {
             ),
         };
         runner::finish_cost_group(g, pending, corp)
-    }
-}
-
-impl Task {
-    pub(crate) fn corp_observers(&self) -> &[CorpInstruction] {
-        match self {
-            Self::Triggers { remaining, .. } => remaining,
-            Self::CostObservers(CostObservers::Collecting { corp, .. }) => corp,
-            _ => &[],
-        }
     }
 }
 

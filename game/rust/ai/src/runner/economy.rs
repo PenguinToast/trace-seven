@@ -64,7 +64,11 @@ impl Income {
     }
 
     pub(super) fn from_offer(s: &Seat<'_>, action: &Offer) -> Option<Self> {
-        if action.kind != "play" || action.secondary || action.play_warning || action.early_answer {
+        if action.kind != OfferKind::Play
+            || action.secondary
+            || action.play_warning
+            || action.early_answer
+        {
             return None;
         }
         Self::quote(action.id?, Some(action), Some(s))
@@ -465,7 +469,7 @@ impl Seat<'_> {
                 continue;
             }
             let Some(a) = self.view.offers.iter().find(|a| {
-                a.kind == "play"
+                a.kind == OfferKind::Play
                     && !a.secondary
                     && !a.play_warning
                     && a.card.as_ref() == Some(&p.uid)
@@ -621,15 +625,15 @@ impl Seat<'_> {
         let draw = v
             .offers
             .iter()
-            .position(|o| o.kind == "draw" && !o.early_answer)?;
+            .position(|o| o.kind == OfferKind::Draw && !o.early_answer)?;
         let credit = v
             .offers
             .iter()
-            .position(|o| o.kind == "credit" && !o.early_answer)?;
+            .position(|o| o.kind == OfferKind::Credit && !o.early_answer)?;
         // Prefer a real available payout or a productive install/run.
         let basic = self.basic_priority(false).max(self.basic_priority(true));
         if v.offers.iter().any(|o| match o.kind {
-            "ability" | "play" | "run" => self.rank(o) >= basic,
+            OfferKind::Ability | OfferKind::Play | OfferKind::Run => self.rank(o) >= basic,
             _ => false,
         }) {
             return None;
@@ -645,7 +649,7 @@ impl Seat<'_> {
                 let offer = v
                     .offers
                     .iter()
-                    .find(|o| o.kind == "play" && o.card.as_deref() == Some(&p.uid));
+                    .find(|o| o.kind == OfferKind::Play && o.card.as_deref() == Some(&p.uid));
                 if offer.is_some_and(|o| o.secondary || o.play_warning) {
                     return None;
                 }
@@ -738,7 +742,11 @@ impl Seat<'_> {
     /// A quoted click ability that earns cash and cards with no resource or
     /// discard cost. Such a draw can replace either basic click.
     pub(super) fn paid_draw(&self, offer: &Offer) -> Option<Income> {
-        if offer.kind != "ability" || offer.early_answer || offer.secondary || offer.play_warning {
+        if offer.kind != OfferKind::Ability
+            || offer.early_answer
+            || offer.secondary
+            || offer.play_warning
+        {
             return None;
         }
         let source = self
@@ -787,11 +795,11 @@ mod tests {
         v.runner.credits = 2;
         v.offers = vec![
             Offer {
-                kind: "credit",
+                kind: OfferKind::Credit,
                 ..Default::default()
             },
             Offer {
-                kind: "draw",
+                kind: OfferKind::Draw,
                 ..Default::default()
             },
         ];

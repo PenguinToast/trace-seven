@@ -185,7 +185,7 @@ fn deposit_op(d: &'static Definition) -> Option<Move> {
 }
 
 fn deposit_ability(a: &Offer) -> Option<Move> {
-    if a.kind != "ability" {
+    if a.kind != OfferKind::Ability {
         return None;
     }
     let ability = a.direct_ability()?;
@@ -819,7 +819,7 @@ impl Seat<'_> {
             .any(|site| next.score_after(target, site, 0, true).is_some())
     }
 
-    pub(super) fn offer(&self, kind: &str, p: &Seen) -> Option<usize> {
+    pub(super) fn offer(&self, kind: OfferKind, p: &Seen) -> Option<usize> {
         self.view
             .offers
             .iter()
@@ -876,7 +876,7 @@ impl Seat<'_> {
                 }
                 let i = self.view.offers.iter().position(|a| {
                     legal(a)
-                        && a.kind == "ability"
+                        && a.kind == OfferKind::Ability
                         && a.card.as_ref() == Some(&p.uid)
                         && a.direct_ability().is_some_and(|ab| {
                             matches!(ab.cost, Cost::ClickRemoveTag | Cost::Click(1))
@@ -897,7 +897,7 @@ impl Seat<'_> {
         }
         let budget = self.tag_budget(self.credits, self.view.runner.tags);
         self.view.offers.iter().enumerate().find_map(|(i, a)| {
-            if !legal(a) || a.kind != "play" {
+            if !legal(a) || a.kind != OfferKind::Play {
                 return None;
             }
             let (amount, install) = rules(a)?.agenda_recovery()?;
@@ -951,7 +951,11 @@ impl Seat<'_> {
             .filter(|p| !p.suppressed)
             .filter_map(|p| {
                 let cap = recycle::capacity(rules(p)?)?;
-                let action = if p.rezzed { "ability" } else { "rez" };
+                let action = if p.rezzed {
+                    OfferKind::Ability
+                } else {
+                    OfferKind::Rez
+                };
                 let index = self.offer(action, p);
                 if index.is_none() && !(installing && p.rezzed) {
                     return None;
@@ -960,7 +964,7 @@ impl Seat<'_> {
                 Some((cap, index, price, false))
             });
         let held = self.view.offers.iter().enumerate().filter_map(|(i, a)| {
-            if a.kind != "play" || a.server.as_deref() != Some("new") || !legal(a) {
+            if a.kind != OfferKind::Play || a.server.as_deref() != Some("new") || !legal(a) {
                 return None;
             }
             let cap = recycle::capacity(rules(a)?)?;
@@ -1003,7 +1007,7 @@ impl Seat<'_> {
         let mut steps = Vec::new();
         let older = !target.installed_this_turn && !installing;
         let acts = &self.view.offers;
-        let advance = self.offer("advance", target);
+        let advance = self.offer(OfferKind::Advance, target);
         // Restricted clicks temporarily filter out repeated actions. They
         // can be used again after the first live, different action.
         let restricted = self.view.corp.distinct_actions.filter(|a| a.restricted);
@@ -1030,7 +1034,7 @@ impl Seat<'_> {
             })
         }
         for p in site.root.iter().filter(|p| !p.rezzed && discount(p) > 0) {
-            let index = self.offer("rez", p);
+            let index = self.offer(OfferKind::Rez, p);
             let price = index.map_or_else(|| defense::fee(p), |i| cost(&acts[i]));
             if index.is_some() || price > self.credits || installing && self.view.phase == "choice"
             {
@@ -1068,7 +1072,7 @@ impl Seat<'_> {
                     _ => None,
                 })
             {
-                let index = self.offer("ability", p);
+                let index = self.offer(OfferKind::Ability, p);
                 if index.is_some() || installing {
                     steps.push(Step {
                         index,
@@ -1084,7 +1088,14 @@ impl Seat<'_> {
                 }
             }
             if let Some(net) = crate::income::stored_clicks(d) {
-                let index = self.offer(if p.rezzed { "ability" } else { "rez" }, p);
+                let index = self.offer(
+                    if p.rezzed {
+                        OfferKind::Ability
+                    } else {
+                        OfferKind::Rez
+                    },
+                    p,
+                );
                 if index.is_some() {
                     steps.push(Step {
                         index,
@@ -1101,7 +1112,14 @@ impl Seat<'_> {
             if let Some(quote) =
                 local_placement(p, location.from_hand() || self.view.corp.installed_hq)
             {
-                let index = self.offer(if p.rezzed { "ability" } else { "rez" }, p);
+                let index = self.offer(
+                    if p.rezzed {
+                        OfferKind::Ability
+                    } else {
+                        OfferKind::Rez
+                    },
+                    p,
+                );
                 if index.is_some() || installing {
                     steps.push(Step {
                         index,
@@ -1179,7 +1197,7 @@ impl Seat<'_> {
                     } else {
                         None
                     };
-                    let index = self.offer("expend", p);
+                    let index = self.offer(OfferKind::Expend, p);
                     if index.is_some() || installing {
                         steps.push(Step {
                             index,
@@ -1240,7 +1258,7 @@ impl Seat<'_> {
                     .filter(|asset| remotes::first_double_discount(asset, false));
                 let active = discount.clone().any(|p| p.rezzed);
                 let setup = (!active)
-                    .then(|| discount.find_map(|p| self.offer("rez", p)))
+                    .then(|| discount.find_map(|p| self.offer(OfferKind::Rez, p)))
                     .flatten();
                 Move::DoublePlacement {
                     amount: occupied as i64 + i64::from(fills),
@@ -1261,7 +1279,7 @@ impl Seat<'_> {
             } else {
                 continue;
             };
-            let index = self.offer("play", p);
+            let index = self.offer(OfferKind::Play, p);
             let price = index.map_or(i64::from(face.cost.unwrap_or_default()), |i| cost(&acts[i]));
             let clicks = index.map_or_else(
                 || p.print().map_or(1, play_clicks),
@@ -1305,7 +1323,7 @@ impl Seat<'_> {
                 let Some(count) = placement_count(ability.effects(), older) else {
                     continue;
                 };
-                let index = self.offer("ability", p);
+                let index = self.offer(OfferKind::Ability, p);
                 if index.is_none() && !installing {
                     continue;
                 }
@@ -1386,7 +1404,10 @@ impl Seat<'_> {
         let mut best: Option<Line> = None;
         let mut empty = [None; 2];
         for (index, offer) in self.view.offers.iter().enumerate() {
-            if offer.kind != "play" || offer.card.as_deref() != Some(&p.uid) || !legal(offer) {
+            if offer.kind != OfferKind::Play
+                || offer.card.as_deref() != Some(&p.uid)
+                || !legal(offer)
+            {
                 continue;
             }
             let Some(name) = offer.server.as_deref() else {
@@ -1534,7 +1555,7 @@ impl Seat<'_> {
         let setup = p.id.map_or(0, |id| self.score_setup(id));
         if origin.is_none()
             && !location.fresh()
-            && let Some(mut action) = self.offer("score", p)
+            && let Some(mut action) = self.offer(OfferKind::Score, p)
         {
             let points = points + held_award.map_or(0, |(_, n)| n);
             // An asset included in our score forecast must actually be
@@ -1549,7 +1570,7 @@ impl Seat<'_> {
                     .iter()
                     .flat_map(|s| &s.root)
                     .filter(|p| !p.rezzed && Self::first_agenda_hit(p).is_some())
-                    .find_map(|p| self.offer("rez", p))
+                    .find_map(|p| self.offer(OfferKind::Rez, p))
             {
                 action = rez;
             }
@@ -1564,7 +1585,7 @@ impl Seat<'_> {
             let ready = Line {
                 // An optional operation can draw, move, or discard
                 // other cards. Never reuse those uncertain follow-ups.
-                hq: (held_award.is_none() && self.view.offers[action].kind != "play")
+                hq: (held_award.is_none() && self.view.offers[action].kind != OfferKind::Play)
                     .then_some(self.hand.len()),
                 donor_target: None,
                 action,
@@ -1708,14 +1729,14 @@ impl Seat<'_> {
         if !funded {
             for (i, a) in self.view.offers.iter().enumerate() {
                 if !legal(a)
-                    || a.kind == "play"
+                    || a.kind == OfferKind::Play
                         && origin.is_some()
                         && !self.hand.iter().any(|p| Some(&p.uid) == a.card.as_ref())
                 {
                     continue;
                 }
                 let price = cost(a);
-                let movement = if a.kind == "play"
+                let movement = if a.kind == OfferKind::Play
                     && a.click_cost <= 1
                     && let Some(d) = rules(a)
                     && let Some(rule) = dividend(d)
@@ -1723,7 +1744,7 @@ impl Seat<'_> {
                     Move::Dividend(self.quote_income(d.play_economy(), price).credits, rule)
                 } else {
                     let gain = self.cash_gain(a);
-                    if gain <= 0 || a.kind == "ability" && a.click_cost != 1 {
+                    if gain <= 0 || a.kind == OfferKind::Ability && a.click_cost != 1 {
                         continue;
                     }
                     Move::Cash(gain + price)
@@ -1732,9 +1753,9 @@ impl Seat<'_> {
                     index: Some(i),
                     movement,
                     category: {
-                        if a.kind == "credit" {
+                        if a.kind == OfferKind::Credit {
                             ActionType::Credit
-                        } else if a.kind == "play" {
+                        } else if a.kind == OfferKind::Play {
                             ActionType::Operation
                         } else {
                             ActionType::Ability
@@ -1742,7 +1763,11 @@ impl Seat<'_> {
                     },
                     price,
                     clicks: 1,
-                    copies: if a.kind == "credit" { self.clicks } else { 1 },
+                    copies: if a.kind == OfferKind::Credit {
+                        self.clicks
+                    } else {
+                        1
+                    },
                 })
             }
             // A cash operation can appear only after an earlier payout.
@@ -1759,7 +1784,7 @@ impl Seat<'_> {
                     || price <= self.view.corp.credits
                         && self.view.phase == "action"
                         && self.view.hand.iter().any(|h| h.uid == p.uid)
-                    || self.offer("play", p).is_some()
+                    || self.offer(OfferKind::Play, p).is_some()
                 {
                     continue;
                 }
@@ -1916,7 +1941,7 @@ impl Seat<'_> {
             .view
             .offers
             .iter()
-            .position(|a| a.kind == "draw" && legal(a))?;
+            .position(|a| a.kind == OfferKind::Draw && legal(a))?;
         let mut hits = 0u16;
         for (print, copies) in self.remaining_corp_deck()? {
             let Some(d) = definition(print) else { continue };
@@ -1990,7 +2015,7 @@ impl Seat<'_> {
                             .view
                             .offers
                             .iter()
-                            .position(|a| a.kind == "credit" && legal(a));
+                            .position(|a| a.kind == OfferKind::Credit && legal(a));
                     }
                 }
             }
@@ -2013,13 +2038,13 @@ impl Seat<'_> {
             .iter()
             .enumerate()
             .filter_map(|(index, a)| {
-                if !matches!(a.kind, "play" | "advance") || !legal(a) {
+                if !matches!(a.kind, OfferKind::Play | OfferKind::Advance) || !legal(a) {
                     return None;
                 }
                 let Rule::AdvanceLocal { counters, .. } = rules(a)?.order_rule? else {
                     return None;
                 };
-                let held = a.kind == "play";
+                let held = a.kind == OfferKind::Play;
                 let uid = a.card.as_ref()?;
                 let (room, source) = if held {
                     (
@@ -2077,7 +2102,9 @@ impl Seat<'_> {
                 // This is an opportunity, not a known draw.
                 let via_deck = || {
                     let grant = self.view.offers.iter().find(|a| {
-                        a.kind == "ability" && legal(a) && self.top_install_priority(a).is_some()
+                        a.kind == OfferKind::Ability
+                            && legal(a)
+                            && self.top_install_priority(a).is_some()
                     })?;
                     let q = LocalPlacement::quote(&charged, false)?;
                     let choices = self.remaining_corp_deck()?;
@@ -2126,7 +2153,7 @@ impl Seat<'_> {
             .offers
             .iter()
             .enumerate()
-            .filter(|(_, a)| legal(a) && a.kind == "play")
+            .filter(|(_, a)| legal(a) && a.kind == OfferKind::Play)
         {
             let Some(grid) = self
                 .hand

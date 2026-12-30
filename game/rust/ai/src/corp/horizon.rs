@@ -597,7 +597,7 @@ impl Seat<'_> {
                 let needed =
                     guard.paid + windows.iter().flatten().map(|w| 3 + w.exposed).sum::<i64>();
                 if !current
-                    && self.view.offers[start.index].kind == "credit"
+                    && self.view.offers[start.index].kind == OfferKind::Credit
                     && self.credits >= needed
                 {
                     continue;
@@ -642,9 +642,9 @@ impl Seat<'_> {
         let (current, rank) = *order.first()?;
         let a = &acts[current];
         let routine = match a.kind {
-            "credit" => true,
-            "draw" => rank < 60,
-            "play" => match printed(a)?.kind {
+            OfferKind::Credit => true,
+            OfferKind::Draw => rank < 60,
+            OfferKind::Play => match printed(a)?.kind {
                 // A variable requirement has no comparable two-score
                 // schedule. Keep its evaluated priority instead of ranking
                 // ordinary challengers against an empty incumbent.
@@ -735,7 +735,7 @@ impl Seat<'_> {
                     start.bank.clicks -= action.click_cost.max(1);
                 } else {
                     let p = card.filter(|_| {
-                        action.kind == "play" && action.server.as_deref() == Some(name)
+                        action.kind == OfferKind::Play && action.server.as_deref() == Some(name)
                     })?;
                     if regular(p) && !new {
                         start.first = Some(p);

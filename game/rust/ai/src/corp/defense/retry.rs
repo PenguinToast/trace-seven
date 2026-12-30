@@ -325,7 +325,7 @@ impl Seat<'_> {
 
     pub(crate) fn stop_by_trashing(&self, action: &Offer) -> Option<i64> {
         let run = self.view.run.as_ref()?;
-        if action.kind == "ability"
+        if action.kind == OfferKind::Ability
             && let Some(stop) = rules(action)?.abilities.iter().find(|a| {
                 (matches!(a.cost, Cost::RemoveTag | Cost::TrashAndAdvance(0))
                     || matches!(a.cost, Cost::Agenda(_)) && action.ability_id == Some(a.id))
@@ -356,7 +356,7 @@ impl Seat<'_> {
             });
         }
         let identity = self.view.corp.active_identity?;
-        if action.kind == "ability" && action.id == Some(identity) {
+        if action.kind == OfferKind::Ability && action.id == Some(identity) {
             let cost = self.view.corp.stop_payment()?;
             return Some(
                 if run.phase == "approach-server"
@@ -368,7 +368,7 @@ impl Seat<'_> {
                 },
             );
         }
-        if action.kind == "select" && self.view.focus.as_ref()?.id == Some(identity) {
+        if action.kind == OfferKind::Select && self.view.focus.as_ref()?.id == Some(identity) {
             self.view.corp.stop_payment()?;
             let s = self.server(&run.server);
             let card = s

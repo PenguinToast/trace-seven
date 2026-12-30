@@ -346,10 +346,9 @@ impl Seat<'_> {
         if v.phase != "action" {
             return None;
         }
-        if let Some(i) = at
-            .clone()
-            .find_map(|(i, a)| (a.kind == "play" && a.id.is_some_and(denies_ice)).then_some(i))
-        {
+        if let Some(i) = at.clone().find_map(|(i, a)| {
+            (a.kind == OfferKind::Play && a.id.is_some_and(denies_ice)).then_some(i)
+        }) {
             return Some(i);
         }
         let event = v
@@ -361,15 +360,15 @@ impl Seat<'_> {
         let price = i64::from(event.card().cost?);
         at.into_iter().find_map(|(i, a)| {
             let d = rules(a)?;
-            let replay = a.kind == "ability"
+            let replay = a.kind == OfferKind::Ability
                 && d.abilities.iter().any(|x| {
                     matches!(
                         x.effects(),
                         [Effect::RunnerPile(RunnerPile::ReplayEvent { free: false })]
                     )
                 });
-            let from_heap =
-                a.kind == "play" && matches!(d.play, [Effect::ToGrip(ToGrip::Heap { .. })]);
+            let from_heap = a.kind == OfferKind::Play
+                && matches!(d.play, [Effect::ToGrip(ToGrip::Heap { .. })]);
             ((replay || from_heap)
                 && self.credits >= cost(a) + price
                 && self.clicks >= a.click_cost.max(1) + i64::from(from_heap))
@@ -416,7 +415,7 @@ impl Seat<'_> {
                     .and_then(definition)
                     .is_none_or(|d| d.run_notes.instead.is_none())
                 && let Some(i) = v.offers.iter().position(|a| {
-                    a.kind == "ability"
+                    a.kind == OfferKind::Ability
                         && !a.secondary
                         && a.direct_ability()
                             .is_some_and(|a| a.central_access_target().is_some())
@@ -450,7 +449,7 @@ impl Seat<'_> {
             && self.protects_cybernetics()
         {
             return v.offers.iter().position(|a| {
-                a.kind == "play"
+                a.kind == OfferKind::Play
                     && !a.early_answer
                     && !a.secondary
                     && !a.play_warning

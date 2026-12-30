@@ -59,7 +59,7 @@ enum Objective {
 
 impl Seat<'_> {
     fn routine_install(&self, a: &Offer) -> bool {
-        a.kind == "play"
+        a.kind == OfferKind::Play
             && printed(a).is_some_and(|p| {
                 matches!(p.kind, Kind::Program | Kind::Hardware | Kind::Resource)
                     && !self.needs_release(a, p)
@@ -69,13 +69,19 @@ impl Seat<'_> {
     fn rebuild_objective(&self, a: &Offer) -> Option<Objective> {
         use Objective::{Cards, Clear, Income};
         match a.kind {
-            "remove-tag" => Some(Clear),
-            "draw" if self.available_draws(1) > 0 => Some(Cards),
-            "credit" => Some(Income),
-            "ability" if self.view.runner.tags > 0 && tags::relief(a).is_some() => Some(Clear),
-            "ability" if tags::change(a).is_some_and(|q| q.tags < 0 && q.cash > 0) => Some(Income),
-            "play" | "ability" if a.ability_mode == Some("remove-tag") => Some(Clear),
-            "play" | "ability" => {
+            OfferKind::RemoveTag => Some(Clear),
+            OfferKind::Draw if self.available_draws(1) > 0 => Some(Cards),
+            OfferKind::Credit => Some(Income),
+            OfferKind::Ability if self.view.runner.tags > 0 && tags::relief(a).is_some() => {
+                Some(Clear)
+            }
+            OfferKind::Ability if tags::change(a).is_some_and(|q| q.tags < 0 && q.cash > 0) => {
+                Some(Income)
+            }
+            OfferKind::Play | OfferKind::Ability if a.ability_mode == Some("remove-tag") => {
+                Some(Clear)
+            }
+            OfferKind::Play | OfferKind::Ability => {
                 if let Some(e) = economy::Income::from_offer(self, a).or_else(|| self.paid_draw(a))
                 {
                     if e.draw > 0 && self.view.runner.deck > 0 {
@@ -112,32 +118,36 @@ impl Seat<'_> {
                 continue;
             }
             let group = match a.kind {
-                "run" if a.server.as_deref().is_some_and(|s| s.starts_with("remote")) => {
+                OfferKind::Run if a.server.as_deref().is_some_and(|s| s.starts_with("remote")) => {
                     Objective::Remote
                 }
-                "run" if self.opponent.is_some() && a.server.as_deref() == Some("hq") => {
+                OfferKind::Run if self.opponent.is_some() && a.server.as_deref() == Some("hq") => {
                     Objective::Hq
                 }
-                "run" if self.opponent.is_some() && a.server.as_deref() == Some("rd") => {
+                OfferKind::Run if self.opponent.is_some() && a.server.as_deref() == Some("rd") => {
                     Objective::Rd
                 }
-                "run" => Objective::Central,
-                "play" | "ability" if runs::run_plan(a).is_some() => Objective::RunAbility,
-                "play" if self.routine_install(a) => {
+                OfferKind::Run => Objective::Central,
+                OfferKind::Play | OfferKind::Ability if runs::run_plan(a).is_some() => {
+                    Objective::RunAbility
+                }
+                OfferKind::Play if self.routine_install(a) => {
                     // A coverage or width upgrade can have a weaker
                     // immediate bid than a one-shot payout. Reprice
                     // one physical copy of each quoted tool alongside it.
                     if a.id.is_some_and(|id| self.durable_option(id))
                         && !lines.iter().any(|line| {
                             let prior = &self.view.offers[line.choice.index];
-                            prior.kind == "play" && prior.id == a.id
+                            prior.kind == OfferKind::Play && prior.id == a.id
                         })
                     {
                         lines.push(Line::start(i, scores[i] as f64 / 100.));
                     }
                     Objective::Install
                 }
-                "credit" if self.credits >= self.cash_reserve() && !self.exposed_to_response() => {
+                OfferKind::Credit
+                    if self.credits >= self.cash_reserve() && !self.exposed_to_response() =>
+                {
                     continue;
                 }
                 _ => match self.rebuild_objective(a) {
@@ -209,7 +219,7 @@ impl Seat<'_> {
             .filter(|&i| bid(i) > 0.);
         if let Some(i) = pending {
             let next = &self.view.offers[ordinary];
-            let development = matches!(next.kind, "credit" | "draw")
+            let development = matches!(next.kind, OfferKind::Credit | OfferKind::Draw)
                 || (self.routine_install(next)
                     && runs::run_plan(next).is_none()
                     && next.run_targets.is_empty());
@@ -328,7 +338,7 @@ impl Seat<'_> {
             self.view
                 .offers
                 .iter()
-                .position(|a| a.kind == "draw" && !a.early_answer)
+                .position(|a| a.kind == OfferKind::Draw && !a.early_answer)
                 .map(|draw| (install, draw))
         });
         // Expand only equivalent ways of paying the first step. A
@@ -343,7 +353,7 @@ impl Seat<'_> {
             let parent = lines[n];
             let i = parent.choice.index;
             let paid = self.opponent.is_some();
-            let wage = paid && !parent.finish && self.view.offers[i].kind == "credit";
+            let wage = paid && !parent.finish && self.view.offers[i].kind == OfferKind::Credit;
             if wage && let Some((first, target)) = *earning_run.get_or_init(|| self.earning_run()) {
                 let mut line = parent.with_step(first);
                 line.improvements += 1;
@@ -360,7 +370,7 @@ impl Seat<'_> {
                 discard
                     .filter(|&(install, _)| install == i && !parent.finish)
                     .map(|(_, draw)| draw),
-                (self.view.offers[i].kind == "remove-tag")
+                (self.view.offers[i].kind == OfferKind::RemoveTag)
                     .then(|| self.refunded_clear())
                     .flatten(),
             ]
@@ -369,7 +379,7 @@ impl Seat<'_> {
             {
                 let mut line = parent.with_step(first);
                 line.improvements += 1;
-                if self.view.offers[i].kind == "run" {
+                if self.view.offers[i].kind == OfferKind::Run {
                     line.choice.destination = destination(i);
                 }
                 lines.push(line);

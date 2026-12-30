@@ -8,52 +8,40 @@ use trace7_cards::{
     selection::{Aside, Inspection, Instead, RunInstruction, RunnerPile, Sift},
 };
 
-// Existing printed specifications still use static keys. One vocabulary
-// covers that input, the observation protocol and the serialized choice.
-macro_rules! purposes {
-    ($($name:ident => $key:literal),+ $(,)?) => {
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
-        pub enum PickPurpose {
-            $(#[serde(rename=$key)] $name),+
-        }
-        impl PickPurpose {
-            pub const fn key(self) -> &'static str {
-                match self { $(Self::$name => $key),+ }
-            }
-        }
-        fn declared(key:&str) -> Option<PickPurpose> {
-            match key { $($key => Some(PickPurpose::$name),)+ _ => None }
-        }
-    }
-}
+use super::PickPurpose::{self, *};
 
-purposes! {
-    Access => "access",
-    Advance => "advance",
-    Derez => "derez",
-    Discard => "discard",
-    Draw => "draw",
-    Forfeit => "forfeit",
-    Host => "host",
-    HostOnIce => "hostOnIce",
-    Install => "install",
-    MarkIce => "markIce",
-    MoveUpgrade => "moveUpgrade",
-    Order => "order",
-    PlayOperation => "playOperation",
-    Purge => "purge",
-    PreventDamage => "preventDamage",
-    Recover => "recover",
-    RecoverAgenda => "recoverAgenda",
-    Recycle => "recycle",
-    RemoveAdvancement => "removeAdvancement",
-    RemoveTags => "removeTags",
-    Replace => "replace",
-    ReturnToDeck => "returnToDeck",
-    Trash => "trash",
+// Only card selectors accepted by the shared replay and view contract
+// can name a printed pick. A policy refinement never broadens that set.
+fn declared(key: &str) -> Option<PickPurpose> {
+    let purpose = PickPurpose::from_key(key)?;
+    matches!(
+        purpose,
+        Access
+            | Advance
+            | Derez
+            | Discard
+            | Draw
+            | Forfeit
+            | Host
+            | HostOnIce
+            | Install
+            | MarkIce
+            | MoveUpgrade
+            | Order
+            | PlayOperation
+            | PreventDamage
+            | Purge
+            | Recover
+            | RecoverAgenda
+            | Recycle
+            | RemoveAdvancement
+            | RemoveTags
+            | Replace
+            | ReturnToDeck
+            | Trash
+    )
+    .then_some(purpose)
 }
-
-use PickPurpose::*;
 
 impl Game {
     pub fn selection_purpose(&self, action: &Action) -> Option<PickPurpose> {
@@ -188,7 +176,7 @@ impl Game {
             Some(Effect::Inspect(step)) => match step {
                 Inspection::AdvanceThenName { .. } | Inspection::PlacePaid(_) => Advance,
                 _ => {
-                    return declared(crate::effects::inspect::hand_pick(self, step, uid)?.purpose?);
+                    return crate::effects::inspect::hand_pick(self, step, uid)?.purpose;
                 }
             },
             Some(Effect::SiftRd { step, .. }) => match step {

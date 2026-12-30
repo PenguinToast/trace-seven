@@ -75,7 +75,29 @@ impl Order {
         }
         let Terms { signature, cards } = terms(signed, game).ok_or(INVALID)?;
         if !bool::from(signature.as_bytes().ct_eq(plan.quote.as_bytes())) {
-            return Err(INVALID.into());
+            // Outstanding quotes allowed each physical copy once. Only that
+            // subset can use the previous signature. Validate and execute
+            // against current installations and allowances in either case.
+            let mut previous = cards.clone();
+            for (_, offer) in previous.iter_mut().flatten() {
+                for t in &mut offer.tools {
+                    *t = t.single_assignment();
+                }
+            }
+            let mut used = std::collections::HashSet::new();
+            if !bool::from(
+                signed
+                    .archive_quote(&previous)
+                    .as_bytes()
+                    .ct_eq(plan.quote.as_bytes()),
+            ) || !plan
+                .picks
+                .iter()
+                .filter_map(|p| p.source)
+                .all(|s| used.insert(s))
+            {
+                return Err(INVALID.into());
+            }
         }
         let entries = plan
             .picks
@@ -122,28 +144,28 @@ impl Order {
             return Err(INVALID.into());
         }
         let mut picks = Vec::with_capacity(entries.len());
-        let mut used = Vec::new();
         let mut price = 0i16;
         let mut available = i16::MAX;
         for (i, source) in entries {
             // A second use of the same menu slot fails before any payment.
-            let (card, quoted) = cards.get_mut(i).and_then(Option::take).ok_or(INVALID)?;
+            let (card, mut quoted) = cards.get_mut(i).and_then(Option::take).ok_or(INVALID)?;
             if picks.iter().any(|p: &Pick| p.card == card) {
                 return Err(INVALID.into());
+            }
+            // Verify the whole budget before the first move. The same
+            // projected quote is checked again after each ordinary answer.
+            for used in picks.iter().filter_map(|p| p.tool) {
+                quoted.reserve(used);
             }
             let tool = if let Some(slot) = source {
                 let tool = quoted
                     .tools
                     .iter()
-                    .find(|t| g.uid(t.source) == slot)
+                    .find(|t| g.uid(t.uid()) == slot)
                     .copied()
                     .ok_or(INVALID)?;
-                if used.contains(&tool.source) {
-                    return Err(INVALID.into());
-                }
-                used.push(tool.source);
                 if tool.price > 0 {
-                    available = available.min(funding::ability(g, tool.source));
+                    available = available.min(funding::ability(g, tool.uid()));
                     price = price.checked_add(tool.price).ok_or(INVALID)?;
                 }
                 Some(tool)
@@ -207,7 +229,6 @@ enum Check {
 pub(in super::super) struct Sequence {
     picks: std::vec::IntoIter<Pick>,
     pick: Option<Pick>,
-    spent: Vec<u32>,
     pile: Vec<(u32, u64, bool)>,
     expected: Check,
     points: i16,
@@ -222,7 +243,6 @@ impl Sequence {
         Self {
             picks: order.0.into_iter(),
             pick: None,
-            spent: Vec::new(),
             pile: g
                 .corp
                 .discard
@@ -258,18 +278,17 @@ impl Sequence {
                 self.pick = None;
             }
             Check::Used(card, t) => {
-                let expected = if t.remove {
+                let expected = if t.removes() {
                     g.corp.removed.iter().any(|p| p.uid == card)
                 } else {
                     g.hosted
                         .iter()
-                        .any(|p| p.uid == card && p.host == Some(t.source))
+                        .any(|p| p.uid == card && p.host == Some(t.uid()))
                 };
                 if !t.safe || !expected {
                     return None;
                 }
                 self.balance -= i32::from(t.price);
-                self.spent.push(t.source);
                 self.pile.retain(|p| p.0 != card);
                 self.pick = None;
             }
@@ -287,8 +306,7 @@ impl Sequence {
         }
         let menu = game.menu(Runner);
         if self.pick.is_none() {
-            let mut p = self.picks.next()?;
-            p.quoted.tools.retain(|t| !self.spent.contains(&t.source));
+            let p = self.picks.next()?;
             self.expected = Check::Select;
             self.pick = Some(p);
         }
@@ -312,7 +330,7 @@ impl Sequence {
         // the same signed offer without expecting those expired options.
         let replacing = g.run.as_ref()?.access != Some(card);
         if !replacing {
-            p.quoted.tools.retain(|t| !t.replace);
+            p.quoted.tools.retain(|t| !t.replaces());
         }
         if g.archives_offer(card)? != p.quoted {
             return None;
@@ -333,11 +351,11 @@ impl Sequence {
                     .quoted
                     .tools
                     .iter()
-                    .any(|t| t.replace == replacing && t.source == source)
+                    .any(|t| t.replaces() == replacing && t.uid() == source)
             {
                 return None;
             }
-            let take = p.tool.filter(|t| t.source == source);
+            let take = p.tool.filter(|t| t.uid() == source);
             self.expected = take.map_or(Check::Enter(card), |t| Check::Used(card, t));
             return menu
                 .iter()
@@ -361,10 +379,10 @@ impl Sequence {
                 p.quoted
                     .tools
                     .iter()
-                    .find(|t| t.replace == replacing && t.source == source)?;
+                    .find(|t| t.replaces() == replacing && t.uid() == source)?;
                 // Prefer the elected tool, then use the same source order
                 // as the signed set for otherwise equivalent refusals.
-                let priority = (p.tool.is_none_or(|t| t.source != source), source);
+                let priority = (p.tool.is_none_or(|t| t.uid() != source), source);
                 if selected.is_none_or(|(best, _)| priority < best) {
                     selected = Some((priority, i));
                 }
@@ -391,9 +409,9 @@ impl Sequence {
                     if p.quoted
                         .tools
                         .iter()
-                        .any(|t| !t.replace && t.source == uid && t.price == cost) =>
+                        .any(|t| !t.replaces() && t.uid() == uid && t.price == cost) =>
                 {
-                    if p.tool.is_some_and(|t| t.source == uid) {
+                    if p.tool.is_some_and(|t| t.uid() == uid) {
                         index = Some(i);
                     }
                 }

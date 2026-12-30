@@ -347,7 +347,8 @@ fn trash_the_spent_ambush_only_when_its_counters_enable_a_winning_score() {
             }
             let actions = t.game.actions();
             let v = t.observe();
-            if t.game.side == Runner && v.offers.iter().any(|a| a.access == Some("trash")) {
+            if t.game.side == Runner && v.offers.iter().any(|a| a.access == Some(AccessKind::Trash))
+            {
                 assert_eq!(v.runner.clicks, 0);
                 offered = true;
                 t.step();

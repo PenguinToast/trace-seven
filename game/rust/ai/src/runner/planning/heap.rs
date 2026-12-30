@@ -79,7 +79,7 @@ impl Seat<'_> {
                         return None;
                     }
                     let play = Offer {
-                        kind: "play",
+                        kind: OfferKind::Play,
                         id: Some(id),
                         credit_cost: b.credits,
                         ..Default::default()
@@ -107,7 +107,7 @@ impl Seat<'_> {
             _ => return None,
         };
         let quick = |a: &Offer| {
-            a.kind == "ability"
+            a.kind == OfferKind::Ability
                 && a.click_cost == 0
                 && !a.secondary
                 && !a.play_warning
@@ -277,12 +277,12 @@ impl Seat<'_> {
                             action: Some(index),
                         })
                     };
-                    if a.kind == "run"
+                    if a.kind == OfferKind::Run
                         && let Some(name) = &a.server
                     {
                         add(self.server(name), None);
                     }
-                    if a.kind == "play" {
+                    if a.kind == OfferKind::Play {
                         for name in &a.run_targets {
                             add(self.server(name), a.id);
                         }

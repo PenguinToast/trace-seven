@@ -38,9 +38,9 @@ impl Bluff {
     }
 
     pub(crate) fn remember(&mut self, offer: &Offer, own: Option<&List>) {
-        if offer.kind == "score" {
+        if offer.kind == OfferKind::Score {
             self.disguised = false;
-        } else if offer.kind == "play"
+        } else if offer.kind == OfferKind::Play
             && offer.server.as_deref() == Some("new")
             && agenda(offer)
             && own.is_some_and(|list| defense::IceProfile::classify(list).swarm)
@@ -127,7 +127,7 @@ impl Seat<'_> {
             .view
             .offers
             .iter()
-            .filter(|a| matches!(a.kind, "credit" | "ability"))
+            .filter(|a| matches!(a.kind, OfferKind::Credit | OfferKind::Ability))
             .map(|a| self.cash_gain(a))
             .max()
             .unwrap_or_default()
@@ -219,7 +219,8 @@ impl Seat<'_> {
     /// A disguise competes with other purchases. In particular, after the
     /// first decoy leaves HQ the remaining cards can need protection.
     pub(super) fn disguise_value(&self, offer: &Offer) -> Option<f64> {
-        if offer.kind != "play" || offer.server.as_deref() != Some("new") || !legal(offer) {
+        if offer.kind != OfferKind::Play || offer.server.as_deref() != Some("new") || !legal(offer)
+        {
             return None;
         }
         if self.available_cover(offer.id?) {

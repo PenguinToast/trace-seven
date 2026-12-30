@@ -39,7 +39,7 @@ impl Seat<'_> {
         let source = self.hand.iter().find(|p| Some(&p.uid) == a.card.as_ref());
         // A granted current uses no action. A normal play can cost
         // the last click needed to pay for defense and advancement.
-        let due = (a.kind == "play")
+        let due = (a.kind == OfferKind::Play)
             .then(|| {
                 self.view.servers.iter().find(|s| {
                     s.root
@@ -48,7 +48,7 @@ impl Seat<'_> {
                 })
             })
             .flatten();
-        let mut best = if due.is_none() && a.kind == "play" {
+        let mut best = if due.is_none() && a.kind == OfferKind::Play {
             self.enable_held_defense(&next, a, None)
         } else {
             None
@@ -176,7 +176,9 @@ impl Seat<'_> {
         }
         let mut best = None;
         for install in self.view.offers.iter().filter(|a| {
-            a.kind == "play" && legal(a) && printed(*a).is_some_and(|p| p.kind == Kind::Ice)
+            a.kind == OfferKind::Play
+                && legal(a)
+                && printed(*a).is_some_and(|p| p.kind == Kind::Ice)
         }) {
             let Some(site) = install.server.as_deref().map(|name| self.server(name)) else {
                 continue;

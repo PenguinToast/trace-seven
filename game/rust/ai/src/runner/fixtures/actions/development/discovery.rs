@@ -10,7 +10,7 @@ fn finish(mut p: Pilot) -> BTreeSet<String> {
             break;
         }
         let a = step(&mut p);
-        steps.push(a.id.map_or(a.kind, |id| id.name()).to_owned());
+        steps.push(a.id.map_or(a.kind.key(), |id| id.name()).to_owned());
         if let Some(s) = a.server {
             steps.push(s);
         }
@@ -124,7 +124,7 @@ fn use_the_current_face_for_the_tag_price_even_before_a_removal_is_offered() {
     let mut steps = BTreeSet::new();
     for _ in 0..6 {
         let a = step(&mut p);
-        steps.insert(a.id.map_or(a.kind, |id| id.name()).to_owned());
+        steps.insert(a.id.map_or(a.kind.key(), |id| id.name()).to_owned());
     }
     assert_eq!(p.game.runner.tags, 0, "{steps:?}");
     assert_eq!(

@@ -381,7 +381,7 @@ impl Seat<'_> {
     /// No server is quoted until the top card is revealed. Price only
     /// destinations available now, without spending unknown credits.
     pub(super) fn revealed_run(&self, a: &Offer) -> Option<i64> {
-        if a.kind != "play"
+        if a.kind != OfferKind::Play
             || !rules(a)?
                 .ai
                 .iter()
@@ -400,7 +400,9 @@ impl Seat<'_> {
         self.view
             .offers
             .iter()
-            .filter(|t| t.kind == "run" && !t.secondary && !t.early_answer && !t.play_warning)
+            .filter(|t| {
+                t.kind == OfferKind::Run && !t.secondary && !t.early_answer && !t.play_warning
+            })
             .filter_map(|t| {
                 let score = self.route_cents(
                     t.server.as_deref()?,
@@ -964,7 +966,7 @@ impl Seat<'_> {
                 // Basic runs use the identical quote, but may still receive
                 // an overriding action priority. Events and paid abilities
                 // have their own play and activation rules.
-                ranks[i] = if offer.kind == "run" && offer.id.is_none() {
+                ranks[i] = if offer.kind == OfferKind::Run && offer.id.is_none() {
                     self.rank_with_run(offer, || route_rank(precise.cents[i]))
                 } else {
                     self.rank(offer)
@@ -979,7 +981,7 @@ impl Seat<'_> {
         let choosing = v
             .offers
             .iter()
-            .any(|a| a.pick_purpose == Some("run") && a.mode.is_some());
+            .any(|a| a.pick_purpose == Some(PickPurpose::Run) && a.mode.is_some());
         if v.phase != "action" && !choosing {
             return None;
         }
@@ -1001,7 +1003,7 @@ impl Seat<'_> {
         let mut quote = |site: &str| {
             let mut result = None;
             let out = collect.is_some().then_some(&mut result);
-            let cents = if a.kind == "run" {
+            let cents = if a.kind == OfferKind::Run {
                 self.quote_route(site, None, cost(a), a.click_cost, None, Launch::Now, out)
             } else {
                 self.quote_offer(a, site, 0, Launch::Now, out)
@@ -1019,10 +1021,10 @@ impl Seat<'_> {
             }
             cents
         };
-        if a.kind == "run" {
+        if a.kind == OfferKind::Run {
             return Some(quote(a.server.as_deref()?));
         }
-        if a.pick_purpose == Some("run") {
+        if a.pick_purpose == Some(PickPurpose::Run) {
             let name = a.mode.as_deref()?;
             if self.server(name).id != name {
                 return None;

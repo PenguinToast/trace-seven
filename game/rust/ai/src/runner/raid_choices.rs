@@ -136,9 +136,9 @@ impl Seat<'_> {
         match self.view.phase {
             "mulligan" => {
                 return find(if self.anchored_redraw(raid)? {
-                    "mulligan"
+                    OfferKind::Mulligan
                 } else {
-                    "keep"
+                    OfferKind::Keep
                 });
             }
             "choice"
@@ -164,7 +164,7 @@ impl Seat<'_> {
                 // Both answers to the later installation question refer to
                 // the tutored print. Only the selection asks for a class.
                 return self.view.offers.iter().position(|a| {
-                    matches!(a.kind, "select" | "choice")
+                    matches!(a.kind, OfferKind::Select | OfferKind::Choice)
                         && a.answer.is_none()
                         && !a.unselect
                         && class(a) == Some(need)
@@ -178,10 +178,11 @@ impl Seat<'_> {
             if raid.plan == Some(Plan::Damage) && self.clicks == 1 && self.hand.len() < 3 {
                 if runner.deck == 0 {
                     return self.view.offers.iter().position(|a| {
-                        a.kind == "play" && a.id.is_some_and(|id| id.name() == "ashen_epilogue")
+                        a.kind == OfferKind::Play
+                            && a.id.is_some_and(|id| id.name() == "ashen_epilogue")
                     });
                 }
-                return find("draw");
+                return find(OfferKind::Draw);
             }
             return None;
         }
@@ -213,16 +214,16 @@ impl Seat<'_> {
                     .view
                     .offers
                     .iter()
-                    .position(|a| a.kind == "run" && a.server.as_ref() == Some(target));
+                    .position(|a| a.kind == OfferKind::Run && a.server.as_ref() == Some(target));
             }
             if runner.tags == 1
                 && !drago
-                && let Some(i) = find("remove-tag")
+                && let Some(i) = find(OfferKind::RemoveTag)
             {
                 return Some(i);
             }
             if self.hand.len() == 3 && runner.limit >= 4 && runner.deck > 0 {
-                return find("draw");
+                return find(OfferKind::Draw);
             }
         }
         if raid.plan == Some(Plan::Blackout)
@@ -231,7 +232,7 @@ impl Seat<'_> {
             && runner.deck > 0
             && self.clicks_to_clear_tags(runner.tags, self.credits) > self.clicks
         {
-            return find("draw");
+            return find(OfferKind::Draw);
         }
         self.prepare_opening(raid)
     }

@@ -24,6 +24,7 @@ flate2 = { version = "1", default-features = false, features = ["zlib-rs"], opti
 serde_json = { version = "1", features = ["float_roundtrip"] }
 
 [dev-dependencies]
+trace7-rules = { path = "../rules", features = ["test-fixtures"] }
 base64 = "0.22"
 brotli-decompressor = "5"
 

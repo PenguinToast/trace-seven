@@ -30,7 +30,7 @@ fn attempt(p: &mut Pilot, cash: i16, clicks: u8, committed: bool) -> Attempt {
             let chosen = p.step();
             result
                 .actions
-                .push(chosen.server.unwrap_or_else(|| chosen.kind.into()));
+                .push(chosen.server.unwrap_or_else(|| chosen.kind.key().into()));
         }
         for _ in 0..100 {
             if p.game.winner.is_some() || p.game.phase == Phase::Action {

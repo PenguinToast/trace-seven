@@ -90,8 +90,8 @@ impl Seat<'_> {
 
     pub(crate) fn draw_reserve(&self, a: &Offer) -> Option<i64> {
         match a.kind {
-            "play" => self.operation_draw(a),
-            "ability" => {
+            OfferKind::Play => self.operation_draw(a),
+            OfferKind::Ability => {
                 let terms = a.direct_ability()?.economy(0);
                 let deck = self.view.corp.deck;
                 match terms.follow_up {
@@ -118,7 +118,7 @@ impl Seat<'_> {
                     _ => None,
                 }
             }
-            "score" if self.opponent.is_some() => {
+            OfferKind::Score if self.opponent.is_some() => {
                 let card = self
                     .view
                     .servers

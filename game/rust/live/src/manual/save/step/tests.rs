@@ -39,12 +39,19 @@ fn replay_and_resume_follow_the_selected_fork_after_a_mulligan() {
     let frame = at(9).open_step(&bytes, Some(&base)).unwrap();
     assert_eq!(frame.parent(), Some(0));
     assert_eq!(frame.0.raw, cbor(&snapshot(&game, &"mulligan")).unwrap());
-    let (replay, recorded): (_, String) = at(9).read_step(&frame).unwrap();
+    let (mut replay, recorded): (_, String) = at(9).read_step(&frame).unwrap();
     assert_eq!(recorded, "mulligan");
     assert!(replay.menu(Side::Runner).is_empty());
     let mut historical = game.clone();
     historical.menu.clear();
     assert_eq!(seats(&replay), seats(&historical));
+    // Changing timing while viewing a past position cannot make it live.
+    replay.set_start_smart([true; 2]);
+    replay.set_priority([true; 2], true, true);
+    assert!(replay.menu(Side::Runner).is_empty());
+    assert!(replay.apply(Side::Runner, 1, 0).is_err());
+    assert!(replay.concede(Side::Runner).is_err());
+    assert_eq!(replay.revision(), 1);
     let (mut live, _): (_, String) = at(9).resume_step(&frame).unwrap();
     assert_eq!(seats(&live), views);
     live.apply(Side::Runner, 1, 1).unwrap();

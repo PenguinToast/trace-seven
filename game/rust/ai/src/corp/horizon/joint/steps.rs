@@ -105,7 +105,7 @@ impl Seat<'_> {
         let mut choices = Vec::new();
         for (i, a) in self.view.offers.iter().enumerate() {
             if legal(a)
-                && a.kind == "play"
+                && a.kind == OfferKind::Play
                 && a.click_cost <= 1
                 && (!layered || first == i)
                 && a.server
@@ -149,9 +149,11 @@ impl Seat<'_> {
         a.click_cost <= 1
             && legal(a)
             && self.cash_gain(a) > 0
-            && (a.kind == "credit"
-                || a.kind == "ability" && a.click_cost == 1 && a.direct_ability().is_some()
-                || a.kind == "play"
+            && (a.kind == OfferKind::Credit
+                || a.kind == OfferKind::Ability
+                    && a.click_cost == 1
+                    && a.direct_ability().is_some()
+                || a.kind == OfferKind::Play
                     && rules(a).is_some_and(|d| {
                         matches!(d.play, [Effect::Gain(_)])
                             && d.pay_extra.is_empty()
@@ -164,7 +166,7 @@ impl Seat<'_> {
     /// survives. The draw on depletion is never added to the bank.
     pub(super) fn deferred_install(&self, a: &Offer) -> Option<DeferredInstall> {
         use crate::income::AssetBank;
-        if a.kind != "play"
+        if a.kind != OfferKind::Play
             || a.click_cost > 1
             || a.server.as_deref() != Some("new")
             || !printed(a).is_some_and(|f| f.kind == Kind::Asset)
@@ -233,8 +235,8 @@ impl Seat<'_> {
             index,
             fee: cost(&acts[index]),
             profit: self.cash_gain(&acts[index]),
-            consumes: acts[index].kind == "play",
-            withdrawal: acts[index].kind == "ability"
+            consumes: acts[index].kind == OfferKind::Play,
+            withdrawal: acts[index].kind == OfferKind::Ability
                 && matches!(
                     acts[index].id.and_then(crate::income::AssetBank::read),
                     Some(crate::income::AssetBank::Withdrawal { .. })
@@ -248,7 +250,10 @@ impl Seat<'_> {
         // wages instead can preserve both the cover and the card.
         let wage = receipt
             .filter(|r| r.consumes)
-            .and_then(|_| acts.iter().position(|a| a.kind == "credit" && legal(a)))
+            .and_then(|_| {
+                acts.iter()
+                    .position(|a| a.kind == OfferKind::Credit && legal(a))
+            })
             .map(income);
         let early = stage.map_or(0, |_| schedule::Advances::early(left(target), 0) + 1);
         let better = |&i: &usize, &j: &usize| priority(ranks, first, i, j);

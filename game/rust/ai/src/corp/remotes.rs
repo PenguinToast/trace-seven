@@ -80,7 +80,7 @@ impl Seat<'_> {
                 if p.rezzed {
                     return Some((None, 0));
                 }
-                let rez = self.offer("rez", p)?;
+                let rez = self.offer(OfferKind::Rez, p)?;
                 Some((Some(rez), cost(&self.view.offers[rez])))
             })
     }
@@ -96,7 +96,7 @@ impl Seat<'_> {
             .iter()
             .flat_map(|s| &s.root)
             .filter(|p| agenda(*p) && left(p) == self.clicks + 1 && left(p) + fee <= self.credits)
-            .find_map(|p| self.offer("advance", p).map(|i| rez.unwrap_or(i)))
+            .find_map(|p| self.offer(OfferKind::Advance, p).map(|i| rez.unwrap_or(i)))
     }
 
     pub(super) fn cash_out_after_install(&self) -> bool {
@@ -235,7 +235,7 @@ impl Seat<'_> {
         self.view
             .offers
             .iter()
-            .position(|a| a.kind == "rez" && a.id.is_some_and(grants_install))
+            .position(|a| a.kind == OfferKind::Rez && a.id.is_some_and(grants_install))
     }
 
     /// A free install can supply the missing protected remote. The operation
@@ -277,7 +277,7 @@ impl Seat<'_> {
         let install = grants_install(source);
         let grants_play =
             rules(focus).is_some_and(|d| d.ai.iter().any(|h| matches!(h, Hint::RemoteDevelopment)));
-        if a.pick_purpose == Some("install") {
+        if a.pick_purpose == Some(PickPurpose::Install) {
             if let Some(room) = a
                 .server
                 .as_deref()
@@ -307,7 +307,7 @@ impl Seat<'_> {
                 }
             }
         }
-        if a.kind == "select" && rules(a).is_some_and(placement) {
+        if a.kind == OfferKind::Select && rules(a).is_some_and(placement) {
             if grants_play && v.servers.iter().flat_map(|s| &s.root).any(agenda) {
                 return Some(185);
             }

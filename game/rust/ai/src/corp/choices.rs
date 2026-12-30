@@ -268,7 +268,7 @@ impl Seat<'_> {
         }
         let replacement =
             |p: &Seen| i64::from(p.id.and_then(|id| id.card().cost).unwrap_or_default()) + 1;
-        if a.kind == "select" {
+        if a.kind == OfferKind::Select {
             let target = self.rig().find(|p| Some(&p.uid) == a.card.as_ref())?;
             return Some(
                 10 * replacement(target)
@@ -322,7 +322,8 @@ impl Seat<'_> {
         {
             return None;
         }
-        if a.kind == "select" && self.hand.iter().any(|p| Some(&p.uid) == a.card.as_ref()) {
+        if a.kind == OfferKind::Select && self.hand.iter().any(|p| Some(&p.uid) == a.card.as_ref())
+        {
             return Some(self.discard_from_hq(a));
         }
         let mode = a.mode.as_deref()?;
@@ -396,7 +397,7 @@ impl Seat<'_> {
         if let Some(rank) = self.break_lock_choice(a) {
             return Some(rank);
         }
-        if a.kind == "select"
+        if a.kind == OfferKind::Select
             && let Some(bid) = self.exchange_layer(a)
         {
             return Some(bid);
@@ -452,12 +453,12 @@ impl Seat<'_> {
         // The new card is the focus during installation. Resolve voluntary
         // replacements before consulting its later rez, score or encounter
         // effects, which may also offer to trash a card.
-        if a.pick_purpose == Some("replace") && a.mode.as_deref() == Some("decline") {
+        if a.pick_purpose == Some(PickPurpose::Replace) && a.mode.as_deref() == Some("decline") {
             return Some(300);
         }
         // An extra encounter neither installs nor rezzes the ice. Compare
         // the offered physical layers against the Runner's current rig.
-        if a.pick_purpose == Some("encounter") {
+        if a.pick_purpose == Some(PickPurpose::Encounter) {
             let target = self
                 .view
                 .servers
@@ -472,7 +473,7 @@ impl Seat<'_> {
                 .view
                 .offers
                 .iter()
-                .any(|o| o.pick_purpose == Some("encounter"))
+                .any(|o| o.pick_purpose == Some(PickPurpose::Encounter))
         {
             return Some(7);
         }
@@ -491,7 +492,7 @@ impl Seat<'_> {
         if let Some(rank) = self.remote_choice(a) {
             return Some(rank);
         }
-        if a.kind == "select"
+        if a.kind == OfferKind::Select
             && self
                 .view
                 .focus
@@ -543,7 +544,7 @@ impl Seat<'_> {
         }
         // A batch reveal pays for each selected card. Finish the
         // batch without exposing an agenda when another card will do.
-        if a.kind == "select"
+        if a.kind == OfferKind::Select
             && self.view.focus.as_ref().and_then(rules).is_some_and(|d| {
                 use trace7_rules::cards::{CorpEffect, orders::Batch};
                 matches!(
@@ -558,14 +559,14 @@ impl Seat<'_> {
                 145 - i64::from(agenda(a))
             });
         }
-        if a.pick_purpose == Some("revealForCredits") {
+        if a.pick_purpose == Some(PickPurpose::RevealForCredits) {
             return Some(if a.amount.is_some_and(|n| n > 0) {
                 145
             } else {
                 0
             });
         }
-        if a.pick_purpose == Some("predict")
+        if a.pick_purpose == Some(PickPurpose::Predict)
             && let Some(id) = self.memory.knowledge.top()
         {
             return Some(if a.mode.as_deref() == Some(id.card().kind.name()) {
@@ -615,7 +616,7 @@ impl Seat<'_> {
                 },
             );
         }
-        if a.pick_purpose == Some("addAgenda") {
+        if a.pick_purpose == Some(PickPurpose::AddAgenda) {
             if let Some(limit) = self
                 .view
                 .focus
@@ -632,10 +633,10 @@ impl Seat<'_> {
         if let Some(n) = self.draw_count(a) {
             return Some(n);
         }
-        if a.pick_purpose == Some("fireSub") {
+        if a.sub_operation.is_some_and(RowAction::fires) {
             return Some(self.copied_arrow(&a.row));
         }
-        if a.pick_purpose == Some("copySub") {
+        if a.pick_purpose == Some(PickPurpose::CopySub) {
             let target = self
                 .view
                 .servers
@@ -652,7 +653,7 @@ impl Seat<'_> {
             });
             return Some(if best == -10 && narrows { -9 } else { best });
         }
-        if a.pick_purpose == Some("install")
+        if a.pick_purpose == Some(PickPurpose::Install)
             && let Some(name) = a.server.as_deref()
             && let Some(focus) = &self.view.focus
             && self.overwrites_agenda(focus, self.server(name))
@@ -660,14 +661,14 @@ impl Seat<'_> {
             // The simpler tiers also receive searches while a score is pending.
             return Some(-100);
         }
-        if a.pick_purpose == Some("install")
+        if a.pick_purpose == Some(PickPurpose::Install)
             && self.view.accessing.is_some()
             && a.server.is_some()
             && a.server == self.view.access_server
         {
             return Some(111);
         }
-        if a.kind == "select"
+        if a.kind == OfferKind::Select
             && a.id.is_some()
             && self.view.accessing.as_ref().and_then(Visible::print) == a.id
         {
@@ -691,9 +692,9 @@ impl Seat<'_> {
         if let Some(score) = self.cover_target(a) {
             return Some(score);
         }
-        if a.kind == "select"
+        if a.kind == OfferKind::Select
             && printed(a).is_some_and(|c| c.kind == Kind::Operation)
-            && a.pick_purpose == Some("play")
+            && a.pick_purpose == Some(PickPurpose::Play)
             && self.operation_draw(a) == Some(0)
         {
             return Some(-1);
@@ -746,7 +747,7 @@ impl Seat<'_> {
         }
         // Preserve an agenda in HQ, but use an optional discard to
         // recycle a surplus target while retaining our defenses.
-        if a.pick_purpose == Some("trash")
+        if a.pick_purpose == Some(PickPurpose::Trash)
             && source.is_some_and(|id| {
                 effects(id, Event::Scored)
                     .any(|e| matches!(e, Effect::Corp(trace7_rules::cards::CorpEffect::Recycle(_))))
@@ -758,7 +759,7 @@ impl Seat<'_> {
                         .view
                         .offers
                         .iter()
-                        .filter(|p| p.pick_purpose == Some("trash") && agenda(*p))
+                        .filter(|p| p.pick_purpose == Some(PickPurpose::Trash) && agenda(*p))
                         .count()
                         > 1
                 {
@@ -769,7 +770,7 @@ impl Seat<'_> {
             );
         }
 
-        if a.pick_purpose == Some("moveFrom") {
+        if a.pick_purpose == Some(PickPurpose::MoveFrom) {
             return Some(if agenda(a) { -5 } else { 150 });
         }
         if a.amount.is_some()
@@ -790,7 +791,7 @@ impl Seat<'_> {
             .map(trace7_rules::cards::rule_print)
             .map(PrintId::name)
         {
-            Some("posted_bounty") if a.pick_purpose == Some("forfeit") => {
+            Some("posted_bounty") if a.pick_purpose == Some(PickPurpose::Forfeit) => {
                 return Some(if a.answer == Some(self.lethal_after_tag()) {
                     150
                 } else {
@@ -815,7 +816,7 @@ impl Seat<'_> {
                 };
                 return Some(120 - (wanted - a.amount?).abs());
             }
-            _ if a.pick_purpose == Some("install")
+            _ if a.pick_purpose == Some(PickPurpose::Install)
                 && agenda(a)
                 && self.blocks_installed_score() =>
             {
@@ -849,7 +850,7 @@ impl Seat<'_> {
             return Some(rank);
         }
         if self.level == ARCHITECT
-            && (a.pick_purpose == Some("trash")
+            && (a.pick_purpose == Some(PickPurpose::Trash)
                 || a.card_pick
                     && self
                         .view
@@ -868,12 +869,15 @@ impl Seat<'_> {
             return self.rig_removal_value(target);
         }
         if a.id.is_some_and(|id| id.card().side.is_corp())
-            && matches!(a.pick_purpose, Some("trash" | "trashHQ"))
+            && matches!(
+                a.pick_purpose,
+                Some(PickPurpose::Trash | PickPurpose::TrashHq)
+            )
             && self.hand.iter().any(|p| Some(&p.uid) == a.card.as_ref())
         {
             return Some(self.discard_from_hq(a));
         }
-        if a.pick_purpose == Some("trash")
+        if a.pick_purpose == Some(PickPurpose::Trash)
             && let Some((site, target)) = self.view.servers.iter().find_map(|s| {
                 s.root
                     .iter()
@@ -928,11 +932,11 @@ impl Seat<'_> {
                         .view
                         .offers
                         .iter()
-                        .any(|p| p.pick_purpose == Some("install")))
+                        .any(|p| p.pick_purpose == Some(PickPurpose::Install)))
         {
             return Some(7);
         }
-        if a.pick_purpose == Some("install")
+        if a.pick_purpose == Some(PickPurpose::Install)
             && !inward()
             && let Some(score) = self.subroutine_install(a)
         {
@@ -972,7 +976,7 @@ impl Seat<'_> {
                 10
             });
         }
-        if card.kind == Kind::Ice && a.kind == "select" {
+        if card.kind == Kind::Ice && a.kind == OfferKind::Select {
             if source.and_then(definition).and_then(Definition::tag_payoff)
                 == Some(trace7_rules::cards::combat::TagPayoff::RezIcePerTag)
             {
@@ -991,7 +995,7 @@ impl Seat<'_> {
             if free_rez() {
                 return Some(50 + 10 * i64::from(card.cost.unwrap_or_default()));
             }
-            if a.pick_purpose == Some("install") && inward() {
+            if a.pick_purpose == Some(PickPurpose::Install) && inward() {
                 let p = self
                     .hand
                     .iter()
@@ -1007,7 +1011,7 @@ impl Seat<'_> {
             }
         }
         if self.level == ARCHITECT
-            && a.pick_purpose == Some("recover")
+            && a.pick_purpose == Some(PickPurpose::Recover)
             && let Some(rank) = self.optional_recovery(a)
         {
             return Some(rank);
@@ -1015,7 +1019,7 @@ impl Seat<'_> {
         // An asset can grant an operation after the turn's clicks are
         // spent. Check its real draw and income against declining.
         if self.level == ARCHITECT
-            && a.kind == "select"
+            && a.kind == OfferKind::Select
             && !a.unselect
             && card.kind == Kind::Operation
             && source.and_then(definition).is_some_and(|d| {

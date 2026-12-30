@@ -7,14 +7,14 @@ use trace7_cards::selection::{Aside, Inspection, Instead, RunnerPile};
 use trace7_cards::{CorpEffect, Orders, Origin, Selection};
 
 impl Offer {
-    pub(super) fn anonymous(&mut self, g: &Game, uid: Uid, purpose: Option<&'static str>) {
+    pub(super) fn anonymous(&mut self, g: &Game, uid: Uid, purpose: Option<PickPurpose>) {
         self.id = g.piece(uid).map(|p| p.id);
         self.card_pick = true;
         self.pick_purpose = purpose;
         self.kind = if purpose.is_some() {
-            "select"
+            OfferKind::Select
         } else {
-            "choice"
+            OfferKind::Choice
         };
     }
 
@@ -31,14 +31,12 @@ impl Offer {
         {
             // Only this selector can see the opposing grip. Expose the
             // offered prints, never a cross-seat handle to one of them.
-            return self.anonymous(g, uid, Some("damageTrash"));
+            return self.anonymous(g, uid, Some(PickPurpose::DamageTrash));
         }
         // A pick has the same meaning to a player, the AI and a replay.
         // Policy can refine it (e.g. trash from HQ), but private handles,
         // quotes and positions are separate from the purpose.
-        let purpose = g
-            .selection_purpose(&Action::Select(uid))
-            .map(crate::terms::PickPurpose::key);
+        let purpose = g.selection_purpose(&Action::Select(uid));
         if g.phase == Phase::Run
             && let Some(r) = &g.run
         {
@@ -60,7 +58,7 @@ impl Offer {
                 .as_ref()
                 .is_some_and(|r| matches!(r.phase, run::Window::CopyIce(_)))
         {
-            return self.pick(b, uid, Some("copySub"));
+            return self.pick(b, uid, Some(PickPurpose::CopySub));
         }
         if g.phase == Phase::Replace {
             return self.pick(b, uid, purpose);
@@ -92,7 +90,7 @@ impl Offer {
             Some(Effect::Inspect(step)) => match step {
                 Inspection::Save { price, .. } => {
                     self.credit_cost = i64::from(price);
-                    Some("preventTrash")
+                    Some(PickPurpose::PreventTrash)
                 }
                 _ => {
                     if let Some(pick) = crate::effects::inspect::hand_pick(g, step, uid) {
@@ -130,11 +128,11 @@ impl Offer {
         g: &Game,
         uid: Uid,
         action: CorpEffect,
-        purpose: Option<&'static str>,
-    ) -> Option<&'static str> {
+        purpose: Option<PickPurpose>,
+    ) -> Option<PickPurpose> {
         match action {
             CorpEffect::ReplaceHeapTrash => {
-                self.kind = "select";
+                self.kind = OfferKind::Select;
                 self.card_pick = true;
                 if let Some(target) = g.heap_replacement_target(uid) {
                     self.id = Some(target.id);
@@ -142,20 +140,20 @@ impl Offer {
                 }
                 None
             }
-            CorpEffect::ShuffleFromHand(_) => Some("shuffleHQ"),
-            CorpEffect::ShuffleUpToFromHand(_) => Some("shuffleOptional"),
-            CorpEffect::TrashFromHand => Some("trashHQ"),
-            CorpEffect::SelectCards(Selection::TopOfDeck) => Some("topHQ"),
+            CorpEffect::ShuffleFromHand(_) => Some(PickPurpose::ShuffleHq),
+            CorpEffect::ShuffleUpToFromHand(_) => Some(PickPurpose::ShuffleOptional),
+            CorpEffect::TrashFromHand => Some(PickPurpose::TrashHq),
+            CorpEffect::SelectCards(Selection::TopOfDeck) => Some(PickPurpose::TopHq),
             CorpEffect::Orders(Orders::RevealAgenda(Origin::Deck)) => {
-                self.anonymous(g, uid, Some("revealAgenda"));
+                self.anonymous(g, uid, Some(PickPurpose::RevealAgenda));
                 None
             }
-            CorpEffect::Orders(Orders::RevealAgenda(_)) => Some("revealAgenda"),
+            CorpEffect::Orders(Orders::RevealAgenda(_)) => Some(PickPurpose::RevealAgenda),
             CorpEffect::ToHq(
                 trace7_cards::orders::Search::Deck | trace7_cards::orders::Search::Reveal,
             ) if g.side == crate::Side::Corp => {
                 self.interaction = Some(Interaction::Search { first: None });
-                self.anonymous(g, uid, Some("search"));
+                self.anonymous(g, uid, Some(PickPurpose::Search));
                 None
             }
             CorpEffect::ToHq(trace7_cards::orders::Search::Many { .. })
@@ -168,16 +166,16 @@ impl Offer {
                         .and_then(|uid| g.piece(*uid))
                         .map(|p| p.id),
                 });
-                self.anonymous(g, uid, Some("search"));
+                self.anonymous(g, uid, Some(PickPurpose::Search));
                 None
             }
-            CorpEffect::Orders(Orders::ClearViruses) => Some("removeVirus"),
-            CorpEffect::Orders(Orders::ForceAnotherEncounter) => Some("encounter"),
-            CorpEffect::Orders(Orders::AddAgenda(_)) => Some("addAgenda"),
+            CorpEffect::Orders(Orders::ClearViruses) => Some(PickPurpose::RemoveVirus),
+            CorpEffect::Orders(Orders::ForceAnotherEncounter) => Some(PickPurpose::Encounter),
+            CorpEffect::Orders(Orders::AddAgenda(_)) => Some(PickPurpose::AddAgenda),
             CorpEffect::ToHq(
                 trace7_cards::orders::Search::Copies { .. }
                 | trace7_cards::orders::Search::OptionalArchives,
-            ) => Some("recover"),
+            ) => Some(PickPurpose::Recover),
             CorpEffect::Build(step) => {
                 if matches!(step, trace7_cards::orders::Build::Search(_))
                     && g.side.is_corp()
@@ -301,8 +299,10 @@ impl Offer {
                 self.interaction = Some(Interaction::SwapOnAccess { can_repeat });
                 None
             }
-            CorpEffect::SelectCards(Selection::Transfer { from: None, .. }) => Some("moveFrom"),
-            CorpEffect::RepeatScore { .. } => Some("repeatScore"),
+            CorpEffect::SelectCards(Selection::Transfer { from: None, .. }) => {
+                Some(PickPurpose::MoveFrom)
+            }
+            CorpEffect::RepeatScore { .. } => Some(PickPurpose::RepeatScore),
             CorpEffect::SelectCards(Selection::TrashRevealedGrip) => {
                 self.anonymous(g, uid, purpose);
                 None
@@ -324,8 +324,8 @@ impl Offer {
         g: &Game,
         uid: Uid,
         rule: RunnerPile,
-        purpose: Option<&'static str>,
-    ) -> Option<&'static str> {
+        purpose: Option<PickPurpose>,
+    ) -> Option<PickPurpose> {
         use RunnerPile::*;
         if matches!(rule, ShuffleHeld(_) | TakeHeld | PlayHeld) {
             self.question = Some(trace7_cards::TurnQuestion::Instruction(Effect::RunnerPile(
@@ -348,8 +348,11 @@ impl Offer {
                     .map(|p| Interaction::ExchangeStolen(g.handle(p)));
                 None
             }
-            Trade => g.prompt.and_then(|p| g.trade(p.source)?.intent()),
-            VirusOnCorp => Some("virus"),
+            Trade => g
+                .prompt
+                .and_then(|p| g.trade(p.source)?.intent())
+                .map(PickPurpose::printed),
+            VirusOnCorp => Some(PickPurpose::Virus),
             _ => purpose,
         }
     }
@@ -440,7 +443,7 @@ mod tests {
         for o in observed.offers {
             assert_eq!(o.id, Some(top));
             assert!(o.card_pick && o.card.is_none() && o.deck_position.is_none());
-            assert_eq!(o.pick_purpose, Some("trash"));
+            assert_eq!(o.pick_purpose, Some(PickPurpose::Trash));
         }
     }
 }

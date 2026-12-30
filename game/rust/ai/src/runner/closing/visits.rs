@@ -206,7 +206,7 @@ impl Seat<'_> {
                         first: i,
                         clicks: clicks - 1,
                         cash: -fee,
-                        grip: -i64::from(a.kind == "play"),
+                        grip: -i64::from(a.kind == OfferKind::Play),
                         extra,
                         repeat: 0,
                         one_shot: true,
@@ -221,7 +221,7 @@ impl Seat<'_> {
                         event(id, cost(a) + i64::from(price), clicks);
                     }
                 }
-            } else if a.kind == "play"
+            } else if a.kind == OfferKind::Play
                 && a.click_cost <= 1
                 && let Some(id) = a.id
                 && a.run_targets.iter().any(|s| s == site)
@@ -231,7 +231,7 @@ impl Seat<'_> {
             if a.click_cost > 1 {
                 continue;
             }
-            if a.kind == "play"
+            if a.kind == OfferKind::Play
                 && let Some(d) = rules(a)
             {
                 let extra =
@@ -298,7 +298,7 @@ impl Seat<'_> {
             .view
             .offers
             .iter()
-            .position(|a| a.kind == "draw" && !a.early_answer)
+            .position(|a| a.kind == OfferKind::Draw && !a.early_answer)
         {
             let cards = self.basic_cards(1);
             if cards > 0 {
@@ -331,12 +331,12 @@ impl Seat<'_> {
         if self.corp() || v.active.is_corp() || self.clicks <= 0 {
             return None;
         }
-        if v.phase == "movement" && selected.kind == "jack-out" {
+        if v.phase == "movement" && selected.kind == OfferKind::JackOut {
             return self.exit_visit(pilot);
         }
         if v.phase != "action"
             || v.run.is_some()
-            || (selected.kind == "draw" && self.refill_for_retry().is_some())
+            || (selected.kind == OfferKind::Draw && self.refill_for_retry().is_some())
         {
             return None;
         }
@@ -434,7 +434,7 @@ impl Seat<'_> {
     fn trip(&self, name: &str) -> Option<Trip<'_>> {
         let v = self.view;
         let run = v.offers.iter().position(|a| {
-            a.kind == "run" && !a.early_answer && a.server.as_deref() == Some(name)
+            a.kind == OfferKind::Run && !a.early_answer && a.server.as_deref() == Some(name)
         })?;
         let site = self.server(name);
         let (pile, first) = self.visit_pile(site)?;
@@ -485,7 +485,9 @@ impl Seat<'_> {
                         && !v
                             .offers
                             .iter()
-                            .position(|a| a.kind == "run" && a.server.as_deref() == Some(name))
+                            .position(|a| {
+                                a.kind == OfferKind::Run && a.server.as_deref() == Some(name)
+                            })
                             .is_some_and(|run| {
                                 self.preparations(run)
                                     .iter()
@@ -524,7 +526,7 @@ impl Seat<'_> {
         if warm
             && self.clicks == trip.pass.clicks
             && near_win(&self.view.corp, 2)
-            && offer.kind == "credit"
+            && offer.kind == OfferKind::Credit
         {
             let cash = self.credits + 1;
             0.38 * (self.cash_price(cash, 1)
@@ -536,7 +538,7 @@ impl Seat<'_> {
     fn choose_visits(&self, trip: &Trip<'_>, pilot: usize, warm: bool) -> Option<Line> {
         let selected = &self.view.offers[pilot];
         let refill = matches!(trip.pile, Pile::Hq { .. })
-            && selected.kind == "draw"
+            && selected.kind == OfferKind::Draw
             && self
                 .view
                 .servers
@@ -632,7 +634,7 @@ impl Seat<'_> {
     fn can_defer_credit(&self, trip: &Trip<'_>, prep: Preparation, visits: usize) -> bool {
         if prep.extra > 0
             || visits < 2
-            || self.view.offers[prep.first].kind != "credit"
+            || self.view.offers[prep.first].kind != OfferKind::Credit
             || trip.pass.credits < prep.cash
             || self.credits < trip.pass.credits
             || !self.can_repeat_layers(trip.site, visits)

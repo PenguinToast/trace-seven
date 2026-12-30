@@ -282,13 +282,18 @@ impl Game {
 
     /// Includes siblings waiting below a decision made by another card.
     pub fn has_access_grant(&self) -> bool {
-        self.pending_runner_triggers()
-            .iter()
-            .chain(self.queue.iter().flat_map(Task::runner_observers))
-            .any(|t| t.granted.is_some())
+        self.runner_observers().any(|t| t.granted.is_some())
     }
 
-    fn pending_runner_triggers(&self) -> &[Trigger] {
+    /// While the Runner orders a group the decision owns its occurrences.
+    /// Choosing one returns the rest to their stack frame before it resolves.
+    fn runner_observers(&self) -> impl Iterator<Item = &Trigger> {
+        self.offered_runner_group()
+            .iter()
+            .chain(self.queue.iter().flat_map(Task::runner_observers))
+    }
+
+    pub(crate) fn offered_runner_group(&self) -> &[Trigger] {
         match self.runner_pending.as_ref() {
             Some(Pending::Order { remaining } | Pending::CounterRewards { remaining, .. }) => {
                 remaining.as_slice()
@@ -312,13 +317,8 @@ impl Game {
                 if !activation.activates_modifiers() {
                     return false;
                 }
-                let pending = |t: &Trigger| t.source == source.uid && t.event == activation.on;
-                self.pending_runner_triggers().iter().any(pending)
-                    || self
-                        .queue
-                        .iter()
-                        .flat_map(Task::runner_observers)
-                        .any(pending)
+                self.runner_observers()
+                    .any(|t| t.source == source.uid && t.event == activation.on)
             })
     }
 
@@ -331,7 +331,7 @@ impl Game {
             .into_iter()
             .flat_map(EventRef::receipts)
             .chain(
-                self.pending_runner_triggers()
+                self.offered_runner_group()
                     .iter()
                     .flat_map(Trigger::receipts),
             )
@@ -1570,7 +1570,7 @@ fn take(g: &mut Game, mut pending: Vec<Trigger>, index: usize, selected: bool) -
     // A joint decline is explicit in the following Archives prompt. It
     // applies only to genuinely identical offers on the same visible card.
     let joint_decline = archive_skip_target(g, &pending).is_some_and(|target| {
-        pending.iter().all(|t| !t.deferred)
+        pending.iter().all(|t| t.ready(g))
             && !g.group_has_order(pending.iter().map(|t| t.binding.id))
             && g.identical_sources(
                 Runner,
@@ -1832,10 +1832,10 @@ impl Game {
             .iter()
             .enumerate()
             .any(|(i, t)| {
-                !t.deferred
+                t.ready(self)
                     && self.piece(t.source).is_some_and(|p| {
                         remaining[..i].iter().any(|other| {
-                            !other.deferred
+                            other.ready(self)
                                 && self.piece(other.source).is_some_and(|o| o.id == p.id)
                         })
                     })

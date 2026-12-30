@@ -209,7 +209,7 @@ impl Walk {
         if self.game.trusted_game().winner.is_some() {
             let mut events = Events::capture(&self.game);
             events.bind_slots(&slots);
-            events.project(&self.game, self.script.side, seat.side, kind, &mut v);
+            events.project(&self.game, self.script.side, seat.side, kind.key(), &mut v);
         }
         Ok(v)
     }

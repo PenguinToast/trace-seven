@@ -207,7 +207,7 @@ fn a_repeatable_double_payout_still_funds_the_rig_above_the_opening_reserve() {
     p.opponent = list(json!({"hedge_fund":9,"offworld_office":1,"ice_wall":1}));
     let offer = step(&mut p);
     assert_eq!(
-        (offer.kind, offer.id),
+        (offer.kind.key(), offer.id),
         ("ability", Some(print("magnum_opus")))
     );
     assert_eq!(p.game.runner.credits, 8);

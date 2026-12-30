@@ -119,11 +119,11 @@ impl Seat<'_> {
     }
 
     pub(super) fn archive_response(&self, a: &Offer) -> Option<i64> {
-        if !matches!(a.kind, "ability" | "rez") || self.level != ARCHITECT {
+        if !matches!(a.kind, OfferKind::Ability | OfferKind::Rez) || self.level != ARCHITECT {
             return None;
         }
         let d = rules(a)?;
-        let rez = a.kind == "rez";
+        let rez = a.kind == OfferKind::Rez;
         let c = &self.view.corp;
         if let Some(cap) = recycle::capacity(d) {
             if let Some(run) = &self.view.run {
@@ -265,7 +265,10 @@ impl Seat<'_> {
             .iter()
             .enumerate()
             .filter(|(_, a)| {
-                a.kind == "play" && a.server.as_deref() == Some(&room.id) && agenda(*a) && legal(a)
+                a.kind == OfferKind::Play
+                    && a.server.as_deref() == Some(&room.id)
+                    && agenda(*a)
+                    && legal(a)
             })
             .filter_map(|(i, a)| {
                 let rank = self.agenda_install(a, printed(a)?, room);
@@ -280,7 +283,11 @@ impl Seat<'_> {
     pub(super) fn clear_recycler(&self, action: usize) -> Option<usize> {
         let a = self.view.offers.get(action)?;
         let c = &self.view.corp;
-        if self.opponent.is_none() || a.kind != "play" || !agenda(a) || c.discard.is_empty() {
+        if self.opponent.is_none()
+            || a.kind != OfferKind::Play
+            || !agenda(a)
+            || c.discard.is_empty()
+        {
             return None;
         }
         let room = self.server(a.server.as_deref()?);
@@ -296,7 +303,7 @@ impl Seat<'_> {
             // A different ability on this copy can consume a click
             // required by the score. Match the free shuffle exactly.
             return self.view.offers.iter().position(|a| {
-                a.kind == "ability"
+                a.kind == OfferKind::Ability
                     && a.card.as_ref() == Some(&asset.uid)
                     && a.ability_id == Some(ability.id)
                     && a.click_cost == 0
@@ -308,7 +315,7 @@ impl Seat<'_> {
         if draw == 0 {
             return None;
         }
-        let i = self.offer("rez", asset)?;
+        let i = self.offer(OfferKind::Rez, asset)?;
         (cost(&self.view.offers[i]) == 0
             && c.deck >= draw as i64
             && usize::from(slots).min(c.discard.len()) >= draw)

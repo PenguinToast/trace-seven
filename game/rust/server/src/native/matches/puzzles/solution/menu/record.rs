@@ -5,6 +5,7 @@ use super::super::{PumpCounter, author, payment};
 use super::{
     Action, Card, Command, CounterCost, Menu, Offer, Print, RunnerChoice, Side, Step, Target,
 };
+use trace7_live::manual::observation::{AccessKind, OfferKind};
 use trace7_live::manual::{Kind, RunChoice, cards};
 
 impl Step {
@@ -174,7 +175,7 @@ impl Menu<'_> {
                     .as_deref()
                     .and_then(|uid| self.slot_of(uid))
                     .or_else(|| {
-                        (offer.card_pick || offer.kind == "select")
+                        (offer.card_pick || offer.kind == OfferKind::Select)
                             .then(|| self.pick_slot(i))
                             .flatten()
                     })
@@ -303,11 +304,11 @@ impl Menu<'_> {
                 index: None,
                 mode: None,
             }
-        } else if o.access == Some("steal") {
+        } else if o.access == Some(AccessKind::Steal) {
             Steal { card: access()? }
-        } else if o.access == Some("leave") {
+        } else if o.access == Some(AccessKind::Leave) {
             Leave { card: access()? }
-        } else if o.access == Some("trash") {
+        } else if o.access == Some(AccessKind::Trash) {
             Trash {
                 card: access()?,
                 source: tool(),
@@ -363,13 +364,13 @@ impl Menu<'_> {
             }
         } else {
             match o.kind {
-                "credit" => Credit {},
-                "draw" => Draw {},
-                "end-turn" => EndTurn {},
-                "purge" => Purge {},
-                "remove-tag" => RemoveTag {},
-                "jack-out" => JackOut {},
-                "continue" if g.continue_approaches() => {
+                OfferKind::Credit => Credit {},
+                OfferKind::Draw => Draw {},
+                OfferKind::EndTurn => EndTurn {},
+                OfferKind::Purge => Purge {},
+                OfferKind::RemoveTag => RemoveTag {},
+                OfferKind::JackOut => JackOut {},
+                OfferKind::Continue if g.continue_approaches() => {
                     let r = v.run.as_ref()?;
                     let ice = self.approaching().map(|(position, c)| {
                         face(c).map(Target::Card).unwrap_or_else(|| Target::Slot {
@@ -383,29 +384,35 @@ impl Menu<'_> {
                         ice,
                     }
                 }
-                "continue" => Pass {},
-                "trash-resource" => Trash {
+                OfferKind::Continue => Pass {},
+                OfferKind::TrashResource => Trash {
                     card: target()?,
                     source: None,
                 },
-                "run" => Run {
+                OfferKind::Run => Run {
                     server: o.server.clone()?,
                 },
-                "score" => Score { card: target()? },
-                "advance" => Advance { card: target()? },
-                "rez" => Rez { card: target()? },
-                "play" => Play { card: target()? },
-                "expend" => Expend { card: target()? },
-                "ability" | "runner-ability" | "dynamic-ability" => Ability {
-                    source: target()?,
-                    target: None,
-                    index: None,
-                    mode: o.playback_ability_mode().map(str::to_owned),
-                },
-                "choice" if matches!(a, Action::Deposit(_)) || o.decline_scope().is_some() => {
+                OfferKind::Score => Score { card: target()? },
+                OfferKind::Advance => Advance { card: target()? },
+                OfferKind::Rez => Rez { card: target()? },
+                OfferKind::Play => Play { card: target()? },
+                OfferKind::Expend => Expend { card: target()? },
+                OfferKind::Ability | OfferKind::RunnerAbility | OfferKind::DynamicAbility => {
+                    Ability {
+                        source: target()?,
+                        target: None,
+                        index: None,
+                        mode: o.playback_ability_mode().map(str::to_owned),
+                    }
+                }
+                OfferKind::Choice
+                    if matches!(a, Action::Deposit(_)) || o.decline_scope().is_some() =>
+                {
                     self.choice(a, o, visible(g.reply_source(a)?))?
                 }
-                "choice" | "select" if o.card.is_some() || o.card_pick || o.id.is_some() => {
+                OfferKind::Choice | OfferKind::Select
+                    if o.card.is_some() || o.card_pick || o.id.is_some() =>
+                {
                     let t = target().map(Target::Card).or_else(|| self.hidden_slot(o))?;
                     let source = focus().filter(|p| {
                         // A local advancement points at its destination.
@@ -424,7 +431,7 @@ impl Menu<'_> {
                         targets: vec![t],
                     }
                 }
-                "choice" => self.choice(a, o, focus())?,
+                OfferKind::Choice => self.choice(a, o, focus())?,
                 _ => return None,
             }
         };

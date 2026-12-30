@@ -188,7 +188,7 @@ fn last_click(t: &mut Office, kinds: &[&str], blank: bool) -> Offer {
     t.game.runner.credits = 12;
     t.opponent = pool(&[("hedge_fund", 8)]);
     let mut v = t.observe();
-    v.offers.retain(|a| kinds.contains(&a.kind));
+    v.offers.retain(|a| kinds.contains(&a.kind.key()));
     if blank {
         v.rig[0].suppressed = true;
         v.runner.limit += 2;

@@ -12,13 +12,13 @@ enum Scope {
 
 fn scope(a: &Offer) -> Option<Scope> {
     let d = rules(a)?;
-    if a.kind == "ability"
+    if a.kind == OfferKind::Ability
         && d.ai
             .iter()
             .any(|h| matches!(h, Hint::Scoring(ScoringTool::Search)))
     {
         Some(Scope::Any)
-    } else if a.kind == "play"
+    } else if a.kind == OfferKind::Play
         && d.play
             .iter()
             .any(|e| matches!(e, Effect::Corp(CorpEffect::ToHq(Search::Agenda))))
@@ -97,7 +97,7 @@ impl Seat<'_> {
                     index,
                     scope,
                     price: cost(a),
-                    clicks: a.click_cost.max(i64::from(a.kind == "play")),
+                    clicks: a.click_cost.max(i64::from(a.kind == OfferKind::Play)),
                     uses,
                 })
             })

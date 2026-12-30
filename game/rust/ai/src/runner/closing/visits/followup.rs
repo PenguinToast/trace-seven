@@ -37,7 +37,7 @@ impl Seat<'_> {
     /// event uses one grip card; only the unused bank survives a miss.
     pub(in crate::runner) fn fund_trash_run(&self, basic: &Offer) -> Option<usize> {
         self.opponent?;
-        if basic.kind != "run" || self.hand.is_empty() {
+        if basic.kind != OfferKind::Run || self.hand.is_empty() {
             return None;
         }
         let site = self.server(basic.server.as_deref()?);
@@ -78,7 +78,7 @@ impl Seat<'_> {
         let mut best = score(basic, 0, false).unwrap_or_default();
         let mut result = None;
         for (i, event) in self.view.offers.iter().enumerate() {
-            if event.kind != "play"
+            if event.kind != OfferKind::Play
                 || event.early_answer
                 || event.secondary
                 || event.play_warning
@@ -121,7 +121,7 @@ impl Seat<'_> {
         let v = self.view;
         let mut best = None;
         for (i, a) in v.offers.iter().enumerate() {
-            if a.kind != "run" || a.early_answer || a.secondary || a.play_warning {
+            if a.kind != OfferKind::Run || a.early_answer || a.secondary || a.play_warning {
                 continue;
             }
             let Some(name) = a.server.as_deref().filter(|s| s.starts_with("remote")) else {

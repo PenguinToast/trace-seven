@@ -1,47 +1,230 @@
 use super::{Action, Batch, Game, Result, priority};
-use crate::observation::Observation;
+use crate::{Side, TriggerPlan, Uid, observation::Observation, priority::WindowPolicy};
 
-/// A branch and its exact current menu, owned together. Consuming the branch
-/// makes rollback unnecessary for a failed move. Callers that must keep the
-/// current position on failure can use Game::apply or explicitly fork here.
-///
-/// The game is read-only until the menu is discarded. Mutable access or a
-/// caller-supplied menu would allow stale offers even at the same generation.
+/// A branch owns its current offers. Only a successful transition replaces
+/// them. Live callers keep the branch on failure, search consumes it.
 #[derive(Clone)]
 pub struct DecisionPoint {
-    game: Box<Game>,
-    menu: Vec<Action>,
+    current: Box<Snapshot>,
+    input: Input,
+}
+
+// A recording is an authenticated view, even if its game has not ended.
+// Only the checkpoint reader can reopen it as an interactive position.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Input {
+    Interactive,
+    Playback,
+}
+
+#[derive(Clone)]
+pub struct Snapshot {
+    pub game: Game,
+    pub menu: Vec<Action>,
+}
+
+/// A selected offer may carry one refinement. Validation and payment still
+/// belong to the ordinary Game operations. These are never saved as intent.
+pub enum Selection<'a> {
+    Play,
+    Automatic,
+    Planned,
+    KeepPass,
+    Review(Option<(Uid, Uid)>),
+    ReverseGroups,
+    Break { ice: &'a str, rows: Vec<usize> },
+    Install(Vec<Uid>),
+    Funding(Vec<(String, i16)>),
+    Discards(&'a [String]),
 }
 
 impl DecisionPoint {
     pub fn new(game: Game) -> Self {
         let menu = game.actions();
         Self {
-            game: Box::new(game),
-            menu,
+            current: Box::new(Snapshot { game, menu }),
+            input: Input::Interactive,
+        }
+    }
+
+    /// A historical frame must never invent offers using today's rules.
+    pub fn playback(game: Game) -> Self {
+        Self {
+            current: Box::new(Snapshot {
+                game,
+                menu: Vec::new(),
+            }),
+            input: Input::Playback,
+        }
+    }
+
+    fn live(&mut self) -> Result<&mut Snapshot> {
+        match self.input {
+            Input::Interactive => Ok(&mut self.current),
+            Input::Playback => Err("No live decision"),
         }
     }
 
     pub fn game(&self) -> &Game {
-        &self.game
+        &self.current.game
     }
-
     pub fn into_game(self) -> Game {
-        *self.game
+        self.current.game
+    }
+    pub fn menu(&self) -> &[Action] {
+        &self.current.menu
     }
 
-    pub fn menu(&self) -> &[Action] {
-        &self.menu
+    /// Only fixture builders can deliberately perturb the game or menu.
+    #[cfg(feature = "test-fixtures")]
+    pub fn fixture(&self) -> &Snapshot {
+        &self.current
+    }
+    #[cfg(feature = "test-fixtures")]
+    pub fn fixture_mut(&mut self) -> &mut Snapshot {
+        &mut self.current
     }
 
     pub fn observation(&self) -> std::result::Result<Observation, String> {
-        self.game.observe(self.game.side, &self.menu)
+        self.current
+            .game
+            .observe(self.current.game.side, &self.current.menu)
     }
 
     /// Start a journal span for the next command and its priority passes.
     pub fn begin_revision(&mut self, revision: u32) {
-        self.game.begin_revision(revision);
-        self.game.begin_recording();
+        self.current.game.begin_revision(revision);
+        self.current.game.begin_recording();
+    }
+
+    pub fn begin_recording(&mut self) {
+        self.current.game.begin_recording();
+    }
+    pub fn disclose(&mut self) {
+        self.current.game.disclose();
+    }
+
+    /// Replacing an offer does not necessarily advance the decision number.
+    /// Keep observation-only changes separate from eligibility changes.
+    fn refresh(&mut self) {
+        if self.input == Input::Interactive {
+            self.current.menu = self.current.game.actions();
+        }
+    }
+
+    pub fn set_window_policy(&mut self, policy: WindowPolicy) {
+        let changed = self.game().window_policy() != policy;
+        self.current.game.configure_windows(policy);
+        if changed {
+            self.refresh();
+        }
+    }
+
+    pub fn set_start_smart(&mut self, smart: [bool; 2]) {
+        if self.game().window_policy().start_smart != Some(smart) {
+            self.current.game.set_start_smart(smart);
+            self.refresh();
+        }
+    }
+
+    // These defaults govern future questions. The current run window
+    // keeps its own mode and a funding question keeps its own accounts.
+    pub fn set_manual_funding(&mut self, manual: [bool; 2]) {
+        self.current.game.manual_funding = manual;
+    }
+    pub fn set_smart(&mut self, movement: bool, approach: [bool; 2]) {
+        crate::run::set_smart(&mut self.current.game, movement, approach);
+    }
+    pub fn offer_trial(&mut self, match_id: &str) {
+        if let Some(raid) = &mut self.current.game.heist {
+            raid.offer_trial(match_id);
+        }
+    }
+
+    pub fn combine_with(&mut self, responder: priority::Mode) -> Result<()> {
+        self.live()?.game.combine_with(responder)?;
+        self.refresh();
+        Ok(())
+    }
+    pub fn reopen_response(&mut self, responder: Side) -> Result<()> {
+        self.live()?.game.reopen_response(responder)?;
+        self.refresh();
+        Ok(())
+    }
+    pub fn forget_turn_pass(&mut self, seat: Side, owner: Side) -> Result<()> {
+        self.live()?.game.forget_turn_pass(seat, owner)?;
+        self.refresh();
+        Ok(())
+    }
+
+    pub fn concede(&mut self, side: Side) -> Result<()> {
+        let game = &mut self.live()?.game;
+        if game.is_finished() {
+            return Err("Match finished");
+        }
+        game.generation = game.generation.checked_add(1).ok_or("Decision limit")?;
+        game.win(side.other(), "concession");
+        self.current.menu.clear();
+        Ok(())
+    }
+
+    pub fn apply_picks(&mut self, picks: Vec<Uid>) -> Result<()> {
+        let current = self.live()?;
+        current.menu = current.game.apply_picks(picks)?;
+        Ok(())
+    }
+
+    pub fn apply_order(&mut self, actions: &[Action], plan: TriggerPlan) -> Result<()> {
+        let current = self.live()?;
+        current.menu = current.game.apply_order(actions, plan)?;
+        Ok(())
+    }
+
+    pub fn cancel_order(&mut self, seat: Side) -> Result<()> {
+        let current = self.live()?;
+        current.menu = current.game.cancel_order(seat)?;
+        Ok(())
+    }
+
+    /// Authenticate the seat and revision outside the rules. Resolve the
+    /// resulting local index against this exact snapshot once.
+    pub fn select(&mut self, index: usize, selection: Selection<'_>) -> Result<()> {
+        let Snapshot { game, menu } = self.live()?;
+        let action = menu.get(index).ok_or("Invalid or stale input")?.clone();
+        *menu = match selection {
+            Selection::Play => game.apply_and_offer(action),
+            Selection::Planned => game.follow_up_planned(action),
+            Selection::Automatic => game.follow_up_automatic(action),
+            Selection::ReverseGroups => game.apply_reverse_groups(action),
+            Selection::Install(order) => game.apply_install_plan(action, order),
+            Selection::Break { ice, rows } => game.apply_break(action, ice, rows),
+            Selection::Funding(parts) => game.apply_funding(action, parts),
+            Selection::Discards(ids) => game.apply_discards(action, ids),
+            Selection::KeepPass => {
+                if action != Action::Continue {
+                    return Err("Invalid or stale input");
+                }
+                let mut next = game.clone();
+                next.keep_turn_pass()?;
+                let offers = next.apply_and_offer(action)?;
+                *game = next;
+                Ok(offers)
+            }
+            Selection::Review(target) => {
+                let runner = &mut game.runner_state;
+                let prior = (runner.review_programs, runner.program_target);
+                if target.is_some() {
+                    runner.program_target = target;
+                } else {
+                    runner.review_programs = true;
+                }
+                game.apply_and_offer(action).inspect_err(|_| {
+                    let runner = &mut game.runner_state;
+                    (runner.review_programs, runner.program_target) = prior;
+                })
+            }
+        }?;
+        Ok(())
     }
 
     /// The index is local to this menu. Persisted or remote choices must
@@ -52,10 +235,13 @@ impl DecisionPoint {
     }
 
     fn step(&mut self, index: usize, automatic: bool) -> Result<()> {
-        if self.game.is_finished() || self.game.chance.is_none() || index >= self.menu.len() {
+        if self.current.game.is_finished()
+            || self.current.game.chance.is_none()
+            || index >= self.current.menu.len()
+        {
             return Err("Invalid or stale action");
         }
-        let action = self.menu.swap_remove(index);
+        let action = self.current.menu.swap_remove(index);
         let apply = |game: &mut Game| {
             game.known_pick = game.announced_pick(&action);
             let batch = if automatic {
@@ -65,10 +251,10 @@ impl DecisionPoint {
             };
             game.resolve_offered(action, batch)
         };
-        self.menu = if automatic {
-            self.game.continue_recording(apply)?
+        self.current.menu = if automatic {
+            self.current.game.continue_recording(apply)?
         } else {
-            apply(&mut self.game)?
+            apply(&mut self.current.game)?
         };
         Ok(())
     }
@@ -84,16 +270,12 @@ impl DecisionPoint {
         priority::settle(
             &mut self,
             limit,
-            |p| priority::policy(&p.game, &p.menu, priority::Mode::Smart, true),
+            |p| priority::policy(p.game(), p.menu(), priority::Mode::Smart, true),
             |p, index| {
-                passes[p.game.side as usize] += 1;
+                passes[p.game().side as usize] += 1;
                 p.step(index, true)
             },
-            |p, responder| {
-                p.game.combine_with(responder)?;
-                p.menu = p.game.actions();
-                Ok(())
-            },
+            Self::combine_with,
         )?;
         Ok((self, passes))
     }

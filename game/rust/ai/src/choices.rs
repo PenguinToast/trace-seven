@@ -530,12 +530,12 @@ impl Seat<'_> {
 
     fn access(&self, a: &Offer) -> i64 {
         let accessed = self.view.accessing.as_ref();
-        match a.access.unwrap_or("") {
-            "steal" if self.lethal_steal(a) => -50,
-            "steal" => 400,
-            "leave" => 75,
-            _ if a.trash_grip > 0 && a.access == Some("ability") => -10,
-            "trash" => {
+        match a.access {
+            Some(AccessKind::Steal) if self.lethal_steal(a) => -50,
+            Some(AccessKind::Steal) => 400,
+            Some(AccessKind::Leave) => 75,
+            _ if a.trash_grip > 0 && a.access == Some(AccessKind::Ability) => -10,
+            Some(AccessKind::Trash) => {
                 if let Some(card) = accessed {
                     let root = self.accessed_installation().map(|(_, p)| p);
                     let installed = root.is_some();
@@ -633,7 +633,7 @@ impl Seat<'_> {
             });
         }
         if self.view.phase == "access"
-            && a.kind == "ability"
+            && a.kind == OfferKind::Ability
             && let Some(score) = self.host_access(a)
         {
             return Some(score);
@@ -641,7 +641,7 @@ impl Seat<'_> {
         if a.access.is_some() {
             return Some(self.access(a));
         }
-        if !matches!(a.kind, "choice" | "select" | "discard") {
+        if !matches!(a.kind, OfferKind::Choice | OfferKind::Select) {
             return None;
         }
         if !self.corp()
@@ -697,8 +697,8 @@ impl Seat<'_> {
         if let Some(score) = self.psi_follow_up(a) {
             return Some(score);
         }
-        let purpose = a.pick_purpose.unwrap_or_default();
-        if !self.corp() && purpose == "forfeit" && !a.unselect {
+        let purpose = a.pick_purpose;
+        if !self.corp() && purpose == Some(PickPurpose::Forfeit) && !a.unselect {
             // Only an optional forfeit offers a decline. A committed cost
             // still needs the least valuable legal copy, even at a loss.
             if a.mode.as_deref() == Some("decline") {
@@ -718,19 +718,24 @@ impl Seat<'_> {
             return Some(value);
         }
         if !self.corp()
-            && purpose == "install"
+            && purpose == Some(PickPurpose::Install)
             && let Some(score) = self.end_turn_install(a)
         {
             return Some(score);
         }
         if !self.corp()
-            && purpose == "targetServer"
+            && purpose == Some(PickPurpose::TargetServer)
             && let Some(value) = self.redirect_choice(a)
         {
             return Some(value);
         }
-        if self.corp() && matches!(purpose, "nameHeap" | "nameArchives") {
-            let heap = purpose == "nameHeap";
+        if self.corp()
+            && matches!(
+                purpose,
+                Some(PickPurpose::NameHeap | PickPurpose::NameArchives)
+            )
+        {
+            let heap = purpose == Some(PickPurpose::NameHeap);
             let discard = if heap {
                 &self.view.runner.discard
             } else {
@@ -749,7 +754,7 @@ impl Seat<'_> {
         }
         // The legal heap picker returns a matching copy to the stack.
         // Its source may have left play and have no decision focus.
-        if !self.corp() && purpose == "shuffleCopy" {
+        if !self.corp() && purpose == Some(PickPurpose::ShuffleCopy) {
             return Some(105);
         }
         let mode = a.mode.as_deref().unwrap_or_default();
@@ -773,7 +778,7 @@ impl Seat<'_> {
             }
         }
         if !self.corp()
-            && a.pick_purpose == Some("trash")
+            && a.pick_purpose == Some(PickPurpose::Trash)
             && a.card_pick
             && a.card.is_none()
             && agenda(a)
@@ -814,40 +819,47 @@ impl Seat<'_> {
         if let Some(i) = a.sub_index {
             // Price conditional stops the same way when picking the
             // row as when committing the credit to break it.
-            let danger =
-                if !self.corp() && self.level == ARCHITECT && a.sub_operation == Some("break") {
-                    self.break_priority(i)
-                        .unwrap_or_else(|| self.threat(&a.row))
-                } else {
-                    self.threat(&a.row)
-                };
+            let danger = if !self.corp()
+                && self.level == ARCHITECT
+                && a.sub_operation == Some(RowAction::Break)
+            {
+                self.break_priority(i)
+                    .unwrap_or_else(|| self.threat(&a.row))
+            } else {
+                self.threat(&a.row)
+            };
             return Some(if danger > 0 { 102 + danger } else { 0 });
         }
-        if purpose == "jackOut" && a.answer == Some(true) && self.escape_hit() {
+        if purpose == Some(PickPurpose::JackOut) && a.answer == Some(true) && self.escape_hit() {
             return Some(225);
         }
-        if purpose == "preventDamage" {
+        if purpose == Some(PickPurpose::PreventDamage) {
             let amount = a
                 .amount
                 .unwrap_or_else(|| i64::from(a.answer == Some(true)));
             return Some(100 + amount);
         }
-        if purpose == "preventTrash" && !self.corp() {
+        if purpose == Some(PickPurpose::PreventTrash) && !self.corp() {
             // Only threatened copies we can still pay for appear here.
             // Preserve the one that would be most expensive to reinstall.
             return Some(100 + a.id.and_then(|p| p.card().cost).map_or(0, i64::from));
         }
-        if purpose == "discard" || a.kind == "discard" || !self.corp() && self.pays_with_grip(a) {
+        if purpose == Some(PickPurpose::Discard) || !self.corp() && self.pays_with_grip(a) {
             return Some(if self.corp() {
                 self.discard_from_hq(a)
             } else {
                 self.discard_from_grip(a)
             });
         }
-        if purpose == "run" && mode != "decline" && !mode.is_empty() {
+        if purpose == Some(PickPurpose::Run) && mode != "decline" && !mode.is_empty() {
             return Some(self.run(mode, 0));
         }
-        if a.answer == Some(true) && matches!(purpose, "removeTags" | "preventTags") {
+        if a.answer == Some(true)
+            && matches!(
+                purpose,
+                Some(PickPurpose::RemoveTags | PickPurpose::PreventTags)
+            )
+        {
             return Some(124);
         }
         // A free, generic yes/no is useful at a choice prompt. In a
@@ -864,14 +876,14 @@ impl Seat<'_> {
         if closes_selection(a) {
             return Some(96);
         }
-        if purpose == "access"
+        if purpose == Some(PickPurpose::Access)
             && !self.corp()
             && let Some(score) = self.breach_order(a)
         {
             return Some(score);
         }
-        if (a.advances_target() || purpose == "access") && agenda(a) {
-            let points = if purpose == "access" && !self.corp() {
+        if (a.advances_target() || purpose == Some(PickPurpose::Access)) && agenda(a) {
+            let points = if purpose == Some(PickPurpose::Access) && !self.corp() {
                 let from_archives = a
                     .card
                     .as_ref()
@@ -883,7 +895,7 @@ impl Seat<'_> {
             };
             return Some(128 + points as i64);
         }
-        if purpose == "install" && self.corp() && agenda(a) {
+        if purpose == Some(PickPurpose::Install) && self.corp() && agenda(a) {
             return Some(117);
         }
         if !self.corp()
@@ -891,7 +903,11 @@ impl Seat<'_> {
         {
             return Some(score);
         }
-        if matches!(purpose, "recover" | "install" | "search") && rules(a).is_some_and(income) {
+        if matches!(
+            purpose,
+            Some(PickPurpose::Recover | PickPurpose::Install | PickPurpose::Search)
+        ) && rules(a).is_some_and(income)
+        {
             return Some(110);
         }
         if mode == "gain" || mode == "pay" {

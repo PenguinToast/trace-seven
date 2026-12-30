@@ -566,7 +566,7 @@ impl Seat<'_> {
                         .offers
                         .iter()
                         .find(|a| {
-                            a.kind == "rez"
+                            a.kind == OfferKind::Rez
                                 && !a.secondary
                                 && !a.early_answer
                                 && a.card.as_ref() == Some(&p.uid)
@@ -608,7 +608,7 @@ impl Seat<'_> {
     }
 
     pub(super) fn scored_trace(&self, a: &Offer) -> bool {
-        a.kind == "ability"
+        a.kind == OfferKind::Ability
             && !a.early_answer
             && !a.play_warning
             && !a.secondary
@@ -626,7 +626,7 @@ impl Seat<'_> {
     /// activations only when each copy has the counters it spends.
     pub(super) fn stored_tags(&self) -> impl Iterator<Item = (usize, i64, i64)> + '_ {
         self.view.offers.iter().enumerate().filter_map(|(i, a)| {
-            if a.kind != "ability"
+            if a.kind != OfferKind::Ability
                 || a.click_cost > 0
                 || cost(a) > 0
                 || a.play_warning
@@ -727,7 +727,7 @@ impl Seat<'_> {
             }
             let Some(def) = rules(p) else { continue };
             let live = self.view.offers.iter().position(|a| {
-                a.kind == "play"
+                a.kind == OfferKind::Play
                     && !a.secondary
                     && !a.play_warning
                     && a.card.as_deref() == Some(&p.uid)
@@ -787,7 +787,7 @@ impl Seat<'_> {
         self.view
             .offers
             .iter()
-            .position(|a| a.kind == "draw" && !a.early_answer)
+            .position(|a| a.kind == OfferKind::Draw && !a.early_answer)
     }
 
     pub(super) fn damage_plan(&self) -> Option<usize> {
@@ -806,7 +806,11 @@ impl Seat<'_> {
             && self.hand.iter().any(|p| {
                 rules(p).is_some_and(|d| d.tag_cost_damage().is_some() || d.damage_mode().is_some())
             })
-            && let Some(i) = self.view.offers.iter().position(|a| a.kind == "credit")
+            && let Some(i) = self
+                .view
+                .offers
+                .iter()
+                .position(|a| a.kind == OfferKind::Credit)
         {
             return Some(i);
         }
@@ -833,14 +837,21 @@ impl Seat<'_> {
         if let Some(index) = self.hits(state, 0, false) {
             let uid = &self.hand[index].uid;
             return self.view.offers.iter().position(|a| {
-                a.kind == "play" && a.card.as_ref() == Some(uid) && !a.secondary && !a.play_warning
+                a.kind == OfferKind::Play
+                    && a.card.as_ref() == Some(uid)
+                    && !a.secondary
+                    && !a.play_warning
             });
         }
         if self.level != ARCHITECT {
             return None;
         }
         if self.clicks >= 2 && self.hits(state, 0, true).is_some() {
-            return self.view.offers.iter().position(|a| a.kind == "credit");
+            return self
+                .view
+                .offers
+                .iter()
+                .position(|a| a.kind == OfferKind::Credit);
         }
         let mut tags = self.stored_tags();
         if let Some((first, uses, n)) = tags.next() {

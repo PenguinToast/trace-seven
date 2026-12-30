@@ -16,7 +16,7 @@ fn refill(p: &impl Visible) -> Option<(i64, i64)> {
 }
 
 fn opening_payout(offer: &Offer) -> bool {
-    if offer.kind != "play" || offer.early_answer || cost(offer) < 5 {
+    if offer.kind != OfferKind::Play || offer.early_answer || cost(offer) < 5 {
         return false;
     }
     rules(offer)
@@ -113,9 +113,11 @@ impl Seat<'_> {
         if self.hand.iter().any(|p| class(p) == Some(need)) {
             return offers
                 .iter()
-                .position(|a| a.kind == "play" && class(a) == Some(need));
+                .position(|a| a.kind == OfferKind::Play && class(a) == Some(need));
         }
-        offers.iter().position(|a| a.kind == "play" && search(a))
+        offers
+            .iter()
+            .position(|a| a.kind == OfferKind::Play && search(a))
     }
 
     fn rechargers(&self) -> impl Iterator<Item = IdentityText<'_>> {
@@ -188,8 +190,8 @@ impl Seat<'_> {
             if let Some(i) = menu.iter().position(|a| {
                 !a.early_answer
                     && account(a).is_some_and(|p| {
-                        a.kind == "ability" && p.counters.power > 1
-                            || a.kind == "select" && p.counters.power > 0
+                        a.kind == OfferKind::Ability && p.counters.power > 1
+                            || a.kind == OfferKind::Select && p.counters.power > 0
                     })
             }) {
                 return Some(i);
@@ -199,7 +201,7 @@ impl Seat<'_> {
             return None;
         }
         let (i, (tags, cards)) = menu.iter().enumerate().find_map(|(i, a)| {
-            (a.kind == "play" && !a.early_answer)
+            (a.kind == OfferKind::Play && !a.early_answer)
                 .then(|| refill(a))
                 .flatten()
                 .map(|terms| (i, terms))
@@ -210,7 +212,7 @@ impl Seat<'_> {
             return Some(i);
         }
         if r.tags > 0 {
-            return menu.iter().position(|a| a.kind == "remove-tag");
+            return menu.iter().position(|a| a.kind == OfferKind::RemoveTag);
         }
         None
     }

@@ -26,8 +26,8 @@ fn provider(action: usize, a: &Offer) -> Option<Provider> {
         return None;
     }
     let (count, gain, lost) = match a.kind {
-        "draw" => (1, 0, false),
-        "play" if !printed(a)?.has_subtype("terminal") => {
+        OfferKind::Draw => (1, 0, false),
+        OfferKind::Play if !printed(a)?.has_subtype("terminal") => {
             let terms = rules(a)?.refill().filter(|terms| terms.draw > 0)?;
             (terms.draw as usize, terms.credits, terms.lose_click)
         }
@@ -216,7 +216,7 @@ impl Seat<'_> {
                 dig.sets.push(line.needs);
             }
         }
-        if p.clicks > 1 && action.kind == "draw" && dig.sets.is_empty() {
+        if p.clicks > 1 && action.kind == OfferKind::Draw && dig.sets.is_empty() {
             return None;
         }
         Some((odds.score, dig))
@@ -260,7 +260,7 @@ impl Seat<'_> {
                 .any(|p| p.count > 1 && p.clicks == 1 && p.cash >= 0)
             && let Some(&basic) = offers
                 .iter()
-                .find(|p| self.view.offers[p.action].kind == "draw")
+                .find(|p| self.view.offers[p.action].kind == OfferKind::Draw)
         {
             offers.push(Provider {
                 count: 2,

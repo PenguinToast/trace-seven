@@ -255,7 +255,7 @@ impl Seat<'_> {
         };
         let saving = future.prepared_finish(Preparation::default(), None);
         self.view.offers.iter().position(|a| {
-            if a.kind != "play"
+            if a.kind != OfferKind::Play
                 || !legal(a)
                 || a.server.as_deref() != Some(first.id.as_str())
                 || !printed(a).is_some_and(|f| matches!(f.kind, Kind::Asset | Kind::Upgrade))

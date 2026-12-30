@@ -137,7 +137,7 @@ pub(super) struct Plan {
 }
 
 pub(super) fn tutor(a: &Offer) -> bool {
-    a.kind == "play"
+    a.kind == OfferKind::Play
         && rules(a).is_some_and(|d| {
             d.ai.iter()
                 .any(|h| matches!(h, Hint::Setup(Setup::BreakerSearch)))
@@ -348,7 +348,9 @@ impl Seat<'_> {
             }
             let offer = hand.and_then(|i| {
                 self.view.offers.iter().find(|a| {
-                    a.kind == "play" && !a.secondary && a.card.as_ref() == Some(&self.hand[i].uid)
+                    a.kind == OfferKind::Play
+                        && !a.secondary
+                        && a.card.as_ref() == Some(&self.hand[i].uid)
                 })
             });
             let Some(price) = offer.map(cost).or_else(|| {
@@ -525,7 +527,7 @@ impl Seat<'_> {
                 clicks,
                 forced_discard: false,
             });
-        } else if a.kind == "play"
+        } else if a.kind == OfferKind::Play
             && let Some(terms) = rules(a)?.refill()
         {
             // A lost click on the last click of a turn costs nothing.
@@ -544,7 +546,7 @@ impl Seat<'_> {
                 .and_then(|p| self.hand.iter().position(|f| std::ptr::eq(f, p)));
             (
                 step.income,
-                if a.kind == "draw" {
+                if a.kind == OfferKind::Draw {
                     self.basic_cards(1)
                 } else {
                     0
@@ -567,7 +569,7 @@ impl Seat<'_> {
             choice,
             income,
             clicks,
-            forced_discard: a.kind == "draw"
+            forced_discard: a.kind == OfferKind::Draw
                 && self.clicks == clicks
                 && self.hand.len() as i64 >= self.view.runner.limit,
         })
@@ -672,14 +674,14 @@ impl Seat<'_> {
             match step.choice {
                 Preparation::Search => (4, i),
                 Preparation::Install(slot) => (3, slot),
-                _ if offer.kind == "play" => (
+                _ if offer.kind == OfferKind::Play => (
                     0,
                     self.hand
                         .iter()
                         .position(|p| offer.card.as_ref() == Some(&p.uid))
                         .unwrap_or(i),
                 ),
-                _ if offer.kind == "credit" => (1, i),
+                _ if offer.kind == OfferKind::Credit => (1, i),
                 _ => (2, i),
             }
         });

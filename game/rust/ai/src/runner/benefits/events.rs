@@ -22,7 +22,7 @@ impl Seat<'_> {
             let spare = !seen.insert(id);
             let value = self.discard_from_grip(&Offer {
                 id: Some(id),
-                pick_purpose: Some("recover"),
+                pick_purpose: Some(PickPurpose::Recover),
                 ..Default::default()
             });
             // Protect the last useful tool, search or access engine.
@@ -101,7 +101,7 @@ impl Seat<'_> {
             return Some(i);
         }
         let i = self.view.offers.iter().position(|a| {
-            a.kind == "play"
+            a.kind == OfferKind::Play
                 && rules(a).is_some_and(|d| {
                     matches!(d.play, [Effect::RunnerPile(RunnerPile::AddPrimarySubtypes)])
                 })
@@ -163,7 +163,7 @@ impl Seat<'_> {
                 .view
                 .offers
                 .iter()
-                .find(|a| a.kind == "run" && a.server.as_ref() == Some(&site.id));
+                .find(|a| a.kind == OfferKind::Run && a.server.as_ref() == Some(&site.id));
             if event.is_some() && attack.is_none() {
                 continue;
             }
@@ -179,11 +179,9 @@ impl Seat<'_> {
                     || derez && ice.suppressed
                     || !derez && self.row_price(ice).is_some()
                     || event.is_none()
-                        && !self
-                            .view
-                            .offers
-                            .iter()
-                            .any(|a| a.kind == "select" && a.card.as_ref() == Some(&ice.uid))
+                        && !self.view.offers.iter().any(|a| {
+                            a.kind == OfferKind::Select && a.card.as_ref() == Some(&ice.uid)
+                        })
                 {
                     continue;
                 }
@@ -290,17 +288,16 @@ impl Seat<'_> {
                     {
                         continue;
                     }
-                    let index =
-                        if choosing {
-                            let Some(i) = self.view.offers.iter().position(|a| {
-                                a.kind == "select" && a.card.as_ref() == Some(&p.uid)
-                            }) else {
-                                continue;
-                            };
-                            Some(i)
-                        } else {
-                            None
+                    let index = if choosing {
+                        let Some(i) = self.view.offers.iter().position(|a| {
+                            a.kind == OfferKind::Select && a.card.as_ref() == Some(&p.uid)
+                        }) else {
+                            continue;
                         };
+                        Some(i)
+                    } else {
+                        None
+                    };
                     let value = if remote && !ice {
                         160 + 30 * p.counters.advancement.min(2)
                     } else if ice && (!remote || !s.root.is_empty()) {
@@ -332,11 +329,9 @@ impl Seat<'_> {
                     if !p.rezzed
                         || p.suppressed
                         || picking
-                            && !self
-                                .view
-                                .offers
-                                .iter()
-                                .any(|a| a.kind == "select" && a.card.as_ref() == Some(&p.uid))
+                            && !self.view.offers.iter().any(|a| {
+                                a.kind == OfferKind::Select && a.card.as_ref() == Some(&p.uid)
+                            })
                     {
                         return None;
                     }
@@ -413,7 +408,7 @@ impl Seat<'_> {
         let piece = self.hq_unlock()?;
         let id = piece.id?;
         let (i, run) = self.view.offers.iter().enumerate().find(|(_, a)| {
-            a.kind == "run" && !a.early_answer && a.server.as_deref() == Some("hq")
+            a.kind == OfferKind::Run && !a.early_answer && a.server.as_deref() == Some("hq")
         })?;
         if !self
             .view
@@ -544,7 +539,7 @@ impl Seat<'_> {
                         .min_by_key(|(_, a)| {
                             self.discard_from_grip(&Offer {
                                 id: a.id,
-                                pick_purpose: Some("recover"),
+                                pick_purpose: Some(PickPurpose::Recover),
                                 ..Default::default()
                             })
                         })
@@ -554,7 +549,7 @@ impl Seat<'_> {
                 .iter()
                 .enumerate()
                 .filter_map(|(i, a)| {
-                    if a.pick_purpose != Some("install") || a.unselect {
+                    if a.pick_purpose != Some(PickPurpose::Install) || a.unselect {
                         return None;
                     }
                     let id = a.id?;
@@ -589,7 +584,7 @@ impl Seat<'_> {
             return menu
                 .iter()
                 .enumerate()
-                .filter(|(_, a)| a.kind == "select" && !a.unselect && a.id.is_some())
+                .filter(|(_, a)| a.kind == OfferKind::Select && !a.unselect && a.id.is_some())
                 .min_by_key(|(_, a)| {
                     let duplicate = from_stack
                         && a.id.is_some_and(|id| id.card().kind != Kind::Event)
@@ -599,7 +594,7 @@ impl Seat<'_> {
                         duplicate,
                         self.discard_from_grip(&Offer {
                             id: a.id,
-                            pick_purpose: Some("recover"),
+                            pick_purpose: Some(PickPurpose::Recover),
                             ..Default::default()
                         }),
                     )
@@ -615,7 +610,7 @@ impl Seat<'_> {
             let (_, ice) = self.derez_target(None)?;
             return menu
                 .iter()
-                .position(|a| a.kind == "select" && a.card.as_ref() == Some(&ice.uid));
+                .position(|a| a.kind == OfferKind::Select && a.card.as_ref() == Some(&ice.uid));
         }
         if let Some(hit) = d.tag_or_damage_on_steal() {
             return answer(
@@ -633,7 +628,7 @@ impl Seat<'_> {
                         .enumerate()
                         .filter_map(|(i, a)| {
                             let id = a.id?;
-                            if a.kind != "select"
+                            if a.kind != OfferKind::Select
                                 || self.installed(id.name())
                                 || self.hand.iter().any(|p| p.id == Some(id))
                             {
@@ -657,7 +652,7 @@ impl Seat<'_> {
             let choices = menu
                 .iter()
                 .enumerate()
-                .filter(|(_, a)| a.kind == "select" && !a.unselect)
+                .filter(|(_, a)| a.kind == OfferKind::Select && !a.unselect)
                 .filter_map(|(i, a)| Some((i, a.id?)));
             return self.spares(choices).first().copied().or_else(stop);
         }
@@ -665,11 +660,13 @@ impl Seat<'_> {
             let (_, ice) = self.alter_guard(None, RunnerPile::AddPrimarySubtypes)?;
             return menu
                 .iter()
-                .position(|a| a.kind == "select" && a.card.as_ref() == Some(&ice.uid));
+                .position(|a| a.kind == OfferKind::Select && a.card.as_ref() == Some(&ice.uid));
         }
         if matches!(d.run_notes.instead, Some(Instead::OrderRd(_))) {
-            return answer(self.reorder_value(self.server("rd"), 1) > 0)
-                .or_else(|| menu.iter().position(|a| a.kind == "select" && agenda(a)));
+            return answer(self.reorder_value(self.server("rd"), 1) > 0).or_else(|| {
+                menu.iter()
+                    .position(|a| a.kind == OfferKind::Select && agenda(a))
+            });
         }
         None
     }

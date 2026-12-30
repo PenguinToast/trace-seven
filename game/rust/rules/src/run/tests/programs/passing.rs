@@ -1477,6 +1477,15 @@ fn a_lost_hook_exception_reopens_only_the_paid_choice_then_protects_the_announce
     let keep = |i| Encounter(Choice::KeepPaid(i));
     assert_eq!(g.actions(), [keep(0), keep(1), keep(2)]);
     let mut g = restore(&g);
+    let menu = g.actions();
+    let actor = g.observe(Runner, &menu).unwrap();
+    assert!(g.observe(Corp, &menu).is_err());
+    for row in actor.offers {
+        assert_eq!(row.sub_operation, Some(crate::terms::RowAction::KeepPaid));
+        assert!(row.sub_index.is_none() && row.card.is_none());
+        let wire = serde_json::to_value(row).unwrap();
+        assert_eq!(wire["sub_operation"], "keep-paid");
+    }
     let offer = action(&g, &keep(1));
     assert_eq!(offer["kind"], "choice");
     assert!(offer.get("card").is_none() && offer.get("exceptSub").is_none());

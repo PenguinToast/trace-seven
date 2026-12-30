@@ -78,12 +78,12 @@ fn do_not_revisit_a_trap_when_access_cannot_steal_or_trash() {
         let v = p.observe();
         let legal = p.game.actions();
         let key = |a: &Offer| match a.kind {
-            "choice" if a.pick_purpose == Some("accessLimit") => 9,
+            OfferKind::Choice if a.pick_purpose == Some(PickPurpose::AccessLimit) => 9,
             _ if a.answer == Some(true) => 7,
             _ if a.id == id("ganked").ok() => 6,
             _ if a.id == id("ansel_1_0").ok() => 5,
             _ if a.server.as_deref() == Some("remote1") => 4,
-            "continue" => 3,
+            OfferKind::Continue => 3,
             _ => 0,
         };
         let m = v
@@ -95,13 +95,16 @@ fn do_not_revisit_a_trap_when_access_cannot_steal_or_trash() {
             .0;
         if v.offers
             .iter()
-            .any(|a| a.pick_purpose == Some("accessLimit"))
+            .any(|a| a.pick_purpose == Some(PickPurpose::AccessLimit))
         {
             assert!(p.game.run.as_ref().unwrap().locked);
             assert_eq!(p.step().answer, Some(false));
             resolved = true;
         } else if v.side == Runner
-            && !v.offers.iter().any(|a| a.pick_purpose == Some("access"))
+            && !v
+                .offers
+                .iter()
+                .any(|a| a.pick_purpose == Some(PickPurpose::Access))
             && legal.contains(&Action::Continue)
         {
             p.pass()
@@ -376,9 +379,9 @@ fn generic_reveal_focused_on_a_companion_is_not_its_upkeep() {
     v.focus = Some(v.rig.remove(0));
     v.offers = [false, true]
         .map(|answer| Offer {
-            kind: "choice",
+            kind: OfferKind::Choice,
             answer: Some(answer),
-            pick_purpose: Some("optional"),
+            pick_purpose: Some(PickPurpose::Optional),
             ..Offer::default()
         })
         .into();

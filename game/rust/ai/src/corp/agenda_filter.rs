@@ -86,7 +86,7 @@ impl Seat<'_> {
 
     pub(super) fn agenda_filter(&self, a: &Offer) -> Option<i64> {
         match a.pick_purpose? {
-            "searchAgendaPile" => {
+            PickPurpose::SearchAgendaPile => {
                 let score = |p: &Seen| self.reveal_destination(p).map(|t| t.priority);
                 Some(match a.mode.as_deref()? {
                     "rd" => match self.remaining_corp_deck() {
@@ -121,7 +121,7 @@ impl Seat<'_> {
                     _ => return None,
                 })
             }
-            "revealAgenda" | "placeRevealed" => {
+            PickPurpose::RevealAgenda | PickPurpose::PlaceRevealed => {
                 let seen = Seen {
                     id: a.id,
                     ..Default::default()
@@ -137,7 +137,7 @@ impl Seat<'_> {
                     .find(|p| Some(&p.uid) == uid)
                     .unwrap_or(&seen);
                 let route = self.reveal_destination(piece)?;
-                if a.pick_purpose == Some("placeRevealed") {
+                if a.pick_purpose == Some(PickPurpose::PlaceRevealed) {
                     Some(if (a.mode.as_deref() == Some("hq")) == route.keep {
                         100
                     } else {
@@ -195,7 +195,7 @@ impl Seat<'_> {
         // prize into the safer pile. Smart timing offers a free
         // recycler on approach to Archives or to its own server.
         let transfer = || {
-            a.pick_purpose == Some("discard")
+            a.pick_purpose == Some(PickPurpose::Discard)
                 && self.view.active.is_corp()
                 && self.clicks == 0
                 && self.hand.len() as i64 > self.view.corp.limit
@@ -356,7 +356,10 @@ impl Seat<'_> {
         let purpose = a.pick_purpose?;
         if !matches!(
             purpose,
-            "shuffleHQ" | "shuffleOptional" | "trashHQ" | "topHQ"
+            PickPurpose::ShuffleHq
+                | PickPurpose::ShuffleOptional
+                | PickPurpose::TrashHq
+                | PickPurpose::TopHq
         ) {
             return None;
         }
@@ -386,7 +389,7 @@ impl Seat<'_> {
         if let Some(value) = self.delayed_keep_value(p) {
             return Some(value);
         }
-        if purpose == "topHQ"
+        if purpose == PickPurpose::TopHq
             && self
                 .hand
                 .iter()
@@ -398,7 +401,7 @@ impl Seat<'_> {
                 _ => 70,
             });
         }
-        if purpose == "topHQ" {
+        if purpose == PickPurpose::TopHq {
             return Some(190 - self.hq_preservation(p.id?));
         }
         if agenda(p) {
@@ -408,7 +411,7 @@ impl Seat<'_> {
             if alert && target.is_some_and(|t| t.uid == p.uid) {
                 return Some(-40);
             }
-            if purpose == "shuffleOptional" {
+            if purpose == PickPurpose::ShuffleOptional {
                 if near_win(&self.view.runner, value)
                     && exposure
                     && self.guard(self.server("rd"), self.credits).stop
@@ -431,13 +434,15 @@ impl Seat<'_> {
                 }
                 return Some(if surplus { 150 + left(p) } else { -20 });
             }
-            return Some(if purpose == "trashHQ" || (!surplus && !exposure) {
-                -20
-            } else {
-                140 + left(p)
-            });
+            return Some(
+                if purpose == PickPurpose::TrashHq || (!surplus && !exposure) {
+                    -20
+                } else {
+                    140 + left(p)
+                },
+            );
         }
-        if purpose == "shuffleOptional" {
+        if purpose == PickPurpose::ShuffleOptional {
             return Some(
                 if remain().count() as i64 > self.view.corp.limit + self.clicks {
                     120
@@ -455,7 +460,7 @@ impl Seat<'_> {
         }
         // A permanent trash is an HQ discard. Preserve useful singletons
         // and keep duplicate copies available for forced costs.
-        if purpose == "trashHQ" {
+        if purpose == PickPurpose::TrashHq {
             return Some(self.discard_from_hq(a));
         }
         let redundant = self.hand.iter().filter(|q| q.id == p.id).count() > 1;

@@ -16,11 +16,11 @@ fn access_race(central: &str) -> Observation {
     });
     v.offers = vec![
         Offer {
-            kind: "credit",
+            kind: OfferKind::Credit,
             ..Default::default()
         },
         Offer {
-            kind: "run",
+            kind: OfferKind::Run,
             server: Some(central.into()),
             ..Default::default()
         },
@@ -88,7 +88,7 @@ fn an_ordered_breach_can_leave_a_last_click_hq_run_for_the_win() {
         ..Default::default()
     });
     v.offers.push(Offer {
-        kind: "run",
+        kind: OfferKind::Run,
         server: Some("hq".into()),
         ..Default::default()
     });
@@ -169,7 +169,7 @@ fn check_a_possible_remote_before_a_singleton_hq_only_with_ambush_cover() {
         ..Default::default()
     });
     v.offers.push(Offer {
-        kind: "run",
+        kind: OfferKind::Run,
         server: Some("remote1".into()),
         ..Default::default()
     });
@@ -232,7 +232,7 @@ fn a_retained_top_only_excludes_the_slots_already_seen() {
     });
     v.offers[1].credit_cost = 2;
     v.offers.push(Offer {
-        kind: "run",
+        kind: OfferKind::Run,
         server: Some("rd".into()),
         ..Default::default()
     });
@@ -269,8 +269,8 @@ fn remote_steal_needs_confirmed_points_and_a_fresh_top_to_extend_through_rd() {
     v.corp.identity = Some(id("the_syndicate_profit_over_principle").unwrap());
     v.access_server = Some("remote1".into());
     v.offers.push(Offer {
-        kind: "choice",
-        access: Some("steal"),
+        kind: OfferKind::Choice,
+        access: Some(AccessKind::Steal),
         ..Default::default()
     });
     let list = List::from([
@@ -292,11 +292,11 @@ fn remote_steal_needs_confirmed_points_and_a_fresh_top_to_extend_through_rd() {
     });
     v.offers = vec![
         Offer {
-            kind: "credit",
+            kind: OfferKind::Credit,
             ..Default::default()
         },
         Offer {
-            kind: "run",
+            kind: OfferKind::Run,
             server: Some("rd".into()),
             ..Default::default()
         },
@@ -318,8 +318,8 @@ fn remote_steal_needs_confirmed_points_and_a_fresh_top_to_extend_through_rd() {
         &v,
         ARCHITECT,
         &Offer {
-            kind: "choice",
-            access: Some("leave"),
+            kind: OfferKind::Choice,
+            access: Some(AccessKind::Leave),
             ..Default::default()
         },
     );
@@ -345,11 +345,11 @@ fn private_hq_intent_follows_the_recorded_opening_and_expires_on_a_new_turn() {
     });
     v.offers = vec![
         Offer {
-            kind: "credit",
+            kind: OfferKind::Credit,
             ..Default::default()
         },
         Offer {
-            kind: "run",
+            kind: OfferKind::Run,
             server: Some("hq".into()),
             ..Default::default()
         },

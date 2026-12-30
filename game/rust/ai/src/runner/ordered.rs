@@ -317,7 +317,7 @@ impl Seat<'_> {
         }
         let rd = self.server("rd");
         let direct = self.view.offers.iter().position(|a| {
-            if a.kind != "ability" || a.early_answer {
+            if a.kind != OfferKind::Ability || a.early_answer {
                 return false;
             }
             rules(a).is_some_and(|d| {
@@ -335,7 +335,7 @@ impl Seat<'_> {
         });
         let run = || {
             self.view.offers.iter().position(|a| {
-                !a.early_answer && a.kind == "run" && a.server.as_deref() == Some("rd")
+                !a.early_answer && a.kind == OfferKind::Run && a.server.as_deref() == Some("rd")
             })
         };
         let action = direct.or_else(run)?;

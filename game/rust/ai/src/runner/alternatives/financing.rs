@@ -15,7 +15,7 @@ impl Seat<'_> {
         let a = &self.view.offers[index];
         if self.opponent.is_none()
             || self.clicks < 2
-            || a.kind != "play"
+            || a.kind != OfferKind::Play
             || a.secondary
             || a.early_answer
             || a.play_warning
@@ -46,7 +46,7 @@ impl Seat<'_> {
                 continue;
             }
             let play = self.view.offers.iter().position(|o| {
-                o.kind == "play"
+                o.kind == OfferKind::Play
                     && o.card.as_ref() == Some(&c.uid)
                     && !o.early_answer
                     && !o.secondary
@@ -74,7 +74,7 @@ impl Seat<'_> {
                     continue;
                 }
                 let Some(i) = self.view.offers.iter().position(|o| {
-                    o.kind == "credit"
+                    o.kind == OfferKind::Credit
                         && !o.early_answer
                         && self.step(o).is_some_and(|s| s.income == 1)
                 }) else {

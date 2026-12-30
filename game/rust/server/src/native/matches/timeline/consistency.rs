@@ -106,7 +106,7 @@ fn terms(g: &trace7_live::manual::Game, a: &Action, o: &Offer, live: &Value, m: 
         assert_eq!(m["clicks"], serde_json::json!(terms.clicks), "{a:?}");
     }
     if let Some(row) = g.row_choice(a) {
-        assert_eq!(o.sub_operation, Some(row.operation.key()));
+        assert_eq!(o.sub_operation, Some(row.operation.public()));
         match row.operation {
             RowOperation::Fire | RowOperation::Break => {
                 assert_eq!(m["effect"], row.operation.key(), "{a:?}");
@@ -153,7 +153,7 @@ fn terms(g: &trace7_live::manual::Game, a: &Action, o: &Offer, live: &Value, m: 
     if let Some(trace7_rules::cards::behavior::BranchChoice::Purpose(purpose, _)) =
         g.answer_branch(a).map(|b| b.choice)
     {
-        assert_eq!(o.pick_purpose, Some(purpose.key()), "{a:?}");
+        assert_eq!(o.pick_purpose, Some(purpose.into()), "{a:?}");
         assert_eq!(live["pickPurpose"], purpose.key(), "{a:?}");
     }
     if let Some((_, scope)) = g.decline_scope(a) {

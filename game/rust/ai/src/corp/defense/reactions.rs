@@ -45,7 +45,7 @@ impl Seat<'_> {
                 .any(|ice| printed(ice).is_some_and(|card| card.has_subtype(kind)));
             return Some(if !protects {
                 -10
-            } else if a.kind == "play" {
+            } else if a.kind == OfferKind::Play {
                 89
             } else if self
                 .next_encounter(site)
@@ -56,7 +56,7 @@ impl Seat<'_> {
                 0
             });
         }
-        if a.kind == "ability" && destroys_server(d) {
+        if a.kind == OfferKind::Ability && destroys_server(d) {
             let r = &self.view.runner;
             return Some(
                 if self.lethal_defense_trace(d, r.credits, r.hand_size as i64) {
@@ -80,7 +80,7 @@ impl Seat<'_> {
     }
 
     pub(crate) fn salvage(&self, a: &Offer) -> Option<i64> {
-        if a.kind != "ability" {
+        if a.kind != OfferKind::Ability {
             return None;
         }
         let Destination::TrashFor(cash) = rules(a)?.target()?.destination else {
@@ -179,7 +179,7 @@ impl Seat<'_> {
                 );
             }
         }
-        if a.kind != "select" {
+        if a.kind != OfferKind::Select {
             return None;
         }
         match d.order_rule? {

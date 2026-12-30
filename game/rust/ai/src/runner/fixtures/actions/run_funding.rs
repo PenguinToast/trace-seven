@@ -233,7 +233,10 @@ fn sell_a_virus_to_fund_a_winning_theft_before_the_next_growth() {
         (id("hedge_fund").unwrap(), 8),
     ]);
     let sale = p.step();
-    assert_eq!((sale.kind, sale.id), ("ability", id("fermenter").ok()));
+    assert_eq!(
+        (sale.kind.key(), sale.id),
+        ("ability", id("fermenter").ok())
+    );
     settle(&mut p);
     assert_eq!(p.game.runner.credits, 4);
     assert!(p.game.rig.is_empty());
@@ -501,7 +504,7 @@ fn restricted_run_credit_pays_the_last_break_only_on_its_own_run() {
         (3, 1, 1)
     );
     p.apply(Action::Ability { uid, index: 0 });
-    p.choose(|a| a.pick_purpose == Some("run") && a.mode.as_deref() == Some("hq"));
+    p.choose(|a| a.pick_purpose == Some(PickPurpose::Run) && a.mode.as_deref() == Some("hq"));
     settle(&mut p);
     assert_eq!(p.game.runner.scored[0].id, id("offworld_office").unwrap());
     assert_eq!((p.game.rig[2].credits, p.game.runner.credits), (0, 0));

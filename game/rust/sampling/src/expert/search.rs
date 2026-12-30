@@ -3,6 +3,7 @@
 use super::{Briefing, List, Memory, Observation, Side, World, models, priors, propose};
 use trace7_ai::{Context, Decision, decide, memory_after, ranked};
 use trace7_catalog::{Kind, PrintId};
+use trace7_rules::observation::OfferKind;
 use trace7_rules::{DecisionPoint, observation::Offer};
 
 #[derive(Debug, Clone, Copy)]
@@ -73,7 +74,7 @@ fn priority(v: &Observation, a: &Offer) -> i8 {
 fn candidates(v: &Observation, first: usize, scores: &[f64], width: usize) -> Vec<usize> {
     use std::cmp::Reverse;
     let mut out = vec![first];
-    if v.offers[first].kind == "score" || width < 2 {
+    if v.offers[first].kind == OfferKind::Score || width < 2 {
         return out;
     }
     let mut ranked: Vec<_> = v
@@ -84,11 +85,21 @@ fn candidates(v: &Observation, first: usize, scores: &[f64], width: usize) -> Ve
             let allowed = match v.side {
                 Side::Corp => matches!(
                     a.kind,
-                    "play" | "advance" | "draw" | "credit" | "rez" | "ability"
+                    OfferKind::Play
+                        | OfferKind::Advance
+                        | OfferKind::Draw
+                        | OfferKind::Credit
+                        | OfferKind::Rez
+                        | OfferKind::Ability
                 ),
                 Side::Runner => matches!(
                     a.kind,
-                    "run" | "play" | "credit" | "draw" | "ability" | "remove-tag"
+                    OfferKind::Run
+                        | OfferKind::Play
+                        | OfferKind::Credit
+                        | OfferKind::Draw
+                        | OfferKind::Ability
+                        | OfferKind::RemoveTag
                 ),
             };
             (i != first && allowed && !a.secondary && !a.play_warning && scores[i] > -50.)
@@ -111,9 +122,12 @@ fn candidates(v: &Observation, first: usize, scores: &[f64], width: usize) -> Ve
     let run = ranked
         .iter()
         .copied()
-        .filter(|&i| v.offers[i].kind == "run")
+        .filter(|&i| v.offers[i].kind == OfferKind::Run)
         .min_by_key(|&i| Reverse(priority(v, &v.offers[i])));
-    let other = ranked.iter().copied().find(|&i| v.offers[i].kind != "run");
+    let other = ranked
+        .iter()
+        .copied()
+        .find(|&i| v.offers[i].kind != OfferKind::Run);
     for i in run.into_iter().chain(other).chain(ranked) {
         if out.len() == width {
             break;
@@ -246,7 +260,7 @@ fn compare(
             .map(|(j, &i)| {
                 let a = &v.offers[i];
                 Estimate {
-                    kind: a.kind,
+                    kind: a.kind.key(),
                     id: a.id,
                     server: a.server.clone(),
                     mode: a.ability_mode,

@@ -77,8 +77,8 @@ fn trashing_an_access_weighs_the_site_and_the_credits_still_needed_after_the_run
     v.offers = ["leave", "trash"]
         .into_iter()
         .map(|kind| Offer {
-            kind: "choice",
-            access: Some(kind),
+            kind: OfferKind::Choice,
+            access: Some(trace7_rules::observation::AccessKind::from_key(kind).unwrap()),
             credit_cost: if kind == "trash" { 2 } else { 0 },
             ..Default::default()
         })

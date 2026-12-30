@@ -420,7 +420,7 @@ mod central {
             let choice = v
                 .offers
                 .iter()
-                .find(|a| a.id == Some(via) && a.kind == "ability")
+                .find(|a| a.id == Some(via) && a.kind == OfferKind::Ability)
                 .unwrap();
             let route = Route::launch(&actor, actor.server(entry), Some(via)).unwrap();
             let attack = contest::Attack {

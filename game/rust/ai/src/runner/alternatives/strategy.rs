@@ -130,7 +130,7 @@ impl Pressure {
                     && !v
                         .offers
                         .iter()
-                        .any(|a| a.kind == "run" && a.server.as_ref() == Some(&site.id))
+                        .any(|a| a.kind == OfferKind::Run && a.server.as_ref() == Some(&site.id))
             {
                 continue;
             }

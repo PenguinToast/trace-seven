@@ -6,16 +6,16 @@ use std::cmp::Ordering;
 
 fn category(a: &Offer) -> u8 {
     match a.kind {
-        "credit" | "keep" => 0,
-        "draw" | "mulligan" => 1,
-        "expend" | "play" => 2,
-        "run" => 3,
-        "remove-tag" | "advance" => 4,
-        "ability" => 5,
+        OfferKind::Credit | OfferKind::Keep => 0,
+        OfferKind::Draw | OfferKind::Mulligan => 1,
+        OfferKind::Expend | OfferKind::Play => 2,
+        OfferKind::Run => 3,
+        OfferKind::RemoveTag | OfferKind::Advance => 4,
+        OfferKind::Ability => 5,
         // Prefer evaluating an access to a blanket decline of all
         // remaining replacement questions when their bids tie.
-        "choice" if a.pick_purpose == Some("access") => 5,
-        "continue" => 7,
+        OfferKind::Choice if a.pick_purpose == Some(PickPurpose::Access) => 5,
+        OfferKind::Continue => 7,
         _ => 6,
     }
 }
@@ -36,11 +36,11 @@ fn server(id: Option<&str>) -> (u8, Option<&str>) {
 
 fn slot(v: &Observation, a: &Offer) -> Option<usize> {
     match a.kind {
-        "play" | "expend" | "select" | "discard" => {
+        OfferKind::Play | OfferKind::Expend | OfferKind::Select => {
             let card = a.card.as_deref()?;
             v.hand.iter().position(|p| p.uid == card)
         }
-        "choice" if a.pick_purpose == Some("access") => {
+        OfferKind::Choice if a.pick_purpose == Some(PickPurpose::Access) => {
             let card = a.card.as_deref()?;
             // When two roots are still unknown, preserve public installation
             // order. Neither opaque handle predicts the hidden contents.

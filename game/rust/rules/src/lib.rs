@@ -53,7 +53,9 @@ pub mod trace;
 mod turn_pass;
 mod turns;
 pub use terms::{ActionTerms, BoundTarget, ClickTarget, ClickTerms, GripFollow, GripPump};
-pub use turns::DecisionPoint;
+#[cfg(feature = "test-fixtures")]
+pub use turns::DecisionSnapshot;
+pub use turns::{DecisionPoint, DecisionSelection};
 pub mod observation;
 pub mod visibility;
 

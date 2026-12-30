@@ -156,7 +156,7 @@ impl Seat<'_> {
             return None;
         }
         let offer = v.offers.iter().position(|a| {
-            a.kind == "ability"
+            a.kind == OfferKind::Ability
                 && !a.early_answer
                 && a.click_cost == 0
                 && a.credit_cost == 0
@@ -281,11 +281,11 @@ impl Seat<'_> {
     /// forced grip menu. A pump can require several picks before any card
     /// leaves the hand, so retention uses the remaining offers for copies.
     pub(crate) fn pays_with_grip(&self, a: &Offer) -> bool {
-        if a.kind != "select" || a.question.is_some() || self.view.ordering {
+        if a.kind != OfferKind::Select || a.question.is_some() || self.view.ordering {
             return false;
         }
         let trash = match a.pick_purpose {
-            Some("trash") => true,
+            Some(PickPurpose::Trash) => true,
             None if self.view.run.as_ref().is_some_and(|r| r.ice.is_some()) => {
                 self.view.focus.as_ref().and_then(rules).is_some_and(|d| {
                     d.modifiers.iter().any(|m| {
@@ -298,7 +298,7 @@ impl Seat<'_> {
         };
         trash
             && self.view.offers.iter().all(|o| {
-                o.kind == "select"
+                o.kind == OfferKind::Select
                     && o.pick_purpose == a.pick_purpose
                     && self.hand.iter().any(|p| Some(&p.uid) == o.card.as_ref())
             })
@@ -317,7 +317,7 @@ impl Seat<'_> {
         v.offers
             .iter()
             .enumerate()
-            .filter(|(_, a)| a.kind == "select" && a.prevention_cost.is_none())
+            .filter(|(_, a)| a.kind == OfferKind::Select && a.prevention_cost.is_none())
             .filter_map(|(i, a)| {
                 let p = v.rig.iter().find(|p| Some(&p.uid) == a.card.as_ref())?;
                 let uses = sacrifice_uses(p);
@@ -346,7 +346,7 @@ impl Seat<'_> {
             return v.offers.iter().position(|a| a.answer == Some(use_bypass));
         }
         let offer = v.offers.iter().find(|a| {
-            a.kind == "ability" && a.click_cost > 0 && rules(a).is_some_and(click_break)
+            a.kind == OfferKind::Ability && a.click_cost > 0 && rules(a).is_some_and(click_break)
         })?;
         // When a newly rezzed wall offers nothing but stops, spending
         // two clicks for the first row buys nothing unless the rest
@@ -360,18 +360,18 @@ impl Seat<'_> {
                 .all(|r| r.effect.end == Some("run"))
             && v.offers
                 .iter()
-                .all(|a| a.kind == "continue" || std::ptr::eq(a, offer))
+                .all(|a| a.kind == OfferKind::Continue || std::ptr::eq(a, offer))
             && self
                 .extend_break(self.breaks_needed(ice), width)
                 .is_none_or(|n| n > self.runner_funds(self.server(&run.server)).ordinary)
         {
-            return v.offers.iter().position(|a| a.kind == "continue");
+            return v.offers.iter().position(|a| a.kind == OfferKind::Continue);
         }
         if !self.click_break_value(run, ice, offer.click_cost)
             && self.row_price(ice).is_none()
             && printed_break(ice, &self.view.runner).is_none()
         {
-            return v.offers.iter().position(|a| a.kind == "continue");
+            return v.offers.iter().position(|a| a.kind == OfferKind::Continue);
         }
         None
     }
@@ -387,7 +387,7 @@ impl Seat<'_> {
             || v.active.is_corp()
             || v.offers
                 .iter()
-                .any(|a| !a.secondary && a.kind != "run" && runs::run_plan(a).is_none())
+                .any(|a| !a.secondary && a.kind != OfferKind::Run && runs::run_plan(a).is_none())
         {
             return None;
         }
@@ -399,7 +399,7 @@ impl Seat<'_> {
             .iter()
             .enumerate()
             .rev()
-            .filter(|(_, a)| a.kind == "run" && !a.secondary)
+            .filter(|(_, a)| a.kind == OfferKind::Run && !a.secondary)
             .filter_map(|(i, a)| {
                 let site = self.server(a.server.as_deref()?);
                 let mut value = scores[i];
@@ -435,7 +435,7 @@ impl Seat<'_> {
         }
         if self.credits < 4
             && let Some(i) = v.offers.iter().position(|a| {
-                a.kind == "ability"
+                a.kind == OfferKind::Ability
                     && !a.secondary
                     && !a.play_warning
                     && a.click_cost == 0
@@ -446,16 +446,16 @@ impl Seat<'_> {
         }
         let ready = || self.rig().filter(|p| !p.suppressed);
         let find = |hint: fn(&Hint) -> bool| {
-            v.offers
-                .iter()
-                .position(|a| a.kind == "play" && rules(a).is_some_and(|d| d.ai.iter().any(hint)))
+            v.offers.iter().position(|a| {
+                a.kind == OfferKind::Play && rules(a).is_some_and(|d| d.ai.iter().any(hint))
+            })
         };
         if self.clicks == 1 {
             if let Some(i) = find(|h| matches!(h, Hint::IncomeAfterSuccessfulRun)) {
                 if v.runner.successful_run {
                     return Some(i);
                 }
-                return v.offers.iter().position(|a| a.kind == "credit");
+                return v.offers.iter().position(|a| a.kind == OfferKind::Credit);
             }
             if ready().filter_map(rules).any(click_break)
                 && self.hand.len() > 1
@@ -470,7 +470,7 @@ impl Seat<'_> {
                     .filter_map(|p| p.id)
                     .any(|id| valuation::discard_draw(id, grip, v.runner.limit) > 0)
             {
-                return v.offers.iter().position(|a| a.kind == "credit");
+                return v.offers.iter().position(|a| a.kind == OfferKind::Credit);
             }
         }
         // A free double access also reveals the other central's top. When
@@ -491,7 +491,7 @@ impl Seat<'_> {
             return v
                 .offers
                 .iter()
-                .position(|a| a.kind == "run" && a.server.as_deref() == Some("hq"));
+                .position(|a| a.kind == OfferKind::Run && a.server.as_deref() == Some("hq"));
         }
         None
     }

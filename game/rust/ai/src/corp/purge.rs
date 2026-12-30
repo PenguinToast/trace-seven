@@ -181,7 +181,7 @@ impl Seat<'_> {
             .iter()
             .enumerate()
             .filter_map(|(i, a)| {
-                if a.kind != "play"
+                if a.kind != OfferKind::Play
                     || a.server.as_deref() != Some(site.id.as_str())
                     || !legal(a)
                     || !printed(a).is_some_and(|c| c.kind == Kind::Ice)
@@ -319,7 +319,7 @@ impl Seat<'_> {
                     .position(|a| a.mode.as_deref() == Some("action"))?
             }
             "response" | "action" if self.clicks >= 3 => {
-                candidates.iter().position(|a| a.kind == "purge")?
+                candidates.iter().position(|a| a.kind == OfferKind::Purge)?
             }
             "response" | "action" if self.clicks == 2 || self.clicks == 1 && bonus => {
                 let can_play = self.clicks > 1 || !taken.is_some_and(|p| p.operation);
@@ -334,11 +334,11 @@ impl Seat<'_> {
                             return false;
                         };
                         match a.kind {
-                            "ability" | "rez" => d.abilities.iter().any(|b| {
+                            OfferKind::Ability | OfferKind::Rez => d.abilities.iter().any(|b| {
                                 matches!((b.cost, b.effects()),
                                 (Cost::ClickAndTrash(1), [Effect::GainClicks(n)]) if *n >= 2)
                             }),
-                            "play" if can_play => {
+                            OfferKind::Play if can_play => {
                                 matches!(d.play,[Effect::GainClicks(n)] if *n >= 2)
                             }
                             _ => false,
@@ -453,14 +453,16 @@ impl Seat<'_> {
             return None;
         }
         match a.kind {
-            "play" if matches!(rules(a)?.order_rule,Some(Rule::Modes(menu)) if menu.benefit(ModeId::RemoveVirus).is_some()) =>
+            OfferKind::Play if matches!(rules(a)?.order_rule,Some(Rule::Modes(menu)) if menu.benefit(ModeId::RemoveVirus).is_some()) =>
                 {}
-            "choice" if a.mode.as_deref() == Some(ModeId::RemoveVirus.name()) => {}
-            "choice" | "select" if a.pick_purpose == Some("removeVirus") => {
+            OfferKind::Choice if a.mode.as_deref() == Some(ModeId::RemoveVirus.name()) => {}
+            OfferKind::Choice | OfferKind::Select
+                if a.pick_purpose == Some(PickPurpose::RemoveVirus) =>
+            {
                 let card = self.rig().find(|p| Some(&p.uid) == a.card.as_ref())?;
                 return Some(payout(card, card.counters.virus) * 10);
             }
-            "choice" if a.pick_purpose == Some("purge") => {
+            OfferKind::Choice if a.pick_purpose == Some(PickPurpose::Purge) => {
                 let yes = self.useful_free_purge();
                 return Some(if a.answer == Some(yes) { 120 } else { 0 });
             }

@@ -15,7 +15,7 @@ fn comparable(v: &Observation, best: &Offer, other: &Offer) -> bool {
         return false;
     };
     if v.side.is_corp() {
-        if best.kind != "play" || other.kind != "play" {
+        if best.kind != OfferKind::Play || other.kind != OfferKind::Play {
             return false;
         }
         return match printed(best).map(|c| c.kind) {
@@ -24,7 +24,7 @@ fn comparable(v: &Observation, best: &Offer, other: &Offer) -> bool {
             _ => false,
         };
     }
-    if a == b || best.kind != "run" || other.kind != "run" {
+    if a == b || best.kind != OfferKind::Run || other.kind != OfferKind::Run {
         return false;
     }
     let central = |name: &str| matches!(name, "hq" | "rd" | "archives");
@@ -40,7 +40,7 @@ fn choose(v: &Observation, best: usize, score: impl Fn(usize) -> f64, roll: f64)
     // HQ and R&D can be smaller than one tenth of a policy point.
     let best_score = score(best);
     if !(2.0..=12.0).contains(&best_score)
-        || !matches!(preferred.kind, "play" | "run")
+        || !matches!(preferred.kind, OfferKind::Play | OfferKind::Run)
         || preferred.secondary
         || preferred.play_warning
     {
@@ -105,7 +105,11 @@ mod tests {
 
     fn offer(server: &str, print: Option<&str>) -> Offer {
         Offer {
-            kind: if print.is_some() { "play" } else { "run" },
+            kind: if print.is_some() {
+                OfferKind::Play
+            } else {
+                OfferKind::Run
+            },
             id: print.map(|s| id(s).unwrap()),
             server: Some(server.into()),
             ..Offer::default()
@@ -165,7 +169,7 @@ mod tests {
         p.until_action();
         let mut v = p.observe();
         v.offers.retain(|a| {
-            a.kind == "run" && a.server.as_ref().is_some_and(|s| s.starts_with("remote"))
+            a.kind == OfferKind::Run && a.server.as_ref().is_some_and(|s| s.starts_with("remote"))
         });
         assert_eq!(v.offers.len(), 2);
         for turn in [1, 2] {

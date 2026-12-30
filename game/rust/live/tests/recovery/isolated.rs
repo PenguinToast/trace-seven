@@ -8,6 +8,7 @@ use super::{
 };
 use std::collections::HashMap;
 use trace7_archive::digest;
+use trace7_rules::observation::PickPurpose;
 
 use trace7_rules::{Action, Phase, Piece};
 
@@ -239,9 +240,9 @@ fn orders(game: &ManualMatch, aliases: &Aliases, expected: &Value) -> Vec<usize>
                     assert_eq!(row["pickByTitle"], true);
                     assert!(row.get("pickPurpose").is_none());
                     assert_eq!(offer.kind, "select");
-                    assert_eq!(offer.pick_purpose, Some("trash"));
+                    assert_eq!(offer.pick_purpose, Some(PickPurpose::Trash));
                 } else {
-                    assert_eq!(row["kind"], offer.kind);
+                    assert_eq!(row["kind"], offer.kind.key());
                 }
                 if private_pile || row["kind"] == "select" {
                     assert_eq!(offer.kind, "select");

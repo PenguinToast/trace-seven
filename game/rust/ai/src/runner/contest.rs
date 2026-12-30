@@ -808,17 +808,17 @@ mod tests {
         ]);
         v.offers = vec![
             Offer {
-                kind: "credit",
+                kind: OfferKind::Credit,
                 click_cost: 1,
                 ..Default::default()
             },
             Offer {
-                kind: "draw",
+                kind: OfferKind::Draw,
                 click_cost: 1,
                 ..Default::default()
             },
             Offer {
-                kind: "run",
+                kind: OfferKind::Run,
                 server: Some("remote1".into()),
                 click_cost: 1,
                 ..Default::default()
@@ -855,7 +855,7 @@ mod tests {
             ..Default::default()
         };
         let route = Offer {
-            kind: "ability",
+            kind: OfferKind::Ability,
             id: print,
             ability_id: Some(
                 definition(print.unwrap())

@@ -259,7 +259,7 @@ impl Seat<'_> {
         let offer = &v.offers[index];
         if self.corp()
             || self.clicks != 1
-            || offer.kind != "run"
+            || offer.kind != OfferKind::Run
             || near_win(&v.runner, 3)
             || near_win(&v.corp, 3)
         {
@@ -290,7 +290,7 @@ impl Seat<'_> {
         let draw = v
             .offers
             .iter()
-            .position(|a| a.kind == "draw" && !a.secondary)?;
+            .position(|a| a.kind == OfferKind::Draw && !a.secondary)?;
         let cover = self.access_cover(name, 0);
         for &id in list.keys() {
             if id.card().kind != Kind::Agenda
@@ -442,7 +442,7 @@ impl Seat<'_> {
         self.view
             .offers
             .iter()
-            .position(|o| o.kind == "draw" && !o.early_answer)
+            .position(|o| o.kind == OfferKind::Draw && !o.early_answer)
     }
 
     /// A breach can cost grip and authorize operations that deal net damage

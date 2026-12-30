@@ -4,6 +4,7 @@ use crate::{
     tests::pilot::{Pilot, registered},
 };
 use serde_json::json;
+use trace7_rules::observation::OfferKind;
 use trace7_rules::{
     Phase,
     Side::{Corp, Runner},
@@ -49,7 +50,7 @@ fn shift(t: &mut Office, target: Option<(trace7_rules::Uid, bool)>) -> Vec<Offer
                 summary(&decisions)
             );
         }
-        if !matches!(a.kind, "continue" | "pass") {
+        if !matches!(a.kind, OfferKind::Continue) {
             decisions.push(a);
         }
     }
@@ -58,7 +59,7 @@ fn shift(t: &mut Office, target: Option<(trace7_rules::Uid, bool)>) -> Vec<Offer
 fn summary(decisions: &[Offer]) -> Vec<(&str, Option<&str>, Option<&str>)> {
     decisions
         .iter()
-        .map(|a| (a.kind, a.id.map(|p| p.name()), a.mode.as_deref()))
+        .map(|a| (a.kind.key(), a.id.map(|p| p.name()), a.mode.as_deref()))
         .collect()
 }
 fn first_turn(credits: i16, hand: &[&str], draws: &[&str]) -> (Office, Vec<Offer>) {

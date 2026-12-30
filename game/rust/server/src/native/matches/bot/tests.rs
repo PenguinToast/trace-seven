@@ -4,7 +4,9 @@ mod storage;
 mod variation;
 use super::super::fixed_game;
 use super::choose;
-use trace7_live::manual::observation::{Card as Seen, Observation, Offer, Player, Row, Server};
+use trace7_live::manual::observation::{
+    Card as Seen, Observation, Offer, OfferKind, PickPurpose, Player, Row, Server,
+};
 const ARCHITECT: u8 = 2;
 use crate::native::rooms::deck::opponent;
 use serde_json::Value;
@@ -68,7 +70,7 @@ fn position(side: Role, phase: &'static str) -> Observation {
     }
 }
 
-fn action(kind: &'static str) -> Offer {
+fn action(kind: OfferKind) -> Offer {
     Offer {
         kind,
         ..Default::default()
@@ -90,7 +92,7 @@ fn printed_ability(source: &Seen, mode: Option<&str>) -> Offer {
         ability_mode: ability.mode.and_then(|m| m.id),
         ability_order: ability.mode.and_then(|m| m.order),
         click_cost: i64::from(ability.cost.clicks().unwrap()),
-        ..action("ability")
+        ..action(OfferKind::Ability)
     }
 }
 
@@ -119,7 +121,10 @@ fn a_payout_uses_the_visible_counters_of_the_selected_copy() {
             ..Default::default()
         },
     ];
-    board.offers = vec![action("credit"), printed_ability(&board.rig[1], None)];
+    board.offers = vec![
+        action(OfferKind::Credit),
+        printed_ability(&board.rig[1], None),
+    ];
     assert_eq!(choose(&board, ARCHITECT), Ok(1));
     board.rig[1].counters.credit = 0;
     assert_eq!(choose(&board, ARCHITECT), Ok(0));
@@ -139,7 +144,7 @@ fn income_uses_the_larger_available_power_payout_before_the_ordinary_one() {
     source.counters.power = 5;
     board.offers = vec![
         printed_ability(&source, Some("gain")),
-        action("credit"),
+        action(OfferKind::Credit),
         printed_ability(&source, Some("return-resource")),
     ];
     board.servers.push(Server {
@@ -160,14 +165,14 @@ fn refill_survives_an_optional_run_and_trash_only_credits_do_not_count_as_income
     board.runner.clicks = 3;
     board.offers = vec![
         Offer {
-            kind: "play",
+            kind: OfferKind::Play,
             id: Some(id("azimat").unwrap()),
             credit_cost: 1,
             ..Default::default()
         },
-        action("credit"),
+        action(OfferKind::Credit),
         Offer {
-            kind: "play",
+            kind: OfferKind::Play,
             id: Some(id("carpe_diem").unwrap()),
             credit_cost: 1,
             ..Default::default()
@@ -181,18 +186,18 @@ fn refill_survives_an_optional_run_and_trash_only_credits_do_not_count_as_income
 #[test]
 fn never_repeat_a_free_ability_when_the_window_can_close() {
     let mut board = position(Role::Runner, "movement");
-    board.offers = vec![action("ability"), action("continue")];
+    board.offers = vec![action(OfferKind::Ability), action(OfferKind::Continue)];
     assert_eq!(choose(&board, ARCHITECT), Ok(1));
     board.offers = vec![
         Offer {
-            kind: "choice",
-            pick_purpose: Some("optional"),
+            kind: OfferKind::Choice,
+            pick_purpose: Some(PickPurpose::Optional),
             answer: Some(true),
             ..Default::default()
         },
         Offer {
-            kind: "choice",
-            pick_purpose: Some("optional"),
+            kind: OfferKind::Choice,
+            pick_purpose: Some(PickPurpose::Optional),
             answer: Some(false),
             ..Default::default()
         },
@@ -369,12 +374,12 @@ fn route_uses_the_visible_ice_and_the_actual_breaker_budget() {
     ];
     board.offers = vec![
         Offer {
-            kind: "run",
+            kind: OfferKind::Run,
             server: Some("rd".into()),
             ..Default::default()
         },
         Offer {
-            kind: "run",
+            kind: OfferKind::Run,
             server: Some("remote1".into()),
             ..Default::default()
         },
@@ -404,17 +409,17 @@ fn traces_defend_a_tie_and_conserve_an_unwinnable_bid() {
     });
     board.offers = vec![
         Offer {
-            kind: "choice",
+            kind: OfferKind::Choice,
             amount: Some(1),
             ..Default::default()
         },
         Offer {
-            kind: "choice",
+            kind: OfferKind::Choice,
             amount: Some(2),
             ..Default::default()
         },
         Offer {
-            kind: "choice",
+            kind: OfferKind::Choice,
             amount: Some(0),
             ..Default::default()
         },
@@ -442,19 +447,19 @@ fn a_lethal_steal_is_worth_taking_only_for_the_winning_points() {
     board.runner.hand_size = board.hand.len();
     board.offers = vec![
         Offer {
-            access: Some("leave"),
-            ..action("choice")
+            access: Some(trace7_live::manual::observation::AccessKind::Leave),
+            ..action(OfferKind::Choice)
         },
         Offer {
             id: Some(id("obokata_protocol").unwrap()),
-            access: Some("steal"),
+            access: Some(trace7_live::manual::observation::AccessKind::Steal),
             steal: Some(Steal {
                 cards: 4,
                 points: 3,
                 corp_copies: 0,
                 suppressed: false,
             }),
-            ..action("choice")
+            ..action(OfferKind::Choice)
         },
     ];
     assert_eq!(choose(&board, ARCHITECT), Ok(0));
@@ -481,7 +486,7 @@ fn a_lethal_steal_is_worth_taking_only_for_the_winning_points() {
 fn the_payer_and_the_remaining_grip_change_which_toll_is_safe() {
     let toll = |value| Offer {
         toll: Some(value),
-        ..action("choice")
+        ..action(OfferKind::Choice)
     };
     let mut board = position(Role::Corp, "encounter-ice");
     board.runner.hand_size = 1;
@@ -555,13 +560,13 @@ fn an_extra_paid_break_only_values_eligible_live_rows() {
     board.offers = vec![
         Offer {
             answer: Some(false),
-            ..action("choice")
+            ..action(OfferKind::Choice)
         },
         Offer {
             answer: Some(true),
             credit_cost: 1,
             interaction: Some(Interaction::ExtraBreak { eligible: vec![1] }),
-            ..action("choice")
+            ..action(OfferKind::Choice)
         },
     ];
     assert_eq!(choose(&board, ARCHITECT), Ok(0));
@@ -589,14 +594,14 @@ fn an_optional_run_uses_only_the_offered_routes_and_the_remaining_budget() {
     board.offers = vec![
         Offer {
             answer: Some(false),
-            pick_purpose: Some("run"),
-            ..action("choice")
+            pick_purpose: Some(PickPurpose::Run),
+            ..action(OfferKind::Choice)
         },
         Offer {
             answer: Some(true),
-            pick_purpose: Some("run"),
+            pick_purpose: Some(PickPurpose::Run),
             run_targets: vec!["hq".into()],
-            ..action("choice")
+            ..action(OfferKind::Choice)
         },
     ];
     // An empty HQ has no card to access. Empty Archives still has
@@ -634,18 +639,18 @@ fn taking_a_tag_for_access_respects_the_limit_and_the_post_run_bank() {
     board.offers = vec![
         Offer {
             answer: Some(false),
-            ..action("choice")
+            ..action(OfferKind::Choice)
         },
         Offer {
             answer: Some(true),
-            pick_purpose: Some("optional"),
-            ..action("choice")
+            pick_purpose: Some(PickPurpose::Optional),
+            ..action(OfferKind::Choice)
         },
     ];
     assert_eq!(choose(&board, ARCHITECT), Ok(0));
     board.runner.credits += 1;
     assert_eq!(choose(&board, ARCHITECT), Ok(1));
-    board.offers[1].pick_purpose = Some("accessLimit");
+    board.offers[1].pick_purpose = Some(PickPurpose::AccessLimit);
     assert_eq!(choose(&board, ARCHITECT), Ok(0));
 }
 
@@ -681,14 +686,14 @@ fn prefers_the_cheapest_complete_quote_and_breaks_lethal_rows_first() {
     });
     board.offers = vec![
         Offer {
-            kind: "dynamic-ability",
+            kind: OfferKind::DynamicAbility,
             auto_break: true,
             credit_cost: 4,
             ..Default::default()
         },
-        action("continue"),
+        action(OfferKind::Continue),
         Offer {
-            kind: "dynamic-ability",
+            kind: OfferKind::DynamicAbility,
             auto_break: true,
             credit_cost: 2,
             ..Default::default()
@@ -697,7 +702,7 @@ fn prefers_the_cheapest_complete_quote_and_breaks_lethal_rows_first() {
     assert_eq!(choose(&board, ARCHITECT), Ok(2));
     board.offers = vec![
         Offer {
-            kind: "choice",
+            kind: OfferKind::Choice,
             sub_index: Some(0),
             row: Row {
                 effect: Consequence {
@@ -709,7 +714,7 @@ fn prefers_the_cheapest_complete_quote_and_breaks_lethal_rows_first() {
             ..Default::default()
         },
         Offer {
-            kind: "choice",
+            kind: OfferKind::Choice,
             sub_index: Some(1),
             row: Row {
                 effect: Consequence {
@@ -758,18 +763,18 @@ fn can_win_this_turn_before_starting_a_second_score_window() {
     ];
     board.offers = vec![
         Offer {
-            kind: "advance",
+            kind: OfferKind::Advance,
             id: Some(id("above_the_law").unwrap()),
             card: Some("a".into()),
             ..Default::default()
         },
         Offer {
-            kind: "advance",
+            kind: OfferKind::Advance,
             id: Some(id("above_the_law").unwrap()),
             card: Some("b".into()),
             ..Default::default()
         },
-        action("credit"),
+        action(OfferKind::Credit),
     ];
     assert_eq!(choose(&board, ARCHITECT), Ok(1));
 }
@@ -802,14 +807,14 @@ fn forecast_reserves_the_second_operation_cost_and_requires_a_flatline() {
     board.runner.tags = 0;
     board.offers = vec![
         Offer {
-            kind: "play",
+            kind: OfferKind::Play,
             id: Some(id("hedge_fund").unwrap()),
             card: Some("money".into()),
             credit_cost: 5,
             ..Default::default()
         },
         Offer {
-            kind: "play",
+            kind: OfferKind::Play,
             id: Some(id("distributed_tracing").unwrap()),
             card: Some("tag".into()),
             credit_cost: 3,
@@ -862,14 +867,14 @@ fn a_jack_out_between_hits_only_counts_rows_still_to_fire() {
     });
     board.offers = vec![
         Offer {
-            kind: "choice",
-            pick_purpose: Some("jackOut"),
+            kind: OfferKind::Choice,
+            pick_purpose: Some(PickPurpose::JackOut),
             answer: Some(false),
             ..Default::default()
         },
         Offer {
-            kind: "choice",
-            pick_purpose: Some("jackOut"),
+            kind: OfferKind::Choice,
+            pick_purpose: Some(PickPurpose::JackOut),
             answer: Some(true),
             ..Default::default()
         },
@@ -922,13 +927,13 @@ fn priced_runs_reserve_the_played_card_and_tally_damage_across_layers() {
     }];
     board.offers = vec![
         Offer {
-            kind: "play",
+            kind: OfferKind::Play,
             id: Some(id("jailbreak").unwrap()),
             credit_cost: 1,
             run_targets: vec!["rd".into()],
             ..Default::default()
         },
-        action("credit"),
+        action(OfferKind::Credit),
     ];
     for level in 0..=ARCHITECT {
         assert_eq!(choose(&board, level), Ok(1));

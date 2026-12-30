@@ -739,9 +739,9 @@ impl Game {
             {
                 use trace7_cards::behavior::Naming;
                 name_purpose = match hint {
-                    Naming::Archives => Some("nameDiscard"),
-                    Naming::Heap => Some("nameHeap"),
-                    Naming::ArchivesExceptSource => Some("nameArchives"),
+                    Naming::Archives => Some(PickPurpose::NameDiscard),
+                    Naming::Heap => Some(PickPurpose::NameHeap),
+                    Naming::ArchivesExceptSource => Some(PickPurpose::NameArchives),
                     _ => None,
                 };
             }
@@ -1051,7 +1051,7 @@ impl Game {
                                 )
                             )
                         }) {
-                            Some("hostEvent")
+                            Some(PickPurpose::HostEvent)
                         } else {
                             name_purpose
                         };

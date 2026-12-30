@@ -72,9 +72,9 @@ impl Seat<'_> {
         }
         let acts = &v.offers;
         let chosen = &acts[first];
-        let income = |a: &Offer| a.kind != "ability" && self.joint_income(a);
+        let income = |a: &Offer| a.kind != OfferKind::Ability && self.joint_income(a);
         let prep = |a: &Offer| {
-            a.kind == "play"
+            a.kind == OfferKind::Play
                 && printed(a).is_some_and(|p| matches!(p.kind, Kind::Agenda | Kind::Ice))
                 && a.server.as_deref().is_some_and(|s| remote(self.server(s)))
         };
@@ -174,7 +174,7 @@ impl Seat<'_> {
         let v = self.view;
         let a = &v.offers[index];
         if self.opponent.is_none()
-            || a.kind != "advance"
+            || a.kind != OfferKind::Advance
             || !agenda(a)
             || cost(a) != 1
             || action_clicks(a) != 1
@@ -243,7 +243,7 @@ impl Seat<'_> {
         let wage = v
             .offers
             .iter()
-            .position(|b| b.kind == "credit" && legal(b))?;
+            .position(|b| b.kind == OfferKind::Credit && legal(b))?;
         Some(self.fund_corp_action(wage).unwrap_or(wage))
     }
 
@@ -328,7 +328,7 @@ impl Seat<'_> {
             .enumerate()
             .filter(|&(i, a)| {
                 legal(a)
-                    && a.kind == "play"
+                    && a.kind == OfferKind::Play
                     && cost(a) == 0
                     && a.card.as_ref() == Some(&target.uid)
                     && ranks[i] > 0.

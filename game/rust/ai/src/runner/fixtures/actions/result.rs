@@ -209,11 +209,12 @@ fn trashing_an_upgrade_leaves_its_steal_tax_only_until_the_run_ends() {
                 break;
             }
             let v = p.observe();
-            if v.offers
-                .iter()
-                .any(|a| a.pick_purpose == Some("access") && a.card.as_ref() == Some(&handle))
-            {
-                p.choose(|a| a.pick_purpose == Some("access") && a.card.as_ref() == Some(&handle));
+            if v.offers.iter().any(|a| {
+                a.pick_purpose == Some(PickPurpose::Access) && a.card.as_ref() == Some(&handle)
+            }) {
+                p.choose(|a| {
+                    a.pick_purpose == Some(PickPurpose::Access) && a.card.as_ref() == Some(&handle)
+                });
             } else if v.accessing.as_ref().and_then(Visible::print) == Some(agenda)
                 && v.offers.iter().any(|a| a.access.is_some())
             {
@@ -233,7 +234,14 @@ fn trashing_an_upgrade_leaves_its_steal_tax_only_until_the_run_ends() {
                     .unwrap();
                 assert_eq!(site["persistentUpgrades"], json!([name]));
                 checked = true;
-                p.choose(|a| a.access == Some(if tax.copy { "leave" } else { "steal" }));
+                p.choose(|a| {
+                    a.access
+                        == Some(if tax.copy {
+                            AccessKind::Leave
+                        } else {
+                            AccessKind::Steal
+                        })
+                });
             } else if p.game.actions().contains(&Action::Continue) {
                 p.pass();
             } else if p.game.side == Runner {

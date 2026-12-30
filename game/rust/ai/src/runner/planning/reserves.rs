@@ -221,7 +221,7 @@ impl Seat<'_> {
                 .view
                 .offers
                 .iter()
-                .position(|a| a.kind == "play" && rules(a).is_some_and(host))
+                .position(|a| a.kind == OfferKind::Play && rules(a).is_some_and(host))
         {
             return Some(i);
         }
@@ -230,7 +230,7 @@ impl Seat<'_> {
                 .view
                 .offers
                 .iter()
-                .position(|a| a.kind == "ability" && rules(a).is_some_and(host));
+                .position(|a| a.kind == OfferKind::Ability && rules(a).is_some_and(host));
         }
         let focus = self.view.focus.as_ref()?;
         if !host(rules(focus)?) {
@@ -329,7 +329,7 @@ impl Seat<'_> {
     pub(in crate::runner) fn disrupt_grid(&self) -> Option<usize> {
         let list = self.opponent?;
         for (index, a) in self.view.offers.iter().enumerate() {
-            if a.kind != "run" || a.id.is_some() {
+            if a.kind != OfferKind::Run || a.id.is_some() {
                 continue;
             }
             let Some(name) = a.server.as_deref() else {
@@ -380,7 +380,12 @@ impl Seat<'_> {
                 continue;
             }
             if needed > 0 {
-                let Some(credit) = self.view.offers.iter().position(|a| a.kind == "credit") else {
+                let Some(credit) = self
+                    .view
+                    .offers
+                    .iter()
+                    .position(|a| a.kind == OfferKind::Credit)
+                else {
                     continue;
                 };
                 // Use the same repeatable, unconditional income as the

@@ -1,6 +1,7 @@
 //! Test timing through the actual paid windows and bot's seat. Runner
 //! clicks and passes are scripted to keep each Corp decision reproducible.
 use super::office::Office;
+use trace7_rules::observation::AccessKind;
 use trace7_rules::{
     Action, Phase,
     Side::{Corp, Runner},
@@ -107,8 +108,13 @@ fn runner_pays_for_trashing_an_unrezzed_campaign_before_the_corp_spends() {
         }
         if t.game.side == Corp {
             t.step();
-        } else if t.observe().offers.iter().any(|a| a.access == Some("trash")) {
-            t.choose(|a| a.access == Some("trash"));
+        } else if t
+            .observe()
+            .offers
+            .iter()
+            .any(|a| a.access == Some(AccessKind::Trash))
+        {
+            t.choose(|a| a.access == Some(AccessKind::Trash));
             trash = true;
         } else {
             pass(&mut t);
