@@ -110,10 +110,11 @@ impl Game {
     }
 }
 
-fn other_remote(g: &Game, uid: Uid) -> Option<&str> {
+fn other_remote(g: &Game, previous: InstallSite) -> Option<&str> {
+    let original = install_site(g, previous);
     g.servers
         .iter()
-        .find(|s| !run::central(&s.id) && !s.root.iter().chain(&s.ice).any(|p| p.uid == uid))
+        .find(|s| !run::central(&s.id) && Some(s.id.as_str()) != original)
         .map(|s| s.id.as_str())
         .or_else(|| g.can_create_remote().then_some("new"))
 }
@@ -944,9 +945,9 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
                 }
             }
         }
-        InstallInOtherRemote(uid) => {
+        InstallInOtherRemote(previous) => {
             let start = out.len();
-            if let Some(other) = other_remote(g, uid) {
+            if let Some(other) = other_remote(g, previous) {
                 out.extend(
                     g.corp
                         .hand
@@ -2298,8 +2299,8 @@ pub(crate) fn apply(
             }
             Ok(())
         }
-        (InstallInOtherRemote(uid), Some(Select(next))) => {
-            let site = other_remote(g, uid)
+        (InstallInOtherRemote(previous), Some(Select(next))) => {
+            let site = other_remote(g, previous)
                 .ok_or("Missing alternate server")?
                 .to_owned();
             super::orders::install_at(g, source, next, site, None)

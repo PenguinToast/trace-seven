@@ -198,6 +198,10 @@ impl Run {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub(super) struct Active {
+    /// The reduction already in force when this breach began. Earlier
+    /// saves stored only the running total on the access window.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) penalty: Option<usize>,
     /// The contribution already included in the quota, including zero.
     /// Older saves remember only the remaining accesses.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1373,8 +1377,13 @@ pub(super) fn next(g: &mut Game) -> Result<()> {
         .count();
     // Apply any reduction to the whole breach. The Runner may choose any
     // eligible card until the only cards left are those to skip.
-    let left = (choices.len() + hidden).saturating_sub(r.access_penalty);
-    if r.access_penalty != 0 && left == 0 {
+    let penalty = r
+        .active_breach
+        .as_ref()
+        .and_then(|b| b.penalty)
+        .unwrap_or(r.access_penalty);
+    let left = (choices.len() + hidden).saturating_sub(penalty);
+    if penalty != 0 && left == 0 {
         return complete(g);
     }
     let total = r.index + left;

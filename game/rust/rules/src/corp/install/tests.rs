@@ -592,6 +592,30 @@ fn score(g: &mut Game, print: &str) {
 }
 
 #[test]
+fn a_paused_install_sequence_reads_both_the_original_copy_and_its_committed_site() {
+    use serde_json::json;
+    let mut g = table();
+    let first = incoming(&mut g, "pad_campaign");
+    g.corp.hand[1].id = id("palisade").unwrap();
+    let ice = g.corp.hand[1].uid;
+    score(&mut g, "director_haas_pet_project");
+    g.apply(Action::Select(first)).unwrap();
+    let pick = Action::Select(ice);
+    let mut key = None;
+    for previous in [json!(first), json!({"site":{"Remote":1}})] {
+        let wire = json!({"Corp":{"BuildRemote":{"previous":previous, "left":2}}});
+        g.prompt.as_mut().unwrap().effect = serde_json::from_value(wire.clone()).unwrap();
+        let mut m = restore(&g);
+        assert_eq!(json!(m.prompt.unwrap().effect), wire);
+        assert_eq!(m.fixed_install(&pick), Some((ice, "remote1", 0)));
+        let terms = json!(m.offer_terms(&pick));
+        assert_eq!(key.get_or_insert(terms.clone()), &terms);
+        m.apply(pick.clone()).unwrap();
+        assert_eq!(m.server("remote1").unwrap().ice[0].uid, ice);
+    }
+}
+
+#[test]
 fn an_unaffordable_existing_remote_leaves_only_the_new_remote() {
     let mut g = table();
     let guard = install(&mut g, "architect");

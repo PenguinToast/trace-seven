@@ -343,6 +343,13 @@ Reader `56f527193` preceded the writer. The [recovery test](rules/src/run/tests/
 loads a credited award, adds a row and checks the original breaker after a
 nested encounter on the same ice and a restore.
 
+Bit 16 protects a breach's captured reduction and the encounter numbering
+of an older saved access. An untouched window needs neither field. Roll out
+read support before recording either. Install sequences also accept a
+[server](cards/src/orders.rs) in place of the earlier physical card when
+placement has already fixed the destination. A new server cannot inherit
+a removed server's remaining installs.
+
 The [access window](rules/src/run/breach.rs) consumes a next-access
 grant when it matches, including a number that will be checked only if
 its owner gets to reveal the card. Ongoing effects remain with their

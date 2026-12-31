@@ -197,7 +197,7 @@ impl Offer {
             CorpEffect::InstallAtSubject(target) => {
                 if g.side.is_corp()
                     && let Some(p) = g.prompt
-                    && let Some(site) = crate::corp_extra::subject_server(g, target)
+                    && let Some(site) = crate::corp_extra::install_site(g, target)
                     && let Some(quote) = orders::install::quoted_sites(g, p.source, uid, None)
                         .find(|(name, _)| name == site)
                 {

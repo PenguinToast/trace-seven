@@ -7,7 +7,7 @@ use crate::{Action, Effect, Event, Game, Kind, Piece, Result, Side::Corp, Uid, d
 use trace7_cards::{
     CorpEffect::{self, *},
     Cost,
-    orders::{Batch as Group, Search},
+    orders::{Batch as Group, InstallSite, Search},
 };
 
 /// Smart policy may submit a forced answer to a live, legal Corp prompt.
@@ -457,14 +457,23 @@ pub(crate) fn installable_ice(g: &Game) -> impl Iterator<Item = &Piece> {
         .filter(|p| p.id.card().kind == Kind::Ice && g.install_destinations(p).next().is_some())
 }
 
-fn building_site(g: &Game, previous: Option<Uid>) -> Option<&str> {
+/// The first pick can precede even the choice of server. A site already
+/// bound at placement can expire, but can never follow a moved card.
+pub(crate) fn install_site(g: &Game, previous: InstallSite) -> Option<&str> {
     match previous {
-        None => Some("new"),
-        Some(uid) => subject_server(g, uid),
+        InstallSite::Incoming(uid) => subject_server(g, uid),
+        InstallSite::Bound { site } => g.server(&site.id()).map(|s| s.id.as_str()),
     }
 }
 
-fn build_candidates(g: &Game, previous: Option<Uid>) -> impl Iterator<Item = &Piece> {
+fn building_site(g: &Game, previous: Option<InstallSite>) -> Option<&str> {
+    match previous {
+        None => Some("new"),
+        Some(site) => install_site(g, site),
+    }
+}
+
+fn build_candidates(g: &Game, previous: Option<InstallSite>) -> impl Iterator<Item = &Piece> {
     let destination = building_site(g, previous);
     g.corp.hand.iter().chain(&g.corp.discard).filter(move |p| {
         matches!(
@@ -827,8 +836,8 @@ pub(crate) fn options(g: &Game, source: Uid, effect: CorpEffect, out: &mut Vec<A
             out.push(Action::CorpChoice(orders::Choice::Decline));
             return;
         }
-        InstallAtSubject(uid) => {
-            if let Some(site) = subject_server(g, uid) {
+        InstallAtSubject(previous) => {
+            if let Some(site) = install_site(g, previous) {
                 out.extend(
                     g.corp
                         .hand
@@ -1671,7 +1680,7 @@ pub(crate) fn apply(
                         Corp,
                         source,
                         &[Effect::Corp(BuildRemote {
-                            previous: Some(uid),
+                            previous: Some(InstallSite::Incoming(uid)),
                             left: left - 1,
                         })],
                     )?;
@@ -1918,7 +1927,7 @@ pub(crate) fn apply(
                 }
             }
             Some(Action::Select(uid)) => {
-                let site = subject_server(g, origin)
+                let site = install_site(g, origin)
                     .ok_or("Missing installation server")?
                     .to_owned();
                 return orders::install::install_at(g, source, uid, site, None);

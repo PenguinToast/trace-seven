@@ -1272,7 +1272,7 @@ pub enum Selection {
     RevealToHq(u8),
     OrderTop(u8),
     DerezCopies(u16),
-    InstallInOtherRemote(u32),
+    InstallInOtherRemote(crate::orders::InstallSite),
     Swap,
     SwapIn(u32),
     SwapApproached,
