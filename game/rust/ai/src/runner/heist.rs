@@ -221,13 +221,11 @@ impl Seat<'_> {
             let Some(id) = self.memory.knowledge.known_root(&asset.uid) else {
                 continue;
             };
-            let Some(price) = id.card().trash else {
+            let Some(price) = self.trash_price(asset, id, true) else {
                 continue;
             };
-            let short = i64::from(price)
-                - self.credits
-                - self.trash_credits(id, true)
-                - self.view.corp.bad_pub;
+            let short =
+                price - self.credits - self.trash_credits(id, true) - self.view.corp.bad_pub;
             if short > 0
                 && short < self.clicks
                 && self

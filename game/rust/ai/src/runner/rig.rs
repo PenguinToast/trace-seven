@@ -134,16 +134,17 @@ impl BreakTarget for Layer<'_> {
 
 impl Seat<'_> {
     /// An offered activation includes run-wide effects and the exact
-    /// price pinned to the recording. Outside this encounter only local,
-    /// publicly active server taxes are known.
-    pub(super) fn combined_fee(&self, tool: &Seen, ice: &Seen, minimum: i64) -> i64 {
+    /// price pinned to the recording. Later encounters use resolved
+    /// taxes on this run and the public modifiers of the attacked server.
+    pub(super) fn combined_fee(&self, tool: &Seen, ice: &Seen, minimum: i64, current: bool) -> i64 {
         use trace7_rules::observation::Interaction;
-        if self
-            .view
-            .run
-            .as_ref()
-            .and_then(|r| r.ice.as_ref())
-            .is_some_and(|p| p.uid == ice.uid)
+        if current
+            && self
+                .view
+                .run
+                .as_ref()
+                .and_then(|r| r.ice.as_ref())
+                .is_some_and(|p| p.uid == ice.uid)
             && let Some(cost) = self.view.offers.iter().find_map(|a| {
                 if a.kind == OfferKind::Ability
                     && a.card.as_deref() == Some(&tool.uid)
@@ -161,24 +162,9 @@ impl Seat<'_> {
         {
             return cost;
         }
-        self.break_surcharge(ice)
+        i64::from(self.view.projected_breaker_tax(ice, current))
     }
 
-    pub(super) fn break_surcharge(&self, ice: &Seen) -> i64 {
-        self.view
-            .servers
-            .iter()
-            .find(|s| s.ice.iter().any(|p| p.uid == ice.uid))
-            .into_iter()
-            .flat_map(|s| &s.root)
-            .filter_map(|p| p.rezzed_text())
-            .flat_map(|d| d.modifiers)
-            .filter_map(|m| match m {
-                Modifier::BreakFeeHere(fee) => Some(i64::from(*fee)),
-                _ => None,
-            })
-            .sum()
-    }
     pub(super) fn supports_layer(
         &self,
         tool: &Seen,
@@ -457,10 +443,9 @@ impl Seat<'_> {
         for &id in list.keys() {
             let n = usize::from(self.memory.knowledge.copies(Some(list), id));
             total += n;
-            if id
-                .card()
-                .trash
-                .is_some_and(|fee| i64::from(fee) <= cash + self.trash_credits(id, false))
+            if self
+                .pile_trash_price(id)
+                .is_some_and(|fee| fee <= cash + self.trash_credits(id, false))
             {
                 targets += n;
             }

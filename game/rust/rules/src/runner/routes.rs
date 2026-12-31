@@ -369,7 +369,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             } else {
                 None
             };
-            let mut found = g.edit_deck(Runner).remove(slot);
+            let mut found = g.take_deck_at(Runner, slot);
             g.shuffle(Runner);
             found.faceup = true;
             if direct {

@@ -31,7 +31,7 @@ impl Seat<'_> {
             return false;
         };
         if !self.has_grip_breaker()
-            || !self.with_steal_scope(StealScope::NextRunnerTurn, |attack| {
+            || !self.with_access_scope(AccessScope::NextRunnerTurn, |attack| {
                 crate::prizes::SiteTax::installed(site).permits(attack, agenda, false, Some(text))
             })
         {

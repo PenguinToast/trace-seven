@@ -127,9 +127,10 @@ impl Seat<'_> {
                 } else {
                     4. * points as f64
                 };
-            } else if !self.steal_window().protects_copies(id)
-                && (installed || !archives)
-                && card.trash.is_some_and(|n| i64::from(n) <= credits)
+            } else if (installed || !archives)
+                && self
+                    .trash_price(p, id, installed)
+                    .is_some_and(|n| n <= credits)
             {
                 if near_win(r, bonus) {
                     return Win;

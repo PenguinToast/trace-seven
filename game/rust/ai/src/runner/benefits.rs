@@ -213,7 +213,13 @@ impl Seat<'_> {
                     return None;
                 }
                 let tool = self.rig().find(|p| a.card.as_ref() == Some(&p.uid))?;
-                let breaker = rules(tool)?.breaker?;
+                let d = rules(tool)?;
+                let breaker = self.break_conditions(EarlierBreaks::default()).quote(
+                    d,
+                    d.breaker?,
+                    self.rig().filter_map(|p| p.id),
+                    0,
+                );
                 let current = tool.strength?;
                 self.layers()
                     .filter(|ice| ice.rezzed && matches_class(ice, breaker.class))

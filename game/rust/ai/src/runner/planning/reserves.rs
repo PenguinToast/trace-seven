@@ -276,7 +276,10 @@ impl Seat<'_> {
     /// move into the Corp's next install-and-score window.
     pub(in crate::runner) fn score_denial(&self, site: &Server, cash: i64) -> f64 {
         let Some(list) = self.opponent else { return 0. };
-        let payable = |id: PrintId| id.card().trash.is_some_and(|n| i64::from(n) <= cash);
+        let payable = |id: PrintId| {
+            self.projected_trash_price(id, Some(site))
+                .is_some_and(|n| n <= cash)
+        };
         if site.root.iter().any(|p| {
             p.print().is_some_and(|id| {
                 local_discount(id) && self.trash_price(p, id, true).is_some_and(|fee| fee <= cash)

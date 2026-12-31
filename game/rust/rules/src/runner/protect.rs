@@ -318,12 +318,7 @@ impl Batch {
             )?;
         }
         if !self.grip.is_empty() {
-            let hand: Vec<_> = g
-                .runner
-                .hand
-                .extract_if(.., |p| self.grip.contains(&p.uid))
-                .collect();
-            g.runner_state.check_grip |= !hand.is_empty() && g.runner.hand.is_empty();
+            let hand = g.extract_grip(|p| self.grip.contains(&p.uid));
             g.trash_grip_batch(hand)?;
         }
         Ok(())

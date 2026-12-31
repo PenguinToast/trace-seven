@@ -972,7 +972,9 @@ pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) ->
             };
             g.phase = Phase::Response;
             g.ask(Corp, Corp, source, Effect::Corp(effect)).unwrap();
-            g
+            // Import the legacy declaration through the checkpoint reader.
+            // The rez schedules it. The derez binds it to this question.
+            pending(g, seed, stack)
         } else if let Body::Run(question) = &stage.instruction {
             question.resume(g, seed, stack, source, &archive)
         } else {

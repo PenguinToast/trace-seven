@@ -2,6 +2,7 @@ use super::*;
 use std::sync::Arc;
 use trace7_cards::behavior::{Damage, DamageReport};
 
+mod departure;
 mod heap;
 mod legacy;
 pub use legacy::RecoveryStop;
@@ -992,12 +993,18 @@ impl Game {
         Ok(Piece::issued(uid, id))
     }
 
-    pub(crate) fn create_event(&mut self, id: PrintId) -> Result<Uid> {
+    pub(crate) fn created_event(&mut self, id: PrintId) -> Result<Piece> {
         if id.card().kind != Kind::Event {
             return Err("Expected a Runner event");
         }
         let mut card = self.create_copy(id)?;
         card.created = true;
+        Ok(card)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn create_event(&mut self, id: PrintId) -> Result<Uid> {
+        let card = self.created_event(id)?;
         let uid = card.uid;
         self.runner.hand.push(card);
         Ok(uid)
@@ -1080,7 +1087,7 @@ impl Game {
 
     /// Use at the point of mutation. A return followed by a draw can
     /// leave the deck the same size and still change the Runner's offer.
-    pub(crate) fn edit_deck(&mut self, seat: Side) -> &mut Vec<Piece> {
+    fn edit_deck(&mut self, seat: Side) -> &mut Vec<Piece> {
         if seat == Side::Runner {
             self.runner_state.stack.changed();
         }
@@ -1130,23 +1137,10 @@ impl Game {
         self.return_hand(seat, 0);
         self.shuffle(seat);
     }
-    fn return_hand(&mut self, seat: Side, fixed: usize) {
-        let mut hand = self.player_mut(seat).hand.split_off(fixed);
-        if hand.iter().any(|p| p.created) {
-            hand = hand
-                .into_iter()
-                .filter_map(|p| self.deck_entry(p, Location::Hand))
-                .collect();
-        }
-        self.next_handle += hand.len() as u64;
-        self.player_mut(seat)
-            .deck
-            .splice(0..0, hand.into_iter().rev());
-    }
     /// Opening-stack abilities resolve on the shuffled deck before drawing.
     /// Mulligans only repeat the normal deal, never the identity setup.
     pub(crate) fn open_stack(&mut self, seat: Side) -> Result<()> {
-        self.return_hand(seat, self.kept_opening(seat));
+        self.return_opening(seat, self.kept_opening(seat));
         self.shuffle_deck(seat);
         self.opening_triggers(seat)
     }
@@ -1192,7 +1186,7 @@ impl Game {
 
     pub(crate) fn deal(&mut self, seat: Side) -> Result<()> {
         let fixed = self.kept_opening(seat);
-        self.return_hand(seat, fixed);
+        self.return_opening(seat, fixed);
         self.shuffle_deck(seat);
         let opening = self.opening_size(seat);
         self.draw(seat, opening - fixed)
@@ -1203,8 +1197,7 @@ impl Game {
             let cards = self.corp.hand.iter().map(|p| p.uid).collect();
             return self.trash_hq_group(cards, HqTrash::Private);
         }
-        let hand = std::mem::take(&mut self.runner.hand);
-        self.runner_state.check_grip |= !hand.is_empty();
+        let hand = self.extract_grip(|_| true);
         self.trash_grip_batch(hand)
     }
 
@@ -1438,19 +1431,13 @@ impl Game {
         }
         let next = self.next_handle;
         self.next_handle += n as u64;
+        // A draw advances a known stack prefix. Other deck mutations
+        // invalidate it. Both end references before issuing new handles.
+        for index in 0..n {
+            let card = Source::from(&self.player(seat).deck[index]);
+            self.left_pile(card, &Location::Deck);
+        }
         if seat == Side::Runner && n > 0 {
-            // A draw bypasses take_from_slot. End any outstanding reference
-            // to the object that just entered the stack before rotating it.
-            if self
-                .queue
-                .iter()
-                .any(|task| !task.runner_observers().is_empty())
-            {
-                for index in 0..n {
-                    let source = Source::from(&self.runner.deck[index]);
-                    self.lose_observer(source, crate::triggers::Loss::LeftZone);
-                }
-            }
             self.runner_state.stack.drew(n);
         }
         // Capture the actual draw after filters and draw limits, before
@@ -2235,13 +2222,12 @@ impl Game {
                 .iter()
                 .position(|p| p.uid == uid)
                 .ok_or("Missing damage selection")?;
-            let card = self.runner.hand.remove(i);
+            let card = self.take_hand_at(Side::Runner, i);
             if actor == Side::Corp {
                 first_faction_trash |= self.note_faction_trash(card.id);
             }
             self.place_grip_loss(card, hit, removed == Some(uid));
         }
-        self.runner_state.check_grip |= self.runner.hand.is_empty();
         // Queue the active player's reactions last so they resolve first
         // even through a decision. Trash and damage share this window.
         let corp = self.damage_observers(kind, actor, first_faction_trash);
@@ -2307,7 +2293,6 @@ impl Game {
             servers,
             ..
         } = self;
-        self.runner_state.check_grip |= runner.hand.len() == 1 && runner.hand[0].uid == uid;
         // Resolve the original zone together with the physical copy. Only
         // leaving play turns a double-sided card back to its deck face.
         use crate::Location::{Deck, Discard, Hand, Hosted, Installed, Resolving};
@@ -2345,9 +2330,6 @@ impl Game {
                 })
             })
             .ok_or("Missing physical copy")?;
-        // A new move retires this pending destination even if the same
-        // physical copy later comes back to the very same pile.
-        self.runner_state.staged_heap.retain(|t| t.uid != uid);
         let from_deck = matches!(from, Deck);
         p.condition = false;
         if from_deck && p.id.card().side == Side::Runner {
@@ -2355,8 +2337,8 @@ impl Game {
         }
         let in_play = matches!(from, Installed(_) | Hosted)
             || self.current.is_some_and(|active| active.source == uid);
-        if !in_play && matches!(from, Hand | Discard | Resolving | Deck) {
-            self.lose_observer(Source::from(&p), crate::triggers::Loss::LeftZone);
+        if !in_play {
+            self.left_pile(Source::from(&p), &from);
         }
         if in_play {
             // A heap reinstall can keep both the old turn and the public

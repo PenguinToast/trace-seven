@@ -2,7 +2,7 @@
 //! Only the outstanding components participate in affordability and debit.
 use super::*;
 mod limits;
-pub use limits::{StealLimits, StealScope, StealWindow};
+pub use limits::{StealLimits, StealWindow};
 
 #[derive(Default)]
 pub struct Taxes {
@@ -106,7 +106,7 @@ impl StealQuote {
 impl Game {
     pub fn cannot_steal(&self, p: &Piece, taxes: &Taxes) -> bool {
         !StealLimits::capture(self, Some(p.uid))
-            .at(StealScope::Access)
+            .at(AccessScope::Access)
             .permits(
                 p.id,
                 self.corp.discard.iter().any(|q| q.uid == p.uid),

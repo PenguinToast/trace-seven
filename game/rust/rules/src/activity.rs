@@ -1339,7 +1339,7 @@ impl Game {
                     .flat_map(EventRef::receipts),
             )
             .chain(
-                self.delayed_derezzes()
+                self.waiting_derezzes()
                     .filter_map(|d| d.scope.as_ref())
                     .flat_map(Scope::receipts),
             )

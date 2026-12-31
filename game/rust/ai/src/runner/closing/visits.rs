@@ -132,7 +132,11 @@ impl Pool {
 impl Breach {
     fn approach(mut self, pass: Spend, route: Option<&Route<'_>>) -> Option<Self> {
         if let Some(route) = route {
-            (self.funds, self.clicks) = route.at_access();
+            let (mut arrival, clicks) = route.at_access();
+            arrival.trashed = self.funds.trashed;
+            arrival.restricted_spent = self.funds.restricted_spent;
+            self.funds = arrival;
+            self.clicks = clicks;
         } else {
             self.clicks -= pass.clicks;
             self.funds.cash -= pass.credits;

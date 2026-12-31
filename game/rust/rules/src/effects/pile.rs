@@ -644,7 +644,8 @@ fn finish(g: &mut Game, source: Uid, rule: RunnerPile) -> Result<()> {
                 cards.swap(slot, i);
             }
             if bottom {
-                g.edit_deck(crate::Side::Runner).rotate_left(count as usize);
+                g.reorder_deck(crate::Side::Runner)
+                    .rotate_left(count as usize);
             }
         }
         ShuffleHeld(_) => {
@@ -773,8 +774,8 @@ pub(super) fn resolve(g: &mut Game, source: Uid, rule: RunnerPile, action: Actio
             Ok(())
         }
         Action::Name(id) if rule == CreateEvents && event_choices(g).contains(&id) => {
-            let uid = g.create_event(id)?;
-            g.host_hidden(source, uid)?;
+            let card = g.created_event(id)?;
+            g.host_card(card, source, false)?;
             begin(g, source, rule)
         }
         Action::Answer(false) if optional(rule) => finish(g, source, rule),
@@ -949,10 +950,8 @@ pub(super) fn resolve(g: &mut Game, source: Uid, rule: RunnerPile, action: Actio
             }
             BottomProgram => g.place_discard_on_deck(Runner, uid, true),
             Look(_) => {
-                let mut p = g.take(uid)?;
-                p.faceup = false;
-                g.rotate(&mut p);
-                g.edit_deck(crate::Side::Runner).push(p);
+                let p = g.take(uid)?;
+                g.place_in_deck(p, true);
                 g.ordered_placement(Runner, Runner, true, None);
                 Ok(())
             }

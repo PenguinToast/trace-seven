@@ -247,6 +247,14 @@ impl<'a> Aid<'a> {
                 pump: if matches!(restriction, Restriction::Type(_)) {
                     let (amount, price) = d
                         .breaker
+                        .map(|b| {
+                            seat.break_conditions(EarlierBreaks::default()).quote(
+                                d,
+                                b,
+                                seat.rig().filter_map(|p| p.id),
+                                0,
+                            )
+                        })
                         .and_then(|b| match b.pump {
                             Pump::Fixed(n) => Some((i64::from(n), i64::from(b.pump_cost))),
                             _ => None,

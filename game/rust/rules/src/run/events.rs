@@ -898,10 +898,8 @@ pub(super) fn resolve(g: &mut Game, choice: Choice) -> Result<()> {
         }
         RunEvent::Trash(_) => Ok(()),
         RunEvent::BottomRd(target) => {
-            if let Some(i) = g.corp.resolving.iter().position(|p| p.uid == target) {
-                let mut card = g.corp.resolving.remove(i);
-                g.rotate(&mut card);
-                g.corp.deck.push(card);
+            if let Some(card) = g.take_resolving(Side::Corp, target) {
+                g.place_in_deck(card, true);
             }
             Ok(())
         }

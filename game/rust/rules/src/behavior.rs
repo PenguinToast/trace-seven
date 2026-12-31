@@ -704,8 +704,7 @@ impl Actions for Resolution<'_> {
         for _ in 0..count {
             // Creation issues a handle outside the game. Entering the
             // hidden grip issues another, just like every other private move.
-            self.game.create_event(id)?;
-            let copy = self.game.runner.hand.pop().ok_or("Missing created event")?;
+            let copy = self.game.created_event(id)?;
             self.game.give_to_hand(copy, crate::Location::Resolving);
         }
         Ok(())
@@ -1196,14 +1195,10 @@ impl Actions for Resolution<'_> {
         if self.game.heap_locked() {
             return;
         }
-        let runner = &mut self.game.runner;
-        if let Some(id) = named {
-            runner
-                .removed
-                .extend(runner.discard.extract_if(.., |p| p.id == id));
-        } else {
-            runner.removed.append(&mut runner.discard);
-        }
+        let cards = self
+            .game
+            .extract_discard(Side::Runner, |p| named.is_none_or(|id| p.id == id));
+        self.game.runner.removed.extend(cards);
     }
 
     fn runner_look(&mut self, owner: Side) -> Option<(Uid, trace7_catalog::PrintId)> {

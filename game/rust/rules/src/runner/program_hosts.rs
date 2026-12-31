@@ -55,10 +55,8 @@ pub(super) fn resolve(
     if !stack_targets(g, filter).any(|p| p.uid == target) {
         return Err(INVALID);
     }
-    if let Some(mut p) = g.leave_play(target)? {
-        g.rotate(&mut p);
-        p.faceup = false;
-        g.edit_deck(crate::Side::Runner).insert(0, p);
+    if let Some(p) = g.leave_play(target)? {
+        g.place_in_deck(p, false);
     }
     finish(g)
 }

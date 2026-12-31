@@ -200,6 +200,29 @@ constructs a pending uninstall directly in the heap, then resumes it twice.
 Deploy a reader for any new pending instruction before publishing a writer
 that can leave it in a saved game.
 
+[Pile departures](rules/src/state/departure.rs) end the old reference
+before the destination issues a new handle. Single picks, random samples,
+filtered batches and draws use the same rule. The instruction owns what
+to reveal and where to put the cards. A strict cost checks the count before
+sampling. Bring Them Home takes up to the requested count and randomizes
+placement separately from the reveal. See the [Threat and refusal
+checks](rules/src/test_support/board/rig_audit/rulings/elevation.rs).
+
+- Removing the last card from the grip marks one checkpoint. Only a grip
+  still empty at that checkpoint offers reactions. [Waiver and immediate
+  replenishment](rules/src/test_support/board/rig_rulings/hardware.rs)
+  exercise both outcomes. Opening deals, a created card going directly
+  onto a host and a heap shuffled into the stack never pass through the grip.
+- A draw consumes the known stack prefix. A search, removal or reorder
+  invalidates it. Reordering stays in the deck. A shuffle that also returns
+  the hand and discard detaches the two groups separately, preserving the
+  seeded order. [Pending recovery](rules/src/triggers/tests/eligibility.rs)
+  cannot follow a card out of the heap and back.
+- Resolving cards leave at cleanup or when a specific instruction moves
+  them first. Installed cards and active currents still have their own
+  leave-play boundary. Both the heap and a facedown installation can hold
+  a pending replacement destination.
+
 A [replacement](rules/src/state/heap.rs) chooses the destination of one
 movement. For damage or a grip payment the batch retains the chosen cards
 in hand. A resolving event belongs to its cleanup instruction. Only cards
@@ -240,7 +263,7 @@ Save at the indicated wait and check the return in both branches.
 | Work | Fixed at the wait | What may change and where to return | Outcome checks |
 | --- | --- | --- | --- |
 | Ordinary and simultaneous observers | Event, subject, instruction ID and active seat's group | Loss of activity retires each unstarted occurrence, even below a child. Money and targets can return. A started instruction continues. | [Eligibility](rules/src/triggers/tests/eligibility.rs) covers derez, a return to the heap and income funding a sibling. [Team Sponsorship](rules/src/test_support/board/installation/conditions.rs) loses the third install. |
-| Delayed effects and captured instructions | The grant names an installation, a server or a firing | Losing the grantor need not end an earned effect. Moving the same ice preserves its installation. Reinstalling it ends the old grant. | [Leases](rules/src/test_support/board/agenda_audit/delayed.rs) keep their order after forfeiture. [Separate firings](rules/src/run/tests/fired.rs) keep their own removals. |
+| Delayed effects and captured instructions | The grant names an installation, a server or a firing | Sensor Net follows the same installation through moves. Lightning Laboratory looks at the leased server's rezzed ice when its instruction starts. Neither depends on keeping the agenda. | [Leases](rules/src/test_support/board/agenda_audit/delayed.rs) retain order after forfeiture, reopen mid-pick on two servers and return to turn end once. [Separate firings](rules/src/run/tests/fired.rs) keep their own removals. |
 | Persistent upgrades and run events | Original server, source and attack of each frame, including parked frames | Borrowed access can use that attack's persistent text. Another attack or off-run breach cannot. Blanking a new installation affects only that copy. | [Tucana, Matrix and a parked caller](rules/src/run/tests/upgrades.rs) check source identity, both payment decisions and one return. |
 | Ordering and shortcuts | Only the ordering or shortcut the player submitted | Resolve the next ordinary choice. A stopped order releases its own unpaid suffix. A child cannot use the parent's order or joint decline. | [Scheduled income](rules/src/triggers/schedule/tests.rs), [nested bypass and private picks](rules/src/triggers/schedule/tests/reactions.rs) and [prepared commands](server/src/native/matches/plan.rs) |
 | Activations, bids and funding | The selected X, exact accounts and remaining obligation | Collect one complete cost before its observers. Splitting an account, making two spends and buying a child effect have different returns. | [First observer balances](rules/src/run/tests/programs/selective.rs), [nested contests](rules/src/pay/tests/contests.rs) and [credit, click and trash ordering](rules/src/resolution/tests.rs) |
@@ -265,6 +288,13 @@ reject the position. The original reader `070001e6c` preceded the first
 writer. For new frame formats, deploy a reader to all replicas and verify
 both hosts before enabling the writer. Keep rollback targets able to read
 every outstanding capability.
+
+At turn end, the [derez schedule](rules/src/corp/temporary.rs) hands
+each declaration to its own occurrence. A server pick keeps the site on
+the prompt and the invocation on the current frame. No ice changes until
+the group is complete. For older readers the checkpoint still appends
+that declaration to the schedule. Import takes it back only for a matching
+Corp derez prompt. A rez prompt leaves the future declaration in place.
 
 The access grant reader recognizes a captured steal waiver, trash,
 removal or prediction inside a pending Runner order. Capability bit 14

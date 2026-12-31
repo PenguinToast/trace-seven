@@ -662,11 +662,9 @@ pub(super) fn prompt(
         DerezScheduledIce(_) => {
             hint("Choose any 2 rezzed ice on this server.");
             pending::pick_group(g, v, "Derez");
-            match g.deferred_derezzes.last().map(|d| &d.target) {
-                Some(crate::corp::temporary::DerezTarget::Ice { site, .. }) => {
-                    nested("Derez ice protecting {0}", server(site))
-                }
-                _ => msg("Derez"),
+            match g.derez_site() {
+                Some(site) => nested("Derez ice protecting {0}", server(&site)),
+                None => msg("Derez"),
             }
         }
         PayOrTrashForEncounter { ice, .. } | EncounterPassed(ice) => g.piece(ice).map_or_else(

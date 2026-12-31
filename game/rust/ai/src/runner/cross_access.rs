@@ -330,6 +330,7 @@ impl Seat<'_> {
             let funds = access::Funding {
                 cash: bank - temporary,
                 temporary,
+                trashed: false,
                 restricted_spent: 0,
                 cards: grip - damage,
             };

@@ -275,7 +275,7 @@ impl<'a> Route<'a> {
             return None;
         }
         let mut branch = self.clone();
-        if !branch.pay(i64::from(p.id?.card().trash?)) {
+        if !branch.pay(self.actor.trash_price(p, p.id?, true)?) {
             return None;
         }
         branch.moved.push(Shift {

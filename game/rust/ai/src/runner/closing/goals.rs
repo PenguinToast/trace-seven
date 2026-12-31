@@ -50,6 +50,8 @@ pub(super) fn settle(
     let reserve = hits.later;
     let mut resolve = |face: &super::access::Face, slot: Option<&Seen>| -> Option<bool> {
         let mut possible = Seen {
+            // Keep an anonymous root tied to its public slot for local costs.
+            uid: slot.map(|p| p.uid.clone()).unwrap_or_default(),
             id: Some(face.print),
             suppressed: slot.is_some_and(|p| p.suppressed),
             ..Default::default()

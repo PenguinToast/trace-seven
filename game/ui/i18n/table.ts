@@ -17,6 +17,26 @@ const lockdown = ['Confinament', 'Absperrung', 'Bloqueo', 'Urgence', 'Lockdown',
 const sameOrder = (s: string) => [s, s, s, s, s, s, s, s, s, s, s, s] as const
 
 export const table = messages({
+  'The last card in your grip': [
+    'L’última carta de la mà', 'Die letzte Karte im Griff', 'La última carta de tu Empuñadura',
+    'La dernière carte de votre main', 'L’ultima carta nella presa', 'グリップの最後の1枚',
+    '그립의 마지막 카드', 'Ostatnia karta na ręce', 'A última carta na mão',
+    'Последняя карта в руке', '操控器里的最后一张牌', '操控器裡的最後一張牌',
+  ],
+  'Abilities that let you draw when your grip empties now also work when the Corp returns your last cards to the stack or trashes them based on their cost.': [
+    'Les habilitats que et permeten robar quan et quedes sense cartes a la mà ara també funcionen quan la Corp torna les últimes cartes a la pila o les destrueix segons el seu cost.',
+    'Fähigkeiten, mit denen du Karten ziehen kannst, wenn dein Griff leer wird, funktionieren jetzt auch, wenn der Konzern deine letzten Karten auf den Stapel zurücklegt oder sie aufgrund ihrer Kosten zerstört.',
+    'Las capacidades que te permiten robar cuando se vacía tu Empuñadura ahora también funcionan si la Corporación devuelve tus últimas cartas al Montón o las destruye en función de su coste.',
+    'Les capacités qui vous permettent de piocher quand votre main se vide fonctionnent aussi quand la Corpo remet vos dernières cartes dans la pile ou les efface selon leur coût.',
+    'Le capacità che permettono di pescare quando la presa si svuota ora funzionano anche se la Corp rimette le ultime carte nella pila o le elimina in base al costo.',
+    'グリップが空になるとドローできる能力が、コーポが最後のカードをスタックに戻したり、コストに応じてトラッシュしたりした場合にも働くようになりました。',
+    '그립이 비었을 때 카드를 뽑게 해 주는 능력이 이제 기업이 남은 카드를 스택으로 되돌리거나 비용에 따라 폐기할 때도 발동합니다.',
+    'Zdolności pozwalające dobrać karty po opróżnieniu ręki działają teraz także wtedy, gdy Korporacja zwróci ostatnie karty na stos lub skasuje je na podstawie ich kosztu.',
+    'As habilidades que permitem comprar cartas quando sua mão fica vazia agora também funcionam se a Corp devolver suas últimas cartas à pilha ou destruí-las com base no custo.',
+    'Способности, позволяющие взять карты, когда рука пустеет, теперь срабатывают и в том случае, если корпорация возвращает последние карты в колоду или сбрасывает их в зависимости от стоимости.',
+    '当公司将你最后的手牌放回存储栈或根据费用将其销毁时，操控器清空后让你抓牌的能力现在也会触发。',
+    '當公司將你最後的手牌放回儲存堆疊或依費用將其銷毀時，操控器清空後讓你抽牌的能力現在也會觸發。',
+  ],
   'Breaking subroutines during a redirect': [
     'Trencar subrutines durant un desviament', 'Subroutinen beim Umleiten ausschalten', 'Romper subrutinas durante un desvío',
     'Neutraliser des routines lors d’une redirection', 'Infrangere subroutine durante una deviazione', 'ランの行き先変更時のサブルーチンのブレイク',

@@ -1266,12 +1266,7 @@ pub(super) fn apply(
             });
         }
         (RevealToStack { count, shuffle }, None) => {
-            let mut cards = Vec::new();
-            for _ in 0..usize::from(count).min(g.runner.hand.len()) {
-                let i = g.random(g.runner.hand.len());
-                let p = g.runner.hand.remove(i);
-                cards.push(p);
-            }
+            let mut cards = g.sample_grip(count);
             if !cards.is_empty() {
                 g.reveal_group(
                     Corp,

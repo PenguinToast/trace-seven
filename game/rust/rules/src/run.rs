@@ -228,15 +228,15 @@ pub use breach::prior::{AccessResult, PriorAccess, Restriction};
 pub(crate) use breach::prior::{averted as access_averted, trashed as access_trashed};
 pub use breach::viewed_access;
 pub use breach::{
-    AccessDecision, StealBlock, StealCost, StealLimits, StealQuote, StealScope, StealWindow,
+    AccessDecision, AccessScope, StealBlock, StealCost, StealLimits, StealQuote, StealWindow,
     TrashMethod, UnpaidStealCost, access_visible, finish_access,
 };
 pub(crate) use breach::{
     StealPart, collect_access_trash, complete_steal, continue_access, pay_printed,
 };
+pub use breakers::{BreakConditions, breaker, pump_options};
 pub use breakers::{BreakPlan, break_plan, tool_plan};
 pub(crate) use breakers::{PaidInteraction, plan_with_pump, select};
-pub use breakers::{breaker, pump_options};
 pub(crate) use encounter::fire_printed;
 pub use encounter::{AfterHit, RowChoice, RowOperation};
 pub(crate) use encounter::{after_damage, damage_outcome, refresh_rows};

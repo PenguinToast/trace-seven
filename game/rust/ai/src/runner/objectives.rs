@@ -151,6 +151,7 @@ impl Seat<'_> {
             let funds = access::Funding {
                 cash: bank - price,
                 temporary: self.view.corp.bad_pub,
+                trashed: false,
                 restricted_spent: 0,
                 cards: grip,
             };

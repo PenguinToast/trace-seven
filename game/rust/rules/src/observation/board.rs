@@ -539,6 +539,18 @@ impl Projection<'_> {
             }
             Runner => {
                 stats.ran_this_turn = g.active == Runner && !g.ran.is_empty();
+                stats.passage.trashed_own = g.runner_state.trashed_own == Some(g.serial);
+                stats.passage.trashed_corp = g.trashed_corp_this_turn;
+                stats.passage.outside_trash_cost = g
+                    .runner_sources_in(g.runner.hand.len(), std::iter::empty())
+                    .map(|(_, changes)| changes.trash_cost)
+                    .sum();
+                stats.passage.first_action_run = g.active == Runner
+                    && if g.run.is_some() {
+                        g.first_action_open && g.active_run().is_some()
+                    } else {
+                        !g.acted
+                    };
                 stats.trash_resource_price = Some(g.trash_resource_price().into());
                 stats.successful_run = g.active == Runner && !g.successful.is_empty();
                 stats.prices = crate::runner::RunnerPrices::observe(g);
@@ -622,6 +634,8 @@ impl Projection<'_> {
                     .any(|q| q.uid == p.uid && self.other_zone(q) != Zone::Hand)
         });
         Some(Run {
+            breaker_tax: live.breaker_tax,
+            asset_trash_tax: g.active_run().map_or(0, |attack| attack.asset_trash_tax),
             break_locks: r
                 .break_locks
                 .iter()

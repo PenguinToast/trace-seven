@@ -800,9 +800,8 @@ pub(crate) fn options(g: &Game, source: Uid, effect: CorpEffect, out: &mut Vec<A
             return;
         }
         RezAttackedIce(_) | DerezScheduledIce(_) => {
-            let rez = matches!(effect, RezAttackedIce(_));
-            out.extend(g.temporary_ice(rez).map(Action::Select));
-            if rez {
+            out.extend(g.temporary_ice().map(Action::Select));
+            if matches!(effect, RezAttackedIce(_)) {
                 out.push(Action::Answer(false));
             }
             return;
@@ -1091,7 +1090,7 @@ pub fn group_limit(g: &Game, source: Uid, effect: CorpEffect) -> Option<usize> {
     match effect {
         ShuffleInstalledForSteal(count) => Some(usize::from(count)),
         RezAttackedIce(n) | DerezScheduledIce(n) => {
-            let available = g.temporary_ice(matches!(effect, RezAttackedIce(_))).count();
+            let available = g.temporary_ice().count();
             Some((g.selected.len() + available).min(usize::from(n)))
         }
         _ => match Selection::classify(g, source, effect)? {
@@ -1533,7 +1532,7 @@ pub(crate) fn apply(
             g.corp.discard = discard;
         }
         ShuffleArchives => {
-            let pile = std::mem::take(&mut g.corp.discard);
+            let pile = g.extract_discard(Corp, |_| true);
             for mut p in pile {
                 p.faceup = false;
                 p.runner_seen = false;
@@ -1882,9 +1881,7 @@ pub(crate) fn apply(
             Some(Action::Answer(true)) => return g.lease_ice(source, count),
             _ => (),
         },
-        RezAttackedIce(count) | DerezScheduledIce(count) => {
-            return g.choose_temporary_ice(source, effect, count, answer);
-        }
+        RezAttackedIce(_) | DerezScheduledIce(_) => return Err("Missing ice selection"),
         GrantHqSelection => {
             if let Some(run) = &mut g.run {
                 run.hq_selector = Some(source);

@@ -480,9 +480,10 @@ impl Seat<'_> {
         }
         let v = self.view;
         let gate = &site.root[0];
-        let Some(trash) = printed(gate)
-            .filter(|p| p.kind == Kind::Upgrade)
-            .and_then(|p| p.trash)
+        let Some(trash) = gate
+            .print()
+            .filter(|p| p.card().kind == Kind::Upgrade)
+            .and_then(|p| self.trash_price(gate, p, true))
         else {
             return false;
         };
@@ -504,8 +505,9 @@ impl Seat<'_> {
                 .iter()
                 .take(run.position.saturating_sub(1))
                 .any(|p| p.rezzed)
-            && self.layer_cost(ice).map(|q| q.total()).is_some_and(|fee| {
-                fee < price && fee + i64::from(trash) <= self.runner_funds(site).ordinary
-            })
+            && self
+                .layer_cost(ice)
+                .map(|q| q.total())
+                .is_some_and(|fee| fee < price && fee + trash <= self.runner_funds(site).ordinary)
     }
 }

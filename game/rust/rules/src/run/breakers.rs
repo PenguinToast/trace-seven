@@ -218,46 +218,72 @@ impl Game {
     }
 }
 
+/// Price the selected interface from public turn and run facts. A blanked
+/// faceup installation still has its printed hardware subtypes. Discounts
+/// cannot pay any part of the separate surcharge on each activation.
+#[derive(Clone, Copy, Default)]
+pub struct BreakConditions {
+    pub successful: bool,
+    pub trashed_own: bool,
+    pub run_event: bool,
+}
+
+impl BreakConditions {
+    pub fn quote(
+        self,
+        rule: &trace7_cards::Definition,
+        mut b: Breaker,
+        rig: impl Iterator<Item = crate::PrintId> + Clone,
+        surcharge: i16,
+    ) -> Breaker {
+        for modifier in rule.modifiers {
+            match modifier {
+                Modifier::SuccessfulBreakDiscount(n) if self.successful => {
+                    b.break_cost = (b.break_cost - n).max(0)
+                }
+                Modifier::OwnTrashDiscount { activation, pump } if self.trashed_own => {
+                    b.break_cost = (b.break_cost - activation).max(0);
+                    b.pump_cost = (b.pump_cost - pump).max(0);
+                }
+                Modifier::BreakDiscountPerHardware(subtype, n) => {
+                    let count = rig
+                        .clone()
+                        .filter(|id| {
+                            id.card().kind == Kind::Hardware && id.card().has_subtype(subtype)
+                        })
+                        .count() as i16;
+                    b.break_cost = (b.break_cost - n * count).max(0);
+                }
+                Modifier::RunEventPumpDiscount(n) if self.run_event => {
+                    b.pump_cost = (b.pump_cost - n).max(0)
+                }
+                _ => {}
+            }
+        }
+        b.break_cost = b.break_cost.saturating_add(surcharge);
+        b
+    }
+}
+
 pub fn breaker(g: &Game, print: crate::PrintId) -> Option<Breaker> {
     let rule = definition(print)?;
-    let mut b = rule.breaker?;
-    for modifier in rule.modifiers {
-        match modifier {
-            Modifier::SuccessfulBreakDiscount(n) if !g.successful.is_empty() => {
-                b.break_cost = (b.break_cost - n).max(0)
-            }
-            Modifier::OwnTrashDiscount { activation, pump }
-                if g.runner_state.trashed_own == Some(g.serial) =>
-            {
-                b.break_cost = (b.break_cost - activation).max(0);
-                b.pump_cost = (b.pump_cost - pump).max(0);
-            }
-            Modifier::BreakDiscountPerHardware(subtype, n) => {
-                let count = g
-                    .rig
-                    .iter()
-                    .filter(|p| {
-                        p.faceup
-                            && p.id.card().kind == Kind::Hardware
-                            && p.id.card().has_subtype(subtype)
-                    })
-                    .count() as i16;
-                b.break_cost = (b.break_cost - n * count).max(0);
-            }
-            Modifier::RunEventPumpDiscount(n)
-                if g.run
-                    .as_ref()
-                    .and_then(|r| r.source)
-                    .and_then(|uid| g.piece(uid))
-                    .is_some_and(|p| p.id.card().is_run_event()) =>
-            {
-                b.pump_cost = (b.pump_cost - n).max(0)
-            }
-            _ => {}
-        }
-    }
-    b.break_cost = b.break_cost.saturating_add(g.run_breaker_tax());
-    Some(b)
+    let b = rule.breaker?;
+    let conditions = BreakConditions {
+        successful: !g.successful.is_empty(),
+        trashed_own: g.runner_state.trashed_own == Some(g.serial),
+        run_event: g
+            .run
+            .as_ref()
+            .and_then(|r| r.source)
+            .and_then(|uid| g.piece(uid))
+            .is_some_and(|p| p.id.card().is_run_event()),
+    };
+    Some(conditions.quote(
+        rule,
+        b,
+        g.rig.iter().filter(|p| p.faceup).map(|p| p.id),
+        g.run_breaker_tax(),
+    ))
 }
 
 fn special_pumps(g: &Game, p: &Piece, out: &mut Vec<Action>) {

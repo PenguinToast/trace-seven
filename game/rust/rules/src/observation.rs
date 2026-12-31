@@ -13,6 +13,7 @@ pub mod row;
 #[cfg(test)]
 mod tests;
 mod wire;
+pub use crate::bonus::TrashSite;
 pub use crate::terms::{AccessKind, OfferKind, PickPurpose, RowAction};
 pub use row::Consequence;
 pub mod simulation;
@@ -200,6 +201,15 @@ pub struct Passage {
     /// The first HQ breach is spent on access, independently of runs begun
     /// or declared successful. Used for newly installed bonuses as well.
     pub breached_hq: bool,
+    /// Public history used by native projections, including for late installs.
+    #[serde(skip)]
+    pub trashed_own: bool,
+    #[serde(skip)]
+    pub trashed_corp: bool,
+    #[serde(skip)]
+    pub first_action_run: bool,
+    #[serde(skip)]
+    pub(crate) outside_trash_cost: i16,
     /// Resolved public grants on either HQ or R&D. No card identities.
     pub next_pile_access: usize,
     pub turn_pile_access: u16,
@@ -233,7 +243,7 @@ pub struct RunCharge {
     pub first_basic: i64,
 }
 
-pub use crate::run::{StealLimits, StealScope};
+pub use crate::run::{AccessScope, StealLimits};
 
 #[derive(Clone, Default, Debug, Hash, PartialEq, serde::Serialize)]
 pub struct Player {
@@ -587,6 +597,11 @@ pub struct Counters {
 
 #[derive(Clone, Default, Debug, Hash, PartialEq, serde::Serialize)]
 pub struct Run {
+    /// Resolved run effects only. Server modifiers stay on their installations.
+    #[serde(skip)]
+    pub breaker_tax: i16,
+    #[serde(skip)]
+    pub asset_trash_tax: i16,
     /// Public installation handles whose break abilities are disabled for this run.
     /// Their other abilities and hosted cards are still available.
     pub break_locks: Vec<String>,

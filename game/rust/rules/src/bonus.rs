@@ -1,10 +1,12 @@
 //! The board and the rules use identical contributions, including effects
 //! whose amounts change as a card leaves the grip or loses counters.
+mod trash;
 use crate::{Game, Piece, PrintId, Side, definition};
 use trace7_cards::{
     Modifier,
     bonuses::{Bonuses, Changes, Facts},
 };
+pub use trash::TrashSite;
 
 pub(crate) fn printed(p: &Piece) -> Bonuses {
     definition(p.id).map_or(Bonuses::NONE, |d| d.bonuses)
@@ -88,13 +90,11 @@ impl Game {
             {
                 changes.hand += amount;
             }
+            if self.first_action_open && self.active_run().is_some() {
+                changes.trash_cost += trash::first_action(d);
+            }
             for m in d.modifiers {
                 match *m {
-                    Modifier::FirstActionRunTrashDiscount(n)
-                        if self.first_action_open && self.active_run().is_some() =>
-                    {
-                        changes.trash_cost -= n
-                    }
                     Modifier::MaxHand(n) => changes.hand += n,
                     Modifier::HandPerPoint => changes.hand += self.runner.points.max(0),
                     Modifier::HandPerTag => {
@@ -179,56 +179,6 @@ impl Game {
 
     pub(crate) fn runner_bonuses(&self) -> impl Iterator<Item = Changes> {
         self.runner_sources(self.runner.hand.len()).map(|(_, b)| b)
-    }
-
-    pub fn trash_cost(&self, target: &Piece) -> Option<i16> {
-        let mut printed = target.id.card().trash?;
-        if target.id.card().kind == crate::Kind::Asset
-            && let Some(run) = self.active_run()
-        {
-            printed += run.asset_trash_tax;
-        }
-        let mut total = printed + self.runner_bonuses().map(|b| b.trash_cost).sum::<i16>();
-        let asset = target.id.card().kind == crate::Kind::Asset;
-        for modifier in self.local_modifiers(target, false) {
-            match modifier {
-                Modifier::RootTrashCostHere(n) => total += n,
-                Modifier::AssetTrashCostHere(n) if asset => total += n,
-                _ => {}
-            }
-        }
-        if asset && let Some(run) = &self.run {
-            for (site, source) in run.persistent_upgrades() {
-                if self
-                    .server(site)
-                    .is_some_and(|s| s.root.iter().any(|p| p.uid == target.uid))
-                    && let Some(d) = crate::definition(source.print)
-                {
-                    for &modifier in d.modifiers {
-                        if let Modifier::AssetTrashCostHere(n) = modifier {
-                            total += n;
-                        }
-                    }
-                }
-            }
-        }
-        let installed = self.installed().any(|p| p.uid == target.uid);
-        for p in self.corp_sources() {
-            for m in definition(p.id).into_iter().flat_map(|d| d.modifiers) {
-                match *m {
-                    Modifier::InstalledTrashCost(n) if installed => total += n,
-                    Modifier::TrashPerHosted(n) if p.uid == target.uid => {
-                        total +=
-                            n * self.installed().filter(|q| q.host == Some(p.uid)).count() as i16;
-                    }
-                    Modifier::TrashCostPerFacedownArchive(n) => {
-                        total += n * self.corp.discard.iter().filter(|p| !p.faceup).count() as i16;
-                    }
-                    _ => {}
-                }
-            }
-        }
-        Some(total.max(0))
     }
 
     pub fn access_trash_cost(&self, expected: PrintId) -> Option<i16> {

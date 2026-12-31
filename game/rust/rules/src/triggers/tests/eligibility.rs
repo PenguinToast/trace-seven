@@ -123,14 +123,24 @@ fn returning_to_the_heap_cannot_reclaim_a_pending_recovery() {
     let recovery = runner::Trigger::new(&g, &card, BrokeAtStartFromHeap, None).unwrap();
     g.runner.discard.push(card);
     runner::queue_observers(&mut g, vec![recovery]).unwrap();
-    for moved in [false, true] {
+    for route in ["stay", "hand", "stack"] {
         let mut child = restore(&g);
-        if moved {
-            let card = child.take(uid).unwrap();
-            child.runner.hand.push(card);
-            let card = child.take(uid).unwrap();
-            child.runner.discard.push(card);
+        match route {
+            "hand" => {
+                let card = child.take(uid).unwrap();
+                child.runner.hand.push(card);
+                let card = child.take(uid).unwrap();
+                child.runner.discard.push(card);
+            }
+            "stack" => {
+                child.shuffle_hand_and_discard(Runner);
+                let index = child.runner.deck.iter().position(|p| p.uid == uid).unwrap();
+                let card = child.take_deck_at(Runner, index);
+                child.runner.discard.push(card);
+            }
+            _ => {}
         }
+        let moved = route != "stay";
         let mut reopened = restore(&child);
         reopened.settle().unwrap();
         assert_eq!(reopened.runner.hand.iter().any(|p| p.uid == uid), !moved);

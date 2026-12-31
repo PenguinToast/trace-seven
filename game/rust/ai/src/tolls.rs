@@ -224,7 +224,7 @@ impl Seat<'_> {
         let [root] = site.root.as_slice() else {
             return false;
         };
-        let Some(price) = printed(root).and_then(|c| c.trash) else {
+        let Some(price) = root.print().and_then(|id| self.trash_price(root, id, true)) else {
             return false;
         };
         // The caller already included the run's general-purpose event credits.
@@ -240,7 +240,7 @@ impl Seat<'_> {
         self.practice
             && !matches!(site.id.as_str(), "hq" | "rd" | "archives")
             && root.id.and_then(approach_toll).is_some()
-            && balance + trash_budget < i64::from(price)
+            && balance + trash_budget < price
             && !self
                 .rig()
                 .filter_map(|p| p.live_text())

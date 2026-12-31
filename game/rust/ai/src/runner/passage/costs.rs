@@ -128,6 +128,7 @@ impl<'a> Route<'a> {
                 installation_host: None,
                 used_elsewhere: tool.prior.is_some_and(|prior| prior != self.ahead),
                 new_run: !self.transient,
+                successful: self.carry.successes().next().is_some(),
             };
             // A fixed-strength breaker may need a counter-funded reduction.
             // An account spent here cannot fund the next ice or a second run.

@@ -209,7 +209,7 @@ pub(super) struct Carry<'a> {
 }
 
 impl<'a> Carry<'a> {
-    fn successes(&self) -> impl Iterator<Item = &str> {
+    pub(super) fn successes(&self) -> impl Iterator<Item = &str> {
         self.visits
             .iter()
             .filter_map(|&(name, end)| matches!(end, End::Reward | End::Access).then_some(name))

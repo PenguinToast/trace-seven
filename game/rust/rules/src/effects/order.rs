@@ -262,7 +262,7 @@ pub(super) fn sift_select(
             g.trash_installed(Some(Corp), uid)
         }
         Sift::Recover(trashed) => {
-            let card = g.corp.deck.remove(index);
+            let card = g.take_deck_at(Corp, index);
             g.give_to_hand(card, crate::Location::Deck);
             sift(
                 g,

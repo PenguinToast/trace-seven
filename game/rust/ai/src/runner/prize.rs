@@ -263,7 +263,7 @@ impl Seat<'_> {
         agenda: Agenda,
         local: SiteTax,
     ) -> Option<Spend> {
-        self.with_steal_scope(StealScope::NextRun(None), |s| {
+        self.with_access_scope(AccessScope::NextRun(None), |s| {
             s.quote_agenda(site, agenda, local, false).map(Quote::total)
         })
     }

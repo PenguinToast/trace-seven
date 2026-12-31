@@ -132,6 +132,8 @@ impl State {
     /// Forget turn-long permissions and restrictions for this installation.
     /// An obligation owned by another copy survives losing its source.
     pub(crate) fn forget_installation(&mut self, uid: Uid) {
+        // A facedown installation can be a pending heap replacement.
+        self.retire_heap_target(uid);
         self.expiring_installs.retain(|&id| id != uid);
         // A later install of this copy is not the one leased until turn end.
         self.delayed
@@ -175,6 +177,10 @@ impl State {
     pub fn designated_site(&self, uid: Uid) -> Option<trace7_cards::selection::Site> {
         let (_, chosen) = self.designated.iter().find(|(source, _)| *source == uid)?;
         trace7_cards::selection::Site::from_id(chosen)
+    }
+
+    pub(crate) fn retire_heap_target(&mut self, uid: Uid) {
+        self.staged_heap.retain(|t| t.uid != uid);
     }
 
     pub(crate) fn pending_heap(&self, uid: Uid) -> bool {

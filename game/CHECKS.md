@@ -171,6 +171,36 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Movement, access costs and suspended choices · December 30, 2026
+
+- [Grip exits](rust/rules/src/test_support/board/rig_audit/rulings/elevation.rs)
+  cover one, two and three cards, including both replies to the optional
+  two-credit cost. In 28 synthetic manual and Smart walks with live and
+  reopened decisions, an empty grip earned exactly one draw and one power.
+  Declining left one card and cost nothing. The signed sweep tried 105
+  alternatives at 41 decisions. [Waiver and replenishment](rust/rules/src/test_support/board/rig_rulings/hardware.rs)
+  distinguish an empty grip at the checkpoint from an immediate refill.
+- [Temporary rezzes](rust/rules/src/test_support/board/agenda_audit/delayed.rs)
+  use two servers and a forfeited agenda. Both grouped and individual
+  replies return to the other server exactly once. Reopening preserves the
+  prefix and the acting seat. A stale copy or mixed server list is rejected.
+- [Native pricing](rust/ai/src/runner/fixtures/actions/prices.rs) checks
+  conditional pump and break costs, a separate per-use tax, root and pile
+  prices and the balance before and after a first-trash reward. A focused
+  comparison against the policy from `6e5f0dd0e` used the same rules for
+  both policies on eight stock and eight constructed deals. The baseline
+  and each single-seat substitution finished with seven Corp and nine
+  Runner wins. The Runner changed two winners, one in each direction.
+  All 48 games finished within the limit. Reversing 9,837 menus changed no
+  decisions. This panel checks behavior and gives no reliable strength estimate.
+
+The [transition check](rust/server/src/native/matches/timeline/transitions.rs)
+tried 11,575 alternatives at 1,739 decisions in 206 games. All 3,488 seat
+views matched after restore. The extended recovery search covered 6,852
+replies and 1,405 stale inputs from 60 roots. Paid timing checked 50 scripts
+and 566 decisions. The catalog sweep reached a move for 1,690 of 2,709
+prints across 24,968 seat views. It cannot establish every card interaction.
+
 ### Active card text and departing cards · December 30, 2026
 
 - [Effective abilities](rust/rules/src/abilities/tests.rs) distinguish

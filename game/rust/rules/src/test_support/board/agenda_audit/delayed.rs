@@ -126,6 +126,110 @@ fn both_end_effects_keep_the_chosen_order_even_after_forfeiture_and_restore() {
 }
 
 #[test]
+fn a_fired_lease_owns_each_pick_and_returns_to_its_order_once() {
+    // Installing a second piece of ice offers to trash the first.
+    use super::super::roots::install;
+    let (mut b, source) = charged(LAB);
+    let rd = ["ice_wall", "enigma"].map(|print| install(&mut b, print, "rd"));
+    let hq = ["palisade", "tollbooth"].map(|print| install(&mut b, print, "hq"));
+    let cost = install(&mut b, "oberth_protocol", "new");
+    lease(&mut b, "rd", &rd);
+    lease(&mut b, "hq", &hq);
+    let untouched = live(&mut b, "viktor_1_0", "hq");
+    act(&mut b, Corp);
+    b.choose(|a| a["kind"] == "rez" && a["id"] == "oberth_protocol");
+    choose(&mut b, source);
+    assert!(piece(&b, cost).rezzed && !has(&b.game.corp.scored, source));
+    act(&mut b, Runner);
+    b.game.manual_windows[Corp as usize] = true;
+    end(&mut b);
+    let serial = b.game.serial;
+    let mut order = b.game.actions();
+    assert_eq!(order.len(), 2);
+    order.sort_by_key(|action| match b.game.ordered_derez(action) {
+        Some(crate::corp::temporary::DerezTarget::Ice { site, .. }) => site != "hq",
+        _ => panic!("expected two server leases"),
+    });
+    b.game.apply_order(&order, TriggerPlan::Order).unwrap();
+    assert_eq!(b.game.derez_site().as_deref(), Some("hq"));
+    assert!(b.game.deferred_derezzes.is_empty());
+    assert_eq!(b.game.waiting_derezzes().count(), 1);
+    assert_eq!(b.game.picks_remaining(), Some(2));
+    assert!(b.game.check_picks(&[hq[0]]).is_err());
+    assert!(b.game.check_picks(&[hq[0], rd[0]]).is_err());
+    let mut grouped = b.reopen();
+    grouped.game.apply_picks(hq.to_vec()).unwrap();
+
+    exact(&mut b, Action::Select(hq[0]));
+    let mut b = b.reopen();
+    assert!(hq.iter().all(|&uid| piece(&b, uid).rezzed));
+    assert_eq!(b.game.selected, [hq[0]]);
+    assert_eq!(b.game.picks_remaining(), Some(1));
+    assert_eq!(b.game.actions().len(), 2);
+    assert!(offered(&b, hq[1]) && offered(&b, untouched));
+    let menu = b.game.actions();
+    let actor = crate::view::view(&b.game, Corp, &menu);
+    let peer = crate::view::view(&b.game, Runner, &menu);
+    assert_eq!(actor["promptMessage"]["args"]["0"]["key"], "HQ");
+    assert!(peer["actions"].as_array().unwrap().is_empty());
+    for seat in [&actor, &peer] {
+        assert!(
+            seat["choices"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .all(|reminder| reminder["id"] != LAB),
+            "the forfeited agenda no longer supplies a scored-card reminder"
+        );
+    }
+    let saved = serde_json::to_value(&b.game).unwrap();
+    assert!(saved["prompt"].get("derez").is_none());
+    assert_eq!(saved["deferred_derezzes"].as_array().unwrap().len(), 1);
+    let active = &saved["deferred_derezzes"][0];
+    assert_eq!(active["source"]["uid"], source);
+    assert_eq!(active["target"]["Ice"]["site"], "hq");
+    for stale in [
+        Action::Answer(false),
+        Action::Select(hq[0]),
+        Action::Select(rd[0]),
+    ] {
+        assert!(b.game.apply(stale).is_err());
+        assert_eq!(serde_json::to_value(&b.game).unwrap(), saved);
+    }
+    let mut wrong = saved.clone();
+    wrong["deferred_derezzes"][0]["target"]["Ice"]["count"] = 1.into();
+    assert!(serde_json::from_value::<crate::Game>(wrong).is_err());
+    let mut wrong = b.game.clone();
+    wrong.selected = vec![rd[0]];
+    assert!(wrong.validate_answers().is_err());
+
+    exact(&mut b, Action::Select(hq[1]));
+    for state in [&b, &grouped] {
+        assert_eq!(state.game.derez_site().as_deref(), Some("rd"));
+        assert_eq!(state.game.serial, serial);
+        assert!(state.game.selected.is_empty());
+        assert!(state.game.waiting_derezzes().next().is_none());
+        assert!(hq.iter().all(|&uid| !piece(state, uid).rezzed));
+        assert!(piece(state, untouched).rezzed);
+        assert!(rd.iter().all(|&uid| piece(state, uid).rezzed));
+        assert_eq!(state.game.actions().len(), 2);
+        assert!(rd.iter().all(|&uid| offered(state, uid)));
+    }
+    exact(&mut b, Action::Select(rd[1]));
+    let mut restored = b.reopen();
+    assert_eq!(restored.game.actions(), [Action::Select(rd[0])]);
+    exact(&mut restored, Action::Select(rd[0]));
+    grouped.game.apply_picks(vec![rd[1], rd[0]]).unwrap();
+    for state in [&restored, &grouped] {
+        assert_eq!((state.game.serial, state.game.active), (serial + 1, Corp));
+        assert!(state.game.delayed_derezzes().next().is_none());
+        assert!(state.game.selected.is_empty());
+        assert!(rd.iter().chain(&hq).all(|&uid| !piece(state, uid).rezzed));
+        assert!(piece(state, untouched).rezzed);
+    }
+}
+
+#[test]
 fn repeated_leases_on_one_server_use_distinct_semantic_instructions() {
     let (mut b, source) = charged(LAB);
     let ice = [(); 4].map(|_| super::super::roots::install(&mut b, "ice_wall", "rd"));

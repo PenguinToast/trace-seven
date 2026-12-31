@@ -2,12 +2,15 @@
 //! recurring credits, and recurring credits before the ordinary pool.
 use super::*;
 use prizes::SiteTax;
+use trace7_rules::observation::TrashSite;
 
 #[derive(Default, Clone, Copy)]
 pub(super) struct Funding {
     pub cash: i64,
     pub temporary: i64,
     pub restricted_spent: i64,
+    /// The first trash is a turn allowance even across different servers.
+    pub trashed: bool,
     pub cards: i64,
 }
 
@@ -188,51 +191,63 @@ impl Seat<'_> {
         value.checked_div(total)
     }
 
-    /// Prefer the engine quote for this physical installation, including
-    /// visible global, local, hosted and lingering modifiers. A hypothetical
-    /// hidden print has no such quote. Estimate it from public roots only.
     pub(crate) fn trash_price(&self, card: &Seen, id: PrintId, installed: bool) -> Option<i64> {
+        if installed {
+            self.trash_at(id, TrashSite::Installed(card))
+        } else {
+            self.pile_trash_price(id)
+        }
+    }
+
+    pub(crate) fn projected_trash_price(&self, id: PrintId, room: Option<&Server>) -> Option<i64> {
+        self.trash_at(id, TrashSite::Root(room))
+    }
+
+    pub(crate) fn pile_trash_price(&self, id: PrintId) -> Option<i64> {
+        self.trash_at(id, TrashSite::Pile)
+    }
+
+    fn trash_at(&self, id: PrintId, site: TrashSite<'_>) -> Option<i64> {
         if self.steal_window().protects_copies(id) {
             return None;
         }
-        let base = i64::from(id.card().trash?);
-        if !installed {
-            return Some(base);
-        }
-        if let Some(fee) = card.trash_cost {
+        // A live quote is exact for this copy while the rig and timing
+        // still match. A projected installation can change its discounts.
+        if let TrashSite::Installed(card) = site
+            && let Some(fee) = card.trash_cost
+            && card.print() == Some(id)
+            && self.projected_install.is_none()
+            && self.retired.is_none()
+            && self.spent_rig.is_empty()
+            && self.access_scope.current_run()
+            && (self.view.run.is_some() || !self.view.runner.passage.first_action_run)
+        {
             return Some(i64::from(fee));
         }
-        let here = self
-            .view
-            .servers
-            .iter()
-            .find(|s| s.root.iter().any(|p| p.uid == card.uid));
-        self.projected_trash_price(id, here)
+        self.view
+            .projected_trash_cost(id, site, self.access_scope, self.rig())
+            .map(i64::from)
     }
 
-    /// An installation in a proposed room has no live quote yet. Use
-    /// the same active modifiers as for a known print in that room.
-    pub(crate) fn projected_trash_price(&self, id: PrintId, room: Option<&Server>) -> Option<i64> {
-        let mut price = i64::from(id.card().trash?);
-        for site in &self.view.servers {
-            let here = room.is_some_and(|s| s.id == site.id);
-            for m in site
-                .root
-                .iter()
-                .filter_map(|p| p.rezzed_text())
-                .flat_map(|d| d.modifiers)
-            {
-                match *m {
-                    Modifier::InstalledTrashCost(n) => price += i64::from(n),
-                    Modifier::RootTrashCostHere(n) if here => price += i64::from(n),
-                    Modifier::AssetTrashCostHere(n) if here && id.card().kind == Kind::Asset => {
-                        price += i64::from(n)
-                    }
-                    _ => (),
-                }
-            }
+    /// The first trash can replenish the pool for the next access, but
+    /// only once the current payment and the decision to trash succeeded.
+    fn after_trash(&self, mut funds: Funding) -> Funding {
+        use trace7_rules::cards::{Event, effects};
+        if !funds.trashed
+            && (!self.view.runner.passage.trashed_corp
+                || self.access_scope == AccessScope::NextRunnerTurn)
+        {
+            funds.cash += self
+                .runner_texts()
+                .flat_map(|id| effects(id, Event::FirstCorpCardTrashedByRunner))
+                .filter_map(|effect| match effect {
+                    Effect::Gain(n) => Some(i64::from(n)),
+                    _ => None,
+                })
+                .sum::<i64>();
         }
-        Some(price.max(0))
+        funds.trashed = true;
+        funds
     }
 
     /// The access menu spends a tool for income or protection. A card
@@ -272,10 +287,12 @@ impl Seat<'_> {
                 let draw = rules(p).map_or(0, Self::trash_tool_draw);
                 self.tool_score(target, true, prevention, cost, draw, denial)
             });
-            (value > 75).then_some(Funding {
-                cards: funds.cards - quote.committed - hits,
-                cash: funds.cash - prevention,
-                ..funds
+            (value > 75).then(|| {
+                self.after_trash(Funding {
+                    cards: funds.cards - quote.committed - hits,
+                    cash: funds.cash - prevention,
+                    ..funds
+                })
             })
         })
     }
@@ -649,12 +666,13 @@ impl Seat<'_> {
         {
             return None;
         }
-        Some(Funding {
+        Some(self.after_trash(Funding {
             cash: funds.cash - cash,
             temporary: funds.temporary - temporary,
             restricted_spent: funds.restricted_spent + restricted,
             cards: funds.cards - cards,
-        })
+            ..funds
+        }))
     }
 }
 
@@ -1065,7 +1083,7 @@ impl Seat<'_> {
             let id = p.print()?;
             let tax = SiteTax::from_print(id);
             (tax != SiteTax::default() || access_trace::restriction(p).is_some())
-                .then_some(i64::from(id.card().trash?) - tax.credits)
+                .then_some(self.trash_price(p, id, true)? - tax.credits)
         };
         let target = site.root.iter().find(|p| &p.uid == key)?;
         let savings = deferred(target)?;

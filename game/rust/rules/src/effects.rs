@@ -563,6 +563,10 @@ pub struct Prompt {
     /// interruptions for funding the chosen amount.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) event_reduction: Option<runner::discount::EarnedReduction>,
+    /// A fired server lease belongs to this choice. Game projects it into
+    /// the old schedule only on disk, leaving signed prompts unchanged.
+    #[serde(skip)]
+    pub(crate) derez: Option<corp::temporary::Lease>,
     pub resume: Phase,
     priority: Side,
 }
@@ -1593,11 +1597,9 @@ impl Game {
                     self.queue.retain_lockdown(source);
                 }
                 let current = lockdown || self.current(owner).is_some_and(|p| p.uid == source);
-                let player = self.player_mut(owner);
                 let terminal = if !current
-                    && let Some(i) = player.resolving.iter().position(|p| p.uid == source)
+                    && let Some(mut card) = self.take_resolving(owner, source)
                 {
-                    let mut card = player.resolving.remove(i);
                     let expired = std::mem::take(&mut card.credits);
                     card.credit_spent = 0;
                     card.power = 0;
@@ -1608,7 +1610,7 @@ impl Game {
                     let resolved = crate::Source::from(&card);
                     let removal = remove_after.or(card.created.then_some(cards::Removal::Cleanup));
                     if remove_after.is_some() {
-                        player.removed.push(card);
+                        self.player_mut(owner).removed.push(card);
                     } else {
                         self.discard_card(card);
                     }
@@ -2111,6 +2113,7 @@ impl Game {
             event: origin.and_then(|d| d.event),
             sibling: origin.and_then(|d| d.sibling),
             event_reduction: None,
+            derez: None,
             prior_breaks: if matches!(effect, Effect::OfferExtraBreak(_)) {
                 self.breaks_by(source)
             } else {
@@ -2334,10 +2337,7 @@ impl Game {
         if count > 0 {
             self.disclose();
         }
-        if count > 0 {
-            self.runner_state.stack.changed();
-        }
-        for mut card in self.runner.deck.drain(..count) {
+        for mut card in self.take_top(Side::Runner, count) {
             card.faceup = true;
             self.runner.discard.push(card);
         }
@@ -2504,7 +2504,7 @@ impl Game {
             }
             Effect::DrawBottom => {
                 if owner == Corp || self.runner_draw_limit() > 0 {
-                    let deck = self.edit_deck(owner);
+                    let deck = self.reorder_deck(owner);
                     if !deck.is_empty() {
                         deck.rotate_right(1);
                     }
@@ -2533,10 +2533,7 @@ impl Game {
                 let start = self.runner.discard.len();
                 let mut cards = Vec::with_capacity(count);
                 self.reveal_top_cards(Runner, Runner, count, true);
-                if count > 0 {
-                    self.runner_state.stack.changed();
-                }
-                for mut p in self.runner.deck.drain(..count) {
+                for mut p in self.take_top(Runner, count) {
                     if p.id.card().kind == trash {
                         p.faceup = true;
                         self.runner.discard.push(p);
@@ -2632,9 +2629,7 @@ impl Game {
             Effect::ShuffleDeck(side) => self.shuffle(side),
             Effect::ShuffleHandBack => self.shuffle_hand_back(owner),
             Effect::RemoveFromTop(n, reason) => {
-                let deck = self.edit_deck(owner);
-                let limit = deck.len().min(usize::from(n));
-                let cards = deck.drain(..limit).collect::<Vec<_>>();
+                let cards = self.take_top(owner, usize::from(n));
                 if !cards.is_empty() {
                     self.disclose();
                 }
@@ -2642,16 +2637,7 @@ impl Game {
                     self.place_removed(card, crate::Location::Deck, reason);
                 }
             }
-            Effect::ShuffleHandAndDiscard => {
-                if owner != Runner || !self.heap_locked() {
-                    let player = self.player_mut(owner);
-                    for p in &mut player.discard {
-                        p.faceup = false;
-                    }
-                    player.hand.append(&mut player.discard);
-                }
-                self.shuffle_hand_back(owner);
-            }
+            Effect::ShuffleHandAndDiscard => self.shuffle_hand_and_discard(owner),
             Effect::ToGrip(cards::selection::ToGrip::Breaker) => {
                 runner::search_stack(self, runner::After::RevealBreaker(source))?
             }
@@ -2784,7 +2770,7 @@ impl Game {
             Effect::HostRandomHq => {
                 if !self.corp.hand.is_empty() {
                     let index = self.random(self.corp.hand.len());
-                    let card = self.corp.hand.remove(index);
+                    let card = self.take_hand_at(Corp, index);
                     self.host_card(card, source, true)?;
                 }
             }
@@ -2856,7 +2842,7 @@ impl Game {
             Effect::EncounterCopy => run::encounter_copy(self, source)?,
             Effect::FirePrinted(row) => run::fire_printed(self, source, row)?,
             Effect::RevealMatchingStack(n) => {
-                let deck = self.edit_deck(Runner);
+                let deck = self.reorder_deck(Runner);
                 if !deck.is_empty() {
                     deck.rotate_left(1);
                 }
@@ -3331,7 +3317,7 @@ impl Game {
                     }
                     if matches!(effect, Effect::RevealRdTopToHq) {
                         self.disclose();
-                        let card = self.corp.deck.remove(0);
+                        let card = self.take_deck_at(Corp, 0);
                         self.give_revealed_to_hand(card, Location::Deck, reveal);
                     }
                 }
@@ -3584,7 +3570,7 @@ impl Game {
             }
             (Effect::OfferBottomStack | Effect::RevealAndOfferBottom, Action::Answer(yes)) => {
                 if yes && !self.runner.deck.is_empty() {
-                    self.edit_deck(crate::Side::Runner).rotate_left(1);
+                    self.reorder_deck(crate::Side::Runner).rotate_left(1);
                     self.ordered_placement(Runner, Runner, true, None);
                 }
             }
@@ -3804,9 +3790,8 @@ impl Game {
                 draw @ (Effect::BottomBeforeDraw(count) | Effect::BottomBeforeSharedDraw(count)),
                 Action::Select(uid),
             ) => {
-                let mut card = self.take(uid)?;
-                self.rotate(&mut card);
-                self.edit_deck(crate::Side::Runner).push(card);
+                let card = self.take(uid)?;
+                self.place_in_deck(card, true);
                 self.record_interruption(
                     source,
                     crate::Occurrence::DeckOrder {
@@ -3873,6 +3858,12 @@ impl Game {
                 Effect::Corp(cards::CorpEffect::Orders(cards::Orders::ChooseAmount)),
                 Action::CorpChoice(corp_extra::orders::Choice::Amount(n)),
             ) => corp_extra::orders::commit_amount(self, source, n, event_reduction)?,
+            (
+                Effect::Corp(
+                    cards::CorpEffect::RezAttackedIce(n) | cards::CorpEffect::DerezScheduledIce(n),
+                ),
+                choice,
+            ) => self.choose_temporary_ice(prompt, n, choice)?,
             (Effect::Corp(e), choice) => corp_extra::apply(self, source, Some(choice), e)?,
             (_, Action::Answer(false)) => {}
             _ => return Err("Invalid effect choice"),

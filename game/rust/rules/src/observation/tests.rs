@@ -104,8 +104,8 @@ fn at_rd_steal(mut g: crate::Game) -> crate::Game {
 }
 
 #[test]
-fn steal_scope_access_lock_does_not_follow_another_copy() {
-    use crate::run::{Choice, StealScope};
+fn access_scope_access_lock_does_not_follow_another_copy() {
+    use crate::run::{AccessScope, Choice};
     let mut g = table();
     let print = id("bellona").unwrap();
     for card in &mut g.corp.deck[..2] {
@@ -117,14 +117,14 @@ fn steal_scope_access_lock_does_not_follow_another_copy() {
     let g = restore(&g);
     let limits = g.observe(Runner, &g.actions()).unwrap().runner.steal_limits;
     assert!(!g.actions().contains(&Action::Encounter(Choice::Steal)));
-    assert!(!limits.at(StealScope::Access).may_steal(false));
-    assert!(limits.at(StealScope::Run).may_steal(false));
+    assert!(!limits.at(AccessScope::Access).may_steal(false));
+    assert!(limits.at(AccessScope::Run).may_steal(false));
     assert!(g.steal_quote(&g.corp.deck[1]).block.is_none());
 }
 
 #[test]
-fn steal_scope_borrowed_breach_preserves_revealed_titles_without_exposing_the_next_card() {
-    use crate::run::{StealScope::*, additional_breach};
+fn access_scope_borrowed_breach_preserves_revealed_titles_without_exposing_the_next_card() {
+    use crate::run::{AccessScope::*, additional_breach};
     let mut g = table();
     let gate = install(&mut g, "perfect_recall");
     let source = crate::Source::from(g.piece(gate).unwrap());
@@ -156,8 +156,8 @@ fn steal_scope_borrowed_breach_preserves_revealed_titles_without_exposing_the_ne
 }
 
 #[test]
-fn steal_scope_damage_payment_uses_the_current_event_or_the_projected_event() {
-    use crate::run::StealScope::*;
+fn access_scope_damage_payment_uses_the_current_event_or_the_projected_event() {
+    use crate::run::AccessScope::*;
     let mut g = table();
     let noble = id("the_noble_path").unwrap();
     let mut event = g.runner.deck.pop().unwrap();
@@ -213,7 +213,7 @@ fn a_run_instruction_can_identify_its_source_and_shares_its_visibility() {
             observed
                 .runner
                 .steal_limits
-                .at(crate::run::StealScope::Run)
+                .at(crate::run::AccessScope::Run)
                 .net_cost_blocked(std::iter::empty()),
             side == Runner
         );

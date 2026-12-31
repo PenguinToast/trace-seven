@@ -252,7 +252,7 @@ pub(crate) fn after(g: &mut Game, next: After) -> Result<()> {
             for handle in handles {
                 // An intervening shuffle changes all hidden handles.
                 if let Some(i) = g.runner.deck.iter().position(|p| p.handle == handle) {
-                    let mut card = g.edit_deck(crate::Side::Runner).remove(i);
+                    let mut card = g.take_deck_at(Runner, i);
                     card.faceup = true;
                     g.runner.discard.push(card);
                 }

@@ -32,9 +32,9 @@ impl Seat<'_> {
         let mission = self.view.mission.as_ref()?;
         let event = via.map(|id| id.name());
         let trashable = |p: &Seen| {
-            printed(p)
-                .and_then(|c| c.trash)
-                .is_some_and(|n| i64::from(n) <= self.credits)
+            p.print()
+                .and_then(|id| self.trash_price(p, id, true))
+                .is_some_and(|n| n <= self.credits)
         };
         if event == Some("pinhole_threading")
             && matches!(mission.progress, Progress::Envelopes(_))

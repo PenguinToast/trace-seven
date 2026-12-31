@@ -4,14 +4,6 @@
 use super::*;
 use crate::{PrintId, prevention::DamageCosts};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum StealScope {
-    Access,
-    Run,
-    NextRun(Option<PrintId>),
-    NextRunnerTurn,
-}
-
 /// Public facts, never physical addresses. As with Player, the v1 policy
 /// output is a projection of the turn limits only. Native decisions receive
 /// the complete observation, rebuilt from the game on every resume.
@@ -105,9 +97,8 @@ impl StealLimits {
         }
     }
 
-    /// Resolve the lifetime once. Both quotes and estimate reuse depend on
-    /// exactly this set of surviving restrictions.
-    pub fn at(&self, scope: StealScope) -> StealWindow<'_> {
+    /// Resolve the steal restrictions that survive to this access.
+    pub fn at(&self, scope: AccessScope) -> StealWindow<'_> {
         let mut window = StealWindow {
             locked: self.all,
             outside_archives: self.outside_archives,
@@ -116,13 +107,13 @@ impl StealLimits {
             damage: self.damage,
         };
         match scope {
-            StealScope::Access => window.locked |= self.run_locked || self.access_locked,
-            StealScope::Run => window.locked |= self.run_locked,
-            StealScope::NextRun(source) => {
+            AccessScope::Access => window.locked |= self.run_locked || self.access_locked,
+            AccessScope::Run => window.locked |= self.run_locked,
+            AccessScope::NextRun(source) => {
                 window.protected = &[];
                 window.damage = self.damage.next_run(source);
             }
-            StealScope::NextRunnerTurn => return StealWindow::default(),
+            AccessScope::NextRunnerTurn => return StealWindow::default(),
         }
         window
     }

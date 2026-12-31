@@ -234,7 +234,7 @@ impl Seat<'_> {
         .sequence_cost(self, 1, false);
         let mut gain = 0.;
         for &id in self.opponent?.keys() {
-            let Some(price) = id.card().trash else {
+            let Some(price) = self.pile_trash_price(id) else {
                 continue;
             };
             let count = usize::from(self.memory.knowledge.copies(self.opponent, id))
@@ -248,7 +248,7 @@ impl Seat<'_> {
             if count == 0 {
                 continue;
             }
-            let due = (i64::from(price) - self.trash_credits(id, false)).max(0);
+            let due = (price - self.trash_credits(id, false)).max(0);
             let paid = crate::accounts::run_charge(due, first.funds.temporary);
             if paid.pool > first.funds.cash {
                 continue;
@@ -269,8 +269,10 @@ impl Seat<'_> {
                 continue;
             }
             let mut removed = first;
-            removed.funds.cash -= paid.pool;
-            removed.funds.temporary = paid.left;
+            let Some(funds) = self.purchase(&card, false, true, first.funds) else {
+                continue;
+            };
+            removed.funds = funds;
             let Some(later) = removed.return_sample(trip.pass, route.as_ref()) else {
                 continue;
             };

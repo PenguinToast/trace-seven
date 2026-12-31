@@ -432,6 +432,12 @@ restores that branch's observations. Keep speculative branches independent.
 See [native strategy, offers and search](rust/AI.md) for the planner and
 [sampling](rust/sampling/README.md) for offline world generation.
 
+Both native seats use the rules to [quote a break](rust/rules/src/run/breakers.rs)
+and [price a trash](rust/rules/src/bonus/trash.rs) on the projected board.
+A first-trash gain can pay for a later card only after the current purchase
+succeeds. The [pricing scenarios](rust/ai/src/runner/fixtures/actions/prices.rs)
+check the amounts against legal moves and remaining credits.
+
 [Browser hints](ui/table/useTableControls.ts) load [recommend](ai.ts) on
 demand. Each request creates a fresh [context](ai/context.ts). The
 [ranker](ai/policy.ts) can recommend a different action from an opponent

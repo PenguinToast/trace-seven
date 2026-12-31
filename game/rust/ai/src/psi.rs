@@ -205,7 +205,7 @@ impl Seat<'_> {
                     .unwrap_or_default();
                 let fees = self.taxes_with_local(local);
                 let due = fees.steal_cost(0, Some(rule));
-                if !self.with_steal_scope(StealScope::Access, |s| {
+                if !self.with_access_scope(AccessScope::Access, |s| {
                     local.permits(s, bid.id, origin == Some("archives"), Some(rule))
                 }) || remaining < due.credits
                     || grip < due.cards

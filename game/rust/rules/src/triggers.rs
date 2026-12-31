@@ -756,10 +756,7 @@ impl CorpInstruction {
             return match *consequence {
                 Consequence::Inactive => Ok(()),
                 Consequence::Trace(success) => success.resolve(g, self.source),
-                Consequence::Derez(delay) => {
-                    g.deferred_derezzes.push(delay);
-                    g.finish_delayed_derez()
-                }
+                Consequence::Derez(delay) => delay.resolve(g),
                 Consequence::Bound(effect) => {
                     g.during_event(self.target.and_then(|t| t.movement), |g| {
                         g.enqueue(Corp, self.source, Some(self.event), &[effect]);

@@ -346,6 +346,7 @@ mod historical_damage;
 mod hosted_ice;
 mod pairs;
 mod pinhole;
+mod prices;
 mod reboot;
 mod remote;
 mod run_funding;

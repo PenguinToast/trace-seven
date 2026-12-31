@@ -8,6 +8,38 @@ pub(super) enum Placement {
     Moved(crate::Source),
 }
 
+fn breaker_tax(resolved: i16, modifiers: impl Iterator<Item = Modifier>) -> i16 {
+    resolved.saturating_add(
+        modifiers
+            .filter_map(|m| match m {
+                Modifier::BreakFeeHere(n) => Some(n),
+                _ => None,
+            })
+            .sum(),
+    )
+}
+
+impl crate::observation::Observation {
+    /// The attacked server can differ from the physical location of forced
+    /// ice. A separate run inherits neither that server nor resolved taxes.
+    pub fn projected_breaker_tax(&self, ice: &crate::observation::Card, current: bool) -> i16 {
+        let live = self.run.as_ref().filter(|_| current);
+        let room = self.servers.iter().find(|s| {
+            live.map_or_else(
+                || s.ice.iter().any(|p| p.uid == ice.uid),
+                |r| r.server == s.id,
+            )
+        });
+        breaker_tax(
+            live.map_or(0, |r| r.breaker_tax),
+            room.into_iter()
+                .flat_map(|s| &s.root)
+                .filter_map(|p| p.rezzed_text())
+                .flat_map(|d| d.modifiers.iter().copied()),
+        )
+    }
+}
+
 impl Game {
     /// Virtual counters affect printed ice text, never removal costs or
     /// eligibility to move a physical counter.
@@ -34,20 +66,10 @@ impl Game {
     }
 
     pub fn run_breaker_tax(&self) -> i16 {
-        self.run
-            .as_ref()
-            .map_or(0, |r| r.breaker_tax)
-            .saturating_add(
-                self.run_modifiers()
-                    .filter_map(|m| {
-                        if let Modifier::BreakFeeHere(n) = m {
-                            Some(n)
-                        } else {
-                            None
-                        }
-                    })
-                    .sum(),
-            )
+        breaker_tax(
+            self.run.as_ref().map_or(0, |r| r.breaker_tax),
+            self.run_modifiers(),
+        )
     }
 
     pub(crate) fn spend_advancement(&mut self, uid: Uid, count: u8) -> Result<()> {

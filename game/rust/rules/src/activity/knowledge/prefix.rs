@@ -66,7 +66,7 @@ fn same_size_reorders_expire_knowledge_even_for_two_identical_cards() {
     let view = g.observe(Runner, &[]).unwrap();
     assert_eq!(view.stack.top, [id("sure_gamble").unwrap(); 2]);
     let mut restored = restore(&g);
-    restored.edit_deck(Runner).rotate_left(1);
+    restored.reorder_deck(Runner).rotate_left(1);
     let changed = restored.observe(Runner, &[]).unwrap();
     assert!(changed.stack.top.is_empty());
     assert_eq!(changed.runner.deck, view.runner.deck);

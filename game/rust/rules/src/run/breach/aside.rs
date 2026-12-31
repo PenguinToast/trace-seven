@@ -94,8 +94,7 @@ fn finish(g: &mut Game) -> Result<()> {
         .take()
         .ok_or("Missing set-aside cards")?;
     for uid in set.cards {
-        if let Some(i) = g.corp.resolving.iter().position(|p| p.uid == uid) {
-            let mut p = g.corp.resolving.remove(i);
+        if let Some(mut p) = g.take_resolving(Side::Corp, uid) {
             p.faceup = false;
             p.runner_seen = false;
             g.return_for_shuffle(p);
@@ -113,7 +112,7 @@ pub(crate) fn set_aside(g: &mut Game, source: Uid, n: u8, second: bool) -> Resul
         return Err("Already accessing cards");
     }
     let mut cards = Vec::new();
-    for mut p in g.corp.deck.drain(..usize::from(n).min(g.corp.deck.len())) {
+    for mut p in g.take_top(Side::Corp, usize::from(n)) {
         p.faceup = true;
         cards.push(p.uid);
         g.corp.resolving.push(p);

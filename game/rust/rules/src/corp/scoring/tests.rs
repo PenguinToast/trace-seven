@@ -1850,6 +1850,7 @@ fn temporary_rez_pays_the_counter_and_remembers_the_copy_until_turn_end() {
         index: 0
     }));
     let mut g = restore(&g);
-    g.finish_delayed_derez().unwrap();
+    g.queue_corp_end();
+    g.settle().unwrap();
     assert!(!g.piece(ice).unwrap().rezzed);
 }

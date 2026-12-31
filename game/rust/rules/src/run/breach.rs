@@ -7,10 +7,24 @@ mod decision;
 pub use decision::{AccessDecision, TrashMethod};
 pub(super) mod prior;
 mod steal;
-pub use steal::{
-    StealBlock, StealCost, StealLimits, StealQuote, StealScope, StealWindow, UnpaidStealCost,
-};
+pub use steal::{StealBlock, StealCost, StealLimits, StealQuote, StealWindow, UnpaidStealCost};
 pub(crate) use steal::{StealPart, pay_printed};
+
+/// When a forecast applies. Two accesses can have identical steal limits
+/// but different run taxes, breaker discounts or first-trash rewards.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AccessScope {
+    Access,
+    Run,
+    NextRun(Option<crate::PrintId>),
+    NextRunnerTurn,
+}
+
+impl AccessScope {
+    pub fn current_run(self) -> bool {
+        matches!(self, Self::Access | Self::Run)
+    }
+}
 
 /// An ability that has already granted work on the next matching access.
 /// Capture the number or waiver now so an earlier sibling can never
@@ -380,10 +394,7 @@ impl Game {
         if usize::from(count) > self.runner.hand.len() {
             return Err("Insufficient grip");
         }
-        for _ in 0..count {
-            let i = self.random(self.runner.hand.len());
-            let piece = self.runner.hand.remove(i);
-            self.runner_state.check_grip |= self.runner.hand.is_empty();
+        for piece in self.sample_grip(count) {
             self.place_from_hand(piece, true);
         }
         Ok(())
@@ -431,18 +442,20 @@ impl Game {
         let Some(i) = self.corp.deck.iter().position(|p| p.uid == target) else {
             return false;
         };
-        let mut card = self.corp.deck.remove(i);
-        if let Some(source) = defer_by {
-            card.faceup = false;
-            card.runner_seen = false;
-            self.rotate(&mut card);
-            if let Some(run) = self.run.as_mut().filter(|r| !r.off_run()) {
-                run.deferred_rd.push((source, target));
-                self.corp.resolving.push(card);
-                return true;
-            }
+        let Some(source) = defer_by else {
+            self.corp.deck[i..].rotate_left(1);
+            return true;
+        };
+        let mut card = self.take_deck_at(Side::Corp, i);
+        card.faceup = false;
+        card.runner_seen = false;
+        self.rotate(&mut card);
+        if let Some(run) = self.run.as_mut().filter(|r| !r.off_run()) {
+            run.deferred_rd.push((source, target));
+            self.corp.resolving.push(card);
+        } else {
+            self.corp.deck.push(card);
         }
-        self.corp.deck.push(card);
         true
     }
 

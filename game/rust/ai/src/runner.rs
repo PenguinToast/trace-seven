@@ -238,6 +238,7 @@ impl BreakCost {
 #[derive(Clone, Copy, Default)]
 struct EarlierBreaks<'a> {
     run_event: bool,
+    successful: bool,
     installation_host: Option<&'a str>,
     used_elsewhere: bool,
     new_run: bool,
@@ -582,6 +583,22 @@ impl Seat<'_> {
         )
     }
 
+    fn break_conditions(&self, prior: EarlierBreaks<'_>) -> trace7_rules::run::BreakConditions {
+        let current_turn =
+            self.access_scope != AccessScope::NextRunnerTurn && !self.view.active.is_corp();
+        let source = match self.access_scope {
+            AccessScope::NextRun(via) => via,
+            AccessScope::NextRunnerTurn => None,
+            _ if !prior.new_run => self.view.run.as_ref().and_then(|r| r.source),
+            _ => None,
+        };
+        trace7_rules::run::BreakConditions {
+            successful: prior.successful || current_turn && self.view.runner.successful_run,
+            trashed_own: current_turn && self.view.runner.passage.trashed_own,
+            run_event: prior.run_event || source.is_some_and(|id| id.card().is_run_event()),
+        }
+    }
+
     // A planned route can include ordinary draws before launching. Use
     // the projected grip only for that quote. Real menus use today's grip.
     fn break_cost_with_grip(
@@ -645,7 +662,9 @@ impl Seat<'_> {
             i64::from(start)
         };
         let gap = (i64::from(defending) - start).max(0);
-        if let Some(price) = rig::manual_cost(d, gap, rows, || self.break_surcharge(ice)) {
+        let current = !prior.new_run && self.access_scope.current_run();
+        let tax = || self.view.projected_breaker_tax(ice, current);
+        if let Some(price) = rig::manual_cost(d, gap, rows, || i64::from(tax())) {
             return (price.grip <= grip).then_some(price);
         }
         if let Some(fixed) = d.modifiers.iter().find_map(|m| match m {
@@ -653,7 +672,7 @@ impl Seat<'_> {
             _ => None,
         }) {
             let minimum = fixed.map_or(1, |(fee, _)| i64::from(fee));
-            let fee = self.combined_fee(tool, ice, minimum);
+            let fee = self.combined_fee(tool, ice, minimum, current);
             let rows = i64::try_from(rows.max(1)).ok()?;
             return if let Some((_, power)) = fixed {
                 // The first activation to reach strength also breaks
@@ -674,6 +693,9 @@ impl Seat<'_> {
             breaker.break_count = limit;
             breaker.break_cost = price;
         }
+        breaker =
+            self.break_conditions(prior)
+                .quote(d, breaker, self.rig().filter_map(|p| p.id), tax());
         let amount = match breaker.pump {
             Pump::Fixed(n) | Pump::Power(n) | Pump::Virus(n) => i64::from(n),
             Pump::Icebreakers => {
@@ -732,29 +754,10 @@ impl Seat<'_> {
         {
             return None;
         }
-        let discount = if prior.run_event
-            || !prior.new_run
-                && self
-                    .view
-                    .run
-                    .as_ref()
-                    .and_then(|r| r.source)
-                    .is_some_and(|id| id.card().is_run_event())
-        {
-            d.modifiers
-                .iter()
-                .filter_map(|m| match m {
-                    Modifier::RunEventPumpDiscount(n) => Some(i64::from(*n)),
-                    _ => None,
-                })
-                .sum()
-        } else {
-            0
-        };
         let pump = if stealth.is_some() {
             boosts
         } else {
-            boosts * (i64::from(breaker.pump_cost) - discount).max(0)
+            boosts * i64::from(breaker.pump_cost)
         };
         let rows = rows.max(1);
         // No primary break is printed. A separately paid derez can still
@@ -796,7 +799,7 @@ impl Seat<'_> {
         } else {
             (batches, 0)
         };
-        let activations = batches * (i64::from(breaker.break_cost) + self.break_surcharge(ice));
+        let activations = batches * i64::from(breaker.break_cost);
         if stealth_break.is_some() && activations + stealth_pumps > wallet {
             return None;
         }
@@ -2732,7 +2735,7 @@ impl Seat<'_> {
                 });
             }
         }
-        self.with_steal_scope(StealScope::NextRun(via), |attack| {
+        self.with_access_scope(AccessScope::NextRun(via), |attack| {
             attack.quote_destination(name, via, fee, clicks, plan, launch, None, result)
         })
     }

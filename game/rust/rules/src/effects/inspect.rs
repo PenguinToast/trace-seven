@@ -265,11 +265,7 @@ pub(super) fn resume(g: &mut Game, source: Uid, step: Inspection, action: Action
 
 pub(super) fn trash_up_to_cost(g: &mut Game, limit: i32) -> Result<()> {
     g.reveal_grip(Runner, false);
-    let cards: Vec<_> = g
-        .runner
-        .hand
-        .extract_if(.., |p| i32::from(p.id.card().cost.unwrap_or(0)) <= limit)
-        .collect();
+    let cards = g.extract_grip(|p| i32::from(p.id.card().cost.unwrap_or(0)) <= limit);
     if !cards.is_empty() {
         g.trash_from_grip(cards, Corp)?;
     }

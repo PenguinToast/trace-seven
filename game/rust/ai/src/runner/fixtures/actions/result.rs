@@ -18,7 +18,7 @@ fn remaining(p: &Pilot) -> (i64, i64, i64, i64) {
 }
 
 #[test]
-fn steal_scope_revealed_title_stops_reservations_for_this_run_only() {
+fn access_scope_revealed_title_stops_reservations_for_this_run_only() {
     let mut p = access_position(json!({
         "corp":{"hand":["napd_contract"]},
         "servers":[
@@ -75,7 +75,7 @@ fn steal_scope_revealed_title_stops_reservations_for_this_run_only() {
 }
 
 #[test]
-fn steal_scope_projects_event_prevention_before_launch_and_drops_it_on_return() {
+fn access_scope_projects_event_prevention_before_launch_and_drops_it_on_return() {
     let mut p = access_position(json!({
         "corp":{"hand":["obokata_protocol"]},
         "servers":[{"id":"hq","root":[{"id":"ben_musashi","rezzed":true}]}],
@@ -100,11 +100,11 @@ fn steal_scope_projects_event_prevention_before_launch_and_drops_it_on_return() 
             let charge = |s: &Seat<'_>| s.future_steal(s.server("hq"), print);
             assert_eq!(charge(&seat), (!running).then_some((0, 0, 6)));
             assert_eq!(
-                seat.with_steal_scope(StealScope::NextRun(Some(noble)), charge),
+                seat.with_access_scope(AccessScope::NextRun(Some(noble)), charge),
                 None
             );
             assert_eq!(
-                seat.with_steal_scope(StealScope::NextRun(None), charge),
+                seat.with_access_scope(AccessScope::NextRun(None), charge),
                 Some((0, 0, 6))
             );
         }

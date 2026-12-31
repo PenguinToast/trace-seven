@@ -115,6 +115,38 @@ fn bring_them_home_randomizes_the_return_order_without_asking_the_corp() {
     assert_eq!(orders.len(), 2);
 }
 
+#[test]
+fn an_empty_grip_after_the_random_return_draws_once_including_the_paid_threat() {
+    for (count, threat, draws, credits) in [
+        (1, None, true, 20),
+        (2, None, true, 20),
+        (3, None, false, 20),
+        (3, Some(false), false, 20),
+        (3, Some(true), true, 18),
+    ] {
+        let mut b = fixture(Corp);
+        b.game.interference_last_turn = true;
+        grip(&mut b, "cleaver", count + 1); // One is lost to installation damage.
+        let cell = rig(&mut b, "respirocytes");
+        deck(&mut b, "sure_gamble", 3);
+        assert_eq!(b.game.runner.hand.len(), count);
+        assert_eq!(piece(&b, cell).power, 0);
+        if threat.is_some() {
+            b.game.runner.points = 3;
+        }
+        launch(&mut b, "bring_them_home");
+        if let Some(pay) = threat {
+            assert!(b.game.actions().contains(&Action::Answer(!pay)));
+            step(&mut b, &[Answer(pay)]);
+        }
+        complete(&mut b, &[]);
+        assert_eq!(b.game.runner.hand.len(), 1);
+        assert_eq!(b.game.runner.deck.len(), count + 2);
+        assert_eq!(piece(&b, cell).power, i16::from(draws));
+        assert_eq!(b.game.corp.credits, credits);
+    }
+}
+
 // Elevation:96
 #[test]
 fn printed_zero_point_agendas_are_valid_without_tags_but_nonagendas_are_not() {

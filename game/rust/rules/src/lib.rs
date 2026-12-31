@@ -375,7 +375,12 @@ pub struct Game {
     pub named_cards: Vec<(Uid, PrintId)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chosen_type: Option<Kind>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    /// Only effects still waiting for the end of this turn.
+    #[serde(
+        default,
+        getter = "Game::checkpoint_derezzes",
+        skip_serializing_if = "Vec::is_empty"
+    )]
     pub deferred_derezzes: Vec<corp::temporary::DelayedDerez>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub score_locks: Vec<ScoreLock>,

@@ -1,5 +1,5 @@
 //! Shared point valuation and sampling without replacement.
-use super::{Kind, Modifier, PrintId, Server, StealScope, Visible, definition};
+use super::{AccessScope, Kind, Modifier, PrintId, Server, Visible, definition};
 use trace7_rules::cards::combat::AccessSite;
 use trace7_rules::{
     Side,
@@ -62,16 +62,16 @@ impl Taxes {
 impl super::Seat<'_> {
     /// Estimates are reusable only within the same effective rules. Current
     /// access locks are never applied to every remaining card in a sample.
-    pub(crate) fn with_steal_scope<T>(
+    pub(crate) fn with_access_scope<T>(
         &self,
-        scope: StealScope,
+        scope: AccessScope,
         evaluate: impl FnOnce(&super::Seat<'_>) -> T,
     ) -> T {
-        if self.steal_window() == self.view.runner.steal_limits.at(scope) {
+        if self.access_scope == scope {
             return evaluate(self);
         }
         evaluate(&super::Seat {
-            steal_scope: scope,
+            access_scope: scope,
             estimates: Default::default(),
             new_server: Server::default(),
             ..*self
@@ -79,7 +79,7 @@ impl super::Seat<'_> {
     }
 
     pub(crate) fn steal_window(&self) -> trace7_rules::run::StealWindow<'_> {
-        self.view.runner.steal_limits.at(self.steal_scope)
+        self.view.runner.steal_limits.at(self.access_scope)
     }
 
     pub(crate) fn steal_taxes(&self, site: &Server) -> Taxes {

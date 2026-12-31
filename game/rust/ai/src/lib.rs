@@ -78,8 +78,8 @@ mod trace;
 
 use trace7_rules::cards::{Class, Definition, Effect, Modifier, ai::Hint, definition};
 use trace7_rules::observation::{
-    AccessKind, Card as Seen, Observation, Offer, OfferKind, PickPurpose, Player, Row, RowAction,
-    Server, StealScope,
+    AccessKind, AccessScope, Card as Seen, Observation, Offer, OfferKind, PickPurpose, Player, Row,
+    RowAction, Server,
 };
 use trace7_rules::runner::{InstallFrom, InstallWindow};
 use trace7_rules::{Card, Kind, PrintId};
@@ -247,7 +247,7 @@ struct Seat<'a> {
     /// Run-scoped prohibitions, including a proposed lock when comparing defenses.
     break_locks: &'a [String],
     /// A projection for a later attack must drop the current run's locks.
-    steal_scope: StealScope,
+    access_scope: AccessScope,
     projected_install: Option<&'a Seen>,
     /// Debits already made by this hypothetical line, before the next decision.
     restricted_spend: Option<&'a accounts::InstallSpend>,
@@ -676,7 +676,7 @@ impl<'a> Seat<'a> {
             retired: None,
             spent_rig: &[],
             break_locks: view.run.as_ref().map_or(&[], |r| &r.break_locks),
-            steal_scope: StealScope::Run,
+            access_scope: AccessScope::Run,
             projected_install: None,
             restricted_spend: None,
             credits: actor.credits,

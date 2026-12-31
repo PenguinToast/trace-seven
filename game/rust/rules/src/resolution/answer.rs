@@ -149,6 +149,9 @@ impl Game {
                 }
                 Answer::Prompt => {
                     let prompt = self.prompt.as_ref().unwrap();
+                    if let Effect::Corp(CorpEffect::DerezScheduledIce(count)) = prompt.effect {
+                        self.validate_derez(side, count)?;
+                    }
                     if let Some((total, full)) = prompt.reserved_discount()
                         && (side != Side::Corp
                             || prompt.owner != Side::Corp

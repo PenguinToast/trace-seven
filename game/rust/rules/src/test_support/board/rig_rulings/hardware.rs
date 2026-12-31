@@ -188,6 +188,29 @@ fn maui_recomputes_capacity_but_preserves_its_stored_credits_when_hq_changes() {
 }
 
 #[test]
+fn waiver_checks_the_remaining_grip_and_a_refill_before_the_checkpoint_is_enough() {
+    for (limit, refill, draws) in [(4, false, false), (5, false, true), (5, true, false)] {
+        let mut g = table();
+        grip(&mut g, 2);
+        let cell = rig(&mut g, "respirocytes");
+        let waiver = put(&mut g, "waiver", "hq");
+        let last = g.runner.hand[0].uid;
+        if refill {
+            // PayToBottomGrip returns and draws in a single instruction.
+            g.return_random_grip(1).unwrap();
+            g.draw(Runner, 1).unwrap();
+        } else {
+            g.effects(Corp, waiver, &[crate::Effect::RevealAndTrashByCost(limit)])
+                .unwrap();
+        }
+        settle(&mut g);
+        assert_eq!(has(&g.runner.discard, last), limit == 5 && !refill);
+        assert_eq!(g.runner.hand.len(), 1);
+        assert_eq!(piece(&g, cell).power, i16::from(draws));
+    }
+}
+
+#[test]
 fn three_respirocytes_all_observe_the_same_empty_grip() {
     ruling!(respirocytes);
     let mut g = table();

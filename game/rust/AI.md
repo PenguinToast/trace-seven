@@ -659,6 +659,20 @@ installs. These are zero-based indices. [Expert features](sampling/src/expert/mo
 count active tools separately from physical rig size. Neither estimate
 grants permission to break a subroutine. Use the legal menu for that.
 
+The [breaker quote](rules/src/run/breakers.rs) uses the projected faceup
+rig, prior successful runs, a Runner trash of their own installation and
+the run event. A new attack can keep the turn discounts. It drops the
+previous event and any resolved breaker tax. Add the attacked server’s
+active fee once per break activation, after discounts.
+
+The [trash quote](rules/src/bonus/trash.rs) accepts a known installation,
+a proposed root or a print in a pile. HQ and R&D cards receive global
+discounts, facedown Archives taxes and applicable run effects. Only an
+installation can incur installation and local fees. A first-trash credit
+arrives after payment and can be spent once on the same branch. The
+[pricing scenarios](ai/src/runner/fixtures/actions/prices.rs) check these
+thresholds from both seats and against actual purchases.
+
 A [paid trash](ai/src/runner/access.rs) carries damage from active
 observers to the next card in an ordered breach, even for trashing
 from a pile. The departing observer fires before removal. Later trashes

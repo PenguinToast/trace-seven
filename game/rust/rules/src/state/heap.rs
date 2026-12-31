@@ -451,6 +451,7 @@ impl<'de> Deserialize<'de> for Game {
             .map_err(serde::de::Error::custom)?;
         game.import_delayed_access()
             .map_err(serde::de::Error::custom)?;
+        game.import_derez().map_err(serde::de::Error::custom)?;
         Ok(game)
     }
 }

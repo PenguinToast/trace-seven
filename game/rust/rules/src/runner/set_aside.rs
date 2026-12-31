@@ -35,10 +35,7 @@ fn announce_faceup_stack(g: &mut Game, n: usize) {
 pub(super) fn reserve(g: &mut Game, source: Uid, count: u8, discount: i16, keep: u8) -> Result<()> {
     let n = g.runner.deck.len().min(usize::from(count));
     announce_faceup_stack(g, n);
-    if n > 0 {
-        g.runner_state.stack.changed();
-    }
-    for mut p in g.runner.deck.drain(..n) {
+    for mut p in g.take_top(Runner, n) {
         p.faceup = true;
         g.runner_state.reserved.push((source, p.uid));
         g.runner.resolving.push(p);
@@ -66,10 +63,7 @@ pub(super) fn reserve_to_program(g: &mut Game, source: Uid, discount: i16) -> Re
         .position(|p| p.id.card().kind == Kind::Program)
         .map_or(g.runner.deck.len(), |i| i + 1);
     g.reveal_top(Runner, Runner, n);
-    if n > 0 {
-        g.runner_state.stack.changed();
-    }
-    for mut p in g.runner.deck.drain(..n) {
+    for mut p in g.take_top(Runner, n) {
         p.faceup = true;
         g.runner_state.reserved.push((source, p.uid));
         g.runner.resolving.push(p);
@@ -96,10 +90,8 @@ pub(super) fn return_reserved(g: &mut Game, source: Uid) -> Result<()> {
     g.runner_state.reserved.retain(|&(s, _)| s != source);
     for uid in cards {
         if g.runner.resolving.iter().any(|p| p.uid == uid) {
-            let mut card = g.take(uid)?;
-            card.faceup = false;
-            g.rotate(&mut card);
-            g.edit_deck(crate::Side::Runner).insert(0, card);
+            let card = g.take(uid)?;
+            g.place_in_deck(card, false);
         }
     }
     g.shuffle(Runner);
@@ -199,10 +191,7 @@ fn hold(g: &mut Game, source: Uid, mut count: u8, kind: Kind) -> Result<()> {
         g.disclose();
     }
     announce_faceup_stack(g, end);
-    if end > 0 {
-        g.runner_state.stack.changed();
-    }
-    for mut p in g.runner.deck.drain(..end) {
+    for mut p in g.take_top(Runner, end) {
         p.faceup = true;
         g.runner_state.held_install.push(p.uid);
         g.runner.resolving.push(p);
