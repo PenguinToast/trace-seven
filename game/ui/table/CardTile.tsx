@@ -17,7 +17,7 @@ import { Glyph } from '../icons.tsx'
 import { richText } from '../shared.tsx'
 import { AgendaValue } from './OpenHand.tsx'
 import { AbilityBadge } from './AbilityBadge.tsx'
-import './facedown.css'
+import { CardPrint } from './CardPrint.tsx'
 
 // Wire snapshots re-create even unchanged faces. Compare only the small,
 // plain display record, never entire views, callbacks or legal action lists.
@@ -90,7 +90,7 @@ export const CardTile = memo(function CardTile({ display, events, peekMouse, bad
         onKeyDown={events.keyDown}
       >
         {art ? (
-          <img className="cardart" data-facedown={f.facedown || undefined} key={art} draggable={false} src={art} decoding="async" alt="" />
+          <CardPrint key={art} src={art} alt="" facedown={f.facedown} />
         ) : (
           <Sleeve side={owner} back={back} />
         )}

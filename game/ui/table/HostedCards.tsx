@@ -53,8 +53,9 @@ export function HostButton({ face, controls, inline, scored }: { face: Face; con
   const rear = direct.findLast(child => child.id !== front.id) ?? direct.findLast(child => child !== front)
   function print(child: Face, src: string | undefined, className: string) {
     const owner = hostedOwner(child, face)
-    return <span key={'art/' + child.uid} className={className} data-hosted-uid={child.uid} aria-hidden="true">
-      {src ? <img src={src} alt="" draggable={false} data-facedown={child.facedown || undefined} />
+    return <span key={'art/' + child.uid} className={className} data-hosted-uid={child.uid}
+      data-facedown={src && child.facedown || undefined} aria-hidden="true">
+      {src ? <img src={src} alt="" draggable={false} />
         : <Sleeve side={owner} back={controls.cardBacks?.[owner]} />}
     </span>
   }

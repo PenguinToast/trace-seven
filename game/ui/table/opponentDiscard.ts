@@ -54,7 +54,7 @@ function flyCard(batch: CardFlight, side: Side, rest: HTMLElement, print: HTMLEl
   const back = previousFace(side)
   if (slot) back.classList.add('departingBack')
   sheet.append(back)
-  if (print.matches('img')) {
+  if (print.matches('.cardart')) {
     const front = print.cloneNode(true) as HTMLElement
     sheet.append(front)
     // Swap sides explicitly. WebKit can keep showing the top sleeve

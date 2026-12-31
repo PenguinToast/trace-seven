@@ -171,6 +171,32 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Facedown card markers · December 31, 2026
+
+Both seats passed a local table walkthrough on 45 Chromium and 35 WebKit
+profiles, including all ten iPhone Duo sizes, short landscape phones,
+folds, safe areas and mixed input. These were browser emulations.
+With reduced motion and both hand settings, the stripe met the eye on
+upright cards, sideways ice and exposed roots. The Runner saw sleeves.
+Tapping or clicking the ice sent the expected rez command. Its strength
+replaced the eye. Both seats could open and dismiss hosted cards, and
+desktop hover previews kept the original colors. The walk included
+German decisions on selected profiles.
+
+With motion enabled, all 80 profiles showed the previous stripe and eye
+during both rez animations. An immediate derez restored the marker.
+Switching views cleared the animation. Derezzed ice kept its counters
+and hosted card, with **Seen** on the Runner’s sleeve. Simulated touch
+holds opened an untinted preview without playing the card.
+
+On the same profiles, opening Archives showed the marker on only the
+facedown copy for the Corp and a sleeve for the Runner. The Field Guide
+example switched from facedown to rezzed ice and back for both seats.
+
+All 43 card stats and board change tests passed, along with the release
+note history check, `npm run check` and `npm run build:browser`. The local
+game served the rebuilt stylesheet and script at their expected hashes.
+
 ### Portable choices · December 30, 2026
 
 [Script and replay checks](rust/server/src/native/matches/puzzles/solution/menu/portable_tests.rs)

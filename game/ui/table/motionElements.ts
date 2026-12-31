@@ -116,10 +116,14 @@ export function trace(svg: SVGSVGElement, moves: Animation[], d: string, delay: 
 export function previousFace(owner: Side, old?: Face, cardArt: Artwork = originalArt) {
   const art = old && faceArt(old)
   if (art) {
-    const back = document.createElement('img')
+    const image = document.createElement('img')
+    image.src = cardArt(art)
+    const back = old.facedown ? document.createElement('span') : image
     back.className = 'cardart'
-    back.src = cardArt(art)
-    if (old.facedown) back.dataset.facedown = 'true'
+    if (old.facedown) {
+      back.dataset.facedown = 'true'
+      back.append(image)
+    }
     return back
   }
   const sleeve = document.querySelector(`[data-motion-backs] [data-side="${owner}"]`)!

@@ -17,6 +17,26 @@ const lockdown = ['Confinament', 'Absperrung', 'Bloqueo', 'Urgence', 'Lockdown',
 const sameOrder = (s: string) => [s, s, s, s, s, s, s, s, s, s, s, s] as const
 
 export const table = messages({
+  'Spotting facedown cards': [
+    'Com reconèixer les cartes boca avall', 'Verdeckte Karten erkennen', 'Cómo reconocer las cartas boca abajo',
+    'Repérer les cartes face cachée', 'Riconoscere le carte coperte', '裏向きのカードの見分け方',
+    '뒷면 카드 구분하기', 'Jak rozpoznać zakryte karty', 'Como identificar cartas viradas para baixo',
+    'Как распознать закрытые карты', '辨认面朝下的牌', '辨認面朝下的牌',
+  ],
+  'When you play Corp, a blue striped band and a crossed-out eye now mark your facedown cards on the board.': [
+    'Quan jugues com a Corp, ara les teves cartes boca avall al tauler porten una franja de ratlles blaves i un ull barrat.',
+    'Wenn du als Konzern spielst, erkennst du deine verdeckten Karten auf dem Spielbrett jetzt an einem blau gestreiften Band und einem durchgestrichenen Auge.',
+    'Cuando juegas con la Corp, ahora tus cartas boca abajo en el tablero llevan una banda de rayas azules y un ojo tachado.',
+    'Quand vous jouez la Corpo, une bande à rayures bleues et un œil barré signalent désormais vos cartes face cachée sur le plateau.',
+    'Quando giochi come Corp, una fascia a righe blu e un occhio barrato ora contrassegnano le tue carte coperte sul tavolo.',
+    'コーポでプレイすると、盤面にある自分の裏向きのカードに、青い縞模様の帯と斜線の入った目のアイコンが表示されるようになりました。',
+    '이제 기업으로 플레이하면 게임판에 뒷면으로 놓은 자신의 카드에 파란 줄무늬 띠와 빗금이 그어진 눈 아이콘이 표시됩니다.',
+    'Grając jako Korpo, rozpoznasz teraz swoje zakryte karty na planszy po niebieskich pasach i ikonie przekreślonego oka.',
+    'Ao jogar como Corp, você agora identifica suas cartas viradas para baixo na mesa por uma faixa com listras azuis e um ícone de olho riscado.',
+    'Когда вы играете за Корпорацию, ваши закрытые карты на поле теперь отмечены синей полосатой лентой и значком перечёркнутого глаза.',
+    '扮演公司时，你现在可以通过蓝色条纹和划有斜线的眼睛图标，辨认自己在场上面朝下放置的牌。',
+    '扮演公司時，你現在可以透過藍色條紋和劃有斜線的眼睛圖示，辨認自己在場上面朝下放置的牌。',
+  ],
   'Runs on HQ': [
     'Incursions a la SC', 'Runs auf HQ', 'Incursiones a la SC',
     'Piratages du QG', 'Incursioni sul QG', 'HQへのラン',

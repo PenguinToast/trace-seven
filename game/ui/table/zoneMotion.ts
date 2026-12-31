@@ -62,7 +62,7 @@ function fly(batch: CardFlight, box: DOMRect, end: Landing, event: ZoneMove,
   const reveal = fromPile && end.slot && !hidden
   const hide = !fromPile && (!end.slot || hidden) && (event.destination === 'hand' || event.destination === 'deck' ||
     event.destination === 'discard' && side === 'corp')
-  if (image.matches('img') && (hide || reveal)) {
+  if (image.matches('.cardart') && (hide || reveal)) {
     const back = previousFace(side)
     if (hidden) back.classList.add('departingBack')
     piece.append(back)

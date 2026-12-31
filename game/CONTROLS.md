@@ -372,7 +372,9 @@ At your hand limit, end the turn normally. Above the limit, your hand spreads ou
 
 ## Runs
 
-From the Corp seat, Archives, R&D and HQ run left to right. From either seat the ice nearest the Runner is the first they approach. Each central has a distinct border even with upgrades installed. A striped edge and a crossed-out eye mark a facedown card whose art you can see, including your own discards in Archives. A faceup agenda doesn’t need to be rezzed.
+From the Corp seat, Archives, R&D and HQ run left to right. From either seat the ice nearest the Runner is the first they approach. Each central has a distinct border even with upgrades installed. A faceup agenda doesn’t need to be rezzed.
+
+Facedown cards whose art you can see have a blue tint and a short striped band leading to a crossed-out eye. Look for it at the bottom left of an installed card or the top left of sideways ice. The same mark appears on your facedown discards in Archives. The full-size preview shows the original colors.
 
 On the Runner’s board, **Seen** marks a facedown Corp card you can still identify after an access, reveal or derez. Hover over the card, focus it with the keyboard or press and hold to read its printed text. Tap the badge to inspect without choosing an action. In a narrow stack the badge may show just its history icon. The card stays facedown. If it leaves play, a new installation starts out unknown unless an effect identifies it.
 

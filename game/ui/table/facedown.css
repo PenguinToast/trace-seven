@@ -1,21 +1,51 @@
-/* The striped edge echoes the Corp card back. Keep counters, action
-   highlights and the full-size hover image outside this treatment. */
-:is(.face, .agendaArc, .trashHalf, .installFlight, .recallCard, .animationStage) .cardart[data-facedown] {
-  border: clamp(2px, calc(var(--h, 150px) * 0.025), 4px) solid transparent;
-  background: repeating-linear-gradient(55deg, #db986a 0 3px, #292333 3px 6px);
-  filter: saturate(0.8) brightness(0.85);
+/* The same print travels through installs and rez animations. Leave
+   position overrides to the flight, stack or socket that contains it. */
+:where(.cardart[data-facedown]) { position: relative; }
+.cardart[data-facedown] {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  aspect-ratio: .715;
+  overflow: hidden;
 }
-.cardWrap:is(:hover, :focus-within) .cardart[data-facedown] {
-  filter: none;
+.cardart[data-facedown] > img {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
 }
-:is(.token, .tokenSummaryItem)[data-stat='facedown'] {
-  --accent: #f8c894;
+:is(.cardart, .hostArt)[data-facedown] { isolation: isolate; }
+:is(.cardart, .hostArt)[data-facedown] > img { filter: saturate(.72) brightness(.98); }
+:is(.cardart, .hostArt)[data-facedown]::before,
+:is(.cardart, .hostArt)[data-facedown]::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  z-index: 1;
 }
+:is(.cardart, .hostArt)[data-facedown]::before {
+  inset: 0;
+  background: linear-gradient(transparent, #0c3c884a 22%);
+}
+/* The short stripe meets the eye in the exposed corner, leaving the
+   card's outline free for actions and encounters. */
+:is(.cardart, .hostArt)[data-facedown]::after {
+  --band: clamp(4px, var(--h, 150px) * .05, 10px);
+  inset: 37% auto 0 0;
+  width: var(--band);
+  background: repeating-linear-gradient(48deg, #102442 0 4.5px, #bde4ff 4.5px 7.5px);
+  clip-path: polygon(0 0, 100% var(--band), 100% 100%, 0 100%);
+}
+.hostArt[data-facedown]::after { --band: 3px; top: 15%; }
+.tokenSummaryItem[data-stat='facedown'] { --accent: #bde4ff; }
 .token[data-stat='facedown'] {
+  --accent: #102442;
+  background: #bde4ff;
+  border-color: #081a32;
+  border-radius: 0 calc(.35 * var(--unit)) 0 4px;
   margin-right: auto;
   padding: 0;
   width: var(--unit);
 }
+.icebank .token[data-stat='facedown'] { border-radius: 4px 0 calc(.35 * var(--unit)) 0; }
 
 /* The back stays visible. Use the exposed corner to read the remembered
    print without triggering an action assigned to the rest of the card. */

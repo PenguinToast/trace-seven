@@ -3035,5 +3035,12 @@
     "changes": [
       "When choosing where to run in Hard Skirmish, the Runner bot now considers how many agendas the Corp could shuffle from HQ into R&D before access."
     ]
+  },
+  {
+    "id": "facedown-card-markers",
+    "title": "Spotting facedown cards",
+    "changes": [
+      "When you play Corp, a blue striped band and a crossed-out eye now mark your facedown cards on the board."
+    ]
   }
 ]
