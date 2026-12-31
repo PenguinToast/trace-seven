@@ -377,7 +377,7 @@ when hosting ended the access first. It now explicitly selects the payout
 first and keeps all its scoring, counters and credit assertions. The
 companion scenario in the access writer exercises both orders.
 
-### Translated board updates · December 30, 2026
+### Translated board updates · December 31, 2026
 
 A browser can wrap text in another element between renders. React can
 then fail to insert a label before that text or remove it from its old
@@ -389,7 +389,17 @@ The [translated board walk](tests/audit/translatedBoard.mjs) wraps the
 Archives count before scoring, then the pile cue before choosing a card.
 Check the destination, install and spend a click to change the Purge cost
 label. Each activation must send one matching action and leave the original
-table mounted. The [Rewind walk](tests/audit/rewindMessages.mjs) changes the
+table mounted.
+
+The same walk wraps the Runner's event price before returning to a basic
+run. Check that the original Run button stays mounted, the short-board
+caption returns and only the next tap sends the run. As Corp, switch from
+replacing a host to installing an upgrade. Only the caption should change.
+Both the server title and its shortcut use the same destination label.
+Replace that label when its verb, cost or icon layout changes, even when
+the destination stays the same.
+
+The [Rewind walk](tests/audit/rewindMessages.mjs) changes the
 selection after wrapping the status. The [recovery walk](tests/audit/boardRecovery.mjs)
 also covers a pending move during a repair.
 

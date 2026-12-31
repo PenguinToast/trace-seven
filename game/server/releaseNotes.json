@@ -3021,5 +3021,12 @@
     "changes": [
       "On Hard, the Runner bot now avoids using a successful run’s install discount to replace a card with another copy."
     ]
+  },
+  {
+    "id": "translated-server-costs",
+    "title": "Choosing a server",
+    "changes": [
+      "If your browser translates the page, the board and controls now stay in place when a server’s run or install cost changes."
+    ]
   }
 ]

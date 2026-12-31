@@ -17,6 +17,26 @@ const lockdown = ['Confinament', 'Absperrung', 'Bloqueo', 'Urgence', 'Lockdown',
 const sameOrder = (s: string) => [s, s, s, s, s, s, s, s, s, s, s, s] as const
 
 export const table = messages({
+  'Choosing a server': [
+    'Triar un servidor', 'Server auswählen', 'Elegir un servidor',
+    'Choisir un serveur', 'Scegliere un server', 'サーバーの選択',
+    '서버 선택', 'Wybór serwera', 'Escolher um servidor',
+    'Выбор сервера', '选择服务器', '選擇伺服器',
+  ],
+  'If your browser translates the page, the board and controls now stay in place when a server’s run or install cost changes.': [
+    'Si el navegador tradueix la pàgina, ara el tauler i els controls es mantenen al seu lloc quan canvia el cost d’una incursió o d’una instal·lació en un servidor.',
+    'Wenn dein Browser die Seite übersetzt, bleiben Spielbrett und Bedienelemente jetzt an ihrem Platz, wenn sich die Kosten für einen Run auf einen Server oder eine Installation dort ändern.',
+    'Si el navegador traduce la página, el tablero y los controles ahora se mantienen en su sitio cuando cambia el coste de una incursión o una instalación en un servidor.',
+    'Si votre navigateur traduit la page, le plateau et les commandes restent désormais en place quand le coût d’un piratage ou d’une installation sur un serveur change.',
+    'Se il browser traduce la pagina, ora il tavolo e i comandi restano al loro posto quando cambia il costo di un’incursione o di un’installazione su un server.',
+    'ブラウザでページを翻訳していても、サーバーへのランやインストールのコストが変わったときに、盤面と操作ボタンがそのまま表示されるようになりました。',
+    '브라우저로 페이지를 번역한 상태에서 서버의 런 비용이나 설치 비용이 바뀌어도 이제 게임판과 조작 버튼이 그대로 유지됩니다.',
+    'Gdy przeglądarka tłumaczy stronę, plansza i przyciski pozostają teraz na swoim miejscu po zmianie kosztu włamu na serwer lub instalacji na nim.',
+    'Se o navegador traduzir a página, a mesa e os controles agora ficam no lugar quando muda o custo de um corre ou de uma instalação em um servidor.',
+    'Если браузер переводит страницу, игровое поле и кнопки теперь остаются на месте, когда меняется стоимость забега на сервер или установки карты на нём.',
+    '使用浏览器翻译页面时，即使潜袭某台服务器或在其中安装卡牌的费用发生变化，牌桌和操作按钮现在也会保持原位。',
+    '使用瀏覽器翻譯頁面時，即使潛襲某台伺服器或在其中安裝卡牌的費用發生變化，牌桌和操作按鈕現在也會保持原位。',
+  ],
   'Discounted installs': [
     'Instal·lacions amb descompte', 'Günstiger installieren', 'Instalaciones con descuento',
     'Réductions à l’installation', 'Installazioni scontate', 'インストールコストの軽減',

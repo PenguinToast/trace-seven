@@ -21,12 +21,17 @@ export function destinationLabel(a: Action, t: Translate, compact?: boolean) {
   // A free install fits on one line even in the narrowest ice lane.
   const freeInstall = compact && verb === 'Install' && (a.installCost ?? a.creditCost) === 0
   const price = freeInstall ? '' : priceLabel(a)
-  const clicks = run && a.clickCost && (a.kind === 'run' || a.clickCost > 1)
-    ? <>{a.clickCost}<Glyph name="click" /></> : undefined
-  if (run && a.costExplanation) return <span>
+  const count = run && a.clickCost && (a.kind === 'run' || a.clickCost > 1) ? a.clickCost : undefined
+  const clicks = count && <>{count}<Glyph name="click" /></>
+  // A translator can reparent the price, separator or even a single space.
+  // Replace the caption as a unit when its terms change. The surrounding
+  // button keeps its focus when a player cancels a run event.
+  const explained = run && !!a.costExplanation
+  const caption = [verb, price, count, explained].join('/')
+  if (explained) return <span key={caption}>
     {t(verb)}{(price || clicks) && <> <span className="sitePrice">{price}{price && clicks && ' '}{clicks}</span></>}
   </span>
-  return <span>
+  return <span key={caption}>
     {run && <><Glyph name="up" /> </>}{t(verb)}
     {price && ' · ' + price}
     {clicks && <> · {clicks}</>}
@@ -71,7 +76,7 @@ export function ServerTabs({ controls, name, dest, run, install, replaceHost, pi
     const secondary = install.secondaryMessage && translate(install.secondaryMessage)
     const shortInstall = compact && !dest.serverInstall && dest.installCost === 0
     return <div className="siteEdge installActions" title={translate(install.hintMessage)}>
-      <span className="siteVerb" aria-hidden="true">{replaceHost
+      <span className="siteVerb" aria-hidden="true" key={replaceHost ? 'replace' : 'install'}>{replaceHost
         ? <>{t('Replace…')}<span className="replaceHost">{cardLabel(title(replaceHost))}</span></>
         : shortInstall ? t('Install') : translate(install.labelMessage)}</span>
       {secondary && (

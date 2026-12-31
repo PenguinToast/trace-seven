@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { wrapText } from './browserEdits.mjs'
 import { tablePage, walkTableProfiles } from './browserTable.mjs'
-import { counters, remotes, start, virus } from './nativeTable.mjs'
+import { counters, remotes, rezzed, start, virus } from './nativeTable.mjs'
 
 const game = start({
   side: 'corp', corp: { discard: [{ id: 'ice_wall', faceup: false }] },
@@ -19,6 +19,11 @@ const archives = game.pick(a => a.server === 'archives')
 const installed = game.project('corp')
 const credit = game.pick(a => a.kind === 'credit')
 const spent = game.project('corp')
+const runner = start({ runner: { hand: ['clean_getaway'] } }).project('runner')
+const corp = start({
+  side: 'corp', corp: { hand: ['pad_campaign', 'crisium_grid'] },
+  servers: remotes([rezzed('full_immersion_recstudio')]),
+}).project('corp')
 
 await walkTableProfiles('Translated board actions', async profile => {
   const { p, press, sent, touch, errors } = await tablePage(...profile.layout.slice(0, 2), false, profile)
@@ -52,6 +57,39 @@ await walkTableProfiles('Translated board actions', async profile => {
     await act(p.locator('button.basicCell[data-kind=credit]'), credit, spent, 4)
     assert(await purge.isDisabled())
     assert.match(await purge.textContent(), /Needs 3/)
+
+    // The same remote can offer to replace its host or install an upgrade.
+    await p.evaluate(v => window.show(v, 'install'), corp)
+    const hand = id => p.locator('.face[data-uid="' + corp.corp.hand.find(f => f.id === id).uid + '"]').first()
+    await hand('pad_campaign').press('Shift+Enter')
+    const tab = p.locator('[data-site=remote1] .installActions')
+    const edge = await tab.elementHandle()
+    assert.match(await tab.locator('.siteVerb').evaluate(wrapText), /Replace/)
+    await hand('crisium_grid').press('Shift+Enter')
+    assert.match(await tab.locator('.siteVerb').textContent(), /Add\s+0₡/)
+    assert(await edge.evaluate(el => el.isConnected))
+    assert.deepEqual(await sent(), [])
+
+    // Back removes the event price without sending a move or replacing
+    // the Run button. The title-end shortcut returns with the basic run.
+    await p.evaluate(v => window.show(v, 'run'), runner)
+    const event = runner.actions.find(a => a.runTargets)
+    const hq = p.locator('[data-site=hq]')
+    const shortcut = hq.locator('.siteRun')
+    const original = await shortcut.elementHandle()
+    const basic = await shortcut.textContent()
+    await hq.locator('.runOffer').evaluate(wrapText)
+    await p.locator('.face[data-uid="' + event.card + '"]').first().press('Shift+Enter')
+    assert.match(await shortcut.evaluate(wrapText), /3₡/)
+    await p.keyboard.press('Escape')
+    assert.equal(await shortcut.textContent(), basic)
+    assert.equal(await hq.locator('.runOffer').textContent(), basic)
+    assert(await original.evaluate(el => el.isConnected))
+    assert.deepEqual(await sent(), [])
+    await press(shortcut)
+    await p.waitForFunction(() => window.moved.length > 0)
+    const run = runner.actions.find(a => a.kind === 'run' && a.server === 'hq')
+    assert.deepEqual((await sent()).map(m => m.key), [run.key])
     assert.deepEqual(errors, [])
   } finally {
     await p.close()
