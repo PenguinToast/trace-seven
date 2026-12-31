@@ -285,12 +285,9 @@ impl<'a> InstallMove<'a> {
         tool.counters.power += power.unwrap_or_default();
         let bonus = definition(id).and_then(|d| d.strength).map_or(0, |f| {
             f(&Installation {
-                board: self.seat.view,
-                id,
-                target,
-                piece: &tool,
                 change: Some((*self, &tool)),
                 viruses: self.seat.counted_viruses_in(&tool, false, self.rig()),
+                ..Installation::new(self.seat.view, id, target, &tool)
             })
         });
         tool.strength = Some(i64::from(id.card().strength.unwrap_or_default()) + i64::from(bonus));
@@ -303,11 +300,24 @@ struct Installation<'a> {
     id: PrintId,
     target: &'a Server,
     piece: &'a Seen,
+    corp_credits: i64,
     viruses: i64,
     change: Option<(InstallMove<'a>, &'a Seen)>,
 }
 
-impl Installation<'_> {
+impl<'a> Installation<'a> {
+    fn new(board: &'a Observation, id: PrintId, target: &'a Server, piece: &'a Seen) -> Self {
+        Self {
+            board,
+            id,
+            target,
+            piece,
+            corp_credits: board.corp.credits,
+            viruses: piece.counters.virus,
+            change: None,
+        }
+    }
+
     fn count(&self, test: impl Fn(PrintId) -> bool) -> i16 {
         if let Some((change, _)) = self.change {
             change
@@ -340,7 +350,12 @@ impl Strength for Installation<'_> {
         true
     }
     fn used_this_turn(&self) -> bool {
-        false
+        // A prospective rez resolves mandatory rez effects before the
+        // encounter. A live layer already includes its current bonus.
+        self.id.card().kind == Kind::Ice
+            && !self.piece.rezzed
+            && !self.piece.suppressed
+            && effects(self.id, Event::Rezzed).any(|e| matches!(e, Effect::MarkUsed))
     }
     fn attacked_ice(&self) -> i16 {
         self.target.ice.len() as i16
@@ -392,7 +407,7 @@ impl Strength for Installation<'_> {
         self.board.corp.points as i16
     }
     fn corp_credits(&self) -> i16 {
-        self.board.corp.credits as i16
+        self.corp_credits as i16
     }
     fn bad_publicity(&self) -> usize {
         self.board.corp.bad_pub as usize
@@ -511,14 +526,7 @@ fn forecast_guard_strength_distinguishes_tagged_status_from_tag_amounts() {
                 id: Some(id),
                 ..Default::default()
             };
-            let installed = Installation {
-                board: &board,
-                id,
-                target: &target,
-                change: None,
-                piece: &guard,
-                viruses: 0,
-            };
+            let installed = Installation::new(&board, id, &target, &guard);
             definition(id).unwrap().strength.unwrap()(&installed)
         };
         assert_eq!(strength("capacitor"), bonus);
@@ -530,6 +538,20 @@ impl Seat<'_> {
     /// Prefer observed strength. For a known future rez, evaluate the
     /// printed formula at its intended destination from this seat's board.
     pub(crate) fn guard_strength(&self, ice: &Seen, site: &Server) -> Option<i64> {
+        let fee = if ice.rezzed {
+            0
+        } else {
+            horizon::layers::defense::fee(ice)
+        };
+        self.guard_strength_at(ice, site, self.view.corp.credits - fee)
+    }
+
+    pub(in crate::runner) fn guard_strength_at(
+        &self,
+        ice: &Seen,
+        site: &Server,
+        remaining: i64,
+    ) -> Option<i64> {
         if ice.rezzed
             && let Some(strength) = ice.strength
         {
@@ -544,12 +566,8 @@ impl Seat<'_> {
             return Some(base);
         };
         let context = Installation {
-            board: self.view,
-            id,
-            target: site,
-            change: None,
-            piece: ice,
-            viruses: ice.counters.virus,
+            corp_credits: remaining.max(0),
+            ..Installation::new(self.view, id, site, ice)
         };
         Some(base + i64::from(bonus(&context)))
     }
@@ -586,12 +604,8 @@ impl Seat<'_> {
                 return 0;
             };
             i64::from(strength(&Installation {
-                board: self.view,
-                id,
-                target,
-                change: None,
-                piece: guard,
                 viruses: guard.counters.virus + donor,
+                ..Installation::new(self.view, id, target, guard)
             }))
         };
         let old = boost(card, shared.0);
@@ -687,14 +701,7 @@ impl Seat<'_> {
             return None;
         }
         let (RowCount::Before(count) | RowCount::After(count)) = extra.count;
-        let n = count(&Installation {
-            board: self.view,
-            id: p.id?,
-            target,
-            change: None,
-            piece: p,
-            viruses: p.counters.virus,
-        });
+        let n = count(&Installation::new(self.view, p.id?, target, p));
         if p.subs.len() == n + ice.subs.len() {
             return None;
         }
@@ -769,12 +776,8 @@ impl Seat<'_> {
         let bonus = definition(id)?.strength?;
         let old = original.strength?;
         let mut context = Installation {
-            board: self.view,
-            id,
-            target,
-            piece: original,
             viruses: self.counted_viruses(original, false),
-            change: None,
+            ..Installation::new(self.view, id, target, original)
         };
         let before = bonus(&context);
         let change = self

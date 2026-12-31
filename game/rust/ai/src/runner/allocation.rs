@@ -1193,7 +1193,7 @@ impl Seat<'_> {
         let removal = budget.aids.iter().any(|t| t.trash().is_some());
         let grant = budget.aids.iter().any(|a| a.grant().is_some());
         for layer in layers {
-            let mut projected;
+            let projected;
             let ice = if layer.rezzed && layer.id.is_some() {
                 layer
             } else if let Bank::Defense { site, .. } = bank
@@ -1210,9 +1210,7 @@ impl Seat<'_> {
                 {
                     continue;
                 }
-                projected = horizon::possible_layer(layer, id, &site.id);
-                projected.strength = self.guard_strength(layer, site);
-                projected.rezzed = true;
+                projected = self.rez_layer(layer, id, site);
                 &projected
             } else if (removal || grant)
                 && !self.corp()
@@ -1224,9 +1222,7 @@ impl Seat<'_> {
                     .unwrap_or_else(|| i64::from(id.card().cost.unwrap_or(0)))
                     <= self.view.corp.credits
             {
-                projected = horizon::possible_layer(layer, id, &site.id);
-                projected.strength = self.guard_strength(layer, site);
-                projected.rezzed = true;
+                projected = self.rez_layer(layer, id, site);
                 &projected
             } else {
                 continue;

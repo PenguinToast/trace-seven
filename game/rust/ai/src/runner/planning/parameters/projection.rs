@@ -2,7 +2,7 @@
 //! contributes only its weighted public candidates, never its live print.
 use super::*;
 use crate::encounter::LayerCost;
-use crate::runner::{horizon::possible_layer, objectives::hosted_breaks};
+use crate::runner::objectives::hosted_breaks;
 use trace7_rules::cards::{Event, effects, ice::StrengthTarget};
 
 pub(super) use crate::runner::hosting::eligible;
@@ -417,8 +417,7 @@ impl Seat<'_> {
                 continue;
             }
             fleet += u32::from(n);
-            let mut target = possible_layer(ice, id, &site.id);
-            target.rezzed = true;
+            let target = self.rez_layer(ice, id, site);
             let fee = target
                 .rez_cost
                 .unwrap_or(i64::from(id.card().cost.unwrap_or_default()));

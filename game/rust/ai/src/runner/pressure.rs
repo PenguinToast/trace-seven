@@ -139,15 +139,15 @@ impl Seat<'_> {
                 ) {
                     let n = i64::from(n);
                     weight += n;
-                    let guard = horizon::possible_layer(p, id, &site.id);
+                    let Some(price) = route.estimate(p, id) else {
+                        continue;
+                    };
+                    let guard = self.paid_layer(p, id, site, bank - price);
                     // Declining the rez trashes an unrezzed card. Its
                     // protection after rezzing cannot stop that outcome.
                     if horizon::impact(&guard) == 0. {
                         continue;
                     }
-                    let Some(price) = route.estimate(p, id) else {
-                        continue;
-                    };
                     let defense = self.row_price(&guard).map_or(30, |bill| (6 * bill).min(30));
                     // An unaffordable guard could be passed for free today.
                     // Prefer a decisive run to spending its click on removal.
@@ -217,7 +217,7 @@ impl Seat<'_> {
             else {
                 continue;
             };
-            let ice = horizon::possible_layer(layer, id, &site.id);
+            let ice = self.paid_layer(layer, id, site, self.view.corp.credits - fee);
             if !self.closed_guard(&ice, RouteFunds::live(self, site), None) {
                 continue;
             }

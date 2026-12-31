@@ -127,18 +127,11 @@ impl Seat<'_> {
         live: Option<i64>,
         offer: impl Fn(&Approach) -> f64,
     ) -> Option<(f64, f64, Option<usize>)> {
-        let mut hidden = assignments(site, &self.available_guards(), limit);
+        let hidden = assignments(self, site, &self.available_guards(), limit);
         if hidden.is_empty() {
             return None;
         }
-        // Cost and availability come from the original slot. A reply
-        // that takes it has a live encounter, including its counter costs.
-        for (guards, _) in &mut hidden {
-            for guard in guards {
-                guard.rezzed = true;
-            }
-        }
-        let known = defense::remembered(site);
+        let known = defense::remembered(self, site);
         let worlds = defense::worlds(site, &hidden, &known, self.opening_bank(), attack.tax);
         let choices = self.commitments(attack.entry.setup, live);
         choices

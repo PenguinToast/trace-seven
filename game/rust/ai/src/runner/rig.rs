@@ -301,7 +301,7 @@ impl Seat<'_> {
                     .is_none()
             {
                 if let Some(((site, cash), slot)) = bypass {
-                    let layer = horizon::possible_layer(slot, id, &site.id);
+                    let layer = self.rez_layer(slot, id, site);
                     if paid_bypass(
                         &layer,
                         site,
@@ -614,15 +614,14 @@ impl Seat<'_> {
                     return 100 * gain(ice);
                 }
                 if let Some(id) = ice.print() {
-                    return 100 * gain(&horizon::possible_layer(ice, id, &site.id));
+                    return 100 * gain(&self.rez_layer(ice, id, site));
                 }
                 let mut total = 0;
                 let mut savings = 0;
                 for (&id, &copies) in &unseen {
                     total += i64::from(copies);
                     if i64::from(id.card().cost.unwrap_or_default()) <= self.view.corp.credits {
-                        savings +=
-                            gain(&horizon::possible_layer(ice, id, &site.id)) * i64::from(copies);
+                        savings += gain(&self.rez_layer(ice, id, site)) * i64::from(copies);
                     }
                 }
                 100 * savings / total.max(1)

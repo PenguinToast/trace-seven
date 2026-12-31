@@ -353,6 +353,17 @@ knows that copy and would remove it with the funds left at access.
 This uses the same trash tools, costs and reserves as a breach. A known
 agenda still in reach or a separate run reward can justify the run.
 
+When pricing a future rez, both seats use the
+[strength at the encounter](rust/ai/src/runner/planning/install.rs).
+For example, Gatekeeper gains six strength on the turn the Corp rezzes
+it. If it stays rezzed, the bonus expires. If it gets derezzed and
+the Corp can afford to rez it again, the next encounter gets the bonus
+again. The Runner can use a remembered print or compare possibilities
+from a known list. The [projected layer](rust/ai/src/runner/horizon.rs)
+keeps the slot's visible counters. When the forecast has already paid
+for the rez, strength uses the remaining Corp balance. The original
+observation stays unchanged.
+
 Hard Runner values a credit-only break at the cost of
 replacing the spare credits. It first sets aside the full break price,
 the remaining known approach, any known steal cost and its cash reserve.

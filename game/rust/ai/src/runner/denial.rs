@@ -58,7 +58,7 @@ impl Seat<'_> {
                 if !layer.rezzed && fee.is_none_or(|n| n + tax > self.view.corp.credits) {
                     return false;
                 }
-                let candidate = horizon::possible_layer(layer, id, &site.id);
+                let candidate = self.rez_layer(layer, id, site);
                 self.layer_cost(&candidate)
                     .map(|q| q.total())
                     .is_none_or(|n| n > cash)

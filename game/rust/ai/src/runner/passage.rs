@@ -726,9 +726,7 @@ impl Seat<'_> {
                     if rez_only && paid == 0 {
                         return false;
                     }
-                    let mut ice = horizon::possible_layer(outer, rez.id, &site.id);
-                    ice.strength = self.guard_strength(&ice, site);
-                    ice.rezzed = true;
+                    let ice = self.rez_layer(outer, rez.id, site);
                     let mut hit = paid + tolls::layer_damage(&ice);
                     let skip = self
                         .automatic_bypass(a.id)

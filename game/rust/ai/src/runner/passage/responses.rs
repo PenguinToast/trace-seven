@@ -297,7 +297,7 @@ impl<'a> Route<'a> {
             next.advance(ice);
             return vec![next];
         }
-        let mut revealed;
+        let revealed;
         let layer = if ice.rezzed {
             ice
         } else {
@@ -307,8 +307,7 @@ impl<'a> Route<'a> {
                 .find(|(i, _)| *i + 1 == self.ahead)
                 .unwrap()
                 .1;
-            revealed = horizon::possible_layer(ice, id, &self.site.id);
-            revealed.rezzed = true;
+            revealed = self.actor.paid_layer(ice, id, self.site, next.left.corp);
             &revealed
         };
         let entry = next

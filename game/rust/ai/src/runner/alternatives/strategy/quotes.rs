@@ -223,7 +223,7 @@ pub(super) fn guards(
             }
             only?
         };
-        let ice = horizon::possible_layer(layer, id, &site.id);
+        let ice = s.rez_layer(layer, id, site);
         let cost = passage::Route::launch(s, site, None)?.estimate(layer, id)?;
         let by = std::array::from_fn(|t| {
             let time = 3 * t as i64;
@@ -244,7 +244,7 @@ pub(super) fn guards(
         if !known && count == 0 && !k.rd_sample(3).any(|p| p == id) {
             continue;
         }
-        let ice = horizon::possible_layer(&Seen::default(), id, &site.id);
+        let ice = s.rez_layer(&Seen::default(), id, site);
         if !ice.subs.iter().any(|s| s.effect.end.is_some()) {
             continue;
         }

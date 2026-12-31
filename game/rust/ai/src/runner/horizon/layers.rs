@@ -446,7 +446,7 @@ impl Seat<'_> {
         max_bank: i64,
     ) -> Vec<Kit<'a>> {
         let site = &self.view.servers[index];
-        let worlds = assignments(site, pool, 6);
+        let worlds = assignments(self, site, pool, 6);
         if worlds.is_empty() {
             return vec![];
         }
@@ -460,7 +460,7 @@ impl Seat<'_> {
             } else {
                 0
             };
-        let known = defense::remembered(site);
+        let known = defense::remembered(self, site);
         let worlds = defense::worlds(site, &worlds, &known, bank, 0);
         let mut result = Vec::new();
         let mut quotes = Vec::<BreakQuotes>::new();
@@ -696,6 +696,7 @@ impl Seat<'_> {
 /// Use a common sample for every proposed set of tools. Remove copies as
 /// they are assigned so one unseen guard cannot occupy two layers.
 pub(in crate::runner) fn assignments(
+    seat: &Seat<'_>,
     site: &Server,
     pool: &List,
     limit: usize,
@@ -723,7 +724,7 @@ pub(in crate::runner) fn assignments(
             .into_iter()
             .map(|(id, n)| {
                 (
-                    vec![possible_layer(hidden[0], id, &site.id)],
+                    vec![seat.rez_layer(hidden[0], id, site)],
                     n as f64 / count as f64,
                 )
             })
@@ -739,7 +740,7 @@ pub(in crate::runner) fn assignments(
                 let guards = hidden
                     .iter()
                     .zip(layout)
-                    .map(|(layer, id)| possible_layer(layer, id, &site.id))
+                    .map(|(layer, id)| seat.rez_layer(layer, id, site))
                     .collect();
                 (guards, chance)
             })
@@ -761,7 +762,7 @@ pub(in crate::runner) fn assignments(
                 let mut draw = (quantile * (count - j) as f64) as usize;
                 for (id, n) in &mut left {
                     if draw < *n {
-                        picks.push(possible_layer(layer, *id, &site.id));
+                        picks.push(seat.rez_layer(layer, *id, site));
                         *n -= 1;
                         break;
                     }
@@ -815,6 +816,50 @@ mod tests {
                 Some(base),
                 "{name}"
             );
+        }
+    }
+
+    #[test]
+    fn the_encounter_uses_the_bank_left_after_the_rez() {
+        let face = id("reboot_dark_pool").unwrap();
+        let slot = Seen {
+            seen_id: Some(face),
+            ..Default::default()
+        };
+        let site = Server::default();
+        let mut v = position(Runner, "action");
+        let memory = Memory::default();
+        for (pool, strength) in [(10, 2), (13, 3)] {
+            v.corp.credits = pool;
+            let seat = Seat::new(&v, &memory, Context::default());
+            assert_eq!(seat.guard_strength(&slot, &site), Some(strength));
+            assert_eq!(seat.rez_layer(&slot, face, &site).strength, Some(strength));
+            // A discounted rez left exactly ten credits.
+            assert_eq!(seat.paid_layer(&slot, face, &site, 10).strength, Some(3));
+        }
+    }
+
+    #[test]
+    fn a_new_rez_preserves_public_power_on_the_same_layer() {
+        let v = position(Runner, "action");
+        let memory = Memory::default();
+        let seat = Seat::new(&v, &memory, Context::default());
+        let face = id("quicksand").unwrap();
+        let base = i64::from(face.card().strength.unwrap());
+        let mut site = Server {
+            id: "hq".into(),
+            ice: vec![Seen {
+                seen_id: Some(face),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        for power in [0, 3] {
+            site.ice[0].counters.power = power;
+            let layer = defense::remembered(&seat, &site).remove(0).unwrap();
+            assert_eq!(layer.strength, Some(base + power));
+            assert_eq!(layer.counters.power, power);
+            assert!(!site.ice[0].rezzed);
         }
     }
 
@@ -911,7 +956,10 @@ mod tests {
             ice: vec![Seen::default(), Seen::default()],
             ..Default::default()
         };
-        let hidden = assignments(&site, &pool, 6);
+        let v = position(Runner, "action");
+        let memory = Memory::default();
+        let seat = Seat::new(&v, &memory, Context::default());
+        let hidden = assignments(&seat, &site, &pool, 6);
         assert_eq!(hidden.len(), 3);
         for (path, weight) in hidden {
             assert_eq!(path.len(), 2);

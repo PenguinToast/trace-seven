@@ -144,19 +144,19 @@ impl Seat<'_> {
                     let fee = route
                         .as_ref()
                         .map_or_else(|| id.card().cost.map(i64::from), |r| r.estimate(layer, id));
-                    if fee.is_none_or(|n| n > self.opening_bank())
-                        || definition(id).is_some_and(|d| d.rez_cost.is_some())
-                    {
+                    let Some(fee) = fee.filter(|&n| n <= self.opening_bank()) else {
+                        continue;
+                    };
+                    if definition(id).is_some_and(|d| d.rez_cost.is_some()) {
                         continue;
                     }
-                    let mut ice = horizon::possible_layer(layer, id, &site.id);
+                    let ice = self.paid_layer(layer, id, site, self.opening_bank() - fee);
                     if bypass.is_some_and(|id| self.skips_encounter(site, &ice, id, i + 1))
                         || paid_bypass(&ice, site, ice.subs.len(), self.rig(), true)
                             .is_some_and(|n| n <= bank)
                     {
                         continue;
                     }
-                    ice.rezzed = true;
                     // A printed conditional stop can still deny the event:
                     // check pool losses, click breaks and remaining grip
                     // with the same prices as a visible encounter.

@@ -203,13 +203,35 @@ pub(crate) fn possible_layer(layer: &Seen, id: PrintId, server: &str) -> Seen {
     {
         p.hosted.clone_from(&layer.hosted);
     }
-    p.counters.advancement = layer.counters.advancement;
-    p.counters.virus = layer.counters.virus;
+    p.counters = layer.counters.clone();
     p.subs = printed_rows(id, None);
     p
 }
 
 impl Seat<'_> {
+    /// The caller chooses a remembered face or a hypothesis from the
+    /// visible pool. Price that face at this server before treating it as
+    /// active. Funding and the decision to rez belong to the original slot.
+    pub(super) fn rez_layer(&self, slot: &Seen, id: PrintId, site: &Server) -> Seen {
+        let fee = layers::defense::fee_for(slot, Some(id));
+        self.paid_layer(slot, id, site, self.view.corp.credits - fee)
+    }
+
+    /// A simulated payment already includes earlier purchases, taxes and
+    /// discounts. Use that balance directly, without charging a second time.
+    pub(super) fn paid_layer(
+        &self,
+        slot: &Seen,
+        id: PrintId,
+        site: &Server,
+        remaining: i64,
+    ) -> Seen {
+        let mut layer = possible_layer(slot, id, &site.id);
+        layer.strength = self.guard_strength_at(&layer, site, remaining);
+        layer.rezzed = true;
+        layer
+    }
+
     /// Estimate the first harmful encounter separately from the chance
     /// of being stopped. Count physical copies once across all the hidden
     /// layers; unknown triggers and compound instructions stay dangerous.
@@ -428,14 +450,11 @@ impl Seat<'_> {
                     (face, now, opening)
                 })
                 .collect();
-            let mut consider = |p: &Seen, probability: f64| {
-                let Some(card) = printed(p) else { return };
-                let fee = if p.rezzed {
-                    0
-                } else {
-                    p.rez_cost
-                        .unwrap_or(i64::from(card.cost.unwrap_or_default()))
-                };
+            let mut consider = |p: &Seen, active: bool, probability: f64| {
+                if p.print().is_none() {
+                    return;
+                }
+                let fee = if active { 0 } else { layers::defense::fee(p) };
                 let turn = ((fee - self.view.corp.credits).max(0) + 2) / 3;
                 let weight = probability * priority * impact(p);
                 if turn > 2
@@ -502,13 +521,14 @@ impl Seat<'_> {
             };
             for layer in &site.ice {
                 if layer.rezzed || layer.id.is_some() && !layer.subs.is_empty() {
-                    consider(layer, 1.);
+                    consider(layer, layer.rezzed, 1.);
                 } else if let Some(id) = layer.print() {
-                    consider(&possible_layer(layer, id, &site.id), 1.);
+                    consider(&self.rez_layer(layer, id, site), false, 1.);
                 } else {
                     for (&id, &count) in pool {
                         consider(
-                            &possible_layer(layer, id, &site.id),
+                            &self.rez_layer(layer, id, site),
+                            false,
                             f64::from(count) / total,
                         );
                     }

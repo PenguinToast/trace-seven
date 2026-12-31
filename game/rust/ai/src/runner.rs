@@ -1825,20 +1825,21 @@ impl Seat<'_> {
             // exactly as for a rezzed layer. Unknown prints stay unknown.
             let event = event_face(ice, site, approach.as_ref().and_then(|a| a.event));
             let ice = event.as_ref().unwrap_or(ice);
-            let mut projected;
+            let projected;
             let ice = if self.level == ARCHITECT
                 && !ice.rezzed
                 && let Some(id) = ice.print()
             {
-                let fee = ice
-                    .rez_cost
-                    .unwrap_or_else(|| i64::from(id.card().cost.unwrap_or(0)));
+                let fee = horizon::layers::defense::fee(ice);
                 if fee + rez_tax > self.opening_bank() {
                     continue;
                 }
-                projected = horizon::possible_layer(ice, id, site);
-                projected.strength = self.guard_strength(ice, self.server(site));
-                projected.rezzed = true;
+                projected = self.paid_layer(
+                    ice,
+                    id,
+                    self.server(site),
+                    self.opening_bank() - fee - rez_tax,
+                );
                 let n = self.pass_loss(tolls::layer_damage(&projected), &mut pass_hit);
                 if n > grip {
                     return None;

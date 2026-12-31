@@ -59,7 +59,7 @@ fn a_projected_rez_keeps_tools_active_when_the_host_loses_its_text() {
             let v = p.observe();
             let site = v.servers.iter().find(|s| s.id == "rd").unwrap();
             let ice = &site.ice[0];
-            let guard = possible_layer(ice, id("magnet").unwrap(), "rd");
+            let guard = crate::runner::horizon::possible_layer(ice, id("magnet").unwrap(), "rd");
             let active = |p: &Seen| p.id == id("botulus").ok() && p.live_text().is_some();
             assert_eq!(ice.hosted.iter().any(active), blank);
             assert_eq!(guard.hosted.iter().any(active), blank);

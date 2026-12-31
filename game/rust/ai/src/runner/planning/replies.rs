@@ -128,7 +128,7 @@ impl Seat<'_> {
             let layer = if guard.rezzed {
                 guard
             } else {
-                potential = horizon::possible_layer(guard, id, &site.id);
+                potential = self.rez_layer(guard, id, site);
                 &potential
             };
             if !guard.rezzed && layer.subs.is_empty() && !layer.suppressed {

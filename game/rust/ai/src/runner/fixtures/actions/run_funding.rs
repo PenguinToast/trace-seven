@@ -104,6 +104,58 @@ fn play(p: &mut Pilot, site: &str) -> bool {
     p.game.runner.scored.len() > before
 }
 
+#[test]
+fn a_fresh_rez_sets_the_encounter_strength_only_for_that_turn() {
+    let mut p = defended(
+        "hq",
+        json!([{"id":"gatekeeper","rezzed":false}]),
+        json!(["gordian_blade"]),
+        2,
+    );
+    let print = id("gatekeeper").unwrap();
+    p.game.corp.credits = 3;
+    let check = |s: &Seat<'_>| {
+        let site = s.server("hq");
+        s.guard_strength(&site.ice[0], site)
+    };
+    // The Corp can price its own rez. The Runner needs a remembered
+    // print or an explicit hypothesis, even when the Corp can pay.
+    assert_eq!(super::allocation::inspect(&mut p, Corp, check), Some(6));
+    assert_eq!(super::allocation::inspect(&mut p, Runner, check), None);
+    p.game.server_mut("hq").unwrap().ice[0].runner_seen = true;
+    for practice in [false, true] {
+        p.practice = practice;
+        let v = p.observe();
+        let s = Seat::new(&v, &p.memory, p.context());
+        let site = s.server("hq");
+        let slot = &site.ice[0];
+        assert_eq!(slot.seen_id, Some(print));
+        assert_eq!(check(&s), Some(6));
+        let layer = s.rez_layer(slot, print, site);
+        assert_eq!(s.guard_strength(&layer, site), Some(6));
+        assert!(s.row_price(&layer).unwrap() > s.credits);
+        let mut blank = slot.clone();
+        blank.suppressed = true;
+        assert_eq!(s.rez_layer(&blank, print, site).strength, Some(0));
+        assert!(passage(&p, "hq").is_none());
+        p.game.corp.credits = 2;
+        assert!(passage(&p, "hq").is_some());
+        p.game.corp.credits = 3;
+    }
+    p.apply(Action::Run("hq".into()));
+    for _ in 0..8 {
+        if p.game.side == Corp && p.observe().offers.iter().any(|a| a.kind == "rez") {
+            p.choose(|a| a.kind == "rez");
+            break;
+        }
+        p.pass();
+    }
+    assert_eq!(p.game.corp.credits, 0);
+    assert_eq!(super::allocation::inspect(&mut p, Runner, check), Some(6));
+    p.game.serial += 1;
+    assert_eq!(super::allocation::inspect(&mut p, Runner, check), Some(0));
+}
+
 // runFunding:11
 #[test]
 fn little_engine_requires_the_stops_before_paying_for_the_next_layer() {

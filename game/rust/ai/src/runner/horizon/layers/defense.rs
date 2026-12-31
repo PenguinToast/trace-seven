@@ -3,14 +3,12 @@
 //! encounter to afford a more dangerous inner layer.
 use super::*;
 
-pub(in crate::runner) fn remembered(site: &Server) -> Vec<Option<Seen>> {
+pub(in crate::runner) fn remembered(seat: &Seat<'_>, site: &Server) -> Vec<Option<Seen>> {
     site.ice
         .iter()
         .map(|ice| {
             let id = ice.print().filter(|_| !ice.rezzed)?;
-            let mut p = possible_layer(ice, id, &site.id);
-            p.rezzed = true;
-            Some(p)
+            Some(seat.rez_layer(ice, id, site))
         })
         .collect()
 }
@@ -54,9 +52,12 @@ pub(in crate::runner) fn worlds<'a>(
 }
 
 pub(in crate::runner) fn fee(guard: &Seen) -> i64 {
-    guard
-        .rez_cost
-        .unwrap_or_else(|| printed(guard).and_then(|f| f.cost).map_or(0, i64::from))
+    fee_for(guard, guard.print())
+}
+
+pub(in crate::runner) fn fee_for(slot: &Seen, face: Option<PrintId>) -> i64 {
+    slot.rez_cost
+        .unwrap_or_else(|| face.and_then(|id| id.card().cost).map_or(0, i64::from))
 }
 
 fn defenses<'a>(guards: &[(&'a Seen, Option<i64>)], credits: i64) -> Vec<Vec<&'a Seen>> {
