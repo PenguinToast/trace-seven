@@ -65,6 +65,48 @@ enum Contract<A, T> {
 }
 
 impl Game {
+    /// Fixed amounts authorized by the current selection. A click can
+    /// introduce a later payment decision (e.g. choosing a swap target).
+    /// An earlier activation can likewise leave a bill on this choice.
+    pub fn selected_price(&self, action: &Action) -> (Option<i16>, Option<u8>) {
+        // A run event's destination is an instruction. The next answer
+        // accepts its live surcharge without spending another basic click.
+        if matches!(action, Action::Runner(_))
+            && let Some(price) = run::fees::selected(self, action)
+        {
+            return (Some(price.credits), Some(price.clicks));
+        }
+        let terms = self.action_terms(action);
+        let payment = || pay::offered_payment(self, action).map(|(_, n)| n);
+        let credits = match action {
+            Action::Install {
+                uid,
+                server: Some(_),
+                cost,
+            } => self.piece(*uid).and_then(|p| self.install_charge(p, *cost)),
+            Action::Ability { .. } if terms.activation => payment(),
+            Action::Select(_) => self
+                .prompt
+                .and_then(|p| {
+                    let Effect::Corp(trace7_cards::CorpEffect::Orders(
+                        trace7_cards::Orders::AdvanceLocal,
+                    )) = p.effect
+                    else {
+                        return None;
+                    };
+                    let trace7_cards::orders::Rule::AdvanceLocal { cost, .. } =
+                        orders::printed(self, p.source)?
+                    else {
+                        return None;
+                    };
+                    Some(*cost)
+                })
+                .or_else(payment),
+            _ => terms.credits.or_else(payment),
+        };
+        (credits.filter(|&n| n >= 0), terms.clicks)
+    }
+
     fn choice_contract<'a>(&self, action: &'a Action) -> impl Serialize + use<'a> {
         let binding = self.offer_binding(action);
         if let Action::Answer(true) = action

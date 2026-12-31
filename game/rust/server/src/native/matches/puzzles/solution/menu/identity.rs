@@ -198,8 +198,52 @@ impl Menu<'_> {
             Some(rows) => self.row_variant(step, i, rows),
             None => self
                 .draw_variant(i)
-                .or_else(|| self.access_variant(step, i)),
+                .or_else(|| self.access_variant(step, i))
+                .or_else(|| self.instruction_variant(step, i)),
         }
+    }
+
+    /// The physical source and the print supplying its ability can differ.
+    /// A single visible button still names a particular printed instruction.
+    /// The same applies to a choice with no current price: adding a charge
+    /// must not turn an earlier answer into consent to pay.
+    pub(super) fn instruction_variant(&self, step: &Step, i: usize) -> Option<String> {
+        let action = &self.actions()[i];
+        let o = &self.seat.offers[i];
+        match step.command {
+            Command::Ability { .. }
+            | Command::Expend { .. }
+            | Command::Choice { .. }
+            | Command::Select { .. } => {}
+            Command::Trash { .. } if matches!(action, Action::Trash { .. }) => {}
+            Command::Run { .. } if !matches!(action, Action::Run(_)) => {}
+            Command::Install { .. } if step.credits.is_none() => {}
+            _ => return None,
+        }
+        let price = self.selection_price(i, &step.command)?;
+        if step.credits != price.credits || step.clicks != price.clicks {
+            return None;
+        }
+        // A printed ClickThenPay or swap can advertise an amount before
+        // choosing its target. Only the selection that pays binds it.
+        let activation = self
+            .game
+            .trusted_game()
+            .action_terms(action)
+            .ability_cost()
+            .filter(|cost| cost.credits().is_none() || price.credits.is_some());
+        selector(
+            b"puzzle/instruction/v1",
+            (
+                o.copied_ability,
+                activation,
+                o.prevention_cost,
+                o.toll,
+                o.breach,
+                o.trash_from_hq,
+                self.ordinary_terms(i, price.credits, price.clicks)?,
+            ),
+        )
     }
 
     /// Selecting a rig host can change the displayed base install price.
@@ -306,40 +350,51 @@ impl Menu<'_> {
     fn offer_terms(&self, step: &Step, i: usize) -> Option<serde_json::Value> {
         let action = &self.actions()[i];
         let o = &self.seat.offers[i];
-        let terms = if matches!(step.command, Command::Break { .. }) {
+        if matches!(step.command, Command::Break { .. }) {
             let full = self.game.trusted_game().action_terms(action).full_break;
             let activation = full.as_ref().map_or(action, |q| q.activation());
-            self.activation(activation)?
-        } else {
-            // Handle-bearing alternatives must be translated before encoding.
-            let alternative = match o.alternative.as_deref() {
-                Some(Alternative::AccessTool { source, virus }) => {
-                    json!(["accessTool", self.visible_print(source)?, virus])
-                }
-                Some(Alternative::DeclineCopies { source, .. }) => {
-                    json!(["declineCopies", self.visible_print(source.as_ref()?)?])
-                }
-                other => json!(other),
-            };
-            let grant = match o.granted_by.as_deref() {
-                Some((source, id)) => Some((self.visible_print(source)?, id)),
-                None => None,
-            };
-            json!([
-                o.id,
-                o.ability_id,
-                o.ability_mode,
-                o.dynamic_ability,
-                grant,
-                o.trigger_part,
-                alternative,
-                self.activation(action),
-                o.credit_cost,
-                o.click_cost,
-                o.counters_spent,
-                o.pump_strength
-            ])
+            return self.activation(activation);
+        }
+        // Original collision and row selectors use the quoted display
+        // amounts, including estimates. Preserve their exact encoding.
+        self.ordinary_terms(i, o.credit_cost, o.click_cost)
+    }
+
+    fn ordinary_terms(
+        &self,
+        i: usize,
+        credits: impl serde::Serialize,
+        clicks: impl serde::Serialize,
+    ) -> Option<serde_json::Value> {
+        let action = &self.actions()[i];
+        let o = &self.seat.offers[i];
+        // Handle-bearing alternatives must be translated before encoding.
+        let alternative = match o.alternative.as_deref() {
+            Some(Alternative::AccessTool { source, virus }) => {
+                json!(["accessTool", self.visible_print(source)?, virus])
+            }
+            Some(Alternative::DeclineCopies { source, .. }) => {
+                json!(["declineCopies", self.visible_print(source.as_ref()?)?])
+            }
+            other => json!(other),
         };
-        Some(terms)
+        let grant = match o.granted_by.as_deref() {
+            Some((source, id)) => Some((self.visible_print(source)?, id)),
+            None => None,
+        };
+        Some(json!([
+            o.id,
+            o.ability_id,
+            o.ability_mode,
+            o.dynamic_ability,
+            grant,
+            o.trigger_part,
+            alternative,
+            self.activation(action),
+            credits,
+            clicks,
+            o.counters_spent,
+            o.pump_strength
+        ]))
     }
 }

@@ -647,6 +647,20 @@ each pick.
 
 ### The meaning of a selection
 
+[Selected prices](rules/src/terms/offer.rs) cover the amounts the player
+authorizes in this decision. Zero credits and one click are real values.
+A run event can still lead to a separate server choice and then a toll.
+Only accepting the toll commits its price. A copied ability identifies
+both the card in play and the printing that supplies the instruction.
+Neither a unique button nor a matching price establishes that identity.
+
+[Portable steps](server/src/native/matches/puzzles/solution/menu.rs)
+can carry these exact terms. A previously omitted amount in an older
+script remains unspecified. When demonstrating a solution, derive the
+move from the actual selected action, with the same disclosure as a live
+replay. Keep authoring selectors out of the viewer's move. Deploy support
+for reading a selector to all replicas before recording it in new lines.
+
 [RowChoice](rules/src/run/encounter/offer.rs) resolves the operation, the
 ice and a row in the current layout. The signed binding includes the row
 origin and instance. The seat, portable script and replay can describe the

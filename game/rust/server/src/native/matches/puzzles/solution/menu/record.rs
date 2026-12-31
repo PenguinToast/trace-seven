@@ -170,7 +170,7 @@ impl Menu<'_> {
         }
         // A full shortcut and its direct activation share a selector.
         // Refuse to save if the selector still names multiple choices.
-        detailed.variant = Some(self.variant(&detailed, i)?);
+        detailed.variant = Some(self.offer_variant(&detailed, i)?);
         self.names_offer(&detailed, i).then_some(detailed)
     }
 

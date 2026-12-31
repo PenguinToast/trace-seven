@@ -355,22 +355,6 @@ fn played_move(
             .map(|g| g.movement(actor.name()))
             .ok_or_else(|| UNAVAILABLE.into());
     }
-    if let Ok(selection) = choice.selected()
-        && (selection.replacements().is_some() || selection.discards().is_some())
-        && let Some(detail @ (playback::Detail::Install { .. } | playback::Detail::Discard { .. })) =
-            playback::Detail::capture(game, &selection, || std::borrow::Cow::Borrowed(view))
-    {
-        let mut fact = json!(detail);
-        fact["actor"] = json!(actor);
-        if let Some(removed) = fact["removed"].as_array_mut() {
-            for row in removed {
-                if let Some(card) = row["card"].as_object_mut() {
-                    card.remove("uid");
-                }
-            }
-        }
-        return Ok(fact);
-    }
     let g = game.trusted_game();
     if let Some(choices) = choice.picks() {
         // The complete permutation authorizes this order. Once there is
@@ -388,29 +372,22 @@ fn played_move(
             .map(|group| group.movement(actor.name()))
             .ok_or_else(|| UNAVAILABLE.into());
     }
-    // A puzzle step selects a legal action. The matched action supplies
-    // the same pre-decision facts as a live move, including printed modes.
-    if (g.reply(action).is_some()
-        || g.printed_choice(action).is_some()
-        || g.row_choice(action).is_some()
-        || super::super::portable::central(g, action).is_some()
-        || matches!(
-            action,
-            trace7_live::manual::Action::Install {
-                server: Some(_),
-                ..
-            }
-        )
-        || matches!(action, trace7_live::manual::Action::Encounter(c) if g.access_quote(*c).is_some()))
-        && let Ok(selected) = choice.selected()
-        && let Some(detail) =
-            playback::Detail::capture(game, &selected, || std::borrow::Cow::Borrowed(view))
-                .or_else(|| playback::Detail::ordinary(g, actor, &selected, "choice", &Value::Null))
+    // The script locates a legal action, even if an earlier recorder
+    // omitted its price. Replay describes the actual selection, using the
+    // same typed facts as a live match for every supported operation.
+    let selected = choice.selected()?;
+    if let Some(detail) =
+        playback::Detail::capture(game, &selected, || std::borrow::Cow::Borrowed(view))
+            .or_else(|| playback::Detail::ordinary(g, actor, &selected, "choice", &Value::Null))
     {
         return Ok(playback_move(detail.movement(actor.name())));
     }
     let mut fact = movement.clone();
     if fact["kind"] == "select" {
+        if let Some(row) = fact.as_object_mut() {
+            row.remove("credits");
+            row.remove("clicks");
+        }
         if let Some(purpose) = g.recorded_selection(action) {
             fact["purpose"] = json!(purpose);
         } else if let Some(row) = fact.as_object_mut() {
@@ -445,9 +422,14 @@ fn playback_move(mut movement: Value) -> Value {
             card.remove("uid");
         }
     }
-    if let Some(targets) = fields.get_mut("targets").and_then(Value::as_array_mut) {
-        for target in targets.iter_mut().filter_map(Value::as_object_mut) {
-            target.remove("uid");
+    for name in ["targets", "removed"] {
+        if let Some(targets) = fields.get_mut(name).and_then(Value::as_array_mut) {
+            for target in targets.iter_mut().filter_map(Value::as_object_mut) {
+                target.remove("uid");
+                if let Some(card) = target.get_mut("card").and_then(Value::as_object_mut) {
+                    card.remove("uid");
+                }
+            }
         }
     }
     movement

@@ -402,9 +402,13 @@ fn destination<'a>(g: &'a Game, action: &Action) -> Option<(&'a crate::Server, b
     Some((g.server(name)?, basic))
 }
 
-pub(crate) fn amount(g: &Game, action: &Action) -> Option<i16> {
+pub(crate) fn selected(g: &Game, action: &Action) -> Option<Price> {
     let (site, basic) = destination(g, action)?;
-    Some(total(g, site, basic).credits)
+    Some(total(g, site, basic))
+}
+
+pub(crate) fn amount(g: &Game, action: &Action) -> Option<i16> {
+    Some(selected(g, action)?.credits)
 }
 
 pub(crate) fn credit_sources(g: &Game, action: &Action) -> Option<Vec<crate::Source>> {

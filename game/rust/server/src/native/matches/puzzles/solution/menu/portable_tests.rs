@@ -1,5 +1,6 @@
 //! Independent expectations for the destination and price, then dispatch
 //! through the normal puzzle interpreter against the current menu.
+mod commitments;
 use super::{
     Action, ManualMatch, Menu, RunChoice,
     Side::{Corp, Runner},

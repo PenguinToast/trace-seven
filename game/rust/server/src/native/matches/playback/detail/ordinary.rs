@@ -95,6 +95,8 @@ pub(in super::super::super) enum Contribution {
 #[derive(Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub(in super::super::super) enum Intent {
+    Purge,
+    RemoveTag,
     Pass,
     Approach {
         server: String,
@@ -107,6 +109,11 @@ pub(in super::super::super) enum Intent {
         price: Price,
     },
     Play {
+        card: Reference,
+        #[serde(flatten)]
+        price: Price,
+    },
+    Expend {
         card: Reference,
         #[serde(flatten)]
         price: Price,
@@ -223,14 +230,7 @@ impl Intent {
         let audience = Audience { g, actor };
         let card = |uid| audience.card(uid);
         let action = &selected.action;
-        let price = || {
-            let terms = g.action_terms(action);
-            Price {
-                credits: terms.credits.filter(|&v| v >= 0),
-                clicks: terms.clicks,
-                access_cost: None,
-            }
-        };
+        let price = || Price::ordinary(g, action);
         let pick = |target| Self::Select {
             targets: [target],
             purpose: g.recorded_selection(action),
@@ -308,6 +308,10 @@ impl Intent {
             });
         }
         Some(match action {
+            // These replay commands carry no price fields. Receipts
+            // disclose the actual payment. A puzzle selector can bind it.
+            Action::RemoveTag => Self::RemoveTag,
+            Action::Purge => Self::Purge,
             Action::Continue => {
                 if g.continue_approaches()
                     && let Some(run) = &g.run
@@ -357,17 +361,11 @@ impl Intent {
                     },
                     None => (None, None),
                 };
-                let mut price = price();
-                if server.is_some()
-                    && let Some(cost) = price.credits
-                {
-                    price.credits = g.install_charge(g.piece(*uid)?, cost);
-                }
                 Self::Install {
                     card: card(*uid),
                     server: site,
                     host,
-                    price,
+                    price: price(),
                 }
             }
             Action::Runner(Runner::Subtype(kind)) => Self::Subtypes {
@@ -383,16 +381,23 @@ impl Intent {
                     .map(str::to_owned)
                     .collect(),
             },
-            Action::Ability { uid, index } => Self::Ability {
-                source: card(*uid),
-                target: None,
-                index: Some(*index),
-                mode: g
-                    .piece(*uid)
-                    .and_then(|p| g.printed_ability(p, *index))
-                    .and_then(|text| text.ability.mode?.id),
-                price: price(),
-            },
+            Action::Ability { uid, index } => {
+                let text = g.printed_ability(g.piece(*uid)?, *index)?;
+                if text.ability.is_expend() {
+                    Self::Expend {
+                        card: card(*uid),
+                        price: price(),
+                    }
+                } else {
+                    Self::Ability {
+                        source: card(*uid),
+                        target: None,
+                        index: Some(*index),
+                        mode: text.ability.mode.and_then(|m| m.id),
+                        price: price(),
+                    }
+                }
+            }
             Action::Discard(uid)
             | Action::Select(uid)
             | Action::Runner(

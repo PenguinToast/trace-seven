@@ -67,12 +67,12 @@ impl Menu<'_> {
         group: &[usize],
         variant: &str,
     ) -> Option<usize> {
-        // Older draw and break selectors distinguished the activation
-        // alone. Keep reading that form only on an actual collision.
-        let mut legacy = group.iter().copied().filter(|&i| {
-            (step.rows().is_some() || self.draw_variant(i).is_some())
-                && self.offer_variant(step, i).as_deref() == Some(variant)
-        });
+        // Before exact subjects, all collision selectors distinguished
+        // the activation alone. Keep that form only on an actual collision.
+        let mut legacy = group
+            .iter()
+            .copied()
+            .filter(|&i| self.offer_variant(step, i).as_deref() == Some(variant));
         if let Some(first) = legacy.next() {
             return self.unique(step, first, legacy);
         }

@@ -149,6 +149,19 @@ pub(super) enum AccessCost {
 }
 
 impl Price {
+    /// Preserve an explicit zero and a single click. Printed amounts for
+    /// a future choice (a swap target, X, a split install allowance) are
+    /// not a debit authorized by this selection. A later choice can carry
+    /// a signed payment without a printed activation, e.g. a run toll.
+    pub(super) fn ordinary(g: &Game, action: &Action) -> Self {
+        let (credits, clicks) = g.selected_price(action);
+        Self {
+            credits,
+            clicks,
+            access_cost: None,
+        }
+    }
+
     fn access(decision: &AccessDecision) -> Self {
         use AccessDecision as D;
         use TrashMethod as T;

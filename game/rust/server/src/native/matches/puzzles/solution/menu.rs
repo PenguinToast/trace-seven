@@ -1,7 +1,7 @@
 //! Resolve authored commands against the same filtered choices the engine
 //! gives an acting player. This module never renders a board, reads a caption,
 //! or accepts an internal card identifier from the puzzle.
-use crate::native::matches::portable::{Access, Destination, Operation, central};
+use crate::native::matches::portable::{Access, Destination, Operation, Price, central};
 use trace7_live::manual::observation::{OfferKind, PickPurpose};
 mod corp;
 mod history;
@@ -148,18 +148,32 @@ impl<'a> Menu<'a> {
                 if matches!(step.command, Command::Break { .. }) {
                     return self.matches_break(step, i).then_some(i);
                 }
+                if !self.matches(step, i, o) {
+                    return None;
+                }
                 let matches_price =
                     if matches!(step.command, Command::Bid { .. } | Command::Pay { .. }) {
                         step.clicks.is_none()
                             && step
                                 .credits
                                 .is_some_and(|v| v >= 0 && o.amount == Some(i64::from(v)))
+                    } else if step.credits.is_none() && step.clicks.is_none() {
+                        true
                     } else {
-                        step.credits
-                            .is_none_or(|n| self.price(i, o, &step.command) == i64::from(n))
-                            && step.clicks.is_none_or(|n| o.click_cost == i64::from(n))
+                        // An old script may supply only one amount, or omit
+                        // both. Preserve its original constraints. In a new
+                        // recording a zero and a single click are explicit.
+                        let price = self.selection_price(i, &step.command)?;
+                        // Prior recorders could quote a later bill (such
+                        // as an install allowance). Only a legacy selector
+                        // can match that displayed estimate.
+                        step.credits.is_none_or(|n| {
+                            price.credits.map(i64::from).unwrap_or(o.credit_cost) == i64::from(n)
+                        }) && step
+                            .clicks
+                            .is_none_or(|n| price.clicks.unwrap_or_default() == n)
                     };
-                (matches_price && self.matches(step, i, o)).then_some(i)
+                matches_price.then_some(i)
             })
     }
     // The full shortcut is an alias only for the precise activation the
@@ -306,6 +320,31 @@ impl Menu<'_> {
         self.visible_face(&self.game.trusted_game().uid(uid))
             .is_some_and(|f| p.seen(self, f))
     }
+    /// The rules own fixed amounts. Some choices expose an additional
+    /// amount only on the actor's offer. Don't promote a later ability bill
+    /// or an install's lower bound into a fixed charge.
+    fn selection_price(&self, i: usize, cmd: &Command) -> Option<Price> {
+        let g = self.game.trusted_game();
+        let action = &self.actions()[i];
+        let o = &self.seat.offers[i];
+        if let Some(access) = Access::capture(g, action) {
+            return Some(access.price);
+        }
+        let mut price = Price::ordinary(g, action);
+        if price.credits.is_none()
+            && !matches!(action, Action::Ability { .. } | Action::Install { .. })
+        {
+            let n = self.price(i, o, cmd);
+            if n != 0 || matches!(cmd, Command::Install { .. }) {
+                price.credits = Some(n.try_into().ok()?);
+            }
+        }
+        if price.clicks.is_none() && o.click_cost != 0 {
+            price.clicks = Some(o.click_cost.try_into().ok()?);
+        }
+        Some(price)
+    }
+
     fn price(&self, i: usize, o: &Offer, cmd: &Command) -> i64 {
         if matches!(cmd, Command::Install { .. }) && self.seat.side == Side::Runner {
             let g = self.game.trusted_game();
