@@ -140,7 +140,25 @@ fn hackerspace_install_replays_its_rig_host_and_discount() {
     p["runner"]["hand"] = json!(["dr_nuka_vrolyck"]);
     let v = &capture(&p)["view"];
     let install = find(v, |a| a["id"] == "dr_nuka_vrolyck");
-    record(&mut p, install, json!({"rigHost":v["rig"][0]["uid"]}));
+    let plan = json!({"rigHost":v["rig"][0]["uid"]});
+    let proposal = inspect(
+        &p,
+        json!({"mode":"record","stop":0,"reply":{"key":install["key"],"plan":plan}}),
+    );
+    let movement = &proposal["offer"]["preview"]["move"];
+    assert_eq!(
+        movement["bundle"],
+        json!({"rigHost":{"slot":"rig.1","id":"hackerspace"}})
+    );
+    assert_eq!(movement["credits"], 1);
+    assert!(movement["variant"].is_string());
+    let legacy = record(&mut p, install, plan);
+    assert_eq!(legacy["bundle"], movement["bundle"]);
+    assert_eq!(
+        capture(&p)["view"]["runner"]["credits"],
+        v["runner"]["credits"]
+    );
+    p["decisions"][0]["move"] = movement.clone();
     let after = &capture(&p)["view"];
     assert_eq!(after["rig"][0]["hosted"][0]["uid"], install["card"]);
     assert_eq!(after["runner"]["credits"], v["runner"]["credits"]);

@@ -41,6 +41,17 @@ fn a_recorder_round_trip_preserves_each_portable_action_and_split() {
                 act["plan"] = json!({"fundingPlan":[{"source":source,"amount":2},{"source":"pool","amount":1}]});
             }
             out = apply(&mut p, act);
+            // Service Entrance predates exact access prices and central
+            // selectors. Its Archives attack breaches R&D via Eru.
+            if movement["kind"] == "steal" || movement["purpose"] == "access" {
+                let saved = p["moves"].as_array().unwrap().last().unwrap();
+                assert!(saved["variant"].is_string());
+                movement["variant"] = saved["variant"].clone();
+                if movement["purpose"] == "access" {
+                    assert_eq!(movement["server"], "archives");
+                    movement["server"] = "rd".into();
+                }
+            }
         }
         assert_eq!(out["verified"], true, "{id}");
         assert_eq!(p["moves"], expected, "{id}");

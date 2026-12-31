@@ -17,6 +17,26 @@ const lockdown = ['Confinament', 'Absperrung', 'Bloqueo', 'Urgence', 'Lockdown',
 const sameOrder = (s: string) => [s, s, s, s, s, s, s, s, s, s, s, s] as const
 
 export const table = messages({
+  'Recording puzzle solutions': [
+    'Enregistrament de solucions als reptes', 'Rätsellösungen aufzeichnen', 'Grabación de soluciones de retos',
+    'Enregistrement des solutions d’énigmes', 'Registrare le soluzioni degli enigmi', 'パズルの解答の記録',
+    '퍼즐 해법 기록', 'Nagrywanie rozwiązań zagadek', 'Gravação de soluções dos desafios',
+    'Запись решений задач', '记录谜题解法', '記錄謎題解法',
+  ],
+  'The puzzle editor now remembers which host you chose for an install and which ability you used when accessing a card.': [
+    'L’editor de reptes ara recorda quin amfitrió has triat per a una instal·lació i quina habilitat has fet servir en accedir a una carta.',
+    'Der Rätsel-Editor merkt sich jetzt, welchen Host du bei der Installation gewählt und welche Fähigkeit du beim Zugriff auf eine Karte verwendet hast.',
+    'El editor de retos ahora recuerda qué anfitrión elegiste al instalar y qué capacidad usaste al acceder a una carta.',
+    'L’éditeur d’énigmes retient désormais l’hôte choisi pour une installation et la capacité utilisée lors de l’accès à une carte.',
+    'L’editor degli enigmi ora ricorda quale carta hai scelto come ospitante per un’installazione e quale capacità hai usato quando hai avuto accesso a una carta.',
+    'パズルエディターで、インストール時に選んだホストとカードへのアクセス時に使った能力が記録されるようになりました。',
+    '이제 퍼즐 편집기가 설치할 때 선택한 호스트와 카드에 접근할 때 사용한 능력을 기억합니다.',
+    'Edytor zagadek zapamiętuje teraz gospodarza wybranego przy instalacji oraz zdolność użytą przy uzyskiwaniu dostępu do karty.',
+    'O editor de desafios agora registra qual hospedeiro você escolheu na instalação e qual habilidade usou ao acessar uma carta.',
+    'Редактор задач теперь запоминает, какую карту вы выбрали в качестве носителя при установке и какую способность использовали при доступе к карте.',
+    '谜题编辑器现在会记住你安装时选择的宿主，以及读取卡牌时使用的能力。',
+    '謎題編輯器現在會記住你安裝時選擇的宿主，以及讀取卡牌時使用的能力。',
+  ],
   'The last card in your grip': [
     'L’última carta de la mà', 'Die letzte Karte im Griff', 'La última carta de tu Empuñadura',
     'La dernière carte de votre main', 'L’ultima carta nella presa', 'グリップの最後の1枚',

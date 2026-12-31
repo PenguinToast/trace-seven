@@ -178,9 +178,11 @@ impl Menu<'_> {
         selector(b"puzzle/rows/v1", (intent, rows))
     }
 
-    pub(in super::super) fn bind_rows(&self, step: &mut Step, i: usize) -> Option<()> {
+    pub(in super::super) fn bind_subject(&self, step: &mut Step, i: usize) -> Option<()> {
         if let Some(rows) = step.rows() {
             step.variant = Some(self.row_variant(step, i, rows)?);
+        } else if let Some(variant) = self.placement_variant(step, i) {
+            step.variant = Some(variant);
         }
         Some(())
     }
@@ -246,7 +248,7 @@ impl Menu<'_> {
         selector(b"puzzle/program-review/v1", (incoming.id, cards, price))
     }
 
-    pub(in super::super) fn placement_variant(&self, step: &Step, i: usize) -> Option<String> {
+    fn placement_variant(&self, step: &Step, i: usize) -> Option<String> {
         use trace7_live::manual::{RunnerChoice as R, RunnerPending, install_price};
         let action = &self.actions()[i];
         if let Some(Selection::RigHost(host)) = &step.bundle {

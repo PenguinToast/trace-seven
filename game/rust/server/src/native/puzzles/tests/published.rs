@@ -36,6 +36,22 @@ fn option(offer: &Value, predicate: impl Fn(&Value) -> bool) -> Value {
         .unwrap_or_else(|| panic!("missing option {}", offer["options"]))["move"]
         .clone()
 }
+// This fixture plays the same visible moves in the editor and in the
+// published puzzle. The solver never receives the author's private selector.
+fn opening_key(view: &Value, kind: &str) -> Value {
+    let mut choices = view["actions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|a| match kind {
+            "run" => a["kind"] == "run" && a["server"] == "remote1",
+            "steal" => a["access"] == "steal" && a["creditCost"] == 0,
+            _ => a["kind"] == kind,
+        });
+    let action = choices.next().unwrap_or_else(|| panic!("missing {kind}"));
+    assert!(choices.next().is_none(), "ambiguous {kind}");
+    action["key"].clone()
+}
 fn record_line(p: &mut Value, mut r: Value, kinds: &[&str]) {
     for &kind in kinds {
         let view = &r["view"];
@@ -43,13 +59,8 @@ fn record_line(p: &mut Value, mut r: Value, kinds: &[&str]) {
             matches::puzzle_turn(view, p["side"].as_str().unwrap()).unwrap(),
             i64::from(kind != "rez")
         );
-        let a = view["actions"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|a| a["kind"] == kind && (kind != "run" || a["server"] == "remote1"))
-            .unwrap_or_else(|| panic!("missing {kind} in {}", view["actions"]));
-        r = inspect(p, json!({"action":{"key":a["key"]}}));
+        let key = opening_key(view, kind);
+        r = inspect(p, json!({"action":{"key":key}}));
         p["moves"] = r["moves"].clone();
     }
     assert_eq!(r["verified"], true);
@@ -144,9 +155,22 @@ async fn either_opponent_can_start_turn_zero_before_a_restore_undo_and_restart()
             let line: &[&str] = if seat == Side::Corp {
                 &["rez", "continue", "advance", "score"]
             } else {
-                &["run", "continue", "choice"]
+                &["run", "continue", "steal"]
             };
             record_line(&mut p, b, line);
+            if seat == Side::Runner {
+                let steal = &p["moves"][2];
+                assert_eq!(steal["kind"], "steal");
+                assert_eq!(steal["card"]["id"], "offworld_office");
+                assert_eq!(steal["credits"], 0);
+                assert!(steal["variant"].is_string());
+                let mut stale = p.clone();
+                stale["moves"][2]["variant"] = "00000000000000000000000000000000".into();
+                let rejected = catalog::import(&db, &stale, &mut BTreeSet::new())
+                    .await
+                    .unwrap_err();
+                assert!(rejected.contains("Incomplete solution, line 1, after 2 decisions"));
+            }
             assert!(import(&db, &p).await);
             let id = player.send("solo", json!({"puzzle":p["id"]})).await;
             let first = until_solver(&player, &id, side).await;
@@ -177,7 +201,13 @@ async fn either_opponent_can_start_turn_zero_before_a_restore_undo_and_restart()
             assert_eq!(answer["undo"], true);
             play(&restored, &id, "undo").await;
             assert_eq!(until_solver(&restored, &id, side).await["undo"], false);
-            let solved = solve(&restored, &id, &p).await;
+            for kind in line {
+                let state = until_solver(&restored, &id, side).await;
+                let mut fields = stamp(&state);
+                fields["key"] = opening_key(&state["view"], kind);
+                restored.send("move", fields).await;
+            }
+            let solved = until_solver(&restored, &id, side).await;
             assert_eq!(solved["view"]["winner"], side);
             rewind(&restored, &solved, &json!(0), false).await;
             let retry = until_solver(&restored, &id, side).await;

@@ -67,12 +67,27 @@ fn read(wire: Value) -> Step {
     serde_json::from_value(wire).unwrap()
 }
 
+fn record(game: &ManualMatch, accept: impl Fn(&Action) -> bool) -> Value {
+    let menu = Menu::new(game, game.trusted_game().side).unwrap();
+    let index = menu.actions().iter().position(accept).unwrap();
+    let key = &menu.offer_keys()[index];
+    let step = menu.record(menu.key_index(key).unwrap()).unwrap();
+    let wire = json!(step);
+    assert_eq!(
+        read(wire.clone()).selection(game).unwrap().action(),
+        &menu.actions()[index]
+    );
+    assert!(!wire.to_string().contains(key));
+    wire
+}
+
 fn review(game: &ManualMatch, i: usize, cards: Value) -> Step {
     let menu = Menu::new(game, game.trusted_game().side).unwrap();
     let mut wire = json!(menu.record(i).unwrap());
     wire["bundle"] = json!({"trashInstalled":cards});
     let mut step = read(wire);
-    step.variant = Some(menu.placement_variant(&step, i).unwrap());
+    menu.bind_subject(&mut step, i).unwrap();
+    assert!(step.variant.is_some());
     step
 }
 
@@ -126,7 +141,7 @@ fn the_same_base_ice_price_can_waive_a_tax_only_after_the_last_layer_goes() {
 }
 
 #[test]
-fn a_program_review_commits_the_complete_lists_price_only_at_confirmation() {
+fn a_program_review_commits_the_price_of_the_entire_list_only_at_confirmation() {
     use trace7_live::manual::RunnerChoice;
     let position = |rig| {
         let game = ManualMatch::from_puzzle(&json!({
@@ -199,6 +214,7 @@ fn a_redirected_central_pick_names_the_breached_pile_but_old_lines_name_the_atta
     );
     let mut step = read(replay);
     step.variant = Some(menu.subject(&step, i).unwrap());
+    assert_eq!(record(&game, |a| a == &central), json!(step));
     let mut stale = read(wire);
     stale.variant = step.variant.clone();
     assert!(stale.selection(&game).is_err());
@@ -230,6 +246,21 @@ fn the_destination_names_one_rezzed_host_even_after_reopening_or_changing_handle
     let plan = read(action.clone());
     assert!(plan.selection(&studio("quoted", false)).is_err());
     for mut game in [first, restore(&other)] {
+        let script = record(
+            &game,
+            |a| matches!(a, Action::Install {server:Some(key),..} if *key==host(&game)),
+        );
+        assert_eq!(script, action);
+        let replay = super::super::played_move(
+            &game,
+            &game.view(Corp).unwrap(),
+            &script,
+            &plan.selection(&game).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(replay["host"], json!({"id":"full_immersion_recstudio"}));
+        assert_eq!(replay["card"], json!({"id":"hostile_takeover"}));
+        assert!(replay.get("server").is_none());
         let mut wrong = action.clone();
         wrong["credits"] = json!(1);
         assert!(read(wrong).selection(&game).is_err());
@@ -273,8 +304,8 @@ fn a_host_pick_and_its_decline_cannot_accept_a_different_install_price() {
     for (i, action) in menu.actions().iter().enumerate() {
         let hosted = matches!(action, Action::Runner(RunnerChoice::Host(_)));
         assert!(hosted || *action == Action::Runner(RunnerChoice::Decline));
-        let mut step = menu.record(i).unwrap();
-        step.variant = Some(menu.placement_variant(&step, i).unwrap());
+        let step = menu.record(i).unwrap();
+        assert!(step.variant.is_some());
         assert!(step.selection(&full).is_err());
         let mut m = restore(&discount);
         read(json!(step))
@@ -287,6 +318,44 @@ fn a_host_pick_and_its_decline_cannot_accept_a_different_install_price() {
         assert_eq!(child.host, hosted.then_some(g.rig[0].uid));
         assert_eq!(g.runner.credits, 3);
     }
+}
+
+#[test]
+fn older_access_lines_still_find_their_original_tools() {
+    // The first recorder used a generic selection of the accessed print.
+    // Existing collision selectors distinguish the actual tool from Leave
+    // and, where available, the basic trash.
+    let slums = access("quoted", json!(["salsette_slums", "cupellation"]), false);
+    let carnivore = access("quoted", json!(["carnivore"]), true);
+    for game in [&slums, &carnivore] {
+        let menu = Menu::new(game, Runner).unwrap();
+        let i = menu
+            .actions()
+            .iter()
+            .position(|a| {
+                matches!(
+                    a,
+                    Action::Encounter(
+                        RunChoice::RemoveAccess { .. } | RunChoice::TrashWithGrip { .. }
+                    )
+                )
+            })
+            .unwrap();
+        let mut old = read(json!({"actor":"runner","kind":"select",
+            "source":{"id":"marilyn_campaign"},"targets":[{"id":"marilyn_campaign"}]}));
+        assert!(old.selection(game).is_err());
+        old.variant = Some(menu.offer_variant(&old, i).unwrap());
+        assert_eq!(
+            read(json!(old)).selection(game).unwrap().action(),
+            &menu.actions()[i]
+        );
+    }
+    let old = read(json!({"actor":"runner","kind":"ability","credits":1,
+        "source":{"id":"cupellation"},"target":{"id":"marilyn_campaign"}}));
+    assert!(matches!(
+        old.selection(&slums).unwrap().action(),
+        Action::Encounter(RunChoice::HostAccess { .. })
+    ));
 }
 
 #[test]
@@ -310,6 +379,18 @@ fn removal_and_hosting_bind_the_tool_target_operation_and_quoted_debit() {
         }
         let mut m = restore(&game);
         let choice = read(wire).selection(&m).unwrap();
+        let script = record(&m, |a| a == choice.action());
+        assert_eq!(
+            script,
+            json!({"actor":"runner","kind":"ability","source":{"id":tool,"uid":slot},
+            "target":{"id":"marilyn_campaign"},"mode":mode,"credits":price})
+        );
+        let replay =
+            super::super::played_move(&m, &m.view(Runner).unwrap(), &script, &choice).unwrap();
+        assert_eq!(replay["source"], json!({"id":tool}));
+        assert_eq!(replay["target"], json!({"id":"marilyn_campaign"}));
+        assert_eq!(replay["mode"], mode);
+        assert_eq!(replay["credits"], price);
         let target = m.trusted_game().accessed_card().unwrap();
         let host = m.trusted_game().rig[1].uid;
         choice.apply(&mut m, Runner).unwrap();
@@ -332,6 +413,15 @@ fn a_discard_only_activation_cannot_turn_into_a_trash_with_the_same_tool() {
         "source":{"id":"carnivore","uid":"rig.1"},"target":{"id":"marilyn_campaign"},
         "accessCost":{"kind":"discardOnly","count":2}});
     let selected = read(wire.clone());
+    let tool = |a: &Action| matches!(a, Action::Encounter(RunChoice::TrashWithGrip { .. }));
+    assert_eq!(record(&locked, tool), wire);
+    let ordinary = record(&free, tool);
+    assert_eq!(ordinary["kind"], "trash");
+    assert_eq!(
+        ordinary["accessCost"],
+        json!({"kind":"grip","count":2,"returned":0})
+    );
+    assert!(read(ordinary).selection(&locked).is_err());
     assert!(selected.selection(&free).is_err());
     wire["accessCost"]["count"] = json!(1);
     assert!(read(wire).selection(&locked).is_err());
@@ -361,4 +451,51 @@ fn a_discard_only_activation_cannot_turn_into_a_trash_with_the_same_tool() {
     assert_eq!(g.runner.credits, 5);
     assert!(g.corp.deck.iter().any(|p| p.uid == target));
     assert!(g.corp.discard.is_empty());
+}
+
+#[test]
+fn adding_or_losing_an_extra_cost_expires_a_steal_even_with_the_same_credit_total() {
+    let position = |rezzed| {
+        let game = ManualMatch::from_puzzle(&json!({
+            "id":"quoted","target":{"kind":"points"},"side":"runner","clicks":3,
+            "corp":{"identity":"the_syndicate_profit_over_principle","deck":["melies_city_luxury_line"],"credits":0},
+            "runner":{"identity":"the_catalyst_convention_breaker","credits":5,
+                      "hand":["diesel","sure_gamble","cleaver"]},
+            "servers":[{"id":"rd","root":[{"id":"daniela_jorge_inacio","rezzed":rezzed}]}]
+        })).unwrap();
+        let central = Action::Encounter(RunChoice::Central);
+        let mut game = reach(game, |a| a == &central);
+        let i = game
+            .menu(Runner)
+            .iter()
+            .position(|a| a == &central)
+            .unwrap();
+        game.apply(Runner, game.revision(), i).unwrap();
+        reach(game, |a| *a == Action::Encounter(RunChoice::Steal))
+    };
+    let clean = position(false);
+    let taxed = position(true);
+    for (game, changed, returned) in [(&clean, &taxed, 0), (&taxed, &clean, 2)] {
+        let wire = record(game, |a| *a == Action::Encounter(RunChoice::Steal));
+        assert_eq!(wire["card"], json!({"id":"melies_city_luxury_line"}));
+        assert_eq!(wire["clicks"], 1);
+        assert_eq!(wire["credits"], 0);
+        if returned == 0 {
+            assert!(wire.get("accessCost").is_none());
+        } else {
+            assert_eq!(
+                wire["accessCost"],
+                json!({"kind":"steal","net":0,"returned":2})
+            );
+        }
+        let step = read(wire);
+        assert!(step.selection(changed).is_err());
+        let mut m = restore(game);
+        let before = m.trusted_game().runner.clicks;
+        step.selection(&m).unwrap().apply(&mut m, Runner).unwrap();
+        let g = m.trusted_game();
+        assert_eq!(g.runner.clicks, before - 1);
+        assert_eq!(g.runner.hand.len(), 3 - returned);
+        assert_eq!(g.runner.scored.len(), 1);
+    }
 }

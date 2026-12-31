@@ -184,6 +184,13 @@ compared 29,159 boards, 40,672 replay moves and 14,729 decision panels.
 The isolated database run passed 173 checks including save and resume,
 transcript, timeline, puzzle and release recovery.
 
+The writer passed 140 focused, 1,418 standard server and 173 isolated
+database checks. The [publication fixture](rust/server/src/native/puzzles/tests/published.rs)
+selects a free steal from the public controls independently of the stored
+solution. A changed selector fails at the steal. The original solution
+survives import, a cold reload, undo and restart. The same native board
+counts and scripted transitions passed with the writer enabled.
+
 ### Movement, access costs and suspended choices · December 30, 2026
 
 - [Grip exits](rust/rules/src/test_support/board/rig_audit/rulings/elevation.rs)

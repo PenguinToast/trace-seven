@@ -2,11 +2,12 @@
 //! the same operands to check that a proposed script identifies exactly one
 //! offer before an author can save it.
 use super::super::{PumpCounter, author, payment};
+use super::{Access, Destination, Operation, central};
 use super::{
     Action, Card, Command, CounterCost, Menu, Offer, Print, RunnerChoice, Side, Step, Target,
 };
-use trace7_live::manual::observation::{AccessKind, OfferKind};
-use trace7_live::manual::{Kind, RunChoice, cards};
+use trace7_live::manual::observation::OfferKind;
+use trace7_live::manual::{Kind, cards};
 
 impl Step {
     pub(in super::super) fn new(actor: Side, command: Command) -> Self {
@@ -89,6 +90,27 @@ impl Menu<'_> {
     }
 
     pub(in super::super) fn record(&self, i: usize) -> Option<Step> {
+        let g = self.game.trusted_game();
+        let action = self.actions().get(i)?;
+        if let Some(access) = Access::capture(g, action) {
+            let step = self.access_step(i, access)?;
+            return self.names_offer(&step, i).then_some(step);
+        }
+        if let Some(server) = central(g, action) {
+            let mut step = Step::new(
+                self.seat.side,
+                Command::Choice {
+                    source: None,
+                    purpose: Some("access".into()),
+                    server: Some(server.into()),
+                    answer: None,
+                    mode: None,
+                    amount: None,
+                },
+            );
+            step.variant = Some(self.subject(&step, i)?);
+            return self.names_offer(&step, i).then_some(step);
+        }
         if let Some(subject) = self.draw_variant(i) {
             let mut step = self.command(i, true)?;
             step.variant = Some(subject);
@@ -96,14 +118,53 @@ impl Menu<'_> {
         }
         let mut simple = self.command(i, false)?;
         if self.names_offer(&simple, i) {
-            self.bind_rows(&mut simple, i)?;
+            self.bind_subject(&mut simple, i)?;
             return Some(simple);
         }
         self.identify(i, self.command(i, true)?)
     }
 
+    fn access_step(&self, i: usize, access: Access) -> Option<Step> {
+        // The observation supplies a print for central accesses, without a
+        // physical coordinate. A visible installation can retain its slot.
+        let target = self.seat.accessing.as_ref()?;
+        let card = Print {
+            id: target.id?,
+            uid: self.slot_of(&target.uid),
+        };
+        let tool = |uid| self.visible_print(&self.game.trusted_game().uid(uid));
+        let price = access.price;
+        let access_cost = price.access_cost;
+        let command = match access.operation {
+            Operation::Leave => Command::Leave { card },
+            Operation::Steal => Command::Steal { card, access_cost },
+            Operation::Trash(source) => Command::Trash {
+                card,
+                source: match source {
+                    Some(uid) => Some(tool(uid)?),
+                    None => None,
+                },
+                access_cost,
+            },
+            Operation::Ability { source, mode } => Command::Ability {
+                source: tool(source)?,
+                target: Some(card),
+                mode: Some(mode.into()),
+                index: None,
+                access_cost,
+            },
+        };
+        let mut step = Step::new(self.seat.side, command);
+        step.credits = price.credits;
+        step.clicks = price.clicks;
+        if matches!(step.command, Command::Steal { .. } | Command::Trash { .. }) {
+            step.variant = Some(self.access_variant(&step, i)?);
+        }
+        Some(step)
+    }
+
     fn identify(&self, i: usize, mut detailed: Step) -> Option<Step> {
-        self.bind_rows(&mut detailed, i)?;
+        self.bind_subject(&mut detailed, i)?;
         if self.names_offer(&detailed, i) {
             return Some(detailed);
         }
@@ -230,8 +291,7 @@ impl Menu<'_> {
             | Run { .. }
             | Ability { .. }
             | Choice { .. }
-            | Trash { .. }
-            | Steal { .. } => {
+            | Trash { .. } => {
                 // Corp click-then-pay actions commit only a click until
                 // a target is selected. The activation does not spend credits.
                 let deferred = v.side == Side::Corp
@@ -240,7 +300,7 @@ impl Menu<'_> {
                 if !deferred
                     && (terms.credits.is_some()
                         || o.credit_cost != 0
-                        || matches!(step.command, Install { .. } | Steal { .. }))
+                        || matches!(step.command, Install { .. }))
                 {
                     step.credits = Some(self.price(i, o, &step.command).try_into().ok()?);
                 }
@@ -281,14 +341,8 @@ impl Menu<'_> {
             Some(print)
         };
         let focus = || v.focus.as_ref().and_then(face);
-        let access = || face(v.accessing.as_ref().or(v.focus.as_ref())?);
         let purpose = self.purpose(a, o);
-        let site = || {
-            o.server
-                .clone()
-                .or_else(|| g.server_install(a).map(|(_, s, _)| s.to_owned()))
-        };
-        let tool = || visible(self.access_source(a)?);
+        let site = || self.site(a, o);
 
         let command = if let Some(subject) = g.ordered_trigger_subject(a) {
             Ability {
@@ -297,27 +351,6 @@ impl Menu<'_> {
                 access_cost: None,
                 index: None,
                 mode: None,
-            }
-        } else if let Action::Encounter(RunChoice::HostAccess { .. }) = a {
-            Ability {
-                source: target()?,
-                target: Some(access()?),
-                access_cost: None,
-                index: None,
-                mode: None,
-            }
-        } else if o.access == Some(AccessKind::Steal) {
-            Steal {
-                card: access()?,
-                access_cost: None,
-            }
-        } else if o.access == Some(AccessKind::Leave) {
-            Leave { card: access()? }
-        } else if o.access == Some(AccessKind::Trash) {
-            Trash {
-                card: access()?,
-                source: tool(),
-                access_cost: None,
             }
         } else if let Action::Runner(RunnerChoice::Subtype(t)) = a {
             Subtypes {
@@ -354,10 +387,17 @@ impl Menu<'_> {
         } else if matches!(a, Action::Install { .. })
             || purpose == Some("install") && (o.id.is_some() || site().is_some())
         {
+            let (server, host) = match site() {
+                Some(key) => match Destination::resolve(g, key)? {
+                    Destination::Host(uid) => (None, Some(self.visible_print(&g.uid(uid))?)),
+                    Destination::Server(site) => (Some(site.into()), None),
+                },
+                None => (None, None),
+            };
             Install {
                 card: target().or_else(focus)?,
-                server: site(),
-                host: None,
+                server,
+                host,
             }
         } else if let Some(row) = g.row_choice(a) {
             Subroutine {
@@ -448,7 +488,6 @@ impl Menu<'_> {
     }
     fn choice(&self, a: &Action, o: &Offer, source: Option<Print>) -> Option<Command> {
         let purpose = self.purpose(a, o);
-        let v = &self.seat;
 
         let (kind, tag, answer) = self.answer(a, o, purpose);
         let amount = o
@@ -460,8 +499,6 @@ impl Menu<'_> {
             (None, None)
         } else if let Some(s) = &o.server {
             (Some(s.clone()), None)
-        } else if kind == Some("access") && matches!(a, Action::Encounter(RunChoice::Central)) {
-            (Some(v.run.as_ref()?.server.clone()), None)
         } else if tag
             .as_deref()
             .is_some_and(|s| s == "new" || crate::native::puzzles::valid_server(s))

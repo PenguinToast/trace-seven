@@ -109,8 +109,9 @@ binds an available final quote. Further memory or X choices stay open.
 Replacement plans bind the quote after the selected removals. Removing
 the last ice can waive a tax. Removing a program can cost a discount.
 A later choice of X or discount split stays open.
-Deploy support for these selectors on every reader before enabling new
-recordings, including when choosing a rollback build.
+The recorder also binds an exact steal or trash price when a click or
+supplementary payment is absent. Adding one expires that selection.
+Keep support for these selectors on every reader, including rollback builds.
 
 [Migration 29](deploy/README.md#older-backups) retired the [original v3 storage](https://github.com/PenguinToast/trace-seven/blob/fc21b43f7dd4515520576bd8429675fe9530f58b/game/REPLAY.md#original-v3-storage) tables. Portable files still carry viewer-specific boards. Verify every position, since a visibility error can expose a private card for a single step.
 

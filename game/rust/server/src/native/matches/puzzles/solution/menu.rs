@@ -294,14 +294,13 @@ impl Menu<'_> {
         Some((first?, ids))
     }
 
-    fn access_source(&self, action: &Action) -> Option<u32> {
-        let Action::Encounter(c) = action else {
-            return None;
-        };
-        if let RunChoice::SkipFaceup(uid) = *c {
-            return Some(uid);
-        }
-        self.game.trusted_game().access_quote(*c)?.source()
+    fn site<'a>(&'a self, action: &'a Action, offer: &'a Offer) -> Option<&'a str> {
+        offer.server.as_deref().or_else(|| {
+            self.game
+                .trusted_game()
+                .server_install(action)
+                .map(|(_, s, _)| s)
+        })
     }
     fn public_card(&self, p: &Print, uid: u32) -> bool {
         self.visible_face(&self.game.trusted_game().uid(uid))
@@ -503,10 +502,7 @@ impl Menu<'_> {
             Play { card } => o.kind == OfferKind::Play && card.offered(self, i),
             Expend { card } => o.kind == OfferKind::Expend && card.offered(self, i),
             Install { card, server, host } => {
-                let site = o
-                    .server
-                    .as_deref()
-                    .or_else(|| g.server_install(action).map(|(_, s, _)| s));
+                let site = self.site(action, o);
                 if let Some(host) = host {
                     let Some(Destination::Host(uid)) =
                         site.and_then(|s| Destination::resolve(g, s))

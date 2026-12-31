@@ -413,6 +413,7 @@ fn recorded_program_review_trashes_the_selected_copies_and_stays_out_of_preview(
         json!({"key":rows[0]["key"],"plan":{"trashInstalled":[rows[0]["card"],rows[2]["card"]]}}),
     );
     let v = &completed["view"];
+    assert!(p["moves"][1]["variant"].is_string());
     assert_eq!(v["runner"]["memory"], 2);
     let rig = v["rig"].as_array().unwrap();
     assert_eq!(

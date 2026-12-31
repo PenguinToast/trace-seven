@@ -3007,5 +3007,12 @@
     "changes": [
       "Abilities that let you draw when your grip empties now also work when the Corp returns your last cards to the stack or trashes them based on their cost."
     ]
+  },
+  {
+    "id": "puzzle-host-and-access-choices",
+    "title": "Recording puzzle solutions",
+    "changes": [
+      "The puzzle editor now remembers which host you chose for an install and which ability you used when accessing a card."
+    ]
   }
 ]

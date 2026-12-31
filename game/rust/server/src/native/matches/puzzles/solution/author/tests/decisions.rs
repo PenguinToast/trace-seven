@@ -478,6 +478,7 @@ fn authored_replacements_and_discards_use_the_same_copies_and_actual_price_as_li
     .unwrap();
     let installed = apply(&mut p, json!({"key":k,"plan":{"trashInstalled":[id]}}));
     let original = &installed["moves"][0];
+    assert!(original["variant"].is_string());
     let played = Step::deserialize(original)
         .unwrap()
         .selection(&live.game)
