@@ -98,6 +98,10 @@ const Summary = memo(function Summary({ item, open }: { item: RecapEntry; open: 
   const { t } = language
   const { entry, count, paid, payout, gained, net, drawn } = item
   const clicks = entry.clickCost && <LogClickCost cost={entry.clickCost} />
+  // Page translation can move several inline elements under one wrapper.
+  // Replace the sentence as a unit, keeping the log button and swipe target.
+  // Older views without a log count have no positive caption ordinal.
+  const caption = item.at > 0 ? item.at : JSON.stringify(entry.message)
   const total = net !== undefined ? { label: t('Net'), amount: (net < 0 ? '−' : '+') + Math.abs(net) + '₡' }
     : payout ? undefined
     : paid && (item.played || item.server || item.fullBreak) ? { label: t('Cost'), amount: paid + '₡' }
@@ -110,7 +114,7 @@ const Summary = memo(function Summary({ item, open }: { item: RecapEntry; open: 
     <button className="bare logAction" aria-haspopup="dialog" aria-label={t('Match log')} onClick={open} title={t('Match log')}>
       <Icon name={symbol(item)} />
     </button>
-    <div className="logCaption">
+    <div className="logCaption" key={language.locale + ':' + caption}>
       <div>{!payout && clicks}
         <LogText parts={displayLog(entry, language)} source={entry.raw} />
         {count > 1 && <b className="eventRepeat">×{count}</b>}

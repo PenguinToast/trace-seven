@@ -260,7 +260,7 @@ function DecisionDesk({ match, controls, changes, keyboard, pendingHand }: Retur
   const retryEncounter = b.lesson === 'runnerTerms' && snap.independent && snap.undo && livePlayer &&
     onMove && !chosen && !v.run && v.phase === 'action' &&
     v.cascades?.some(c => c.rows.some(row => row.effects?.some(effect => effect.kind === 'endRun')))
-  const coaching = tip && <p className="cue">{
+  const coaching = tip && <p className="cue" key={JSON.stringify(['cue', locale, tip])}>{
     typeof tip === 'string' ? prose(tip)
       : <LessonContent references={references} source={english(tip)}>{language.parts(tip)}</LessonContent>
   }</p>
@@ -394,6 +394,17 @@ function DecisionDesk({ match, controls, changes, keyboard, pendingHand }: Retur
   const approach = onMove && !review && !scripted && !instruction && controls.board.actions.find(a =>
     a.passOnApproach && (!chosen || a.card === chosen.uid))
   const destination = list.some(a => a.kind === 'jack-out') ? movementDestination(v, !!approach) : undefined
+  // A page translator can group the words and links of a prompt under
+  // one new parent. Replace changed prose at its block boundary, leaving
+  // the live region, decision controls and unchanged help targets mounted.
+  const stagePrompt = v.winner || instruction || ordering ? undefined
+    : targetPrompt ? { message: targetPrompt, source: english(targetPrompt) }
+    : genericEffect || pair ? undefined
+    : prompt ? { message: prompt, source: english(prompt) }
+    : encountered?.id ? { message: titleMessage(encountered), namesOnly: true }
+    : destination ? { message: destination.heading }
+    : v.run || priority ? { message: phase, source: english(phase) }
+    : undefined
   const movementHeading = moving ? translate(destination?.heading ?? phase) : undefined
   const rez = approach && approach.kind === 'rez' ? approach : undefined
   const rezIce = rez && v.servers.find(s => s.id === v.run?.server)?.ice.find(f => f.uid === rez.card)
@@ -747,7 +758,8 @@ function DecisionDesk({ match, controls, changes, keyboard, pendingHand }: Retur
             sub={sub >= 0 ? sub + 1 : undefined} actions={controls.board.actions} />
         ) : <div aria-live="polite">
           {showStage && !amountPrompt && !inlineHeader && !waitingIce && !preventing && !moving && !psi && layout !== 'priority' && (!chosen || (instruction ? !guide?.back : prompt && list.some(isCardPick))) && (!repeatTitle || instruction || layout === 'effects') && (
-            <h3 className={picks?.items[0]?.a.earlyAnswer ? 'targetPrompt' : undefined}>
+            <h3 key={JSON.stringify(['heading', locale, instruction?.title, stagePrompt])}
+              className={picks?.items[0]?.a.earlyAnswer ? 'targetPrompt' : undefined}>
               {(instruction?.topic === 'tags' || instruction?.topic === 'badPub' || instruction?.topic === 'memory') &&
                 <span className="lessonBadge"><Icon name={instruction.topic} /></span>}
               {v.winner
@@ -758,19 +770,13 @@ function DecisionDesk({ match, controls, changes, keyboard, pendingHand }: Retur
                 ? queue
                   ? <span key="queue" className="triggerCount">{t('Resolve next')} <small key={pending.length}>{pending.length} {t('pending')}</small></span>
                   : <span>{t('Choose what resolves next')}</span>
-                : targetPrompt
-                ? <LessonContent references={references} source={english(targetPrompt)}>{language.parts(targetPrompt)}</LessonContent>
+                : stagePrompt
+                ? <LessonContent references={references} source={stagePrompt.source} namesOnly={stagePrompt.namesOnly}>
+                    {language.parts(stagePrompt.message)}
+                  </LessonContent>
                 : genericEffect
                 ? <span>{t(amounts ? 'Choose a number' : 'Choose one effect')}</span>
                 : pair ? <span>{translate(pair.condition)}</span>
-                : prompt
-                ? <LessonContent references={references} source={english(prompt)}>{language.parts(prompt)}</LessonContent>
-                : encountered?.id
-                ? <LessonContent references={references} namesOnly>{language.parts(titleMessage(encountered))}</LessonContent>
-                : destination
-                ? <LessonContent references={references}>{language.parts(destination.heading)}</LessonContent>
-                : v.run || priority
-                ? <LessonContent references={references} source={english(phase)}>{language.parts(phase)}</LessonContent>
                 : onMove && !review
                 ? <span>{our.clicks ? clicksLeft : t('Finish your turn')}</span>
                 : <span>{translate(stage)}</span>}
@@ -797,7 +803,9 @@ function DecisionDesk({ match, controls, changes, keyboard, pendingHand }: Retur
                 <Glyph name="arrow" /> <span>{translate(guide.hint)}</span>
               </button>
           )}
-          {pickHint && !duplicateHint && <div className="pickHint"><LessonContent references={references} source={english(pickHint)}>{language.parts(pickHint)}</LessonContent></div>}
+          {pickHint && !duplicateHint && <div className="pickHint" key={JSON.stringify(['pick', locale, pickHint])}>
+            <LessonContent references={references} source={english(pickHint)}>{language.parts(pickHint)}</LessonContent>
+          </div>}
           {!chosen && !inlineHeader && !waitingIce && !preventing && encountered?.id && (
             <small className="iceStats">{focus && focus.uid !== encountered.uid && <b>{cardLabel(title(encountered))} · </b>}<IceStats ice={encountered} /></small>
           )}
@@ -831,7 +839,8 @@ function DecisionDesk({ match, controls, changes, keyboard, pendingHand }: Retur
         )}
         {hasCue && !offer && !rez && !source && !fullBreaks.length && !runAbilities.length && !blocked.length && !windowTools && !v.pickProgress && !picker && !guide && !advice && !(tip && attention?.kind === 'rez') && (
           <>
-            {pointer && !hostPrompt && !picks?.automatic && <p className="boardCue" role="status">
+            {pointer && !hostPrompt && !picks?.automatic && <p className="boardCue" role="status"
+              key={JSON.stringify(['pointer', locale, pointer])}>
               <LessonContent references={references} source={english(pointer)}>{language.parts(pointer)}</LessonContent>
             </p>}
             {!!pileCues.length && <DiscardShortcuts sides={pileCues} controls={controls.board} />}
@@ -844,7 +853,7 @@ function DecisionDesk({ match, controls, changes, keyboard, pendingHand }: Retur
         )}
         {!picker && !access && coach}
         {advice && (
-          <div className="hint">
+          <div className="hint" key={JSON.stringify(['hint', locale, advice.action.key, advice.reasonMessage ?? advice.reason])}>
             <b><LessonContent references={references} namesOnly>{language.parts(decisionMessage(v, advice.action))}</LessonContent></b>{' '}
             {advice.reasonMessage
               ? <LessonContent references={references} source={advice.reason}>{language.parts(advice.reasonMessage)}</LessonContent>

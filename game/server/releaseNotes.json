@@ -3051,5 +3051,12 @@
       "Crescentus can now derez ice you encountered with no subroutines, or ice that gained subroutines after you fully broke it.",
       "System Seizure now counts strength increases from encounter abilities when determining which icebreaker keeps its boosts for the run."
     ]
+  },
+  {
+    "id": "translated-match-screens",
+    "title": "Translated match screens",
+    "changes": [
+      "If your browser translates the page, the board now stays open when a prompt changes or a new move appears in the compact match log."
+    ]
   }
 ]

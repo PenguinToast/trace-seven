@@ -171,6 +171,25 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Translated prompts and compact log · December 31, 2026
+
+A page tool can move a whole phrase, including the glossary buttons and
+card names, into a new parent. Wrapping just the text nodes misses this
+case. When a sentence changes, replace its block and keep the surrounding
+panel and controls mounted. The [translated board walk](tests/audit/translatedBoard.mjs)
+groups the links in an install prompt before picking a destination. It
+also groups a card play before the next opponent action replaces it in
+the compact log. Check the German caption, keyboard focus and full log.
+Portrait phones use the turn trail instead.
+
+Both hand settings passed 45 Chromium and 35 WebKit emulations, including
+short landscape phones, all ten iPhone Duo sizes, folds, safe areas and
+mixed input. The full caption appeared in 59 profiles. Separate checks
+covered a language change with the prompt open, cover to inner screen
+and back, and the release preview in all 13 languages. The tests simulate
+the page edits. They do not identify the original tool or cover physical
+devices.
+
 ### Runner costs, encounter results and recorded choices · December 31, 2026
 
 [Signed scenarios](rust/rules/check.mjs) specify the permitted first actions,

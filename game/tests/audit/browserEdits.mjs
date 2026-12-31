@@ -11,3 +11,11 @@ export function wrapText(element) {
   }
   return element.textContent
 }
+
+// Some page tools also group the inline elements of a sentence. Moving
+// the existing links exercises a different failure than wrapping text.
+export function wrapPhrase(element) {
+  const font = document.createElement('font')
+  font.append(...element.childNodes)
+  element.append(font)
+}

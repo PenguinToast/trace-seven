@@ -17,6 +17,26 @@ const lockdown = ['Confinament', 'Absperrung', 'Bloqueo', 'Urgence', 'Lockdown',
 const sameOrder = (s: string) => [s, s, s, s, s, s, s, s, s, s, s, s] as const
 
 export const table = messages({
+  'Translated match screens': [
+    'Pantalles de partida traduïdes', 'Übersetzte Spielansichten', 'Pantallas de partida traducidas',
+    'Écrans de jeu traduits', 'Schermate di gioco tradotte', '対戦画面の翻訳',
+    '번역된 대전 화면', 'Przetłumaczone ekrany gry', 'Telas de jogo traduzidas',
+    'Перевод игрового экрана', '对局界面翻译', '對局畫面翻譯',
+  ],
+  'If your browser translates the page, the board now stays open when a prompt changes or a new move appears in the compact match log.': [
+    'Si el navegador tradueix la pàgina, ara el tauler es manté obert quan canvia una pregunta o apareix una jugada nova al registre compacte de la partida.',
+    'Bei aktivierter Seitenübersetzung im Browser bleibt das Spielbrett jetzt geöffnet, wenn sich eine Abfrage ändert oder eine neue Aktion im kompakten Spielprotokoll erscheint.',
+    'Si el navegador traduce la página, el tablero ahora sigue abierto cuando cambia una pregunta o aparece una nueva jugada en el registro compacto de la partida.',
+    'Si votre navigateur traduit la page, le plateau reste désormais affiché quand une question change ou qu’une nouvelle action apparaît dans le journal de partie compact.',
+    'Se il browser traduce la pagina, ora il tavolo resta aperto quando cambia una richiesta o compare una nuova mossa nel registro compatto della partita.',
+    'ブラウザでページを翻訳中に、選択画面の案内が変わったり、コンパクト表示の対戦ログに新しい行動が表示されたりしても、盤面が閉じなくなりました。',
+    '브라우저로 페이지를 번역한 상태에서 안내 문구가 바뀌거나 간략 대전 로그에 새 행동이 표시돼도 이제 게임판이 닫히지 않습니다.',
+    'Przy włączonym tłumaczeniu strony w przeglądarce plansza pozostaje teraz otwarta, gdy zmienia się pytanie lub w skróconym dzienniku gry pojawia się nowy ruch.',
+    'Se o navegador traduzir a página, a mesa agora permanece aberta quando uma pergunta muda ou uma nova jogada aparece no registro compacto da partida.',
+    'Если браузер переводит страницу, игровое поле теперь остаётся открытым, когда меняется вопрос или в кратком журнале партии появляется новое действие.',
+    '使用浏览器翻译页面时，牌桌不再因提示变化或精简对局日志显示新行动而关闭。',
+    '使用瀏覽器翻譯頁面時，牌桌不再因提示變更或精簡對局紀錄顯示新行動而關閉。',
+  ],
   'Runner choices': [
     'Decisions del Runner', 'Entscheidungen des Runners', 'Decisiones del Runner',
     'Choix du Runner', 'Scelte del Runner', 'ランナーの選択',

@@ -1,9 +1,10 @@
 // Real seat projections, delivered to the same mounted table. Wrapping a
 // label also catches automatic repairs that report no window error.
 import assert from 'node:assert/strict'
-import { wrapText } from './browserEdits.mjs'
-import { tablePage, walkTableProfiles } from './browserTable.mjs'
+import { wrapPhrase, wrapText } from './browserEdits.mjs'
+import { setLocale, tablePage, walkTableProfiles } from './browserTable.mjs'
 import { counters, remotes, rezzed, start, virus } from './nativeTable.mjs'
+import { reachable } from './responsive.mjs'
 
 const game = start({
   side: 'corp', corp: { discard: [{ id: 'ice_wall', faceup: false }] },
@@ -24,6 +25,52 @@ const corp = start({
   side: 'corp', corp: { hand: ['pad_campaign', 'crisium_grid'] },
   servers: remotes([rezzed('full_immersion_recstudio')]),
 }).project('corp')
+
+const opponent = start({ side: 'corp', corp: { hand: ['hedge_fund'] } })
+const watching = opponent.project('runner')
+opponent.pick(a => a.id === 'hedge_fund')
+const played = opponent.project('runner')
+opponent.pick(a => a.kind === 'credit')
+const gained = opponent.project('runner')
+
+async function translatedRecap(p, press, touch) {
+  // Even on a large screen a tall decision can hide the recent stream.
+  await p.addStyleTag({ content: '.recentStream { display: none !important }' })
+  const show = (view, rev) => p.evaluate(([v, r]) => window.show(v, 'recap', r), [view, rev])
+  await show(watching, 0)
+  const table = await p.locator('.table').elementHandle()
+  await show(played, 1)
+  const caption = p.locator('.logCaption > div:first-child')
+  const button = p.locator('.logAction, .turnRecap')
+  const original = await button.elementHandle()
+  if (!touch) await button.focus()
+  // Portrait phones show a short turn trail instead.
+  const full = await caption.isVisible()
+  if (full) {
+    assert.match(await caption.innerText(), /Hedge Fund/)
+    await caption.evaluate(wrapPhrase)
+  }
+  await show(gained, 2)
+  assert(await table.evaluate(el => el.isConnected))
+  assert(await original.evaluate(el => el.isConnected))
+  if (full) {
+    assert.match(await caption.innerText(), /Corp gains/)
+    await caption.evaluate(wrapPhrase)
+    await setLocale(p, 'de')
+    assert.doesNotMatch(await caption.innerText(), /Corp gains/)
+    assert(await original.evaluate(el => el.isConnected))
+    await reachable(button)
+  }
+  if (touch) await press(button)
+  else {
+    assert(await original.evaluate(el => el === document.activeElement))
+    await button.press('Enter')
+  }
+  await p.locator('dialog[open] .matchEvents').waitFor()
+  await p.keyboard.press('Escape')
+  await p.locator('.matchEvents').waitFor({ state: 'hidden' })
+  assert(await table.evaluate(el => el.isConnected))
+}
 
 await walkTableProfiles('Translated board actions', async profile => {
   const { p, press, sent, touch, errors } = await tablePage(...profile.layout.slice(0, 2), false, profile)
@@ -47,7 +94,13 @@ await walkTableProfiles('Translated board actions', async profile => {
     await act(p.locator('.face[data-action="' + score.key + '"]').first(), score, offered, 1)
     assert(await pile.evaluate(el => el.classList.contains('pileReady')))
     await p.locator('.siteVerb.discardCue').evaluate(wrapText)
+    const heading = p.locator('.task [aria-live] h3')
+    const task = await p.locator('.task').first().elementHandle()
+    assert.match(await heading.innerText(), /Install from Archives/)
+    await heading.evaluate(wrapPhrase)
     await act(p.locator('.pickCard[data-action="' + install.key + '"]'), install, choosing, 2)
+    assert(await task.evaluate(el => el.isConnected))
+    assert.match(await heading.innerText(), /Ice Wall/)
     assert.equal(await p.locator('.siteVerb.discardCue').count(), 0)
     await act(p.locator('[data-action="' + archives.key + '"]:visible').first(), archives, installed, 3)
 
@@ -90,6 +143,8 @@ await walkTableProfiles('Translated board actions', async profile => {
     await p.waitForFunction(() => window.moved.length > 0)
     const run = runner.actions.find(a => a.kind === 'run' && a.server === 'hq')
     assert.deepEqual((await sent()).map(m => m.key), [run.key])
+    await translatedRecap(p, press, touch)
+    assert.deepEqual(await sent(), [])
     assert.deepEqual(errors, [])
   } finally {
     await p.close()
