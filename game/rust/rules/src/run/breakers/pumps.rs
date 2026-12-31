@@ -298,6 +298,30 @@ impl Game {
         Ok(())
     }
 
+    /// An older checkpoint reader could silently discard the installation
+    /// that earned a break, a second beneficiary or a grant's own lifetime.
+    /// Protect the exact data, including parked callers, only while present.
+    pub fn has_encounter_terms(&self) -> bool {
+        use crate::effects::Task;
+        !self.runner_state.turn_grip.is_empty()
+            || std::iter::successors(self.run.as_ref(), |r| r.suspended.as_deref()).any(|r| {
+                !r.active.history.simultaneous_boosts.is_empty()
+                    || r.encounter_frames().any(|(_, frame)| {
+                        frame.has_break_credit() || frame.subs.iter().any(|s| s.retired_breaker)
+                    })
+            })
+            || self.queue.iter().any(|task| {
+                let owner = match task {
+                    Task::BoostAfterPayment { owner, .. } | Task::BoostAndBreak { owner, .. } => {
+                        *owner
+                    }
+                    Task::PaidActivation(paid) => paid.boost,
+                    _ => None,
+                };
+                owner.is_some_and(|o| o.encounter_grant)
+            })
+    }
+
     pub fn has_scoped_turn_pumps(&self) -> bool {
         self.runner_state
             .turn_pump

@@ -211,6 +211,7 @@ fn capabilities(g: &Game) -> u64 {
         | (u64::from(g.has_bound_protection()) << 12)
         | (u64::from(g.has_resolution_frames()) << 13)
         | (u64::from(g.has_access_grant()) << 14)
+        | (u64::from(g.has_encounter_terms()) << 15)
 }
 
 pub struct Binding<'a> {

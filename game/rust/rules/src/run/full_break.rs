@@ -100,6 +100,10 @@ pub(super) fn suspended<S: serde::Serializer>(
 }
 
 impl EncounterState {
+    pub(super) fn has_break_credit(&self) -> bool {
+        matches!(self.full_break, FullBreak::Earned(_))
+    }
+
     pub fn fully_broken(&self) -> bool {
         !matches!(self.full_break, FullBreak::Pending)
     }

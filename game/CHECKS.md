@@ -192,6 +192,12 @@ rules, 22 format and 1,373 standard server tests. The ruling audit verified
 914 assertions for 903 outcomes and 1,399 rows, with six existing exceptions
 and no missing rows.
 
+The frozen recovery suite passed 120 tests with two optional probes ignored.
+Its paid derez archive stores the rezzed ice and individual broken rows,
+so the test checks those saved facts before resuming the committed instruction.
+All 54 published puzzles and 60 signed socket checks passed. Ten release asset
+checks passed.
+
 The transition walk checked 11,782 alternatives in 218 scripts and 3,684 seat
 views. The catalog walk visited 2,709 prints, exercised moves on 1,690 and
 checked 24,893 events. The [native board check](#native-board-check) covered
