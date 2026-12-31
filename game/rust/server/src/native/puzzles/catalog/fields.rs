@@ -58,7 +58,7 @@ impl Object {
             }
             Reply => "turn clicks move",
             Move => {
-                "variant actor kind card source target targets purpose server account amount mode answer credits clicks remaining contest when enabled window policy index ice types effect breaker subroutines breakCounter counterBoost bundle resumeTiming"
+                "variant actor kind card source target targets purpose server host account amount mode answer credits clicks accessCost remaining contest when enabled window policy index ice types effect breaker subroutines breakCounter counterBoost bundle resumeTiming"
             }
             Card => "id uid",
             Selected => "id uid server zone position",
@@ -100,7 +100,7 @@ impl Object {
             (Puzzle | Line, "decisions") => Decision,
             (Decision, "at") => Moment,
             (Puzzle | Line, "replies") => Reply,
-            (Move, "card" | "source" | "target" | "breaker") | (Share, "source") => Card,
+            (Move, "card" | "source" | "target" | "breaker" | "host") | (Share, "source") => Card,
             // An approach may point at a hidden slot. The move parser
             // still requires a print for breaks and subroutines.
             (Move, "targets" | "ice") => Selected,
@@ -146,6 +146,26 @@ impl Object {
 
 pub(super) fn filter(p: &mut Value, ignored: &mut BTreeSet<String>) {
     Object::Puzzle.filter(p, "", ignored);
+}
+
+#[test]
+fn a_catalog_import_retains_the_host_and_access_payment_in_scripts() {
+    use crate::native::matches::valid_solver_move;
+    use serde_json::json;
+    let install = json!({"actor":"corp","kind":"install","card":{"id":"hostile_takeover"},
+        "host":{"id":"full_immersion_recstudio","uid":"remote2.root.1"},"credits":0});
+    let discard = json!({"actor":"runner","kind":"ability","mode":"discard-only",
+        "source":{"id":"carnivore","uid":"rig.1"},"target":{"id":"marilyn_campaign"},
+        "accessCost":{"kind":"discardOnly","count":2}});
+    let mut input = json!({"moves":[install], "decisions":[{"move":discard}]});
+    let original = input.clone();
+    filter(&mut input, &mut BTreeSet::new());
+    assert_eq!(input, original);
+    assert!(valid_solver_move(&json!("corp"), &input["moves"][0]));
+    assert!(valid_solver_move(
+        &json!("runner"),
+        &input["decisions"][0]["move"]
+    ));
 }
 
 #[test]

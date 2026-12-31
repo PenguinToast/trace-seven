@@ -23,6 +23,7 @@ pub(super) mod opponent;
 mod perspective;
 mod plan;
 mod playback;
+mod portable;
 mod puzzles;
 pub(super) use puzzles::{
     author_play, check_scripts, diagnostic_options, printed_puzzle, valid_solver_move,

@@ -294,6 +294,7 @@ impl Menu<'_> {
             Ability {
                 source: target()?,
                 target: Some(self.visible_print(&g.uid(subject.uid))?),
+                access_cost: None,
                 index: None,
                 mode: None,
             }
@@ -301,17 +302,22 @@ impl Menu<'_> {
             Ability {
                 source: target()?,
                 target: Some(access()?),
+                access_cost: None,
                 index: None,
                 mode: None,
             }
         } else if o.access == Some(AccessKind::Steal) {
-            Steal { card: access()? }
+            Steal {
+                card: access()?,
+                access_cost: None,
+            }
         } else if o.access == Some(AccessKind::Leave) {
             Leave { card: access()? }
         } else if o.access == Some(AccessKind::Trash) {
             Trash {
                 card: access()?,
                 source: tool(),
+                access_cost: None,
             }
         } else if let Action::Runner(RunnerChoice::Subtype(t)) = a {
             Subtypes {
@@ -351,6 +357,7 @@ impl Menu<'_> {
             Install {
                 card: target().or_else(focus)?,
                 server: site(),
+                host: None,
             }
         } else if let Some(row) = g.row_choice(a) {
             Subroutine {
@@ -388,6 +395,7 @@ impl Menu<'_> {
                 OfferKind::TrashResource => Trash {
                     card: target()?,
                     source: None,
+                    access_cost: None,
                 },
                 OfferKind::Run => Run {
                     server: o.server.clone()?,
@@ -401,6 +409,7 @@ impl Menu<'_> {
                     Ability {
                         source: target()?,
                         target: None,
+                        access_cost: None,
                         index: None,
                         mode: o.playback_ability_mode().map(str::to_owned),
                     }

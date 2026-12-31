@@ -82,7 +82,11 @@ impl Command {
             Score { card } => a["kind"] == "score" && card.action(v, a),
             Rez { card } => a["kind"] == "rez" && card.action(v, a),
             Play { card } => a["kind"] == "play" && card.action(v, a),
-            Install { card, server } => {
+            Install {
+                card,
+                server,
+                host: None,
+            } => {
                 // An effect may select the copy first and offer only
                 // destinations. Playback records the focused copy in that
                 // case. Never match a server alone or ignore a quoted UID.
@@ -157,9 +161,16 @@ impl Command {
                         _ => false,
                     }
             }
-            Steal { card } => a["access"] == "steal" && access(card),
+            Steal {
+                card,
+                access_cost: None,
+            } => a["access"] == "steal" && access(card),
             Leave { card } => a["access"] == "leave" && access(card),
-            Trash { card, source } => {
+            Trash {
+                card,
+                source,
+                access_cost: None,
+            } => {
                 if a["kind"] == "trash-resource" {
                     return source.is_none() && card.action(v, a);
                 }
@@ -216,7 +227,22 @@ impl Command {
                         _ => false,
                     }
             }
+            // These operands did not exist on the legacy browser menu.
+            Install { host: Some(_), .. }
+            | Steal {
+                access_cost: Some(_),
+                ..
+            }
+            | Trash {
+                access_cost: Some(_),
+                ..
+            }
+            | Ability {
+                access_cost: Some(_),
+                ..
+            } => false,
             Ability {
+                access_cost: None,
                 source,
                 target,
                 mode,

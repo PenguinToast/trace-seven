@@ -1,6 +1,7 @@
 //! A selector binds an exact subject (draw or row), or distinguishes
 //! offers still tied after matching the command, its copies and costs.
 //! Use stable rules terms, never table handles, action keys or menu order.
+use super::super::bundle::{CopyRef, Selection};
 use super::{Action, Command, Menu, Offer, RunChoice, Step, slot};
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -61,7 +62,6 @@ impl Step {
     /// follow-up can all specify exact rows. Older authored positions with
     /// no variant remain positional.
     pub(super) fn rows(&self) -> Option<&[usize]> {
-        use super::super::bundle::Selection;
         match &self.command {
             Command::Subroutine { index, .. } => Some(std::slice::from_ref(index)),
             Command::Break { subroutines, .. } => Some(subroutines),
@@ -128,7 +128,6 @@ impl Menu<'_> {
     // IDs. It cannot silently select a new instruction that moved into a
     // recorded position. Keep this variant on the script, off the tape.
     fn row_variant(&self, step: &Step, i: usize, indices: &[usize]) -> Option<String> {
-        use super::super::bundle::Selection;
         use trace7_live::manual::RowOperation;
 
         let g = self.game.trusted_game();
@@ -187,10 +186,110 @@ impl Menu<'_> {
     }
 
     pub(super) fn subject(&self, step: &Step, i: usize) -> Option<String> {
+        if let Some(site) = super::central(self.game.trusted_game(), &self.actions()[i]) {
+            return selector(b"puzzle/central/v1", site);
+        }
+        if let Some(placement) = self.placement_variant(step, i) {
+            return Some(placement);
+        }
         match step.rows() {
             Some(rows) => self.row_variant(step, i, rows),
-            None => self.draw_variant(i),
+            None => self
+                .draw_variant(i)
+                .or_else(|| self.access_variant(step, i)),
         }
+    }
+
+    /// Selecting a rig host can change the displayed base install price.
+    /// Keep the offered placement separate from any later choice of
+    /// discounts, replacements, X or funding.
+    pub(in super::super) fn rig_price(
+        &self,
+        action: &Action,
+        host: &CopyRef,
+    ) -> Option<(super::PrintId, i16)> {
+        let Action::Install {
+            uid, server: None, ..
+        } = action
+        else {
+            return None;
+        };
+        let g = self.game.trusted_game();
+        let incoming = g.piece(*uid)?;
+        let target = host.resolve(self)?;
+        let (_, cost) = g
+            .rig_placement(incoming, true)
+            .rig_hosts
+            .into_iter()
+            .find(|(id, _)| g.uid(*id) == target)?;
+        Some((incoming.id, cost))
+    }
+
+    fn review_variant(&self, action: &Action, cards: &[CopyRef]) -> Option<String> {
+        use crate::native::matches::portable::ReviewedInstall;
+        let g = self.game.trusted_game();
+        if self.seat.side == super::Side::Corp {
+            let review = ReviewedInstall::capture(g, action, cards.len())?;
+            return selector(b"puzzle/server-review/v1", (cards, review.credits));
+        }
+        // A rig slot can be a nested program. Resolve every copy on the
+        // original board. The rules own lost discounts and memory checks.
+        let incoming = g.program_under_review()?;
+        let removed = cards
+            .iter()
+            .map(|copy| {
+                let key = copy.resolve(self)?;
+                Some(g.rig.iter().find(|p| g.handle(p) == key)?.uid)
+            })
+            .collect::<Option<Vec<_>>>()?;
+        let price = g.program_replacement_price(&removed).map(|(_, fee)| fee);
+        selector(b"puzzle/program-review/v1", (incoming.id, cards, price))
+    }
+
+    pub(in super::super) fn placement_variant(&self, step: &Step, i: usize) -> Option<String> {
+        use trace7_live::manual::{RunnerChoice as R, RunnerPending, install_price};
+        let action = &self.actions()[i];
+        if let Some(Selection::RigHost(host)) = &step.bundle {
+            return selector(b"puzzle/rig-host/v1", (host, self.rig_price(action, host)?));
+        }
+        let g = self.game.trusted_game();
+        if let Some(Selection::TrashInstalled(cards)) = &step.bundle {
+            return self.review_variant(action, cards);
+        }
+        if g.program_under_review().is_some()
+            && matches!(action, Action::Runner(R::Keep | R::Replace(_)))
+        {
+            // An individual selection can still leave the review open.
+            return selector(b"puzzle/program-choice/v1", install_price(g, action)?);
+        }
+        let Some(RunnerPending::Host { incoming }) = &g.runner_pending else {
+            return None;
+        };
+        let target = match action {
+            Action::Runner(R::Host(uid)) => Some(self.slot_of(&g.uid(*uid))?),
+            Action::Runner(R::Decline) => None,
+            _ => return None,
+        };
+        let price = install_price(g, action).map(|(_, fee)| fee);
+        selector(b"puzzle/host/v1", (incoming.id, target, price))
+    }
+
+    // An old line with no click price or surcharge left it unspecified.
+    // A new one commits to the absence of those costs too. Use the existing
+    // private selector to distinguish the two without inventing a payment.
+    pub(super) fn access_variant(&self, step: &Step, i: usize) -> Option<String> {
+        let cost = match &step.command {
+            Command::Steal { access_cost, .. } | Command::Trash { access_cost, .. } => access_cost,
+            _ => return None,
+        };
+        let price = super::Access::capture(self.game.trusted_game(), &self.actions()[i])?.price;
+        if step.credits != price.credits
+            || step.clicks != price.clicks
+            || *cost != price.access_cost
+        {
+            return None;
+        }
+        selector(b"puzzle/access/v1", price)
     }
 
     pub(super) fn variant(&self, step: &Step, i: usize) -> Option<String> {

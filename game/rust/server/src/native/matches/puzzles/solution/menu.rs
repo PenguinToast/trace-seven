@@ -1,7 +1,8 @@
 //! Resolve authored commands against the same filtered choices the engine
 //! gives an acting player. This module never renders a board, reads a caption,
 //! or accepts an internal card identifier from the puzzle.
-use trace7_live::manual::observation::{AccessKind, OfferKind, PickPurpose};
+use crate::native::matches::portable::{Access, Destination, Operation, central};
+use trace7_live::manual::observation::{OfferKind, PickPurpose};
 mod corp;
 mod history;
 mod identity;
@@ -9,6 +10,8 @@ mod picks;
 use identity::PrivateSlot;
 #[cfg(test)]
 mod pick_tests;
+#[cfg(test)]
+mod portable_tests;
 mod record;
 mod slots;
 use super::{Command, CounterCost, ManualMatch, Print, PrintId, Side, Step, Target};
@@ -156,7 +159,7 @@ impl<'a> Menu<'a> {
                             .is_none_or(|n| self.price(i, o, &step.command) == i64::from(n))
                             && step.clicks.is_none_or(|n| o.click_cost == i64::from(n))
                     };
-                (matches_price && self.matches(&step.command, i, o)).then_some(i)
+                (matches_price && self.matches(step, i, o)).then_some(i)
             })
     }
     // The full shortcut is an alias only for the precise activation the
@@ -205,7 +208,7 @@ impl<'a> Menu<'a> {
             return self.unique(step, first, hits);
         };
         let Some(second) = hits.next() else {
-            // An exact row or split draw keeps a subject even when no
+            // An exact selector keeps its subject even when no
             // sibling remains. Ordinary collision variants still require a collision.
             return (self.subject(step, first).as_ref() == Some(variant)).then_some(first);
         };
@@ -418,18 +421,80 @@ impl Menu<'_> {
         (kind, tag, reply)
     }
 
-    fn matches(&self, cmd: &Command, i: usize, o: &Offer) -> bool {
+    fn matches_access(&self, step: &Step, access: Access) -> bool {
         use Command::*;
+        let Some(target) = self.seat.accessing.as_ref() else {
+            return false;
+        };
+        let price = access.price;
+        let seen = |p: &Print| p.seen(self, target.into());
+        let quoted = |cost: &Option<super::AccessCost>| {
+            // Older steals and trashes can omit the additional price.
+            cost.is_none() || cost == &price.access_cost
+        };
+        match (&step.command, access.operation) {
+            (Leave { card }, Operation::Leave) => seen(card),
+            (Steal { card, access_cost }, Operation::Steal) => seen(card) && quoted(access_cost),
+            (
+                Trash {
+                    card,
+                    source,
+                    access_cost,
+                },
+                Operation::Trash(tool),
+            ) => {
+                seen(card)
+                    && quoted(access_cost)
+                    && match (source, tool) {
+                        (Some(p), Some(uid)) => self.public_card(p, uid),
+                        (None, None) => true,
+                        _ => false,
+                    }
+            }
+            (
+                Ability {
+                    source,
+                    target: Some(card),
+                    mode,
+                    index: None,
+                    access_cost,
+                },
+                Operation::Ability {
+                    source: tool,
+                    mode: op,
+                },
+            ) => {
+                seen(card)
+                    && self.public_card(source, tool)
+                    && access_cost == &price.access_cost
+                    && match mode {
+                        // First-generation hosting abilities omitted the mode.
+                        None => op == "host",
+                        Some(mode) => {
+                            mode == op
+                                && step.credits == price.credits
+                                && step.clicks == price.clicks
+                        }
+                    }
+            }
+            _ => false,
+        }
+    }
+
+    fn matches(&self, step: &Step, i: usize, o: &Offer) -> bool {
+        use Command::*;
+        let cmd = &step.command;
         let v = &self.seat;
         let g = self.game.trusted_game();
         let action = &self.actions()[i];
         let focus = |p: &Print| v.focus.as_ref().is_some_and(|c| p.seen(self, c.into()));
-        let access = |p: &Print| {
-            v.accessing
-                .as_ref()
-                .or(v.focus.as_ref())
-                .is_some_and(|c| p.seen(self, c.into()))
-        };
+        if matches!(
+            cmd,
+            Steal { .. } | Leave { .. } | Trash { .. } | Ability { .. }
+        ) && let Some(access) = Access::capture(g, action)
+        {
+            return self.matches_access(step, access);
+        }
         let purpose = self.purpose(action, o);
         match cmd {
             Advance { card } => o.kind == OfferKind::Advance && card.offered(self, i),
@@ -437,12 +502,22 @@ impl Menu<'_> {
             Rez { card } => o.kind == OfferKind::Rez && card.offered(self, i),
             Play { card } => o.kind == OfferKind::Play && card.offered(self, i),
             Expend { card } => o.kind == OfferKind::Expend && card.offered(self, i),
-            Install { card, server } => {
+            Install { card, server, host } => {
                 let site = o
                     .server
                     .as_deref()
                     .or_else(|| g.server_install(action).map(|(_, s, _)| s));
-                if server.as_deref() != site {
+                if let Some(host) = host {
+                    let Some(Destination::Host(uid)) =
+                        site.and_then(|s| Destination::resolve(g, s))
+                    else {
+                        return false;
+                    };
+                    if server.is_some() || host.uid.is_none() || !self.public_card(host, uid) {
+                        return false;
+                    }
+                } else if server.as_deref() != site {
+                    // Historical host/<handle> strings match that exact live key only.
                     return false;
                 }
                 if o.id.is_some() || o.card.is_some() {
@@ -504,20 +579,16 @@ impl Menu<'_> {
                         _ => false,
                     }
             }
-            Steal { card } => o.access == Some(AccessKind::Steal) && access(card),
-            Leave { card } => o.access == Some(AccessKind::Leave) && access(card),
-            Trash { card, source } => {
-                if o.kind == OfferKind::TrashResource {
-                    source.is_none() && card.offered(self, i)
-                } else {
-                    o.access == Some(AccessKind::Trash)
-                        && access(card)
-                        && match (source, self.access_source(action)) {
-                            (Some(p), Some(uid)) => self.public_card(p, uid),
-                            (None, None) => !o.access_source,
-                            _ => false,
-                        }
-                }
+            Steal { .. } | Leave { .. } => false,
+            Trash {
+                card,
+                source,
+                access_cost,
+            } => {
+                o.kind == OfferKind::TrashResource
+                    && source.is_none()
+                    && access_cost.is_none()
+                    && card.offered(self, i)
             }
             Choice {
                 source,
@@ -540,6 +611,22 @@ impl Menu<'_> {
                     return false;
                 }
                 let (kind, tag, reply) = self.answer(action, o, purpose);
+                if let Some(breach) = central(g, action) {
+                    // Original books name the attacked server, including
+                    // when the breach was redirected. A bound selector
+                    // always names the actual central pile.
+                    let Some(server) = server else { return false };
+                    return why.as_deref() == Some("access")
+                        && source.as_ref().is_none_or(focus)
+                        && amount.is_none()
+                        && mode.is_none()
+                        && answer.is_none()
+                        && if step.variant.is_some() {
+                            server == breach
+                        } else {
+                            v.run.as_ref().is_some_and(|r| r.server == *server)
+                        };
+                }
                 let scoped = o.decline_scope().is_some();
                 if scoped && mode != &tag {
                     return o.kind == OfferKind::Choice
@@ -572,11 +659,7 @@ impl Menu<'_> {
                                 })
                         }
                         (None, Some(site), None) => {
-                            o.server.as_ref() == Some(site)
-                                || tag.as_ref() == Some(site)
-                                || kind == Some("access")
-                                    && matches!(action, Action::Encounter(RunChoice::Central))
-                                    && v.run.as_ref().is_some_and(|r| r.server == *site)
+                            o.server.as_ref() == Some(site) || tag.as_ref() == Some(site)
                         }
                         (None, None, Some(m)) => tag.as_ref() == Some(m),
                         (None, None, None) => {
@@ -592,12 +675,10 @@ impl Menu<'_> {
                 target,
                 mode,
                 index,
+                access_cost,
             } => {
-                if matches!(action, Action::Encounter(RunChoice::HostAccess { .. })) {
-                    return source.offered(self, i)
-                        && target.as_ref().is_some_and(access)
-                        && mode.is_none()
-                        && index.is_none();
+                if access_cost.is_some() {
+                    return false;
                 }
                 let offered = o.playback_ability_mode();
                 let subject = g.ordered_trigger_subject(action).map(|p| p.uid);

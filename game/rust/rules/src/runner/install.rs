@@ -968,6 +968,18 @@ pub(crate) fn install_quote(g: &Game, action: &Action) -> Option<InstallQuote> {
 }
 
 impl Game {
+    /// A complete memory plan fixes which discounts survive. A later
+    /// choice of X still owns its own price.
+    pub fn program_replacement_price(&self, removed: &[Uid]) -> Option<(PrintId, i16)> {
+        let incoming = self.program_under_review()?;
+        variable_price(self, incoming).is_none().then(|| {
+            (
+                incoming.id,
+                self.install_cost_after_replacements(incoming, removed),
+            )
+        })
+    }
+
     /// The price of this specific plan, before any of its cards move.
     /// Excess discounts cannot pay mandatory additional costs.
     pub(crate) fn install_cost_after_replacements(&self, incoming: &Piece, removed: &[Uid]) -> i16 {

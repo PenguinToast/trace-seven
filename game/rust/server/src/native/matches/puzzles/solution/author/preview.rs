@@ -106,18 +106,9 @@ pub(super) fn caption(menu: &Menu<'_>, step: &Step, choice: &BoardChoice) -> Opt
             ]))
         }
         Some(Selection::RigHost(host)) => {
-            let trace7_live::manual::Action::Install { uid, .. } = action else {
-                return None;
-            };
-            let target = host.resolve(menu)?;
-            let incoming = g.piece(*uid)?;
-            let (_, cost) = g
-                .rig_placement(incoming, true)
-                .rig_hosts
-                .into_iter()
-                .find(|(id, _)| g.uid(*id) == target)?;
+            let (incoming, cost) = menu.rig_price(action, host)?;
             Some(join(vec![
-                json!({"key":"Install {0}","args":{"0":printed_title(incoming.id)}}),
+                json!({"key":"Install {0}","args":{"0":printed_title(incoming)}}),
                 json!({"key":"Host"}),
                 named(host)?,
                 json!({"key":"{0}₡","args":{"0":cost}}),

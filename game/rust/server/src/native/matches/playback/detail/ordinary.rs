@@ -3,11 +3,12 @@
 //! can disclose a print without authorizing a handle in a private pile.
 use super::super::Reference;
 use super::{Action, CardRef, RunChoice as Encounter};
+use crate::native::matches::portable::{Access, Destination, Operation, Price, central};
 use serde::Serialize;
 use trace7_live::manual::ReplyValue;
 use trace7_live::manual::{
-    AccessDecision, AccessReply, CorpChoice as Corp, FundingSource as Source, Game, Reply,
-    RowOperation, RunnerChoice as Runner, Side, TrashMethod, cards::Effect, view::visit_slots,
+    AccessReply, CorpChoice as Corp, FundingSource as Source, Game, Reply, RowOperation,
+    RunnerChoice as Runner, Side, cards::Effect, view::visit_slots,
 };
 
 struct Audience<'a> {
@@ -217,88 +218,6 @@ pub(in super::super::super) enum Intent {
     },
 }
 
-#[derive(Clone, Serialize)]
-pub(in super::super::super) struct Price {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    credits: Option<i16>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    clicks: Option<u8>,
-    #[serde(rename = "accessCost", skip_serializing_if = "Option::is_none")]
-    access_cost: Option<AccessCost>,
-}
-
-/// The part of a quote that cannot be expressed by ordinary credits and
-/// clicks. No hidden target or funding source enters the portable format.
-#[derive(Clone, Serialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-enum AccessCost {
-    Steal {
-        net: u8,
-        returned: u8,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        requirement: Option<serde_json::Value>,
-    },
-    Return {
-        returned: u8,
-    },
-    PowerAndStealth {
-        returned: u8,
-    },
-    Virus {
-        count: u8,
-        returned: u8,
-    },
-    Grip {
-        count: u8,
-        returned: u8,
-    },
-    Sacrifice {
-        draw: u8,
-        returned: u8,
-    },
-    DiscardOnly {
-        count: u8,
-    },
-}
-
-impl Price {
-    fn access(decision: &AccessDecision) -> Self {
-        use AccessDecision as D;
-        use TrashMethod as T;
-        let access_cost = match *decision {
-            D::Steal(ref q) if q.due.net() > 0 || q.due.taxes.grip > 0 || q.due.has_card_cost() => {
-                Some(AccessCost::Steal {
-                    net: q.due.net(),
-                    returned: q.due.taxes.grip,
-                    requirement: q.due.card_cost().map(|key| serde_json::json!({"key":key})),
-                })
-            }
-            D::Trash {
-                method,
-                return_grip: returned,
-            } => match method {
-                T::PowerAndStealth { .. } => Some(AccessCost::PowerAndStealth { returned }),
-                T::Virus { count, .. } => Some(AccessCost::Virus { count, returned }),
-                T::Grip { count, .. } => Some(AccessCost::Grip { count, returned }),
-                T::Sacrifice { draw, .. } => Some(AccessCost::Sacrifice { draw, returned }),
-                T::Free(_) | T::Basic(_) => {
-                    (returned > 0).then_some(AccessCost::Return { returned })
-                }
-            },
-            D::DiscardOnly { count, .. } => Some(AccessCost::DiscardOnly { count }),
-            D::Host { .. } | D::Remove { .. } | D::Leave | D::Steal(_) => None,
-        };
-        Self {
-            credits: decision.credits(),
-            clicks: match decision {
-                D::Steal(q) => (q.due.clicks() > 0).then_some(q.due.clicks()),
-                _ => None,
-            },
-            access_cost,
-        }
-    }
-}
-
 impl Intent {
     pub(super) fn capture(g: &Game, actor: Side, selected: &super::Selected) -> Option<Self> {
         let audience = Audience { g, actor };
@@ -335,34 +254,29 @@ impl Intent {
                 },
             });
         }
-        if let Action::Encounter(c) = action
-            && let Some(decision) = g.access_quote(*c)
+        if let Some(Access {
+            target,
+            operation,
+            price,
+        }) = Access::capture(g, action)
         {
-            use AccessDecision as D;
-            let price = Price::access(&decision);
-            let target = card(g.accessed_card()?);
-            let source = decision.source().map(card);
-            return Some(match decision {
-                D::Steal(_) => Self::Steal {
+            let target = card(target);
+            return Some(match operation {
+                Operation::Steal => Self::Steal {
                     card: target,
                     price,
                 },
-                D::Trash { .. } => Self::Trash {
+                Operation::Trash(source) => Self::Trash {
                     card: target,
-                    source,
+                    source: source.map(card),
                     price,
                 },
-                D::Leave => Self::Leave { card: target },
-                D::Host { .. } | D::Remove { .. } | D::DiscardOnly { .. } => Self::Ability {
-                    source: source?,
+                Operation::Leave => Self::Leave { card: target },
+                Operation::Ability { source, mode } => Self::Ability {
+                    source: card(source),
                     target: Some(target),
                     index: None,
-                    mode: match decision {
-                        D::Host { .. } => Some("host"),
-                        D::Remove { .. } => Some("remove-access"),
-                        D::DiscardOnly { .. } => Some("discard-only"),
-                        _ => None,
-                    },
+                    mode: Some(mode),
                     price,
                 },
             });
@@ -436,10 +350,13 @@ impl Intent {
             Action::Install { uid, server, .. } => {
                 // A hosted install uses an internal destination key keyed by
                 // physical copy. Export only its authorized card reference.
-                let host = server
-                    .as_deref()
-                    .and_then(|key| g.install_host(key))
-                    .map(|(p, _)| card(p.uid));
+                let (site, host) = match server {
+                    Some(key) => match Destination::resolve(g, key)? {
+                        Destination::Host(uid) => (None, Some(card(uid))),
+                        Destination::Server(site) => (Some(site.to_owned()), None),
+                    },
+                    None => (None, None),
+                };
                 let mut price = price();
                 if server.is_some()
                     && let Some(cost) = price.credits
@@ -448,7 +365,7 @@ impl Intent {
                 }
                 Self::Install {
                     card: card(*uid),
-                    server: server.as_ref().filter(|_| host.is_none()).cloned(),
+                    server: site,
                     host,
                     price,
                 }
@@ -528,7 +445,7 @@ impl Intent {
                     pick(card(*uid))
                 }
                 Encounter::Central => Self::Central {
-                    server: g.run.as_ref()?.breach_server().into(),
+                    server: central(g, action)?.into(),
                     purpose: "access",
                 },
                 Encounter::ClickBreak(_) | Encounter::CreditBreak(_) | Encounter::GripBreak => {

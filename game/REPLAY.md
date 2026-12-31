@@ -87,6 +87,31 @@ costs visible to the actor. An older download may lack those details.
 [The move reader](engine/playbackMove.ts) can still render the saved facts
 without searching the log for a price, source or row.
 
+[Shared action descriptions](rust/server/src/native/matches/portable.rs) resolve a
+Corp install destination and an access decision in the position before the
+move. A hosted install names its host instead of a server. Hosting, removing
+and discarding without trashing during access are different abilities. Each
+identifies the tool, the accessed card and its own price. A central access
+can disclose a print without identifying a physical copy in HQ or R&D.
+
+Puzzle scripts bind visible copies by one-based board location. The reader
+checks each location against the acting seat's current menu and strips private
+selectors from demonstrations. Older scripts can omit access terms, name a
+host ability without a mode or use the earlier selection form. A saved
+`host/<handle>` destination is accepted only when that exact destination
+is offered. Never substitute another copy based on its title.
+For a central pick, the private selector binds the pile being breached.
+Old scripts named the attacked server, which can be different after a
+redirect. Replays show the server the Runner was actually accessing.
+For Runner hosts, the selected rig placement and its quoted cost are
+separate from the initial install price. Choosing or declining a host
+binds an available final quote. Further memory or X choices stay open.
+Replacement plans bind the quote after the selected removals. Removing
+the last ice can waive a tax. Removing a program can cost a discount.
+A later choice of X or discount split stays open.
+Deploy support for these selectors on every reader before enabling new
+recordings, including when choosing a rollback build.
+
 [Migration 29](deploy/README.md#older-backups) retired the [original v3 storage](https://github.com/PenguinToast/trace-seven/blob/fc21b43f7dd4515520576bd8429675fe9530f58b/game/REPLAY.md#original-v3-storage) tables. Portable files still carry viewer-specific boards. Verify every position, since a visibility error can expose a private card for a single step.
 
 The [compact replay writer](engine/playback.ts) reuses visible cards, players and servers within one recording and perspective. It counts every encoded delta and the full UTF-8 size of every expanded board, even when a delta is empty. Both totals have a 32 MiB limit. Only the sizes of unchanged fields are cached. Live views, log redaction and expanded legacy views use independent copies wherever controls, deck order or captions can change.

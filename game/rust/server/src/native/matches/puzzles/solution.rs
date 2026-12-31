@@ -1,5 +1,6 @@
 //! A demonstration starts from the authored position with its own bot and
 //! priority state. It cannot see live player choices, deck order or progress.
+use super::super::portable::AccessCost;
 use super::super::{Timing, board, bot, playback, timeline::PendingLog};
 mod author;
 #[cfg(test)]
@@ -59,8 +60,8 @@ pub(super) fn with_modes(game: &ManualMatch, side: Side, mut view: Value) -> Val
     view
 }
 
-/// Puzzle references name a print and, only for duplicate copies, a one-based
-/// location in the solver's board. Never look up a supplied live handle.
+/// Puzzle references name a print and optionally a one-based location on
+/// the actor's board. Never look up a supplied live handle.
 #[derive(serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Print {
@@ -159,6 +160,8 @@ enum Command {
         card: Print,
         #[serde(skip_serializing_if = "Option::is_none")]
         server: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        host: Option<Print>,
     },
     EndTurn {},
     Pause {
@@ -201,11 +204,15 @@ enum Command {
     },
     Steal {
         card: Print,
+        #[serde(rename = "accessCost", skip_serializing_if = "Option::is_none")]
+        access_cost: Option<AccessCost>,
     },
     Trash {
         card: Print,
         #[serde(skip_serializing_if = "Option::is_none")]
         source: Option<Print>,
+        #[serde(rename = "accessCost", skip_serializing_if = "Option::is_none")]
+        access_cost: Option<AccessCost>,
     },
     Leave {
         card: Print,
@@ -226,6 +233,8 @@ enum Command {
     },
     Ability {
         source: Print,
+        #[serde(rename = "accessCost", skip_serializing_if = "Option::is_none")]
+        access_cost: Option<AccessCost>,
         #[serde(skip_serializing_if = "Option::is_none")]
         target: Option<Print>,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -384,6 +393,14 @@ fn played_move(
     if (g.reply(action).is_some()
         || g.printed_choice(action).is_some()
         || g.row_choice(action).is_some()
+        || super::super::portable::central(g, action).is_some()
+        || matches!(
+            action,
+            trace7_live::manual::Action::Install {
+                server: Some(_),
+                ..
+            }
+        )
         || matches!(action, trace7_live::manual::Action::Encounter(c) if g.access_quote(*c).is_some()))
         && let Ok(selected) = choice.selected()
         && let Some(detail) =
@@ -423,7 +440,7 @@ fn playback_move(mut movement: Value) -> Value {
             }
         }
     }
-    for key in ["card", "target", "source", "breaker", "ice"] {
+    for key in ["card", "host", "target", "source", "breaker", "ice"] {
         if let Some(card) = fields.get_mut(key).and_then(Value::as_object_mut) {
             card.remove("uid");
         }

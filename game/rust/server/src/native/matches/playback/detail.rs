@@ -5,6 +5,7 @@ mod ordinary;
 #[cfg(test)]
 mod tests;
 use super::super::plan::Selected;
+use super::super::portable::ReviewedInstall;
 use super::CardRef;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -117,7 +118,11 @@ impl Detail {
             });
         }
         if let Some(ids) = selected.replacements()
-            && let Some((uid, server, cost)) = before.server_install(&selected.action)
+            && let Some(ReviewedInstall {
+                incoming: uid,
+                server,
+                credits,
+            }) = ReviewedInstall::capture(g, &selected.action, ids.len())
         {
             let row = g.installation_row(uid, server)?;
             let removed = before
@@ -131,16 +136,10 @@ impl Detail {
                     })
                 })
                 .collect::<Option<Vec<_>>>()?;
-            let incoming = g.piece(uid)?;
-            let selected = if incoming.id.card().kind == trace7_live::manual::Kind::Ice {
-                g.ice_price_after(server, cost, removed.len())?
-            } else {
-                cost
-            };
             return Some(Self::Install {
                 card: card(uid)?,
                 server: server.to_owned(),
-                credits: g.install_charge(incoming, selected),
+                credits,
                 removed,
             });
         }

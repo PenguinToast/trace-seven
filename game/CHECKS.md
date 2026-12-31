@@ -171,6 +171,19 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Portable choices · December 30, 2026
+
+[Script and replay checks](rust/server/src/native/matches/puzzles/solution/menu/portable_tests.rs)
+bind the host, access method, breached central and selected install price.
+They reject a different copy, operation or charge after reopening, including
+two replacement lists with the same base cost. The old scripts still run.
+The reader must be live on every replica before writing new selectors.
+
+The reader passed 138 focused tests. The [native board check](#native-board-check)
+compared 29,159 boards, 40,672 replay moves and 14,729 decision panels.
+The isolated database run passed 173 checks including save and resume,
+transcript, timeline, puzzle and release recovery.
+
 ### Movement, access costs and suspended choices · December 30, 2026
 
 - [Grip exits](rust/rules/src/test_support/board/rig_audit/rulings/elevation.rs)
