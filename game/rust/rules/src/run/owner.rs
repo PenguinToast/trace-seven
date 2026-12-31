@@ -102,9 +102,7 @@ impl Game {
         run.including_suspended(|r| {
             let earned: Vec<_> = r
                 .encounter_frames()
-                .filter(|(phase, frame)| {
-                    phase.stage() == Stage::Encounter && frame.full_break_triggered
-                })
+                .filter(|(phase, frame)| phase.stage() == Stage::Encounter && frame.fully_broken())
                 .filter_map(|(_, frame)| frame.ice)
                 .filter(|uid| {
                     self.servers
@@ -168,6 +166,9 @@ impl Game {
 
 impl Run {
     fn bind_sources(&mut self, rig: &[Piece], servers: &[crate::Server]) {
+        for frame in self.encounter_states_mut() {
+            frame.bind_full_break(rig);
+        }
         self.bind_legacy_answers();
         // Earlier saves kept run-wide facts on the temporary access.
         // Move them once, only along a chain borrowing the same attack.

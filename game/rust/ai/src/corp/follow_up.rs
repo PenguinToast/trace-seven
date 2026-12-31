@@ -38,7 +38,7 @@ impl Seat<'_> {
             return false;
         }
         let runner = &self.view.runner;
-        let mut clicks = 3 - i64::from(text.steal_clicks);
+        let mut clicks = 3;
         let mut bonus = 0;
         for modifier in self
             .rig()
@@ -59,30 +59,36 @@ impl Seat<'_> {
             .map(|p| defense::fee(p))
             .sum::<i64>()
             .min(funds);
-        let extra = self
-            .scoring_guard(
-                site,
-                defense::Guard {
-                    paid,
-                    ..Default::default()
-                },
-                funds,
-            )
-            .toll;
-        let extra = (extra - self.successful_run_income(&site.id)).max(0);
+        let guard = self.scoring_guard(
+            site,
+            defense::Guard {
+                paid,
+                ..Default::default()
+            },
+            funds,
+        );
+        let extra = (guard.toll - self.successful_run_income(&site.id)).max(0);
         let counters = site
             .root
             .iter()
             .find(|p| p.id == Some(agenda))
             .map_or(0, |p| p.counters.advancement);
-        let reserve = self
-            .contest_grip(site, Some(agenda), text, funds - paid, counters)
-            .required(false);
+        let Some(due) = self.contest_quote(site, guard, agenda, funds - guard.paid, counters)
+        else {
+            return false;
+        };
+        let entry = self.projected_entry(site).visits(1, true, true);
+        clicks -= entry.clicks + due.clicks;
+        let reserve = due.grip.required(false);
         (1..=clicks).any(|draws| {
             let grip = runner.hand_size as i64 + (draws + bonus).min(runner.deck) - reserve;
             let mut clicks_left = clicks - draws;
+            let cash = self.contest_bank(clicks_left) - entry.credits;
+            if cash < 0 {
+                return false;
+            }
             let mut balances = crate::runner::RouteFunds::new(
-                self.contest_bank(clicks_left),
+                cash,
                 self.run_funding(site),
                 self.runner_accounts(site).program,
             );
@@ -96,7 +102,7 @@ impl Seat<'_> {
             ) else {
                 return false;
             };
-            let mut price = self.access_and_steal(site, text) + extra;
+            let mut price = due.credits + extra;
             let mut paid_with_grip = false;
             for ice in change.layers(site).filter(|p| !p.suppressed) {
                 let Some(Some(cost)) = plan.layer(ice) else {
@@ -113,7 +119,8 @@ impl Seat<'_> {
             }
             paid_with_grip
                 && clicks_left >= 0
-                && price <= self.contest_bank(clicks_left) + self.run_funding(site)
+                && self.contest_bank(clicks_left) >= entry.credits
+                && price <= self.contest_bank(clicks_left) - entry.credits + self.run_funding(site)
         })
     }
 
@@ -171,10 +178,15 @@ impl Seat<'_> {
             if cash < left(first) - advances {
                 continue;
             }
-            let Some(text) = rules(first) else { continue };
-            let opening =
-                (wall.toll - self.run_funding(site)).max(0) + self.access_and_steal(site, text);
-            let available = self.contest_bank(3 - i64::from(text.steal_clicks));
+            let Some(due) = self.contest_quote(site, wall, first.id?, cash, advances) else {
+                continue;
+            };
+            let entry = wall.entry.visits(1, true, true);
+            let opening = entry.credits + (wall.toll - self.run_funding(site)).max(0) + due.credits;
+            if entry.clicks + due.clicks > 3 {
+                continue;
+            }
+            let available = self.contest_bank(3 - entry.clicks - due.clicks);
             if opening > available {
                 continue;
             }

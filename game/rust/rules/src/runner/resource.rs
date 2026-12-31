@@ -195,23 +195,18 @@ pub(crate) fn full_break(g: &mut Game, first_host: Option<Uid>) -> Result<bool> 
     let Some(r) = g
         .run
         .as_ref()
-        .filter(|r| r.phase == run::Window::EncounterIce && !r.full_break_triggered)
+        .filter(|r| r.phase == run::Window::EncounterIce && !r.fully_broken())
     else {
         return Ok(false);
     };
-    if r.subs.iter().any(|row| !row.broken) {
-        return Ok(false);
-    }
     let Some(ice) = r.ice else { return Ok(false) };
-    let source = r
-        .subs
-        .first()
-        .and_then(|row| row.by)
-        .filter(|&uid| r.subs.iter().all(|row| row.by == Some(uid)));
     if !g.piece(ice).is_some_and(|p| p.rezzed) {
         return Ok(false);
     }
-    g.run.as_mut().ok_or(INVALID)?.full_break_triggered = true;
+    let Some(credit) = g.run.as_mut().ok_or(INVALID)?.earn_full_break(&g.rig) else {
+        return Ok(false);
+    };
+    let source = credit.source();
     // CR 6.5.7. Register the installation before any reaction can move
     // or trash it. A temporary encounter copy has no installed lifetime.
     if g.installed().any(|p| p.uid == ice)

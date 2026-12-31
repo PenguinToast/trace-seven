@@ -1414,6 +1414,7 @@ pub(super) fn options(g: &Game, r: &Run, out: &mut Vec<Action>) {
 }
 
 fn card_options(g: &Game, out: &mut Vec<Action>) {
+    use crate::pay::Obligation;
     let start = out.len();
     use Action::Encounter;
     let Some(p) = g.accessed_card().and_then(|uid| g.piece(uid)) else {
@@ -1423,6 +1424,7 @@ fn card_options(g: &Game, out: &mut Vec<Action>) {
     let discard = g.corp.discard.iter().any(|q| q.uid == p.uid);
     let blocked = g.runner_trash_blocked(p);
     let grip = usize::from(g.trash_grip(p));
+    let trash = Obligation::with_additional(grip != 0);
     // A mandatory free trash replaces even a free steal, but only if
     // that tool can be used and every additional cost can be paid.
     if !blocked
@@ -1441,7 +1443,7 @@ fn card_options(g: &Game, out: &mut Vec<Action>) {
                 })
                 .map(|tool| Encounter(Choice::FreeTrash(tool.uid))),
         );
-        if out.len() > start {
+        if out.len() > start && trash == Obligation::Required {
             return;
         }
     }
@@ -1463,7 +1465,7 @@ fn card_options(g: &Game, out: &mut Vec<Action>) {
         {
             // The first trashable access can require the basic payment.
             // A tool is still usable when that payment is unaffordable.
-            if g.runner_state.required_trash == Some(p.uid) {
+            if g.runner_state.required_trash == Some(p.uid) && trash == Obligation::Required {
                 out.truncate(start);
                 out.push(Encounter(Choice::Trash(cost)));
                 return;
@@ -1600,8 +1602,9 @@ fn card_options(g: &Game, out: &mut Vec<Action>) {
     }
     // An installed card may require any legal trash, including a tool.
     // Hosting it or removing it from the game is not a trash.
-    if g.live_text(p)
-        .is_some_and(|d| d.modifiers.contains(&Modifier::TrashRequired))
+    if trash == Obligation::Required
+        && g.live_text(p)
+            .is_some_and(|d| d.modifiers.contains(&Modifier::TrashRequired))
         && g.servers
             .iter()
             .any(|s| s.root.iter().any(|q| q.uid == p.uid))

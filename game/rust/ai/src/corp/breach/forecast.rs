@@ -80,9 +80,32 @@ pub(super) struct Setup {
     pub(super) shared: i64,
     pub(super) clicks: usize,
     pub(super) gift: i64,
-    pub(super) event: Option<usize>,
+    pub(super) event: Option<(PrintId, usize)>,
     pub(super) once: bool,
     pub(super) retired: Option<usize>,
+}
+
+impl Setup {
+    pub(super) fn entry(
+        self,
+        wall: Guard,
+        path: Entry<'_>,
+        visits: usize,
+        first: bool,
+        basic: bool,
+    ) -> crate::plans::budget::Spend {
+        let mut cost = wall.entry.visits(
+            visits as i64,
+            first,
+            basic && path.basic() && (self.event.is_none() || visits > 1),
+        );
+        if let Some((id, _)) = self.event {
+            // Identity blanking expires with the event. Repeated basic
+            // attempts still pay that identity's charge.
+            cost.credits -= wall.entry.identity - wall.entry.via(id).identity;
+        }
+        cost
+    }
 }
 
 /// Filter once per possible title before repricing every site and bank.
@@ -105,7 +128,7 @@ pub(super) fn candidates(x: &Seat<'_>, mut visit: impl FnMut(PrintId, bool, usiz
             let Some(d) = definition(id) else { continue };
             // A successful arrival is an upper bound. The actual destination
             // can still turn off its bonus or disallow the event entirely.
-            if run_setup(x, d, None).is_none() {
+            if run_setup(x, id, d, None).is_none() {
                 match install(d) {
                     None => continue,
                     Some(Install::Direct) if id.card().unique && x.installed(id.name()) => continue,
@@ -124,7 +147,12 @@ pub(super) fn candidates(x: &Seat<'_>, mut visit: impl FnMut(PrintId, bool, usiz
     unknown
 }
 
-fn run_setup(x: &Seat<'_>, d: &Definition, route: Option<&Routes<'_, '_>>) -> Option<Setup> {
+fn run_setup(
+    x: &Seat<'_>,
+    id: PrintId,
+    d: &Definition,
+    route: Option<&Routes<'_, '_>>,
+) -> Option<Setup> {
     let run = d.play_runs().next()?.run;
     if route.is_some_and(|r| !r.allows(run.target)) {
         return None;
@@ -136,7 +164,7 @@ fn run_setup(x: &Seat<'_>, d: &Definition, route: Option<&Routes<'_, '_>>) -> Op
         .count(x.projected_memory().unused(), 0) as usize;
     let once = d.run_notes.automatic.is_some() || !d.run_notes.bypasses.is_empty();
     (extra > 0 || run.credits != 0 || once).then_some(Setup {
-        event: Some(extra),
+        event: Some((id, extra)),
         gift: i64::from(run.credits),
         once,
         ..Default::default()
@@ -265,12 +293,14 @@ impl Attack<'_, '_> {
                 clicks / per
             };
             for runs in (1..=max).rev() {
+                let entry = setup.entry(wall, path, runs, true, true);
                 for pay_click in 0..=if gates > 0 { runs } else { 0 } {
-                    let Some(spare) = clicks.checked_sub(per * runs + pay_click * gates as usize)
-                    else {
+                    let Some(spare) = clicks.checked_sub(
+                        per * runs + pay_click * gates as usize + entry.clicks as usize,
+                    ) else {
                         break;
                     };
-                    let bank = x.contest_bank(spare as i64);
+                    let bank = x.contest_bank(spare as i64) - entry.credits;
                     if bank < setup.price {
                         continue;
                     }
@@ -287,7 +317,13 @@ impl Attack<'_, '_> {
                     let charged =
                         self.rig.charge && (path.stealth || funded > 0 && first_tax > bad + paid);
                     let stock = self.rig.power + usize::from(charged);
-                    best.consider(self.breach(rig, path, stock, runs, setup.event)?);
+                    best.consider(self.breach(
+                        rig,
+                        path,
+                        stock,
+                        runs,
+                        setup.event.map(|(_, extra)| extra),
+                    )?);
                     if runs == 1
                         && path.direct
                         && setup.event.is_none()
@@ -366,7 +402,7 @@ impl Routes<'_, '_> {
         if !path.direct {
             return None;
         }
-        let mut setup = run_setup(self.seat, definition(id)?, Some(self))?;
+        let mut setup = run_setup(self.seat, id, definition(id)?, Some(self))?;
         let event = self
             .seat
             .view

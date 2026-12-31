@@ -3042,5 +3042,14 @@
     "changes": [
       "When you play Corp, a blue striped band and a crossed-out eye now mark your facedown cards on the board."
     ]
+  },
+  {
+    "id": "runner-costs-and-encounters",
+    "title": "Runner choices",
+    "changes": [
+      "When a card requires you to run or trash a card, you can now decline an additional cost even if you can afford it.",
+      "Crescentus can now derez ice you encountered with no subroutines, or ice that gained subroutines after you fully broke it.",
+      "System Seizure now counts strength increases from encounter abilities when determining which icebreaker keeps its boosts for the run."
+    ]
   }
 ]

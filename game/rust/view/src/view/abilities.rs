@@ -453,9 +453,10 @@ pub(super) fn offer(
     ability: &Ability,
     p: &Piece,
     single: bool,
-    selection: Option<&crate::terms::BreakTerms>,
+    action: &crate::terms::ActionTerms,
 ) -> Value {
     use super::encounter::BreakQuote;
+    let selection = action.breaks.as_ref();
     let counters = g.ability_counters(p);
     let mut terms = Terms::new(ability, p.id, counters);
     if let Some(discount) = ability.release_discount()
@@ -486,8 +487,8 @@ pub(super) fn offer(
     {
         row = equipment_offer(g, p, n, ability.once);
     }
-    if let Some(detail) = g
-        .ability_boost_duration(p, ability)
+    if let Some(detail) = action
+        .boost_duration
         .and_then(encounter::boost_detail)
         .map(msg)
     {

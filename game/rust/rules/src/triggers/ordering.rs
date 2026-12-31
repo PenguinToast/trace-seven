@@ -618,13 +618,10 @@ impl Facts for Context<'_> {
     }
 
     fn fully_broken_by_source(&self) -> bool {
-        self.game.run.as_ref().is_some_and(|run| {
-            !run.subs.is_empty()
-                && run
-                    .subs
-                    .iter()
-                    .all(|s| s.broken && s.by == Some(self.source.uid))
-        })
+        self.game
+            .run
+            .as_ref()
+            .is_some_and(|run| run.fully_broken_by_piece(self.source))
     }
 
     fn encountering_subtype(&self, subtype: &str) -> bool {

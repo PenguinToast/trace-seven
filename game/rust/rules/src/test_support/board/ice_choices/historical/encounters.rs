@@ -38,7 +38,7 @@ fn activate(g: &Game, a: &[Action], p: Uid) -> Option<Action> {
 }
 
 fn broken(g: &Game) -> bool {
-    g.run.as_ref().is_some_and(|r| r.full_break_triggered)
+    g.run.as_ref().is_some_and(|r| r.fully_broken())
 }
 
 // historicalEncounters:42

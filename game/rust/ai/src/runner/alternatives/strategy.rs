@@ -244,16 +244,10 @@ impl Pressure {
             first.0 = first.0.max(c.first_run);
             first.1 = first.1.max(c.first_basic);
         }
-        let mut renewed = first;
-        if let Some(d) = v.corp.active_current.and_then(definition) {
-            for m in d.modifiers {
-                match *m {
-                    Modifier::FirstRunnerTurnRunTax(n) => renewed.0 = i64::from(n),
-                    Modifier::FirstBasicRunClicks(n) => renewed.1 = i64::from(n),
-                    _ => (),
-                }
-            }
-        }
+        let renewed = v.corp.active_current.map_or(first, |id| {
+            let toll = trace7_rules::run::fees::current_toll(id);
+            (i64::from(toll.credits), i64::from(toll.clicks))
+        });
         let (points, agendas) = list
             .iter()
             .filter(|(id, _)| id.card().kind == Kind::Agenda)

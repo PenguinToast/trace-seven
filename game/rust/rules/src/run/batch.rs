@@ -228,10 +228,7 @@ impl Game {
 
     pub(crate) fn breaks_by(&self, source: Uid) -> usize {
         self.run.as_ref().map_or(0, |r| {
-            r.subs
-                .iter()
-                .filter(|row| row.broken && row.by == Some(source))
-                .count()
+            r.subs.iter().filter(|row| row.broken_by(source)).count()
         })
     }
 

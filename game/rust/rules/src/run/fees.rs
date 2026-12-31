@@ -76,43 +76,51 @@ pub fn sources<'a>(
     charges(g, site, basic).map(|(p, cost)| (p.id, cost))
 }
 
+/// The part of a destination fee that vanishes when the identity is blanked.
+/// A successful HQ reset and a blanking run event affect only this component.
+pub fn identity_toll(id: PrintId, face: u8, server: &str) -> i16 {
+    definition(id)
+        .into_iter()
+        .flat_map(|d| d.modifiers)
+        .map(|m| match m {
+            Modifier::RunTax { hq, .. } if face == 0 && server == "hq" => *hq,
+            Modifier::RunTax { remote, .. } if face != 0 && !central(server) => *remote,
+            _ => 0,
+        })
+        .fold(0, i16::saturating_add)
+}
+
+/// A current can charge the first run and first basic action independently.
+/// Future turn projections use both components again after turn rollover.
+pub fn current_toll(id: PrintId) -> Price {
+    let mut price = Price::default();
+    for m in definition(id).into_iter().flat_map(|d| d.modifiers) {
+        match *m {
+            Modifier::FirstBasicRunClicks(n) => price.clicks = n,
+            Modifier::FirstRunnerTurnRunTax(n) => price.credits = n,
+            _ => {}
+        }
+    }
+    price
+}
+
 fn charges<'a>(
     g: &'a Game,
     site: &'a crate::Server,
     basic: bool,
 ) -> impl Iterator<Item = (&'a crate::Piece, Price)> + 'a {
     let identity = &g.corp.identity;
-    let identity_fees = definition(identity.id)
-        .into_iter()
-        .flat_map(|d| d.modifiers)
-        .filter_map(move |m| {
-            let Modifier::RunTax { hq, remote } = m else {
-                return None;
-            };
-            let credits = if identity.face == 0 && site.id == "hq" {
-                *hq
-            } else if identity.face != 0 && !central(&site.id) {
-                *remote
-            } else {
-                return None;
-            };
-            (credits > 0 && !g.suppressed(identity.uid))
-                .then_some((identity, Price { credits, clicks: 0 }))
-        });
+    let credits = identity_toll(identity.id, identity.face, &site.id);
+    let identity_fees = (credits > 0 && !g.suppressed(identity.uid))
+        .then_some((identity, Price { credits, clicks: 0 }))
+        .into_iter();
     let current = g.current(Side::Corp).and_then(|p| {
-        let mut price = Price::default();
-        for &m in definition(p.id)?.modifiers {
-            match m {
-                Modifier::FirstBasicRunClicks(n) if basic && !g.runner_state.basic_run => {
-                    price.clicks = n;
-                }
-                Modifier::FirstRunnerTurnRunTax(n)
-                    if g.active == Side::Runner && g.ran.is_empty() =>
-                {
-                    price.credits = n;
-                }
-                _ => {}
-            }
+        let mut price = current_toll(p.id);
+        if !basic || g.runner_state.basic_run {
+            price.clicks = 0;
+        }
+        if g.active != Side::Runner || !g.ran.is_empty() {
+            price.credits = 0;
         }
         (!price.free()).then_some((p, price))
     });

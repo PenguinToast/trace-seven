@@ -460,7 +460,7 @@ impl<'a> Seat<'a> {
             }
             Some(Encounter::DerezForPower { .. }) => {}
             Some(Encounter::DerezAfterFullBreak) => {
-                if !self.game.all_subroutines_broken() {
+                if !self.game.fully_broken_this_encounter() {
                     return Some(msg("Break all subroutines"));
                 }
             }
@@ -670,7 +670,7 @@ impl<'a> Seat<'a> {
             }
             if let Some(detail) = self
                 .game
-                .ability_boost_duration(source, a)
+                .ability_boost_duration(source.uid, source.uid, a)
                 .and_then(view::boost_detail)
             {
                 terms["detail"] = msg(detail);

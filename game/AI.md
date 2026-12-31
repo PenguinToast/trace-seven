@@ -164,6 +164,25 @@ and spend each acceleration card at most once across both agendas.
 The [follow-up tests](rust/ai/src/corp/tests/score_again.rs) also check
 when an early advance would expose the agenda without speeding up a win.
 
+The [run fee forecast](rust/rules/src/run/fees.rs) gives both seats the
+public cost of initiating a run. Charge the original server once, even
+when the Runner redirects. The first run and first basic run can be
+different actions. Pay this cost before using bad publicity, run credits
+or a payout from a successful run. For example, two power counters on
+Cold Site Server leave only one income click on a fresh four-click turn.
+A Runner with one credit can enter. A Runner with zero credits needs
+another source of income, even with plenty of bad publicity.
+
+For a direct contest and a longer scoring plan, use the
+[same steal forecast](rust/ai/src/corp/contest.rs) with the advancement
+counters expected at access. Account for funded upgrades, the printed
+cost and any charge per advancement. Reserve clicks and cards in grip
+alongside credits. The Corp may estimate the price of removing a defender
+and returning on a second run. Count its flat tax once on the chosen
+route. The [contest scenarios](rust/ai/src/corp/tests/contest.rs) check
+the last affordable credit, click and card. The [split run scenarios](rust/ai/src/corp/tests/split.rs)
+also check the original entrance after redirection.
+
 Returning an installed agenda to the top of R&D can cost the Corp its
 advancement and its next draw over and over. Hard Corp
 [checks the target](rust/ai/src/corp/defense/reactions.rs)

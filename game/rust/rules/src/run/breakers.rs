@@ -4,9 +4,9 @@ mod amounts;
 mod fee;
 mod pumps;
 pub(crate) use fee::BreakFee;
-pub(crate) use pumps::TurnPump;
 pub use pumps::{BoostDuration, BoostOwner};
 pub(super) use pumps::{PaidWindow, Retention};
+pub(crate) use pumps::{StrengthGrant, TurnPump};
 
 use super::encounter::ice;
 use super::*;
@@ -21,6 +21,8 @@ type AfterBreak = trace7_cards::ice::AfterBreak<crate::InstallationId>;
 /// follows both physical copies, even when the ice changes position.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct History {
+    // Keep the original scalar on the wire. All recipients of a
+    // simultaneous first increase have the same extension.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     first_boost: Option<Uid>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -63,20 +65,48 @@ impl ActiveEncounter {
 }
 
 impl Allowances {
-    pub(super) fn grant(&mut self, uid: Uid, amount: i16) -> Result<()> {
+    fn grant(&mut self, uid: Uid, amount: i16) -> Result<()> {
         History::grant(&mut self.encounter_bonus, uid, amount)
     }
 }
 
+impl Run {
+    /// Smart may group only interchangeable copies. A boost attached to
+    /// one installation still distinguishes it while its caller is parked.
+    pub(crate) fn has_strength_effect(&self, uid: Uid) -> bool {
+        std::iter::successors(Some(self), |r| r.suspended.as_deref()).any(|r| {
+            let history = &r.active.history;
+            history.retains_increases(uid)
+                || history
+                    .bonuses
+                    .iter()
+                    .chain(&history.event_bonuses)
+                    .chain(&history.grip_boosts)
+                    .chain(&r.retained_boosts)
+                    .chain(
+                        r.encounter_frames().flat_map(|(_, e)| {
+                            e.boosts.iter().chain(&e.allowances.encounter_bonus)
+                        }),
+                    )
+                    .any(|&(source, n)| source == uid && n != 0)
+        })
+    }
+}
+
 impl History {
-    pub(crate) fn strengthen_by_grip(&mut self, uid: Uid) -> Result<()> {
+    fn retains_increases(&self, uid: Uid) -> bool {
+        self.first_boost == Some(uid) || self.simultaneous_boosts.contains(&uid)
+    }
+
+    fn strengthen_by_grip(&mut self, uid: Uid) -> Result<()> {
         Self::grant(&mut self.grip_boosts, uid, 1)
     }
 
-    pub(crate) fn strengthen_event(&mut self, uid: Uid, amount: i16) -> Result<()> {
+    fn strengthen_event(&mut self, uid: Uid, amount: i16) -> Result<()> {
         Self::grant(&mut self.event_bonuses, uid, amount)
     }
 
+    #[cfg(test)]
     pub(crate) fn strengthen(&mut self, uid: Uid, amount: i16) -> Result<()> {
         Self::grant(&mut self.bonuses, uid, amount)
     }
@@ -559,14 +589,8 @@ impl Game {
         })
     }
 
-    pub fn all_subroutines_broken(&self) -> bool {
-        self.run.as_ref().is_some_and(|run| {
-            run.ice
-                .and_then(|uid| self.piece(uid))
-                .is_some_and(|p| p.rezzed)
-                && (run.has_break_credit()
-                    || (!run.subs.is_empty() && run.subs.iter().all(|s| s.broken)))
-        })
+    pub fn fully_broken_this_encounter(&self) -> bool {
+        self.run.as_ref().is_some_and(|run| run.fully_broken())
     }
 
     pub fn fully_broken_by(&self, source: Uid, class: Class) -> bool {
@@ -574,15 +598,9 @@ impl Game {
             run.ice
                 .and_then(|id| self.piece(id))
                 .is_some_and(|ice| matches(self, ice, class))
-                && if run.has_break_credit() {
-                    self.piece(source).is_some_and(|p| run.credited_to(p))
-                } else {
-                    !run.subs.is_empty()
-                        && run
-                            .subs
-                            .iter()
-                            .all(|s| s.broken && !s.retired_breaker && s.by == Some(source))
-                }
+                && self
+                    .piece(source)
+                    .is_some_and(|p| run.fully_broken_by_piece(p))
         })
     }
 
@@ -1041,7 +1059,7 @@ pub(super) fn interactions(
             }
             Interaction::ReturnAfterFullBreak(class) => g.fully_broken_by(p.uid, class),
             Interaction::DerezForPower { .. } => true,
-            Interaction::DerezAfterFullBreak => g.all_subroutines_broken(),
+            Interaction::DerezAfterFullBreak => g.fully_broken_this_encounter(),
             Interaction::WeakenIfStrong(_) => {
                 strength(g, p.uid).is_some_and(|s| s >= target.strength)
             }
@@ -1220,14 +1238,6 @@ pub(super) fn options(g: &Game, r: &Run, out: &mut Vec<Action>) {
     }
 }
 
-fn boost(r: &mut Run, uid: Uid, n: i16) {
-    if let Some((_, value)) = r.boosts.iter_mut().find(|(source, _)| *source == uid) {
-        *value += n;
-    } else {
-        r.boosts.push((uid, n));
-    }
-}
-
 impl Game {
     pub(crate) fn pay_mixed_boost(
         &mut self,
@@ -1241,7 +1251,7 @@ impl Game {
         record_program_use(self, source);
         // The stealth requirement restricts one credit of the same cost.
         // Collect the remainder before either side reacts to the payment.
-        let owner = Some(BoostOwner::capture(self, source)?);
+        let owner = Some(BoostOwner::for_pump(self, source, from)?);
         cost::restricted(self, source, cost, |g, checkpoint, debit| {
             checkpoint.defer(
                 g,
@@ -1584,7 +1594,7 @@ impl PaidActivation {
 /// A printed BoostSelf has its own standalone payment even when the host
 /// also has a counter- or stealth-funded pump.
 fn granted_pump(g: &mut Game, uid: Uid, from: Uid, cost: i16, amount: i16) -> Result<()> {
-    let owner = BoostOwner::capture(g, uid)?;
+    let owner = BoostOwner::for_pump(g, uid, from)?;
     let checkpoint = g.before_cost();
     let debit = crate::pay::ability_payment(g, uid, cost, false)?;
     let effect = PaidEffect::pump(g, uid, from, amount, debit);
@@ -1631,7 +1641,7 @@ pub(super) fn bound_pump(g: &mut Game, uid: Uid, from: Uid, cost: i16, n: i16) -
             crate::runner::Pending::VariablePump { source: uid, from },
         );
     }
-    let owner = BoostOwner::capture(g, uid)?;
+    let owner = BoostOwner::for_pump(g, uid, from)?;
     let checkpoint = g.before_cost();
     let payment = if let Some(text) = g.piece(from).and_then(|p| definition(p.id)?.breaker)
         && text.pump.counter().is_some()
@@ -1731,14 +1741,6 @@ impl Game {
         Ok(())
     }
 
-    fn first_boost_available(&self, uid: Uid) -> bool {
-        !self.runner_state.boost_granted
-            && self
-                .current_modifiers()
-                .any(|m| m == Modifier::RetainFirstBoost)
-            && self.boost_targets(true).any(|p| p.uid == uid)
-    }
-
     pub(crate) fn attached_modifier(&self, uid: Uid, rule: Modifier) -> bool {
         self.rig.iter().any(|p| {
             p.faceup
@@ -1755,35 +1757,11 @@ impl Game {
             run.including_suspended(|r| r.retained_boosts.retain(|&(p, _)| p != uid));
         }
     }
-
-    /// An encounter-only bonus is independent of a breaker's printed pump.
-    /// A host that extends increases to the end of the turn applies to both.
-    pub(crate) fn grant_encounter_bonus(&mut self, uid: Uid, amount: i16) -> Result<()> {
-        if amount > 0 && self.attached_modifier(uid, Modifier::HostTurnPump) {
-            let owner = active(self)?.encounter_owner();
-            measure_boost(self, uid, amount, None, |g| {
-                g.extend_bonus(uid, amount, owner)
-            });
-            Ok(())
-        } else {
-            current(self)?.allowances.grant(uid, amount)
-        }
-    }
-
-    pub(crate) fn note_boost(&mut self, uid: Uid) {
-        if self.first_boost_available(uid) {
-            self.runner_state.boost_granted = true;
-            if let Some(r) = &mut self.run {
-                r.active.history.first_boost = Some(uid);
-            }
-        }
-    }
 }
 
+#[cfg(test)]
 pub(crate) fn apply_boost(g: &mut Game, uid: Uid, n: i16) {
-    // A card effect can increase strength without paying a printed pump.
-    let duration = g.pump_duration(uid);
-    measure_boost(g, uid, n, None, |g| increase(g, uid, n, duration, None));
+    g.paid_boost(uid, n, None, None, false).unwrap();
 }
 
 fn measure_boost<T>(
@@ -1835,32 +1813,16 @@ fn measure_boost<T>(
     result
 }
 
-fn increase(g: &mut Game, uid: Uid, n: i16, duration: BoostDuration, paid_in: Option<PaidWindow>) {
-    if n > 0 {
-        g.note_boost(uid);
-    }
-    match duration {
-        BoostDuration::Immediate => {}
-        BoostDuration::Turn => g.extend_pump(uid, n, paid_in, false),
-        BoostDuration::Run | BoostDuration::Encounter => {
-            let host_only = duration == BoostDuration::Run
-                && g.pump_retention(uid) == Some(Retention::Attachment)
-                && !g.pump_encounter(paid_in);
-            if let Some(r) = &mut g.run {
-                if host_only {
-                    r.retained_boosts.push((uid, n));
-                } else {
-                    boost(r, uid, n);
-                }
-            }
-        }
-    }
-}
-
 /// A pass, redirect and run end all retire the same encounter layer.
 /// Long boosts still belong to this run until its reactions close.
 pub(super) fn retain_run_boosts(g: &mut Game) -> Result<()> {
     g.end_pump_encounter(active(g)?.encounter_owner());
+    let bonuses = std::mem::take(&mut current(g)?.allowances.encounter_bonus);
+    for (uid, n) in bonuses {
+        if g.attached_modifier(uid, Modifier::HostRetainsBoost) {
+            current(g)?.retained_boosts.push((uid, n));
+        }
+    }
     let mut boosts = std::mem::take(&mut current(g)?.boosts);
     boosts.retain(|&(uid, n)| match g.pump_retention(uid) {
         Some(Retention::Independent) => true,
@@ -1942,6 +1904,7 @@ impl Game {
 }
 
 fn break_row(row: &mut Sub, uid: Uid, no_end: bool) {
+    row.retired_breaker = false;
     row.broken = true;
     row.no_end = no_end;
     row.by = Some(uid);
@@ -3025,7 +2988,9 @@ impl PaidInteraction {
     fn resolve(self, g: &mut Game, uid: Uid) -> Result<()> {
         let target = self.ice;
         match self.instruction {
-            Instruction::Boost(n) => apply_boost(g, uid, n),
+            Instruction::Boost(n) => {
+                g.paid_boost(uid, n, None, None, false)?;
+            }
             Instruction::BoostBreaker { amount, allow_ai } => {
                 if g.boost_targets(allow_ai).next().is_none() {
                     return Ok(());

@@ -14,6 +14,11 @@ pub(crate) struct ContestGrip {
 }
 
 impl ContestGrip {
+    pub(crate) fn with_tax(mut self, cards: i64) -> Self {
+        self.raw += cards;
+        self
+    }
+
     pub(crate) fn required(self, shield_used: bool) -> i64 {
         self.raw - if shield_used { 0 } else { self.saved }
     }
@@ -194,11 +199,6 @@ impl super::Seat<'_> {
             }
         }
         grip
-    }
-
-    /// Cost to reach and steal one prize, excluding other local taxes.
-    pub(crate) fn access_and_steal(&self, site: &Server, d: &super::Definition) -> i64 {
-        self.root_entry_fee(site) + i64::from(d.steal_fee)
     }
 
     /// A faceup program can pay a trash cost even when hosted. A

@@ -249,6 +249,34 @@ restore. Keep only staged cards needed for the final board, even on older
 finished heads opened to share a replay. Neither a journal nor a scan for
 a matching card in older frames can select a parent.
 
+## Encounter results and strength
+
+The [full break](rules/src/run/full_break.rs) belongs to the encounter.
+When the Runner reaches the paid window with no subroutines, the Runner
+fully breaks the ice and no program does. With rows present, capture the
+sole source only if it broke every row. Preserve that installation across
+interruption. A later grant does not reopen the award, and a new installation
+of the same physical program cannot inherit it. A new encounter on the same
+ice starts with its own result. The [caller](rules/src/run/forced.rs) keeps
+the parent's result until return.
+
+Keep three other questions separate. A derez needs a live installed target.
+A break instruction needs eligible rows in the current layout. A pass effect
+can care about a particular printed subroutine even when another instruction
+now precedes it. None of these queries needs a transcript. Older saves have
+only the occurrence flag and row owners. At import, infer attribution once
+from the surviving rows. Earlier layouts lost before that save cannot be
+recovered. See [CR 6.5.7](https://rules.nullsignal.games/).
+
+For [strength increases](rules/src/run/breakers/pumps.rs), the turn owns
+the first positive increase. A simultaneous grant counts once for all
+its recipients. An extension for the current run belongs to that run and
+the original installations. The ability supplying the boost determines
+its base duration. Detaching a host removes only the time that host added.
+Use the same duration when quoting the ability, deciding whether to stop
+and displaying the choice. Continuous strength modifiers still follow
+the live board.
+
 ## Ownership inventory
 
 Start at the point where a choice can still change. A card definition
@@ -311,11 +339,9 @@ The older boolean alone does not require this reader. Check the capability
 before binding legacy rows to an installation. A new checkpoint after that
 binding preserves the result. Keep a reader for these terms on rollback.
 
-The first reader preserves these terms on input while ordinary play still
-produces the earlier shape. The [recovery test](rules/src/run/tests/lifecycle.rs)
-loads an attributed award, adds a new row, parks its parent, restores and
-returns to the original encounter. Verify this reader on both hosts before
-writing new awards.
+Reader `56f527193` preceded the writer. The [recovery test](rules/src/run/tests/lifecycle.rs)
+loads a credited award, adds a row and checks the original breaker after a
+nested encounter on the same ice and a restore.
 
 The [access window](rules/src/run/breach.rs) consumes a next-access
 grant when it matches, including a number that will be checked only if

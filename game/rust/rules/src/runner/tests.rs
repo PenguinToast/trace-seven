@@ -628,6 +628,63 @@ fn playing_an_event_from_the_heap_uses_only_the_extra_clicks_and_pays_its_price(
     assert!(g.runner.discard.iter().any(|p| p.uid == uid));
 }
 
+fn directive(tax: &str) -> Game {
+    let mut g = table();
+    install(&mut g, "always_be_running");
+    operation(&mut g, tax);
+    g.begin_turn(Runner).unwrap();
+    for _ in 0..8 {
+        if g.phase == Phase::Action {
+            return g;
+        }
+        g.apply(Action::Continue).unwrap();
+    }
+    panic!("Runner never got the first click");
+}
+
+#[test]
+fn first_action_can_decline_an_additional_price_without_consuming_the_first_run() {
+    for (tax, clicks, credits) in [("service_outage", 1, 1), ("enhanced_login_protocol", 2, 0)] {
+        let mut g = directive(tax);
+        g.runner.credits = credits;
+        let hq = Action::Run("hq".into());
+        for mut branch in [g.clone(), restore(&g)] {
+            assert!(branch.actions().contains(&Action::Draw));
+            assert!(branch.actions().contains(&hq));
+            branch.apply(Action::Credit).unwrap();
+            advance(&mut branch);
+            assert_eq!(
+                (branch.runner.clicks, branch.runner.credits),
+                (3, credits + 1)
+            );
+            assert!(branch.ran.is_empty());
+            let mut branch = restore(&branch);
+            branch.apply(hq.clone()).unwrap();
+            assert_eq!(
+                (branch.runner.clicks, branch.runner.credits),
+                (3 - clicks, 1)
+            );
+        }
+    }
+}
+
+#[test]
+fn an_ordinary_run_event_is_still_an_alternative_when_basic_runs_cost_extra() {
+    let mut g = directive("enhanced_login_protocol");
+    let card = &mut g.runner.hand[0];
+    card.id = id("dirty_laundry").unwrap();
+    let play = Action::Play {
+        uid: card.uid,
+        cost: 2,
+    };
+    let offered = restore(&g).actions();
+    assert!(offered.contains(&play));
+    assert!(offered.contains(&Action::Run("hq".into())));
+    assert!(!offered.contains(&Action::Credit));
+    g.runner.credits = 1;
+    assert!(g.actions().contains(&Action::Credit));
+}
+
 #[test]
 fn a_run_directive_limits_the_first_action_without_locking_out_other_actions_afterward() {
     let mut g = table();

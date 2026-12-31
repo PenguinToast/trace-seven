@@ -71,13 +71,20 @@ impl Game {
             observe(passed, PassedIce);
             // Only the current encounter's break history counts.
             let encounter = pass.encountered().then_some(run);
-            if encounter.is_some_and(|r| r.full_break_triggered) {
+            if encounter.is_some_and(|r| r.fully_broken()) {
                 observe(passed, PassedFullyBroken);
             }
-            if !encounter
-                .and_then(|r| r.subs.first()?.by)
-                .and_then(|uid| self.piece(uid))
-                .is_some_and(|p| p.id.card().has_subtype("decoder"))
+            // This condition concerns the printed subroutine, which can
+            // move behind a granted prefix. It does not require a full break.
+            if let Some(encounter) = encounter
+                && !encounter.subs.iter().any(|row| {
+                    matches!(row.origin, super::RowOrigin::Printed(_))
+                        && row.broken
+                        && row
+                            .by
+                            .and_then(|uid| self.piece(uid))
+                            .is_some_and(|p| p.id.card().has_subtype("decoder"))
+                })
             {
                 observe(passed, PassedWithoutDecoder);
             }
@@ -145,7 +152,7 @@ pub(super) fn notify(g: &mut Game, pass: Passage) -> Result<()> {
     let first_broken_outer = g.run.as_ref().is_some_and(|run| {
         pass.encountered()
             && run.bypassed != Some(ice)
-            && run.full_break_triggered
+            && run.fully_broken()
             && g.server(&run.server)
                 .and_then(|s| s.ice.last())
                 .is_some_and(|p| p.uid == ice)

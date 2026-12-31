@@ -280,6 +280,54 @@ fn the_active_identity_face_sets_both_the_public_toll_and_the_remote_limit() {
     assert_eq!(board(&g, Runner)["corp"]["identity"]["face"], 1);
 }
 
+#[test]
+fn a_directive_cannot_force_the_additional_grip_cost_of_trashing_an_upgrade() {
+    let mut g = table();
+    let target = rez(&mut g, "daniela_jorge_inacio", "hq");
+    put(&mut g, "neutralize_all_threats", "");
+    click_window(&mut g);
+    add(&mut g, "sure_gamble");
+    add(&mut g, "diesel");
+    g.apply(Action::Run("hq".into())).unwrap();
+    drive(
+        &mut g,
+        |g| {
+            g.actions()
+                .iter()
+                .any(|a| matches!(a, Action::Encounter(Choice::Trash(_))))
+        },
+        |_, menu| {
+            menu.iter()
+                .find(|a| matches!(a,Action::Encounter(Choice::Root(uid)) if *uid==target))
+                .cloned()
+        },
+    );
+    let price = piece(&g, target).id.card().trash.unwrap();
+    let before = g.runner.credits;
+    assert!(g.actions().contains(&Action::Encounter(Choice::Leave)));
+    let mut declined = restore(&g);
+    declined.apply(Action::Encounter(Choice::Leave)).unwrap();
+    assert_eq!(
+        (declined.runner.credits, declined.runner.hand.len()),
+        (before, 2)
+    );
+    assert!(
+        declined
+            .server("hq")
+            .unwrap()
+            .root
+            .iter()
+            .any(|p| p.uid == target)
+    );
+    let mut paid = restore(&g);
+    paid.apply(Action::Encounter(Choice::Trash(price))).unwrap();
+    assert_eq!(
+        (paid.runner.credits, paid.runner.hand.len()),
+        (before - price, 0)
+    );
+    assert!(paid.corp.discard.iter().any(|p| p.uid == target));
+}
+
 // engine:430
 #[test]
 fn a_grip_payment_and_the_installation_trash_surcharge_must_fit_together() {

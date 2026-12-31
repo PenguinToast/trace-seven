@@ -833,7 +833,8 @@ fn the_remote_entry_fee_and_a_paid_steal_share_one_purse() {
         let seat = Seat::new(&v, &p.memory, p.context());
         let room = seat.server("remote1");
         assert_eq!(seat.known_steal_cost(room).unwrap().credits, 5);
-        assert_eq!(seat.access_and_steal(room, definition(prize).unwrap()), 5);
+        let steal = seat.steal_taxes(room).steal_cost(0, definition(prize));
+        assert_eq!(seat.root_entry_fee(room) + steal.credits, 5);
         let mut b = breach(&seat);
         assert_eq!(
             b.visit(&seat, room, &room.root[0], true),

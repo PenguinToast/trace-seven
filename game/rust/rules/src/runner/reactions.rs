@@ -828,11 +828,7 @@ pub(crate) fn encounter_triggers(g: &Game, ice: Option<Uid>) -> Vec<Trigger> {
 pub(crate) fn after_break(g: &mut Game) -> Result<()> {
     let run = g.run.as_ref().ok_or(INVALID)?;
     let pending = active(g)
-        .filter(|p| {
-            run.subs
-                .iter()
-                .any(|row| row.broken && row.by == Some(p.uid))
-        })
+        .filter(|p| run.subs.iter().any(|row| row.broken_by(p.uid)))
         .filter_map(|p| Trigger::new(g, p, Event::EncounterEndedAfterBreak, run.ice))
         .collect();
     let advanced = run.advanced_before_removal.or_else(|| {

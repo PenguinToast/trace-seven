@@ -22,6 +22,28 @@ cases separate excludes combinations like an event with a rez target.
 Once spent, the queue owns any remaining effect. A receipt describes the
 payment that occurred, even if the next effect becomes impossible.
 
+### Which costs can be refused
+
+An instruction can be compulsory even when it has a regular price. An
+[additional cost](rules/src/pay.rs) can be refused even at the exact
+affordability threshold. First find the legal alternatives. If a required
+way to comply remains, retain every legal way to comply. Otherwise the
+player can decline by taking another action. A refusal never consumes the
+first-run charge or spends the click reserved for that action.
+
+* [Always Be Running](rules/src/runner.rs) counts the basic run action
+  and playing a Run event. The event's play cost belongs to this choice.
+  Its instructions may later offer a server and a separate payment.
+* [Access](rules/src/run/breach.rs) distinguishes a mandatory paid trash,
+  any legal trash method and a mandatory free trash of the first R&D
+  access. An extra grip payment can still be declined. The agenda quote
+  applies the same rule to stealing, subject to restrictions and waivers.
+
+For the ruling and the distinction between a single obligation and a choice
+of effects, see [Comprehensive Rules 1.16.10a and 9.12.3e](https://rules.nullsignal.games/).
+The [scripted probes](rules/check.mjs) enumerate expected actions before
+comparing submitted commands, so absent alternatives also fail the check.
+
 ### What a receipt proves
 
 A price answers how much is owed. A funding choice answers which eligible

@@ -39,6 +39,10 @@ struct Attack {
     bank: [i64; 4],
     spare: i64,
     funding: i64,
+    first_run: bool,
+    first_basic: bool,
+    event: Option<PrintId>,
+    steal_credits: i64,
 }
 
 impl Attack {
@@ -46,9 +50,16 @@ impl Attack {
         // Give the Runner free choices of filler, and let any planned
         // setup click double as an installation. Even then, clicks
         // needed to furnish the payment cannot also earn cash.
+        let entry = self
+            .event
+            .map_or(wall.entry, |id| wall.entry.via(id))
+            .visits(1, self.first_run, self.first_basic && self.event.is_none());
         let setup = setup.max(self.installs - i64::from(self.install_during_run));
         let available = grip - self.reserve.required(wall.shield_used) - wall.grip;
-        if wall.stop || available < wall.mandatory_damage() {
+        if wall.stop
+            || (wall.no_spend && self.steal_credits > 0)
+            || available < wall.mandatory_damage()
+        {
             return false;
         }
         if available >= wall.damage {
@@ -57,9 +68,10 @@ impl Attack {
         let (gate, clicks) = wall.gate.unwrap_or_default();
         for (spent, charge) in wall.passages() {
             let pays = |n: i64, credits: i64| {
-                let spare = self.spare - setup - spent - n;
+                let spare = self.spare - setup - spent - n - entry.clicks;
                 self.bank.get(spare as usize).is_some_and(|&bank| {
-                    bank >= price && (bank - price + self.funding - credits) as f64 >= charge
+                    let cash = bank - price - entry.credits;
+                    cash >= 0 && (cash + self.funding - credits) as f64 >= charge
                 })
             };
             if pays(0, gate) || (clicks > 0 && pays(clicks, 0)) {
@@ -118,13 +130,21 @@ impl Commitment {
     }
 }
 
+/// A grant from the Corp can fund setup. Money earned by reaching the
+/// server can cover only the remaining access and steal payment.
+#[derive(Clone, Copy)]
+pub(super) enum Grant {
+    BeforeRun(i64),
+    OnSuccess(i64),
+}
+
 /// A contest can use a card already held. Longer forecasts also
 /// budget draws before and during the prospective attack turn.
 enum Search {
     Grip,
     Draw {
         turns: i64,
-        extra: i64,
+        extra: Grant,
     },
     /// Allocate earlier actions between drawing and income.
     Prepared {
@@ -205,7 +225,7 @@ impl Seat<'_> {
         turns: i64,
         agenda: &Seen,
     ) -> f64 {
-        self.funded_reveal_risk(room, change, rez, turns, agenda, 0)
+        self.funded_reveal_risk(room, change, rez, turns, agenda, Grant::BeforeRun(0))
     }
 
     pub(super) fn funded_reveal_risk(
@@ -215,7 +235,7 @@ impl Seat<'_> {
         rez: i64,
         turns: i64,
         agenda: &Seen,
-        extra: i64,
+        extra: Grant,
     ) -> f64 {
         self.reply_risk(room, change, rez, agenda, Search::Draw { turns, extra })
     }
@@ -249,7 +269,10 @@ impl Seat<'_> {
                 turns,
                 (clicks * turns / 2) as usize,
                 Commitment {
-                    delta: extra,
+                    delta: match extra {
+                        Grant::BeforeRun(n) => n,
+                        Grant::OnSuccess(_) => 0,
+                    },
                     ..Default::default()
                 },
                 existing,
@@ -283,6 +306,7 @@ impl Seat<'_> {
         let pool = unknown + stack;
         let text = rules(agenda);
         let reserve = text
+            .filter(|_| !agenda.id.is_some_and(|id| id.card().kind == Kind::Agenda))
             .map(|d| self.contest_grip(room, agenda.id, d, rez, exposed))
             .unwrap_or_default();
         let draws = if matches!(search, Search::Grip) {
@@ -301,8 +325,12 @@ impl Seat<'_> {
             draws,
             install_during_run: self.can_install_program_during_run(InstallWindow::NextTurn),
             bank,
-            spare: clicks - 1 - text.map_or(0, |d| i64::from(d.steal_clicks)),
-            funding: self.run_funding(room) - text.map_or(0, |d| self.access_and_steal(room, d)),
+            spare: clicks - 1,
+            funding: self.run_funding(room),
+            first_run: turns > 0 || prior.clicks == 0,
+            first_basic: turns > 0 || prior.clicks == 0 || prior.event.is_some(),
+            event: None,
+            steal_credits: 0,
         };
         let launch = defense::Launch {
             prior_rez: 0,
@@ -316,23 +344,34 @@ impl Seat<'_> {
             self.stack_breaker(room, rez, change, &mut public);
         }
         let mut attack = attack;
-        if agenda.id.is_some_and(|id| id.card().kind == Kind::Agenda) {
-            // Other public answers may lower the cost of a second
-            // crossing. Do not assume that tax repeats for all tools.
-            let price = self
-                .scoring_guard(
-                    room,
-                    defense::Guard {
-                        paid: public.paid,
-                        ..Default::default()
-                    },
-                    rez,
-                )
-                .toll;
-            attack.funding -= price;
-            if exposed > 0 {
-                attack.funding -= exposed * self.steal_taxes(room).advancement;
+        if let Some(id) = agenda.id.filter(|id| id.card().kind == Kind::Agenda) {
+            // The route varies by candidate breaker. Reserve purchases from
+            // the same rez bank, without charging a second ice crossing.
+            let guard = self.scoring_guard(
+                room,
+                Guard {
+                    paid: public.paid,
+                    ..Default::default()
+                },
+                rez,
+            );
+            let Some(due) = self.contest_quote(room, guard, id, (rez - guard.paid).max(0), exposed)
+            else {
+                return 0.;
+            };
+            attack.steal_credits = guard.toll + due.credits;
+            attack.funding -= attack.steal_credits;
+            if let Search::Draw {
+                extra: Grant::OnSuccess(n),
+                ..
+            } = search
+            {
+                attack.funding += n.min(due.credits);
             }
+            attack.spare -= due.clicks;
+            attack.reserve = due.grip;
+        } else {
+            attack.funding -= self.root_entry_fee(room);
         }
         if prior.hosted > 0 {
             attack.funding -= prior.hosted.min(self.runner_accounts(room).ordinary);
@@ -420,9 +459,15 @@ impl Seat<'_> {
                     .total()
                     - self.view.corp.bad_pub)
                     .max(0);
+                let entry = follow_up.entry.via(id).visits(1, attack.first_run, false);
+                let after = Attack {
+                    first_run: false,
+                    spare: attack.spare - entry.clicks,
+                    ..attack
+                };
                 if answers.choices(
-                    &attack,
-                    &[(follow_up, price)],
+                    &after,
+                    &[(follow_up, price + entry.credits)],
                     Setup::Removal {
                         copies: if held { 0 } else { copies },
                         play: event,

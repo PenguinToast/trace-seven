@@ -649,7 +649,7 @@ fn offer(g: &Game, a: &Action) -> Value {
             let mut row = link(
                 g,
                 p,
-                abilities::offer(g, ability, p, single, g.action_terms(a).breaks.as_ref()),
+                abilities::offer(g, ability, p, single, &g.action_terms(a)),
             );
             if let Some(warning) = warning {
                 play_warning(&mut row, &msg(warning));

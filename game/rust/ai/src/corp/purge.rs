@@ -131,12 +131,15 @@ impl Seat<'_> {
         })
     }
     pub(super) fn can_enter(&self, site: &Server, wall: Guard, purged: bool) -> bool {
+        let entry = wall.entry.visits(1, true, true);
         !wall.stop
             && wall.passages().any(|(clicks, cost)| {
-                let available = 3 - clicks;
-                available >= 0
-                    && cost
-                        <= (self.contest_funds(available, purged) + self.run_funding(site)) as f64
+                let available = 3 - clicks - entry.clicks;
+                if available < 0 {
+                    return false;
+                }
+                let bank = self.contest_funds(available, purged) - entry.credits;
+                bank >= 0 && cost <= (bank + self.run_funding(site)) as f64
             })
     }
     pub(super) fn purge_hq(&self) -> Option<i64> {

@@ -309,6 +309,7 @@ impl Answers {
                         0
                     };
                     let funded = Attack {
+                        event: (!event.before_install).then_some(event.quote.print),
                         funding: attack.funding - prep.shared - play.shared + event.gain - early,
                         ..*attack
                     };

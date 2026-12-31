@@ -11,6 +11,131 @@ fn quote(g: &Game, choice: &Action, expected: Option<BoostDuration>) -> serde_js
     action(g, choice)["terms"]["detail"].clone()
 }
 
+fn seizure(g: &mut Game) {
+    let mut card = g.runner.hand.pop().unwrap();
+    card.id = id("system_seizure").unwrap();
+    g.play_card(card).unwrap();
+    g.settle().unwrap();
+}
+
+#[test]
+fn seizure_checks_the_turns_first_increase_even_before_the_current_enters_play() {
+    for (early, expected) in [(0, BoostDuration::Run), (1, BoostDuration::Encounter)] {
+        let mut g = table();
+        let original = install(&mut g, "corroder");
+        let other = install(&mut g, "cleaver");
+        install(&mut g, "ice_wall");
+        g.grant_strength(original, StrengthGrant::Turn(early))
+            .unwrap();
+        seizure(&mut g);
+        encounter(&mut g, "hq");
+        assert_eq!(restore(&g).pump_duration(other), expected);
+    }
+}
+
+#[test]
+fn takobi_commits_the_first_increase_to_the_target_and_keeps_it_only_for_this_run() {
+    let mut g = table();
+    let uid = install(&mut g, "corroder");
+    let other = install(&mut g, "cleaver");
+    let support = install(&mut g, "takobi");
+    g.piece_mut(support).unwrap().power = 2;
+    install(&mut g, "ice_wall");
+    install(&mut g, "ice_wall");
+    seizure(&mut g);
+    encounter(&mut g, "hq");
+    let base = strength(&g, uid).unwrap();
+    g.apply(Action::Ability {
+        uid: support,
+        index: 0,
+    })
+    .unwrap();
+    assert_eq!(g.piece(support).unwrap().power, 0);
+    assert_eq!(g.pump_duration(other), BoostDuration::Run);
+    for mut branch in [g.clone(), restore(&g)] {
+        branch
+            .apply(Action::Runner(runner::Choice::Pick(uid)))
+            .unwrap();
+        assert_eq!(branch.piece(support).unwrap().power, 0);
+        assert_eq!(branch.pump_duration(other), BoostDuration::Encounter);
+        assert_eq!(branch.pump_duration(uid), BoostDuration::Run);
+        branch.apply(full(&branch, uid).unwrap()).unwrap();
+        branch.apply(Action::Answer(false)).unwrap();
+        pass(&mut branch, Window::Movement);
+        let mut next = restore(&branch);
+        pass(&mut next, Window::EncounterIce);
+        assert_eq!(strength(&next, uid), Some(base + 3));
+        assert_eq!(next.piece(support).unwrap().power, 0);
+        for _ in 0..32 {
+            if next.phase == crate::Phase::Action {
+                break;
+            }
+            next.apply(Continue).unwrap();
+        }
+        assert!(next.run.is_none());
+        assert_eq!(strength(&next, uid), Some(base));
+        encounter(&mut next, "hq");
+        assert_eq!(next.pump_duration(uid), BoostDuration::Encounter);
+    }
+}
+
+#[test]
+fn a_retained_grip_formula_follows_the_hand_until_the_host_leaves() {
+    let mut g = table();
+    let uid = install(&mut g, "corroder");
+    let host = install(&mut g, "gebrselassie");
+    g.piece_mut(host).unwrap().host = Some(uid);
+    install(&mut g, "ice_wall");
+    encounter(&mut g, "hq");
+    let base = strength(&g, uid).unwrap();
+    let hand = g.runner.hand.len() as i16;
+    assert!(hand > 0);
+    g.grant_strength(uid, StrengthGrant::Grip).unwrap();
+    assert_eq!(strength(&g, uid), Some(base + hand));
+    for _ in 0..16 {
+        if g.run.is_none() {
+            break;
+        }
+        g.apply(Continue).unwrap();
+    }
+    assert!(g.run.is_none());
+    let mut g = restore(&g);
+    assert_eq!(strength(&g, uid), Some(base + hand));
+    g.runner.discard.push(g.runner.hand.pop().unwrap());
+    assert_eq!(strength(&g, uid), Some(base + hand - 1));
+    g.trash_by(Runner, host).unwrap();
+    g.settle().unwrap();
+    assert_eq!(strength(&restore(&g), uid), Some(base));
+}
+
+#[test]
+fn gamedragon_extends_a_granted_increase_without_owning_the_original_encounter() {
+    let mut g = table();
+    let uid = install(&mut g, "gordian_blade");
+    let host = install(&mut g, "gamedragon_pro");
+    g.piece_mut(host).unwrap().host = Some(uid);
+    install(&mut g, "enigma");
+    encounter(&mut g, "hq");
+    g.grant_strength(uid, StrengthGrant::Encounter(3)).unwrap();
+    assert_eq!(strength(&g, uid), Some(6));
+    for early in [true, false] {
+        let mut g = restore(&g);
+        if early {
+            g.trash_by(Runner, host).unwrap();
+            g.settle().unwrap();
+            assert_eq!(strength(&g, uid), Some(5));
+        }
+        g.apply(full(&g, uid).unwrap()).unwrap();
+        pass(&mut g, Window::Movement);
+        if !early {
+            assert_eq!(strength(&restore(&g), uid), Some(6));
+            g.trash_by(Runner, host).unwrap();
+            g.settle().unwrap();
+        }
+        assert_eq!(strength(&restore(&g), uid), Some(2));
+    }
+}
+
 #[test]
 fn an_approach_grip_payment_quotes_the_lifetime_that_survives_the_pick() {
     for retained in [false, true] {
@@ -18,10 +143,7 @@ fn an_approach_grip_payment_quotes_the_lifetime_that_survives_the_pick() {
         let uid = install(&mut g, "audrey_v2");
         install(&mut g, "ice_wall");
         if retained {
-            let mut card = g.runner.hand.pop().unwrap();
-            card.id = id("system_seizure").unwrap();
-            g.play_card(card).unwrap();
-            g.settle().unwrap();
+            seizure(&mut g);
         }
         g.apply(Action::Run("hq".into())).unwrap();
         pass(&mut g, Window::ApproachIce);
@@ -119,7 +241,7 @@ fn a_strength_instruction_does_not_implicitly_opt_in_to_pump_shortcuts_or_smart_
 }
 
 #[test]
-fn an_attached_strength_instruction_uses_the_recipients_duration() {
+fn the_granted_instruction_has_its_own_printed_duration() {
     let mut g = table();
     let uid = install(&mut g, "gordian_blade");
     let from = install(&mut g, "dedicated_processor");
@@ -131,13 +253,21 @@ fn an_attached_strength_instruction_uses_the_recipients_duration() {
         from,
         grant: Grant::Ability(0),
     });
-    assert_eq!(
-        quote(&g, &ability, Some(BoostDuration::Run))["key"],
-        "this run"
-    );
+    assert!(quote(&g, &ability, Some(BoostDuration::Encounter)).is_null());
     let base = strength(&g, uid).unwrap();
     g.apply(ability).unwrap();
     assert_eq!(strength(&restore(&g), uid), Some(base + 4));
+    let mut g = restore(&g);
+    g.apply(Encounter(Choice::Pump {
+        uid,
+        cost: 1,
+        amount: 1,
+    }))
+    .unwrap();
+    assert_eq!(strength(&g, uid), Some(base + 5));
+    g.apply(full(&g, uid).unwrap()).unwrap();
+    pass(&mut g, Window::Movement);
+    assert_eq!(strength(&restore(&g), uid), Some(base + 1));
 }
 
 #[test]
@@ -281,7 +411,7 @@ fn losing_a_turn_extension_preserves_exactly_the_underlying_increases() {
         let (mut g, uid, hardware, base) = extended_pump(breaker, ice);
         // A separately granted encounter bonus does not inherit the
         // printed lifetime of the receiving breaker.
-        g.grant_encounter_bonus(uid, 2).unwrap();
+        g.grant_strength(uid, StrengthGrant::Encounter(2)).unwrap();
         assert_eq!(strength(&restore(&g), uid), Some(base + 3));
         g.trash_by(Runner, hardware).unwrap();
         g.settle().unwrap();
@@ -360,10 +490,7 @@ fn suspended_turn_extensions_return_only_to_their_own_encounter() {
 #[test]
 fn only_the_original_run_can_claim_a_first_pump_while_turn_strength_survives() {
     let mut g = table();
-    let mut card = g.runner.hand.pop().unwrap();
-    card.id = id("system_seizure").unwrap();
-    g.play_card(card).unwrap();
-    g.settle().unwrap();
+    seizure(&mut g);
     let uid = install(&mut g, "corroder");
     let hardware = install(&mut g, "gebrselassie");
     g.piece_mut(hardware).unwrap().host = Some(uid);
@@ -382,7 +509,7 @@ fn only_the_original_run_can_claim_a_first_pump_while_turn_strength_survives() {
         }
         assert!(!branch.paid_boost(uid, 1, None, Some(owner), false).unwrap());
         assert_eq!(strength(&branch, uid), Some(base + 1));
-        assert_eq!(branch.runner_state.boost_granted, same_run);
+        assert!(branch.runner_state.increased_breaker);
         assert_eq!(branch.has_scoped_turn_pumps(), same_run);
         if !same_run {
             // Nothing from the new run is required to read this increase.
@@ -397,5 +524,11 @@ fn only_the_original_run_can_claim_a_first_pump_while_turn_strength_survives() {
         branch.trash_by(Runner, hardware).unwrap();
         branch.settle().unwrap();
         assert_eq!(strength(&branch, uid), Some(base + i16::from(same_run)));
+        let expected = if same_run {
+            BoostDuration::Run
+        } else {
+            BoostDuration::Encounter
+        };
+        assert_eq!(branch.pump_duration(uid), expected);
     }
 }

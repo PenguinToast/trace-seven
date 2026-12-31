@@ -171,6 +171,59 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Runner costs, encounter results and recorded choices · December 31, 2026
+
+[Signed scenarios](rust/rules/check.mjs) specify the permitted first actions,
+the cost of running later and the derez choices against empty ice. Both seats
+agree after a restore in Smart and manual timing. [Encounter tests](rust/rules/src/run/tests/programs/selective.rs)
+check a split break, a new row and a fresh installation of the same program.
+[Nested encounters](rust/rules/src/run/tests/lifecycle.rs) return the outer
+award even on the same ice. [Strength tests](rust/rules/src/run/tests/programs/duration.rs)
+check the first increase, simultaneous grants in either rig order, detachment
+and the duration printed on the granting card.
+
+The [commitment tests](rust/server/src/native/matches/puzzles/solution/menu/portable_tests/commitments.rs)
+check the actual balances after the click and after target selection, a free
+run, changed tolls, tag removal, refusal and two different copied abilities.
+The [browser test helper](rust/server/src/native/matches/puzzles/solution/wire_tests.rs)
+accounts for the implicit click on a basic run or play. The writer passed
+277 focused tests and 175 isolated database checks. The build passed 6,212
+rules, 22 format and 1,373 standard server tests. The ruling audit verified
+914 assertions for 903 outcomes and 1,399 rows, with six existing exceptions
+and no missing rows.
+
+The frozen recovery suite passed 120 tests with two optional probes ignored.
+Its paid derez archive stores the rezzed ice and individual broken rows,
+so the test checks those saved facts before resuming the committed instruction.
+All 54 published puzzles and 60 signed socket checks passed. Ten release asset
+checks passed.
+
+The puzzle reader `6c327e1a2` preceded recording the exact instruction.
+The checkpoint reader `56f527193` accepted the new attribution while still
+producing the older encounter shape. Its 6,200 rules tests, 1,373 standard
+server tests and 120 frozen recovery checks passed. Both the reader and
+writer test returning from a nested encounter on the same ice. The writer
+also verifies that the reader requirement disappears after the run.
+
+The transition walk checked 11,782 alternatives in 218 scripts and 3,684 seat
+views. The catalog walk visited 2,709 prints, exercised moves on 1,690 and
+checked 24,893 events. The [native board check](#native-board-check) covered
+29,159 boards, 41,115 replay moves and 14,729 panels. These checks supplement
+the expected outcomes above. They cannot prove every interaction is correct.
+
+On a reopened encounter with Enigma, the same Gordian Blade offered its own
+run boost and Dedicated Processor's encounter boost. Both signed buttons
+submitted the expected command once for each hand setting on 45 Chromium
+and 35 WebKit profiles, including the Duo layouts and short phones. All
+320 selections passed with emulated input, German and a rotation through
+all locales. WebKit used software rendering. No physical devices were tested.
+
+All 2,462 AI tests passed. The [forecast cases](rust/ai/src/corp/tests/contest.rs)
+check click, credit and grip thresholds. Against the policy at `53dd2ae54`
+on the same rules, the baseline and each single-seat substitution finished
+the same 16 deals with two Corp and 14 Runner wins each. No changed traces,
+faults or turn limits in 48 games. This small panel gives no strength estimate.
+
 ### Facedown card markers · December 31, 2026
 
 Both seats passed a local table walkthrough on 45 Chromium and 35 WebKit

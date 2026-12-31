@@ -157,68 +157,96 @@ pub(super) fn run_plan(offer: &Offer) -> Option<&'static Run> {
     Some(offer.run_start()?.run)
 }
 
-/// Runner projections include the engine's complete entry quote.
-/// The Corp does not receive that menu. It can price the public
-/// identity's toll on a future run without inferring private boosts.
-pub(super) fn entry_fees(v: &Observation, site: &Server, first: bool, basic: bool) -> (i64, i64) {
-    if !v.side.is_corp() {
-        return v
+/// Repeated runs pay the destination charge each time. The current charges
+/// the first run and first basic action independently. No part of either
+/// payment can use the run's credit pool.
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
+pub(crate) struct Entry {
+    credits: i64,
+    clicks: i64,
+    first_run: i64,
+    first_basic: i64,
+    pub(crate) identity: i64,
+}
+
+impl Entry {
+    pub(crate) fn quote(v: &Observation, site: &Server) -> Self {
+        let mut q = Self::default();
+        if let Some(toll) = v
             .runner
             .passage
             .charges
             .iter()
             .find(|c| c.server == site.id)
-            .map_or((0, 0), |d| {
-                (
-                    d.credits + if first { d.first_run } else { 0 },
-                    d.clicks + if basic { d.first_basic } else { 0 },
-                )
+        {
+            q.credits = toll.credits;
+            q.clicks = toll.clicks;
+            q.first_run = toll.first_run;
+            q.first_basic = toll.first_basic;
+            q.identity = v.corp.active_identity.map_or(0, |id| {
+                i64::from(trace7_rules::run::fees::identity_toll(
+                    id,
+                    v.corp.face,
+                    &site.id,
+                ))
             });
+        }
+        if v.side.is_corp()
+            && v.active.is_corp()
+            && let Some(id) = v.corp.active_current
+        {
+            // Forecast the next Runner turn, before either action was taken.
+            let renewed = trace7_rules::run::fees::current_toll(id);
+            q.first_run = renewed.credits.into();
+            q.first_basic = renewed.clicks.into();
+        }
+        q
     }
-    (identity_toll(v, site), 0)
+
+    pub(crate) fn visits(
+        self,
+        count: i64,
+        first: bool,
+        basic: bool,
+    ) -> crate::plans::budget::Spend {
+        crate::plans::budget::Spend {
+            credits: count * self.credits + if first { self.first_run } else { 0 },
+            clicks: count * self.clicks + if basic { self.first_basic } else { 0 },
+            cards: 0,
+        }
+    }
+
+    pub(crate) fn without_identity(mut self) -> Self {
+        self.credits = (self.credits - self.identity).max(0);
+        self.identity = 0;
+        self
+    }
+
+    pub(crate) fn via(self, source: PrintId) -> Self {
+        if super::definition(source).is_some_and(|d| {
+            d.modifiers
+                .contains(&super::Modifier::BlankIdentitiesWhileResolving)
+        }) {
+            self.without_identity()
+        } else {
+            self
+        }
+    }
 }
 
-/// Playing a card or triggering an ability does not cover the
-/// subsequent server initiation charge. Blanking identity text
-/// leaves all other charges, including a current's first-run fee.
+pub(super) fn entry_fees(v: &Observation, site: &Server, first: bool, basic: bool) -> (i64, i64) {
+    let q = Entry::quote(v, site).visits(1, first, basic);
+    (q.credits, q.clicks)
+}
+
 pub(super) fn card_fees(
     v: &Observation,
     site: &Server,
     source: PrintId,
     first: bool,
 ) -> (i64, i64) {
-    let (mut cash, clicks) = entry_fees(v, site, first, false);
-    if cash > 0
-        && super::definition(source).is_some_and(|d| {
-            d.modifiers
-                .contains(&super::Modifier::BlankIdentitiesWhileResolving)
-        })
-    {
-        cash = (cash - identity_toll(v, site)).max(0);
-    }
-    (cash, clicks)
-}
-
-fn identity_toll(v: &Observation, site: &Server) -> i64 {
-    v.corp
-        .active_identity
-        .and_then(super::definition)
-        .map_or(0, |d| {
-            d.modifiers
-                .iter()
-                .map(|m| match m {
-                    super::Modifier::RunTax { hq, .. } if v.corp.face == 0 && site.id == "hq" => {
-                        i64::from(*hq)
-                    }
-                    super::Modifier::RunTax { remote, .. }
-                        if v.corp.face != 0 && super::corp::remote(site) =>
-                    {
-                        i64::from(*remote)
-                    }
-                    _ => 0,
-                })
-                .sum()
-        })
+    let q = Entry::quote(v, site).via(source).visits(1, first, false);
+    (q.credits, q.clicks)
 }
 
 /// Only the opening step can refund a click before the server toll.

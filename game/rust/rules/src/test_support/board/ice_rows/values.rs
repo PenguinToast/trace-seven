@@ -589,11 +589,21 @@ fn self_granted_rows_survive_movement_restore_copy_and_a_second_encounter() {
 #[test]
 fn an_empty_encounter_reaches_full_break_without_crediting_a_breaker() {
     let mut g = table();
-    rez(&mut g, "komainu", "hq");
+    let ice = rez(&mut g, "komainu", "hq");
+    let golden = put(&mut g, "golden", "");
+    let tool = put(&mut g, "crescentus", "");
     approach(&mut g, "hq");
     drive(&mut g, |g| at(g, Window::EncounterIce), |_, _| None);
     let run = g.run.as_ref().unwrap();
     assert!(run.subs.is_empty());
-    assert!(run.full_break_triggered);
-    assert!(!g.all_subroutines_broken());
+    assert!(run.fully_broken());
+    for mut branch in [g.clone(), restore(&g)] {
+        let activate = |uid| Action::Ability { uid, index: 0 };
+        assert!(!branch.actions().contains(&activate(golden)));
+        assert!(branch.actions().contains(&activate(tool)));
+        branch.apply(activate(tool)).unwrap();
+        assert!(!piece(&branch, ice).rezzed);
+        assert!(branch.runner.discard.iter().any(|p| p.uid == tool));
+        assert_eq!(branch.runner.credits, 30);
+    }
 }

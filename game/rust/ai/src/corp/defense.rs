@@ -362,6 +362,12 @@ pub(super) struct Launch {
 
 #[derive(Default, Clone, Copy, Debug, PartialEq)]
 pub(super) struct Guard {
+    /// Initiation is paid before spending the run purse. Kept separate
+    /// from tolls to quote events, repeats and redirects on the same ice.
+    pub entry: crate::runs::Entry,
+    /// Projected defender purchases, when this wall already includes
+    /// the cheaper of paying the flat fee and removing its source.
+    pub defended: Option<crate::prizes::SiteTax>,
     /// Cross-server recurring credits used in addition to the ordinary bank.
     pub shared_rez: i64,
     pub grip: i64,
@@ -403,16 +409,21 @@ impl Guard {
     /// can stop those visits or slow a virus rebuilding its counters.
     pub(super) fn mandatory_cost(self) -> Self {
         Self {
-            tax: self.toll as f64,
+            tax: self.toll as f64 + self.entry_rank(),
             ..self
         }
     }
 
-    /// Price the ice separately from the approach toll. A bioroid
+    fn entry_rank(self) -> f64 {
+        let fee = self.entry.visits(1, true, true);
+        fee.credits as f64 + 1.5 * fee.clicks as f64
+    }
+
+    /// Price the ice separately from initiation and the approach toll. A bioroid
     /// without a breaker requires clicks even when cash is abundant.
     pub(super) fn passages(self) -> impl Iterator<Item = (i64, f64)> {
         let (gate, clicks) = self.gate.unwrap_or_default();
-        let base = self.tax - (gate as f64).min(clicks as f64 * 1.5);
+        let base = self.tax - self.entry_rank() - (gate as f64).min(clicks as f64 * 1.5);
         let common = (base - self.bioroid_tax - self.retries as f64).max(self.toll as f64);
         // A breaker can buy the outer rows while an inner layer still
         // requires clicks. Compare this mixed route with clicking both.
@@ -1617,6 +1628,15 @@ impl Seat<'_> {
         guard
     }
 
+    pub(super) fn projected_entry(&self, site: &Server) -> crate::runs::Entry {
+        if self.view.run.is_none() && self.corp() && self.level == ARCHITECT {
+            crate::runs::Entry::quote(self.view, site)
+        } else {
+            // Live attacks, including a subsequent redirect, already paid.
+            Default::default()
+        }
+    }
+
     pub(super) fn price_defense(
         &self,
         site: &Server,
@@ -1624,7 +1644,10 @@ impl Seat<'_> {
         change: Layer<'_>,
         extra: Option<&Seen>,
     ) -> Guard {
-        if site.root.is_empty() && change.approaches(site).next().is_none() {
+        if site.root.is_empty()
+            && change.approaches(site).next().is_none()
+            && self.projected_entry(site) == crate::runs::Entry::default()
+        {
             return Guard::default();
         }
         let price = || {
@@ -2466,32 +2489,32 @@ impl Seat<'_> {
         if matches!(change, Layer::Alone(_)) {
             return guard;
         }
-        if self.view.run.is_none() && self.corp() && self.level == ARCHITECT {
-            let (mut entry, _) = crate::runs::entry_fees(self.view, site, true, false);
-            // A successful HQ run can remove the remote toll. Count only
-            // the cheaper path against the same prospective rig. Charge
-            // no new HQ rezzes and allow any alternative HQ entrance.
-            if entry > 0 && remote(site) {
-                let reset = self
-                    .view
-                    .servers
-                    .iter()
-                    .find(|s| s.id == "hq")
-                    .filter(|_| !self.archives_into_hq())
-                    .map_or(0, |hq| {
-                        let wall =
-                            self.defense_for_attack(hq, 0, Layer::Rezzed, tools, saved, launch);
-                        if wall.stop {
-                            entry
-                        } else {
-                            (wall.toll - self.run_funding(hq)).max(0)
-                        }
-                    });
-                entry = entry.min(reset);
+        guard.entry = self.projected_entry(site);
+        // Only the identity component can be cleared by an HQ success.
+        // An alternative HQ entrance never turns off a root or current fee.
+        if guard.entry.identity > 0 && remote(site) {
+            let reset = self
+                .view
+                .servers
+                .iter()
+                .find(|s| s.id == "hq")
+                .filter(|_| !self.archives_into_hq())
+                .map_or(0, |hq| {
+                    let wall = self.defense_for_attack(hq, 0, Layer::Rezzed, tools, saved, launch);
+                    if wall.stop {
+                        guard.entry.identity
+                    } else {
+                        wall.entry.visits(1, false, false).credits
+                            + (wall.toll - self.run_funding(hq)).max(0)
+                    }
+                });
+            if reset < guard.entry.identity {
+                guard.entry = guard.entry.without_identity();
+                guard.toll += reset;
+                guard.tax += reset as f64;
             }
-            guard.tax += entry as f64;
-            guard.toll += entry;
         }
+        guard.tax += guard.entry_rank();
         let passed = tolls::passing(site)
             * if matches!(change, Layer::Rezzed) {
                 site.ice.len()

@@ -21,6 +21,26 @@ use trace7_cards::Effect;
 
 const INVALID: &str = "Invalid payment";
 
+/// CR 1.16.10a, 9.12.3e. Classify an already legal way to carry out
+/// a "must" instruction. A regular price can be compulsory. An additional
+/// cost can be refused, even with sufficient funds. Another compulsory
+/// alternative, if one exists, still has to be satisfied.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Obligation {
+    Required,
+    Refusable,
+}
+
+impl Obligation {
+    pub(crate) fn with_additional(additional: bool) -> Self {
+        if additional {
+            Self::Refusable
+        } else {
+            Self::Required
+        }
+    }
+}
+
 /// A refresh tops up one physical account. A lower target never takes
 /// unspent credits away, including when the target has fallen to zero.
 pub fn refreshed_credits<T: Ord>(remaining: T, target: T) -> T {

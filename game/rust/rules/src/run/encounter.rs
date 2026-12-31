@@ -132,8 +132,7 @@ pub(super) fn enter(g: &mut Game) -> Result<()> {
     }
     r.subs = rows;
     r.advanced_before_removal = None;
-    r.full_break_triggered = false;
-    r.full_break_credit = None;
+    r.full_break = Default::default();
     r.spent_trash.clear();
     // These limits belong to the encounter, including its initial bypass
     // and reaction decisions. A nested encounter has its own allowances.
@@ -613,7 +612,6 @@ pub(super) fn leave(g: &mut Game) -> Result<()> {
     };
     retain_run_boosts(g)?;
     let r = current(g)?;
-    r.allowances.encounter_bonus.clear();
     r.weakened = 0;
     r.zero_intrinsic = false;
     if !r.forced.is_empty() {

@@ -135,7 +135,9 @@ struct Run<'a> {
     accounts: i64,
     // An event can spend a shared account before either run.
     shared: i64,
-    install: i64,
+    /// Setup and initiation spend the bank before any run-only account.
+    upfront: i64,
+    basic: bool,
     income: i64,
     denial: f64,
     entry: i64,
@@ -184,15 +186,15 @@ impl Turn<'_> {
             [a.price.credits as f64, b.price.credits as f64],
             [a.accounts, b.accounts],
         ) as i64
-            + a.install
-            + b.install;
+            + a.upfront
+            + b.upfront;
         // Income earned on arrival cannot pay for the approach.
         let before = joint_cost(
             [a.price.credits as f64, b.entry as f64],
             [a.accounts, b.accounts],
         ) as i64;
-        let peak = (before + a.install + b.install - a.income)
-            .max(a.install + (a.entry - a.accounts).max(0))
+        let peak = (before + a.upfront + b.upfront - a.income)
+            .max(a.upfront + (a.entry - a.accounts).max(0))
             .max(paid - a.income - b.income);
         if peak > cash {
             return None;
@@ -283,8 +285,10 @@ impl Turn<'_> {
             for (fee, extra) in [(gate, 0), (0, delay)] {
                 let leg = (toll.ceil() as i64 + fee - temporary).max(0);
                 for n in 1..=max {
-                    let turns =
-                        setup.clicks as i64 + n as i64 * (route.via.clicks as i64 + clicks + extra);
+                    let entry = setup.entry(wall, route.via, n, first, !prior.basic);
+                    let turns = entry.clicks
+                        + setup.clicks as i64
+                        + n as i64 * (route.via.clicks as i64 + clicks + extra);
                     if turns + prior.price.clicks > self.tools.clicks as i64 {
                         break;
                     }
@@ -334,7 +338,8 @@ impl Turn<'_> {
                         ) else {
                             continue;
                         };
-                        if cash + prior.income < setup.price + (leg - setup.gift - funding).max(0)
+                        if cash + prior.income
+                            < setup.price + entry.credits + (leg - setup.gift - funding).max(0)
                             || price.cards + prior.price.cards
                                 > self.seat.view.runner.hand_size as i64
                                     + self.seat.view.runner.deck
@@ -357,7 +362,7 @@ impl Turn<'_> {
                                 route.via,
                                 n,
                                 power,
-                                setup.event,
+                                setup.event.map(|(_, extra)| extra),
                                 prior.central,
                             );
                             let run = Run {
@@ -366,7 +371,8 @@ impl Turn<'_> {
                                 price,
                                 accounts: funding,
                                 shared,
-                                install: setup.price,
+                                upfront: setup.price + entry.credits,
+                                basic: route.via.basic() && setup.event.is_none(),
                                 income: route.income,
                                 entry: (leg - setup.gift).max(0),
                                 access: width,
@@ -464,7 +470,14 @@ impl Turn<'_> {
                 && !a.purged
                 && a.price.cards == 0
                 && let Some((chance, gain)) = a.stake.and_then(|p| p.after_steal(self.need))
-                && let Some(cost) = self.expense(a, a)
+                && let Some(cost) = {
+                    let opening = wall.entry.visits(1, true, true);
+                    let repeat = wall.entry.visits(1, false, false);
+                    let mut again = a;
+                    again.upfront -= opening.credits - repeat.credits;
+                    again.price.clicks -= opening.clicks - repeat.clicks;
+                    self.expense(a, again)
+                }
                 && let Some(before) = self.expense(a, Run::default())
             {
                 // The additional visit pays the route again. Only the
@@ -495,9 +508,12 @@ impl Turn<'_> {
         // A stop can draw a purchase the Corp needs elsewhere. Model
         // one failed direct attempt, not a free transfer of rez money.
         if wall.stop && wall.paid > 0 && setup.cards == 0 && !wall.single_use {
+            let entry = setup.entry(wall, first.via, 1, true, true);
             return follow(Run {
+                upfront: entry.credits,
+                basic: first.via.basic(),
                 price: Spend {
-                    clicks: first.via.clicks as i64,
+                    clicks: first.via.clicks as i64 + entry.clicks,
                     cards: wall.grip + wall.mandatory_damage(),
                     ..Default::default()
                 },

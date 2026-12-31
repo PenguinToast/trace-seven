@@ -971,6 +971,62 @@ fn reinstall(g: &mut Game, uid: Uid) {
 }
 
 #[test]
+fn full_break_credit_stays_with_the_original_installation_and_encounter() {
+    let (mut g, ice, rig) = position("komainu", &["golden", "crescentus"], 10);
+    g.runner.hand.truncate(1);
+    let (golden, tool) = (rig[0], rig[1]);
+    let derez = |uid| Action::Ability { uid, index: 0 };
+    begin(&mut g, false, false);
+    g.apply(full(&g, golden).unwrap()).unwrap();
+    assert_eq!(g.runner.credits, 8);
+    grant(&mut g, ice, id("marker").unwrap()).unwrap();
+    assert!(g.run.as_ref().unwrap().subs.iter().any(|row| !row.broken));
+    for mut branch in [g.clone(), restore(&g)] {
+        assert!(branch.actions().contains(&derez(golden)));
+        assert!(branch.actions().contains(&derez(tool)));
+        let mut returned = branch.clone();
+        returned.apply(derez(golden)).unwrap();
+        assert_eq!(returned.runner.credits, 6);
+        assert!(returned.runner.hand.iter().any(|p| p.uid == golden));
+        assert!(!returned.piece(ice).unwrap().rezzed);
+        reinstall(&mut branch, golden);
+        let branch = restore(&branch);
+        assert!(!branch.actions().contains(&derez(golden)));
+        assert!(branch.actions().contains(&derez(tool)));
+    }
+}
+
+#[test]
+fn two_installations_of_one_card_cannot_claim_a_solo_break() {
+    for split in [false, true] {
+        let (mut g, ice, rig) = position("komainu", &["golden", "crescentus"], 10);
+        g.runner.hand.truncate(2);
+        let golden = rig[0];
+        begin(&mut g, false, false);
+        g.apply_break(quote(&g, golden), &g.uid(ice), vec![0])
+            .unwrap();
+        if split {
+            reinstall(&mut g, golden);
+        }
+        let mut g = restore(&g);
+        g.apply(full(&g, golden).unwrap()).unwrap();
+        let g = restore(&g);
+        assert_eq!(g.runner.credits, 6);
+        assert_eq!(
+            g.actions().contains(&Action::Ability {
+                uid: golden,
+                index: 0
+            }),
+            !split
+        );
+        assert!(g.actions().contains(&Action::Ability {
+            uid: rig[1],
+            index: 0
+        }));
+    }
+}
+
+#[test]
 fn a_paid_strength_grant_belongs_to_the_recipient_even_if_the_grantor_leaves() {
     let (mut g, _, rig) = position("enigma", &["corroder", "dedicated_processor"], 10);
     let (uid, from) = (rig[0], rig[1]);

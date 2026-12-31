@@ -194,6 +194,18 @@ impl Seat<'_> {
             })
         });
         let clicks = 4 + usize::from(extra);
+        let mut initiation = 0;
+        let mut clicks = clicks;
+        for (i, name) in CENTRALS.into_iter().enumerate() {
+            let fee = self
+                .projected_entry(self.server(name))
+                .visits(1, i == 0, i == 0);
+            initiation += fee.credits;
+            clicks = clicks.checked_sub(fee.clicks as usize)?;
+        }
+        if clicks == 0 {
+            return None;
+        }
         let routes = self.dive_routes(placed, clicks)?;
         // The three routes establish the event's printed prerequisite.
         // Reserve shared credits for the play before pricing those routes.
@@ -213,7 +225,7 @@ impl Seat<'_> {
             .enumerate()
             .filter(|(_, v)| v.is_finite())
         {
-            let total = event.debit.pool + (spent - funds).max(0.).ceil() as i64;
+            let total = initiation + event.debit.pool + (spent - funds).max(0.).ceil() as i64;
             for picks in 1..=2 {
                 let Some(spare) = clicks.checked_sub(n + usize::from(event.clicks) + picks - 1)
                 else {

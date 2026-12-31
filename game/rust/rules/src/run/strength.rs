@@ -441,7 +441,12 @@ fn evaluate(
             .iter()
             .find(|(id, _)| *id == card.uid)
         {
-            observe(Source::Encounter, n);
+            let duration = if g.attached_modifier(card.uid, Modifier::HostRetainsBoost) {
+                Source::Run
+            } else {
+                Source::Encounter
+            };
+            observe(duration, n);
             total += i32::from(n);
         }
         let retained = run.host_boosts(card.uid);

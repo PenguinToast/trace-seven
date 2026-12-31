@@ -580,12 +580,13 @@ impl Projection<'_> {
                     stats.passage.click_gains = g.run_click_gains();
                     stats.passage.lost_click_in_run =
                         g.runner_state.lost_click_in_run == Some(g.serial);
-                    stats.passage.charges = g
-                        .servers
-                        .iter()
-                        .filter_map(|site| run::fees::forecast(g, site))
-                        .collect();
                 }
+                // Identity, active current and rezzed root fees are public.
+                stats.passage.charges = g
+                    .servers
+                    .iter()
+                    .filter_map(|site| run::fees::forecast(g, site))
+                    .collect();
                 stats.passage.printed_ice_locks = g
                     .printed_ability_locks()
                     .map(|(_, rule)| rule.subtype)

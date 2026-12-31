@@ -1310,8 +1310,8 @@ impl Actions for Resolution<'_> {
     }
 
     fn add_run_strength(&mut self, amount: i16) -> Result<()> {
-        let run = self.game.run.as_mut().ok_or("Missing run")?;
-        run.active.history.strengthen(self.source, amount)
+        self.game
+            .grant_strength(self.source, run::StrengthGrant::Run(amount))
     }
     fn remember_encountered_ice(&mut self) -> Result<()> {
         let run = self.game.run.as_mut().ok_or("Missing run")?;

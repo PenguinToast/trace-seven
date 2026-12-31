@@ -19,7 +19,7 @@ mod batch;
 pub use batch::ResumeBreak;
 pub(crate) use batch::{click_break_count, granted_break_terms};
 pub use breakers::{BoostDuration, BoostOwner, BreakResolution, PaidActivation};
-pub(crate) use breakers::{BreakFee, TurnPump};
+pub(crate) use breakers::{BreakFee, StrengthGrant, TurnPump};
 mod delayed;
 mod forced;
 pub(crate) use forced::{encounter_copy, encounter_ice, fire_captured, fire_external};
@@ -45,6 +45,7 @@ pub(crate) use breach::{
 mod breakers;
 pub(crate) use breakers::{confirm_break, report_break};
 pub mod interface;
+#[cfg(test)]
 pub(crate) use breakers::apply_boost as boost;
 
 use trace7_catalog::ICE_TYPES;
@@ -512,8 +513,16 @@ pub struct Sub {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(super) no_end: bool,
     pub by: Option<Uid>,
+    /// Keep physical attribution even when this installation leaves before
+    /// the remaining rows are broken. A reinstall cannot inherit its work.
     #[serde(default, skip_serializing_if = "crate::is_default")]
     retired_breaker: bool,
+}
+
+impl Sub {
+    pub(crate) fn broken_by(&self, uid: Uid) -> bool {
+        self.broken && !self.retired_breaker && self.by == Some(uid)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -887,10 +896,8 @@ pub struct EncounterState {
     pub(crate) printed_protected: bool,
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub(crate) matching_stack: u8,
-    #[serde(default, skip_serializing_if = "crate::is_default")]
-    pub(crate) full_break_triggered: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    full_break_credit: Option<full_break::Credit>,
+    #[serde(flatten)]
+    full_break: full_break::FullBreak,
     /// A removed ice may still have just finished an advanced encounter.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) advanced_before_removal: Option<Uid>,
@@ -1923,7 +1930,7 @@ pub(crate) fn begin(
         && source == Some(event)
         && g.boost_targets(true).any(|p| p.uid == uid)
     {
-        current(g)?.active.history.strengthen_event(uid, amount)?;
+        g.grant_event_strength(&[uid], amount)?;
     }
     let started = g.record_run_event(crate::Occurrence::RunStarted {
         server: server.to_owned(),
@@ -2371,8 +2378,7 @@ pub(crate) fn apply_with_break(g: &mut Game, a: Action, plan: Option<&mut Batch>
             let run = current(g)?;
             run.ice = None;
             run.bypassed = None;
-            run.full_break_triggered = false;
-            run.full_break_credit = None;
+            run.full_break = Default::default();
             run.replacement_ice = None;
             run.subs.clear();
             run.position = run.position.saturating_sub(1);
