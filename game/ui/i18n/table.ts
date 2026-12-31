@@ -17,6 +17,35 @@ const lockdown = ['Confinament', 'Absperrung', 'Bloqueo', 'Urgence', 'Lockdown',
 const sameOrder = (s: string) => [s, s, s, s, s, s, s, s, s, s, s, s] as const
 
 export const table = messages({
+  'HQ/R&D pays 1₡ per card': [
+    'SC/R+D: 1₡ per carta', 'HQ/F&E: 1₡ pro Karte', 'SC/I+D: 1₡ por carta', 'QG/R&D : 1₡ par carte',
+    'QG/R&S: 1₡ per carta', 'HQ・R&Dで1枚につき1₡', 'HQ/R&D에서 장당 1₡', 'KG/DBR: 1₡ za kartę',
+    'QG/P&D: 1₡ por carta', 'HQ/R&D: 1₡ за карту', '总部/研发中心：每张1₡', '總部/研發中心：每張1₡',
+  ],
+  'Facedown in Archives → 1₡': [
+    'Arxius: cara avall → 1₡', 'Archiv: verdeckt → 1₡', 'Archivos: boca abajo → 1₡', 'Archives : face cachée → 1₡',
+    'Archivi: coperta → 1₡', 'アーカイブに裏向き → 1₡', '기록보관소에 뒷면 카드 → 1₡', 'Archiwum: zakryta → 1₡',
+    'Arquivos: face para baixo → 1₡', 'Архивы: рубашкой вверх → 1₡', '档案库有暗牌 → 1₡', '檔案庫有暗牌 → 1₡',
+  ],
+  'A facedown card in Archives pays 1₡': [
+    'Una carta de cara avall als Arxius dona 1₡',
+    'Eine verdeckte Karte im Archiv bringt 1₡',
+    'Una carta boca abajo en los Archivos da 1₡',
+    'Une carte face cachée aux Archives rapporte 1₡',
+    'Una carta coperta negli Archivi frutta 1₡',
+    'アーカイブに裏向きのカードがあれば1₡を得る',
+    '기록보관소에 뒷면 카드가 있으면 1₡ 획득',
+    'Zakryta karta w Archiwum daje 1₡',
+    'Uma carta com a face para baixo nos Arquivos rende 1₡',
+    'Если в Архивах есть закрытая карта, получите 1₡',
+    '档案库中有面朝下的牌就获得1₡', '檔案庫中有面朝下的牌就獲得1₡',
+  ],
+  'A bioroid can end a run': [
+    'Un bioroid pot aturar la incursió', 'Bioroid kann Run beenden', 'Un bioroide puede terminar la incursión',
+    'Un bioroïde peut arrêter le piratage', 'Un bioroide può terminare l’incursione', 'バイオロイドでランを終了可能',
+    '바이오로이드로 런 종료 가능', 'Bioroid może zakończyć włam', 'Um bioroide pode encerrar o corre',
+    'Биороид может остановить забег', '生化人可终止潜袭', '生化人可終止潛襲',
+  ],
   'Run effects and ice strength': [
     'Efectes de la incursió i força del gel',
     'Run-Effekte und ICE-Stärke',

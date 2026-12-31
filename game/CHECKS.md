@@ -171,6 +171,26 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Translated identity reminders and puzzle controls · December 31, 2026
+
+The [language check](tests/checkLanguages.ts) visits every public identity
+face, including compact, owner and passive text and nested server labels.
+The [puzzle walkthrough](tests/audit/translatedPuzzles.mjs) switches languages
+on a live decision and measures word fragments in the loaded font. At
+1366×768 the old layout split both **Indices** and **Recommencer** in French
+without overflowing either button. Both now fit. The middle label wraps
+between words.
+
+The walkthrough and two supplementary live checks each passed 45 Chromium
+and 35 WebKit profiles, including short landscape phones, all ten Duo sizes,
+folds, safe areas and mixed input. Coverage included all 12 translations at
+1366×768, both hand settings, resizing with hints open, inspecting identities,
+undo, restart and leaving a finished puzzle. A player named Architect kept
+their handle through a room invitation, play, chat, Home, results and history.
+The [seat tests](tests/ui/seatBoards.test.ts) also cover guest labels and
+solo difficulties. These were emulated layouts using synthetic accounts.
+No physical phone was tested.
+
 ### Run effects, install destinations and payments · December 31, 2026
 
 Use the [lifetime inventory](rust/RESOLUTION.md#which-lifetime-owns-a-fact)

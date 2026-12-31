@@ -114,9 +114,9 @@ export type SeatInfo = {
   /** Shown inside a waiting room regardless of profile sharing. */
   portrait?: string
 }
-export function playerName(seat: Pick<SeatInfo, 'name' | 'account'>) {
+export function playerName(seat: Pick<SeatInfo, 'name' | 'account'>, t: (label: string) => string) {
   if (seat.account) return '@' + seat.name
-  return seat.name === 'Guest' ? 'Guest' : 'Guest · ' + seat.name
+  return seat.name === 'Guest' ? t('Guest') : t('Guest') + ' · ' + seat.name
 }
 export const roomTitleLimit = 64
 export const roomVisitInterval = 5 * 60_000

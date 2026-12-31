@@ -11,7 +11,8 @@ import { cards } from '../catalog.ts'
 import { gameTips } from '../gameTips.ts'
 import { jobName, raidCount } from '../heist/model.ts'
 import { usePuzzleCatalog } from './puzzleCatalog.ts'
-import { playerName, rival, type Brief } from '../protocol.ts'
+import { rival, type Brief } from '../protocol.ts'
+import { matchOpponent } from '../matchSearch.ts'
 import { puzzleGoalMessage } from '../puzzles/messages.ts'
 import { getChapter } from '../story/index.ts'
 import { course } from '../story/course.ts'
@@ -98,7 +99,7 @@ function useSpotlight(mode: HomeScene, frame: SessionFrame, activity: Activity, 
       }
     }
     case 'lobby': {
-      const opponent = online?.opponent && playerName(online.opponent)
+      const opponent = online?.opponent && matchOpponent(online, t)
       const lobby = { label: conn.user ? 'Open lobby' : 'Sign in to play', run: () => nav.go('lobby') }
       return {
         title: 'Multiplayer', subtitle: opponent && t('Playing against {player}', { player: opaque(opponent) }),
@@ -190,7 +191,7 @@ function MultiplayerTip({ frame, description }: { frame: SessionFrame; descripti
 function ReturnToGame({ game, frame }: { game: Brief; frame: SessionFrame }) {
   const { t } = useLanguage()
   const mode = homeMode(game)
-  const opponent = game.opponent && playerName(game.opponent)
+  const opponent = game.opponent && matchOpponent(game, t)
   return <button className="homeReturn" disabled={pending(!frame.conn.online)} onClick={() => frame.nav.watch(game.id)}>
     <Glyph name="play" />
     <span key={game.id}><b>{t(game.room ? 'Rejoin' : 'Resume')} {mode ? t(labels[mode]) : matchTitle(game)}</b>

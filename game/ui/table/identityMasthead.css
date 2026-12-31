@@ -177,9 +177,12 @@ dialog:has(> div > .seatPortraitDetail) {
   font: 15px/17px cond;
   letter-spacing: 0;
   text-transform: none;
+  /* The compact translation can itself need another line. Only the wide
+     alternative is measured at its intrinsic, single-line width. */
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
   text-shadow: 0 1px 3px #020811;
 }
 .seatFit { display: block; position: relative; }

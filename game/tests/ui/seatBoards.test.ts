@@ -2,6 +2,8 @@ import { examples } from './examples.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Snapshot } from '../../protocol.ts'
+import { matchOpponent, matchSummary } from '../../matchSearch.ts'
+import { language } from '../../ui/i18n/translator.ts'
 import { receiveBoard, rememberPrintings } from '../../ui/seatBoards.ts'
 
 const samples = examples('seatBoards')
@@ -13,6 +15,19 @@ function board(id: string, revision: number): Snapshot {
     undo: false,
   }
 }
+
+test('the same name is a translated difficulty in solo play and a literal player name in a room', () => {
+  const { t } = language('fr')
+  const opponent = { name: 'Architect', account: false, share: false, rematch: false }
+  const solo = { ...board('solo', 1).brief, opponent, level: 2 }
+  const room = { ...solo, room: 'table' }
+  assert.equal(matchSummary(solo, t).opponent, 'Architecte')
+  assert.equal(matchSummary(solo).opponent, 'Architect')
+  assert.equal(matchOpponent({ ...solo, runId: 'lessons' }, t), 'Adversaire')
+  assert.equal(matchOpponent(room, t), 'Invité · Architect')
+  assert.equal(matchOpponent({ ...room, opponent: { ...opponent, name: 'Guest' } }, t), 'Invité')
+  assert.equal(matchOpponent({ ...room, opponent: { ...opponent, account: true } }, t), '@Architect')
+})
 
 test('a deal or a late reply for a different seat cannot displace the open table', () => {
   const game = board('live', 5)

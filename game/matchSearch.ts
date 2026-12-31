@@ -26,19 +26,31 @@ export function matchTitle(b: Brief, t?: (label: string) => string) {
   return b.chapter ? getChapter(b.chapter, b.storyFlags).title : b.title
 }
 
+function matchChapter(game: Brief) {
+  return game.runId !== 'lessons' && game.chapter && !retiredChapter(game)
+    ? getChapter(game.chapter, game.storyFlags) : undefined
+}
+
+// A native solo brief includes the bot as an unregistered seat. Only rooms
+// have player-supplied opponents, even when a guest uses a difficulty name.
+export function matchOpponent(game: Brief, t: (label: string) => string, chapter = matchChapter(game)) {
+  if (game.room || game.archivedRoom) return game.opponent ? playerName(game.opponent, t) : t('Opponent')
+  if (game.runId === 'lessons') return t('Opponent')
+  return chapter ? t(catalogKey(chapter.opponent)) : t(difficulty[game.level ?? 0] ?? 'Opponent')
+}
+
 // Keep search terms canonical. Localize only fixed labels for display, never
 // free-form room titles, player names or saved game data.
 export function matchSummary(game: Brief, t: (label: string) => string = label => label, now = Date.now()) {
   const lesson = game.runId === 'lessons'
-  const chapter = !lesson && game.chapter && !retiredChapter(game) ? getChapter(game.chapter, game.storyFlags) : undefined
+  const chapter = matchChapter(game)
   const mode = game.room ? t('Multiplayer') + ' · ' + game.title
     : game.puzzle ? t('Puzzle') + ' · ' + (isCommunityPuzzle(game.puzzle) ? game.title : t(catalogKey(game.title)))
     : game.heist ? heistTitle(game.heist, t)
     : lesson ? t('Lesson') + ' · ' + t(catalogKey(matchTitle(game)))
     : game.chapter ? t('Chapter') + ' ' + game.chapter + ' · ' + t(catalogKey(chapter?.title ?? matchTitle(game)))
     : t('Skirmish')
-  const opponent = game.opponent ? playerName(game.opponent)
-    : lesson ? t('Opponent') : t(catalogKey(chapter?.opponent ?? difficulty[game.level ?? 0]))
+  const opponent = matchOpponent(game, t, chapter)
   const status = openExpired(game, now) ? 'Expired' : game.heistAbandoned ? 'Abandoned'
     : !game.winner ? 'In progress' : game.winner === 'draw' ? 'Game drawn' : game.winner === game.side ? 'Victory' : 'Defeat'
   const detail = game.heistAbandoned && winCondition(game) === 'concession' ? undefined

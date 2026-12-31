@@ -19,7 +19,7 @@ import { Replays } from '../campaign/speech.tsx'
 import { completedLesson, exercise, nextLesson } from '../../story/course.ts'
 import { milestone } from '../campaign/mission.tsx'
 import { ReportButton } from '../BugReport.tsx'
-import { playerName } from '../playerName.ts'
+import { matchOpponent } from '../../matchSearch.ts'
 import { ResultOffers, type useResultOffers } from './ResultOffers.tsx'
 import { CurrentResources } from './ChangeFeedback.tsx'
 import { Scorecard, ScoreHeader } from './Scorecard.tsx'
@@ -162,7 +162,7 @@ export function MatchResult({
           {awards}
           {b.heist && <HeistResult m={b} />}
           {b.opponent && <div className="resultOpponent">
-            {t('vs')} <bdi>{playerName(b.opponent)}</bdi>
+            {t('vs')} <bdi>{matchOpponent(b, t, chapter)}</bdi>
             {snap.viewing && <RoomTitle snap={snap} offline={!online} />}
           </div>}
           {outcome && (

@@ -100,7 +100,7 @@ type Props = {
 
 export function IdentityMasthead({ side, timeline, identity, choice, match, active, ready, prepared, hasActionRow, expanded, toggle, select }: Props) {
   const language = useLanguage()
-  const { title, t } = language
+  const { title, t, translate } = language
   const faceArt = useFaceArt()
   const { self, presence, name, role } = playerSeat(match, side, t)
   const { chapter } = match
@@ -114,7 +114,9 @@ export function IdentityMasthead({ side, timeline, identity, choice, match, acti
   const short = alias && (display.match(/[「“„«"]([^」”»“"]+)[」”»“"]/u)?.[1] ??
     (original === display || display.includes(translated) || (alias !== 'Restoring' && translated !== alias) ? translated : undefined))
   const cue = identityReminder(identity)
+  const reminder = cue && translate(cue.wide)
   const ownerReminder = hasActionRow ? cue?.owner : undefined
+  const compact = ownerReminder ? cue?.ownerShort : cue?.short
   const stats = cardStats(identity, { hosted: true, language })
   const limitNote = abilityLimitNote(identity, t)
   const label = [role, name === role ? undefined : name, presence && t(catalogKey(presence)), printed].filter(Boolean).join(' · ')
@@ -157,7 +159,7 @@ export function IdentityMasthead({ side, timeline, identity, choice, match, acti
         data-prepared={prepared || undefined}
         onClick={() => select(identity)}
         aria-label={label + ' · ' + note}
-        aria-description={[choice, ...stats.map(s => s.description), cue?.wide && t(catalogKey(cue.wide)), limitNote].filter(Boolean).join('. ') || undefined}
+        aria-description={[choice, ...stats.map(s => s.description), reminder, limitNote].filter(Boolean).join('. ') || undefined}
         title={label}
       >
         <div className="identityFace" key={key} ref={strip}>
@@ -180,8 +182,8 @@ export function IdentityMasthead({ side, timeline, identity, choice, match, acti
             {side === 'runner' && !!match.snap.view.runner.tags &&
               <span className="tagMarker" aria-hidden="true"><Icon name="tags" /></span>}
           </div>
-          {cue && <span className="identityReminder">
-            <FittedLabel wide={t(catalogKey(ownerReminder ?? cue.wide))} short={ownerReminder ? cue.ownerShort && t(catalogKey(cue.ownerShort)) : t(catalogKey(cue.short))} />
+          {reminder && <span className="identityReminder">
+            <FittedLabel wide={ownerReminder ? translate(ownerReminder) : reminder} short={compact && translate(compact)} />
           </span>}
         </div>
       </button>

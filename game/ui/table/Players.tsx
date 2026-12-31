@@ -109,7 +109,7 @@ const Stats = memo(SeatStats)
 const Piles = memo(ExtraPiles)
 
 export function Players({ controls, match, covered, hitRevision, hitType }: Props) {
-  const { t } = useLanguage()
+  const { t, translate } = useLanguage()
   const { v, select, open } = controls
   const { snap: { brief: b }, chapter } = match
   const puzzle = match.puzzle?.position
@@ -141,7 +141,7 @@ export function Players({ controls, match, covered, hitRevision, hitType }: Prop
             choice={controls.links.groups.get(p.identity.uid)?.note} hasActionRow={showAbility || !!passiveRow}
             active={active} ready={ready} expanded={expanded} toggle={toggle} select={select} />
           {showAbility && <IdentityAbility controls={controls} player={p} />}
-          {passiveRow && <div className="identityAbilityStatus">{t(catalogKey(passiveRow))}</div>}
+          {passiveRow && <div className="identityAbilityStatus">{translate(passiveRow)}</div>}
         </div>}
         <ScoreArea controls={controls} side={s} scores={scores} open={piles.score} />
         <Resources side={s} piles={piles} setup={controls.editor?.setup} available={controls.menu.piles[s].size}

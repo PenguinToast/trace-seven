@@ -334,14 +334,24 @@
 .puzzleFact { display: block; overflow-wrap: anywhere; }
 .puzzleFact + .puzzleFact { margin-top: .24em; }
 .puzzleFact b { color: #e6eef2; font-family: cond; }
-.puzzleActions, .puzzleAfter { display: flex; align-items: stretch; gap: 5px; }
+.puzzleActions, .puzzleAfter { display: flex; flex-wrap: wrap; align-items: stretch; gap: 5px; }
 .puzzleActions button, .puzzleAfter button {
   flex: 1 1 auto;
+  max-width: 100%;
+  overflow-wrap: break-word;
+  text-wrap: balance;
   padding: 5px 6px;
   min-height: 36px;
   font: 1rem cond;
 }
-.puzzleAfter { flex-wrap: wrap; }
+/* Start with each label's longest word. Give remaining space to labels
+   that can still use it, then wrap controls if the words don't fit. */
+.puzzleDesk > .puzzleActions { justify-content: center; }
+.puzzleDesk > .puzzleActions button {
+  flex-basis: min-content;
+  min-width: min(44px, 100%);
+  max-width: fit-content;
+}
 .puzzleAfter .primary { flex-basis: 100%; font-size: 1.25rem; }
 .puzzleDesk.finished { margin-block: auto; gap: 17px; animation: puzzleFinish .3s; overflow: auto; flex-shrink: 1; }
 @keyframes puzzleFinish {
@@ -396,6 +406,6 @@
 .puzzleWatch svg { vertical-align: -.1em; }
 
 /* A localized objective or action may contain a single long word. */
-.puzzleDaily button, .puzzleCopy, .puzzleActions button, .puzzleAfter button, .puzzleNotes {
+.puzzleDaily button, .puzzleCopy, .puzzleNotes {
   overflow-wrap: anywhere;
 }

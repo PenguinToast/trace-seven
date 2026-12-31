@@ -76,8 +76,8 @@ function Seat({ side, seat, identity, mine }: { side: Side; seat?: SeatInfo; ide
     <div className="seatPlayer">
       <div className="seatName">
         <small>{t(sideName(side)) + (mine ? ' · ' + t('You') : '')}</small>
-        <strong key={seat?.name} title={seat && playerName(seat)}>
-          {seat ? <ProfileName name={playerName(seat)} profileKey={seat.profileKey}>
+        <strong key={seat?.name} title={seat && playerName(seat, t)}>
+          {seat ? <ProfileName name={playerName(seat, t)} profileKey={seat.profileKey}>
             {seat.portrait && <span className="pcPortrait" aria-hidden="true"><Portrait name={seat.portrait} /></span>}
           </ProfileName> : t('Open seat')}
         </strong>

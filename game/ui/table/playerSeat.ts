@@ -1,8 +1,7 @@
-import { catalogKey, formatMessage, type Translate } from '../i18n/messages.ts'
+import { formatMessage, type Translate } from '../i18n/messages.ts'
 import type { Side } from '../../types.ts'
-import { difficulty } from '../../protocol.ts'
+import { matchOpponent } from '../../matchSearch.ts'
 import { cast } from '../../story/index.ts'
-import { playerName } from '../playerName.ts'
 import type { TableProps } from './useTableControls.ts'
 
 export type SeatMatch = Pick<TableProps, 'snap' | 'chapter' | 'opponentOnline' | 'waiting' | 'review'>
@@ -13,11 +12,10 @@ export function playerSeat(match: SeatMatch, side: Side, t: Translate = formatMe
   const { snap, chapter, opponentOnline, waiting } = match
   const b = snap.brief
   const self = !snap.spectator && side === b.side
-  const aiName = t(catalogKey(chapter?.opponent || difficulty[b.level ?? 0]))
   const role = t(side === 'corp' ? 'Corp' : 'Runner')
   const name = snap.spectator ? snap.spectator[side] || role : self
     ? chapter ? t('You') + ' · ' + t(cast[side === 'runner' ? 'Iara' : 'Celia'].name) : t('You')
-    : b.opponent ? playerName(b.opponent) : b.room || snap.openHands ? t('Opponent') : aiName
+    : snap.openHands ? t('Opponent') : matchOpponent(b, t, chapter)
   const presence = !self && !b.winner && !waiting && opponentOnline !== undefined
     ? opponentOnline ? 'Online' : 'Offline'
     : undefined

@@ -21,6 +21,7 @@ import { compactName } from '../ui/cards/names.ts'
 import { nameMatch } from '../ui/cards/nameMatches.ts'
 import { normalize } from '../searchText.ts'
 import { shortClauses } from '../ui/i18n/abilityShort.ts'
+import { identityReminder } from '../ui/table/identityReminders.ts'
 import { glossaryEntry, lessonTerms, type Term } from '../ui/table/lessonTerms.ts'
 import { cards, cardName, printedFace, workshopCards, factions, setNames } from '../catalog.ts'
 import { cardPrintings } from '../poolPrintings.ts'
@@ -154,21 +155,30 @@ function inspect(path: string) {
 
 for (const path of paths) inspect(path)
 
-// Public advice can contain structured prompts even for a printing that
-// did not appear in a particular native deal.
-function hintMessage(id: string, { key, args }: Message) {
-  if (key !== '@join' && key !== '@card') gameplay.set(key, 'browser hint · ' + id)
-  for (const part of Object.values(args ?? {})) if (typeof part === 'object') hintMessage(id, part)
+// Data-driven board messages can depend on the public face, seat and
+// available width. Inspect their slots even if no sampled deal shows them.
+function boardMessage(catalog: Map<string, string>, where: string, { key, args }: Message) {
+  if (key !== '@join' && key !== '@card') catalog.set(key, where)
+  for (const part of Object.values(args ?? {})) if (typeof part === 'object') boardMessage(catalog, where, part)
+}
+for (const { id, type, faces } of Object.values(cards)) {
+  if (type !== 'identity') continue
+  for (let face = 0; face <= faces.length; face++) {
+    const cue = identityReminder({ id, face })
+    if (!cue) problems.push('Missing identity reminder · ' + id + ' face ' + face)
+    else for (const [variant, message] of Object.entries(cue))
+      if (message) boardMessage(keys, `identity reminder · ${id} face ${face} ${variant}`, message)
+  }
 }
 for (const [id, actions] of Object.entries(hints.turnActions)) {
   for (const { label, help } of actions) {
-    if (label) hintMessage(id, label)
-    for (const part of help ?? []) hintMessage(id, part)
+    if (label) boardMessage(gameplay, 'browser hint · ' + id, label)
+    for (const part of help ?? []) boardMessage(gameplay, 'browser hint · ' + id, part)
   }
 }
 for (const [id, { trigger, warning }] of Object.entries(hints.lockdowns)) {
-  hintMessage(id, trigger)
-  hintMessage(id, warning)
+  boardMessage(gameplay, 'browser hint · ' + id, trigger)
+  boardMessage(gameplay, 'browser hint · ' + id, warning)
 }
 for (const [key, where] of gameplay) {
   if (!standalone.has(key) && literalCardNames(key).length) problems.push(where + ' · use a public card slot in ' + key)

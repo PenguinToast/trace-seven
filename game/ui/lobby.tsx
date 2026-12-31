@@ -120,7 +120,7 @@ function MyTable({ table, rooms, nav }: { table: Brief | RoomInfo; rooms: RoomIn
       action={t('Review')} open={() => nav.watch(table.id)} />
   }
   return <RoomRow table={rooms.find(r => r.match === table.id) ?? table} side={table.side}
-    detail={t(sideName(table.side)) + (table.opponent ? ' ' + t('vs') + ' ' + playerName(table.opponent) : ' · ' + t('In play'))}
+    detail={t(sideName(table.side)) + (table.opponent ? ' ' + t('vs') + ' ' + playerName(table.opponent, t) : ' · ' + t('In play'))}
     action={t('Resume')} open={() => nav.watch(table.id)} />
 }
 
@@ -132,7 +132,7 @@ function Listing({ room: r, nav, watch }: { room: RoomInfo; nav: Navigation; wat
   if (r.spectators && (match || !hasSeat(r))) {
     const detail = r.private
       ? <><Glyph name="lock" /> {t('Private seats')} · {format}</>
-      : <>{format} · {playerName(corp!)} {t('vs')} {playerName(runner!)}</>
+      : <>{format} · {playerName(corp!, t)} {t('vs')} {playerName(runner!, t)}</>
     return <RoomRow table={r} side="watch" action={t(match ? r.publicFullInfo ? 'Watch full' : 'Watch' : 'Watch room')}
       detail={<>{detail}{!match && r.private && (' · ' + t(r.status === 'open' ? 'Open seat' : 'Preparing'))}</>}
       open={match ? () => nav.spectate({ match, perspective: r.publicFullInfo ? 'omni' : 'public' }) : () => watch(r)} />
@@ -145,10 +145,10 @@ function Listing({ room: r, nav, watch }: { room: RoomInfo; nav: Navigation; wat
     const side = corp ? 'runner' : 'corp'
     const opponent = (corp ?? runner)!
     return <RoomRow side={side} table={r} action={t('Join as {side}', { side: t(sideName(side)) })}
-      detail={format + ' · ' + playerName(opponent)}
+      detail={format + ' · ' + playerName(opponent, t)}
       open={() => nav.room(r.id)} />
   }
-  const detail = format + ' · ' + playerName(corp) + ' ' + t('vs') + ' ' + playerName(runner)
+  const detail = format + ' · ' + playerName(corp, t) + ' ' + t('vs') + ' ' + playerName(runner, t)
   return <RoomRow table={r} side="lobby" detail={detail}
     action={t(!isLive(r) ? 'Preparing' : r.viewing === 'invite' ? 'Watch by link' : 'Viewing off')} />
 }

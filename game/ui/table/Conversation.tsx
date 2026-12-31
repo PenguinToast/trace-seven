@@ -46,7 +46,7 @@ export const Conversation = memo(function Conversation({ snap, offline, opponent
   const clock = useLogClock(false, !brief.winner)
   const { entries, activity } = useChatTimeline(brief.id, chat)
   const seat = rival(brief.side)
-  const name = brief.opponent ? playerName(brief.opponent) : t(sideName(seat))
+  const name = brief.opponent ? playerName(brief.opponent, t) : t(sideName(seat))
   const status = offline ? 'Reconnecting' : snap.allowSpectatorChat || opponentOnline === undefined ? '' : opponentOnline ? 'Online' : 'Offline'
   const last = chat.at(-1)
   return (

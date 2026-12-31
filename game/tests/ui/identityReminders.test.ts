@@ -2,6 +2,8 @@ import { examples } from './examples.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { cards } from '../../catalog.ts'
+import { english } from '../../engine/messages.ts'
+import { language } from '../../ui/i18n/translator.ts'
 import { identityReminder } from '../../ui/table/identityReminders.ts'
 
 const samples = examples('identityReminders')
@@ -31,12 +33,13 @@ test('Each identity face has its own playable reminder, including alternatives f
       const cue = identityReminder({ id, face: index })
       assert.ok(cue?.short && cue.wide, face.title)
       for (const size of ['short', 'wide'] as const) {
-        assert.ok(!seen[size].has(cue[size]), 'A flip must change the ' + size + ' reminder for ' + face.title)
-        seen[size].add(cue[size])
+        const text = english(cue[size])
+        assert.ok(!seen[size].has(text), 'A flip must change the ' + size + ' reminder for ' + face.title)
+        seen[size].add(text)
       }
       if (caption) {
-        assert.ok(cue.owner && cue.owner !== caption, face.title)
-        assert.ok(cue.ownerShort && cue.ownerShort !== caption, face.title)
+        assert.ok(cue.owner && english(cue.owner) !== caption, face.title)
+        assert.ok(cue.ownerShort && english(cue.ownerShort) !== caption, face.title)
         assert.ok(!cue.passiveRow, 'An action and a passive status share one slot on ' + face.title)
       }
     }
@@ -54,7 +57,11 @@ test('A secret Méliès campus cannot change the public reminder until the first
     }
     const before = read(0)
     assert.equal(read(1), before)
-    assert.ok(read(2)?.wide.includes(name) && read(3)?.short.includes(name), name)
+    for (const message of [read(2)!.wide, read(3)!.short]) {
+      assert.ok(english(message).includes(name))
+      const parts = language('en').parts(message)
+      assert.deepEqual(parts.filter(p => p.kind === 'server').map(p => p.server), [name])
+    }
     assert.equal(read(4), before)
   }
 })

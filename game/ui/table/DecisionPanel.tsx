@@ -64,7 +64,7 @@ import { ProgramBill } from './ProgramInstall.tsx'
 import { cards } from '../../catalog.ts'
 import { sparring } from '../../lists.ts'
 import { sameJson } from '../storage.ts'
-import { playerName } from '../playerName.ts'
+import { matchOpponent } from '../../matchSearch.ts'
 import { playerSeat } from './playerSeat.ts'
 import type { Action } from '../../types.ts'
 import { OpponentStatus } from './OpponentStatus.tsx'
@@ -622,7 +622,7 @@ function DecisionDesk({ match, controls, changes, keyboard, pendingHand }: Retur
               recap={turnPreview && update ? { ...update, quiet: recap.quiet } : undefined}
               watching={!!snap.lessonWatch}
               stepping={!!pace}
-              name={snap.spectator?.[v.decision] ?? (b.opponent && playerName(b.opponent))}
+              name={snap.spectator?.[v.decision] ?? (b.opponent && matchOpponent(b, t, match.chapter))}
               offline={match.opponentOnline === false}
               paused={waiting ? 'Reconnecting' : snap.rewind ? 'Rewind requested' : snap.botError ? 'Opponent needs a retry' : undefined}
             />

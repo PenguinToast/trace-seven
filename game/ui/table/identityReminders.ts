@@ -1,26 +1,27 @@
+import { catalogKey, msg, serverName, type Message } from '../../engine/messages.ts'
 import { baseDesign } from '../../reboot.ts'
 import type { Face } from '../../types.ts'
 
-type Reminder = {
-  short: string
-  wide: string
-  owner?: string
-  ownerShort?: string
-  passiveRow?: string
-}
+type ActionRow<T> = { owner?: T; ownerShort?: T; passiveRow?: T }
+type Reminder = ActionRow<Message> & { short: Message; wide: Message }
 
 // The short version singles out the rule most likely to change the next
 // play. When the owner's action button already names the effect, use the
 // extra space to explain its timing, cost or interaction with a passive.
-const cue = (short: string, wide = short, action?: Pick<Reminder, 'owner' | 'ownerShort' | 'passiveRow'>): Reminder =>
-  ({ short, wide, ...action })
+const label = (key: string) => msg(catalogKey(key))
+const cue = (short: string, wide = short, action?: ActionRow<string>): Reminder => ({
+  short: label(short), wide: label(wide),
+  owner: action?.owner ? label(action.owner) : undefined,
+  ownerShort: action?.ownerShort ? label(action.ownerShort) : undefined,
+  passiveRow: action?.passiveRow ? label(action.passiveRow) : undefined,
+})
 
 const facility = (effect: string) => cue(effect, effect, { passiveRow: 'Flipped' })
 
-const campus = (server: string) => cue(
-  `Recover on ${server}`,
-  `Flip on ${server} to recover a card`,
-)
+const campus = (server: string): Reminder => ({
+  short: msg('Recover on {0}', serverName(server)),
+  wide: msg('Flip on {0} to recover a card', serverName(server)),
+})
 
 // Use only the public face. Every secret Méliès choice shares face 0 until
 // a successful run on a central reveals which campus the Corp chose.
@@ -229,7 +230,7 @@ const reminders: Record<string, Reminder[]> = {
     cue('Lower your score target', 'Delay scoring to lower your goal by 1'),
   ],
   jinteki_restoring_humanity: [
-    cue('Facedown discard pays 1₡', 'A facedown card in Archives pays 1₡'),
+    cue('Facedown in Archives → 1₡', 'A facedown card in Archives pays 1₡'),
   ],
   lat_ethical_freelancer: [
     cue('Equal hands? Draw a card', 'End with hands the same size to draw 1'),
