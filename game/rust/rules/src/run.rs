@@ -512,6 +512,8 @@ pub struct Sub {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(super) no_end: bool,
     pub by: Option<Uid>,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    retired_breaker: bool,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -848,6 +850,7 @@ pub(crate) struct ActiveEncounter {
 }
 
 mod encounter_save;
+mod full_break;
 
 /// A forced encounter borrows the run and has its own rows, trigger cursor,
 /// permissions and temporary effects. The same value lives in an outer
@@ -886,6 +889,8 @@ pub struct EncounterState {
     pub(crate) matching_stack: u8,
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub(crate) full_break_triggered: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    full_break_credit: Option<full_break::Credit>,
     /// A removed ice may still have just finished an advanced encounter.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) advanced_before_removal: Option<Uid>,
@@ -2367,6 +2372,7 @@ pub(crate) fn apply_with_break(g: &mut Game, a: Action, plan: Option<&mut Batch>
             run.ice = None;
             run.bypassed = None;
             run.full_break_triggered = false;
+            run.full_break_credit = None;
             run.replacement_ice = None;
             run.subs.clear();
             run.position = run.position.saturating_sub(1);

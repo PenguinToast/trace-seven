@@ -315,8 +315,14 @@ impl Commitment {
                         serde_json::json!({"BreakRow":run.row_id(index).unwrap()})
                     }
                     Encounter::ReturnAfterFullBreak(_) => {
-                        assert_eq!(run.ice, Some(copy(&progress["ice"])));
-                        assert!(game.all_subroutines_broken());
+                        // This archive stores the paid instruction and row
+                        // flags, without a native encounter award. Verify
+                        // its evidence directly before resuming the effect.
+                        let ice = copy(&progress["ice"]);
+                        assert_eq!(run.ice, Some(ice));
+                        assert!(game.piece(ice).unwrap().rezzed);
+                        assert!(!run.subs.is_empty());
+                        assert!(run.subs.iter().all(|row| row.broken));
                         serde_json::json!({"Derez":{"return_source":true}})
                     }
                     Encounter::Bypass { lose_clicks, .. } => {

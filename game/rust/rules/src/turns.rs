@@ -810,6 +810,7 @@ impl Game {
         self.runner_state.draw_blocked = false;
         self.runner_state.turn_strength.clear();
         self.runner_state.turn_pump.clear();
+        self.runner_state.turn_grip.clear();
         self.power_boosts.clear();
         self.runner_state.last_passed.clear();
         self.runner_state.next_boost = None;

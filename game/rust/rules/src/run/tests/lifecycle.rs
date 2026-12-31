@@ -22,6 +22,44 @@ fn break_wall(uid: Uid) -> Action {
 }
 
 #[test]
+fn checkpoint_credit_survives_a_new_row_and_a_parked_parent() {
+    let mut g = table();
+    let ice = install(&mut g, "ice_wall");
+    let program = install(&mut g, "corroder");
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    g.apply(break_wall(program)).unwrap();
+    let installed = g.piece(program).unwrap().installation_id();
+    let mut saved = serde_json::to_value(g.run.as_ref().unwrap()).unwrap();
+    assert_eq!(saved["full_break_triggered"], true);
+    saved["full_break_credit"] = serde_json::json!({"By":{"installation":installed}});
+    g.run = Some(serde_json::from_value(saved).unwrap());
+    let mut g = restore(&g);
+    grants::add_prefix(&mut g, ice, id("marker").unwrap()).unwrap();
+    assert!(g.run.as_ref().unwrap().subs.iter().any(|row| !row.broken));
+    let class = trace7_cards::Class::Barrier;
+    assert!(g.fully_broken_by(program, class));
+    let parent = active(&g).unwrap().encounter_owner();
+    forced::encounter_ice(&mut g, ice).unwrap();
+    g.settle().unwrap();
+    let mut g = restore(&g);
+    assert!(g.has_encounter_terms());
+    assert!(!g.fully_broken_by(program, class));
+    for _ in 0..12 {
+        if parent.is_current(&g) {
+            break;
+        }
+        if g.actions().contains(&break_wall(program)) {
+            g.apply(break_wall(program)).unwrap();
+        } else {
+            g.apply(Continue).unwrap();
+        }
+    }
+    assert!(parent.is_current(&g));
+    assert!(restore(&g).fully_broken_by(program, class));
+}
+
+#[test]
 fn gauntlet_counts_each_fully_broken_hq_installation_even_when_never_passed_after_breaking() {
     for reopen in [false, true] {
         // Konjin has no printed rows. A forced encounter can break the

@@ -139,6 +139,7 @@ pub(super) fn continue_outside(g: &mut Game) -> Result<()> {
     r.ice = None;
     r.bypassed = None;
     r.full_break_triggered = false;
+    r.full_break_credit = None;
     r.added_types.clear();
     r.card_types.clear();
     r.allowances.encounter_bonus.clear();

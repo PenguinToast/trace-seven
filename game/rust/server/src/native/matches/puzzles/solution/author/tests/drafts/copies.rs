@@ -41,12 +41,26 @@ fn a_recorder_round_trip_preserves_each_portable_action_and_split() {
                 act["plan"] = json!({"fundingPlan":[{"source":source,"amount":2},{"source":"pool","amount":1}]});
             }
             out = apply(&mut p, act);
-            // Service Entrance predates exact access prices and central
-            // selectors. Its Archives attack breaches R&D via Eru.
-            if movement["kind"] == "steal" || movement["purpose"] == "access" {
+            // Published scripts predate exact selectors and omit ordinary
+            // click costs. The Holo Man charges on the advance target.
+            if matches!(movement["kind"].as_str(), Some("play" | "ability")) {
+                movement["clicks"] = 1.into();
+            }
+            if movement["purpose"] == "advance" {
+                movement["credits"] = 4.into();
+            }
+            if movement["source"]["id"] == "capybara" {
+                assert_eq!(movement["answer"], true);
+                movement["credits"] = 0.into();
+            }
+            if matches!(
+                movement["kind"].as_str(),
+                Some("steal" | "ability" | "choice" | "select" | "run")
+            ) {
                 let saved = p["moves"].as_array().unwrap().last().unwrap();
                 assert!(saved["variant"].is_string());
                 movement["variant"] = saved["variant"].clone();
+                // Service Entrance attacks Archives but breaches R&D via Eru.
                 if movement["purpose"] == "access" {
                     assert_eq!(movement["server"], "archives");
                     movement["server"] = "rd".into();
@@ -214,7 +228,9 @@ fn an_ob_trigger_identifies_the_trashed_copy_that_determines_the_replacement_cos
             _ => unreachable!(),
         };
         let b = apply(&mut f, json!({"key":action["key"]}));
-        assert_eq!(b["moves"].as_array().unwrap().last().unwrap(), &movement);
+        let mut saved = b["moves"].as_array().unwrap().last().unwrap().clone();
+        assert!(saved.as_object_mut().unwrap().remove("variant").is_some());
+        assert_eq!(saved, movement);
         finish(&mut f, b, &["yes", replacement, "rd", "advance", "score"]);
         f["id"] = "trash-order".into();
         let t = replay(&f, Side::Corp);

@@ -342,6 +342,11 @@ fn evaluate(
         .filter(|(uid, _)| *uid == card.uid)
         .map(|&(_, n)| n)
         .sum();
+    for &(uid, count) in &g.runner_state.turn_grip {
+        if uid == card.uid && g.attached_modifier(uid, Modifier::HostTurnPump) {
+            turn = turn.saturating_add(count.saturating_mul(ctx.grip()));
+        }
+    }
     for pump in g
         .runner_state
         .turn_pump

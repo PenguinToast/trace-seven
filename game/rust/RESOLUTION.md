@@ -303,6 +303,20 @@ and clears on resolution or expiry. Readers without this support reject
 the checkpoint. Reader `70f3f984f` precedes the writer. Keep that capability
 on every rollback target.
 
+Bit 15 covers an encounter's attributed full break, a row whose original
+breaker left play, a simultaneous first increase with multiple recipients,
+a retained grip modifier or a paid grant with its own encounter duration.
+Check every suspended run, its encounter frames and the payment continuations.
+The older boolean alone does not require this reader. Check the capability
+before binding legacy rows to an installation. A new checkpoint after that
+binding preserves the result. Keep a reader for these terms on rollback.
+
+The first reader preserves these terms on input while ordinary play still
+produces the earlier shape. The [recovery test](rules/src/run/tests/lifecycle.rs)
+loads an attributed award, adds a new row, parks its parent, restores and
+returns to the original encounter. Verify this reader on both hosts before
+writing new awards.
+
 The [access window](rules/src/run/breach.rs) consumes a next-access
 grant when it matches, including a number that will be checked only if
 its owner gets to reveal the card. Ongoing effects remain with their

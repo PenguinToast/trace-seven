@@ -8,6 +8,8 @@ pub struct BoostOwner {
     #[serde(flatten, with = "BreakerVersion")]
     version: CardVersion,
     window: PaidWindow,
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    encounter_grant: bool,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -28,7 +30,11 @@ impl BoostOwner {
     }
 
     pub(in crate::run) fn new(version: CardVersion, window: PaidWindow) -> Self {
-        Self { version, window }
+        Self {
+            version,
+            window,
+            encounter_grant: false,
+        }
     }
 }
 
@@ -175,6 +181,30 @@ impl TurnPump {
 }
 
 impl Game {
+    /// An older checkpoint reader could silently discard the installation
+    /// that earned a break, a second beneficiary or a grant's own lifetime.
+    /// Protect the exact data, including parked callers, only while present.
+    pub fn has_encounter_terms(&self) -> bool {
+        use crate::effects::Task;
+        !self.runner_state.turn_grip.is_empty()
+            || std::iter::successors(self.run.as_ref(), |r| r.suspended.as_deref()).any(|r| {
+                !r.active.history.simultaneous_boosts.is_empty()
+                    || r.encounter_frames().any(|(_, frame)| {
+                        frame.has_break_credit() || frame.subs.iter().any(|s| s.retired_breaker)
+                    })
+            })
+            || self.queue.iter().any(|task| {
+                let owner = match task {
+                    Task::BoostAfterPayment { owner, .. } | Task::BoostAndBreak { owner, .. } => {
+                        *owner
+                    }
+                    Task::PaidActivation(paid) => paid.boost,
+                    _ => None,
+                };
+                owner.is_some_and(|o| o.encounter_grant)
+            })
+    }
+
     pub fn has_scoped_turn_pumps(&self) -> bool {
         self.runner_state
             .turn_pump
@@ -212,10 +242,15 @@ impl Game {
     }
 
     pub(super) fn detach_pump(&mut self, uid: Uid, retains_run: bool) {
-        if self.runner_state.turn_pump.is_empty() {
+        if self.runner_state.turn_pump.is_empty() && self.runner_state.turn_grip.is_empty() {
             return;
         }
         let retains_turn = self.attached_modifier(uid, Modifier::HostTurnPump);
+        if !retains_turn {
+            self.runner_state
+                .turn_grip
+                .retain(|&(target, _)| target != uid);
+        }
         self.runner_state.turn_pump.retain_mut(|p| {
             if p.target != uid {
                 return true;
@@ -271,7 +306,10 @@ impl Game {
     /// extend an earlier increase.
     pub(in crate::run) fn pump_retention(&self, uid: Uid) -> Option<Retention> {
         let r = self.run.as_ref()?;
-        if r.active.history.first_boost == Some(uid) || printed_run_pump(self, uid) {
+        if r.active.history.first_boost == Some(uid)
+            || r.active.history.simultaneous_boosts.contains(&uid)
+            || printed_run_pump(self, uid)
+        {
             Some(Retention::Independent)
         } else if self.attached_modifier(uid, Modifier::HostRetainsBoost) {
             Some(Retention::Attachment)
@@ -326,9 +364,29 @@ impl Game {
         owner: Option<BoostOwner>,
         run_long: bool,
     ) -> Result<bool> {
-        let duration = self.boost_duration(source, run_long);
+        let encounter_only = owner.is_some_and(|o| o.encounter_grant)
+            && !self.attached_modifier(source, Modifier::HostRetainsBoost)
+            && !self.first_boost_available(source)
+            && !self.run.as_ref().is_some_and(|r| {
+                r.active.history.first_boost == Some(source)
+                    || r.active.history.simultaneous_boosts.contains(&source)
+            });
+        let duration = if encounter_only && !self.attached_modifier(source, Modifier::HostTurnPump)
+        {
+            if self.pump_encounter(None) {
+                BoostDuration::Encounter
+            } else {
+                BoostDuration::Immediate
+            }
+        } else {
+            self.boost_duration(source, run_long)
+        };
         let apply = |g: &mut Game| -> Result<()> {
-            if run_long && duration == BoostDuration::Turn {
+            if encounter_only && duration == BoostDuration::Encounter {
+                current(g)?.allowances.grant(source, amount)?;
+            } else if encounter_only && duration == BoostDuration::Turn && g.pump_encounter(None) {
+                g.extend_bonus(source, amount, active(g)?.encounter_owner());
+            } else if run_long && duration == BoostDuration::Turn {
                 g.note_boost(source);
                 g.extend_pump(source, amount, owner.map(|o| o.window), true);
             } else if run_long && duration == BoostDuration::Run {

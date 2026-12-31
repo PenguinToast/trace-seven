@@ -80,8 +80,8 @@ pub(in crate::native::matches) fn check(
 }
 
 fn terms(g: &trace7_live::manual::Game, a: &Action, o: &Offer, live: &Value, m: &Value) {
-    // Compare quoted actions to the authorized parent. A destination may
-    // waive or split the install price after the destination was selected.
+    // Replay records the commitment on this edge. The offer may also
+    // advertise a later bill (ClickThenPay) or a split install allowance.
     if matches!(
         a,
         Action::Play { .. }
@@ -89,21 +89,14 @@ fn terms(g: &trace7_live::manual::Game, a: &Action, o: &Offer, live: &Value, m: 
             | Action::Advance(_)
             | Action::Trash { .. }
             | Action::Run(_)
+            | Action::Runner(trace7_live::manual::RunnerChoice::Run(_))
             | Action::Ability { .. }
             | Action::Install { .. }
     ) && !matches!(m["kind"].as_str(), Some("break" | "counter-pump"))
     {
-        let terms = g.action_terms(a);
-        let charge = terms.credits.filter(|n| *n >= 0).and_then(|n| match a {
-            Action::Install {
-                uid,
-                server: Some(_),
-                ..
-            } => g.install_charge(g.piece(*uid)?, n),
-            _ => Some(n),
-        });
-        assert_eq!(m["credits"], serde_json::json!(charge), "{a:?}");
-        assert_eq!(m["clicks"], serde_json::json!(terms.clicks), "{a:?}");
+        let (credits, clicks) = g.selected_price(a);
+        assert_eq!(m["credits"], serde_json::json!(credits), "{a:?}");
+        assert_eq!(m["clicks"], serde_json::json!(clicks), "{a:?}");
     }
     if let Some(row) = g.row_choice(a) {
         assert_eq!(o.sub_operation, Some(row.operation.public()));

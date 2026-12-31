@@ -23,6 +23,8 @@ type AfterBreak = trace7_cards::ice::AfterBreak<crate::InstallationId>;
 pub(crate) struct History {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     first_boost: Option<Uid>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    simultaneous_boosts: Vec<Uid>,
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub(crate) matched_break: bool,
     pub(super) bonuses: Vec<(Uid, i16)>,
@@ -93,7 +95,9 @@ impl History {
     /// reinstalled Mongoose itself starts without that restriction.
     pub(super) fn forget_installation(&mut self, uid: Uid) {
         if self.first_boost == Some(uid) {
-            self.first_boost = None;
+            self.first_boost = self.simultaneous_boosts.pop();
+        } else {
+            self.simultaneous_boosts.retain(|&other| other != uid);
         }
         self.bonuses.retain(|&(p, _)| p != uid);
         self.event_bonuses.retain(|&(p, _)| p != uid);
@@ -560,8 +564,8 @@ impl Game {
             run.ice
                 .and_then(|uid| self.piece(uid))
                 .is_some_and(|p| p.rezzed)
-                && !run.subs.is_empty()
-                && run.subs.iter().all(|s| s.broken)
+                && (run.has_break_credit()
+                    || (!run.subs.is_empty() && run.subs.iter().all(|s| s.broken)))
         })
     }
 
@@ -570,8 +574,15 @@ impl Game {
             run.ice
                 .and_then(|id| self.piece(id))
                 .is_some_and(|ice| matches(self, ice, class))
-                && !run.subs.is_empty()
-                && run.subs.iter().all(|s| s.broken && s.by == Some(source))
+                && if run.has_break_credit() {
+                    self.piece(source).is_some_and(|p| run.credited_to(p))
+                } else {
+                    !run.subs.is_empty()
+                        && run
+                            .subs
+                            .iter()
+                            .all(|s| s.broken && !s.retired_breaker && s.by == Some(source))
+                }
         })
     }
 

@@ -180,7 +180,10 @@ fn a_current_offer_can_be_recorded_then_branched_without_changing_the_first_win(
         history.len() as u64,
         paused["view"]["logCount"].as_u64().unwrap()
     );
-    assert_eq!(paused["moves"], moves("run"));
+    assert_eq!(
+        paused["moves"],
+        json!([{"actor":"runner","kind":"run","server":"remote1","credits":0,"clicks":1}])
+    );
     assert_eq!(paused["offer"]["step"]["at"], at);
     let leave = paused["offer"]["options"]
         .as_array()

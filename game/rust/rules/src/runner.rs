@@ -170,6 +170,7 @@ impl State {
             }
             *source != uid
         });
+        self.turn_grip.retain(|&(target, _)| target != uid);
         self.turn_pump.retain(|p| p.target != uid);
         self.equipped.retain(|&source| source != uid);
     }
@@ -257,6 +258,8 @@ pub struct State {
     /// Boosts extended by an attachment are not independent turn bonuses.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) turn_pump: Vec<crate::run::TurnPump>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) turn_grip: Vec<(Uid, i16)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub equipped: Vec<Uid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -133,6 +133,7 @@ pub(super) fn enter(g: &mut Game) -> Result<()> {
     r.subs = rows;
     r.advanced_before_removal = None;
     r.full_break_triggered = false;
+    r.full_break_credit = None;
     r.spent_trash.clear();
     // These limits belong to the encounter, including its initial bypass
     // and reaction decisions. A nested encounter has its own allowances.

@@ -199,6 +199,8 @@ struct SuspendedEncounter {
     matching_stack: u8,
     #[serde(rename = "full_break")]
     full_break_triggered: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    full_break_credit: Option<full_break::Credit>,
     #[serde(flatten, with = "SuspendedAllowances")]
     allowances: breakers::Allowances,
     #[serde(rename = "advanced")]

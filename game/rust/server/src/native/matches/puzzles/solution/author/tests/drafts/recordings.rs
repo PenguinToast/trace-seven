@@ -218,8 +218,10 @@ fn an_explicit_start_pass_keeps_the_holo_man_move_and_destination() {
             });
             apply(&mut draft, json!({"key":decline}));
             let moves = draft["moves"].as_array_mut().unwrap();
+            let mut answer = moves.last().unwrap().clone();
+            assert!(answer.as_object_mut().unwrap().remove("variant").is_some());
             assert_eq!(
-                moves.last().unwrap(),
+                &answer,
                 &json!({
                     "kind":"choice","actor":"corp","purpose":"moveUpgrade","mode":"decline",
                     "source":{"id":"the_holo_man"}
@@ -320,7 +322,9 @@ fn draft_timing_metadata_keeps_the_open_offer_and_the_exact_recorded_prefix() {
         json!({"key":key(&opening,|a| a["id"]=="clean_getaway" && a["kind"]=="play")}),
     );
     assert_eq!(next["solutionVersion"], CURRENT_TIMING);
-    assert_eq!(next["moves"][0], original["moves"][0]);
+    let mut exact = original["moves"][0].clone();
+    exact["clicks"] = 1.into();
+    assert_eq!(next["moves"][0], exact);
     assert_eq!(record(&first)["view"], next["view"]);
     assert_eq!(
         super::super::super::super::catalog(&original),
