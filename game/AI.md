@@ -244,8 +244,20 @@ before planning income. A run can give the Corp a chance to refill R&D.
 If the Runner can wait safely, it takes basic credits or draws enough
 cards to survive known damage. It checks again after each click. A
 forced draw or a winning steal can end the game sooner. A visible
-score or final countdown can give the Corp time to act first. Hard
-values removing a recurring refill throughout the game. With at most
+score or final countdown can give the Corp time to act first.
+Hard uses the same evidence about facedown cards when deciding to wait
+and when pricing a run that could refill R&D. Once the Corp has passed
+a scoring opportunity, an unchanged advanced card alone no longer
+justifies giving up the mandatory draw for run income. A new install,
+more advancement or a change in the points needed reopens the question.
+A known agenda still counts even after the Corp passes.
+Once the remaining cards in HQ and R&D fit in a single hand, earning
+credits alone does not justify a run that lets the Corp replace its
+draws indefinitely. Hard can still contest
+a prize within reach, remove a threat or use a success to complete a
+plan such as running all three central servers.
+
+Hard values removing a recurring refill throughout the game. With at most
 one card left, it prioritizes an exposed refill when it
 can pay for removal, survive the reactions and cover the next start
 window. The approach and access spend the trash fee before reserving

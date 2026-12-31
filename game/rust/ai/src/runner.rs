@@ -1512,6 +1512,16 @@ impl Seat<'_> {
         }
     }
 
+    // Credit income is a reward even on a known miss. It is not progress
+    // if the run keeps replacing the Corp's mandatory draw. Keep the
+    // non-income reasons to run separate so both estimates use them.
+    fn success_progress(&self, site: &str, source: Option<PrintId>, draw: i64) -> bool {
+        self.replaces_access(source)
+            || self.success_payoff(site)
+            || self.success_drain(site, self.view.corp.credits) > 0
+            || self.useful_draws(draw, self.hand.len() as i64, self.clicks, 0) > 0
+    }
+
     pub(crate) fn independent_run_reward(
         &self,
         site: &str,
@@ -1522,20 +1532,16 @@ impl Seat<'_> {
             return false;
         }
         let matches = instruction.is_none_or(|p| runs::fixed(p.target).is_none_or(|s| s == site));
-        matches
-            && (self.replaces_access(via)
-                || instruction.is_some_and(|p| p.gain_after_success > 0 || p.take_on_success > 0)
-                || routes::success_income_at(via, self.server(site).ice.len()) > 0)
-            || self.success_payoff(site)
+        let (draw, cash) = self.first_success_bonus();
+        self.success_progress(site, via.filter(|_| matches), draw)
+            || matches
+                && (instruction.is_some_and(|p| p.gain_after_success > 0 || p.take_on_success > 0)
+                    || routes::success_income_at(via, self.server(site).ice.len()) > 0)
             || self.breach_reward(site).is_some()
             || self.designated_income(site) > 0
             || self.successful_run_income(site) > 0
-            || self.success_drain(site, self.view.corp.credits) > 0
             || self.identity_income(site) > 0
-            || {
-                let (draw, cash) = self.first_success_bonus();
-                cash > 0 || self.useful_draws(draw, self.hand.len() as i64, self.clicks, 0) > 0
-            }
+            || cash > 0
     }
 
     /// Layer costs share one bank. A sequence of survivable hits can
@@ -3719,7 +3725,14 @@ impl Seat<'_> {
                 && !at_breach.has_root_target(breach, access_funds)
                 || at_breach.would_sustain_on_access(breach, access_funds))
             && Self::free_run_trash(via).is_none()
-            && !self.independent_run_reward(success_site, via, plan)
+            // When the whole pool fits in HQ, the Corp can keep moving
+            // the same cards back without having to discard. A cash
+            // payout alone doesn't justify maintaining that cycle.
+            && if self.one_hand_left() {
+                !succeeds || !self.success_progress(success_site, success_source, first_draw)
+            } else {
+                !self.independent_run_reward(success_site, via, plan)
+            }
         {
             return 0;
         } else if forecast_access {

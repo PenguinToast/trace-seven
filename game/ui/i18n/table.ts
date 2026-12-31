@@ -17,6 +17,26 @@ const lockdown = ['Confinament', 'Absperrung', 'Bloqueo', 'Urgence', 'Lockdown',
 const sameOrder = (s: string) => [s, s, s, s, s, s, s, s, s, s, s, s] as const
 
 export const table = messages({
+  'Waiting for the mandatory draw': [
+    'Esperar el robatori obligatori', 'Auf das obligatorische Kartenziehen warten', 'Esperar al robo obligatorio',
+    'Attendre la pioche obligatoire', 'Aspettare la pesca obbligatoria', '強制ドローを待つ',
+    '의무 드로우 기다리기', 'Czekanie na obowiązkowe dobranie karty', 'Esperar pela compra obrigatória',
+    'В ожидании обязательного добора', '等待强制抽牌', '等待強制抽牌',
+  ],
+  'In Hard Skirmish, the Runner bot can now wait for the Corp’s mandatory draw when R&D is empty, even if an advanced card stays facedown and unchanged in a remote server.': [
+    'A Escaramussa en mode Difícil, si no queden cartes a R+D, la IA del Runner ara pot esperar el robatori obligatori de la Corporació encara que en un servidor remot hi hagi una carta de cap per avall amb comptadors d’avançament que no ha canviat.',
+    'Ist F&E im Gefecht auf „Schwer“ leer, kann die Runner-KI jetzt auf das obligatorische Kartenziehen des Konzerns warten, selbst wenn eine Karte mit Entwicklungsmarkern unverändert verdeckt in einem ausgelagerten System liegt.',
+    'En Escaramuza en Difícil, si no quedan cartas en I+D, la IA del Runner ahora puede esperar al robo obligatorio de la Corporación aunque una carta con contadores de avance siga boca abajo y sin cambios en un servidor remoto.',
+    'En Escarmouche au niveau Difficile, si la R&D est vide, l’IA du Runner peut désormais attendre la pioche obligatoire de la Corpo même si une carte avec des pions Avancement reste face cachée et inchangée dans un serveur distant.',
+    'In Schermaglia a livello Difficile, se R&S è vuota, l’IA del Runner ora può aspettare la pesca obbligatoria della Corp anche se una carta con segnalini progresso rimane coperta e invariata in un server remoto.',
+    '対AI戦の上級では、遠隔サーバーにアドバンスカウンターの載ったカードが裏向きのまま変化せずに残っていても、R&Dが空ならランナーのAIはコーポの強制ドローを待てるようになりました。',
+    'AI 대전의 어려움 난이도에서 발전 카운터가 놓인 카드가 원격 서버에 뒷면으로 변함없이 남아 있어도, R&D가 비어 있으면 이제 러너 AI가 기업의 의무 드로우를 기다릴 수 있습니다.',
+    'W Potyczce na trudnym poziomie, gdy w DBR nie ma już kart, SI Runnera może teraz poczekać na obowiązkowe dobranie karty przez Korporację, nawet jeśli na serwerze zdalnym wciąż leży ta sama zakryta karta z niezmienioną liczbą znaczników rozwoju.',
+    'No Confronto em nível Difícil, se P&D estiver vazio, a IA do Runner agora pode esperar pela compra obrigatória da Corp mesmo que uma carta com marcadores de avanço continue virada para baixo e sem alterações em um servidor remoto.',
+    'В «Схватке» на сложном уровне, если в R&D не осталось карт, ИИ Бегущего теперь может дождаться обязательного добора Корпорации, даже если на удалённом сервере по-прежнему лежит та же закрытая карта с тем же числом жетонов продвижения.',
+    '在人机对战的困难难度下，即使远程服务器里带有推进指示物的牌一直面朝下且没有变化，只要研发中心已空，潜袭者 AI 现在也可以等待公司强制抽牌。',
+    '在人機對戰的困難難度下，即使遠端伺服器裡帶有推進指示物的牌一直面朝下且沒有變化，只要研發中心已空，潛襲者 AI 現在也可以等待公司強制抽牌。',
+  ],
   'When cards lose abilities': [
     'Quan les cartes perden habilitats', 'Wenn Karten Fähigkeiten verlieren', 'Cuando las cartas pierden capacidades',
     'Quand les cartes perdent des capacités', 'Quando le carte perdono abilità', 'カードが能力を失ったとき',

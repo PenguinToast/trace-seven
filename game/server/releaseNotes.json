@@ -2986,5 +2986,12 @@
     "changes": [
       "If ice loses its protection against trashing, the Corp can now trash it to lower the cost of installing new ice."
     ]
+  },
+  {
+    "id": "hard-wait-for-the-draw",
+    "title": "Waiting for the mandatory draw",
+    "changes": [
+      "In Hard Skirmish, the Runner bot can now wait for the Corp’s mandatory draw when R&D is empty, even if an advanced card stays facedown and unchanged in a remote server."
+    ]
   }
 ]

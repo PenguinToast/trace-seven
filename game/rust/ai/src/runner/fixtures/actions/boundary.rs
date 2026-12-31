@@ -254,6 +254,76 @@ fn a_standing_bluff_does_not_keep_funding_blind_central_runs() {
 }
 
 #[test]
+fn success_income_alone_should_not_keep_replacing_a_dwindling_rd() {
+    for (identity, rig) in [
+        ("gabriel_santiago_consummate_professional", vec![]),
+        ("kate_mac_mccaffrey_digital_tinker", vec!["desperado"]),
+    ] {
+        let mut p = super::historical_damage::listed_position(
+            json!({
+                "clicks":1, "runner":{"identity":identity,"credits":10},
+                "corp":{"hand":["hedge_fund","project_atlas","project_atlas"]},
+                "rig":rig,
+                "servers":[{"id":"hq","ice":[{"id":"miraju","rezzed":true}]}]
+            }),
+            &[("miraju", 1), ("hedge_fund", 3), ("project_atlas", 2)],
+        );
+        // A payout still matters when the Corp cannot hold the pool.
+        p.game.corp.deck.truncate(3);
+        assert!(route_value(&p, "hq") > 0, "{identity}");
+        p.game.corp.deck.truncate(2);
+        assert_eq!(route_value(&p, "hq"), 0, "{identity}");
+        assert_ne!(p.pick().server.as_deref(), Some("hq"));
+        p.memory
+            .knowledge
+            .remember_public(&[], &["project_atlas", "project_atlas"]);
+        assert!(route_value(&p, "hq") > 0);
+    }
+}
+
+#[test]
+fn wait_out_an_unchanged_bluff_even_when_a_run_would_earn_credits() {
+    let mut p = super::historical_damage::listed_position(
+        json!({
+            "clicks":1,
+            "runner":{"identity":"gabriel_santiago_consummate_professional","credits":9},
+            "corp":{"hand":["hedge_fund","hedge_fund"]},
+            "servers":[{"id":"hq","ice":[{"id":"miraju","rezzed":true}]},
+                       {"id":"remote1","ice":[{"id":"ice_wall","rezzed":true}],
+                        "root":[{"id":"project_junebug","counters":{"advancement":5}}]}]
+        }),
+        &[
+            ("miraju", 1),
+            ("ice_wall", 1),
+            ("project_junebug", 1),
+            ("project_atlas", 1),
+            ("hedge_fund", 2),
+        ],
+    );
+    p.game.corp.deck.clear();
+    p.game.runner.deck.clear();
+    p.game.corp.points = p.game.goal - 2;
+    let first = p.observe();
+    p.memory.knowledge.observe(&first, ARCHITECT, true);
+    assert!(
+        Seat::new(&first, &p.memory, p.context())
+            .protect_last_draw()
+            .is_none()
+    );
+
+    // The Corp has passed a scoring opportunity without changing the remote.
+    p.game.turn += 1;
+    let pick = p.step();
+    assert_eq!(pick.kind, "credit", "target {:?}", pick.server);
+    settle(&mut p);
+    if p.game.winner.is_none() {
+        p.apply(Action::EndTurn);
+        settle(&mut p);
+    }
+    assert_eq!(p.game.winner, Some(Runner));
+}
+
+#[test]
 fn an_identified_agenda_still_matters_after_a_missed_score() {
     let mut p = access_position(json!({
         "clicks":1, "runner":{"credits":10},
