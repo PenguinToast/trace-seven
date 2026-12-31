@@ -2073,16 +2073,12 @@ impl Seat<'_> {
                     continue;
                 }
             }
-            // This row is free to pass precisely because we let it fire.
-            // Record it after removal, bypass and replacement, before
-            // dismissing rows that cannot stop the run.
-            if let Some(path) = result.as_deref_mut()
-                && self.break_would_divert(ice)
-            {
-                path.hq_returns += 1;
-            }
             let risk = self.ice_threat(ice);
             if risk == 0 {
+                // A break that would divert the run is deliberately omitted.
+                if let Some(path) = result.as_deref_mut() {
+                    path.hq_returns += self.hq_return_capacity(ice);
+                }
                 continue;
             }
             let allocated = allocation.as_ref().and_then(|plan| plan.layer(ice));
@@ -2189,6 +2185,29 @@ impl Seat<'_> {
                     };
                 }
                 continue;
+            }
+            if let Some(path) = result.as_deref_mut() {
+                let returns = self.exposed_hq_returns(
+                    self.server(site),
+                    ice,
+                    activation.as_ref().map(|(bill, _, _)| *bill),
+                    || {
+                        let cash = pool_left(budget, approach, &held);
+                        BreakWallet {
+                            cash,
+                            temporary: budget - cash,
+                            held: held.clone(),
+                            grip,
+                            clicks: approach.map_or(self.clicks, |a| a.clicks),
+                        }
+                    },
+                );
+                path.hq_returns += returns;
+                // Letting the shuffle fire saves the full break, but
+                // additional encounter rows still need their own answer.
+                if returns > 0 && !ice.subs.iter().any(|r| r.granted && r.unresolved()) {
+                    continue;
+                }
             }
             if fresh
                 && self.level == ARCHITECT
@@ -3017,9 +3036,9 @@ impl Seat<'_> {
         let mut traversal = (result.is_some()
             || optional_drain.is_some()
             || self.level == ARCHITECT
-                && layers
-                    .iter()
-                    .any(|ice| trace_passage::affects_breach(ice) || self.break_would_divert(ice)))
+                && layers.iter().any(|ice| {
+                    trace_passage::affects_breach(ice) || self.hq_return_capacity(ice) > 0
+                }))
         .then(alternatives::Traversal::default);
         let Some(mut after) = bypass
             .map(|(arrival, returns)| {

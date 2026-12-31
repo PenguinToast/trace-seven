@@ -179,6 +179,196 @@ fn a_blind_hq_run_should_not_supply_the_next_mandatory_draw() {
 }
 
 #[test]
+fn a_shuffle_can_hide_only_as_many_prizes_as_the_live_rows_allow() {
+    let hand = ["project_atlas", "hostile_takeover"];
+    let mut p = super::historical_damage::listed_position(
+        json!({
+            "clicks":1, "runner":{"credits":10,"hand":["inside_job"]},
+            "corp":{"hand":hand},
+            "servers":[{"id":"hq","ice":[{"id":"next_sapphire","rezzed":true}]},
+                       {"id":"archives","ice":[{"id":"next_bronze","rezzed":false}]}]
+        }),
+        &[
+            ("next_sapphire", 1),
+            ("next_bronze", 1),
+            ("project_atlas", 1),
+            ("hostile_takeover", 1),
+            ("hedge_fund", 3),
+        ],
+    );
+    p.game.runner.points = p.game.goal - 1;
+    p.game.corp.deck.truncate(2);
+    p.memory.knowledge.remember_public(&[], &hand);
+    assert!(route_value(&p, "hq") > 0);
+    p.game.server_mut("archives").unwrap().ice[0].rezzed = true;
+    assert_eq!(route_value(&p, "hq"), 0);
+
+    let v = p.observe();
+    let seat = Seat::new(&v, &p.memory, p.context());
+    let bypass = v.offers.iter().find(|a| a.kind == "play").unwrap();
+    assert!(seat.offered_route(bypass, "hq") > 0);
+    assert!(!seat.changes_known_pile(seat.server("hq"), bypass.id));
+}
+
+#[test]
+fn a_shuffle_can_keep_refilling_rd_beyond_the_last_hand() {
+    use trace7_rules::observation::{HqChange, RunEvent};
+    let p = super::historical_damage::listed_position(
+        json!({
+            "clicks":1,
+            "corp":{"hand":["hedge_fund","project_atlas","hostile_takeover"]},
+            "servers":[{"id":"hq","ice":[{"id":"next_sapphire","rezzed":true}]}]
+        }),
+        &[
+            ("next_sapphire", 1),
+            ("hedge_fund", 3),
+            ("project_atlas", 2),
+            ("hostile_takeover", 2),
+        ],
+    );
+    let mut v = p.observe();
+    v.corp.deck = 7;
+    v.corp_draws = 10;
+    v.corp_shuffles = 2;
+    v.runner.points = i64::from(p.game.goal - 1);
+    let value = |v: &Observation| Seat::new(v, &p.memory, p.context()).run("hq", 0);
+    let seen = HqChange::Seen(id("hedge_fund").unwrap());
+    v.hq_changes.recent = vec![(8, seen), (9, seen)];
+    v.run_events = vec![
+        RunEvent::Outcome {
+            server: "hq".into(),
+            success: true,
+            stopped_by_ice: false,
+        };
+        2
+    ];
+    assert_eq!(value(&v), 0, "two blind visits just replaced the draw");
+    v.corp_shuffles = 0;
+    assert!(
+        value(&v) > 0,
+        "two misses without shuffling are ordinary variance"
+    );
+    v.corp_shuffles = 2;
+    v.hq_changes.recent.push((10, HqChange::Arrived(None)));
+    assert!(value(&v) > 0, "an extra hidden arrival reopens the sample");
+    v.hq_changes.recent.pop();
+    v.hq_changes.recent[0].0 = 9;
+    assert!(value(&v) > 0, "multiaccess is a single sample period");
+    v.hq_changes.recent[0] = (8, HqChange::Seen(id("project_atlas").unwrap()));
+    assert!(value(&v) > 0, "a prize breaks the streak");
+    v.hq_changes.recent[0] = (8, seen);
+    v.run_events.pop();
+    assert!(value(&v) > 0, "reveals alone are insufficient");
+}
+
+#[test]
+fn a_replaced_or_spent_shuffle_does_not_change_the_breach() {
+    let p = access_position(json!({
+        "servers":[{"id":"hq","ice":[{"id":"next_sapphire","rezzed":true}]}]
+    }));
+    let v = p.observe();
+    let seat = Seat::new(&v, &p.memory, p.context());
+    let site = seat.server("hq");
+    assert!(seat.changes_known_pile(site, None));
+    for case in ["broken", "fired", "suppressed", "replaced"] {
+        let mut site = site.clone();
+        let ice = &mut site.ice[0];
+        let row = &mut ice.subs[2];
+        match case {
+            "broken" => row.broken = true,
+            "fired" => row.fired = true,
+            "suppressed" => ice.suppressed = true,
+            _ => {
+                row.effect = trace7_rules::observation::row::Consequence {
+                    damage: Some(1),
+                    ..Default::default()
+                }
+            }
+        }
+        assert!(!seat.changes_known_pile(&site, None), "{case}");
+    }
+}
+
+#[test]
+fn a_dynamic_shuffle_allows_a_full_rd_breach_and_a_funded_break() {
+    let mut p = super::historical_damage::listed_position(
+        json!({
+            "clicks":1, "runner":{"credits":10},
+            "corp":{"hand":["hedge_fund"]},
+            "rig":["r_d_interface","zu_13_key_master"],
+            "servers":[{"id":"rd","ice":[{"id":"next_sapphire","rezzed":true}]}]
+        }),
+        &[
+            ("next_sapphire", 1),
+            ("project_atlas", 1),
+            ("hedge_fund", 2),
+        ],
+    );
+    p.game.runner.points = p.game.goal - 2;
+    p.game.corp.deck.truncate(2);
+    p.memory.knowledge.remember_public(&["project_atlas"], &[]);
+    assert_eq!(route_value(&p, "rd"), 0);
+    p.game.runner.credits = 60;
+    assert!(
+        route_value(&p, "rd") > 0,
+        "a funded break protects the known top"
+    );
+    p.game.runner.credits = 10;
+    p.game.corp.deck.truncate(1);
+    assert!(
+        route_value(&p, "rd") > 0,
+        "two accesses cover the shuffled deck"
+    );
+}
+
+#[test]
+fn bypassing_one_shuffle_still_leaves_the_other_and_its_extra_rows() {
+    let p = access_position(json!({
+        "runner":{"credits":10,"hand":["inside_job"]},
+        "corp":{"hand":["project_atlas","hedge_fund","hostile_takeover"]},
+        "servers":[{"id":"hq","ice":[{"id":"next_sapphire","rezzed":true},
+                                    {"id":"next_sapphire","rezzed":true}]}]
+    }));
+    let v = p.observe();
+    let seat = Seat::new(&v, &p.memory, p.context());
+    let site = seat.server("hq");
+    let bypass = id("inside_job").unwrap();
+    assert_eq!(seat.hq_returns_on_path(site, None), 4);
+    assert_eq!(seat.hq_returns_on_path(site, Some(bypass)), 2);
+    let mut site = site.clone();
+    let mut stop = trace7_rules::observation::Row::default();
+    stop.granted = true;
+    stop.effect.end = Some("run");
+    stop.passage = trace7_rules::observation::row::Passage::EndRun;
+    site.ice[0].subs.push(stop);
+    assert!(seat.bypass_arrival(&site, bypass).is_none());
+}
+
+#[test]
+fn a_cheap_complete_break_still_needs_funding_before_it_protects_hq() {
+    let mut p = super::historical_damage::listed_position(
+        json!({
+            "clicks":1, "runner":{"credits":1},
+            "corp":{"hand":["project_atlas"]},
+            "rig":["amina"],
+            "servers":[{"id":"hq","ice":[{"id":"next_sapphire","rezzed":true}]}]
+        }),
+        &[
+            ("next_sapphire", 1),
+            ("project_atlas", 1),
+            ("hedge_fund", 2),
+        ],
+    );
+    p.game.corp.deck.truncate(2);
+    p.game.runner.points = p.game.goal - 2;
+    p.memory.knowledge.remember_public(&[], &["project_atlas"]);
+    // Amina breaks all three for two credits. Its refund comes later.
+    assert_eq!(route_value(&p, "hq"), 0);
+    p.game.runner.credits = 2;
+    assert!(route_value(&p, "hq") > 0);
+}
+
+#[test]
 fn a_remote_bluff_only_justifies_racing_a_refill_at_game_point() {
     let mut p = super::historical_damage::listed_position(
         json!({

@@ -167,6 +167,25 @@ impl<'a> Route<'a> {
                 }
             }
         }
+        let returns = self.actor.exposed_hq_returns(
+            self.site,
+            ice,
+            best.as_ref().map(|(_, _, _, price)| *price),
+            || BreakWallet {
+                cash: self.left.cash,
+                temporary: self.left.temporary,
+                held: self.carry.breaker_bank.clone(),
+                grip: self.left.hand,
+                clicks: self.left.clicks,
+            },
+        );
+        if returns > 0 {
+            self.hq_unknown = true;
+            self.hq_returns += returns;
+            if !ice.subs.iter().any(|r| r.granted && r.unresolved()) {
+                return true;
+            }
+        }
         if let Some(fee) = crate::tolls::row_tolls(&ice.subs)
             && best.as_ref().is_none_or(|(_, _, price, cost)| {
                 let bill = cost.estimate(

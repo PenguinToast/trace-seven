@@ -99,6 +99,10 @@ impl<'a> LayerCost<'a> {
         }
     }
 
+    pub(crate) fn breaker_print(self) -> Option<PrintId> {
+        self.activation.map(|a| a.user.print)
+    }
+
     pub(crate) fn total(self) -> i64 {
         self.pool
             + self.activation.map_or(0, |a| a.amount)

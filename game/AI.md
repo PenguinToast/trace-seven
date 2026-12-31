@@ -294,8 +294,29 @@ separate run rewards and urgent threats. The Runner can avoid triggering
 the refill by waiting, so the upgrade alone never rules out a win on
 the next mandatory draw.
 
-An ice subroutine can also [return cards from HQ to R&D](rust/ai/src/runner/selective.rs)
-before access. When passing it would keep the Corp drawing and Hard
+An ice subroutine can also [return cards from HQ to R&D](rust/ai/src/runner/passage.rs)
+before access. For NEXT Sapphire, count the rezzed NEXT cards the Runner
+can see across all servers. Each unresolved shuffle can move that many
+cards. A bypass skips only its own layer. A break protects the breach
+when the Runner can pay for it and would actually choose it under the
+[encounter spending rule](rust/ai/src/runner/selective.rs). An extra
+end-the-run subroutine still needs an answer.
+
+Count returns up to the size of HQ. If one agenda is known in HQ and
+the Corp can move one card, the Runner can no longer count on finding
+the agenda there. A shuffle also invalidates a read of the top of R&D.
+Project these changes only for the planned breach. Keep the Runner's
+actual knowledge until the Corp acts.
+
+Even when R&D is larger than HQ, a visit can replace the next mandatory
+draw. Hard backs off a shuffle it cannot prevent after two consecutive
+successful HQ runs and blank samples on both preceding Corp draw counts.
+This requires at least two observed R&D order changes. Multiple accesses
+after one draw do not establish a pattern. Seeing an agenda or an extra
+hidden card returning to HQ interrupts it. A prize that survives the
+shuffle still counts.
+
+When passing the ice would keep the Corp drawing and Hard
 can safely wait, a central upgrade only justifies the run if the Runner
 knows that copy and would remove it with the funds left at access.
 This uses the same trash tools, costs and reserves as a breach. A known

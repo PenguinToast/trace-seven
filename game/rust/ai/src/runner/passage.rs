@@ -505,14 +505,71 @@ impl Seat<'_> {
         Some((after, route.hq_returns))
     }
 
+    fn visible_rezzed_subtype(&self, subtype: &str) -> usize {
+        self.view
+            .servers
+            .iter()
+            .flat_map(|s| s.ice.iter().chain(&s.root))
+            .filter(|p| p.rezzed && p.ice_has_type(subtype))
+            .count()
+    }
+
+    /// The Corp chooses which HQ cards to hide before access. A forced
+    /// diversion leaves one return. Each live dynamic shuffle can move
+    /// one card per rezzed NEXT, including those on other servers.
+    pub(super) fn hq_return_capacity(&self, ice: &Seen) -> usize {
+        if self.level != ARCHITECT || self.corp() || !ice.rezzed || ice.suppressed {
+            return 0;
+        }
+        if self.break_would_divert(ice) {
+            return 1;
+        }
+        let rows = ice
+            .subs
+            .iter()
+            .filter(|row| row.unresolved() && row.effect.return_hq_to_rd)
+            .count();
+        if rows == 0 {
+            return 0;
+        }
+        rows * self.visible_rezzed_subtype("next")
+    }
+
+    /// Quoting a complete break does not mean we will spend our reserve
+    /// on it. Use the encounter decision with the funds reaching this layer.
+    pub(super) fn exposed_hq_returns(
+        &self,
+        site: &Server,
+        ice: &Seen,
+        bill: Option<LayerCost>,
+        wallet: impl FnOnce() -> BreakWallet,
+    ) -> usize {
+        let capacity = self.hq_return_capacity(ice);
+        if capacity > 0
+            && bill.is_some_and(|price| {
+                self.covers_shuffle(
+                    site,
+                    ice,
+                    wallet(),
+                    price.breaker_print(),
+                    price.total(),
+                    self.break_risk(ice) as f64 / 5.,
+                )
+            })
+        {
+            return 0;
+        }
+        capacity
+    }
+
     /// A speculative steal requires the card to survive every encounter.
     /// A bypass may skip only one of several copies on the way in.
     pub(super) fn hq_returns_on_path(&self, site: &Server, via: Option<PrintId>) -> usize {
         let count = site
             .ice
             .iter()
-            .filter(|ice| self.break_would_divert(ice))
-            .count();
+            .map(|ice| self.hq_return_capacity(ice))
+            .sum();
         if count == 0 {
             return 0;
         }

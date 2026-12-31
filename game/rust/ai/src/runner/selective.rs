@@ -344,7 +344,6 @@ impl Seat<'_> {
     /// mandatory draw. Value a credit-only break against the cash left
     /// after the known approach and steal, without spending the reserve.
     pub(crate) fn prevent_hq_return(&self, action: &Offer, fee: i64, worth: f64) -> bool {
-        use trace7_rules::cards::ice::{AfterBreak, BreakPayment};
         let Some(run) = &self.view.run else {
             return false;
         };
@@ -360,18 +359,46 @@ impl Seat<'_> {
                 .subs
                 .iter()
                 .any(|row| row.unresolved() && row.effect.return_hq_to_rd)
-            || !rules(action).and_then(|d| d.breaker).is_some_and(|b| {
+        {
+            return false;
+        }
+        let site = self.server(&run.server);
+        self.covers_shuffle(
+            site,
+            ice,
+            self.encounter_wallet(site),
+            action.ability_print(),
+            fee,
+            worth,
+        )
+    }
+
+    pub(super) fn covers_shuffle(
+        &self,
+        site: &Server,
+        ice: &Seen,
+        mut wallet: BreakWallet,
+        source: Option<PrintId>,
+        fee: i64,
+        worth: f64,
+    ) -> bool {
+        use trace7_rules::cards::ice::{AfterBreak, BreakPayment};
+        if !source
+            .and_then(definition)
+            .and_then(|d| d.breaker)
+            .is_some_and(|b| {
                 b.payment == BreakPayment::Credits && b.after_break == AfterBreak::Done
             })
         {
             return false;
         }
-        let site = self.server(&run.server);
+        if fee as f64 <= worth {
+            return true;
+        }
         let Some(slot) = site.ice.iter().position(|p| p.uid == ice.uid) else {
             return false;
         };
         let inner = &site.ice[..slot];
-        let mut wallet = self.encounter_wallet(site);
         // Charge the whole quote to the pool. A restricted credit might
         // belong to a different breaker on the remaining route.
         wallet.cash -= fee;

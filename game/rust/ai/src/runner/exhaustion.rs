@@ -209,6 +209,46 @@ impl Seat<'_> {
             && self.can_wait_out_refill()
     }
 
+    // A return can replace the mandatory draw well before R&D is small.
+    // Look for consecutive HQ successes with blank samples on both of
+    // the last two draws. Multiaccess in a single visit counts only once.
+    fn repeated_hq_misses(&self) -> bool {
+        use trace7_rules::observation::{HqChange, RunEvent};
+        let v = self.view;
+        if v.corp_shuffles < 2 {
+            return false;
+        }
+        let mut runs = v.run_events.iter().rev().filter_map(|event| match event {
+            RunEvent::Outcome {
+                server, success, ..
+            } => Some(*success && server == "hq"),
+            _ => None,
+        });
+        if runs.next() != Some(true) || runs.next() != Some(true) {
+            return false;
+        }
+        let mut samples = [false; 2];
+        for &(draws, change) in v.hq_changes.recent.iter().rev() {
+            let age = v.corp_draws.saturating_sub(draws);
+            if age > 2 {
+                break;
+            }
+            match change {
+                // Additional arrivals can introduce prizes beyond what
+                // the ice can hide. A known nonagenda cannot do that.
+                HqChange::Arrived(None) => return false,
+                HqChange::Seen(id) | HqChange::Arrived(Some(id))
+                    if id.card().kind == Kind::Agenda =>
+                {
+                    return false;
+                }
+                HqChange::Seen(_) if age > 0 => samples[age as usize - 1] = true,
+                _ => {}
+            }
+        }
+        samples == [true; 2]
+    }
+
     /// An encounter can replace the next draw on the way to either
     /// central. Check what survives before projecting away card titles.
     pub(super) fn would_sustain_on_passage(
@@ -218,7 +258,7 @@ impl Seat<'_> {
         quota: ProjectedAccess,
         via: Option<PrintId>,
     ) -> bool {
-        if returned == 0 || !self.can_cycle_hq() {
+        if returned == 0 || !(self.can_cycle_hq() || site.id == "hq" && self.repeated_hq_misses()) {
             return false;
         }
         let memory = &self.memory.knowledge;

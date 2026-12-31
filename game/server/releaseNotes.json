@@ -3028,5 +3028,12 @@
     "changes": [
       "If your browser translates the page, the board and controls now stay in place when a server’s run or install cost changes."
     ]
+  },
+  {
+    "id": "hard-hq-shuffles",
+    "title": "Runs on HQ",
+    "changes": [
+      "When choosing where to run in Hard Skirmish, the Runner bot now considers how many agendas the Corp could shuffle from HQ into R&D before access."
+    ]
   }
 ]

@@ -26,15 +26,7 @@ impl rez::Context for Forecast<'_, '_> {
             .count() as i16
     }
     fn rezzed_subtype(&self, subtype: &str) -> i16 {
-        let board = self
-            .run
-            .actor
-            .view
-            .servers
-            .iter()
-            .flat_map(|s| s.ice.iter().chain(&s.root))
-            .filter(|p| p.rezzed && p.ice_has_type(subtype))
-            .count();
+        let board = self.run.actor.visible_rezzed_subtype(subtype);
         let revealed = self
             .run
             .exposed

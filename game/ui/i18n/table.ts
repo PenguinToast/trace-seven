@@ -17,6 +17,26 @@ const lockdown = ['Confinament', 'Absperrung', 'Bloqueo', 'Urgence', 'Lockdown',
 const sameOrder = (s: string) => [s, s, s, s, s, s, s, s, s, s, s, s] as const
 
 export const table = messages({
+  'Runs on HQ': [
+    'Incursions a la SC', 'Runs auf HQ', 'Incursiones a la SC',
+    'Piratages du QG', 'Incursioni sul QG', 'HQへのラン',
+    'HQ에 대한 런', 'Włamy do KG', 'Corres ao QG',
+    'Забеги на HQ', '潜袭总部', '潛襲總部',
+  ],
+  'When choosing where to run in Hard Skirmish, the Runner bot now considers how many agendas the Corp could shuffle from HQ into R&D before access.': [
+    'A Escaramussa en mode Difícil, quan tria a quin servidor fer una incursió, la IA del Runner ara té en compte quants plans de la SC podria barrejar la Corporació amb les cartes de R+D abans de l’accés.',
+    'Im Gefecht auf „Schwer“ berücksichtigt die Runner-KI bei der Wahl des Run-Ziels jetzt, wie viele Agenden der Konzern vor dem Zugriff aus HQ in F&E mischen könnte.',
+    'En Escaramuza en Difícil, al elegir el objetivo de una incursión, la IA del Runner ahora tiene en cuenta cuántos planes de la SC podría barajar la Corporación en I+D antes del acceso.',
+    'En Escarmouche au niveau Difficile, pour choisir le serveur à pirater, l’IA du Runner tient désormais compte du nombre de Projets du QG que la Corpo pourrait mélanger dans la R&D avant l’accès.',
+    'In Schermaglia a livello Difficile, quando sceglie il bersaglio di un’incursione, l’IA del Runner ora tiene conto di quanti obiettivi del QG la Corp potrebbe mescolare nella R&S prima dell’accesso.',
+    '対AI戦の上級では、ランナーのAIがラン先を選ぶ際、アクセス前にコーポがHQから何枚の計画書をR&Dに加えてシャッフルできるかを考慮するようになりました。',
+    'AI 대전의 어려움 난이도에서 러너 AI는 이제 런을 할 서버를 고를 때 기업이 액세스 전에 HQ에서 아젠다를 몇 장이나 R&D에 넣고 섞을 수 있는지 고려합니다.',
+    'W Potyczce na trudnym poziomie SI Runnera przy wyborze celu włamu bierze teraz pod uwagę, ile projektów z KG Korporacja mogłaby wtasować do DBR przed uzyskaniem dostępu przez Runnera.',
+    'No Confronto em nível Difícil, ao escolher o alvo de um corre, a IA do Runner agora leva em conta quantas agendas do QG a Corp poderia embaralhar em P&D antes do acesso.',
+    'В «Схватке» на сложном уровне при выборе цели забега ИИ Бегущего теперь учитывает, сколько проектов из HQ Корпорация может замешать в R&D до получения доступа.',
+    '在人机对战的困难难度下，潜袭者 AI 现在选择潜袭目标时，会考虑公司能在读取前将多少张议案从总部洗入研发中心。',
+    '在人機對戰的困難難度下，潛襲者 AI 現在選擇潛襲目標時，會考慮公司能在讀取前將多少張議案從總部洗入研發中心。',
+  ],
   'Choosing a server': [
     'Triar un servidor', 'Server auswählen', 'Elegir un servidor',
     'Choisir un serveur', 'Scegliere un server', 'サーバーの選択',
