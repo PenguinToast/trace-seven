@@ -157,7 +157,7 @@ pub(crate) fn outside(g: &mut Game, target: trace7_cards::ice::Outside) -> Resul
     let Some(r) = g
         .run
         .as_ref()
-        .filter(|r| !r.off_run() && r.phase != Window::RunEnd)
+        .filter(|r| !r.is_interruption() && r.phase != Window::RunEnd)
     else {
         return Ok(());
     };

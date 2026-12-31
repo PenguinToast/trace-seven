@@ -75,6 +75,7 @@ pub(super) struct Route<'a> {
     gains: u8,
     used_basic: bool,
     tools: Vec<Account<'a>>,
+    increases: Increases,
     disappeared: Vec<&'a str>,
     exposed: Vec<(usize, PrintId)>,
     lock: Option<&'static str>,
@@ -144,6 +145,7 @@ impl<'a> Route<'a> {
             hq_unknown: false,
             hq_returns: 0,
             transient: live.is_some(),
+            increases: Increases::default(),
             first_leg: true,
             pass_hit: false,
             tools: actor
@@ -291,6 +293,7 @@ impl<'a> Route<'a> {
         route.via = None;
         route.source = None;
         route.transient = false;
+        route.increases.next_run();
         route.first_leg = false;
         route.leave();
         route.stopped = false;
@@ -552,7 +555,7 @@ impl Seat<'_> {
                     ice,
                     wallet(),
                     price.breaker_print(),
-                    price.total(),
+                    price,
                     self.break_risk(ice) as f64 / 5.,
                 )
             })

@@ -291,7 +291,7 @@ fn available(g: &Game, rule: RunnerPile) -> impl Iterator<Item = &Piece> {
                 p.id.card().kind == Kind::Ice
                     && g.run
                         .as_ref()
-                        .is_some_and(|r| r.rezzed_ice.contains(&p.uid))
+                        .is_some_and(|r| r.run_effects().rezzed_ice.contains(&p.uid))
             }
             TrashPassedIce => {
                 p.id.card().kind == Kind::Ice

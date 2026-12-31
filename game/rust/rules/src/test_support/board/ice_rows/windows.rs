@@ -16,8 +16,7 @@ pub(super) fn boosted(g: &mut Game, uid: Uid) {
     g.run
         .as_mut()
         .unwrap()
-        .active
-        .history
+        .break_history_mut()
         .strengthen(uid, 8)
         .unwrap();
 }

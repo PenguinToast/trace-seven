@@ -71,7 +71,7 @@ fn attacked_breach_can_suspend_for_two_central_accesses_without_their_roots() {
         .unwrap()
         .origin;
     for _ in 0..16 {
-        if g.run.as_ref().is_some_and(|r| r.off_run()) {
+        if g.run.as_ref().is_some_and(|r| r.is_interruption()) {
             break;
         }
         g.apply(Action::Continue).unwrap();
@@ -91,7 +91,7 @@ fn attacked_breach_can_suspend_for_two_central_accesses_without_their_roots() {
         assert_eq!(board["run"]["server"], "archives");
         assert_eq!(board["accessing"]["from"], server);
         let run = g.run.as_ref().unwrap();
-        assert!(run.off_run());
+        assert!(run.is_interruption());
         if server == "hq" {
             assert_eq!(run.known_hq(), [run.access.unwrap()]);
         } else {
@@ -101,7 +101,7 @@ fn attacked_breach_can_suspend_for_two_central_accesses_without_their_roots() {
     }
     assert_eq!(g.breached, ["archives", "hq", "rd"]);
     assert_eq!(g.ran.servers(), ["archives"]);
-    assert!(g.run.as_ref().is_none_or(|r| !r.off_run()));
+    assert!(g.run.as_ref().is_none_or(|r| !r.is_interruption()));
 }
 
 #[test]

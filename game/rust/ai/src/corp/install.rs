@@ -864,7 +864,7 @@ impl Seat<'_> {
         spent: &[&str],
     ) -> Option<Removal<'_>> {
         use trace7_rules::cards::eligibility::IceRemoval;
-        let strength = self.guard_strength(gate, room)?;
+        let strength = self.guard_strength(gate, room)? + self.encounter_adjustment(gate);
         let cash = self.contest_bank(3);
         let ready = || {
             self.rig()
@@ -872,9 +872,7 @@ impl Seat<'_> {
                 .filter_map(|p| Some((p, p.live_text()?)))
                 .flat_map(|(p, d)| d.timing.ice_removal.iter().map(move |&method| (p, method)))
         };
-        let protected = gate
-            .live_text()
-            .is_some_and(|d| d.modifiers.contains(&Modifier::CannotLower));
+        let protected = !gate.can_lower_in_encounter();
         let viruses: i64 = ready()
             .filter_map(|(p, m)| {
                 matches!(m, IceRemoval::ReducePerVirus).then_some(p.counters.virus)

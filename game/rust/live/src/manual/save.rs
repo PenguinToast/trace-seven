@@ -82,9 +82,10 @@ impl ManualMatch {
         write_offer(self.trusted_game(), action, out);
     }
 
-    pub fn write_execution_terms(&self, action: &Action, out: &mut Vec<u8>) {
+    pub fn write_execution_terms(&self, action: &Action, removals: usize, out: &mut Vec<u8>) {
         out.clear();
-        write_execution_terms(self.trusted_game(), action, out);
+        let terms = self.trusted_game().execution_terms_after(action, removals);
+        ciborium::into_writer(&terms, out).expect("bound offer");
     }
 
     /// Persist only the elected commitment, independently of live menu

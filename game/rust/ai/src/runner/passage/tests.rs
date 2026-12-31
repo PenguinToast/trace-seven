@@ -2,6 +2,7 @@
 //! pilot's own seat projection, public list and remembered disclosures.
 use super::*;
 mod replies;
+mod strength;
 use crate::tests::pilot::Pilot;
 use serde_json::{Value, json};
 use trace7_rules::{

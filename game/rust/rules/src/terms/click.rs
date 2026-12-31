@@ -38,6 +38,16 @@ pub struct ServerInstall {
     quote: Option<IcePrice>,
 }
 
+/// A particular installation, after the chosen removals. Keep the selected
+/// price for historical moves that recorded it before applying a waiver.
+/// A split has no charge until its allowance is allocated.
+pub struct ServerQuote<'a> {
+    pub incoming: Uid,
+    pub server: &'a str,
+    pub selected: i16,
+    pub credits: Option<i16>,
+}
+
 impl ServerInstall {
     fn ice(quote: Option<IcePrice>, minimum: i16) -> Self {
         Self {
@@ -90,12 +100,22 @@ impl Game {
     /// Private, signed alongside the executable action. Never send this object
     /// to a client: server replacements and host bindings use internal IDs.
     pub fn click_terms(&self, action: &Action) -> ClickTerms<'_> {
-        let fixed = match *action {
-            Action::Select(uid) => self.fixed_remote_install(uid),
-            _ => None,
-        };
+        // Encounter choices bind the firing ice and its own positional
+        // terms separately. An effect can fix a site before the player
+        // selects a copy, including a guaranteed new remote.
+        let fixed = self
+            .prompt
+            .and_then(|_| self.fixed_install(action))
+            .map(|(_, site, fee)| (site, fee));
+        let mut price = self.action_terms(action);
+        if let Some((_, fee)) = fixed
+            && fee > 0
+        {
+            // A mandatory tax is still owed on an empty row.
+            price.credits = Some(fee);
+        }
         ClickTerms {
-            price: self.action_terms(action),
+            price,
             servers: fixed
                 .map(|(site, _)| vec![site])
                 .or_else(|| self.offered_servers(action)),
@@ -185,6 +205,26 @@ impl Game {
             }
             _ => None,
         }
+    }
+
+    pub fn server_quote<'a>(
+        &'a self,
+        action: &'a Action,
+        removed: usize,
+    ) -> Option<ServerQuote<'a>> {
+        let (incoming, server, cost) = self.server_install(action)?;
+        let card = self.piece(incoming)?;
+        let selected = if removed > 0 && card.id.card().kind == Kind::Ice {
+            self.ice_price_after(server, cost, removed)?
+        } else {
+            cost
+        };
+        Some(ServerQuote {
+            incoming,
+            server,
+            selected,
+            credits: self.install_charge(card, selected),
+        })
     }
 
     /// The destination already includes any ordinary discount. A waiver

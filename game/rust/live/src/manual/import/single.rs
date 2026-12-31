@@ -209,13 +209,11 @@ struct Parent<'a> {
 /// Historical moves can carry the signed selection instead of the fixed
 /// charge after a waiver. Never substitute any other amount. A split
 /// without an allocation has no charge to put on a new recording.
-pub(super) fn install_credits(g: &Game, uid: u32, selected: i16, played: &Value) -> i16 {
-    if played["credits"] == selected {
-        return selected;
+pub(super) fn install_credits(quote: trace7_rules::terms::ServerQuote<'_>, played: &Value) -> i16 {
+    if played["credits"] == quote.selected {
+        return quote.selected;
     }
-    g.piece(uid)
-        .and_then(|p| g.install_charge(p, selected))
-        .unwrap_or(selected)
+    quote.credits.unwrap_or(quote.selected)
 }
 
 impl Parent<'_> {
@@ -239,10 +237,12 @@ impl Parent<'_> {
             }
             "install" => match a {
                 // A direct play carries its quote before replacements.
-                Action::Install { uid, cost, .. } => i64::from(install_credits(g, *uid, *cost, p)),
+                Action::Install {
+                    server: None, cost, ..
+                } => i64::from(*cost),
                 _ => g
-                    .server_install(a)
-                    .map(|(_, _, n)| i64::from(n))
+                    .server_quote(a, 0)
+                    .map(|quote| i64::from(install_credits(quote, p)))
                     .or_else(|| install_price(g, a).map(|(_, n)| i64::from(n)))
                     // The decision may still have a memory or host review.
                     // In that case the picker quotes the proposed install.

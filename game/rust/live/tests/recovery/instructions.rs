@@ -1342,3 +1342,11 @@ fn costs_stay_paid_on_fresh_copy_selection_and_restored_follow_up_questions() {
 fn partial_instructions_retain_paid_effects_targets_and_deferred_triggers() {
     super::verify_group(include_str!("partial-instructions.json"), 12);
 }
+
+/// These parents are constructed after the fixture has been bound. Open
+/// the breach with its current reduction, including zero. Omitting the
+/// snapshot would construct a pre-migration window only on the hot path.
+pub(super) fn open_breach(run: &mut serde_json::Value) {
+    run["active_breach"] =
+        serde_json::json!({"penalty":run["access_penalty"].as_u64().unwrap_or(0)});
+}

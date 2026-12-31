@@ -331,9 +331,7 @@ impl<'a> Aid<'a> {
         match self.benefit {
             // A trash only combines with reductions, never partial breaks.
             Benefit::Trash(_) | Benefit::Grant => false,
-            Benefit::Reduce(_) => !ice
-                .live_text()
-                .is_some_and(|d| d.modifiers.contains(&Modifier::CannotLower)),
+            Benefit::Reduce(_) => ice.can_lower_in_encounter(),
             Benefit::Break { restriction, .. } => {
                 if let Restriction::TraceBypass(_) = restriction {
                     return seat

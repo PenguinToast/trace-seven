@@ -8,7 +8,7 @@ use serde::Serialize;
 use trace7_live::manual::ReplyValue;
 use trace7_live::manual::{
     AccessReply, CorpChoice as Corp, FundingSource as Source, Game, Reply, RowOperation,
-    RunnerChoice as Runner, Side, cards::Effect, view::visit_slots,
+    RunnerChoice as Runner, Side, view::visit_slots,
 };
 
 struct Audience<'a> {
@@ -180,7 +180,7 @@ pub(in super::super::super) enum Intent {
         effect: &'static str,
     },
     Bid {
-        contest: &'static str,
+        contest: trace7_live::manual::Contest,
         credits: i16,
         source: Reference,
     },
@@ -235,6 +235,14 @@ impl Intent {
             targets: [target],
             purpose: g.recorded_selection(action),
         };
+        if let Some((uid, site, _)) = g.fixed_install(action) {
+            return Some(Self::Install {
+                card: audience.picked(action, uid),
+                host: None,
+                server: Some(site.to_owned()),
+                price: price(),
+            });
+        }
         if let Some(pick) = g.row_choice(action) {
             let ice = card(pick.ice);
             return Some(match pick.operation {
@@ -279,6 +287,13 @@ impl Intent {
                     mode: Some(mode),
                     price,
                 },
+            });
+        }
+        if let Some(bid) = g.bid(action) {
+            return Some(Self::Bid {
+                contest: bid.contest,
+                credits: bid.credits,
+                source: card(bid.source),
             });
         }
         if let Some(reply) = g.reply(action) {
@@ -410,19 +425,6 @@ impl Intent {
             Action::Name(id) | Action::CorpChoice(Corp::Reverse(id)) => pick(Reference::print(*id)),
             Action::Runner(Runner::Reveal(uid)) | Action::CorpChoice(Corp::Revealed(uid)) => {
                 pick(Reference::print(g.piece(*uid)?.id))
-            }
-            Action::Bid(n) => {
-                let prompt = g.prompt?;
-                let contest = if matches!(prompt.effect, Effect::Psi(_)) {
-                    "psi"
-                } else {
-                    "trace"
-                };
-                Self::Bid {
-                    contest,
-                    credits: *n,
-                    source: card(prompt.source),
-                }
             }
             Action::Funding(n) => {
                 let funding = g.funding.as_ref()?;

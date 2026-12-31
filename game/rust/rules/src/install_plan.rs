@@ -18,12 +18,14 @@ impl Game {
     /// distinct from the full waiver for inward installation.
     pub fn fixed_install(&self, action: &Action) -> Option<(Uid, &str, i16)> {
         match *action {
-            Action::Select(uid) => {
+            Action::Select(uid) if self.side == Side::Corp && self.phase != Phase::Replace => {
                 let (server, cost) = if self.prompt.is_some() {
                     self.fixed_remote_install(uid)
                         .or_else(|| self.fixed_order_install(uid))?
-                } else {
+                } else if self.phase == Phase::Run {
                     self.fixed_ice_install()?
+                } else {
+                    return None;
                 };
                 Some((uid, server, cost))
             }
@@ -47,18 +49,7 @@ impl Game {
                 server: Some(site),
                 cost,
             } => Some((*uid, site, *cost)),
-            Action::Select(uid) => {
-                let (site, price) = self
-                    .fixed_ice_install()
-                    .or_else(|| self.fixed_remote_install(*uid))
-                    .or_else(|| self.fixed_new_install(*uid))?;
-                Some((*uid, site, price))
-            }
-            Action::Encounter(run::Choice::InstallIce(uid)) => {
-                let (site, _) = self.inward_ice_install()?;
-                Some((*uid, site, 0))
-            }
-            _ => None,
+            _ => self.fixed_install(first),
         }
     }
 
@@ -159,8 +150,7 @@ impl Game {
         // An effect choosing the card for a fixed remote can replace
         // root cards too. Only an encounter's ice-only offer has its own
         // positional contract.
-        let (required, charge) = if matches!(first, Action::Install { .. })
-            || matches!(first, Action::Select(_) if self.fixed_ice_install().is_none())
+        let (required, charge) = if matches!(first, Action::Install { .. }) || self.prompt.is_some()
         {
             let terms = self.server_placement(incoming, site, price);
             let quote = terms.server.ok_or(INVALID)?;

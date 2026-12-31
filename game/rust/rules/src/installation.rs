@@ -2,6 +2,54 @@
 //! public handle. Its installation ends on departure, even during a pause.
 use crate::{Game, Piece, Uid};
 use serde::{Deserialize, Serialize};
+use std::num::NonZeroU32;
+
+/// An effect can retain a fact about an installation after that installation
+/// has left play. Retiring its reference preserves the slot (and therefore
+/// row ordinals, pass counts and target locks) without a selectable target.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum InstallationRef {
+    Live(NonZeroU32),
+    Retired,
+}
+
+impl InstallationRef {
+    pub(crate) fn bind(uid: Uid) -> Self {
+        Self::Live(NonZeroU32::new(uid).expect("an installation cannot be the Corp identity"))
+    }
+
+    pub(crate) fn uid(self) -> Option<Uid> {
+        match self {
+            Self::Live(uid) => Some(uid.get()),
+            Self::Retired => None,
+        }
+    }
+
+    pub(crate) fn retire(&mut self, uid: Uid) {
+        if self.uid() == Some(uid) {
+            *self = Self::Retired;
+        }
+    }
+}
+
+// Named saves encode a retired reference as zero, the Corp identity's UID.
+// The identity can neither be installed nor supply an installation-bound effect.
+impl Serialize for InstallationRef {
+    fn serialize<S: serde::Serializer>(
+        &self,
+        serializer: S,
+    ) -> std::result::Result<S::Ok, S::Error> {
+        self.uid().unwrap_or_default().serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for InstallationRef {
+    fn deserialize<D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> std::result::Result<Self, D::Error> {
+        Ok(NonZeroU32::new(Uid::deserialize(deserializer)?).map_or(Self::Retired, Self::Live))
+    }
+}
 
 /// An address for rules that require the original installation. Physical
 /// references used for transfers and attribution remain valid across moves.
@@ -163,5 +211,62 @@ impl From<InstallationId> for Saved {
             0 => Self::Original(id.uid),
             n => Self::Later(id.uid, n),
         }
+    }
+}
+
+/// Each use earns one point for the rest of the turn. Only the variable
+/// part depends on the original source. Moving the target in play keeps
+/// the entire grant, losing it removes both parts. Tuple encoding keeps
+/// the existing saved pair of card numbers (zero means retired).
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(from = "(Uid, InstallationRef)", into = "(Uid, InstallationRef)")]
+pub(crate) struct PowerBoost {
+    target: Uid,
+    source: InstallationRef,
+}
+
+impl From<(Uid, InstallationRef)> for PowerBoost {
+    fn from((target, source): (Uid, InstallationRef)) -> Self {
+        Self { target, source }
+    }
+}
+
+impl From<PowerBoost> for (Uid, InstallationRef) {
+    fn from(grant: PowerBoost) -> Self {
+        (grant.target, grant.source)
+    }
+}
+
+impl PowerBoost {
+    pub(crate) fn new(ice: Uid, source: Uid) -> Self {
+        Self {
+            target: ice,
+            source: InstallationRef::bind(source),
+        }
+    }
+
+    pub(crate) fn forget(&mut self, uid: Uid) -> bool {
+        self.source.retire(uid);
+        self.target != uid
+    }
+
+    pub(crate) fn bind(&mut self, servers: &[crate::Server]) {
+        if let Some(uid) = self.source.uid()
+            && !servers.iter().flat_map(|s| &s.root).any(|p| p.uid == uid)
+        {
+            self.source.retire(uid);
+        }
+    }
+
+    pub(crate) fn bonus(self, g: &Game, target: Uid) -> i16 {
+        if self.target != target {
+            return 0;
+        }
+        let power = self
+            .source
+            .uid()
+            .and_then(|id| g.corp_targets().find(|p| p.uid == id))
+            .map_or(0, |p| p.power);
+        power.saturating_add(1)
     }
 }

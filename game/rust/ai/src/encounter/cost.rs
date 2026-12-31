@@ -5,6 +5,8 @@ use crate::runner::BreakCost;
 #[derive(Clone, Copy)]
 struct Activation<'a> {
     user: Payer<'a>,
+    increase: i64,
+    retire: bool,
     amount: i64,
     stealth: i64,
 }
@@ -51,6 +53,8 @@ impl<'a> LayerCost<'a> {
             install: None,
             pool: price.ordinary,
             activation: Some(Activation {
+                increase: price.increase,
+                retire: price.retire,
                 user: Payer {
                     print,
                     uid,
@@ -67,12 +71,15 @@ impl<'a> LayerCost<'a> {
     }
 
     pub(crate) fn offered(ice: &'a Seen, action: &'a Offer, credits: i64) -> Self {
-        Self::activations(
-            ice,
-            action.id,
-            action.card.as_deref(),
-            BreakCost::paid(credits),
-        )
+        let mut price = BreakCost::paid(credits);
+        price.increase = action
+            .break_quote
+            .as_ref()
+            .and_then(|q| q.pump)
+            .map_or(action.full_break_strength, |(n, ..)| {
+                action.pump_strength * i64::from(n)
+            });
+        Self::activations(ice, action.id, action.card.as_deref(), price)
     }
 
     pub(crate) fn eligible(self, held: &AbilityFunds) -> bool {
@@ -101,6 +108,15 @@ impl<'a> LayerCost<'a> {
 
     pub(crate) fn breaker_print(self) -> Option<PrintId> {
         self.activation.map(|a| a.user.print)
+    }
+
+    pub(crate) fn increase(self) -> Option<(Payer<'a>, i64, bool)> {
+        let activation = self.activation?;
+        (activation.increase > 0).then_some((
+            activation.user,
+            activation.increase,
+            activation.retire,
+        ))
     }
 
     pub(crate) fn total(self) -> i64 {

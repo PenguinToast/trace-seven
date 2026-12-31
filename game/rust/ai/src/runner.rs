@@ -4,6 +4,8 @@ mod access;
 pub(crate) use access::TrashQuote;
 pub(crate) mod access_trace;
 mod allocation;
+mod strength;
+pub(crate) use strength::Increases;
 mod alternatives;
 mod retention;
 mod selection;
@@ -208,11 +210,13 @@ fn route_rank(cents: i64) -> i64 {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct BreakCost {
     pub(crate) credits: i64,
+    /// Strength actually purchased, including overage from the final pump.
+    pub(crate) increase: i64,
     pub(crate) ordinary: i64,
     pub(crate) stealth: i64,
     power: i64,
     pub(crate) virus: i64,
-    retire: bool,
+    pub(crate) retire: bool,
     pub(crate) grip: i64,
     /// Consumes this copy’s once-per-turn subtype change.
     subtype: bool,
@@ -237,6 +241,7 @@ impl BreakCost {
 
 #[derive(Clone, Copy, Default)]
 struct EarlierBreaks<'a> {
+    increase: i64,
     run_event: bool,
     successful: bool,
     installation_host: Option<&'a str>,
@@ -502,13 +507,6 @@ impl Seat<'_> {
         self.view.servers.iter().flat_map(|s| &s.ice)
     }
 
-    fn encounter_strength(&self, ice: &Seen) -> i64 {
-        ice.strength
-            .or_else(|| printed(ice)?.strength.map(i64::from))
-            .unwrap_or_default()
-            + ice.encounter_delta
-    }
-
     pub(super) fn breaker_price(&self, tool: &Seen, ice: &Seen) -> Option<i64> {
         let strength = self.encounter_strength(ice);
         self.breaker_price_at(tool, ice, strength, self.breaks_needed(ice))
@@ -533,7 +531,27 @@ impl Seat<'_> {
         strength: i64,
         rows: usize,
     ) -> Option<BreakCost> {
-        let quote = self.break_cost(tool, ice, strength, rows, EarlierBreaks::default())?;
+        self.breaker_quote_after(tool, ice, strength, rows, 0)
+    }
+
+    pub(crate) fn breaker_quote_after(
+        &self,
+        tool: &Seen,
+        ice: &Seen,
+        strength: i64,
+        rows: usize,
+        increase: i64,
+    ) -> Option<BreakCost> {
+        let quote = self.break_cost(
+            tool,
+            ice,
+            strength,
+            rows,
+            EarlierBreaks {
+                increase,
+                ..Default::default()
+            },
+        )?;
         self.funded_break(tool, quote)
     }
 
@@ -550,14 +568,27 @@ impl Seat<'_> {
         grip: i64,
         run_event: bool,
     ) -> Option<BreakCost> {
+        self.attack_break_after(tool, ice, grip, run_event, 0)
+    }
+
+    pub(crate) fn attack_break_after(
+        &self,
+        tool: &Seen,
+        ice: &Seen,
+        grip: i64,
+        run_event: bool,
+        increase: i64,
+    ) -> Option<BreakCost> {
+        let new_run = self.view.run.is_none() || !self.access_scope.current_run();
         let quote = self.break_cost_with_grip(
             tool,
             ice,
-            self.encounter_strength(ice),
+            self.ice_strength_for(ice, new_run),
             self.breaks_needed(ice),
             EarlierBreaks {
+                increase,
                 run_event,
-                new_run: true,
+                new_run,
                 ..Default::default()
             },
             grip,
@@ -650,17 +681,7 @@ impl Seat<'_> {
             return None;
         }
         let defending = i16::try_from(strength).ok()?;
-        let start = i16::try_from(
-            tool.strength
-                .or_else(|| printed(tool)?.strength.map(i64::from))
-                .unwrap_or_default(),
-        )
-        .ok()?;
-        let start = if prior.new_run {
-            i64::from(start) - tool.temporary_strength
-        } else {
-            i64::from(start)
-        };
+        let start = self.breaker_strength_for(tool, ice, prior);
         let gap = (i64::from(defending) - start).max(0);
         let current = !prior.new_run && self.access_scope.current_run();
         let tax = || self.view.projected_breaker_tax(ice, current);
@@ -680,12 +701,14 @@ impl Seat<'_> {
                 let n = i64::from(power).max(1);
                 let boosts = ((gap + n - 1) / n - 1).max(0);
                 let batches = (rows + n - 1) / n;
-                Some(BreakCost::activation(
-                    (boosts + batches) * (minimum + fee),
-                    n as usize,
-                ))
+                let mut price =
+                    BreakCost::activation((boosts + batches) * (minimum + fee), n as usize);
+                price.increase = (boosts + batches) * n;
+                Some(price)
             } else {
-                Some(BreakCost::activation(gap.max(rows) + fee, rows as usize))
+                let mut price = BreakCost::activation(gap.max(rows) + fee, rows as usize);
+                price.increase = gap.max(rows);
+                Some(price)
             };
         }
         let stealth_break = d.abilities.iter().find_map(|a| a.stealth_break());
@@ -775,6 +798,7 @@ impl Seat<'_> {
                 })?;
             return Some(BreakCost {
                 credits: pump + price,
+                increase: boosts * amount,
                 stealth: stealth_pumps,
                 ..Default::default()
             });
@@ -808,6 +832,7 @@ impl Seat<'_> {
             capacity,
         );
         price.ordinary = extra;
+        price.increase = boosts * amount;
         price.stealth = stealth_pumps
             + if stealth_break.is_some() {
                 activations
@@ -885,7 +910,7 @@ impl Seat<'_> {
 
     fn quoted_layer<'a>(&'a self, ice: &'a Seen, goal: BreakGoal) -> Option<LayerCost<'a>> {
         let rows = self
-            .row_bills(ice, self.view.runner.hand_size as i64, goal)
+            .row_bills(ice, self.view.runner.hand_size as i64, goal, None)
             .min_by_key(|bill| bill.total())?;
         Some(LayerCost::enter(ice).plus(rows))
     }
@@ -947,7 +972,9 @@ impl Seat<'_> {
     }
 
     fn row_price_with_grip(&self, ice: &Seen, grip: i64, goal: BreakGoal) -> Option<i64> {
-        self.row_bills(ice, grip, goal).map(LayerCost::total).min()
+        self.row_bills(ice, grip, goal, None)
+            .map(LayerCost::total)
+            .min()
     }
 
     pub(crate) fn funded_rows<'a>(
@@ -964,11 +991,21 @@ impl Seat<'_> {
     }
 
     pub(crate) fn tool_bill<'a>(&self, ice: &'a Seen, tool: &'a Seen) -> Option<LayerCost<'a>> {
-        let cost = self.breaker_quote_at(
+        self.tool_bill_after(ice, tool, 0)
+    }
+
+    fn tool_bill_after<'a>(
+        &self,
+        ice: &'a Seen,
+        tool: &'a Seen,
+        increase: i64,
+    ) -> Option<LayerCost<'a>> {
+        let cost = self.breaker_quote_after(
             tool,
             ice,
             self.encounter_strength(ice),
             self.breaks_needed(ice),
+            increase,
         )?;
         Some(LayerCost::ability(ice, tool, cost))
     }
@@ -980,7 +1017,18 @@ impl Seat<'_> {
         goal: BreakGoal,
         held: &AbilityFunds,
     ) -> Option<LayerCost<'a>> {
-        self.row_bills(ice, grip, goal)
+        self.row_bill_after(ice, grip, goal, held, &Increases::default())
+    }
+
+    pub(crate) fn row_bill_after<'a>(
+        &'a self,
+        ice: &'a Seen,
+        grip: i64,
+        goal: BreakGoal,
+        held: &AbilityFunds,
+        gains: &Increases,
+    ) -> Option<LayerCost<'a>> {
+        self.row_bills(ice, grip, goal, Some(gains))
             .filter(|bill| bill.eligible(held))
             .min_by_key(|bill| (bill.ordinary(held), bill.total()))
     }
@@ -990,13 +1038,15 @@ impl Seat<'_> {
         ice: &'a Seen,
         grip: i64,
         goal: BreakGoal,
+        gains: Option<&Increases>,
     ) -> impl Iterator<Item = LayerCost<'a>> {
         let strength = self.encounter_strength(ice);
         let rows = self.breaks_needed(ice);
         self.rig()
             .filter(move |p| goal.allows(*p))
             .filter_map(move |p| {
-                let cost = self.breaker_quote_at(p, ice, strength, rows)?;
+                let cost =
+                    self.breaker_quote_after(p, ice, strength, rows, gains.map_or(0, |s| s.on(p)))?;
                 (cost.grip <= grip).then(|| LayerCost::ability(ice, p, cost))
             })
             .chain(self.accessory_price(ice).map(LayerCost::bypass))
@@ -1584,7 +1634,7 @@ impl Seat<'_> {
         mut grip: i64,
         rez_tax: i64,
         mut approach: Option<routes::Entry<'p>>,
-        carried: Option<AbilityFunds>,
+        carried: Option<(AbilityFunds, Increases)>,
         goal: BreakGoal,
         mut result: Option<&mut alternatives::Traversal>,
     ) -> Option<Approach> {
@@ -1598,8 +1648,8 @@ impl Seat<'_> {
         }
         let remote = !matches!(site, "hq" | "rd" | "archives");
         let fresh = carried.is_none();
-        let mut held = carried.unwrap_or_else(|| {
-            if self.level == ARCHITECT {
+        let (mut held, mut increases) = carried.unwrap_or_else(|| {
+            let bank = if self.level == ARCHITECT {
                 self.accounts_after(
                     self.server(site),
                     approach.and_then(|e| e.setup.install),
@@ -1609,7 +1659,8 @@ impl Seat<'_> {
                 .program
             } else {
                 AbilityFunds::default()
-            }
+            };
+            (bank, Increases::default())
         });
         let program = held.total();
         if fresh && approach.is_some() && self.level == ARCHITECT {
@@ -1688,37 +1739,42 @@ impl Seat<'_> {
             *budget = cash + temporary;
             Some(paid)
         };
-        let allocate =
-            |passed, grip, funds: i64, held: &AbilityFunds, arrival: Option<routes::Entry>| {
-                let cash = pool_left(funds, arrival, held);
-                let balances = RouteFunds::new(cash, funds - cash, held.clone());
-                self.allocate_prepared(
-                    encounters
-                        .clone()
-                        .skip(passed)
-                        .filter_map(|(ice, skip, dormant)| {
-                            let overpriced = !ice.rezzed
-                                && rez_tax > 0
-                                && ice.print().is_some_and(|id| {
-                                    ice.rez_cost
-                                        .unwrap_or_else(|| i64::from(id.card().cost.unwrap_or(0)))
-                                        + rez_tax
-                                        > self.opening_bank()
-                                });
-                            (!skip && !overpriced && !dormant).then_some(ice)
-                        }),
-                    grip,
-                    if arrival.is_some() {
-                        allocation::Bank::Launch(self.server(site), &balances)
-                    } else {
-                        allocation::Bank::Passage(&balances)
-                    },
-                    arrival.map_or(self.clicks, |entry| entry.clicks),
-                    install,
-                    goal,
-                )
-            };
-        let mut planned = allocate(0, grip, budget, &held, approach);
+        let allocate = |passed,
+                        grip,
+                        funds: i64,
+                        held: &AbilityFunds,
+                        increases: &Increases,
+                        arrival: Option<routes::Entry>| {
+            let cash = pool_left(funds, arrival, held);
+            let mut balances = RouteFunds::new(cash, funds - cash, held.clone());
+            balances.increases.clone_from(increases);
+            self.allocate_prepared(
+                encounters
+                    .clone()
+                    .skip(passed)
+                    .filter_map(|(ice, skip, dormant)| {
+                        let overpriced = !ice.rezzed
+                            && rez_tax > 0
+                            && ice.print().is_some_and(|id| {
+                                ice.rez_cost
+                                    .unwrap_or_else(|| i64::from(id.card().cost.unwrap_or(0)))
+                                    + rez_tax
+                                    > self.opening_bank()
+                            });
+                        (!skip && !overpriced && !dormant).then_some(ice)
+                    }),
+                grip,
+                if arrival.is_some() {
+                    allocation::Bank::Launch(self.server(site), &balances)
+                } else {
+                    allocation::Bank::Passage(&balances)
+                },
+                arrival.map_or(self.clicks, |entry| entry.clicks),
+                install,
+                goal,
+            )
+        };
+        let mut planned = allocate(0, grip, budget, &held, &increases, approach);
         if let Some(plan) = &planned {
             consumed_removals.extend(plan.trashes());
         }
@@ -1884,7 +1940,7 @@ impl Seat<'_> {
                     ice,
                     1,
                     budget,
-                    self.row_bill(ice, grip, goal, &held),
+                    self.row_bill_after(ice, grip, goal, &held, &increases),
                     &held,
                 )
                 && bypasses
@@ -1909,9 +1965,9 @@ impl Seat<'_> {
             {
                 let normal = allocation
                     .as_ref()
-                    .and_then(|plan| plan.layer(ice))
+                    .and_then(|plan| plan.layer_after(ice, &increases))
                     .map_or_else(
-                        || self.row_bill(ice, grip, goal, &held),
+                        || self.row_bill_after(ice, grip, goal, &held, &increases),
                         |step| step.map(|p| p.bill(ice)),
                     );
                 if self.paid_bypass_worth(site, ice, normal, fee, &held) {
@@ -1990,16 +2046,17 @@ impl Seat<'_> {
                     .rig()
                     .chain(tool)
                     .filter(|tool| printed(*tool).is_some_and(|c| c.has_subtype("decoder")))
-                    .filter_map(|tool| self.tool_bill(ice, tool))
+                    .filter_map(|tool| self.tool_bill_after(ice, tool, increases.on(tool)))
                     .min_by_key(|bill| (bill.ordinary(&held), bill.total()))?;
                 pay(price, &mut budget, &mut held, &mut approach)?;
+                increases.buy(self, price, self.access_scope.current_run());
                 continue;
             }
             if Self::pass_without_decoder(ice)
                 && !self.rig().chain(tool).any(|p| {
                     printed(p).is_some_and(|c| c.has_subtype("decoder"))
                         && self
-                            .tool_bill(ice, p)
+                            .tool_bill_after(ice, p, increases.on(p))
                             .is_some_and(|bill| bill.ordinary(&held) <= budget)
                 })
             {
@@ -2021,7 +2078,7 @@ impl Seat<'_> {
                     .map(|n| &active.ice[n])
                     && let Some((_, swap)) = self.shift_past(ice, inner)
                     && self
-                        .row_bill(ice, grip, goal, &held)
+                        .row_bill_after(ice, grip, goal, &held, &increases)
                         .is_some_and(|bill| bill.ordinary(&held) + swap <= budget)
                 {
                     slid = true;
@@ -2040,7 +2097,9 @@ impl Seat<'_> {
             // Its fallback must not spend the run event already played,
             // or a grip card lost on an outer layer.
             let arriving = grip;
-            let row_bill = || *price.get_or_init(|| self.row_bill(ice, arriving, goal, &held));
+            let row_bill = || {
+                *price.get_or_init(|| self.row_bill_after(ice, arriving, goal, &held, &increases))
+            };
             let row_price = || row_bill().map(|bill| bill.ordinary(&held));
             if (extra_rows.is_some()
                 || grants
@@ -2061,14 +2120,14 @@ impl Seat<'_> {
                 if passage::encounters::payment_lock(ice) {
                     // An unbroken payment lock leaves credits in the account
                     // but prevents spending them on an inner layer or steal.
-                    if row_bill()
-                        .and_then(|bill| pay(bill, &mut budget, &mut held, &mut approach))
-                        .is_none()
+                    if let Some(bill) = row_bill()
+                        && pay(bill, &mut budget, &mut held, &mut approach).is_some()
                     {
+                        increases.buy(self, bill, self.access_scope.current_run());
+                        unbroken = false;
+                    } else {
                         budget = 0;
                         held = AbilityFunds::default();
-                    } else {
-                        unbroken = false;
                     }
                     continue;
                 }
@@ -2081,16 +2140,19 @@ impl Seat<'_> {
                 }
                 continue;
             }
-            let allocated = allocation.as_ref().and_then(|plan| plan.layer(ice));
+            let allocated = allocation
+                .as_ref()
+                .and_then(|plan| plan.layer_after(ice, &increases));
             let setup = tool
                 .filter(|p| goal.allows(*p))
                 .filter(|_| install.is_none() || allocated.is_none())
                 .and_then(|payer| {
-                    let p = self.breaker_quote_at(
+                    let p = self.breaker_quote_after(
                         payer,
                         ice,
                         self.encounter_strength(ice),
                         self.breaks_needed(ice),
+                        increases.on(payer),
                     )?;
                     // Never discard the card we just installed.
                     (self.level != ARCHITECT || install.is_none() || p.grip == 0)
@@ -2114,7 +2176,9 @@ impl Seat<'_> {
                 .min_by_key(|(bill, _)| expense(*bill, budget))
                 .map(|(bill, payment)| (bill, payment, None))
                 .or_else(|| {
-                    let (bill, route) = emergency.as_ref()?.quote(self, ice, site, &held)?;
+                    let (bill, route) = emergency
+                        .as_ref()?
+                        .quote(self, ice, site, &held, &increases)?;
                     Some((bill, None, Some(route)))
                 });
             let price = breaker.as_ref().map(|(bill, _, _)| bill.total());
@@ -2197,6 +2261,7 @@ impl Seat<'_> {
                             cash,
                             temporary: budget - cash,
                             held: held.clone(),
+                            increases: increases.clone(),
                             grip,
                             clicks: approach.map_or(self.clicks, |a| a.clicks),
                         }
@@ -2225,6 +2290,7 @@ impl Seat<'_> {
                         cash: entry.cash.min(budget),
                         temporary: (budget - entry.cash).max(0),
                         held: held.clone(),
+                        increases: increases.clone(),
                         grip,
                         clicks: entry.clicks,
                     },
@@ -2237,6 +2303,7 @@ impl Seat<'_> {
                 entry.cash = result.left.cash;
                 budget = entry.cash + result.left.temporary;
                 held = result.left.held;
+                increases = result.left.increases;
                 grip = result.left.grip;
                 drained += result.loss;
                 continue;
@@ -2262,6 +2329,7 @@ impl Seat<'_> {
                                 cash: budget - temporary,
                                 temporary,
                                 held: held.clone(),
+                                increases: increases.clone(),
                                 grip,
                                 clicks: approach.as_ref().map_or(self.clicks, |e| e.clicks),
                             };
@@ -2280,7 +2348,7 @@ impl Seat<'_> {
                 // Paying the outer toll releases cards reserved for
                 // its break. No activations have consumed counters yet.
                 if position == 0 && cards > 0 && self.level == ARCHITECT {
-                    planned = allocate(1, grip, budget, &held, approach);
+                    planned = allocate(1, grip, budget, &held, &increases, approach);
                     consumed_removals.clear();
                     if let Some(plan) = &planned {
                         consumed_removals.extend(plan.trashes());
@@ -2414,6 +2482,7 @@ impl Seat<'_> {
                     let mut pool = entry.cash.min(budget).max(0);
                     let mut temporary = budget - pool;
                     bill.pay_from(&mut pool, &mut temporary, &mut held)?;
+                    increases.buy(self, bill, self.access_scope.current_run());
                     if let Some(route) = bought {
                         emergency = Some(route);
                     }
@@ -2463,6 +2532,7 @@ impl Seat<'_> {
                     return None;
                 }
                 let paid = pay(bill, &mut budget, &mut held, &mut approach)?;
+                increases.buy(self, bill, self.access_scope.current_run());
                 if let Some(route) = bought {
                     emergency = Some(route);
                 }

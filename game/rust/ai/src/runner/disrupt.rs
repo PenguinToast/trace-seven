@@ -64,7 +64,7 @@ pub(crate) fn removal(ice: &Seen, strength: i64, source: &Seen) -> Option<(i64, 
     if strength <= maximum {
         return Some((price, 0));
     }
-    if protected(Modifier::CannotLower) {
+    if !ice.can_lower_in_encounter() {
         return None;
     }
     d.abilities.iter().enumerate().find_map(|(i, a)| {

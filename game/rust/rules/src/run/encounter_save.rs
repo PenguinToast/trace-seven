@@ -1,10 +1,41 @@
 //! Named saves combine run history with active allowances. Suspended
 //! encounters have always stored only their own allowances.
 use super::{
-    ActiveEncounter, EncounterState,
+    EncounterState, Run,
     breakers::{Allowances, History},
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+/// Raw history is private to the storage boundary. The live encounter
+/// owns its allowances, while all windows borrowing an attack share its
+/// history. Never move that history when suspending an encounter.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct ActiveEncounter {
+    pub(super) current: EncounterState,
+    history: History,
+}
+
+impl Run {
+    pub(crate) fn break_history(&self) -> &History {
+        &self.run_effects().active.history
+    }
+
+    pub(crate) fn break_history_mut(&mut self) -> &mut History {
+        &mut self.run_effects_mut().active.history
+    }
+
+    pub(super) fn forget_breaker(&mut self, uid: crate::Uid) {
+        self.active.history.forget_installation(uid);
+    }
+
+    pub(super) fn take_saved_history(&mut self) -> History {
+        std::mem::take(&mut self.active.history)
+    }
+
+    pub(super) fn saved_history(&self) -> &History {
+        &self.active.history
+    }
+}
 
 #[derive(Default, Serialize, Deserialize)]
 struct Breaks<H, A> {

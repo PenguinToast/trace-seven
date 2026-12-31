@@ -127,8 +127,7 @@ fn a_paid_instruction_survives_prevention_but_successful_break_reactions_do_not(
         if barrier {
             current(&mut g)
                 .unwrap()
-                .active
-                .history
+                .break_history_mut()
                 .strengthen(source, 3)
                 .unwrap();
         }
@@ -143,8 +142,8 @@ fn a_paid_instruction_survives_prevention_but_successful_break_reactions_do_not(
         assert!(broken(&g).is_empty(), "{print}");
         let r = active(&g).unwrap();
         assert!(!r.used_breakers.contains(&source), "{print}");
-        assert_eq!(r.active.history.no_access, print == "eater", "{print}");
-        assert!(!r.active.history.remembered(source), "{print}");
+        assert_eq!(r.break_history().no_access, print == "eater", "{print}");
+        assert!(!r.break_history().remembered(source), "{print}");
         assert_eq!(strength(&g, source), before, "{print}");
         if print == "mayfly" {
             pass(&mut g, Window::JackOut);
@@ -162,7 +161,7 @@ fn a_new_encounter_cannot_inherit_announced_rows_but_the_run_still_owes_eaters_i
     let source = install(&mut g, "eater");
     encounter(&mut g, "hq");
     announce(&mut g, source, vec![0], true);
-    assert!(!active(&g).unwrap().active.history.no_access);
+    assert!(!active(&g).unwrap().break_history().no_access);
 
     // Model a fresh encounter with the same physical ice and row IDs.
     let mut later = restore(&g);
@@ -174,7 +173,7 @@ fn a_new_encounter_cannot_inherit_announced_rows_but_the_run_still_owes_eaters_i
     assert!(later.breaking_card(0).is_none());
     later.apply(Action::Answer(false)).unwrap();
     assert!(broken(&later).is_empty());
-    assert!(active(&later).unwrap().active.history.no_access);
+    assert!(active(&later).unwrap().break_history().no_access);
     assert_eq!(later.runner.credits, 11);
 
     // Previous guard saves named only the source, ice and announced rows.
@@ -194,7 +193,7 @@ fn a_new_encounter_cannot_inherit_announced_rows_but_the_run_still_owes_eaters_i
     let mut old = restore(&g);
     prevent(&mut old);
     assert!(broken(&old).is_empty());
-    assert!(active(&old).unwrap().active.history.no_access);
+    assert!(active(&old).unwrap().break_history().no_access);
     assert_eq!(old.runner.credits, 11);
 }
 

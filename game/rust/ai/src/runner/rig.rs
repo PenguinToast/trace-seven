@@ -59,6 +59,7 @@ pub(super) fn manual_cost(
     let activations = i64::try_from(rows.max(1).div_ceil(batch.get())).ok()?;
     let boosts = i64::try_from(usize::try_from(gap).ok()?.div_ceil(pump.get())).ok()?;
     let mut price = BreakCost::activation(activations * surcharge(), batch.get());
+    price.increase = boosts * pump.get() as i64;
     for (terms, uses) in [(pumping, boosts), (breaking, activations)] {
         match terms.cost {
             InterfaceCost::TrashGrip(n) => price.grip += uses * i64::from(n),

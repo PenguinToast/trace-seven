@@ -8,14 +8,22 @@ use crate::{
 impl Game {
     /// Install terms initially name the incoming card, which may still be in
     /// HQ during replacement and payment. Bind the granting instruction and
-    /// any split rez allowance at placement, before install reactions run.
-    pub(crate) fn bind_install_followups(&mut self, uid: Uid) -> Result<()> {
+    /// any split rez allowance or same-server continuation at placement,
+    /// before install reactions run.
+    pub(crate) fn bind_install_followups(&mut self, uid: Uid, server: &str) -> Result<()> {
         use cards::Orders::{AfterInstall, DiscountedRez};
         let mut pending = Vec::new();
+        let mut sequence = None;
         // An automatic destination inherits its triggering event. A picked
         // destination often arrives through a new prompt with no event.
         // Both instructions name the same incoming card explicitly.
         for (slot, task) in self.current_instructions() {
+            if let Task::Apply { mut effect, .. } = *task
+                && corp::install::bind_site(&mut effect, uid, server)?
+            {
+                sequence = Some((slot, effect));
+                break;
+            }
             match *task {
                 Task::Apply {
                     source,
@@ -36,6 +44,12 @@ impl Game {
                 Task::RunnerTriggers(_) | Task::Triggers { .. } => continue,
                 _ => break,
             }
+        }
+        if let Some((slot, bound)) = sequence {
+            let Some(Task::Apply { effect, .. }) = self.active_task_mut(slot) else {
+                return Err("Missing same-server follow-up");
+            };
+            *effect = bound;
         }
         for (slot, bound) in pending {
             *self

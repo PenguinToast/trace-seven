@@ -154,8 +154,7 @@ fn derez_only_abilities_require_an_installed_target_even_after_a_full_break() {
         g.run
             .as_mut()
             .unwrap()
-            .active
-            .history
+            .break_history_mut()
             .strengthen(flashbang, 2)
             .unwrap();
         assert_eq!(ability(&g, flashbang).is_some(), installed);
@@ -375,8 +374,7 @@ fn endless_hunger_requires_an_unconditional_end_the_run() {
         g.run
             .as_mut()
             .unwrap()
-            .active
-            .history
+            .break_history_mut()
             .strengthen(p, 20)
             .unwrap();
         assert_eq!(

@@ -27,15 +27,8 @@ impl<'a> Context<'a> {
             .find(|s| s.ice.iter().any(|ice| ice.uid == self.card.uid))
     }
 
-    // A nested breach changes the access cursor without ending the
-    // attack. A forced encounter still owns its own ice and boosts.
     fn attack(&self) -> Option<&super::Run> {
-        let current = self.game.run.as_ref()?;
-        Some(if current.ice.is_some() {
-            current
-        } else {
-            current.attack().unwrap_or(current)
-        })
+        self.game.run.as_ref().map(super::Run::run_effects)
     }
 }
 
@@ -95,7 +88,7 @@ impl Strength for Context<'_> {
         self.server().map(|s| s.id.as_str())
     }
     fn matching_stack(&self) -> u8 {
-        self.attack().map_or(0, |r| r.matching_stack)
+        self.game.run.as_ref().map_or(0, |r| r.matching_stack)
     }
     fn current_active(&self) -> bool {
         self.game.currents().next().is_some()
@@ -201,10 +194,25 @@ pub enum Source<'a> {
     Printed,
     Turn,
     Card(crate::PrintId),
-    Contributor(&'a Piece),
+    Contributor(&'a Piece, Option<super::BoostDuration>),
     Server(&'static str, &'a str),
     Run,
     Encounter,
+}
+
+impl Source<'_> {
+    /// Attribution and expiry are independent. An increase supplied by a
+    /// named event expires with the run just like a breaker’s own pump.
+    pub fn duration(self) -> Option<super::BoostDuration> {
+        use super::BoostDuration;
+        match self {
+            Self::Run => Some(BoostDuration::Run),
+            Self::Turn => Some(BoostDuration::Turn),
+            Self::Encounter => Some(BoostDuration::Encounter),
+            Self::Contributor(_, duration) => duration,
+            _ => None,
+        }
+    }
 }
 
 pub fn strength(g: &Game, uid: Uid) -> Option<i16> {
@@ -301,7 +309,7 @@ fn evaluate(
                 if g.suppressed(source.uid) {
                     break;
                 }
-                observe(Source::Contributor(source), delta);
+                observe(Source::Contributor(source, None), delta);
                 total += i32::from(delta);
             }
         }
@@ -311,7 +319,10 @@ fn evaluate(
         for (source, modifier) in g.agenda_modifiers() {
             if let Modifier::BreakerStrengthAfterIceDerez(delta) = modifier {
                 total += i32::from(delta);
-                observe(Source::Contributor(source), delta);
+                observe(
+                    Source::Contributor(source, Some(super::BoostDuration::Run)),
+                    delta,
+                );
             }
         }
     }
@@ -330,7 +341,7 @@ fn evaluate(
                 };
                 if n != 0 {
                     total += i32::from(n);
-                    observe(Source::Contributor(p), n);
+                    observe(Source::Contributor(p, None), n);
                 }
             }
         }
@@ -353,7 +364,7 @@ fn evaluate(
         .iter()
         .filter(|p| p.target == card.uid)
     {
-        let source = match pump.duration(g, attack) {
+        let source = match pump.duration(g) {
             Some(super::BoostDuration::Turn) => {
                 turn += pump.amount;
                 continue;
@@ -365,16 +376,8 @@ fn evaluate(
         total += i32::from(pump.amount);
         observe(source, pump.amount);
     }
-    for &(_, source) in g
-        .power_boosts
-        .iter()
-        .filter(|(target, _)| *target == card.uid)
-    {
-        let added = g
-            .corp_targets()
-            .find(|p| p.uid == source)
-            .map_or(0, |p| p.power);
-        turn = turn.saturating_add(added.saturating_add(1));
+    for grant in &g.power_boosts {
+        turn = turn.saturating_add(grant.bonus(g, card.uid));
     }
     if turn != 0 {
         observe(Source::Turn, turn);
@@ -411,7 +414,7 @@ fn evaluate(
                     break;
                 }
                 total += i32::from(delta);
-                observe(Source::Contributor(source), delta);
+                observe(Source::Contributor(source, None), delta);
             }
         }
         for source in site
@@ -427,15 +430,17 @@ fn evaluate(
                     _ => continue,
                 };
                 total += i32::from(bonus);
-                observe(Source::Contributor(source), bonus);
+                observe(Source::Contributor(source, None), bonus);
             }
         }
     }
     if g.heist.is_some() {
         total += i32::from(crate::heist::systems::strength(g, card, &mut observe));
     }
-    if let Some(run) = attack {
-        if let Some(&(_, n)) = run
+    if let Some(window) = &g.run {
+        let run = window.run_effects();
+        let history = window.break_history();
+        if let Some(&(_, n)) = window
             .allowances
             .encounter_bonus
             .iter()
@@ -449,48 +454,34 @@ fn evaluate(
             observe(duration, n);
             total += i32::from(n);
         }
-        let retained = run.host_boosts(card.uid);
+        let retained = window.host_boosts(card.uid);
         if retained != 0 && g.attached_modifier(card.uid, Modifier::HostRetainsBoost) {
             observe(Source::Run, retained);
             total += i32::from(retained);
         }
-        if let Some(&(_, count)) = run
-            .active
-            .history
-            .grip_boosts
-            .iter()
-            .find(|(id, _)| *id == card.uid)
-        {
+        if let Some(&(_, count)) = history.grip_boosts.iter().find(|(id, _)| *id == card.uid) {
             let n = count.saturating_mul(ctx.grip());
             observe(Source::Run, n);
             total += i32::from(n);
         }
-        if let Some(&(_, n)) = run
-            .active
-            .history
-            .event_bonuses
-            .iter()
-            .find(|(id, _)| *id == card.uid)
+        if let Some(&(_, n)) = history.event_bonuses.iter().find(|(id, _)| *id == card.uid)
             && let Some(event) = run.source.and_then(|uid| g.piece(uid))
         {
-            observe(Source::Contributor(event), n);
+            observe(
+                Source::Contributor(event, Some(super::BoostDuration::Run)),
+                n,
+            );
             total += i32::from(n);
         }
-        if let Some(&(_, n)) = run
-            .active
-            .history
-            .bonuses
-            .iter()
-            .find(|(id, _)| *id == card.uid)
-        {
+        if let Some(&(_, n)) = history.bonuses.iter().find(|(id, _)| *id == card.uid) {
             observe(Source::Run, n);
             total += i32::from(n);
         }
         let delta = if rule.ice.is_some() {
-            if run.ice == Some(card.uid) {
-                let bonus = run.pending_strength();
+            if window.ice == Some(card.uid) {
+                let bonus = window.pending_strength();
                 if bonus != 0 {
-                    observe(Source::Run, bonus);
+                    observe(Source::Encounter, bonus);
                     total += i32::from(bonus);
                 }
             }
@@ -500,14 +491,16 @@ fn evaluate(
                     total += i32::from(bonus);
                 }
             }
-            if run.ice == Some(card.uid) && !g.cannot_lower(card) {
-                let loss = i32::from(run.weakened) + if run.zero_intrinsic { intrinsic } else { 0 };
+            if window.ice == Some(card.uid) && !g.cannot_lower(card) {
+                let loss =
+                    i32::from(window.weakened) + if window.zero_intrinsic { intrinsic } else { 0 };
                 crate::bounded_stat(-loss)
             } else {
                 0
             }
         } else {
-            run.boosts
+            window
+                .boosts
                 .iter()
                 .find(|(uid, _)| *uid == card.uid)
                 .map_or(0, |(_, n)| *n)
@@ -532,7 +525,7 @@ fn evaluate(
         let host = source.host;
         let target = trace7_cards::ice::StrengthTarget {
             // Choosing which rows to break is still part of the encounter.
-            encountered: attack.is_some_and(|r| {
+            encountered: g.run.as_ref().is_some_and(|r| {
                 r.ice == Some(card.uid)
                     && matches!(r.phase, super::Window::EncounterIce | super::Window::Break)
             }),
@@ -566,7 +559,13 @@ fn evaluate(
             *change += i64::from(during) - i64::from(amount);
         }
         if amount != 0 {
-            observe(Source::Contributor(source), amount);
+            let duration = (target.encountered
+                && value(trace7_cards::ice::StrengthTarget {
+                    encountered: false,
+                    ..target
+                }) != amount)
+                .then_some(super::BoostDuration::Encounter);
+            observe(Source::Contributor(source, duration), amount);
             total += i32::from(amount);
         }
     }

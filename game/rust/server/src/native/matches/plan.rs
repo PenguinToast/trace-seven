@@ -251,8 +251,9 @@ impl Choice {
         game.write_decision(&mut bytes);
         let mut terms = Sha256::new();
         terms.update(&bytes);
+        let removals = selected.replacements().map_or(0, <[_]>::len);
         let mut include = |action: &Action| {
-            game.write_execution_terms(action, &mut bytes);
+            game.write_execution_terms(action, removals, &mut bytes);
             terms.update(&bytes);
         };
         match &selected.plan {

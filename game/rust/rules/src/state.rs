@@ -752,10 +752,15 @@ impl Game {
         self.bind_recording(seed, formats)?;
         let binding = Binding(());
         self.bind_run_owners(binding)?;
+        // Older positions retained a physical source even after it left.
+        for grant in &mut self.power_boosts {
+            grant.bind(&self.servers);
+        }
         self.bind_granted_uses();
         crate::trace::bind_reducers(self, binding);
         self.bind_exposures(binding);
         self.bind_source_costs(binding);
+        self.bind_install_sites(binding)?;
         self.validate_answers()?;
         self.validate_suspended_answers()?;
         crate::pay::validate_pending(self)?;
@@ -1978,11 +1983,7 @@ impl Game {
     }
 
     fn after_run_click_loss(&mut self, count: u8, payment: Option<EventRef>) -> Result<()> {
-        let Some(r) = self
-            .run
-            .as_mut()
-            .filter(|r| r.phase != crate::run::Window::RunEnd)
-        else {
+        let Some(r) = self.active_run_mut() else {
             return Ok(());
         };
         r.click_lost = r.click_lost.saturating_add(count);
@@ -2261,7 +2262,7 @@ impl Game {
         self.rez_marks
             .retain(|&(source, target)| source != uid && target != uid);
         self.ice_types.retain(|&(source, _)| source != uid);
-        self.power_boosts.retain(|&(target, _)| target != uid);
+        self.power_boosts.retain_mut(|grant| grant.forget(uid));
         self.score_locks.retain(|lock| lock.target != Some(uid));
         self.runner_state.forget_installation(uid);
         self.lose_observer(Source::from(piece), crate::triggers::Loss::LeftPlay);

@@ -2,7 +2,7 @@
 //! reference while a puzzle needs a stable coordinate in the actor's view.
 //! Keep physical IDs here, before either projection, never on the wire.
 use serde::{Deserialize, Serialize};
-use trace7_live::manual::{AccessDecision, Action, Game, Kind, RunChoice, TrashMethod};
+use trace7_live::manual::{AccessDecision, Action, Game, RunChoice, TrashMethod};
 
 /// A central pick selects the pile being breached. The run can be against
 /// a different server, e.g. Archives when Eru grants an R&D breach.
@@ -24,32 +24,6 @@ impl<'a> Destination<'a> {
             return Some(Self::Host(g.install_host(key)?.0.uid));
         }
         Some(Self::Server(key))
-    }
-}
-
-/// An install with replacements commits to a different quote than the
-/// unrefined action. Removing the last ice can waive an outer-layer tax
-/// while a mandatory server charge survives. A later split stays open.
-pub(super) struct ReviewedInstall<'a> {
-    pub incoming: u32,
-    pub server: &'a str,
-    pub credits: Option<i16>,
-}
-
-impl<'a> ReviewedInstall<'a> {
-    pub(super) fn capture(g: &'a Game, action: &'a Action, removed: usize) -> Option<Self> {
-        let (uid, server, cost) = g.server_install(action)?;
-        let incoming = g.piece(uid)?;
-        let selected = if incoming.id.card().kind == Kind::Ice {
-            g.ice_price_after(server, cost, removed)?
-        } else {
-            cost
-        };
-        Some(Self {
-            incoming: uid,
-            server,
-            credits: g.install_charge(incoming, selected),
-        })
     }
 }
 

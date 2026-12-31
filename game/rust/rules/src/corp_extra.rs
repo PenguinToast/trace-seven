@@ -296,7 +296,7 @@ pub(crate) fn paid(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
         g.piece_mut(uid).ok_or("Missing ability source")?.used = Some(serial);
     }
     if ability.requirement == Some(trace7_cards::ability::Requirement::OncePerRun) {
-        g.run.as_mut().ok_or("Missing run")?.activated.push(uid);
+        g.run.as_mut().ok_or("Missing run")?.mark_used(uid);
     }
     let source = g.piece(uid).ok_or("Missing ability source")?;
     let cash_out = ability.cash_out_effect(g.ability_counters(source));
@@ -459,7 +459,7 @@ pub(crate) fn installable_ice(g: &Game) -> impl Iterator<Item = &Piece> {
 
 /// The first pick can precede even the choice of server. A site already
 /// bound at placement can expire, but can never follow a moved card.
-pub(crate) fn install_site(g: &Game, previous: InstallSite) -> Option<&str> {
+fn install_site(g: &Game, previous: InstallSite) -> Option<&str> {
     match previous {
         InstallSite::Incoming(uid) => subject_server(g, uid),
         InstallSite::Bound { site } => g.server(&site.id()).map(|s| s.id.as_str()),

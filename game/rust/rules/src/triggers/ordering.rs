@@ -232,9 +232,8 @@ impl Facts for Context<'_> {
 
     fn run_source(&self) -> Option<crate::PrintId> {
         self.game
-            .run
-            .as_ref()
-            .and_then(|r| self.game.piece(r.source?))
+            .attack_source()
+            .and_then(|uid| self.game.piece(uid))
             .map(|p| p.id)
     }
 
@@ -349,13 +348,13 @@ impl Facts for Context<'_> {
     }
 
     fn own_run(&self) -> bool {
+        self.game.attack_source() == Some(self.source.uid)
+    }
+    fn attempted_stop(&self) -> bool {
         self.game
             .run
             .as_ref()
-            .is_some_and(|run| run.source == Some(self.source.uid))
-    }
-    fn attempted_stop(&self) -> bool {
-        self.game.run.as_ref().is_some_and(|r| r.stopped_once)
+            .is_some_and(|r| r.run_effects().stopped_once)
     }
     fn attacked_root_size(&self) -> usize {
         self.game.attacked_root_size()
@@ -364,7 +363,7 @@ impl Facts for Context<'_> {
         self.game
             .run
             .as_ref()
-            .is_some_and(|run| !run.activated.contains(&self.source.uid))
+            .is_some_and(|run| !run.used_this_run(self.source.uid))
     }
 
     fn host_protects_attacked(&self) -> bool {
@@ -647,9 +646,7 @@ impl Facts for Context<'_> {
             .flat_map(|s| s.root.iter().chain(&s.ice))
             .filter(|p| p.rezzed && !g.suppressed(p.uid));
         let run_event = g
-            .run
-            .as_ref()
-            .and_then(|run| run.source)
+            .attack_source()
             .and_then(|uid| g.runner.resolving.iter().find(|p| p.uid == uid && p.faceup));
         [&g.corp.identity, &g.runner.identity]
             .into_iter()

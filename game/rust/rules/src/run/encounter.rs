@@ -102,11 +102,20 @@ pub(super) fn enter(g: &mut Game) -> Result<()> {
         .encounter_count
         .checked_add(1)
         .ok_or("Too many encounters")?;
-    current(g)?.last_encountered = Some(uid);
     let r = current(g)?;
     grants::entering(r, uid);
-    r.encounters = r.encounters.checked_add(1).ok_or("Too many encounters")?;
-    r.encounter_index = r.encounters;
+    // Number encounters once per attack, including encounters during a
+    // second breach. The window retains its own index on suspension.
+    let owner = r.run_effects_mut();
+    owner.encounters = owner
+        .encounters
+        .checked_add(1)
+        .ok_or("Too many encounters")?;
+    owner.last_encountered = Some(uid);
+    let ordinal = owner.encounters;
+    r.encounter_index = ordinal
+        .checked_sub(r.legacy_encounter_base)
+        .ok_or("Invalid encounter base")?;
     let p = g.piece(uid).ok_or("Missing ice")?;
     let mut next = g.next_row;
     let rows = layout(g, p, true)
@@ -136,8 +145,8 @@ pub(super) fn enter(g: &mut Game) -> Result<()> {
     r.spent_trash.clear();
     // These limits belong to the encounter, including its initial bypass
     // and reaction decisions. A nested encounter has its own allowances.
-    r.active.begin_encounter();
-    r.jack_until_encounter = false;
+    r.begin_encounter();
+    r.run_effects_mut().jack_until_encounter = false;
     r.printed_protected = false;
     r.matching_stack = 0;
     r.open(Window::EncounterIce);
@@ -158,7 +167,7 @@ pub(super) fn enter(g: &mut Game) -> Result<()> {
 
 impl Game {
     pub fn run_bypass(&self) -> Option<&'static trace7_cards::BypassLimit> {
-        let r = self.run.as_ref()?;
+        let r = self.run.as_ref()?.run_effects();
         let p = r.instruction_source(self)?;
         definition(p.id)?
             .run_notes
@@ -402,10 +411,11 @@ impl Run {
     }
 
     pub(crate) fn strengthen(&mut self, uid: Uid, bonus: i16) {
-        if let Some((_, n)) = self.ice_strength.iter_mut().find(|(id, _)| *id == uid) {
+        let owner = self.run_effects_mut();
+        if let Some((_, n)) = owner.ice_strength.iter_mut().find(|(id, _)| *id == uid) {
             *n += bonus;
         } else {
-            self.ice_strength.push((uid, bonus));
+            owner.ice_strength.push((uid, bonus));
         }
     }
 
@@ -413,7 +423,7 @@ impl Run {
         self.no_end = None;
         self.added_types.clear();
         self.card_types.clear();
-        self.broke_subroutine |= self.subs.iter().any(|row| row.broken);
+        self.record_broken_rows();
         if let Some(uid) = passed {
             self.passed += 1;
             if !self.has_passed_ice(uid) {
@@ -712,10 +722,7 @@ pub(super) fn fire(g: &mut Game) -> Result<()> {
 
 /// Fire the original printed row even if granted prefixes or copies moved it.
 pub(crate) fn fire_printed(g: &mut Game, uid: Uid, printed: u16) -> Result<()> {
-    if g.run
-        .as_ref()
-        .is_none_or(|r| r.off_run() || r.phase == Window::RunEnd)
-    {
+    if g.active_run().is_none() {
         return Ok(());
     }
     let p = g.piece(uid).ok_or("Missing ice")?;
@@ -821,11 +828,15 @@ pub(super) fn resolve_row(
         Copy(scope) => copying::offer(g, uid, scope)?,
         Choose { first, otherwise } => targets::choose(g, uid, first, otherwise)?,
         GrantOtherIce => current(g)?
+            .run_effects_mut()
             .grants
             .push(grants::Grant::Other(InstallationRef::bind(uid), print)),
-        GrantNextIce => current(g)?.grants.push(grants::Grant::Next(print)),
+        GrantNextIce => current(g)?
+            .run_effects_mut()
+            .grants
+            .push(grants::Grant::Next(print)),
         CopyNextRows => {
-            let r = current(g)?;
+            let r = current(g)?.run_effects_mut();
             r.next_copies = r.next_copies.checked_add(1).ok_or("Too many copied rows")?;
         }
         LoseClicks(n) => g.lose_clicks(crate::Side::Runner, n)?,
@@ -916,7 +927,7 @@ pub(super) fn resolve_row(
                 .origin()
                 .filter(|o| matches!(o.cause, crate::Cause::Subroutine(card) if card.uid == uid))
                 .filter(|_| g.piece(uid).is_some_and(|ice| ice.rezzed || ice.faceup));
-            let run = g.run.as_mut().ok_or("Missing run")?;
+            let run = g.run.as_mut().ok_or("Missing run")?.run_effects_mut();
             for ice in g.servers.iter().flat_map(|s| &s.ice) {
                 run.strengthen(ice.uid, amount);
                 if let Some(origin) = origin {

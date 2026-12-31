@@ -84,7 +84,7 @@ fn material(g: &Game) -> Value {
     let mut state = json!({
         "active":g.active,"turn":g.turn,"serial":g.serial,"cursor":g.random_index,"winner":g.winner,
         "badPub":g.bad_pub,"tags":g.runner.tags,"core":g.runner.core,"rig":pile(&g.rig),
-        "run":g.run.as_ref().map(|r|r.displayed()).filter(|r| !r.off_run()).map(|r|(&r.server,r.position,r.credits)),
+        "run":g.run.as_ref().map(|r|r.displayed()).filter(|r| !r.is_interruption()).map(|r|(&r.server,r.position,r.credits)),
         "servers":g.servers.iter().map(|s|(&s.id,pile(&s.ice),pile(&s.root))).collect::<Vec<_>>(),
     });
     for (seat, p) in [("runner", &g.runner), ("corp", &g.corp)] {

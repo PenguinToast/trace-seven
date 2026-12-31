@@ -189,9 +189,10 @@ pub(crate) const CARDS: crate::Definitions = &[
                             prompt: Prompt::Message(Key(
                                 "Spend 2 power to look at the top 3 cards of R&D?",
                             )),
-                            yes: Branch::new(Confirmation::Draw, |g| {
-                                g.queue(&[selection(Selection::FilterRd(FILTER_LOOK))])
-                            })
+                            yes: Branch::steps(
+                                Confirmation::Draw,
+                                const { &[selection(Selection::FilterRd(FILTER_LOOK))] },
+                            )
                             .spending_power(FILTER_COST),
                             no: Branch::new(Confirmation::Draw, |_| Ok(())),
                         })

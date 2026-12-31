@@ -218,7 +218,7 @@ fn run(g: &Game, saved: Option<&Node>, pieces: &Pieces<'_>) -> Result<(), &'stat
         // Rust temporarily uses a separate Run to drive that access.
         (Some(r), None)
             if r.single_access
-                && r.displayed().off_run()
+                && r.displayed().is_interruption()
                 && r.ice.is_none()
                 && r.subs.is_empty()
                 && r.credits == 0 =>
@@ -238,7 +238,7 @@ fn run(g: &Game, saved: Option<&Node>, pieces: &Pieces<'_>) -> Result<(), &'stat
         None => false,
         Some(n) => n.as_i64().ok_or("run-scope")? != 0,
     };
-    if off_run != r.off_run() {
+    if off_run != r.is_interruption() {
         return Err("run-scope");
     }
     let phase = saved

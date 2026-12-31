@@ -1,3 +1,4 @@
+use super::super::super::played_move;
 use super::*;
 use trace7_live::manual::RunnerChoice;
 
@@ -46,5 +47,74 @@ fn only_a_bid_on_the_same_contest_can_match_a_sealed_stake() {
         // nothing and must never match the Runner's sealed stake.
         wire["actor"] = json!("corp");
         assert!(read(wire).selection(&restore(&m)).is_err());
+    }
+}
+
+#[test]
+fn a_recorded_stake_is_private_until_a_distinct_unpaid_guess_reveals_it() {
+    for (print, kind) in [("push_your_luck", "parity"), ("rigged_results", "exact")] {
+        let initial = wager(print);
+        let pool = initial.trusted_game().runner.credits;
+        let mut masked = None;
+        for n in 0..=2 {
+            let action = if kind == "parity" {
+                Action::Bid(n)
+            } else {
+                Action::Runner(RunnerChoice::Amount(n))
+            };
+            let stake = record(&initial, |a| *a == action);
+            assert_eq!(
+                stake,
+                json!({"actor":"runner","kind":"bid","contest":kind,
+                "source":{"id":print},"credits":n})
+            );
+            let mut game = restore(&initial);
+            let selected = read(stake.clone()).selection(&game).unwrap();
+            let fact = played_move(&game, &game.view(Runner).unwrap(), &stake, &selected).unwrap();
+            assert_eq!(fact, stake);
+            if kind == "exact" {
+                // Original recordings used an amount. Rebinding that answer
+                // must still produce the same typed movement.
+                let old = json!({"actor":"runner","kind":"choice","amount":n});
+                let legacy = read(old.clone()).selection(&game).unwrap();
+                assert_eq!(
+                    played_move(&game, &game.view(Runner).unwrap(), &old, &legacy).unwrap(),
+                    fact
+                );
+            }
+            selected.apply(&mut game, Runner).unwrap();
+            let sealed = restore(&game);
+            assert_eq!(sealed.trusted_game().runner.credits, pool);
+            assert!(sealed.trusted_game().funding.is_none());
+            assert!(sealed.menu(Runner).is_empty());
+            let peer = sealed.view(Corp).unwrap();
+            if let Some(previous) = &masked {
+                assert_eq!(previous, &peer);
+            }
+            masked = Some(peer);
+            for correct in [false, true] {
+                let guess = if kind == "parity" {
+                    Action::Answer((n % 2 == 1) == correct)
+                } else {
+                    Action::Runner(RunnerChoice::Amount(if correct { n } else { (n + 1) % 3 }))
+                };
+                let wire = record(&sealed, |a| *a == guess);
+                assert_eq!(wire["kind"], "choice");
+                assert!(wire.get("credits").is_none());
+                let mut game = restore(&sealed);
+                let selected = read(wire.clone()).selection(&game).unwrap();
+                let fact = played_move(&game, &game.view(Corp).unwrap(), &wire, &selected).unwrap();
+                assert_eq!(fact["kind"], "choice");
+                selected.apply(&mut game, Corp).unwrap();
+                let settled = restore(&game);
+                let g = settled.trusted_game();
+                assert_eq!(g.corp.credits, 5);
+                assert_eq!(
+                    g.runner.credits,
+                    pool + if kind == "parity" && !correct { n } else { -n }
+                );
+                assert!(g.funding.is_none());
+            }
+        }
     }
 }

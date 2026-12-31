@@ -194,21 +194,9 @@ impl Offer {
                 }
                 purpose
             }
-            CorpEffect::InstallAtSubject(target) => {
-                if g.side.is_corp()
-                    && let Some(p) = g.prompt
-                    && let Some(site) = crate::corp_extra::install_site(g, target)
-                    && let Some(quote) = orders::install::quoted_sites(g, p.source, uid, None)
-                        .find(|(name, _)| name == site)
-                {
-                    self.interaction = Some(Interaction::InstallSites(vec![quote]));
-                }
-                purpose
-            }
-            CorpEffect::SelectCards(Selection::InstallInOtherRemote(_)) => {
-                if g.side.is_corp()
-                    && let Some((site, price)) = g.fixed_remote_install(uid)
-                {
+            CorpEffect::InstallAtSubject(_)
+            | CorpEffect::SelectCards(Selection::InstallInOtherRemote(_)) => {
+                if let Some((_, site, price)) = g.fixed_install(&crate::Action::Select(uid)) {
                     self.interaction =
                         Some(Interaction::InstallSites(vec![(site.to_owned(), price)]));
                 }

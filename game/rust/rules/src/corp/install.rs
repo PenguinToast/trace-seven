@@ -4,9 +4,46 @@
 use super::*;
 use crate::play::HandQuote;
 use std::borrow::Cow;
+use trace7_cards::{orders::InstallSite, selection::Site};
 
 #[cfg(test)]
 mod tests;
+
+/// These instructions name a server relative to an installation. The
+/// reference belongs to the instruction, never to the next occupant of a
+/// slot. A card-dependent follow-up such as a free rez remains separate.
+pub(crate) fn site_reference(effect: &mut Effect) -> Option<&mut InstallSite> {
+    use cards::{CorpEffect as C, Orders, Origin, Selection};
+    match effect {
+        Effect::Corp(
+            C::BuildRemote {
+                previous: Some(site),
+                ..
+            }
+            | C::Orders(Orders::InstallSeveral {
+                origin: Origin::HandTogether(Some(site)),
+                ..
+            })
+            | C::InstallAtSubject(site)
+            | C::SelectCards(Selection::InstallInOtherRemote(site)),
+        ) => Some(site),
+        _ => None,
+    }
+}
+
+/// Bind only the placement that this continuation is awaiting. A new
+/// remote has its real ID now, before a reaction can replace its first card.
+pub(crate) fn bind_site(effect: &mut Effect, uid: Uid, server: &str) -> Result<bool> {
+    let Some(reference) = site_reference(effect) else {
+        return Ok(false);
+    };
+    if *reference != InstallSite::Incoming(uid) {
+        return Ok(false);
+    }
+    let site = Site::from_id(server).ok_or("Missing installed server")?;
+    *reference = InstallSite::Bound { site };
+    Ok(true)
+}
 
 /// Installing *in* or *protecting* a server cannot attach the incoming
 /// card to a host, even to one installed in that server.
@@ -386,7 +423,7 @@ impl Replacement {
         }
         g.phase = self.resume;
         g.side = self.side;
-        g.bind_install_followups(self.uid)?;
+        g.bind_install_followups(self.uid, &self.server)?;
         let receipt = g.record_install(installed, original, from, None);
         g.record_grant(receipt, base, charge);
         Placement {
@@ -420,6 +457,31 @@ pub(crate) enum BreachEntry {
 }
 
 impl Placement {
+    /// A same-server or other-server reaction must remember the server
+    /// before any of its siblings are ordered. Ordinary identity reactions
+    /// keep their usual live instructions.
+    fn identity_reaction(
+        &self,
+        g: &Game,
+        event: Event,
+    ) -> Result<crate::triggers::CorpInstruction> {
+        use crate::triggers::CorpInstruction;
+        let identity = &g.corp.identity;
+        let mut effects = cards::effects_on(
+            g.ability_print(identity),
+            event,
+            Some(self.uid),
+            g.piece(self.uid).map(|p| p.id),
+        );
+        if let Some(mut effect) = effects.next()
+            && effects.next().is_none()
+            && bind_site(&mut effect, self.uid, &self.server)?
+        {
+            return Ok(CorpInstruction::bound(identity.uid, event, effect));
+        }
+        Ok(CorpInstruction::new(identity.uid, event))
+    }
+
     pub(crate) fn finish(
         self,
         g: &mut Game,
@@ -469,7 +531,7 @@ impl Placement {
 
         let mut corp = Vec::new();
         if first && g.matches_subject(&g.corp.identity, FirstCorpInstall, subject) {
-            corp.push(CorpInstruction::new(g.corp.identity.uid, FirstCorpInstall));
+            corp.push(self.identity_reaction(g, FirstCorpInstall)?);
         }
         for event in [
             self.created_remote.then_some(FirstNewRemote),
@@ -478,8 +540,8 @@ impl Placement {
         .into_iter()
         .flatten()
         {
-            if let Some(source) = g.claim_identity_occurrence(Corp, event, subject) {
-                corp.push(CorpInstruction::new(source, event));
+            if g.claim_identity_occurrence(Corp, event, subject).is_some() {
+                corp.push(self.identity_reaction(g, event)?);
             }
         }
         let root = remote
@@ -691,7 +753,10 @@ impl Game {
         p: &'a Piece,
         destinations: Destinations,
     ) -> impl Iterator<Item = (Cow<'a, str>, i16)> + 'a {
-        let blocked = self.run.as_ref().is_some_and(|r| r.no_install)
+        let blocked = self
+            .run
+            .as_ref()
+            .is_some_and(|r| r.run_effects().no_install)
             || (self.installed_ice
                 && p.id.card().kind == Kind::Ice
                 && self
@@ -887,7 +952,11 @@ impl Game {
         allowance: Option<i16>,
         disclosure: Disclosure,
     ) -> Result<()> {
-        if self.run.as_ref().is_some_and(|r| r.no_install) {
+        if self
+            .run
+            .as_ref()
+            .is_some_and(|r| r.run_effects().no_install)
+        {
             return Err("This card cannot be installed.");
         }
         let mut host = None;

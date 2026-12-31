@@ -88,7 +88,7 @@ pub(super) fn grip_sources(g: &Game, offer: Option<GripInstall>) -> impl Iterato
 fn blocked(g: &Game, p: &Piece) -> bool {
     let card = p.id.card();
     g.runner_state.install_prohibited == Some(g.serial)
-        || g.run.as_ref().is_some_and(|r| r.no_install)
+        || g.run.as_ref().is_some_and(|r| r.run_effects().no_install)
         || super::bonuses(g).any(|m| match m {
             Modifier::VirtualResourcesOnly => {
                 card.kind == Kind::Resource && !card.has_subtype("virtual")

@@ -155,7 +155,13 @@ fn terms(g: &trace7_live::manual::Game, a: &Action, o: &Offer, live: &Value, m: 
         assert_eq!(live["mode"], scope.mode());
         assert_eq!(m["mode"], scope.mode());
     }
-    if let Some((mode, _)) = g.printed_choice(a) {
+    if let Some(bid) = g.bid(a) {
+        assert_eq!(o.contest, Some(bid.contest));
+        assert_eq!(o.amount, Some(i64::from(bid.credits)));
+        assert_eq!(m["kind"], "bid");
+        assert_eq!(m["contest"], serde_json::json!(bid.contest));
+        assert_eq!(m["credits"], bid.credits);
+    } else if let Some((mode, _)) = g.printed_choice(a) {
         assert_eq!(m["mode"], mode, "{a:?}");
     } else if let Some(reply) = g.reply(a) {
         let (key, value) = match reply.value().unwrap() {

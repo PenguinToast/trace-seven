@@ -191,7 +191,7 @@ impl Stack {
                         || (t.event == Event::BeforeTrace
                             && crate::trace::reducer_print(card.print))
                         || !loss.ends(
-                            Observer::for_event(t.event, uid, run.and_then(|r| r.source)),
+                            Observer::for_event(t.event, uid, run.and_then(|r| r.attack_source())),
                             card,
                             false,
                         )

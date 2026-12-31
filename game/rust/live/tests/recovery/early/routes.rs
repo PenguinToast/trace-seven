@@ -130,7 +130,7 @@ pub(super) fn theft(mut g: Game, seed: &str, cp: &Checkpoint<'_>, record: &Value
     let r = g.run.as_mut().unwrap();
     let server = r.server.clone();
     let mut state = json!(r);
-    state["active_breach"] = json!({});
+    instructions::open_breach(&mut state);
     state["breached_target"] = json!(true);
     state["actual_accesses"] = json!(1);
     state["remaining"] = step

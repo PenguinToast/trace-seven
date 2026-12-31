@@ -265,9 +265,7 @@ impl Menu<'_> {
                 .is_some_and(|b| b.price.power > 0)
         {
             let old = identity(0)?;
-            // Continue writing the old selector until all readers can
-            // verify both forms.
-            if step.variant.is_none() || step.variant.as_ref() == Some(&old) {
+            if step.variant.as_ref() == Some(&old) {
                 return Some(old);
             }
         }
@@ -300,10 +298,9 @@ impl Menu<'_> {
     }
 
     fn review_variant(&self, action: &Action, cards: &[CopyRef]) -> Option<String> {
-        use crate::native::matches::portable::ReviewedInstall;
         let g = self.game.trusted_game();
         if self.seat.side == super::Side::Corp {
-            let review = ReviewedInstall::capture(g, action, cards.len())?;
+            let review = g.server_quote(action, cards.len())?;
             return selector(b"puzzle/server-review/v1", (cards, review.credits));
         }
         // A rig slot can be a nested program. Resolve every copy on the
@@ -330,9 +327,7 @@ impl Menu<'_> {
         if let Some(Selection::TrashInstalled(cards)) = &step.bundle {
             return self.review_variant(action, cards);
         }
-        // Accept the new subject before emitting it during a rolling release.
-        if step.variant.is_some()
-            && self.seat.side == super::Side::Corp
+        if self.seat.side == super::Side::Corp
             && let Command::Install { server, .. } = &step.command
             && !matches!(action, Action::Install { .. })
         {

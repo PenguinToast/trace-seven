@@ -156,6 +156,18 @@ fn an_ob_search_records_a_copy_among_matches_and_never_its_deck_position() {
             picked["card"],
             json!({"id":"mavirus","uid":format!("copy.{}",i+1)})
         );
+        assert!(picked["server"].is_null() && picked["credits"].is_null());
+        assert!(picked["variant"].is_string());
+        let mut stale = picked.clone();
+        let original = picked["variant"].as_str().unwrap();
+        let changed = if original.starts_with('a') { "b" } else { "a" };
+        stale["variant"] = format!("{changed}{}", &original[1..]).into();
+        assert!(
+            Step::deserialize(&stale)
+                .unwrap()
+                .resolve(&reversed)
+                .is_none()
+        );
         let idx = Step::deserialize(picked)
             .unwrap()
             .resolve(&reversed)

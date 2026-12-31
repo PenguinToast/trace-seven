@@ -718,3 +718,55 @@ fn choosing_a_rig_protector_survives_reopen_without_repaying_the_corp_action() {
         assert!(!cold.game.has_bound_protection());
     }
 }
+
+#[test]
+fn a_breach_with_a_zero_reduction_must_keep_its_own_snapshot() {
+    let mut game = ManualMatch::from_puzzle(&serde_json::json!({
+        "id":"window", "side":"runner", "clicks":4, "target":{"kind":"points"},
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":4},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":4},
+        "servers":[{"id":"remote1","root":["offworld_office","crisium_grid"]}]
+    }))
+    .unwrap();
+    let binding = Binding {
+        seed: "puzzle/window",
+        formats: ["puzzle"; 2],
+        ..at(0)
+    };
+    assert_eq!(snapshot(&game, &()).requires & (1 << 16), 0);
+    let run = Action::Run("remote1".into());
+    for _ in 0..16 {
+        if game.game.has_window_terms() {
+            break;
+        }
+        let next = if game.menu(Side::Runner).contains(&run) {
+            run.clone()
+        } else {
+            Action::Continue
+        };
+        apply(&mut game, next);
+    }
+    let saved = snapshot(&game, &());
+    assert_ne!(saved.requires & (1 << 16), 0);
+    let (_, frame) = binding.save_step(&game, &(), None).unwrap();
+    let (cold, ()) = binding.resume_step(&frame).unwrap();
+    same(&game, &cold);
+
+    // Dropping zero would allow a subsequent SYNC BRE to retroactively
+    // reduce this already-open breach.
+    let mut stored = Value::serialized(&saved).unwrap();
+    let run = field(field(&mut stored, "game"), "run");
+    let active = field(run, "active_breach");
+    active
+        .as_map_mut()
+        .unwrap()
+        .retain(|(k, _)| k.as_text() != Some("penalty"));
+    let (bytes, _) = binding
+        .seal(cbor(&stored).unwrap(), None, MAX_DELTAS)
+        .unwrap();
+    let frame = binding.open_step(&bytes, None).unwrap();
+    assert!(matches!(
+        binding.resume_step::<()>(&frame),
+        Err(Failure::Unsupported)
+    ));
+}

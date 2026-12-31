@@ -532,7 +532,10 @@ impl Seat<'_> {
         let mut funds = runner::RouteFunds::live(self, site);
         // The present encounter is already paid. Traverse the remaining
         // layers outside in, preserving the distinction between accounts.
-        if funds.pay(LayerCost::offered(ice, action, cost)).is_none() {
+        if funds
+            .cross(self, LayerCost::offered(ice, action, cost), true)
+            .is_none()
+        {
             return Some(false);
         }
         let index = site
@@ -546,8 +549,18 @@ impl Seat<'_> {
                 .rev()
                 .filter(|p| p.rezzed)
                 .all(|p| {
-                    self.funded_rows(p, &funds.held)
-                        .is_some_and(|bill| funds.pay(LayerCost::enter(p).plus(bill)).is_some())
+                    self.row_bill_after(
+                        p,
+                        self.view.runner.hand_size as i64,
+                        BreakGoal::Pass,
+                        &funds.held,
+                        &funds.increases,
+                    )
+                    .is_some_and(|bill| {
+                        funds
+                            .cross(self, LayerCost::enter(p).plus(bill), true)
+                            .is_some()
+                    })
                 }),
         )
     }

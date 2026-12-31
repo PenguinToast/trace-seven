@@ -650,6 +650,66 @@ if (interactive) for (const manual of [true, false]) {
   })
 }
 
+// Strength depends on the duration of the instruction and on which
+// installation remains live. The two seats must see the same public result.
+if (interactive) for (const manual of [true, false]) {
+  const passes = n => Array(manual ? n : 0).fill('continue')
+  const verify = (name, setup, plan, outcome) => {
+    const id = 'lifetime-' + name + (manual ? '-manual' : '-smart')
+    const puzzle = {
+      id, side: 'runner', clicks: 4, turns: 3, target: { kind: 'points', count: 7 },
+      ...setup,
+      corp: { identity: 'the_syndicate_profit_over_principle', credits: 30,
+        deck: ['hedge_fund', 'ice_wall', 'beanstalk_royalties'], ...setup.corp },
+      runner: { identity: 'the_catalyst_convention_breaker', credits: 30,
+        deck: ['sure_gamble', 'diesel', 'dirty_laundry'], ...setup.runner },
+    }
+    follow({ seed: 'puzzle/' + id, format: 'puzzle', puzzle, manual }, plan, undefined, outcome)
+  }
+  const pump = a => a.dynamic === 'pump'
+  const full = a => a.dynamic === 'auto-pump-and-break'
+  const accept = a => a.answer === true
+  const leave = a => a.access === 'leave'
+  for (const initial of [0, 4]) {
+    const setup = {
+      rig: ['gordian_blade'], runner: { hand: ['divide_and_conquer'] },
+      corp: { hand: ['archangel'], deck: ['archangel', 'hedge_fund'] },
+      servers: [{ id: 'archives', ice: [{ id: 'enigma', rezzed: true }] }],
+    }
+    const first = [...passes(2), choose('divide_and_conquer'), ...Array(initial).fill(pump),
+      ...passes(4), full, ...passes(6), 'continue', accept]
+    const second = [...first, full, ...passes(2), leave, accept]
+    verify('second-' + initial, setup, second, ([corp, runner]) => {
+      assert.deepEqual(corp.actions, [])
+      assert.equal(runner.actions.find(full)?.creditCost, 1)
+      for (const seat of [corp, runner]) {
+        assert.equal(seat.rig[0].strength, 6)
+        assert.equal(seat.runner.credits, 20)
+      }
+    })
+    verify('paid-' + initial, setup, [...second, full], pair => {
+      for (const seat of pair) assert.equal(seat.runner.credits, 19)
+    })
+  }
+  const grant = [a => a.abilityMode === 'boost', ...(manual ? [choose('ice_wall')] : [])]
+  verify('power', {
+    side: 'corp', clicks: 3, corp: { hand: ['pad_campaign'] },
+    servers: [
+      { id: 'hq', ice: [{ id: 'ice_wall', rezzed: true }] },
+      { id: 'remote1', root: [{ id: 'it_department', rezzed: true, counters: { power: 5 } }] },
+      { id: 'remote2', root: [{ id: 'team_sponsorship', rezzed: true }] },
+      { id: 'remote3', root: [{ id: 'offworld_office', counters: { advancement: 4 } }] },
+    ],
+  }, [...grant, ...grant, ...grant, ...passes(2),
+    a => a.id === 'pad_campaign' && a.server === 'remote1', 'score',
+    choose('team_sponsorship'), choose('it_department'), a => a.server === 'new',
+    a => a.kind === 'rez' && a.id === 'it_department', ...passes(2),
+    a => a.kind === 'ability' && a.id === 'it_department' && !a.abilityMode,
+  ], pair => {
+    for (const seat of pair) assert.equal(seat.servers.find(s => s.id === 'hq').ice[0].strength, 4)
+  })
+}
+
 assert(scenarios.length, 'No scripted games matched the requested seed')
 await walk(scenarios, ({ input, plan, frames, control }, pair, step) => {
   const label = input.seed + '/' + step

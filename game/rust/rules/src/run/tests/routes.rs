@@ -832,7 +832,7 @@ fn a_marked_follow_up_breach_and_run_event_income_share_the_end_window() {
         let mut fork = restore(&g);
         fork.apply(order(first)).unwrap();
         assert_eq!(active(&fork).unwrap().breach_server(), "hq");
-        assert!(active(&fork).unwrap().off_run());
+        assert!(active(&fork).unwrap().is_interruption());
         assert_eq!(
             fork.runner.credits,
             credits + if first == event { 7 } else { 0 }
@@ -911,7 +911,7 @@ fn the_earned_hq_breach_survives_source_loss_before_or_after_collecting_the_orde
             end.apply(order(event)).unwrap();
             assert_eq!(end.runner.credits, credits + 7);
             assert_eq!(active(&end).unwrap().breach_server(), "hq");
-            assert!(active(&end).unwrap().off_run());
+            assert!(active(&end).unwrap().is_interruption());
             let mut resumed = restore(&end);
             resumed.apply(Encounter(Choice::Leave)).unwrap();
             assert!(resumed.run.is_none());
@@ -939,7 +939,7 @@ fn a_follow_up_run_cannot_steal_or_drop_the_first_runs_earned_hq_breach() {
     for mut branch in [restore(&g), g] {
         branch.apply(Encounter(Choice::Leave)).unwrap();
         assert_eq!(active(&branch).unwrap().breach_server(), "hq");
-        assert!(active(&branch).unwrap().off_run());
+        assert!(active(&branch).unwrap().is_interruption());
         let mut end = restore(&branch);
         end.apply(Encounter(Choice::Leave)).unwrap();
         assert!(end.run.is_none());

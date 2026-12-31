@@ -71,6 +71,61 @@ fn declining_a_nested_draw_resumes_only_the_selected_second_effect() {
 }
 
 #[test]
+fn sealed_wager_replay_binds_the_stake_without_identifying_it_to_other_seats() {
+    use trace7_live::manual::RunnerChoice;
+    for timing in [Timing::smart(), Timing::manual()] {
+        for (print, kind) in [("push_your_luck", "parity"), ("rigged_results", "exact")] {
+            let mut table = Table::with_timing(
+                Runner,
+                json!({
+                    "runner":{"hand":[print]},
+                    "servers":[{"id":"hq","ice":[{"id":"ice_wall","rezzed":true}]}]
+                }),
+                timing.clone(),
+            );
+            for _ in 0..4 {
+                if table.menu().iter().any(|a| a["kind"] == "play") {
+                    break;
+                }
+                table.act("continue");
+            }
+            table.play(print);
+            let mut masked = None;
+            for n in [0, 1] {
+                let mut t = table.fork();
+                let bid = if kind == "parity" {
+                    Action::Bid(n)
+                } else {
+                    Action::Runner(RunnerChoice::Amount(n))
+                };
+                let i = t.game.menu(Runner).iter().position(|a| *a == bid).unwrap();
+                let pick = &t.menu()[i];
+                let balance = t.game.trusted_game().runner.credits;
+                t.resume();
+                let recorded = Decision::recorded_details(&t.game, Runner);
+                assert_eq!(recorded[i]["kind"], "bid");
+                assert_eq!(recorded[i]["contest"], kind);
+                assert_eq!(recorded[i]["source"]["id"], print);
+                assert_eq!(recorded[i]["credits"], n);
+                let decision = t.apply(pick);
+                assert_eq!(decision.caption(Corp), "Runner decision");
+                t.resume();
+                assert_eq!(t.side(), Corp);
+                assert_eq!(t.game.trusted_game().runner.credits, balance);
+                let peer = t.view(Corp);
+                let public =
+                    perspective::project(&[peer.clone(), t.view(Runner)], "public").unwrap();
+                let views = (peer, public);
+                if let Some(expected) = &masked {
+                    assert_eq!(expected, &views);
+                }
+                masked = Some(views);
+            }
+        }
+    }
+}
+
+#[test]
 fn reopening_at_either_psi_bid_protects_the_first_bid_and_debits_once() {
     for print in ["cerebral_cast", "voter_intimidation"] {
         let mut t = successful(json!({

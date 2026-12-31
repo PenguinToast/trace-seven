@@ -60,6 +60,7 @@ impl<'a> Route<'a> {
             cash: self.left.cash,
             temporary: self.left.temporary,
             held: self.carry.breaker_bank.clone(),
+            increases: self.increases.clone(),
             grip: self.left.hand,
             clicks: self.left.clicks,
         };
@@ -73,6 +74,7 @@ impl<'a> Route<'a> {
         self.left.cash = answer.left.cash;
         self.left.temporary = answer.left.temporary;
         self.carry.breaker_bank = answer.left.held;
+        self.increases = answer.left.increases;
         self.left.hand = answer.left.grip;
         true
     }
@@ -88,12 +90,7 @@ impl<'a> Route<'a> {
         if rows == 0 {
             return true;
         }
-        let strength = ice.strength.unwrap_or_default()
-            - if self.transient {
-                0
-            } else {
-                ice.temporary_strength
-            };
+        let strength = self.actor.ice_strength_for(ice, !self.transient);
         let shared = self
             .tools
             .iter()
@@ -109,6 +106,11 @@ impl<'a> Route<'a> {
             })
             .map(|t| t.virus)
             .sum::<i64>();
+        let weak = if ice.can_lower_in_encounter() {
+            weak
+        } else {
+            0
+        };
         let mut best = None;
         for (i, tool) in self.tools.iter().enumerate() {
             if self.disappeared.contains(&tool.face.uid.as_str())
@@ -116,28 +118,41 @@ impl<'a> Route<'a> {
             {
                 continue;
             }
-            if let Some(virus) =
-                allocation::shared_price(tool.face, ice, strength, rows).filter(|&n| n <= shared)
-            {
-                self.consume_viruses(virus, false);
-                self.unbroken = false;
-                return true;
-            }
             let prior = EarlierBreaks {
+                increase: self.increases.on(tool.face),
                 run_event: self.via.is_some_and(|id| id.card().is_run_event()),
                 installation_host: None,
                 used_elsewhere: tool.prior.is_some_and(|prior| prior != self.ahead),
                 new_run: !self.transient,
                 successful: self.carry.successes().next().is_some(),
             };
+            if let Some(price) = allocation::shared_price(
+                tool.face,
+                ice,
+                self.actor.breaker_strength_for(tool.face, ice, prior),
+                strength,
+                rows,
+            )
+            .filter(|p| p.virus <= shared)
+            {
+                let bill = LayerCost::ability(ice, tool.face, price);
+                self.increases.buy(self.actor, bill, self.transient);
+                self.consume_viruses(price.virus, false);
+                self.unbroken = false;
+                return true;
+            }
             // A fixed-strength breaker may need a counter-funded reduction.
             // An account spent here cannot fund the next ice or a second run.
             let ending = retention::Ending::of(tool.face);
             for used in 0..=weak.min(strength.max(0)) {
-                let Some(price) =
-                    self.actor
-                        .break_cost(tool.face, ice, strength - used, rows, prior)
-                else {
+                let Some(price) = self.actor.break_cost_with_grip(
+                    tool.face,
+                    ice,
+                    strength - used,
+                    rows,
+                    prior,
+                    self.left.hand,
+                ) else {
                     continue;
                 };
                 let price = ending.settle(price, tool.power, tool.virus);
@@ -175,6 +190,7 @@ impl<'a> Route<'a> {
                 cash: self.left.cash,
                 temporary: self.left.temporary,
                 held: self.carry.breaker_bank.clone(),
+                increases: self.increases.clone(),
                 grip: self.left.hand,
                 clicks: self.left.clicks,
             },
@@ -203,6 +219,7 @@ impl<'a> Route<'a> {
                                 cash: self.left.cash,
                                 temporary: self.left.temporary,
                                 held: self.carry.breaker_bank.clone(),
+                                increases: self.increases.clone(),
                                 grip: self.left.hand,
                                 clicks: self.left.clicks,
                             },
@@ -228,6 +245,7 @@ impl<'a> Route<'a> {
             if !self.pay_layer(bill) {
                 return false;
             }
+            self.increases.buy(self.actor, bill, self.transient);
             self.left.hand -= price.grip;
             let mut_tool = &mut self.tools[i];
             mut_tool.prior = Some(self.ahead);

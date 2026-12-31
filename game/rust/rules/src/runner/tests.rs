@@ -2743,7 +2743,7 @@ fn a_standalone_hq_breach_excludes_the_root_and_resumes_the_granting_ability() {
     g.settle().unwrap();
     let mut g = restore(&g);
     let breach = g.run.as_ref().unwrap();
-    assert!(breach.off_run());
+    assert!(breach.is_interruption());
     assert_eq!((breach.credits, g.runner.credits), (0, before));
     assert!(g.corp.hand.iter().any(|p| Some(p.uid) == breach.access));
     g.apply(Action::Encounter(crate::run::Choice::Leave))

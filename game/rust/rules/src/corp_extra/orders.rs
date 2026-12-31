@@ -1522,6 +1522,7 @@ pub(super) fn apply(
             g.run
                 .as_mut()
                 .ok_or("Missing run")?
+                .run_effects_mut()
                 .printed_limits
                 .push((source, count));
             g.record_reminder(crate::Occurrence::PrintedBreakLimit { count });
@@ -1686,6 +1687,7 @@ pub(super) fn apply(
             g.run
                 .as_mut()
                 .ok_or("Missing run")?
+                .run_effects_mut()
                 .break_locks
                 .push(crate::run::BreakLock { source, target });
             g.record_reminder(crate::Occurrence::BreaksPrevented { target, public });
@@ -1701,7 +1703,12 @@ pub(super) fn apply(
             }
         }
         (DisableProgram, Some(Select(uid))) => {
-            g.run.as_mut().ok_or("Missing run")?.disabled.push(uid);
+            g.run
+                .as_mut()
+                .ok_or("Missing run")?
+                .run_effects_mut()
+                .disabled
+                .push(uid);
         }
         (TrashInstalled(_), Some(Select(uid))) => g.trash_installed(Some(Corp), uid)?,
         (GiveFromStack(max), None) => {

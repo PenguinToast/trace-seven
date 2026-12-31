@@ -171,6 +171,42 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Run effects, install destinations and payments · December 31, 2026
+
+Use the [lifetime inventory](rust/RESOLUTION.md#which-lifetime-owns-a-fact)
+to choose a test for each rule. The [signed paths](rust/rules/check.mjs)
+check public strength and exact balances in both seats under Smart and
+manual timing. Buying the boosts in Archives or later in HQ leaves 19
+credits after both extra encounters. Reinstalling IT Department leaves
+Ice Wall at strength 4. [Nested stops](rust/rules/src/run/tests/lifecycle/interrupted_stop.rs)
+check the Corp's hand, both answers and the identity of the returning run.
+The [install tests](rust/rules/src/corp/install/tests.rs) replace the first
+asset and verify the next installation still goes to the same remote.
+
+The recovery suite passed 120 cases. The additional three-decision search
+checked 6,852 replies across 60 starting positions, including 97 declines.
+All 228 scripted games matched through restore across 4,022 seat views and
+12,250 offered actions. The separate catalog sweep covered 2,709 prints,
+109,152 offers and 24,893 seat events with their references. These counts
+measure consistency. Use the individual outcomes above to check the rules.
+The ruling audit covered 1,399 rows with 914 assertions for 903 outcomes,
+six existing exceptions and no missing rows. All 1,380 standard server tests
+and 334 isolated PostgreSQL tests passed.
+
+The [forecast tests](rust/ai/src/runner/passage/tests/strength.rs) measure
+the first purchase, its expiry and the price after a bypass. The matched
+comparison used four rounds of spar-hb and adv-jinteki against spar-shaper
+and adv-anarch, seeded with `effects-466`. Both seat substitutions preserved
+the traces from all 16 deals. This small sample checks for regressions.
+
+The browser decoded 29,223 boards and 41,211 replay moves from 571 Rust
+tests. The [wager checks](rust/server/src/native/matches/puzzles/solution/menu/portable_tests/bids.rs)
+distinguish a sealed stake from the free guess. Mounted replay and puzzle
+logs passed 45 Chromium and 35 WebKit emulations in both English and German.
+These included short landscape, all ten iPhone Duo sizes, both action hands
+and resizing the cover screen. Check the move selected by seeking, the
+inspected card and the board control. These runs used synthetic moves.
+
 ### Translated prompts and compact log · December 31, 2026
 
 A page tool can move a whole phrase, including the glossary buttons and

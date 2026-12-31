@@ -605,7 +605,13 @@ fn a_facedown_program_never_qualifies_as_a_program_sacrifice() {
         assert!(
             pilot
                 .reactive_route(None, None)
-                .and_then(|plan| plan.quote(&pilot, wall, "hq", &Default::default()))
+                .and_then(|plan| plan.quote(
+                    &pilot,
+                    wall,
+                    "hq",
+                    &Default::default(),
+                    &Default::default()
+                ))
                 .is_none()
         );
         if seat == Corp {

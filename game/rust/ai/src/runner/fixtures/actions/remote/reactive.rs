@@ -328,7 +328,13 @@ fn retiring_a_projected_tutor_leaves_only_the_original_memory() {
         let route = actor.reactive_route(Some(&tutor), None).unwrap();
         assert_eq!(
             route
-                .quote(&actor, &site.ice[0], &site.id, &Default::default())
+                .quote(
+                    &actor,
+                    &site.ice[0],
+                    &site.id,
+                    &Default::default(),
+                    &Default::default()
+                )
                 .is_some(),
             guard == "enigma",
         );

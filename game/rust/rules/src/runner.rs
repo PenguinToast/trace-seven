@@ -946,6 +946,7 @@ impl Game {
     pub(crate) fn attacked_ice(&self) -> impl Iterator<Item = &Piece> {
         self.run
             .as_ref()
+            .and_then(crate::run::Run::attack)
             .and_then(|r| self.server(&r.server))
             .into_iter()
             .flat_map(|s| &s.ice)
@@ -2668,7 +2669,7 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
         }
         RunnerEffect::ShuffleCopy => depths::shuffle_copy(g, uid),
         RunnerEffect::LimitIceRezzes(limit) => {
-            let run = g.run.as_mut().ok_or(INVALID)?;
+            let run = g.run.as_mut().ok_or(INVALID)?.run_effects_mut();
             run.ice_rezzes_left = Some(run.ice_rezzes_left.unwrap_or(limit).min(limit));
             Ok(())
         }
@@ -2770,7 +2771,7 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
         RunnerEffect::SwapIce => reactions::swap(g, uid),
         RunnerEffect::ApproachBypass(accepted) => {
             let r = g.run.as_mut().ok_or("Missing run")?;
-            r.activated.push(uid);
+            r.mark_used(uid);
             if accepted {
                 r.prepaid_bypass = r.ice;
             }
@@ -2793,7 +2794,7 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
         RunnerEffect::ExposeApproached => {
             let r = g.run.as_mut().ok_or(INVALID)?;
             let ice = r.ice.ok_or(INVALID)?;
-            r.activated.push(uid);
+            r.mark_used(uid);
             g.trigger(uid, Event::ExposureFinished)?;
             g.expose(ice)
         }

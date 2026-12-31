@@ -35,13 +35,16 @@ pub(crate) struct BreakWallet {
     pub cash: i64,
     pub temporary: i64,
     pub held: AbilityFunds,
+    pub increases: Increases,
     pub grip: i64,
     pub clicks: i64,
 }
 
 impl BreakWallet {
-    fn pay(mut self, fee: LayerCost, harm: Harm) -> Option<Self> {
+    fn pay(mut self, seat: &Seat<'_>, fee: LayerCost, harm: Harm) -> Option<Self> {
         fee.pay_from(&mut self.cash, &mut self.temporary, &mut self.held)?;
+        self.increases
+            .buy(seat, fee, seat.access_scope.current_run());
         self.cash = (self.cash - harm.loss).max(0);
         self.grip -= harm.cards;
         (self.grip >= 0).then_some(self)
@@ -104,7 +107,7 @@ impl Seat<'_> {
                 setup: Default::default(),
                 pending_install: false,
             }),
-            Some(w.held),
+            Some((w.held, w.increases)),
             BreakGoal::Access,
             None,
         )
@@ -205,8 +208,7 @@ impl Seat<'_> {
         }
         let steal = self.known_steal_cost(site).unwrap_or_default();
         let finish = |price: LayerCost, lost| {
-            let mut w = wallet.clone();
-            price.pay_from(&mut w.cash, &mut w.temporary, &mut w.held)?;
+            let mut w = wallet.clone().pay(self, price, Harm::default())?;
             w.grip -= lost;
             self.float_finish(site, inner, w, steal)
         };
@@ -296,13 +298,13 @@ impl Seat<'_> {
             return None;
         }
         let steal = self.known_steal_cost(site).unwrap_or_default();
-        let left = w.clone().pay(fee, harm)?;
+        let left = w.clone().pay(self, fee, harm)?;
         let after = self.float_finish(site, inner, left.clone(), steal)?;
         if !self.corp() && self.damage_at_success(&site.id, after.grip) {
             return None;
         }
         let safe = full
-            .and_then(|price| w.clone().pay(price, Harm::default()))
+            .and_then(|price| w.clone().pay(self, price, Harm::default()))
             .and_then(|paid| self.float_finish(site, inner, paid, steal));
         let savings = safe.as_ref().map(|safe| after.cash - safe.cash);
         if savings.is_some_and(|n| n <= 0) {
@@ -320,7 +322,7 @@ impl Seat<'_> {
         } else {
             self.trade_price(site, after, harm.tags, harm.cards, savings)?
         };
-        let loss = harm.loss.min(w.pay(fee, Harm::default())?.cash);
+        let loss = harm.loss.min(w.pay(self, fee, Harm::default())?.cash);
         Some(Subset {
             risk,
             left,
@@ -335,6 +337,7 @@ impl Seat<'_> {
             cash: self.view.runner.credits,
             temporary: funds.ordinary - self.view.runner.credits,
             held: funds.program,
+            increases: Increases::default(),
             grip: self.view.runner.hand_size as i64,
             clicks: self.clicks,
         }
@@ -368,7 +371,7 @@ impl Seat<'_> {
             ice,
             self.encounter_wallet(site),
             action.ability_print(),
-            fee,
+            LayerCost::offered(ice, action, fee),
             worth,
         )
     }
@@ -379,7 +382,7 @@ impl Seat<'_> {
         ice: &Seen,
         mut wallet: BreakWallet,
         source: Option<PrintId>,
-        fee: i64,
+        bill: LayerCost,
         worth: f64,
     ) -> bool {
         use trace7_rules::cards::ice::{AfterBreak, BreakPayment};
@@ -392,6 +395,7 @@ impl Seat<'_> {
         {
             return false;
         }
+        let fee = bill.total();
         if fee as f64 <= worth {
             return true;
         }
@@ -402,6 +406,9 @@ impl Seat<'_> {
         // Charge the whole quote to the pool. A restricted credit might
         // belong to a different breaker on the remaining route.
         wallet.cash -= fee;
+        wallet
+            .increases
+            .buy(self, bill, self.access_scope.current_run());
         if wallet.cash < self.money_goal() || inner.iter().any(|p| !p.rezzed) {
             return false;
         }
@@ -497,7 +504,7 @@ impl Seat<'_> {
                 && self.rig().any(|p| {
                     printed(p).is_some_and(|c| c.has_subtype("decoder"))
                         && self
-                            .tool_bill(ice, p)
+                            .tool_bill_after(ice, p, w.increases.on(p))
                             .is_some_and(|bill| bill.ordinary(&w.held) <= w.cash + w.temporary)
                 })
             {
@@ -519,8 +526,13 @@ impl Seat<'_> {
                         {
                             return None;
                         }
-                        let p =
-                            self.breaker_quote_at(t, ice, self.encounter_strength(ice), rows)?;
+                        let p = self.breaker_quote_after(
+                            t,
+                            ice,
+                            self.encounter_strength(ice),
+                            rows,
+                            w.increases.on(t),
+                        )?;
                         (p.grip + p.virus + p.power == 0).then(|| LayerCost::ability(ice, t, p))
                     })
                     .min_by_key(|p| (p.ordinary(&w.held), p.total()))

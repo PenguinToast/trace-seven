@@ -139,7 +139,7 @@ impl<'a> Menu<'a> {
             .iter()
             .flat_map(|p| p.sources.iter().skip(p.assigned.len()).map(|x| x.source))
     }
-    fn candidates<'m>(&'m self, step: &'m Step) -> impl Iterator<Item = usize> + 'm {
+    pub(super) fn candidates<'m>(&'m self, step: &'m Step) -> impl Iterator<Item = usize> + 'm {
         self.seat
             .offers
             .iter()
@@ -343,6 +343,11 @@ impl Menu<'_> {
             return Some(access.price);
         }
         let mut price = Price::ordinary(g, action);
+        // Selecting an incoming card with a destination still to choose
+        // commits no price, even when the minimum shown is zero.
+        if self.seat.side == Side::Corp && matches!(cmd, Command::Install { .. }) {
+            return Some(price);
+        }
         if price.credits.is_none()
             && !matches!(action, Action::Ability { .. } | Action::Install { .. })
         {
@@ -553,9 +558,7 @@ impl Menu<'_> {
             Play { card } => o.kind == OfferKind::Play && card.offered(self, i),
             Expend { card } => o.kind == OfferKind::Expend && card.offered(self, i),
             Install { card, server, host } => {
-                let site = self
-                    .site(action, o)
-                    .or_else(|| g.fixed_install(action).map(|(_, site, _)| site));
+                let site = self.site(action, o);
                 if let Some(host) = host {
                     let Some(Destination::Host(uid)) =
                         site.and_then(|s| Destination::resolve(g, s))
@@ -568,7 +571,7 @@ impl Menu<'_> {
                 } else if server.as_deref() != site
                     && !(server.is_none()
                         && step.variant.is_none()
-                        && self.site(action, o).is_none())
+                        && picks::omitted_install_site(g, action))
                 {
                     // Historical host/<handle> strings match that exact live key only.
                     return false;
@@ -591,9 +594,7 @@ impl Menu<'_> {
             Draw {} => o.kind == OfferKind::Draw,
             Pass {} => o.kind == OfferKind::Continue && !g.continue_approaches(),
             Bid { contest, source } => {
-                g.bid(action)
-                    .is_some_and(|bid| bid.contest.key() == contest)
-                    && source.as_ref().is_none_or(focus)
+                o.contest == Some(*contest) && source.as_ref().is_none_or(focus)
             }
             Pay {
                 account, source, ..

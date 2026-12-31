@@ -118,7 +118,7 @@ fn paid_sources(g: &Game) -> impl Iterator<Item = (&crate::Piece, bool)> {
         g.runner
             .resolving
             .iter()
-            .filter(move |p| g.run.as_ref().is_some_and(|r| r.source == Some(p.uid)))
+            .filter(move |p| g.attack_source() == Some(p.uid))
             .map(|p| (p, false)),
     )
 }
@@ -262,7 +262,7 @@ pub(crate) fn resolve_bound(
                 | trace7_cards::ability::Requirement::OncePerRun
         )
     ) {
-        g.run.as_mut().ok_or(INVALID)?.activated.push(uid);
+        g.run.as_mut().ok_or(INVALID)?.mark_used(uid);
     }
     match a.cost {
         Cost::AnyInstalledVirus => {

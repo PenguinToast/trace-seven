@@ -194,10 +194,22 @@ pub struct DistinctActions {
     pub restricted: bool,
 }
 
+/// A public current can extend the first increase of the turn. The
+/// award, once claimed, belongs only to its recipients in that run.
+#[derive(Clone, Copy, Debug, Default, Hash, PartialEq)]
+pub enum FirstBoost {
+    #[default]
+    Absent,
+    Available,
+    Used,
+}
+
 /// A run in progress has already paid the appropriate start costs.
 /// Surcharges here are priced for the next run on each server.
 #[derive(Clone, Default, Debug, Hash, PartialEq, serde::Serialize)]
 pub struct Passage {
+    #[serde(skip)]
+    pub first_boost: FirstBoost,
     /// The first HQ breach is spent on access, independently of runs begun
     /// or declared successful. Used for newly installed bonuses as well.
     pub breached_hq: bool,
@@ -532,6 +544,14 @@ pub struct Card {
     pub encounter_delta: i64,
     /// Already included above, expires after this run or encounter.
     pub temporary_strength: i64,
+    /// Native forecasts need to distinguish the part that expires before
+    /// the next layer from the part that survives to the end of this run.
+    #[serde(skip)]
+    pub encounter_strength: i64,
+    #[serde(skip)]
+    pub turn_strength: i64,
+    #[serde(skip)]
+    pub pump_profile: Option<crate::run::PumpProfile>,
     pub advancement: Option<i64>,
     /// A visible agenda whose own text varies with the board, Corp only.
     pub variable_requirement: Option<crate::corp::AdvancementRequirement>,
@@ -546,6 +566,14 @@ pub struct Card {
 }
 
 impl Card {
+    /// At the projected encounter a proposed rez has its visible text.
+    /// For an effect before the rez, check rezzed_text instead.
+    pub fn can_lower_in_encounter(&self) -> bool {
+        !self
+            .live_text()
+            .is_some_and(|d| d.modifiers.contains(&trace7_cards::Modifier::CannotLower))
+    }
+
     /// For an installed card or a proposed faceup install (no orientation yet).
     /// Knowing a facedown card's print does not give it any printed types.
     pub fn faceup_runner_install(&self) -> bool {
@@ -909,6 +937,10 @@ pub struct Offer {
     pub server: Option<String>,
     pub mode: Option<String>,
     pub amount: Option<i64>,
+    /// The acting player's own offer. Never contains a sealed stake
+    /// belonging to the other seat, including during its guess.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub contest: Option<crate::terms::Contest>,
     pub answer: Option<bool>,
     pub interaction: Option<Interaction>,
     pub pick_purpose: Option<PickPurpose>,
@@ -945,6 +977,9 @@ pub struct Offer {
     pub auto_break: bool,
     pub break_quote: Option<Box<ObservedBreak>>,
     pub pump_strength: i64,
+    /// Strength from completing the quoted pump and break sequence.
+    #[serde(skip)]
+    pub full_break_strength: i64,
     #[serde(skip)]
     pub boost_duration: Option<crate::run::BoostDuration>,
     pub counters_spent: i64,

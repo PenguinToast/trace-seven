@@ -1082,7 +1082,7 @@ impl Game {
     /// its source cannot cancel that already scheduled part of the effect.
     pub(crate) fn can_trigger_from(&self, source: Uid, event: Event) -> bool {
         use crate::runner::Observer;
-        let run_source = self.run.as_ref().and_then(|r| r.source);
+        let run_source = self.attack_source();
         match Observer::for_event(event, source, run_source) {
             Observer::Delayed | Observer::Departed => true,
             Observer::Run if run_source == Some(source) => true,
@@ -1245,7 +1245,7 @@ impl Game {
     }
 
     fn tag_protection(&self) -> (bool, bool) {
-        let Some(r) = self.run.as_ref().filter(|r| r.phase != run::Window::RunEnd) else {
+        let Some(r) = self.active_run() else {
             return (false, false);
         };
         let first = !r.tag_attempted
@@ -1295,7 +1295,7 @@ impl Game {
         self.runner_state.tag_attempts = self.runner_state.tag_attempts.saturating_add(1);
         let (first, all) = self.tag_protection();
         if first {
-            self.run.as_mut().ok_or("Missing run")?.tag_attempted = true;
+            self.active_run_mut().ok_or("Missing run")?.tag_attempted = true;
         }
         let shield = self
             .runner_state
@@ -1494,6 +1494,7 @@ impl Game {
                 if run::RunOwner::current(self) == Some(run)
                     && let Some(r) = self.run.as_mut()
                 {
+                    let r = r.run_effects_mut();
                     r.resolved_subroutine = true;
                     // An event can leave play during a nested effect.
                     // Its copy in the heap cannot gain new counters.
@@ -2694,7 +2695,7 @@ impl Game {
                 if self
                     .run
                     .as_ref()
-                    .is_some_and(|r| r.active.history.no_access)
+                    .is_some_and(|r| r.break_history().no_access)
                 {
                     run::finish(self)?;
                 } else {
@@ -2735,7 +2736,7 @@ impl Game {
             }
             Effect::PreventDamageUntilRunnerTurn => self.runner_state.prevent_damage = true,
             Effect::DerezNewIce => {
-                let run = self.run.as_ref().ok_or("Missing run")?;
+                let run = self.run.as_ref().ok_or("Missing run")?.run_effects();
                 let group = self
                     .corp_targets()
                     .filter(|p| p.rezzed && run.rezzed_ice.contains(&p.uid))
@@ -3155,13 +3156,13 @@ impl Game {
             }
             Effect::DisablePrograms => {
                 if let Some(run) = &mut self.run {
-                    run.disabled_programs = true;
+                    run.run_effects_mut().disabled_programs = true;
                 }
             }
             Effect::PreventBreach => {
                 if let Some(run) = &mut self.run {
                     run.prevent_breach = true;
-                    run.active.history.no_access = true;
+                    run.break_history_mut().no_access = true;
                 }
             }
             Effect::RedirectOutside(site) => run::reroute::outside(self, site)?,
@@ -3220,7 +3221,8 @@ impl Game {
             }
             Effect::BreakerTax(n) => {
                 if let Some(r) = &mut self.run {
-                    r.breaker_tax = r.breaker_tax.saturating_add(n);
+                    let owner = r.run_effects_mut();
+                    owner.breaker_tax = owner.breaker_tax.saturating_add(n);
                 }
             }
             Effect::ReduceGripUntilNextTurn(n) => {
@@ -3517,7 +3519,11 @@ impl Game {
                 }
                 let serial = self.serial;
                 self.piece_mut(source).ok_or("Missing subtype source")?.used = Some(serial);
-                let run = self.run.as_mut().ok_or("Missing encounter")?;
+                let run = self
+                    .run
+                    .as_mut()
+                    .ok_or("Missing encounter")?
+                    .run_effects_mut();
                 if !run
                     .run_types
                     .iter()

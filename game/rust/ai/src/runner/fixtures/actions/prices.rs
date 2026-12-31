@@ -16,6 +16,52 @@ fn reach(p: &mut Pilot, phase: &str) {
 }
 
 #[test]
+fn both_seats_forecast_the_duration_of_the_strength_actually_bought() {
+    for (breaker, wall, hardware, inner, retry) in [
+        ("corroder", "bastion", false, 3, 3),
+        ("gordian_blade", "lotus_field", false, 1, 3),
+        ("corroder", "bastion", true, 1, 1),
+    ] {
+        let mut p = access_position(json!({
+            "runner":{"credits":6},
+            "rig": if hardware {vec![breaker, "gebrselassie"]} else {vec![breaker]},
+            "servers":[{"id":"hq","ice":[{"id":wall,"rezzed":true},{"id":wall,"rezzed":true}]}]
+        }));
+        if hardware {
+            p.game.rig[1].host = Some(p.game.rig[0].uid);
+        }
+        p.apply(Action::Run("hq".into()));
+        reach(&mut p, "encounter-ice");
+        assert_eq!(p.choose(|a| a.auto_break).credit_cost, 3);
+        assert_eq!(p.game.runner.credits, 3);
+        for side in [Runner, Corp] {
+            inspect(&mut p, side, |s| {
+                let target = &s.server("hq").ice[0];
+                let due = |seat: &Seat<'_>| seat.breaker_price(&seat.view.rig[0], target);
+                assert_eq!(due(s), Some(inner));
+                assert_eq!(
+                    s.attack_break(&s.view.rig[0], target, 0, false)
+                        .map(|q| q.credits),
+                    Some(inner)
+                );
+                assert_eq!(
+                    s.with_access_scope(AccessScope::NextRun(None), due),
+                    Some(retry)
+                );
+                assert_eq!(
+                    s.with_access_scope(AccessScope::NextRunnerTurn, due),
+                    Some(3)
+                );
+            });
+        }
+        reach(&mut p, "movement");
+        reach(&mut p, "encounter-ice");
+        assert_eq!(p.choose(|a| a.auto_break).credit_cost, inner);
+        assert_eq!(i64::from(p.game.runner.credits), 3 - inner);
+    }
+}
+
+#[test]
 fn tremolo_counts_the_projected_faceup_rig_and_pays_one_per_activation() {
     let mut p = access_position(json!({
         "runner":{"credits":1},

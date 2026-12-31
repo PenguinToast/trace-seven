@@ -112,13 +112,15 @@ impl Command {
             Purge {} => a["kind"] == "purge",
             Expend { card } => a["kind"] == "expend" && card.action(v, a),
             Bid { contest, source } => {
+                use trace7_live::manual::Contest;
                 a["kind"] == "choice"
                     && a["mode"].is_number()
                     && source.as_ref().is_none_or(focused)
-                    && match contest.as_str() {
-                        "psi" => !v["psiBid"].is_null(),
-                        "trace" => !v["traceBid"].is_null(),
-                        _ => false,
+                    && match contest {
+                        Contest::Psi => !v["psiBid"].is_null(),
+                        Contest::Trace => !v["traceBid"].is_null(),
+                        // The legacy browser did not encode sealed wagers.
+                        Contest::Parity | Contest::Exact => false,
                     }
             }
             Pay {
@@ -429,9 +431,12 @@ impl Step {
         let Some(variant) = &self.variant else {
             return choices.next().is_none().then_some(first.0);
         };
-        // A variant names a member of a collision group. Never retarget
-        // a stale reference to the one remaining button.
-        let second = choices.next()?;
+        let Some(second) = choices.next() else {
+            // The exact subject must still match. A collision-only
+            // variant cannot authorize the sole remaining button.
+            return (first.1["boundVariant"] == true && first.1["variant"] == *variant)
+                .then_some(first.0);
+        };
         let mut resolved = [first, second]
             .into_iter()
             .chain(choices)

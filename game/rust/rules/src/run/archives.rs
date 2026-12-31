@@ -277,9 +277,8 @@ impl Game {
         self.run.as_ref().is_some_and(|r| {
             r.breach_server() == "archives"
                 && r.direct_accesses.is_none()
-                && r.access_penalty == 0
-                && self.access_limiter().is_none()
-                && r.access_limit.is_none()
+                && r.breach_penalty() == 0
+                && !r.access_limited(self)
                 && !r.single_access
         })
     }

@@ -49,9 +49,10 @@ pub(super) fn boost(a: &trace7_rules::cards::Ability) -> Option<i64> {
 pub(in crate::runner) fn shared_price(
     tool: &Seen,
     ice: &Seen,
+    base: i64,
     strength: i64,
     rows: usize,
-) -> Option<i64> {
+) -> Option<BreakCost> {
     let abilities = rules(tool)?.abilities;
     let count = abilities
         .iter()
@@ -65,9 +66,11 @@ pub(in crate::runner) fn shared_price(
             _ => None,
         })?;
     let boost = abilities.iter().find_map(boost)?;
-    let base = tool
-        .strength
-        .or_else(|| printed(tool)?.strength.map(i64::from))?;
     let gap = (strength - base).max(0);
-    Some((gap + boost - 1) / boost + rows.div_ceil(usize::from(count.max(1))) as i64)
+    let pumps = (gap + boost - 1) / boost;
+    Some(BreakCost {
+        virus: pumps + rows.div_ceil(usize::from(count.max(1))) as i64,
+        increase: pumps * boost,
+        ..Default::default()
+    })
 }

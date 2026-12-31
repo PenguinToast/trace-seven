@@ -1,7 +1,9 @@
 //! A pump changes one installation. Only a retained increase can outlive
 //! its original encounter. Any subsequent break belongs to that encounter.
+mod profile;
 use super::*;
 use crate::installation::{BreakerVersion, CardVersion};
+pub use profile::PumpProfile;
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct BoostOwner {
@@ -77,7 +79,7 @@ impl PaidWindow {
 /// Lifetime of a positive pump if resolved in the current rules window.
 /// The quoted lifetime is re-evaluated after payment reactions. A copied
 /// printed instruction remains committed even if its grantor leaves play.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum BoostDuration {
     Immediate,
     Encounter,
@@ -96,8 +98,7 @@ pub(crate) enum StrengthGrant {
 
 pub(super) fn printed_run_pump(g: &Game, from: Uid) -> bool {
     g.piece(from)
-        .and_then(|p| definition(p.id))
-        .is_some_and(|d| d.modifiers.contains(&Modifier::RunLongStrength))
+        .is_some_and(|p| PumpProfile::printed_run(p.id))
 }
 
 /// Run extensions differ when hardware leaves play. An attachment
@@ -170,28 +171,47 @@ impl TurnPump {
         }
     }
 
+    /// Earlier saves used the access window for a run-long base.
+    /// Encounter-only bases must still return to that exact encounter.
+    pub(in crate::run) fn bind_attack(&mut self, window: &Run) {
+        let Some(original) = &mut self.original else {
+            return;
+        };
+        let (Scope::Run(owner) | Scope::Retained(owner)) = &mut original.scope else {
+            return;
+        };
+        if let Some(frame) = std::iter::successors(Some(window), |r| r.suspended.as_deref())
+            .find(|r| r.owner == *owner)
+        {
+            *owner = frame.run_effects().owner;
+        }
+    }
+
     /// Discard an expired base without reviving an extension which
     /// already ended, even if the same hardware was later reattached.
     fn expire_base(&mut self) -> bool {
         self.original.take().is_none_or(|base| !base.detached)
     }
 
-    pub(in crate::run) fn duration(&self, g: &Game, attack: Option<&Run>) -> Option<BoostDuration> {
+    pub(in crate::run) fn duration(&self, g: &Game) -> Option<BoostDuration> {
         if self.original.is_none_or(|base| !base.detached)
             && g.attached_modifier(self.target, Modifier::HostTurnPump)
         {
             return Some(BoostDuration::Turn);
         }
-        let run = attack?;
+        let window = g.run.as_ref()?;
+        let run = window.run_effects();
         match self.original?.scope {
             Scope::Run(owner) if owner == run.owner => Some(BoostDuration::Run),
             Scope::Retained(owner) | Scope::Pump(EncounterOwner { owner, .. })
-                if owner == run.owner
+                if window.shares_effects_with(owner)
                     && g.attached_modifier(self.target, Modifier::HostRetainsBoost) =>
             {
                 Some(BoostDuration::Run)
             }
-            Scope::Pump(owner) if owner == run.encounter_owner() => Some(BoostDuration::Encounter),
+            Scope::Pump(owner) if owner == window.encounter_owner() => {
+                Some(BoostDuration::Encounter)
+            }
             _ => None,
         }
     }
@@ -202,7 +222,7 @@ impl Game {
         !self.runner_state.increased_breaker && self.boost_targets(true).any(|p| p.uid == uid)
     }
 
-    fn extends_first_increase(&self) -> bool {
+    pub(crate) fn extends_first_increase(&self) -> bool {
         self.current_modifiers()
             .any(|m| m == Modifier::RetainFirstBoost)
     }
@@ -225,16 +245,14 @@ impl Game {
             && self.extends_first_increase()
             && let Some(r) = &mut self.run
         {
-            r.active.history.first_boost = Some(first);
-            r.active
-                .history
-                .simultaneous_boosts
-                .extend_from_slice(others);
+            let history = r.break_history_mut();
+            history.first_boost = Some(first);
+            history.simultaneous_boosts.extend_from_slice(others);
         }
     }
 
     pub(crate) fn grant_event_strength(&mut self, targets: &[Uid], amount: i16) -> Result<()> {
-        let Some(owner) = self.run.as_ref().map(|r| r.owner) else {
+        let Some(owner) = self.run.as_ref().map(|r| r.run_effects().owner) else {
             return Ok(());
         };
         self.note_increase(targets, amount);
@@ -256,7 +274,7 @@ impl Game {
             // Re-evaluate the grip continuously, never freeze it as a pump.
             Grip => {
                 if let Some(r) = &mut self.run {
-                    r.active.history.strengthen_by_grip(uid)?;
+                    r.break_history_mut().strengthen_by_grip(uid)?;
                 } else if self.attached_modifier(uid, Modifier::HostTurnPump) {
                     self.runner_state.turn_grip.push((uid, 1));
                 }
@@ -285,13 +303,16 @@ impl Game {
             return Ok(());
         }
         match scope {
-            Some(Scope::Run(_)) if event => {
-                current(self)?.active.history.strengthen_event(uid, n)?
-            }
+            Some(Scope::Run(_)) if event => current(self)?
+                .break_history_mut()
+                .strengthen_event(uid, n)?,
             Some(Scope::Run(_)) => {
-                History::grant(&mut current(self)?.active.history.bonuses, uid, n)?
+                History::grant(&mut current(self)?.break_history_mut().bonuses, uid, n)?
             }
-            Some(Scope::Retained(_)) => current(self)?.retained_boosts.push((uid, n)),
+            Some(Scope::Retained(_)) => current(self)?
+                .run_effects_mut()
+                .retained_boosts
+                .push((uid, n)),
             Some(Scope::Pump(_)) => current(self)?.allowances.grant(uid, n)?,
             None => {}
         }
@@ -305,7 +326,7 @@ impl Game {
         use crate::effects::Task;
         !self.runner_state.turn_grip.is_empty()
             || std::iter::successors(self.run.as_ref(), |r| r.suspended.as_deref()).any(|r| {
-                !r.active.history.simultaneous_boosts.is_empty()
+                !r.saved_history().simultaneous_boosts.is_empty()
                     || r.encounter_frames().any(|(_, frame)| {
                         frame.has_break_credit() || frame.subs.iter().any(|s| s.retired_breaker)
                     })
@@ -355,6 +376,8 @@ impl Game {
     }
 
     pub(super) fn end_pump_encounter(&mut self, owner: EncounterOwner) {
+        let Some(window) = &self.run else { return };
+        let attack = window.run_effects().owner;
         if self.runner_state.turn_pump.is_empty() {
             return;
         }
@@ -368,7 +391,7 @@ impl Game {
                     if id == owner
                         && self.attached_modifier(p.target, Modifier::HostRetainsBoost) =>
                 {
-                    base.scope = Scope::Retained(owner.owner);
+                    base.scope = Scope::Retained(attack);
                     true
                 }
                 Scope::Pump(id) if id == owner => p.expire_base(),
@@ -382,7 +405,7 @@ impl Game {
         let Some(run) = &self.run else { return };
         // Transfer the live formula once as its run retires. Subsequent
         // changes to the grip still change the strength of its recipient.
-        for &(uid, count) in &run.active.history.grip_boosts {
+        for &(uid, count) in &run.saved_history().grip_boosts {
             if self.attached_modifier(uid, Modifier::HostTurnPump) {
                 self.runner_state.turn_grip.push((uid, count));
             }
@@ -401,7 +424,7 @@ impl Game {
     /// extend an earlier increase.
     pub(in crate::run) fn pump_retention(&self, uid: Uid) -> Option<Retention> {
         let r = self.run.as_ref()?;
-        if r.active.history.retains_increases(uid) || printed_run_pump(self, uid) {
+        if r.break_history().retains_increases(uid) || printed_run_pump(self, uid) {
             Some(Retention::Independent)
         } else if self.attached_modifier(uid, Modifier::HostRetainsBoost) {
             Some(Retention::Attachment)
@@ -433,30 +456,28 @@ impl Game {
     /// Live attachments extend this scope without replacing it.
     fn boost_scope(&self, uid: Uid, run_long: bool, paid_in: Option<PaidWindow>) -> Option<Scope> {
         let run = self.run.as_ref()?;
-        if run_long
-            || run.active.history.retains_increases(uid)
-            || self.first_increase(uid) && self.extends_first_increase()
-        {
-            Some(Scope::Run(run.owner))
+        let profile = self.increase_profile(uid, run_long);
+        // note_increase has already awarded first-use retention.
+        if profile.independent(true, false) {
+            Some(Scope::Run(run.run_effects().owner))
         } else if self.pump_encounter(paid_in) {
             Some(Scope::Pump(run.encounter_owner()))
-        } else if self.attached_modifier(uid, Modifier::HostRetainsBoost) {
-            Some(Scope::Retained(run.owner))
+        } else if profile.run_attachment {
+            Some(Scope::Retained(run.run_effects().owner))
         } else {
             None
         }
     }
 
     fn boost_duration(&self, uid: Uid, run_long: bool) -> BoostDuration {
-        if self.attached_modifier(uid, Modifier::HostTurnPump) {
-            return BoostDuration::Turn;
-        }
-        match self.boost_scope(uid, run_long, None) {
-            None => BoostDuration::Immediate,
-            Some(Scope::Pump(_)) if !self.attached_modifier(uid, Modifier::HostRetainsBoost) => {
-                BoostDuration::Encounter
-            }
-            Some(_) => BoostDuration::Run,
+        let first = self.first_increase(uid) && self.extends_first_increase();
+        match self
+            .increase_profile(uid, run_long)
+            .during_encounter(true, first)
+        {
+            BoostDuration::Run if self.run.is_none() => BoostDuration::Immediate,
+            BoostDuration::Encounter if !self.pump_encounter(None) => BoostDuration::Immediate,
+            duration => duration,
         }
     }
 

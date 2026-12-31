@@ -105,6 +105,16 @@ penalty approximates a future rig loss. It cannot say which tool
 the Corp will destroy, or rebuild every remaining layer for every
 possible loss. Recompute at the encounter.
 
+The [rules](rules/src/run/breakers/pumps/profile.rs) determine how long a
+breaker increase lasts. Native observations separate the strength already
+on the board by expiry. The [forecast](ai/src/runner/strength.rs) keeps
+only additional purchases on each branch. Charge whole activations and
+carry the actual gain on the installation that bought it. The same print
+on another installation gets no benefit. A projected install without a
+board handle uses its candidate print within the setup plan. A run ends
+at a visit boundary, including a retry on the same server. Reprice later
+layers if a purchase survived, and keep those gains in the search key.
+
 The policy observes the public decision and scores the legal offers.
 Its result includes a proposed next memory. The server plans without
 holding a database row lock, rechecks the head and revision, and records

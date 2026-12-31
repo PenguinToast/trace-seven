@@ -91,7 +91,9 @@ impl Seat<'_> {
                     return None;
                 }
                 payment.bill(ice)
-            } else if let Some(rows) = self.row_bill(ice, 0, BreakGoal::Pass, &funds.held) {
+            } else if let Some(rows) =
+                self.row_bill_after(ice, 0, BreakGoal::Pass, &funds.held, &funds.increases)
+            {
                 rows
             } else if stored {
                 let (_, price) = self.stored_break(ice, &funds.held)?;
@@ -100,7 +102,7 @@ impl Seat<'_> {
             } else {
                 return None;
             };
-            funds.pay(bill)?;
+            funds.cross(self, bill, false)?;
         }
         Some(funds.pool)
     }

@@ -1656,8 +1656,7 @@ fn both_players_commit_to_drawing_before_either_sees_the_card() {
     // not Umbrella's separate restriction on interfacing without a trojan.
     current(&mut g)
         .unwrap()
-        .active
-        .history
+        .break_history_mut()
         .strengthen(host, 2)
         .unwrap();
     g.apply(Encounter(Choice::Granted {

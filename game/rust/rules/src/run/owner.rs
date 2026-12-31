@@ -69,6 +69,10 @@ impl Game {
     pub(crate) fn bind_run_owners(&mut self, binding: crate::state::Binding) -> Result<()> {
         self.bind_legacy_run_owners(binding)?;
         if let Some(run) = &mut self.run {
+            run.bind_borrowed_effects()?;
+            for pump in &mut self.runner_state.turn_pump {
+                pump.bind_attack(run);
+            }
             run.including_suspended(|run| run.bind_sources(&self.rig, &self.servers));
         }
         self.bind_full_breaks();
@@ -170,15 +174,6 @@ impl Run {
             frame.bind_full_break(rig);
         }
         self.bind_legacy_answers();
-        // Earlier saves kept run-wide facts on the temporary access.
-        // Move them once, only along a chain borrowing the same attack.
-        if self.interrupted.is_some_and(|i| i.during_run)
-            && let Some(attack) = self.suspended.as_deref_mut().and_then(Run::attack_mut)
-        {
-            attack.lingering.append(&mut self.lingering);
-            attack.stolen |= std::mem::take(&mut self.stolen);
-            attack.asset_trash_tax += std::mem::take(&mut self.asset_trash_tax);
-        }
         // An older breach retained the exempt root and its consumed
         // slot separately. An unpaid slot alone is not an access.
         if self.interrupted.is_none()

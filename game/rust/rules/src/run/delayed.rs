@@ -38,6 +38,10 @@ impl Firing {
 pub(super) struct Successes(Vec<Firing>);
 
 impl Successes {
+    pub(super) fn append(&mut self, other: &mut Self) {
+        self.0.append(&mut other.0);
+    }
+
     pub(super) fn take(&mut self) -> impl Iterator<Item = CorpInstruction> {
         std::mem::take(&mut self.0)
             .into_iter()
@@ -47,7 +51,7 @@ impl Successes {
 
 pub(super) fn at_success(g: &mut Game, source: Uid) -> Result<()> {
     let firing = Firing::capture(g, source, Event::DelayedSuccess)?;
-    current(g)?.on_success.0.push(firing);
+    current(g)?.run_effects_mut().on_success.0.push(firing);
     Ok(())
 }
 
@@ -96,13 +100,13 @@ impl TryFrom<SavedSuccesses> for Successes {
 pub(super) struct Encounter {
     #[serde(flatten)]
     firing: Firing,
-    index: u16,
+    pub(super) index: u16,
     strength: i16,
 }
 
 pub(super) fn mark_next(g: &mut Game, source: Uid, strength: i16) -> Result<()> {
     let firing = Firing::capture(g, source, Event::NextEncounterUnbroken)?;
-    let run = current(g)?;
+    let run = current(g)?.run_effects_mut();
     run.following.push(Encounter {
         firing,
         index: run.encounters.checked_add(1).ok_or("Too many encounters")?,
@@ -113,9 +117,10 @@ pub(super) fn mark_next(g: &mut Game, source: Uid, strength: i16) -> Result<()> 
 
 impl Run {
     pub(super) fn pending_strength(&self) -> i16 {
-        self.following
+        self.run_effects()
+            .following
             .iter()
-            .filter(|effect| effect.index == self.active_encounter())
+            .filter(|effect| effect.index == self.effect_ordinal())
             .map(|effect| effect.strength)
             .fold(0, i16::saturating_add)
     }
@@ -127,8 +132,8 @@ pub(super) fn end_encounter(g: &mut Game) -> Result<()> {
     let native_broken = run.subs.iter().any(|s| s.broken && !s.granted);
     let fully_broken = run.fully_broken();
     let mut pending = Vec::new();
-    let encounter = run.active_encounter();
-    run.following.retain(|effect| {
+    let encounter = run.effect_ordinal();
+    run.run_effects_mut().following.retain(|effect| {
         if !fully_broken && effect.index == encounter {
             pending.push(effect.firing.clone().due(Event::NextEncounterUnbroken));
         }

@@ -3,12 +3,14 @@
 use crate::{Action, Effect, Game, Uid, resolution::Answer, runner::Choice};
 use trace7_cards::selection::RunInstruction;
 
-trace7_cards::named_terms! { Contest {
-    Psi => "psi",
-    Trace => "trace",
-    Parity => "parity",
-    Exact => "exact",
-} }
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Contest {
+    Psi,
+    Trace,
+    Parity,
+    Exact,
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Bid {
@@ -21,6 +23,13 @@ impl Game {
     /// Match the action to its owning prompt. The two forms of wager have
     /// different legal ranges and retain their original signed actions.
     pub fn bid(&self, action: &Action) -> Option<Bid> {
+        let bid = self.prompt_bid(action)?;
+        (self.answer_owner() == Some(Answer::Prompt)).then_some(bid)
+    }
+
+    /// An account picker suspends the original prompt. Recovery checks
+    /// that same commitment while the active answer still belongs to funding.
+    pub(crate) fn prompt_bid(&self, action: &Action) -> Option<Bid> {
         let prompt = self.prompt?;
         let (contest, credits) = match (prompt.effect, action) {
             (Effect::Psi(_), Action::Bid(n)) => (Contest::Psi, *n),
@@ -32,7 +41,7 @@ impl Game {
             ) => (Contest::Exact, *n),
             _ => return None,
         };
-        (self.answer_owner() == Some(Answer::Prompt)).then_some(Bid {
+        Some(Bid {
             contest,
             source: prompt.source,
             credits,

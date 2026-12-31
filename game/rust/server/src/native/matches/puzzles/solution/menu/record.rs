@@ -339,9 +339,9 @@ impl Menu<'_> {
                     .map(str::to_owned)
                     .collect(),
             }
-        } else if let Action::Bid(_) = a {
+        } else if let Some(contest) = o.contest {
             Bid {
-                contest: if v.psi.is_some() { "psi" } else { "trace" }.into(),
+                contest,
                 source: focus(),
             }
         } else if let Action::Funding(_) = a {

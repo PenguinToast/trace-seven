@@ -107,14 +107,7 @@ impl Game {
             rezzed: piece.rezzed,
             access_at_limit: matches!(event, Event::HqBreach | Event::RdBreach)
                 && self.run.as_ref().is_some_and(|r| {
-                    let size = match r.breach_server() {
-                        "hq" => self.corp.hand.len(),
-                        "rd" => self.corp.deck.len(),
-                        _ => return true,
-                    };
-                    self.access_limiter().is_some()
-                        || r.access_limit.is_some()
-                        || run::remaining(self) >= size
+                    self.access_limiter().is_some() || r.useful_accesses(self, 1).1 == 0
                 }),
             trace_base: if event == Event::BeforeTrace {
                 crate::trace::pending(self)
@@ -1312,7 +1305,7 @@ impl Actions for Resolution<'_> {
     }
 
     fn grant_self_rows(&mut self, count: usize) -> Result<()> {
-        if count == 0 || self.game.run.as_ref().is_none_or(|r| r.off_run()) {
+        if count == 0 || self.game.active_run().is_none() {
             return Ok(());
         }
         run::grant_from(self.game, self.source, self.source, count)
@@ -1325,7 +1318,7 @@ impl Actions for Resolution<'_> {
     fn remember_encountered_ice(&mut self) -> Result<()> {
         let run = self.game.run.as_mut().ok_or("Missing run")?;
         if let Some(ice) = run.ice {
-            run.active.history.remember(self.source, ice);
+            run.break_history_mut().remember(self.source, ice);
         }
         Ok(())
     }
@@ -1354,8 +1347,7 @@ impl Actions for Resolution<'_> {
             .run
             .as_mut()
             .ok_or("Missing run")?
-            .active
-            .history
+            .break_history_mut()
             .skip_next = count;
         Ok(())
     }
@@ -1400,7 +1392,9 @@ impl Actions for Resolution<'_> {
         let run = self.game.run.as_mut().ok_or("No run in progress")?;
         run.strengthen(uid, delta);
         if let (Some(target), Some(origin)) = (target, origin) {
-            run.lasting_strength.push((target, origin, delta));
+            run.run_effects_mut()
+                .lasting_strength
+                .push((target, origin, delta));
         }
         Ok(())
     }

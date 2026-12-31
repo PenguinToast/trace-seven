@@ -379,7 +379,7 @@ impl<'a> Board<'a> {
                 }) = a.requirement
                     && g.threat() >= minimum
                 {
-                    f["runLimits"] = json!([{"label":label, "used":r.activated.contains(&p.uid)}]);
+                    f["runLimits"] = json!([{"label":label, "used":r.used_this_run(p.uid)}]);
                 }
             }
         }
@@ -396,7 +396,7 @@ impl<'a> Board<'a> {
                 let label = match source {
                     Printed => printed(p.id),
                     Card(id) => printed(id),
-                    Contributor(piece) => printed(piece.id),
+                    Contributor(piece, _) => printed(piece.id),
                     Server(key, site) => nested(key, server(site)),
                     Finale(label) => msg("Finale").join(" · ", msg(label)),
                     Turn => msg("This turn"),

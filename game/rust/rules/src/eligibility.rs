@@ -138,9 +138,7 @@ impl Game {
                 .next()
                 .is_some(),
             Requirement::RehostTrojan => {
-                self.run
-                    .as_ref()
-                    .is_some_and(|r| r.source == Some(source.uid))
+                self.attack_source() == Some(source.uid)
                     && self.attacked_ice().next().is_some()
                     && self.trojans().next().is_some()
             }
@@ -268,7 +266,7 @@ impl Game {
             Requirement::OncePerRun => self
                 .run
                 .as_ref()
-                .is_some_and(|r| !r.activated.contains(&source.uid)),
+                .is_some_and(|r| !r.used_this_run(source.uid)),
             Requirement::AdvancementTarget(target) => {
                 corp_extra::orders::placement_targets(self, target)
                     .next()

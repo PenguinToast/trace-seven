@@ -351,7 +351,7 @@ fn nested_hq_access_quotes_and_debits_the_suspended_attack_across_restore() {
         g.apply(Action::Select(uid)).unwrap();
         let mut g = restore(&g);
         let access = g.run.as_ref().unwrap();
-        assert!(access.off_run());
+        assert!(access.is_interruption());
         assert_eq!(access.access, Some(uid));
         assert_eq!(access.credits, 0);
         assert_eq!(
@@ -1190,7 +1190,7 @@ fn standalone_access_and_run_end_keep_payment_effects_but_skip_run_only_reaction
         let market = loaded(&mut g, "open_market", 1);
         if access {
             run::access_root(&mut g, grid).unwrap();
-            assert!(g.run.as_ref().unwrap().off_run());
+            assert!(g.run.as_ref().unwrap().is_interruption());
         } else {
             g.apply(Action::Run("hq".into())).unwrap();
             g.run.as_mut().unwrap().phase = run::Window::RunEnd;

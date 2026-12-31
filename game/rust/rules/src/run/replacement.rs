@@ -43,7 +43,7 @@ impl Game {
         source: Uid,
         target: Option<trace7_cards::Central>,
     ) {
-        let Some(run) = self.run.as_ref().filter(|r| !r.off_run()) else {
+        let Some(run) = self.run.as_ref().filter(|r| !r.is_interruption()) else {
             return;
         };
         let server = run.server.clone();

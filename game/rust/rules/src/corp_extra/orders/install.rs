@@ -89,6 +89,17 @@ pub(in crate::corp_extra) fn fixed_price(
         .map(|(_, quote)| quote.fee())
 }
 
+/// A failed same-server requirement cannot fall back to a new choice.
+fn assigned_site<'a>(g: &'a Game, spec: &Install, origin: Origin) -> Result<Option<&'a str>> {
+    match origin {
+        HandTogether(Some(previous)) => crate::corp_extra::install_site(g, previous)
+            .map(Some)
+            .ok_or("Missing previous install"),
+        _ if spec.new_remote => Ok(Some("new")),
+        _ => Ok(None),
+    }
+}
+
 impl Game {
     /// A card pick commits the destination only when the instruction
     /// supplies it. Even a single legal destination can require an answer.
@@ -98,15 +109,12 @@ impl Game {
             return None;
         };
         let site = match effect {
-            CorpEffect::InstallAtSubject(target)
-            | CorpEffect::Orders(InstallSeveral {
-                origin: HandTogether(Some(target)),
-                ..
-            }) => crate::corp_extra::install_site(self, target)?,
-            CorpEffect::Orders(InstallFrom(_) | InstallSeveral { .. } | InstallPair { .. })
-                if terms(self, prompt.source).new_remote =>
-            {
-                "new"
+            CorpEffect::InstallAtSubject(target) => crate::corp_extra::install_site(self, target)?,
+            CorpEffect::Orders(InstallFrom(origin) | InstallSeveral { origin, .. }) => {
+                assigned_site(self, terms(self, prompt.source), origin).ok()??
+            }
+            CorpEffect::Orders(InstallPair { .. }) => {
+                assigned_site(self, terms(self, prompt.source), Hand).ok()??
             }
             CorpEffect::BuildRemote { previous, .. } => {
                 return Some((crate::corp_extra::building_site(self, previous)?, 0));
@@ -117,18 +125,6 @@ impl Game {
             site,
             fixed_price(self, prompt.source, self.piece(uid)?, site)?,
         ))
-    }
-
-    /// The incoming card is the only selection for a paired install.
-    /// It already commits to the new remote at the printed install terms.
-    pub(crate) fn fixed_new_install(&self, uid: Uid) -> Option<(&'static str, i16)> {
-        let prompt = self.prompt?;
-        let Effect::Corp(CorpEffect::Orders(InstallPair { .. })) = prompt.effect else {
-            return None;
-        };
-        let piece = self.corp.hand.iter().find(|p| p.uid == uid)?;
-        let site = "new";
-        Some((site, fixed_price(self, prompt.source, piece, site)?))
     }
 }
 
@@ -196,8 +192,8 @@ pub(super) fn options(g: &Game, source: Uid, origin: Origin, out: &mut Vec<Actio
         Hand | Origin::HandExceptRoot(_) | HandTogether(None) => {
             out.extend(g.corp.hand.iter().filter_map(pick))
         }
-        HandTogether(Some(previous)) => {
-            let Some(site) = crate::corp_extra::install_site(g, previous) else {
+        HandTogether(Some(_)) => {
+            let Ok(Some(site)) = assigned_site(g, spec, origin) else {
                 return;
             };
             out.extend(
@@ -261,7 +257,9 @@ pub(in crate::corp_extra) fn choose(
     uid: Uid,
     origin: Origin,
 ) -> Result<()> {
-    let reveal = terms(g, source).reveal;
+    let spec = terms(g, source);
+    let fixed = assigned_site(g, spec, origin)?.map(str::to_owned);
+    let reveal = spec.reveal;
     if reveal && !matches!(origin, Deck | Search) {
         let id = g.piece(uid).ok_or("Missing revealed card")?.id;
         if matches!(origin, Hand | Origin::HandExceptRoot(_) | HandTogether(_)) {
@@ -270,23 +268,13 @@ pub(in crate::corp_extra) fn choose(
             g.reveal_by_corp(id);
         }
     }
-    if let HandTogether(Some(previous)) = origin {
-        let site = crate::corp_extra::install_site(g, previous)
-            .ok_or("Missing previous install")?
-            .to_owned();
-        return install_at(g, source, uid, site, None);
-    }
     if origin == Score {
         let p = g.take_scored(crate::Side::Runner, uid)?;
         g.corp.resolving.push(p);
     }
     if origin == Search
         || (origin == Deck
-            && (reveal
-                || matches!(
-                    terms(g, source).price,
-                    cards::orders::InstallPrice::Split(_)
-                )))
+            && (reveal || matches!(spec.price, cards::orders::InstallPrice::Split(_))))
     {
         let p = g.take(uid)?;
         g.corp.resolving.push(p);
@@ -299,12 +287,11 @@ pub(in crate::corp_extra) fn choose(
             g.reveal_from_rd(print);
         }
     }
-    let spec = terms(g, source);
-    if spec.repeat {
+    if spec.repeat && !matches!(origin, HandTogether(Some(_))) {
         g.effects(Corp, source, &[rule(InstallFrom(origin))])?;
     }
-    if spec.new_remote {
-        return install_at(g, source, uid, "new".to_owned(), None);
+    if let Some(site) = fixed {
+        return install_at(g, source, uid, site, None);
     }
     let except_root = if let Origin::HandExceptRoot(site) = origin {
         Some(site)

@@ -16,13 +16,12 @@ pub enum ProgramPrompt {
 
 impl Game {
     pub fn install_for_run(&self, source: Uid) -> bool {
-        self.run.as_ref().is_some_and(|r| r.source == Some(source))
+        self.attack_source() == Some(source)
     }
 
     pub(crate) fn record_program_use(&mut self, uid: Uid) {
         let Some(event) = self
-            .run
-            .as_ref()
+            .active_run()
             .and_then(|r| r.source)
             .and_then(|id| self.piece(id))
         else {
@@ -33,7 +32,7 @@ impl Game {
                 .rig
                 .iter()
                 .any(|p| p.uid == uid && p.id.card().kind == Kind::Program)
-            && let Some(run) = &mut self.run
+            && let Some(run) = self.active_run_mut()
             && !run.marked_programs.contains(&uid)
         {
             run.marked_programs.push(uid);

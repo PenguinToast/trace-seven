@@ -209,7 +209,7 @@ impl Strength {
             Turn => parts.turn += n,
             Encounter => parts.encounter += n,
             Printed | Server(..) => parts.intrinsic += n,
-            Contributor(piece) if n != 0 => {
+            Contributor(piece, _) if n != 0 => {
                 let card = crate::Source::from(piece);
                 if let Some(old) = parts.modifiers.iter_mut().find(|p| p.card == card) {
                     old.amount += n;

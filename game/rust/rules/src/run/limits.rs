@@ -22,7 +22,8 @@ impl BreakLock {
 
 impl Run {
     pub fn break_lock(&self, uid: Uid) -> Option<Source> {
-        self.break_locks
+        self.run_effects()
+            .break_locks
             .iter()
             .find(|lock| lock.target.uid == uid)
             .map(|lock| lock.source)
@@ -124,6 +125,7 @@ impl Game {
         let is =
             |p: Option<&Piece>, subtype: &str| p.is_some_and(|p| p.id.card().has_subtype(subtype));
         let mut cap = run
+            .run_effects()
             .printed_limits
             .iter()
             .filter(|&&(target, _)| target == ice.uid)

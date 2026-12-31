@@ -540,6 +540,7 @@ fn render(g: &Game, a: &Action, hint: Option<&Action>) -> Value {
 }
 
 fn offer(g: &Game, a: &Action) -> Value {
+    use crate::terms::Contest;
     use Action::*;
     match a {
         Funding(amount) => funding::offer(g, *amount),
@@ -688,7 +689,7 @@ fn offer(g: &Game, a: &Action) -> Value {
             row
         }
         Answer(yes) => pending::response(g, *yes),
-        Bid(n) if matches!(g.prompt.map(|p| p.effect), Some(Effect::Wager(None))) => {
+        Bid(n) if g.bid(a).is_some_and(|bid| bid.contest == Contest::Parity) => {
             let mut row = number("{0}₡", *n).action("choice");
             let preview =
                 number("Pay {0}₡", *n).join(" · ", msg(if n % 2 == 0 { "Even" } else { "Odd" }));
@@ -700,7 +701,7 @@ fn offer(g: &Game, a: &Action) -> Value {
             let label = format!("{n}₡");
             let mut row =
                 json!({"kind":"choice","mode":n,"labelMessage":{"key":"{0}","args":{"0":label}}});
-            if matches!(g.prompt.map(|p| p.effect), Some(Effect::Psi(_))) {
+            if g.bid(a).is_some_and(|bid| bid.contest == Contest::Psi) {
                 row["pickPurpose"] = "psiBid".into();
             }
             row

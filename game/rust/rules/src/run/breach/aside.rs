@@ -62,7 +62,7 @@ impl Game {
 
 fn choices(g: &Game) -> impl Iterator<Item = Uid> {
     let first = g.runner_state.aside.as_ref().and_then(|s| s.first);
-    let allowed = g.required_access_source().is_none();
+    let allowed = g.may_access_central();
     g.aside_pieces()
         .map(|p| p.uid)
         .filter(move |uid| allowed && Some(*uid) != first)

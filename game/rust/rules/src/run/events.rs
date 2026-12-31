@@ -87,7 +87,7 @@ impl Run {
     /// The ability has resolved. The run now owes a reaction on success,
     /// regardless of later blanking, trashing or reinstalling the source.
     pub(crate) fn defer_successful_end(&mut self, source: Uid) {
-        self.successful_end.push(source);
+        self.run_effects_mut().successful_end.push(source);
     }
 
     /// Public commitments that mark another installed program for
@@ -96,7 +96,7 @@ impl Run {
         &'a self,
         g: &'a Game,
     ) -> impl Iterator<Item = (&'a crate::Piece, &'a crate::Piece)> + 'a {
-        self.trash_on_end.iter().filter_map(move |t| {
+        self.run_effects().trash_on_end.iter().filter_map(move |t| {
             if t.source == t.target {
                 return None;
             }
@@ -107,8 +107,9 @@ impl Run {
     }
 
     pub(crate) fn defer_trash(&mut self, source: Uid, target: Uid, origin: Option<crate::Origin>) {
-        if !self.trash_on_end.iter().any(|t| t.target == target) {
-            self.trash_on_end.push(DelayedTrash {
+        let run = self.run_effects_mut();
+        if !run.trash_on_end.iter().any(|t| t.target == target) {
+            run.trash_on_end.push(DelayedTrash {
                 source,
                 target,
                 origin,
@@ -265,7 +266,7 @@ pub(super) fn reconcile_pending(g: &mut Game) -> Result<()> {
     // even though its UID still exists in the heap.
     if g.side == Side::Runner {
         let run = current(g)?;
-        let source = run.source;
+        let source = run.attack_source();
         let mut pending = std::mem::take(&mut run.active.current.pending);
         pending.retain(|t| {
             t.observer(source).available(g, t.uid)
@@ -484,17 +485,33 @@ enum End {
     Card(Uid),
 }
 
+fn end_current_encounter(g: &mut Game) -> Result<()> {
+    let run = active(g)?;
+    // Movement still retains the rows after the normal pass emitted this.
+    if run.resolving_encounter() {
+        let had_rows = !run.subs.is_empty();
+        super::delayed::end_encounter(g)?;
+        if had_rows {
+            crate::runner::after_break(g)?;
+        }
+    }
+    Ok(())
+}
+
 fn finish_run(g: &mut Game, end: End) -> Result<()> {
     // Outside a run an end-the-run instruction ends only the forced
     // encounter. Resume the interrupted access with its remaining quota.
     let run = active(g)?;
-    if run.off_run() && !run.forced.is_empty() {
+    if run.attack().is_none() && !run.forced.is_empty() {
         current(g)?.open(Window::LeaveEncounter);
         super::cascade::leave(g);
         super::delayed::end_encounter(g)?;
         return crate::runner::after_break(g);
     }
-    current(g)?.active_breach = None;
+    if run.attack().is_none() && matches!(end, End::Card(_)) {
+        // With neither an attack nor an encounter there is nothing to end.
+        return Ok(());
+    }
     // A vanished server is an outcome of the run. An explicit end-the-run
     // instruction belongs to its source even if that source is private.
     let (reason, via) = match end {
@@ -506,31 +523,40 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
             (if ice { RunStop::Ice } else { RunStop::Stop }, via)
         }
     };
-    super::cascade::finish_run(g, matches!(reason, RunStop::Ice | RunStop::Jack));
-    g.complete_mission_breach();
-    g.complete_raid_breach();
-    if let Some(resume) = active(g)?.interrupted {
+    // CR 6.1.4a. Completing a breach returns to its caller. Ending an
+    // attack closes every access borrowing it, even several levels deep.
+    // Only the actual firing receives the end-the-run receipt.
+    let mut stopped = matches!(reason, RunStop::Ice | RunStop::Jack);
+    loop {
+        current(g)?.active_breach = None;
+        super::cascade::finish_run(g, stopped);
+        stopped = false;
+        g.complete_mission_breach();
+        g.complete_raid_breach();
+        let Some(resume) = active(g)?.interrupted else {
+            break;
+        };
+        let ending_attack = !matches!(end, End::Rule) && active(g)?.borrows_attack();
+        if ending_attack {
+            end_current_encounter(g)?;
+            while !active(g)?.forced.is_empty() {
+                super::forced::resume(g)?;
+            }
+        }
         g.end_pump_run();
         g.run = current(g)?.suspended.take().map(|r| *r);
         g.phase = resume.phase;
         g.side = resume.side;
         g.passed = resume.passed;
-        return Ok(());
+        if !ending_attack {
+            return Ok(());
+        }
     }
     g.runner_state.painted.clear();
     if g.is_finished() {
         return Ok(());
     }
-    let run = active(g)?;
-    // The normal pass already emitted this event. Movement retains the
-    // rows for pass abilities until the Runner continues inward.
-    if run.resolving_encounter() {
-        let had_rows = !run.subs.is_empty();
-        super::delayed::end_encounter(g)?;
-        if had_rows {
-            crate::runner::after_break(g)?;
-        }
-    }
+    end_current_encounter(g)?;
     let mut delayed = std::mem::take(&mut current(g)?.successful_end);
     let run = active(g)?;
     if !run.successful {
@@ -666,7 +692,7 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
             pending.push(trash.trigger());
         }
         if run.successful
-            && run.active.history.remembered(p.uid)
+            && run.break_history().remembered(p.uid)
             && g.matches_trigger(p, Event::SuccessfulRunAfterBreak)
         {
             pending.push(Trigger::new(

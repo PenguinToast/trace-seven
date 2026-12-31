@@ -591,8 +591,7 @@ pub(crate) fn lease_inward(g: &mut Game, source: Uid, target: Uid) -> Result<()>
         return Ok(());
     }
     if let Some(source) = g.piece(source).map(crate::Source::from)
-        && let Some(r) = &mut g.run
-        && !r.off_run()
+        && let Some(r) = g.active_run_mut()
     {
         r.leased.push((source, destination));
     }

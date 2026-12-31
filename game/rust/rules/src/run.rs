@@ -18,7 +18,7 @@ pub use movement::{Movement, MovementChoice};
 mod batch;
 pub use batch::ResumeBreak;
 pub(crate) use batch::{click_break_count, granted_break_terms};
-pub use breakers::{BoostDuration, BoostOwner, BreakResolution, PaidActivation};
+pub use breakers::{BoostDuration, BoostOwner, BreakResolution, PaidActivation, PumpProfile};
 pub(crate) use breakers::{BreakFee, StrengthGrant, TurnPump};
 mod delayed;
 mod forced;
@@ -195,7 +195,7 @@ impl Game {
                 })
             })
             || self.run.as_ref().is_some_and(|run| {
-                run.run_types.iter().any(|(uid, name)| ice.uid == *uid && name == subtype)
+                run.run_effects().run_types.iter().any(|(uid, name)| ice.uid == *uid && name == subtype)
                 || run.added_types.iter().any(|(_, uid, name)| ice.uid == *uid && name.as_ref() == subtype)
             })
     }
@@ -224,6 +224,7 @@ pub(crate) use targets::{install as install_ice, lease_inward};
 #[cfg(test)]
 mod tests;
 mod toll;
+pub use crate::installation::InstallationRef;
 pub(crate) use breach::needs_access_credits;
 pub use breach::prior::{AccessResult, PriorAccess, Restriction};
 pub(crate) use breach::prior::{averted as access_averted, trashed as access_trashed};
@@ -245,7 +246,7 @@ pub use encounter::{displayed_layout, displayed_subroutines, live_subroutines, r
 pub use events::RunStop;
 pub(crate) use events::{finish, finish_by, finish_jack, open_run_end};
 use events::{resolve, success};
-pub use grants::{InstallationRef, RowOrigin};
+pub use grants::RowOrigin;
 pub(crate) use routes::bypass_price;
 pub(super) use routes::{approach_target, may_access, may_steal, root_at_risk};
 pub use routes::{extra_access, passed_count, remaining, stealth_cost};
@@ -741,7 +742,7 @@ pub struct Run {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     following: Vec<delayed::Encounter>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub activated: Vec<Uid>,
+    activated: Vec<Uid>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) used_breakers: Vec<Uid>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -802,8 +803,10 @@ pub struct Run {
     server_strength: Vec<(String, i16)>,
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub(crate) breached_target: bool,
-    /// A cap on the whole breach leaves both central and root choices open.
+    /// A ceiling on actual accesses across the attack, including direct
+    /// accesses. The access cursor can advance without an access occurring.
     pub access_limit: Option<usize>,
+    /// Reduction granted to each breach that begins after this effect.
     #[serde(default)]
     pub(crate) access_penalty: usize,
     #[serde(default)]
@@ -853,15 +856,7 @@ pub struct Run {
     first_unrezzed: Option<(Option<Uid>, i16)>,
 }
 
-/// The run keeps a single breaker history as encounters come and go.
-/// Older saves grouped it with the active encounter's allowances under
-/// one "breaks" key. Only the save adapter needs that combined shape.
-#[derive(Clone, Debug, Default)]
-pub(crate) struct ActiveEncounter {
-    current: EncounterState,
-    pub(crate) history: breakers::History,
-}
-
+use encounter_save::ActiveEncounter;
 mod encounter_save;
 mod full_break;
 
@@ -978,7 +973,7 @@ impl Run {
             }
             Window::EncounterIce | Window::Displaced | Window::Movement => {
                 self.ice = None;
-                self.broke_subroutine |= self.subs.iter().any(|row| row.broken);
+                self.record_broken_rows();
                 self.subs.clear();
                 if self.phase != Window::Movement {
                     self.open(Window::Displaced);
@@ -1070,7 +1065,7 @@ impl Run {
     }
 
     pub(crate) fn jack_locked(&self) -> bool {
-        self.no_jack_out || self.jack_until_encounter
+        self.run_effects().no_jack_out || self.run_effects().jack_until_encounter
     }
 
     /// The initiating ability already resolved. Its run instructions last
@@ -1089,7 +1084,7 @@ impl Run {
     /// Public run budget, including credits on the event making this run.
     /// The account checks still determine which credits can pay each cost.
     pub fn displayed_credits(&self, g: &Game) -> i16 {
-        if self.phase == Window::RunEnd || self.off_run() {
+        if self.phase == Window::RunEnd || self.is_interruption() {
             return self.credits;
         }
         let event = self
@@ -1172,6 +1167,7 @@ impl Run {
     }
 }
 
+mod lifetime;
 mod owner;
 pub use owner::EncounterOwner;
 pub use owner::RunOwner;
@@ -1458,27 +1454,6 @@ impl Run {
         }
     }
 
-    /// A nested breach keeps the original attack and its break history.
-    /// An off-run breach inherits neither, even if a run is suspended.
-    pub(crate) fn attack(&self) -> Option<&Self> {
-        match self.interrupted {
-            Some(i) if i.during_run => self.suspended.as_deref()?.attack(),
-            Some(_) => None,
-            None => Some(self),
-        }
-    }
-
-    /// Follow only access frames borrowing this attack. A subsequent run
-    /// can itself suspend another real attack and owns separate history.
-    fn attack_mut(&mut self) -> Option<&mut Self> {
-        self.attack()?;
-        let mut r = self;
-        while r.interrupted.is_some() {
-            r = r.suspended.as_deref_mut()?;
-        }
-        Some(r)
-    }
-
     pub(crate) fn attacked_server(&self) -> Option<&str> {
         Some(&self.attack()?.server)
     }
@@ -1508,8 +1483,18 @@ impl Run {
             || self.attack().is_some_and(|r| r.locked && !r.single_access)
     }
 
+    /// A use is spent by the installation, once across the attack.
+    /// Installation departure removes the mark from every parked owner.
+    pub fn used_this_run(&self, uid: Uid) -> bool {
+        self.run_effects().activated.contains(&uid)
+    }
+
+    pub(crate) fn mark_used(&mut self, uid: Uid) {
+        self.run_effects_mut().activated.push(uid);
+    }
+
     pub fn displayed(&self) -> &Self {
-        self.attack().unwrap_or(self)
+        self.run_effects()
     }
 
     /// A nested breach retains the original attack's server and funds.
@@ -1547,7 +1532,7 @@ impl Run {
             Window::Displaced
         } else if self.single_access {
             self.displayed_encounter().current_window()
-        } else if self.off_run() && self.phase != Window::EncounterToll {
+        } else if self.is_interruption() && self.phase != Window::EncounterToll {
             // The standalone firing still has an instruction to show.
             self.phase
         } else {
@@ -1560,11 +1545,21 @@ impl Run {
             .any(|r| r.deferred_rd.iter().any(|&(_, uid)| uid == target))
     }
 
-    pub fn access_blocked(&self) -> bool {
-        self.active.history.no_access || self.access_limit == Some(0)
+    pub fn remaining_access_limit(&self) -> Option<usize> {
+        let attack = self.run_effects();
+        attack
+            .access_limit
+            .map(|n| n.saturating_sub(attack.actual_accesses))
     }
 
-    pub fn off_run(&self) -> bool {
+    /// Whether the Runner is barred from starting another access.
+    pub fn access_blocked(&self) -> bool {
+        self.break_history().no_access || self.remaining_access_limit() == Some(0)
+    }
+
+    /// True for a separate access cursor, including one inside an attack.
+    /// Use attack() to ask whether the Runner is actually on a run.
+    pub fn is_interruption(&self) -> bool {
         self.interrupted.is_some()
     }
 
@@ -1658,7 +1653,7 @@ pub(crate) fn breach_hq_first(g: &mut Game, uid: Uid) -> Result<()> {
 
 /// A single direct access does not breach a server or inherit a run target.
 pub(crate) fn access_random_hq(g: &mut Game) -> Result<()> {
-    if g.required_access_source().is_some() {
+    if !g.may_access_central() {
         return Ok(());
     }
     interrupt(g, "hq", true, g.active_run().is_some())?;
@@ -2213,8 +2208,9 @@ impl Game {
         ice: &Piece,
         mut contribute: impl FnMut(Option<Uid>, i16),
     ) -> (i16, i32) {
-        let tax = self.run.as_ref().map_or(0, |r| r.spec.rez_tax);
-        let extra = self.run.as_ref().map_or(0, |r| {
+        let attack = self.run.as_ref().and_then(Run::attack);
+        let tax = attack.map_or(0, |r| r.spec.rez_tax);
+        let extra = attack.map_or(0, |r| {
             r.first_unrezzed
                 .filter(|(uid, _)| *uid == Some(ice.uid))
                 .map_or(0, |(_, n)| n)
@@ -2231,7 +2227,7 @@ impl Game {
             .filter(|&&(uid, turn, _)| uid == ice.uid && turn == self.serial)
             .map(|&(_, _, n)| n)
             .sum::<i16>();
-        contribute(self.run.as_ref().and_then(|r| r.source), tax + extra);
+        contribute(self.attack_source(), tax + extra);
         contribute(None, temporary);
         let mut additional = i32::from(extra) + i32::from(temporary);
         let adjustment = tax + self.rig_ice_rez_tax(ice, &mut additional, contribute);
@@ -2484,7 +2480,7 @@ fn advance(g: &mut Game, phase: Window) -> Result<()> {
     // CR 4.6.8e. The two passes close the window, not a movement
     // instruction, approach or jack-out against a nonexistent server.
     let r = active(g)?;
-    if !r.off_run() && g.server(&r.server).is_none() {
+    if !r.is_interruption() && g.server(&r.server).is_none() {
         return finish(g);
     }
     match phase {
@@ -2573,6 +2569,7 @@ impl Game {
     pub(crate) fn attacked_root_size(&self) -> usize {
         self.run
             .as_ref()
+            .and_then(Run::attack)
             .and_then(|r| self.server(&r.server))
             .map_or(0, |site| site.root_cards().count())
     }
@@ -2598,12 +2595,12 @@ pub(crate) fn end_from_card(g: &mut Game, source: Uid) -> Result<()> {
     let mut pending: Vec<_> = runner::active(g)
         .filter_map(|p| Trigger::new(g, p, Event::WouldEndRun, None))
         .collect();
-    if let Some(p) = r.instruction_source(g)
+    if let Some(p) = r.run_effects().instruction_source(g)
         && !pending.iter().any(|e| e.source == p.uid)
     {
         pending.extend(Trigger::new(g, p, Event::WouldEndRun, None));
     }
-    current(g)?.stopped_once = true;
+    current(g)?.run_effects_mut().stopped_once = true;
     if pending.is_empty() {
         return finish_by(g, source);
     }
@@ -2630,7 +2627,7 @@ pub fn effect(g: &mut Game, source: Uid, instruction: Effect) -> Result<()> {
         Effect::AccessOnlySource => current(g)?.access_only.push(source),
         Effect::SkipAccessSource => current(g)?.visited.push((source, breach::Area::Skipped)),
         Effect::StrengthenAttackedServer(n) => {
-            let run = current(g)?;
+            let run = current(g)?.run_effects_mut();
             if let Some((_, bonus)) = run
                 .server_strength
                 .iter_mut()
@@ -2667,11 +2664,13 @@ pub fn effect(g: &mut Game, source: Uid, instruction: Effect) -> Result<()> {
                 bypass_encounter(g, ice, None)?;
             }
         }
-        Effect::PreventJackUntilEncounter => current(g)?.jack_until_encounter = true,
-        Effect::PreventNextBreak => current(g)?.active.history.block_next = true,
-        Effect::PreventJackOut => current(g)?.no_jack_out = true,
-        Effect::PreventInstall => current(g)?.no_install = true,
-        Effect::ReduceBreach(n) => current(g)?.access_penalty += usize::from(n),
+        Effect::PreventJackUntilEncounter => {
+            current(g)?.run_effects_mut().jack_until_encounter = true
+        }
+        Effect::PreventNextBreak => current(g)?.break_history_mut().block_next = true,
+        Effect::PreventJackOut => current(g)?.run_effects_mut().no_jack_out = true,
+        Effect::PreventInstall => current(g)?.run_effects_mut().no_install = true,
+        Effect::ReduceBreach(n) => current(g)?.run_effects_mut().access_penalty += usize::from(n),
         Effect::AtRunSuccess => delayed::at_success(g, source)?,
         Effect::OnNextEncounter { strength } => delayed::mark_next(g, source, strength)?,
 
@@ -2687,7 +2686,7 @@ pub fn effect(g: &mut Game, source: Uid, instruction: Effect) -> Result<()> {
             g.lose_clicks(Side::Runner, n)?;
         }
         Effect::LimitRunAccess(n) => {
-            let run = current(g)?;
+            let run = current(g)?.run_effects_mut();
             let count = usize::from(n);
             run.access_limit = Some(run.access_limit.map_or(count, |limit| limit.min(count)));
         }
@@ -2764,7 +2763,7 @@ pub fn resume(g: &mut Game) -> Result<bool> {
     // A vanished server ends the run after any open paid window closes.
     if !matches!(r.phase, Success | RunEnd)
         && g.server(&r.server).is_none()
-        && !(r.in_priority && r.phase.paid().is_some() && !r.off_run())
+        && !(r.in_priority && r.phase.paid().is_some() && !r.is_interruption())
         && !r.leaving_scored_ice(g)
     {
         finish(g)?;

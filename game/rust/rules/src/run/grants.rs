@@ -1,56 +1,8 @@
 //! Run-long rows follow one installation, even if the ice changes servers.
 //! Rows granted on subsequent encounters are visible only on the encountered ice.
 use super::*;
-use std::num::NonZeroU32;
 use trace7_cards::ice::Row;
 use trace7_catalog::PrintId;
-
-/// A run can retain a fact about an installation after that installation
-/// has left play. Retiring its reference preserves the slot (and therefore
-/// row ordinals, pass counts and target locks) without a selectable target.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum InstallationRef {
-    Live(NonZeroU32),
-    Retired,
-}
-
-impl InstallationRef {
-    pub(super) fn bind(uid: Uid) -> Self {
-        Self::Live(NonZeroU32::new(uid).expect("an installation cannot be the Corp identity"))
-    }
-
-    pub(super) fn uid(self) -> Option<Uid> {
-        match self {
-            Self::Live(uid) => Some(uid.get()),
-            Self::Retired => None,
-        }
-    }
-
-    pub(super) fn retire(&mut self, uid: Uid) {
-        if self.uid() == Some(uid) {
-            *self = Self::Retired;
-        }
-    }
-}
-
-// Named saves encode a retired reference as zero, the Corp identity's UID.
-// The identity can neither be installed nor supply an installation-bound row.
-impl Serialize for InstallationRef {
-    fn serialize<S: serde::Serializer>(
-        &self,
-        serializer: S,
-    ) -> std::result::Result<S::Ok, S::Error> {
-        self.uid().unwrap_or_default().serialize(serializer)
-    }
-}
-
-impl<'de> Deserialize<'de> for InstallationRef {
-    fn deserialize<D: serde::Deserializer<'de>>(
-        deserializer: D,
-    ) -> std::result::Result<Self, D::Error> {
-        Ok(NonZeroU32::new(Uid::deserialize(deserializer)?).map_or(Self::Retired, Self::Live))
-    }
-}
 
 /// Provenance used to reconcile a changing layout. Copies from the same
 /// origin retain order, so variable rows disappear last-in, first-out.
@@ -116,7 +68,7 @@ pub(crate) fn inherit(g: &mut Game, target: Uid, donor: Uid) -> Result<()> {
         .copied()
         .filter(|name| g.ice_has_type(card, name))
         .collect();
-    let run = current(g)?;
+    let run = current(g)?.run_effects_mut();
     // The most recent group comes first. Prefixes inserted at encounter
     // start keep their existing place ahead of that group.
     run.grants.extend(templates.into_iter().rev());
@@ -134,7 +86,8 @@ pub(crate) fn inherit(g: &mut Game, target: Uid, donor: Uid) -> Result<()> {
 
 /// The first encounter fixes the target for the rest of the run.
 pub(super) fn entering(run: &mut Run, uid: Uid) {
-    run.copies = std::mem::take(&mut run.next_copies);
+    run.copies = std::mem::take(&mut run.run_effects_mut().next_copies);
+    let run = run.run_effects_mut();
     for grant in &mut run.grants {
         if let Grant::Next(by) = *grant {
             *grant = Grant::Target(InstallationRef::bind(uid), by);
@@ -144,11 +97,10 @@ pub(super) fn entering(run: &mut Run, uid: Uid) {
 
 pub(super) fn add_prefix(g: &mut Game, ice: Uid, by: PrintId) -> Result<()> {
     let r = current(g)?;
-    r.grants.push(Grant::Prefix(
-        InstallationRef::bind(ice),
-        r.encounter_index,
-        by,
-    ));
+    let index = r.effect_ordinal();
+    r.run_effects_mut()
+        .grants
+        .push(Grant::Prefix(InstallationRef::bind(ice), index, by));
     encounter::refresh_rows(g)
 }
 
@@ -161,14 +113,15 @@ pub(super) fn prefixes<'a>(
 ) -> impl Iterator<Item = (RowOrigin, Row)> + Clone + 'a {
     let enabled = !g.silenced_by_host(ice.uid);
     let encounter = g.run.iter().flat_map(move |run| {
-        run.grants
+        run.run_effects()
+            .grants
             .iter()
             .enumerate()
             .filter_map(move |(i, grant)| match *grant {
                 Grant::Prefix(target, index, by)
                     if encountering
                         && target.uid() == Some(ice.uid)
-                        && index == run.active_encounter() =>
+                        && index == run.effect_ordinal() =>
                 {
                     supplied_by(by).map(|row| (RowOrigin::Grant(i), row))
                 }
@@ -188,7 +141,8 @@ pub(super) fn prefixes<'a>(
         .flat_map(|site| &site.root)
         .filter(move |p| p.rezzed && !g.prefix_order.contains(&p.uid));
     let borrowed = g.run.iter().flat_map(move |run| {
-        run.grants
+        run.run_effects()
+            .grants
             .iter()
             .enumerate()
             .rev()
@@ -228,7 +182,8 @@ pub(super) fn rows(
             // Targeted grants precede encounter-only rows, irrespective of the
             // order in which they were gained.
             let permanent =
-                run.grants
+                run.run_effects()
+                    .grants
                     .iter()
                     .enumerate()
                     .filter_map(move |(i, grant)| match *grant {
@@ -238,7 +193,8 @@ pub(super) fn rows(
                         _ => None,
                     });
             let temporary =
-                run.grants
+                run.run_effects()
+                    .grants
                     .iter()
                     .enumerate()
                     .filter_map(move |(i, grant)| match *grant {
@@ -280,7 +236,9 @@ impl Game {
                 .source()
                 .is_some_and(|s| self.public_piece(s.uid).is_some())
         });
-        let Some(run) = self.run.as_mut() else { return };
+        let Some(run) = self.run.as_mut().map(Run::run_effects_mut) else {
+            return;
+        };
         run.strengthen(ice, amount);
         if let Some(ice) = target {
             if let Some(origin) = origin {
@@ -312,7 +270,7 @@ pub(crate) fn grant_from(g: &mut Game, source: Uid, target: Uid, count: usize) -
 fn grant_rows(g: &mut Game, uid: Uid, by: PrintId, count: usize) -> Result<()> {
     supplied_by(by).ok_or("Missing granted subroutine")?;
     let r = current(g)?;
-    r.grants.extend(std::iter::repeat_n(
+    r.run_effects_mut().grants.extend(std::iter::repeat_n(
         Grant::Target(InstallationRef::bind(uid), by),
         count,
     ));

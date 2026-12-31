@@ -22,6 +22,59 @@ cases separate excludes combinations like an event with a rez target.
 Once spent, the queue owns any remaining effect. A receipt describes the
 payment that occurred, even if the next effect becomes impossible.
 
+### When a card pick commits an install
+
+[ServerQuote](rules/src/terms/click.rs) starts from the incoming copy and
+the destination supplied by the [instruction](rules/src/install_plan.rs)
+or the player. It prices the reviewed row after the proposed removals and
+applies any waiver. A split has no exact charge until the allocation.
+The price selected before a waiver still identifies older moves. Funding
+consent, replay and new puzzle recordings use the charge. An explicit zero
+binds the free install. A card pick that still needs a server binds neither
+a server nor a charge, even when only one destination is legal.
+
+* A direct install can offer individual replacements or one reviewed set.
+  Minelayer fixes the server and waives the position cost. Removing the
+  last ice leaves Diwan's surcharge. An inward install ignores both.
+* A same-server instruction owns the server from the moment of placement.
+  [InstallSite](cards/src/orders.rs) names the incoming copy while an
+  install still needs its destination, replacements or funding. At
+  [placement](rules/src/resolution/stack/instructions.rs), bind the actual
+  server before any reactions run. Fast Break and Director Haas' Pet
+  Project retain that server across later picks. If Asa installs another
+  asset over the first, the remote and remaining picks survive. Closing
+  the remote ends that option. A later install elsewhere cannot inherit it.
+* [Identity reactions](rules/src/corp/install.rs) capture the site when
+  earned, even when ordered behind another reaction. Asa needs the same
+  server. A Teia excludes the original remote while checking which other
+  remote can be used now. A free rez instead belongs to the particular
+  installation and expires when that installation leaves play.
+* A [portable pick](server/src/native/matches/puzzles/solution/menu/portable_tests/fixed.rs)
+  identifies a fixed destination and charge, or the fact that both remain
+  open. Older unqualified picks remain readable. They cannot prove which
+  charge a past recorder saw. A bundled replacement review also binds its
+  resulting bill. A change to automatic funding invalidates an outstanding
+  bill but leaves a review that removed the last charge valid.
+
+The reader for bound sites must be live before writing them. Keep that
+reader or a newer release for rollback. [Restoring](rules/src/state/legacy.rs)
+an older dormant sequence can recover its site from a still-installed
+copy. Preserve the original payload of an already open prompt so its
+signed answer survives. If an older save had already lost both the copy
+and the site, the missing destination cannot be reconstructed.
+
+### Optional payments from a source
+
+The [branch price](cards/src/behavior.rs) declares clicks, credits and
+hosted power. [Resolution](rules/src/behavior.rs) checks all three against
+the payer and the actual source, collects the cost together and then runs
+the chosen consequences. The same terms drive eligibility and the acting
+seat's observation. Almenara spends a credit and a counter to tag. AU Co.,
+Cacophony, Amanuensis and Labyrinthine Servers spend counters to use their
+optional effects. Declining leaves those counters in place. Phật Gioan Baotixita removes
+up to two as part of an instruction and still deals damage at zero.
+Compulsory decay and counter placement also remain instructions.
+
 ### Which costs can be refused
 
 An instruction can be compulsory even when it has a regular price. An

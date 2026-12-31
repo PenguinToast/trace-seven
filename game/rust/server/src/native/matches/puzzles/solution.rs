@@ -180,7 +180,7 @@ enum Command {
         card: Print,
     },
     Bid {
-        contest: String,
+        contest: trace7_live::manual::Contest,
         #[serde(skip_serializing_if = "Option::is_none")]
         source: Option<Print>,
     },

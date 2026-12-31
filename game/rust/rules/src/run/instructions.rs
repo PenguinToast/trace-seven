@@ -488,7 +488,7 @@ fn choose_pile(g: &mut Game, n: i16) -> Result<()> {
 /// Each chosen card is an independent access. Earlier accesses can move
 /// later cards out of HQ, in which case skip them without selecting a replacement.
 pub(crate) fn access_in_hand(g: &mut Game, uid: Uid) -> Result<()> {
-    if !g.corp.hand.iter().any(|p| p.uid == uid) {
+    if !g.may_access_central() || !g.corp.hand.iter().any(|p| p.uid == uid) {
         return Ok(());
     }
     super::interrupt(g, "hq", true, true)?;

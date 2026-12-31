@@ -246,10 +246,12 @@ impl Board<'_> {
         use Action::*;
         let g = self.g;
         let terms = g.action_terms(a);
+        let fixed = g.fixed_install(a);
         let servers = g.offered_servers(a);
         let lacks_target = servers.as_ref().is_some_and(Vec::is_empty);
         let mut result = Offer {
             breach: terms.breach,
+            contest: g.bid(a).map(|bid| bid.contest),
             prior_actions: if self.seat.is_corp()
                 && g.active == self.seat
                 && g.phase == crate::Phase::Action
@@ -265,7 +267,19 @@ impl Board<'_> {
             early_answer: terms.early_answer,
             secondary: terms.priority != crate::terms::Priority::Ordinary,
             click_cost: terms.clicks.unwrap_or_default().into(),
-            credit_cost: terms.credits.unwrap_or_default().into(),
+            credit_cost: fixed
+                .map(|(_, _, fee)| fee)
+                .or(terms.credits)
+                .unwrap_or_default()
+                .into(),
+            full_break_strength: terms.full_break.as_ref().map_or(0, |q| {
+                match (q.activation(), q.pump) {
+                    (Action::Encounter(run::Choice::Pump { amount, .. }), Some((times, ..))) => {
+                        i64::from(*amount) * i64::from(times)
+                    }
+                    _ => 0,
+                }
+            }),
             counters_spent: terms.full_break.as_ref().map_or(0, |q| {
                 [q.cost.break_counter, q.cost.counter_boost]
                     .into_iter()

@@ -38,23 +38,37 @@ pub(in crate::native::matches) fn check(
         // cannot inherit the authority to choose different accounts.
         assert_eq!(choice.index(&peer).ok(), Some(i), "{action:?} peer funding");
         let bound = choice.index(&switched).ok();
+        // An install can name the full price of a row and still owe
+        // zero (Priority Construction). An unallocated split commits no
+        // funding either. Check the charge at this exact decision.
+        let install = match action {
+            Action::Install { uid, cost, .. } if side == Side::Corp => {
+                let game = cold.trusted_game();
+                game.install_charge(game.piece(*uid).unwrap(), *cost)
+            }
+            Action::Install { cost, .. } => Some(*cost),
+            _ => None,
+        };
         if !switched.menu(side).contains(action)
-            || matches!(action, Action::Install { cost, .. } | Action::Rez { cost, .. } if *cost > 0)
+            || install.is_some_and(|fee| fee > 0)
+            || matches!(action, Action::Rez { cost, .. } if *cost > 0)
             || side == Side::Runner && cold.trusted_game().program_review(action).is_some()
             || *action == Action::Answer(false)
                 && cold.trusted_game().group_break_declines()
                     != switched.trusted_game().group_break_declines()
         {
             assert!(bound.is_none(), "{}: stale {action:?}", at.seed);
-        } else if matches!(
-            action,
-            Action::Keep
-                | Action::Mulligan
-                | Action::Credit
-                | Action::Draw
-                | Action::EndTurn
-                | Action::Funding(_)
-        ) {
+        } else if install == Some(0)
+            || matches!(
+                action,
+                Action::Keep
+                    | Action::Mulligan
+                    | Action::Credit
+                    | Action::Draw
+                    | Action::EndTurn
+                    | Action::Funding(_)
+            )
+        {
             assert_eq!(bound.map(|i| &switched.menu(side)[i]), Some(action));
         }
         direct.begin_recording();

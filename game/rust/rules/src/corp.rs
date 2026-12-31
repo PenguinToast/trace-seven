@@ -334,11 +334,16 @@ impl Game {
         }
         corp_extra::paid_options(self, out);
     }
-    pub(crate) fn ice_rez_available(&self, reserved: usize) -> bool {
+    pub(crate) fn ice_rez_budget(&self) -> Option<usize> {
         self.run
-            .as_ref()
-            .and_then(|r| r.ice_rezzes_left)
-            .is_none_or(|left| usize::from(left) > reserved)
+            .as_ref()?
+            .run_effects()
+            .ice_rezzes_left
+            .map(usize::from)
+    }
+
+    pub(crate) fn ice_rez_available(&self, reserved: usize) -> bool {
+        self.ice_rez_budget().is_none_or(|left| left > reserved)
     }
 
     pub(crate) fn rez_options(&self, out: &mut Vec<Action>, approached: Option<Uid>) {
@@ -421,7 +426,7 @@ impl Game {
         if card.print.card().kind == Kind::Ice
             && let Some(run) = &mut self.run
         {
-            run.derezzed_ice = true;
+            run.run_effects_mut().derezzed_ice = true;
         }
         self.prefix_order.retain(|&p| p != uid);
         self.rez_marks.retain(|&(source, _)| source != uid);
@@ -561,13 +566,14 @@ impl Game {
         self.during_event(receipt, |g| crate::pay::corp::refill_rezzed(g, uid));
         if print.card().kind == Kind::Ice {
             self.runner_state.ice_rezzed = true;
-            if let Some(r) = &mut self.run
-                && !r.rezzed_ice.contains(&uid)
-            {
-                r.rezzed_ice.push(uid);
-            }
-            if let Some(remaining) = self.run.as_mut().and_then(|r| r.ice_rezzes_left.as_mut()) {
-                *remaining = remaining.checked_sub(1).ok_or("Cannot rez")?;
+            if let Some(window) = &mut self.run {
+                let run = window.run_effects_mut();
+                if !run.rezzed_ice.contains(&uid) {
+                    run.rezzed_ice.push(uid);
+                }
+                if let Some(remaining) = &mut run.ice_rezzes_left {
+                    *remaining = remaining.checked_sub(1).ok_or("Cannot rez")?;
+                }
             }
         }
         if print.card().unique {

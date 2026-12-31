@@ -328,17 +328,21 @@ impl Run {
     /// through a nested encounter. Leave the original in its own frame so
     /// removing the attachment there cannot erase the parent's increase.
     pub(super) fn host_boosts(&self, uid: Uid) -> i16 {
-        self.retained_boosts
+        // A borrowed access can itself suspend an encounter. Include its
+        // parked increases without walking through an unrelated attack.
+        let owner = self.run_effects();
+        let windows = self.effect_windows();
+        owner
+            .retained_boosts
             .iter()
-            .chain(self.forced.iter().flat_map(|frame| {
-                frame
-                    .encounter
-                    .boosts
-                    .iter()
-                    .chain(&frame.encounter.allowances.encounter_bonus)
-            }))
+            .chain(
+                windows
+                    .flat_map(|r| r.encounter_frames())
+                    .skip(1)
+                    .flat_map(|(_, e)| e.boosts.iter().chain(&e.allowances.encounter_bonus)),
+            )
             .filter_map(|&(id, n)| (id == uid).then_some(n))
-            .sum()
+            .fold(0, i16::saturating_add)
     }
 
     fn caller(&self) -> Option<Caller<'_>> {
@@ -373,7 +377,7 @@ impl Run {
     pub(crate) fn can_move_to_position(&self) -> bool {
         use Window::*;
         let phase = self.borrowed_window().unwrap_or(self.phase);
-        !self.off_run()
+        !self.is_interruption()
             && !self.single_access
             && !self.reached_server()
             && self.phase != RunEnd
@@ -560,7 +564,7 @@ pub(super) fn resume(g: &mut Game) -> Result<()> {
     // Reusing its depth later must not revive an abandoned return.
     r.external.retain(|row| row.encounters <= r.forced.len());
     let seat = priority.restore(r);
-    r.broke_subroutine |= r.subs.iter().any(|s| s.broken);
+    r.record_broken_rows();
     r.boosts.append(&mut encounter.boosts);
     encounter.boosts = std::mem::take(&mut r.boosts);
     r.active.current = encounter;
@@ -671,7 +675,7 @@ impl Run {
 
     pub(crate) fn lose_observer(&mut self, card: crate::Source, loss: crate::triggers::Loss) {
         use crate::triggers::{Loss, Observer};
-        let source = self.source;
+        let source = self.attack_source();
         let lingering = self.persistent_upgrade(card.uid, None).is_some();
         let original = lingering
             && self
@@ -713,7 +717,7 @@ impl Run {
         }
         grants::forget_ice(self, uid);
         self.trash_on_end.retain(|t| t.target != uid);
-        self.active.history.forget_installation(uid);
+        self.forget_breaker(uid);
         for target in [
             &mut self.last_encountered,
             &mut self.retry_ice,

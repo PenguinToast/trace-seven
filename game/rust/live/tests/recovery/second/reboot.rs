@@ -96,7 +96,7 @@ pub(super) fn restore(
             r.total = 1;
             let mut state = json!(r);
             state["remaining"] = json!(1);
-            state["active_breach"] = json!({});
+            instructions::open_breach(&mut state);
             *r = serde_json::from_value(state).unwrap();
         }
         "pass-toll" => {

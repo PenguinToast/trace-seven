@@ -605,17 +605,20 @@ impl Seat<'_> {
             funds.project(LayerCost::bypass(passing))?;
         }
         let mut uncovered = vec![];
+        let mut increases = Increases::default();
         // Multi-visit quotes cannot reuse one-shot prevention on each leg.
         let mut pass_hit = combined || spend.cards > 0;
         for ice in site.ice.iter().rev().filter(|p| p.rezzed) {
             spend.cards += self.pass_loss(tolls::layer_damage(ice), &mut pass_hit);
             let mut paid = funds.as_deref().cloned();
+            let mut gained = increases.clone();
             let mut pass = self.settle_encounter(
                 ice,
                 breaker,
                 combined || site.ice.len() > 1,
                 None,
                 paid.as_mut(),
+                &mut gained,
             );
             // A per-row mark is repeatable, unlike a charge. Use it
             // when the ordinary crossing is impossible or dominated.
@@ -624,6 +627,7 @@ impl Seat<'_> {
                 && pass.is_none_or(|q| price <= q.credits)
             {
                 paid = funds.as_deref().cloned();
+                gained = increases.clone();
                 if let Some(balance) = paid.as_mut() {
                     balance.project(LayerCost::bypass(price))?;
                 }
@@ -649,6 +653,7 @@ impl Seat<'_> {
             if let Some((balance, after)) = funds.as_deref_mut().zip(paid) {
                 *balance = after;
             }
+            increases = gained;
             spend.credits += pass.credits;
             spend.clicks += pass.clicks;
             spend.cards += pass.cards;
@@ -685,7 +690,14 @@ impl Seat<'_> {
         repeatable: bool,
         strength: Option<i64>,
     ) -> Option<Spend> {
-        self.settle_encounter(ice, breaker, repeatable, strength, None)
+        self.settle_encounter(
+            ice,
+            breaker,
+            repeatable,
+            strength,
+            None,
+            &mut Increases::default(),
+        )
     }
 
     fn funded_layer(
@@ -695,7 +707,10 @@ impl Seat<'_> {
         funds: &RouteFunds<'static>,
     ) -> Option<(Spend, RouteFunds<'static>)> {
         let mut after = funds.clone();
-        let mut spend = self.settle_encounter(ice, breaker, true, None, Some(&mut after))?;
+        let mut gained = std::mem::take(&mut after.increases);
+        let mut spend =
+            self.settle_encounter(ice, breaker, true, None, Some(&mut after), &mut gained)?;
+        after.increases = gained;
         spend.cards += tolls::layer_damage(ice);
         Some((spend, after))
     }
@@ -707,6 +722,7 @@ impl Seat<'_> {
         repeatable: bool,
         strength: Option<i64>,
         mut funds: Option<&mut RouteFunds<'static>>,
+        increases: &mut Increases,
     ) -> Option<Spend> {
         let trashes = self.targetless_trashes(ice, breaker);
         let ice = trashes.as_ref().unwrap_or(ice);
@@ -743,11 +759,12 @@ impl Seat<'_> {
                 })
             })
             .filter_map(|tool| {
-                let cost = self.breaker_quote_at(
+                let cost = self.breaker_quote_after(
                     tool,
                     ice,
                     strength.unwrap_or_else(|| self.encounter_strength(ice)),
                     self.breaks_needed(ice),
+                    increases.on(tool),
                 )?;
                 Some(LayerCost::ability(ice, tool, cost))
             })
@@ -771,6 +788,7 @@ impl Seat<'_> {
             } else {
                 bill.total()
             };
+            increases.buy(self, bill, self.access_scope.current_run());
         } else if let Some((clicks, credits)) = printed_break(ice, &self.view.runner) {
             if let Some(balance) = funds {
                 balance.project(LayerCost::bypass(credits))?;

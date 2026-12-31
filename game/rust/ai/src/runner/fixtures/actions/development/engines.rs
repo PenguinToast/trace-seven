@@ -387,6 +387,7 @@ fn encounter_search_pays_for_exact_strength_and_the_break() {
                     &s.server("remote1").ice[0],
                     "remote1",
                     &Default::default(),
+                    &Default::default(),
                 )
                 .unwrap();
             assert_eq!(quote.total(), 9);

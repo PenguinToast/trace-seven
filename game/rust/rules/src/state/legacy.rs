@@ -31,6 +31,29 @@ fn pending_derez(task: &crate::effects::Task) -> Option<crate::Uid> {
 }
 
 impl Game {
+    /// A paused sibling may still replace the first card. Upgrade only
+    /// dormant continuations while that site's evidence is still present.
+    /// Keep an open prompt byte-for-byte stable for an outstanding key.
+    pub(super) fn bind_install_sites(&mut self, binding: super::Binding) -> Result<()> {
+        use crate::corp::install::site_reference;
+        use crate::effects::Task;
+        use trace7_cards::{orders::InstallSite, selection::Site};
+        for task in binding.tasks(&mut self.queue) {
+            if let Task::Apply { effect, .. } = task
+                && let Some(reference) = site_reference(effect)
+                && let InstallSite::Incoming(uid) = *reference
+                && let Some(server) = self
+                    .servers
+                    .iter()
+                    .find(|s| s.root.iter().chain(&s.ice).any(|p| p.uid == uid))
+            {
+                let site = Site::from_id(&server.id).ok_or("Missing installed server")?;
+                *reference = InstallSite::Bound { site };
+            }
+        }
+        Ok(())
+    }
+
     /// Earlier Councilman saves could pause after the credit debit
     /// with only the sacrifice and its benefit left on the stack. Decode
     /// the pair once, preserving each task's own payment and event scope.

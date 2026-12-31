@@ -114,8 +114,7 @@ fn a_copied_break_funds_its_ability_then_its_fee_and_keeps_the_selected_row() {
     encounter(&mut g, "hq");
     current(&mut g)
         .unwrap()
-        .active
-        .history
+        .break_history_mut()
         .strengthen(host, 2)
         .unwrap();
     let activation = Encounter(Choice::Granted {
@@ -235,8 +234,7 @@ fn a_paid_copy_keeps_its_conditional_draw_when_the_grantor_leaves() {
     begin(&mut g, true, true);
     current(&mut g)
         .unwrap()
-        .active
-        .history
+        .break_history_mut()
         .strengthen(host, 2)
         .unwrap();
     let before = g.runner.credits;
@@ -293,8 +291,7 @@ fn only_an_unpaid_copied_break_fee_still_needs_both_installations() {
     begin(&mut start, true, true);
     current(&mut start)
         .unwrap()
-        .active
-        .history
+        .break_history_mut()
         .strengthen(host, 2)
         .unwrap();
     let activation = Encounter(Choice::Granted {

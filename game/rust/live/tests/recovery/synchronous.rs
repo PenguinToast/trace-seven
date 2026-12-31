@@ -1223,7 +1223,7 @@ fn settle_after(
         }
     } else if record["resume"]["emptyBreach"] == true {
         let r = after.run.as_ref().unwrap();
-        assert!(r.off_run());
+        assert!(r.is_interruption());
         assert_eq!(r.server, "archives");
         assert_eq!(after.phase, Phase::Run);
     } else if record["resume"]["run"] == true && record.get("runFact").is_some() {
@@ -1241,7 +1241,7 @@ fn settle_after(
     let mut actual = material(after);
     if record["resume"]["offRun"] == true {
         let r = after.run.as_ref().unwrap();
-        assert!(r.off_run());
+        assert!(r.is_interruption());
         actual["run"] = json!([r.server, r.position, r.credits]);
     }
     same(&expected, &actual, "after");

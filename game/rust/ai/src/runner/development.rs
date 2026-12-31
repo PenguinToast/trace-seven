@@ -314,15 +314,19 @@ impl Seat<'_> {
                     if horizon::impact(ice) <= 0. {
                         continue;
                     }
-                    let bill = if let Some(bill) =
-                        self.row_bill(ice, r.hand_size as i64, goal, &funds.held)
-                    {
+                    let bill = if let Some(bill) = self.row_bill_after(
+                        ice,
+                        r.hand_size as i64,
+                        goal,
+                        &funds.held,
+                        &funds.increases,
+                    ) {
                         bill
                     } else {
                         uncovered += 1;
-                        self.installed_bill(change, ice, site)?
+                        self.installed_bill(change, ice, site, &funds.increases)?
                     };
-                    funds.pay(bill)?;
+                    funds.cross(self, bill, false)?;
                 }
                 let passage = cash - funds.pool;
                 // Replacing recurring income should leave funds for another
@@ -546,15 +550,21 @@ impl Seat<'_> {
                         if funds.pay(LayerCost::enter(ice)).is_none() {
                             return false;
                         }
-                        let old = self.funded_rows(ice, &funds.held);
+                        let old = self.row_bill_after(
+                            ice,
+                            v.runner.hand_size as i64,
+                            BreakGoal::Pass,
+                            &funds.held,
+                            &funds.increases,
+                        );
                         let new = self
-                            .installed_bill(change, ice, site)
+                            .installed_bill(change, ice, site, &funds.increases)
                             .filter(|q| q.eligible(&funds.held));
                         opens |= old.is_none() && new.is_some();
                         old.into_iter()
                             .chain(new)
                             .min_by_key(|q| q.ordinary(&funds.held))
-                            .is_none_or(|bill| funds.pay(bill).is_some())
+                            .is_none_or(|bill| funds.cross(self, bill, true).is_some())
                     });
             let budget = self.success_budget(grip)?;
             let spent = self.credits + run.credits + accounts.ordinary - funds.available();

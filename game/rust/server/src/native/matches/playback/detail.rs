@@ -5,7 +5,6 @@ mod ordinary;
 #[cfg(test)]
 mod tests;
 use super::super::plan::Selected;
-use super::super::portable::ReviewedInstall;
 use super::CardRef;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -118,12 +117,9 @@ impl Detail {
             });
         }
         if let Some(ids) = selected.replacements()
-            && let Some(ReviewedInstall {
-                incoming: uid,
-                server,
-                credits,
-            }) = ReviewedInstall::capture(g, &selected.action, ids.len())
+            && let Some(quote) = g.server_quote(&selected.action, ids.len())
         {
+            let (uid, server) = (quote.incoming, quote.server);
             let row = g.installation_row(uid, server)?;
             let removed = before
                 .server_removals(uid, server, ids)
@@ -139,7 +135,7 @@ impl Detail {
             return Some(Self::Install {
                 card: card(uid)?,
                 server: server.to_owned(),
-                credits,
+                credits: quote.credits,
                 removed,
             });
         }

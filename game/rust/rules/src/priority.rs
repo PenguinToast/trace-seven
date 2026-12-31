@@ -699,7 +699,7 @@ impl RunnerTiming for Game {
     }
 
     fn other_stack_read(&self, window: PaidWindow, except: Option<u32>) -> bool {
-        let source = self.run.as_ref().and_then(|r| r.source).and_then(|uid| {
+        let source = self.attack_source().and_then(|uid| {
             self.runner
                 .resolving
                 .iter()

@@ -161,7 +161,7 @@ fn arissana_rejects_off_run_activations_and_trashes_only_the_initial_install_eve
         let q = add(&mut g, "cleaver");
         let mut outside = g.clone();
         run::additional_breach(&mut outside, "rd").unwrap();
-        assert!(outside.run.as_ref().unwrap().off_run());
+        assert!(outside.run.as_ref().unwrap().is_interruption());
         assert!(ability(&outside, me).is_none());
         approach(&mut g, "rd");
         drive(&mut g, |g| ability(g, me).is_some(), |_, _| None);

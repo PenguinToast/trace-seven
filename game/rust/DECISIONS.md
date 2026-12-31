@@ -112,6 +112,16 @@ on a nested trace, only the surviving copies remain eligible on return.
 An outer trace stays unavailable during an inner bid, manual split or
 payment reaction, including after reopening.
 
+A [bid](rules/src/terms/bid.rs) binds the contest, issuer and stake, including
+zero. A trace uses its own accounts. Psi defers the Corp payment until the
+Runner commits. A parity or exact wager seals the Runner's amount until
+the Corp guesses. Both wagers reveal before any funding choice or prize.
+The guess costs nothing and carries no bid from the other seat. While
+funding is open, only recovery can consult the suspended bid's price.
+[Puzzle commands](server/src/native/matches/puzzles/solution/menu/portable_tests/bids.rs)
+and actor replays use the same contest. Older amount selectors for an exact
+wager still match the original signed action.
+
 An older save can contain an outstanding trace bid in the run-end
 window. Resolve the contest with its original bids. A cost to keep that
 run going no longer applies, even if the Runner could pay. Applying the

@@ -393,7 +393,7 @@ pub struct Game {
     pub(crate) operation_window: bool,
     /// Reevaluate each declared boost independently against the source.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) power_boosts: Vec<(Uid, Uid)>,
+    pub(crate) power_boosts: Vec<installation::PowerBoost>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) revealed_access: Option<Uid>,
     #[serde(default)]

@@ -78,12 +78,10 @@ impl Game {
         }
         let terms = self.action_terms(action);
         let payment = || pay::offered_payment(self, action).map(|(_, n)| n);
+        if let Some(install) = self.server_quote(action, 0) {
+            return (install.credits, terms.clicks);
+        }
         let credits = match action {
-            Action::Install {
-                uid,
-                server: Some(_),
-                cost,
-            } => self.piece(*uid).and_then(|p| self.install_charge(p, *cost)),
             Action::Ability { .. } if terms.activation => payment(),
             Action::Select(_) => self
                 .prompt
@@ -335,6 +333,16 @@ impl Game {
         &'a self,
         action: &'a Action,
     ) -> ExecutionTerms<impl Serialize + 'a> {
+        self.execution_terms_after(action, 0)
+    }
+
+    /// A bundled review can remove the last charge before any funding
+    /// decision. The menu still signs the same complete placement offer.
+    pub fn execution_terms_after<'a>(
+        &'a self,
+        action: &'a Action,
+        removals: usize,
+    ) -> ExecutionTerms<impl Serialize + 'a> {
         use runner::{Choice, Pending};
         let source = self.offer_source(action).and_then(|uid| self.piece(uid));
         let mut review = match action {
@@ -368,9 +376,16 @@ impl Game {
             click.price.priority = old;
         }
         let payment = pay::offered_payment(self, action);
+        // A fixed-site pick can go straight to funding (also when the
+        // submitter elects to keep the entire row). An advertised split
+        // allowance or a waived destination is not a charge on this edge.
         let priced = self.funding.is_none()
-            && (payment.as_ref().is_some_and(|(_, n)| *n > 0)
-                || click.price.credits.is_some_and(|n| n > 0));
+            && if let Some(install) = self.server_quote(action, removals) {
+                install.credits.is_some_and(|fee| fee > 0)
+            } else {
+                payment.as_ref().is_some_and(|(_, n)| *n > 0)
+                    || click.price.credits.is_some_and(|n| n > 0)
+            };
         let policy = self.automation();
         let consent = Consent {
             funding: priced.then(|| {
@@ -426,11 +441,10 @@ impl Game {
     /// a server tax. Inward placement instead ignores all costs.
     fn encounter_install_terms(&self, action: &Action) -> Option<impl Serialize + '_> {
         let r = self.run.as_ref()?;
-        let (site, price) = match action {
-            Action::Select(_) => self.fixed_ice_install()?,
-            Action::Encounter(run::Choice::InstallIce(_)) => (self.inward_ice_install()?.0, 0),
-            _ => return None,
-        };
+        if self.prompt.is_some() {
+            return None;
+        }
+        let (_, site, price) = self.fixed_install(action)?;
         let source = Source::from(self.piece(r.focus?)?);
         Some((r.install_source, source, site, price))
     }
@@ -596,6 +610,37 @@ mod tests {
             quote(&mut g, 4),
             "above the cap both outcomes are stable"
         );
+    }
+
+    #[test]
+    fn a_pending_power_answer_binds_the_price_and_reward_in_the_original_step_format() {
+        use crate::{Event, Side};
+        use trace7_cards::{RunnerEffect, behavior::Label};
+
+        let mut g = table();
+        let source = install(&mut g, "amanuensis");
+        g.piece_mut(source).unwrap().power = 2;
+        let (_, Decision::Choose(choice)) = g
+            .card_instruction(source, Event::RunnerRemovedTag, Side::Runner, None)
+            .unwrap()
+        else {
+            panic!("expected a power payment");
+        };
+        let signed = |branch| serde_json::to_vec(&answer_contract(branch, Side::Runner)).unwrap();
+        let old = |spent: i16, drawn| {
+            signed(Branch::resolved_steps(
+                Label::Answer,
+                [
+                    Effect::Runner(RunnerEffect::Power(-spent)),
+                    Effect::Draw(drawn),
+                ],
+            ))
+        };
+        let yes = signed(choice.yes);
+        assert_eq!(yes, old(1, 2));
+        assert_ne!(yes, old(2, 2));
+        assert_ne!(yes, old(1, 1));
+        assert_eq!(signed(choice.no), signed(Branch::steps(Label::Answer, &[])));
     }
 
     #[test]

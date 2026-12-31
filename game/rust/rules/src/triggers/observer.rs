@@ -103,7 +103,7 @@ impl Observer {
 
     pub(crate) fn available(self, g: &Game, source: Uid) -> bool {
         match self {
-            Self::Run => g.run.as_ref().is_some_and(|r| r.source == Some(source)),
+            Self::Run => g.attack_source() == Some(source),
             Self::Corp(event) => g.active_source(source, event).is_some() && !g.suppressed(source),
             Self::Access => g.accessed_card() == Some(source),
             Self::Delayed | Self::Departed => true,

@@ -152,7 +152,7 @@ fn an_off_run_encounter_ends_without_consuming_the_next_access() {
             && r.ice.is_some()
         {
             off = true;
-            assert!(r.off_run());
+            assert!(r.is_interruption());
             assert_eq!(trace7_rules::pay::ordinary(g), g.runner.credits);
         }
         let menu = t.game.menu(g.side);

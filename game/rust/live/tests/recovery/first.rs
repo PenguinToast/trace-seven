@@ -214,7 +214,7 @@ pub(super) fn fact(g: &Game, names: &[String], source: &Piece, expected: &Value)
     }
     if expected.get("breach").is_some() {
         let r = g.run.as_ref().unwrap();
-        assert!(r.off_run());
+        assert!(r.is_interruption());
         return json!({"breach":[r.server,r.position,r.credits]});
     }
     if let Some(pair) = expected.get("host") {

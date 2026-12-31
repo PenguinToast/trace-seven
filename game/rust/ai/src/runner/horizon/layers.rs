@@ -28,12 +28,13 @@ struct Kit<'a> {
 // leave quite different balances for the very same printed breaker.
 struct BreakQuotes<'a> {
     guard: &'a Seen,
-    installed: Vec<LayerCost<'a>>,
-    candidates: Vec<(PrintId, Option<LayerCost<'a>>)>,
+    installed: Vec<(&'a Seen, Option<LayerCost<'a>>)>,
+    alternatives: Vec<LayerCost<'a>>,
+    candidates: Vec<(PrintId, i64, Option<LayerCost<'a>>)>,
 }
 
 impl<'a> BreakQuotes<'a> {
-    fn price(seat: &Seat<'_>, guard: &Seen, tool: &Seen) -> Option<BreakCost> {
+    fn price(seat: &Seat<'_>, guard: &Seen, tool: &Seen, increase: i64) -> Option<BreakCost> {
         let rule = rules(tool)?.breaker?;
         if rule.pump.counter().is_some()
             || !matches!(
@@ -43,37 +44,43 @@ impl<'a> BreakQuotes<'a> {
         {
             return None;
         }
-        seat.breaker_quote_at(
+        seat.breaker_quote_after(
             tool,
             guard,
             seat.encounter_strength(guard),
             seat.breaks_needed(guard),
+            increase,
         )
     }
 
     fn new(seat: &'a Seat<'_>, guard: &'a Seen, tag_fee: Option<i64>) -> Self {
         let installed = seat
             .rig()
-            .filter_map(|tool| {
-                Some(LayerCost::ability(
-                    guard,
+            .filter(|p| rules(*p).is_some_and(|d| d.breaker.is_some()))
+            .map(|tool| {
+                (
                     tool,
-                    Self::price(seat, guard, tool)?,
-                ))
+                    Self::price(seat, guard, tool, 0).map(|p| LayerCost::ability(guard, tool, p)),
+                )
             })
-            .chain(seat.accessory_price(guard).map(LayerCost::bypass))
+            .collect();
+        let alternatives = seat
+            .accessory_price(guard)
+            .map(LayerCost::bypass)
+            .into_iter()
             .chain(tag_fee.map(LayerCost::bypass))
             .collect();
         Self {
             guard,
             installed,
+            alternatives,
             candidates: Vec::new(),
         }
     }
 
     fn cheapest(
         &mut self,
-        seat: &Seat<'_>,
+        seat: &'a Seat<'_>,
         site: &Server,
         tools: &[&Tool],
         path: &Passage,
@@ -81,16 +88,32 @@ impl<'a> BreakQuotes<'a> {
         tools
             .iter()
             .filter_map(|tool| {
-                if let Some((_, price)) = self.candidates.iter().find(|(id, _)| *id == tool.id) {
+                let bonus = path.funds.increases.bonus(None, Some(tool.id));
+                if let Some((_, _, price)) = self
+                    .candidates
+                    .iter()
+                    .find(|(id, n, _)| *id == tool.id && *n == bonus)
+                {
                     return *price;
                 }
                 let face = seat.grip_install(tool.id).program(site);
-                let quote = Self::price(seat, self.guard, &face)
+                let quote = Self::price(seat, self.guard, &face, bonus)
                     .map(|cost| LayerCost::activations(self.guard, Some(tool.id), None, cost));
-                self.candidates.push((tool.id, quote));
+                self.candidates.push((tool.id, bonus, quote));
                 quote
             })
-            .chain(self.installed.iter().copied())
+            .chain(self.installed.iter().filter_map(|&(tool, initial)| {
+                let bonus = path.funds.increases.on(tool);
+                if bonus == 0 {
+                    return initial;
+                }
+                Some(LayerCost::ability(
+                    self.guard,
+                    tool,
+                    Self::price(seat, self.guard, tool, bonus)?,
+                ))
+            }))
+            .chain(self.alternatives.iter().copied())
             .filter(|bill| bill.eligible(&path.funds.held))
             .min_by_key(|bill| (path.cost(*bill), bill.total()))
     }
@@ -159,7 +182,7 @@ impl Passage {
     /// Return whether the Runner accepts the unbroken damage.
     fn cross(
         &mut self,
-        runner: &Player,
+        seat: &Seat<'_>,
         guard: &Seen,
         quote: Option<LayerCost<'_>>,
         allow_hit: bool,
@@ -184,14 +207,18 @@ impl Passage {
         {
             self.funds.pool -= pass.loss;
             self.reserve = self.reserve.max(self.bank - self.funds.pool + pass.reserve);
-        } else if quote.is_some_and(|bill| self.funds.pay(bill).is_some()) {
-            // Paid. The next layer uses the remaining physical accounts.
+        } else if let Some(bill) = quote
+            && self.funds.cross(seat, bill, false).is_some()
+        {
+            // The next layer receives both the remaining funds and earned strength.
         } else if let Some((clicks, credits)) =
-            printed_break(guard, runner).filter(|(_, n)| self.needed(*n) <= self.bank)
+            printed_break(guard, &seat.view.runner).filter(|(_, n)| self.needed(*n) <= self.bank)
         {
             self.clicks += clicks;
             self.pay(LayerCost::bypass(credits));
-        } else if allow_hit && (quote.is_none() || routes::tag_passage(guard, runner).is_some()) {
+        } else if allow_hit
+            && (quote.is_none() || routes::tag_passage(guard, &seat.view.runner).is_some())
+        {
             // The price of clearing a tag later is a planning cost. If
             // the Runner cannot cover it, the tag still permits passage.
             return true;
@@ -559,7 +586,7 @@ impl Seat<'_> {
                                     });
                             let mut cross = |path: &mut Passage| {
                                 let bill = quotes[slot].cheapest(self, site, &kit, path);
-                                path.cross(&self.view.runner, guard, bill, allow_hit)
+                                path.cross(self, guard, bill, allow_hit)
                             };
                             if cross(&mut projected) {
                                 remaining -= damage;

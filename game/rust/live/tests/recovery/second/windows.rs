@@ -88,7 +88,7 @@ pub(super) fn breach(
     let mut g = staged.trusted_game().clone();
     let mut r = json!(g.run.as_ref().unwrap());
     assert_eq!(r["phase"], json!(run::Window::Breach));
-    r["active_breach"] = json!({});
+    instructions::open_breach(&mut r);
     if tag == "follow-up" {
         let event = g.piece(g.run.as_ref().unwrap().source.unwrap()).unwrap();
         let [Effect::StartRun(spec)] = trace7_rules::definition(event.id).unwrap().play else {

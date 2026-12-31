@@ -45,9 +45,7 @@ impl Seat<'_> {
     /// modifiers when projecting a change to just those attachments.
     pub(crate) fn hosted_strength(ice: &Seen, shared: impl Fn(&Seen) -> i64) -> i64 {
         let Some(face) = ice.print() else { return 0 };
-        let fixed = ice
-            .live_text()
-            .is_some_and(|d| d.modifiers.contains(&Modifier::CannotLower));
+        let fixed = !ice.can_lower_in_encounter();
         ice.hosted
             .iter()
             .filter(|p| !p.suppressed)
@@ -136,7 +134,7 @@ impl<'a> Attachment<'a> {
         let offset = if muted {
             0
         } else {
-            offset(program, face, viruses, protects(Modifier::CannotLower))
+            offset(program, face, viruses, !ice.can_lower_in_encounter())
         };
         let strength = ice
             .strength
@@ -173,18 +171,20 @@ impl<'a> Attachment<'a> {
         ice: &'q Seen,
         site: &Server,
         held: &crate::accounts::AbilityFunds,
+        increases: &Increases,
     ) -> Option<LayerCost<'q>> {
         let host = ice.uid == self.host.uid;
         if host && self.removed {
             return Some(LayerCost::paid());
         }
-        let strength = if host { self.strength } else { ice.strength }.unwrap_or(0);
+        let strength = if host { self.strength } else { ice.strength }.unwrap_or(0)
+            + s.encounter_adjustment(ice);
         let entry = LayerCost::enter(ice);
         let rows = s.breaks_needed(ice);
         let mut price = s
             .rig()
             .filter_map(|tool| {
-                let q = s.breaker_quote_at(tool, ice, strength, rows)?;
+                let q = s.breaker_quote_after(tool, ice, strength, rows, increases.on(tool))?;
                 Some(entry.plus(LayerCost::ability(ice, tool, q)))
             })
             .min_by_key(|p| (p.ordinary(held), p.total()));
@@ -209,6 +209,7 @@ impl<'a> Attachment<'a> {
             }
             let prior = EarlierBreaks {
                 installation_host: Some(self.host.uid.as_str()),
+                increase: increases.on(&self.tool),
                 ..Default::default()
             };
             if let Some(quote) = s.break_cost(&self.tool, ice, strength, rows, prior)
@@ -232,10 +233,10 @@ impl<'a> Attachment<'a> {
             } else {
                 return false;
             };
-            let Some(cost) = self.pass(s, layer, site, &funds.held) else {
+            let Some(cost) = self.pass(s, layer, site, &funds.held, &funds.increases) else {
                 return false;
             };
-            if funds.pay(cost).is_none() {
+            if funds.cross(s, cost, false).is_none() {
                 return false;
             }
         }
@@ -277,7 +278,7 @@ impl Seat<'_> {
                 .and_then(|n| {
                     crate::runner::allocation::weaken_to_remove(
                         host,
-                        n + host.encounter_delta,
+                        n + self.encounter_adjustment(host),
                         &a.tool,
                     )
                 })
@@ -285,7 +286,7 @@ impl Seat<'_> {
         let price = if removal {
             Some(LayerCost::enter(host))
         } else {
-            a.pass(self, host, site, &held)
+            a.pass(self, host, site, &held, &Increases::default())
         };
         let Some(price) = price else {
             return false;

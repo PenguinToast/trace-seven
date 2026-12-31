@@ -569,13 +569,29 @@ impl Seat<'_> {
         ice: &Seen,
         site: &Server,
     ) -> Option<crate::runner::BreakCost> {
+        self.install_break_after(tool, ice, site, 0)
+    }
+
+    fn install_break_after(
+        &self,
+        tool: &Seen,
+        ice: &Seen,
+        site: &Server,
+        increase: i64,
+    ) -> Option<crate::runner::BreakCost> {
         let rows = ice
             .forecast_rows(None)
             .iter()
             .filter(|r| r.unresolved())
             .count();
         let strength = self.guard_strength(ice, site).unwrap_or_default();
-        self.breaker_quote_at(tool, ice, strength, rows)
+        self.breaker_quote_after(
+            tool,
+            ice,
+            strength + self.encounter_adjustment(ice),
+            rows,
+            increase,
+        )
     }
 
     /// The registered list can establish odds, never a card location.
@@ -1868,6 +1884,7 @@ impl Seat<'_> {
             allocation.iter().flat_map(|plan| plan.trashes()).collect();
         let mut single_use = power.is_some() || !spent_removals.is_empty();
         let mut spent_click_tools = Vec::new();
+        let mut increases = crate::runner::Increases::default();
         let mut marked = match tools {
             Tools::Install(tool) | Tools::Swap { tool, .. } => tool.id.and_then(|id| {
                 marked_break(id).or_else(|| self.host_break_capacity(id).map(|rows| (rows, 0)))
@@ -1974,9 +1991,15 @@ impl Seat<'_> {
                     .filter(|tool| goal.allows(*tool) && !seat.break_locked(&tool.uid))
                     .filter_map(|tool| {
                         let q = if proposed && !ice.rezzed {
-                            seat.install_break(tool, ice, site)
+                            seat.install_break_after(tool, ice, site, increases.on(tool))
                         } else {
-                            seat.attack_break(tool, ice, launch.grip, launch.event)
+                            seat.attack_break_after(
+                                tool,
+                                ice,
+                                launch.grip,
+                                launch.event,
+                                increases.on(tool),
+                            )
                         }?;
                         // A purged forecast may use a short-lived copy of the rig.
                         // The installation that actually pays is still the same.
@@ -1994,7 +2017,7 @@ impl Seat<'_> {
                 breaking(self, extra)
             };
             let mut removed_for = None;
-            if let Some(step) = allocation.as_ref().and_then(|plan| plan.layer(ice))
+            if let Some(step) = allocation.as_ref().and_then(|plan| plan.layer_after(ice, &increases))
                 // A purge invalidates reductions paid with virus counters.
                 // It does not prevent a separately reserved removal whose
                 // activation and strength threshold don't depend on them.
@@ -2023,6 +2046,7 @@ impl Seat<'_> {
             // for an inner layer and never pays this encounter's entry.
             let mut best = None;
             let mut left = breaker_funds.clone();
+            let mut gained = increases.clone();
             let mut consider = |cost: LayerCost, cards: i64, uses_mark: bool| {
                 if !cost.eligible(&breaker_funds) {
                     return;
@@ -2044,6 +2068,8 @@ impl Seat<'_> {
                     if projected.project(cost).is_some() {
                         best = Some(choice);
                         left = projected.held;
+                        gained.clone_from(&increases);
+                        gained.buy(self, cost, self.access_scope.current_run());
                     }
                 }
             };
@@ -2122,6 +2148,7 @@ impl Seat<'_> {
                     cash,
                     temporary: ordinary - cash,
                     held: breaker_funds.clone(),
+                    increases: increases.clone(),
                     grip: launch.grip - guard.grip - guard.damage - previous,
                     clicks: spare - guard.forced_clicks,
                 };
@@ -2134,6 +2161,7 @@ impl Seat<'_> {
                         false,
                     ));
                     left = answer.left.held;
+                    gained = answer.left.increases;
                 }
             }
             let payment = best.map(|(cost, cards, _, _)| (cost, cards));
@@ -2312,6 +2340,7 @@ impl Seat<'_> {
             if let Some((_, _, spent, uses_mark)) = best {
                 single_use |= spent > 0 || uses_mark;
                 breaker_funds = left;
+                increases = gained;
                 if uses_mark {
                     marked = None;
                 }

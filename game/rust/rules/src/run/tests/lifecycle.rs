@@ -1,6 +1,8 @@
 use super::*;
 use crate::runner;
 
+mod interrupted_stop;
+
 fn step(g: &mut Game, action: Action, reopen: bool) {
     assert!(
         g.actions().contains(&action),
@@ -296,5 +298,156 @@ fn a_toll_borrows_its_parent_timing_for_encounter_modifiers() {
         g.apply(Encounter(Choice::Spend(1))).unwrap();
         assert_eq!(active(&g).unwrap().phase, window);
         assert_eq!(g.effective_tags(), tags);
+    }
+}
+
+/// The same two open windows occur with a direct access during a run
+/// and with a standalone access above a suspended run. Only one borrows
+/// the attack. Keep the encounters identical to isolate that boundary.
+#[test]
+fn borrowed_access_shares_the_attack_but_owns_its_encounter() {
+    for borrow in [true, false] {
+        let mut g = table();
+        let ice = install(&mut g, "enigma");
+        let blade = install(&mut g, "gordian_blade");
+        let lock = install(&mut g, "corroder");
+        g.apply(Action::Run("hq".into())).unwrap();
+        pass(&mut g, Window::EncounterIce);
+        let parent = active(&g).unwrap().encounter_owner();
+        g.grant_strength(blade, StrengthGrant::Run(3)).unwrap();
+        g.grant_strength(blade, StrengthGrant::Encounter(5))
+            .unwrap();
+        g.strengthen_ice_for_run(ice, 2, false);
+        let source = crate::Source::from(g.piece(ice).unwrap());
+        let target = crate::Source::from(g.piece(lock).unwrap());
+        let r = current(&mut g).unwrap();
+        r.mark_used(blade);
+        r.break_locks.push(BreakLock { source, target });
+        r.break_history_mut().block_next = true;
+        assert_eq!(strength(&g, blade), Some(10));
+        interrupt(&mut g, "rd", false, borrow).unwrap();
+        current(&mut g).unwrap().open(Window::Breach);
+        forced::encounter_ice(&mut g, ice).unwrap();
+        g.settle().unwrap();
+        for mut child in [restore(&g), g] {
+            let r = active(&child).unwrap();
+            assert_ne!(r.encounter_owner(), parent);
+            assert_eq!(r.used_this_run(blade), borrow);
+            assert_eq!(r.break_lock(lock).is_some(), borrow);
+            assert_eq!(r.allowances.blocked, borrow);
+            assert_eq!(strength(&child, blade), Some(if borrow { 5 } else { 2 }));
+            assert_eq!(strength(&child, ice), Some(if borrow { 4 } else { 2 }));
+            child.grant_strength(blade, StrengthGrant::Run(1)).unwrap();
+            child
+                .grant_strength(blade, StrengthGrant::Encounter(7))
+                .unwrap();
+            let loaded = restore(&child);
+            assert_eq!(strength(&loaded, blade), Some(if borrow { 13 } else { 10 }));
+            let outer = active(&loaded).unwrap().suspended.as_deref().unwrap();
+            assert_eq!(outer.encounter_owner(), parent);
+            assert_eq!(outer.encounters, if borrow { 2 } else { 1 });
+            assert_eq!(outer.break_history().block_next, !borrow);
+            assert_eq!(
+                outer.break_history().bonuses,
+                [(blade, if borrow { 4 } else { 3 })]
+            );
+        }
+    }
+}
+
+#[test]
+fn a_grant_on_the_next_encounter_follows_the_attack_into_a_breach_once() {
+    let mut g = table();
+    let ice = install(&mut g, "bandwidth");
+    let chum = install(&mut g, "chum");
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    delayed::mark_next(&mut g, chum, 2).unwrap();
+    let before = strength(&g, ice).unwrap();
+    interrupt(&mut g, "rd", false, true).unwrap();
+    current(&mut g).unwrap().open(Window::Breach);
+    forced::encounter_ice(&mut g, ice).unwrap();
+    g.settle().unwrap();
+    let mut child = restore(&g);
+    assert_eq!(strength(&child, ice), Some(before + 2));
+    let original = active(&child).unwrap().encounter_owner();
+    forced::encounter_ice(&mut child, ice).unwrap();
+    child.settle().unwrap();
+    let mut nested = restore(&child);
+    assert_ne!(active(&nested).unwrap().encounter_owner(), original);
+    assert_eq!(strength(&nested, ice), Some(before));
+    for _ in 0..12 {
+        if original.is_current(&nested) {
+            break;
+        }
+        nested.apply(Continue).unwrap();
+    }
+    assert!(original.is_current(&nested));
+    assert_eq!(strength(&restore(&nested), ice), Some(before + 2));
+}
+
+#[test]
+fn older_borrowed_encounters_keep_their_local_ids_and_share_earned_effects_once() {
+    let mut g = table();
+    let ice = install(&mut g, "enigma");
+    let chum = install(&mut g, "chum");
+    // Put Enigma on the outside and use the printed Chum as the delay source.
+    g.server_mut("hq").unwrap().ice.reverse();
+    let blade = install(&mut g, "gordian_blade");
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    g.grant_strength(blade, StrengthGrant::Run(2)).unwrap();
+    let parent = active(&g).unwrap().encounter_owner();
+    // Before the migration borrowed windows also saved their own count,
+    // prefix slots, delayed grants and paid history. Construct that shape
+    // with local writes before marking the window as borrowed.
+    interrupt(&mut g, "rd", false, false).unwrap();
+    current(&mut g).unwrap().open(Window::Breach);
+    delayed::mark_next(&mut g, chum, 2).unwrap();
+    forced::encounter_ice(&mut g, ice).unwrap();
+    g.settle().unwrap();
+    grants::add_prefix(&mut g, ice, id("marker").unwrap()).unwrap();
+    g.grant_strength(blade, StrengthGrant::Run(3)).unwrap();
+    let child = current(&mut g).unwrap();
+    child.interrupted.as_mut().unwrap().during_run = true;
+    let local = child.encounter_owner();
+    assert_eq!(local.encounter, parent.encounter);
+    let rows = child.subs.len();
+    let mut loaded: Game = serde_json::from_slice(&serde_json::to_vec(&g).unwrap()).unwrap();
+    loaded
+        .bind("production-rules", [&g.formats[0], &g.formats[1]])
+        .unwrap();
+    for _ in 0..3 {
+        assert!(loaded.has_window_terms());
+        assert!(local.is_current(&loaded));
+        let attack = loaded.active_run().unwrap();
+        assert_eq!(attack.encounters, 2);
+        assert_eq!(attack.encounter_owner(), parent);
+        assert_eq!(attack.pending_strength(), 0);
+        assert_eq!(active(&loaded).unwrap().pending_strength(), 2);
+        assert_eq!(strength(&loaded, blade), Some(7));
+        encounter::refresh_rows(&mut loaded).unwrap();
+        assert_eq!(active(&loaded).unwrap().subs.len(), rows);
+        loaded = restore(&loaded);
+    }
+}
+
+#[test]
+fn ice_rez_allowances_and_attempt_history_belong_to_the_attack() {
+    for borrow in [false, true] {
+        let mut g = table();
+        let ice = install(&mut g, "ice_wall");
+        g.server_mut("hq").unwrap().ice[0].rezzed = false;
+        g.apply(Action::Run("rd".into())).unwrap();
+        current(&mut g).unwrap().ice_rezzes_left = Some(1);
+        interrupt(&mut g, "hq", false, borrow).unwrap();
+        current(&mut g).unwrap().open(Window::Breach);
+        assert_eq!(g.ice_rez_available(1), !borrow);
+        g.rez(ice, 1).unwrap();
+        let loaded = restore(&g);
+        let parent = active(&loaded).unwrap().suspended.as_deref().unwrap();
+        assert_eq!(parent.rezzed_ice.contains(&ice), borrow);
+        assert_eq!(parent.ice_rezzes_left, Some(if borrow { 0 } else { 1 }));
+        assert_eq!(loaded.ice_rez_available(0), !borrow);
     }
 }

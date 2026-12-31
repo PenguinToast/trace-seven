@@ -20,10 +20,12 @@ impl Game {
                     .filter(|other| other.uid != ice.uid && other.rezzed),
             )
             .flat_map(|card| card.id.card().subtypes.iter().map(String::as_str));
-        let granted = self
-            .run
-            .iter()
-            .flat_map(|r| r.run_types.iter().map(|(_, name)| name.as_str()));
+        let granted = self.run.iter().flat_map(|r| {
+            r.run_effects()
+                .run_types
+                .iter()
+                .map(|(_, name)| name.as_str())
+        });
         let mut extra = Vec::new();
         for name in printed.chain(granted) {
             if !ICE_TYPES.contains(&name) && !extra.contains(&name) && self.ice_has_type(ice, name)
@@ -57,7 +59,10 @@ impl Game {
                 .chain(&self.hosted)
                 .any(|p| p.faceup && p.host == Some(ice.uid))
             || self.run.as_ref().is_some_and(|r| {
-                r.run_types.iter().any(|(uid, _)| *uid == ice.uid)
+                r.run_effects()
+                    .run_types
+                    .iter()
+                    .any(|(uid, _)| *uid == ice.uid)
                     || r.added_types.iter().any(|(_, uid, _)| *uid == ice.uid)
             });
         if !dynamic {

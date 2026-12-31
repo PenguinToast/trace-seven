@@ -207,7 +207,7 @@ fn ending_an_encounter_inside_an_off_run_virtuoso_breach_leaves_the_next_access(
         if done(&g) {
             break;
         }
-        if at(&g, Window::Access) && g.run.as_ref().is_some_and(|r| r.off_run()) {
+        if at(&g, Window::Access) && g.run.as_ref().is_some_and(|r| r.is_interruption()) {
             let uid = g.run.as_ref().unwrap().access.unwrap();
             if !seen.contains(&uid) {
                 seen.push(uid);

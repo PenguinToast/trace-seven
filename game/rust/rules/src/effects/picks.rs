@@ -99,12 +99,8 @@ impl Game {
             Effect::SelectRezIce(limit) | Effect::RequireRezIce(limit) => {
                 let left = usize::from(limit).checked_sub(self.selected.len())?;
                 let available = self
-                    .run
-                    .as_ref()
-                    .and_then(|r| r.ice_rezzes_left)
-                    .map_or(left, |n| {
-                        left.min(usize::from(n).saturating_sub(self.selected.len()))
-                    });
+                    .ice_rez_budget()
+                    .map_or(left, |n| left.min(n.saturating_sub(self.selected.len())));
                 Some(self.free_ice_targets().take(available).count())
             }
             Effect::Corp(effect) => corp_extra::group_limit(self, self.prompt?.source, effect)?

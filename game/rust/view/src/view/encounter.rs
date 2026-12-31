@@ -428,8 +428,8 @@ impl Board<'_> {
             && let Some(source) = r.source.and_then(|u| g.piece(u))
         {
             let mut replacement = json!({"server":r.server,"source":{"uid":g.handle(source),"id":source.id.name()},"target":target.id()});
-            if r.total > 0 {
-                replacement["total"] = r.total.into();
+            if let Some(total) = r.access_total(g).filter(|&n| n > 0) {
+                replacement["total"] = total.into();
             }
             state["replacement"] = replacement;
         }
@@ -439,13 +439,13 @@ impl Board<'_> {
         if r.no_spend {
             state["noSpend"] = true.into();
         }
-        if r.access_blocked() {
+        if g.access_closed() {
             state["noAccess"] = true.into();
         }
-        if r.off_run() {
+        if r.is_interruption() {
             state["traversal"] = Value::Null;
         }
-        if !live.single_access || !live.off_run() {
+        if !live.single_access || !live.is_interruption() {
             run.current = state;
         }
         let r = live;
@@ -582,13 +582,12 @@ impl Board<'_> {
             Window::SelectAccess if r.direct_accesses.is_some() => msg("Access").prompt(v),
             Window::SelectAccess => {
                 let next = r.index as i32 + 1;
-                let limiter = g.access_limiter();
-                let label = if r.access_limit.is_none() && limiter.is_none() {
+                let label = if let Some(total) = r.access_total(g) {
                     Message::from_text(
                         trace7_cards::ability::Text::Numbers(
                             "Choose access {0} of {1}",
                             next,
-                            r.total.saturating_sub(g.deferred_archives_count()) as i32,
+                            total.saturating_sub(g.deferred_archives_count()) as i32,
                         ),
                         None,
                     )
@@ -596,7 +595,7 @@ impl Board<'_> {
                     number("Choose access {0}", next)
                 };
                 server(r.breach_server()).join(" · ", label).prompt(v);
-                if let Some(source) = limiter {
+                if let Some(source) = g.access_limiter() {
                     let hint = nested("{0} limits you to 1 other card.", printed(source.print));
                     v.selection.hint = Some(hint);
                 }
@@ -2140,7 +2139,7 @@ pub fn strength_requirement(g: &Game, ice: &Piece, tool: &Piece, required: i16) 
         run::with_sources(g, target, |source, delta| {
             if delta != 0
                 && (delta > 0) == positive
-                && let run::StrengthSource::Contributor(p) = source
+                && let run::StrengthSource::Contributor(p, _) = source
                 && p.uid != target.uid
                 && p.uid != tool.uid
                 && g.public_piece(p.uid).is_some()

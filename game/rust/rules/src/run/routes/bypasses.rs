@@ -7,7 +7,7 @@ use super::*;
 /// A different bypass can end this occurrence, but cannot postpone a
 /// first-encounter instruction to the next piece of ice.
 fn run_bypass(g: &Game, ice: Uid) -> Option<Trigger> {
-    let r = g.run.as_ref()?;
+    let r = g.run.as_ref()?.run_effects();
     let source = r.instruction_source(g)?;
     let notes = definition(source.id)?.run_notes;
     let automatic = notes.automatic_bypass(
@@ -106,7 +106,7 @@ fn reactions(g: &Game, ice: &Piece, resume: Option<&[Uid]>) -> Result<Vec<Trigge
             let RunEvent::EncounterReaction(event) = t.event else {
                 return None;
             };
-            let live = t.observer(run.source).available(g, t.uid)
+            let live = t.observer(run.attack_source()).available(g, t.uid)
                 && (event != Event::HostEncountered
                     || g.piece(t.uid).is_some_and(|p| p.host == Some(ice.uid)));
             live.then_some(Trigger::new(t.uid, t.event))
@@ -119,7 +119,7 @@ fn reactions(g: &Game, ice: &Piece, resume: Option<&[Uid]>) -> Result<Vec<Trigge
             .chain(g.rig.iter().map(|p| p.uid))
             .chain(g.hosted.iter().map(|p| p.uid))
             .chain(g.current(Side::Runner).map(|p| p.uid))
-            .chain(run.source);
+            .chain(run.attack_source());
         sources.sort_by_key(|t| {
             order
                 .clone()

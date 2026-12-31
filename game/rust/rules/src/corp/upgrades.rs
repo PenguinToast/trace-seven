@@ -55,8 +55,7 @@ impl Game {
     }
 
     pub(crate) fn run_modifiers(&self) -> impl Iterator<Item = Modifier> {
-        self.run
-            .as_ref()
+        self.active_run()
             .and_then(|r| self.server(&r.server))
             .into_iter()
             .flat_map(|s| &s.root)
@@ -67,7 +66,7 @@ impl Game {
 
     pub fn run_breaker_tax(&self) -> i16 {
         breaker_tax(
-            self.run.as_ref().map_or(0, |r| r.breaker_tax),
+            self.run.as_ref().map_or(0, |r| r.run_effects().breaker_tax),
             self.run_modifiers(),
         )
     }

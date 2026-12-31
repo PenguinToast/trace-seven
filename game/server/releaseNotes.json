@@ -3058,5 +3058,14 @@
     "changes": [
       "If your browser translates the page, the board now stays open when a prompt changes or a new move appears in the compact match log."
     ]
+  },
+  {
+    "id": "run-effects-and-ice-strength",
+    "title": "Run effects and ice strength",
+    "changes": [
+      "During an extra breach, icebreakers now keep their boosts for the run, and ending the run also ends the breach.",
+      "After you reinstall IT Department, its new power counters no longer increase earlier ice boosts.",
+      "When installing several cards in one server, you can now finish the installs even if another ability replaces the first card."
+    ]
   }
 ]

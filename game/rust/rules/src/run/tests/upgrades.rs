@@ -1,6 +1,8 @@
 use super::*;
 use crate::view::view;
 
+mod allowance;
+
 fn run_hq(g: &mut Game) {
     g.apply(Action::Run("hq".into())).unwrap();
 }

@@ -471,7 +471,7 @@ pub(super) fn finish_run(g: &mut Game, ended: bool) {
     let Some(r) = &g.run else { return };
     let depth = Frame::from(r).run;
     if ended
-        && !r.off_run()
+        && r.attack().is_some()
         && let Some(line) = log
             .open
             .last_mut()

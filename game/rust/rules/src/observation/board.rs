@@ -193,6 +193,9 @@ impl<'a> Projection<'a> {
                 .iter()
                 .any(|&(_, uid)| uid == p.uid);
         let rule = definition(p.id);
+        if p.faceup && p.id.card().side == Runner && p.id.card().has_subtype("icebreaker") {
+            card.pump_profile = Some(g.pump_profile(p));
+        }
         if self.seat == Corp
             && g.active == Corp
             && !card.suppressed
@@ -316,11 +319,20 @@ impl<'a> Projection<'a> {
                 p,
                 zone,
                 |source, amount| {
-                    if matches!(
-                        source,
-                        run::StrengthSource::Run | run::StrengthSource::Encounter
-                    ) {
-                        card.temporary_strength += i64::from(amount);
+                    use run::BoostDuration::*;
+                    match source.duration() {
+                        // A continuous reduction while this ice is being
+                        // encountered applies again on the next encounter.
+                        Some(Encounter)
+                            if matches!(source, run::StrengthSource::Contributor(..))
+                                && p.id.card().kind == Kind::Ice => {}
+                        Some(Encounter) => {
+                            card.encounter_strength += i64::from(amount);
+                            card.temporary_strength += i64::from(amount);
+                        }
+                        Some(Run) => card.temporary_strength += i64::from(amount),
+                        Some(Turn) => card.turn_strength += i64::from(amount),
+                        _ => {}
                     }
                 },
                 Some(&mut card.encounter_delta),
@@ -540,6 +552,13 @@ impl Projection<'_> {
             Runner => {
                 stats.ran_this_turn = g.active == Runner && !g.ran.is_empty();
                 stats.passage.trashed_own = g.runner_state.trashed_own == Some(g.serial);
+                stats.passage.first_boost = if !g.extends_first_increase() {
+                    FirstBoost::Absent
+                } else if g.runner_state.increased_breaker {
+                    FirstBoost::Used
+                } else {
+                    FirstBoost::Available
+                };
                 stats.passage.trashed_corp = g.trashed_corp_this_turn;
                 stats.passage.outside_trash_cost = g
                     .runner_sources_in(g.runner.hand.len(), std::iter::empty())
@@ -592,7 +611,7 @@ impl Projection<'_> {
                     .map(|(_, rule)| rule.subtype)
                     .collect();
                 // Both sides saw which encounters opened, including bypasses.
-                stats.passage.encounters = g.run.as_ref().map_or(0, |r| r.encounters);
+                stats.passage.encounters = g.run.as_ref().map_or(0, |r| r.run_effects().encounters);
                 stats.pending_net = g.pending_net();
                 stats.tags = p.tags.into();
                 stats.additional_tags = g.additional_tags().into();
@@ -619,7 +638,7 @@ impl Projection<'_> {
     fn run_state(&self) -> Option<Run> {
         let g = self.g;
         let live = g.run.as_ref()?;
-        if live.off_run() && live.single_access {
+        if live.is_interruption() && live.single_access {
             return None;
         }
         let r = live.displayed();
@@ -635,7 +654,7 @@ impl Projection<'_> {
                     .any(|q| q.uid == p.uid && self.other_zone(q) != Zone::Hand)
         });
         Some(Run {
-            breaker_tax: live.breaker_tax,
+            breaker_tax: r.breaker_tax,
             asset_trash_tax: g.active_run().map_or(0, |attack| attack.asset_trash_tax),
             break_locks: r
                 .break_locks
@@ -654,13 +673,13 @@ impl Projection<'_> {
             server: r.server.clone(),
             position: r.position,
             temporary: encounter.temporary_ice().is_some(),
-            ice_ahead: if r.off_run() { 0 } else { ahead },
+            ice_ahead: if r.is_interruption() { 0 } else { ahead },
             ice: encounter
                 .ice
                 .and_then(|uid| g.piece(uid))
                 .map(|p| self.ice_slot(p, self.observed(p, Zone::Installed))),
             central_access: r.central_access,
-            no_access: r.active.history.no_access || r.access_limit == Some(0),
+            no_access: g.access_closed(),
             no_steal: live.steal_locked(),
             prevent_success: r.prevent_success,
             broke_subroutine: r.broke_subroutine || encounter.subs.iter().any(|row| row.broken),

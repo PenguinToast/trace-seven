@@ -446,6 +446,40 @@ fn a_paid_subroutine_checks_the_only_legal_server_before_offering_an_upgrade() {
 }
 
 #[test]
+fn a_same_server_pick_commits_the_site_and_collects_the_tax_after_review() {
+    let mut g = taxed("hq");
+    g.corp.identity.id = id("asa_group_security_through_vigilance").unwrap();
+    let first = incoming(&mut g, "ice_wall");
+    g.corp.hand[1].id = id("palisade").unwrap();
+    let second = g.corp.hand[1].uid;
+    g.corp.credits = 3;
+    g.apply(at(&g, first, "hq").unwrap()).unwrap();
+    let pick = Action::Select(second);
+    assert!(g.actions().contains(&pick));
+    let mut g = restore(&g);
+    assert_eq!(g.fixed_install(&pick), Some((second, "hq", 2)));
+    assert_eq!(g.selected_price(&pick), (Some(2), None));
+    assert_eq!(g.server_quote(&pick, 1).unwrap().credits, Some(1));
+    let mut decline = restore(&g);
+    decline.apply(Action::Answer(false)).unwrap();
+    assert_eq!(decline.corp.credits, 2);
+    assert!(decline.corp.hand.iter().any(|p| p.uid == second));
+
+    let mut reviewed = restore(&g);
+    reviewed
+        .apply_install_plan(pick.clone(), vec![first])
+        .unwrap();
+    assert_eq!(reviewed.corp.credits, 1);
+    assert_eq!(reviewed.server("hq").unwrap().ice[0].uid, second);
+    g.apply(pick).unwrap();
+    assert_eq!(g.corp.credits, 2);
+    let mut g = restore(&g);
+    g.apply(Action::Answer(false)).unwrap();
+    assert_eq!(g.corp.credits, 0);
+    assert_eq!(g.server("hq").unwrap().ice[1].uid, second);
+}
+
+#[test]
 fn a_waived_install_during_a_run_pays_the_server_charge_but_ignoring_all_costs_does_not() {
     for budget in [0, 1] {
         let mut g = taxed("rd");
@@ -612,6 +646,147 @@ fn a_paused_install_sequence_reads_both_the_original_copy_and_its_committed_site
         assert_eq!(key.get_or_insert(terms.clone()), &terms);
         m.apply(pick.clone()).unwrap();
         assert_eq!(m.server("remote1").unwrap().ice[0].uid, ice);
+    }
+}
+
+#[test]
+fn a_second_install_keeps_the_remote_when_asa_replaces_the_first_asset() {
+    use crate::{Effect, Side::Runner, corp_extra::orders::Choice::Amount, effects::Task};
+    use trace7_cards::{CorpEffect, orders::InstallSite, selection::Site};
+    let bound = InstallSite::Bound {
+        site: Site::Remote(1),
+    };
+    for pet_project in [true, false] {
+        let mut g = table();
+        g.corp.identity.id = id("asa_group_security_through_vigilance").unwrap();
+        let first = incoming(&mut g, "pad_campaign");
+        g.corp.hand[1].id = id("marilyn_campaign").unwrap();
+        g.corp.hand[2].id = id("palisade").unwrap();
+        let replacement = g.corp.hand[1].uid;
+        let ice = g.corp.hand[2].uid;
+        if pet_project {
+            score(&mut g, "director_haas_pet_project");
+        } else {
+            for _ in 0..2 {
+                let mut agenda = g.corp.deck.pop().unwrap();
+                agenda.id = id("hostile_takeover").unwrap();
+                g.enter_score_area(agenda, Runner, false).unwrap();
+            }
+            g.corp.hand[3].id = id("fast_break").unwrap();
+            let operation = g.corp.hand[3].uid;
+            g.active = Corp;
+            g.side = Corp;
+            g.corp.clicks = 3;
+            let play = g
+                .actions()
+                .into_iter()
+                .find(|a| matches!(a, Action::Play {uid, ..} if *uid == operation))
+                .unwrap();
+            g.apply(play).unwrap();
+            g.apply(Action::CorpChoice(Amount(0))).unwrap();
+        }
+        g.apply(Action::Select(first)).unwrap();
+        if !pet_project {
+            let mut restored = restore(&g);
+            restored.apply(at(&g, first, "new").unwrap()).unwrap();
+            g = restored;
+        }
+        assert_eq!(
+            g.prompt.unwrap().effect,
+            Effect::Corp(CorpEffect::InstallAtSubject(bound))
+        );
+        assert_eq!(
+            g.fixed_install(&Action::Select(replacement)),
+            Some((replacement, "remote1", 0))
+        );
+        let mut old = g.clone();
+        let parent = old
+            .queue
+            .iter_mut()
+            .find_map(|t| match t {
+                Task::Apply { effect, .. } => super::site_reference(effect),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(*parent, bound);
+        *parent = InstallSite::Incoming(first);
+        old.prompt.as_mut().unwrap().effect =
+            Effect::Corp(CorpEffect::InstallAtSubject(InstallSite::Incoming(first)));
+        let signed = |m: &Game| {
+            serde_json::json!((
+                m.decision_scope(),
+                m.offer_terms(&Action::Select(replacement))
+            ))
+        };
+        let legacy = restore(&old);
+        assert_eq!(signed(&legacy), signed(&old));
+        for mut play in [g.clone(), restore(&g), legacy] {
+            let credits = play.corp.credits;
+            play.apply(Action::Select(replacement)).unwrap();
+            assert!(play.corp.discard.iter().any(|p| p.uid == first));
+            assert_eq!(play.server("remote1").unwrap().root[0].uid, replacement);
+            assert!(play.actions().contains(&Action::Select(ice)));
+            let mut play = restore(&play);
+            assert_eq!(
+                play.fixed_install(&Action::Select(ice)),
+                Some((ice, "remote1", 0))
+            );
+            play.apply(Action::Select(ice)).unwrap();
+            assert_eq!(play.server("remote1").unwrap().ice[0].uid, ice);
+            assert_eq!(play.corp.credits, credits);
+            if pet_project {
+                assert!(play.actions().contains(&Action::Select(first)));
+                play.apply(Action::Answer(false)).unwrap();
+            }
+            assert!(!play.actions().contains(&Action::Select(ice)));
+        }
+    }
+}
+
+#[test]
+fn the_installation_server_is_fixed_even_if_the_subject_moves_or_its_remote_closes() {
+    for (identity, same) in [
+        ("asa_group_security_through_vigilance", true),
+        ("a_teia_ip_recovery", false),
+    ] {
+        let mut g = table();
+        g.side = Corp;
+        g.active = Corp;
+        g.corp.clicks = 3;
+        g.corp.identity.id = id(identity).unwrap();
+        let first = incoming(&mut g, "pad_campaign");
+        g.corp.hand[1].id = id("palisade").unwrap();
+        let ice = g.corp.hand[1].uid;
+        let pick = Action::Select(ice);
+        let mut remote = crate::Server::new("remote1".into());
+        let mut old = g.corp.deck.pop().unwrap();
+        old.id = id("marilyn_campaign").unwrap();
+        remote.root.push(old);
+        g.servers.push(remote);
+        g.next_remote = 2;
+        g.apply(at(&g, first, "new").unwrap()).unwrap();
+        let site = if same { "remote2" } else { "remote1" };
+        assert_eq!(g.fixed_install(&pick), Some((ice, site, 0)));
+        // Isolate a sibling moving the triggering card while both servers
+        // survive. A later move of the copy cannot change either condition.
+        let original = g.server_mut("remote2").unwrap().root.pop().unwrap();
+        let existing = g.server_mut("remote1").unwrap().root.pop().unwrap();
+        g.server_mut("remote1").unwrap().root.push(original);
+        g.server_mut("remote2").unwrap().root.push(existing);
+        let mut moved = restore(&g);
+        assert_eq!(moved.fixed_install(&pick), Some((ice, site, 0)));
+        moved.apply(pick.clone()).unwrap();
+        assert_eq!(moved.server(site).unwrap().ice[0].uid, ice);
+        if same {
+            let closing = g.server_mut("remote2").unwrap().root.pop().unwrap();
+            g.corp.discard.push(closing);
+            g.servers.retain(|s| s.id != "remote2");
+            let mut expired = restore(&g);
+            assert_eq!(expired.fixed_install(&pick), None);
+            assert!(!expired.actions().contains(&pick));
+            expired.apply(Action::Answer(false)).unwrap();
+            assert!(expired.corp.hand.iter().any(|p| p.uid == ice));
+        }
     }
 }
 

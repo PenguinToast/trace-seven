@@ -141,7 +141,7 @@ pub(super) fn resume(
         }
         "quota" | "access" | "consumed" => {
             let mut saved = json!(g.run.as_ref().unwrap());
-            saved["active_breach"] = json!({});
+            instructions::open_breach(&mut saved);
             saved["remaining"] = parent["quota"].clone();
             if let Some(uid) = parent["access"].as_str().map(lookup) {
                 saved["visited"] = instructions::single_visit(&archive, uid);
@@ -235,7 +235,7 @@ pub(super) fn resume(
             assert_eq!(r.phase, Window::Breach);
             r.stolen = true;
             let mut state = json!(r);
-            state["active_breach"] = json!({});
+            instructions::open_breach(&mut state);
             state["index"] = json!(1);
             state["actual_accesses"] = json!(1);
             let card = lookup(parent["access"].as_str().unwrap());
@@ -362,7 +362,7 @@ pub(super) fn resume(
             r.access = Some(card);
             r.index = 1;
             let mut run = json!(r);
-            run["active_breach"] = json!({});
+            instructions::open_breach(&mut run);
             run["remaining"] = json!(0);
             run["visited"] = instructions::single_visit(&archive, card);
             *r = serde_json::from_value(run).unwrap();

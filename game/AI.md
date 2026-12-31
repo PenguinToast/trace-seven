@@ -84,6 +84,15 @@ paying for a fracter. A different fracter still needs its own legal
 funding on the next ice. Each candidate starts with the same balances.
 Debit only the selected route and carry the remaining balances forward.
 
+Both seats [track breaker strength](rust/ai/src/runner/strength.rs) on the
+copy that actually paid to increase it. Two Lotus Fields cost Gordian
+Blade three credits for the first and one for the second in the same
+run. A bypass buys no strength. A second visit starts at three again.
+An encounter boost normally expires before the next ice, while a turn
+boost can still help on a second visit. Price an encounter using the
+legal strength reductions on that ice. Ice Carver and Datasucker cannot
+weaken Lotus Field.
+
 [RouteFunds](rust/ai/src/runner/allocation.rs) and the
 [step-by-step forecast](rust/ai/src/runner/passage.rs) use the same
 [visit boundaries](rust/ai/src/accounts.rs). Price the steal at access

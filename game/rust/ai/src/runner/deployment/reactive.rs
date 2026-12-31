@@ -94,7 +94,13 @@ impl Seat<'_> {
         })
     }
 
-    fn reactive_passage(&self, tool: &Seen, ice: &Seen, weaken: i64) -> Option<Passage> {
+    fn reactive_passage(
+        &self,
+        tool: &Seen,
+        ice: &Seen,
+        weaken: i64,
+        increase: i64,
+    ) -> Option<Passage> {
         let d = tool.live_text()?;
         let rows = self.breaks_needed(ice);
         let locks = ice.live_text().map_or(&[][..], |d| d.modifiers);
@@ -108,7 +114,7 @@ impl Seat<'_> {
                     .is_some_and(|n| n >= rows)
             {
                 0
-            } else if !locks.contains(&Modifier::CannotLower) {
+            } else if ice.can_lower_in_encounter() {
                 self.host_kill(tool, ice)?
             } else {
                 return None;
@@ -141,7 +147,10 @@ impl Seat<'_> {
             ice,
             self.encounter_strength(ice),
             rows,
-            EarlierBreaks::default(),
+            EarlierBreaks {
+                increase,
+                ..Default::default()
+            },
         )?;
         let price = price.settled(tool, tool.counters.virus);
         let keep = !price.retire
@@ -188,7 +197,7 @@ impl Seat<'_> {
         let held = self
             .funded_accounts(site, Some(&tool), change.retired, paid)
             .program;
-        let bill = self.installed_bill(change, ice, site)?;
+        let bill = self.installed_bill(change, ice, site, &Increases::default())?;
         bill.eligible(&held).then(|| bill.ordinary(&held))
     }
 
@@ -197,6 +206,7 @@ impl Seat<'_> {
         change: InstallMove<'_>,
         ice: &'a Seen,
         site: &Server,
+        increases: &Increases,
     ) -> Option<LayerCost<'a>> {
         // A paid window can remain open after the encountered copy has
         // already left. A new install must not retarget the next ice.
@@ -204,7 +214,12 @@ impl Seat<'_> {
             return None;
         }
         let (tool, purchase) = self.buy_for_layer(change, site, ice);
-        let pass = self.reactive_passage(&tool, ice, self.weaken_pool())?;
+        let pass = self.reactive_passage(
+            &tool,
+            ice,
+            self.weaken_pool(),
+            increases.bonus(None, Some(change.id)),
+        )?;
         Some(LayerCost::activations(ice, Some(change.id), None, pass.price).with_pool(purchase))
     }
 
@@ -250,9 +265,10 @@ impl<'a> Route<'a> {
         ice: &'q Seen,
         site: &str,
         held: &AbilityFunds,
+        increases: &Increases,
     ) -> Option<(LayerCost<'q>, Self)> {
         let mut next = self.clone();
-        let cost = next.purchase(s, ice, site, held)?;
+        let cost = next.purchase(s, ice, site, held, increases)?;
         Some((cost, next))
     }
 
@@ -262,6 +278,7 @@ impl<'a> Route<'a> {
         ice: &'q Seen,
         site: &str,
         held: &AbilityFunds,
+        increases: &Increases,
     ) -> Option<LayerCost<'q>> {
         let bill = |id, p: Passage| LayerCost::activations(ice, Some(id), None, p.price);
         let pay = |tool: &mut Seen, p: Passage| {
@@ -273,7 +290,11 @@ impl<'a> Route<'a> {
             .iter()
             .enumerate()
             .filter_map(|(i, tool)| {
-                Some((i, tool.id?, s.reactive_passage(tool, ice, self.weaken)?))
+                Some((
+                    i,
+                    tool.id?,
+                    s.reactive_passage(tool, ice, self.weaken, increases.bonus(None, tool.id))?,
+                ))
             })
             .filter(|(_, id, p)| bill(*id, *p).eligible(held))
             .min_by_key(|(_, id, p)| (bill(*id, *p).ordinary(held), p.price.credits))
@@ -318,7 +339,7 @@ impl<'a> Route<'a> {
                     return None;
                 }
                 let (tool, power) = s.buy_for_layer(change, s.server(site), ice);
-                let p = s.reactive_passage(&tool, ice, self.weaken)?;
+                let p = s.reactive_passage(&tool, ice, self.weaken, 0)?;
                 let charge = change.charge(discount, self.after_program)?;
                 let cost = bill(id, p).with_install(charge).with_pool(fee + power);
                 if !cost.eligible(held) {

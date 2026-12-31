@@ -237,8 +237,15 @@ pub(in super::super) fn distinguish(game: &super::ManualMatch, side: super::Side
         if let Some(slot) = menu.pick_slot(i) {
             row["pickSlot"] = slot.into();
         }
-        if let Some(id) = menu.record(i).and_then(|step| step.variant) {
-            row["variant"] = id.into();
+        if let Some(step) = menu.record(i)
+            && let Some(id) = &step.variant
+        {
+            // Only an originally unique choice can be resolved alone
+            // in this test view. A truncated collision remains invalid.
+            if menu.candidates(&step).eq([i]) {
+                row["boundVariant"] = true.into();
+            }
+            row["variant"] = id.clone().into();
         }
     }
 }

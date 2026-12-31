@@ -127,6 +127,13 @@ fn the_same_base_ice_price_can_waive_a_tax_only_after_the_last_layer_goes() {
         unbound.as_object_mut().unwrap().remove("variant");
         assert!(read(unbound).selection(changed).is_ok());
         let mut m = restore(game);
+        m.set_manual_funding([true; 2]);
+        let direct = Menu::new(&m, Corp).unwrap().record(i).unwrap();
+        let plain = direct.selection(&m).unwrap();
+        let reviewed = step.selection(&m).unwrap();
+        m.set_manual_funding([false; 2]);
+        assert!(plain.index(&m).is_err());
+        assert_eq!(reviewed.index(&m).is_ok(), price == 0);
         let choice = step.selection(&m).unwrap();
         let replay =
             super::super::played_move(&m, &m.view(Corp).unwrap(), &json!(step), &choice).unwrap();

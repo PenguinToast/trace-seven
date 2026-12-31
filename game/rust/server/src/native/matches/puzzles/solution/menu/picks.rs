@@ -10,6 +10,20 @@ use trace7_live::manual::{
     observation::Offer,
 };
 
+/// These pickers originally omitted even the site supplied by the effect.
+/// An explicit destination, including a new remote, must still match.
+pub(super) fn omitted_install_site(g: &Game, a: &Action) -> bool {
+    matches!(a, Action::Select(_))
+        && matches!(
+            g.prompt.map(|q| q.effect),
+            Some(E::Corp(
+                C::InstallAtSubject(_)
+                    | C::BuildRemote { .. }
+                    | C::Orders(O::InstallFrom(_) | O::InstallSeveral { .. })
+            ))
+        )
+}
+
 // The former recorder wrote Install for all branches of these choices.
 pub(super) fn legacy_install(g: &Game, a: &Action, current: Option<&str>) -> bool {
     match (a, current) {

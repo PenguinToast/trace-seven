@@ -482,7 +482,7 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
                         .iter()
                         .filter(|p| {
                             p.faceup
-                                && r.used_breakers.contains(&p.uid)
+                                && r.run_effects().used_breakers.contains(&p.uid)
                                 && p.id.card().has_subtype("icebreaker")
                         })
                         .map(|p| Action::Select(p.uid)),
@@ -1482,7 +1482,7 @@ pub(crate) fn apply(
         }
         (ReplaceOnApproach, Some(Select(next))) => {
             let old = approached(g).ok_or("Missing ice")?;
-            g.run.as_mut().ok_or("Missing run")?.activated.push(source);
+            g.run.as_mut().ok_or("Missing run")?.mark_used(source);
             g.effects(Corp, source, &[rule(OfferExit { purpose: true })])?;
             swap(g, source, old, next)
         }
@@ -1724,7 +1724,8 @@ pub(crate) fn apply(
         }
         (BoostIce { power, .. }, Some(Select(uid))) => {
             g.spend_power(source, power)?;
-            g.power_boosts.push((uid, source));
+            g.power_boosts
+                .push(crate::installation::PowerBoost::new(uid, source));
             Ok(())
         }
         (PayToBoostIce(uid), Some(Action::CorpChoice(super::orders::Choice::Amount(n)))) => {
@@ -1824,7 +1825,9 @@ pub(crate) fn apply(
             let handle = g.handle(g.piece(source).ok_or("Missing source")?);
             g.derez(other)?;
             if let Some(run) = &mut g.run {
-                run.ice_boosts.push((handle, id, ice, amount));
+                run.run_effects_mut()
+                    .ice_boosts
+                    .push((handle, id, ice, amount));
                 g.strengthen_ice_for_run(ice, amount, false);
             }
             Ok(())

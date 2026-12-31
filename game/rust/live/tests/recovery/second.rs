@@ -347,7 +347,7 @@ pub(super) fn resume(
         r.index = usize::from(target.is_some());
         r.access = target;
         let mut image = json!(r);
-        image["active_breach"] = json!({});
+        super::instructions::open_breach(&mut image);
         image["remaining"] = json!(r.total - r.index);
         if tag == "hq" {
             image["hq_selector"] = json!(source)
@@ -642,12 +642,12 @@ pub(super) fn verify(g: &Game, names: &[String], fork: &Value) -> bool {
             false
         }
         "direct" => {
-            assert!(g.run.as_ref().unwrap().off_run());
+            assert!(g.run.as_ref().unwrap().is_interruption());
             false
         }
         "nested" => {
             let r = g.run.as_ref().unwrap();
-            assert!(r.off_run());
+            assert!(r.is_interruption());
             let v = json!(r);
             let outer = &v["suspended"];
             assert_eq!(outer["server"], fork["parent"][0]);

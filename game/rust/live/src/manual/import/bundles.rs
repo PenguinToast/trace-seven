@@ -5,7 +5,7 @@ use super::{Checkpoint, ManualMatch, refs, single};
 use serde_json::Value;
 use trace7_archive::Error;
 use trace7_rules::{
-    Action, Game, Kind, Piece, Side, TriggerPlan, Uid, pay::Source, run::Choice as Run,
+    Action, Game, Piece, Side, TriggerPlan, Uid, pay::Source, run::Choice as Run,
     runner::Choice as Runner, terms::BreakCost,
 };
 
@@ -284,14 +284,10 @@ fn replacements(g: &Game, action: &Action, played: &Value) -> Option<Vec<String>
 }
 
 fn replacement_plan(g: &Game, action: &Action, played: &Value) -> Option<(Vec<String>, i16)> {
-    let (uid, site, cost) = g.server_install(action)?;
+    let (uid, site, _) = g.server_install(action)?;
     let removed = handles(g, &played["removed"], g.installation_row(uid, site)?)?;
-    let price = if g.piece(uid)?.id.card().kind == Kind::Ice {
-        g.ice_price_after(site, cost, removed.len())?
-    } else {
-        cost
-    };
-    Some((removed, single::install_credits(g, uid, price, played)))
+    let quote = g.server_quote(action, removed.len())?;
+    Some((removed, single::install_credits(quote, played)))
 }
 
 /// Before 4ad9ef2bd TS wrote the original server quote even when the Corp

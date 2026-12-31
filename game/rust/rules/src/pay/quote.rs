@@ -101,6 +101,15 @@ impl Quote {
 
 pub(super) fn quote(g: &Game, action: &Action) -> Option<Quote> {
     use Quote::Now;
+    if let Some(bid) = g.prompt_bid(action) {
+        use crate::terms::Contest;
+        return match bid.contest {
+            Contest::Trace => Some(Now(Purpose::Trace, bid.credits)),
+            Contest::Psi => Some(Now(Purpose::Ordinary, bid.credits)),
+            // Wagers pay after the guess and never open funding before reveal.
+            Contest::Exact | Contest::Parity => None,
+        };
+    }
     if let Action::Play { uid, .. } = *action
         && g.side == Runner
         && g.piece(uid)
@@ -147,11 +156,6 @@ pub(super) fn quote(g: &Game, action: &Action) -> Option<Quote> {
         return Some(Now(Purpose::Ability(uid), n));
     }
     match *action {
-        Action::Bid(_) if matches!(g.prompt.map(|p| p.effect), Some(Effect::Wager(_))) => None,
-        Action::Bid(n) if matches!(g.prompt.map(|p| p.effect), Some(Effect::Psi(_))) => {
-            Some(Now(Purpose::Ordinary, n))
-        }
-        Action::Bid(n) => Some(Now(Purpose::Trace, n)),
         Action::Play { uid, cost } if g.side == Runner => {
             let print = g.piece(uid)?.id;
             if crate::definition(print).is_some_and(|d| d.variable_play_cost()) {

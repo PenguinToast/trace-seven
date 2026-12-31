@@ -1196,8 +1196,7 @@ fn a_paid_exact_break_with_stale_intent_returns_to_the_same_live_choice_as_manua
     let source = rig[0];
     current(&mut g)
         .unwrap()
-        .active
-        .history
+        .break_history_mut()
         .strengthen(source, 2)
         .unwrap();
     assert!(active(&g).unwrap().subs[0].granted);
@@ -1334,8 +1333,7 @@ fn after_announcement_only_the_surviving_target_is_broken() {
     let uid = rig[0];
     current(&mut g)
         .unwrap()
-        .active
-        .history
+        .break_history_mut()
         .strengthen(uid, 3)
         .unwrap();
     let buy = Encounter(Choice::PerRow {
@@ -1487,8 +1485,7 @@ fn a_paid_count_without_selected_targets_must_use_the_remaining_live_rows() {
     let uid = rig[0];
     current(&mut g)
         .unwrap()
-        .active
-        .history
+        .break_history_mut()
         .strengthen(uid, 2)
         .unwrap();
     g.apply(Encounter(Choice::PerRow {
@@ -1533,8 +1530,7 @@ fn a_copied_break_rejects_a_stale_fee_but_keeps_its_choice_after_the_fee() {
     begin(&mut g, false, true);
     current(&mut g)
         .unwrap()
-        .active
-        .history
+        .break_history_mut()
         .strengthen(host, 2)
         .unwrap();
     let activation = Encounter(Choice::Granted {
@@ -1614,8 +1610,7 @@ fn a_copied_counter_break_waits_for_its_fee_and_uses_the_recipients_counter() {
     begin(&mut g, false, true);
     current(&mut g)
         .unwrap()
-        .active
-        .history
+        .break_history_mut()
         .strengthen(host, 2)
         .unwrap();
     let activation = Encounter(Choice::Granted {

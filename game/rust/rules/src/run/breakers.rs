@@ -4,7 +4,7 @@ mod amounts;
 mod fee;
 mod pumps;
 pub(crate) use fee::BreakFee;
-pub use pumps::{BoostDuration, BoostOwner};
+pub use pumps::{BoostDuration, BoostOwner, PumpProfile};
 pub(super) use pumps::{PaidWindow, Retention};
 pub(crate) use pumps::{StrengthGrant, TurnPump};
 
@@ -54,13 +54,16 @@ pub(super) struct Allowances {
     pub(super) activated: bool,
 }
 
-impl ActiveEncounter {
+impl Run {
     pub(super) fn begin_encounter(&mut self) {
-        let local = &mut self.current.allowances;
+        let history = self.break_history_mut();
+        let skip = std::mem::take(&mut history.skip_next);
+        let blocked = std::mem::take(&mut history.block_next);
+        let local = &mut self.allowances;
         local.used.clear();
         local.activated = false;
-        local.skip = std::mem::take(&mut self.history.skip_next);
-        local.blocked = std::mem::take(&mut self.history.block_next);
+        local.skip = skip;
+        local.blocked = blocked;
     }
 }
 
@@ -75,7 +78,7 @@ impl Run {
     /// one installation still distinguishes it while its caller is parked.
     pub(crate) fn has_strength_effect(&self, uid: Uid) -> bool {
         std::iter::successors(Some(self), |r| r.suspended.as_deref()).any(|r| {
-            let history = &r.active.history;
+            let history = r.saved_history();
             history.retains_increases(uid)
                 || history
                     .bonuses
@@ -94,6 +97,30 @@ impl Run {
 }
 
 impl History {
+    /// Before run effects had one owner, a nested breach could save
+    /// purchases in a private history. Reunite only committed facts.
+    pub(super) fn absorb(&mut self, mut child: Self) -> Result<()> {
+        for (prior, added) in [
+            (&mut self.bonuses, child.bonuses),
+            (&mut self.grip_boosts, child.grip_boosts),
+            (&mut self.event_bonuses, child.event_bonuses),
+        ] {
+            for (uid, n) in added {
+                Self::grant(prior, uid, n)?;
+            }
+        }
+        self.targets.append(&mut child.targets);
+        self.no_access |= child.no_access;
+        self.matched_break |= child.matched_break;
+        self.block_next |= child.block_next;
+        self.skip_next = self.skip_next.max(child.skip_next);
+        if self.first_boost.is_none() {
+            self.first_boost = child.first_boost;
+            self.simultaneous_boosts = child.simultaneous_boosts;
+        }
+        Ok(())
+    }
+
     fn retains_increases(&self, uid: Uid) -> bool {
         self.first_boost == Some(uid) || self.simultaneous_boosts.contains(&uid)
     }
@@ -306,9 +333,7 @@ pub fn breaker(g: &Game, print: crate::PrintId) -> Option<Breaker> {
         successful: !g.successful.is_empty(),
         trashed_own: g.runner_state.trashed_own == Some(g.serial),
         run_event: g
-            .run
-            .as_ref()
-            .and_then(|r| r.source)
+            .attack_source()
             .and_then(|uid| g.piece(uid))
             .is_some_and(|p| p.id.card().is_run_event()),
     };
@@ -469,8 +494,7 @@ impl trace7_cards::BreakTarget for Position<'_> {
     }
     fn broke_other_ice(&self) -> bool {
         self.game.run.as_ref().is_some_and(|r| {
-            r.active
-                .history
+            r.break_history()
                 .targets
                 .iter()
                 .any(|&(uid, ice)| uid == self.program.uid && ice.uid() != Some(self.ice))
@@ -560,7 +584,7 @@ impl Game {
             || self.run.as_ref().is_some_and(|r| {
                 !p.id.card().has_subtype("icebreaker")
                     && self.rig.iter().any(|source| source.uid == p.uid)
-                    && self.server(&r.server).is_some_and(|s| {
+                    && self.server(&r.run_effects().server).is_some_and(|s| {
                         s.root.iter().any(|q| {
                             q.rezzed
                                 && !self.suppressed(q.uid)
@@ -577,8 +601,8 @@ impl Game {
     pub(super) fn source_disabled(&self, p: &Piece) -> bool {
         self.suppressed(p.uid)
             || self.run.as_ref().is_some_and(|r| {
-                r.disabled.contains(&p.uid)
-                    || (r.disabled_programs && p.id.card().kind == Kind::Program)
+                r.run_effects().disabled.contains(&p.uid)
+                    || (r.run_effects().disabled_programs && p.id.card().kind == Kind::Program)
             })
     }
 
@@ -1820,7 +1844,7 @@ pub(super) fn retain_run_boosts(g: &mut Game) -> Result<()> {
     let bonuses = std::mem::take(&mut current(g)?.allowances.encounter_bonus);
     for (uid, n) in bonuses {
         if g.attached_modifier(uid, Modifier::HostRetainsBoost) {
-            current(g)?.retained_boosts.push((uid, n));
+            current(g)?.run_effects_mut().retained_boosts.push((uid, n));
         }
     }
     let mut boosts = std::mem::take(&mut current(g)?.boosts);
@@ -1828,7 +1852,7 @@ pub(super) fn retain_run_boosts(g: &mut Game) -> Result<()> {
         Some(Retention::Independent) => true,
         Some(Retention::Attachment) => {
             if let Some(run) = g.run.as_mut() {
-                run.retained_boosts.push((uid, n));
+                run.run_effects_mut().retained_boosts.push((uid, n));
             }
             false
         }
@@ -2131,7 +2155,7 @@ pub(super) fn per_row(
         }
         AdditionalCost::OncePerRun => {
             let caller = fee.pay(g)?;
-            current(g)?.activated.push(uid);
+            current(g)?.mark_used(uid);
             caller
         }
         AdditionalCost::FlipHostedCopy => fee
@@ -2191,7 +2215,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
             let checkpoint = g.before_cost();
             g.spend(Side::Runner, cost)?;
             g.queue.paid_click_break(uid, cost);
-            current(g)?.clicks_to_break = true;
+            current(g)?.run_effects_mut().clicks_to_break = true;
             let text = g
                 .piece(uid)
                 .and_then(|p| definition(p.id))
@@ -2432,7 +2456,7 @@ fn bound_follow_up(g: &Game, source: Uid, after: Option<AfterBreak>) -> AfterBre
 /// condition in its text depends on the number of surviving targets.
 fn finish_ability(g: &mut Game, source: Uid, after: AfterBreak, broke_any: bool) -> Result<()> {
     match after {
-        AfterBreak::PreventAccess => current(g)?.active.history.no_access = true,
+        AfterBreak::PreventAccess => current(g)?.break_history_mut().no_access = true,
         AfterBreak::TrashAfterRun(program) => {
             if program.in_rig(g).is_some() {
                 current(g)?.defer_trash(source, program.uid, None);
@@ -2535,7 +2559,7 @@ fn notify_break(g: &mut Game, source: Uid, broken: NonZeroUsize, printed: usize)
     if g.piece(source)
         .is_some_and(|p| p.id.card().has_subtype("icebreaker"))
     {
-        let used = &mut current(g)?.used_breakers;
+        let used = &mut current(g)?.run_effects_mut().used_breakers;
         if !used.contains(&source) {
             used.push(source);
         }

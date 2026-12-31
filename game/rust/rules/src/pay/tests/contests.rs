@@ -105,12 +105,20 @@ fn sealed_bids_only_change_the_commitment_and_reject_malformed_choices() {
 
 #[test]
 fn split_bids_preserve_both_debits_and_wait_for_spend_reactions() {
-    for (ice, kind) in [("konjin", "psi"), ("winchester", "trace")] {
+    use crate::terms::Contest;
+    for (ice, kind, contest) in [
+        ("konjin", "psi", Contest::Psi),
+        ("winchester", "trace", Contest::Trace),
+    ] {
         let (mut g, source) = at_bid(ice, false);
+        let bid = g.bid(&Action::Bid(2)).unwrap();
+        assert_eq!((bid.contest, bid.source, bid.credits), (contest, source, 2));
         g.apply(Action::Bid(2)).unwrap();
         let mut g = restore(&g);
+        assert_eq!(g.bid(&Action::Bid(2)), Some(bid));
         g.begin_recording();
         g.apply(Action::Bid(2)).unwrap();
+        assert_eq!(g.bid(&Action::Bid(2)), None);
         let menu = g.actions();
         let funding = view::view(&g, Runner, &menu)["funding"].clone();
         assert!(funding.is_object(), "{ice} {menu:?}");
@@ -140,6 +148,7 @@ fn split_bids_preserve_both_debits_and_wait_for_spend_reactions() {
         }
         for used in [0, 1] {
             let mut settled = restore(&g);
+            assert_eq!(settled.bid(&Action::Bid(2)), None);
             assert_eq!(
                 view::view(&settled, Runner, &settled.actions())["funding"],
                 funding

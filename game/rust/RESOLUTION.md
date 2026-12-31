@@ -277,6 +277,36 @@ Use the same duration when quoting the ability, deciding whether to stop
 and displaying the choice. Continuous strength modifiers still follow
 the live board.
 
+### Which lifetime owns a fact
+
+An encounter can be inside an access, inside another encounter, during a
+single run. The top window owns the decision and the return address.
+Duration tells us where to store the result. Neither the server nor the
+ice identifies the owner. Two encounters can have both in common.
+
+Use [the window chain](rules/src/run/lifetime.rs) in both directions.
+`run_effects` follows only extra accesses belonging to the same attack.
+It stops at a standalone access, even if a run is parked underneath.
+`attack` additionally requires a real run. `active_run` excludes the
+run-end window for benefits that have already stopped. Continue to use
+the current window for encounter payments, row IDs and access choices.
+Walking all parked frames is appropriate for retiring an installation,
+since a card that leaves play leaves every suspended board too.
+
+| Rule | Commitment and expiry | Independent check |
+| --- | --- | --- |
+| An increase to a breaker | The granting instruction supplies the duration. A paid run increase follows its beneficiary through later breaches. An encounter increase stays with the encounter. | [Gordian Blade](rules/check.mjs) costs 1 at each Archangel after the earlier increase, or 5 then 1 when the first increase is bought in HQ. |
+| A live contribution to an earned bonus | [IT Department](rules/src/installation.rs) earns one point per use. Only the variable portion reads the original installation's current counters. Losing the ice retires both portions. | Three activations leave +3 after overwrite. Reinstalling the same card and adding a counter leaves +3. |
+| The next encounter | [Chum](rules/src/run/delayed.rs) counts encounters of the attack. An encounter's grants and row identities stay local to it. | [Same ice, nested twice](rules/src/run/tests/lifecycle.rs) checks the increase during the first encounter, absence in the second and restoration on return. |
+| Ending the run | [CR 6.1.4](https://rules.nullsignal.games/) closes the borrowed access and the attack. Outside a run only the forced encounter ends. A prevented stop consumes the first attempt. | [Kitsune and Ganked!](rules/src/run/tests/lifecycle/interrupted_stop.rs) use the attacked remote's root for Shred's cost even when the accessed server is HQ. Check both answers and a standalone breach with the attack parked. |
+| Limits and reductions | Hudson counts actual accesses across the attack. A declined access fee does not consume an access. SYNC BRE sets the reduction at the start of each later breach. | [Allowance tests](rules/src/run/tests/upgrades/allowance.rs) distinguish the last card still being accessed from permission to start another one. |
+| A sequence of installations | The incoming copy identifies a pending placement. Placement fixes the server for subsequent installs, before identities can replace the card. | [Director Haas and Fast Break](rules/src/corp/install/tests.rs) continue on the same remote after Asa removes the first asset. |
+
+The [strength projection](rules/src/run/strength.rs) reports both the
+contributor and its duration. The AI can carry a paid increase for the
+same installation into a later layer without projecting it onto another
+copy. A forecast never writes a duration or grants a real activation.
+
 ## Ownership inventory
 
 Start at the point where a choice can still change. A card definition
