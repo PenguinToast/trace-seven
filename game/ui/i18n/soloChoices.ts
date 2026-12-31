@@ -2,6 +2,20 @@ import { messages } from './messages.ts'
 
 // ca, de, es, fr, it, ja, ko, pl, pt, ru, zh-Hans, zh-Hant
 export const soloChoices = messages({
+  'A signature is a card you choose for your opening hand in the first raid.': [
+    'Una carta distintiva és una carta que tries per tenir a la mà inicial del primer assalt.',
+    'Eine Signaturkarte ist eine Karte, die du für deine Starthand beim ersten Überfall auswählst.',
+    'Una carta distintiva es una carta que eliges para tu mano inicial en el primer asalto.',
+    'Une carte signature est une carte que vous choisissez pour votre main de départ lors du premier raid.',
+    'La carta distintiva è una carta che scegli per la tua mano iniziale nella prima incursione.',
+    'シグネチャーカードとは、最初の襲撃で初期手札に入れるために選ぶカードです。',
+    '대표 카드는 첫 습격에서 시작 손패에 넣기 위해 선택하는 카드입니다.',
+    'Karta charakterystyczna to karta, którą wybierasz do ręki startowej na pierwszy najazd.',
+    'Uma carta de assinatura é uma carta que você escolhe para a sua mão inicial na primeira incursão.',
+    'Фирменная карта — это карта, которую вы выбираете для стартовой руки в первом рейде.',
+    '招牌牌是你选入首次突袭起始手牌的牌。',
+    '招牌牌是你選入首次突襲起始手牌的牌。',
+  ],
   'Reboot opponents': [
     'Rivals de Reboot', 'Gegner in Reboot', 'Rivales de Reboot',
     'Adversaires en Reboot', 'Avversari in Reboot', 'Rebootの対戦相手',

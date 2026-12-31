@@ -119,7 +119,9 @@ export function HeistHome({ match, frame }: { match?: Brief; frame: SessionFrame
   const completed = !!match && ended(match)
   const tier = maxSecurity(c)
   const crew = contactIds.filter(id => recruited(c, id))
-  const upcoming = nextUnlock(stockLevel(c))
+  const stock = stockLevel(c)
+  const upcoming = nextUnlock(stock)
+  const progress = upcoming && `${stock}/${upcoming.count} ${t('signatures')}`
   const next = active && !live && !completed ? nextHeist(active, match?.winner === 'runner' ? raid(active)?.loot : undefined) : active
   const hasBrief = !!match || !c.attempts
   const attempted = active?.attempt ?? c.attempts + 1
@@ -157,8 +159,12 @@ export function HeistHome({ match, frame }: { match?: Brief; frame: SessionFrame
         <Glyph name={contactsOpen ? 'back' : 'camp'} />{t(contactsOpen ? 'Overview' : 'Contacts')}
       </button> : <div className="safeProgress">
         {crew.length}/{contactIds.length} {t('contacts')} · {upcoming
-          ? <Readout className="bare nextDeckUnlock" label="Next deck unlock" help={t(catalogKey(upcoming.reward))}>
-              {stockLevel(c)}/{upcoming.count} {t('signatures')} <Glyph name="info" />
+          ? <Readout className="bare nextDeckUnlock" label="Next deck unlock"
+              aria-label={`${progress} · ${t('Next deck unlock')}`} help={<>
+                {t(catalogKey(upcoming.reward))}<br />
+                {t('A signature is a card you choose for your opening hand in the first raid.')}
+              </>}>
+              {progress} <Glyph name="info" />
             </Readout>
           : t('Security') + ' ' + levels[tier - 1]}
       </div>}

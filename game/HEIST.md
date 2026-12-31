@@ -16,6 +16,8 @@ The **New Angeles** map belongs to your whole crew. The city alternates between 
 
 **Runners** remembers which portrait you were looking at in each faction while the roster is open. Inspect the identity, personal card and mastery reward, even for a Runner you haven’t recruited. The bottom row shows what’s left to recruit them or lets you **Plan as** an available Runner. Browsing leaves your plan alone.
 
+Between heists, select the **signatures** counter to see what a signature does and which deck options unlock next. A signature is a card you choose for your opening hand in the first raid.
+
 **Collection** keeps your place as you switch pages. Select a signature to preview it, then **Inspect** to read the signature and both support cards.
 
 - **Loot** has the eight shared signatures. The number on a card is your best Security clear. A star marks a Perfect heist. **Plan with signature** takes an unlocked signature into planning. For a locked signature on the next map, **Show route** marks its raid and keeps your starting signature. Win the raid and keep the loot at debrief, even after a loss in the finale.
