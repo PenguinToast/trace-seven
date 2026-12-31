@@ -2,39 +2,28 @@
    position overrides to the flight, stack or socket that contains it. */
 :where(.cardart[data-facedown]) { position: relative; }
 .cardart[data-facedown] {
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  display: block;
   aspect-ratio: .715;
   overflow: hidden;
 }
 .cardart[data-facedown] > img {
+  display: block;
   width: 100%;
   height: 100%;
-  min-width: 0;
-  min-height: 0;
 }
-:is(.cardart, .hostArt)[data-facedown] { isolation: isolate; }
-:is(.cardart, .hostArt)[data-facedown] > img { filter: saturate(.72) brightness(.98); }
-:is(.cardart, .hostArt)[data-facedown]::before,
+/* Paint the tint and the short stripe together. The original image
+   needs no filter, and action and encounter outlines stay clear. */
 :is(.cardart, .hostArt)[data-facedown]::after {
+  --band: clamp(4px, 7%, 10px) 63%;
   content: '';
   position: absolute;
-  pointer-events: none;
-  z-index: 1;
-}
-:is(.cardart, .hostArt)[data-facedown]::before {
   inset: 0;
-  background: linear-gradient(transparent, #0c3c884a 22%);
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(48deg, #102442 0 4.5px, #bde4ff 4.5px 7.5px) left bottom / var(--band) no-repeat,
+    linear-gradient(transparent, #0c3c8852 22%);
 }
-/* The short stripe meets the eye in the exposed corner, leaving the
-   card's outline free for actions and encounters. */
-:is(.cardart, .hostArt)[data-facedown]::after {
-  --band: clamp(4px, var(--h, 150px) * .05, 10px);
-  inset: 37% auto 0 0;
-  width: var(--band);
-  background: repeating-linear-gradient(48deg, #102442 0 4.5px, #bde4ff 4.5px 7.5px);
-  clip-path: polygon(0 0, 100% var(--band), 100% 100%, 0 100%);
-}
-.hostArt[data-facedown]::after { --band: 3px; top: 15%; }
+.hostArt[data-facedown]::after { --band: 3px 85%; }
 .tokenSummaryItem[data-stat='facedown'] { --accent: #bde4ff; }
 .token[data-stat='facedown'] {
   --accent: #102442;

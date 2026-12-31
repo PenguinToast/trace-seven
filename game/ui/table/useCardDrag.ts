@@ -110,7 +110,7 @@ export function useCardDrag(controls: BoardControls, arrange: (preview?: RigPrev
     if (!reorder && !playable) return
     const uid = reorder?.uid ?? origin.dataset.uid!
     const face = v[v.side].hand.find(f => f.uid === uid) ?? rigCard(v, uid)
-    const art = origin.querySelector<HTMLImageElement>('img.cardart')
+    const art = origin.querySelector<HTMLElement>(':scope > .cardart')
     if (!face || (!art && !reorder)) return
     const mat = e.currentTarget, start = e.nativeEvent
     const touch = start.pointerType === 'touch'
@@ -223,7 +223,6 @@ export function useCardDrag(controls: BoardControls, arrange: (preview?: RigPrev
         mat.setPointerCapture(p.pointerId)
         image = (art ?? (reorder?.header ? origin : origin.querySelector('.cardback')!)).cloneNode(true) as HTMLElement
         image.removeAttribute('tabindex')
-        image.classList.remove('cardart')
         image.classList.add('dragFace', reorder ? 'runner' : v.side)
         image.setAttribute('aria-hidden', 'true')
         if (!reorder?.header) image.style.width = Math.min(80, art?.clientWidth ?? origin.clientWidth) + 'px'
