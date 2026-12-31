@@ -145,6 +145,7 @@ pub(super) const CARDS: crate::Definitions = &[
                         .paying(crate::behavior::Price {
                             credits: 0,
                             clicks: 1,
+                            power: 0,
                         }),
                         no: Branch::new(
                             crate::behavior::BranchChoice::Mode {

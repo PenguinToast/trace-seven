@@ -347,8 +347,7 @@ impl Definition {
         };
         let choice = choose();
         choice.side == Side::Runner
-            && choice.yes.price.credits == 0
-            && choice.yes.price.clicks == 0
+            && choice.yes.is_free()
             && matches!(
                 choice.yes.instructions(),
                 Some([Effect::LookTop {

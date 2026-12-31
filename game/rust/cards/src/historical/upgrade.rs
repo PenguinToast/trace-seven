@@ -877,6 +877,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                             .paying(crate::behavior::Price {
                                 credits: 0,
                                 clicks: 2,
+                                power: 0,
                             }),
                         no: Branch::new(Answer::Choice(Key("Suffer 1 core damage")), |g| {
                             g.damage(1, Damage::Core)

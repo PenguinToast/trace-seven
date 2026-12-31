@@ -84,6 +84,35 @@ pub(in crate::corp_extra) fn fixed_price(
 }
 
 impl Game {
+    /// A card pick commits the destination only when the instruction
+    /// supplies it. Even a single legal destination can require an answer.
+    pub(crate) fn fixed_order_install(&self, uid: Uid) -> Option<(&str, i16)> {
+        let prompt = self.prompt?;
+        let Effect::Corp(effect) = prompt.effect else {
+            return None;
+        };
+        let site = match effect {
+            CorpEffect::InstallAtSubject(target)
+            | CorpEffect::Orders(InstallSeveral {
+                origin: HandTogether(Some(target)),
+                ..
+            }) => crate::corp_extra::subject_server(self, target)?,
+            CorpEffect::Orders(InstallFrom(_) | InstallSeveral { .. } | InstallPair { .. })
+                if terms(self, prompt.source).new_remote =>
+            {
+                "new"
+            }
+            CorpEffect::BuildRemote { previous, .. } => {
+                return Some((crate::corp_extra::building_site(self, previous)?, 0));
+            }
+            _ => return None,
+        };
+        Some((
+            site,
+            fixed_price(self, prompt.source, self.piece(uid)?, site)?,
+        ))
+    }
+
     /// The incoming card is the only selection for a paired install.
     /// It already commits to the new remote at the printed install terms.
     pub(crate) fn fixed_new_install(&self, uid: Uid) -> Option<(&'static str, i16)> {

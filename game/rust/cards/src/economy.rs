@@ -36,11 +36,7 @@ impl Effect {
 impl crate::behavior::Choice {
     /// A free choice between two mutually exclusive benefits.
     pub fn gain_or_draw(&self) -> Option<(i16, u8)> {
-        if [&self.yes, &self.no].iter().any(|b| {
-            !matches!(b.payment, crate::behavior::Payment::Ordinary)
-                || b.price.credits != 0
-                || b.price.clicks != 0
-        }) {
+        if !self.yes.is_free() || !self.no.is_free() {
             return None;
         }
         match (self.yes.instructions()?, self.no.instructions()?) {
@@ -54,8 +50,7 @@ impl crate::behavior::Choice {
     /// or treat paid and compulsory choices as free optional benefits.
     pub fn optional_sabotage(&self) -> Option<Sabotage> {
         if self.side != Side::Runner
-            || self.yes.price.clicks != 0
-            || self.yes.price.credits != 0
+            || !self.yes.is_free()
             || !matches!(self.no.instructions(), Some([]))
         {
             return None;
@@ -442,10 +437,7 @@ impl Definition {
             return None;
         }
         let terms = |b: &crate::behavior::Branch| {
-            if !matches!(b.payment, crate::behavior::Payment::Ordinary)
-                || b.price.credits != 0
-                || b.price.clicks != 0
-            {
+            if !b.is_free() {
                 return None;
             }
             match b.instructions()? {

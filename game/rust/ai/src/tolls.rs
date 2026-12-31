@@ -100,7 +100,7 @@ impl Seat<'_> {
                 choice.yes.payment
         {
             let price = choice.yes.price;
-            if price.affordable(*clicks, *cash) {
+            if price.affordable(*clicks, *cash, 0) {
                 *clicks -= i64::from(price.clicks);
                 *cash -= i64::from(price.credits);
             } else {

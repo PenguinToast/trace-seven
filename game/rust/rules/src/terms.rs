@@ -4,6 +4,8 @@
 mod answer;
 pub(crate) use answer::AccessOffer;
 pub use answer::{AccessReply, DeclineScope, Reply, ReplyValue};
+mod bid;
+pub use bid::{Bid, Contest};
 mod click;
 mod cost;
 pub use cost::{ActivationCost, CardPayment};

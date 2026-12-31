@@ -159,6 +159,18 @@ impl<'a> Menu<'a> {
                                 .is_some_and(|v| v >= 0 && o.amount == Some(i64::from(v)))
                     } else if step.credits.is_none() && step.clicks.is_none() {
                         true
+                    } else if matches!(step.command, Command::Install { .. })
+                        && let Some((_, _, cost)) =
+                            self.game.trusted_game().fixed_install(&self.actions()[i])
+                    {
+                        // Earlier picks carried the empty display estimate.
+                        // A bundled review still has to match its final bill.
+                        // New picks bind zero as strictly as a positive fee.
+                        step.clicks.is_none()
+                            && step.credits.is_none_or(|n| {
+                                n == cost
+                                    || n == 0 && (step.variant.is_none() || step.bundle.is_some())
+                            })
                     } else {
                         // An old script may supply only one amount, or omit
                         // both. Preserve its original constraints. In a new
@@ -541,7 +553,9 @@ impl Menu<'_> {
             Play { card } => o.kind == OfferKind::Play && card.offered(self, i),
             Expend { card } => o.kind == OfferKind::Expend && card.offered(self, i),
             Install { card, server, host } => {
-                let site = self.site(action, o);
+                let site = self
+                    .site(action, o)
+                    .or_else(|| g.fixed_install(action).map(|(_, site, _)| site));
                 if let Some(host) = host {
                     let Some(Destination::Host(uid)) =
                         site.and_then(|s| Destination::resolve(g, s))
@@ -551,7 +565,11 @@ impl Menu<'_> {
                     if server.is_some() || host.uid.is_none() || !self.public_card(host, uid) {
                         return false;
                     }
-                } else if server.as_deref() != site {
+                } else if server.as_deref() != site
+                    && !(server.is_none()
+                        && step.variant.is_none()
+                        && self.site(action, o).is_none())
+                {
                     // Historical host/<handle> strings match that exact live key only.
                     return false;
                 }
@@ -573,13 +591,9 @@ impl Menu<'_> {
             Draw {} => o.kind == OfferKind::Draw,
             Pass {} => o.kind == OfferKind::Continue && !g.continue_approaches(),
             Bid { contest, source } => {
-                matches!(action, Action::Bid(_))
+                g.bid(action)
+                    .is_some_and(|bid| bid.contest.key() == contest)
                     && source.as_ref().is_none_or(focus)
-                    && match contest.as_str() {
-                        "psi" => v.psi.is_some(),
-                        "trace" => v.trace.is_some(),
-                        _ => false,
-                    }
             }
             Pay {
                 account, source, ..

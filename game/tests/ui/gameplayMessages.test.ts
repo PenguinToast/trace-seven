@@ -23,6 +23,21 @@ import { parseLog } from '../../ui/table/logText.ts'
 const corp = Object.values(cards).filter(c => c.side === 'corp')
 const prices = new Set(corp.flatMap(c => c.cost === null ? [] : [c.cost]))
 
+test('a sealed wager names the stake, including zero, without claiming a trace or a payment', () => {
+  const label = (wire: unknown) => english(moveMessage(readPlaybackMove(wire)))
+  const bid = { kind: 'bid', actor: 'runner', credits: 0 }
+  for (const [contest, id, title] of [
+    ['parity', 'push_your_luck', 'Push Your Luck'], ['exact', 'rigged_results', 'Rigged Results'],
+  ]) {
+    const stake = { ...bid, contest, source: { id } }
+    assert.equal(label(stake), title + ' · Secret bid · 0₡')
+    assert.throws(() => label({ ...stake, actor: 'corp' }))
+  }
+  assert.equal(label({ ...bid, contest: 'psi' }), 'Psi game · 0₡')
+  assert.equal(label({ ...bid, contest: 'trace' }), 'Boost link · 0₡')
+  assert.throws(() => label({ ...bid, contest: 'guess' }))
+})
+
 test('only named trigger orders can carry a localized instruction, while plain archived references remain readable', () => {
   const label = (wire: unknown) => english(moveMessage(readPlaybackMove(wire)))
   const source = { id: 'algo_trading', uid: 'fund' }

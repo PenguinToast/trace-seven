@@ -236,11 +236,9 @@ pub(crate) const fn labyrinthine<const POWER: i16>() -> Definition {
                         side: Corp,
                         prompt: Prompt::Message(Key("Prevent jack out?")),
                         yes: Branch::new(Label::AnswerWith(Key("Spend 1 power counter")), |g| {
-                            g.queue(&[
-                                Effect::Corp(CorpEffect::ChangePower(-1)),
-                                Effect::PreventJackOut,
-                            ])
-                        }),
+                            g.queue(&[Effect::PreventJackOut])
+                        })
+                        .spending_power(1),
                         no: Branch::new(Label::Answer, |_| Ok(())),
                     })
                 }),
