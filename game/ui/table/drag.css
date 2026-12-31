@@ -149,7 +149,7 @@
   background: color-mix(in srgb, var(--mint) 12%, transparent);
   box-shadow: 0 0 12px color-mix(in srgb, var(--mint) 35%, transparent);
 }
-.dragFace.cardback { position: fixed; height: auto; border-radius: 6%; }
+.dragFace:is(.cardart, .cardback) { position: fixed; height: auto; border-radius: 6%; }
 .rigLabel.dragFace {
   background: #102230;
   aspect-ratio: auto;

@@ -193,9 +193,32 @@ On the same profiles, opening Archives showed the marker on only the
 facedown copy for the Corp and a sleeve for the Runner. The Field Guide
 example switched from facedown to rezzed ice and back for both seats.
 
-All 43 card stats and board change tests passed, along with the release
-note history check, `npm run check` and `npm run build:browser`. The local
-game served the rebuilt stylesheet and script at their expected hashes.
+The drag walkthrough covered a facedown program, a faceup program and
+the opposing sleeve. The card followed the pointer and released without
+issuing a game action. Chromium used touch input on handheld and mixed
+profiles. WebKit used mouse input for the drag at each viewport size.
+
+All 46 card stats, board change and duplicate grouping tests passed,
+along with the release note history check, `npm run check` and
+`npm run build:browser`. The local game served the rebuilt stylesheet
+and script at their expected hashes.
+
+Compared the single CSS overlay with the old border at `6c327e1a2`
+on six remotes with 12 facedown cards in headless Chromium. Each size
+used five fresh pages per version in alternating order. First render
+includes local image decoding, fonts and two animation frames. Updates
+measure synchronous rendering through layout for 30 changes per page
+after six warmups, cycling between the board, approach and rez.
+
+| Viewport | Median first render, old → new | Median update, old → new | Median paint per update, old → new |
+| --- | --- | --- | --- |
+| 1440×900 | 258 → 287 ms | 19.2 → 20.0 ms | 2.18 → 2.24 ms |
+| 390×844 | 253 → 235 ms | 13.0 → 14.0 ms | 1.76 → 1.68 ms |
+
+Neither version repainted in the 600 ms idle samples. The desktop
+first render varied across runs. These are local software-rendered
+measurements with reduced motion. They exclude network startup and
+physical display latency.
 
 ### Portable choices · December 30, 2026
 
