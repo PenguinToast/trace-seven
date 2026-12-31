@@ -3,7 +3,7 @@
 //! No synthetic action or journal is committed to the running fixture.
 use super::{Command, ManualMatch, Match, SIDES, Side, Timing, board};
 use crate::native::matches::plan::{self, Request};
-use trace7_live::manual::{Action, Activity, Binding, Occurrence};
+use trace7_live::manual::{Action, Activity, Binding, Kind, Occurrence};
 
 pub(in crate::native::matches) fn check(
     table: &Match,
@@ -24,6 +24,17 @@ pub(in crate::native::matches) fn check(
     let mut funding = cold.trusted_game().manual_funding;
     funding[side.other() as usize] ^= true;
     peer.set_manual_funding(funding);
+    // Isolate whose consent changed before testing the combined switch.
+    let mut payer = cold.clone();
+    let mut own = cold.trusted_game().manual_funding;
+    own[side as usize] ^= true;
+    payer.set_manual_funding(own);
+    let mut review_only = cold.clone();
+    if side == Side::Runner {
+        let mut policy = cold.trusted_game().window_policy();
+        policy.review_programs ^= true;
+        review_only.set_window_policy(policy);
+    }
     let mut reviews = 0;
     let mut suspended = 0;
     for (i, action) in menu.iter().enumerate() {
@@ -38,19 +49,37 @@ pub(in crate::native::matches) fn check(
         // cannot inherit the authority to choose different accounts.
         assert_eq!(choice.index(&peer).ok(), Some(i), "{action:?} peer funding");
         let bound = choice.index(&switched).ok();
-        // An install can name the full price of a row and still owe
-        // zero (Priority Construction). An unallocated split commits no
-        // funding either. Check the charge at this exact decision.
-        let install = match action {
-            Action::Install { uid, cost, .. } if side == Side::Corp => {
-                let game = cold.trusted_game();
-                game.install_charge(game.piece(*uid).unwrap(), *cost)
+        if let Action::Install { uid, cost, .. } = action {
+            let game = cold.trusted_game();
+            let card = game.piece(*uid).unwrap();
+            // A waiver can zero the displayed price after selection.
+            // An unallocated split commits no funding either.
+            let priced = match side {
+                Side::Corp => game.install_charge(card, *cost).is_some_and(|fee| fee > 0),
+                Side::Runner => *cost > 0,
+            };
+            // Even a free program with no replaceable siblings consumes
+            // the one-shot review request when it enters the rig.
+            let program = side == Side::Runner && card.id.card().kind == Kind::Program;
+            for (setting, parent, stale) in [
+                ("funding", &payer, priced),
+                ("program review", &review_only, program),
+                (
+                    "combined",
+                    &switched,
+                    priced || program || !switched.menu(side).contains(action),
+                ),
+            ] {
+                let selected = choice.index(parent).ok().map(|j| &parent.menu(side)[j]);
+                assert_eq!(
+                    selected,
+                    (!stale).then_some(action),
+                    "{}: {action:?} {} {setting}",
+                    at.seed,
+                    card.id.name()
+                );
             }
-            Action::Install { cost, .. } => Some(*cost),
-            _ => None,
-        };
-        if !switched.menu(side).contains(action)
-            || install.is_some_and(|fee| fee > 0)
+        } else if !switched.menu(side).contains(action)
             || matches!(action, Action::Rez { cost, .. } if *cost > 0)
             || side == Side::Runner && cold.trusted_game().program_review(action).is_some()
             || *action == Action::Answer(false)
@@ -58,17 +87,15 @@ pub(in crate::native::matches) fn check(
                     != switched.trusted_game().group_break_declines()
         {
             assert!(bound.is_none(), "{}: stale {action:?}", at.seed);
-        } else if install == Some(0)
-            || matches!(
-                action,
-                Action::Keep
-                    | Action::Mulligan
-                    | Action::Credit
-                    | Action::Draw
-                    | Action::EndTurn
-                    | Action::Funding(_)
-            )
-        {
+        } else if matches!(
+            action,
+            Action::Keep
+                | Action::Mulligan
+                | Action::Credit
+                | Action::Draw
+                | Action::EndTurn
+                | Action::Funding(_)
+        ) {
             assert_eq!(bound.map(|i| &switched.menu(side)[i]), Some(action));
         }
         direct.begin_recording();

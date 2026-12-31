@@ -193,6 +193,14 @@ The ruling audit covered 1,399 rows with 914 assertions for 903 outcomes,
 six existing exceptions and no missing rows. All 1,380 standard server tests
 and 334 isolated PostgreSQL tests passed.
 
+The [transition checks](rust/server/src/native/matches/timeline/transitions.rs)
+change funding and the request to review the next program separately, then
+change the timing policy as a whole. A free install still works after a
+funding change. A free program consumes the review request even with no
+programs to replace, so changing that request requires a fresh choice.
+Run the server tests with `TRACE7_TRANSITIONS=1` to include the transcript
+branches that the release job exercises while exporting boards.
+
 The [forecast tests](rust/ai/src/runner/passage/tests/strength.rs) measure
 the first purchase, its expiry and the price after a bypass. The matched
 comparison used four rounds of spar-hb and adv-jinteki against spar-shaper
