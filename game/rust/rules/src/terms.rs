@@ -234,7 +234,7 @@ impl Game {
                 if let Some(p) = self.piece(*uid)
                     && let Some(text) = self.printed_ability(p, *index)
                 {
-                    self.activation_terms(p, text.ability, &mut t);
+                    self.activation_terms(p, p.uid, text.ability, &mut t);
                 }
             }
             Action::Rez { uid, cost } => {
@@ -305,7 +305,7 @@ impl Game {
         }
     }
 
-    fn activation_terms(&self, p: &Piece, a: &Ability, t: &mut ActionTerms) {
+    fn activation_terms(&self, p: &Piece, from: crate::Uid, a: &Ability, t: &mut ActionTerms) {
         t.activation = !a.is_expend();
         let cost = self.break_ability_cost(a);
         t.ability = Some(cost);
@@ -313,7 +313,7 @@ impl Game {
         let amount = ActivationCost::printed(cost);
         t.clicks = amount.clicks;
         t.credits = amount.credits;
-        t.boost_duration = self.ability_boost_duration(p, a);
+        t.boost_duration = self.ability_boost_duration(p.uid, from, a);
         if let Some(pump) = a.pump {
             t.dynamic_ability = Some(DynamicAbility::Pump);
             let terms = self.ability_pump_terms(p, pump);

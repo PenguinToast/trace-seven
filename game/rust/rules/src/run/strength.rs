@@ -342,6 +342,11 @@ fn evaluate(
         .filter(|(uid, _)| *uid == card.uid)
         .map(|&(_, n)| n)
         .sum();
+    for &(uid, count) in &g.runner_state.turn_grip {
+        if uid == card.uid && g.attached_modifier(uid, Modifier::HostTurnPump) {
+            turn = turn.saturating_add(count.saturating_mul(ctx.grip()));
+        }
+    }
     for pump in g
         .runner_state
         .turn_pump
@@ -436,7 +441,12 @@ fn evaluate(
             .iter()
             .find(|(id, _)| *id == card.uid)
         {
-            observe(Source::Encounter, n);
+            let duration = if g.attached_modifier(card.uid, Modifier::HostRetainsBoost) {
+                Source::Run
+            } else {
+                Source::Encounter
+            };
+            observe(duration, n);
             total += i32::from(n);
         }
         let retained = run.host_boosts(card.uid);

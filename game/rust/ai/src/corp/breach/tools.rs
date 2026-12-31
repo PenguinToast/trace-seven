@@ -13,6 +13,12 @@ pub(super) struct Entry<'a> {
 }
 
 impl<'a> Entry<'a> {
+    /// Optional redirection starts with a basic run on the origin. A
+    /// click ability can also lead to another server but is not basic.
+    pub(super) fn basic(self) -> bool {
+        self.direct || self.stealth
+    }
+
     pub fn direct(site: &'a Server) -> Self {
         Self {
             site,

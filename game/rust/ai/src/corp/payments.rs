@@ -224,7 +224,7 @@ impl Seat<'_> {
                     self.credits + amount,
                     0,
                     p,
-                    amount,
+                    horizon::Grant::BeforeRun(amount),
                 ) > self.reveal_risk(site, Layer::Current, self.credits, 0, p)
             {
                 return false;

@@ -167,6 +167,28 @@ fn one_stealth_redirect_can_open_either_central_but_never_both() {
     }
 }
 
+#[test]
+fn a_redirect_pays_for_archives_only_and_never_borrows_bad_publicity() {
+    let mut t = blocked();
+    let tool = t.rig("mantle");
+    t.game.piece_mut(tool).unwrap().credits = 0;
+    t.rig("the_twinning");
+    t.game.runner.credits = 0;
+    t.game.bad_pub = 8;
+    let tax = t.live("cold_site_server", "hq");
+    t.game.piece_mut(tax).unwrap().power = 3;
+    assert_eq!(hit(&t, "hq"), 0.5);
+    let origin = t.put("cold_site_server", "archives");
+    t.game.piece_mut(origin).unwrap().power = 2;
+    assert_eq!(hit(&t, "hq"), 0.5);
+    let root = t.game.piece_mut(origin).unwrap();
+    root.rezzed = true;
+    root.faceup = true;
+    assert_eq!(hit(&t, "hq"), 0.);
+    t.game.runner.credits = 1;
+    assert_eq!(hit(&t, "hq"), 0.5);
+}
+
 // splitRuns:108
 #[test]
 fn redirected_breach_cannot_reuse_the_other_run_initiator() {

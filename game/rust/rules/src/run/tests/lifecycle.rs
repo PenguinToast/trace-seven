@@ -94,6 +94,45 @@ fn gauntlet_counts_each_fully_broken_hq_installation_even_when_never_passed_afte
 }
 
 #[test]
+fn same_ice_returns_to_its_own_breaker_after_a_nested_encounter() {
+    let mut g = table();
+    let ice = install(&mut g, "ice_wall");
+    let outer = install(&mut g, "corroder");
+    let inner = install(&mut g, "corroder");
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::EncounterIce);
+    g.apply(break_wall(outer)).unwrap();
+    let parent = active(&g).unwrap().encounter_owner();
+    forced::encounter_ice(&mut g, ice).unwrap();
+    g.settle().unwrap();
+    assert!(!g.fully_broken_this_encounter());
+    g.apply(break_wall(inner)).unwrap();
+    for legacy in [false, true] {
+        let mut branch = g.clone();
+        if legacy {
+            for frame in branch.run.as_mut().unwrap().encounter_states_mut() {
+                frame.full_break = full_break::FullBreak::Legacy;
+            }
+        }
+        let mut branch = restore(&branch);
+        let class = trace7_cards::Class::Barrier;
+        assert!(branch.fully_broken_by(inner, class));
+        assert!(!branch.fully_broken_by(outer, class));
+        for _ in 0..8 {
+            if parent.is_current(&branch) {
+                break;
+            }
+            branch.apply(Continue).unwrap();
+        }
+        let branch = restore(&branch);
+        assert!(parent.is_current(&branch));
+        assert!(branch.fully_broken_by(outer, class));
+        assert!(!branch.fully_broken_by(inner, class));
+        assert_eq!(branch.runner.credits, 10);
+    }
+}
+
+#[test]
 fn returning_to_the_outer_encounter_preserves_its_pass_and_both_full_breaks() {
     let mut g = table();
     let inner = install(&mut g, "ice_wall");

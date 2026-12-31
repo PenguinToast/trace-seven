@@ -87,7 +87,9 @@ pub struct StealQuote {
 
 impl StealQuote {
     pub(in crate::run) fn may_decline(&self) -> bool {
-        self.block.is_some() || self.due.has_price()
+        !self.payable()
+            || crate::pay::Obligation::with_additional(self.due.has_price())
+                == crate::pay::Obligation::Refusable
     }
 
     pub(in crate::run) fn payable(&self) -> bool {

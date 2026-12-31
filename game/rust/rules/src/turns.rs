@@ -256,18 +256,8 @@ impl Game {
                 if self.distinct_action_from.is_some() {
                     out.retain(|action| self.repeated_action_source(action).is_none());
                 }
-                if self.side == Runner
-                    && !self.acted
-                    && runner::bonuses(self).any(|m| m == trace7_cards::Modifier::FirstActionRun)
-                {
-                    let starts_run = |a: &Action| {
-                        matches!(a, Action::Run(_))
-                            || matches!(a,Action::Play{uid,..} if
-                        self.runner.hand.iter().any(|p|p.uid==*uid && p.id.card().has_subtype("run")))
-                    };
-                    if out.iter().any(starts_run) {
-                        out.retain(starts_run);
-                    }
+                if self.side == Runner && !self.acted {
+                    runner::first_action(self, &mut out);
                 }
                 if self.distinct_action_from.is_none() && self.combined {
                     self.paid(self.side, &mut out);
@@ -810,10 +800,11 @@ impl Game {
         self.runner_state.draw_blocked = false;
         self.runner_state.turn_strength.clear();
         self.runner_state.turn_pump.clear();
+        self.runner_state.turn_grip.clear();
         self.power_boosts.clear();
         self.runner_state.last_passed.clear();
         self.runner_state.next_boost = None;
-        self.runner_state.boost_granted = false;
+        self.runner_state.increased_breaker = false;
         self.runner_state.drawn = 0;
         self.runner_state.runs_blocked = false;
         self.runner_state.blocked_servers.clear();

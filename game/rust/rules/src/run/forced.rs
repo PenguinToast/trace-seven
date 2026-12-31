@@ -197,8 +197,8 @@ struct SuspendedEncounter {
     printed_protected: bool,
     #[serde(default)]
     matching_stack: u8,
-    #[serde(rename = "full_break")]
-    full_break_triggered: bool,
+    #[serde(flatten, serialize_with = "full_break::suspended")]
+    full_break: full_break::FullBreak,
     #[serde(flatten, with = "SuspendedAllowances")]
     allowances: breakers::Allowances,
     #[serde(rename = "advanced")]
@@ -330,7 +330,13 @@ impl Run {
     pub(super) fn host_boosts(&self, uid: Uid) -> i16 {
         self.retained_boosts
             .iter()
-            .chain(self.forced.iter().flat_map(|frame| &frame.encounter.boosts))
+            .chain(self.forced.iter().flat_map(|frame| {
+                frame
+                    .encounter
+                    .boosts
+                    .iter()
+                    .chain(&frame.encounter.allowances.encounter_bonus)
+            }))
             .filter_map(|&(id, n)| (id == uid).then_some(n))
             .sum()
     }
@@ -588,6 +594,9 @@ impl EncounterState {
         self.allowances.used.retain(|&p| p != uid);
         self.spent_trash.retain(|&source| source != uid);
         for row in &mut self.subs {
+            if row.by == Some(uid) {
+                row.retired_breaker = true;
+            }
             // A host or root can supply a new row before the suspended
             // encounter refreshes. It must not inherit the old row's state.
             if let grants::RowOrigin::Source(source) = &mut row.origin {
@@ -636,7 +645,7 @@ impl Run {
         }
     }
 
-    fn encounter_states_mut(&mut self) -> impl Iterator<Item = &mut EncounterState> {
+    pub(super) fn encounter_states_mut(&mut self) -> impl Iterator<Item = &mut EncounterState> {
         std::iter::once(&mut self.active.current)
             .chain(self.forced.iter_mut().map(|frame| &mut frame.encounter))
     }

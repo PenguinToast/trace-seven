@@ -807,7 +807,6 @@ pub(crate) fn open_run_end(g: &mut Game) -> Result<()> {
     run.open(Window::RunEnd);
     let expired = std::mem::take(&mut run.credits);
     let ended = run.trigger_parent;
-    run.allowances.encounter_bonus.clear();
     run.added_types.clear();
     run.card_types.clear();
     run.weakened = 0;

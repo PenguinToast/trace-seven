@@ -2714,15 +2714,8 @@ impl Game {
                 }
             }
             Effect::StrengthenBreakers(n) => {
-                if let Some(run) = &mut self.run {
-                    for p in self
-                        .rig
-                        .iter()
-                        .filter(|p| p.faceup && p.id.card().has_subtype("icebreaker"))
-                    {
-                        run.active.history.strengthen_event(p.uid, n)?;
-                    }
-                }
+                let targets: Vec<_> = self.boost_targets(true).map(|p| p.uid).collect();
+                self.grant_event_strength(&targets, n)?;
             }
             Effect::TrashInstalledIce(uid) => {
                 if self
@@ -2874,10 +2867,7 @@ impl Game {
             }
             Effect::TurnStrength(target, amount) => {
                 if self.installed().any(|p| p.uid == target) {
-                    if amount > 0 {
-                        self.note_boost(target);
-                    }
-                    self.runner_state.turn_strength.push((target, amount));
+                    self.grant_strength(target, run::StrengthGrant::Turn(amount))?;
                 }
             }
             Effect::ExtraAccessPerBrokenIce => {

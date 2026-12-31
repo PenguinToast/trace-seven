@@ -1865,6 +1865,41 @@ fn movement_commit_counts_each_passed_ice_even_on_a_failed_run() {
 }
 
 #[test]
+fn a_new_prefix_does_not_take_credit_for_the_printed_decoder_break() {
+    for decoder_first in [false, true] {
+        let mut g = table();
+        let ice = install(&mut g, "virtual_service_agent");
+        let edge = install(&mut g, "kongamato");
+        let decoder = install(&mut g, "unity");
+        g.apply(Action::Run("hq".into())).unwrap();
+        pass(&mut g, Window::EncounterIce);
+        for first in [true, false] {
+            if !first {
+                grants::add_prefix(&mut g, ice, id("marker").unwrap()).unwrap();
+                g = restore(&g);
+            }
+            let action = if first == decoder_first {
+                g.actions()
+                    .into_iter()
+                    .find(|a| {
+                        matches!(a,
+                    Encounter(Choice::FullBreak { uid, .. }) if *uid == decoder)
+                    })
+                    .unwrap()
+            } else {
+                Action::Ability {
+                    uid: edge,
+                    index: 0,
+                }
+            };
+            g.apply(action).unwrap();
+        }
+        pass(&mut g, Window::Movement);
+        assert_eq!(g.runner.tags, if decoder_first { 0 } else { 1 });
+    }
+}
+
+#[test]
 fn decoder_and_power_breaks_are_distinct_for_pass_abilities() {
     let mut g = table();
     install(&mut g, "virtual_service_agent");

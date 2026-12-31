@@ -1488,15 +1488,33 @@ impl Seat<'_> {
             let Some(target) = self.hand.iter().find(|p| p.id == id) else {
                 return 0;
             };
-            let income = self.successful_run_income(&site.id);
-            let price = guard.toll + rules(target).map_or(0, |d| self.access_and_steal(site, d));
-            let denied = rules(target).is_some_and(|d| self.exceeds_runner_supply(d));
-            if (!denied
-                && (guard.toll <= 0
-                    || price <= self.contest_bank(3) + self.run_funding(site) + income))
-                || self.funded_reveal_risk(site, change, funds, 0, target, income) >= 1. / 3.
-            {
+            let mut staged = target.clone();
+            staged.counters.advancement += now;
+            let Some(print) = id else {
                 return 0;
+            };
+            let denied = rules(target).is_some_and(|d| self.exceeds_runner_supply(d));
+            if let Some(mut due) = self.contest_quote(
+                site,
+                guard,
+                print,
+                (funds - guard.paid).max(0),
+                staged.counters.advancement,
+            ) {
+                let income = self.successful_run_income(&site.id).min(due.credits);
+                due.credits -= income;
+                if (!denied && self.funds_contest(site, guard, 3, print, due))
+                    || self.funded_reveal_risk(
+                        site,
+                        change,
+                        funds,
+                        0,
+                        &staged,
+                        horizon::Grant::OnSuccess(income),
+                    ) >= 1. / 3.
+                {
+                    return 0;
+                }
             }
             guard.stop |= denied;
         }

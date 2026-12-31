@@ -375,7 +375,7 @@ fn an_inserted_stop_is_not_one_of_the_two_paid_breaks() {
         [true, false, true]
     );
     assert_eq!(r.subs[2].by, Some(breaker));
-    assert!(!r.full_break_triggered);
+    assert!(!r.fully_broken());
     finish(&mut b);
     assert!(b.game.successful.is_empty());
     assert!(installed(&b, ice));

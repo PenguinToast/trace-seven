@@ -1523,7 +1523,7 @@ fn granted(
             run::granted::ability(g, uid, from, index)?,
             host,
             false,
-            selection,
+            terms,
         ),
         Grant::Boost { cost, amount } => pump(g, source, cost, amount, terms),
         Grant::Break { .. } => {

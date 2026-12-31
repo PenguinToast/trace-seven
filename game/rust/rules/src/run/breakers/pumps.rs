@@ -8,6 +8,10 @@ pub struct BoostOwner {
     #[serde(flatten, with = "BreakerVersion")]
     version: CardVersion,
     window: PaidWindow,
+    // A granted instruction can be shorter than the recipient's own
+    // printed pump. Bind that distinction before paying for the ability.
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    encounter_grant: bool,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -18,6 +22,13 @@ pub(in crate::run) enum PaidWindow {
 }
 
 impl BoostOwner {
+    pub(super) fn for_pump(g: &Game, uid: Uid, from: Uid) -> Result<Self> {
+        Ok(Self {
+            encounter_grant: from != uid && !printed_run_pump(g, from),
+            ..Self::capture(g, uid)?
+        })
+    }
+
     pub(crate) fn capture(g: &Game, uid: Uid) -> Result<Self> {
         let p = g.piece(uid).ok_or("Missing breaker")?;
         Ok(Self::new(p.version(), PaidWindow::capture(g)?))
@@ -28,7 +39,11 @@ impl BoostOwner {
     }
 
     pub(in crate::run) fn new(version: CardVersion, window: PaidWindow) -> Self {
-        Self { version, window }
+        Self {
+            version,
+            window,
+            encounter_grant: false,
+        }
     }
 }
 
@@ -68,6 +83,15 @@ pub enum BoostDuration {
     Encounter,
     Run,
     Turn,
+}
+
+/// An instruction's own duration is independent of the recipient's printed
+/// paid abilities. A continuous modifier or a stored counter is not a grant.
+pub(crate) enum StrengthGrant {
+    Encounter(i16),
+    Run(i16),
+    Turn(i16),
+    Grip,
 }
 
 pub(super) fn printed_run_pump(g: &Game, from: Uid) -> bool {
@@ -129,8 +153,9 @@ struct Original {
 enum Scope {
     Run(RunOwner),
     Retained(RunOwner),
+    // Both historical spellings have the same encounter ownership.
+    #[serde(alias = "Bonus")]
     Pump(EncounterOwner),
-    Bonus(EncounterOwner),
 }
 
 impl TurnPump {
@@ -166,15 +191,113 @@ impl TurnPump {
             {
                 Some(BoostDuration::Run)
             }
-            Scope::Pump(owner) | Scope::Bonus(owner) if owner == run.encounter_owner() => {
-                Some(BoostDuration::Encounter)
-            }
+            Scope::Pump(owner) if owner == run.encounter_owner() => Some(BoostDuration::Encounter),
             _ => None,
         }
     }
 }
 
 impl Game {
+    fn first_increase(&self, uid: Uid) -> bool {
+        !self.runner_state.increased_breaker && self.boost_targets(true).any(|p| p.uid == uid)
+    }
+
+    fn extends_first_increase(&self) -> bool {
+        self.current_modifiers()
+            .any(|m| m == Modifier::RetainFirstBoost)
+    }
+
+    fn count_increase(&mut self, uid: Uid, amount: i16) -> bool {
+        if amount <= 0 || !self.first_increase(uid) {
+            return false;
+        }
+        self.runner_state.increased_breaker = true;
+        true
+    }
+
+    /// CR 9.9.5a, 9.12.2a. Count the first positive instruction even when
+    /// the current is absent. All recipients of one group gain together.
+    fn note_increase(&mut self, targets: &[Uid], amount: i16) {
+        let Some((&first, others)) = targets.split_first() else {
+            return;
+        };
+        if self.count_increase(first, amount)
+            && self.extends_first_increase()
+            && let Some(r) = &mut self.run
+        {
+            r.active.history.first_boost = Some(first);
+            r.active
+                .history
+                .simultaneous_boosts
+                .extend_from_slice(others);
+        }
+    }
+
+    pub(crate) fn grant_event_strength(&mut self, targets: &[Uid], amount: i16) -> Result<()> {
+        let Some(owner) = self.run.as_ref().map(|r| r.owner) else {
+            return Ok(());
+        };
+        self.note_increase(targets, amount);
+        for &uid in targets {
+            self.store_increase(uid, amount, Some(Scope::Run(owner)), true)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn grant_strength(&mut self, uid: Uid, grant: StrengthGrant) -> Result<()> {
+        use StrengthGrant::*;
+        let amount = match grant {
+            Encounter(n) | Run(n) | Turn(n) => n,
+            Grip => i16::from(!self.runner.hand.is_empty()),
+        };
+        self.note_increase(&[uid], amount);
+        match grant {
+            Turn(n) => self.runner_state.turn_strength.push((uid, n)),
+            // Re-evaluate the grip continuously, never freeze it as a pump.
+            Grip => {
+                if let Some(r) = &mut self.run {
+                    r.active.history.strengthen_by_grip(uid)?;
+                } else if self.attached_modifier(uid, Modifier::HostTurnPump) {
+                    self.runner_state.turn_grip.push((uid, 1));
+                }
+            }
+            Encounter(n) | Run(n) => {
+                let scope = self.boost_scope(uid, matches!(grant, Run(_)), None);
+                self.store_increase(uid, n, scope, false)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Record each increase once. A turn extension retains the original
+    /// scope so detaching the hardware peels off just that extension.
+    fn store_increase(
+        &mut self,
+        uid: Uid,
+        n: i16,
+        scope: Option<Scope>,
+        event: bool,
+    ) -> Result<()> {
+        if n > 0 && self.attached_modifier(uid, Modifier::HostTurnPump) {
+            self.runner_state
+                .turn_pump
+                .push(TurnPump::new(uid, n, scope));
+            return Ok(());
+        }
+        match scope {
+            Some(Scope::Run(_)) if event => {
+                current(self)?.active.history.strengthen_event(uid, n)?
+            }
+            Some(Scope::Run(_)) => {
+                History::grant(&mut current(self)?.active.history.bonuses, uid, n)?
+            }
+            Some(Scope::Retained(_)) => current(self)?.retained_boosts.push((uid, n)),
+            Some(Scope::Pump(_)) => current(self)?.allowances.grant(uid, n)?,
+            None => {}
+        }
+        Ok(())
+    }
+
     pub fn has_scoped_turn_pumps(&self) -> bool {
         self.runner_state
             .turn_pump
@@ -182,40 +305,16 @@ impl Game {
             .any(|p| p.original.is_some())
     }
 
-    pub(super) fn extend_pump(
-        &mut self,
-        uid: Uid,
-        n: i16,
-        paid_in: Option<PaidWindow>,
-        copied_run: bool,
-    ) {
-        let scope = self.run.as_ref().and_then(|run| {
-            if copied_run || self.pump_retention(uid) == Some(Retention::Independent) {
-                Some(Scope::Run(run.owner))
-            } else if self.pump_encounter(paid_in) {
-                Some(Scope::Pump(run.encounter_owner()))
-            } else if self.attached_modifier(uid, Modifier::HostRetainsBoost) {
-                Some(Scope::Retained(run.owner))
-            } else {
-                None
-            }
-        });
-        self.runner_state
-            .turn_pump
-            .push(TurnPump::new(uid, n, scope));
-    }
-
-    pub(super) fn extend_bonus(&mut self, uid: Uid, n: i16, owner: EncounterOwner) {
-        self.runner_state
-            .turn_pump
-            .push(TurnPump::new(uid, n, Some(Scope::Bonus(owner))));
-    }
-
     pub(super) fn detach_pump(&mut self, uid: Uid, retains_run: bool) {
-        if self.runner_state.turn_pump.is_empty() {
+        if self.runner_state.turn_pump.is_empty() && self.runner_state.turn_grip.is_empty() {
             return;
         }
         let retains_turn = self.attached_modifier(uid, Modifier::HostTurnPump);
+        if !retains_turn {
+            self.runner_state
+                .turn_grip
+                .retain(|&(target, _)| target != uid);
+        }
         self.runner_state.turn_pump.retain_mut(|p| {
             if p.target != uid {
                 return true;
@@ -248,7 +347,7 @@ impl Game {
                     base.scope = Scope::Retained(owner.owner);
                     true
                 }
-                Scope::Pump(id) | Scope::Bonus(id) if id == owner => p.expire_base(),
+                Scope::Pump(id) if id == owner => p.expire_base(),
                 _ => true,
             }
         });
@@ -257,11 +356,18 @@ impl Game {
 
     pub(in crate::run) fn end_pump_run(&mut self) {
         let Some(run) = &self.run else { return };
+        // Transfer the live formula once as its run retires. Subsequent
+        // changes to the grip still change the strength of its recipient.
+        for &(uid, count) in &run.active.history.grip_boosts {
+            if self.attached_modifier(uid, Modifier::HostTurnPump) {
+                self.runner_state.turn_grip.push((uid, count));
+            }
+        }
         self.runner_state.turn_pump.retain_mut(|p| {
             let Some(base) = p.original else { return true };
             let owner = match base.scope {
                 Scope::Run(owner) | Scope::Retained(owner) => owner,
-                Scope::Pump(id) | Scope::Bonus(id) => id.owner,
+                Scope::Pump(id) => id.owner,
             };
             owner != run.owner || p.expire_base()
         });
@@ -271,7 +377,7 @@ impl Game {
     /// extend an earlier increase.
     pub(in crate::run) fn pump_retention(&self, uid: Uid) -> Option<Retention> {
         let r = self.run.as_ref()?;
-        if r.active.history.first_boost == Some(uid) || printed_run_pump(self, uid) {
+        if r.active.history.retains_increases(uid) || printed_run_pump(self, uid) {
             Some(Retention::Independent)
         } else if self.attached_modifier(uid, Modifier::HostRetainsBoost) {
             Some(Retention::Attachment)
@@ -281,10 +387,10 @@ impl Game {
     }
 
     pub fn pump_duration(&self, uid: Uid) -> BoostDuration {
-        self.boost_duration(uid, false)
+        self.pump_duration_for(uid, uid)
     }
 
-    pub(crate) fn granted_pump_duration(&self, uid: Uid, from: Uid) -> BoostDuration {
+    pub(crate) fn pump_duration_for(&self, uid: Uid, from: Uid) -> BoostDuration {
         self.boost_duration(uid, printed_run_pump(self, from))
     }
 
@@ -298,20 +404,35 @@ impl Game {
             && paid_in.is_none_or(|w| w.current(self))
     }
 
-    fn boost_duration(&self, uid: Uid, copied_run_pump: bool) -> BoostDuration {
+    /// The activated text supplies the base duration. System Seizure can
+    /// extend that instruction and all later increases on its recipients.
+    /// Live attachments extend this scope without replacing it.
+    fn boost_scope(&self, uid: Uid, run_long: bool, paid_in: Option<PaidWindow>) -> Option<Scope> {
+        let run = self.run.as_ref()?;
+        if run_long
+            || run.active.history.retains_increases(uid)
+            || self.first_increase(uid) && self.extends_first_increase()
+        {
+            Some(Scope::Run(run.owner))
+        } else if self.pump_encounter(paid_in) {
+            Some(Scope::Pump(run.encounter_owner()))
+        } else if self.attached_modifier(uid, Modifier::HostRetainsBoost) {
+            Some(Scope::Retained(run.owner))
+        } else {
+            None
+        }
+    }
+
+    fn boost_duration(&self, uid: Uid, run_long: bool) -> BoostDuration {
         if self.attached_modifier(uid, Modifier::HostTurnPump) {
             return BoostDuration::Turn;
         }
-        if self.run.is_none() {
-            return BoostDuration::Immediate;
-        }
-        if copied_run_pump || self.pump_retention(uid).is_some() || self.first_boost_available(uid)
-        {
-            BoostDuration::Run
-        } else if self.pump_encounter(None) {
-            BoostDuration::Encounter
-        } else {
-            BoostDuration::Immediate
+        match self.boost_scope(uid, run_long, None) {
+            None => BoostDuration::Immediate,
+            Some(Scope::Pump(_)) if !self.attached_modifier(uid, Modifier::HostRetainsBoost) => {
+                BoostDuration::Encounter
+            }
+            Some(_) => BoostDuration::Run,
         }
     }
 
@@ -326,20 +447,12 @@ impl Game {
         owner: Option<BoostOwner>,
         run_long: bool,
     ) -> Result<bool> {
-        let duration = self.boost_duration(source, run_long);
-        let apply = |g: &mut Game| -> Result<()> {
-            if run_long && duration == BoostDuration::Turn {
-                g.note_boost(source);
-                g.extend_pump(source, amount, owner.map(|o| o.window), true);
-            } else if run_long && duration == BoostDuration::Run {
-                g.note_boost(source);
-                if let Some(r) = &mut g.run {
-                    r.active.history.strengthen(source, amount)?;
-                }
-            } else {
-                increase(g, source, amount, duration, owner.map(|o| o.window));
-            }
-            Ok(())
+        let run_long = run_long
+            || (!owner.is_some_and(|o| o.encounter_grant) && printed_run_pump(self, source));
+        let apply = |g: &mut Game| {
+            g.note_increase(&[source], amount);
+            let scope = g.boost_scope(source, run_long, owner.map(|o| o.window));
+            g.store_increase(source, amount, scope, false)
         };
         if let Some(owner) = owner {
             if !owner.version.in_rig(self, source).is_some_and(|p| p.faceup) {
@@ -353,13 +466,15 @@ impl Game {
                 };
                 // A longer duration can preserve strength, never a row
                 // shortcut or a receipt attributing it to a different ice.
+                let duration = self.boost_duration(source, run_long);
                 if run.is_some_and(|id| id.is_live(self))
                     && matches!(duration, BoostDuration::Run | BoostDuration::Turn)
                 {
                     apply(self)?;
                 } else if turn == self.serial && amount > 0 && duration == BoostDuration::Turn {
-                    // A turn-long increase survives the run. It cannot
-                    // consume the first-boost benefit of a newer run.
+                    // A surviving increase still counts for the turn.
+                    // Its original run cannot give another run an extension.
+                    self.count_increase(source, amount);
                     self.runner_state
                         .turn_pump
                         .push(TurnPump::new(source, amount, None));

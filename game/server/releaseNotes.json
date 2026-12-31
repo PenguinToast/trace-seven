@@ -3035,5 +3035,14 @@
     "changes": [
       "When choosing where to run in Hard Skirmish, the Runner bot now considers how many agendas the Corp could shuffle from HQ into R&D before access."
     ]
+  },
+  {
+    "id": "runner-costs-and-encounters",
+    "title": "Runner choices",
+    "changes": [
+      "When a card requires you to run or trash a card, you can now decline an additional cost even if you can afford it.",
+      "Crescentus can now derez ice you encountered with no subroutines, or ice that gained subroutines after you fully broke it.",
+      "System Seizure now counts strength increases from encounter abilities when determining which icebreaker keeps its boosts for the run."
+    ]
   }
 ]

@@ -595,6 +595,61 @@ for (const manual of [false, true]) {
   }
 }
 
+// Branching over a menu cannot catch a missing option. State the required
+// choices independently, then exercise them through both signed seat views.
+if (interactive) for (const manual of [true, false]) {
+  const passes = n => Array(manual ? n : 0).fill('continue')
+  const hq = a => a.kind === 'run' && a.server === 'hq'
+  const position = {
+    side: 'runner', clicks: 4, target: { kind: 'points' },
+    corp: { identity: 'the_syndicate_profit_over_principle', credits: 10,
+      deck: ['hedge_fund', 'palisade'], hand: ['hedge_fund'] },
+    runner: { identity: 'the_catalyst_convention_breaker', credits: 1,
+      deck: ['sure_gamble', 'cleaver', 'sure_gamble'] },
+  }
+  const check = (name, extras, plan, outcome) => {
+    const id = 'obligation-' + name + (manual ? '-manual' : '-smart')
+    const puzzle = { ...position, id, ...extras }
+    follow({ seed: 'puzzle/' + id, format: 'puzzle', puzzle, manual }, plan, undefined, outcome)
+  }
+  for (const [tax, clicks, credits] of [['service_outage', 1, 1], ['enhanced_login_protocol', 2, 0]]) {
+    const setup = { active: 'corp', clicks: 1, rig: ['always_be_running'],
+      corp: { ...position.corp, hand: [tax, 'hedge_fund'] } }
+    const start = [...passes(2), choose(tax), ...passes(2), 'end-turn', ...passes(6)]
+    check(tax, setup, start, ([corp, runner]) => {
+      assert.deepEqual(corp.actions, [])
+      for (const kind of ['credit', 'draw']) assert.ok(runner.actions.some(a => a.kind === kind), tax)
+      assert.deepEqual(runner.actions.filter(a => a.kind === 'run').map(a => a.server).sort(),
+        ['archives', 'hq', 'rd'])
+      assert.equal(runner.runner.clicks, 4)
+      assert.equal(runner.runner.credits, 1)
+    })
+    check(tax + '-later', setup, [...start, 'credit', ...passes(2), hq], pair => {
+      for (const seat of pair) {
+        assert.equal(seat.runner.clicks, 3 - clicks)
+        assert.equal(seat.runner.credits, 2 - credits)
+      }
+    })
+  }
+  const empty = { active: 'runner', rig: ['crescentus', 'golden'],
+    runner: { ...position.runner, credits: 12, hand: [] },
+    servers: [{ id: 'hq', ice: [{ id: 'komainu', rezzed: true }] }] }
+  const meet = [...passes(2), hq, ...passes(4)]
+  check('no-rows', empty, meet, ([corp, runner]) => {
+    assert.equal(runner.phase, 'encounter-ice')
+    assert.deepEqual(corp.actions, [])
+    assert.ok(runner.actions.some(choose('crescentus')))
+    assert.ok(!runner.actions.some(a => a.id === 'golden' && !a.dynamic))
+  })
+  check('derez', empty, [...meet, choose('crescentus')], pair => {
+    for (const seat of pair) {
+      assert.equal(seat.runner.credits, 12)
+      const ice = seat.servers.find(s => s.id === 'hq').ice[0]
+      assert.ok(ice && !ice.rezzed)
+    }
+  })
+}
+
 assert(scenarios.length, 'No scripted games matched the requested seed')
 await walk(scenarios, ({ input, plan, frames, control }, pair, step) => {
   const label = input.seed + '/' + step

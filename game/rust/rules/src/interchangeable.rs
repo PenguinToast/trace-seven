@@ -58,16 +58,14 @@ impl Game {
                 .any(|&(s, t)| s == uid || t == uid)
             || state.turn_strength.iter().any(|&(s, _)| s == uid)
             || state.turn_pump.iter().any(|p| p.target == uid)
+            || state.turn_grip.iter().any(|&(s, _)| s == uid)
             || self.run.as_ref().is_some_and(|r| {
                 r.source == Some(uid)
                     || r.used_breakers.contains(&uid)
                     || r.marked_programs.contains(&uid)
                     || r.break_lock(uid).is_some()
                     || r.archive_uses.contains(&p.installation_id().into())
-                    || r.boosts
-                        .iter()
-                        .chain(&r.retained_boosts)
-                        .any(|&(s, n)| s == uid && n != 0)
+                    || r.has_strength_effect(uid)
             })
         {
             return None;

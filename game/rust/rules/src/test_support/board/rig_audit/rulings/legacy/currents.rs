@@ -45,6 +45,31 @@ fn system_seizure_retains_one_eligible_boost_without_shortening_the_install_bonu
     assert_eq!(strength(&b, decoder), 2);
 }
 
+#[test]
+fn seizure_treats_simultaneous_increases_as_one_instruction_in_both_rig_orders() {
+    for prints in [["corroder", "cleaver"], ["cleaver", "corroder"]] {
+        let mut b = runner_board();
+        let [first, second] = prints.map(|name| put(&mut b, name));
+        let before = [first, second].map(|uid| strength(&b, uid));
+        cast(&mut b, "system_seizure", &[]);
+        launch(&mut b, "lean_and_mean");
+        until(&mut b, &[Site("rd")], |b| b.game.run.is_some());
+        let mut b = b.reopen();
+        for (uid, base) in [first, second].into_iter().zip(before) {
+            assert_eq!(strength(&b, uid), base + 2);
+            assert_eq!(b.game.pump_duration(uid), run::BoostDuration::Run);
+        }
+        let late = hand(&mut b, "mimic");
+        install_in_run(&mut b, late);
+        assert_eq!(b.game.pump_duration(late), run::BoostDuration::Immediate);
+        b.game.trash_by(Runner, first).unwrap();
+        settle(&mut b);
+        let b = b.reopen();
+        assert_eq!(b.game.pump_duration(second), run::BoostDuration::Run);
+        assert_eq!(b.game.pump_duration(late), run::BoostDuration::Immediate);
+    }
+}
+
 // Legacy:228
 #[test]
 fn hernando_taxes_printed_subroutines_only() {

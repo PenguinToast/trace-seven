@@ -365,3 +365,130 @@ fn paying_in_installed_cards_leaves_fewer_clicks_to_fund_a_breach() {
         assert_eq!(risk > 0.5, paid);
     }
 }
+
+#[test]
+fn entry_is_paid_before_bad_publicity_and_before_counting_income_clicks() {
+    let mut t = Office::standard();
+    let root = t.live("cold_site_server", "new");
+    t.game.piece_mut(root).unwrap().power = 2;
+    let room = t.site(root);
+    t.put(OFFICE, &room);
+    t.game.bad_pub = 8;
+    for cash in [0, 1] {
+        t.game.runner.credits = cash;
+        let v = t.observe();
+        let s = Seat::new(&v, &t.memory, t.context());
+        let site = s.server(&room);
+        let wall = s.guard(site, 10);
+        let target = site.root.iter().find(|p| p.id == id(OFFICE).ok()).unwrap();
+        // Two more clicks to enter leave one wage. The run purse
+        // cannot cover a shortfall, even on a completely open server.
+        assert_eq!(s.can_contest(site, target.id.unwrap(), wall), cash == 1);
+        assert_eq!(
+            s.contest_risk(site, super::super::defense::Layer::Current, 0, target),
+            cash as f64
+        );
+    }
+
+    t.identity("earth_station_sea_headquarters");
+    for cash in [0, 1] {
+        t.game.runner.credits = cash;
+        let v = t.observe();
+        let s = Seat::new(&v, &t.memory, t.context());
+        let hq = s.server("hq");
+        assert_eq!(
+            s.contest_within(hq, id(OFFICE).unwrap(), s.guard(hq, 0), 0),
+            cash == 1
+        );
+    }
+}
+
+#[test]
+fn an_installed_prize_and_a_joint_reply_charge_the_same_advance_and_local_costs() {
+    let mut t = Office::standard();
+    let mut fragment = t.copy("utopia_fragment");
+    fragment.faceup = true;
+    t.game.corp.scored.push(fragment);
+    let agenda = t.put(OFFICE, "new");
+    t.game.piece_mut(agenda).unwrap().advancement = 2;
+    let room = t.site(agenda);
+    t.live("strongbox", &room);
+    t.live("ben_musashi", &room);
+    // A four-credit steal and the Strongbox click leave two wages.
+    // Paying net damage also needs both cards in hand on this route.
+    for (cash, grip, works) in [(1, 2, false), (2, 1, false), (2, 2, true)] {
+        let mut v = t.observe();
+        v.runner.credits = cash;
+        v.runner.hand_size = grip;
+        v.runner.deck = 0;
+        let s = Seat::new(&v, &t.memory, t.context());
+        let site = s.server(&room);
+        let target = site.root.iter().find(|p| p.id == id(OFFICE).ok()).unwrap();
+        let wall = s.guard(site, 10);
+        for route in [wall, s.scoring_guard(site, wall, 10)] {
+            assert_eq!(
+                s.can_contest(site, target.id.unwrap(), route),
+                works,
+                "{cash} {grip}"
+            );
+        }
+        assert_eq!(
+            s.contest_risk(site, super::super::defense::Layer::Current, 0, target),
+            if works { 1. } else { 0. }
+        );
+    }
+}
+
+#[test]
+fn both_seats_price_only_rezzed_roots_and_active_identity_text() {
+    use trace7_rules::Side::{Corp, Runner};
+    let mut t = Office::standard();
+    t.identity("earth_station_sea_headquarters");
+    let root = t.put("cold_site_server", "hq");
+    t.game.piece_mut(root).unwrap().power = 2;
+    for (rezzed, expected) in [(false, (1, 0)), (true, (3, 2))] {
+        let p = t.game.piece_mut(root).unwrap();
+        p.rezzed = rezzed;
+        p.faceup = rezzed;
+        for side in [Corp, Runner] {
+            t.game.side = side;
+            let v = t.game.observe(side, &[]).unwrap();
+            let hq = v.servers.iter().find(|s| s.id == "hq").unwrap();
+            assert_eq!(crate::runs::entry_fees(&v, hq, true, true), expected);
+            if side == Runner && !rezzed {
+                assert!(hq.root[0].id.is_none());
+            }
+        }
+    }
+}
+
+#[test]
+fn a_reward_on_success_can_pay_for_the_agenda_but_cannot_start_the_run() {
+    use crate::corp::{defense::Layer, horizon::Grant};
+    let mut t = Office::standard();
+    let root = t.live("cold_site_server", "new");
+    t.game.piece_mut(root).unwrap().power = 2;
+    let room = t.site(root);
+    t.put("napd_contract", &room);
+    for (cash, bad, income, works) in [
+        (0, 4, Grant::BeforeRun(1), true),
+        (0, 4, Grant::OnSuccess(1), false),
+        (1, 3, Grant::OnSuccess(1), true),
+        (1, 3, Grant::OnSuccess(0), false),
+    ] {
+        t.game.bad_pub = bad;
+        t.game.runner.credits = cash;
+        let v = t.observe();
+        let s = Seat::new(&v, &t.memory, t.context());
+        let site = s.server(&room);
+        let p = site
+            .root
+            .iter()
+            .find(|p| p.id == id("napd_contract").ok())
+            .unwrap();
+        assert_eq!(
+            s.funded_reveal_risk(site, Layer::Current, 0, 0, p, income),
+            if works { 1. } else { 0. }
+        );
+    }
+}

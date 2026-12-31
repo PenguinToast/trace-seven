@@ -315,10 +315,12 @@ impl Game {
 
     pub fn ability_boost_duration(
         &self,
-        p: &Piece,
+        recipient: Uid,
+        from: Uid,
         a: &trace7_cards::Ability,
     ) -> Option<run::BoostDuration> {
-        a.self_boost().map(|_| self.pump_duration(p.uid))
+        a.self_boost()
+            .map(|_| self.pump_duration_for(recipient, from))
     }
 
     pub fn ability_pump_terms(&self, p: &Piece, pump: PumpOffer) -> PumpTerms {
@@ -371,13 +373,7 @@ impl Game {
             return;
         };
         t.dynamic_ability = Some(DynamicAbility::Pump);
-        t.boost_duration = (amount >= 0).then(|| {
-            if from == uid {
-                self.pump_duration(uid)
-            } else {
-                self.granted_pump_duration(uid, from)
-            }
-        });
+        t.boost_duration = (amount >= 0).then(|| self.pump_duration_for(uid, from));
         t.activation = true;
         t.credits = Some(cost);
         let useful = self.pump_can_help(p);
@@ -559,7 +555,7 @@ impl Game {
                 match grant {
                     Grant::Ability(index) => {
                         if let Some(a) = run::granted::ability(self, uid, from, index) {
-                            self.activation_terms(host, a, t);
+                            self.activation_terms(host, from, a, t);
                         }
                     }
                     Grant::Boost { cost, amount } => self.pump_terms(uid, from, cost, amount, t),

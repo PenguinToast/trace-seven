@@ -171,6 +171,7 @@ impl State {
             *source != uid
         });
         self.turn_pump.retain(|p| p.target != uid);
+        self.turn_grip.retain(|&(target, _)| target != uid);
         self.equipped.retain(|&source| source != uid);
     }
 
@@ -257,6 +258,9 @@ pub struct State {
     /// Boosts extended by an attachment are not independent turn bonuses.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) turn_pump: Vec<crate::run::TurnPump>,
+    /// Counts of grip-based increases retained after their runs ended.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) turn_grip: Vec<(Uid, i16)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub equipped: Vec<Uid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -343,8 +347,13 @@ pub struct State {
     /// A pre-run target follows the event that picked it through server selection.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) next_boost: Option<(Uid, Uid, i16)>,
-    #[serde(default, skip_serializing_if = "crate::is_default")]
-    pub(crate) boost_granted: bool,
+    // The ordinal belongs to the turn, even before a current enters play.
+    #[serde(
+        default,
+        rename = "boost_granted",
+        skip_serializing_if = "crate::is_default"
+    )]
+    pub(crate) increased_breaker: bool,
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub(crate) prevent_damage: bool,
     #[serde(default, skip_serializing_if = "crate::is_default")]
@@ -1583,6 +1592,42 @@ pub(crate) fn pending_options(g: &Game, pending: &Pending, out: &mut Vec<Action>
     }
 }
 
+/// The directive constrains the action that spends the click. A Run event
+/// pays its own play costs here. Its later choice of server and any cost
+/// to initiate that run belong to a separate instruction.
+pub(crate) fn first_action(g: &Game, out: &mut Vec<Action>) {
+    use crate::pay::Obligation;
+    if !bonuses(g).any(|m| m == trace7_cards::Modifier::FirstActionRun) {
+        return;
+    }
+    let satisfies = |action: &Action| match action {
+        Action::Run(server) => g.server(server).map(|site| {
+            Obligation::with_additional(
+                !run::fees::basic(g, site).free() || run::fees::score_toll(g, site).is_some(),
+            )
+        }),
+        Action::Play { uid, .. } => playable_hand(g)
+            .find(|p| p.uid == *uid && p.id.card().has_subtype("run"))
+            .map(|p| {
+                Obligation::with_additional(
+                    g.play_clicks(p.id) > 1
+                        || extra_cost(g, p) > 0
+                        || definition(p.id)
+                            .is_some_and(|d| crate::effects::additional_play_cost(d, false, None)),
+                )
+            }),
+        _ => None,
+    };
+    // Declining is implicit in spending the click elsewhere. No debit or
+    // first-run marker is consumed by merely considering the alternatives.
+    if out
+        .iter()
+        .any(|a| satisfies(a) == Some(Obligation::Required))
+    {
+        out.retain(|a| satisfies(a).is_some());
+    }
+}
+
 pub fn options(g: &Game, out: &mut Vec<Action>) {
     if let Some(pending) = &g.runner_pending {
         return pending_options(g, pending, out);
@@ -1936,12 +1981,7 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
                     .has_subtype("cloud");
                 if let RunBoost::Link(n) = boost {
                     let amount = link(g).checked_mul(n).ok_or(INVALID)?;
-                    g.run
-                        .as_mut()
-                        .ok_or(INVALID)?
-                        .active
-                        .history
-                        .strengthen(target, amount)?;
+                    g.grant_strength(target, run::StrengthGrant::Run(amount))?;
                     selected.push(target);
                     if cloud && boost_choices(g, &selected).next().is_some() {
                         return ask(
@@ -1958,16 +1998,14 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
                 match boost {
                     RunBoost::Link(_) => {}
                     RunBoost::NextRun(n) => g.runner_state.next_boost = Some((source, target, n)),
-                    RunBoost::TurnStrength(n) => g.runner_state.turn_strength.push((target, n)),
+                    RunBoost::TurnStrength(n) => {
+                        g.grant_strength(target, run::StrengthGrant::Turn(n))?
+                    }
                     RunBoost::Strength(n) => {
-                        if let Some(run) = g.run.as_mut() {
-                            run.active.history.strengthen(target, n)?;
-                        }
+                        g.grant_strength(target, run::StrengthGrant::Run(n))?;
                     }
                     RunBoost::Grip => {
-                        if let Some(run) = g.run.as_mut() {
-                            run.active.history.strengthen_by_grip(target)?;
-                        }
+                        g.grant_strength(target, run::StrengthGrant::Grip)?;
                     }
                     // Previous saves opened the breaker choice before
                     // payment. Only that continuation still owes [trash].
@@ -2133,7 +2171,7 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
                 if unpaid_power > 0 {
                     g.spend_power(source, unpaid_power)?;
                 }
-                g.grant_encounter_bonus(target, amount)?;
+                g.grant_strength(target, run::StrengthGrant::Encounter(amount))?;
                 finish(g)
             }
             Pending::AdjustPower { source } => {
@@ -2304,10 +2342,7 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
             )
         }
         RunnerEffect::StrengthenByGrip(target) => {
-            if let Some(run) = g.run.as_mut() {
-                run.active.history.strengthen_by_grip(target)?;
-            }
-            Ok(())
+            g.grant_strength(target, run::StrengthGrant::Grip)
         }
         RunnerEffect::RunBoost(boost) => {
             if g.boost_targets(true).next().is_none() {
@@ -2708,9 +2743,9 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
         RunnerEffect::CheckHost => virus::check_host(g, uid),
         RunnerEffect::PlaceVirus(kind) => virus::offer(g, uid, kind),
         RunnerEffect::TransferViruses(n) => virus::transfer(g, uid, n),
-        RunnerEffect::EncounterBonus(n) => g.grant_encounter_bonus(uid, n),
+        RunnerEffect::EncounterBonus(n) => g.grant_strength(uid, run::StrengthGrant::Encounter(n)),
         RunnerEffect::Boost(n) => {
-            run::boost(g, uid, n);
+            g.paid_boost(uid, n, None, None, false)?;
             Ok(())
         }
         RunnerEffect::MarkIce => reactions::mark_ice(g, uid),

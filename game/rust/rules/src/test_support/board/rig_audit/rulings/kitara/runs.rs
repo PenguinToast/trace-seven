@@ -303,7 +303,7 @@ fn gebrselassie_retains_both_berserker_and_takobi_until_the_turn_ends() {
 }
 
 #[test]
-fn ordinary_encounter_bonuses_do_not_consume_the_first_pump_of_the_turn() {
+fn seizure_keeps_the_first_encounter_gain_and_later_increases_on_its_recipient() {
     let mut b = turn(Runner);
     let blade = put(&mut b, "berserker");
     let other = put(&mut b, "corroder");
@@ -318,8 +318,18 @@ fn ordinary_encounter_bonuses_do_not_consume_the_first_pump_of_the_turn() {
         b.game.phase == Phase::Run && piece(b, takobi).power == 0
     });
     assert_eq!(strength(&b, blade), base + 5);
-    // Both bonuses are encounter-only. An ordinary pump is still eligible.
-    assert_eq!(b.game.pump_duration(other), crate::run::BoostDuration::Run);
+    // Berserker's trigger claimed the first increase before Takobi resolved.
+    assert_eq!(
+        b.game.pump_duration(other),
+        crate::run::BoostDuration::Encounter
+    );
+    until(&mut b, &[Want::BreakWith(blade)], |b| {
+        b.game
+            .run
+            .as_ref()
+            .is_some_and(|r| r.phase == run::Window::Movement)
+    });
+    assert_eq!(strength(&b, blade), base + 5);
     complete(&mut b, &[]);
     assert_eq!(strength(&b, blade), base);
 }

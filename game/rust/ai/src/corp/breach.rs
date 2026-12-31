@@ -750,7 +750,8 @@ impl Seat<'_> {
             let per_run = 1 + spent;
             let max = available / per_run;
             'attempt: for runs in (best + 1..=max).rev() {
-                let spare = available - runs * per_run;
+                let entry = wall.entry.visits(runs, true, true);
+                let spare = available - runs * per_run - entry.clicks;
                 if spare < 0 {
                     continue;
                 }
@@ -763,6 +764,7 @@ impl Seat<'_> {
                 let paid = (tax + gate as f64 - bad_pub as f64).max(0.);
                 for gates in 0..=options {
                     let bank = self.contest_bank(spare - gates * clicks)
+                        - entry.credits
                         - tool.unwrap_or_default()
                         - debit;
                     if bank < 0 {

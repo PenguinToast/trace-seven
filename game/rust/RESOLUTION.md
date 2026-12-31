@@ -249,6 +249,34 @@ restore. Keep only staged cards needed for the final board, even on older
 finished heads opened to share a replay. Neither a journal nor a scan for
 a matching card in older frames can select a parent.
 
+## Encounter results and strength
+
+The [full break](rules/src/run/full_break.rs) belongs to the encounter.
+When the Runner reaches the paid window with no subroutines, the Runner
+fully breaks the ice and no program does. With rows present, capture the
+sole source only if it broke every row. Preserve that installation across
+interruption. A later grant does not reopen the award, and a new installation
+of the same physical program cannot inherit it. A new encounter on the same
+ice starts with its own result. The [caller](rules/src/run/forced.rs) keeps
+the parent's result until return.
+
+Keep three other questions separate. A derez needs a live installed target.
+A break instruction needs eligible rows in the current layout. A pass effect
+can care about a particular printed subroutine even when another instruction
+now precedes it. None of these queries needs a transcript. Older saves have
+only the occurrence flag and row owners. At import, infer attribution once
+from the surviving rows. Earlier layouts lost before that save cannot be
+recovered. See [CR 6.5.7](https://rules.nullsignal.games/).
+
+For [strength increases](rules/src/run/breakers/pumps.rs), the turn owns
+the first positive increase. A simultaneous grant counts once for all
+its recipients. An extension for the current run belongs to that run and
+the original installations. The ability supplying the boost determines
+its base duration. Detaching a host removes only the time that host added.
+Use the same duration when quoting the ability, deciding whether to stop
+and displaying the choice. Continuous strength modifiers still follow
+the live board.
+
 ## Ownership inventory
 
 Start at the point where a choice can still change. A card definition

@@ -270,7 +270,7 @@ fn fawkes_and_dai_v_have_different_stealth_requirements() {
     g.piece_mut(mantle).unwrap().credits = 2;
     ability(&mut g, dai);
     play(&mut g, |_, _| None);
-    assert!(g.all_subroutines_broken());
+    assert!(g.fully_broken_this_encounter());
     assert_eq!(piece(&g, mantle).credits, 0);
 }
 

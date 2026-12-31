@@ -123,7 +123,17 @@ impl<'a> Plan<'a> {
         let price = |visit: &Visit<'_>| visit.prizes.map_or_else(odds::Cost::default, |p| p.price);
         let p = price(first);
         let q = price(last);
-        let Some(spare) = spare.checked_sub(p.clicks + q.clicks) else {
+        let entrance = |visit: &Visit<'_>, count: usize, first: bool, basic: bool| {
+            self.seat.projected_entry(visit.via.site).visits(
+                count as i64,
+                first,
+                basic && visit.via.basic(),
+            )
+        };
+        let a = entrance(first, runs[0], true, true);
+        let b = entrance(last, runs[1], false, !first.via.basic());
+        let Some(spare) = spare.checked_sub(p.clicks + q.clicks + (a.clicks + b.clicks) as usize)
+        else {
             return;
         };
         if p.programs + q.programs > usize::from(self.tools.program) {
@@ -131,7 +141,8 @@ impl<'a> Plan<'a> {
         }
         let one = costs[0] + p.credits as f64;
         let two = costs[1] + q.credits as f64;
-        let needed = joint_cost([one, two], [first.funds, last.funds]);
+        let needed =
+            (a.credits + b.credits) as f64 + joint_cost([one, two], [first.funds, last.funds]);
         if needed > self.bank[spare] as f64 {
             return;
         }
@@ -293,11 +304,19 @@ impl<'a> Plan<'a> {
         let tools = cleared.as_ref().unwrap_or(&self.tools);
         for k in 1..=clicks {
             paths = cross(&paths, guard, self.seat.view.corp.bad_pub as f64);
+            let entry = guard.entry.visits(k as i64, true, visit.via.basic());
             let Some(cost) = paths
                 .iter()
                 .enumerate()
                 .skip(1)
-                .filter(|(spent, cost)| **cost <= (visit.funds + self.bank[clicks - spent]) as f64)
+                .filter(|(spent, cost)| {
+                    clicks
+                        .checked_sub(*spent + entry.clicks as usize)
+                        .is_some_and(|free| {
+                            let bank = self.bank[free] - entry.credits;
+                            bank >= 0 && **cost <= (visit.funds + bank) as f64
+                        })
+                })
                 .map(|(_, cost)| *cost)
                 .next()
             else {
@@ -501,14 +520,17 @@ impl Seat<'_> {
             return best;
         };
         *zero = 0.;
-        let funds = self.next_run_funds(site);
+        let funds = self.next_run_funds(path.site);
+        let entry = guard.entry.visits(1, true, path.basic());
         for (n, cost) in cross(&routes, guard, self.view.corp.bad_pub as f64)
             .into_iter()
             .enumerate()
         {
-            if !cost.is_finite()
-                || cost > (funds + self.contest_bank((tools.clicks - n) as i64)) as f64
-            {
+            let Some(spare) = tools.clicks.checked_sub(n + entry.clicks as usize) else {
+                continue;
+            };
+            let bank = self.contest_bank(spare as i64) - entry.credits;
+            if !cost.is_finite() || bank < 0 || cost > (funds + bank) as f64 {
                 continue;
             }
             let stock =

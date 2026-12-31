@@ -20,6 +20,10 @@ impl Seat<'_> {
         let income = self.runner_window_at(self.view.runner.credits, clicks, 1);
         let shared = setup.event.map_or(0, |e| e.debit.shared);
         let accounts = self.runner_accounts(site).ordinary - shared;
+        let entry = setup
+            .event
+            .map_or(wall.entry, |e| wall.entry.via(e.print))
+            .visits(count, true, setup.event.is_none());
         wall.passages()
             .filter_map(|(spent, toll)| {
                 let path = Commitment::passage(
@@ -27,8 +31,8 @@ impl Seat<'_> {
                     count * self.view.corp.bad_pub + setup.temporary,
                     accounts,
                 );
-                let delta = path.delta + setup.delta;
-                let duration = count * (1 + spent) + setup.clicks;
+                let delta = path.delta + setup.delta - entry.credits;
+                let duration = count * (1 + spent) + setup.clicks + entry.clicks;
                 let free = income.draw_limit(-delta, duration)? as i64;
                 let earned = clicks - duration - free;
                 Some(Commitment {
@@ -47,10 +51,7 @@ impl Seat<'_> {
     /// and one-use passages belong to the single visit calculation.
     fn hq_sequence(&self, wall: Guard) -> (usize, Commitment) {
         let hq = self.server("hq");
-        if !hq.root.is_empty()
-            || crate::runs::entry_fees(self.view, hq, true, true) != (0, 0)
-            || self.view.corp.active_current.is_some()
-        {
+        if !hq.root.is_empty() {
             return Default::default();
         }
         (1..=self.runner_turn_clicks())
@@ -160,10 +161,15 @@ impl Seat<'_> {
         live: Option<Probe>,
         probes: &mut Vec<(Route, Probe)>,
     ) -> Option<(Probe, [Option<Probe>; 2])> {
+        let crossing = if live.is_none() && self.projected_entry(site) != Default::default() {
+            self.funded_passage(site, self.guard(site, 0), 1, Commitment::default())
+        } else {
+            Some(Commitment::clicks(1))
+        };
         let mut pass = Probe {
             price: 0,
-            through: 1.,
-            crossing: Some(Commitment::clicks(1)),
+            through: if crossing.is_some() { 1. } else { 0. },
+            crossing,
             repeated: if live.is_none() && site.id == "hq" && site.ice.is_empty() {
                 self.hq_sequence(self.guard(site, 0))
             } else {
@@ -238,6 +244,30 @@ mod tests {
                 "bank {cash}"
             );
             assert_eq!(prior.delta, -2 * n as i64);
+        }
+    }
+
+    #[test]
+    fn a_current_charges_only_the_first_eligible_initiation() {
+        for (current, cash, visits, spent) in [
+            ("service_outage", 0, 3, 1),
+            ("service_outage", 1, 4, 0),
+            ("enhanced_login_protocol", 1, 3, 0),
+        ] {
+            let mut t = Office::standard();
+            t.add(current);
+            t.choose(|a| a.kind == "play" && a.id == trace7_rules::id(current).ok());
+            t.settle();
+            t.game.bad_pub = 3;
+            t.game.runner.credits = cash;
+            let v = t.observe();
+            let seat = crate::Seat::new(&v, &t.memory, t.context());
+            let (count, prior) = seat.hq_sequence(seat.guard(seat.server("hq"), 0));
+            assert_eq!(
+                (count, prior.earned, prior.clicks),
+                (visits, spent, 4),
+                "{current} {cash}"
+            );
         }
     }
 

@@ -2746,7 +2746,7 @@ fn a_paid_edge_break_never_falls_through_to_the_next_unbroken_subroutine() {
     let mut g = restore(&g);
     assert!(!g.actions().contains(&activate(second)));
     g.apply(activate(last)).unwrap();
-    assert!(g.all_subroutines_broken());
+    assert!(g.fully_broken_this_encounter());
     assert!(g.rig.iter().any(|p| p.uid == second));
 }
 

@@ -2,7 +2,17 @@
 //! A costly encounter need not cost credits: damage may be survivable
 //! and a bioroid can trade otherwise unused clicks for passage.
 use super::*;
+use crate::prizes::{ContestGrip, SiteTax};
 use defense::Guard;
+
+/// Cost remaining after crossing this particular defense. The estimated
+/// grip reserve can include avoidable access damage as well as a hard cost.
+#[derive(Clone, Copy)]
+pub(super) struct Contest {
+    pub credits: i64,
+    pub clicks: i64,
+    pub grip: ContestGrip,
+}
 
 impl Seat<'_> {
     pub(super) fn run_funding(&self, site: &Server) -> i64 {
@@ -57,15 +67,51 @@ impl Seat<'_> {
         Some(self.net_income_priority(net) - grant)
     }
 
+    /// Direct, staged and joint forecasts price the same physical prize.
+    /// Only the number of advancements at the time of access may differ.
+    pub(super) fn contest_quote(
+        &self,
+        site: &Server,
+        wall: Guard,
+        id: PrintId,
+        bank: i64,
+        advancement: i64,
+    ) -> Option<Contest> {
+        let piece = site.root.iter().find(|p| p.id == Some(id));
+        let text = definition(id).filter(|_| !piece.is_some_and(|p| p.suppressed));
+        let local = wall.defended.unwrap_or_else(|| SiteTax::active(site));
+        if !self.with_access_scope(AccessScope::NextRunnerTurn, |seat| {
+            local.permits(seat, id, site.id == "archives", text)
+        }) {
+            return None;
+        }
+        let mut taxes = self.taxes_with_local(local);
+        if wall.defended.is_some() {
+            // A scored route already reserved the flat global and local
+            // credit prices. Neither the per-counter nor printed cost was paid.
+            taxes.pool = 0;
+        }
+        let due = taxes.steal_cost(advancement, text);
+        let grip = text
+            .map(|d| self.contest_grip(site, Some(id), d, bank, advancement))
+            .unwrap_or_default()
+            .with_tax(taxes.grip);
+        Some(Contest {
+            credits: self.root_entry_fee(site) + due.credits,
+            clicks: due.clicks,
+            grip,
+        })
+    }
+
     /// Price the theft, separately from the route. Global prices remain
     /// payable once on either path. A persistent local price can instead
     /// be trashed on the first access and crossed again on the second.
     pub(super) fn scoring_guard(&self, site: &Server, mut wall: Guard, funds: i64) -> Guard {
-        use crate::prizes::SiteTax;
         if !self.shared_hard_policy() || !remote(site) {
             return wall;
         }
         let global = self.taxes_with_local(SiteTax::default()).pool;
+        let mut selected = SiteTax::default();
         let mut direct = 0;
         let mut return_trip = 0;
         let mut trash_boost = 0;
@@ -98,11 +144,16 @@ impl Seat<'_> {
             let trace = crate::runner::access_trace::restriction(p)
                 .filter(|_| self.arrival_succeeds(&site.id))
                 .map_or(0, |base| self.trace_floor(base).max(0));
-            let burden = SiteTax::from_print(id).credits + trace;
-            if burden <= 0 {
+            let tax = SiteTax::from_print(id);
+            if tax == SiteTax::default() && trace == 0 {
                 continue;
             }
             wall.paid += fee;
+            selected.add(id);
+            let burden = tax.credits + trace;
+            if burden <= 0 {
+                continue;
+            }
             direct += burden;
             // Count the unboosted trace only. If it fires instead,
             // the Runner can trash the source and return. Let them
@@ -124,6 +175,14 @@ impl Seat<'_> {
                 burden.min(trash + trash_boost)
             };
         }
+        for &id in &site.lingering {
+            selected.add(id);
+            let fee = SiteTax::from_print(id).credits;
+            direct += fee;
+            return_trip += fee;
+            protected += fee;
+        }
+        wall.defended = Some(selected);
         let repeat = if direct > 0 {
             (wall.toll - self.view.corp.bad_pub - self.successful_run_income(&site.id)).max(0)
         } else {
@@ -158,29 +217,41 @@ impl Seat<'_> {
         wall: Guard,
         spare: i64,
     ) -> bool {
-        let Some(text) = definition(id) else {
-            return false;
-        };
-        if wall.stop
-            || (crate::prizes::steal_target(text).is_some() && self.steal_rig_shortfall(text) > 0)
-        {
-            return false;
-        }
-        let r = &self.view.runner;
-        let (toll, clicks) = wall.gate.unwrap_or_default();
-        let spare = spare - i64::from(text.steal_clicks) - self.shuffle_shortfall(text);
-        let funds = self.run_funding(site) - self.access_and_steal(site, text);
         let counters = site
             .root
             .iter()
             .find(|p| p.id == Some(id))
             .map_or(0, |p| p.counters.advancement);
         let bank = (self.view.corp.credits - wall.paid).max(0);
-        let grip = r.hand_size as i64
-            - wall.grip
-            - self
-                .contest_grip(site, Some(id), text, bank, counters)
-                .required(wall.shield_used);
+        let Some(due) = self.contest_quote(site, wall, id, bank, counters) else {
+            return false;
+        };
+        self.funds_contest(site, wall, spare, id, due)
+    }
+
+    pub(super) fn funds_contest(
+        &self,
+        site: &Server,
+        wall: Guard,
+        spare: i64,
+        id: PrintId,
+        due: Contest,
+    ) -> bool {
+        let Some(text) = definition(id) else {
+            return false;
+        };
+        if wall.stop
+            || wall.no_spend && due.credits > 0
+            || (crate::prizes::steal_target(text).is_some() && self.steal_rig_shortfall(text) > 0)
+        {
+            return false;
+        }
+        let r = &self.view.runner;
+        let (toll, clicks) = wall.gate.unwrap_or_default();
+        let entry = wall.entry.visits(1, true, true);
+        let spare = spare - entry.clicks - due.clicks - self.shuffle_shortfall(text);
+        let funds = self.run_funding(site) - due.credits;
+        let grip = r.hand_size as i64 - wall.grip - due.grip.required(wall.shield_used);
         let payable = |n: i64, cash: i64, price: f64| {
             if n < 0 {
                 return false;
@@ -193,16 +264,18 @@ impl Seat<'_> {
             // Taking damage can replace its deterrence estimate,
             // never a mandatory payment on this route.
             let saving = wall.damage_tax.min(price - wall.toll as f64);
-            if self.contest_bank(n - forced) as f64
-                >= cost - saving.min(wall.mandatory_damage() as f64)
-            {
+            let covers = |n, cost: f64| {
+                let cash = self.contest_bank(n) - entry.credits;
+                cash >= 0 && cash as f64 >= cost
+            };
+            if covers(
+                n - forced,
+                cost - saving.min(wall.mandatory_damage() as f64),
+            ) {
                 return true;
             }
             let extra = (wall.damage - grip).max(0);
-            saving > 0.
-                && extra <= r.deck
-                && n >= extra
-                && self.contest_bank(n - extra) as f64 >= cost - saving
+            saving > 0. && extra <= r.deck && n >= extra && covers(n - extra, cost - saving)
         };
         wall.passages().any(|(spent, price)| {
             payable(spare - spent, toll, price)
@@ -283,6 +356,10 @@ impl Seat<'_> {
         let text = definition(id)?;
         let reserve = funds - guard.paid;
         let later = (left(target) - advances).max(0);
+        let mut staged = target.clone();
+        staged.counters.advancement += advances;
+        let due =
+            self.contest_quote(site, guard, id, reserve.max(0), staged.counters.advancement)?;
         let winning = near_win(r, prize);
         // The fixed ice-tax floor misses windows where a steal costs
         // credits, clicks or cards. Check the whole attempt even when
@@ -290,13 +367,17 @@ impl Seat<'_> {
         if !winning
             && later <= 3
             && reserve + self.start_income() + 3 - later >= later
-            && !self.can_contest(site, id, guard)
+            && !self.funds_contest(site, guard, 3, id, due)
         {
-            let success = self
-                .successful_run_income(&site.id)
-                .min(self.access_and_steal(site, text));
-            let risk =
-                self.funded_reveal_risk(site, defense::Layer::Current, funds, 0, target, success);
+            let success = self.successful_run_income(&site.id).min(due.credits);
+            let risk = self.funded_reveal_risk(
+                site,
+                defense::Layer::Current,
+                funds,
+                0,
+                &staged,
+                horizon::Grant::OnSuccess(success),
+            );
             if risk < 1. / 3. {
                 return Some(110 + points * 4);
             }
@@ -312,7 +393,7 @@ impl Seat<'_> {
         let hq = exposure("hq");
         let rd = exposure("rd");
         if hq.0.max(rd.0) >= 0.5 {
-            if self.reveal_risk(site, defense::Layer::Current, funds, 0, target) < 1. / 3. {
+            if self.reveal_risk(site, defense::Layer::Current, funds, 0, &staged) < 1. / 3. {
                 return Some(110 + points * 4);
             }
             let favorable = near_win(c, points)
@@ -327,8 +408,9 @@ impl Seat<'_> {
         if winning {
             return None;
         }
-        let toll = (guard.toll - self.run_funding(site)).max(0);
-        let first = toll + self.access_and_steal(site, text);
+        let entry = guard.entry.visits(1, true, true);
+        let toll = entry.credits + (guard.toll - self.run_funding(site)).max(0);
+        let first = toll + due.credits;
         if first == 0 {
             return None;
         }
@@ -344,14 +426,14 @@ impl Seat<'_> {
                         | trace7_rules::cards::Target::Protected
                 )
                 .then(|| {
-                    i64::from(run.credits).min(first)
+                    i64::from(run.credits).min(first - entry.credits)
                         - i64::from(id.card().cost.unwrap_or_default())
                 })
             })
             .max()
             .unwrap_or(0)
             .max(0);
-        let burden = first - rebate + i64::from(text.steal_clicks);
+        let burden = first - rebate + due.clicks + entry.clicks;
         let follow = self.hand.iter().any(|p| {
             p.uid != target.uid
                 && agenda(p)
@@ -367,7 +449,7 @@ impl Seat<'_> {
         // that outlasts a full turn can beat more idle credits.
         if follow && toll > 0 && rebate == 0 {
             let forced = guard.forced_clicks;
-            let spare = 3 - i64::from(text.steal_clicks) - forced;
+            let spare = 3 - due.clicks - entry.clicks - forced;
             let refill = self.rebuild_cash(r.credits, spare.max(0), 0) - r.credits;
             let drained = first - self.successful_run_income(&site.id) - refill;
             if drained > 0 {

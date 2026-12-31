@@ -164,7 +164,7 @@ fn troll_is_fully_broken_without_any_individual_break_by_golden() {
     );
     let mut g = restore(&g);
     let r = g.run.as_ref().unwrap();
-    assert!(r.subs.is_empty() && r.full_break_triggered);
+    assert!(r.subs.is_empty() && r.fully_broken());
     assert!(
         !g.actions()
             .contains(&Action::Encounter(Choice::Interface(killer)))
