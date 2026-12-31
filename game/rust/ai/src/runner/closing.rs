@@ -145,29 +145,31 @@ impl Seat<'_> {
         self.sample_width(site, self.access_width(rd, quota, via), via, funds, clicks)
     }
 
-    /// Face-down cards taken from R&D were never chosen by the Corp.
-    /// Price one payable hit among all those cards, with the Archives
-    /// fees and hazards. Neither today's top card nor a known HQ slot
-    /// belongs in this sample.
-    pub(super) fn milled_reward(&self, site: &Server, breach: BreachEstimate<'_>) -> Option<i64> {
-        let width = self.memory.knowledge.unseen_mills();
-        if width == 0 || self.level != ARCHITECT || self.opponent.is_none() {
+    /// A breach visits every face-down card. A deliberate discard is
+    /// weaker evidence than a random mill, but enough hidden cards can
+    /// account for most of the remaining places to find a winning steal.
+    pub(super) fn archive_reward(&self, site: &Server, breach: BreachEstimate<'_>) -> Option<i64> {
+        let list = self.opponent?;
+        let mut funds = breach.arrival?;
+        if self.level != ARCHITECT {
             return None;
         }
-        let mut funds = breach.arrival?;
+        let corp = &self.view.corp;
+        let hidden = corp.discard.iter().filter(|p| p.id.is_none()).count();
+        let mills = self.memory.knowledge.unseen_mills().min(hidden);
+        let discards = hidden > mills
+            && corp.identity.is_some_and(|id| {
+                list.values().map(|&n| usize::from(n)).sum::<usize>()
+                    >= usize::from(id.card().min_size)
+            });
+        if mills == 0 && !discards {
+            return None;
+        }
         funds.cards += breach.drawn - self.known_access_damage(site);
         // Archives accesses the entire pile. A payable blind sample
         // must leave room for the traps still possible there, including
         // chosen discards. Never count a face-up trap twice.
         if !self.flatline_blocked() {
-            let list = self.opponent?;
-            let hidden = self
-                .view
-                .corp
-                .discard
-                .iter()
-                .filter(|p| p.id.is_none())
-                .count();
             let mut hits = Vec::new();
             for &id in list.keys().filter(|id| id.card().kind != Kind::Agenda) {
                 let hit = self.single_access_damage(id, AccessSite::Archives, 0);
@@ -179,13 +181,24 @@ impl Seat<'_> {
             hits.sort_unstable_by(|a, b| b.cmp(a));
             funds.cards -= hits.into_iter().take(hidden).sum::<i64>();
         }
-        self.sample_width(site, width as i64, None, funds, breach.clicks)
-            .map(|sample| sample.reward)
+        let pool = self.funded_pool(site, funds, breach.clicks)?;
+        let blind = Pile::Rd { seen: 0 };
+        let random = (mills > 0 && mills <= pool.slots)
+            .then(|| pool.value(blind, pool.payable, mills, pool.placed_payable));
+        // Take the better of two overlapping estimates, never two payouts
+        // from one purse. Discount the whole pile for the winning line so
+        // a mixed pile cannot promote chosen discards to random mills.
+        let win = discards.then(|| pool.archive_win(hidden)).flatten();
+        random
+            .into_iter()
+            .chain(win)
+            .reduce(f64::max)
+            .map(|chance| (PAYABLE_HIT * chance).round() as i64)
     }
 
     /// A direct breach doesn't initiate a run. Use the same Archives
     /// sample without ice, run-only damage or successful-run income.
-    pub(super) fn direct_milled_breach(&self, a: &Offer) -> Option<i64> {
+    pub(super) fn direct_archive_breach(&self, a: &Offer) -> Option<i64> {
         let ability = a.direct_ability()?;
         if self.view.phase != "action"
             || self.view.run.is_some()
@@ -216,37 +229,18 @@ impl Seat<'_> {
             clicks: self.clicks,
             ..Default::default()
         };
-        self.milled_reward(site, breach).map(route_rank)
+        self.archive_reward(site, breach).map(route_rank)
     }
 
-    fn sample_width(
+    fn funded_pool(
         &self,
         site: &Server,
-        width: i64,
-        via: Option<PrintId>,
         funds: super::access::Funding,
         clicks: i64,
-    ) -> Option<Sample> {
-        let archives = site.id == "archives";
-        let rd = site.id == "rd" || archives;
-        let size = if archives {
-            self.view
-                .corp
-                .discard
-                .iter()
-                .filter(|p| p.id.is_none())
-                .count()
-        } else if rd {
-            self.view.corp.deck.max(0) as usize
-        } else {
-            self.view.corp.hand_size
-        };
-        let width = size.min(width.max(0) as usize);
-        if width == 0 || !self.steal_window().may_steal(archives) {
+    ) -> Option<Pool> {
+        if !self.steal_window().may_steal(site.id == "archives") {
             return None;
         }
-        let k = &self.memory.knowledge;
-        let bank = funds.cash + funds.temporary;
         // A partial opponent profile can identify a particular threat
         // without establishing the base rate of unknown prizes. Never
         // interpret omitted agendas as evidence of an empty pile.
@@ -258,14 +252,34 @@ impl Seat<'_> {
         if printed < self.view.corp.goal {
             return None;
         }
-        let pool = self.prize_pool(site, bank, clicks, funds.cards)?;
-        if archives && pool.slots < width {
+        self.prize_pool(site, funds.cash + funds.temporary, clicks, funds.cards)
+    }
+
+    fn sample_width(
+        &self,
+        site: &Server,
+        width: i64,
+        via: Option<PrintId>,
+        funds: super::access::Funding,
+        clicks: i64,
+    ) -> Option<Sample> {
+        let rd = site.id == "rd";
+        let size = if rd {
+            self.view.corp.deck.max(0) as usize
+        } else {
+            self.view.corp.hand_size
+        };
+        let width = size.min(width.max(0) as usize);
+        if width == 0 {
             return None;
         }
+        let k = &self.memory.knowledge;
+        let bank = funds.cash + funds.temporary;
+        let pool = self.funded_pool(site, funds, clicks)?;
         let mut known = k.known_hq().take(if rd { 0 } else { size }).count();
         let mut good = pool.held_payable;
         let mut winners = pool.held_wins;
-        for id in k.rd_sample(if rd && !archives { width } else { 0 }) {
+        for id in k.rd_sample(if rd { width } else { 0 }) {
             known += 1;
             if id.card().kind == Kind::Agenda
                 && self
@@ -332,13 +346,7 @@ impl Seat<'_> {
         let prob = 1. - miss * (1. - pool.value(pile, pool.payable, width, pool.placed_payable));
         // A fresh non-prize gives information or a removal opportunity.
         // Closing pressure separately accounts for an imminent win.
-        let info = if archives {
-            0.
-        } else if rd {
-            125.
-        } else {
-            100.
-        } * fresh.sqrt();
+        let info = if rd { 125. } else { 100. } * fresh.sqrt();
         Some(Sample {
             pool,
             reward: (PAYABLE_HIT * prob + (1. - prob) * info).round() as i64,
@@ -1226,6 +1234,18 @@ pub(super) struct Pool {
 }
 
 impl Pool {
+    /// The Corp can deliberately discard misses. Keep the ordinary
+    /// scouting value unless a breach covers more candidate slots than
+    /// all other locations combined, or the winners cannot all fit there.
+    fn archive_win(mut self, hidden: usize) -> Option<f64> {
+        let elsewhere = self.slots.checked_sub(hidden)?;
+        if self.wins == 0 || (hidden <= elsewhere && self.wins <= elsewhere) {
+            return None;
+        }
+        self.pile_odds *= crate::knowledge::DISCARD_ODDS;
+        Some(self.win(Pile::Rd { seen: 0 }, hidden))
+    }
+
     fn win(&self, pile: Pile, width: usize) -> f64 {
         pile.including(width, self.held_wins, |rest| {
             self.value(rest, self.wins, width, self.placed_win)
@@ -1433,6 +1453,67 @@ mod tests {
         v.runner.points = 3;
         let [hq, rd] = hits(&v);
         assert!(hq < rd);
+    }
+
+    #[test]
+    fn blind_archives_prices_one_winning_steal_with_the_money_left_on_arrival() {
+        let mut v = position(Runner, "action");
+        v.corp.identity = Some(id("weyland_consortium_building_a_better_world").unwrap());
+        v.runner.points = 4;
+        let list = List::from([(id("hedge_fund").unwrap(), 42), (id("bellona").unwrap(), 3)]);
+        let site = Server {
+            id: "archives".into(),
+            ..Default::default()
+        };
+        let price = |v: &Observation, cash, temporary, list: &List| {
+            let mut memory = Memory::default();
+            memory.knowledge.observe(v, ARCHITECT, true);
+            assert_eq!(memory.knowledge.unseen_mills(), 0);
+            let ctx = Context {
+                level: ARCHITECT,
+                practice: true,
+                opponent: Some(list),
+                ..Default::default()
+            };
+            Seat::new(v, &memory, ctx).archive_reward(
+                &site,
+                BreachEstimate {
+                    arrival: Some(super::super::access::Funding {
+                        cash,
+                        temporary,
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            )
+        };
+        let mut previous = 0;
+        for hidden in [22, 23, 35, 43] {
+            v.corp.discard = (0..hidden)
+                .map(|i| Seen {
+                    uid: format!("discard-{i}"),
+                    ..Default::default()
+                })
+                .collect();
+            v.corp.deck = 45 - hidden;
+            assert_eq!(price(&v, 4, 0, &list), None);
+            if hidden == 22 {
+                assert_eq!(price(&v, 4, 1, &list), None);
+                continue;
+            }
+            let next = price(&v, 4, 1, &list).unwrap();
+            assert!(next > previous);
+            previous = next;
+        }
+        // Only two other slots remain. Even a Corp that prefers to
+        // keep agendas must have discarded at least one of the three.
+        assert_eq!(previous, PAYABLE_HIT as i64);
+        v.runner.points = 3;
+        assert_eq!(price(&v, 5, 0, &list), None);
+        v.runner.points = 4;
+        let mut partial = list.clone();
+        partial.insert(id("hedge_fund").unwrap(), 41);
+        assert_eq!(price(&v, 5, 0, &partial), None);
     }
 
     #[test]

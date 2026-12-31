@@ -2,6 +2,10 @@
 //! applies to a win, a block, and an ordinary, payable central attack.
 use super::*;
 
+/// Relative to an unseen R&D card. Use the same discount when allocating
+/// hidden stock and when estimating what the Runner can take in Archives.
+pub(crate) const DISCARD_ODDS: f64 = 1. / 3.;
+
 impl Knowledge {
     /// `slots` excludes assigned guards, known prints and staged roots.
     /// An ambiguous remote contributes its expected number of copies.
@@ -129,7 +133,7 @@ fn apportion(slots: usize, hand: usize, agendas: f64, odds: f64) -> (f64, f64) {
 /// for the odds multiplier on deck slots that conserves the expected
 /// stock when discards have one third of those odds.
 fn deck_odds(slots: usize, chosen: usize, agendas: f64) -> f64 {
-    let discount = 1. / 3.;
+    let discount = DISCARD_ODDS;
     let misses = slots as f64 - agendas;
     // If x is the new odds of an agenda in the deck, the expected
     // stock is (slots - chosen)*x/(1+x) + chosen*x/(3+x).

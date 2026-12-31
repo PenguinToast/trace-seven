@@ -1434,7 +1434,7 @@ impl Seat<'_> {
         {
             0
         } else if name == "archives"
-            && let Some(value) = self.milled_reward(site, breach)
+            && let Some(value) = self.archive_reward(site, breach)
         {
             // The known steal and the hidden sample share the same
             // wallet. Never purchase two prizes with that balance.
@@ -4491,7 +4491,7 @@ impl Seat<'_> {
         }
         if let Some(value) = self
             .mill_action(action)
-            .or_else(|| self.direct_milled_breach(action))
+            .or_else(|| self.direct_archive_breach(action))
         {
             return value;
         }

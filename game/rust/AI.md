@@ -729,10 +729,18 @@ and likely installations. A higher expected agenda count in HQ leaves
 fewer copies for the other locations. When enough slots remain to
 identify chosen discards, their estimated agenda odds are one third
 those of a random unseen card. Blind mills retain the deck odds.
-When the Runner can identify cards moved unseen from R&D to Archives,
-the [breach estimate](ai/src/runner/closing.rs) prices the chance of
-one affordable steal across all of them. It reserves grip for known
-hits and the largest trap hits the remaining hidden slots could hold.
+The [Archives estimate](ai/src/runner/closing.rs) prices one affordable
+steal among the cards the Runner saw move unseen from R&D. With a full
+Corp list, Hard also considers how many places remain for a winning
+agenda. It keeps the usual scouting value for chosen discards unless
+Archives covers more eligible hidden slots than all other locations
+combined or the remaining payable winners cannot all fit elsewhere.
+It then estimates the chance of a payable win across the entire
+face-down pile at the lower discard odds. A mixed pile uses the higher
+of these two estimates because both can count the same physical card.
+Neither estimate identifies a hidden card or guarantees passage.
+Hard reserves grip for known hits and the largest trap hits the
+remaining hidden slots could hold.
 That conservative reserve can miss a profitable risk. A free ability
 that trashes its source to breach Archives with an empty root uses
 the same estimate without paying for a run or earning run rewards.

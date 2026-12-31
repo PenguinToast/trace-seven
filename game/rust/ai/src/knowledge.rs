@@ -137,7 +137,7 @@ fn remote(s: &Server) -> bool {
 mod archives;
 mod hq;
 use archives::ArchiveInstall;
-pub(crate) use hq::likelihood;
+pub(crate) use hq::{DISCARD_ODDS, likelihood};
 use trace7_rules::cards::deck_print;
 
 #[derive(Default)]
