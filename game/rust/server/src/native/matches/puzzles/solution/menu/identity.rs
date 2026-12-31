@@ -179,10 +179,12 @@ impl Menu<'_> {
     }
 
     pub(in super::super) fn bind_subject(&self, step: &mut Step, i: usize) -> Option<()> {
-        if let Some(rows) = step.rows() {
-            step.variant = Some(self.row_variant(step, i, rows)?);
-        } else if let Some(variant) = self.placement_variant(step, i) {
+        if let Some(variant) = self.subject(step, i) {
             step.variant = Some(variant);
+        } else if step.rows().is_some() || self.requires_instruction(step, i) {
+            // An invisible grant or unresolved row cannot be substituted
+            // with a weaker historical instruction.
+            return None;
         }
         Some(())
     }
@@ -203,23 +205,30 @@ impl Menu<'_> {
         }
     }
 
-    /// The physical source and the print supplying its ability can differ.
-    /// A single visible button still names a particular printed instruction.
-    /// The same applies to a choice with no current price: adding a charge
-    /// must not turn an earlier answer into consent to pay.
-    pub(super) fn instruction_variant(&self, step: &Step, i: usize) -> Option<String> {
+    fn requires_instruction(&self, step: &Step, i: usize) -> bool {
         let action = &self.actions()[i];
-        let o = &self.seat.offers[i];
         match step.command {
             Command::Ability { .. }
             | Command::Expend { .. }
             | Command::Choice { .. }
-            | Command::Select { .. } => {}
-            Command::Trash { .. } if matches!(action, Action::Trash { .. }) => {}
-            Command::Run { .. } if !matches!(action, Action::Run(_)) => {}
-            Command::Install { .. } if step.credits.is_none() => {}
-            _ => return None,
+            | Command::Select { .. } => true,
+            Command::Trash { .. } => matches!(action, Action::Trash { .. }),
+            Command::Run { .. } => !matches!(action, Action::Run(_)),
+            Command::Install { .. } => step.credits.is_none(),
+            _ => false,
         }
+    }
+
+    /// The physical source and the print supplying its ability can differ.
+    /// A single visible button still names a particular printed instruction.
+    /// The same applies to a choice with no current price. Adding a charge
+    /// must not turn an earlier answer into consent to pay.
+    fn instruction_variant(&self, step: &Step, i: usize) -> Option<String> {
+        if !self.requires_instruction(step, i) {
+            return None;
+        }
+        let action = &self.actions()[i];
+        let o = &self.seat.offers[i];
         let price = self.selection_price(i, &step.command)?;
         if step.credits != price.credits || step.clicks != price.clicks {
             return None;

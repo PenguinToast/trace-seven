@@ -412,16 +412,18 @@ impl Step {
                         && self.clicks.is_none()
                         && self.command.matches(v, a);
                 }
+                // Browser labels omit the ordinary click on basic runs
+                // and plays. A later destination pick has no basic click.
+                let default_clicks = u64::from(matches!(a["kind"].as_str(), Some("run" | "play")));
                 self.credits.is_none_or(|n| {
                     a["creditCost"]
                         .as_i64()
                         .or(a["installCost"].as_i64())
                         .unwrap_or(0)
                         == i64::from(n)
-                }) && self
-                    .clicks
-                    .is_none_or(|n| a["clickCost"].as_u64().unwrap_or(0) == u64::from(n))
-                    && self.command.matches(v, a)
+                }) && self.clicks.is_none_or(|n| {
+                    a["clickCost"].as_u64().unwrap_or(default_clicks) == u64::from(n)
+                }) && self.command.matches(v, a)
             });
         let first = choices.next()?;
         let Some(variant) = &self.variant else {

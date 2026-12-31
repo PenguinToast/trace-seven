@@ -56,6 +56,18 @@ fn record(p: &mut Value, a: &Value, plan: Value) -> Value {
             .unwrap();
         movement["bundle"] = solution::record_bundle(v, index, fields)
             .unwrap_or_else(|| panic!("cannot record {a} with {plan}"));
+        if fields.contains_key("breakPlan") || fields.contains_key("gripBreak") {
+            // These positional scripts predate row selectors. A new menu's
+            // base variant identifies the activation before choosing rows.
+            // The live preview below binds the complete plan separately.
+            assert!(
+                movement
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("variant")
+                    .is_some()
+            );
+        }
     }
     p["decisions"]
         .as_array_mut()

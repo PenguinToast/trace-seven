@@ -170,6 +170,9 @@ impl Menu<'_> {
         }
         // A full shortcut and its direct activation share a selector.
         // Refuse to save if the selector still names multiple choices.
+        if detailed.variant.is_some() {
+            return None;
+        }
         detailed.variant = Some(self.offer_variant(&detailed, i)?);
         self.names_offer(&detailed, i).then_some(detailed)
     }
@@ -272,46 +275,18 @@ impl Menu<'_> {
         use Command::*;
         let v = &self.seat;
         let o = v.offers.get(i)?;
-        let g = self.game.trusted_game();
-        let a = &self.actions()[i];
         if o.auto_break {
             return self.break_command(i, None);
         }
         let command = self.portable_command(i, distinguish)?;
         let mut step = Step::new(v.side, command);
-        let terms = g.action_terms(a);
         match &step.command {
             Pay { .. } | Bid { .. } => step.credits = Some(o.amount?.try_into().ok()?),
-            Install { .. }
-            | Advance { .. }
-            | Rez { .. }
-            | Score { .. }
-            | Expend { .. }
-            | Play { .. }
-            | Run { .. }
-            | Ability { .. }
-            | Choice { .. }
-            | Trash { .. } => {
-                // Corp click-then-pay actions commit only a click until
-                // a target is selected. The activation does not spend credits.
-                let deferred = v.side == Side::Corp
-                    && o.direct_ability()
-                        .is_some_and(|a| matches!(a.cost, cards::Cost::ClickThenPay(_)));
-                if !deferred
-                    && (terms.credits.is_some()
-                        || o.credit_cost != 0
-                        || matches!(step.command, Install { .. }))
-                {
-                    step.credits = Some(self.price(i, o, &step.command).try_into().ok()?);
-                }
-                // The portable format leaves a single ordinary action click
-                // implicit. Partial breaks quote their clicks separately.
-                step.clicks = terms.clicks.filter(|&n| n != 1);
-                if matches!(a, Action::Run(_)) && step.credits == Some(0) {
-                    step.credits = None;
-                }
+            _ => {
+                let price = self.selection_price(i, &step.command)?;
+                step.credits = price.credits;
+                step.clicks = price.clicks;
             }
-            _ => {}
         }
         Some(step)
     }

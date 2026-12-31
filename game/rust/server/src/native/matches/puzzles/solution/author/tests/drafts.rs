@@ -596,8 +596,8 @@ fn appending_to_an_unversioned_copy_line_keeps_both_explicit_passes() {
 }
 
 #[test]
-fn the_same_recorded_pump_can_identify_different_copied_abilities_by_edition() {
-    let mut recorded = None;
+fn copied_pumps_with_identical_legacy_modes_bind_the_selected_grant_in_each_edition() {
+    let mut recorded: Option<Value> = None;
     for version in [12, CURRENT_TIMING] {
         let mut p = starter();
         p["solutionVersion"] = version.into();
@@ -633,7 +633,17 @@ fn the_same_recorded_pump_can_identify_different_copied_abilities_by_edition() {
         let after = apply(&mut p, json!({"key":button}));
         let step = p["moves"].as_array().unwrap().last().unwrap();
         assert_eq!(step["mode"], "pump");
-        assert_eq!(recorded.get_or_insert_with(|| step.clone()), step);
+        assert!(step["variant"].is_string());
+        if let Some(mut other) = recorded.replace(step.clone()) {
+            assert_ne!(other["variant"], step["variant"]);
+            let mut swapped = p.clone();
+            let steps = swapped["moves"].as_array_mut().unwrap();
+            *steps.last_mut().unwrap() = other.clone();
+            let valid = steps.len() - 1;
+            assert_eq!(record(&swapped)["validCount"], valid);
+            other["variant"] = step["variant"].clone();
+            assert_eq!(&other, step);
+        }
         assert_eq!(
             after["view"]["runner"]["credits"],
             if version == 12 { 7 } else { 6 }
@@ -655,8 +665,16 @@ fn copied_boost_records_the_recipient_mode_and_reopens_old_scripts() {
         let after = apply(&mut p, json!({"key":button}));
         assert_eq!(p["moves"][1]["mode"], "pump");
         assert_eq!(record(&p)["view"], after["view"]);
-        // A pre-13 script also recorded explicit passes for Corroder.
+        // A pre-13 script had no grant selector and also recorded
+        // explicit passes for Corroder.
         p["solutionVersion"] = json!(12);
+        assert!(
+            p["moves"][1]
+                .as_object_mut()
+                .unwrap()
+                .remove("variant")
+                .is_some()
+        );
         let offset = if print == "corroder" { 2 } else { 0 };
         if print == "corroder" {
             p["moves"][1].as_object_mut().unwrap().remove("mode");
