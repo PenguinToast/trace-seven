@@ -200,6 +200,9 @@ R&D size stay the same and the Runner is still able to pay for the run,
 it can spend a spare click looking for new protection. It checks that
 the list still has an answer, the Runner’s credits are holding steady
 or increasing, and the agenda can still win next turn if left alone.
+With only two or three cards left in R&D, it can still look for help
+if it can account for every remaining card and none is an agenda.
+It keeps a card for the mandatory draw before it can score.
 
 Hard Runner can plan to trash a rezzed upgrade that moves a possible
 agenda before access, even without the Corp’s decklist. It budgets for

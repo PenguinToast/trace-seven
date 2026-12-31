@@ -19,6 +19,12 @@ pub(super) fn recycler(d: &Definition) -> Option<usize> {
     d.archive_recovery().map(|(_, n)| usize::from(n))
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DrawPurpose {
+    Optional,
+    BreakWithdrawalCycle,
+}
+
 impl Seat<'_> {
     /// A free draw can remove cover from a known winning access. Compare
     /// single access and the Runner's current multiaccess separately.
@@ -70,6 +76,14 @@ impl Seat<'_> {
     }
 
     pub(crate) fn safe_optional_draw(&self, n: u8, mandatory: i64) -> bool {
+        self.safe_draw(n, mandatory, DrawPurpose::Optional)
+    }
+
+    pub(super) fn safe_draw_for_protection(&self) -> bool {
+        self.safe_draw(1, 0, DrawPurpose::BreakWithdrawalCycle)
+    }
+
+    fn safe_draw(&self, n: u8, mandatory: i64, purpose: DrawPurpose) -> bool {
         let count = i64::from(n);
         let c = &self.view.corp;
         let room = c.limit - c.hand_size as i64 - mandatory;
@@ -88,21 +102,32 @@ impl Seat<'_> {
         {
             return false;
         }
-        if (room < count || c.deck <= 5)
-            && let Some(pool) = self.remaining_corp_deck()
+        let seeking_protection = purpose == DrawPurpose::BreakWithdrawalCycle;
+        if !seeking_protection && room >= count && c.deck > 5 {
+            return true;
+        }
+        let Some(pool) = self.remaining_corp_deck() else {
+            return !seeking_protection;
+        };
+        if seeking_protection && !pool.keys().any(|&id| race::answer(id)) {
+            return false;
+        }
+        let agendas = pool
+            .iter()
+            .filter(|(id, _)| id.card().kind == Kind::Agenda)
+            .map(|(_, n)| i64::from(*n))
+            .sum::<i64>();
+        // Repeated withdrawals consume every mandatory draw. With no agendas
+        // left to expose, spend the extra buffer to look for protection.
+        // The scoring turn and its mandatory draw are still reserved.
+        if c.deck <= count + 2 && !(seeking_protection && agendas == 0) {
+            return false;
+        }
+        if room < count
+            && (self.hand.iter().any(agenda) || self.clicks == 0)
+            && agendas * (3 + self.pressure_on_draw()) >= c.deck
         {
-            let agendas = pool
-                .iter()
-                .filter(|(id, _)| id.card().kind == Kind::Agenda)
-                .map(|(_, n)| i64::from(*n))
-                .sum::<i64>();
-            if c.deck <= count + 2
-                || room < count
-                    && (self.hand.iter().any(agenda) || self.clicks == 0)
-                    && agendas * (3 + self.pressure_on_draw()) >= c.deck
-            {
-                return false;
-            }
+            return false;
         }
         true
     }

@@ -114,7 +114,6 @@ impl Seat<'_> {
             || self.opponent.is_none()
             || self.clicks < 2
             || v.corp.distinct_actions.is_some()
-            || !self.safe_optional_draw(1, 0)
             || self.spends_last_turns(1)
             || self.exposes_top(1)
         {
@@ -139,7 +138,7 @@ impl Seat<'_> {
                 p.rezzed && !p.suppressed && crate::runner::access_trace::escape(p).is_some()
             })
             || !self.contest_within(site, id, guard, self.runner_turn_clicks() - 1)
-            || !self.remaining_corp_deck()?.keys().any(|&p| race::answer(p))
+            || !self.safe_draw_for_protection()
         {
             return None;
         }

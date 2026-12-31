@@ -408,8 +408,27 @@ fn convert_single_net_to_core_but_leave_a_lethal_hit_intact() {
 }
 
 #[test]
+fn a_thin_deck_needs_an_answer_and_no_agendas_to_spend_the_draw_reserve() {
+    for (first, other, can_draw) in [
+        ("wall_of_static", "hedge_fund", true),
+        ("wall_of_static", "project_vitruvius", false),
+        ("adonis_campaign", "hedge_fund", false),
+    ] {
+        let mut t = setup();
+        t.game.corp.deck.clear();
+        t.top(first);
+        t.top(other);
+        t.own = super::super::office::pool(&[(first, 1), (other, 1)]);
+        corp(&t, |s| {
+            assert!(!s.safe_optional_draw(1, 0));
+            assert_eq!(s.safe_draw_for_protection(), can_draw, "{other}");
+        });
+    }
+}
+
+#[test]
 fn use_a_spare_click_for_new_protection_after_consecutive_withdrawals() {
-    for discounted in [false, true] {
+    for (discounted, reserves) in [(false, 4), (true, 4), (true, 2), (true, 1), (true, 0)] {
         let mut t = setup();
         if discounted {
             t.identity("reboot_gandiva_therapeutics_tailored_security");
@@ -417,7 +436,7 @@ fn use_a_spare_click_for_new_protection_after_consecutive_withdrawals() {
         t.game.runner.credits = 2;
         t.game.corp.points = t.game.goal - 1;
         t.game.corp.credits = 6;
-        t.game.corp.deck.truncate(4);
+        t.game.corp.deck.truncate(reserves);
         let shield = t.live("reboot_the_sisters", "new");
         let site = t.site(shield);
         t.live("reboot_mastiff", &site);
@@ -428,7 +447,7 @@ fn use_a_spare_click_for_new_protection_after_consecutive_withdrawals() {
             ("reboot_the_sisters", 1),
             ("reboot_mastiff", 1),
             ("wall_of_static", 1),
-            ("hedge_fund", 4),
+            ("hedge_fund", reserves as u16),
         ]);
         for _ in 0..2 {
             assert_eq!(t.act().server.as_ref(), Some(&site));
@@ -453,7 +472,12 @@ fn use_a_spare_click_for_new_protection_after_consecutive_withdrawals() {
             assert_eq!(t.pick().card, t.handle(agenda));
         }
         t.game.corp.clicks = 3;
-        assert_eq!(t.act().kind, "draw");
+        if reserves == 0 {
+            // Keep the mandatory draw that buys the scoring turn.
+            assert_eq!(t.pick().card, t.handle(agenda));
+            continue;
+        }
+        assert_eq!(t.act().kind, "draw", "{discounted} {reserves}");
         let moves = [t.act().id, t.pick().id];
         assert!(
             moves.contains(&id("project_vitruvius").ok()),
