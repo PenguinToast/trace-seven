@@ -11,8 +11,8 @@
   width: 100%;
   height: 100%;
 }
-/* Paint the tint and the short stripe together. The original image
-   needs no filter, and action and encounter outlines stay clear. */
+/* A 1px navy edge separates the copper stripe from the art. Paint it
+   with the uniform tint, below counters and inside the action rim. */
 :is(.cardart, .hostArt)[data-facedown]::after {
   --band: clamp(4px, 7%, 10px) 63%;
   content: '';
@@ -20,15 +20,16 @@
   inset: 0;
   pointer-events: none;
   background:
-    repeating-linear-gradient(48deg, #102442 0 4.5px, #bde4ff 4.5px 7.5px) left bottom / var(--band) no-repeat,
-    linear-gradient(transparent, #0c3c8852 22%);
+    linear-gradient(90deg, transparent calc(100% - 1px), #06162c 0) left bottom / var(--band) no-repeat,
+    repeating-linear-gradient(48deg, #06162c 0 4.5px, #db986a 4.5px 7.5px) left bottom / var(--band) no-repeat,
+    #0c3c8866;
 }
 .hostArt[data-facedown]::after { --band: 3px 85%; }
-.tokenSummaryItem[data-stat='facedown'] { --accent: #bde4ff; }
+.tokenSummaryItem[data-stat='facedown'] { --accent: #f4fbff; }
 .token[data-stat='facedown'] {
-  --accent: #102442;
-  background: #bde4ff;
-  border-color: #081a32;
+  --accent: #06162c;
+  background: #f4fbff;
+  border-color: var(--accent);
   border-radius: 0 calc(.35 * var(--unit)) 0 4px;
   margin-right: auto;
   padding: 0;
