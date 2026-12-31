@@ -224,6 +224,34 @@ on the same rules, the baseline and each single-seat substitution finished
 the same 16 deals with two Corp and 14 Runner wins each. No changed traces,
 faults or turn limits in 48 games. This small panel gives no strength estimate.
 
+### Copper stripes and full blue tint · December 31, 2026
+
+The new styling matched the approved preview pixel for pixel on an idle
+desktop board and with Rez controls visible on desktop and phone.
+Both seats passed the facedown marker walkthrough below on all 45 Chromium
+and 35 WebKit profiles, including all ten iPhone Duo layouts and short
+landscape phones. This included rez and derez animations, counters,
+hosted cards, previews, Archives, the Field Guide and 240 rig drags.
+WebKit used mouse input for drags. All profiles were emulated.
+
+The 46 focused tests, release note history, `npm run check` and
+`npm run build:browser` passed. The restarted local server served both
+browser files at their expected hashes.
+
+Compared the fade at `56f527193` with the copper stripe and 40% blue tint
+using the six-server Chromium setup below. Each viewport had two batches
+of five fresh pages per style, alternating order and reversing the starting
+style in the second batch.
+
+| Viewport | Median first render, fade → copper | Median update, fade → copper | Median paint per update, fade → copper |
+| --- | --- | --- | --- |
+| 1440×900 | 222.1 → 231.2 ms | 17.35 → 17.05 ms | 1.95 → 1.88 ms |
+| 390×844 | 213.4 → 212.4 ms | 11.70 → 11.70 ms | 1.46 → 1.44 ms |
+
+Desktop first render varied by batch. Copper took 16.1 ms longer in the
+first and 3.4 ms less in the second at the median. Neither style repainted
+in any of the 40 idle samples.
+
 ### Facedown card markers · December 31, 2026
 
 Both seats passed a local table walkthrough on 45 Chromium and 35 WebKit
