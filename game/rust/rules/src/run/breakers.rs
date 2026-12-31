@@ -1375,7 +1375,10 @@ impl Game {
     /// card accessed from a hidden zone moved during a cost reaction.
     pub(super) fn interaction_target(&self, ice: Uid) -> Option<&Piece> {
         let run = self.run.as_ref()?;
-        if run.phase != Window::EncounterIce || run.ice != Some(ice) || run.redirecting.is_some() {
+        if run.phase != Window::EncounterIce
+            || run.ice != Some(ice)
+            || run.traversal_redirect().is_some()
+        {
             return None;
         }
         if run.temporary_ice().is_some() {

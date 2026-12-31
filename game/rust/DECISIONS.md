@@ -222,6 +222,10 @@ During a [forced encounter](rules/src/run/forced.rs) the caller lends
 priority to a child and suspends its entire encounter together. Ending the
 child restores the caller’s row identities, unspent allowances and trigger
 parent. Run-wide boosts and the fact that a row broke survive the handoff.
+The attacked server changes immediately on a redirect. Its pending movement
+displaces the original encounter only after all forced encounters return.
+Until then a breaker can pay for and select the current encounter’s rows,
+even when it is facing the same physical ice again.
 A separately fired subroutine borrows priority without starting an encounter.
 When loading a save that predates explicit owners, [recovery](rules/src/run/owner.rs)
 uses the queue depth of each suspension to find the run and then the

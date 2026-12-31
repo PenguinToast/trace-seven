@@ -1432,6 +1432,16 @@ impl Run {
         !self.forced.is_empty()
     }
 
+    /// The redirect belongs to traversal. A forced encounter keeps its own
+    /// ice and paid window until it returns, even on the very same ice.
+    fn traversal_redirect(&self) -> Option<reroute::Arrival> {
+        if self.forced_encounter() {
+            None
+        } else {
+            self.redirecting
+        }
+    }
+
     /// A nested breach keeps the original attack and its break history.
     /// An off-run breach inherits neither, even if a run is suspended.
     pub(crate) fn attack(&self) -> Option<&Self> {
@@ -1504,8 +1514,7 @@ impl Run {
     fn redirected_window(&self) -> bool {
         self.in_priority
             && self.phase.paid().is_some()
-            && self.forced.is_empty()
-            && matches!(self.redirecting, Some(reroute::Arrival::Approach))
+            && matches!(self.traversal_redirect(), Some(reroute::Arrival::Approach))
     }
 
     /// A paid ability can invalidate the ice being approached or encountered
@@ -2701,10 +2710,7 @@ pub fn resume(g: &mut Game) -> Result<bool> {
             return Ok(true);
         }
     }
-    if active(g)?.redirecting.is_some()
-        && active(g)?.phase != RunEnd
-        && active(g)?.forced.is_empty()
-    {
+    if active(g)?.traversal_redirect().is_some() && active(g)?.phase != RunEnd {
         if active(g)?.redirected_window() {
             automation::pin(g)?;
             return Ok(false);

@@ -1004,6 +1004,41 @@ fn a_paid_strength_grant_belongs_to_the_recipient_even_if_the_grantor_leaves() {
     }
 }
 
+#[test]
+fn a_pending_redirect_leaves_the_forced_encounters_own_rows_live() {
+    let (mut g, ice, rig) = position("lionsmane", &["carmen"], 10);
+    begin(&mut g, false, false);
+    reroute::redirect_outside(&mut g, "archives").unwrap();
+    assert!(g.interaction_target(ice).is_none());
+
+    // A second pass trigger encounters the same physical ice before
+    // traversal resumes. Neither payments nor row IDs belong to the caller.
+    forced::encounter_ice(&mut g, ice).unwrap();
+    g.settle().unwrap();
+    let source = rig[0];
+    let mut selected = restore(&g);
+    selected
+        .apply_break(pump(&selected, source), &selected.uid(ice), vec![2])
+        .unwrap();
+    assert_eq!(broken(&selected), [2]);
+    assert_eq!(selected.runner.credits, 7);
+
+    for mut game in [restore(&g), g] {
+        game.apply(full(&game, source).unwrap()).unwrap();
+        assert_eq!(broken(&game), [0, 1, 2]);
+        assert_eq!(game.runner.credits, 5);
+        let run = active(&game).unwrap();
+        assert!(run.forced[0].encounter.subs.iter().all(|row| !row.broken));
+        for _ in 0..2 {
+            game.apply(Continue).unwrap();
+        }
+        let run = active(&game).unwrap();
+        assert!(!run.forced_encounter());
+        assert_eq!(run.server, "archives");
+        assert!(game.interaction_target(ice).is_none());
+    }
+}
+
 /// :408 · Gold Farmer can remove the credits for the next row.
 #[test]
 fn gold_farmer_interrupts_a_full_break_before_the_second_charge() {

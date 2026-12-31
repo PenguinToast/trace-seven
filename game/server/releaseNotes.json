@@ -2993,5 +2993,12 @@
     "changes": [
       "In Hard Skirmish, the Runner bot can now wait for the Corp’s mandatory draw when R&D is empty, even if an advanced card stays facedown and unchanged in a remote server."
     ]
+  },
+  {
+    "id": "redirected-run-breaks",
+    "title": "Breaking subroutines during a redirect",
+    "changes": [
+      "If a run is redirected and the Runner must encounter ice before moving on, breaking its subroutines no longer causes an error."
+    ]
   }
 ]

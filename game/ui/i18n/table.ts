@@ -17,6 +17,26 @@ const lockdown = ['Confinament', 'Absperrung', 'Bloqueo', 'Urgence', 'Lockdown',
 const sameOrder = (s: string) => [s, s, s, s, s, s, s, s, s, s, s, s] as const
 
 export const table = messages({
+  'Breaking subroutines during a redirect': [
+    'Trencar subrutines durant un desviament', 'Subroutinen beim Umleiten ausschalten', 'Romper subrutinas durante un desvío',
+    'Neutraliser des routines lors d’une redirection', 'Infrangere subroutine durante una deviazione', 'ランの行き先変更時のサブルーチンのブレイク',
+    '런 경로 변경 중 서브루틴 깨기', 'Łamanie poleceń podczas przekierowania', 'Quebrar sub-rotinas durante um desvio',
+    'Взлом подпрограмм при смене цели забега', '潜袭改道时破解子进程', '潛襲改道時破解子進程',
+  ],
+  'If a run is redirected and the Runner must encounter ice before moving on, breaking its subroutines no longer causes an error.': [
+    'Si es desvia una incursió i el Runner s’ha d’enfrontar a un gel abans de continuar, trencar-ne les subrutines ja no provoca cap error.',
+    'Wird ein Run umgeleitet und muss der Runner einer ICE begegnen, bevor er fortfahren kann, führt das Ausschalten ihrer Subroutinen nicht mehr zu einem Fehler.',
+    'Si se desvía una incursión y el Runner debe enfrentarse a un hielo antes de continuar, romper sus subrutinas ya no provoca un error.',
+    'Si un piratage est redirigé et que le Runner doit rencontrer une glace avant de poursuivre, neutraliser ses routines ne provoque plus d’erreur.',
+    'Se un’incursione viene deviata e il Runner deve incontrare un ICE prima di proseguire, infrangerne le subroutine non causa più un errore.',
+    'ランの行き先が変わり、先に進む前にアイスとの強制エンカウントが発生したとき、そのアイスのサブルーチンをブレイクしてもエラーが起きなくなりました。',
+    '런의 경로가 바뀌어 러너가 계속 진행하기 전에 아이스와 강제로 대치하게 되더라도, 이제 그 아이스의 서브루틴을 깰 때 오류가 발생하지 않습니다.',
+    'Jeśli włam zostanie przekierowany i Runner musi napotkać lód, zanim ruszy dalej, łamanie poleceń tego lodu nie powoduje już błędu.',
+    'Se um corre for desviado e o Runner tiver que encontrar um gelo antes de prosseguir, quebrar as sub-rotinas desse gelo não causa mais erro.',
+    'Если забег меняет цель и Бегущий вынужден столкнуться со льдом, прежде чем продолжить забег, взлом подпрограмм этого льда больше не вызывает ошибку.',
+    '潜袭改道后，如果潜袭者必须先遭遇一道防火墙才能继续前进，破解该防火墙的子进程时就不会再出现错误。',
+    '潛襲改道後，如果潛襲者必須先遭遇一道防火牆才能繼續前進，破解該防火牆的子進程時就不會再出現錯誤。',
+  ],
   'Waiting for the mandatory draw': [
     'Esperar el robatori obligatori', 'Auf das obligatorische Kartenziehen warten', 'Esperar al robo obligatorio',
     'Attendre la pioche obligatoire', 'Aspettare la pesca obbligatoria', '強制ドローを待つ',
