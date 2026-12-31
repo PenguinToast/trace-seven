@@ -1547,6 +1547,60 @@ impl Seat<'_> {
         }
         self.runner_install_value(id, from, fee, previous)
     }
+
+    /// Does the new copy add to this rig without giving up another tool?
+    /// Deliberate replacements are evaluated separately.
+    fn adds_to_rig(&self, id: PrintId, d: &Definition) -> bool {
+        let c = id.card();
+        matches!(c.kind, Kind::Program | Kind::Hardware | Kind::Resource)
+            && (!self.installed(&c.id) || self.stacks_engine(id, d))
+            && (!c.has_subtype("console")
+                || !self
+                    .rig()
+                    .any(|p| printed(p).is_some_and(|p| p.has_subtype("console"))))
+    }
+
+    /// Previewing a successful-run reward must not recursively plan another
+    /// run. Only score the purchase once the actual grip choices arrive.
+    pub(crate) fn reward_install_price(
+        &self,
+        id: PrintId,
+        discount: i16,
+    ) -> Option<(i64, crate::accounts::InstallSpend)> {
+        let change = self.grip_install(id);
+        if !self.adds_to_rig(id, definition(id)?)
+            || self.install_damage(id) >= self.hand.len() as i64
+            || id.card().kind == Kind::Program && change.space() < 0
+        {
+            return None;
+        }
+        change
+            .price(discount.into(), None)
+            .filter(|(due, _)| *due <= self.credits)
+    }
+
+    /// A mode commits to an install, not to a particular card. Rank the
+    /// offered grip copies again after any draws or intervening effects.
+    pub(crate) fn run_reward_install(&self, a: &Offer) -> Option<i64> {
+        use trace7_rules::cards::modes::Reward;
+        let menu = Self::success_menu(self.view.focus.as_ref()?.id)?;
+        let discount = menu.choices.iter().find_map(|entry| match entry.reward {
+            Reward::Install { discount } => Some(discount),
+            _ => None,
+        })?;
+        let id = self
+            .hand
+            .iter()
+            .find(|p| Some(&p.uid) == a.card.as_ref())?
+            .id?;
+        let Some((price, paid)) = self.reward_install_price(id, discount) else {
+            // A mandatory picker can outlive every useful target.
+            return Some(-self.install_damage(id));
+        };
+        // Even a marginal addition beats a redundant copy here.
+        Some(self.value_purchase(id, price, paid)?.value.max(1))
+    }
+
     fn runner_install_value(
         &self,
         id: PrintId,
@@ -1554,15 +1608,7 @@ impl Seat<'_> {
         fee: i64,
         previous: Option<&crate::accounts::InstallSpend>,
     ) -> Option<InstallQuote> {
-        let c = id.card();
-        let d = definition(id)?;
-        if !matches!(c.kind, Kind::Program | Kind::Hardware | Kind::Resource)
-            || self.installed(&c.id) && !self.stacks_engine(id, d)
-            || c.has_subtype("console")
-                && self
-                    .rig()
-                    .any(|p| printed(p).is_some_and(|p| p.has_subtype("console")))
-        {
+        if !self.adds_to_rig(id, definition(id)?) {
             return None;
         }
         let (cash, paid) = self.install_price(id, from, None, previous)?;
@@ -1570,6 +1616,16 @@ impl Seat<'_> {
         if price > self.credits {
             return None;
         }
+        self.value_purchase(id, price, paid)
+    }
+
+    fn value_purchase(
+        &self,
+        id: PrintId,
+        price: i64,
+        paid: crate::accounts::InstallSpend,
+    ) -> Option<InstallQuote> {
+        let d = definition(id)?;
         let play = Offer {
             kind: OfferKind::Play,
             id: Some(id),
@@ -1577,7 +1633,7 @@ impl Seat<'_> {
             ..Default::default()
         };
         Some(InstallQuote {
-            value: self.with_payment(&paid, |s| s.play_value(&play, c, d)),
+            value: self.with_payment(&paid, |s| s.play_value(&play, id.card(), d)),
             price,
             paid,
         })

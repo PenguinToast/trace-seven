@@ -470,6 +470,57 @@ fn portable_bypass_opens_a_central_before_spending_clicks_on_more_cards() {
     }
 }
 
+fn discounted_install(rig: &[&str], targets: [&str; 2]) -> Pilot {
+    let mut p = access_position(json!({
+        "rig":rig,
+        "runner":{"hand":["bahia_bands",targets[0],targets[1]]}
+    }));
+    p.game.rig[0].power = 1;
+    let original = p.game.rig[0].uid;
+    p.choose(|a| a.kind == "play" && a.id == id("bahia_bands").ok());
+    // Keep the implant out of the breach so its counter cannot be spent.
+    p.choose(|a| a.mode.as_deref() == Some("archives"));
+    settle(&mut p);
+    assert!(p.game.rig.iter().any(|c| c.uid == original && c.power == 1));
+    p
+}
+
+#[test]
+fn a_run_reward_installs_the_useful_grip_card_in_either_order() {
+    let implant = "wake_implant_v2a_jrj";
+    for targets in [[implant, "carmen"], ["carmen", implant]] {
+        let p = discounted_install(&[implant], targets);
+        assert!(p.game.rig.iter().any(|c| c.id.name() == "carmen"));
+        // Two draws and one install. Replacing the implant would also deal damage.
+        assert_eq!(p.game.runner.hand.len(), 3);
+    }
+}
+
+#[test]
+fn a_run_reward_distinguishes_replacing_a_unique_card_from_stacking_access() {
+    let implant = "wake_implant_v2a_jrj";
+    for (second, adds) in [("docklands_pass", false), ("r_d_interface", true)] {
+        let p = discounted_install(&[implant, second], [implant, second]);
+        assert_eq!(p.game.rig.len(), 2 + usize::from(adds));
+        assert_eq!(p.game.runner.hand.len(), 4 - usize::from(adds));
+    }
+}
+
+#[test]
+fn a_discount_cannot_make_install_damage_safe_with_an_empty_grip() {
+    let mut p = access_position(json!({
+        "runner":{"hand":["bahia_bands","wake_implant_v2a_jrj"]}
+    }));
+    p.game.runner.tags = 1;
+    p.game.runner.deck.clear();
+    p.choose(|a| a.kind == "play" && a.id == id("bahia_bands").ok());
+    p.choose(|a| a.mode.as_deref() == Some("archives"));
+    settle(&mut p);
+    assert_eq!(p.game.runner.tags, 0);
+    assert_eq!(p.game.runner.hand.len(), 1);
+    assert!(p.game.rig.is_empty() && p.game.winner.is_none());
+}
+
 #[test]
 fn install_before_loading_a_wider_breach_from_another_central() {
     let mut p = probe(

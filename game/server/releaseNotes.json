@@ -3014,5 +3014,12 @@
     "changes": [
       "The puzzle editor now remembers which host you chose for an install and which ability you used when accessing a card."
     ]
+  },
+  {
+    "id": "runner-install-rewards",
+    "title": "Discounted installs",
+    "changes": [
+      "On Hard, the Runner bot now avoids using a successful run’s install discount to replace a card with another copy."
+    ]
   }
 ]

@@ -17,6 +17,26 @@ const lockdown = ['Confinament', 'Absperrung', 'Bloqueo', 'Urgence', 'Lockdown',
 const sameOrder = (s: string) => [s, s, s, s, s, s, s, s, s, s, s, s] as const
 
 export const table = messages({
+  'Discounted installs': [
+    'Instal·lacions amb descompte', 'Günstiger installieren', 'Instalaciones con descuento',
+    'Réductions à l’installation', 'Installazioni scontate', 'インストールコストの軽減',
+    '설치 비용 할인', 'Zniżki na instalację', 'Instalações com desconto',
+    'Скидки на установку', '安装折扣', '安裝折扣',
+  ],
+  'On Hard, the Runner bot now avoids using a successful run’s install discount to replace a card with another copy.': [
+    'En mode Difícil, la IA del Runner ara evita fer servir el descompte d’una incursió reeixida per substituir una carta instal·lada per una altra còpia de la mateixa carta.',
+    'Auf „Schwer“ vermeidet es die Runner-KI jetzt, mit dem Installationsrabatt eines erfolgreichen Runs eine Karte durch ein weiteres Exemplar derselben Karte zu ersetzen.',
+    'En Difícil, la IA del Runner ahora evita usar el descuento de una incursión con éxito para sustituir una carta instalada por otra copia de la misma carta.',
+    'Au niveau Difficile, l’IA du Runner évite désormais d’utiliser la réduction obtenue lors d’un piratage réussi pour remplacer une carte installée par un autre exemplaire de cette carte.',
+    'A livello Difficile, l’IA del Runner ora evita di usare lo sconto ottenuto con un’incursione riuscita per sostituire una carta installata con un’altra copia della stessa carta.',
+    '上級では、ランナーのAIがラン成功時のインストールコスト軽減を使って、インストール済みのカードを同名のカードに入れ替えるのを避けるようになりました。',
+    '어려움 난이도에서 러너 AI는 이제 런 성공으로 받은 설치 비용 할인으로 이미 설치한 카드를 같은 카드로 교체하는 일을 피합니다.',
+    'Na trudnym poziomie SI Runnera unika teraz wykorzystywania zniżki za udany włam do zastępowania zainstalowanej karty drugą kopią tej samej karty.',
+    'No nível Difícil, a IA do Runner agora evita usar o desconto de um corre bem-sucedido para substituir uma carta instalada por outra cópia da mesma carta.',
+    'На сложном уровне ИИ Бегущего теперь старается не тратить скидку за успешный забег на замену установленной карты другой копией той же карты.',
+    '在困难难度下，潜袭者 AI 现在会避免用潜袭成功获得的安装折扣，将已安装的牌换成另一张同名牌。',
+    '在困難難度下，潛襲者 AI 現在會避免用潛襲成功獲得的安裝折扣，將已安裝的牌換成另一張同名牌。',
+  ],
   'Recording puzzle solutions': [
     'Enregistrament de solucions als reptes', 'Rätsellösungen aufzeichnen', 'Grabación de soluciones de retos',
     'Enregistrement des solutions d’énigmes', 'Registrare le soluzioni degli enigmi', 'パズルの解答の記録',

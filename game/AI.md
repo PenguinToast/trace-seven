@@ -502,6 +502,10 @@ Compare the ice, run, remaining accesses and board. Ignore new handles on interc
 
 The Hard Runner [prices the destination](rust/ai/src/runner.rs) it expects to reach. When visible ice would redirect the run outside Archives, charge for the launch and outer ice once, then price the way into Archives. When a trace can cut the number of accesses, [budget the defense](rust/ai/src/runner/trace_passage.rs) across the run. Count extra accesses and installed roots before deciding whether any cards remain accessible. A successful run can still earn a reward or replace the breach. The [route tests](rust/ai/src/runner/fixtures/actions/boundary.rs) cover those incentives, bypasses and affordable trace bids.
 
+### Discounted installs after a successful run
+
+The Runner [checks the rig](rust/ai/src/runner/development.rs) before choosing an install reward and again when picking a card from the grip. A draw can change the options between choices. The Runner checks the discounted price, free memory after the card leaves the grip and whether it can survive damage from the install. It then values each offered copy at the price it would pay. A second interface can add accesses, while replacing a unique card can lose its counters and trigger damage again.
+
 ### Shared virus counters
 
 For an upcoming breach, compare eligible initiators independently. Count a shared balance for the program using it, including when the program has no counters of its own. When a purge is possible, first apply protection to each physical holder. A donor on Progenitor can therefore keep one counter for several effects while supplying just one counter to spend. An ongoing run uses its actual source, and an access already awarded stays in that breach’s quota.

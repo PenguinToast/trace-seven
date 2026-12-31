@@ -23,14 +23,11 @@ impl Seat<'_> {
             Reward::RemoveTags(1..) if r.tags > 0 => 120,
             Reward::Draw(1..) if r.deck > 0 && r.draw_limit != Some(0) => 100,
             Reward::Install { discount }
-                if self.hand.iter().filter_map(|p| p.id).any(|id| {
-                    let face = id.card();
-                    matches!(face.kind, Kind::Hardware | Kind::Program | Kind::Resource)
-                        && self
-                            .install_price(id, InstallFrom::Standard(discount.into()), None, None)
-                            .is_some_and(|(due, _)| due <= r.credits)
-                        && !self.installed(&face.id)
-                }) =>
+                if self
+                    .hand
+                    .iter()
+                    .filter_map(|p| p.id)
+                    .any(|id| self.reward_install_price(id, discount).is_some()) =>
             {
                 70
             }
@@ -716,7 +713,9 @@ impl Seat<'_> {
         }
         if !self.corp()
             && purpose == Some(PickPurpose::Install)
-            && let Some(score) = self.end_turn_install(a)
+            && let Some(score) = self
+                .run_reward_install(a)
+                .or_else(|| self.end_turn_install(a))
         {
             return Some(score);
         }
