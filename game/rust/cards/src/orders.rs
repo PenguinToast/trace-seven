@@ -1061,11 +1061,22 @@ pub enum Counter {
     Power,
 }
 
+/// Before placement an installation can still await a destination,
+/// replacement or funding. Once placed, a same-server instruction owns
+/// the site even if the installed card moves. Earlier saves only named
+/// the incoming card.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum InstallSite {
+    Incoming(u32),
+    Bound { site: crate::selection::Site },
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Origin {
     Hand,
     /// The previous successful install fixes the site for each later one.
-    HandTogether(Option<u32>),
+    HandTogether(Option<InstallSite>),
     /// The chosen card may protect this server but not enter its root.
     HandExceptRoot(crate::selection::Site),
     Top(u8),

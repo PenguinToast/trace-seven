@@ -124,7 +124,9 @@ pub(crate) const CARDS: crate::Definitions = &[
             turn_limits: &[TurnLimit::new("Second install", Usage::Source)],
             modifiers: &[Modifier::RemoteLimit(2)],
             triggers: &[crate::on_subject(Event::FirstRemoteInstall, |installed| {
-                selection(Selection::InstallInOtherRemote(installed))
+                selection(Selection::InstallInOtherRemote(
+                    crate::orders::InstallSite::Incoming(installed),
+                ))
             })],
             order_rule: Some(&Rule::Install(crate::orders::Install {
                 prompt: "Install in the other remote for free?",

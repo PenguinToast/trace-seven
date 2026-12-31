@@ -675,6 +675,10 @@ pub struct Run {
     pub(crate) passed_setup: bool,
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub encounters: u16,
+    /// Only legacy borrowed windows counted encounters from one again.
+    /// Preserve their signed local IDs while indexing attack effects.
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    legacy_encounter_base: u16,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_encountered: Option<Uid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1596,6 +1600,19 @@ impl Run {
 }
 
 impl Game {
+    /// Once an active breach has captured a reduction, or an older
+    /// window has translated its local encounter numbers, a rollback
+    /// must preserve those facts rather than recalculate them.
+    pub fn has_window_terms(&self) -> bool {
+        std::iter::successors(self.run.as_ref(), |r| r.suspended.as_deref()).any(|run| {
+            run.legacy_encounter_base != 0
+                || run
+                    .active_breach
+                    .as_ref()
+                    .is_some_and(|breach| breach.penalty.is_some())
+        })
+    }
+
     /// A nested access can borrow the attack that initiated it. A separate
     /// access, external firing or completed run grants no run-only benefits.
     pub fn active_run(&self) -> Option<&Run> {
@@ -1777,6 +1794,7 @@ fn open_window(
         passed_removal: false,
         passed_setup: false,
         encounters: 0,
+        legacy_encounter_base: 0,
         last_encountered: None,
         retry_ice: None,
         prepaid_bypass: None,

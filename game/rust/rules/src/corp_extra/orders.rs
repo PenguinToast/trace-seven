@@ -14,7 +14,7 @@ use cards::{
     CorpEffect,
     Orders::{self, *},
     Origin::{self, *},
-    orders::{Amount, Budget, Reordered, Rule},
+    orders::{Amount, Budget, InstallSite, Reordered, Rule},
 };
 pub(super) use install::install_at;
 use serde::{Deserialize, Serialize};
@@ -1229,7 +1229,7 @@ pub(super) fn apply(
                     source,
                     &[rule(InstallSeveral {
                         origin: match origin {
-                            HandTogether(_) => HandTogether(Some(uid)),
+                            HandTogether(_) => HandTogether(Some(InstallSite::Incoming(uid))),
                             other => other,
                         },
                         left: left - 1,

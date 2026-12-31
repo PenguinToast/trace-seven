@@ -476,7 +476,7 @@ pub enum CorpEffect {
     RezAttackedIce(u8),
     DerezScheduledIce(u8),
     BuildRemote {
-        previous: Option<u32>,
+        previous: Option<crate::orders::InstallSite>,
         left: u8,
     },
     PayOrTrashForEncounter {
@@ -509,7 +509,7 @@ pub enum CorpEffect {
     DiscountedSubtypeRez,
     GrantHqSelection,
     ChooseHqAccess,
-    InstallAtSubject(u32),
+    InstallAtSubject(crate::orders::InstallSite),
     OfferExposure {
         target: u32,
         price: i16,

@@ -14,8 +14,14 @@ pub(crate) fn validate(g: &Game, source: Uid, order: Orders) -> Result<()> {
         InstallSeveral {
             origin: HandTogether(previous),
             ..
-        }
-        | InstallPair {
+        } => previous.is_none_or(|origin| match origin {
+            InstallSite::Incoming(uid) => prior(uid),
+            InstallSite::Bound {
+                site: cards::selection::Site::Remote(n),
+            } => n > 0 && n < g.next_remote,
+            InstallSite::Bound { .. } => false,
+        }),
+        InstallPair {
             first: previous, ..
         } => previous.is_none_or(prior),
         InstallSeveral { .. } => true,
@@ -96,7 +102,7 @@ impl Game {
             | CorpEffect::Orders(InstallSeveral {
                 origin: HandTogether(Some(target)),
                 ..
-            }) => crate::corp_extra::subject_server(self, target)?,
+            }) => crate::corp_extra::install_site(self, target)?,
             CorpEffect::Orders(InstallFrom(_) | InstallSeveral { .. } | InstallPair { .. })
                 if terms(self, prompt.source).new_remote =>
             {
@@ -191,7 +197,7 @@ pub(super) fn options(g: &Game, source: Uid, origin: Origin, out: &mut Vec<Actio
             out.extend(g.corp.hand.iter().filter_map(pick))
         }
         HandTogether(Some(previous)) => {
-            let Some(site) = crate::corp_extra::subject_server(g, previous) else {
+            let Some(site) = crate::corp_extra::install_site(g, previous) else {
                 return;
             };
             out.extend(
@@ -265,7 +271,7 @@ pub(in crate::corp_extra) fn choose(
         }
     }
     if let HandTogether(Some(previous)) = origin {
-        let site = crate::corp_extra::subject_server(g, previous)
+        let site = crate::corp_extra::install_site(g, previous)
             .ok_or("Missing previous install")?
             .to_owned();
         return install_at(g, source, uid, site, None);

@@ -389,7 +389,9 @@ pub(crate) const CARDS: crate::Definitions = &[
         "asa_group_security_through_vigilance",
         &Definition {
             triggers: &[crate::on_subject(Event::FirstCorpInstall, |target| {
-                Effect::Corp(CorpEffect::InstallAtSubject(target))
+                Effect::Corp(CorpEffect::InstallAtSubject(
+                    crate::orders::InstallSite::Incoming(target),
+                ))
             })],
             ..Definition::EMPTY
         },
