@@ -98,7 +98,7 @@ impl Seat<'_> {
             d.optional_choice(trace7_rules::Event::FirstCentralSuccess, Default::default())
             .is_some_and(|q| {
                 matches!(q.yes.instructions(), Some([Effect::DrawFor(Side::Corp, n)]) if i64::from(*n) > self.view.corp.deck)
-                    && q.side == Side::Runner && q.yes.price.credits == 0 && q.yes.price.clicks == 0
+                    && q.side == Side::Runner && q.yes.is_free()
             })
         })
         {

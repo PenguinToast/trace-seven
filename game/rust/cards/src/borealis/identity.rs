@@ -5,6 +5,7 @@ use crate::shared::prelude::*;
 const THULE_PRICE: Price = Price {
     credits: 2,
     clicks: 1,
+    power: 0,
 };
 const THULE_CORE: u8 = 1;
 

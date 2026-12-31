@@ -365,7 +365,12 @@ impl Game {
             Side::Corp => player.credits,
             Side::Runner => pay::RunnerCharge::branch(uid, branch).funds(self),
         };
-        price.affordable(player.clicks.into(), credits.into())
+        let power = if price.power > 0 {
+            self.piece(uid).map_or(0, |p| p.power)
+        } else {
+            0
+        };
+        price.affordable(player.clicks.into(), credits.into(), power.into())
     }
 
     pub(crate) fn resolve_card(
@@ -536,6 +541,10 @@ impl Resolution<'_> {
         .and(optional(
             (price.clicks > 0).then_some(price.clicks),
             |g, n| g.spend(side, n),
+        ))
+        .and(optional(
+            (price.power > 0).then_some(price.power),
+            |g, n| g.spend_power(self.source, n),
         ))
         .and(optional(hq, Game::reveal_and_trash_hq))
         .pay(self.game)?;

@@ -13,13 +13,7 @@ fn score_observer(id: PrintId) -> Option<(Damage, u16)> {
     let [Effect::Damage(kind, amount)] = choice.yes.instructions()? else {
         return None;
     };
-    (choice.side.is_corp()
-        && matches!(
-            choice.yes.payment,
-            trace7_rules::cards::behavior::Payment::Ordinary
-        )
-        && choice.yes.price.affordable(0, 0))
-    .then_some((*kind, *amount))
+    (choice.side.is_corp() && choice.yes.is_free()).then_some((*kind, *amount))
 }
 
 impl Seat<'_> {

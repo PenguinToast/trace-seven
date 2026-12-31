@@ -13,6 +13,27 @@ struct ServerReview {
 }
 
 impl Game {
+    /// A fixed-site selection is an install even when the action names
+    /// just its incoming copy. Keep the encounter's positional waiver
+    /// distinct from the full waiver for inward installation.
+    pub fn fixed_install(&self, action: &Action) -> Option<(Uid, &str, i16)> {
+        match *action {
+            Action::Select(uid) => {
+                let (server, cost) = if self.prompt.is_some() {
+                    self.fixed_remote_install(uid)
+                        .or_else(|| self.fixed_order_install(uid))?
+                } else {
+                    self.fixed_ice_install()?
+                };
+                Some((uid, server, cost))
+            }
+            Action::Encounter(run::Choice::InstallIce(uid)) => {
+                Some((uid, self.inward_ice_install()?.0, 0))
+            }
+            _ => None,
+        }
+    }
+
     pub fn apply_install_plan(&mut self, first: Action, order: Vec<Uid>) -> Result<Vec<Action>> {
         self.perform(first, Batch::Install(order))
     }

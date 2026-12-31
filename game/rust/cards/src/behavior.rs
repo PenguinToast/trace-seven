@@ -552,15 +552,25 @@ pub enum Decision {
 pub struct Price {
     pub credits: i16,
     pub clicks: u8,
+    /// Hosted counters belong to this ability's source. Other cards
+    /// cannot pay them, even if they share a credit account.
+    pub power: u8,
 }
 
 impl Price {
-    pub fn affordable(self, clicks: i64, credits: i64) -> bool {
-        self.credits >= 0 && credits >= i64::from(self.credits) && clicks >= i64::from(self.clicks)
+    pub fn affordable(self, clicks: i64, credits: i64, power: i64) -> bool {
+        self.credits >= 0
+            && credits >= i64::from(self.credits)
+            && clicks >= i64::from(self.clicks)
+            && power >= i64::from(self.power)
     }
 
     pub const fn credits(credits: i16) -> Self {
-        Self { credits, clicks: 0 }
+        Self {
+            credits,
+            clicks: 0,
+            power: 0,
+        }
     }
 }
 
@@ -718,6 +728,10 @@ impl crate::Definition {
 }
 
 impl Branch {
+    pub fn is_free(&self) -> bool {
+        matches!(self.payment, Payment::Ordinary) && self.price.affordable(0, 0, 0)
+    }
+
     pub(crate) fn reveal_then(effects: &'static [Effect]) -> Self {
         Self::with_body(Label::Answer, Body::RevealThen(effects))
     }
@@ -811,7 +825,7 @@ impl Branch {
 
     /// Preserve the existing array or null representation of steps and
     /// callbacks. A direct impact binds its resolved type and quantity.
-    pub fn into_consequence(self) -> impl serde::Serialize {
+    pub fn into_consequence(self, side: Side) -> impl serde::Serialize {
         #[derive(serde::Serialize)]
         #[serde(untagged)]
         enum Consequence {
@@ -829,6 +843,18 @@ impl Branch {
             },
         }
         match self.body {
+            Body::Instructions(mut effects) if self.price.power > 0 => {
+                // Older open menus signed the source payment as the first
+                // step. Only the signature retains that spelling. Dynamic
+                // callbacks keep their existing null representation below.
+                let n = -i16::from(self.price.power);
+                let spend = match side {
+                    Side::Corp => Effect::Corp(crate::CorpEffect::ChangePower(n)),
+                    Side::Runner => Effect::Runner(crate::RunnerEffect::Power(n)),
+                };
+                effects.to_mut().insert(0, spend);
+                Some(Consequence::Steps(effects))
+            }
             Body::Instructions(effects) | Body::TrashTo(effects) => {
                 Some(Consequence::Steps(effects))
             }
@@ -882,7 +908,13 @@ impl Branch {
     /// This source is using an ability, so eligible recurring credits apply.
     pub fn paying_ability(mut self, amount: i16) -> Self {
         self.payment = Payment::Ability;
-        self.paying(Price::credits(amount))
+        self.price.credits = amount;
+        self
+    }
+
+    pub(crate) fn spending_power(mut self, power: u8) -> Self {
+        self.price.power = power;
+        self
     }
 
     pub fn avoiding_damage(mut self, kind: Damage, amount: u8) -> Self {

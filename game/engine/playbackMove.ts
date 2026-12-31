@@ -158,7 +158,10 @@ const facts = {
   discard: { actor, targets, endTurn: (x): x is boolean => typeof x === 'boolean' },
   select: { actor, targets, purpose, source },
   'archives-pass': { actor, tools: targets, targets: optional(targets) },
-  bid: { actor, contest: oneOf('psi', 'trace'), credits: count, source },
+  bid: [
+    { actor, contest: oneOf('psi', 'trace'), credits: count, source },
+    { actor: oneOf('runner'), contest: oneOf('parity', 'exact'), credits: count, source },
+  ] as const,
   pay: payment.map(share => ({ actor, ...share, remaining: optional(list(contribution)) })),
   choice: [
     { actor, source: optional(namedSource), reply: oneOf('powerAccess', 'virusAccess', 'deposit'), amount: count },
@@ -444,7 +447,10 @@ export function moveMessage(move: PlaybackMove, before?: View): Message {
       declineRestMessage('skip-faceup', joinMessages(move.tools.map(name), ', ')),
       move.targets && joinMessages(move.targets.map(name), ', '),
     )
-    case 'bid': return parts(from, msg(move.contest === 'psi' ? 'Psi game' : move.actor === 'corp' ? 'Boost trace' : 'Boost link'), price)
+    case 'bid': {
+      if (move.contest === 'trace') return parts(from, msg(move.actor === 'corp' ? 'Boost trace' : 'Boost link'), price)
+      return parts(from, msg(move.contest === 'psi' ? 'Psi game' : 'Secret bid'), price)
+    }
     case 'pay': {
       const shares = move.remaining ? [move, ...move.remaining].filter(s => s.credits) : [move]
       return joinMessages(shares.map(s => msg('{0}₡ from {1}', s.credits,

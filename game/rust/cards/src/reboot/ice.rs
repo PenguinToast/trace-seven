@@ -174,7 +174,9 @@ pub(super) const CARDS: crate::Definitions = &[
             triggers: &[
                 on(Event::Rezzed, Effect::Corp(CorpEffect::LoadPower(1))),
                 when(Event::PassedIce, |g| {
-                    if g.power <= 0 {
+                    const POWER: u8 = 1;
+                    const CREDITS: i16 = 1;
+                    if g.power < i16::from(POWER) {
                         return Decision::Done;
                     }
                     Decision::Choose(Choice {
@@ -184,13 +186,14 @@ pub(super) const CARDS: crate::Definitions = &[
                             Answer::AnswerTerms {
                                 effect: &Key("Give 1 tag"),
                                 cost: &Text::Join(
-                                    &Text::Count("{n} power counter", 1),
-                                    &Number("Pay {0}₡", 1),
+                                    &Text::Count("{n} power counter", POWER as i32),
+                                    &Number("Pay {0}₡", CREDITS as i32),
                                 ),
                             },
-                            &[Effect::Corp(CorpEffect::ChangePower(-1)), Effect::Tag(1)],
+                            &[Effect::Tag(1)],
                         )
-                        .paying_ability(1),
+                        .paying_ability(CREDITS)
+                        .spending_power(POWER),
                         no: Branch::steps(Answer::Answer, &[]),
                     })
                 }),

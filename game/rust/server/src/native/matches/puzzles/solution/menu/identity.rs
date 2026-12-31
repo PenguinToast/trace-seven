@@ -241,18 +241,37 @@ impl Menu<'_> {
             .action_terms(action)
             .ability_cost()
             .filter(|cost| cost.credits().is_none() || price.credits.is_some());
-        selector(
-            b"puzzle/instruction/v1",
-            (
-                o.copied_ability,
-                activation,
-                o.prevention_cost,
-                o.toll,
-                o.breach,
-                o.trash_from_hq,
-                self.ordinary_terms(i, price.credits, price.clicks)?,
-            ),
-        )
+        let identity = |counters| {
+            selector(
+                b"puzzle/instruction/v1",
+                (
+                    o.copied_ability,
+                    activation,
+                    o.prevention_cost,
+                    o.toll,
+                    o.breach,
+                    o.trash_from_hq,
+                    self.ordinary_terms(i, price.credits, price.clicks, counters)?,
+                ),
+            )
+        };
+        // Earlier optional branches exposed the power debit only as an
+        // instruction, so their selector omitted the counter amount.
+        if o.counters_spent > 0
+            && self
+                .game
+                .trusted_game()
+                .answer_branch(action)
+                .is_some_and(|b| b.price.power > 0)
+        {
+            let old = identity(0)?;
+            // Continue writing the old selector until all readers can
+            // verify both forms.
+            if step.variant.is_none() || step.variant.as_ref() == Some(&old) {
+                return Some(old);
+            }
+        }
+        identity(o.counters_spent)
     }
 
     /// Selecting a rig host can change the displayed base install price.
@@ -311,6 +330,20 @@ impl Menu<'_> {
         if let Some(Selection::TrashInstalled(cards)) = &step.bundle {
             return self.review_variant(action, cards);
         }
+        // Accept the new subject before emitting it during a rolling release.
+        if step.variant.is_some()
+            && self.seat.side == super::Side::Corp
+            && let Command::Install { server, .. } = &step.command
+            && !matches!(action, Action::Install { .. })
+        {
+            let placement = g.fixed_install(action).map(|(_, site, fee)| (site, fee));
+            if server.as_deref() != placement.map(|(site, _)| site)
+                || step.credits != placement.map(|(_, fee)| fee)
+            {
+                return None;
+            }
+            return selector(b"puzzle/install-pick/v1", placement);
+        }
         if g.program_under_review().is_some()
             && matches!(action, Action::Runner(R::Keep | R::Replace(_)))
         {
@@ -366,7 +399,7 @@ impl Menu<'_> {
         }
         // Original collision and row selectors use the quoted display
         // amounts, including estimates. Preserve their exact encoding.
-        self.ordinary_terms(i, o.credit_cost, o.click_cost)
+        self.ordinary_terms(i, o.credit_cost, o.click_cost, o.counters_spent)
     }
 
     fn ordinary_terms(
@@ -374,6 +407,7 @@ impl Menu<'_> {
         i: usize,
         credits: impl serde::Serialize,
         clicks: impl serde::Serialize,
+        counters: i64,
     ) -> Option<serde_json::Value> {
         let action = &self.actions()[i];
         let o = &self.seat.offers[i];
@@ -402,7 +436,7 @@ impl Menu<'_> {
             self.activation(action),
             credits,
             clicks,
-            o.counters_spent,
+            counters,
             o.pump_strength
         ]))
     }

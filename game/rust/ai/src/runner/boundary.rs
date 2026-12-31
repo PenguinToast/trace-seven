@@ -262,8 +262,7 @@ impl Seat<'_> {
 fn turn_run(d: &Definition) -> Option<trace7_rules::cards::Run> {
     let step = d.optional_choice(Event::TurnStarted, Default::default())?;
     if step.side != trace7_rules::Side::Runner
-        || step.yes.price.credits != 0
-        || step.yes.price.clicks != 0
+        || !step.yes.is_free()
         || !step.no.instructions()?.is_empty()
     {
         return None;

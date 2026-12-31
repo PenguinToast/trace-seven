@@ -392,7 +392,8 @@ impl Game {
             payment,
             review,
             mode,
-            self.answer_branch(action).map(answer_contract),
+            self.answer_branch(action)
+                .map(|branch| answer_contract(branch, self.side)),
             (self.order_binding(action), trigger),
             reward,
             steal,
@@ -549,13 +550,13 @@ impl Game {
 
 /// An uncommitted offer binds its declared consequences. The durable
 /// payment format separately records the terms already accepted.
-fn answer_contract(branch: Branch) -> impl Serialize {
+fn answer_contract(branch: Branch, side: crate::Side) -> impl Serialize {
     (
         branch.mode(),
         branch.price.credits,
         branch.price.clicks,
         branch.payment,
-        branch.into_consequence(),
+        branch.into_consequence(side),
     )
 }
 
@@ -582,8 +583,8 @@ mod tests {
                 panic!("expected a mode selection");
             };
             (
-                serde_json::to_vec(&answer_contract(choice.yes)).unwrap(),
-                serde_json::to_vec(&answer_contract(choice.no)).unwrap(),
+                serde_json::to_vec(&answer_contract(choice.yes, choice.side)).unwrap(),
+                serde_json::to_vec(&answer_contract(choice.no, choice.side)).unwrap(),
             )
         };
         let one = quote(&mut g, 1);
@@ -635,8 +636,8 @@ mod tests {
                 None => Branch::new(Label::Answer, |_| Ok(())),
             };
             assert_eq!(
-                serde_json::to_vec(&answer_contract(choice.yes)).unwrap(),
-                serde_json::to_vec(&answer_contract(old)).unwrap(),
+                serde_json::to_vec(&answer_contract(choice.yes, choice.side)).unwrap(),
+                serde_json::to_vec(&answer_contract(old, choice.side)).unwrap(),
                 "{print}"
             );
         }
@@ -647,11 +648,10 @@ mod tests {
         use trace7_cards::ability::Text::Key;
 
         let quote = |mode, caption, steps| {
-            serde_json::to_vec(&answer_contract(Branch::named_choice(
-                mode,
-                Key(caption),
-                steps,
-            )))
+            serde_json::to_vec(&answer_contract(
+                Branch::named_choice(mode, Key(caption), steps),
+                crate::Side::Runner,
+            ))
             .unwrap()
         };
         let original = quote("gain", "Gain credits", &[Effect::Gain(2)]);

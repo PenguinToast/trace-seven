@@ -190,11 +190,9 @@ pub(crate) const CARDS: crate::Definitions = &[
                                 "Spend 2 power to look at the top 3 cards of R&D?",
                             )),
                             yes: Branch::new(Confirmation::Draw, |g| {
-                                g.queue(&[
-                                    Effect::Corp(CorpEffect::ChangePower(-i16::from(FILTER_COST))),
-                                    selection(Selection::FilterRd(FILTER_LOOK)),
-                                ])
-                            }),
+                                g.queue(&[selection(Selection::FilterRd(FILTER_LOOK))])
+                            })
+                            .spending_power(FILTER_COST),
                             no: Branch::new(Confirmation::Draw, |_| Ok(())),
                         })
                     },

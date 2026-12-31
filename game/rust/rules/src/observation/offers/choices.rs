@@ -318,34 +318,32 @@ impl Offer {
         }
         self.credit_cost = branch.price.credits.into();
         self.click_cost = branch.price.clicks.into();
+        self.counters_spent = branch.price.power.into();
         if let Some([Effect::Gain(amount)]) = branch.instructions() {
             self.interaction = Some(Interaction::GainCredits(*amount));
         }
         if let (Some([Effect::Draw(n)]), Some([])) =
             (choice.yes.instructions(), choice.no.instructions())
         {
-            self.interaction = Some(Interaction::OptionalDraw(*n));
+            if choice.yes.price.power > 0 {
+                self.question = Some(trace7_cards::TurnQuestion::SpendPowerForDraw(
+                    choice.yes.price.power,
+                    *n,
+                ));
+            } else {
+                self.interaction = Some(Interaction::OptionalDraw(*n));
+            }
         } else if let (Some([Effect::DrawFor(side, n)]), Some([])) =
             (choice.yes.instructions(), choice.no.instructions())
             && *side == choice.side
         {
             self.interaction = Some(Interaction::OptionalDraw(*n));
         }
-        // A paid tag can also consume a power counter. The accepted
-        // branch exposes its actual price on the offer.
         if choice.side.is_corp()
             && yes
             && self.question.is_none()
-            && let (
-                Some(
-                    [effect @ Effect::Tag(_)]
-                    | [
-                        Effect::Corp(CorpEffect::ChangePower(-1)),
-                        effect @ Effect::Tag(_),
-                    ],
-                ),
-                Some([]),
-            ) = (choice.yes.instructions(), choice.no.instructions())
+            && let (Some([effect @ Effect::Tag(_)]), Some([])) =
+                (choice.yes.instructions(), choice.no.instructions())
         {
             self.question = Some(trace7_cards::TurnQuestion::Instruction(*effect));
         }
@@ -361,14 +359,8 @@ impl Offer {
                 },
             ));
         }
-        if self.question.is_none()
-            && [&choice.yes, &choice.no].iter().all(|b| {
-                matches!(b.payment, Payment::Ordinary)
-                    && b.price.credits == 0
-                    && b.price.clicks == 0
-            })
-        {
-            use trace7_cards::{RunnerEffect, TurnQuestion};
+        if self.question.is_none() && choice.yes.is_free() && choice.no.is_free() {
+            use trace7_cards::TurnQuestion;
             self.question = match (choice.yes.instructions(), choice.no.instructions()) {
                 (Some([effect @ Effect::DrawFor(side, _)]), Some([])) if *side != choice.side => {
                     Some(TurnQuestion::Instruction(*effect))
@@ -404,13 +396,6 @@ impl Offer {
                     ),
                     Some([]),
                 ) => Some(TurnQuestion::Instruction(*effect)),
-                (Some([Effect::Runner(RunnerEffect::Power(n)), Effect::Draw(cards)]), Some([]))
-                    if *n < 0 =>
-                {
-                    u8::try_from(n.unsigned_abs())
-                        .ok()
-                        .map(|cost| TurnQuestion::SpendPowerForDraw(cost, *cards))
-                }
                 _ => None,
             }
         }
@@ -435,7 +420,7 @@ impl Offer {
             });
         }
         self.toll = match branch.instructions() {
-            Some([Effect::Tag(n)]) => Some(Toll::Tags(*n)),
+            Some([Effect::Tag(n)]) if !choice.side.is_corp() => Some(Toll::Tags(*n)),
             Some([Effect::Damage(trace7_cards::behavior::Damage::Meat, n)]) => {
                 Some(Toll::MeatDamage(*n))
             }

@@ -35,16 +35,14 @@ pub(crate) const CARDS: crate::Definitions = &[
                     Event::RunnerActionPhaseEnded,
                     crate::TurnQuestion::SpendPowerToSabotage(2, 3),
                     |_| {
-                        crate::behavior::Decision::runner_confirm(
+                        crate::behavior::Decision::runner_offer(
                             Key("Spend 2 power counters to sabotage 3?"),
-                            |g| {
-                                g.queue(&[
-                                    Effect::Runner(RunnerEffect::Power(-2)),
-                                    Effect::Runner(RunnerEffect::Response(
-                                        crate::Response::Sabotage(3),
-                                    )),
-                                ])
-                            },
+                            crate::behavior::Branch::new(crate::behavior::Label::Answer, |g| {
+                                g.queue(&[Effect::Runner(RunnerEffect::Response(
+                                    crate::Response::Sabotage(3),
+                                ))])
+                            })
+                            .spending_power(2),
                         )
                     },
                 ),

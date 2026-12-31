@@ -189,7 +189,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                             1,
                             2,
                         )),
-                        yes: Branch::steps(Answer::Answer,&[Effect::Runner(RunnerEffect::Power(-1)), Effect::Draw(2)]),
+                        yes: Branch::steps(Answer::Answer, &[Effect::Draw(2)]).spending_power(1),
                         no: Branch::steps(Answer::Answer, &[]),
                     })
                 }),

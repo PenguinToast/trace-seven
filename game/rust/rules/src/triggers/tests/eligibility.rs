@@ -560,6 +560,19 @@ fn a_repeat_encounter_trace_can_spend_the_credit_needed_to_tag_on_pass() {
             }
         }
         if funds == 2 {
+            let menu = g.actions();
+            let view = g.observe(crate::Side::Corp, &menu).unwrap();
+            let bill = |a| {
+                let offer = &view.offers[menu.iter().position(|m| *m == a).unwrap()];
+                (offer.credit_cost, offer.counters_spent)
+            };
+            assert_eq!(bill(Answer(true)), (1, 1));
+            assert_eq!(bill(Answer(false)), (0, 0));
+            let mut decline = crate::test_support::restore(&g);
+            step(&mut decline, Answer(false));
+            assert_eq!(decline.corp.credits, 1);
+            assert_eq!(decline.piece(ice).unwrap().power, 1);
+            assert_eq!(decline.runner.tags, 0);
             step(&mut g, Answer(true));
         }
         assert!(g.corp.discard.iter().any(|p| p.uid == copy));
