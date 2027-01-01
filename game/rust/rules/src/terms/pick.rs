@@ -419,6 +419,7 @@ impl Game {
             | C::Orders(
                 O::AdvanceThenAccess { .. }
                 | O::AdvanceLocal
+                | O::AdvanceAt(_)
                 | O::BuyAdvancement(_)
                 | O::Place(_)
                 | O::PlaceOn { .. }

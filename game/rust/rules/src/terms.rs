@@ -254,8 +254,12 @@ impl Game {
                 t.activation = true;
             }
             Action::CorpChoice(crate::corp_extra::orders::Choice::Amount(n)) => {
-                t.credits =
-                    crate::corp_extra::orders::runner_payment(self, *n).map(|(_, cost)| cost);
+                t.credits = match self.prompt.map(|p| p.effect) {
+                    Some(crate::Effect::Corp(trace7_cards::CorpEffect::Orders(
+                        trace7_cards::Orders::SpendToBoost,
+                    ))) => Some(*n),
+                    _ => crate::corp_extra::orders::runner_payment(self, *n).map(|(_, cost)| cost),
+                };
             }
             Action::Encounter(c) => self.encounter_terms(*c, &mut t),
             Action::Advance(_) => t.credits = Some(1),

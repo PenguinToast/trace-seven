@@ -441,7 +441,7 @@ fn selection_hint(g: &Game, a: &Action, row: &mut Value) {
                 {
                     return;
                 }
-                Some(Effect::Corp(C::Orders(O::AdvanceLocal)))
+                Some(Effect::Corp(C::Orders(O::AdvanceLocal | O::AdvanceAt(_))))
                     if matches!(
                         g.prompt
                             .and_then(|q| crate::corp_extra::orders::printed(g, q.source)),

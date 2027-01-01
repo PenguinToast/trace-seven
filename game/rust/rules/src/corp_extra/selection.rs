@@ -244,6 +244,22 @@ fn search_targets(g: &Game, source: Uid, effect: Selection) -> impl Iterator<Ite
     })
 }
 
+fn agenda_price(p: &Piece) -> Option<i16> {
+    let card = p.id.card();
+    (card.kind == Kind::Agenda)
+        .then(|| card.points.unwrap_or(0))
+        .filter(|&n| n >= 0)
+}
+
+pub(crate) fn agenda_prices(g: &Game, source: Uid) -> impl Iterator<Item = i16> {
+    let power = g.piece(source).map_or(0, |p| p.power);
+    g.corp
+        .hand
+        .iter()
+        .filter_map(agenda_price)
+        .filter(move |&n| n <= power)
+}
+
 pub(crate) fn boostable(g: &Game, source: Uid, local: bool) -> impl Iterator<Item = &Piece> {
     let site = local.then(|| g.installed_site(source)).flatten();
     g.rezzed_ice()
@@ -859,7 +875,24 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
             out.extend(pool.into_iter().map(|p| Action::Select(p.uid)));
             out.push(Action::Answer(false));
         }
-        ProtectCopies(_) => out.extend(g.corp.hand.iter().map(|p| Action::Select(p.uid))),
+        ProtectCopies(_) | RevealToProtect => {
+            out.extend(g.corp.hand.iter().map(|p| Action::Select(p.uid)))
+        }
+        SpendForAgenda => {
+            let prices: std::collections::BTreeSet<_> = agenda_prices(g, source).collect();
+            out.extend(
+                prices
+                    .into_iter()
+                    .map(|n| Action::CorpChoice(super::orders::Choice::Amount(n))),
+            );
+        }
+        ProtectAgenda(paid) => out.extend(
+            g.corp
+                .hand
+                .iter()
+                .filter(|p| agenda_price(p) == Some(paid))
+                .map(|p| Action::Select(p.uid)),
+        ),
         RevealAndProtect => {
             let power = g.piece(source).map_or(0, |p| p.power);
             out.extend(
@@ -1998,7 +2031,29 @@ pub(crate) fn apply(
                 super::orders::install::choose(g, source, uid, trace7_cards::Origin::Deck)
             }
         }
-        (ProtectCopies(cost), Some(Select(uid))) => {
+        (SpendForAgenda, Some(Action::CorpChoice(super::orders::Choice::Amount(n)))) => {
+            if !agenda_prices(g, source).any(|price| price == n) {
+                return Err("Invalid agenda payment");
+            }
+            let caller = g.before_cost();
+            if n > 0 {
+                g.spend_power_for(source, n, None)?;
+            }
+            caller.defer_effects(g, |g| g.effects(Corp, source, &[rule(ProtectAgenda(n))]))
+        }
+        (ProtectAgenda(paid), Some(Select(uid))) => {
+            let print = g
+                .corp
+                .hand
+                .iter()
+                .find(|p| p.uid == uid && agenda_price(p) == Some(paid))
+                .ok_or("Missing paid agenda")?
+                .id;
+            g.reveal_by_corp(print);
+            g.protect_title_this_turn(print);
+            Ok(())
+        }
+        (RevealToProtect | ProtectCopies(_), Some(Select(uid))) => {
             let id = g
                 .corp
                 .hand
@@ -2007,7 +2062,9 @@ pub(crate) fn apply(
                 .ok_or("Missing copy in HQ")?
                 .id;
             let by = crate::Source::from(g.piece(source).ok_or("Missing source")?);
-            g.spend_power(source, cost)?;
+            if let ProtectCopies(cost) = effect {
+                g.spend_power(source, cost)?;
+            }
             g.reveal_by_corp(id);
             g.run.as_mut().ok_or("Missing run")?.protect_print(id, by);
             Ok(())

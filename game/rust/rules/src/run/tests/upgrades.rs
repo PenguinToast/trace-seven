@@ -3,6 +3,38 @@ use crate::view::view;
 
 mod allowance;
 
+/// A child can finish on a different replica. All information about the
+/// amount and site must survive without the original installed source.
+#[test]
+fn paid_orders_reopen_without_the_source_or_a_second_payment() {
+    use crate::corp_extra::orders::Choice::Amount;
+    use trace7_cards::{CorpEffect::Orders, Orders::*};
+    let mut g = table();
+    g.active = Corp;
+    g.corp.clicks = 3;
+    let ice = install(&mut g, "ice_wall");
+    let other = install(&mut g, "enigma");
+    let source = install(&mut g, "corporate_troubleshooter");
+    let credits = g.corp.credits;
+    g.after_action().unwrap();
+    g.effects(Corp, source, &[Effect::Corp(Orders(SpendToBoost))])
+        .unwrap();
+    g.settle().unwrap();
+    let mut g = restore(&g);
+    let pay = Action::CorpChoice(Amount(2));
+    assert_eq!(g.selected_price(&pay), (Some(2), None));
+    g.apply(pay).unwrap();
+    assert_eq!(g.corp.credits, credits - 2);
+    assert!(g.corp.discard.iter().any(|p| p.uid == source));
+    assert_eq!(strength(&g, ice), Some(1));
+    assert_eq!(g.actions(), [Action::Select(ice), Action::Select(other)]);
+    let mut g = restore(&g);
+    g.apply(Action::Select(ice)).unwrap();
+    assert_eq!(strength(&g, ice), Some(3));
+    assert_eq!(g.corp.credits, credits - 2);
+    assert_eq!(g.phase, Phase::Response);
+}
+
 fn run_hq(g: &mut Game) {
     g.apply(Action::Run("hq".into())).unwrap();
 }

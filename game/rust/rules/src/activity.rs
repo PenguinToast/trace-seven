@@ -1569,7 +1569,7 @@ impl Game {
                     count,
                 }
             }
-            Effect::Corp(CorpEffect::Orders(Orders::AdvanceLocal)) => {
+            Effect::Corp(CorpEffect::Orders(Orders::AdvanceLocal | Orders::AdvanceAt(_))) => {
                 ForcedPrompt::AdvanceLocal(self.ability_print(source))
             }
             Effect::Corp(CorpEffect::Batch(

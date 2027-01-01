@@ -580,7 +580,7 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
             }
             return row;
         }
-        Some(Effect::RehostTrojan) => {
+        Some(Effect::RehostTrojan | Effect::MoveTrojan) => {
             let mut row = target(g, p, "select");
             row["pickVerbMessage"] = msg("Move").fields;
             return row;
@@ -969,7 +969,10 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
                 row["pickByTitle"] = true.into();
                 return row;
             }
-            CorpEffect::SelectCards(trace7_cards::Selection::ProtectCopies(_)) => {
+            CorpEffect::SelectCards(
+                trace7_cards::Selection::ProtectCopies(_)
+                | trace7_cards::Selection::RevealToProtect,
+            ) => {
                 let mut row = target(g, p, "select");
                 row["pickVerbMessage"] = msg("Reveal").fields;
                 return row;
@@ -1261,7 +1264,7 @@ impl Board<'_> {
                             trace7_cards::selection::RunInstruction::MatchRigCosts(_)
                             | trace7_cards::selection::RunInstruction::DerezProtector,
                         ) => None,
-                        Effect::RehostTrojan | Effect::ChooseHost(_) => None,
+                        Effect::RehostTrojan | Effect::MoveTrojan | Effect::ChooseHost(_) => None,
                         Effect::RunnerPile(rule) if !pile::focus(g, prompt.source, rule) => None,
                         Effect::ReplaceBreach(trace7_cards::selection::Instead::PlaceHq {
                             ..
@@ -1299,7 +1302,10 @@ impl Board<'_> {
                             .is_some_and(|t| !t.focus))
                         && !(matches!(
                             prompt.effect,
-                            Effect::Corp(CorpEffect::Orders(trace7_cards::Orders::AdvanceLocal))
+                            Effect::Corp(CorpEffect::Orders(
+                                trace7_cards::Orders::AdvanceLocal
+                                    | trace7_cards::Orders::AdvanceAt(_)
+                            ))
                         ) && p.id.card().kind != Kind::Ice)
                         && !(matches!(
                             prompt.effect,
@@ -1526,7 +1532,7 @@ impl Board<'_> {
                             };
                             nested(key, printed(ice.id))
                         }
-                        Effect::RehostTrojan => {
+                        Effect::RehostTrojan | Effect::MoveTrojan => {
                             let Some(run) = g.run.as_ref() else {
                                 return;
                             };

@@ -316,7 +316,10 @@ pub enum Effect {
     CancelEncounterAbility,
     InstallStackFacedown(u8),
     FollowUpRun,
+    /// Earlier positions still owe the power counter at the first pick.
     RehostTrojan,
+    MoveTrojan,
+    AssignCentralAccess(u8),
     TrashAsCost(trace7_catalog::Kind),
     ChooseHost(u32),
     Aside(crate::selection::Aside),

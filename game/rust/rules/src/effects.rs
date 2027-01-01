@@ -719,6 +719,7 @@ impl Prompt {
                         | cards::selection::Inspection::AdvanceThenName { .. }
                 )
                 | Effect::RehostTrojan
+                | Effect::MoveTrojan
                 | Effect::ChooseHost(_)
                 | Effect::RunnerPile(
                     cards::selection::RunnerPile::RecoverOne
@@ -757,6 +758,9 @@ impl Prompt {
                             | Orders::PlaceOn { .. }
                             | Orders::Distribute(_)
                             | Orders::AdvanceLocal
+                            | Orders::AdvanceAt(_)
+                            | Orders::BoostAt(..)
+                            | Orders::BoostWithPower
                     ) | CorpEffect::SelectCards(
                         Selection::AdvanceRoot
                             | Selection::AdvanceProtectingIce
@@ -2254,7 +2258,9 @@ impl Game {
                 );
             }
             Effect::Aside(step) => run::aside::options(self, step, out),
-            Effect::RehostTrojan => out.extend(self.trojans().map(|p| Action::Select(p.uid))),
+            Effect::RehostTrojan | Effect::MoveTrojan => {
+                out.extend(self.trojans().map(|p| Action::Select(p.uid)))
+            }
             Effect::ChooseHost(_) => out.extend(self.attacked_ice().map(|p| Action::Select(p.uid))),
             Effect::Wager(None) => {
                 let no_two = crate::psi::limit(self) < 2;
@@ -2984,7 +2990,23 @@ impl Game {
                     self.ask(Runner, Runner, source, effect)?;
                 }
             }
-            Effect::RehostTrojan => self.ask(Runner, owner, source, effect)?,
+            Effect::RehostTrojan | Effect::MoveTrojan => {
+                if self.trojans().next().is_some() {
+                    self.ask(Runner, owner, source, effect)?;
+                }
+            }
+            Effect::AssignCentralAccess(amount) => {
+                if self.active_run().is_some() {
+                    runner::interrupt(
+                        self,
+                        runner::Pending::CentralAccess {
+                            source,
+                            amount,
+                            cost: 0,
+                        },
+                    )?;
+                }
+            }
             Effect::CancelEncounterAbility => {
                 self.run
                     .as_mut()
@@ -3526,8 +3548,10 @@ impl Game {
                     }
                 }
             }
-            (Effect::RehostTrojan, Action::Select(uid)) => {
-                self.spend_power(source, 1)?;
+            (step @ (Effect::RehostTrojan | Effect::MoveTrojan), Action::Select(uid)) => {
+                if step == Effect::RehostTrojan {
+                    self.spend_power(source, 1)?;
+                }
                 self.ask(Runner, Runner, source, Effect::ChooseHost(uid))?;
             }
             (Effect::ChooseHost(trojan), Action::Select(uid)) => {

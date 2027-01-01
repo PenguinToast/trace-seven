@@ -38,6 +38,23 @@ terms with `and`, `optional` or `each` before charging. A zero credit
 price can still need authorization. An absent component does no work.
 The declaration is consumed once and never saved.
 
+### Crossing a release during payment
+
+The ability owns the cost. A payment choice can supply X or a required
+physical card. After payment the saved instruction owns only what the
+effect needs. A local placement keeps the server, a strength increase
+keeps the server and X, and a withdrawal after self-trash keeps the
+former balance. None has chosen a target yet. Build that list from the
+board after the last payment reaction, even on another replica. Losing
+the last target ends the instruction without reversing the charge.
+
+Deploy support for reading and completing these instructions on every
+replica before enabling their producers. Retain readers for the older
+unpaid prompts. Once a paid prompt can be saved, the earliest rollback
+is the build that can complete it. The
+[reopen test](rules/src/run/tests/upgrades.rs) exercises the amount
+decision and then the ice decision after the source has left play.
+
 | Payment | What waits |
 | --- | --- |
 | One ordinary bill, bid, toll or pump | The payer can still be allocating it. A single debit needs only its return boundary. |

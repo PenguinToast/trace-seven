@@ -919,6 +919,15 @@ pub enum Orders {
     RevealAgenda(Origin),
     PlaceRevealed,
     AdvanceLocal,
+    /// The cost has settled. The server survives movement of the source,
+    /// while membership of the target set is checked at announcement.
+    AdvanceAt(crate::selection::Site),
+    SwapInstalled,
+    SpendToBoost,
+    BoostAt(crate::selection::Site, i16),
+    BoostWithPower,
+    /// Last known hosted balance, before trashing the source.
+    WithdrawUpTo(i16),
     Predict(i16),
     SecretCentral,
     ChooseCardType,

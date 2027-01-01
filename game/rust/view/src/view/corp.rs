@@ -234,7 +234,8 @@ pub(super) fn prompt(
         }
         SelectCards(OfferAdvancement) => msg("Place 1 advancement?"),
         SelectCards(SpendAgenda) => msg("Spend 1 agenda counter"),
-        SelectCards(RevealAndProtect) => msg("Choose an agenda"),
+        SelectCards(SpendForAgenda) => msg("Power counters"),
+        SelectCards(ProtectAgenda(_) | RevealAndProtect) => msg("Choose an agenda"),
         SelectCards(RecycleAgendaForPoints) => msg("Reveal"),
         SelectCards(ScoreMatchingPower) => msg("Score"),
         SelectCards(EncounterLocalIce) => {
@@ -272,7 +273,7 @@ pub(super) fn prompt(
         SelectCards(ArchiveOperation) => msg("Choose a card to play."),
         SelectCards(GrantedPlay) => msg("Play an operation?"),
         SelectCards(Alliance) => msg("Search R&D?"),
-        SelectCards(ProtectCopies(_)) => {
+        SelectCards(ProtectCopies(_) | RevealToProtect) => {
             let detail =
                 msg("The Runner can’t steal or trash copies of this card for the rest of the run.");
             v.selection.hint = Some(detail);
@@ -1219,23 +1220,39 @@ pub(super) fn choice(
                 .action("choice")
         }
         Choice::Amount(n) => {
-            if let Some(Effect::Corp(CorpEffect::SelectCards(
-                trace7_cards::Selection::PayToBoostIce(_),
-            ))) = g.prompt.map(|p| p.effect)
+            if matches!(
+                g.prompt.map(|p| p.effect),
+                Some(Effect::Corp(CorpEffect::SelectCards(
+                    trace7_cards::Selection::SpendForAgenda
+                )))
+            ) {
+                let mut row = number("{0} power", *n).action("choice");
+                row["mode"] = (*n).into();
+                return row;
+            }
+            if let Some(Effect::Corp(
+                CorpEffect::SelectCards(trace7_cards::Selection::PayToBoostIce(_))
+                | CorpEffect::Orders(trace7_cards::Orders::SpendToBoost),
+            )) = g.prompt.map(|p| p.effect)
             {
                 let mut row = amount_label(format_args!("{n}₡")).action("choice");
                 row["mode"] = (*n).into();
                 return row;
             }
-            if let Some((
-                source,
-                Effect::Corp(CorpEffect::Orders(trace7_cards::Orders::TransferCredits(op))),
-            )) = g.prompt.map(|p| (p.source, p.effect))
-            {
-                let max = crate::corp_extra::orders::transfer_limit(g, source, op);
+            if let Some((max, deposit)) = g.prompt.and_then(|p| match p.effect {
+                Effect::Corp(CorpEffect::Orders(trace7_cards::Orders::TransferCredits(op))) => {
+                    Some((
+                        crate::corp_extra::orders::transfer_limit(g, p.source, op),
+                        matches!(op, trace7_cards::orders::Transfer::Deposit),
+                    ))
+                }
+                Effect::Corp(CorpEffect::Orders(trace7_cards::Orders::WithdrawUpTo(limit))) => {
+                    Some((limit, false))
+                }
+                _ => None,
+            }) {
                 let mut row = amount_label(n).action("choice");
                 row["mode"] = (*n).into();
-                let deposit = matches!(op, trace7_cards::orders::Transfer::Deposit);
                 if !deposit || max >= 4 {
                     let preview = number(
                         if deposit {
@@ -1417,7 +1434,12 @@ fn instruction(
             msg("Reveal an agenda")
         }
         PlaceRevealed => msg("Where should the revealed agenda go?"),
-        AdvanceLocal => super::advance_local_prompt(rule()),
+        AdvanceLocal | AdvanceAt(_) => super::advance_local_prompt(rule()),
+        SpendToBoost => msg("spend how many credits?"),
+        BoostAt(..) | BoostWithPower => msg("Choose ice"),
+        WithdrawUpTo(_) => {
+            Message::from_text(trace7_cards::ability::Text::Opaque("Take {0}₡", "X"), None)
+        }
         Distribute(n) => {
             if let Some(trace7_cards::orders::Rule::Distribution {
                 total,
@@ -1594,7 +1616,7 @@ fn instruction(
         RecycleToRd => msg("Move a card from Archives to R&D"),
         PlaceInRd(_) => msg("Where in R&D?"),
         SwapIce(None) => msg("Swap"),
-        SwapIce(Some(_)) => msg("Swap with which ice?"),
+        SwapIce(Some(_)) | SwapInstalled => msg("Swap with which ice?"),
         OfferBottom { inspect: false } => name(),
         OfferBottom { inspect: true } => nested("Put {0} on the bottom of R&D?", name()),
         BuyAdvancement(max) | ChooseAdvancement(max) => Message {

@@ -432,7 +432,7 @@ impl Menu<'_> {
                             || !matches!(
                                 g.prompt.map(|q| q.effect),
                                 Some(cards::Effect::Corp(cards::CorpEffect::Orders(
-                                    cards::Orders::AdvanceLocal
+                                    cards::Orders::AdvanceLocal | cards::Orders::AdvanceAt(_)
                                 )))
                             )
                     });

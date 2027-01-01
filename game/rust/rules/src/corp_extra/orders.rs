@@ -98,10 +98,24 @@ pub(crate) fn local_roots(
     source: Uid,
     advanceable: bool,
 ) -> impl Iterator<Item = &Piece> {
-    site(g, source)
-        .into_iter()
+    roots_at(g, site(g, source), source, advanceable)
+}
+
+fn roots_at<'a>(
+    g: &'a Game,
+    site: Option<&'a crate::Server>,
+    source: Uid,
+    advanceable: bool,
+) -> impl Iterator<Item = &'a Piece> {
+    site.into_iter()
         .flat_map(crate::Server::root_contents)
         .filter(move |p| p.uid != source && (!advanceable || g.advanceable(p)))
+}
+
+pub(crate) fn site_of(g: &Game, source: Uid) -> Result<cards::selection::Site> {
+    site(g, source)
+        .and_then(|s| cards::selection::Site::from_id(&s.id))
+        .ok_or("Missing activation server")
 }
 
 fn site(g: &Game, source: Uid) -> Option<&crate::Server> {
@@ -682,18 +696,18 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
         PlaceRevealed => {
             out.extend([false, true].map(|bottom| CorpChoice(Choice::HandOrBottom(bottom))))
         }
-        AdvanceLocal => {
+        order @ (AdvanceLocal | AdvanceAt(_)) => {
             use trace7_cards::orders::LocalCards::*;
+            let origin = match order {
+                AdvanceAt(server) => g.server(&server.id()),
+                _ => site(g, source),
+            };
             let Some(Rule::AdvanceLocal { targets, .. }) = printed(g, source) else {
                 return;
             };
             match targets {
                 AdvanceableIce => {
-                    if let Some(site) = g
-                        .servers
-                        .iter()
-                        .find(|s| s.ice.iter().any(|p| p.uid == source))
-                    {
+                    if let Some(site) = origin.filter(|s| s.ice.iter().any(|p| p.uid == source)) {
                         out.extend(
                             site.ice
                                 .iter()
@@ -703,12 +717,12 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
                     }
                 }
                 IceAndRoot => {
-                    if let Some(s) = site(g, source) {
+                    if let Some(s) = origin {
                         out.extend(s.ice.iter().chain(s.root_contents()).map(|p| Select(p.uid)));
                     }
                 }
                 OtherRoot | AdvanceableRoot => out.extend(
-                    local_roots(g, source, matches!(targets, AdvanceableRoot))
+                    roots_at(g, origin, source, matches!(targets, AdvanceableRoot))
                         .map(|p| Select(p.uid)),
                 ),
             }
@@ -802,13 +816,21 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
                 }
             }
         }
-        SwapIce(cost) => {
+        BoostWithPower => out.extend(g.rezzed_ice().map(|p| Select(p.uid))),
+        BoostAt(server, _) => {
+            if let Some(site) = g.server(&server.id()) {
+                out.extend(site.ice.iter().filter(|p| p.rezzed).map(|p| Select(p.uid)));
+            }
+        }
+        SpendToBoost => out.extend((0..=g.corp.credits).map(|n| CorpChoice(Choice::Amount(n)))),
+        WithdrawUpTo(limit) => out.extend((0..=limit).map(|n| CorpChoice(Choice::Amount(n)))),
+        order @ (SwapIce(_) | SwapInstalled) => {
             let start = out.len();
             out.extend(
                 g.ice_swap_choices(crate::Side::Corp, Some(source))
                     .map(Select),
             );
-            if cost.is_none() && out.len() > start {
+            if matches!(order, SwapIce(None)) && out.len() > start {
                 out.push(Answer(false));
             }
         }
@@ -1267,6 +1289,18 @@ pub(super) fn apply(
                 ..
             }),
         ) => return install_at(g, by, uid, server, except_root),
+        (AdvanceAt(_), Some(Select(uid))) => {
+            use cards::orders::LocalAdvancement;
+            let Some(Rule::AdvanceLocal { counters, .. }) = printed(g, source) else {
+                return Err("Missing advancement terms");
+            };
+            let n = match counters {
+                LocalAdvancement::Place(amount) => amount(g.this_turn.installed_hq),
+                LocalAdvancement::TrashThenPlace(n) => *n,
+                LocalAdvancement::Transfer(n) => i16::from(*n),
+            };
+            g.place_advancement(uid, n)?;
+        }
         (AdvanceLocal, Some(Select(uid))) => {
             use cards::orders::LocalAdvancement;
             let Some(Rule::AdvanceLocal { cost, counters, .. }) = printed(g, source) else {
@@ -1561,6 +1595,38 @@ pub(super) fn apply(
                 return crate::runner::swap_ice(g, crate::Side::Corp, source, other);
             }
             exchange_non_ice(g, source, other)?;
+        }
+        (SpendToBoost, Some(CorpChoice(Choice::Amount(n)))) => {
+            if !(0..=g.corp.credits).contains(&n) {
+                return Err("Invalid boost");
+            }
+            let server = site_of(g, source)?;
+            let price = crate::resolution::cost::credits(n, |g, amount| {
+                g.pay_pool(
+                    Corp,
+                    amount,
+                    crate::PaymentReason::Ability {
+                        source,
+                        stealth: false,
+                    },
+                )
+                .map(drop)
+            });
+            return g.trash_for_corp_ability(source, &[rule(BoostAt(server, n))], price);
+        }
+        (BoostAt(_, n), Some(Select(uid))) => {
+            g.queue_on_installation(source, uid, |ice| Effect::TurnStrength(ice, n))?;
+        }
+        (BoostWithPower, Some(Select(uid))) => {
+            g.turn_effects
+                .power_boosts
+                .push(crate::installation::PowerBoost::new(uid, source));
+        }
+        (WithdrawUpTo(limit), Some(CorpChoice(Choice::Amount(n)))) if (0..=limit).contains(&n) => {
+            g.effects(Corp, source, &[Effect::Gain(n)])?;
+        }
+        (SwapInstalled, Some(Select(other))) => {
+            crate::runner::swap_ice(g, crate::Side::Corp, source, other)?;
         }
         (SwapIce(cost), Some(Select(other))) => {
             if let Some(clicks) = cost {
