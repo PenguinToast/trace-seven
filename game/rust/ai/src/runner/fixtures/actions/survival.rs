@@ -8,6 +8,118 @@ use trace7_rules::Side::Corp;
 use trace7_rules::observation::{AccessKind, PickPurpose};
 
 #[test]
+fn budget_the_post_steal_buyout_before_committing_to_access() {
+    for (clicks, cash, core, grip, points, steal) in [
+        (1, 2, 5, 3, 0, false), // Survives the hit but loses at discard.
+        (2, 1, 5, 3, 0, false),
+        (2, 2, 5, 3, 0, true),
+        (1, 2, 0, 0, 0, false), // Cannot survive even the hit.
+        (1, 2, 4, 1, 0, true),
+        (1, 0, 5, 0, 4, true), // Winning precedes retaliation.
+    ] {
+        let mut p = listed_position(
+            json!({
+                "clicks":clicks,
+                "corp":{"identity":"thule_subsea_safety_below","hand":[]},
+                "runner":{"credits":cash,"hand":vec!["sure_gamble";grip]},
+                "servers":[{"id":"remote1","root":[{"id":"offworld_office","rezzed":false}]}]
+            }),
+            &[("offworld_office", 1), ("hedge_fund", 8)],
+        );
+        p.game.runner.core = core;
+        p.game.runner.points = points;
+        if !steal {
+            assert_ne!(p.pick().server.as_deref(), Some("remote1"));
+        }
+        // Exercise the last exit even when Hard would not launch.
+        p.apply(Action::Run("remote1".into()));
+        settle(&mut p);
+        assert_eq!(
+            p.game.runner.scored.len(),
+            usize::from(steal),
+            "clicks {clicks}, cash {cash}, core {core}, grip {grip}, points {points}"
+        );
+        assert_eq!(
+            p.game.runner.core,
+            core + u8::from(steal && points == 0 && clicks == 1)
+        );
+        assert_eq!(
+            p.game.runner.credits,
+            if steal && clicks == 2 { 0 } else { cash }
+        );
+        assert_eq!(p.game.winner, (points == 4).then_some(Runner));
+    }
+}
+
+#[test]
+fn the_immediate_steal_response_can_still_spend_run_credits() {
+    use crate::runner::access::{Breach, Funding, Outcome};
+    let mut p = listed_position(
+        json!({
+            "clicks":2,
+            "corp":{"identity":"thule_subsea_safety_below","deck":["offworld_office"]},
+            "runner":{"credits":1,"hand":["sure_gamble"]}
+        }),
+        &[("offworld_office", 1), ("hedge_fund", 8)],
+    );
+    p.game.bad_pub = 2;
+    p.game.runner.core = 5;
+    let v = p.observe();
+    let s = Seat::new(&v, &p.memory, p.context());
+    let mut b = Breach::start(
+        &s,
+        Funding {
+            cash: 1,
+            temporary: 2,
+            cards: 1,
+            ..Default::default()
+        },
+        1,
+    );
+    let top = Seen {
+        id: id("offworld_office").ok(),
+        ..Default::default()
+    };
+    assert_eq!(
+        b.visit(&s, s.server("rd"), &top, false),
+        Some(Outcome::Steal)
+    );
+    assert_eq!(
+        (b.clicks, b.funds.cash, b.funds.temporary, b.funds.cards),
+        (0, 1, 0, 1)
+    );
+    p.apply(Action::Run("rd".into()));
+    settle(&mut p);
+    assert_eq!(p.game.runner.scored.len(), 1);
+    assert_eq!(
+        (
+            p.game.runner.clicks,
+            p.game.runner.credits,
+            p.game.runner.core
+        ),
+        (0, 1, 5)
+    );
+}
+
+#[test]
+fn a_paid_steal_can_be_declined_without_abandoning_the_breach() {
+    let mut p = listed_position(
+        json!({
+            "clicks":1,
+            "corp":{"identity":"thule_subsea_safety_below","deck":["bellona"]},
+            "runner":{"credits":10,"hand":["sure_gamble","sure_gamble"]}
+        }),
+        &[("bellona", 1), ("hedge_fund", 8)],
+    );
+    p.game.runner.core = 5;
+    p.apply(Action::Run("rd".into()));
+    settle(&mut p);
+    assert_eq!(p.game.this_turn.successful.servers(), ["rd"]);
+    assert!(p.game.runner.scored.is_empty());
+    assert_eq!((p.game.runner.core, p.game.runner.credits), (5, 10));
+}
+
+#[test]
 fn a_revealed_clean_stop_can_preserve_a_second_contest() {
     for cash in [4, 5] {
         let mut p = listed_position(

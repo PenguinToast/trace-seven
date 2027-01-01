@@ -3113,5 +3113,13 @@
     "changes": [
       "When an ability lets you choose any installed ice, you can now choose ice hosted on another card, even if it isn’t protecting a server."
     ]
+  },
+  {
+    "id": "hard-runner-access-safety",
+    "title": "Hard Runner",
+    "changes": [
+      "After paying for a run event, the Hard Runner now looks for a safer server if access could be lethal.",
+      "The Hard Runner can now give up clicks to avoid core damage when accessing a card."
+    ]
   }
 ]

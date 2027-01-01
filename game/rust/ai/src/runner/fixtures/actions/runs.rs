@@ -923,6 +923,32 @@ fn keep_a_working_run_console_instead_of_paying_again_for_the_same_memory() {
 }
 
 #[test]
+fn choose_a_run_event_destination_with_the_grip_left_after_payment() {
+    // Two remaining clicks cannot cover a lethal Byte at access. The
+    // extra card or a short Corp treasury makes the same R&D safe.
+    for (grip, corp, destination) in [(2, 4, "archives"), (3, 4, "rd"), (2, 3, "rd")] {
+        let mut hand = vec!["sure_gamble"; grip];
+        hand.push("clean_getaway");
+        let mut p = access_position(json!({
+            "clicks":3,
+            "runner":{"credits":3,"hand":hand},
+            "corp":{"credits":corp,"hand":[],"deck":["hedge_fund","project_atlas","byte"]}
+        }));
+        p.opponent = List::from([
+            (id("byte").unwrap(), 1),
+            (id("project_atlas").unwrap(), 1),
+            (id("hedge_fund").unwrap(), 9),
+        ]);
+        p.choose(|a| a.kind == "play" && a.id == id("clean_getaway").ok());
+        assert_eq!(p.game.runner.hand.len(), grip);
+        assert_eq!(p.step().mode.as_deref(), Some(destination));
+        settle(&mut p);
+        assert_eq!(p.game.this_turn.successful.servers(), [destination]);
+        assert_eq!((p.game.runner.credits, p.game.runner.clicks), (6, 2));
+    }
+}
+
+#[test]
 fn choose_the_income_run_using_the_defense_the_corp_can_buy() {
     for (corp, destination) in [(3, "archives"), (0, "rd")] {
         let mut p = access_position(json!({

@@ -87,24 +87,50 @@ pub(super) fn retaliation(id: Option<PrintId>, copies: usize) -> usize {
 }
 
 impl Seat<'_> {
+    pub(crate) fn steal_avoidance(
+        &self,
+    ) -> Option<(trace7_rules::cards::behavior::Price, Damage, i64)> {
+        let choice = definition(self.view.corp.active_identity?)?
+            .optional_choice(Event::Stolen, Default::default())?;
+        let trace7_rules::cards::behavior::Payment::AvoidDamage { kind, amount } =
+            choice.yes.payment
+        else {
+            return None;
+        };
+        (choice.side == trace7_rules::Side::Runner).then_some((
+            choice.yes.price,
+            kind,
+            i64::from(amount),
+        ))
+    }
+
+    /// Evaluate after the steal itself, before later run payouts. Drawing
+    /// can cover the immediate hit, never a negative maximum hand size.
+    pub(crate) fn fatal_unpaid_hit(&self, cards: i64, clicks: i64, cash: i64) -> bool {
+        self.steal_avoidance().is_some_and(|(price, kind, amount)| {
+            let capacity = if kind == Damage::Core {
+                cards.min(self.view.runner.limit)
+            } else {
+                cards
+            };
+            amount > capacity
+                && !price.affordable(clicks, cash, 0)
+                && amount - self.access_shield(kind, amount) > capacity
+                && !self.flatline_blocked()
+        })
+    }
+
     /// Price the identity's retaliation after paying the theft costs. When
     /// planning a reserve in advance no payment resources are guaranteed.
     pub(crate) fn after_steal(&self, clicks: &mut i64, cash: &mut i64) -> i64 {
         let id = self.view.corp.active_identity;
         let mut hit = retaliation(id, 0) as i64;
-        if let Some(choice) = id
-            .and_then(definition)
-            .and_then(|d| d.optional_choice(Event::Stolen, Default::default()))
-            && choice.side == trace7_rules::Side::Runner
-            && let trace7_rules::cards::behavior::Payment::AvoidDamage { amount, .. } =
-                choice.yes.payment
-        {
-            let price = choice.yes.price;
+        if let Some((price, _, amount)) = self.steal_avoidance() {
             if price.affordable(*clicks, *cash, 0) {
                 *clicks -= i64::from(price.clicks);
                 *cash -= i64::from(price.credits);
             } else {
-                hit += i64::from(amount);
+                hit += amount;
             }
         }
         hit
@@ -158,8 +184,12 @@ impl Seat<'_> {
         if runner.points + i64::from(quote.points) >= runner.goal {
             return false;
         }
-        let mut cash = self.credits - cost(a);
+        // Run credits can cover both the steal and the immediate response.
+        // Only the surviving pool will be there on the Corp's next turn.
+        let mut cash = self.credits + self.view.run.as_ref().map_or(0, |r| r.credits) - cost(a);
         let mut clicks = self.clicks - a.click_cost;
+        let unpaid =
+            self.fatal_unpaid_hit(self.hand.len() as i64 - quote.cards as i64, clicks, cash);
         let identity = self.after_steal(&mut clicks, &mut cash) as usize;
         let printed = if quote.suppressed {
             0
@@ -182,8 +212,13 @@ impl Seat<'_> {
             .offers
             .iter()
             .any(|o| o.access == Some(AccessKind::Leave))
-            && (total > self.hand.len()
-                || self.exposed_after_steal(self.hand.len() - total, clicks, cash))
+            && (unpaid
+                || total > self.hand.len()
+                || self.exposed_after_steal(
+                    self.hand.len() - total,
+                    clicks,
+                    cash.min(self.credits),
+                ))
     }
 
     fn incoming_damage(&self, amount: u8, core: bool) -> i64 {

@@ -538,6 +538,57 @@ fn after_spending_the_last_grip_card_keep_the_counter_reserved_for_the_inner_tol
 }
 
 #[test]
+fn give_up_clicks_to_avoid_core_damage_on_access() {
+    use trace7_rules::observation::Toll;
+
+    for (upgrade, spare, cash, grip, lost) in [
+        ("mr_hendrik", 3, 1, 4, 3),
+        ("mr_hendrik", 2, 12, 4, 2),
+        ("mr_hendrik", 1, 0, 0, 1),
+        ("tempus", 3, 1, 4, 2),
+    ] {
+        let mut p = access_position(json!({
+            "clicks":spare + 1,
+            "corp":{"identity":"thule_subsea_safety_below","credits":2},
+            "runner":{"identity":"zahya_sadeghi_versatile_smuggler",
+                      "credits":cash,"hand":vec!["sure_gamble";grip]},
+            "servers":[{"id":"remote1","root":[{"id":upgrade,"rezzed":false}]}]
+        }));
+        p.apply(Action::Run("remote1".into()));
+        // Let the Corp pay for the ambush or win the trace. Only the
+        // resulting Runner choice is under test.
+        for _ in 0..30 {
+            let menu = p.game.actions();
+            if menu.contains(&Action::Answer(true)) {
+                if p.game.side == Runner {
+                    break;
+                }
+                p.apply(Action::Answer(true));
+            } else if menu.contains(&Action::Bid(0)) {
+                p.apply(Action::Bid(0));
+            } else {
+                p.pass();
+            }
+        }
+        assert_eq!(p.game.runner.clicks, spare);
+        assert!(
+            p.observe()
+                .offers
+                .iter()
+                .any(|o| { o.answer == Some(false) && o.toll == Some(Toll::CoreDamage(1)) })
+        );
+        let picked = p.step();
+        assert_eq!(picked.toll, Some(Toll::Spend), "{upgrade}");
+        assert_eq!(picked.click_cost, i64::from(lost));
+        assert_eq!(p.game.runner.clicks, spare - lost);
+        assert_eq!(p.game.runner.credits, cash);
+        assert_eq!(p.game.runner.hand.len(), grip);
+        assert_eq!(p.game.runner.core, 0);
+        assert!(p.game.winner.is_none());
+    }
+}
+
+#[test]
 fn pay_the_post_steal_damage_cost_budgeted_on_approach_when_offered() {
     for (cash, winner, core, remaining) in [(2, false, 0, 0), (1, false, 1, 1), (2, true, 0, 2)] {
         let mut p = access_position(json!({

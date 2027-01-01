@@ -175,10 +175,22 @@ can make an attack safe and also remove the option to pay with clicks.
 An exit on an earlier turn can inform the estimate of the ice without
 creating a new instruction to draw.
 
+The run event and its destination are separate decisions. At the
+destination prompt, the event has already left the grip. Price the
+remaining route against the same access threats as the final movement
+window. Reconsider a retreat if the Corp reveals a new defense.
+
 Both seats [count cards lost on access and paid to steal](ai/src/prizes.rs)
 before awarding points. A winning steal ends the game before
 [retaliation](ai/src/tolls.rs). Otherwise a series of steals pays for
 each response and counts effects limited to the first steal once.
+For a compulsory steal, Hard checks whether the remaining clicks and
+credits can prevent a lethal hit before committing to the breach. Core
+damage can leave a negative hand limit even with cards left in the grip.
+A voluntary steal still has a separate decision at access. When the
+access itself offers a choice between losing clicks and suffering
+damage, the observation describes both outcomes from the card's branches.
+
 Hard can [install and advance an agenda](ai/src/corp/install.rs) in an
 open server when even the entire remaining stack and grip would fall
 short. This estimate allows visible damage prevention. Recovering cards

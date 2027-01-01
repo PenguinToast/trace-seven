@@ -124,6 +124,48 @@ impl Seat<'_> {
             .flatten()
     }
 
+    /// A free steal can be compulsory even when the identity's buyout
+    /// afterwards is unaffordable. Use the same payable win exception
+    /// and reachable cards at the route quote and the last exit.
+    pub(in crate::runner) fn risks_forced_steal(
+        &self,
+        site: &Server,
+        width: usize,
+        funds: access::Funding,
+        clicks: i64,
+    ) -> bool {
+        if self.steal_avoidance().is_none()
+            || !self.steal_window().may_steal(site.id == "archives")
+            || self.breach_reward(&site.id).is_some()
+        {
+            return false;
+        }
+        self.possible_breach_card(site, width, |card, installed| {
+            let known = card
+                .print()
+                .or_else(|| self.memory.knowledge.known_root(&card.uid));
+            let Some(id) = known.filter(|p| p.card().kind == Kind::Agenda) else {
+                return false;
+            };
+            let agenda = if installed {
+                prize::Agenda::installed(id, card)
+            } else {
+                prize::Agenda::candidate(self, site, id)
+            };
+            self.quote_agenda(site, agenda, self.local_steal_tax(site), false)
+                .is_some_and(|q| {
+                    q.steal == planning::Spend::default()
+                        && !near_win(&self.view.runner, q.points)
+                        && funds.budget(clicks).covers(q.entry)
+                        && self.fatal_unpaid_hit(
+                            funds.cards - q.entry.cards,
+                            clicks - q.entry.clicks,
+                            funds.cash + funds.temporary - q.entry.credits,
+                        )
+                })
+        }) && !self.can_win_breach(site, width, funds, clicks)
+    }
+
     pub(crate) fn last_access_risk(&self, site: &Server, grip: i64) -> bool {
         let Some(run) = &self.view.run else {
             return false;
@@ -132,7 +174,6 @@ impl Seat<'_> {
         if self.level != ARCHITECT
             || self.flatline_blocked()
             || run.no_access
-            || (self.opponent.is_none() || r.deck == 0) && site.id != "archives"
             || site.id == "archives"
                 && (self.replaces_access(run.source) || self.breach_reward(&site.id).is_some())
         {
@@ -141,6 +182,15 @@ impl Seat<'_> {
         let Some(budget) = self.success_budget(grip) else {
             return false;
         };
+        if !run.no_steal && !self.replaces_access(run.source) {
+            let (breach, width) = self.live_breach(site);
+            if self.risks_forced_steal(breach, width, budget.funds, self.clicks) {
+                return true;
+            }
+        }
+        if (self.opponent.is_none() || r.deck == 0) && site.id != "archives" {
+            return false;
+        }
         // A replacement can return a face-up trap instead of breaching.
         if site.id == "archives"
             && self

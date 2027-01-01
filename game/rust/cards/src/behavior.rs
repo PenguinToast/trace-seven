@@ -600,6 +600,40 @@ impl Choice {
     pub fn branch(&self, yes: bool) -> &Branch {
         if yes { &self.yes } else { &self.no }
     }
+
+    /// For evaluating the two outcomes only. A printed click price is paid
+    /// on commitment, while prevention can itself cause a loss of clicks.
+    pub fn clicks_to_avoid_damage(&self) -> Option<(u8, Damage, u8)> {
+        let Body::Impact(crate::combat::Impact::Damage(kind, amount)) = self.no.body else {
+            return None;
+        };
+        let amount = u8::try_from(amount).ok()?;
+        if self.side != Side::Runner || !self.no.is_free() || amount == 0 {
+            return None;
+        }
+        let clicks = match &self.yes.body {
+            Body::Pass
+                if matches!(self.yes.payment, Payment::Ordinary)
+                    && self.yes.price.credits == 0
+                    && self.yes.price.power == 0 =>
+            {
+                self.yes.price.clicks
+            }
+            Body::Immediate {
+                immediate:
+                    Immediate::PreventDamage {
+                        clicks,
+                        kind: prevented,
+                        amount: n,
+                    },
+                then,
+            } if self.yes.is_free() && then.is_empty() && (*prevented, *n) == (kind, amount) => {
+                *clicks
+            }
+            _ => return None,
+        };
+        (clicks > 0).then_some((clicks, kind, amount))
+    }
 }
 
 /// How a choice is funded and what the player is paying to avoid.

@@ -425,6 +425,14 @@ impl Offer {
                 _ => None,
             },
         };
+        if let Some((clicks, kind, amount)) = choice.clicks_to_avoid_damage() {
+            self.toll = Some(if yes {
+                self.click_cost = clicks.into();
+                Toll::Spend
+            } else {
+                Toll::damage(kind, amount)
+            });
+        }
         match branch.choice {
             BranchChoice::EndRun(_) => self.toll = Some(Toll::EndRun),
             BranchChoice::Tag => self.toll = Some(Toll::Tags(1)),

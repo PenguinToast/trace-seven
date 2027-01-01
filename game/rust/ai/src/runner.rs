@@ -3904,6 +3904,18 @@ impl Seat<'_> {
             {
                 return -1000;
             }
+            if self.level == ARCHITECT
+                && drain.is_none()
+                && !self.replaces_access(via)
+                && self.risks_forced_steal(
+                    breach,
+                    self.access_width(breach.id == "rd", quota, via).max(1) as usize,
+                    access_funds,
+                    after.clicks,
+                )
+            {
+                return -1000;
+            }
             // Do not spend the last click, grip or a run event on a known
             // approach only to jack out at the final movement window.
             // Use the same possibility of a payable win as the live exit.
@@ -3914,6 +3926,9 @@ impl Seat<'_> {
                 && (breach.id.starts_with("remote")
                     || after.grip < grip
                     || after.clicks == 0 && layers.iter().all(|ice| ice.rezzed)
+                    // At a paid destination prompt the event has already
+                    // left the grip and drawing is no longer an option.
+                    || self.view.pending_run.is_some()
                     || event
                         && self.view.runner.draw_limit != Some(0)
                         && self.view.offers.iter().any(|a| a.kind == OfferKind::Draw))

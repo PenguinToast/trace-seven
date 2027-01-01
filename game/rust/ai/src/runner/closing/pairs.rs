@@ -93,6 +93,11 @@ impl Seat<'_> {
     }
 
     pub(in crate::runner) fn win_on_this_breach(&self, site: &Server, funds: Funding) -> bool {
+        let (site, width) = self.live_breach(site);
+        self.can_win_breach(site, width, funds, self.clicks)
+    }
+
+    pub(in crate::runner) fn live_breach<'s>(&'s self, site: &'s Server) -> (&'s Server, usize) {
         let via = self.view.run.as_ref().and_then(|r| r.source);
         let succeeds = self.projected_success().is_some();
         let alternate = via.filter(|_| succeeds).and_then(|id| self.alternate(id));
@@ -109,7 +114,7 @@ impl Seat<'_> {
             .unwrap_or(Access::None)
             .on_arrival(succeeds);
         let width = self.access_width(site.id == "rd", added, via).max(1) as usize;
-        self.can_win_breach(site, width, funds, self.clicks)
+        (site, width)
     }
 
     /// Once a reply is active, a tiny chance of winning a second
@@ -165,46 +170,51 @@ impl Seat<'_> {
         // A partial registration cannot give calibrated probabilities.
         // It can still prove that a payable agenda is possible. Do not
         // count a copy already located elsewhere or past our last access.
-        let knowledge = &self.memory.knowledge;
-        let wins = |p: &Seen, installed| {
+        self.possible_breach_card(site, width, |p, installed| {
             let mut b = Breach::start(self, funds, clicks);
             b.visit(self, site, p, installed).is_some() && b.points >= self.view.runner.goal
+        })
+    }
+
+    /// Public slots and unlocated agenda copies are the same evidence
+    /// for a possible winning steal and for a forced lethal one.
+    pub(in crate::runner) fn possible_breach_card(
+        &self,
+        site: &Server,
+        width: usize,
+        test: impl Fn(&Seen, bool) -> bool,
+    ) -> bool {
+        let knowledge = &self.memory.knowledge;
+        let printed = |id| {
+            test(
+                &Seen {
+                    id: Some(id),
+                    ..Default::default()
+                },
+                false,
+            )
         };
         let available = match site.id.as_str() {
             "rd" => {
                 let n = width.min(self.view.corp.deck.max(0) as usize);
                 let mut free = n;
-                for id in knowledge.depths().iter().take(n).flatten() {
+                for id in knowledge.rd_sample(n) {
                     free -= 1;
-                    if wins(
-                        &Seen {
-                            id: Some(*id),
-                            ..Default::default()
-                        },
-                        false,
-                    ) {
+                    if printed(id) {
                         return true;
                     }
                 }
                 free > 0
             }
             "hq" => {
-                if knowledge.known_hq().any(|id| {
-                    wins(
-                        &Seen {
-                            id: Some(id),
-                            ..Default::default()
-                        },
-                        false,
-                    )
-                }) {
+                if knowledge.known_hq().any(printed) {
                     return true;
                 }
                 self.view.corp.hand_size > knowledge.known_hq().count()
             }
-            "archives" => return self.view.corp.discard.iter().any(|p| wins(p, false)),
+            "archives" => return self.view.corp.discard.iter().any(|p| test(p, false)),
             _ => {
-                if site.root.iter().any(|p| wins(p, true)) {
+                if site.root.iter().any(|p| test(p, true)) {
                     return true;
                 }
                 self.hidden_prize_slot(site)
@@ -214,19 +224,8 @@ impl Seat<'_> {
             && self.opponent.is_some_and(|list| {
                 list.keys().copied().any(|id| {
                     id.card().kind == Kind::Agenda
-                        && usize::from(knowledge.copies(Some(list), id))
-                            > knowledge
-                                .known_hq()
-                                .chain(knowledge.depths().iter().flatten().copied())
-                                .filter(|p| *p == id)
-                                .count()
-                        && wins(
-                            &Seen {
-                                id: Some(id),
-                                ..Default::default()
-                            },
-                            false,
-                        )
+                        && knowledge.unlocated(list, id).is_some_and(|n| n > 0)
+                        && printed(id)
                 })
             })
     }

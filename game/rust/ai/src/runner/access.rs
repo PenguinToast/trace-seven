@@ -808,12 +808,18 @@ impl Breach {
         self.funds.cards -= due.cards;
         self.points += quote.points;
         if self.points < seat.view.runner.goal {
+            // The immediate response still belongs to this run. Debit
+            // expiring credits first, as for the steal itself.
+            let available = self.funds.temporary + self.funds.cash;
+            let mut remaining = available;
             self.funds.cards -= seat.theft_hit(
                 agenda.id,
                 self.claims.count == 0,
                 &mut self.clicks,
-                &mut self.funds.cash,
+                &mut remaining,
             );
+            self.funds.cash = self.funds.cash.min(remaining);
+            self.funds.temporary = remaining - self.funds.cash;
         }
         self.claims = claims;
         Outcome::Steal
