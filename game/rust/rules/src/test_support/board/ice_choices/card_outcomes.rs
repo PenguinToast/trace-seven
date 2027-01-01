@@ -68,6 +68,81 @@ fn bumi_trashes_the_hosted_trojan_on_rez_without_firing() {
 }
 
 #[test]
+fn a_blanked_black_file_releases_the_point_win_at_the_same_decision() {
+    use super::super::ice_rows::{approach, drive, restore};
+    for manual in [false, true] {
+        for points in [6, 7] {
+            let mut g = table();
+            let ice = put(&mut g, "klevetnik", "hq");
+            let file = put(&mut g, "the_black_file", "");
+            g.goal = 7;
+            g.corp.points = points;
+            g.manual_windows = [manual; 2];
+            approach(&mut g, "hq");
+            drive(
+                &mut g,
+                |g| g.actions().contains(&Action::Select(file)),
+                |_, actions| {
+                    actions
+                        .iter()
+                        .find(|a| matches!(a, Action::Rez { uid, .. } if *uid == ice))
+                        .cloned()
+                },
+            );
+            let pass = decline(&g.actions()).unwrap();
+            assert_eq!(g.side, Corp);
+            for mut branch in [g.clone(), restore(&g)] {
+                for record in [false, true] {
+                    if record {
+                        branch.begin_recording();
+                    }
+                    for blank in [false, true] {
+                        let mut game = branch.clone();
+                        let credits = game.runner.credits;
+                        let command = if blank {
+                            Action::Select(file)
+                        } else {
+                            pass.clone()
+                        };
+                        game.apply(command).unwrap();
+                        assert_eq!(game.runner.credits, credits + if blank { 2 } else { 0 });
+                        assert_eq!(game.suppressed(file), blank);
+                        let won = blank && points == 7;
+                        assert_eq!(game.winner, won.then_some(Corp));
+                        assert_eq!(game.actions().is_empty(), won);
+                        for seat in [Corp, Runner] {
+                            let board = view::view(&game, seat, &[]);
+                            assert_eq!(board["winner"], json!(won.then_some("corp")));
+                            assert_eq!(board["corp"]["points"], points);
+                            if !won && game.side == seat {
+                                let projected = game
+                                    .observe(seat, &game.actions())
+                                    .unwrap()
+                                    .corp
+                                    .point_goal();
+                                assert_eq!(projected.target, 7);
+                                assert_eq!(projected.wins(7), blank);
+                            } else {
+                                assert!(game.observe(seat, &[]).is_err());
+                            }
+                        }
+                        if won {
+                            let outcome = game.outcome.as_ref().unwrap();
+                            assert_eq!(outcome.detail, crate::Finish::Other);
+                            assert_eq!((outcome.origin, outcome.receipt), (None, None));
+                            let mut done = restore(&game);
+                            done.settle().unwrap();
+                            assert_eq!(done.runner.credits, credits + 2);
+                            assert_eq!(done.reason.as_deref(), Some("points"));
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn klevetnik_suppression_follows_the_installation_through_the_next_corp_turn() {
     let mut g = table();
     let ice = put(&mut g, "klevetnik", "hq");

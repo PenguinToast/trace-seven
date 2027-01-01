@@ -1727,10 +1727,12 @@ impl Game {
         }
         Ok(())
     }
+    pub(crate) fn point_win_blocked(&self, side: Side) -> bool {
+        side == Side::Corp && runner::bonuses(self).any(|m| m == cards::Modifier::BlockCorpPointWin)
+    }
+
     pub(crate) fn has_winning_score(&self, side: Side) -> bool {
-        self.player(side).points >= self.goal_for(side)
-            && (side != Side::Corp
-                || !runner::bonuses(self).any(|m| m == cards::Modifier::BlockCorpPointWin))
+        self.player(side).points >= self.goal_for(side) && !self.point_win_blocked(side)
     }
 
     pub(crate) fn finish(&mut self, side: Side, reason: &str, mut outcome: Box<Outcome>) {
@@ -1740,8 +1742,7 @@ impl Game {
         // Check the two final totals together. Exchanges can cross both
         // thresholds in a single effect, with no decisive agenda award.
         let draw = matches!(reason, "points" | "puzzleSolved")
-            && self.has_winning_score(Side::Corp)
-            && self.has_winning_score(Side::Runner);
+            && self.point_result() == Some(crate::GameResult::Draw);
         let (side, reason) = match self.objective.as_ref() {
             _ if draw => {
                 outcome = self.result_of(Finish::Other, None);
@@ -2052,15 +2053,6 @@ impl Game {
             })
         {
             p.id = trace7_catalog::id(front).map_err(|_| "Missing front print")?;
-        }
-        // A previously blocked victory is checked after the entire move,
-        // including a return to the grip or a removal from the game.
-        if p.faceup
-            && self.corp.points > 0
-            && definition(p.id)
-                .is_some_and(|d| d.modifiers.contains(&cards::Modifier::BlockCorpPointWin))
-        {
-            self.runner_state.recheck_corp_score = true;
         }
         if self.current.is_some_and(|c| c.source == uid) {
             self.current = None;

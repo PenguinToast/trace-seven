@@ -451,8 +451,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             order_rule: Some(&crate::orders::Rule::AdvanceLocal {
                 targets: crate::orders::LocalCards::AdvanceableIce,
-                cost: 0,
-                counters: crate::orders::LocalAdvancement::Place(|_| 1),
+                counters: |_| 1,
                 prompt: "Place 1 advancement counter",
             }),
             abilities: &[click(&[order(Orders::MoveFromHere)], |_| Offer {

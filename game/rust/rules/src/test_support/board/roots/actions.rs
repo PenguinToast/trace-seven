@@ -192,10 +192,20 @@ fn ice_operations_track_the_selected_tithe_among_two_copies() {
             } else {
                 activate(&mut b, root);
             }
-            select(&mut b, root, ice);
             if print == "corporate_troubleshooter" {
+                let credits = b.game.corp.credits;
                 amount(&mut b, root, boost);
+                assert!(has(&b.game.corp.discard, root));
+                assert_eq!(b.game.corp.credits, credits - boost);
+                assert_eq!(
+                    crate::run::strength(&b.game, ice),
+                    crate::run::strength(&b.game, first)
+                );
             }
+            if print == "it_department" {
+                assert_eq!(piece(&b, root).power, 1);
+            }
+            select(&mut b, root, ice);
             if print == "tenma_line" {
                 select(&mut b, root, far);
             }
@@ -233,7 +243,7 @@ fn ice_operations_track_the_selected_tithe_among_two_copies() {
 }
 
 #[test]
-fn local_advancement_commits_the_limit_and_price_only_after_a_target() {
+fn local_advancement_commits_the_limit_and_price_before_a_target() {
     use crate::{Occurrence, PaymentReason};
     for (print, price, counters) in [("the_holo_man", 4, 0), ("vladisibirsk_city_grid", 0, 2)] {
         let mut b = table();
@@ -254,9 +264,10 @@ fn local_advancement_commits_the_limit_and_price_only_after_a_target() {
         };
         activate(&mut b, root);
         question(&mut b, root);
-        check(&b, false);
-        assert_eq!(piece(&b, root).advancement, 4);
-        assert_eq!(b.game.corp.credits, 10);
+        check(&b, true);
+        assert_eq!(piece(&b, agenda).advancement, 0);
+        assert_eq!(piece(&b, root).advancement, 4 - counters);
+        assert_eq!(b.game.corp.credits, 10 - price);
         let opening = (price > 0).then(|| {
             let entry = b
                 .game
@@ -277,26 +288,38 @@ fn local_advancement_commits_the_limit_and_price_only_after_a_target() {
             assert_eq!(entry.origin.cause.source().unwrap().uid, root);
             (entry.id, entry.origin)
         });
-        // Board::choose_index answers each prompt on a reopened game as well.
-        select(&mut b, root, agenda);
         let events = &b.game.activity().events;
         let mut debits = events.iter().filter(
             |e| matches!(e.fact, Occurrence::Credits(t) if t.is_payment() && t.side == Corp),
         );
-        if let Some((click, origin)) = opening {
+        let payment = opening.map(|(click, origin)| {
             let debit = debits.next().unwrap();
             assert_eq!((debit.parent, debit.origin), (Some(click), origin));
             assert!(matches!(debit.fact, Occurrence::Credits(t)
                 if t.delta == -price && t.purpose == Some(PaymentReason::Activation)));
+            // Both components belong to the one click activation.
+            (click, origin)
+        });
+        assert!(debits.next().is_none());
+
+        // Each answer starts a new activity batch, also checked on a
+        // reopened board. Only the receipt link crosses that boundary.
+        select(&mut b, root, agenda);
+        let events = &b.game.activity().events;
+        assert!(
+            !events.iter().any(
+                |e| matches!(e.fact, Occurrence::Credits(t) if t.is_payment() && t.side == Corp)
+            )
+        );
+        if let Some((click, origin)) = payment {
             assert!(events.iter().any(|e| {
-                e.parent == Some(debit.id)
+                e.parent == Some(click)
                     && e.origin == origin
                     && matches!(e.fact, Occurrence::Counter {
                         card, kind: crate::CounterKind::Advancement, delta: 1.., ..
                     } if card.uid == agenda)
             }));
         }
-        assert!(debits.next().is_none());
         finish(&mut b);
         check(&b, true);
         assert_eq!(piece(&b, root).advancement, 4 - counters);
@@ -415,6 +438,11 @@ fn agenda_and_transaction_abilities_consume_exactly_the_selected_copy_or_counter
             ability(&mut b, root, 1);
         } else {
             activate(&mut b, root);
+        }
+        if print == "lakshmi_smartfabrics" {
+            amount(&mut b, root, 2);
+            assert_eq!(piece(&b, root).power, 0);
+            assert!(has(&b.game.corp.hand, keep) && has(&b.game.corp.hand, take));
         }
         select(&mut b, root, take);
         if print == "quarantine_system" {

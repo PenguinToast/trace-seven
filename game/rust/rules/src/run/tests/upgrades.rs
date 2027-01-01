@@ -425,7 +425,7 @@ fn trash_reactions_precede_the_reapproach_and_runner_exit_offer() {
 }
 
 #[test]
-fn trash_reactions_precede_the_boost_and_cannot_retarget_a_new_installation() {
+fn trash_reactions_precede_announcement_and_allow_a_new_installation() {
     use crate::corp_extra::orders::Choice::Amount;
     let mut g = table();
     g.active = Corp;
@@ -440,9 +440,7 @@ fn trash_reactions_precede_the_boost_and_cannot_retarget_a_new_installation() {
         index: 0,
     })
     .unwrap();
-    if g.actions().contains(&Action::Select(ice)) {
-        g.apply(Action::Select(ice)).unwrap();
-    }
+    assert!(!g.actions().contains(&Action::Select(ice)));
     g.apply(Action::CorpChoice(Amount(2))).unwrap();
     assert_eq!(g.corp.credits, credits - 2);
     assert!(g.corp.discard.iter().any(|p| p.uid == source));
@@ -457,7 +455,12 @@ fn trash_reactions_precede_the_boost_and_cannot_retarget_a_new_installation() {
             g.server_mut("hq").unwrap().ice.push(copy);
         }
         g.apply(Action::Answer(false)).unwrap();
-        assert_eq!(strength(&g, ice), Some(if replaced { 1 } else { 3 }));
+        if g.actions().contains(&Action::Select(ice)) {
+            let mut child = restore(&g);
+            child.apply(Action::Select(ice)).unwrap();
+            g = child;
+        }
+        assert_eq!(strength(&g, ice), Some(3));
         assert_eq!(g.corp.credits, credits - 2);
     }
 }
@@ -955,6 +958,83 @@ fn suppressed_success_still_breaches_and_only_the_limiting_upgrade_is_exempt() {
 }
 
 #[test]
+fn self_trash_opens_ob_before_local_placement_on_the_new_upgrade() {
+    for record in [false, true] {
+        let mut g = table();
+        g.side = Corp;
+        g.active = Corp;
+        g.phase = Phase::Response;
+        g.corp.clicks = 3;
+        g.corp.identity.id = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+        let local = roots::remote(
+            &mut g,
+            "remote1",
+            &[
+                ("calibration_testing", true),
+                ("corporate_troubleshooter", true),
+                ("offworld_office", false),
+            ],
+        );
+        let _ = roots::remote(&mut g, "remote2", &[("offworld_office", false)]);
+        let source = local[0];
+        g.corp.deck[0].id = id("manegarm_skunkworks").unwrap();
+        let new = g.corp.deck[0].uid;
+        let credits = g.corp.credits;
+        if record {
+            g.begin_recording();
+        }
+        g.apply(Action::Ability {
+            uid: source,
+            index: 0,
+        })
+        .unwrap();
+        assert!(g.corp.discard.iter().any(|p| p.uid == source));
+        assert_eq!(g.prompt.unwrap().source, g.corp.identity.uid);
+        assert_eq!(g.piece(local[2]).unwrap().advancement, 0);
+        for accept in [true, false] {
+            let mut game = restore(&g);
+            game.apply(Action::Answer(accept)).unwrap();
+            if accept {
+                game.apply(Action::Select(new)).unwrap();
+                let action = game
+                    .actions()
+                    .into_iter()
+                    .find(|a| {
+                        matches!(a, Action::Install { uid, server: Some(s), .. }
+                        if *uid == new && s == "remote1")
+                    })
+                    .unwrap();
+                game.apply(action).unwrap();
+                if game.phase == Phase::Replace {
+                    game.apply(Action::Answer(false)).unwrap();
+                }
+                assert!(game.piece(new).unwrap().rezzed);
+            }
+            let mut expected = vec![Action::Select(local[1]), Action::Select(local[2])];
+            if accept {
+                expected.push(Action::Select(new));
+            }
+            let target = if accept { new } else { local[2] };
+            for mut child in [restore(&game), game] {
+                let choices = child.actions();
+                assert_eq!(choices.len(), expected.len(), "{choices:?}");
+                assert!(expected.iter().all(|a| choices.contains(a)), "{choices:?}");
+                child.apply(Action::Select(target)).unwrap();
+                let mut done = restore(&child);
+                done.settle().unwrap();
+                assert_eq!(done.phase, Phase::Response);
+                assert_eq!(done.piece(target).unwrap().advancement, 1);
+                assert_eq!(done.corp.credits, credits);
+                assert_eq!(
+                    done.corp.discard.iter().filter(|p| p.uid == source).count(),
+                    1
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn selecting_another_root_for_advancement_pays_the_cost_and_preserves_server_scope() {
     let mut g = table();
     g.side = Corp;
@@ -986,6 +1066,7 @@ fn selecting_another_root_for_advancement_pays_the_cost_and_preserves_server_sco
     })
     .unwrap();
     assert_eq!(g.actions(), [Action::Select(grid), Action::Select(agenda)]);
+    assert!(g.corp.discard.iter().any(|p| p.uid == source));
     let mut g = restore(&g);
     g.apply(Action::Select(grid)).unwrap();
     assert!(g.corp.discard.iter().any(|p| p.uid == source));
@@ -1001,7 +1082,7 @@ fn selecting_another_root_for_advancement_pays_the_cost_and_preserves_server_sco
 }
 
 #[test]
-fn a_local_transfer_commits_both_sides_only_after_the_saved_target_choice() {
+fn a_local_placement_pays_its_counters_once_before_the_saved_target_choice() {
     let mut g = table();
     g.active = Corp;
     g.side = Corp;
@@ -1026,7 +1107,19 @@ fn a_local_transfer_commits_both_sides_only_after_the_saved_target_choice() {
     g.begin_recording();
     g.apply(transfer.clone()).unwrap();
     assert_eq!(g.actions(), [Action::Select(agenda), Action::Select(other)]);
-    assert_eq!(g.piece(grid).unwrap().advancement, 4);
+    assert_eq!(g.piece(grid).unwrap().advancement, 2);
+    assert_eq!(g.piece(grid).unwrap().used, Some(g.serial));
+    assert_eq!(g.piece(agenda).unwrap().advancement, 0);
+    assert_eq!(
+        g.activity()
+            .events
+            .iter()
+            .filter(
+                |e| matches!(e.fact,crate::Occurrence::Counter{card, delta:-2,..} if card.uid==grid)
+            )
+            .count(),
+        1
+    );
     let mut g = restore(&g);
     g.begin_recording();
     g.apply(Action::Select(agenda)).unwrap();
@@ -1035,22 +1128,22 @@ fn a_local_transfer_commits_both_sides_only_after_the_saved_target_choice() {
     assert_eq!(g.piece(other).unwrap().advancement, 0);
     assert_eq!(g.corp.credits, 5);
     assert!(!g.actions().contains(&transfer));
-    let movement: Vec<_> = g
+    let placements: Vec<_> = g
         .activity()
         .events
         .iter()
-        .filter_map(|entry| match entry.fact {
-            crate::Occurrence::AdvancementMoved {
-                from, to, amount, ..
-            } => Some((from.uid, to.uid, amount)),
+        .filter_map(|e| match e.fact {
+            crate::Occurrence::AdvancementMoved { .. } => panic!("the source already paid"),
             crate::Occurrence::Counter {
                 kind: crate::CounterKind::Advancement,
+                card,
+                delta,
                 ..
-            } => panic!("the transfer was also charged as a separate placement"),
+            } => Some((card.uid, delta)),
             _ => None,
         })
         .collect();
-    assert_eq!(movement, [(grid, agenda, 2)]);
+    assert_eq!(placements, [(agenda, 2)]);
 }
 
 #[test]

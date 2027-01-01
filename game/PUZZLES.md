@@ -118,7 +118,11 @@ Both address the same copy as a recorded puzzle move with `uid: "hq.ice.2.hosted
 
 For help editing a position with an LLM, give it an exported draft, this guide, the [puzzle types](puzzles/types.ts) and the [card IDs](data/cards.json). Ask for one edited puzzle object. Import it as a new draft and check the board and each winning line before publishing. The file reveals the hidden cards and solution to anyone you share it with.
 
-When adding a host or a card that attaches itself, update the [editor hosting rules](engine/hostingData.ts) so the [editor](puzzles/hosting.ts) offers the available starting positions. The [native setup](rust/rules/src/puzzle/position.rs) checks the submitted position and places each copy directly without firing play, install or rez effects.
+The [editor](puzzles/hosting.ts) gets candidate cards, storage orientation and limits from the [Rust placement rules](rust/rules/src/puzzle/position/attachments.rs). It can offer a program for NetChip while you are still building the rig. The referee checks the complete position, including the number of NetChips, without firing play, install or rez effects. A held card counts toward the owner's deck and inventory. Only installed children count toward the installation limit.
+
+After changing a host or a card that attaches itself, run `cargo test --locked -p trace7-rules export_editor_hosting -- --ignored` in `game/rust` and commit [the generated public filters](data/puzzleHosting.json). The ordinary Rust test recomputes them and rejects stale data. The [editor checks](tests/puzzles/hosting.test.ts) exercise selection, inventory and reopening for the supported setup hosts.
+
+The reply editor sends a proposed condition to the [private author replay](rust/server/src/native/matches/puzzles/solution/author.rs) at the exact opponent decision. The [same evaluator](rust/server/src/native/matches/puzzles/condition.rs) selects the reply during play. It returns the value and match result of each clause only to the author. A missing host has no value. An eligible host with no installed children has zero counters, even with an event attached as a condition. Changing the condition or the replay invalidates the preview.
 
 ## How the editor uses the table
 

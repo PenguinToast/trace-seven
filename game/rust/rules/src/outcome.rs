@@ -44,8 +44,17 @@ impl Game {
         self.crossings[side as usize] = Some(self.result_of(detail, award));
     }
 
-    pub(crate) fn counter_win(&mut self, side: Side, counter: Option<EventRef>) {
-        self.finish(side, "points", self.result_of(Finish::Other, counter));
+    /// A counter can change the value of a scored card or the goal.
+    /// Retain the counter's own cause just like a direct agenda award.
+    pub(crate) fn settle_counter_points(
+        &mut self,
+        side: Side,
+        counter: Option<EventRef>,
+    ) -> crate::Result<()> {
+        if self.has_winning_score(side) {
+            self.point_crossing(side, Finish::Other, counter);
+        }
+        self.settle_points()
     }
 
     pub(crate) fn win_from_award(&mut self, side: Side, reason: &str, award: Option<EventRef>) {

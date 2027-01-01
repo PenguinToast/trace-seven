@@ -425,7 +425,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "aginfusion_new_miracles_for_a_new_world",
         &Definition {
             abilities: &[action(
-                Cost::TrashAfterSelection,
+                Cost::SelectPayment,
                 &[
                     Effect::Corp(CorpEffect::TrashApproachedIce),
                     Effect::Corp(CorpEffect::RedirectEncounter),

@@ -134,6 +134,17 @@ impl Comparison {
     }
 }
 
+/// Only the private author replay requests a breakdown. Plan selection
+/// stops at the first decisive child and exposes just the root result.
+#[derive(Serialize)]
+pub(super) struct Evaluation {
+    matches: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    value: Option<i32>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    children: Vec<Evaluation>,
+}
+
 impl Condition {
     pub(super) fn valid(&self) -> bool {
         self.validate(0, &mut 64)
@@ -176,7 +187,8 @@ impl Condition {
                     && count.is_none_or(|n| slots.contains(&n))
                     && hosts.as_ref().is_none_or(|path| {
                         may_host
-                            && (1..=4).contains(&path.len())
+                            && (1..=trace7_live::manual::puzzle::limits::HOST_DEPTH)
+                                .contains(&path.len())
                             && path
                                 .iter()
                                 .all(|h| h.position.is_none_or(|n| slots.contains(&n)))
@@ -195,22 +207,53 @@ impl Condition {
     }
 
     pub(super) fn matches_for(&self, g: &Game, seat: Option<Side>) -> bool {
+        self.evaluate(g, seat, false).matches
+    }
+
+    pub(super) fn preview(&self, g: &Game) -> Evaluation {
+        self.evaluate(g, None, true)
+    }
+
+    fn evaluate(&self, g: &Game, seat: Option<Side>, details: bool) -> Evaluation {
         let visible =
             |p: &Piece| seat.is_none_or(|side| p.id.card().side == side || p.faceup || p.rezzed);
-        match self {
-            Self::All { all } => all.iter().all(|c| c.matches_for(g, seat)),
-            Self::Any { any } => any.iter().any(|c| c.matches_for(g, seat)),
+        let (comparison, value) = match self {
+            Self::All { all: group } | Self::Any { any: group } => {
+                let all = matches!(self, Self::All { .. });
+                let mut matches = all;
+                let mut children = Vec::new();
+                for child in group {
+                    let result = child.evaluate(g, seat, details);
+                    if result.matches != all {
+                        matches = !all;
+                        if !details {
+                            break;
+                        }
+                    }
+                    if details {
+                        children.push(result);
+                    }
+                }
+                return Evaluation {
+                    matches,
+                    value: None,
+                    children,
+                };
+            }
             Self::Resource {
                 side,
                 resource,
                 comparison,
             } => {
                 let player = g.player(*side);
-                comparison.accepts(match resource {
-                    Resource::Credits => i32::from(player.credits),
-                    Resource::Clicks => i32::from(player.clicks),
-                    Resource::Tags => i32::from(player.tags),
-                })
+                (
+                    comparison,
+                    Some(match resource {
+                        Resource::Credits => i32::from(player.credits),
+                        Resource::Clicks => i32::from(player.clicks),
+                        Resource::Tags => i32::from(player.tags),
+                    }),
+                )
             }
             Self::Count {
                 zone,
@@ -222,46 +265,49 @@ impl Condition {
                 counter,
                 comparison,
             } => {
-                let Some(top) = zone.cards(g, server.as_deref()) else {
-                    return false;
-                };
-                let hosts = hosts.as_deref().unwrap_or_default();
-                let mut piles = vec![top];
-                for (i, host) in hosts.iter().enumerate() {
-                    let installed = counter.is_some() || i + 1 < hosts.len();
-                    let mut next = Vec::new();
-                    for pile in piles {
-                        for (index, p) in pile.into_iter().enumerate() {
-                            if host.position.is_some_and(|pos| pos != index + 1)
-                                || host.id.is_some_and(|id| !visible(p) || p.id != id)
-                            {
-                                continue;
-                            }
-                            if let Some(children) = g.puzzle_hosted(p, installed, visible(p)) {
-                                next.push(children);
+                let value = zone.cards(g, server.as_deref()).and_then(|top| {
+                    let hosts = hosts.as_deref().unwrap_or_default();
+                    let mut piles = vec![top];
+                    for (i, host) in hosts.iter().enumerate() {
+                        let installed = counter.is_some() || i + 1 < hosts.len();
+                        let mut next = Vec::new();
+                        for pile in piles {
+                            for (index, p) in pile.into_iter().enumerate() {
+                                if host.position.is_some_and(|pos| pos != index + 1)
+                                    || host.id.is_some_and(|id| !visible(p) || p.id != id)
+                                {
+                                    continue;
+                                }
+                                if let Some(children) = g.puzzle_hosted(p, installed, visible(p)) {
+                                    next.push(children);
+                                }
                             }
                         }
+                        if next.is_empty() {
+                            return None;
+                        }
+                        piles = next;
                     }
-                    if next.is_empty() {
-                        return false;
-                    }
-                    piles = next;
-                }
-                let Some(offset) = start.unwrap_or(1).checked_sub(1) else {
-                    return false;
-                };
-                let value = piles
-                    .into_iter()
-                    .flat_map(|pile| {
-                        pile.into_iter()
-                            .skip(offset)
-                            .take(count.unwrap_or(usize::MAX))
-                    })
-                    .filter(|p| card.is_none_or(|id| visible(p) && p.id == id))
-                    .map(|p| counter.map_or(1, |c| c.amount(p)))
-                    .sum();
-                comparison.accepts(value)
+                    let offset = start.unwrap_or(1).checked_sub(1)?;
+                    let value = piles
+                        .into_iter()
+                        .flat_map(|pile| {
+                            pile.into_iter()
+                                .skip(offset)
+                                .take(count.unwrap_or(usize::MAX))
+                        })
+                        .filter(|p| card.is_none_or(|id| visible(p) && p.id == id))
+                        .map(|p| counter.map_or(1, |c| c.amount(p)))
+                        .sum();
+                    Some(value)
+                });
+                (comparison, value)
             }
+        };
+        Evaluation {
+            matches: value.is_some_and(|n| comparison.accepts(n)),
+            value,
+            children: Vec::new(),
         }
     }
 }

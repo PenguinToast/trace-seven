@@ -10,6 +10,53 @@ use trace7_rules::{
     definition,
 };
 
+/// The frozen corpus records the *question* at a particular copy. Where
+/// payment moved before announcement, reconstruct the old unpaid question
+/// directly. Today's activation would consume the cost at a different time.
+/// Prices, legal answers and the subsequent effects still run in the engine.
+pub(super) fn unpaid_picker(a: &cards::Ability) -> Option<Effect> {
+    use cards::{
+        CorpEffect::{Orders, SelectCards},
+        Orders::*,
+        Selection::*,
+        orders::Transfer,
+    };
+    Some(match (a.cost, a.effects()) {
+        (_, [Effect::Corp(Orders(AdvanceLocal))]) => Effect::Corp(Orders(AdvanceLocal)),
+        (Cost::SelectPayment, [Effect::Corp(Orders(SpendToBoost))]) => {
+            Effect::Corp(SelectCards(BoostIce {
+                local: true,
+                power: 0,
+            }))
+        }
+        (Cost::Power(power), [Effect::Corp(Orders(BoostWithPower))]) => {
+            Effect::Corp(SelectCards(BoostIce {
+                local: false,
+                power,
+            }))
+        }
+        (Cost::Power(n), [Effect::Corp(SelectCards(RevealToProtect))]) => {
+            Effect::Corp(SelectCards(ProtectCopies(n)))
+        }
+        (Cost::SelectPayment, [Effect::Corp(SelectCards(SpendForAgenda))]) => {
+            Effect::Corp(SelectCards(RevealAndProtect))
+        }
+        (Cost::Power(1), [Effect::MoveTrojan]) => Effect::RehostTrojan,
+        (Cost::TrashAndPay(0), [])
+            if matches!(
+                a.cash_out_effect(Default::default()),
+                Some(Effect::Corp(Orders(WithdrawUpTo(_))))
+            ) =>
+        {
+            Effect::Corp(Orders(TransferCredits(Transfer::Withdraw {
+                trash: true,
+                reserve: false,
+            })))
+        }
+        _ => return None,
+    })
+}
+
 pub(super) fn resume(mut g: Game, pos: &Position) -> ManualMatch {
     let checkpoint = Checkpoint::load(pos).unwrap();
     let runtime = checkpoint.runtime;
@@ -119,6 +166,11 @@ pub(super) fn resume(mut g: Game, pos: &Position) -> ManualMatch {
             g.trigger(uid, def.triggers[0].on).unwrap();
             Action::Continue
         }
+        [] if matches!(def.abilities, [ability] if unpaid_picker(ability).is_some()) => {
+            let picker = unpaid_picker(&def.abilities[0]).unwrap();
+            g.effects(owner, uid, &[picker]).unwrap();
+            Action::Continue
+        }
         // Installed click or paid abilities are entered by their exact
         // action. Restore the cost once for the native activation. The
         // before-snapshot comparison then verifies that it was charged.
@@ -134,11 +186,10 @@ pub(super) fn resume(mut g: Game, pos: &Position) -> ManualMatch {
                 g.phase = Phase::Response;
             }
             match ability.cost {
-                Cost::Click(_)
-                | Cost::ClickThenPay(_)
-                | Cost::SelectPayment
-                | Cost::TrashAfterSelection => (),
-                Cost::Pay(n) | Cost::ClickAndPay(n) => g.player_mut(owner).credits += n,
+                Cost::Click(_) | Cost::SelectPayment => (),
+                Cost::Pay(n) | Cost::ClickAndAbilityPay(n) | Cost::ClickAndPay(n) => {
+                    g.player_mut(owner).credits += n
+                }
                 Cost::Agenda(n) | Cost::ClickAgenda(n) => {
                     g.piece_mut(uid).unwrap().agenda += i16::from(n)
                 }

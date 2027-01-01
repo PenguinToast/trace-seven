@@ -22,7 +22,7 @@ fn counters(c: &obs::Counters) -> Option<Counters> {
         ..Default::default()
     })
 }
-fn slot(card: &Card, id: PrintId, serial: u32) -> Option<Slot> {
+fn slot(card: &Card, id: PrintId) -> Option<Slot> {
     if card
         .id
         .or(card.seen_id)
@@ -36,7 +36,9 @@ fn slot(card: &Card, id: PrintId, serial: u32) -> Option<Slot> {
         faceup: card
             .orientation
             .map(|o| o == obs::Orientation::Faceup && !card.rezzed),
-        installed: card.installed_this_turn.then_some(serial),
+        // Turn stamps are restored from the continuation after binding
+        // every physical slot, including the opponent's installations.
+        installed: None,
         counters: Some(counters(&card.counters)?),
         marks: BTreeMap::new(),
         hosted: Vec::new(),
@@ -82,7 +84,7 @@ fn fill(
         .iter()
         .zip(assignments)
         .map(|(f, &id)| {
-            let p = slot(f, id, 0)?
+            let p = slot(f, id)?
                 .take(pile, up && !f.facedown_in_archives)
                 .ok()?;
             bind(copies, f, &p)?;
@@ -130,8 +132,8 @@ impl obs::PublicPool {
 }
 
 impl Deal {
-    fn installation(&self, f: &Card, id: PrintId, serial: u32) -> Option<Slot> {
-        let Slot::Copy(mut p) = slot(f, id, serial)? else {
+    fn installation(&self, f: &Card, id: PrintId) -> Option<Slot> {
+        let Slot::Copy(mut p) = slot(f, id)? else {
             return None;
         };
         for child in &f.hosted {
@@ -142,7 +144,7 @@ impl Deal {
             if child.hosted_side != Some(print.card().side) {
                 return None;
             }
-            p.hosted.push(self.installation(child, print, serial)?);
+            p.hosted.push(self.installation(child, print)?);
         }
         Some(Slot::Copy(p))
     }
@@ -181,7 +183,7 @@ impl Deal {
             if f.hosted_side != Some(id.card().side) || !f.held.is_empty() || !f.hosted.is_empty() {
                 return None;
             }
-            let piece = slot(f, id, g.serial)?
+            let piece = slot(f, id)?
                 .take(&mut pools[id.card().side as usize], false)
                 .ok()?;
             bind(copies, f, &piece)?;
@@ -309,7 +311,7 @@ impl Deal {
             )?;
             for f in &stats.scored {
                 let id = f.id?;
-                let mut p = slot(f, id, 0)?
+                let mut p = slot(f, id)?
                     .take(&mut pools[id.card().side as usize], true)
                     .ok()?;
                 bind(&mut copies, f, &p)?;
@@ -323,7 +325,7 @@ impl Deal {
             .rig
             .iter()
             .zip(&self.rig)
-            .map(|(f, &id)| self.installation(f, id, serial))
+            .map(|(f, &id)| self.installation(f, id))
             .collect::<Option<_>>()?;
         let placed = |faces: &[Card], ids: &[PrintId]| {
             if faces.len() != ids.len() {
@@ -332,7 +334,7 @@ impl Deal {
             faces
                 .iter()
                 .zip(ids)
-                .map(|(f, &id)| self.installation(f, id, serial))
+                .map(|(f, &id)| self.installation(f, id))
                 .collect::<Option<_>>()
         };
         let sites = v

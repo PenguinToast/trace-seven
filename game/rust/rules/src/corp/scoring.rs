@@ -155,6 +155,20 @@ impl Game {
         })
     }
 
+    /// At every checkpoint, and immediately after a complete score
+    /// change before any reactions, honor both sides' current abilities.
+    /// Only a rezzed tax (including a suppressed one) needs recomputing.
+    /// An exchange must commit both transfers before calling this.
+    pub(crate) fn settle_points(&mut self) -> Result<()> {
+        if self.runner_point_tax.is_some() {
+            self.refresh_runner_points()?;
+        }
+        if let Some(result) = self.point_result() {
+            self.win(result.winning_side().unwrap_or(self.active), "points");
+        }
+        Ok(())
+    }
+
     /// Apply the attachment to the scored copy, preserving its underlying
     /// counter-dependent value and any unrelated points in the player's total.
     /// An exchange moves the attachment with its host. Leaving both score
@@ -171,10 +185,7 @@ impl Game {
             .ok_or("Missing score host")?;
         host.hosted_points = host.hosted_points.checked_add(delta).ok_or("Point limit")?;
         owner.points = owner.points.checked_add(delta).ok_or("Point limit")?;
-        if self.has_winning_score(side) {
-            self.win(side, "points");
-        }
-        Ok(())
+        self.settle_points()
     }
 
     fn runner_point_taxes(&self) -> impl Iterator<Item = (&Piece, i16)> {
@@ -182,16 +193,9 @@ impl Game {
             .iter()
             .flat_map(crate::Server::non_ice)
             .filter(|p| p.rezzed)
-            .flat_map(move |p| {
-                definition(p.id)
-                    .into_iter()
-                    .flat_map(|d| d.modifiers)
-                    .filter_map(move |m| {
-                        let Modifier::RunnerPointTax(per) = *m else {
-                            return None;
-                        };
-                        Some((p, if self.suppressed(p.uid) { 0 } else { per }))
-                    })
+            .filter_map(move |p| {
+                let per = self.ability_text(p)?.runner_point_tax()?;
+                Some((p, if self.suppressed(p.uid) { 0 } else { per }))
             })
     }
 
@@ -614,9 +618,7 @@ impl Game {
                 self.record_counter(source, CounterKind::Agenda, delta, remaining)
             }
         };
-        if self.has_winning_score(side) {
-            self.counter_win(side, change);
-        }
+        self.settle_counter_points(side, change)?;
         Ok(change)
     }
 
@@ -649,9 +651,7 @@ impl Game {
         if side == Side::Runner {
             crate::runner::notify_on(self, Event::AddedToRunnerScore, Some(uid))?;
         }
-        if self.has_winning_score(side) {
-            self.win(side, "points");
-        }
+        self.settle_points()?;
         Ok(award)
     }
 
@@ -716,14 +716,7 @@ impl Game {
         }
         self.enter_score_area(outgoing, Side::Runner, false)?;
         self.enter_score_area(incoming, Side::Corp, false)?;
-        self.refresh_runner_points()?;
-        for side in [self.active, self.active.other()] {
-            if self.has_winning_score(side) {
-                self.win(side, "points");
-                break;
-            }
-        }
-        Ok(())
+        self.settle_points()
     }
 
     fn add_points(

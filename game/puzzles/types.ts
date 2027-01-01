@@ -1,4 +1,5 @@
 import { cardCounterKinds } from '../cardCounters.ts'
+import { hosting } from '../registry.ts'
 import type { CardPosition } from './locations.ts'
 import type { PlaybackMove } from '../engine/playbackMove.ts'
 import type { AbilityUse } from '../engine/abilityIdentity.ts'
@@ -13,9 +14,9 @@ export function isCommunityPuzzle(id: string) {
 export const puzzleStartTurn = 5
 export const puzzleServerLimit = 24
 export const puzzleIntelLimit = 24
-export const puzzleInstallLimit = 30
+export const puzzleInstallLimit = hosting.limits.tablePile
 export const puzzlePileLimit = 100
-export const puzzleHostDepth = 4
+export const puzzleHostDepth = hosting.limits.hostDepth
 
 // Keep the editor's picker and the scenario validator on the same rules.
 export const rigTypes = ['program', 'hardware', 'resource']

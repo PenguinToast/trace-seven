@@ -1,6 +1,6 @@
 import { pending as pendingRequest } from '../disabled.ts'
 import { useEffect, useRef, useState } from 'react'
-import { errorMessage } from '../../engine/messageError.ts'
+import { errorMessage, MessageError } from '../../engine/messageError.ts'
 import type { Message } from '../../engine/messages.ts'
 import { authorLines, hasRecording, withLines, type AuthorInput, type AuthorResult, type ReplyOffer } from '../../puzzles/author.ts'
 import { openingSide, type PublishedPuzzle, type Puzzle, type PuzzleLine } from '../../puzzles/types.ts'
@@ -133,17 +133,33 @@ export function useRecorder({ draft, change, simulate }: RecorderProps) {
     return result
   }
 
+  async function inspectReply(query: Pick<AuthorInput, 'reply' | 'condition'>) {
+    const stop = board?.steps?.length ?? 0
+    const puzzle = recording(lines)
+    const result = await rehearse({ puzzle, mode: 'record', line: index, stop, ...query }, cursor, lines[index].moves.length)
+    if (result.error) throw new MessageError(result.error)
+    const offer = result.offer
+    if (!offer || stableJSON(offer.step.at) !== stableJSON(board?.offer?.step.at))
+      throw Error('This draft changed. Reopen it before saving.')
+    return offer
+  }
+
+  async function previewCondition(condition: NonNullable<AuthorInput['condition']>) {
+    const { evaluation } = await inspectReply({ condition })
+    // An old server may ignore the request. Never guess that the line
+    // matches or rewind an author's cursor based on a missing result.
+    if (!evaluation) throw Error('This draft changed. Reopen it before saving.')
+    return evaluation
+  }
+
   function previewReply(reply: NonNullable<AuthorInput['reply']>, ready: (preview: ReplyOffer['preview']) => void) {
     if (busy || !board?.offer) return Promise.resolve()
-    const stop = board.steps?.length ?? 0
-    const puzzle = recording(lines)
     return request(async current => {
-      const result = await rehearse({ puzzle, mode: 'record', line: index, stop, reply }, cursor, lines[index].moves.length)
+      const offer = await inspectReply({ reply })
       if (!current()) return
-      if (result.error) return fail(result.error)
       // An older server can show this menu but cannot authorize the
       // selection. Keep the offer intact and show the ordinary choices.
-      ready(result.offer?.preview)
+      ready(offer.preview)
     })
   }
 
@@ -206,5 +222,5 @@ export function useRecorder({ draft, change, simulate }: RecorderProps) {
     return play(lines[i].moves.length, undefined, { index: i, lines: next })
   }
 
-  return { mode, board, review, reviews, verified, working, lines, index, capture, setCapture, cursor, branch, previous, history, busy: pendingRequest(busy), error, fail, edit, play, previewReply, setDefense, show, restore, finishEdits }
+  return { mode, board, review, reviews, verified, working, lines, index, capture, setCapture, cursor, branch, previous, history, busy: pendingRequest(busy), error, fail, edit, play, previewReply, previewCondition, setDefense, show, restore, finishEdits }
 }

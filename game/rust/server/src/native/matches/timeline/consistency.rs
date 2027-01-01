@@ -81,7 +81,7 @@ pub(in crate::native::matches) fn check(
 
 fn terms(g: &trace7_live::manual::Game, a: &Action, o: &Offer, live: &Value, m: &Value) {
     // Replay records the commitment on this edge. The offer may also
-    // advertise a later bill (ClickThenPay) or a split install allowance.
+    // advertise a later bill for a proposed move or a split install allowance.
     if matches!(
         a,
         Action::Play { .. }

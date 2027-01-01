@@ -414,11 +414,13 @@ impl Body {
                 }
                 common.unwrap()
             }
-            Self::Ability(id) => def
-                .ability(*id)
-                .expect("printed ability")
-                .effects()
-                .to_vec(),
+            Self::Ability(id) => {
+                let a = def.ability(*id).expect("printed ability");
+                match super::interruptions::unpaid_picker(a) {
+                    Some(question) => vec![question],
+                    None => a.effects().to_vec(),
+                }
+            }
             // The frozen Umbrella pauses predate moving the draw from a
             // generic break trigger onto the successful paid ability.
             Self::Trigger(Event::Break)

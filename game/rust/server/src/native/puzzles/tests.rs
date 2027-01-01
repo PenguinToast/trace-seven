@@ -4,6 +4,21 @@ use serde_json::json;
 mod author;
 
 #[test]
+fn author_clues_distinguish_a_missing_pile_from_empty_storage_and_installed_slots() {
+    let mut p = json!({"title":"Current setup","rig":["off_campus_apartment"],
+        "intel":[{"zone":"rig","hosts":[{"position":1}],"show":"count"}]});
+    assert!(setup::check_details(&p).is_ok());
+    p["rig"] = json!(["kati_jones"]);
+    assert!(setup::check_details(&p).is_err());
+    p["rig"] = json!([{"id":"madani","hosted":["cleaver"]}]);
+    assert!(setup::check_details(&p).is_ok());
+    p["intel"][0] = json!({"zone":"rig","hosts":[{"position":1}],"counter":"power"});
+    assert!(setup::check_details(&p).is_err());
+    p["rig"] = json!([{"id":"flame_out","hosted":["cleaver"]}]);
+    assert!(setup::check_details(&p).is_ok());
+}
+
+#[test]
 fn clues_name_only_selected_cards_and_preserve_only_requested_order() {
     let mut p = json!({
         "side":"runner","active":"corp","clicks":2,

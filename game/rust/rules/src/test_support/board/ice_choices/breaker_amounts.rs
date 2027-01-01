@@ -86,7 +86,7 @@ fn install_atman(g: &mut Game, n: i16) -> Uid {
 }
 
 #[test]
-fn troubleshooter_outgrows_corroder_and_avoids_an_exact_atman_match_on_the_chosen_copy() {
+fn troubleshooter_suggests_a_common_amount_without_selecting_the_ice() {
     let mut g = table();
     let wall = rez(&mut g, "ice_wall", "rd");
     let other = rez(&mut g, "ice_wall", "rd");
@@ -97,6 +97,14 @@ fn troubleshooter_outgrows_corroder_and_avoids_an_exact_atman_match_on_the_chose
     as_corp(&mut g);
     g.after_action().unwrap();
     ability(&mut g, boost);
+    let mut distinct = g.clone();
+    distinct.piece_mut(other).unwrap().advancement = 4;
+    assert_eq!(distinct.breaker_amount_hint(), None);
+    assert!(
+        distinct
+            .actions()
+            .contains(&Action::CorpChoice(Order::Amount(3)))
+    );
     play(&mut g, |g, a| {
         pick(a, wall).or_else(|| recommended(g, a, 3))
     });

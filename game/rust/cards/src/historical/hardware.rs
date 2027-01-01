@@ -530,7 +530,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         "lemuria_codecracker",
         &Definition {
             abilities: &[action(
-                Cost::ClickThenPay(1),
+                Cost::ClickAndAbilityPay(1),
                 &[Effect::RunnerPile(crate::selection::RunnerPile::Expose)],
                 |_| Offer {
                     quick: Some(Quick::Pay),

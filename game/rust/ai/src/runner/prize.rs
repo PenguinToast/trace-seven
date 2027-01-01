@@ -201,6 +201,25 @@ impl Seat<'_> {
         local: SiteTax,
         additional_program: bool,
     ) -> Option<Quote> {
+        self.quote_agenda_after(
+            site,
+            agenda,
+            local,
+            additional_program,
+            self.view.runner.points,
+            0,
+        )
+    }
+
+    pub(super) fn quote_agenda_after(
+        &self,
+        site: &Server,
+        agenda: Agenda,
+        local: SiteTax,
+        additional_program: bool,
+        score: i64,
+        released_tax: i64,
+    ) -> Option<Quote> {
         let Agenda {
             id,
             place,
@@ -217,12 +236,12 @@ impl Seat<'_> {
             return None;
         }
         let taxes = self.taxes_with_local(local);
-        let points = taxes.steal_points(id, place, suppressed);
+        let points = taxes.steal_points(id, place, suppressed) + released_tax;
         // Keep the hypothetical rig intact for follow-up contests.
         // A winning steal can spend every eligible installed card.
         if !suppressed
             && d.steal_requirement.requires_installation()
-            && (!near_win(&self.view.runner, points)
+            && (!self.view.runner.point_goal().wins(score + points)
                 || self.steal_rig_shortfall(d) > i64::from(additional_program))
         {
             return None;

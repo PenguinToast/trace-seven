@@ -106,6 +106,43 @@ impl Game {
         })
     }
 
+    /// The score includes any fixed starting adjustment from the position.
+    /// Moving cards, counters or their modifiers must account for every
+    /// later change. This check is independent of point movement receipts.
+    fn check_scores(&self, parent: &Game) {
+        let allocating = |g: &Game| g.answer_owner() == Some(crate::resolution::Answer::Funding);
+        if allocating(self) {
+            return;
+        }
+        if !self.is_finished() {
+            assert_eq!(
+                self.point_result(),
+                None,
+                "A winning score still offers play"
+            );
+        } else if matches!(
+            self.reason.as_deref(),
+            Some("points" | "simultaneousPoints")
+        ) {
+            assert_eq!(self.point_result(), self.result(), "Incorrect point result");
+        }
+        if !allocating(parent) {
+            for side in [Side::Corp, Side::Runner] {
+                let adjustment = |g: &Game| {
+                    i32::from(g.player(side).points)
+                        - g.point_sources(side)
+                            .map(|(_, n)| i32::from(n))
+                            .sum::<i32>()
+                };
+                assert_eq!(
+                    adjustment(self),
+                    adjustment(parent),
+                    "Unaccounted {side:?} score change"
+                );
+            }
+        }
+    }
+
     fn check_attachments(&self) {
         // Set-aside cards share a buffer with resolving events, but the
         // group belongs to its originating effect even after that source
@@ -263,6 +300,7 @@ impl Game {
             }
         }
         self.check_attachments();
+        self.check_scores(parent);
         assert!(self.rig.iter().all(|p| p.id.card().side == Side::Runner));
         assert!(
             self.this_turn.successful.len() <= self.this_turn.ran.len(),

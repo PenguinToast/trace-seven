@@ -623,6 +623,36 @@ fn one_steal_per_turn_still_allows_recovering_a_point_tax_by_trashing_its_source
 }
 
 #[test]
+fn an_agenda_stolen_after_trashing_the_board_enters_at_full_value() {
+    for (board, gained) in [("the_board", 2), ("reboot_the_board", 1)] {
+        let mut p = access_position(json!({
+            "corp":{"discard":["project_atlas"]},
+            "servers":[{"id":"remote1","root":[{"id":board,"rezzed":true}]}]
+        }));
+        let v = p.observe();
+        let seat = Seat::new(&v, &p.memory, p.context());
+        let remote = seat.server("remote1");
+        let mut b = breach(&seat);
+        assert_eq!(
+            b.visit(&seat, remote, &remote.root[0], true),
+            Some(Outcome::Trash)
+        );
+        assert_eq!(b.points, gained);
+        assert_eq!(
+            b.visit(&seat, seat.server("archives"), &v.corp.discard[0], false),
+            Some(Outcome::Steal)
+        );
+        assert_eq!(b.points, gained + 2);
+        p.apply(Action::Run("remote1".into()));
+        settle(&mut p);
+        assert_eq!(p.observe().runner.points, gained);
+        p.apply(Action::Run("archives".into()));
+        settle(&mut p);
+        assert_eq!(p.observe().runner.points, gained + 2);
+    }
+}
+
+#[test]
 fn an_unknown_damage_discard_with_a_draw_trigger_cannot_guarantee_a_follow_up() {
     let p = access_position(json!({
         "runner":{"hand":["ive_had_worse","sure_gamble"]},"corp":{"discard":["shock"]}

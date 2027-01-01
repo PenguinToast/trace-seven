@@ -45,7 +45,10 @@ fn score_payment_funds_the_next_lane_once_and_compulsory_draws_can_close_it() {
         clicks: 3,
         points: 3,
         deck: 3,
-        goal: 7,
+        goal: trace7_rules::observation::PointGoal {
+            target: 7,
+            blocked: false,
+        },
         refund: 0,
     };
     let [first, second] = bank.schedule([&office, &next], 2);

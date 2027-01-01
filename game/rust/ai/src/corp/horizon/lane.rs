@@ -304,7 +304,7 @@ impl Seat<'_> {
             ..self.bank()
         };
         bank.window(target, rez, 0, 1)
-            .is_some_and(|(_, deadline)| !asset.rezzed || deadline.points >= bank.goal)
+            .is_some_and(|(_, deadline)| !asset.rezzed || bank.goal.wins(deadline.points))
             && self.reveal_risk(room, Layer::Current, rez, 0, target) == 0.
     }
 
@@ -403,7 +403,7 @@ impl Seat<'_> {
                     }
                     continue;
                 };
-                if !draw && after.points >= after.goal && net[i] >= gain / w.score as f64 {
+                if !draw && after.goal.wins(after.points) && net[i] >= gain / w.score as f64 {
                     continue;
                 }
                 let key = (start.layer.and_then(|p| p.id), rez, w.install, w.exposed);
@@ -426,7 +426,7 @@ impl Seat<'_> {
                 }
                 let mut value = value;
                 if !draw
-                    && after.points < after.goal
+                    && !after.goal.wins(after.points)
                     && start.room.ice.iter().chain(start.layer).all(reusable)
                 {
                     let next = self

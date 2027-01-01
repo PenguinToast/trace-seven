@@ -14,7 +14,7 @@ pub(super) struct Bank {
     pub clicks: i64,
     pub points: i64,
     pub deck: i64,
-    pub goal: i64,
+    pub goal: trace7_rules::observation::PointGoal,
     pub refund: i64,
 }
 
@@ -103,7 +103,7 @@ impl Seat<'_> {
             clicks: self.clicks,
             deck: c.deck,
             points: c.points,
-            goal: c.goal,
+            goal: c.point_goal(),
             refund: self.first_advance_income(),
         }
     }
@@ -213,7 +213,7 @@ impl Bank {
                 }
             }
             if n == need {
-                let wins = self.points + i64::from(id.card().points?) >= self.goal;
+                let wins = self.goal.wins(self.points + i64::from(id.card().points?));
                 let draws = score + if wins { 0 } else { mandatory_draw(target) };
                 if self.deck < draws {
                     return None;
@@ -254,7 +254,7 @@ impl Bank {
             turn = window.score;
             rez = 0;
             *slot = Some(window);
-            if self.points >= self.goal {
+            if self.goal.wins(self.points) {
                 break;
             }
         }
@@ -292,7 +292,7 @@ impl Bank {
         let id = target.id?;
         let exposed = Advances::early(left(target), 0);
         let value = i64::from(id.card().points.unwrap_or_default());
-        let wins = self.points + value >= self.goal;
+        let wins = self.goal.wins(self.points + value);
         let draws = 1 + if wins { 0 } else { mandatory_draw(target) };
         let extra = rules(target).and_then(Definition::advancement_income);
         let advance = |cash, from, to| paid_advances(extra, self.refund, cash, from, to);
@@ -343,9 +343,9 @@ pub(super) fn reward(
     for (window, exposure) in windows.into_iter().zip(steal) {
         let Some(w) = window else { break };
         risk = risk.max(exposure);
-        let gain = (w.points.min(bank.goal) - points) as f64;
-        let finish = if w.points >= bank.goal {
-            bank.goal as f64 / w.score as f64
+        let gain = (w.points.min(bank.goal.target) - points) as f64;
+        let finish = if bank.goal.wins(w.points) {
+            bank.goal.target as f64 / w.score as f64
         } else {
             0.
         };
@@ -353,7 +353,7 @@ pub(super) fn reward(
         points = w.points;
     }
     result
-        - bank.goal as f64 * central_win.max(reply_win / (1. + first.score as f64))
+        - bank.goal.target as f64 * central_win.max(reply_win / (1. + first.score as f64))
         - central_hit * first.score as f64 / 2.
 }
 
@@ -469,7 +469,8 @@ impl Seat<'_> {
                     after.clicks > early
                         && after.credits > 0
                         && after.credits + after.refund >= needed
-                        && (after.points + value(p) >= after.goal || after.deck > mandatory_draw(p))
+                        && (after.goal.wins(after.points + value(p))
+                            || after.deck > mandatory_draw(p))
                 })
                 .max_by_key(|p| value(p))
             else {
@@ -482,11 +483,11 @@ impl Seat<'_> {
             {
                 return None;
             }
-            let wins = after.points + value(second) >= after.goal;
+            let wins = after.goal.wins(after.points + value(second));
             if now > required {
                 // No benefit from accelerating a smaller agenda ahead of a
                 // winning one, or from staging a card that can score from HQ.
-                if (!wins && after.points + best >= after.goal)
+                if (!wins && after.goal.wins(after.points + best))
                     || self.fast_from_hand(second, after.credits)
                 {
                     return None;

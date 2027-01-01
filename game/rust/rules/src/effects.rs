@@ -3002,7 +3002,7 @@ impl Game {
                         runner::Pending::CentralAccess {
                             source,
                             amount,
-                            cost: 0,
+                            unpaid_power: 0,
                         },
                     )?;
                 }

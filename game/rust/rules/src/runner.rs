@@ -246,8 +246,6 @@ pub struct State {
     pub temporary_blanks: Vec<(crate::Source, Uid, u32, u32)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) bottom_after_draw: Option<Uid>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub(crate) recheck_corp_score: bool,
     /// A nested response can cause another batch of tags before the first settles.
     /// Entries hold the original amount and the number still incoming.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -403,7 +401,8 @@ pub enum Pending {
     CentralAccess {
         source: Uid,
         amount: u8,
-        cost: u8,
+        #[serde(rename = "cost")]
+        unpaid_power: u8,
     },
     RemoveFromHeap {
         source: Uid,
@@ -1158,7 +1157,7 @@ fn allowed(g: &Game, p: &Piece, ability: &Ability) -> bool {
     }
     let can_pay = match ability.cost {
         Cost::Click(n) | Cost::ClickAndTrash(n) => n <= g.runner.clicks,
-        Cost::ClickThenPay(n) => g.runner.clicks > 0 && crate::pay::ability(g, p.uid) >= n,
+        Cost::ClickAndAbilityPay(n) => g.runner.clicks > 0 && crate::pay::ability(g, p.uid) >= n,
         Cost::ClickAndPay(n) => g.runner.clicks > 0 && crate::pay::ordinary(g) >= n,
         Cost::ClickPower(n) => g.runner.clicks > 0 && p.power >= i16::from(n),
         Cost::ClickVirus(n) => g.runner.clicks > 0 && g.viruses(p) >= i16::from(n),
@@ -1673,7 +1672,7 @@ fn use_ability(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
         other => Some(other),
     };
     let action = crate::resolution::cost::optional(immediate, |g, cost| match cost {
-        Cost::ClickThenPay(n) => crate::pay::ability_pay(g, uid, n),
+        Cost::ClickAndAbilityPay(n) => crate::pay::ability_pay(g, uid, n),
         Cost::ClickAndPay(n) => crate::pay::activation(g, n),
         Cost::ClickAndTrash(_) => g.trash_for_ability(uid),
         Cost::ClickPower(n) => {
@@ -1933,13 +1932,15 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
             Pending::CentralAccess {
                 source,
                 amount,
-                cost,
+                unpaid_power,
             } => {
                 let Choice::Assign(Some(id)) = choice else {
                     return Err(INVALID);
                 };
                 run::Run::access_central(&id)?;
-                g.spend_power(source, cost)?;
+                if unpaid_power > 0 {
+                    g.spend_power(source, unpaid_power)?;
+                }
                 g.active_run_mut()
                     .ok_or(INVALID)?
                     .grant_each_breach(&id, amount)?;

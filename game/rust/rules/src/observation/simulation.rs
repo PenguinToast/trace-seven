@@ -265,7 +265,7 @@ pub(crate) fn restore(
             }
         }
     }
-    turn::restore_uses(g, v, copies)
+    Some(())
 }
 
 /// A visible physical slot. Storage offers and their quoted prices do not

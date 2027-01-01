@@ -2804,7 +2804,7 @@ fn a_grip_boost_tracks_the_current_hand_and_pays_before_choosing_a_breaker() {
 }
 
 #[test]
-fn extra_central_access_waits_to_spend_power_until_a_server_is_chosen() {
+fn extra_central_access_pays_once_before_the_server_choice() {
     let mut g = table();
     install(&mut g, "enigma");
     let wheel = install(&mut g, "the_turning_wheel");
@@ -2815,9 +2815,28 @@ fn extra_central_access_waits_to_spend_power_until_a_server_is_chosen() {
         index: 0,
     };
     g.apply(use_wheel.clone()).unwrap();
-    assert_eq!(g.piece(wheel).unwrap().power, 2);
+    assert_eq!(g.piece(wheel).unwrap().power, 0);
+    assert_eq!(g.run.as_ref().unwrap().run_effects().central_access, [0, 0]);
     let choose = |site: &str| Action::Runner(runner::Choice::Assign(Some(site.to_owned())));
-    assert!(!g.actions().contains(&choose("archives")));
+    assert_eq!(g.actions().len(), 2);
+    for server in ["hq", "rd"] {
+        assert!(g.actions().contains(&choose(server)));
+    }
+    // A paused pre-migration picker stored the outstanding price.
+    let mut prior = g.clone();
+    prior.piece_mut(wheel).unwrap().power = 2;
+    prior.runner_pending = Some(runner::Pending::CentralAccess {
+        source: wheel,
+        amount: 1,
+        unpaid_power: 2,
+    });
+    let mut prior = restore(&prior);
+    prior.apply(choose("hq")).unwrap();
+    assert_eq!(
+        prior.run.as_ref().unwrap().run_effects().central_access,
+        [1, 0]
+    );
+    assert_eq!(prior.piece(wheel).unwrap().power, 0);
     let mut g = restore(&g);
     g.apply(choose("rd")).unwrap();
     assert_eq!(g.run.as_ref().unwrap().run_effects().central_access, [0, 1]);

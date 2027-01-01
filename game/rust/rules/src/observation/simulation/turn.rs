@@ -1,6 +1,7 @@
 //! A decision carries the facts needed by either player's next effect.
 //! The active seat determines disclosure, never whose occurrences count.
-//! Basic balances and public limits come from the ordinary seat view.
+//! Balances come from the seat view. A displayed limit can describe a
+//! shared occurrence, and a spent source need not display any limit.
 use super::*;
 use crate::corp::history::{Repeat, Spend};
 use crate::run::Visits;
@@ -68,85 +69,43 @@ fn outstanding(g: &Game) -> bool {
         || r.free_install()
 }
 
-/// An identity can show that an event already happened this turn even
-/// though that copy never used its own ability. Recreate per-copy marks
-/// only when the visible rule actually names that copy.
-pub(super) fn restore_uses(
-    g: &mut Game,
-    v: &Observation,
-    copies: &BTreeMap<String, Source>,
-) -> Option<()> {
-    use trace7_cards::limits::Usage;
-    let identities = [&v.corp, &v.runner].map(|p| (&p.identity_handle, &p.identity_used));
-    let cards = v
-        .installed_cards()
-        .chain(&v.corp.scored)
-        .chain(&v.runner.scored)
-        .map(|c| (&c.uid, &c.used));
-    for (handle, flags) in identities.into_iter().chain(cards) {
-        if !flags.iter().any(|&used| used) {
-            continue;
-        }
-        let uid = copies.get(handle)?.uid;
-        let p = g.piece(uid)?;
-        let mut activated = false;
-        let mut advanced = false;
-        let mut visible = limits::visible(g, p, v.side);
-        for flag in flags {
-            let (limit, _) = visible.next()?;
-            if *flag {
-                match limit.usage {
-                    Usage::Source | Usage::InstalledSource | Usage::AgendaCounter => {
-                        activated = true
-                    }
-                    Usage::FirstAdvancement => advanced = true,
-                    _ => {}
-                }
-            }
-        }
-        drop(visible);
-        let turn = g.serial;
-        let copy = g.piece_mut(uid)?;
-        copy.used = activated.then_some(turn);
-        copy.first_advanced = advanced.then_some(turn);
-    }
-    Some(())
-}
-
-// Both TurnFacts records are exhaustively destructured. Adding a field
+// Both TurnFacts records and Piece are exhaustively destructured. Adding a field
 // requires deciding how it survives a deal. A stamp within one turn is
 // simply an occurrence, independent of the new game's serial. Fields
 // with their own representation or lifetime are classified at each call.
 macro_rules! progress {
-    ($name:ident, $record:path, $($path:ident).+, { $($fact:ident: $ty:ty),* $(,)? },
-        current [$($stamp:ident),* $(,)?], seat [$($seat:ident),* $(,)?],
+    ($name:ident, $record:path, { $($fact:ident: $ty:ty),* $(,)? },
+        current [$($stamp:ident),* $(,)?], dated [$($date:ident),* $(,)?],
+        seat [$($seat:ident),* $(,)?],
         bound [$($bound:ident),* $(,)?], settled [$($settled:ident),* $(,)?]) => {
-        #[derive(Clone, PartialEq)]
+        #[derive(Clone, Default, PartialEq)]
         struct $name {
             $($fact: $ty,)*
             $($stamp: bool,)*
+            $($date: bool,)*
         }
         impl $name {
-            fn observe(g: &Game) -> Self {
+            fn observe(record: &$record, now: u32) -> Self {
                 let $record {
-                    $($fact,)* $($stamp,)*
+                    $($fact,)* $($stamp,)* $($date,)*
                     $($seat: _,)* $($bound: _,)* $($settled: _,)*
-                } = &g.$($path).+;
+                } = record;
                 Self {
                     $($fact: $fact.clone(),)*
-                    $($stamp: *$stamp == Some(g.serial),)*
+                    $($stamp: *$stamp == Some(now),)*
+                    $($date: *$date == now,)*
                 }
             }
-            fn restore(&self, g: &mut Game) {
-                let target = &mut g.$($path).+;
+            fn restore(&self, target: &mut $record, now: u32) {
                 $(target.$fact.clone_from(&self.$fact);)*
-                $(target.$stamp = self.$stamp.then_some(g.serial);)*
+                $(target.$stamp = self.$stamp.then_some(now);)*
+                $(if self.$date { target.$date = now; })*
             }
         }
     };
 }
 
-progress!(Turn, crate::turns::TurnFacts, this_turn, {
+progress!(Turn, crate::turns::TurnFacts, {
     acted: bool, scored: bool, stole: bool, stolen_points: i16, stolen_outside_archives: bool,
     purged: bool, traced: bool, received_tag: bool, removed_tag: bool,
     scored_older_agenda: bool, agenda_op_credit: bool, corp_income: bool,
@@ -154,7 +113,7 @@ progress!(Turn, crate::turns::TurnFacts, this_turn, {
     advanced_roots: Vec<String>, drew_corp: bool, operation_played: bool,
     operation_window: bool, added_archives: bool, play_rewards: Vec<PrintId>,
     ran: Visits, successful: Visits, breached: Vec<String>,
-}, current [corp_revealed, played_double, played_mandate],
+}, current [corp_revealed, played_double, played_mandate], dated [],
 seat [installed_hq, scored_points, trashed_corp],
 bound [repeats, repeat_spend, distinct_action_from],
 settled [
@@ -163,7 +122,7 @@ settled [
     first_action_open, draw_batch, archives_revealed,
 ]);
 
-progress!(RunnerTurn, crate::runner::TurnFacts, runner_state.this_turn, {
+progress!(RunnerTurn, crate::runner::TurnFacts, {
     damage_hits: u8, damage_points: u16, tag_attempts: u8, click_losses: u8,
     basic_run: bool, encounter_count: u16, increased_breaker: bool, basic_draws: u8,
     drawn: u16, event_played: bool, event_trashed: bool, installed_virus: bool,
@@ -175,7 +134,7 @@ progress!(RunnerTurn, crate::runner::TurnFacts, runner_state.this_turn, {
     resource_action, weak_break, broke_outer, fully_broken, outer_broken,
     equipment_trashed, empty_pool, grip_program, companion, derezzed_ice,
     central_access_trash, first_faction_trash, trashed_installed_corp,
-], seat [
+], dated [], seat [
     suffered_net, damage_attempts, trashed_own, mark, run_clicks,
     operation_access, trashable_access, hardware_during_run,
 ], bound [equipped, gained_virus, last_passed, rezzed_ice, first_trash], settled []);
@@ -231,7 +190,10 @@ pub struct Continuation {
     damage_window: bool,
     first_trash: bool,
     ice_rezzed: bool,
+    // Events retain their order. A copy's own progress is independent of
+    // the order in which the speculative layout placed hosts and children.
     copies: Vec<(CopyFact, String)>,
+    progress: BTreeMap<String, CopyProgress>,
     actor: Actor,
 }
 
@@ -274,18 +236,11 @@ enum CopyFact {
     GainedVirus,
     Trashed,
     RunResponse,
-    Advanced,
     Locked(ScoreScope),
-    Scored {
-        pending: bool,
-        advancement: i16,
-        excess: i16,
-    },
 }
 
 impl CopyFact {
     fn restore(self, g: &mut Game, uid: crate::Uid) -> Option<()> {
-        let serial = g.serial;
         let r = &mut g.runner_state.this_turn;
         match self {
             Self::Rezzed => r.rezzed_ice.record(uid),
@@ -294,24 +249,43 @@ impl CopyFact {
             Self::GainedVirus => r.gained_virus.push(uid),
             Self::Trashed => r.first_trash.as_mut()?.1.push(uid),
             Self::RunResponse => g.runner_state.run_responses.push(uid),
-            Self::Advanced => g.piece_mut(uid)?.advanced = serial,
             Self::Locked(scope) => g.score_locks.push(crate::ScoreLock {
                 target: Some(uid),
                 declaration: None,
                 scope,
             }),
-            Self::Scored {
-                pending,
-                advancement,
-                excess,
-            } => {
-                let p = g.piece_mut(uid)?;
-                p.scored_turn = pending.then_some(serial);
-                p.scored_advancement = advancement;
-                p.scored_excess = excess;
-            }
         }
         Some(())
+    }
+}
+
+// A spend survives until replenishment. Use, scoring, installation and
+// both kinds of advancement mark the current turn in a fresh deal.
+// Identity and attachment bindings are supplied by the new inventory.
+progress!(CopyProgress, crate::Piece, {
+    credit_spent: i16, publicity: i16, scored_advancement: i16, scored_excess: i16,
+}, current [used, first_advanced, scored_turn], dated [installed, advanced],
+seat [runner_seen, face, rezzed, faceup, score_value, advancement, agenda, credits, power, virus],
+bound [uid, handle, id, incarnation, created, host, condition, hosted_points],
+settled [empty]); // A zero-counter reminder has no rules effect.
+
+impl CopyProgress {
+    fn board(g: &Game) -> BTreeMap<String, Self> {
+        // Only board occurrences carry over. A public install or advance
+        // belongs to the sleeve even face down. Using a source, paying from
+        // its bank and scoring are public events even after a later derez.
+        // No private piles, stored copies or printed predicates participate.
+        [&g.corp.identity, &g.runner.identity]
+            .into_iter()
+            .chain(g.installed())
+            .chain(&g.corp.scored)
+            .chain(&g.runner.scored)
+            .chain(g.hosted.iter().filter(|p| p.is_condition()))
+            .filter_map(|p| {
+                let progress = Self::observe(p, g.serial);
+                (progress != Self::default()).then(|| (g.handle(p), progress))
+            })
+            .collect()
     }
 }
 
@@ -340,11 +314,6 @@ impl Continuation {
                 copies.push((CopyFact::Trashed, g.handle(p)));
             }
         }
-        // Placing counters and taking an advance action have distinct
-        // consequences. A scored trigger can also outlive its score window.
-        for p in g.installed().filter(|p| p.advanced == g.serial) {
-            copies.push((CopyFact::Advanced, g.handle(p)));
-        }
         // The public declaration expires at the change of turn. The
         // restriction can remain on that installation until mandatory draw.
         // Active declarations already have an owner in v.restrictions.
@@ -352,19 +321,6 @@ impl Continuation {
             let uid = lock.target?;
             let p = g.installed().find(|p| p.uid == uid)?;
             copies.push((CopyFact::Locked(lock.scope), g.handle(p)));
-        }
-        for p in g.corp.scored.iter().chain(&g.runner.scored) {
-            let pending = p.scored_turn == Some(g.serial);
-            if pending || p.scored_advancement != 0 || p.scored_excess != 0 {
-                copies.push((
-                    CopyFact::Scored {
-                        pending,
-                        advancement: p.scored_advancement,
-                        excess: p.scored_excess,
-                    },
-                    g.handle(p),
-                ));
-            }
         }
         Some(copies)
     }
@@ -386,6 +342,11 @@ impl Continuation {
         for (_, id) in &mut out.copies {
             *id = bind(id)?;
         }
+        out.progress = out
+            .progress
+            .into_iter()
+            .map(|(id, p)| Some((bind(&id)?, p)))
+            .collect::<Option<_>>()?;
         Some(out)
     }
 
@@ -456,12 +417,13 @@ impl Continuation {
             central_pending,
             next_clicks: g.next_clicks,
             start_loss: [g.corp.start_loss, g.runner.start_loss],
-            turn: Turn::observe(g),
-            runner: RunnerTurn::observe(g),
+            turn: Turn::observe(t, g.serial),
+            runner: RunnerTurn::observe(r, g.serial),
             damage_window: state.damage_window,
             first_trash: r.first_trash.as_ref().is_some_and(|(n, _)| *n == g.serial),
             ice_rezzed: r.rezzed_ice.any(),
             copies: Self::copies(g)?,
+            progress: CopyProgress::board(g),
             actor,
         }))
     }
@@ -472,12 +434,12 @@ impl Continuation {
         v: &Observation,
         copies: &BTreeMap<String, Source>,
     ) -> Option<()> {
-        self.turn.restore(g);
-        self.runner.restore(g);
         let t = &mut g.this_turn;
         let state = &mut g.runner_state;
         let r = &mut state.this_turn;
         let serial = g.serial;
+        self.turn.restore(t, serial);
+        self.runner.restore(r, serial);
         (g.turn_effects, state.turn_effects) = effects(&v.runner.passage, serial);
         let stamp = |when: When| when.serial(serial);
         g.failed_run = self.failed_run.map(stamp);
@@ -540,6 +502,9 @@ impl Continuation {
         }
         for (event, id) in &self.copies {
             event.restore(g, copies.get(id)?.uid)?;
+        }
+        for (id, progress) in &self.progress {
+            progress.restore(g.piece_mut(copies.get(id)?.uid)?, serial);
         }
         Some(())
     }

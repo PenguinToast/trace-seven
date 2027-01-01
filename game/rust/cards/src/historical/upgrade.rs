@@ -295,22 +295,15 @@ pub(crate) const CARDS: crate::Definitions = &[
                 smart_stop: Some(|w| w.at_server && w.paid == PaidWindow::EncounterIce),
                 ..AT_ICE
             },
-            abilities: &[action(
-                Cost::TrashAfterSelection,
-                &[selection(Selection::BoostIce {
-                    local: true,
-                    power: 0,
-                })],
-                |_| Offer {
-                    badge: Badge::Verb(Key("Strength")),
-                    cost: Some(Key("Trash this card")),
-                    ..Offer::new(crate::ability::Text::Opaque("+{0} strength", "X"))
-                },
-            )
-            .requires(Requirement::BoostableIce {
-                local: true,
-                power: 0,
-            })],
+            abilities: &[
+                action(Cost::SelectPayment, &[order(Orders::SpendToBoost)], |_| {
+                    Offer {
+                        badge: Badge::Verb(Key("Strength")),
+                        ..Offer::new(crate::ability::Text::Opaque("+{0} strength", "X"))
+                    }
+                })
+                .requires(Requirement::BoostableIce { local: true }),
+            ],
             ..Definition::EMPTY
         },
     ),
@@ -810,19 +803,18 @@ pub(crate) const CARDS: crate::Definitions = &[
             modifiers: &[Modifier::RemoteOnly],
             order_rule: Some(&crate::orders::Rule::AdvanceLocal {
                 targets: crate::orders::LocalCards::OtherRoot,
-                cost: 0,
-                counters: crate::orders::LocalAdvancement::TrashThenPlace(1),
+                counters: |_| 1,
                 prompt: "Place 1 advancement counter",
             }),
-            abilities: &[action(
-                Cost::TrashAfterSelection,
-                &[order(Orders::AdvanceLocal)],
-                |_| Offer {
-                    label: Label::Custom(Key("Advance")),
-                    ..Offer::new(Key("Place 1 advancement counter"))
-                },
-            )
-            .requires(Requirement::OtherRoot { advanceable: false })],
+            abilities: &[
+                action(Cost::TrashAndPay(0), &[order(Orders::AdvanceLocal)], |_| {
+                    Offer {
+                        label: Label::Custom(Key("Advance")),
+                        ..Offer::new(Key("Place 1 advancement counter"))
+                    }
+                })
+                .requires(Requirement::OtherRoot { advanceable: false }),
+            ],
             ..Definition::EMPTY
         },
     ),

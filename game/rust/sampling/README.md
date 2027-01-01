@@ -184,6 +184,15 @@ off-turn run or access leaves relevant facts unknown, decline the
 sample. A settled draw batch is eligible. Pending instructions and
 cards still resolving are outside this reconstruction.
 
+[Copy progress](../rules/src/observation/simulation/turn.rs) carries spends,
+uses and turn-relative facts on their own board copies. Rebind these to the
+sampled occurrences. A replacement copy cannot inherit another copy's
+spent bank. The turn and piece records are destructured exhaustively so a
+new engine field requires a decision about restoring, rebinding or excluding
+it. Compare the next effects as well as the first menu. Flame Out must still
+trash the program paid for from its bank, and The Class Act must honor a draw
+already taken this turn.
+
 Rebuild each host before its children. Reserve one copy per installation,
 held card or condition in its owner's list, including nested attachments.
 An unknown hosted agenda uses a hypothesized print and keeps its back in

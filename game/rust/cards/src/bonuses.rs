@@ -8,6 +8,18 @@ pub struct Facts {
 }
 
 impl crate::Definition {
+    /// Deduction per card in the Runner's score area. The caller owns
+    /// activation and suppression of this specific copy.
+    pub fn runner_point_tax(&self) -> Option<i16> {
+        self.modifiers
+            .iter()
+            .filter_map(|m| match *m {
+                crate::Modifier::RunnerPointTax(amount) => Some(amount),
+                _ => None,
+            })
+            .reduce(i16::saturating_add)
+    }
+
     /// Printed power placed on install, before outside reactions. Effects
     /// that require a later choice cannot be counted as a starting balance.
     pub fn install_power(&self) -> Option<i16> {

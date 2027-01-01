@@ -292,13 +292,14 @@ pub(crate) fn paid(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
         g.run.as_mut().ok_or("Missing run")?.mark_used(uid);
     }
     let source = g.piece(uid).ok_or("Missing ability source")?;
-    let cash_out = ability.cash_out_effect(g.ability_counters(source));
+    let cash_out = g.bound_corp_effect(source, ability)?;
     let effects = if cash_out.is_some() {
         cash_out.as_slice()
     } else {
         ability.effects()
     };
     use crate::resolution::cost::{credits, optional};
+    let caller = g.before_cost();
     match ability.cost {
         Cost::Pay(n) | Cost::TrashAndPay(n) => {
             let price = credits(n, |g, amount| {
@@ -318,7 +319,7 @@ pub(crate) fn paid(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
             price.settle(g)?;
         }
         Cost::Power(n) => g.spend_power(uid, n)?,
-        Cost::TrashAfterSelection | Cost::SelectPayment => {}
+        Cost::SelectPayment => {}
         Cost::TrashGrip => {
             return selection::apply(g, uid, None, trace7_cards::Selection::TrashFromHq);
         }
@@ -326,9 +327,6 @@ pub(crate) fn paid(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
             let price = optional((n > 0).then_some(n), |g, n| g.spend_advancement(uid, n));
             return g.trash_for_corp_ability(uid, effects, price);
         }
-        // Transfers spend when a legal target is chosen, never on opening
-        // the picker or a second time when a pending choice resumes.
-        Cost::Advancement(n) if orders::transfers_advancement(g, uid, n) => {}
         Cost::Advancement(n) => g.spend_advancement(uid, n)?,
         Cost::Agenda(n) => {
             let payment = g.pay_agenda(uid, n)?;
@@ -357,7 +355,7 @@ pub(crate) fn paid(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
         }
         _ => return Err("Unavailable paid ability"),
     }
-    g.effects(Corp, uid, effects)
+    caller.defer_effects(g, |g| g.effects(Corp, uid, effects))
 }
 
 mod build;
@@ -2107,8 +2105,8 @@ pub(crate) fn apply(
                 remaining,
                 matches!(effect, LoadPower(_)).then_some(crate::CounterPurpose::Load),
             );
-            if source == g.corp.identity.uid && g.has_winning_score(Corp) {
-                g.counter_win(Corp, change);
+            if source == g.corp.identity.uid {
+                g.settle_counter_points(Corp, change)?;
             }
         }
         AdvanceIce(_)

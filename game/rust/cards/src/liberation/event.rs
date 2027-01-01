@@ -172,7 +172,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 ..Timing::DEFAULT
             },
             play: &[Effect::Runner(RunnerEffect::Power(3)),Effect::StartRun(Run::ANY)],
-            abilities:&[action(Cost::Power(1),&[Effect::RehostTrojan],|_|Offer {
+            abilities:&[action(Cost::Power(1),&[Effect::MoveTrojan],|_|Offer {
                 label:Label::Custom(Key("Spend 1 power counter to move an installed trojan")),
                 badge:Badge::Hidden,
                 cost:Some(crate::ability::Text::Count("{n} power counter",1)),

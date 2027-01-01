@@ -232,3 +232,76 @@ fn ice_install_review_and_restored_payment_agree_when_the_outer_tax_disappears()
         assert_eq!(row.len(), if all { 1 } else { 2 });
     }
 }
+
+// Every installed ability is either priced by its declaration, or must
+// collect a genuine payment input. Old unpaid pickers are read-only.
+#[test]
+fn activation_instructions_have_one_price_and_only_cost_choices_precede_it() {
+    use trace7_cards::{
+        CorpEffect::{Orders, SelectCards, TrashApproachedIce},
+        Cost,
+        Effect::{Corp, RehostTrojan},
+        Orders::*,
+        Selection::*,
+        ability::Counters,
+        orders::{Rule, Transfer},
+    };
+    for print in trace7_catalog::prints() {
+        let Some(def) = crate::definition(print) else {
+            continue;
+        };
+        let mut local = def.abilities.iter().filter(|a| a.advances_here());
+        if local.next().is_some() {
+            assert!(
+                local.next().is_none() && matches!(def.order_rule, Some(Rule::AdvanceLocal { .. })),
+                "{print:?}"
+            );
+        }
+        for a in def.abilities {
+            let collect = matches!(
+                a.effects().first(),
+                Some(Corp(
+                    SelectCards(ForfeitForRez { .. } | SpendAgenda | SpendForAgenda)
+                        | Orders(SpendToBoost)
+                        | TrashApproachedIce
+                ))
+            );
+            assert_eq!(
+                a.cost == Cost::SelectPayment,
+                collect,
+                "{print:?} {:?}",
+                a.id
+            );
+            let bound = a.cash_out_effect(Counters {
+                credits: 4,
+                ..Default::default()
+            });
+            for effect in a.effects().iter().chain(bound.iter()) {
+                match effect {
+                    RehostTrojan
+                    | Corp(
+                        SelectCards(
+                            BoostIce { .. }
+                            | PayToBoostIce(_)
+                            | RevealAndProtect
+                            | ProtectCopies(_),
+                        )
+                        | Orders(
+                            SwapIce(Some(_))
+                            | TransferCredits(Transfer::Withdraw { trash: true, .. }),
+                        ),
+                    ) => panic!("{print:?} declares a retired payment picker"),
+                    Corp(Orders(AdvanceLocal)) => assert!(a.advances_here(), "{print:?}"),
+                    Corp(Orders(WithdrawUpTo(_))) => assert!(a.cost.trashes_self(), "{print:?}"),
+                    Corp(Orders(BoostWithPower) | SelectCards(RevealToProtect)) => {
+                        assert!(matches!(a.cost, Cost::Power(_)), "{print:?}")
+                    }
+                    Corp(Orders(SwapInstalled)) => {
+                        assert!(matches!(a.cost, Cost::Click(_)), "{print:?}")
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+}

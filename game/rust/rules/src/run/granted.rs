@@ -68,7 +68,7 @@ impl Grant {
         let payment = match self {
             Self::Ability(index) => {
                 let a = ability(g, uid, from, index)?;
-                if a.rehost_price().is_some() || a.swap_target().is_some() {
+                if a.proposed_move().is_some() {
                     return None;
                 }
                 match g.break_ability_cost(a) {

@@ -496,6 +496,17 @@ fn activated_modes_and_hosted_breaks_have_independent_requirements() {
         assert_eq!(blocked["encounterBreak"], "wall");
         assert_eq!(blocked["reason"]["args"]["0"]["args"]["n"], cost);
     }
+    let mut other = v.clone();
+    other["run"]["ice"] = "other".into();
+    other["run"]["temporaryIce"] = json!({"id":"palisade","uid":"other","rezzed":true,
+        "strength":2,"subs":[{"broken":false,"fired":false}]});
+    let hints = explain(&other, &game).unwrap();
+    assert_eq!(
+        hints[&tool][0]["reason"],
+        msg("Only on the ice hosting this card.")
+    );
+    assert!(hints[&tool][0].get("encounterBreak").is_none());
+    assert_eq!(hints[&boat][0]["encounterBreak"], "other");
     v["servers"][0]["ice"][0]["strength"] = 0.into();
     assert_eq!(
         explain(&v, &game).unwrap()[&crew][0]["reason"],

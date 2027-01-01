@@ -179,10 +179,12 @@ pub fn amount_hint(g: &Game, source: Uid) -> Option<&'static cards::orders::Amou
     }
 }
 
-pub(super) fn transfers_advancement(g: &Game, source: Uid, cost: u8) -> bool {
-    matches!(printed(g, source), Some(Rule::AdvanceLocal {
-        counters: cards::orders::LocalAdvancement::Transfer(n), ..
-    }) if *n == cost)
+/// Unpaid prompts persisted before activation costs moved ahead of
+/// announcement. The current ability still owns the price. Builder has
+/// only a placement subroutine and never owes a debit here.
+pub(crate) fn outstanding_advance_cost(g: &Game, source: Uid) -> Option<cards::Cost> {
+    let d = g.instruction_text(source)?;
+    d.local_advancement().map(|a| a.cost)
 }
 
 pub fn amount(g: &Game, source: Uid) -> Option<(&'static Amount, Budget)> {
@@ -817,11 +819,9 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
             }
         }
         BoostWithPower => out.extend(g.rezzed_ice().map(|p| Select(p.uid))),
-        BoostAt(server, _) => {
-            if let Some(site) = g.server(&server.id()) {
-                out.extend(site.ice.iter().filter(|p| p.rezzed).map(|p| Select(p.uid)));
-            }
-        }
+        BoostAt(server, _) => out.extend(
+            super::selection::rezzed_protectors(g.server(&server.id())).map(|p| Select(p.uid)),
+        ),
         SpendToBoost => out.extend((0..=g.corp.credits).map(|n| CorpChoice(Choice::Amount(n)))),
         WithdrawUpTo(limit) => out.extend((0..=limit).map(|n| CorpChoice(Choice::Amount(n)))),
         order @ (SwapIce(_) | SwapInstalled) => {
@@ -1289,40 +1289,33 @@ pub(super) fn apply(
                 ..
             }),
         ) => return install_at(g, by, uid, server, except_root),
-        (AdvanceAt(_), Some(Select(uid))) => {
-            use cards::orders::LocalAdvancement;
+        (step @ (AdvanceAt(_) | AdvanceLocal), Some(Select(uid))) => {
             let Some(Rule::AdvanceLocal { counters, .. }) = printed(g, source) else {
                 return Err("Missing advancement terms");
             };
-            let n = match counters {
-                LocalAdvancement::Place(amount) => amount(g.this_turn.installed_hq),
-                LocalAdvancement::TrashThenPlace(n) => *n,
-                LocalAdvancement::Transfer(n) => i16::from(*n),
+            let n = counters(g.this_turn.installed_hq);
+            let outstanding = if step == AdvanceLocal {
+                outstanding_advance_cost(g, source)
+            } else {
+                None
             };
-            g.place_advancement(uid, n)?;
-        }
-        (AdvanceLocal, Some(Select(uid))) => {
-            use cards::orders::LocalAdvancement;
-            let Some(Rule::AdvanceLocal { cost, counters, .. }) = printed(g, source) else {
-                return Err("Missing advancement terms");
-            };
-            // The click opens the target choice. An activation price is
-            // only paid after the Corp commits to the physical target.
-            g.after_corp_payment(
-                *cost,
-                crate::PaymentReason::Activation,
-                |g| match counters {
-                    LocalAdvancement::TrashThenPlace(n) => {
-                        let n = u8::try_from(*n).map_err(|_| "Invalid advancement count")?;
-                        g.queue_on_installation(uid, uid, |_| Effect::AddAdvancement(n))?;
-                        g.trash_by(Corp, source)
-                    }
-                    LocalAdvancement::Transfer(n) => g.move_advancement(source, uid, i16::from(*n)),
-                    LocalAdvancement::Place(amount) => {
-                        g.place_advancement(uid, amount(g.this_turn.installed_hq))
-                    }
-                },
-            )?;
+            match outstanding {
+                Some(cards::Cost::TrashAndPay(0)) => {
+                    let n = u8::try_from(n).map_err(|_| "Invalid advancement count")?;
+                    g.queue_on_installation(uid, uid, |_| Effect::AddAdvancement(n))?;
+                    g.trash_by(Corp, source)?;
+                }
+                Some(cards::Cost::Advancement(cost)) => {
+                    g.move_advancement(source, uid, i16::from(cost))?
+                }
+                Some(cards::Cost::ClickAndPay(cost)) => {
+                    g.after_corp_payment(cost, crate::PaymentReason::Activation, |g| {
+                        g.place_advancement(uid, n)
+                    })?
+                }
+                Some(_) => return Err("Unknown earlier advancement cost"),
+                None => g.place_advancement(uid, n)?,
+            }
         }
         (MoveAllAdvancements, Some(Select(uid))) => {
             // Check the total before touching any donor. Each physical move
@@ -1387,10 +1380,7 @@ pub(super) fn apply(
                 matches!(source, cards::orders::AgendaSource::FacedownArchives { .. });
             let mut agenda = g.take(uid)?;
             agenda.faceup = true;
-            g.enter_score_area(agenda, Corp, from_archives)?;
-            if g.has_winning_score(Corp) {
-                g.win(Corp, "points");
-            }
+            g.add_to_score_area(agenda, Corp, from_archives)?;
         }
         (PlaceCounters(counter, max), Some(CorpChoice(Choice::Amount(n))))
             if (0..=i16::from(max)).contains(&n) =>

@@ -3161,5 +3161,14 @@
       "When recording a puzzle solution, you can now choose which of two identical cards on the same host to install.",
       "New puzzle solutions keep the chosen rez payment when another way to pay becomes available."
     ]
+  },
+  {
+    "id": "paid-targets-and-puzzle-hosts",
+    "title": "Paid abilities and puzzle setup",
+    "changes": [
+      "When you pay for an ability, you can now target cards that enter play in response to that payment.",
+      "The Corp now wins immediately if it has enough agenda points when The Black File loses its abilities.",
+      "In the puzzle editor, you can now put programs on NetChip and ice on Awakening Center."
+    ]
   }
 ]

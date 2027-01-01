@@ -684,6 +684,8 @@ impl Seat<'_> {
 struct Trashes {
     installed: bool,
     removed: TrashHits,
+    /// The observed table still includes sources trashed in this forecast.
+    released_point_tax: i64,
 }
 
 impl Trashes {
@@ -698,7 +700,7 @@ impl Trashes {
         (hits.points - covered, price)
     }
 
-    fn remove(&mut self, card: &Seen) {
+    fn remove(&mut self, card: &Seen) -> i64 {
         self.installed = true;
         if card.rezzed
             && !card.suppressed
@@ -706,6 +708,9 @@ impl Trashes {
         {
             self.removed.observe(id, false);
         }
+        let tax: i64 = card.corp_subtree().map(Seen::runner_point_tax).sum();
+        self.released_point_tax += tax;
+        tax
     }
 }
 
@@ -868,7 +873,14 @@ impl Breach {
             } else {
                 prize::Agenda::pile(id, site)
             };
-            let quote = seat.quote_agenda(site, agenda, seat.local_steal_tax(site), false);
+            let quote = seat.quote_agenda_after(
+                site,
+                agenda,
+                seat.local_steal_tax(site),
+                false,
+                self.points,
+                self.trashes.released_point_tax,
+            );
             // Even when the theft is forbidden, access has its own cost.
             let entry = quote.map_or_else(|| agenda.entry(seat, site), |q| q.entry);
             let Some(funds) = after.funds.pay(entry.credits) else {
@@ -929,7 +941,11 @@ impl Breach {
                     }
                     after.funds = next;
                     if installed {
-                        after.trashes.remove(card);
+                        // Existing agendas recover immediately. Later steals
+                        // enter under the remaining sources in this forecast.
+                        let released = after.trashes.remove(card);
+                        after.points +=
+                            released * (seat.view.runner.scored.len() as i64 + after.claims.count);
                     }
                     outcome = Outcome::Trash;
                     if !card.suppressed
@@ -938,15 +954,6 @@ impl Breach {
                         for hint in d.ai {
                             if let Hint::TrashPoints(n) = hint {
                                 after.points += i64::from(*n);
-                            }
-                        }
-                        if installed && card.rezzed {
-                            for m in d.modifiers {
-                                if let Modifier::RunnerPointTax(n) = m {
-                                    after.points += i64::from(*n)
-                                        * (seat.view.runner.scored.len() as i64
-                                            + after.claims.count);
-                                }
                             }
                         }
                     }

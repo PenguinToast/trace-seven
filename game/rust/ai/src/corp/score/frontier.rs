@@ -193,7 +193,7 @@ impl Seat<'_> {
         let limit = self.threatens_limit(first);
         let stake = |points: i64, threatened: bool| {
             if threatened {
-                (bank.goal - points).max(0) as f64
+                (bank.goal.target - points).max(0) as f64
             } else {
                 0.
             }
@@ -248,7 +248,7 @@ impl Seat<'_> {
                 ..bank
             }
             .scored(p.id?, 0);
-            let loss = if next.points >= bank.goal {
+            let loss = if bank.goal.wins(next.points) {
                 0.
             } else {
                 self.reply_after_score(
@@ -270,13 +270,14 @@ impl Seat<'_> {
         // its orders together. Chasing the largest *next* prize can
         // strand the last one before R&D runs out.
         if line.installing
+            && !bank.goal.blocked
             && self
                 .hand
                 .iter()
                 .filter(|p| p.uid != line.target && schedule::regular(p))
                 .filter_map(|p| prizes::award(p.id?, trace7_rules::Side::Corp, false))
                 .sum::<usize>() as i64
-                >= bank.goal - bank.points
+                >= bank.goal.target - bank.points
         {
             return Some((best, 0., bank));
         }

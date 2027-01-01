@@ -21,6 +21,15 @@ impl Game {
                     Effect::Corp(CorpEffect::Orders(Orders::BuyIcePower)) => {
                         self.ice_boost_amount(prompt.source, 0)
                     }
+                    Effect::Corp(CorpEffect::Orders(Orders::SpendToBoost)) => {
+                        // X is chosen before a target. Recommend it only if
+                        // every eligible ice gives the same answer.
+                        let mut offers =
+                            crate::corp_extra::selection::boostable(self, prompt.source, true)
+                                .map(|p| self.ice_boost_amount(p.uid, 1));
+                        let amount = offers.next()??;
+                        offers.all(|n| n == Some(amount)).then_some(amount)
+                    }
                     Effect::Corp(CorpEffect::SelectCards(Selection::PayToBoostIce(uid))) => {
                         self.ice_boost_amount(uid, 1)
                     }

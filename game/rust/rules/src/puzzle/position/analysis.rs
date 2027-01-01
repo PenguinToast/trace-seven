@@ -121,10 +121,7 @@ impl Position {
             servers: self.servers.into_iter().map(Site::from).collect(),
         }
         .place(&mut g, self.clicks, installed)?;
-        if [Side::Corp, Side::Runner]
-            .into_iter()
-            .any(|s| g.has_winning_score(s))
-        {
+        if g.point_result().is_some() {
             return Err("The analysis position already has a winner");
         }
         Ok(g)

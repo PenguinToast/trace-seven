@@ -208,13 +208,13 @@ pub(super) fn quote(g: &Game, action: &Action) -> Option<Quote> {
         }
         Action::Ability { uid, index } => {
             let ability = g.printed_ability(g.piece(uid)?, index)?.ability;
-            // Swaps commit their payment only after a physical target is chosen.
-            if ability.swap_target().is_some() || ability.rehost_price().is_some() {
+            // The program picker authorizes the spend and supplies early intent.
+            if ability.proposed_move().is_some() {
                 return None;
             }
             match g.break_ability_cost(ability) {
                 Cost::Pay(cost) | Cost::TrashAndPay(cost) => Some(Now(Purpose::Ability(uid), cost)),
-                Cost::ClickThenPay(cost) if g.side == Runner => {
+                Cost::ClickAndAbilityPay(cost) if g.side == Runner => {
                     Some(Now(Purpose::Ability(uid), cost))
                 }
                 Cost::ClickAndPay(cost) => Some(Now(Purpose::Ordinary, cost)),

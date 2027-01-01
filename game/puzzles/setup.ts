@@ -1,4 +1,4 @@
-import type { Deck } from '../catalog.ts'
+import { cards, type Deck } from '../catalog.ts'
 import type { Side } from '../types.ts'
 import { hostRule } from './hosting.ts'
 import { hostedCards, idOf, type Puzzle, type Slot } from './types.ts'
@@ -7,19 +7,22 @@ import { hostedCards, idOf, type Puzzle, type Slot } from './types.ts'
 // Held cards consume inventory but do not count as installed.
 export function tableInventory(p: Puzzle) {
   const inventory = { corp: [] as string[], runner: [] as string[], installed: 0 }
-  function visit(slot: Slot, side: Side, installed = true) {
-    inventory[side].push(idOf(slot))
+  function visit(slot: Slot, installed = true) {
+    const id = idOf(slot)
+    inventory[cards[id].side].push(id)
     if (installed) inventory.installed++
     const children = hostedCards(slot)
     if (children.length) {
-      const rule = hostRule(slot)!
-      for (const child of children) visit(child, rule.side, rule.installed)
+      // An incomplete draft can still be counted while its placement
+      // is being corrected. Only a known storage rule waives the limit.
+      const attached = hostRule(slot)?.installed ?? true
+      for (const child of children) visit(child, attached)
     }
   }
-  for (const slot of p.rig ?? []) visit(slot, 'runner')
+  for (const slot of p.rig ?? []) visit(slot)
   for (const s of p.servers ?? []) {
-    for (const slot of s.root ?? []) visit(slot, 'corp')
-    for (const slot of s.ice ?? []) visit(slot, 'corp')
+    for (const slot of s.root ?? []) visit(slot)
+    for (const slot of s.ice ?? []) visit(slot)
   }
   return inventory
 }

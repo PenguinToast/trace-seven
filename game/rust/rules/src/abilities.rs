@@ -8,6 +8,10 @@ use trace7_cards::{Definition, Modifier};
 #[cfg(test)]
 mod tests;
 
+pub(crate) fn accepts_hosted_program(text: Option<&Definition>) -> bool {
+    !text.is_some_and(|d| d.modifiers.contains(&Modifier::CannotHost))
+}
+
 impl Game {
     pub(crate) fn live_text(&self, owner: &Piece) -> Option<&'static Definition> {
         let text = self.ability_text(owner)?;
@@ -23,9 +27,7 @@ impl Game {
 
     /// Unrezzed ice cannot forbid an install or a later transfer.
     pub(crate) fn accepts_hosted_program(&self, ice: &Piece) -> bool {
-        !self
-            .rezzed_text(ice)
-            .is_some_and(|d| d.modifiers.contains(&Modifier::CannotHost))
+        accepts_hosted_program(self.rezzed_text(ice))
     }
 
     pub(crate) fn cannot_lower(&self, ice: &Piece) -> bool {

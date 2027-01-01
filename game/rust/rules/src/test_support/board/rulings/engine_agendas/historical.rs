@@ -260,11 +260,15 @@ fn fragments_change_the_first_install_bottom_position_and_actual_steal_surcharge
         assert_eq!(b.game.corp.credits, before - fee);
         assert!(installed(&b, wall));
     }
+    // Each fragment is an independent situation. Stacking the agendas
+    // would end the game at the next checkpoint.
+    let mut b = setup(Corp);
     let hades = scored(&mut b, Corp, "hades_fragment");
     let card_id = roots::archived(&mut b, "hedge_fund");
     emit(&mut b, hades, crate::Event::TurnStarted);
     resolve(&mut b, |b, a| card(b, a, card_id).or_else(|| accept(b)));
     assert_eq!(b.game.corp.deck.last().unwrap().uid, card_id);
+    let mut b = setup(Corp);
     scored(&mut b, Corp, "utopia_fragment");
     let target = agenda(&mut b, "philotic_entanglement", "new");
     let p = piece(&b, target);
@@ -384,13 +388,20 @@ fn score_area_click_powers_charge_their_actual_costs_and_return_hidden_hq_copies
             .any(|a| matches!(a,Action::Ability{uid,..} if *uid==firmware))
     );
     let mut b = setup(Corp);
-    b.game.corp.clicks = 2;
+    b.game.corp.clicks = 1;
     let before = b.game.corp.credits;
     let p = counters(&mut b, "high_risk_investment", 1);
     ability(&mut b, p, 0);
+    assert_eq!(b.game.corp.credits, before + b.game.runner.credits);
+    assert_eq!(b.game.corp.clicks, 0);
+
+    let mut b = setup(Corp);
+    b.game.goal = 7;
+    b.game.corp.clicks = 1;
+    let before = b.game.corp.credits;
     let takeover = scored(&mut b, Corp, "government_takeover");
     ability(&mut b, takeover, 0);
-    assert_eq!(b.game.corp.credits, before + b.game.runner.credits + 3);
+    assert_eq!(b.game.corp.credits, before + 3);
     assert_eq!(b.game.corp.clicks, 0);
 }
 

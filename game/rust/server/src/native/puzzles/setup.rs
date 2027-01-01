@@ -5,6 +5,7 @@ use crate::native::plain;
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 use trace7_formats::profile_card;
+use trace7_live::manual::puzzle::limits;
 
 /// The builder accepts incomplete prose and selectors left over from
 /// a previous position. Verification and publication must check the clues
@@ -29,7 +30,7 @@ pub(super) fn check_details(p: &Value) -> Result<(), &'static str> {
                     })
                 })
         });
-    if incomplete || listing::summary(p).is_none() {
+    if incomplete || !listing::valid_clues(p) {
         return Err("Check the starting intel.");
     }
     Ok(())
@@ -197,7 +198,7 @@ impl Slot<'_> {
     fn installed(&self, side: &str, kinds: &[&str], serial: u8) -> bool {
         self.placed(side, kinds, serial, 0)
     }
-    fn placed(&self, side: &str, kinds: &[&str], serial: u8, depth: u8) -> bool {
+    fn placed(&self, side: &str, kinds: &[&str], serial: u8, depth: usize) -> bool {
         let Some((printed, kind)) = profile_card(self.id()) else {
             return false;
         };
@@ -211,9 +212,9 @@ impl Slot<'_> {
                             .marks
                             .as_ref()
                             .is_none_or(|m| m.iter().all(|(k, v)| *k == "used" && *v == serial))
-                        && slot.hosted.len() <= 50
+                        && slot.hosted.len() <= limits::CHILDREN
                         && slot.hosted.iter().all(|p| {
-                            depth < 4
+                            depth < limits::HOST_DEPTH
                                 && profile_card(p.id()).is_some_and(|(child, kind)| {
                                     kind != "identity"
                                         && p.placed(child, &[kind], serial, depth + 1)
@@ -429,9 +430,14 @@ fn clue(v: &Value) -> bool {
         })
         && s.hosts.is_none_or(|h| {
             installed
-                && (1..=4).contains(&h.len())
-                && h.iter().all(|host| {
-                    (1..=30).contains(&host.position)
+                && (1..=limits::HOST_DEPTH).contains(&h.len())
+                && h.iter().enumerate().all(|(depth, host)| {
+                    let limit = if depth == 0 {
+                        limits::TABLE_PILE
+                    } else {
+                        limits::CHILDREN
+                    };
+                    (1..=limit).contains(&usize::from(host.position))
                         && host.id.is_none_or(|id| profile_card(id).is_some())
                 })
         })
@@ -507,7 +513,7 @@ pub(super) fn valid(p: &Value) -> bool {
         || (s.decisions.is_some() && s.replies.is_some())
         || !s.target.valid(s.side)
         || s.servers.len() > 24
-        || s.rig.len() > 30
+        || s.rig.len() > limits::TABLE_PILE
         || s.intel.len() > 24
         || !s.intel.iter().all(clue)
         || !s
@@ -546,8 +552,8 @@ pub(super) fn valid(p: &Value) -> bool {
         };
         if !server(site.id)
             || !seen.insert(site.id)
-            || site.ice.len() > 30
-            || site.root.len() > 30
+            || site.ice.len() > limits::TABLE_PILE
+            || site.root.len() > limits::TABLE_PILE
             || !site
                 .ice
                 .iter()
@@ -569,7 +575,7 @@ pub(super) fn valid(p: &Value) -> bool {
     }
     // The engine owns host eligibility, installed versus held limits, and
     // references to physical copies. No authored actions execute on load.
-    installed <= 50
-        && c + r + installed <= 200
+    installed <= limits::INSTALLED
+        && c + r + installed <= limits::TOTAL
         && (!needs_placement || trace7_live::manual::ManualMatch::from_puzzle(p).is_ok())
 }

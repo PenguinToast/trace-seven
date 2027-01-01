@@ -65,9 +65,7 @@ impl Game {
                 Cost::ClickPower(n) | Cost::ClickPowerAndTrash(n) => {
                     self.corp.clicks > 0 && p.power >= i16::from(n)
                 }
-                Cost::ClickThenPay(n) | Cost::ClickAndPay(n) => {
-                    self.corp.clicks > 0 && self.corp.credits >= n
-                }
+                Cost::ClickAndPay(n) => self.corp.clicks > 0 && self.corp.credits >= n,
                 _ => false,
             };
             if allowed
@@ -545,11 +543,7 @@ impl Game {
         }
         self.resolved_by(receipt);
         quote.record(self, receipt, print.card().cost.unwrap_or_default(), paid);
-        if definition(print).is_some_and(|d| {
-            d.modifiers
-                .iter()
-                .any(|m| matches!(m, cards::Modifier::RunnerPointTax(_)))
-        }) {
+        if definition(print).is_some_and(|d| d.runner_point_tax().is_some()) {
             self.refresh_runner_points()?;
         }
         self.register_prefix(uid, print);
@@ -759,8 +753,8 @@ impl Game {
             self.solve(seat, movement);
             return Ok(());
         }
-        if self.has_winning_score(seat) {
-            self.win(seat, "points");
+        self.settle_points()?;
+        if self.is_finished() {
             return Ok(());
         }
         if seat == Corp {
@@ -855,6 +849,21 @@ impl Game {
 
     /// Keep the instructions from this activation even if the source
     /// leaves play. Reactions to the cost resolve before those instructions.
+    /// Bind only facts a payment can erase. Targets and conditional
+    /// amounts remain live through the cost checkpoint.
+    pub(crate) fn bound_corp_effect(
+        &self,
+        p: &Piece,
+        ability: &cards::Ability,
+    ) -> Result<Option<Effect>> {
+        if ability.advances_here() {
+            return Ok(Some(Effect::Corp(cards::CorpEffect::Orders(
+                cards::Orders::AdvanceAt(corp_extra::orders::site_of(self, p.uid)?),
+            ))));
+        }
+        Ok(ability.cash_out_effect(self.ability_counters(p)))
+    }
+
     pub(crate) fn trash_for_corp_ability(
         &mut self,
         uid: Uid,
@@ -929,7 +938,7 @@ impl Game {
                     .printed_ability(p, index)
                     .ok_or("Unknown ability")?
                     .ability;
-                let cash_out = a.cash_out_effect(self.ability_counters(p));
+                let cash_out = self.bound_corp_effect(p, a)?;
                 let effects = if cash_out.is_some() {
                     cash_out.as_slice()
                 } else {
@@ -969,15 +978,7 @@ impl Game {
                         }
                         price.pay(self)?
                     }
-                    // Swapping ice commits the clicks at selection. The
-                    // following instruction still belongs to this activation.
-                    Cost::Click(count) if a.swaps_ice() => {
-                        let order = trace7_cards::Orders::SwapIce(Some(count));
-                        self.effects(Corp, uid, &[Effect::Corp(cards::CorpEffect::Orders(order))])?;
-                        self.boundary()
-                    }
-                    // ClickThenPay's later instruction owns its own bill.
-                    Cost::Click(_) | Cost::ClickThenPay(_) => action.pay(self)?,
+                    Cost::Click(_) => action.pay(self)?,
                     Cost::ClickAndPay(n) | Cost::Expend { credits: n, .. } => {
                         let price = action.and(debit(|g| {
                             g.pay_pool(Corp, n, crate::PaymentReason::Activation)

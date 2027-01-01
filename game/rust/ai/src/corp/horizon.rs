@@ -633,7 +633,7 @@ impl Seat<'_> {
                 w.at_install - guard.paid
             };
             let central = self.central_risk(cash, (w.install == 0).then_some(first), false);
-            let reply = if w.points >= start.bank.goal {
+            let reply = if start.bank.goal.wins(w.points) {
                 0.
             } else {
                 self.central_risk(w.after_score, Some(first), true).win

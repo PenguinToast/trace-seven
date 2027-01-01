@@ -1843,7 +1843,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             play: &[Effect::Corp(CorpEffect::Attach(Host::Connection))],
             modifiers: &[Modifier::HostedTags(1), Modifier::RunnerHostedActions],
             abilities: &[action(
-                Cost::ClickThenPay(2),
+                Cost::ClickAndAbilityPay(2),
                 &[Effect::Corp(CorpEffect::TrashHost(Side::Runner))],
                 |_| Offer {
                     cost: Some(Number("Pay {0}₡", 2)),

@@ -88,7 +88,7 @@ fn lakshmi_charges_each_reveal_but_protects_each_title_once_per_turn() {
     let paid = hand(&mut b, "hostile_takeover");
     let power = piece(&b, lak).power;
     for card in [free, paid, free, paid] {
-        use_card(&mut b, lak, &[Card(card)]);
+        use_card(&mut b, lak, &[Number(i16::from(card == paid)), Card(card)]);
     }
     assert_eq!(piece(&b, lak).power, power - 2);
     let sleepers = piece(&b, free).id;

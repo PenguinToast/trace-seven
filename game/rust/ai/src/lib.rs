@@ -200,7 +200,7 @@ fn income(d: &Definition) -> bool {
             .any(|h| matches!(h, Hint::DeferredIncome | Hint::FlexibleIncome))
 }
 fn near_win(player: &Player, points: i64) -> bool {
-    player.points + points >= player.goal
+    player.point_goal().wins(player.points + points)
 }
 
 /// Forecasts include signed costs and gains. Return to the card rules'

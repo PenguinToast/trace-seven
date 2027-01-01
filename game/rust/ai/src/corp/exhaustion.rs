@@ -29,7 +29,7 @@ impl Seat<'_> {
         {
             let value = i64::from(printed(p).and_then(|f| f.points).unwrap_or_default());
             largest = largest.max(value);
-            if need > value {
+            if !near_win(c, value) {
                 forced = forced.max(schedule::mandatory_draw(p));
             }
         }

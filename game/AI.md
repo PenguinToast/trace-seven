@@ -11,6 +11,12 @@ The [Rust opponent](rust/ai/src/lib.rs) plays Skirmish and campaign games. A [br
 
 ### Forecasting a move
 
+Use the seat's point goal for a winning line. At the same point total,
+a live victory restriction can prevent the win. Check the actual terminal
+state after a simulated instruction, including changes to the restriction.
+Price local placement from the printed ability, with its click, credit or
+advancement requirement. The later card selection has no additional price.
+
 Choose the next action from the engine's [seat observation](rust/rules/src/observation.rs).
 Keep physical handles and deck order outside policy code. Opponent hand
 inspections must use the [same visible ordering](rust/rules/src/visibility.rs)

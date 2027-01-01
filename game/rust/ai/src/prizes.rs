@@ -1,5 +1,5 @@
 //! Shared point valuation and sampling without replacement.
-use super::{AccessScope, Kind, Modifier, PrintId, Server, Visible, definition};
+use super::{AccessScope, Kind, PrintId, Server, Visible, definition};
 use trace7_rules::cards::combat::AccessSite;
 use trace7_rules::{
     Side,
@@ -92,17 +92,19 @@ impl super::Seat<'_> {
     }
 
     pub(crate) fn taxes_with_local(&self, local: SiteTax) -> Taxes {
+        let installed = self
+            .view
+            .servers
+            .iter()
+            .flat_map(|site| site.root_contents().filter(|p| p.rezzed));
         let mut tax = Taxes {
             pool: local.credits,
             clicks: local.clicks,
             grip: local.grip + local.net,
+            points: installed.clone().map(|p| p.runner_point_tax()).sum(),
             ..Default::default()
         };
-        let cards = self
-            .view
-            .servers
-            .iter()
-            .flat_map(|site| site.root_contents().filter(|p| p.rezzed))
+        let cards = installed
             .chain(&self.view.corp.scored)
             .chain(self.rig())
             .filter(|p| !p.suppressed)
@@ -114,11 +116,6 @@ impl super::Seat<'_> {
             let fee = text.global_steal_fee();
             tax.pool += i64::from(fee.base);
             tax.advancement += i64::from(fee.per_advancement);
-            for &modifier in text.modifiers {
-                if let Modifier::RunnerPointTax(n) = modifier {
-                    tax.points += i64::from(n);
-                }
-            }
         }
         tax
     }

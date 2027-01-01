@@ -182,7 +182,8 @@ impl Game {
             (4, None)
         } else {
             let mut goal = self.goal;
-            for m in crate::definition(self.corp.identity.id)
+            for m in self
+                .ability_text(&self.corp.identity)
                 .into_iter()
                 .flat_map(|d| d.modifiers)
             {
@@ -194,10 +195,13 @@ impl Game {
                     _ => {}
                 }
             }
-            (
-                goal,
-                (goal != self.goal).then_some((&self.corp.identity, goal - self.goal)),
-            )
+            // Only a contributing identity needs a suppression lookup.
+            // Its counters survive losing the corresponding ability.
+            if goal == self.goal || self.suppressed(self.corp.identity.uid) {
+                (self.goal, None)
+            } else {
+                (goal, Some((&self.corp.identity, goal - self.goal)))
+            }
         }
     }
 

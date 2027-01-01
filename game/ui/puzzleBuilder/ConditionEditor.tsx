@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { SetupHelp } from './SetupHelp.tsx'
 import { cards } from '../../catalog.ts'
-import { conditionValue, matchesBoard } from '../../puzzles/conditions.ts'
+import type { ConditionEvaluation } from '../../puzzles/author.ts'
 import { idOf, isDeck, isId, onTable, setupZones, slots, zoneNames, zoneTitle } from '../../puzzles/editorZones.ts'
 import { pilePositions } from '../../puzzles/locations.ts'
 import { hostRule } from '../../puzzles/hosting.ts'
@@ -28,6 +28,7 @@ type Props = {
   puzzle: Puzzle
   board?: View
   condition?: PuzzleCondition
+  evaluation?: ConditionEvaluation
   onChange: (condition?: PuzzleCondition) => void
 }
 
@@ -143,14 +144,14 @@ function liveHosts(board?: View) {
   return paths
 }
 
-function CardFilter({ puzzle, id, host, set }: {
-  puzzle: Puzzle; id?: string; host?: boolean; set: (card?: string) => void
+function CardFilter({ puzzle, id, hosts, set }: {
+  puzzle: Puzzle; id?: string; hosts?: ReadonlySet<string>; set: (card?: string) => void
 }) {
   const language = useLanguage(), { t } = language
   const art = useCardArt()
   const [picking, pick] = useState(false)
   const card = id && cards[id]
-  const any = t(host ? 'Any host' : 'Any card')
+  const any = t(hosts ? 'Any host' : 'Any card')
   const title = card ? cardLabel(language.card(card).title) : any
   return <>
     <button type="button" className="ps-choose" aria-haspopup="dialog" aria-label={title} onClick={() => pick(true)}>
@@ -163,7 +164,7 @@ function CardFilter({ puzzle, id, host, set }: {
         <section className="pSettings">
           <CardPicker title={t('Choose a card')} value={id ?? ''} anyLabel={any}
             prioritized={new Set(setupZones(puzzle).flatMap(z => slots(puzzle, z).map(idOf)))}
-            filter={c => host ? !!hostRule({ id: c.id, rezzed: false }) : c.type !== 'identity'}
+            filter={c => c.type !== 'identity' && (!hosts || hosts.has(c.id) || !!hostRule({ id: c.id, rezzed: false }))}
             onBack={() => pick(false)} onChoose={id => { set(id || undefined); pick(false) }} />
         </section>
       </Modal>, document.body)}
@@ -180,6 +181,8 @@ function ZoneFields({ puzzle, board, rule, set }: Pick<Props, 'puzzle' | 'board'
   }
   zones.add(selected)
   const paths = liveHosts(board)
+  // A played condition can attach to a card with no printed host ability.
+  const livePrints = new Set([...paths.values()].flatMap(path => path.flatMap(h => h.id ? [h.id] : [])))
   const hosts = rule.hosts ?? []
   function setPath(next: PuzzleHost[], base = selected) {
     const [zone, server] = base.split('.')
@@ -205,7 +208,7 @@ function ZoneFields({ puzzle, board, rule, set }: Pick<Props, 'puzzle' | 'board'
       const update = (patch: PuzzleHost) => setPath(hosts.map((h, j) => j === i ? { ...h, ...patch } : h))
       return <div key={i} className="pc-host">
         <label>{t('Host card')}{hosts.length > 1 && ' ' + (i + 1)}
-          <CardFilter host puzzle={puzzle} id={host.id} set={id => update({ id })} />
+          <CardFilter hosts={livePrints} puzzle={puzzle} id={host.id} set={id => update({ id })} />
         </label>
         <NumberField slot label={t('Host slot')} value={host.position}
           set={position => update({ position })} clear={() => update({ position: undefined })} />
@@ -264,17 +267,17 @@ function StatFields({ rule, set }: { rule: Stat; set: (rule: Rule) => void }) {
   </div>
 }
 
-function Result({ board, condition }: { board?: View; condition: PuzzleCondition }) {
+function Result({ evaluation }: Pick<Props, 'evaluation'>) {
   const { t } = useLanguage()
-  if (!board) return null
-  const matches = matchesBoard(board, condition)
-  const value = 'all' in condition || 'any' in condition ? '' : conditionValue(board, condition) ?? '—'
+  if (!evaluation) return null
+  const { matches, children } = evaluation
+  const value = children ? '' : evaluation.value ?? '—'
   return <span className="pc-result" role="status" data-match={matches}>
     {t('On this board')}{value !== '' && ' · ' + value} · {t(matches ? 'Matches' : 'Does not match')}
   </span>
 }
 
-function RuleEditor({ puzzle, board, condition: r, onChange }: Props & { condition: Rule }) {
+function RuleEditor({ puzzle, board, condition: r, evaluation, onChange }: Props & { condition: Rule }) {
   const { t } = useLanguage()
   const [numeric, showNumber] = useState(false)
   const type = 'resource' in r ? 'stat' : r.counter ? 'counter' : 'cards'
@@ -311,7 +314,7 @@ function RuleEditor({ puzzle, board, condition: r, onChange }: Props & { conditi
     </div>
     <div className="pc-foot">
       {'zone' in r && <Slots rule={r} set={onChange} />}
-      <Result condition={r} board={board} />
+      <Result evaluation={evaluation} />
     </div>
   </div>
 }
@@ -339,9 +342,9 @@ function Node({ depth, room, ...props }: Props & { depth: number; room: number }
         set={key => onChange(key === 'all' ? { all: items } : { any: items })} />
       <button type="button" aria-label={t('Remove')} onClick={() => onChange()}><Icon name="delete" /></button>
     </div>
-    <Result condition={c} board={props.board} />
+    <Result evaluation={props.evaluation} />
     {items.map((item, index) => <Node {...props} key={index} room={room} depth={depth + 1}
-      condition={item} onChange={child => {
+      condition={item} evaluation={props.evaluation?.children?.[index]} onChange={child => {
         const next = items.slice()
         if (child) next[index] = child
         else next.splice(index, 1)

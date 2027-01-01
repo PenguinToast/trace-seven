@@ -2,12 +2,31 @@
 //! trojan belongs to the Runner even when its parent is a Corp ice. Held
 //! cards never enter the installed set or grant abilities or memory.
 use super::*;
+use crate::puzzle::limits;
 use crate::{Uid, definition};
 use trace7_cards::Modifier;
 
+#[cfg(test)]
+mod editor;
+
+impl Game {
+    /// Eligibility of an already attached copy. Neither buying a new
+    /// installation nor moving a live card is part of opening a position.
+    fn attached_child(&self, owner: &Piece, p: &Piece) -> bool {
+        match p.id.card().side {
+            Side::Corp => self.existing_host(owner, p),
+            Side::Runner if owner.id.card().kind == Kind::Ice => {
+                definition(p.id).is_some_and(|d| d.modifiers.contains(&Modifier::HostIce))
+                    && self.accepts_hosted_program(owner)
+            }
+            Side::Runner => crate::runner::targets::can_attach(self, p, owner),
+        }
+    }
+}
+
 impl Slot {
     pub(super) fn count(&self, decks: &mut [Deck; 2], depth: usize) -> Result<()> {
-        if depth > 4 || self.children().len() > 50 {
+        if depth > limits::HOST_DEPTH || self.children().len() > limits::CHILDREN {
             return Err(UNSUPPORTED);
         }
         let side = self.id().card().side;
@@ -82,15 +101,7 @@ impl<'a> Layout<'a> {
         for p in self.g.installed() {
             let Some(parent) = p.host else { continue };
             let owner = self.g.piece(parent).ok_or(UNSUPPORTED)?;
-            let allowed = match p.id.card().side {
-                Side::Corp => self.g.existing_host(owner, p),
-                Side::Runner if owner.id.card().kind == Kind::Ice => {
-                    definition(p.id).is_some_and(|d| d.modifiers.contains(&Modifier::HostIce))
-                        && self.g.accepts_hosted_program(owner)
-                }
-                Side::Runner => crate::runner::targets::can_attach(self.g, p, owner),
-            };
-            if !allowed {
+            if !self.g.attached_child(owner, p) {
                 return Err(UNSUPPORTED);
             }
         }
@@ -99,7 +110,7 @@ impl<'a> Layout<'a> {
 
     fn place(&mut self, mut slot: Slot, server: Option<&str>, host: Option<Uid>) -> Result<()> {
         self.installed += 1;
-        if self.installed > 50 {
+        if self.installed > limits::INSTALLED {
             return Err(UNSUPPORTED);
         }
         let children = slot.detach();

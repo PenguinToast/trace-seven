@@ -18,11 +18,11 @@ pub(crate) const CARDS: crate::Definitions = &[
             Reaction::fixed(Event::ScoredFromServer),
             Reaction::fixed(Event::StolenFromServer),
         ],
-        abilities:&[action(Cost::SelectPayment,&[selection(Selection::ProtectCopies(1))], |_|Offer {
+        abilities:&[action(Cost::Power(1),&[selection(Selection::RevealToProtect)], |_|Offer {
             cost:Some(crate::ability::Text::Nested("Spend {0}","{0} power counter",Some(1))),
             detail:Some(Key("The Runner can’t steal or trash copies of this card for the rest of the run.")),
             ..Offer::new(Key("Reveal 1 card from HQ"))
-        }).requires(Requirement::RevealFromHqDuringRun(1))],
+        }).requires(Requirement::RevealFromHqDuringRun)],
         ..Definition::EMPTY
     }),
     ("shackleton_grid",&Definition {
@@ -59,12 +59,11 @@ pub(crate) const CARDS: crate::Definitions = &[
             },
             order_rule: Some(&crate::orders::Rule::AdvanceLocal {
                 targets: crate::orders::LocalCards::AdvanceableRoot,
-                cost: 0,
-                counters: crate::orders::LocalAdvancement::TrashThenPlace(1),
+                counters: |_|1,
                 prompt: "Place 1 advancement counter",
             }),
             abilities: &[action(
-                Cost::TrashAfterSelection,
+                Cost::TrashAndPay(0),
                 &[order(Orders::AdvanceLocal)],
                 |_| Offer {
                     badge: Badge::Hidden,

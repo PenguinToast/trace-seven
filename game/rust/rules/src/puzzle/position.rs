@@ -266,7 +266,7 @@ impl Position {
         for slot in table.chain(&self.rig) {
             slot.count(&mut decks, 0)?;
         }
-        if decks.iter().map(|d| d.copies.len() + 1).sum::<usize>() > 200 {
+        if decks.iter().map(|d| d.copies.len() + 1).sum::<usize>() > super::limits::TOTAL {
             return Err(UNSUPPORTED);
         }
         Ok(decks)
@@ -321,11 +321,7 @@ impl Position {
         }
         .place(&mut g, self.clicks, solver_serial - 2)?;
         super::history::restore(&mut g, &self.flags, &self.abilities_used)?;
-        for side in [Side::Corp, Side::Runner] {
-            if g.has_winning_score(side) {
-                g.win(side, "points");
-            }
-        }
+        g.settle_points()?;
         if g.active != self.side || self.title.is_some() {
             g.begin_recording();
             g.start_rule(crate::Rule::Setup);

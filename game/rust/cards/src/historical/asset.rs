@@ -115,23 +115,15 @@ pub(crate) const fn department<const ONCE: bool>() -> Definition {
                 .identified(0),
                 {
                     let boost = action(
-                        Cost::SelectPayment,
-                        const {
-                            &[selection(Selection::BoostIce {
-                                local: false,
-                                power: 1,
-                            })]
-                        },
+                        Cost::Power(1),
+                        const { &[order(Orders::BoostWithPower)] },
                         |_| Offer {
                             badge: Badge::Verb(Key("Ice boost")),
                             cost: Some(Number("{0} power", 1)),
                             ..Offer::new(Key("Ice boost"))
                         },
                     )
-                    .requires(Requirement::BoostableIce {
-                        local: false,
-                        power: 1,
-                    })
+                    .requires(Requirement::BoostableIce { local: false })
                     .mode("boost", 1);
                     if ONCE { boost.once() } else { boost }
                 }
@@ -464,14 +456,9 @@ pub(crate) const CARDS: crate::Definitions = &[
                 )
                 .mode("withdraw", 1)
                 .identified(1),
-                action(
-                    Cost::TrashAfterSelection,
-                    &[order(Orders::TransferCredits(
-                        crate::orders::Transfer::Withdraw {
-                            trash: true,
-                            reserve: false,
-                        },
-                    ))],
+                crate::ability::cash_out(
+                    Cost::TrashAndPay(0),
+                    |p| order(Orders::WithdrawUpTo(p.credits)),
                     |_| Offer {
                         cost: Some(Key("Trash this card")),
                         badge: Badge::Verb(crate::ability::Text::Opaque("Take {0}₡", "X")),
@@ -972,7 +959,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             )],
             abilities: &[action(
                 Cost::SelectPayment,
-                &[selection(Selection::RevealAndProtect)],
+                &[selection(Selection::SpendForAgenda)],
                 |_| Offer {
                     cost: Some(Key("Power counters")),
                     badge: Badge::Verb(Key("Reveal")),

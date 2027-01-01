@@ -16,40 +16,71 @@ fn a_deferred_activation_keeps_one_public_action_across_target_selection_and_res
     for _ in 0..2 {
         submit_as(&mut game, Action::Continue, "continue");
     }
-    assert_eq!(game.trusted_game().phase, trace7_rules::Phase::Action);
+    let g = game.trusted_game();
+    assert_eq!(g.phase, trace7_rules::Phase::Action);
+    assert_eq!((g.corp.clicks, g.corp.credits), (3, 6));
+    let root = &g.server("remote1").unwrap().root;
+    let agenda = root[0].uid;
+    let handle = g.handle(&root[0]);
+    let source = root[1].uid;
     let action = game
         .menu(Corp)
         .iter()
-        .find(|a| matches!(a, Action::Ability { .. }))
+        .find(|a| matches!(a, Action::Ability { uid, .. } if *uid == source))
         .unwrap()
         .clone();
-    let pending = submit_as(&mut game, action, "ability");
-    assert_eq!(game.trusted_game().corp.credits, 6);
-    let target = game
-        .menu(Corp)
+
+    // Each submission restores the saved game. Only placement is still pending.
+    let paid = submit_as(&mut game, action, "ability");
+    let g = game.trusted_game();
+    assert_eq!((g.corp.clicks, g.corp.credits), (2, 2));
+    assert_eq!(g.piece(agenda).unwrap().advancement, 0);
+    let placed = submit(&mut game, Action::Select(agenda));
+    let g = game.trusted_game();
+    assert_eq!((g.corp.clicks, g.corp.credits), (2, 2));
+    assert_eq!(g.piece(agenda).unwrap().advancement, 3);
+
+    for (first, last) in super::journal::seats(&paid)
         .iter()
-        .find(|a| matches!(a, Action::Select(_)))
-        .unwrap()
-        .clone();
-    let paid = submit(&mut game, target);
-    assert_eq!(game.trusted_game().corp.credits, 2);
-    for (first, last) in super::journal::seats(&pending)
-        .iter()
-        .zip(super::journal::seats(&paid))
+        .zip(super::journal::seats(&placed))
     {
+        for view in [first, &last] {
+            assert_eq!(view["corp"]["clicks"], 2);
+            assert_eq!(view["corp"]["credits"], 2);
+            assert_eq!(view["boardReceipts"].as_array().unwrap().len(), 1);
+        }
+        assert!(first.get("advancements").is_none());
+        assert_eq!(first["events"].as_array().unwrap().len(), 1);
+        assert_eq!(first["events"][0]["type"], "payment");
+        assert_eq!(first["logMessages"].as_array().unwrap().len(), 1);
+        let cost = &first["logMessages"][0]["message"]["args"]["0"]["args"];
+        assert_eq!(cost["clicks"]["args"]["n"], 1);
+        assert_eq!(cost["credits"]["args"]["n"], 4);
+        assert_eq!(first["resources"].as_array().unwrap().len(), 1);
         let click = &first["boardReceipts"][0];
-        let charge = &last["resources"][0];
+        let charge = &first["resources"][0];
         assert_eq!(click["kind"], "clicks");
         assert_eq!(click["amount"], -1);
         assert_eq!(click["action"]["kind"], "ability");
         assert_eq!(click["action"]["id"], "the_holo_man");
         assert_eq!(first["logMessages"][0]["action"], click["action"]);
+        assert_eq!(first["events"][0]["eventId"], click["event"]);
+        assert_eq!(charge["kind"], "credits");
         assert_eq!(charge["amount"], -4);
+        assert_eq!(charge["cause"]["event"], click["event"]);
+        assert_eq!(charge["owner"], click["at"]);
         assert_eq!(charge["action"], click["action"]);
-        assert_eq!(last["logMessages"][0]["action"], click["action"]);
-        assert_eq!(last["events"][0]["eventId"], charge["cause"]["event"]);
-        assert_ne!(last["events"][0]["eventId"], click["event"]);
         assert!(charge["transactionId"].is_string());
+
+        assert!(last["resources"].as_array().is_none_or(Vec::is_empty));
+        let placement = &last["boardReceipts"][0];
+        assert_eq!(placement["counter"], "advancement");
+        assert_eq!(placement["uid"], handle);
+        assert_eq!(placement["amount"], 3);
+        assert_eq!(placement["action"], click["action"]);
+        assert_eq!(last["logMessages"][0]["action"], click["action"]);
+        assert_eq!(last["events"][0]["eventId"], placement["event"]);
+        assert_ne!(placement["event"], click["event"]);
     }
 }
 

@@ -268,7 +268,7 @@ fn medium_skirmish_can_recover_a_winning_agenda_without_the_runner_list() {
         t.practice = practice;
         let target = discard(&mut t, "elivagar_bifurcation", false);
         t.add("kakurenbo");
-        t.game.corp.points = 6;
+        t.game.corp.points = t.game.goal_for(Corp) - 1;
         let a = turn(&mut t, 2, 3);
         if practice && level > 0. {
             assert!(t.scored(target), "{level} {:?}", names(&a));

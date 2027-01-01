@@ -90,13 +90,22 @@ pub(super) fn summary(p: &Value) -> Option<Value> {
         inventory(&server["ice"], &mut cards)?;
     }
     result["cards"] = json!(cards);
-    result["intel"] = Value::Array(
-        list(&p["intel"])
-            .iter()
-            .map(|entry| clue(p, entry))
-            .collect::<Option<_>>()?,
-    );
+    result["intel"] = Value::Array(clues(p, false)?);
     Some(result)
+}
+
+// An author changing a host can leave a stale empty pile in an old
+// clue. Reject it at verification, without revalidating published
+// disclosures against a later edition of the card rules.
+pub(super) fn valid_clues(p: &Value) -> bool {
+    clues(p, true).is_some()
+}
+
+fn clues(p: &Value, validate_hosts: bool) -> Option<Vec<Value>> {
+    list(&p["intel"])
+        .iter()
+        .map(|entry| clue(p, entry, validate_hosts))
+        .collect()
 }
 
 fn pile<'a>(p: &'a Value, zone: &str, server: Option<&str>) -> Option<&'a [Value]> {
@@ -144,7 +153,7 @@ fn resource(p: &Value, entry: &Value, resource: &str) -> Option<Value> {
     Some(json!({"kind":"resource","resource":resource,"side":side,"value":value}))
 }
 
-fn clue(p: &Value, entry: &Value) -> Option<Value> {
+fn clue(p: &Value, entry: &Value, validate_hosts: bool) -> Option<Value> {
     if let Some(text) = entry.as_str() {
         return Some(json!({"kind":"note","text":text}));
     }
@@ -161,9 +170,18 @@ fn clue(p: &Value, entry: &Value) -> Option<Value> {
     let hosted = entry.get("hosts").is_some();
     if hosted {
         let mut hosts = Vec::new();
-        for host in entry["hosts"].as_array()? {
+        let path = entry["hosts"].as_array()?;
+        for (i, host) in path.iter().enumerate() {
             let position = usize::try_from(host["position"].as_u64()?).ok()?;
             let slot = pile.get(position.checked_sub(1)?)?;
+            if validate_hosts {
+                use trace7_live::manual::{id as print, puzzle::HostPile};
+                let area = HostPile::setup(print(id(slot)?).ok()?, slot["rezzed"].as_bool())?;
+                if area == HostPile::Held && (entry.get("counter").is_some() || i + 1 < path.len())
+                {
+                    return None;
+                }
+            }
             let mut info = json!({"position":position});
             if let Some(name) = host["id"].as_str() {
                 if id(slot)? != name {

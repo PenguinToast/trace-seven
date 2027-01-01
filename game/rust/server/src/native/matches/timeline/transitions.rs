@@ -5,6 +5,71 @@ use super::{Command, ManualMatch, Match, SIDES, Side, Timing, board};
 use crate::native::matches::plan::{self, Request};
 use trace7_live::manual::{Action, Activity, Binding, Kind, Occurrence};
 
+/// Check the intermediate state at a paid instruction, independently of
+/// how either driver described the charge. A child reaction, funding or
+/// an input that *sets* X is a different decision with different balances.
+fn check_paid_prompt(parent: &ManualMatch, child: &ManualMatch, action: &Action) {
+    use trace7_rules::cards::{
+        CorpEffect::{Orders, SelectCards},
+        Cost,
+        Effect::Corp,
+        Orders::*,
+        Selection::RevealToProtect,
+    };
+    let Action::Ability { uid, index } = *action else {
+        return;
+    };
+    let before = parent.trusted_game();
+    let after = child.trusted_game();
+    let Some(prompt) = after.prompt.as_ref().filter(|p| p.source == uid) else {
+        return;
+    };
+    if !matches!(
+        prompt.effect,
+        Corp(
+            Orders(AdvanceAt(_) | SwapInstalled | BoostWithPower | WithdrawUpTo(_))
+                | SelectCards(RevealToProtect)
+        )
+    ) {
+        return;
+    }
+    let source = before.piece(uid).unwrap();
+    let ability = before.printed_ability(source, index).unwrap().ability;
+    let price = ability.cost;
+    if let Some(n) = price.clicks() {
+        assert_eq!(
+            before.corp.clicks.checked_sub(n),
+            Some(after.corp.clicks),
+            "{action:?}"
+        );
+    }
+    if let Some(n) = price.credits().filter(|&n| n > 0) {
+        assert_eq!(before.corp.credits - after.corp.credits, n, "{action:?}");
+    }
+    if price.trashes_self() {
+        assert!(
+            !after
+                .installed()
+                .any(|p| p.uid == uid && p.installed == source.installed),
+            "{action:?}"
+        );
+        return;
+    }
+    let paid = after.piece(uid).unwrap();
+    match price {
+        Cost::Advancement(n) => assert_eq!(
+            source.advancement - paid.advancement,
+            i16::from(n),
+            "{action:?}"
+        ),
+        Cost::Power(n) => assert_eq!(source.power - paid.power, i16::from(n), "{action:?}"),
+        _ => {}
+    }
+    if ability.mark_on_activation() {
+        assert_eq!(paid.used, Some(before.serial), "{action:?}");
+    }
+}
+
 pub(in crate::native::matches) fn check(
     table: &Match,
     live: &ManualMatch,
@@ -120,6 +185,7 @@ pub(in crate::native::matches) fn check(
             .unwrap_or_else(|e| panic!("{}: {action:?}: {e}", at.seed));
         choice.apply(&mut resumed, side).unwrap();
         for game in [&direct, &resumed] {
+            check_paid_prompt(live, game, action);
             assert_eq!(
                 game.trusted_game().checked_inventory(live.trusted_game()),
                 inventory,
@@ -137,6 +203,7 @@ pub(in crate::native::matches) fn check(
             .apply(side, silent.revision(), i)
             .unwrap_or_else(|e| panic!("{}: {action:?} without recording: {e}", at.seed));
         assert!(silent.trusted_game().activity().is_empty());
+        check_paid_prompt(live, &silent, action);
         assert_eq!(
             silent.trusted_game().checked_inventory(live.trusted_game()),
             inventory,

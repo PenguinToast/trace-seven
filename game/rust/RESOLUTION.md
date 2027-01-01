@@ -30,6 +30,19 @@ Once eligible work is exhausted, check hosts and memory, then return to the
 appropriate run or turn. Preserve an install site reserved by a pending
 replacement. A win stops resolution immediately.
 
+### When a score wins
+
+A point award records its cause. [Settlement](rules/src/corp/scoring.rs)
+checks both players against their current goals, including restrictions,
+after a complete score change and at every ordinary checkpoint. An exchange
+commits both halves first. Unresolved funding still owns its decision.
+
+A card can stop preventing victory without any points moving. For example,
+blanking The Black File while the Corp has seven points can end the game
+before the next choice. In that case the rule supplies the result and
+there is no new scoring receipt to attribute to a card. A simultaneous
+win uses the same two comparisons and ends in a draw.
+
 ## Declaring a cost
 
 The [cost](rules/src/resolution/cost.rs) describes what to debit for one

@@ -9,7 +9,7 @@ fn ability(g: &Game, uid: Uid, index: usize) -> Option<&'static Ability> {
 }
 
 fn price(a: &Ability) -> Option<i16> {
-    if a.swap_target().is_some() || a.rehost_price().is_some() {
+    if a.proposed_move().is_some() {
         return None;
     }
     match a.cost {
@@ -211,37 +211,22 @@ pub(crate) fn resolve_bound(
     if let Some(discount) = a.release_discount() {
         return super::holding::pay_host(g, uid, discount);
     }
-    if let Some((cost, amount)) = a.central_access_target() {
+    if let Some((intent, price)) = a.proposed_move() {
+        use trace7_cards::ability::ProgramMove;
         return super::interrupt(
             g,
-            super::Pending::CentralAccess {
-                source: uid,
-                amount,
-                cost,
-            },
-        );
-    }
-    if let Some(price) = a.rehost_price() {
-        return super::interrupt(
-            g,
-            super::Pending::MoveHost {
-                source: uid,
-                program: uid,
-                optional: false,
-                price: Some(price),
-            },
-        );
-    }
-    if let Some(filter) = a.swap_target() {
-        let Cost::Pay(amount) = a.cost else {
-            return Err(INVALID);
-        };
-        return super::interrupt(
-            g,
-            super::Pending::MoveProgram {
-                source: uid,
-                filter,
-                swap_cost: Some(amount),
+            match intent {
+                ProgramMove::Rehost => super::Pending::MoveHost {
+                    source: uid,
+                    program: uid,
+                    optional: false,
+                    price: Some(price),
+                },
+                ProgramMove::Swap(filter) => super::Pending::MoveProgram {
+                    source: uid,
+                    filter,
+                    swap_cost: Some(price),
+                },
             },
         );
     }
@@ -314,9 +299,6 @@ pub(crate) fn resolve_bound(
             effects(g, uid, a)?;
             return super::virus::spend(g, uid, n, super::virus::Then::Done);
         }
-        // The transfer is committed when the Runner has picked a trojan.
-        Cost::Power(_)
-            if a.requirement == Some(trace7_cards::ability::Requirement::RehostTrojan) => {}
         Cost::Power(n) => g.spend_power(uid, n)?,
         _ => return Err(INVALID),
     }

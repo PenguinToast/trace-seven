@@ -225,7 +225,7 @@ pub(super) fn resume(
             "extra" => Pending::CentralAccess {
                 source,
                 amount: 1,
-                cost: 2,
+                unpaid_power: 2,
             },
             _ => unreachable!(),
         };

@@ -1,7 +1,9 @@
 import { cards, type Card } from '../catalog.ts'
 import type { HostingRule } from '../engine/hostingData.ts'
 import { hosting } from '../registry.ts'
-import { hostedCards, idOf, puzzleInstallLimit, type Slot } from './types.ts'
+import { hostedCards, idOf, type Slot } from './types.ts'
+
+const hosts = new Map(hosting.groups.flatMap(([ids, rule]) => ids.map(id => [id, rule] as const)))
 
 export function isTrojan(card: Card) {
   return hosting.ice.cards.includes(card.id)
@@ -13,11 +15,11 @@ export function canHostTrojan(slot: Slot) {
 }
 
 export function hostRule(slot: Slot): HostingRule | undefined {
-  return canHostTrojan(slot) ? hosting.ice : hosting.hosts[idOf(slot)]
+  return canHostTrojan(slot) ? hosting.ice : hosts.get(idOf(slot))
 }
 
 export function hostHasRoom(host: Slot, rule = hostRule(host)) {
-  return !!rule && hostedCards(host).length < (rule.limit ?? puzzleInstallLimit)
+  return !!rule && hostedCards(host).length < (rule.limit ?? hosting.limits.children)
 }
 
 export function accepts(host: Slot, card: Card) {

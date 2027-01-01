@@ -9,6 +9,16 @@ pub use history::valid_history_count;
 pub use position::{Position, analysis};
 use serde::{Deserialize, Serialize};
 
+/// Direct table piles, nested children and overall inventories have
+/// separate bounds. A stored card counts only toward its pile and total.
+pub mod limits {
+    pub const TOTAL: usize = 200;
+    pub const INSTALLED: usize = 50;
+    pub const TABLE_PILE: usize = 30;
+    pub const CHILDREN: usize = 50;
+    pub const HOST_DEPTH: usize = 4;
+}
+
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 enum Kind {
@@ -177,6 +187,40 @@ impl crate::Game {
     }
 }
 
+/// A printed host can provide an empty pile. During play, actual
+/// attachments are still counted even if the host has lost its abilities.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum HostPile {
+    Installed,
+    Held,
+}
+
+impl HostPile {
+    pub fn setup(id: PrintId, rezzed: Option<bool>) -> Option<Self> {
+        Self::from_print(id, || {
+            let active = crate::definition(id).filter(|_| rezzed.unwrap_or(true));
+            crate::abilities::accepts_hosted_program(active)
+        })
+    }
+
+    fn from_print(id: PrintId, permits_program: impl FnOnce() -> bool) -> Option<Self> {
+        use trace7_cards::Modifier;
+        let d = crate::definition(id)?;
+        if id.card().kind == crate::Kind::Ice {
+            return permits_program().then_some(Self::Installed);
+        }
+        if d.storage.is_some() {
+            return Some(Self::Held);
+        }
+        (d.program_host.is_some()
+            || d.modifiers
+                .iter()
+                .any(|m| matches!(m, Modifier::HostAssets { .. } | Modifier::HostIceSubtype(_)))
+            || id.card().has_subtype("icebreaker"))
+        .then_some(Self::Installed)
+    }
+}
+
 impl Game {
     /// Resolve one path component in authored conditions. An empty legal
     /// hosting area still has a count. A hidden print cannot supply its
@@ -187,7 +231,6 @@ impl Game {
         installed_only: bool,
         known: bool,
     ) -> Option<Vec<&'a crate::Piece>> {
-        use trace7_cards::Modifier;
         let board = crate::visibility::Board {
             g: self,
             seat: self.side,
@@ -202,18 +245,7 @@ impl Game {
         if !known {
             return None;
         }
-        let d = crate::definition(p.id)?;
-        let hosts = if p.id.card().kind == crate::Kind::Ice {
-            self.accepts_hosted_program(p)
-        } else if d.storage.is_some() {
-            !installed_only
-        } else {
-            d.program_host.is_some()
-                || d.modifiers
-                    .iter()
-                    .any(|m| matches!(m, Modifier::HostAssets { .. } | Modifier::HostIceSubtype(_)))
-                || p.id.card().has_subtype("icebreaker")
-        };
-        hosts.then_some(children)
+        let pile = HostPile::from_print(p.id, || self.accepts_hosted_program(p))?;
+        (!installed_only || pile == HostPile::Installed).then_some(children)
     }
 }

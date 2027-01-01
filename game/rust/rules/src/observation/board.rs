@@ -486,6 +486,7 @@ impl Projection<'_> {
             clicks: self.clicks(owner).into(),
             points: p.points.into(),
             goal: g.goal_for(owner).into(),
+            point_win_blocked: g.point_win_blocked(owner),
             deck: self.deck_count(owner) as i64,
             hand_size: p.hand.len() - usize::from(self.reserved(owner).is_some()),
             core: p.core,

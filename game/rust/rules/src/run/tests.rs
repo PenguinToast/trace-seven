@@ -538,7 +538,7 @@ fn central_event_bypasses_the_first_encounter_then_asks_once_for_a_click() {
 }
 
 #[test]
-fn rehosting_waits_to_spend_the_counter_and_keeps_the_trojans_counters() {
+fn rehosting_pays_before_choosing_and_keeps_the_trojans_counters() {
     let mut g = table();
     let ice = install(&mut g, "palisade");
     let trojan = install(&mut g, "botulus");
@@ -551,11 +551,20 @@ fn rehosting_waits_to_spend_the_counter_and_keeps_the_trojans_counters() {
         .unwrap();
     pass(&mut g, Window::ApproachIce);
     g.apply(Action::Ability { uid, index: 0 }).unwrap();
-    assert_eq!(g.piece(uid).unwrap().power, 3);
+    assert_eq!(g.piece(uid).unwrap().power, 2);
+    assert_eq!(g.piece(trojan).unwrap().virus, 2);
+    let mut prior = g.clone();
+    prior.piece_mut(uid).unwrap().power = 3;
+    prior.prompt.as_mut().unwrap().effect = crate::Effect::RehostTrojan;
+    let mut prior = restore(&prior);
+    prior.apply(Action::Select(trojan)).unwrap();
+    assert_eq!(prior.piece(uid).unwrap().power, 2);
+    let mut g = restore(&g);
     g.apply(Action::Select(trojan)).unwrap();
     let mut g = restore(&g);
     assert_eq!(g.piece(uid).unwrap().power, 2);
     g.apply(Action::Select(ice)).unwrap();
+    assert_eq!(g.piece(uid).unwrap().power, 2);
     assert_eq!(g.piece(trojan).unwrap().host, Some(ice));
     assert_eq!(g.piece(trojan).unwrap().virus, 2);
 }

@@ -25,8 +25,9 @@ pub enum Cost {
     ClickAgenda(u8),
     ClickRemoveTag,
     ClickAndPay(i16),
-    /// Spend the click now. The choice commits the credits and usage.
-    ClickThenPay(i16),
+    /// One click plus a spend eligible for ability-specific funding.
+    #[serde(rename = "ClickThenPay")]
+    ClickAndAbilityPay(i16),
     Agenda(u8),
     ClickAndTrash(u8),
     Pay(i16),
@@ -36,9 +37,10 @@ pub enum Cost {
     TrashAndPay(i16),
     RemoveTag,
     TrashTarget,
-    /// Pay after choosing the mandatory target, before placing counters.
-    TrashAfterSelection,
-    /// A mandatory payment target is chosen after activation.
+    /// The first instruction collects a cost choice (e.g. a forfeited
+    /// agenda, X or a counter source). No effect target can be locked yet.
+    // Keep the signed shape of unchanged forfeit and counter-source offers.
+    #[serde(rename = "TrashAfterSelection")]
     SelectPayment,
     Click(u8),
     Virus(u8),
@@ -62,7 +64,7 @@ impl Cost {
             | Self::Stealth(n)
             | Self::TrashAndPay(n)
             | Self::ClickAndPay(n)
-            | Self::ClickThenPay(n)
+            | Self::ClickAndAbilityPay(n)
             | Self::Expend { credits: n, .. } => Some(n),
             _ => None,
         }
@@ -99,7 +101,7 @@ impl Cost {
             | Self::ClickVirus(_)
             | Self::ClickAgenda(_)
             | Self::ClickAndPay(_)
-            | Self::ClickThenPay(_)
+            | Self::ClickAndAbilityPay(_)
             | Self::ClickRemoveTag => Some(1),
             _ => None,
         }
@@ -146,7 +148,7 @@ pub enum Requirement {
     OwnTagged,
     DuringRun,
     AvailableMode(&'static str),
-    RevealFromHqDuringRun(u8),
+    RevealFromHqDuringRun,
     DuringRunOn(&'static str),
     OutsideRun,
     AfterOperation,
@@ -157,7 +159,6 @@ pub enum Requirement {
     CanHostAndRez(i16),
     BoostableIce {
         local: bool,
-        power: u8,
     },
     GripInstall(crate::selection::GripInstall, i16),
     BrokenSubroutine,
@@ -371,17 +372,20 @@ impl Encounter {
     }
 }
 
+/// The picker gathers intent and the authority to spend. The paid
+/// instruction rechecks that intent after resolving cost reactions.
+#[derive(Clone, Copy, Debug, Serialize)]
+pub enum ProgramMove {
+    Swap(crate::selection::Program),
+    Rehost,
+}
+
 #[derive(Clone, Copy, Debug, Serialize)]
 enum Activation {
     Resolve(&'static [Effect]),
-    /// The instruction marks its source when the player commits the choice.
-    ResolveWithLimit(&'static [Effect]),
-    SwapProgram(crate::selection::Program),
-    SwapIce,
-    RehostIce(i16),
+    Move(ProgramMove),
     ShuffleHeld,
     InstallFromHost(i16),
-    CentralAccess(u8),
     /// Capture a state-dependent instruction before paying its costs.
     CashOut(#[serde(skip)] fn(Counters) -> Effect),
     Encounter(Encounter),
@@ -460,6 +464,12 @@ pub struct Ability {
 pub type ActivationWarning = fn(&dyn crate::reactions::Facts) -> Option<&'static str>;
 
 impl crate::Definition {
+    /// The placement instruction can also be a subroutine. Only an
+    /// actual paid ability has activation terms to forecast or collect.
+    pub fn local_advancement(&self) -> Option<&Ability> {
+        self.abilities.iter().find(|a| a.advances_here())
+    }
+
     /// Printed cost to activate a stack search before a target is chosen.
     pub fn program_search_fee(&self) -> Option<i16> {
         self.abilities.iter().find_map(Ability::program_search_fee)
@@ -467,6 +477,15 @@ impl crate::Definition {
 }
 
 impl Ability {
+    pub fn advances_here(&self) -> bool {
+        matches!(
+            self.effects(),
+            [Effect::Corp(crate::CorpEffect::Orders(
+                crate::Orders::AdvanceLocal
+            ))]
+        )
+    }
+
     /// Validate and read the actual collection or gain at definition time.
     pub(crate) const fn income(mut self) -> Self {
         use crate::economy::Payout;
@@ -486,8 +505,7 @@ impl Ability {
     /// a chosen breaker and power counters have different rules.
     pub const fn self_boost(&self) -> Option<i16> {
         match self.activation {
-            Activation::Resolve([Effect::Runner(crate::RunnerEffect::Boost(amount))])
-            | Activation::ResolveWithLimit([Effect::Runner(crate::RunnerEffect::Boost(amount))]) => {
+            Activation::Resolve([Effect::Runner(crate::RunnerEffect::Boost(amount))]) => {
                 Some(*amount)
             }
             Activation::Encounter(Encounter::BoostSelf(amount)) => Some(amount),
@@ -545,6 +563,19 @@ impl Ability {
             .map_or((self.cost, self.activation), |(cost, effects)| {
                 (cost, Activation::Resolve(effects))
             });
+        // Preserve the signed shape of existing program move requests.
+        #[derive(Serialize)]
+        enum Terms {
+            SwapProgram(crate::selection::Program),
+            RehostIce(i16),
+            #[serde(untagged)]
+            Ordinary(Activation),
+        }
+        let activation = match self.proposed_move() {
+            Some((ProgramMove::Swap(filter), _)) => Terms::SwapProgram(filter),
+            Some((ProgramMove::Rehost, price)) => Terms::RehostIce(price),
+            None => Terms::Ordinary(activation),
+        };
         (
             self.id,
             self.mode.and_then(|mode| mode.id),
@@ -582,19 +613,6 @@ impl Ability {
         }
     }
 
-    /// This ability needs the second target before its click is spent.
-    pub(crate) const fn swap_ice(quote: fn(Counters) -> Offer) -> Self {
-        Self {
-            activation: Activation::SwapIce,
-            requirement: Some(Requirement::AnotherIce),
-            ..click(&[], quote)
-        }
-    }
-
-    pub fn swaps_ice(&self) -> bool {
-        matches!(self.activation, Activation::SwapIce)
-    }
-
     pub(crate) const fn keep_pass(mut self, coverage: PassCoverage) -> Self {
         self.pass_coverage = Some(coverage);
         self
@@ -611,18 +629,8 @@ impl Ability {
         self
     }
 
-    /// Keep the once-per-turn legality check but let the card place MarkUsed
-    /// in the effect sequence, after a mandatory target or payment.
-    pub(crate) const fn once_by_effect(mut self) -> Self {
-        let Activation::Resolve(effects) = self.activation else {
-            panic!("Expected a sequence of effects")
-        };
-        self.activation = Activation::ResolveWithLimit(effects);
-        self.once()
-    }
-
     pub const fn mark_on_activation(&self) -> bool {
-        self.once && !matches!(self.activation, Activation::ResolveWithLimit(_))
+        self.once
     }
 
     pub(crate) const fn mode(mut self, id: &'static str, order: u8) -> Self {
@@ -665,14 +673,10 @@ impl Ability {
             Activation::Encounter(interaction) => Some(interaction),
             Activation::Resolve(_)
             | Activation::PerPower(_)
-            | Activation::ResolveWithLimit(_)
             | Activation::CashOut(_)
-            | Activation::SwapIce
-            | Activation::SwapProgram(_)
-            | Activation::RehostIce(_)
+            | Activation::Move(_)
             | Activation::ShuffleHeld
-            | Activation::InstallFromHost(_)
-            | Activation::CentralAccess(_) => None,
+            | Activation::InstallFromHost(_) => None,
         }
     }
 
@@ -695,7 +699,7 @@ impl Ability {
         quote: fn(Counters) -> Offer,
     ) -> Self {
         Self {
-            activation: Activation::SwapProgram(filter),
+            activation: Activation::Move(ProgramMove::Swap(filter)),
             requirement: Some(Requirement::ProgramInGrip(filter)),
             ..action(Cost::Pay(price), &[], quote)
         }
@@ -703,7 +707,7 @@ impl Ability {
 
     pub(crate) const fn rehost_ice(price: i16, quote: fn(Counters) -> Offer) -> Self {
         Self {
-            activation: Activation::RehostIce(price),
+            activation: Activation::Move(ProgramMove::Rehost),
             requirement: Some(Requirement::MoveHost),
             ..action(Cost::Pay(price), &[], quote)
         }
@@ -736,30 +740,16 @@ impl Ability {
         matches!(self.activation, Activation::ShuffleHeld)
     }
 
-    pub fn rehost_price(&self) -> Option<i16> {
-        match self.activation {
-            Activation::RehostIce(price) => Some(price),
+    pub fn proposed_move(&self) -> Option<(ProgramMove, i16)> {
+        match (self.activation, self.cost) {
+            (Activation::Move(intent), Cost::Pay(n)) => Some((intent, n)),
             _ => None,
-        }
-    }
-
-    pub fn swap_target(&self) -> Option<crate::selection::Program> {
-        match self.activation {
-            Activation::SwapProgram(filter) => Some(filter),
-            _ => None,
-        }
-    }
-
-    pub(crate) const fn central_access(cost: u8, amount: u8, quote: fn(Counters) -> Offer) -> Self {
-        Self {
-            activation: Activation::CentralAccess(amount),
-            ..action(Cost::Power(cost), &[], quote)
         }
     }
 
     pub fn central_access_target(&self) -> Option<(u8, u8)> {
-        match (self.activation, self.cost) {
-            (Activation::CentralAccess(amount), Cost::Power(cost)) => Some((cost, amount)),
+        match (self.cost, self.effects()) {
+            (Cost::Power(cost), [Effect::AssignCentralAccess(amount)]) => Some((cost, *amount)),
             _ => None,
         }
     }
@@ -800,16 +790,13 @@ impl Ability {
 
     pub fn effects(&self) -> &'static [Effect] {
         match self.activation {
-            Activation::Resolve(effects) | Activation::ResolveWithLimit(effects) => effects,
+            Activation::Resolve(effects) => effects,
             Activation::Encounter(_)
             | Activation::PerPower(_)
             | Activation::CashOut(_)
-            | Activation::SwapIce
-            | Activation::SwapProgram(_)
-            | Activation::RehostIce(_)
+            | Activation::Move(_)
             | Activation::ShuffleHeld
-            | Activation::InstallFromHost(_)
-            | Activation::CentralAccess(_) => &[],
+            | Activation::InstallFromHost(_) => &[],
         }
     }
 

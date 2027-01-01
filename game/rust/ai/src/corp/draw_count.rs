@@ -23,17 +23,13 @@ impl Seat<'_> {
         if let Some(limit) = bonus {
             let eligible = |id| agenda_rewards::hand_award(id, limit);
             if let Some(n) = self.hand.iter().filter_map(|p| eligible(p.id?)).max() {
-                return score(if c.points + n >= c.goal { 0 } else { room + 1 });
+                return score(if near_win(c, n) { 0 } else { room + 1 });
             }
             if pool
                 .as_ref()
                 .is_some_and(|list| list.keys().any(|&p| eligible(p).is_some()))
             {
-                return score(if c.points + limit >= c.goal {
-                    safe
-                } else {
-                    room + 1
-                });
+                return score(if near_win(c, limit) { safe } else { room + 1 });
             }
         }
         let live = v.run.as_ref().is_some_and(|r| r.server == "hq");

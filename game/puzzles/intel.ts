@@ -4,7 +4,7 @@ import type { Side } from '../types.ts'
 import { idOf, openingClicks, type Puzzle, type PuzzleCounter, type PuzzleResource, type PuzzleSelection, type PuzzleZone } from './types.ts'
 import type { CardPosition } from './locations.ts'
 import { counterOn } from '../cardCounters.ts'
-import { selectionPiles, zoneRange } from './zones.ts'
+import { setupPile, zoneRange } from './zones.ts'
 
 export const markedServers = (p: Puzzle) => centralIds.filter(id => p.flags?.['mark:' + id])
 
@@ -30,10 +30,9 @@ export type IntelFact =
 // Changing the starting board can make a saved clue stale. Both preview
 // and publication check the exact same host path and range.
 export function intelSelection(p: Puzzle, entry: PuzzleSelection) {
-  const { server, hosts, start = 1, counter } = entry
+  const { server, start = 1, counter } = entry
   if (server && !central(server) && !p.servers?.some(s => s.id === server)) return
-  if (hosts?.some(h => !h.position)) return
-  const [pile] = selectionPiles(p, entry)
+  const pile = setupPile(p, entry)
   if (!pile) return
   const count = counter ? 1 : entry.count ?? pile.length - start + 1
   if (start > Math.max(1, pile.length) || start - 1 + count > pile.length) return

@@ -139,11 +139,9 @@ impl Commitment {
                 target: copy(&progress["t"]),
             }))],
             Self::AdvanceLocal => {
-                use trace7_rules::cards::orders::{LocalAdvancement, Rule};
-                let Some(Rule::AdvanceLocal {
-                    counters: LocalAdvancement::Place(rate),
-                    ..
-                }) = trace7_rules::definition(id).unwrap().order_rule
+                use trace7_rules::cards::orders::Rule;
+                let Some(Rule::AdvanceLocal { counters: rate, .. }) =
+                    trace7_rules::definition(id).unwrap().order_rule
                 else {
                     panic!("missing local advancement")
                 };

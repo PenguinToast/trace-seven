@@ -19,8 +19,7 @@ use trace7_rules::cards::{
     CorpEffect,
     ability::Cost,
     orders::{
-        Amount, Benefit, Install, Installed, LocalAdvancement, LocalCards, Orders, Placement, Rule,
-        TagPayment,
+        Amount, Benefit, Install, Installed, LocalCards, Orders, Placement, Rule, TagPayment,
     },
 };
 
@@ -373,7 +372,7 @@ impl Search<'_, '_, '_> {
                     })
                     .map_or(0, |(_, n)| n);
                 let points = self.points + bonus + self.batch.map_or(0, |b| b.at(state.counters));
-                let wins = points >= self.goal
+                let wins = near_win(&self.seat.view.corp, points)
                     || self.lethal && self.seat.lethal_score_after(self.target, state.credits);
                 // A score that gives up another prize in Archives may
                 // cost the game. Winning scores need no next turn.
@@ -656,7 +655,6 @@ impl LocalPlacement {
         }
         let d = rules(p)?;
         let Rule::AdvanceLocal {
-            cost,
             targets: LocalCards::IceAndRoot | LocalCards::AdvanceableRoot,
             counters,
             ..
@@ -664,22 +662,15 @@ impl LocalPlacement {
         else {
             return None;
         };
-        let ability = d.abilities.first()?;
-        let (clicks, amount) = match counters {
-            LocalAdvancement::Place(count) => (
-                i64::from(ability.cost.clicks()?),
-                i64::from(count(installed_hq)),
-            ),
-            LocalAdvancement::Transfer(n)
-                if matches!(ability.cost, Cost::Advancement(k) if k == *n)
-                    && p.counters.advancement >= i64::from(*n) =>
-            {
-                (0, i64::from(*n))
-            }
+        let ability = d.local_advancement()?;
+        let clicks = match ability.cost {
+            Cost::Advancement(n) if p.counters.advancement >= i64::from(n) => 0,
+            Cost::ClickAndPay(_) => i64::from(ability.cost.clicks()?),
             _ => return None,
         };
+        let amount = i64::from(counters(installed_hq));
         Some(Self {
-            price: i64::from(*cost) + defense::fee(p),
+            price: i64::from(ability.cost.credits().unwrap_or(0)) + defense::fee(p),
             clicks,
             amount,
         })
@@ -1131,11 +1122,8 @@ impl Seat<'_> {
                     steps.push(Step {
                         index,
                         movement: if matches!(
-                            rules(p).and_then(|d| d.order_rule),
-                            Some(Rule::AdvanceLocal {
-                                counters: LocalAdvancement::Transfer(_),
-                                ..
-                            })
+                            rules(p).and_then(|d| d.local_advancement()).map(|a| a.cost),
+                            Some(Cost::Advancement(_))
                         ) {
                             Move::Withdraw(
                                 quote.amount,
@@ -2058,9 +2046,7 @@ impl Seat<'_> {
                 if !matches!(a.kind, OfferKind::Play | OfferKind::Advance) || !legal(a) {
                     return None;
                 }
-                let Rule::AdvanceLocal { counters, .. } = rules(a)?.order_rule? else {
-                    return None;
-                };
+                let payment = rules(a)?.local_advancement()?.cost;
                 let held = a.kind == OfferKind::Play;
                 let uid = a.card.as_ref()?;
                 let (room, source) = if held {
@@ -2081,9 +2067,9 @@ impl Seat<'_> {
                 {
                     return None;
                 }
-                let advances = match counters {
-                    LocalAdvancement::Transfer(n) => i64::from(*n) - source.counters.advancement,
-                    LocalAdvancement::Place(_)
+                let advances = match payment {
+                    Cost::Advancement(n) => i64::from(n) - source.counters.advancement,
+                    Cost::ClickAndPay(_)
                         if held
                             && !self
                                 .view

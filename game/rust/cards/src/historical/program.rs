@@ -775,7 +775,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Effect::Runner(RunnerEffect::OptionalRunTarget),
             )],
             abilities: &[action(
-                Cost::ClickThenPay(2),
+                Cost::ClickAndAbilityPay(2),
                 &[Effect::Runner(RunnerEffect::RunSelected(crate::Run {
                     stop_first_subroutine: true,
                     ..crate::Run::ANY
@@ -888,7 +888,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                 ..ProgramHost::FREE_MEMORY
             }),
             abilities: &[action(
-                Cost::ClickThenPay(1),
+                Cost::ClickAndAbilityPay(1),
                 &[Effect::Runner(RunnerEffect::SearchToGrip(
                     crate::selection::Program::Virus,
                 ))],

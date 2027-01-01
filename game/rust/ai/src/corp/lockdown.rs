@@ -37,7 +37,7 @@ impl Seat<'_> {
                     hit = true;
                     value += points as i64;
                     if !archives
-                        && corp.points + i64::from(card.id?.card().points?) >= corp.goal
+                        && near_win(corp, i64::from(card.id?.card().points?))
                         && left(card) <= 3
                         && left(card) < reserve
                     {

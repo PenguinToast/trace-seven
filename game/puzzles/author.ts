@@ -1,11 +1,12 @@
 import type { Message } from '../engine/messages.ts'
 import type { StructuredLog } from '../engine/logMessages.ts'
 import { stableJSON } from '../stableJSON.ts'
+import { hosting } from '../registry.ts'
 import type { MovePlan, RowId, Side, View } from '../types.ts'
 import type { PuzzleListing } from './listing.ts'
 import { tableInventory } from './setup.ts'
 import { puzzleCommand } from './types.ts'
-import type { PublishedPuzzle, Puzzle, PuzzleDecision, PuzzleLine, PuzzleMoment, PuzzleMove } from './types.ts'
+import type { PublishedPuzzle, Puzzle, PuzzleCondition, PuzzleDecision, PuzzleLine, PuzzleMoment, PuzzleMove } from './types.ts'
 
 export type AuthorInput = {
   puzzle: Puzzle & Partial<PuzzleLine> & { alternatives?: PuzzleLine[] }
@@ -24,6 +25,7 @@ export type AuthorInput = {
   // Reopen the opponent menu at stop and validate a selection without
   // appending a solver move or changing the recorded reply.
   reply?: { key: string; plan?: MovePlan<RowId> }
+  condition?: PuzzleCondition
 }
 // A small snapshot just before a decision. Regenerated during author replay,
 // never saved in a draft or sent to the solving player.
@@ -43,6 +45,11 @@ export type OpponentStep = {
   mismatch?: boolean
   state?: AuthorState
 }
+export type ConditionEvaluation = {
+  matches: boolean
+  value?: number
+  children?: ConditionEvaluation[]
+}
 export type ReplyOffer = {
   step: OpponentStep
   resumeTiming?: number
@@ -50,6 +57,7 @@ export type ReplyOffer = {
   selected: string
   options: { key: string; move: PuzzleMove; caption: Message }[]
   preview?: { move: PuzzleMove; caption?: Message }
+  evaluation?: ConditionEvaluation
 }
 export type AuthorResult = {
   view: View
@@ -186,7 +194,7 @@ export type CommunityPuzzle = PuzzleListing & { author: string; public: boolean 
 
 export { isCommunityPuzzle } from './types.ts'
 
-export const puzzleAuthorLimits = { total: 200, installed: 50 } as const
+export const puzzleAuthorLimits = hosting.limits
 export function authorCardCounts(p: Puzzle) {
   const { installed, corp, runner } = tableInventory(p)
   let total = corp.length + runner.length + 2 // Include both identities.

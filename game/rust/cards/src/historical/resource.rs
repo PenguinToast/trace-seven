@@ -1735,11 +1735,15 @@ pub(crate) const CARDS: crate::Definitions = &[
                 &Reaction::fixed(Event::HqOrRdEndedWithoutSteal),
                 Effect::Runner(RunnerEffect::Power(1)),
             )],
-            abilities: &[crate::ability::Ability::central_access(2, 1, |_| Offer {
-                badge: Badge::Hidden,
-                ..Offer::new(Key("Access 1 additional card"))
-            })
-            .requires(Requirement::DuringRun)],
+            abilities: &[
+                action(Cost::Power(2), &[Effect::AssignCentralAccess(1)], |_| {
+                    Offer {
+                        badge: Badge::Hidden,
+                        ..Offer::new(Key("Access 1 additional card"))
+                    }
+                })
+                .requires(Requirement::DuringRun),
+            ],
             ..Definition::EMPTY
         },
     ),

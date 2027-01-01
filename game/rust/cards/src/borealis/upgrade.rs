@@ -107,8 +107,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             )],
             order_rule: Some(&crate::orders::Rule::AdvanceLocal {
                 targets: crate::orders::LocalCards::AdvanceableRoot,
-                cost: 0,
-                counters: crate::orders::LocalAdvancement::Transfer(GRID_COUNTERS),
+                counters: |_| i16::from(GRID_COUNTERS),
                 prompt: "Move counters to another card",
             }),
             timing: crate::eligibility::Timing {
@@ -137,7 +136,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             },
             abilities: &[action(
                 Cost::Advancement(GRID_COUNTERS),
-                &[order(Orders::AdvanceLocal), Effect::MarkUsed],
+                &[order(Orders::AdvanceLocal)],
                 |_| Offer {
                     label: Label::Custom(Key("Move 2 advancement counters")),
                     badge: Badge::Verb(Key("Move")),
@@ -151,7 +150,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     ..Offer::new(Number("Place {0} counters", 2))
                 },
             )
-            .once_by_effect()
+            .once()
             .requires(Requirement::OtherRoot { advanceable: true })],
             ..Definition::EMPTY
         },

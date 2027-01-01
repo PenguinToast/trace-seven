@@ -219,26 +219,10 @@ impl Game {
         {
             r.moving = None;
         }
-        if self.runner_point_tax.is_some() {
-            self.refresh_runner_points()?;
-            if self.has_winning_score(Runner) {
-                self.win(Runner, "points");
-            }
-        }
-        if std::mem::take(&mut self.runner_state.recheck_corp_score) && self.has_winning_score(Corp)
-        {
-            self.win(Corp, "points");
-        }
-
-        Ok(())
+        self.settle_points()
     }
 
     pub(crate) fn settle(&mut self) -> Result<()> {
-        // Allocation is the only point at which the debit itself has
-        // not committed. In particular do not run a state checkpoint.
-        if self.answer_owner() == Some(Answer::Funding) {
-            return Ok(());
-        }
         // Entry decisions live on the run, outside the regular prompt.
         // Stop when one opens, before the next reaction can take its place.
         // Older saves may already be resolving a trace above such a decision.
@@ -266,6 +250,11 @@ impl Game {
                 return Ok(());
             }
 
+            // An instruction inside this loop can open funding as well.
+            // Do not checkpoint a cost awaiting allocation.
+            if self.funding.is_some() && self.answer_owner() == Some(Answer::Funding) {
+                return Ok(());
+            }
             self.checkpoint()?;
             if self.is_finished() {
                 return Ok(());

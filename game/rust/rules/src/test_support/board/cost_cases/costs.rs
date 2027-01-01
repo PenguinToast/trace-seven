@@ -207,8 +207,11 @@ fn click_abilities_move_ice_to_the_selected_positions() {
     }
     let mut b = corp_turn(json!("ezam"), json!({"inner":["ice_wall","pup"]}));
     activate(&mut b, "ezam", "ability");
+    assert_eq!(b.game.corp.clicks, 2);
+    let mut b = b.reopen();
     choose(&mut b, "ice_wall");
     assert_eq!(pile(hq(&b)), ["ezam", "pup", "ice_wall"]);
+    assert_eq!(b.game.corp.clicks, 2);
 }
 
 #[test]

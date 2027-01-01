@@ -329,7 +329,7 @@ impl Menu<'_> {
         if step.credits != price.credits || step.clicks != price.clicks {
             return None;
         }
-        // A printed ClickThenPay or swap can advertise an amount before
+        // A proposed program move can advertise an amount before
         // choosing its target. Only the selection that pays binds it.
         let activation = self
             .game

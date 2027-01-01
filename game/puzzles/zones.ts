@@ -1,6 +1,6 @@
 import type { Face, View } from '../types.ts'
 import { hostRule } from './hosting.ts'
-import type { Puzzle, PuzzleSelection, PuzzleZone, Slot } from './types.ts'
+import { hostedCards, idOf, type Puzzle, type PuzzleSelection, type PuzzleZone, type Slot } from './types.ts'
 
 // Setup and live projections use the same piles and slot order. Only
 // the full projection carries deckOrder. An absent live server is
@@ -29,36 +29,19 @@ export function puzzleZone(p: Puzzle | View, zone: PuzzleZone, server?: string):
   }
 }
 
-// Keep each host's pile separate so slot numbers stay relative to that
-// host. No matching host differs from a host with no cards on it.
-export function selectionPiles(p: Puzzle, selection: PuzzleSelection): Slot[][]
-export function selectionPiles(p: View, selection: PuzzleSelection): (Face | string)[][]
-export function selectionPiles(p: Puzzle | View, { zone, server, hosts = [], counter }: PuzzleSelection) {
-  const top = puzzleZone(p, zone, server)
-  let piles = top ? [top] : []
+// An opening clue names one exact setup pile. Reply conditions can name
+// several piles and are evaluated only by the native author replay.
+export function setupPile(p: Puzzle, { zone, server, hosts = [], counter }: PuzzleSelection) {
+  let pile = puzzleZone(p, zone, server)
   for (const [depth, host] of hosts.entries()) {
-    const installed = !!counter || depth + 1 < hosts.length
-    const next: (Slot | Face)[][] = []
-    for (const pile of piles) {
-      const candidates = host.position === undefined ? pile : pile.slice(host.position - 1, host.position)
-      for (const candidate of candidates) {
-        const node = typeof candidate === 'string' ? { id: candidate } : candidate
-        if (host.id && node.id !== host.id) continue
-        // Live and restored boards record whether children are installed.
-        // For setup and empty hosts, the card's hosting rule determines this.
-        if ('uid' in node && node.hosted?.length) {
-          if (installed && !node.hosted.some(child => child.hostedState === 'installed')) continue
-        } else {
-          if (!node.id) continue
-          const rule = hostRule({ id: node.id, rezzed: node.rezzed ?? !('actions' in p) })
-          if (!rule || (installed && !rule.installed)) continue
-        }
-        next.push(node.hosted ?? [])
-      }
-    }
-    piles = next
+    if (!host.position) return
+    const slot = pile[host.position - 1]
+    if (!slot || host.id && idOf(slot) !== host.id) return
+    const rule = hostRule(slot)
+    if (!rule || !rule.installed && (counter || depth + 1 < hosts.length)) return
+    pile = hostedCards(slot)
   }
-  return piles
+  return pile
 }
 
 export function zoneRange<T>(pile: T[], { start = 1, count = pile.length }: Pick<PuzzleSelection, 'start' | 'count'>) {

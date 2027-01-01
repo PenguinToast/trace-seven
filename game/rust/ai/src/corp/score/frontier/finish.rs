@@ -14,7 +14,8 @@ impl Seat<'_> {
         let comparable = |(l, a, _): &(Line<'_>, Award, schedule::Bank)| {
             l.quality.0 == leader.quality.0 && price(*a) == price(*base)
         };
-        if !lines[1..].iter().any(comparable)
+        if self.view.corp.point_win_blocked
+            || !lines[1..].iter().any(comparable)
             || self.view.corp.deck < 1
             || self.view.runner.tagged()
                 && self

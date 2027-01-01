@@ -193,7 +193,7 @@ fn tag_removal_binds_the_current_surcharge_without_changing_the_replay_command()
 }
 
 #[test]
-fn the_holo_man_only_commits_the_four_credits_when_selecting_the_target() {
+fn local_advancement_records_and_pays_the_full_price_before_targeting() {
     let m = ManualMatch::from_puzzle(&json!({
         "id":"charge","side":"corp","target":{"kind":"points"},"clicks":3,
         "corp":{"identity":NORMAL,"credits":7,"deck":["hedge_fund"]},
@@ -210,16 +210,19 @@ fn the_holo_man_only_commits_the_four_credits_when_selecting_the_target() {
     let i = menu.actions().iter().position(activation).unwrap();
     let command = menu.record(i).unwrap();
     assert_eq!(command.clicks, Some(1));
-    assert!(command.credits.is_none());
+    assert_eq!(command.credits, Some(4));
+    let mut stale = read(json!(command));
+    stale.credits = Some(3);
+    assert!(stale.selection(&m).is_err());
     let action = command.selection(&m).unwrap();
     let fact = played_move(&m, &m.view(Corp).unwrap(), &json!(command), &action).unwrap();
     assert_eq!(fact["clicks"], 1);
-    assert!(fact.get("credits").is_none());
+    assert_eq!(fact["credits"], 4);
     action.apply(&mut m, Corp).unwrap();
     let mut m = restore(&m);
     assert_eq!(
         (m.trusted_game().corp.clicks, m.trusted_game().corp.credits),
-        (2, 7)
+        (2, 3)
     );
     let menu = Menu::new(&m, Corp).unwrap();
     let i = menu
@@ -228,10 +231,10 @@ fn the_holo_man_only_commits_the_four_credits_when_selecting_the_target() {
         .position(|a| *a == Action::Select(target))
         .unwrap();
     let mut choice = menu.record(i).unwrap();
-    assert_eq!(choice.credits, Some(4));
+    assert!(choice.credits.is_none());
     choice.credits = Some(3);
     assert!(choice.selection(&m).is_err());
-    choice.credits = Some(4);
+    choice.credits = None;
     let action = choice.selection(&m).unwrap();
     let fact = played_move(&m, &m.view(Corp).unwrap(), &json!(choice), &action).unwrap();
     assert_eq!(fact["kind"], "select");

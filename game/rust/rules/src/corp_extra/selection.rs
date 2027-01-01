@@ -262,8 +262,11 @@ pub(crate) fn agenda_prices(g: &Game, source: Uid) -> impl Iterator<Item = i16> 
 
 pub(crate) fn boostable(g: &Game, source: Uid, local: bool) -> impl Iterator<Item = &Piece> {
     let site = local.then(|| g.installed_site(source)).flatten();
-    g.rezzed_ice()
-        .filter(move |p| !local || site.is_some_and(|s| s.ice.iter().any(|ice| ice.uid == p.uid)))
+    rezzed_protectors(site).chain((!local).then(|| g.rezzed_ice()).into_iter().flatten())
+}
+
+pub(crate) fn rezzed_protectors(site: Option<&crate::Server>) -> impl Iterator<Item = &Piece> {
+    site.into_iter().flat_map(|s| &s.ice).filter(|p| p.rezzed)
 }
 
 pub(crate) fn hostable(g: &Game, source: Uid, discount: i16) -> impl Iterator<Item = &Piece> {
@@ -2031,6 +2034,24 @@ pub(crate) fn apply(
                 super::orders::install::choose(g, source, uid, trace7_cards::Origin::Deck)
             }
         }
+        (SpendForAgenda, None) => {
+            let mut costs = agenda_prices(g, source);
+            let Some(first) = costs.next() else {
+                return Ok(());
+            };
+            let choose = costs.any(|n| n != first);
+            drop(costs);
+            if choose {
+                g.ask(Corp, Corp, source, rule(SpendForAgenda))
+            } else {
+                apply(
+                    g,
+                    source,
+                    Some(Action::CorpChoice(super::orders::Choice::Amount(first))),
+                    SpendForAgenda,
+                )
+            }
+        }
         (SpendForAgenda, Some(Action::CorpChoice(super::orders::Choice::Amount(n)))) => {
             if !agenda_prices(g, source).any(|price| price == n) {
                 return Err("Invalid agenda payment");
@@ -2102,11 +2123,7 @@ pub(crate) fn apply(
         (ScoreMatchingPower, Some(Select(uid))) => {
             let mut agenda = g.take(uid)?;
             agenda.faceup = true;
-            g.enter_score_area(agenda, Corp, false)?;
-            if g.has_winning_score(Corp) {
-                g.win(Corp, "points");
-            }
-            Ok(())
+            g.add_to_score_area(agenda, Corp, false)
         }
         (DerezCopies(n), Some(Select(uid))) if n > 0 => {
             if n > 1 {

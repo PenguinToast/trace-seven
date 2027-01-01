@@ -340,6 +340,10 @@ pub struct Player {
     pub clicks: i64,
     pub points: i64,
     pub goal: i64,
+    /// The live restriction affects whether the score ends the game, never
+    /// the public threshold or the number of points earned.
+    #[serde(skip)]
+    pub point_win_blocked: bool,
     /// Physical counters available for removal and costs.
     pub tags: i64,
     pub additional_tags: i64,
@@ -446,7 +450,28 @@ impl Observation {
     }
 }
 
+/// Carry the same visible restriction into projected scoring windows.
+/// A forecast that removes the restriction needs a new position.
+#[derive(Clone, Copy, Debug)]
+pub struct PointGoal {
+    pub target: i64,
+    pub blocked: bool,
+}
+
+impl PointGoal {
+    pub fn wins(self, total: i64) -> bool {
+        total >= self.target && !self.blocked
+    }
+}
+
 impl Player {
+    pub fn point_goal(&self) -> PointGoal {
+        PointGoal {
+            target: self.goal,
+            blocked: self.point_win_blocked,
+        }
+    }
+
     pub fn stop_payment(&self) -> Option<trace7_cards::selection::SitePayment> {
         crate::definition(self.active_identity?)?
             .ai
@@ -736,6 +761,14 @@ impl Card {
 
     pub fn stored_cards(&self) -> impl Iterator<Item = &Card> + Clone {
         self.held.iter().filter(|p| p.hosted_condition.is_none())
+    }
+
+    /// Active contribution per Runner score card from this installation.
+    /// A remembered or stored copy supplies no deduction.
+    pub fn runner_point_tax(&self) -> i64 {
+        self.rezzed_text()
+            .and_then(trace7_cards::Definition::runner_point_tax)
+            .map_or(0, i64::from)
     }
 
     /// All installations lost by the Corp if this host leaves play.

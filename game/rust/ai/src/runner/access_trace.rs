@@ -404,8 +404,7 @@ impl Seat<'_> {
                 let v = self.view;
                 let spend = price.total();
                 let decisive = near_win(&v.runner, price.points)
-                    || i64::from(id.card().points.unwrap_or_default())
-                        >= v.corp.goal - v.corp.points;
+                    || near_win(&v.corp, i64::from(id.card().points.unwrap_or_default()));
                 candidates.push(Prize {
                     spend,
                     copies,

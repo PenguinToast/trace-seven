@@ -205,6 +205,10 @@ fn winning_midnight_scores_before_the_compulsory_draw() {
         t.game.corp.scored.push(p);
     }
     assert_eq!(t.pick().kind, "score");
+    let blocker = t.rig("the_black_file");
+    assert_ne!(t.pick().kind, "score");
+    t.game.rig.retain(|p| p.uid != blocker);
+    assert_eq!(t.pick().kind, "score");
     t.apply(Action::Score(arc));
     assert_eq!(t.game.winner, Some(Corp));
 }

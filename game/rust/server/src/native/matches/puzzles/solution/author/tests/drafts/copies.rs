@@ -42,11 +42,11 @@ fn a_recorder_round_trip_preserves_each_portable_action_and_split() {
             }
             out = apply(&mut p, act);
             // Published scripts predate exact selectors and omit ordinary
-            // click costs. The Holo Man charges on the advance target.
+            // click costs. A fresh recording commits the full activation.
             if matches!(movement["kind"].as_str(), Some("play" | "ability")) {
                 movement["clicks"] = 1.into();
             }
-            if movement["purpose"] == "advance" {
+            if movement["source"]["id"] == "the_holo_man" && movement["kind"] == "ability" {
                 movement["credits"] = 4.into();
             }
             if movement["source"]["id"] == "capybara" {

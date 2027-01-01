@@ -36,6 +36,26 @@ fn counts(p: &Value) -> (usize, usize) {
 }
 
 #[test]
+fn authored_attachments_use_the_complete_rig_and_each_childs_printed_side() {
+    let mut p = blank(Corp);
+    p["rig"] = json!([{"id":"netchip","hosted":["garrote"]},"netchip"]);
+    p["servers"] = json!([{"id":"rd","root":[{"id":"awakening_center","rezzed":true,
+        "hosted":[{"id":"eli_1_0","rezzed":true,"hosted":[virus(3)]}]}]}]);
+    p["intel"] = json!([{"zone":"root","server":"rd","hosts":[{"position":1},{"position":1}],"counter":"virus"}]);
+    let valid = validate_draft(&p).unwrap();
+    assert_eq!(counts(&valid), (6, 8));
+    assert_eq!(decks(&valid).unwrap()["runner"]["cards"]["botulus"], 1);
+    let facts = intel(&valid).unwrap();
+    assert_eq!(facts[0]["value"], 3);
+    assert!(!facts.to_string().contains("eli_1_0"));
+    let mut too_small = p.clone();
+    too_small["rig"].as_array_mut().unwrap().pop();
+    assert!(validate_draft(&too_small).is_err());
+    p["servers"][0]["root"][0]["hosted"][0]["id"] = json!("ice_wall");
+    assert!(validate_draft(&p).is_err());
+}
+
+#[test]
 fn trojans_remain_runner_owned_and_the_recorded_break_spends_only_the_chosen_copy() {
     let mut p = blank(Runner);
     p["servers"] = json!([

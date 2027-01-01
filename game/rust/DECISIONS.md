@@ -137,6 +137,27 @@ a pick. [Live games](live/src/manual.rs) use the rules generation as their
 only revision. Check [both signed menus](server/src/native/matches/plan/tests/parity.rs)
 against ordinary actions and a cold checkpoint at that revision.
 
+### Which decision carries the price
+
+A complete activation commits the printed price and any activation limit.
+For The Holo Man, the click and four credits belong to the ability. The
+subsequent selection supplies only a target and cannot authorize another
+charge. Calibration Testing commits its own trash and the original site.
+Ob can change what is there before the placement instruction starts.
+
+If the cost has a player input, collect that input first. Corporate
+Troubleshooter asks for X before asking for ice. Lakshmi Smartfabrics
+collects the power required by the point value. If different agendas have
+the same value, choosing that price still leaves a private choice in HQ.
+A program swap can use an early selection to authorize a proposed payment.
+The [movement instruction](rules/src/runner/movement.rs) rechecks it after
+reactions. A later invalid choice cannot cancel a completed cost.
+
+The [catalog test](rules/src/terms/tests.rs) checks the payment input against
+the first instruction on every print. The [transition sweep](server/src/native/matches/timeline/transitions.rs)
+also measures the balances and once-per-turn state at a pending paid
+selection, independently of the rendering and the receipt.
+
 ### The position that issued a choice
 
 [DecisionPoint](rules/src/turns/decision.rs) owns the game and the offer

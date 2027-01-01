@@ -72,13 +72,7 @@ impl<'a> Seat<'a> {
             .find(|p| p.id == print && self.game.handle(p) == slot)
     }
 
-    fn source_requirement(
-        &self,
-        slot: &str,
-        piece: &Value,
-        print: PrintId,
-        a: &Ability,
-    ) -> Option<Value> {
+    fn source_requirement(&self, slot: &str, print: PrintId, a: &Ability) -> Option<Value> {
         if !a.once && a.requirement.is_none() && a.extra.is_none() {
             return None;
         }
@@ -183,11 +177,9 @@ impl<'a> Seat<'a> {
                 }
             }
             Requirement::AvailableMode(reason) => msg(reason),
-            Requirement::RevealFromHqDuringRun(n) => {
+            Requirement::RevealFromHqDuringRun => {
                 if self.game.run.is_none() {
                     msg("Only during a run.")
-                } else if let Some(reason) = missing_counter(piece, Cost::Power(n)) {
-                    reason
                 } else {
                     msg("HQ is empty.")
                 }
@@ -211,14 +203,6 @@ impl<'a> Seat<'a> {
             Requirement::CanHostAndRez(_) => msg("No eligible card"),
             Requirement::HeldCredits(n) => {
                 json!({"key":"Requires {0} on this card.","args":{"0":credits(n.max(0) as u64)}})
-            }
-            Requirement::BoostableIce { power, .. } if source.power < i16::from(power) => {
-                let key = if power == 1 {
-                    "{n} power counter"
-                } else {
-                    "{n} power counters"
-                };
-                json!({"key":"Requires {0} on this card.","args":{"0":{"key":key,"args":{"n":power}}}})
             }
             Requirement::BoostableIce { .. } | Requirement::IceExchange => msg("No eligible ice"),
             Requirement::AfterOperation => msg("Requires an operation."),
@@ -304,7 +288,7 @@ impl<'a> Seat<'a> {
         })
     }
 
-    fn printed_requirement(
+    fn target_requirement(
         &self,
         slot: &str,
         piece: &Value,
@@ -446,7 +430,7 @@ impl<'a> Seat<'a> {
             }
             Some(Encounter::Break { host_only, .. }) => {
                 if matches!(a.requirement, Some(Requirement::MarkedIce(_)))
-                    && let Some(reason) = self.source_requirement(slot, piece, print, a)
+                    && let Some(reason) = self.source_requirement(slot, print, a)
                 {
                     return Some(reason);
                 }
@@ -542,10 +526,21 @@ impl<'a> Seat<'a> {
             Some(Encounter::GrantSubtype | Encounter::Weaken(_) | Encounter::BoostSelf(_))
             | None => {}
         }
-        // Counter and payment checks precede target availability. A once-per-turn
-        // click ability checks usage before quoting its additional credit cost.
+        None
+    }
+
+    fn activation_requirement(
+        &self,
+        slot: &str,
+        piece: &Value,
+        print: PrintId,
+        a: &Ability,
+    ) -> Option<Value> {
+        // Check counters before source requirements. A once-per-turn click
+        // ability checks usage before quoting its additional credit cost.
         match a.cost {
-            Cost::Agenda(_)
+            Cost::Power(_)
+            | Cost::Agenda(_)
             | Cost::ClickAgenda(_)
             | Cost::Advancement(_)
             | Cost::TrashAndAdvance(_) => {
@@ -561,11 +556,7 @@ impl<'a> Seat<'a> {
                     return Some(short(price(n), price(available)));
                 }
             }
-            Cost::Pay(n) | Cost::TrashAndPay(n) | Cost::ClickThenPay(n)
-                if n > 0
-                    && (!matches!(a.cost, Cost::ClickThenPay(_))
-                        || !print.card().side.is_corp()) =>
-            {
+            Cost::Pay(n) | Cost::TrashAndPay(n) | Cost::ClickAndAbilityPay(n) if n > 0 => {
                 let available = self.ability_credits(piece)?;
                 if n as u64 > available {
                     return Some(short(credits(n as u64), credits(available)));
@@ -573,17 +564,14 @@ impl<'a> Seat<'a> {
             }
             _ => {}
         }
-        if let Some(reason) = self.source_requirement(slot, piece, print, a) {
+        if let Some(reason) = self.source_requirement(slot, print, a) {
             return Some(reason);
         }
         match a.cost {
             Cost::RemoveTag | Cost::ClickRemoveTag if self.view["runner"]["tags"] == 0 => {
                 Some(msg("The Runner must be tagged."))
             }
-            Cost::ClickThenPay(_) if !print.card().side.is_corp() => None,
-            Cost::ClickThenPay(n) | Cost::ClickAndPay(n) => {
-                self.pool_reason(u64::try_from(n).ok()?)
-            }
+            Cost::ClickAndPay(n) => self.pool_reason(u64::try_from(n).ok()?),
             _ => None,
         }
     }
@@ -639,12 +627,15 @@ impl<'a> Seat<'a> {
                 continue;
             }
             let mut strength_gap = false;
-            let target = self.printed_requirement(slot, piece, print, a, host, &mut strength_gap);
+            let target = self.target_requirement(slot, piece, print, a, host, &mut strength_gap);
+            // An unaffordable break still belongs to this ice. An ineligible
+            // host or subtype does not.
             let can_highlight = (target.is_none() || strength_gap)
                 && self.priority
                 && self.phase == "encounter-ice";
             let viruses = counters.viruses;
             let Some(reason) = target
+                .or_else(|| self.activation_requirement(slot, piece, print, a))
                 .or_else(|| match a.cost {
                     Cost::TrashGrip if self.game.runner.hand.is_empty() => {
                         Some(json!({"key":"{0} is empty.","args":{"0":{"key":"Grip"}}}))

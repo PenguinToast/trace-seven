@@ -243,6 +243,8 @@ fn trash_after_selecting_the_last_row_preserves_the_open_encounter_window() {
         index: 0,
     })
     .unwrap();
+    assert_eq!(g.piece(wheel).unwrap().power, 0);
+    let mut g = restore(&g);
     g.apply(Action::Runner(crate::runner::Choice::Assign(Some(
         "rd".into(),
     ))))

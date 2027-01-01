@@ -1,12 +1,12 @@
 import { cardLabel } from '../cards/names.ts'
-import { visibleLimit } from '../disabled.ts'
+import { pending, visibleLimit } from '../disabled.ts'
 import { puzzleTurnMessage } from '../../puzzles/messages.ts'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { cards } from '../../catalog.ts'
 import { moveMessage } from '../../engine/playbackMove.ts'
 import { stops } from '../../engine/timing.ts'
-import { actionRepliesOnly, momentKey, recordReply, type ReplyOffer } from '../../puzzles/author.ts'
-import { matchesBoard } from '../../puzzles/conditions.ts'
+import { actionRepliesOnly, momentKey, recordReply, type ConditionEvaluation, type ReplyOffer } from '../../puzzles/author.ts'
+import { errorMessage } from '../../engine/messageError.ts'
 import { siteTitle } from '../../puzzles/editorZones.ts'
 import type { PublishedPuzzle, PuzzleDecision, PuzzleMoment } from '../../puzzles/types.ts'
 import { useLanguage } from '../i18n/language.tsx'
@@ -18,6 +18,27 @@ import type { useRecorder } from './useRecorder.ts'
 import './replies.css'
 
 export type Recorder = ReturnType<typeof useRecorder>
+
+// Reuse a result only for the exact replay and condition that requested
+// it. Rapid edits coalesce, and a late answer cannot choose a cursor.
+function useEvaluation({ board, previewCondition }: Recorder, when: PuzzleDecision['when']) {
+  const [result, set] = useState<{
+    board: Recorder['board']; when: PuzzleDecision['when']
+    evaluation?: ConditionEvaluation; error?: ReturnType<typeof errorMessage>
+  }>()
+  useEffect(() => {
+    if (!when) return
+    let active = true
+    const timer = setTimeout(() => {
+      previewCondition(when).then(
+        evaluation => { if (active) set({ board, when, evaluation }) },
+        e => { if (active) set({ board, when, error: errorMessage(e) }) }
+      )
+    }, 180)
+    return () => { active = false; clearTimeout(timer) }
+  }, [board, when])
+  return result && result.board === board && result.when === when ? result : undefined
+}
 
 function replyName(rec: Recorder, line: number, index: number, lang: Language) {
   const { decisions, replies } = rec.lines[line]
@@ -106,7 +127,9 @@ export function Replies({ rec, draft, form, set, close, cancel }: {
   const opening = !first || first.turn === at.turn && first.clicks === at.clicks
   const canEdit = !legacy || (!!at.clicks && at.turn < (draft.turns ?? 1) && (opening || rule !== undefined || board?.steps?.some(s => s.rule !== undefined)))
   const canCondition = !legacy || (rule === 0 && lines.length > 1)
-  const conflict = !legacy && when && !matchesBoard(full, when)
+  const check = useEvaluation(rec, when)
+  const conflict = !legacy && check?.evaluation?.matches === false
+  const checking = pending(!!when && !check?.evaluation)
   const hasRest = cursor < line.moves.length || rule !== undefined || !!rec.review?.view.winner
   const changed = picked !== initial && (!!choice || !!existing?.move)
   const other = lines.flatMap((l,i) => {
@@ -156,7 +179,9 @@ export function Replies({ rec, draft, form, set, close, cancel }: {
       </label>}
       {canCondition && <div>
         {when && <span className="pbCap">{t(legacy ? 'Prefer when' : 'Only when')}</span>}
-        <ConditionEditor puzzle={draft} board={full} condition={when} onChange={when => set({ ...form, when })} />
+        <ConditionEditor puzzle={draft} board={full} condition={when} evaluation={check?.evaluation}
+          onChange={when => set({ ...form, when })} />
+        {check?.error && <p role="alert" className="pbWarn">{lang.diagnostic(check.error)}</p>}
       </div>}
       {other.length > 0 && <div className="pbOthers">
         <span className="pbCap">{t('Other replies here')}</span>
@@ -173,10 +198,10 @@ export function Replies({ rec, draft, form, set, close, cancel }: {
         : fork && <p>{t('Keep this line and record another reply from here.')}</p>}
       {when && !legacy && <p>{t('When no reply applies, Architect decides.')}</p>}
       <div className="pbFlow">
-        {fork && <button className="pbPrimary" disabled={busy || unavailable} onClick={() => commit(true)}>
+        {fork && <button className="pbPrimary" disabled={busy || checking || unavailable} onClick={() => commit(true)}>
           <Icon name="branch" />{t('Branch here')}</button>}
         {form.branch ? <button title={t('Return to move log')} onClick={cancel}>{t('Cancel')}</button> :
-          <button className={fork ? '' : 'pbPrimary'} disabled={busy || unavailable}
+          <button className={fork ? '' : 'pbPrimary'} disabled={busy || checking || unavailable}
           onClick={() => commit(false)}>{t(conflict ? 'Apply and replay' : hasRest ? 'Update this line' : 'Record reply')}</button>}
         {!form.branch && rule !== undefined && <button disabled={busy} onClick={() => {
           close()

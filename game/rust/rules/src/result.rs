@@ -56,6 +56,20 @@ impl Game {
         self.phase == Phase::Finished
     }
 
+    /// Read both live thresholds together. Removal or suppression of
+    /// an ability can change the result without any movement of points.
+    pub(crate) fn point_result(&self) -> Option<GameResult> {
+        match (
+            self.has_winning_score(Side::Corp),
+            self.has_winning_score(Side::Runner),
+        ) {
+            (true, true) => Some(GameResult::Draw),
+            (true, false) => Some(GameResult::Won(Side::Corp)),
+            (false, true) => Some(GameResult::Won(Side::Runner)),
+            (false, false) => None,
+        }
+    }
+
     pub fn result(&self) -> Option<GameResult> {
         self.is_finished()
             .then(|| self.winner.map_or(GameResult::Draw, GameResult::Won))

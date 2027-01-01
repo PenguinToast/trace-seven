@@ -809,6 +809,76 @@ mod tests {
     }
 
     #[test]
+    fn an_expiring_identity_blank_can_change_either_goal_or_both_at_once() {
+        use crate::GameResult::{Draw, Won};
+        for (identity, power, restored_goal) in [
+            ("harmony_medtech_biomedical_pioneer", 0, [6, 6]),
+            ("issuaq_adaptics_sustaining_diversity", 1, [6, 7]),
+        ] {
+            let mut g = table();
+            g.goal = 7;
+            g.corp.identity.id = id(identity).unwrap();
+            g.corp.identity.power = power;
+            play(&mut g, "employee_strike");
+            for side in [Corp, Runner] {
+                assert_eq!(g.goal_and_modifier(side).0, 7);
+                assert!(g.goal_and_modifier(side).1.is_none());
+            }
+            for (corp, runner, expected) in [
+                (5, 5, None),
+                (6, 5, Some(Won(Corp))),
+                (5, 6, (restored_goal[1] == 6).then_some(Won(Runner))),
+                (
+                    6,
+                    6,
+                    Some(if restored_goal[1] == 6 {
+                        Draw
+                    } else {
+                        Won(Corp)
+                    }),
+                ),
+            ] {
+                let mut branch = g.clone();
+                branch.corp.points = corp;
+                branch.runner.points = runner;
+                branch.settle().unwrap();
+                assert!(!branch.is_finished());
+                let mut branch = restore(&branch);
+                branch.expire_current(Runner).unwrap();
+                branch.settle().unwrap();
+                assert_eq!(
+                    [Corp, Runner].map(|side| branch.goal_for(side)),
+                    restored_goal
+                );
+                assert_eq!(branch.result(), expected);
+            }
+        }
+    }
+
+    #[test]
+    fn blanking_a_live_score_penalty_can_win_without_an_agenda_moving() {
+        let mut g = table();
+        g.goal = 7;
+        let board = install(&mut g, "the_board");
+        g.piece_mut(board).unwrap().rezzed = false;
+        g.activate(board, 0).unwrap();
+        for _ in 0..2 {
+            let mut agenda = g.corp.deck.pop().unwrap();
+            agenda.id = id("vanity_project").unwrap();
+            agenda.faceup = true;
+            g.add_to_score_area(agenda, Runner, false).unwrap();
+        }
+        assert_eq!(g.runner.points, 6);
+        assert!(!g.is_finished());
+        let mut g = restore(&g);
+        play(&mut g, "rumor_mill");
+        assert!(g.suppressed(board));
+        assert_eq!(g.runner.scored.len(), 2);
+        assert_eq!(g.runner.points, 8);
+        assert_eq!(g.winner, Some(Runner));
+    }
+
+    #[test]
     fn scoring_unblanks_remote_limit_and_resumes_after_two_distinct_choices() {
         use crate::corp_extra::orders::Choice::KeepRemote;
         let mut g = table();

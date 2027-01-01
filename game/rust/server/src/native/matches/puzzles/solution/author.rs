@@ -2,7 +2,7 @@
 //! portable prefix. No saved match, solver progress or client projection
 //! participates in verification. Opponent offers are private to the author.
 use super::super::super::{perspective, solver_turn, timeline::PendingLog};
-use super::super::{Script, lines};
+use super::super::{Condition, Script, lines};
 use super::{BoardChoice, bundle};
 use super::{ManualMatch, Plan, Result, Side, Step, Timing, board, bot, menu::Menu};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -205,6 +205,7 @@ struct Input {
     // Preview the choice at this opponent stop. Never append it to the
     // solver's line or commit it before the author confirms the reply.
     reply: Option<Action>,
+    condition: Option<Condition>,
     #[serde(default)]
     include_log: bool,
 }
@@ -358,6 +359,9 @@ impl Editor {
                     if let Some(action) = &request.reply {
                         offer["preview"] = preview::reply(&menu, &self.timing, action)?;
                     }
+                    if let Some(condition) = &request.condition {
+                        offer["evaluation"] = json!(condition.preview(g));
+                    }
                     self.offer = Some(offer);
                     break;
                 }
@@ -500,7 +504,8 @@ fn play(request: &Value, mut def: Value, diagnostic: Option<&mut Vec<Value>>) ->
     let input = Input::deserialize(request).map_err(|_| INVALID)?;
     if input.stop.is_some_and(|n| n > 400)
         || input.line >= 8
-        || input.reply.is_some()
+        || input.condition.as_ref().is_some_and(|c| !c.valid())
+        || (input.reply.is_some() || input.condition.is_some())
             && (input.mode != Mode::Record
                 || input.stop.is_none()
                 || input.capture
@@ -538,7 +543,7 @@ fn play(request: &Value, mut def: Value, diagnostic: Option<&mut Vec<Value>>) ->
     if input.mode == Mode::Record {
         if let Err(e) = editor.play(&input) {
             error = Some(e);
-        } else if input.reply.is_some() && editor.offer.is_none() {
+        } else if (input.reply.is_some() || input.condition.is_some()) && editor.offer.is_none() {
             return Err(STALE.into());
         } else if editor.offer.is_none() {
             if editor.game.trusted_game().winner == Some(side) || defense {
@@ -690,6 +695,49 @@ mod tests {
         assert_eq!(result["view"], board["view"]);
         assert_eq!(result["offer"]["step"], board["offer"]["step"]);
         result["offer"]["preview"].clone()
+    }
+
+    #[test]
+    fn reply_condition_preview_reports_every_node_at_the_requested_stop() {
+        let mut def = opponent_opening();
+        def["rig"] = json!(["off_campus_apartment",{"id":"madani","hosted":["cleaver"]}]);
+        let board = author_play(&json!({"mode":"record","capture":true}), def.clone()).unwrap();
+        let stop = board["steps"].as_array().unwrap().len();
+        let rule = json!({"any":[
+            {"zone":"rig","hosts":[{"position":1}],"counter":"virus","equals":0},
+            {"all":[
+                {"zone":"rig","hosts":[{"id":"madani"}],"counter":"virus","equals":0},
+                {"zone":"rig","hosts":[{"id":"madani"}],"card":"cleaver","equals":1},
+                {"resource":"credits","side":"runner","atLeast":5}
+            ]}
+        ]});
+        let request = json!({"mode":"record","stop":stop,"condition":rule});
+        let mut result = author_play(&request, def.clone()).unwrap();
+        assert_eq!(
+            result["offer"]
+                .as_object_mut()
+                .unwrap()
+                .remove("evaluation"),
+            Some(json!({
+                "matches":true,"children":[
+                    {"matches":true,"value":0},
+                    {"matches":false,"children":[
+                        {"matches":false},
+                        {"matches":true,"value":1},
+                        {"matches":true,"value":5}
+                    ]}
+                ]
+            }))
+        );
+        assert_eq!(result, board);
+        for invalid in [
+            json!({"mode":"preview","stop":stop,"condition":rule}),
+            json!({"mode":"record","capture":true,"condition":rule}),
+            json!({"mode":"record","stop":stop,"condition":{"all":[]}}),
+            json!({"mode":"record","stop":stop,"condition":rule,"action":{"key":"funding"}}),
+        ] {
+            assert!(author_play(&invalid, def.clone()).is_err());
+        }
     }
 
     #[test]

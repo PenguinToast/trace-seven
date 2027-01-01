@@ -177,13 +177,12 @@ pub(crate) const CARDS: crate::Definitions = &[
             )],
             order_rule: Some(&crate::orders::Rule::AdvanceLocal {
                 targets: crate::orders::LocalCards::IceAndRoot,
-                cost: PRICE,
-                counters: crate::orders::LocalAdvancement::Place(counters),
+                counters,
                 prompt: "Place advancement counters",
             }),
             abilities: &[action(
-                Cost::ClickThenPay(PRICE),
-                &[order(Orders::AdvanceLocal), Effect::MarkUsed],
+                Cost::ClickAndPay(PRICE),
+                &[order(Orders::AdvanceLocal)],
                 |p| Offer {
                     badge: Badge::Hidden,
                     detail: Some(Key("Choose a card in this server’s root or protecting it.")),
@@ -193,7 +192,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     ))
                 },
             )
-            .once_by_effect()],
+            .once()],
             ..Definition::EMPTY
         },
     ),

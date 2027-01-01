@@ -185,10 +185,8 @@ impl Game {
                         .iter()
                         .any(|(_, benefit)| corp_extra::orders::modes::visible(self, *benefit))
                 }),
-            Requirement::RevealFromHqDuringRun(n) => {
-                self.active_run().is_some()
-                    && source.power >= i16::from(n)
-                    && !self.corp.hand.is_empty()
+            Requirement::RevealFromHqDuringRun => {
+                self.active_run().is_some() && !self.corp.hand.is_empty()
             }
             Requirement::DuringRunOn(server) => {
                 self.active_run().is_some_and(|r| r.server == server)
@@ -201,11 +199,10 @@ impl Game {
             Requirement::LocalRunWithoutClicks => {
                 self.runner.clicks == 0 && self.requirement_met(source, Requirement::DuringLocalRun)
             }
-            Requirement::BoostableIce { local, power } => {
-                source.power >= i16::from(power)
-                    && corp_extra::selection::boostable(self, source.uid, local)
-                        .next()
-                        .is_some()
+            Requirement::BoostableIce { local } => {
+                corp_extra::selection::boostable(self, source.uid, local)
+                    .next()
+                    .is_some()
             }
             Requirement::CanHostAndRez(discount) => {
                 corp_extra::selection::hostable(self, source.uid, discount)
@@ -306,10 +303,9 @@ impl Game {
             Requirement::Grip => !self.runner.hand.is_empty(),
             Requirement::RunnerScoredCard => self.runner.can_forfeit(),
             Requirement::HostedAgenda => self.held_agenda(source.uid).is_some(),
-            Requirement::AffordableAgenda => self.corp.hand.iter().any(|p| {
-                p.id.card().kind == trace7_catalog::Kind::Agenda
-                    && p.id.card().points.unwrap_or(0) <= source.power
-            }),
+            Requirement::AffordableAgenda => corp_extra::selection::agenda_prices(self, source.uid)
+                .next()
+                .is_some(),
             Requirement::ForfeitableAgenda => self.corp.can_forfeit(),
             Requirement::RunnerBelow(n) => self.runner.credits < n,
             Requirement::SpendableAgenda => self.corp.scored.iter().any(|p| p.agenda > 0),
@@ -372,9 +368,7 @@ impl Game {
             (Side::Corp, Cost::Advancement(n) | Cost::TrashAndAdvance(n)) => {
                 source.advancement >= i16::from(n)
             }
-            (Side::Corp, Cost::TrashTarget | Cost::TrashAfterSelection | Cost::SelectPayment) => {
-                true
-            }
+            (Side::Corp, Cost::TrashTarget | Cost::SelectPayment) => true,
             (Side::Corp, Cost::TrashAndPay(n)) => n >= 0 && self.corp.credits >= n,
             (Side::Corp, Cost::Pay(n)) => n > 0 && self.corp.credits >= n,
             (Side::Corp, Cost::RemoveTag) => self.can_pay_tags(1),

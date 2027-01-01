@@ -163,12 +163,11 @@ impl Game {
                     else {
                         return None;
                     };
-                    let trace7_cards::orders::Rule::AdvanceLocal { cost, .. } =
-                        orders::printed(self, p.source)?
-                    else {
-                        return None;
-                    };
-                    Some(*cost)
+                    Some(
+                        orders::outstanding_advance_cost(self, p.source)
+                            .and_then(|c| c.credits())
+                            .unwrap_or(0),
+                    )
                 })
                 .or(terms.credits)
                 .or_else(payment),

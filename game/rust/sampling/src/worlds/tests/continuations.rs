@@ -1,5 +1,204 @@
 use super::*;
 
+fn reopen_world(g: &Game) -> Game {
+    let mut reopened: Game = serde_json::from_slice(&serde_json::to_vec(g).unwrap()).unwrap();
+    reopened
+        .bind("puzzle/world", g.formats.each_ref().map(String::as_str))
+        .unwrap();
+    assert_eq!(reopened.actions(), g.actions());
+    reopened
+}
+
+fn finish_actions(g: &mut Game) {
+    for _ in 0..g.player(g.active).clicks {
+        play(g, "credit", None, None);
+    }
+    play(g, "end-turn", None, None);
+}
+
+#[test]
+fn flame_out_trashes_its_program_only_for_a_spend_this_turn() {
+    for paid in [false, true] {
+        let (mut g, lists) = position(
+            Runner,
+            json!([]),
+            json!([{"id":"hq","ice":[{"id":"ice_wall","rezzed":true}]}]),
+            json!([{"id":"flame_out","counters":{"credit":9},"hosted":["cleaver"]}]),
+        );
+        if paid {
+            play(&mut g, "run", None, Some("hq"));
+            play(&mut g, "dynamic-ability", Some("cleaver"), None);
+        } else {
+            // Same balance. The previous program was trashed last turn.
+            g.rig[0].credits = 8;
+            g.rig[0].credit_spent = 1;
+            g.rig[0].used = Some(g.serial - 1);
+        }
+        let (v, _, mut b) = sample(&mut g, &lists);
+        assert!(v.rig[0].used.is_empty());
+        // Public policy features and legal actions can match while the
+        // next checkpoint differs. Admission checks that fact separately.
+        let mut other = g.clone();
+        other.rig[0].used = (!paid).then_some(other.serial);
+        let changed = observe(&other);
+        assert_eq!(v.offers, changed.offers);
+        assert_eq!(
+            serde_json::to_value(&v).unwrap(),
+            serde_json::to_value(&changed).unwrap()
+        );
+        assert!(!changed.same_deal(&b.view, &b.addresses));
+        let mut reopened = reopen_world(&g);
+        g.begin_recording();
+        for game in [&mut g, &mut reopened, &mut b.game] {
+            assert_eq!(game.rig[0].credits, 8);
+            assert_eq!(game.rig[0].used == Some(game.serial), paid);
+            finish_actions(game);
+            for _ in 0..8 {
+                if game.active != Runner {
+                    break;
+                }
+                pass(game);
+            }
+            assert_eq!(game.active, Corp);
+            assert_eq!(game.rig.len(), if paid { 1 } else { 2 });
+            assert_eq!(
+                game.runner
+                    .discard
+                    .iter()
+                    .filter(|p| p.id.name() == "cleaver")
+                    .count(),
+                usize::from(paid)
+            );
+        }
+    }
+}
+
+#[test]
+fn a_runner_install_during_a_corp_window_keeps_its_turn_end_draw() {
+    use trace7_rules::runner::Choice;
+    for fresh in [false, true] {
+        let rig = if fresh {
+            json!([{"id":"street_peddler","hosted":["the_class_act"]}])
+        } else {
+            json!(["the_class_act"])
+        };
+        let p: Position = serde_json::from_value(json!({
+            "id":"world","side":"corp","clicks":1,"target":{"kind":"points"},"rig":rig,
+            "corp":{"identity":"the_syndicate_profit_over_principle","credits":9,"deck":["hedge_fund"]},
+            "runner":{"identity":"the_catalyst_convention_breaker","credits":6,
+                      "deck":["diesel","overclock","sure_gamble","corroder","cleaver"]}
+        })).unwrap();
+        let lists = pile(&p.decks().unwrap());
+        let mut g = p.open().unwrap();
+        g.objective = None;
+        if fresh {
+            pass(&mut g);
+            assert_eq!(g.side, Runner);
+            let held = g.hosted[0].uid;
+            g.apply(Action::Ability {
+                uid: g.rig[0].uid,
+                index: 0,
+            })
+            .unwrap();
+            if g.actions().contains(&Action::Runner(Choice::Pick(held))) {
+                g.apply(Action::Runner(Choice::Pick(held))).unwrap();
+            }
+        }
+        let (v, _, mut b) = sample(&mut g, &lists);
+        assert_eq!(v.side, Corp);
+        assert_eq!(v.rig[0].id, Some(id("the_class_act").unwrap()));
+        assert!(!v.rig[0].installed_this_turn);
+        let mut reopened = reopen_world(&g);
+        for game in [&mut g, &mut reopened, &mut b.game] {
+            assert_eq!(game.rig[0].installed == game.serial, fresh);
+            finish_actions(game);
+            for _ in 0..8 {
+                if game.active != Corp || game.phase == Phase::Choice {
+                    break;
+                }
+                pass(game);
+            }
+            if fresh {
+                assert_eq!(game.side, Runner);
+                assert!(game.observe(Corp, &game.actions()).is_err());
+                assert_eq!(game.actions().len(), 5);
+                let keep_out = game.runner.deck[1].uid;
+                game.apply(Action::Select(keep_out)).unwrap();
+                assert_eq!(game.runner.deck.last().unwrap().uid, keep_out);
+            }
+            assert_eq!(game.active, Runner);
+            assert_eq!(game.runner.hand.len(), if fresh { 4 } else { 0 });
+        }
+    }
+}
+
+#[test]
+fn mirror_can_refill_a_spent_unit_but_not_a_growing_allowance() {
+    use trace7_rules::runner::Choice;
+    for spent in [false, true] {
+        let (mut g, lists) = position(
+            Runner,
+            json!([]),
+            json!([]),
+            json!(["mirror",{"id":"pheromones","counters":{"credit":1,"virus":2}}]),
+        );
+        g.rig[1].credit_spent = i16::from(spent);
+        let (_, _, mut b) = sample(&mut g, &lists);
+        for game in [&mut g, &mut b.game] {
+            let pick = Action::Runner(Choice::Pick(game.rig[1].uid));
+            play(game, "run", None, Some("rd"));
+            for _ in 0..32 {
+                if game.run.is_none() || game.actions().contains(&pick) {
+                    break;
+                }
+                pass(game);
+            }
+            assert_eq!(game.actions().contains(&pick), spent);
+            if spent {
+                let mut decline = game.clone();
+                decline.apply(Action::Runner(Choice::Pass)).unwrap();
+                assert_eq!(decline.rig[1].credits, 1);
+                game.apply(pick).unwrap();
+                assert_eq!(game.rig[1].credits, 2);
+                assert_eq!(game.rig[1].credit_spent, 0);
+            } else {
+                assert!(game.run.is_none());
+                assert_eq!(game.rig[1].credits, 1);
+            }
+        }
+    }
+}
+
+#[test]
+fn the_last_borehole_counter_wins_at_the_next_corp_turn_start() {
+    for counters in [1, 2] {
+        let (mut g, lists) = position(
+            Runner,
+            json!([]),
+            json!([{"id":"remote1","root":[{"id":"superdeep_borehole","rezzed":true,
+                                            "counters":{"badPub":counters}}]}]),
+            json!([]),
+        );
+        let (_, _, mut b) = sample(&mut g, &lists);
+        for game in [&mut g, &mut b.game] {
+            assert_eq!(game.bad_pub, 0);
+            finish_actions(game);
+            for _ in 0..8 {
+                if game.is_finished() || game.bad_pub != 0 {
+                    break;
+                }
+                pass(game);
+            }
+            assert_eq!(game.bad_pub, 1);
+            assert_eq!(
+                game.server("remote1").unwrap().root[0].publicity,
+                counters - 1
+            );
+            assert_eq!(game.winner, (counters == 1).then_some(Corp));
+        }
+    }
+}
+
 #[test]
 fn a_corp_draw_on_the_runner_turn_consumes_the_first_draw_even_before_rez() {
     for prior in [false, true] {
@@ -110,11 +309,7 @@ fn a_runner_commitment_restricts_the_next_corp_turn_after_reopen() {
             play(&mut g, "credit", None, None);
         }
         let (_, _, mut branch) = sample(&mut g, &lists);
-        let mut reopened: Game = serde_json::from_slice(&serde_json::to_vec(&g).unwrap()).unwrap();
-        reopened
-            .bind("puzzle/world", g.formats.each_ref().map(String::as_str))
-            .unwrap();
-        assert_eq!(reopened.actions(), g.actions());
+        let mut reopened = reopen_world(&g);
         for game in [&mut g, &mut reopened, &mut branch.game] {
             for _ in 0..2 {
                 play(game, "credit", None, None);

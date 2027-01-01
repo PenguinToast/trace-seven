@@ -39,7 +39,7 @@ impl Seat<'_> {
         line: Repeat,
         mut reply: impl FnMut(&Seen, i64, i64) -> f64,
     ) -> f64 {
-        if line.turn >= 3 || line.bank.points >= line.bank.goal {
+        if line.turn >= 3 || line.bank.goal.wins(line.bank.points) {
             return 0.;
         }
         let mut price = |p: &Seen| {
@@ -71,7 +71,7 @@ impl Seat<'_> {
             risk: prior,
         } = line;
         if turn >= 3
-            || bank.points >= bank.goal
+            || bank.goal.wins(bank.points)
             || !lane::comparable(p)
             || self.view.runner.tagged()
                 && self
@@ -100,7 +100,7 @@ impl Seat<'_> {
                 income(t as usize + 1) - before,
             )
         })?;
-        if end.deck == 0 && end.points < end.goal {
+        if end.deck == 0 && !end.goal.wins(end.points) {
             return None;
         }
         let id = p.id?;
@@ -109,7 +109,7 @@ impl Seat<'_> {
         // overlap conservatively instead of multiplying independent
         // chances. A later, uncommitted stage can always be declined.
         let survives = (1. - prior - exposure).max(0.);
-        let points = end.points.min(end.goal) - bank.points;
+        let points = end.points.min(end.goal.target) - bank.points;
         let (gain, stolen) = self.goal_stakes(id, points, crate::prizes::prize(id, false)? as i64);
         let value = survives * gain - exposure * stolen;
         // A live score counts as the first opportunity today; a

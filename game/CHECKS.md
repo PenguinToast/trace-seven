@@ -171,6 +171,28 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Score checkpoints, activation prices and puzzle decisions · January 1, 2027
+
+Check the state at the **first decision** and at completion. Agreement
+between two drivers cannot establish that a price was due at that step.
+
+| Boundary | Independent checks |
+| --- | --- |
+| [Victory](rust/rules/src/result.rs) | At seven points, blank The Black File with Klevetnik. Both seats see the win before another action. Compare six points, decline and a different target. Test [tax suppression and simultaneous goal changes](rust/rules/src/current.rs). No new agenda receipt appears when an existing restriction expires. |
+| [Activation](rust/rules/src/terms/tests.rs) | Classify the first instruction of each ability on every print. For a click and four credits, check both debits, the use mark and zero new counters before choosing an agenda. The placement retains the action after restore. [Self-trash](rust/rules/src/run/tests/upgrades.rs) permits Ob to install a new target. Compare accepting and declining. |
+| Payment inputs | Check zero, maximum and intermediate X before the ice selection. Compare ice that agree and disagree on a [suggested amount](rust/rules/src/test_support/board/ice_choices/breaker_amounts.rs). For a private reveal, check distinct point values and two copies with the same price. Preserve the [unpaid decision](rust/live/tests/recovery/interruptions.rs) when reconstructing the older archive. |
+| [Setup hosts](rust/rules/src/puzzle/position/attachments/editor.rs) | Compare Rust placement with the checked-in capability table in both directions. Exercise the [picker](tests/puzzles/hosting.test.ts) with NetChip in either rig order, Awakening Center with a nested Runner card, and ineligible or full hosts. |
+| [Reply conditions](rust/server/src/native/matches/puzzles/condition.rs) | At the actual opponent stop, evaluate the whole expression, including children after the first decisive answer. Distinguish a host with only a held card, one with an installed child and a missing host. Keep the author preview out of solver views. |
+| [Simulated copies](rust/sampling/src/worlds/tests/continuations.rs) | Compare Flame Out spent this turn with an unspent bank. Check The Class Act after an earlier draw. Repeat after restoration and rebinding. Require the actual resulting discard or draw, even when the menus match. |
+
+Run `TRACE7_TRANSITIONS=1 npm run check:cards` from this directory for
+the [sibling sweep](rust/server/src/native/matches/timeline/transitions.rs).
+The independent inventory checks include winning scores, and paid
+instructions check the intermediate debits in ordinary, restored signed
+and recording-disabled play. Run the Rust workspace tests for the
+remaining rule, simulation and recovery cases. Use the normal browser
+matrix for both hands, all Duo layouts, mixed input and translated text.
+
 ### Access evidence, attachments and draw reactions · January 1, 2027
 
 Run the [signed scripts](rust/rules/check.mjs) with `--extended --all-fields`

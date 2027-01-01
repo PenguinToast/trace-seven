@@ -13,7 +13,7 @@ fn power_tax(d: &Definition) -> bool {
 fn protected_copies(d: &Definition) -> bool {
     d.abilities
         .iter()
-        .any(|a| matches!(a.requirement, Some(Requirement::RevealFromHqDuringRun(_))))
+        .any(|a| matches!(a.requirement, Some(Requirement::RevealFromHqDuringRun)))
 }
 fn score_counter(d: &Definition) -> bool {
     d.triggers.iter().any(|t| t.on == Event::FirstAgenda)
@@ -60,7 +60,7 @@ impl Seat<'_> {
         spare >= needed
             || [&self.view.corp, &self.view.runner]
                 .into_iter()
-                .any(|p| p.points + points >= p.goal)
+                .any(|p| near_win(p, points))
     }
     fn guaranteed_gate(&self, s: &Server, p: &Seen) -> bool {
         let v = self.view;

@@ -50,7 +50,7 @@ fn price(cost: Cost) -> Message {
         }
         Cost::ClickAgenda(n) => plus(clicks(1), price(Cost::Agenda(n))),
         Cost::ClickRemoveTag => plus(clicks(1), price(Cost::RemoveTag)),
-        Cost::ClickThenPay(n) => plus(clicks(1), number("{0}₡", n)),
+        Cost::ClickAndAbilityPay(n) => plus(clicks(1), number("{0}₡", n)),
         Cost::ClickAndPay(n) => plus(clicks(1), number("Pay {0}₡", n)),
         Cost::Agenda(1) => counter("{n} agenda counter", 1),
         Cost::Agenda(n) => counter("{n} agenda counters", n),
@@ -71,7 +71,7 @@ fn price(cost: Cost) -> Message {
             };
             plus(clicks(1), counter(key, n))
         }
-        Cost::TrashAndAdvance(0) | Cost::TrashAfterSelection => msg("Trash this card"),
+        Cost::TrashAndAdvance(0) => msg("Trash this card"),
         Cost::TrashAndAdvance(n) => {
             let key = if n == 1 {
                 "{n} advancement counter"
@@ -151,6 +151,19 @@ impl Terms {
             .cost
             .map(render)
             .unwrap_or_else(|| match ability.cost {
+                Cost::SelectPayment
+                    if matches!(
+                        ability.effects(),
+                        [trace7_cards::Effect::Corp(
+                            trace7_cards::CorpEffect::Orders(trace7_cards::Orders::SpendToBoost)
+                        )]
+                    ) =>
+                {
+                    plus(
+                        render(trace7_cards::ability::Text::Opaque("Pay {0}₡", "X")),
+                        msg("trash this card"),
+                    )
+                }
                 Cost::Power(n) if print.card().side == Side::Corp => nested(
                     "Spend {0}",
                     counter(
@@ -272,7 +285,9 @@ impl Terms {
         if matches!(self.quote.quick, Some(Quick::Pay)) {
             match cost {
                 Cost::Pay(n) => fields["boardPrice"] = json!({"credits":n}),
-                Cost::ClickThenPay(n) => fields["boardPrice"] = json!({"credits":n,"clicks":1}),
+                Cost::ClickAndAbilityPay(n) => {
+                    fields["boardPrice"] = json!({"credits":n,"clicks":1})
+                }
                 _ => (),
             }
         }
@@ -360,7 +375,7 @@ impl Terms {
             (Some(Quick::Spend), Cost::Virus(n)) => {
                 row["quickAbility"] = json!({"repeat":true,"spend":{"type":"virus","count":n}})
             }
-            (Some(Quick::Pay), Cost::ClickThenPay(_))
+            (Some(Quick::Pay), Cost::ClickAndAbilityPay(_))
             | (
                 Some(
                     Quick::RemoveSelf

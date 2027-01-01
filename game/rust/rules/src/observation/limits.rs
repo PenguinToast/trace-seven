@@ -7,8 +7,8 @@ pub fn turn_limits(g: &Game, p: &Piece, viewer: Side) -> Option<Vec<(&'static st
     (!rows.is_empty()).then_some(rows)
 }
 
-// The board needs labels, a policy needs the usage bits, and a sampled
-// position needs to distinguish a spent source from a shared turn fact.
+// The board needs labels and a policy needs the usage bits. These are
+// indicators only. Simulation carries per-copy marks independently.
 pub(super) fn visible<'a>(
     g: &'a Game,
     p: &'a Piece,

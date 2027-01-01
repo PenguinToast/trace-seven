@@ -19,7 +19,7 @@ import { puzzleIntelFacts } from '../../puzzles/intel.ts'
 import { puzzleIntelRow, puzzleGoalMessage } from '../../puzzles/messages.ts'
 import { openingSide, puzzleCounters, puzzleIntelLimit, type Puzzle, type PuzzleCounter, type PuzzleIntel } from '../../puzzles/types.ts'
 import { counterOn } from '../../cardCounters.ts'
-import { selectionPiles } from '../../puzzles/zones.ts'
+import { setupPile } from '../../puzzles/zones.ts'
 import { Icon } from '../icons.tsx'
 import { idOf, installedZone, isId, setupSelection, setupZones, slots, siteNames, siteTitle } from '../../puzzles/editorZones.ts'
 import { counterNames, useZoneLabel, zoneLabel } from './zoneLabels.ts'
@@ -314,7 +314,7 @@ function Disclosure({ p, entry, set }: { p: Puzzle; entry: PuzzleIntel; set: (v:
   const hosts = entry.hosts ?? []
   const zone = [root, ...hosts.map(h => h.position)].join('/')
   const zones = setupZones(p).filter(z => !isId(z))
-  const [pile] = selectionPiles(p, entry)
+  const pile = setupPile(p, entry)
   const valid = zones.includes(zone) && !!pile
   const size = pile?.length ?? 0
   const order = !!hosts.length || entry.zone === 'ice' || ['rd', 'stack'].includes(entry.zone)
@@ -334,6 +334,7 @@ function Disclosure({ p, entry, set }: { p: Puzzle; entry: PuzzleIntel; set: (v:
   type Format = typeof show | 'counter'
   const format = (kind: Format) => {
     if (kind === 'counter') {
+      if (!pile?.length) return
       const first = Math.min(start, size)
       const value = puzzleCounters.find(k => counterOn(pile[first - 1], k)) ??
         (cards[idOf(pile[first - 1])].side === 'runner' ? 'virus' : 'advancement')

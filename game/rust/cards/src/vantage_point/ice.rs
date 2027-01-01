@@ -8,11 +8,12 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "ezam",
         &Definition {
-            abilities: &[crate::ability::Ability::swap_ice(|_| Offer {
+            abilities: &[click(&[order(Orders::SwapInstalled)], |_| Offer {
                 badge: crate::ability::Badge::Verb(Key("Swap")),
                 cue: Some("move"),
                 ..Offer::new(Key("Swap with another piece of ice"))
-            })],
+            })
+            .requires(Requirement::AnotherIce)],
             ice: Some(ice(&[
                 Resolve(&[order(Orders::OfferBottom { inspect: true })]),
                 Strengthen(1),
