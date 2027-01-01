@@ -195,23 +195,11 @@ impl Menu<'_> {
 
     fn resolve_subject(&self, step: &Step, i: usize) -> Result<Option<String>, &'static str> {
         let previous = self.base_subject(step, i);
-        if (step.variant.is_none() && !super::WRITE_COMMITMENTS)
-            || (step.variant.is_some() && step.variant == previous)
-        {
+        if step.variant.is_some() && step.variant == previous {
             return Ok(previous);
         }
-        self.exact_subject(step, i, previous)
-    }
-
-    /// An exact pick must retain its ordinary operands as well as the
-    /// consequences that the live choice binds. Rebind through this seat's
-    /// locations only. Never hash a table handle into a portable script.
-    pub(super) fn exact_subject(
-        &self,
-        step: &Step,
-        i: usize,
-        previous: Option<String>,
-    ) -> Result<Option<String>, &'static str> {
+        // Retain the command's operands and rebind the instruction through
+        // this seat's locations only. Never save a table handle in a script.
         let g = self.game.trusted_game();
         let action = &self.actions()[i];
         let Some(instruction) =
@@ -336,7 +324,7 @@ impl Menu<'_> {
         if (step.credits, step.clicks) != (price.credits, price.clicks) {
             // Only a matching old digest may omit a grant's fixed price.
             // An exact recording also checks the current price above.
-            price = self.recording_price(i, &step.command, false)?;
+            price = self.legacy_grant_price(i)?;
         }
         if step.credits != price.credits || step.clicks != price.clicks {
             return None;

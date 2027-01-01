@@ -14,8 +14,6 @@ mod pick_tests;
 mod portable_tests;
 mod record;
 mod slots;
-// Enable after the reader is serving on every replica.
-const WRITE_COMMITMENTS: bool = false;
 use super::{Command, CounterCost, ManualMatch, Print, PrintId, Side, Step, Target};
 use trace7_live::manual::{
     Action, FundingSource, RunChoice, RunnerChoice, RunnerPending,
@@ -341,20 +339,16 @@ impl Menu<'_> {
     /// The original grant writer saved only nonzero amounts from one HQ
     /// picker. Never treat an old omission as an explicit zero. The selector
     /// still has to match that edition's exact instruction digest.
-    fn recording_price(&self, i: usize, cmd: &Command, current: bool) -> Option<Price> {
-        if !current
-            && let Some((credits, clicks)) = self
-                .game
-                .trusted_game()
-                .legacy_grant_price(&self.actions()[i])
-        {
-            return Some(Price {
-                credits,
-                clicks,
-                access_cost: None,
-            });
-        }
-        self.selection_price(i, cmd)
+    fn legacy_grant_price(&self, i: usize) -> Option<Price> {
+        let (credits, clicks) = self
+            .game
+            .trusted_game()
+            .legacy_grant_price(&self.actions()[i])?;
+        Some(Price {
+            credits,
+            clicks,
+            access_cost: None,
+        })
     }
 
     /// The rules own fixed amounts. Some choices expose an additional

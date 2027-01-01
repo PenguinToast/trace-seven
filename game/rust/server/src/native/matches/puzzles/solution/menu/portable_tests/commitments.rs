@@ -41,20 +41,10 @@ fn retry_accepts_the_last_encounter_once_and_declining_never_binds_a_bypass() {
     let mut legacy = read(written.clone());
     legacy.variant = Some(menu.instruction_v1(&legacy, index, 0).unwrap());
     assert!(legacy.selection(&b).is_ok());
-    let mut yes = read(written.clone());
-    yes.variant = menu
-        .exact_subject(&yes, index, legacy.variant.clone())
-        .unwrap();
+    let yes = read(written.clone());
     assert!(yes.variant.is_some());
-    let wire = json!(yes);
-    assert_eq!(
-        written,
-        if super::super::WRITE_COMMITMENTS {
-            wire.clone()
-        } else {
-            json!(legacy)
-        }
-    );
+    assert_ne!(yes.variant, legacy.variant);
+    let wire = written;
     let no = read(record(&a, decline));
     assert!(yes.selection(&b).is_err(), "{wire}");
     let mut game = restore(&a);
