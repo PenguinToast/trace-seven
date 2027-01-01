@@ -357,7 +357,7 @@ impl Menu<'_> {
         if price.credits.is_none()
             && !matches!(action, Action::Ability { .. } | Action::Install { .. })
             && o.credit_cost != 0
-            && trace7_rules::runner::install_quote(g, action).is_none()
+            && trace7_live::manual::install_quote(g, action).is_none()
         {
             price.credits = Some(o.credit_cost.try_into().ok()?);
         }

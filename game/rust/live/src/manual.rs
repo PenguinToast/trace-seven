@@ -12,6 +12,7 @@ pub use trace7_rules::run::{
 };
 pub use trace7_rules::runner::{
     Choice as RunnerChoice, Pending as RunnerPending, cost as runner_install_cost, install_price,
+    install_quote,
 };
 pub use trace7_rules::runner::{grip_limit, max_memory};
 pub use trace7_rules::terms::{AccessReply, Contest, Reply, ReplyValue};

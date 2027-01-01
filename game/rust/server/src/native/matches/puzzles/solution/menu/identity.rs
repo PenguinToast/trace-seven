@@ -212,7 +212,7 @@ impl Menu<'_> {
                 step.bundle,
                 Some(Selection::RigHost(_) | Selection::TrashInstalled(_))
             )
-            && let Some(quote) = trace7_rules::runner::install_quote(g, action)
+            && let Some(quote) = trace7_live::manual::install_quote(g, action)
         {
             // A proposal and a final price can display the same number.
             // Only the latter can authorize a charge, even when it is zero.
