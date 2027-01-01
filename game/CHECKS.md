@@ -182,6 +182,15 @@ names. Ayla's set-aside group keeps its original source across an
 identity change. Check the physical copies, both seats and the absence
 of a second retrieval through the new identity.
 
+In a Reign and Reverie opening, return two of six cards, keep both hands
+and play Rebirth. Switch from Ayla to Smoke. The four remaining cards
+stay set aside after reopening. They share no action with Rebirth, which
+is removed separately. Across the same 80 profiles as the breach test,
+320 inspections through the two seats showed four card faces to the
+Runner and four backs to the Corp. The writer produced the same seat
+views as the reader fixture before play, at the choice, on completion
+and after reopening. The browser harness supplied local action keys.
+
 For [a hosted installation](rust/RESOLUTION.md#where-a-card-is-installed),
 test the location the instruction actually names. Eli on Awakening Center
 is in the root and does not protect the server. The earlier Project

@@ -1381,6 +1381,7 @@ impl Actions for Resolution<'_> {
     fn switch_identity(&mut self, id: PrintId) -> Result<()> {
         let g = &mut self.game;
         let next = g.create_copy(id)?;
+        g.detach_opening_group();
         // Ongoing damage protection, click losses and tag shields belong
         // to the player. Only counters and uses on the old copy expire.
         g.runner.identity = next;

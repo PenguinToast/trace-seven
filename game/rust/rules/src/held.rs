@@ -35,6 +35,26 @@ impl Piece {
 }
 
 impl Game {
+    /// Cards set aside before the opening draw stay in that private
+    /// group when their identity leaves. Only the attachment to its
+    /// active ability ends. Supplies actually hosted use a different rule.
+    pub(crate) fn detach_opening_group(&mut self) {
+        let owner = &self.runner.identity;
+        if !trace7_cards::effects(owner.id, crate::Event::OpeningStack)
+            .any(|effect| matches!(effect, crate::Effect::HostOpening { .. }))
+        {
+            return;
+        }
+        let source = owner.uid;
+        let remaining: Vec<_> = self
+            .hosted
+            .extract_if(.., |p| p.host == Some(source) && !p.faceup && !p.condition)
+            .collect();
+        for card in remaining {
+            self.reserve_runner_card(source, card);
+        }
+    }
+
     /// Place an already dealt holding without a live move, disclosure or
     /// change of handle. Used by authored puzzles and sampled positions.
     pub(crate) fn place_stored(&mut self, mut card: Piece, host: Uid) {
@@ -412,10 +432,6 @@ mod tests {
         assert!(g.actions().contains(&choose));
         for mut branch in [g.clone(), restore(&g)] {
             branch.apply(choose.clone()).unwrap();
-            // Model the incoming save while the writer is gated on this reader.
-            for card in std::mem::take(&mut branch.hosted) {
-                branch.reserve_runner_card(source, card);
-            }
             let branch = restore(&branch);
             assert_eq!(branch.runner.identity.id, next);
             assert!(branch.piece(source).is_none());
@@ -449,8 +465,13 @@ mod tests {
             };
             assert_eq!(cards(&own).len(), 4);
             assert!(cards(&own).iter().all(|p| p["id"] == "sure_gamble"));
+            assert_eq!(cards(&peer).len(), 4);
+            assert!(cards(&peer).iter().all(|p| p.get("id").is_none()));
             assert!(!peer.to_string().contains("sure_gamble"));
             assert!(!branch.actions().contains(&choose));
+            let mut next_turn = branch.clone();
+            crate::runner::turn_end(&mut next_turn).unwrap();
+            assert_eq!(restore(&next_turn).runner_state.reserved, aside);
         }
     }
 

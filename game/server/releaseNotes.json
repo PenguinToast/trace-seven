@@ -3130,5 +3130,12 @@
       "When you breach a server, you can now access cards hosted in its root.",
       "When another card lets you play an operation or event, the choice now shows the credits and extra clicks you still need to pay."
     ]
+  },
+  {
+    "id": "identity-set-aside-cards",
+    "title": "Set-aside cards",
+    "changes": [
+      "When you change Runner identities, cards set aside by your old identity now appear in a separate pile. Only you can see them, and your new identity can’t take them."
+    ]
   }
 ]

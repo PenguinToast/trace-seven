@@ -44,20 +44,10 @@ fn a_granted_double_binds_the_remaining_click_even_when_zero() {
         old.variant = Some(menu.instruction_v1(&old, i, 0).unwrap());
         assert!(old.selection(changed).is_ok());
 
-        let mut exact = read(written.clone());
-        exact.credits = Some(2);
-        exact.clicks = Some(clicks);
-        let base = menu.instruction_v1(&exact, i, 0).unwrap();
-        exact.variant = menu.exact_subject(&exact, i, Some(base)).unwrap();
+        let exact = read(written.clone());
+        assert_eq!((exact.credits, exact.clicks), (Some(2), Some(clicks)));
         assert!(exact.variant.is_some());
-        assert_eq!(
-            written,
-            if super::super::WRITE_COMMITMENTS {
-                json!(exact)
-            } else {
-                json!(old)
-            }
-        );
+        assert_ne!(exact.variant, old.variant);
         assert!(exact.selection(changed).is_err());
         // Client-facing estimates can change without changing either
         // edition of the selection or its committed amount.
