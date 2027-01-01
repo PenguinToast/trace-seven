@@ -416,7 +416,11 @@ impl Game {
                 price -= i32::from(discount);
             }
         }
-        for (source, m) in self.local_modifier_sources(card, true) {
+        for (source, amount) in self.root_rez_discounts(card) {
+            contribute(Some(source.uid), -amount);
+            price -= i32::from(amount);
+        }
+        for (source, m) in self.local_modifier_sources(card, crate::Server::protects) {
             if let cards::Modifier::IceRezDiscountHere(n) = m {
                 contribute(Some(source.uid), -n);
                 price -= i32::from(n);

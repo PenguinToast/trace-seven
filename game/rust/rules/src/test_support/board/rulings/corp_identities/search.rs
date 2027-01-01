@@ -334,7 +334,7 @@ fn resolving_a_trash_cost_places_the_new_install_into_each_post_cost_target_set(
                     b.game
                         .server(&server)
                         .unwrap()
-                        .root_cards()
+                        .root_slots()
                         .any(|p| p.uid == target)
                 );
             }

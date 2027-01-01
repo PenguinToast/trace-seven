@@ -72,17 +72,14 @@ impl Game {
                 .map_or(0, |r| r.run_effects().asset_trash_tax),
         )?;
         price.credits += self.runner_bonuses().map(|b| b.trash_cost).sum::<i16>();
-        price.local(self.local_modifiers(target, false), false);
+        price.local(self.local_modifiers(target, crate::Server::in_root), false);
         if price.asset
             && let Some(run) = &self.run
         {
             price.local(
                 run.persistent_upgrades()
                     .iter()
-                    .filter(|(site, _)| {
-                        self.server(site)
-                            .is_some_and(|s| s.root.iter().any(|p| p.uid == target.uid))
-                    })
+                    .filter(|(site, _)| self.server(site).is_some_and(|s| s.in_root(target.uid)))
                     .filter_map(|(_, source)| definition(source.print))
                     .flat_map(|d| d.modifiers.iter().copied()),
                 true,
@@ -157,12 +154,11 @@ impl Observation {
             TrashSite::Installed(card) => self
                 .servers
                 .iter()
-                .find(|s| s.root.iter().any(|p| p.uid == card.uid)),
+                .find(|s| s.root_contents().any(|p| p.uid == card.uid)),
         };
         if let Some(room) = room {
             price.local(
-                room.root
-                    .iter()
+                room.root_contents()
                     .filter_map(Card::rezzed_text)
                     .flat_map(|d| d.modifiers.iter().copied()),
                 false,
@@ -197,8 +193,8 @@ impl Observation {
         for p in self
             .servers
             .iter()
-            .flat_map(|s| &s.root)
-            .filter(|p| p.rezzed && !p.suppressed)
+            .flat_map(|s| s.rezzed_non_ice())
+            .filter(|p| !p.suppressed)
         {
             if let Some(source) = p.id {
                 price.global(source, facedown, || match site {

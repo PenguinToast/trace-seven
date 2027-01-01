@@ -5,6 +5,7 @@ use crate::{
 };
 use trace7_cards::orders::modes::ModeId;
 
+mod grants;
 mod operation_modes;
 mod search;
 

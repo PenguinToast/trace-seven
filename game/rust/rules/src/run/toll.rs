@@ -9,8 +9,7 @@ pub(crate) fn approach_offers<'a>(
     g: &'a Game,
     site: &'a crate::Server,
 ) -> impl Iterator<Item = (Uid, ApproachOffer)> + 'a {
-    site.root
-        .iter()
+    site.non_ice()
         .filter(|p| p.rezzed && !g.suppressed(p.uid))
         .filter_map(|p| Some((p.uid, definition(p.id)?.approach_offer()?)))
 }
@@ -56,7 +55,7 @@ fn preview(g: &Game) -> Option<(Uid, ApproachOffer)> {
         return None;
     }
     let site = g.server(&run.server)?;
-    if site.root.iter().any(|p| {
+    if site.non_ice().any(|p| {
         p.rezzed
             && (g.matches_trigger(p, Event::ServerReached)
                 || !run.approached_servers.contains(&site.id)
@@ -80,8 +79,7 @@ pub fn early(g: &Game) -> Option<Uid> {
 }
 
 fn ice_sources<'a>(g: &'a Game, site: &'a crate::Server) -> impl Iterator<Item = Uid> + 'a {
-    site.root
-        .iter()
+    site.non_ice()
         .filter(|p| p.rezzed && g.matches_trigger(p, Event::ApproachIce))
         .map(|p| p.uid)
 }

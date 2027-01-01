@@ -144,8 +144,7 @@ fn approach_server(g: &mut Game) -> Result<()> {
     let run = active(g)?;
     let first = !run.approached_servers.contains(&site.id);
     let arrivals = site
-        .root
-        .iter()
+        .non_ice()
         .filter(|p| p.rezzed)
         .filter_map(|p| Some(Trigger::new(p.uid, RunEvent::Emit(run.root_arrival(g, p)?))));
     let interceptors = g
@@ -332,7 +331,7 @@ pub(crate) fn may_access(g: &Game, r: &Run) -> bool {
         .any(|m| matches!(m, Modifier::ReplaceRevealTrash(_)))
         || g.servers.iter().any(|site| {
             run_root_at_risk(g, r, &site.id)
-                && (site.root_cards().next().is_some()
+                && (site.root_slots().next().is_some()
                     || match site.id.as_str() {
                         "archives" => !g.corp.discard.is_empty(),
                         "hq" => !g.corp.hand.is_empty(),
@@ -379,7 +378,7 @@ pub(crate) fn may_steal(g: &Game, r: &Run, public_only: bool) -> bool {
                         .iter()
                         .any(|m| matches!(m, Modifier::ReplaceRevealTrash(_)))
             }
-            _ => site.root_cards().any(agenda),
+            _ => site.root_contents().any(agenda),
         }
     })
 }
@@ -590,7 +589,7 @@ impl Run {
 pub(crate) fn can_bypass(g: &Game, uid: Uid) -> bool {
     !modifiers(g, uid).contains(&Modifier::NoBypass)
         && g.piece(uid).is_some_and(|p| {
-            !g.local_modifiers(p, true)
+            !g.local_modifiers(p, crate::Server::protects)
                 .any(|m| matches!(m, Modifier::NoBypassHere))
         })
 }
@@ -675,7 +674,7 @@ fn other_root_ids<'a>(g: &'a Game, r: &'a Run) -> impl Iterator<Item = Uid> + 'a
     g.servers
         .iter()
         .filter(|s| s.id != r.server)
-        .flat_map(|s| s.root_cards().map(|p| p.uid))
+        .flat_map(|s| s.root_contents().map(|p| p.uid))
         .filter(|&uid| g.may_access_installation(uid))
         .filter(|uid| r.breach.access_only.is_empty() || r.breach.access_only.contains(uid))
 }

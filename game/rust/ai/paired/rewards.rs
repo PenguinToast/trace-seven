@@ -82,10 +82,9 @@ struct Remotes {
 
 fn singleton<'a>(v: &'a Observation, site: &str) -> Option<&'a str> {
     let server = v.servers.iter().find(|s| s.id == site)?;
-    match server.root.as_slice() {
-        [p] if site.starts_with("remote") => Some(&p.uid),
-        _ => None,
-    }
+    let mut contents = server.root_contents();
+    let card = contents.next()?;
+    (site.starts_with("remote") && contents.next().is_none()).then_some(&card.uid)
 }
 
 impl Remotes {

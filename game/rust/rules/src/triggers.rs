@@ -49,7 +49,7 @@ impl Source {
         let server = g
             .servers
             .iter()
-            .find(|s| s.installations().any(|q| q.uid == p.uid))
+            .find(|s| s.has_installation(p.uid))
             .map(|s| s.id.clone());
         Self {
             uid: p.uid,
@@ -161,8 +161,7 @@ impl Game {
             return Ok(());
         };
         let observers = site
-            .root
-            .iter()
+            .non_ice()
             .filter(|p| p.rezzed && self.matches_subject(p, event, Some(ice)))
             .map(|p| p.uid)
             .collect();
@@ -173,7 +172,7 @@ impl Game {
         self.active_run()
             .and_then(|r| self.server(&r.server))
             .into_iter()
-            .flat_map(|s| &s.root)
+            .flat_map(crate::Server::non_ice)
             .filter(move |p| p.rezzed && self.matches_trigger(p, event))
     }
 
@@ -192,7 +191,7 @@ impl Game {
     pub(crate) fn public_root_observers(&self, event: Event) -> impl Iterator<Item = &Piece> {
         self.servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(crate::Server::non_ice)
             .filter(move |p| {
                 p.rezzed
                     || (event == Event::TurnEnded
@@ -270,10 +269,8 @@ impl Game {
                     .map(|p| (p, Event::RunnerTurnEnded)),
             )
             .chain(
-                self.servers
-                    .iter()
-                    .flat_map(|s| &s.ice)
-                    .filter(|p| p.rezzed && self.matches_trigger(p, Event::TurnEnded))
+                self.rezzed_ice()
+                    .filter(|p| self.matches_trigger(p, Event::TurnEnded))
                     .map(|p| (p, Event::TurnEnded)),
             )
     }
@@ -328,7 +325,7 @@ impl Game {
         let pending = self
             .servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(crate::Server::non_ice)
             .filter(|p| p.rezzed)
             .chain(self.corp_scored_observers())
             .chain(self.current(Corp))
@@ -584,10 +581,7 @@ impl Game {
             // a handle once the subject returns to a concealed pile.
             if *event == Event::CorpInstalled
                 && self.side == Corp
-                && self
-                    .servers
-                    .iter()
-                    .any(|site| site.installations().any(|p| p.uid == uid))
+                && self.servers.iter().any(|site| site.has_installation(uid))
             {
                 return Some(uid);
             }

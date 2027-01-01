@@ -490,14 +490,30 @@ impl Server {
         self.ice.iter().chain(&self.root)
     }
 
+    /// Root membership follows the hosted installation tree. Only its
+    /// top level supplies visible root slots.
+    pub fn root_contents(&self) -> impl Iterator<Item = &Card> {
+        self.root
+            .iter()
+            .flat_map(|p| p.installed_tree(None))
+            .filter(|p| p.hosted_side != Some(Side::Runner))
+    }
+
+    /// Installed children contribute ongoing effects at this site even
+    /// though only their ancestors occupy a server slot.
+    pub(crate) fn installations(&self) -> impl Iterator<Item = &Card> {
+        self.rows().flat_map(|p| p.installed_tree(None))
+    }
+
+    pub(crate) fn rezzed_non_ice(&self) -> impl Iterator<Item = &Card> {
+        self.installations()
+            .filter(|p| p.rezzed && p.id.is_some_and(|id| id.card().kind != crate::Kind::Ice))
+    }
+
     /// A program can be on this server through a hosted piece of ice.
     /// Only the direct ice row counts for protection.
     pub fn has_installation(&self, uid: &str) -> bool {
-        !uid.is_empty()
-            && self
-                .rows()
-                .flat_map(|p| p.installed_tree(None))
-                .any(|p| p.uid == uid)
+        !uid.is_empty() && self.installations().any(|p| p.uid == uid)
     }
 }
 

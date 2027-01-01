@@ -586,7 +586,7 @@ impl Game {
                 !p.id.card().has_subtype("icebreaker")
                     && self.rig.iter().any(|source| source.uid == p.uid)
                     && self.server(&r.effect_owner().server).is_some_and(|s| {
-                        s.root.iter().any(|q| {
+                        s.non_ice().any(|q| {
                             q.rezzed
                                 && !self.suppressed(q.uid)
                                 && definition(q.id).is_some_and(|d| {
@@ -2398,7 +2398,7 @@ fn after_activation(
                 g.servers
                     .iter()
                     .filter(|s| s.ice.iter().any(|p| p.uid == ice.uid))
-                    .flat_map(|s| &s.root)
+                    .flat_map(crate::Server::non_ice)
                     .filter(|p| {
                         !g.suppressed(p.uid)
                             && definition(p.id).is_some_and(|d| {
@@ -2602,7 +2602,7 @@ fn notify_break(g: &mut Game, source: Uid, broken: NonZeroUsize, printed: usize)
             let income: Vec<_> = g
                 .server(&active(g)?.server)
                 .into_iter()
-                .flat_map(|s| &s.root)
+                .flat_map(crate::Server::non_ice)
                 .filter(|p| p.rezzed && !g.suppressed(p.uid))
                 .filter_map(|p| {
                     trace7_cards::definition(p.id)?

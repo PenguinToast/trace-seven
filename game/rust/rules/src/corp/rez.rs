@@ -101,17 +101,16 @@ impl Game {
             include(identity, FirstAdvertisementRez);
         }
         for site in &self.servers {
-            // These observers care about a direct slot, unlike the
-            // rezzed card's own reference to the attacked server.
-            let slot = site.slot(card.uid);
-            for p in site.root.iter().filter(|p| p.rezzed) {
+            let here = site.has_installation(card.uid);
+            let protecting = site.protects(card.uid);
+            for p in site.non_ice().filter(|p| p.rezzed) {
                 include(p, CardRezzed);
-                if slot.is_some() && p.uid != card.uid {
+                if here && p.uid != card.uid {
                     include(p, OtherRezzedHere);
                 }
                 if ice {
                     include(p, IceRezzed);
-                    if slot.is_some_and(|s| s.protecting()) {
+                    if protecting {
                         include(p, IceRezzedHere);
                     }
                 }
@@ -119,7 +118,7 @@ impl Game {
                     include(p, ForeignCorpCard);
                 }
             }
-            for p in site.ice.iter().filter(|p| p.rezzed) {
+            for p in site.installed_ice().filter(|p| p.rezzed) {
                 include(p, CardRezzed);
             }
         }
@@ -655,17 +654,17 @@ mod tests {
             let events: Vec<_> = resumed.order_occurrences().collect();
             assert!(events.contains(&(ice, Event::RezzedAgainstThisServer)));
             assert!(events.contains(&(g.corp.identity.uid, Event::FirstIceRezzed)));
-            assert_eq!(events.contains(&(surat, Event::OtherRezzedHere)), !hosted);
+            assert!(events.contains(&(surat, Event::OtherRezzedHere)));
             assert_eq!(events.contains(&(analyzer, Event::IceRezzedHere)), !hosted);
-            assert_eq!(events.len(), if hosted { 2 } else { 4 });
+            assert_eq!(events.len(), if hosted { 3 } else { 4 });
         }
     }
 
     #[test]
-    fn councilman_can_answer_a_hosted_asset_but_surat_cannot() {
+    fn councilman_and_surat_can_each_answer_a_hosted_asset_rez() {
         let mut g = table();
         let plaza = install(&mut g, "worlds_plaza");
-        install(&mut g, "surat_city_grid");
+        let surat = install(&mut g, "surat_city_grid");
         let mut remote = Server::new("remote1".into());
         remote.root = std::mem::take(&mut g.server_mut("hq").unwrap().root);
         g.servers.push(remote);
@@ -682,9 +681,24 @@ mod tests {
         let mut g = restore(&g);
         assert_eq!(g.prompt.unwrap().source, councilman);
         g.apply(Action::Answer(false)).unwrap();
-        assert!(g.prompt.is_none());
-        assert!(g.piece(pad).unwrap().rezzed);
-        assert!(!g.piece(receiver).unwrap().rezzed);
+        assert_eq!(g.prompt.unwrap().source, surat);
+        assert_eq!(g.side, crate::Side::Corp);
+        assert!(g.actions().contains(&Action::Select(receiver)));
+        let pool = g.corp.credits;
+        for accept in [false, true] {
+            let mut branch = restore(&g);
+            branch
+                .apply(if accept {
+                    Action::Select(receiver)
+                } else {
+                    Action::Answer(false)
+                })
+                .unwrap();
+            assert!(branch.prompt.is_none());
+            assert!(branch.piece(pad).unwrap().rezzed);
+            assert_eq!(branch.piece(receiver).unwrap().rezzed, accept);
+            assert_eq!(branch.corp.credits, pool);
+        }
     }
 
     #[test]

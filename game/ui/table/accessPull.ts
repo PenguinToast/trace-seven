@@ -1,7 +1,7 @@
 import type { BoardEvent, View } from '../../types.ts'
 import type { Artwork } from '../cards/artwork.ts'
 import type { HandSlot } from './handOrigins.ts'
-import { accessLoss, consecutive, runnerAccess, staysAtSource, type Pull } from './accessHistory.ts'
+import { accessLoss, accessRoot, consecutive, runnerAccess, staysAtSource, type Pull } from './accessHistory.ts'
 import { fanSpace, handSlots, paintFan, returnCards, sourceSlot, type Borrowed } from './accessFan.ts'
 import { coversEvents, eventCursor } from '../../engine/eventWindow.ts'
 import { asideAccess } from './asideAccess.ts'
@@ -141,7 +141,7 @@ export class AccessPull {
       return
     }
     const current = this.cards.at(-1)!.card
-    const old = this.previous?.servers.find(s => s.id === current.from)?.root.find(f => f.uid === current.focus.uid)
+    const old = accessRoot(this.previous?.servers.find(s => s.id === current.from), current.focus.uid)
     const known = !!(choice?.known || current.focus.rezzed || old?.id || old?.seenId)
     const motion = this.fresh && !reduce
     this.clearPaint()
@@ -211,7 +211,8 @@ export class AccessPull {
         const i = slot ? hand.indexOf(slot) : -1
         c.slot = i >= 0 ? i : undefined
       }
-      if (slot) {
+      // A shared tab anchors the flight but cannot stand in for a single printing.
+      if (slot && !slot.classList.contains('hostTab')) {
         slot.dataset.accessSlot = String(c.card.index)
         this.markers.push(slot)
       }

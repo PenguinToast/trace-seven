@@ -171,12 +171,68 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Hosted cards, granted plays and turn state · January 1, 2027
+
+For [a hosted installation](rust/RESOLUTION.md#where-a-card-is-installed),
+test the location the instruction actually names. Eli on Awakening Center
+is in the root and does not protect the server. The earlier Project
+Yagi-Uda example below depends on the incoming ice. [Ice Wall fails,
+Viktor fits](rust/rules/src/corp_extra/selection/tests.rs). Check the
+host after reopening and allow the Runner to jack out just once. For
+Tenma Line check both selection orders, a single partner, incompatible
+hosts and what the choosing seat can know.
+
+[Accessing the guest](rust/live/src/manual/save/step/tests/positions.rs)
+leaves a choice about the host. Trashing the host first removes the guest
+from the remaining accesses. In contrast, [Light the Fire!](rust/rules/src/run/tests/roots.rs)
+blanks both and trashes both directly. Check the source of each trash.
+Count the Center, its hosted ice and a protecting ice in Self-destruct's
+trace, excluding the cost. Check that a hosted card in R&D's root does
+not appear as a draw from R&D in the access history.
+
+Check [granted plays](rust/rules/src/corp_extra/tests/grants.rs) with
+the exact funds and one credit short. A granted Blue Level Clearance
+costs 2 credits and one extra click. With Synchrocyclotron it costs
+2 credits and zero clicks. Declining leaves the operation in HQ.
+Check [both recordings](rust/server/src/native/matches/puzzles/solution/menu/portable_tests/grants.rs)
+and a [follow-up run](rust/server/src/native/matches/puzzles/solution/menu/portable_tests/commitments.rs)
+whose bypass depends on the prior encounter. A changed ice invalidates
+acceptance. Declining still works.
+
+Test [reconstructed positions](rust/sampling/src/worlds/tests/continuations.rs)
+by playing the next instruction. A spent first draw on the Runner's turn
+must stay spent after a rez. A resolved draw batch must not reopen, and
+a deferred click loss waits for its own turn. Check both legal and
+impossible [attachment graphs and suspended batches](rust/rules/src/state/integrity.rs).
+With transition checks enabled, 264 scripts covered 4,824 seat views
+and 13,221 alternatives through restore. All 2,709 prints, including
+the separate Heist entries, covered 24,968 views, 24,893 seat events
+and 109,152 alternatives. These counts measure breadth. Use the
+specific outcomes above to check the rules.
+
+The two responsive checks each passed 45 Chromium and 35 WebKit
+profiles, including short landscape, both hands and every Duo layout.
+The swap and grant checks matched 1,920 moves. The breach checks
+matched 2,400 moves and identified 480 hosted accesses. From 10 credits,
+trashing World's Plaza for 5 left only Expo Grid to access and ended
+with 5 credits. A rapid second tap in the folded layout was ignored
+by the double-tap guard. The paced retry passed. These checks used
+English and German browser emulation with native fixture responses.
+
+The standalone coverage run matched 3,772 deck pairs, 21 story openings,
+9 lessons and all 54 puzzle inventories. The paired driver checks
+installed locations through the same rules queries as the game. With
+seed `scope-479`, the 24 advanced and sparring deals matched the
+`c67e0e7f5` panel byte for byte, with no fault or cap in any arm.
+This checks regression on those deals only.
+
 ### Installed cards, turn results and recorded decisions · January 1, 2027
 
 Check the [location rules](rust/RESOLUTION.md#where-a-card-is-installed)
-with both an empty and an occupied protecting row. Project Yagi-Uda
-cannot select ice on Awakening Center. If Enigma protects the same
-server, only Enigma qualifies. Moving the Center preserves its child.
+with both an empty and an occupied protecting row. With only Ice Wall
+in HQ, Project Yagi-Uda cannot select ice on Awakening Center. If
+Enigma protects the same server, only Enigma qualifies. Moving the
+Center preserves its child.
 A [hosted asset accessed outside a normal breach](rust/rules/src/test_support/board/roots/access/hosted.rs)
 can instead be swapped onto that same host if it accepts the replacement.
 Check acceptance, refusal, sibling order, counters and the hidden face

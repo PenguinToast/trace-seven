@@ -16,7 +16,7 @@ pub use paid::{ability_price, is_paid, paid_abilities, resolve_paid};
 mod depths;
 mod facts;
 pub(crate) use depths::threat_modes;
-pub(crate) use facts::TurnEffects;
+pub(crate) use facts::{TurnEffects, TurnFacts};
 pub mod holding;
 pub(crate) use depths::after;
 pub use depths::mode_warning;
@@ -32,6 +32,7 @@ mod temporary;
 mod trade;
 pub use temporary::ProgramPrompt;
 pub(crate) use temporary::return_program;
+pub(crate) use trade::TradeTerms;
 pub(crate) mod virus;
 pub(crate) use reactions::{
     access_left, access_trash, check_host_costs, derezzed, enforce_hosts, passed_ice,

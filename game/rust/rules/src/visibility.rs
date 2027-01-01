@@ -283,7 +283,7 @@ impl<'a> Board<'a> {
         roots
             .into_iter()
             .flatten()
-            .flat_map(|s| &s.root)
+            .flat_map(crate::Server::children)
             .chain(self.rig())
             .filter(move |q| q.host == Some(uid))
     }
@@ -597,12 +597,7 @@ pub fn visit_slots(
         }
     }
     for server in &g.servers {
-        for p in server
-            .root
-            .iter()
-            .filter(|p| p.host.is_none())
-            .chain(&server.ice)
-        {
+        for p in server.occupants() {
             card(&b, p, Zone::Installed, "installed", &mut visit);
         }
     }

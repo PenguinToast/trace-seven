@@ -792,6 +792,16 @@ but leaves its alternative alone. An authored command without a variant
 asks for the current answer. Older selectors still check the instruction
 and price they originally recorded. Keep these selectors off replay.
 
+An [instruction](rules/src/terms/offer.rs) has one set of operands.
+Live offers bind the actual copies. A [portable solution](server/src/native/matches/puzzles/solution/menu/identity.rs)
+uses the acting seat's visible locations for those operands, including
+the bypass target of a follow-up run and the copy that determines a
+trade's value. A missing location prevents recording. Passing on a run
+does not select a bypass target. Keep a fixed zero distinct from an
+amount the player will choose later. Deploy readers of the new selector
+before enabling writers. Earlier solutions are checked against only the
+facts their edition recorded.
+
 New exact encounter selections bind the visible ice and supplier slots,
 row template, occurrence, replacement, operation and, for breaks, the
 activation and what it spends. Recheck the variant before acting. Losing

@@ -2,7 +2,7 @@ import type { Artwork } from '../cards/artwork.ts'
 import { duration } from '../animationSpeed.ts'
 import type { Pull } from './accessHistory.ts'
 import { cardFlight, type CardFlight } from './cardFlight.ts'
-import { midX, midY, previousFace, visibleBox } from './motionElements.ts'
+import { installedSelector, midX, midY, previousFace, visibleBox } from './motionElements.ts'
 import { hqBackPose, deferHQMix } from './hqFlip.ts'
 import { pullEdge } from './hqPulse.ts'
 import { handPose, type HandSlot } from './handOrigins.ts'
@@ -34,9 +34,8 @@ function arc(a: Pose, b: Pose, bow: Pose, start = 0, end = 1): Keyframe[] {
 export const handSlots = (table: Element) => [...table.querySelectorAll<HTMLElement>(
   '.opponentHand[data-private-hq] .opponentFan > span, .opponentHand[data-private-hq] > button:not(.opponentFan)')]
 export function sourceSlot(table: Element, card: Pull) {
-  const uid = CSS.escape(card.focus.uid)
-  if (card.zone === 'installed') return table.querySelector<HTMLElement>('.roots .face[data-uid="' + uid + '"]')
-  if (card.zone === 'hand') return table.querySelector<HTMLElement>('.opponentHand [data-opponent-uid="' + uid + '"]')
+  if (card.zone === 'installed') return table.querySelector<HTMLElement>('.roots ' + installedSelector(card.focus.uid))
+  if (card.zone === 'hand') return table.querySelector<HTMLElement>('.opponentHand [data-opponent-uid="' + CSS.escape(card.focus.uid) + '"]')
 }
 function central(table: Element, card: Pull) {
   const site = table.querySelector('[data-site="' + CSS.escape(card.from ?? '') + '"]')

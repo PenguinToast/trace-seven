@@ -355,6 +355,19 @@ impl Player {
             .chain(&mut self.removed)
     }
 }
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Server {
+    pub id: String,
+    // The saved "root" row also stores installed children. Only fixtures
+    // can assemble the physical layout outside state.
+    #[cfg(any(test, feature = "test-fixtures"))]
+    pub root: Vec<Piece>,
+    #[cfg(not(any(test, feature = "test-fixtures")))]
+    root: Vec<Piece>,
+    pub ice: Vec<Piece>,
+}
+
 impl Server {
     pub fn new(id: String) -> Self {
         Self {
@@ -438,13 +451,17 @@ impl Game {
         if c.kind == Kind::Operation
             && c.has_subtype("double")
             && self.this_turn.played_double != Some(self.serial)
-            && self.servers.iter().flat_map(|s| &s.root).any(|p| {
-                p.rezzed
-                    && !self.suppressed(p.uid)
-                    && definition(p.id).is_some_and(|d| {
-                        d.modifiers.contains(&cards::Modifier::FirstDoubleDiscount)
-                    })
-            })
+            && self
+                .servers
+                .iter()
+                .flat_map(crate::Server::non_ice)
+                .any(|p| {
+                    p.rezzed
+                        && !self.suppressed(p.uid)
+                        && definition(p.id).is_some_and(|d| {
+                            d.modifiers.contains(&cards::Modifier::FirstDoubleDiscount)
+                        })
+                })
         {
             return 1;
         }
@@ -822,7 +839,7 @@ impl Game {
         self.servers
             .iter()
             .filter(|s| !run::central(&s.id))
-            .flat_map(Server::root_cards)
+            .flat_map(Server::root_contents)
     }
 
     /// Printed target lists follow each server from ice to root. This
@@ -2363,7 +2380,7 @@ impl Game {
         self.rig
             .iter()
             .chain(&self.hosted)
-            .chain(self.servers.iter().flat_map(|s| &s.root))
+            .chain(self.servers.iter().flat_map(crate::Server::children))
             .filter(move |p| p.host == Some(uid) && p.id.card().kind != Kind::Identity)
             .map(|p| p.uid)
     }
@@ -3021,28 +3038,9 @@ impl Game {
     ) -> Result<Vec<Uid>> {
         let mut group = ReactionGroup::default();
         let mut moved = Vec::new();
-        // A directly targeted attachment must leave through the instruction,
-        // not as a collateral consequence of its host leaving first. Process
-        // descendants before their host, preserving the order of peers.
-        if targets.len() > 1 {
-            let limit = targets.len();
-            targets.sort_by_key(|&uid| {
-                let mut depth = 0;
-                let mut card = self.piece(uid);
-                while let Some(host) = card.and_then(|p| p.host)
-                    && depth < limit
-                {
-                    depth += 1;
-                    card = self.piece(host);
-                }
-                std::cmp::Reverse(depth)
-            });
-        }
+        self.descendants_first(&mut targets);
         for uid in targets {
-            if self
-                .servers
-                .iter()
-                .any(|s| s.installations().any(|p| p.uid == uid))
+            if self.servers.iter().any(|s| s.has_installation(uid))
                 && self.payable_trash(loss.actor, uid)?
                 && matches!(
                     self.move_trashed(loss, uid, Some(&mut group), &[], redirects)?,

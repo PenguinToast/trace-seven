@@ -79,11 +79,8 @@ impl Zone {
             CorpRemoved => &g.corp.removed,
             RunnerRemoved => &g.runner.removed,
             Rig => &g.rig,
-            Ice | Root => {
-                let id = server?;
-                let s = g.servers.iter().find(|s| s.id == id)?;
-                if matches!(self, Ice) { &s.ice } else { &s.root }
-            }
+            Ice => &g.server(server?)?.ice,
+            Root => return Some(g.server(server?)?.root_slots().collect()),
         };
         Some(pile.iter().filter(|p| p.host.is_none()).collect())
     }

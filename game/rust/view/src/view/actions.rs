@@ -509,6 +509,20 @@ fn render(g: &Game, a: &Action, hint: Option<&Action>) -> Value {
     }
     let mut row = offer(g, a);
     selection_hint(g, a, &mut row);
+    if let Some((credits, clicks)) = g.granted_price(a) {
+        // The offer tile pairs the card title with this verb. The same
+        // verb appears on the selected card, with the price shown once.
+        let mut verb = msg("Play");
+        if let Some(n) = credits {
+            row["creditCost"] = n.into();
+            verb = verb.priced(n);
+        }
+        if clicks > 0 {
+            row["clickCost"] = clicks.into();
+            verb = verb.join(" · ", number("{0}[click]", clicks));
+        }
+        row["pickVerbMessage"] = verb.fields;
+    }
     // Only hide the printed activation that the full shortcut actually uses.
     if let Action::Encounter(run::Choice::Break { uid, .. } | run::Choice::Alternate { uid, .. })
     | Action::Ability { uid, .. } = a

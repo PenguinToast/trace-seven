@@ -43,7 +43,7 @@ pub use runner::resource;
 pub mod setup;
 mod state;
 mod tags;
-pub use state::{InstallationAddress, RecoveryStop, printed_play_clicks};
+pub use state::{InstallationAddress, RecoveryStop, Server, printed_play_clicks};
 mod triggers;
 pub use triggers::{InstructionId, OrderWindow, TriggerPlan};
 pub mod psi;
@@ -208,13 +208,6 @@ pub struct Player {
     pub points: i16,
     pub core: u8,
 }
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct Server {
-    pub id: String,
-    pub root: Vec<Piece>,
-    pub ice: Vec<Piece>,
-}
-
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum Phase {

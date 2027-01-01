@@ -175,12 +175,7 @@ impl Game {
     pub(crate) fn refill_targets(&self) -> impl Iterator<Item = &crate::Piece> {
         super::runner::active(self)
             .chain(self.corp_sources().filter(|p| p.id.card().side.is_corp()))
-            .chain(
-                self.servers
-                    .iter()
-                    .flat_map(|s| &s.ice)
-                    .filter(|p| p.rezzed),
-            )
+            .chain(self.rezzed_ice())
             .filter(|p| {
                 let Some(amount) = self.ability_text(p).and_then(|d| d.recurring_credits()) else {
                     return false;

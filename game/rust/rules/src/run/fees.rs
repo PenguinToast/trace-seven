@@ -126,8 +126,7 @@ fn charges<'a>(
     });
     identity_fees
         .chain(
-            site.root
-                .iter()
+            site.non_ice()
                 .filter(|p| p.rezzed && !g.suppressed(p.uid))
                 .filter_map(|p| {
                     let mut price = Price::default();
@@ -157,8 +156,7 @@ pub(crate) fn score_toll(g: &Game, site: &crate::Server) -> Option<Uid> {
     if g.this_turn.successful.servers().iter().any(|s| s == "hq") {
         return None;
     }
-    site.root
-        .iter()
+    site.non_ice()
         .rfind(|p| {
             p.rezzed
                 && !g.suppressed(p.uid)
@@ -219,8 +217,7 @@ pub(crate) fn prohibition_for(
     {
         return g.piece(owner).map(|p| RunWarning::NeedAgenda(p.id));
     }
-    site.root
-        .iter()
+    site.non_ice()
         .find(|p| {
             p.rezzed
                 && !g.suppressed(p.uid)

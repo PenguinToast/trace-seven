@@ -16,7 +16,6 @@ enum Use<'a> {
 
 impl Use<'_> {
     fn spend(self, g: &Game, location: Option<&Server>) -> Option<Spend> {
-        let protects = |uid| location.is_some_and(|s| s.installations().any(|p| p.uid == uid));
         Some(match self {
             Self::Install(card, destination, _) => Spend::CorpInstall {
                 card,
@@ -24,12 +23,21 @@ impl Use<'_> {
             },
             Self::Advance(uid) => Spend::Advance {
                 card: g.piece(uid)?.id,
-                here: protects(uid),
+                here: location.is_some_and(|s| s.has_installation(uid)),
             },
-            Self::Rez(uid) => Spend::Rez {
-                card: g.piece(uid)?.id,
-                here: protects(uid),
-            },
+            Self::Rez(uid) => {
+                let card = g.piece(uid)?.id;
+                Spend::Rez {
+                    card,
+                    here: location.is_some_and(|s| {
+                        if card.card().kind == crate::Kind::Ice {
+                            s.protects(uid)
+                        } else {
+                            s.in_root(uid)
+                        }
+                    }),
+                }
+            }
             Self::Trace => Spend::Trace,
         })
     }

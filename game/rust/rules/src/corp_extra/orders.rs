@@ -2,6 +2,7 @@
 //! pipeline. Looking at cards is not a public reveal. Only the acting
 //! side gets the selection menu, and the chosen order survives a save.
 use super::{Action, Effect, Game, Kind, Piece, Result, Uid, definition};
+use crate::play::grant::Grant;
 use crate::runner::discount::{self, EarnedReduction};
 use crate::{Side::Corp, cards};
 pub mod install;
@@ -99,7 +100,7 @@ pub(crate) fn local_roots(
 ) -> impl Iterator<Item = &Piece> {
     site(g, source)
         .into_iter()
-        .flat_map(crate::Server::root_cards)
+        .flat_map(crate::Server::root_contents)
         .filter(move |p| p.uid != source && (!advanceable || g.advanceable(p)))
 }
 
@@ -391,55 +392,28 @@ pub fn transfer_limit(g: &Game, source: Uid, op: trace7_cards::orders::Transfer)
 }
 
 fn swap_pool(g: &Game, source: Uid) -> impl Iterator<Item = &Piece> {
-    g.servers
-        .iter()
-        .flat_map(crate::Server::occupants)
-        .filter(move |p| p.uid != source)
+    g.corp_installations().filter(move |p| p.uid != source)
 }
 
-pub(super) fn compatible(g: &Game, a: &Piece, b: &Piece) -> bool {
-    if a.uid == b.uid {
-        return false;
+/// Preserve both installations and disclose only the two server names.
+pub(super) fn exchange_non_ice(g: &mut Game, a: Uid, b: Uid) -> Result<()> {
+    let at = |uid| {
+        let site = g.installed_site(uid)?;
+        let piece = site.non_ice().find(|p| p.uid == uid)?;
+        Some((piece, site))
+    };
+    let (left, s) = at(a).ok_or("Missing swap target")?;
+    let (right, t) = at(b).ok_or("Missing swap target")?;
+    if !g.can_exchange(crate::Side::Corp, left, right) {
+        return Err("Invalid swap");
     }
-    let fits = |incoming: &Piece, out: &Piece| {
-        matches!(g.place(out.uid), Some(crate::state::Place::Server(s, slot))
-            if s.accepts(incoming, Some(slot)))
-    };
-    fits(a, b) && fits(b, a)
-}
-
-/// Both installed cards keep their slots and swap atomically. One fact
-/// binds both moves to the same invocation, regardless of who offered it.
-pub(super) fn exchange_roots(g: &mut Game, a: Uid, b: Uid) -> Result<()> {
-    let slot = |uid| {
-        g.servers
-            .iter()
-            .enumerate()
-            .find_map(|(s, site)| match site.slot(uid)? {
-                crate::state::Slot::Root(i) => Some((s, i)),
-                _ => None,
-            })
-            .ok_or("Missing swap target")
-    };
-    let (s, i) = slot(a)?;
-    let (t, j) = slot(b)?;
-    if g.activity.is_some() {
-        let at = |s: usize, i: usize| {
-            let site = &g.servers[s];
-            (crate::Source::from(&site.root[i]), site.id.clone())
-        };
-        let from = Box::new([at(s, i), at(t, j)]);
+    let from = g
+        .activity
+        .is_some()
+        .then(|| Box::new([(left.into(), s.id.clone()), (right.into(), t.id.clone())]));
+    g.exchange_installations(a, b)?;
+    if let Some(from) = from {
         g.record_occurrence(crate::Occurrence::RootSwap { from });
-    }
-    if s == t {
-        g.servers[s].root.swap(i, j);
-    } else {
-        let [x, y] = g
-            .servers
-            .get_disjoint_mut([s, t])
-            .map_err(|_| "Invalid swap")?;
-        std::mem::swap(&mut x.root[i], &mut y.root[j]);
-        g.follow_moved_hosts()?;
     }
     Ok(())
 }
@@ -479,10 +453,10 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
                 let spec = install::terms(g, source);
                 optional_pick(
                     out,
-                    g.corp
-                        .hand
-                        .iter()
-                        .filter(|p| g.can_grant_operation(p) || install::eligible(g, spec, p)),
+                    g.corp.hand.iter().filter(|p| {
+                        Grant::operation(g, CorpEffect::Orders(order), p).is_some()
+                            || install::eligible(g, spec, p)
+                    }),
                 );
             }
         }
@@ -491,10 +465,10 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
         PlayTopOperations(count) => top::options(g, source, count, out),
         PlayNonterminal => optional_pick(
             out,
-            g.corp
-                .hand
-                .iter()
-                .filter(|p| !p.id.card().has_subtype("terminal") && g.can_grant_operation(p)),
+            g.corp.hand.iter().filter(|p| {
+                !p.id.card().has_subtype("terminal")
+                    && Grant::operation(g, CorpEffect::Orders(order), p).is_some()
+            }),
         ),
         InstallReverse(_) => {}
         PlayOperations { origin, .. } => {
@@ -510,7 +484,8 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
             let mut eligible: Vec<_> = cards
                 .iter()
                 .filter(|p| {
-                    subtype.is_none_or(|t| g.corp_has_type(p, t)) && g.can_grant_operation(p)
+                    subtype.is_none_or(|t| g.corp_has_type(p, t))
+                        && Grant::operation(g, CorpEffect::Orders(order), p).is_some()
                 })
                 .collect();
             if origin == Deck {
@@ -729,7 +704,7 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
                 }
                 IceAndRoot => {
                     if let Some(s) = site(g, source) {
-                        out.extend(s.ice.iter().chain(s.root_cards()).map(|p| Select(p.uid)));
+                        out.extend(s.ice.iter().chain(s.root_contents()).map(|p| Select(p.uid)));
                     }
                 }
                 OtherRoot | AdvanceableRoot => out.extend(
@@ -817,9 +792,10 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
             };
             for p in swap_pool(g, by) {
                 let eligible = if let Some(id) = first {
-                    g.piece(id).is_some_and(|q| compatible(g, p, q))
+                    g.piece(id)
+                        .is_some_and(|q| g.can_exchange(crate::Side::Corp, p, q))
                 } else {
-                    swap_pool(g, by).any(|q| compatible(g, p, q))
+                    swap_pool(g, by).any(|q| g.can_exchange(crate::Side::Corp, p, q))
                 };
                 if eligible {
                     out.push(Select(p.uid));
@@ -827,15 +803,13 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
             }
         }
         SwapIce(cost) => {
-            let others = g
-                .servers
-                .iter()
-                .flat_map(|s| &s.ice)
-                .filter(|p| p.uid != source);
-            if cost.is_none() {
-                optional_pick(out, others);
-            } else {
-                out.extend(others.map(|p| Select(p.uid)));
+            let start = out.len();
+            out.extend(
+                g.ice_swap_choices(crate::Side::Corp, Some(source))
+                    .map(Select),
+            );
+            if cost.is_none() && out.len() > start {
+                out.push(Answer(false));
             }
         }
         BuyAdvancement(_) => optional_pick(out, installed(g).filter(|p| g.advanceable(p))),
@@ -1219,7 +1193,7 @@ pub(super) fn apply(
             if g.piece(uid)
                 .is_some_and(|p| p.id.card().kind == Kind::Operation)
             {
-                return g.play_operation(uid);
+                return g.play_granted_operation(uid, CorpEffect::Orders(order));
             }
             return install::choose(g, source, uid, Hand);
         }
@@ -1234,7 +1208,9 @@ pub(super) fn apply(
         }
         (PlayTopOperations(count), None) => return top::begin(g, source, count),
         (PlayTopOperations(count), Some(action)) => return top::choose(g, source, count, action),
-        (PlayNonterminal, Some(Select(uid))) => return g.play_operation(uid),
+        (PlayNonterminal, Some(Select(uid))) => {
+            return g.play_granted_operation(uid, CorpEffect::Orders(order));
+        }
         (OfferAtThreat(offer), Some(Answer(true))) => {
             let reason = crate::PaymentReason::ThreatBonus(offer.reward);
             return g.after_corp_payment(offer.credits, reason, |g| {
@@ -1432,17 +1408,8 @@ pub(super) fn apply(
             if !other_roots(g, upgrade).any(|s| s.id == destination) {
                 return Err(missing);
             }
-            let p = g
-                .servers
-                .iter_mut()
-                .find_map(|s| {
-                    let index = s.root.iter().position(|p| p.uid == source)?;
-                    Some(s.root.remove(index))
-                })
-                .ok_or(missing)?;
-            let card = crate::Source::from(&p);
-            g.server_mut(&destination).ok_or(missing)?.root.push(p);
-            g.follow_moved_hosts()?;
+            let card = crate::Source::from(upgrade);
+            g.relocate_root(source, &destination)?;
             g.record_occurrence(crate::Occurrence::RootMoved {
                 card,
                 server: destination,
@@ -1593,7 +1560,7 @@ pub(super) fn apply(
             {
                 return crate::runner::swap_ice(g, crate::Side::Corp, source, other);
             }
-            exchange_roots(g, source, other)?;
+            exchange_non_ice(g, source, other)?;
         }
         (SwapIce(cost), Some(Select(other))) => {
             if let Some(clicks) = cost {
@@ -1731,7 +1698,7 @@ pub(super) fn apply(
                 g.corp.resolving.push(card);
                 g.shuffle(Corp);
             }
-            return g.play_operation(uid);
+            return g.play_granted_operation(uid, CorpEffect::Orders(order));
         }
         (TrashGripToBreak, Some(Select(uid))) => {
             g.commit_grip_break(source)?;

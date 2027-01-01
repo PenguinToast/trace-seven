@@ -377,21 +377,24 @@ impl<'a> Seat<'a> {
         self.add(slot, "score", basic("Score", 0, None), reason);
     }
 
-    fn rez(&mut self, slot: &str, id: PrintId, server: &Value, index: usize) {
+    fn rez(&mut self, slot: &str, id: PrintId) {
         if self.offered(slot, &["rez", "select"]) {
             return;
         }
-        let print = id.card();
-        let ice = print.kind == Kind::Ice;
-        let run = &self.view["run"];
-        let attacked = run["server"] == server["id"];
-        let approach = self.phase == "approach-ice" && attacked && run["position"] == index + 1;
-        let target = server["id"]
-            .as_str()
-            .and_then(|id| self.game.server(id))
-            .and_then(|site| if ice { &site.ice } else { &site.root }.get(index))
-            .filter(|p| p.id == id);
-        let Some(target) = target else { return };
+        let ice = id.card().kind == Kind::Ice;
+        let Some(target) = self
+            .game
+            .corp_targets()
+            .find(|p| p.id == id && self.game.handle(p) == slot)
+        else {
+            return;
+        };
+        let approach = self.phase == "approach-ice"
+            && self
+                .game
+                .run
+                .as_ref()
+                .is_some_and(|r| r.ice == Some(target.uid));
         let quote = self.game.rez_quote(target);
         let price = quote.as_ref().map(|q| q.paid);
         let minimum = price.map(|n| self.game.rez_minimum_for(target, n));
@@ -428,7 +431,7 @@ impl<'a> Seat<'a> {
         );
     }
 
-    fn installed(&mut self, server: &Value, index: usize, piece: &Value) {
+    fn installed(&mut self, piece: &Value) {
         let Some((slot, print)) = printed(piece) else {
             return;
         };
@@ -441,15 +444,13 @@ impl<'a> Seat<'a> {
         } else if piece["facedown"] == true
             && matches!(c.kind, Kind::Ice | Kind::Asset | Kind::Upgrade)
         {
-            self.rez(slot, print, server, index);
+            self.rez(slot, print);
         }
         if (c.kind == Kind::Agenda || rule.advanceable(piece["facedown"] != true))
             && !self.offered(slot, &["advance"])
-            && let Some(target) = server["id"]
-                .as_str()
-                .and_then(|s| self.game.server(s))
-                .and_then(|s| if c.kind == Kind::Ice { &s.ice } else { &s.root }.get(index))
-                .filter(|p| p.id == print && self.game.can_advance_now(p))
+            && let Some(target) = self.game.corp_targets().find(|p| {
+                p.id == print && self.game.handle(p) == slot && self.game.can_advance_now(p)
+            })
             && let Some(reason) =
                 self.click_reason((self.game.advance_funds(target.uid) < 1).then_some(1), 1)
         {
@@ -634,8 +635,8 @@ pub(super) fn explain(view: &Value, game: &Game) -> Option<Value> {
         seat.trash_resources();
         for server in rows(&view["servers"]) {
             for zone in ["root", "ice"] {
-                for (index, p) in rows(&server[zone]).iter().enumerate() {
-                    seat.installed(server, index, p);
+                for p in rows(&server[zone]) {
+                    seat.installed(p);
                 }
             }
         }

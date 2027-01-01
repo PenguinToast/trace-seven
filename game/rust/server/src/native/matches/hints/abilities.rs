@@ -220,9 +220,8 @@ impl<'a> Seat<'a> {
                 };
                 json!({"key":"Requires {0} on this card.","args":{"0":{"key":key,"args":{"n":power}}}})
             }
-            Requirement::BoostableIce { .. } => msg("No eligible ice"),
+            Requirement::BoostableIce { .. } | Requirement::IceExchange => msg("No eligible ice"),
             Requirement::AfterOperation => msg("Requires an operation."),
-            Requirement::MinimumInstalledIce(_, reason) => msg(reason),
             Requirement::LocalRunWithTag | Requirement::LocalRunWithoutClicks
                 if !self
                     .game

@@ -69,7 +69,7 @@ impl Observation {
             .chain(
                 self.servers
                     .iter()
-                    .flat_map(|s| &s.root)
+                    .flat_map(|s| s.rezzed_non_ice())
                     .filter_map(Card::rezzed_text),
             )
             .flat_map(|d| d.modifiers)
@@ -101,9 +101,7 @@ impl Observation {
             }
         }
         for source in site
-            .root
-            .iter()
-            .chain(&site.ice)
+            .installations()
             .filter_map(Card::rezzed_text)
             .chain(text.filter(|_| !ice.rezzed))
         {

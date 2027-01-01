@@ -225,8 +225,8 @@ fn hosted_exchange_records_both_destinations_under_one_public_event() {
     let guest = hidden.uid;
     hidden.host = Some(center);
     s.root.push(hidden);
-    // Metamorph may choose only server roots and defending ice. Tāo may
-    // also move a hosted bioroid to an eligible partner's slot.
+    // Both abilities can swap installed ice. Only Eli can legally take
+    // Viktor's place on Awakening Center. Metamorph also excludes itself.
     let mut probe = g.clone();
     let source = probe
         .server("archives")
@@ -247,7 +247,10 @@ fn hosted_exchange_records_both_destinations_under_one_public_event() {
         .unwrap();
     let targets = probe.actions();
     assert!(targets.contains(&Action::Select(defender)));
-    assert!(!targets.contains(&Action::Select(guest)));
+    assert!(targets.contains(&Action::Select(guest)));
+    assert!(!targets.contains(&Action::Select(source)));
+    probe.apply(Action::Select(guest)).unwrap();
+    assert_eq!(probe.actions(), [Action::Select(defender)]);
     let ids = [g.uid(guest), g.uid(defender), g.uid(center)];
     let mut t = Table::new(ManualMatch::opened(g));
     t.step(Action::Run("hq".into()));

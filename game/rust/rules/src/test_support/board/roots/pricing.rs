@@ -118,11 +118,32 @@ fn recstudio_counts_both_hosted_cards_on_top_of_encryption_protocol() {
     finish(&mut b);
     let price = piece(&b, host).id.card().trash.unwrap() + 7;
     b.run(&server);
-    through(&mut b, |b| {
-        b.offers().iter().any(|a| a["access"] == "trash")
-    });
+    let pick = |uid| Action::Encounter(crate::run::Choice::Root(uid));
+    through(&mut b, |b| b.game.actions().contains(&pick(host)));
+    let actions = b.game.actions();
+    for uid in [host, pad, agenda] {
+        assert_eq!(actions.iter().filter(|a| **a == pick(uid)).count(), 1);
+    }
+    choose_action(&mut b, pick(host));
     assert_eq!(b.game.accessed_card(), Some(host));
     b.choose(|a| a["access"] == "trash");
+    // Unlike a root-wide trash, only the accessed card was trashed by
+    // the Runner. Its children leave by game rule and cannot be accessed.
+    let trashes: Vec<_> = b
+        .game
+        .activity()
+        .events
+        .iter()
+        .filter_map(|e| match &e.fact {
+            crate::Occurrence::Trash { card, by, .. } => Some((card.uid, *by)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(trashes.len(), 3);
+    assert!(trashes.contains(&(host, Some(Runner))));
+    for child in [pad, agenda] {
+        assert!(trashes.contains(&(child, None)));
+    }
     finish(&mut b);
     assert_eq!(b.game.runner.credits, 20 - price);
     assert_eq!(b.accesses, [server]);
@@ -166,15 +187,19 @@ fn a_hosted_agenda_is_still_installed_for_an_explicit_non_ice_access() {
         b.game.actions().contains(&Action::Select(host))
     });
     assert!(run.game.actions().contains(&Action::Select(other)));
-    assert!(!run.game.actions().contains(&Action::Select(agenda)));
+    assert!(run.game.actions().contains(&Action::Select(agenda)));
+    choose_action(&mut run, Action::Select(agenda));
+    finish(&mut run);
+    assert_eq!(run.accesses, [site(&run, host)]);
+    assert!(installed(&run, agenda) && run.game.runner.scored.is_empty());
 
     play(&mut b, gambit);
-    assert!(!b.game.actions().contains(&Action::Select(agenda)));
+    assert!(b.game.actions().contains(&Action::Select(agenda)));
     assert!(b.game.actions().contains(&Action::Select(other)));
 }
 
 #[test]
-fn shuffling_the_root_into_rd_trashes_its_hosted_cards_only_once() {
+fn shuffling_the_root_into_rd_moves_the_host_and_its_guest_once_each() {
     let mut b = table();
     let host = live(&mut b, "full_immersion_recstudio", "new");
     let destination = format!("host/{}", b.game.uid(host));
@@ -186,18 +211,14 @@ fn shuffling_the_root_into_rd_trashes_its_hosted_cards_only_once() {
     b.choose(|a| a["kind"] == "play" && a["card"] == handle);
     b.choose(|a| a["mode"] == "remote1");
     through(&mut b, |b| b.game.actions().contains(&Action::Answer(true)));
-    let i = b
-        .game
-        .actions()
-        .iter()
-        .position(|a| *a == Action::Answer(true))
-        .unwrap();
-    b.choose_index(i, None);
+    choose_action(&mut b, Action::Answer(true));
     finish(&mut b);
-    assert!(has(&b.game.corp.deck, host));
+    for uid in [host, agenda] {
+        assert_eq!(b.game.corp.deck.iter().filter(|p| p.uid == uid).count(), 1);
+        assert!(!has(&b.game.corp.discard, uid));
+        assert!(piece(&b, uid).host.is_none());
+    }
     assert!(installed(&b, other));
-    assert!(has(&b.game.corp.discard, agenda));
-    assert!(!has(&b.game.corp.deck, agenda));
     assert!(b.accesses.is_empty());
 }
 

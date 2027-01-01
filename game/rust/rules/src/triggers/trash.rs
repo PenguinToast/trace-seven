@@ -19,15 +19,9 @@ impl Game {
         retained: Option<&mut Vec<BatchObserver>>,
     ) -> Vec<CorpInstruction> {
         use Event::*;
-        let installed = self
-            .servers
-            .iter()
-            .find(|s| s.installations().any(|p| p.uid == uid));
+        let installed = self.servers.iter().find(|s| s.has_installation(uid));
         let (origin, content) = if let Some(site) = installed {
-            (
-                Some(site.id.as_str()),
-                site.root_cards().any(|p| p.uid == uid),
-            )
+            (Some(site.id.as_str()), site.in_root(uid))
         } else if self.corp.hand.iter().any(|p| p.uid == uid) {
             (Some("hq"), true)
         } else if self.corp.deck.iter().any(|p| p.uid == uid) {
@@ -49,8 +43,7 @@ impl Game {
         // A local observer can watch either player trash an installation.
         if let Some(site) = installed {
             instructions.extend(
-                site.root
-                    .iter()
+                site.non_ice()
                     .filter(|p| p.rezzed && self.matches_trigger(p, InstalledCorpTrashHere))
                     .map(|p| CorpInstruction::new(p.uid, InstalledCorpTrashHere)),
             );
@@ -144,7 +137,7 @@ impl Game {
             .chain(agendas)
             .chain(departing.filter(|p| p.rezzed))
         {
-            let here = local.is_some_and(|s| s.root.iter().any(|p| p.uid == card.uid));
+            let here = local.is_some_and(|s| s.has_installation(card.uid));
             for (eligible, event) in [
                 (first, FirstCorpCardTrashedByRunner),
                 (first_installed, FirstInstalledCorpTrash),

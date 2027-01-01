@@ -180,7 +180,7 @@ impl Game {
     fn runner_point_taxes(&self) -> impl Iterator<Item = (&Piece, i16)> {
         self.servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(crate::Server::non_ice)
             .filter(|p| p.rezzed)
             .flat_map(move |p| {
                 definition(p.id)
@@ -256,7 +256,7 @@ impl Game {
     pub(crate) fn faceup_points(&self) -> i16 {
         self.servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(crate::Server::non_ice)
             .filter(|p| p.faceup && p.id.card().kind == crate::Kind::Agenda)
             .filter_map(|p| p.id.card().points)
             .sum()

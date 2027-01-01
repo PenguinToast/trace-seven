@@ -58,7 +58,7 @@ impl Game {
     pub(crate) fn location_before_move(&self, uid: Uid) -> Location {
         let contains = |pieces: &[Piece]| pieces.iter().any(|p| p.uid == uid);
         for server in &self.servers {
-            if contains(&server.root) || contains(&server.ice) {
+            if server.has_installation(uid) {
                 return Location::Installed(Some(server.id.clone()));
             }
         }

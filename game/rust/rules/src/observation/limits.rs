@@ -48,9 +48,10 @@ pub(super) fn visible<'a>(
             Usage::AgendaOpCredit => g.this_turn.agenda_op_credit,
             Usage::AgendaCounter if p.agenda == 0 && p.used != Some(g.serial) => return None,
             Usage::Source | Usage::AgendaCounter => p.used == Some(g.serial),
-            Usage::RootInstall => g.servers.iter().any(|s| {
-                g.this_turn.installed_roots.contains(&s.id) && s.root.iter().any(|q| q.uid == p.uid)
-            }),
+            Usage::RootInstall => g
+                .servers
+                .iter()
+                .any(|s| g.this_turn.installed_roots.contains(&s.id) && s.in_root(p.uid)),
             Usage::Tag => g.this_turn.received_tag,
             Usage::CoreDamage => g.runner_state.this_turn.first_core == Some(g.serial),
             Usage::FactionTrash => {

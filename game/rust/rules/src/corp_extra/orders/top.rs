@@ -15,10 +15,8 @@ pub(super) fn begin(g: &mut Game, source: Uid, count: u8) -> Result<()> {
     resume(g, source, count, handles)
 }
 
-fn legal(g: &Game, p: &Piece) -> bool {
-    p.id.card().kind == Kind::Operation
-        && g.operation_cost(p.id) <= g.corp.credits
-        && definition(p.id).is_some_and(|d| g.play_restriction(d, true).is_none())
+fn legal(g: &Game, count: u8, p: &Piece) -> bool {
+    Grant::operation(g, CorpEffect::Orders(PlayTopOperations(count)), p).is_some()
 }
 
 fn discard(g: &mut Game, handles: &[u64]) -> Result<()> {
@@ -38,7 +36,7 @@ pub(crate) fn resume(g: &mut Game, source: Uid, count: u8, mut handles: Vec<u64>
     }
     if !top
         .iter()
-        .any(|p| handles.contains(&p.handle) && legal(g, p))
+        .any(|p| handles.contains(&p.handle) && legal(g, count, p))
     {
         return discard(g, &handles);
     }
@@ -84,7 +82,7 @@ pub(super) fn options(g: &Game, source: Uid, count: u8, out: &mut Vec<Action>) {
         .deck
         .iter()
         .take(count.into())
-        .filter(|p| handles.contains(&p.handle) && legal(g, p))
+        .filter(|p| handles.contains(&p.handle) && legal(g, count, p))
         .collect();
     offered.sort_by_key(|p| p.id.name());
     out.extend(offered.into_iter().map(|p| Action::Select(p.uid)));
@@ -100,26 +98,13 @@ pub(super) fn choose(g: &mut Game, source: Uid, count: u8, action: Action) -> Re
     let Action::Select(uid) = action else {
         return Err("Choose an operation");
     };
-    let p = g
-        .corp
+    g.corp
         .deck
         .iter()
         .take(count.into())
         .find(|p| p.uid == uid && handles.contains(&p.handle))
         .ok_or("Missing operation")?;
-    let print = p.id;
-    if !legal(g, p) {
-        return Err("Cannot play this operation");
-    }
-    let played = crate::Source::from(p);
-    g.start_granted_play(uid);
-    let cost = g.operation_cost(print);
-    crate::pay::play(g, played, cost)?;
-    if definition(print).is_some_and(|d| d.variable_play_cost()) {
-        choose_amount(g, uid)
-    } else {
-        play(g, uid, None)
-    }
+    g.play_granted_operation(uid, CorpEffect::Orders(PlayTopOperations(count)))
 }
 
 pub(super) fn pending_price(g: &Game, uid: Uid) -> bool {

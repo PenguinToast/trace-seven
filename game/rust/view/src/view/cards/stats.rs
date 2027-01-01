@@ -273,11 +273,7 @@ pub fn sample(g: &Game) -> Vec<Card> {
         .map(|side| &g.player(side).identity)
         .into_iter()
         .chain(&g.rig)
-        .chain(
-            g.servers
-                .iter()
-                .flat_map(|site| site.ice.iter().chain(&site.root)),
-        )
+        .chain(g.corp_targets())
         .map(|p| Card::capture(g, p))
         .collect()
 }

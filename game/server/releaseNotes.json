@@ -3113,5 +3113,14 @@
     "changes": [
       "When an ability lets you choose any installed ice, you can now choose ice hosted on another card, even if it isn’t protecting a server."
     ]
+  },
+  {
+    "id": "swaps-and-granted-plays",
+    "title": "Ice swaps and play costs",
+    "changes": [
+      "When swapping installed ice, you can now choose hosted ice if both cards can occupy their new positions.",
+      "When you breach a server, you can now access cards hosted in its root.",
+      "When another card lets you play an operation or event, the choice now shows the credits and extra clicks you still need to pay."
+    ]
   }
 ]

@@ -150,7 +150,7 @@ pub enum Requirement {
     DuringRunOn(&'static str),
     OutsideRun,
     AfterOperation,
-    MinimumInstalledIce(u8, &'static str),
+    IceExchange,
     LocalRunWithoutClicks,
     LocalRunWithTag,
     HeldCredits(i16),

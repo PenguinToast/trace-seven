@@ -105,6 +105,19 @@ impl BreakPayment {
 }
 
 impl Game {
+    /// The signed action and portable selector project the same granted
+    /// play. The granting copy is rebound separately in each projection.
+    pub fn grant_commitment(&self, action: &Action) -> Option<(Uid, impl Serialize + use<>)> {
+        let (source, card, quote) = self.granted_pick(action)?;
+        let rule = crate::definition(card.id)?;
+        let additional = if quote.grant.waive_additional() {
+            None
+        } else {
+            Additional::for_play(rule)
+        };
+        Some((source, (card.id, quote, additional)))
+    }
+
     pub fn payment_v1(&self) -> Option<impl Serialize + '_> {
         let pending = self.funding.as_ref()?;
         if let Some(card) = pending.detached_event() {

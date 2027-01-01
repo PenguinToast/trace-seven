@@ -57,3 +57,24 @@ test('A short live receipt retains the public set-aside cause. A trash without a
   assert.equal(accessLoss(a, v, [trash], after('duplicate')), undefined)
   assert.equal(accessLoss(a, v, [trash], after(card.uid)), trash)
 })
+
+test('Breach follows the exact installed child in a root, including on R&D, until its host leaves', () => {
+  for (const [from, parent, id] of [['remote1', 'worlds_plaza', 'pad_campaign'], ['rd', 'awakening_center', 'eli_1_0']]) {
+    const focus = { uid: 'child', id }
+    const accessing = { from, id, index: 1 }
+    const host = { uid: 'host', id: parent, hosted: [{ uid: focus.uid, hostedState: 'installed' as const }] }
+    const server = { id: from, label: from, root: [host], ice: [] }
+    const view: View = { ...hand(1), focus, accessing, servers: [server],
+      events: [{ kind: 'run', side: 'runner', at: 1, access: accessing }] }
+    const access = runnerAccess(view)
+    assert(access)
+    assert.equal(access.zone, 'installed')
+    assert(staysAtSource(access, view, view, []))
+    const other = { ...host, hosted: [{ ...focus, uid: 'other', hostedState: 'installed' as const }] }
+    const changed = { ...view, servers: [{ ...server, root: [other] }] }
+    assert(!staysAtSource(access, view, changed, []))
+    assert.equal(runnerAccess(changed)?.zone, from === 'rd' ? 'deck' : undefined)
+    const held = { ...host, hosted: [{ uid: focus.uid, hostedState: 'held' as const }] }
+    assert(!staysAtSource(access, view, { ...view, servers: [{ ...server, root: [held] }] }, []))
+  }
+})

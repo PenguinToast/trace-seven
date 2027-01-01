@@ -133,8 +133,7 @@ pub(super) fn begin_at(g: &mut Game, source: Uid, mut bid: Bid) -> Result<()> {
     }
     if let Some(server) = g.active_run().and_then(|run| g.server(&run.server)) {
         for modifier in server
-            .root
-            .iter()
+            .non_ice()
             .filter(|p| p.rezzed)
             .filter_map(|p| definition(p.id))
             .flat_map(|d| d.modifiers)

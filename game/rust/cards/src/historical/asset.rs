@@ -495,10 +495,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     ..Offer::new(Key("Swap two pieces of ice?"))
                 },
             )
-            .requires(Requirement::MinimumInstalledIce(
-                2,
-                "Install at least 2 pieces of ice.",
-            ))],
+            .requires(Requirement::IceExchange)],
             ..Definition::EMPTY
         },
     ),

@@ -1116,7 +1116,7 @@ pub(super) fn choice(
                 && let Some(d) = definition(ice.id)
             {
                 let first = ice.advancement == 0
-                    && g.local_modifiers(ice, true)
+                    && g.local_modifiers(ice, crate::Server::protects)
                         .any(|m| matches!(m, trace7_cards::Modifier::AdvancedIceStrengthHere(_)));
                 let useful = d
                     .modifiers

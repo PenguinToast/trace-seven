@@ -221,8 +221,7 @@ impl Game {
                 .iter_mut()
                 .find(|s| s.id == lane)
                 .and_then(|s| {
-                    s.root
-                        .iter_mut()
+                    s.peers_mut(None)
                         .find(|p| prize.map_or(p.id.card().kind == Kind::Agenda, |id| p.id == id))
                 })
                 .ok_or("Missing raid target")?;

@@ -75,6 +75,20 @@ optional effects. Declining leaves those counters in place. Phật Gioan Baotixi
 up to two as part of an instruction and still deals damage at zero.
 Compulsory decay and counter placement also remain instructions.
 
+### When another effect plays a card
+
+A [grant](rules/src/play/grant.rs) supplies the basic action. Its
+remaining terms distinguish waiving the basic click, waiving additional
+costs and waiving all costs. A Double can still cost one click. A waiver
+of additional costs alone still charges the play price. A later X or a
+choice of sacrifice can leave part of the charge open. Print the fixed
+part once, sign the actual terms and use the same quote for execution.
+
+The caller decides which copies can be chosen, whether the player may
+pass, when to shuffle and where to return. Preserve the grant's cleanup
+instruction even on a free play. [Outcome checks](rules/src/corp_extra/tests/grants.rs)
+cover both seats, exact funds, refusal and a later sacrifice.
+
 ### Which costs can be refused
 
 An instruction can be compulsory even when it has a regular price. An

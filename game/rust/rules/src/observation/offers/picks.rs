@@ -267,14 +267,6 @@ impl Offer {
                 }
                 purpose
             }
-            // The grant covers the first click. The operation's
-            // price and any additional clicks still apply.
-            CorpEffect::SelectCards(Selection::GrantedPlay) => {
-                let print = g.piece(uid)?.id;
-                self.credit_cost = i64::from(g.operation_cost(print));
-                self.click_cost = i64::from(g.play_clicks(print).saturating_sub(1));
-                purpose
-            }
             CorpEffect::Orders(Orders::OptionalPlaceAnywhere(n) | Orders::PlaceAnywhere(n)) => {
                 self.interaction = Some(Interaction::PlaceAdvancement(n));
                 purpose

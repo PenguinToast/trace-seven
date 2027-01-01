@@ -51,7 +51,7 @@ impl Game {
             && !target.faceup
             && self.installed().any(|p| p.uid == target.uid)
             && !self
-                .local_modifiers(target, target.id.card().kind == Kind::Ice)
+                .local_modifiers(target, crate::Server::has_installation)
                 .any(|m| matches!(m, Modifier::NoExposeHere))
     }
 
@@ -84,7 +84,7 @@ impl Game {
         let guards: Vec<_> = self
             .servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(crate::Server::non_ice)
             .filter(|p| {
                 !self.suppressed(p.uid)
                     && definition(p.id).is_some_and(|d| {

@@ -31,11 +31,7 @@ impl Game {
         } else if side == Side::Runner && p.faceup && self.rig.iter().any(|q| q.uid == uid) {
             Place::Rig
         } else if side == Side::Corp && p.rezzed {
-            Place::Root(
-                self.servers
-                    .iter()
-                    .position(|s| s.root.iter().any(|q| q.uid == uid))?,
-            )
+            Place::Root(self.servers.iter().position(|s| s.in_root(uid))?)
         } else {
             return None;
         };
@@ -44,7 +40,7 @@ impl Game {
             .hosted
             .iter()
             .chain(&self.rig)
-            .chain(self.servers.iter().flat_map(|s| &s.root))
+            .chain(self.servers.iter().flat_map(crate::Server::children))
             .any(|p| p.host == Some(uid))
             || state
                 .turn_effects

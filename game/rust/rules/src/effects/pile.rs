@@ -1,6 +1,7 @@
 //! A grouped pick records physical copies. Commit the entire group before
 //! notifying trash observers. Exposures are separate, ordered events.
 use super::*;
+use crate::play::grant::Grant;
 use cards::orders::RezWaiver;
 use cards::selection::RunnerPile::{self, *};
 pub(super) mod batch;
@@ -77,39 +78,16 @@ pub(crate) fn event_batch(g: &Game, selected: &[Action]) -> Option<Vec<PrintId>>
     Some(names)
 }
 
-/// Card effects waive the basic play action. Additional clicks and
-/// payments still apply unless the granting text explicitly waives them.
-fn granted_event(g: &Game, p: &Piece, free: bool) -> Option<(u8, i16)> {
-    if p.id.card().kind != Kind::Event {
-        return None;
-    }
-    let clicks = if free {
-        0
-    } else {
-        g.play_clicks(p.id).saturating_sub(1)
-    };
-    if !g.can_play_with_costs(p, clicks, free) {
-        return None;
-    }
-    let price = if free {
-        0
-    } else {
-        runner::discount::event_offer(g, p)?
-    };
-    Some((clicks, price))
-}
-
-fn play_event(g: &mut Game, uid: Uid, free: bool) -> Result<()> {
-    let (clicks, _) = g
-        .piece(uid)
-        .and_then(|p| granted_event(g, p, free))
+fn play_event(g: &mut Game, uid: Uid, rule: RunnerPile) -> Result<()> {
+    let quote = Grant::pile(rule)
+        .and_then(|grant| grant.event(g, g.piece(uid)?))
         .ok_or("Cannot play event")?;
     g.start_granted_play(uid);
-    if clicks > 0 {
-        g.spend(Runner, clicks)?;
+    if quote.clicks > 0 {
+        g.spend(Runner, quote.clicks)?;
     }
     let from = g.location_before_move(uid);
-    if free {
+    if quote.grant.free() {
         let mut card = g.take(uid)?;
         card.host = None;
         return g.play_with_costs(card, None, true, from);
@@ -132,7 +110,9 @@ fn can_offer_event(g: &Game, p: &Piece) -> bool {
         && definition(host.id)
             .and_then(|d| d.event_supply)
             .is_some_and(|s| host.virus >= s.viruses)
-        && granted_event(g, p, false).is_some()
+        && Grant::pile(PlayHeld)
+            .and_then(|grant| grant.event(g, p))
+            .is_some()
 }
 
 fn available(g: &Game, rule: RunnerPile) -> impl Iterator<Item = &Piece> {
@@ -248,7 +228,9 @@ fn available(g: &Game, rule: RunnerPile) -> impl Iterator<Item = &Piece> {
             PlayHeld => can_offer_event(g, p),
             ExtraEvent | ReplayEvent { .. } => {
                 !p.id.card().has_subtype("priority")
-                    && granted_event(g, p, matches!(rule, ReplayEvent { free: true })).is_some()
+                    && Grant::pile(rule)
+                        .and_then(|grant| grant.event(g, p))
+                        .is_some()
             }
             TakeHeld | ShuffleHeld(_) => p.host == Some(g.runner.identity.uid) && !p.faceup,
             ExpiringInstall => g.runner_state.expiring_installs.contains(&p.uid),
@@ -815,10 +797,9 @@ pub(super) fn resolve(g: &mut Game, source: Uid, rule: RunnerPile, action: Actio
         Action::Select(uid) if offered(g, source, rule).any(|p| p.uid == uid) => match rule {
             PlayHeld => {
                 g.clear_viruses(source)?;
-                play_event(g, uid, false)
+                play_event(g, uid, rule)
             }
-            ExtraEvent => play_event(g, uid, false),
-            ReplayEvent { free } => play_event(g, uid, free),
+            ExtraEvent | ReplayEvent { .. } => play_event(g, uid, rule),
             OmitStartingCard => Err("Expected a directive"),
             ExposeOptional => g.expose(uid),
             ReturnUnrezzed(_) => g.return_to_hand(uid).map(|_| ()),

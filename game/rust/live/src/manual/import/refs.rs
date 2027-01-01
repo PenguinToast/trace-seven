@@ -9,15 +9,14 @@ use trace7_rules::{
 
 fn slot<'g>(g: &'g Game, reference: &Value) -> Option<&'g Piece> {
     let server = g.server(reference.get("server")?.as_str()?)?;
-    let cards = match reference.get("zone")?.as_str()? {
-        "ice" => &server.ice,
-        "root" => &server.root,
-        _ => return None,
-    };
     let index = usize::try_from(reference.get("position")?.as_u64()?)
         .ok()?
         .checked_sub(1)?;
-    cards.iter().filter(|p| p.host.is_none()).nth(index)
+    match reference.get("zone")?.as_str()? {
+        "ice" => server.ice.get(index),
+        "root" => server.root_slots().nth(index),
+        _ => None,
+    }
 }
 
 /// A print choice must not discard a recorded physical identity.

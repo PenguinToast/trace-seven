@@ -13,7 +13,7 @@ pub fn menu(g: &Game, source: Uid) -> Option<&'static Menu> {
 pub fn limit(g: &Game, source: Uid, progress: Progress) -> Option<u8> {
     match (menu(g, source)?.count, progress) {
         (Count::MoreIfOnlyAsset { maximum, .. }, Progress::First) => {
-            let other = g.servers.iter().flat_map(|s| &s.root).any(|p| {
+            let other = g.servers.iter().flat_map(crate::Server::non_ice).any(|p| {
                 p.uid != source
                     && p.rezzed
                     && !g.suppressed(p.uid)
@@ -81,7 +81,7 @@ pub(super) fn offer(g: &mut Game, source: Uid, progress: Progress) -> Result<()>
                 .iter()
                 .filter(|s| {
                     !crate::run::central(&s.id)
-                        && s.root_cards().next().is_some()
+                        && s.root_slots().next().is_some()
                         && !s.ice.is_empty()
                 })
                 .count();

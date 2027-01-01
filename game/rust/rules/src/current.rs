@@ -197,7 +197,7 @@ impl Game {
             .iter()
             .filter(|s| !crate::run::central(&s.id))
             .filter_map(|s| {
-                let uid = s.root.first().or(s.ice.first())?.uid;
+                let uid = s.occupants().next()?.uid;
                 (!self.selected.contains(&uid)).then_some((s, uid))
             })
     }

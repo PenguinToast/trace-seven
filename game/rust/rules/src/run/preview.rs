@@ -63,8 +63,7 @@ impl Game {
             let p = site.ice.get(position - 1)?;
             let intervenes = toll::runner_approach(self, p.uid).is_some()
                 || site
-                    .root
-                    .iter()
+                    .non_ice()
                     .any(|p| p.rezzed && self.matches_trigger(p, Event::ApproachIce));
             if before_faceup && (p.rezzed || intervenes) {
                 (Window::Inward, None)

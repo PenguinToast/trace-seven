@@ -175,7 +175,7 @@ fn smart_approach_does_not_commit_an_early_answer_until_both_players_pass() {
 }
 
 #[test]
-fn a_hosted_bioroid_is_neither_a_root_slot_nor_protecting_ice() {
+fn yagi_uda_cannot_replace_a_hosted_bioroid_with_an_ordinary_ice() {
     for protecting in [false, true] {
         let mut g = table();
         let mut agenda = g.corp.deck.pop().unwrap();
@@ -241,10 +241,86 @@ fn a_hosted_bioroid_is_neither_a_root_slot_nor_protecting_ice() {
         let g = restore(&g);
         let hq = g.server("hq").unwrap();
         assert_eq!(hq.ice[0].uid, wall);
-        assert_eq!(hq.root_cards().map(|p| p.uid).collect::<Vec<_>>(), [host]);
+        assert_eq!(hq.root_slots().map(|p| p.uid).collect::<Vec<_>>(), [host]);
         assert_eq!(g.piece(eli).unwrap().host, Some(host));
         assert_eq!(g.piece(source).unwrap().agenda, 0);
     }
+}
+
+#[test]
+fn yagi_uda_preserves_the_host_and_offers_the_exit_once() {
+    let mut g = table();
+    let mut agenda = g.corp.deck.pop().unwrap();
+    agenda.id = id("project_yagi_uda").unwrap();
+    agenda.agenda = 1;
+    let source = agenda.uid;
+    g.corp.scored.push(agenda);
+    let center = install(&mut g, "awakening_center");
+    let old = crate::test_support::hosted_ice(&mut g, center, "eli_1_0", false);
+    g.corp.hand[0].id = id("viktor_1_0").unwrap();
+    g.corp.hand[1].id = id("ice_wall").unwrap();
+    let next = g.corp.hand[0].uid;
+    let credits = g.corp.credits;
+    g.apply(Action::Run("hq".into())).unwrap();
+    g.apply(Action::Continue).unwrap();
+    g.apply(Action::Ability {
+        uid: source,
+        index: 0,
+    })
+    .unwrap();
+    assert_eq!(g.actions(), [Action::Select(old)]);
+    g.apply(Action::Select(old)).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.actions(), [Action::Select(next)]);
+    assert!(view(&g, Runner, &[])["pickHintMessage"].is_null());
+    g.apply(Action::Select(next)).unwrap();
+    let g = restore(&g);
+    assert_eq!(g.side, Runner);
+    assert_eq!(g.corp.credits, credits);
+    assert_eq!(g.piece(source).unwrap().agenda, 0);
+    assert_eq!(g.piece(next).unwrap().host, Some(center));
+    assert!(!g.piece(next).unwrap().rezzed);
+    assert!(g.corp.hand.iter().any(|p| p.uid == old && p.host.is_none()));
+    assert!(g.server("hq").unwrap().ice.is_empty());
+    assert!(g.server("hq").unwrap().in_root(next));
+    for exit in [false, true] {
+        let mut branch = restore(&g);
+        branch.apply(Action::Answer(exit)).unwrap();
+        assert_eq!(branch.run.is_none(), exit);
+        assert_eq!(branch.piece(source).unwrap().agenda, 0);
+        assert!(branch.apply(Action::Answer(exit)).is_err());
+    }
+}
+
+#[test]
+fn daruma_and_advancement_instructions_distinguish_the_root_from_its_protection() {
+    let mut g = table();
+    let center = install(&mut g, "awakening_center");
+    let first = crate::test_support::hosted_ice(&mut g, center, "eli_1_0", true);
+    let other = install(&mut g, "awakening_center");
+    let mut remote = Server::new("remote1".into());
+    remote
+        .root
+        .push(g.server_mut("hq").unwrap().root.pop().unwrap());
+    g.servers.push(remote);
+    let second = crate::test_support::hosted_ice(&mut g, other, "viktor_1_0", true);
+    let wall = install(&mut g, "ice_wall");
+    g.corp.hand[0].id = id("eli_1_0").unwrap();
+    g.apply(Action::Run("hq".into())).unwrap();
+    // The other server's hosted ice is in its root. Daruma's HQ
+    // alternative expressly allows only agendas, assets and upgrades.
+    assert_eq!(
+        root_replacements(&g, first)
+            .map(|p| p.uid)
+            .collect::<Vec<_>>(),
+        [second]
+    );
+    let mut roots = Vec::new();
+    options(&g, center, AdvanceRoot, &mut roots);
+    assert_eq!(roots, [Action::Select(center), Action::Select(first)]);
+    let mut defending = Vec::new();
+    options(&g, center, AdvanceProtectingIce, &mut defending);
+    assert_eq!(defending, [Action::Select(wall)]);
 }
 
 #[test]

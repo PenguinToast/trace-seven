@@ -123,7 +123,7 @@ impl Preset {
                     }
                     for id in site.root {
                         if let Some(p) = take(&mut g.corp.deck, id) {
-                            server.root.push(p);
+                            server.store_installation(p);
                         }
                     }
                 }
@@ -318,7 +318,7 @@ impl Game {
                         .ok_or("Missing system server")?;
                     if id.card().kind == Kind::Agenda {
                         if super::run::central(lane)
-                            || site.root.iter().any(|p| p.id.card().kind != Kind::Upgrade)
+                            || site.root_slots().any(|p| p.id.card().kind != Kind::Upgrade)
                         {
                             return Err("Invalid system location");
                         }
@@ -326,7 +326,7 @@ impl Game {
                     } else {
                         piece.rezzed = true;
                     }
-                    site.root.push(piece);
+                    site.store_installation(piece);
                 }
                 _ => return Err("Invalid system location"),
             }

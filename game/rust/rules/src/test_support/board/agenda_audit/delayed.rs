@@ -294,7 +294,7 @@ fn swapped_ice_preserves_the_distinction_between_server_and_copy_expiry() {
             lease(&mut b, "rd", &[target]);
         }
         assert!(piece(&b, target).rezzed);
-        crate::runner::exchange(&mut b.game, target, other).unwrap();
+        crate::runner::exchange(&mut b.game, crate::Side::Corp, target, other).unwrap();
         assert_eq!(b.game.server("hq").unwrap().ice[0].uid, target);
         end(&mut b);
         if print == LAB && offered(&b, other) {

@@ -189,19 +189,24 @@ pub(super) fn score(
 }
 
 fn hidden_slot(game: &trace7_live::manual::Game, target: Source) -> Value {
-    for s in &game.servers {
-        for (zone, pieces) in [("ice", &s.ice), ("root", &s.root)] {
-            if let Some(i) = pieces
-                .iter()
-                .position(|p| p.uid == target.uid && p.handle == target.handle)
-            {
+    if game
+        .piece(target.uid)
+        .is_some_and(|p| p.handle == target.handle)
+    {
+        for s in &game.servers {
+            if let Some(number) = s.installation_number(target.uid) {
                 let server = match s.id.strip_prefix("remote") {
                     Some(n) => json!({"key":"Server {n}","args":{"n":n}}),
                     None => site(&s.id),
                 };
+                let zone = if target.print.card().kind == Kind::Ice {
+                    "ice"
+                } else {
+                    "root"
+                };
                 return pair(
                     server,
-                    json!({"key":format!("{zone} {{0}}"),"args":{"0":i+1}}),
+                    json!({"key":format!("{zone} {{0}}"),"args":{"0":number}}),
                 );
             }
         }
