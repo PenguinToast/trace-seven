@@ -34,7 +34,7 @@ impl Game {
             .iter()
             .any(|p| p.uid == uid && p.id.card().kind != crate::Kind::Operation)
             || self.runner_state.held_install.contains(&uid)
-            || self.runner_state.reserved.iter().any(|&(_, t)| t == uid)
+            || self.reserve_origin(uid).is_some()
         {
             return true;
         }

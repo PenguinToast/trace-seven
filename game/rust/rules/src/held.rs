@@ -383,6 +383,78 @@ mod tests {
     }
 
     #[test]
+    fn the_previous_identity_keeps_its_set_aside_group_private_across_reopen() {
+        let mut g = opening(
+            "ayla_bios_rahim_simulant_specialist",
+            "history:standard-reign_and_reverie:",
+        );
+        let source = g.runner.identity.uid;
+        let original = g.hosted.iter().map(|p| p.uid).collect::<Vec<_>>();
+        for &uid in &original[..2] {
+            g.apply(Action::Select(uid)).unwrap();
+        }
+        g.apply(Action::Keep).unwrap();
+        g.apply(Action::Keep).unwrap();
+        g.phase = Phase::Action;
+        g.side = Side::Runner;
+        g.active = Side::Runner;
+        g.runner.clicks = 4;
+        g.runner.hand[0].id = id("rebirth").unwrap();
+        let event = g.runner.hand[0].uid;
+        let play = g
+            .actions()
+            .into_iter()
+            .find(|a| matches!(a, Action::Play { uid, .. } if *uid == event))
+            .unwrap();
+        g.apply(play).unwrap();
+        let next = id("ele_smoke_scovak_cynosure_of_the_net").unwrap();
+        let choose = Action::Name(next);
+        assert!(g.actions().contains(&choose));
+        for mut branch in [g.clone(), restore(&g)] {
+            branch.apply(choose.clone()).unwrap();
+            // Model the incoming save while the writer is gated on this reader.
+            for card in std::mem::take(&mut branch.hosted) {
+                branch.reserve_runner_card(source, card);
+            }
+            let branch = restore(&branch);
+            assert_eq!(branch.runner.identity.id, next);
+            assert!(branch.piece(source).is_none());
+            assert!(
+                branch
+                    .stored_cards(branch.runner.identity.uid)
+                    .next()
+                    .is_none()
+            );
+            assert_eq!(branch.checked_inventory(&g), g.checked_inventory(&g));
+            let aside = original[2..]
+                .iter()
+                .map(|&uid| (source, uid))
+                .collect::<Vec<_>>();
+            assert_eq!(branch.runner_state.reserved, aside);
+            for &(_, uid) in &aside {
+                let p = branch.piece(uid).unwrap();
+                assert!(branch.is_set_aside(uid) && !p.faceup && p.host.is_none());
+                assert!(branch.public_piece(uid).is_none());
+            }
+            let own = view(&branch, Side::Runner, &[]);
+            let peer = view(&branch, Side::Corp, &[]);
+            let cards = |v: &serde_json::Value| {
+                v["runner"]["other"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|p| p["otherZone"] == "aside")
+                    .cloned()
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(cards(&own).len(), 4);
+            assert!(cards(&own).iter().all(|p| p["id"] == "sure_gamble"));
+            assert!(!peer.to_string().contains("sure_gamble"));
+            assert!(!branch.actions().contains(&choose));
+        }
+    }
+
+    #[test]
     fn a_saved_opening_choice_moves_distinct_held_cards_before_the_mulligan() {
         let mut g = opening("ayla_bios_rahim_simulant_specialist", "starter");
         assert!(g.runner.hand.is_empty());
@@ -618,6 +690,10 @@ mod tests {
             .collect();
         assert_eq!(others.len(), 4);
         g.apply(Action::Name(event)).unwrap();
+        let mut g = restore(&g);
+        assert_eq!(g.hosted[0].host, Some(g.runner.identity.uid));
+        let inventory = g.checked_inventory(&g);
+        assert_eq!(inventory, restore(&g).checked_inventory(&g));
         assert!(!g.actions().contains(&Action::Name(event)));
         for other in others {
             g.apply(other).unwrap();

@@ -230,6 +230,13 @@ once. A task returning, shuffling, installing or moving a set-aside batch
 owns that batch. An uninstalled card released from a host needs its own
 pending discard. Walk each remaining host link, including Runner cards
 attached to ice. A condition or held card can belong to a scored agenda.
+An identity in play can hold an opening supply. Check that exact copy
+even when another copy of its print exists. Neither a scored agenda
+nor an identity supplies an installation slot.
+Under [CR 4.8](https://rules.nullsignal.games/), a facedown set-aside
+group can outlast its source. Keep the original effect's physical
+reference with those cards. The new identity cannot claim the group.
+The Runner can inspect its cards. The Corp sees the count alone.
 An installed child needs a live installation or a pending host loss.
 
 Use [installed ice](rules/src/state/location.rs) for a choice of any ice,

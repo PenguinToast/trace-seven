@@ -173,6 +173,15 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ### Hosted cards, granted plays and turn state · January 1, 2027
 
+Run the native server suite with `TRACE7_WIRE_DIR` pointing to an
+empty, private directory to check every recorded decision in the suite.
+The default server test run skips the capture hook. Include the
+[private supplies](rust/rules/src/held.rs) in this check. Mako keeps
+the first named card through a save and takes four distinct remaining
+names. Ayla's set-aside group keeps its original source across an
+identity change. Check the physical copies, both seats and the absence
+of a second retrieval through the new identity.
+
 For [a hosted installation](rust/RESOLUTION.md#where-a-card-is-installed),
 test the location the instruction actually names. Eli on Awakening Center
 is in the root and does not protect the server. The earlier Project

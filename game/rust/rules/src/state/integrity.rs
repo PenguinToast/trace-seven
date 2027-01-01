@@ -30,6 +30,30 @@ mod tests {
     }
 
     #[test]
+    fn storage_follows_the_identity_in_play_and_cannot_install_on_it() {
+        let mut g = table();
+        let before = g.checked_inventory(&g);
+        let card = g.runner.deck.pop().unwrap();
+        let owner = g.runner.identity.uid;
+        g.place_stored(card, owner);
+        assert_eq!(g.checked_inventory(&g), before);
+
+        let mut installed = g.clone();
+        let mut program = installed.hosted.pop().unwrap();
+        program.id = id("corroder").unwrap();
+        installed.rig.push(program);
+        assert!(std::panic::catch_unwind(|| installed.checked_inventory(&g)).is_err());
+
+        // Even a second copy of the same print cannot hold the old supply.
+        let mut inactive = g.clone();
+        let mut replacement = inactive.runner.deck.pop().unwrap();
+        replacement.id = inactive.runner.identity.id;
+        std::mem::swap(&mut inactive.runner.identity, &mut replacement);
+        inactive.runner.removed.push(replacement);
+        assert!(std::panic::catch_unwind(|| inactive.checked_inventory(&g)).is_err());
+    }
+
+    #[test]
     fn suspended_batches_own_their_copies_until_release_and_only_their_own() {
         let g = table();
         let before = g.checked_inventory(&g);
@@ -83,6 +107,20 @@ impl Game {
     }
 
     fn check_attachments(&self) {
+        // Set-aside cards share a buffer with resolving events, but the
+        // group belongs to its originating effect even after that source
+        // leaves play. Each physical card belongs to only one such group.
+        let mut reserved = HashSet::new();
+        for &(_, uid) in &self.runner_state.reserved {
+            assert!(reserved.insert(uid), "Duplicate set-aside owner");
+            assert!(
+                self.runner
+                    .resolving
+                    .iter()
+                    .any(|p| p.uid == uid && p.host.is_none()),
+                "Missing set-aside card"
+            );
+        }
         for p in self.installed().chain(&self.hosted) {
             let Some(host) = p.host else { continue };
             let location = self.place(p.uid).expect("Missing attachment");
@@ -98,10 +136,15 @@ impl Game {
                 Place::InstalledOn(_) => false,
                 _ => panic!("Hosted card occupies a direct slot"),
             };
-            // A scored agenda can hold cards or conditions. An installed
-            // child, however, must end at a live installation. Check each
-            // edge, including those below a temporarily departed host.
-            if self.resolving_host_loss(host) || (stored && self.score_owner(host).is_some()) {
+            // An identity can hold an opening supply. Scored cards can
+            // also hold cards and conditions. Neither supplies an installed
+            // position. Identify each by its present zone and physical copy.
+            if self.resolving_host_loss(host)
+                || stored
+                    && (host == self.runner.identity.uid
+                        || host == self.corp.identity.uid
+                        || self.score_owner(host).is_some())
+            {
                 continue;
             }
             assert!(

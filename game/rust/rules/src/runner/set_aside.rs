@@ -1,9 +1,22 @@
-//! A faceup subset of the stack remains public while the Runner makes room.
-//! Return only the cards still held, after all install reactions resolve.
+//! Set-aside groups belong to the originating effect. The physical cards
+//! share a buffer with resolving events. Faceup groups are public.
 use super::{After, Choice, INVALID, Pending, ask, finish, install};
 use crate::{Action, Game, Kind, Piece, Result, Side::Runner, Uid, effects::Task};
 
 impl Game {
+    pub(crate) fn reserve_runner_card(&mut self, source: Uid, mut card: Piece) {
+        card.host = None;
+        self.runner_state.reserved.push((source, card.uid));
+        self.runner.resolving.push(card);
+    }
+
+    pub(crate) fn reserve_origin(&self, uid: Uid) -> Option<Uid> {
+        self.runner_state
+            .reserved
+            .iter()
+            .find_map(|&(source, card)| (uid == card).then_some(source))
+    }
+
     /// Total to return and total to remove. Partial picks stay set aside
     /// until the group commits, but an installed card has already left it.
     pub fn reserved_recycle_counts(&self, source: Uid, keep: u8) -> (u8, usize) {
@@ -37,8 +50,7 @@ pub(super) fn reserve(g: &mut Game, source: Uid, count: u8, discount: i16, keep:
     announce_faceup_stack(g, n);
     for mut p in g.take_top(Runner, n) {
         p.faceup = true;
-        g.runner_state.reserved.push((source, p.uid));
-        g.runner.resolving.push(p);
+        g.reserve_runner_card(source, p);
     }
     g.offer_install_discount(source, discount);
     g.effects(
@@ -65,8 +77,7 @@ pub(super) fn reserve_to_program(g: &mut Game, source: Uid, discount: i16) -> Re
     g.reveal_top(Runner, Runner, n);
     for mut p in g.take_top(Runner, n) {
         p.faceup = true;
-        g.runner_state.reserved.push((source, p.uid));
-        g.runner.resolving.push(p);
+        g.reserve_runner_card(source, p);
     }
     g.offer_install_discount(source, discount);
     g.effects(

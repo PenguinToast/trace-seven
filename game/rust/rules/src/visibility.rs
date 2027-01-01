@@ -421,10 +421,12 @@ impl<'a> Board<'a> {
         (other.map_or(Zone::Hand, OffBoard::zone), other)
     }
 
-    /// A card deferred until the end of a breach is still private after its
-    /// handle rotates. Other removed and resolving cards are public.
+    /// Deferred accesses and facedown set-aside groups remain private,
+    /// even though their physical buffer also contains public cards.
     pub fn other_zone(&self, p: &Piece) -> Zone {
-        if self.g.run.as_ref().is_some_and(|r| r.is_deferred_rd(p.uid)) {
+        if self.g.run.as_ref().is_some_and(|r| r.is_deferred_rd(p.uid))
+            || (!p.faceup && self.g.reserve_origin(p.uid).is_some())
+        {
             Zone::Hand
         } else {
             Zone::Revealed
