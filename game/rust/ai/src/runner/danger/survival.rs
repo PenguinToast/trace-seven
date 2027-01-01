@@ -223,7 +223,7 @@ impl Seat<'_> {
         // injury even when we could survive it. Keep successful-run
         // rewards and unexplored or payable cards in consideration.
         if site.id == "archives"
-            && site.root.is_empty()
+            && site.root_slots().is_empty()
             && self
                 .view
                 .corp

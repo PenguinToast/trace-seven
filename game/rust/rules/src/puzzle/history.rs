@@ -181,14 +181,14 @@ pub(super) fn restore(
             "firstFactionTrash" => g.runner_state.this_turn.first_faction_trash = serial,
             "companion" => g.runner_state.this_turn.companion = serial,
             "gainedRunClick" => g.runner_state.this_turn.run_clicks = Some((g.serial, n as u8)),
-            "action:draw" if g.active == Side::Runner => {
-                g.runner_state.this_turn.basic_draws = n as u8;
-                g.runner_state.this_turn.drew = serial;
-                g.runner_state.this_turn.draw_turn = serial;
+            "action:draw" => {
+                if g.active == Side::Runner {
+                    g.note_basic_runner_draw(n as u8);
+                }
+                g.note_draw(g.active, value);
             }
             "acted"
             | "action:credit"
-            | "action:draw"
             | "action:install"
             | "action:advance"
             | "action:trash-resource"

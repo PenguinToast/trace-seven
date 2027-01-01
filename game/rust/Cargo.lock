@@ -1928,6 +1928,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "trace7-aliases"
+version = "0.1.0"
+
+[[package]]
 name = "trace7-archive"
 version = "0.1.0"
 dependencies = [
@@ -2078,6 +2082,7 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "trace7-aliases",
  "trace7-cards",
  "trace7-catalog",
  "trace7-chance",
@@ -2167,6 +2172,7 @@ name = "trace7-visibility"
 version = "0.1.0"
 dependencies = [
  "serde_json",
+ "trace7-aliases",
 ]
 
 [[package]]

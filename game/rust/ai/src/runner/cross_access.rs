@@ -391,8 +391,7 @@ impl Seat<'_> {
             .iter()
             .filter(|s| s.id != entry && !s.ice.is_empty())
             .flat_map(|site| {
-                site.root
-                    .iter()
+                site.root_contents()
                     .filter_map(move |target| self.removal_value(site, target, bank, grip))
             })
             .max()
@@ -440,7 +439,7 @@ impl Seat<'_> {
                     .servers
                     .iter()
                     .filter(|s| s.id != run.server)
-                    .find_map(|s| s.root.iter().find(|p| p.uid == *uid).map(|p| (s, p)))?;
+                    .find_map(|s| s.root_contents().find(|p| p.uid == *uid).map(|p| (s, p)))?;
                 Some((
                     self.removal_value(site, target, bank, self.hand.len() as i64)?,
                     index,

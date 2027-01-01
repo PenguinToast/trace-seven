@@ -39,7 +39,7 @@ impl Seat<'_> {
         let target = self
             .hand
             .iter()
-            .chain(self.view.servers.iter().flat_map(|s| &s.root))
+            .chain(self.view.servers.iter().flat_map(|s| s.root_contents()))
             .find(|p| p.uid == line.target)?;
         let payment = self.recycling_plan(target, line.recycle);
         let left = self
@@ -47,7 +47,7 @@ impl Seat<'_> {
             .corp
             .discard
             .iter()
-            .chain(&self.server("archives").root)
+            .chain(self.server("archives").root_contents())
             .filter(|p| !payment.from_archives.iter().any(|f| p.uid == f.uid))
             .filter_map(|p| crate::prizes::prize(p.id?, true))
             .sum::<usize>();
@@ -117,11 +117,13 @@ impl Seat<'_> {
                 && self.rescue_from_hq(limit).contains(&card.as_str());
             return Some(if keep_out { 180 } else { -20 });
         }
-        let target = self
-            .memory
-            .intent
-            .advance_recipient(self.view)
-            .or_else(|| self.view.servers.iter().flat_map(|s| &s.root).find(agenda));
+        let target = self.memory.intent.advance_recipient(self.view).or_else(|| {
+            self.view
+                .servers
+                .iter()
+                .flat_map(|s| s.root_contents())
+                .find(agenda)
+        });
         if self.view.active.is_corp()
             && self.view.run.is_none()
             && let Some(target) = target
@@ -243,7 +245,7 @@ impl Seat<'_> {
                 .view
                 .servers
                 .iter()
-                .flat_map(|s| &s.root)
+                .flat_map(|s| s.root_contents())
                 .any(|p| agenda(p) && left(p) > 0);
             return Some(if !advance {
                 -10

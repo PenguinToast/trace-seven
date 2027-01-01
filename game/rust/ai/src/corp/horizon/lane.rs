@@ -66,7 +66,7 @@ impl Seat<'_> {
         if self.opponent.is_none()
             || self.clicks < 1
             || v.corp.deck == 0
-            || v.servers.iter().any(|s| s.root.iter().any(agenda))
+            || v.servers.iter().any(|s| s.root_contents().any(agenda))
         {
             return None;
         }
@@ -184,10 +184,13 @@ impl Seat<'_> {
         {
             return None;
         }
-        let (site, target) = v
-            .servers
-            .iter()
-            .find_map(|s| Some((s, s.root.iter().find(|p| Some(&p.uid) == a.card.as_ref())?)))?;
+        let (site, target) = v.servers.iter().find_map(|s| {
+            Some((
+                s,
+                s.root_contents()
+                    .find(|p| Some(&p.uid) == a.card.as_ref())?,
+            ))
+        })?;
         let text = rules(target)?;
         let need = left(target);
         if target.rezzed
@@ -205,7 +208,7 @@ impl Seat<'_> {
             })
             || v.servers
                 .iter()
-                .flat_map(|s| &s.root)
+                .flat_map(Server::root_contents)
                 .any(|p| score::LocalPlacement::next_turn(p).is_some())
         {
             return None;
@@ -250,7 +253,7 @@ impl Seat<'_> {
     pub(super) fn protection_price(&self, room: &Server, change: Layer<'_>) -> i64 {
         let cap = change
             .layers(room)
-            .chain(room.root.iter())
+            .chain(room.root_contents())
             .map(defense::fee)
             .sum();
         let base = self.coverage_with(room, cap, change);
@@ -280,8 +283,7 @@ impl Seat<'_> {
             return false;
         }
         let Some(asset) = room
-            .root
-            .iter()
+            .root_contents()
             .find(|p| printed(*p).is_some_and(|f| f.kind == Kind::Asset))
         else {
             return false;

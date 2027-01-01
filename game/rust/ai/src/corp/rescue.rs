@@ -54,7 +54,7 @@ impl Seat<'_> {
             .iter()
             .filter(|p| p.facedown_in_archives && agenda(*p))
             .count() as i64;
-        let roots = || self.view.servers.iter().flat_map(|s| &s.root);
+        let roots = || self.view.servers.iter().flat_map(|s| s.root_contents());
         let pool = roots()
             .filter_map(|p| p.live_text())
             .filter_map(recycle::capacity)
@@ -76,8 +76,7 @@ impl Seat<'_> {
             run.phase == "approach-server"
                 && self
                     .server(&run.server)
-                    .root
-                    .iter()
+                    .root_contents()
                     .any(|p| a.card.as_ref() == Some(&p.uid))
         })
     }
@@ -134,7 +133,7 @@ impl Seat<'_> {
                         .view
                         .servers
                         .iter()
-                        .flat_map(|s| &s.root)
+                        .flat_map(|s| s.root_contents())
                         .any(|p| p.rezzed && !p.suppressed && p.id == a.id)
                 {
                     return Some(0);
@@ -154,7 +153,7 @@ impl Seat<'_> {
                     .view
                     .servers
                     .iter()
-                    .flat_map(|s| &s.root)
+                    .flat_map(|s| s.root_contents())
                     .filter(agenda)
                 {
                     if left(target) > 0 && self.recycling_plan(target, cap).total() >= left(target)
@@ -194,7 +193,7 @@ impl Seat<'_> {
                 if self.can_conceal()
                     && self.view.servers.iter().any(|s| {
                         bluff::fresh_remote(s)
-                            && s.root.iter().any(|p| a.card.as_ref() == Some(&p.uid))
+                            && s.root_contents().any(|p| a.card.as_ref() == Some(&p.uid))
                     })
                 {
                     return Some(0);
@@ -218,7 +217,11 @@ impl Seat<'_> {
             if self.view.active.is_corp()
                 && self.clicks > 0
                 && self.view.phase == "response"
-                && !self.view.servers.iter().any(|s| s.root.iter().any(agenda))
+                && !self
+                    .view
+                    .servers
+                    .iter()
+                    .any(|s| s.root_contents().any(agenda))
                 && self.hand.iter().filter(agenda).count() > slots
             {
                 return Some(if !waiting && c.deck > draws + 4 {
@@ -252,7 +255,7 @@ impl Seat<'_> {
         // Overriding that menu with the largest printed prize can stage
         // a long agenda too late and expose it to a second Runner turn.
         if !room
-            .root
+            .root_slots()
             .iter()
             .any(|p| printed(p).is_some_and(|c| c.kind == Kind::Asset))
             || !self.guard(room, self.credits).stop
@@ -291,8 +294,7 @@ impl Seat<'_> {
         }
         let room = self.server(a.server.as_deref()?);
         let asset = room
-            .root
-            .iter()
+            .root_contents()
             .find(|p| p.live_text().and_then(research::recycler).is_some())?;
         let (ability, slots) = rules(asset)?.archive_recovery()?;
         if self.needed_in_archives() {

@@ -41,7 +41,7 @@ impl Seat<'_> {
             "hq" => self.hand.iter().any(agenda),
             "rd" => self.view.corp.deck > 0,
             "archives" => self.view.corp.discard.iter().any(agenda),
-            _ => s.root.iter().any(agenda),
+            _ => s.root_contents().any(agenda),
         }
     }
     fn can_use_gate(&self, s: &Server, (fee, needed): (i64, i64), bank: i64) -> bool {
@@ -52,7 +52,7 @@ impl Seat<'_> {
             return true;
         }
         let spare = self.hand.iter().filter(|p| !agenda(*p)).count() as i64;
-        let prize = s.root.iter().find(|p| agenda(*p));
+        let prize = s.root_contents().find(|p| agenda(*p));
         if prize.is_none() && remote(s) {
             return spare >= needed + 2 && bank >= fee + 4;
         }
@@ -74,7 +74,12 @@ impl Seat<'_> {
         defense::stop_price(p).is_some_and(|price| self.can_use_gate(s, price, self.credits))
     }
     fn service_reserve(&self, s: &Server, bank: i64) -> i64 {
-        let Some(room) = self.view.servers.iter().find(|s| s.root.iter().any(agenda)) else {
+        let Some(room) = self
+            .view
+            .servers
+            .iter()
+            .find(|s| s.root_contents().any(agenda))
+        else {
             return bank.min(4);
         };
         if room.id == s.id && 2 * bank.min(4) > self.view.runner.credits + 3 {
@@ -83,14 +88,10 @@ impl Seat<'_> {
         (bank - self.guard(room, bank).paid).clamp(0, 4)
     }
     fn recall(&self, s: &Server) -> Option<PrintId> {
-        let shown = match s.id.as_str() {
-            "hq" => self.hand,
-            "archives" => self.view.corp.discard.as_slice(),
-            _ => s.root.as_slice(),
-        };
+        let shown = self.visible_access_pool(s);
         self.hand
             .iter()
-            .filter(|p| agenda(*p) && shown.iter().any(|q| q.id == p.id))
+            .filter(|p| agenda(*p) && shown.clone().any(|q| q.id == p.id))
             .max_by_key(|p| value(*p))?
             .id
     }
@@ -152,14 +153,16 @@ impl Seat<'_> {
             return None;
         }
         let server = v.servers.iter().find(|s| {
-            Some(&s.id) == pick.server.as_ref() && !s.root.iter().any(|p| p.installed_this_turn)
+            Some(&s.id) == pick.server.as_ref() && !s.root_contents().any(|p| p.installed_this_turn)
         })?;
         v.offers.iter().position(|a| {
             a.kind == OfferKind::Rez
                 && legal(a)
                 && a.rez_pool_cost() < 2
                 && self.credits - a.rez_pool_cost() >= cost(pick)
-                && server.root.iter().any(|p| Some(&p.uid) == a.card.as_ref())
+                && server
+                    .root_contents()
+                    .any(|p| Some(&p.uid) == a.card.as_ref())
                 && rules(a).is_some_and(|d| {
                     d.triggers
                         .iter()
@@ -190,8 +193,7 @@ impl Seat<'_> {
         }
         let v = self.view;
         let (s, f) = v.servers.iter().find_map(|s| {
-            s.root
-                .iter()
+            s.root_contents()
                 .find(|p| Some(&p.uid) == a.card.as_ref())
                 .map(|p| (s, p))
         })?;
@@ -244,8 +246,7 @@ impl Seat<'_> {
             .filter(|r| r.phase == "approach-server")
             .map(|r| self.server(&r.server));
         let stopped = |s: &Server| {
-            s.root
-                .iter()
+            s.root_contents()
                 .any(|p| p.rezzed && !p.suppressed && self.guaranteed_gate(s, p))
         };
         let breach =
@@ -266,14 +267,14 @@ impl Seat<'_> {
                 // Cross the ice first and activate the actual theft
                 // defense before paying extra to protect it. Price the
                 // cheaper direct and return routes with the same funds.
-                if !breach || !s.root.iter().any(agenda) || self.breaks_reserve(bank, None) {
+                if !breach || !s.root_contents().any(agenda) || self.breaks_reserve(bank, None) {
                     return Some(0);
                 }
                 let mut room = s.clone();
                 room.root.retain(|p| p.rezzed || p.uid == f.uid);
                 let route = self.coverage_after(s, bank, None);
                 let protected = self.scoring_guard(&room, route, self.credits);
-                room.root.retain(|p| p.uid != f.uid);
+                room.remove_root_installation(&f.uid);
                 let ordinary = self.scoring_guard(&room, route, bank);
                 return Some(if !ordinary.stop && protected.toll > ordinary.toll {
                     90
@@ -445,7 +446,7 @@ impl Seat<'_> {
             self.view
                 .servers
                 .iter()
-                .find(|s| s.root.iter().any(|p| p.uid == f.uid))
+                .find(|s| s.root_contents().any(|p| p.uid == f.uid))
         };
         if d.triggers
             .iter()

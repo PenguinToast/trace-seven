@@ -112,12 +112,14 @@ impl Seat<'_> {
                 })
                 .min_by_key(|p| (p.clicks, p.credits, p.cards))?;
             (remaining, 0.5, true)
-        } else if site.root.iter().any(|p| p.print().is_none()) {
+        } else if site.root_contents().any(|p| p.print().is_none()) {
             let wins = self.score_window(site).wins;
             if wins > 0. {
                 (Spend::default(), wins, false)
             } else if site.ice.last().is_some_and(|outer| !outer.rezzed)
-                && site.root.iter().any(|card| card.counters.advancement > 0)
+                && site
+                    .root_contents()
+                    .any(|card| card.counters.advancement > 0)
                 && self.remote_forecast(site).is_some_and(|f| f.agenda >= 0.75)
             {
                 (Spend::default(), 0.5, false)

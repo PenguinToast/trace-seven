@@ -46,7 +46,7 @@ impl Seat<'_> {
                 continue;
             };
             // A mixed root may change the price or deny a later access.
-            let [p] = site.root.as_slice() else {
+            let [p] = site.root_slots() else {
                 return None;
             };
             let value = prizes::prize(agenda.id, false)? as i64;
@@ -75,7 +75,7 @@ impl Seat<'_> {
                 };
                 let site = self.server(name);
                 if opening.is_some_and(|(_, visited, _)| visited == name)
-                    || !site.root.is_empty()
+                    || !site.root_slots().is_empty()
                     || can_move(name)
                     || self.changes_known_pile(site, None)
                     || self.pile_steal_bid(id) > 0

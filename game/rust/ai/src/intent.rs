@@ -911,7 +911,7 @@ impl Intent {
         };
         v.servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(|s| s.root_contents())
             .find(|p| &p.uid == uid && crate::agenda(*p) && !p.cannot_score)
     }
 

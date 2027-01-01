@@ -57,8 +57,7 @@ impl Seat<'_> {
     ) -> Option<usize> {
         let c = &self.view.corp;
         let discount = site
-            .root
-            .iter()
+            .root_contents()
             .filter(|p| p.rezzed && !p.suppressed)
             .map(crate::corp::local_discount)
             .sum();
@@ -69,7 +68,7 @@ impl Seat<'_> {
             .max(0);
         if !self.corp()
             && self.opponent.is_some()
-            && site.root.iter().any(|p| p.print() == Some(id))
+            && site.root_contents().any(|p| p.print() == Some(id))
             && self.score_window_at(site, w.corp).ready >= 1.
             && c.deck > 0
         {
@@ -82,8 +81,7 @@ impl Seat<'_> {
             }
             let window = self.corp_reply_at(w.corp, turn as i64 * 3, turn);
             if site
-                .root
-                .iter()
+                .root_contents()
                 .filter_map(crate::corp::LocalPlacement::next_turn)
                 .any(|q| q.finishes(need, turn as i64 * 3, window.bank(0)))
             {
@@ -403,7 +401,7 @@ impl Seat<'_> {
     ) -> f64 {
         let mut worst = 0_f64;
         for site in self.view.servers.iter().filter(|s| possible(s, except)) {
-            for p in &site.root {
+            for p in site.root_contents() {
                 let price = |id: PrintId| {
                     let saved = self.agenda_timing(site, p, id, before);
                     let paid = next.agenda_timing(site, p, id, after);
@@ -433,7 +431,7 @@ impl Seat<'_> {
                 } else if let Some(list) = self.opponent
                     && !self.corp()
                     && p.counters.advancement > 0
-                    && site.root.len() == 1
+                    && site.root_contents().count() == 1
                 {
                     let odds = self
                         .memory
@@ -467,7 +465,7 @@ impl Seat<'_> {
 fn possible(site: &Server, except: Option<&str>) -> bool {
     site.id.starts_with("remote")
         && Some(site.id.as_str()) != except
-        && !site.root.is_empty()
+        && !site.root_slots().is_empty()
         // A static crossing price cannot settle defender installs.
         && !passage::installs_during_passage(site)
         && site.ice.iter().all(|p| p.rezzed)

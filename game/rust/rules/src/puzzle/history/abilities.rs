@@ -1,6 +1,7 @@
 //! Resolve portable addresses once, before the opening menu. Only the
 //! physical handle and stable printed ability id enter the turn history.
 use super::*;
+use crate::puzzle::address::{Row, Slots};
 use crate::{Kind, Piece, definition};
 use serde::Deserialize;
 use std::collections::HashSet;
@@ -13,52 +14,34 @@ pub(in crate::puzzle) struct AbilityUse {
     count: u8,
 }
 
-fn number(s: &str) -> Option<usize> {
-    if s.starts_with('0') || !s.bytes().all(|c| c.is_ascii_digit()) {
-        return None;
-    }
-    s.parse::<usize>().ok()?.checked_sub(1)
-}
+struct Opening<'a>(&'a Game);
 
-fn locate<'a>(g: &'a Game, path: &str) -> Option<&'a Piece> {
-    let mut slots = path.split(".hosted.");
-    let (zone, position) = slots.next()?.rsplit_once('.')?;
-    let index = number(position)?;
-    let mut p = match zone {
-        "rig" => g.rig.iter().filter(|p| p.host.is_none()).nth(index)?,
-        "hq" => g.corp.hand.get(index)?,
-        "archives" => g.corp.discard.get(index)?,
-        "rd" => g.corp.deck.get(index)?,
-        "grip" => g.runner.hand.get(index)?,
-        "heap" => g.runner.discard.get(index)?,
-        "stack" => g.runner.deck.get(index)?,
-        "corp.other" => g.corp.removed.get(index)?,
-        "runner.other" => g.runner.removed.get(index)?,
-        "corp.scored" => g.corp.scored.get(index)?,
-        "runner.scored" => g.runner.scored.get(index)?,
-        "corp.identity" if index == 0 => &g.corp.identity,
-        "runner.identity" if index == 0 => &g.runner.identity,
-        _ => {
-            let (server, zone) = zone.split_once('.')?;
-            let site = g.servers.iter().find(|s| s.id == server)?;
-            match zone {
-                "root" => site.root_slots().nth(index)?,
-                "ice" => site.ice.get(index)?,
-                _ => return None,
-            }
-        }
-    };
-    for i in slots {
-        p = g
-            .servers
-            .iter()
-            .flat_map(crate::Server::children)
-            .chain(&g.rig)
-            .chain(&g.hosted)
-            .filter(|q| q.host == Some(p.uid))
-            .nth(number(i)?)?;
+impl<'a> Slots for Opening<'a> {
+    type Card = &'a Piece;
+    fn servers(&self) -> impl Iterator<Item = &str> {
+        self.0.servers.iter().map(|s| s.id.as_str())
     }
-    Some(p)
+    fn at(&self, row: Row<'_, Self::Card>, index: usize) -> Option<Self::Card> {
+        use Row::*;
+        let g = self.0;
+        let board = crate::visibility::Board { g, seat: g.side };
+        match row {
+            Identity(s) => (index == 0).then(|| &g.player(s).identity),
+            Hand(s) => g.player(s).hand.get(index),
+            Deck(s) => g.player(s).deck.get(index),
+            Discard(s) => g.player(s).discard.get(index),
+            Scored(s) => g.player(s).scored.get(index),
+            Other(s) => g.player(s).removed.get(index),
+            Rig => board.rig().filter(|p| p.host.is_none()).nth(index),
+            Ice(site) => g.server(site)?.ice.get(index),
+            Root(site) => g.server(site)?.root_slots().nth(index),
+            Encounter => None,
+            Children(p) => board
+                .installed_children(p)
+                .chain(board.held_children(p))
+                .nth(index),
+        }
+    }
 }
 
 pub(super) fn restore(g: &mut Game, uses: &[AbilityUse]) -> Result<usize> {
@@ -68,7 +51,7 @@ pub(super) fn restore(g: &mut Game, uses: &[AbilityUse]) -> Result<usize> {
     }
     let mut seen = HashSet::new();
     for usage in uses {
-        let p = locate(g, &usage.copy).ok_or(UNSUPPORTED)?;
+        let p = Opening(g).resolve(&usage.copy).ok_or(UNSUPPORTED)?;
         let d = definition(p.id).ok_or(UNSUPPORTED)?;
         let mut choices = d.abilities.iter().filter(|a| {
             a.cost.clicks().is_some_and(|n| n > 0)

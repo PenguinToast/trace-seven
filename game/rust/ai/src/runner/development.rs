@@ -2222,10 +2222,14 @@ impl Seat<'_> {
     }
 
     pub(crate) fn heap_locked(&self) -> bool {
-        self.view.servers.iter().flat_map(|s| &s.root).any(|p| {
-            p.rezzed_text()
-                .is_some_and(|d| d.modifiers.contains(&Modifier::LockHeap))
-        })
+        self.view
+            .servers
+            .iter()
+            .flat_map(Server::root_contents)
+            .any(|p| {
+                p.rezzed_text()
+                    .is_some_and(|d| d.modifiers.contains(&Modifier::LockHeap))
+            })
     }
 
     /// Estimate a discounted install from the remaining registration.

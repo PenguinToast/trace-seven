@@ -265,7 +265,7 @@ impl Seat<'_> {
             .view
             .servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(Server::root_contents)
             .filter_map(|p| p.archive_recovery.as_ref())
         {
             let cost = i64::from(source.rez);

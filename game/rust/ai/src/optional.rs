@@ -311,7 +311,7 @@ impl Seat<'_> {
     /// Its final counter gives the tag but retires it before the removal.
     pub(crate) fn tags_at_next_corp_start(&self, mut tags: i64) -> i64 {
         use trace7_rules::cards::{Event, effects};
-        for p in self.view.servers.iter().flat_map(|s| &s.root) {
+        for p in self.view.servers.iter().flat_map(Server::root_contents) {
             let remove = Self::start_tag_removal(p);
             if remove == 0 {
                 continue;
@@ -363,7 +363,7 @@ impl Seat<'_> {
         if self.clicks <= self.clicks_before_tag_reply(runner.tags, self.credits) {
             return true;
         }
-        let target = !site.root.is_empty()
+        let target = !site.root_slots().is_empty()
             || match site.id.as_str() {
                 "hq" => self.view.corp.hand_size > 0,
                 "rd" => self.view.corp.deck > 0,

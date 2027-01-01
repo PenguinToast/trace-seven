@@ -882,8 +882,7 @@ impl Seat<'_> {
         }
         if a.pick_purpose == Some(PickPurpose::Trash)
             && let Some((site, target)) = self.view.servers.iter().find_map(|s| {
-                s.root
-                    .iter()
+                s.root_contents()
                     .chain(&s.ice)
                     .find(|p| a.card.as_ref() == Some(&p.uid))
                     .map(|p| (s, p))
@@ -952,7 +951,7 @@ impl Seat<'_> {
                     .view
                     .servers
                     .iter()
-                    .flat_map(|s| &s.root)
+                    .flat_map(Server::root_contents)
                     .find(|p| Some(&p.uid) == a.card.as_ref())?;
                 // An expended HQ card changes handles in Archives. Re-evaluate
                 // the legal recipients of its visible effect without binding

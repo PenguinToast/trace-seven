@@ -30,9 +30,9 @@ pub(super) fn cycle(v: &Observation, a: &Offer) -> Option<(u64, usize)> {
             let focus = v.focus.as_ref()?;
             v.servers
                 .iter()
-                .find(|s| s.root.iter().any(|p| p.uid == focus.uid))
+                .find(|s| s.root_contents().any(|p| p.uid == focus.uid))
         });
-    if !v.side.is_corp() && site.is_some_and(|s| s.root.iter().any(crate::agenda)) {
+    if !v.side.is_corp() && site.is_some_and(|s| s.root_contents().any(crate::agenda)) {
         return None;
     }
     let mut h = DefaultHasher::new();
@@ -44,7 +44,7 @@ pub(super) fn cycle(v: &Observation, a: &Offer) -> Option<(u64, usize)> {
     )
         .hash(&mut h);
     if let Some(site) = site {
-        for p in &site.root {
+        for p in site.root_contents() {
             (p.id, p.seen_id, p.rezzed, &p.counters).hash(&mut h);
         }
     }

@@ -656,6 +656,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "raman_rai",
         &Definition {
+            reactions: &[Reaction::when(Event::CorpCardDrawn, |g| !g.used())],
             triggers: &[crate::on_subject(Event::CorpCardDrawn, |uid| {
                 selection(Selection::SwapDrawn(uid))
             })],

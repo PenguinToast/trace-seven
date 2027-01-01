@@ -175,7 +175,7 @@ impl Seat<'_> {
     pub(super) fn archive_follow_up(&self, site: &Server, left: i64) -> bool {
         let v = self.view;
         if !site.ice.is_empty()
-            || !site.root.is_empty()
+            || !site.root_slots().is_empty()
             || !v.corp.discard.iter().any(|p| p.print().is_none())
             || v.corp.discard.iter().any(agenda)
         {
@@ -400,7 +400,7 @@ impl Seat<'_> {
                 // movement window before the compulsory pile hits.
                 let early_exit = site.id == "archives"
                     && site.ice.is_empty()
-                    && site.root.is_empty()
+                    && site.root_slots().is_empty()
                     && self.known_access_damage(site) > 0
                     && self.jack_effects().1 == 0;
                 if value == 0 || early_exit {
@@ -477,9 +477,9 @@ impl Seat<'_> {
             && self.opponent.is_some()
             && ready().filter_map(rules).any(|d| d.first_success_look())
             && self.installed_multiaccess(false, true) > 0
-            && ["rd", "hq"]
-                .iter()
-                .all(|name| self.server(name).ice.is_empty() && self.server(name).root.is_empty())
+            && ["rd", "hq"].iter().all(|name| {
+                self.server(name).ice.is_empty() && self.server(name).root_slots().is_empty()
+            })
         {
             return v
                 .offers

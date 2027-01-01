@@ -248,7 +248,7 @@ fn remaining<'a>(v: &'a Observation, e: &Evidence, lists: [&List; 2]) -> Option<
             return None;
         }
     }
-    let installed = || v.servers.iter().flat_map(|s| s.ice.iter().chain(&s.root));
+    let installed = || v.servers.iter().flat_map(|s| s.rows());
     for p in installed() {
         if let Some(id) = known(p, e)? {
             reserve(&mut pool, id, Side::Corp)?;
@@ -299,7 +299,7 @@ fn site(
         ice.push(id);
     }
     let mut root = s
-        .root
+        .root_slots()
         .iter()
         .map(|f| known(f, e))
         .collect::<Option<Vec<_>>>()?;

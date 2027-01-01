@@ -277,8 +277,7 @@ impl Approach {
 }
 
 fn site_tolls(site: &Server) -> impl Iterator<Item = (i64, i64)> + '_ {
-    site.root
-        .iter()
+    site.root_contents()
         .filter(|p| p.rezzed && !p.suppressed)
         .filter_map(|p| p.id.and_then(tolls::approach_toll))
 }
@@ -1064,7 +1063,13 @@ impl Seat<'_> {
         p.print()
             .or_else(|| self.memory.knowledge.known_root(&p.uid))
             .map_or_else(
-                || self.unknown_prize(p),
+                || {
+                    self.unknown_prize(p)
+                        && self
+                            .view
+                            .hosted_installation(p)
+                            .is_none_or(|a| a.permits_corp_kind(Kind::Agenda))
+                },
                 |id| id.card().kind == Kind::Agenda,
             )
     }
@@ -1153,12 +1158,15 @@ impl Seat<'_> {
                 // An unidentified central root is an upgrade. It cannot
                 // itself be an agenda, so use the value of the central
                 // pile rather than assigning the prize of a blind remote.
-                if !remote || !may_steal || !self.unknown_prize(p) {
+                if !remote || !may_steal || !self.may_hold_agenda(p) {
                     return 0;
                 }
                 // A substituted breach may have revealed only the
                 // removed upgrade. Try the remaining unknown once.
-                if repeat && self.view.mission.is_none() && (visits > 1 || site.root.len() != 1) {
+                if repeat
+                    && self.view.mission.is_none()
+                    && (visits > 1 || site.root_contents().count() != 1)
+                {
                     return 0;
                 }
                 let placed = p.counters.advancement;
@@ -1195,7 +1203,7 @@ impl Seat<'_> {
                 return base + premium;
             }
             if remote
-                && site.root.len() == 1
+                && site.root_contents().count() == 1
                 && let Some(value) = self.raid_threat(p)
             {
                 return value;
@@ -1220,7 +1228,7 @@ impl Seat<'_> {
                             .is_some_and(|fee| fee <= self.trash_credits(id, true))
                     });
                 if remote
-                    && site.root.len() == 1
+                    && site.root_contents().count() == 1
                     && self.finale()
                     && known.and_then(definition).is_some_and(income)
                 {
@@ -1241,7 +1249,7 @@ impl Seat<'_> {
                 let pressure = remote
                     && self.view.heist.is_none()
                     && corp.credits < 8
-                    && site.root.len() == 1
+                    && site.root_contents().count() == 1
                     && !p.suppressed
                     && (p.counters.credit == 0 || p.counters.credit > 3)
                     && known.and_then(definition).is_some_and(income);
@@ -1275,8 +1283,7 @@ impl Seat<'_> {
         {
             choice.value() + breach.operation
         } else {
-            site.root
-                .iter()
+            site.root_contents()
                 .filter_map(|p| {
                     if remote
                         && p.print().is_none()
@@ -1355,7 +1362,7 @@ impl Seat<'_> {
                     && self.view.mission.is_none()
                     && self.view.heist.is_none()
                     && via.is_none()
-                    && site.root.is_empty()
+                    && site.root_slots().is_empty()
                     && self.designated_income(name) + self.successful_run_income(name) < 3 =>
             {
                 0
@@ -3176,7 +3183,7 @@ impl Seat<'_> {
         if self.level == ARCHITECT
             && after.credits < 2
             && after.credits < self.corp_bid_ceiling(after.corp_credits)
-            && target.root.iter().any(|p| {
+            && target.root_contents().any(|p| {
                 p.rezzed_text()
                     .and_then(|d| d.psi)
                     .is_some_and(|terms| terms.stakes == trace7_rules::cards::psi::Stakes::EndRun)
@@ -3418,7 +3425,7 @@ impl Seat<'_> {
         {
             let shifted = self.below_cover(quota, via);
             let count = shifted.limit.min(self.view.corp.deck) as usize;
-            if breach.root.is_empty()
+            if breach.root_slots().is_empty()
                 && self
                     .memory
                     .knowledge
@@ -3685,7 +3692,7 @@ impl Seat<'_> {
             && !(self.level == ARCHITECT
                 && via.is_none()
                 && breach.id.starts_with("remote")
-                && breach.root.is_empty()
+                && breach.root_slots().is_empty()
                 && !layers.is_empty()
                 && layers.iter().all(|p| p.rezzed))
         {
@@ -4109,7 +4116,7 @@ impl Seat<'_> {
                     .filter(|_| {
                         !clear
                             && !without_access
-                            && breach.root.is_empty()
+                            && breach.root_slots().is_empty()
                             && !self.replaces_access(via)
                     })
                     .map_or(0, |s| s.reward + hq_denial);
@@ -4172,7 +4179,7 @@ impl Seat<'_> {
                 && self.view.mission.is_none()
                 && self.view.heist.is_none()
             {
-                target.root.iter().any(|p| {
+                target.root_contents().any(|p| {
                     let need = 2 + p.counters.advancement;
                     p.print().is_none()
                         && self.memory.knowledge.known_root(&p.uid).is_none()
@@ -4195,7 +4202,7 @@ impl Seat<'_> {
                 && self.ambush_shortfall(target, at_access)
                 && (self.view.runner.deck > setup.draw
                     || !near_win(&self.view.corp, 2)
-                    || !target.root.iter().any(|p| p.counters.advancement > 0))
+                    || !target.root_contents().any(|p| p.counters.advancement > 0))
             {
                 let win = forecast
                     .as_ref()
@@ -4383,7 +4390,8 @@ impl Seat<'_> {
             && swing.tags == 0
             && stopped == 0.
             && after.risk == 0
-            && (breach.root.is_empty() || payout.is_some() && breach.root.iter().all(|p| p.rezzed))
+            && (breach.root_slots().is_empty()
+                || payout.is_some() && breach.root_contents().all(|p| p.rezzed))
             && hit.cards == 0
             && !after.pending_install
         {
@@ -4447,7 +4455,7 @@ impl Seat<'_> {
                     && after.risk == 0
                     && after.discard_stop == 0.
                     && layers.iter().all(|ice| ice.rezzed)
-                    && breach.root.iter().all(|p| p.print().is_some()),
+                    && breach.root_contents().all(|p| p.print().is_some()),
                 contest_cost,
             });
         }
@@ -4676,7 +4684,7 @@ impl Seat<'_> {
                         i64::from(n.min(3)) * rate
                     } else if funds > 0
                         && self.credits < 3
-                        && (depth > 0 || !self.server(name).root.is_empty())
+                        && (depth > 0 || !self.server(name).root_slots().is_empty())
                     {
                         9
                     } else {

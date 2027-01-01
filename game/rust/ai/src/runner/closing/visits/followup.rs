@@ -17,7 +17,7 @@ impl Seat<'_> {
     }
 
     pub(super) fn exposed_asset<'a>(&self, site: &'a Server) -> Option<&'a Seen> {
-        let [asset] = site.root.as_slice() else {
+        let [asset] = site.root_slots() else {
             return None;
         };
         if !site.id.starts_with("remote")
@@ -128,7 +128,7 @@ impl Seat<'_> {
                 continue;
             };
             let remote = self.server(name);
-            let [root] = remote.root.as_slice() else {
+            let [root] = remote.root_slots() else {
                 continue;
             };
             if !remote.ice.is_empty() || !self.unknown_prize(root) {

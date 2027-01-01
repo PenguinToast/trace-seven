@@ -245,6 +245,43 @@ fn authored_history_preserves_counts_without_inventing_destinations_or_firing_tr
 }
 
 #[test]
+fn authored_draw_actions_consume_first_draw_and_allowances_without_replaying_rewards() {
+    use crate::test_support::{install, restore, table};
+    for active in [Corp, Runner] {
+        for prior in [0, 1] {
+            let mut g = table();
+            g.active = active;
+            g.side = active;
+            g.corp.identity.id = crate::id("palana_foods_sustainable_growth").unwrap();
+            let show = install(&mut g, "daily_business_show");
+            install(&mut g, "genetics_pavilion");
+            let before = g.player(active).hand.len();
+            let credits = g.corp.credits;
+            history::restore(
+                &mut g,
+                &std::collections::BTreeMap::from([("action:draw".into(), prior)]),
+                &[],
+            )
+            .unwrap();
+            let mut g = restore(&g);
+            assert_eq!(g.corp.credits, credits);
+            assert_eq!(g.player(active).hand.len(), before);
+            g.draw(active, if active == Corp { 1 } else { 3 }).unwrap();
+            g.settle().unwrap();
+            assert_eq!(g.player(active).hand.len(), before + 2 - usize::from(prior));
+            assert_eq!(
+                g.prompt.map(|p| p.source),
+                (active == Corp && prior == 0).then_some(show)
+            );
+            assert_eq!(
+                g.corp.credits,
+                credits + i16::from(active == Runner && prior == 0)
+            );
+        }
+    }
+}
+
+#[test]
 fn a_later_trash_batch_cannot_reuse_the_opening_bonus() {
     for spent in [true, false] {
         let setup = json!({

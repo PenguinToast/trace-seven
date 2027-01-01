@@ -70,11 +70,11 @@ impl Seat<'_> {
         let uid = a.card.as_deref()?;
         if let Some(run) = &self.view.run {
             let site = self.server(&run.server);
-            let upgrade = site.root.iter().find(|p| p.uid == uid)?;
+            let upgrade = site.root_contents().find(|p| p.uid == uid)?;
             if !matches!(defense(upgrade), Some(Defense::Bid)) || run.position != 1 {
                 return None;
             }
-            let target = site.root.iter().find(|p| agenda(*p) && left(p) <= 3)?;
+            let target = site.root_contents().find(|p| agenda(*p) && left(p) <= 3)?;
             let layer = site.ice.first()?;
             let encounter = usize::from(self.view.runner.passage.encounters) + 1;
             if run
@@ -138,8 +138,7 @@ impl Seat<'_> {
         // before a successful-run trace.
         for bid in [true, false] {
             let Some((def, source)) = site
-                .root
-                .iter()
+                .root_contents()
                 .chain(prep)
                 .filter_map(|p| Some((defense(p)?, p)))
                 .find(|(d, _)| matches!(d, Defense::Bid) == bid)
@@ -206,14 +205,14 @@ impl Seat<'_> {
         let available = self
             .hand
             .iter()
-            .chain(sites.iter().flat_map(|s| &s.root))
+            .chain(sites.iter().flat_map(Server::root_contents))
             .filter(agenda)
             .filter_map(|p| printed(p)?.points)
             .map(i64::from)
             .sum();
         let fees: i64 = sites
             .iter()
-            .flat_map(|s| s.ice.iter().chain(&s.root))
+            .flat_map(|s| s.corp_installations())
             .filter(|p| !agenda(*p))
             .map(defense::fee)
             .sum();
@@ -233,7 +232,7 @@ impl Seat<'_> {
             .view
             .servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(Server::root_contents)
             .find(|p| agenda(*p));
         if let Some(target) = installed {
             return (left(target) > 3 && (central || self.can_race(target)))
@@ -252,7 +251,7 @@ impl Seat<'_> {
                 .view
                 .servers
                 .iter()
-                .flat_map(|s| &s.root)
+                .flat_map(Server::root_contents)
                 .any(|p| defense(p).is_some())
             && !(self.level == ARCHITECT && self.hand.iter().any(|p| defense(p).is_some()))
             && self.view.turn < 30
@@ -327,7 +326,7 @@ impl Seat<'_> {
             }
             if central
                 && face.kind == Kind::Asset
-                && site.root.is_empty()
+                && site.root_slots().is_empty()
                 && rules(card).is_some_and(first_click_income)
                 && self.credits >= defense::fee(card)
             {
@@ -347,13 +346,13 @@ impl Seat<'_> {
                     if (central || self.level == ARCHITECT)
                         && !site.ice.is_empty()
                         && defense(card).is_some()
-                        && !site.root.iter().any(|p| p.id == card.id) =>
+                        && !site.root_contents().any(|p| p.id == card.id) =>
                 {
                     Some(card)
                 }
                 _ => continue,
             };
-            if site.root.iter().any(|p| {
+            if site.root_slots().iter().any(|p| {
                 printed(p).is_some_and(|f| f.kind == Kind::Asset)
                     && !rules(p).is_some_and(first_click_income)
             }) {

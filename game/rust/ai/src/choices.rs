@@ -52,10 +52,12 @@ impl Seat<'_> {
     fn accessed_installation(&self) -> Option<(&Server, &Seen)> {
         // The access reveals the print. Counters and stable handles
         // come from the seat's public root, never from the access alias.
+        if self.view.access_origin != Some(trace7_rules::observation::AccessOrigin::Installed) {
+            return None;
+        }
         self.view.focus.as_ref().and_then(|focus| {
             self.view.servers.iter().find_map(|site| {
-                site.root
-                    .iter()
+                site.corp_installations()
                     .find(|p| p.uid == focus.uid)
                     .map(|p| (site, p))
             })
@@ -135,15 +137,15 @@ impl Seat<'_> {
                 && a.trash_grip == 0
                 && a.trash_draw == 0
             {
-                let lane = self.view.access_server.as_deref();
-                let renewed = lane == Some("rd")
-                    && !self.view.run_bottom_access
+                use trace7_rules::observation::AccessOrigin;
+                let lane = self.view.access_origin;
+                let renewed = self.view.indexed_rd()
                     && self.view.corp.deck > 1
                     && self.clicks > 0
                     && self.server("rd").ice.is_empty();
-                let denied = matches!(lane, Some("hq" | "rd"))
+                let denied = matches!(lane, Some(AccessOrigin::Hand | AccessOrigin::Deck))
                     && (printed(accessed).is_some_and(|c| c.kind == Kind::Agenda)
-                        || lane == Some("hq")
+                        || lane == Some(AccessOrigin::Hand)
                             && printed(accessed).is_some_and(|c| c.kind == Kind::Operation));
                 if renewed || denied {
                     return bid.max(80);
@@ -323,7 +325,7 @@ impl Seat<'_> {
 
     pub(crate) fn outside_spend_risk(site: &Server) -> bool {
         use trace7_rules::cards::Event;
-        site.root.iter().any(|p| {
+        site.root_contents().any(|p| {
             p.rezzed
                 && rules(p).is_some_and(|d| d.triggers.iter().any(|t| t.on == Event::OutsideSpent))
         })

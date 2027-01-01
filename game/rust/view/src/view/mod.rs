@@ -264,9 +264,11 @@ impl SeatBoard {
 pub fn seat_board(g: &Game, seat: Side, menu: Option<&[Action]>) -> SeatBoard {
     let mut value = Board { g, seat }.project(menu);
     let aliases = if seat == Side::Runner {
-        trace7_visibility::mask_central_access(&mut value, |_, name| {
-            trace7_catalog::id(name).is_ok_and(|id| id.card().side == Side::Runner)
-        })
+        trace7_visibility::mask_live_access(
+            &mut value,
+            g.runner_pile_access().as_deref(),
+            |_, name| trace7_catalog::id(name).is_ok_and(|id| id.card().side == Side::Runner),
+        )
     } else {
         Default::default()
     };

@@ -1204,13 +1204,29 @@ fn a_remote_access_fee_is_paid_before_visibility_and_declining_consumes_the_slot
     assert_eq!(decline.runner.credits, credits);
     assert!(!decline.piece(card).unwrap().runner_seen);
 
-    let mut paid = restore(&g);
-    paid.begin_recording();
-    paid.apply(Action::Answer(true)).unwrap();
-    assert!(has_receipt(&paid));
-    assert_eq!(paid.accessed_card(), Some(card));
-    assert!(paid.piece(card).unwrap().runner_seen);
-    assert_eq!(paid.runner.credits, credits - 1);
+    for legacy in [false, true] {
+        let mut saved = g.clone();
+        if legacy {
+            // A restored direct fee can have the commitment in RootFee
+            // without the slot reservation of an ordinary breach.
+            let breach = &mut saved.run.as_mut().unwrap().breach;
+            breach.single_access = true;
+            breach.visited.clear();
+        }
+        let mut paid = restore(&saved);
+        paid.begin_recording();
+        paid.apply(Action::Answer(true)).unwrap();
+        assert!(has_receipt(&paid));
+        for state in [&paid, &restore(&paid)] {
+            assert_eq!(state.accessed_card(), Some(card));
+            assert_eq!(state.access_origin(card), Some(AccessOrigin::Installed));
+            assert!(state.piece(card).unwrap().runner_seen);
+            assert_eq!(state.runner.credits, credits - 1);
+            let breach = &state.run.as_ref().unwrap().breach;
+            assert_eq!(breach.index, 1);
+            assert_eq!(breach.visited.len(), 1);
+        }
+    }
 }
 
 #[test]

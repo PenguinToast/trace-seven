@@ -184,7 +184,7 @@ impl Seat<'_> {
         let uid = a.card.as_ref()?;
         let p = self
             .rig()
-            .chain(self.view.servers.iter().flat_map(|s| &s.root))
+            .chain(self.view.servers.iter().flat_map(|s| s.root_contents()))
             .find(|p| &p.uid == uid)?;
         if let Some(TurnQuestion::Instruction(Effect::Deposit(cap))) = a.question {
             let Savings::Interest { minimum, .. } = saving else {
@@ -208,7 +208,11 @@ impl Seat<'_> {
         }
         let net = Savings::net(p)?;
         let threatened = self.view.run.as_ref().is_some_and(|r| {
-            self.corp() && self.server(&r.server).root.iter().any(|x| x.uid == p.uid)
+            self.corp()
+                && self
+                    .server(&r.server)
+                    .root_contents()
+                    .any(|x| x.uid == p.uid)
         });
         Some(if net <= 0 {
             0

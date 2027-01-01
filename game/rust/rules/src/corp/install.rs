@@ -9,36 +9,62 @@ use trace7_cards::{orders::InstallSite, selection::Site};
 #[cfg(test)]
 mod tests;
 
-/// Check the incoming face against the kind of installation the host
-/// supports. Eligibility to *start* an install additionally requires a
-/// live host and an available slot.
-pub(crate) fn host_permits(
-    rule: &cards::Definition,
-    incoming: PrintId,
-    has_type: impl Fn(&'static str) -> bool,
-    occupied: impl Fn() -> usize,
-) -> bool {
-    let face = incoming.card();
-    rule.modifiers.iter().any(|m| match *m {
-        cards::Modifier::HostIceSubtype(required) => face.kind == Kind::Ice && has_type(required),
-        cards::Modifier::HostAssets {
-            limit,
-            allow_agendas,
-            allow_restricted,
-            ..
-        } => {
-            let allowed = match face.kind {
-                Kind::Agenda => allow_agendas,
-                Kind::Asset => {
-                    allow_restricted
-                        || !(face.has_subtype("ambush") || face.has_subtype("executive"))
-                }
-                _ => false,
-            };
-            allowed && occupied() < usize::from(limit)
+/// A new placement must meet the restriction now. An existing installation
+/// is evidence that it could have met the restriction at entry, even after
+/// the host derezzes or a subtype donor disappears (CR 1.13, 8.8).
+pub(crate) enum HostChild<'a> {
+    Entering(&'a Game, &'a Piece),
+    Attached(PrintId),
+    /// An unknown back. Only the kind is being tested, so a subtype
+    /// requirement may still be satisfied by some compatible title.
+    Possible(Kind),
+}
+
+impl HostChild<'_> {
+    fn has_type(&self, required: &str) -> bool {
+        match self {
+            Self::Possible(_) => true,
+            Self::Entering(g, p) if p.rezzed => g.ice_has_type(p, required),
+            Self::Entering(_, p) => p.id.card().has_subtype(required),
+            Self::Attached(id) => {
+                id.card().has_subtype(required)
+                    || definition(*id)
+                        .is_some_and(|d| d.modifiers.contains(&cards::Modifier::MirrorIceSubtypes))
+            }
         }
-        _ => false,
-    })
+    }
+
+    pub(crate) fn fits(&self, rule: &cards::Definition, occupied: impl Fn() -> usize) -> bool {
+        let (kind, face) = match self {
+            Self::Entering(_, p) => (p.id.card().kind, Some(p.id.card())),
+            Self::Attached(id) => (id.card().kind, Some(id.card())),
+            Self::Possible(kind) => (*kind, None),
+        };
+        rule.modifiers.iter().any(|m| match *m {
+            cards::Modifier::HostIceSubtype(required) => {
+                kind == Kind::Ice && self.has_type(required)
+            }
+            cards::Modifier::HostAssets {
+                limit,
+                allow_agendas,
+                allow_restricted,
+                ..
+            } => {
+                let allowed = match kind {
+                    Kind::Agenda => allow_agendas,
+                    Kind::Asset => {
+                        allow_restricted
+                            || face.is_none_or(|face| {
+                                !(face.has_subtype("ambush") || face.has_subtype("executive"))
+                            })
+                    }
+                    _ => false,
+                };
+                allowed && occupied() < usize::from(limit)
+            }
+            _ => false,
+        })
+    }
 }
 
 /// These instructions name a server relative to an installation. The
@@ -748,22 +774,11 @@ impl Game {
         outgoing: Option<Uid>,
     ) -> bool {
         self.rezzed_text(host).is_some_and(|rule| {
-            host_permits(
-                rule,
-                incoming.id,
-                |subtype| {
-                    if incoming.rezzed {
-                        self.ice_has_type(incoming, subtype)
-                    } else {
-                        incoming.id.card().has_subtype(subtype)
-                    }
-                },
-                || {
-                    self.corp_targets()
-                        .filter(|p| p.host == Some(host.uid) && Some(p.uid) != outgoing)
-                        .count()
-                },
-            )
+            HostChild::Entering(self, incoming).fits(rule, || {
+                self.corp_targets()
+                    .filter(|p| p.host == Some(host.uid) && Some(p.uid) != outgoing)
+                    .count()
+            })
         })
     }
 
@@ -771,16 +786,11 @@ impl Game {
     /// host may have become inactive since the card was installed.
     pub(crate) fn existing_host(&self, host: &Piece, child: &Piece) -> bool {
         definition(host.id).is_some_and(|rule| {
-            host_permits(
-                rule,
-                child.id,
-                |t| child.id.card().has_subtype(t),
-                || {
-                    self.corp_targets()
-                        .filter(|p| p.host == Some(host.uid))
-                        .count()
-                },
-            )
+            HostChild::Attached(child.id).fits(rule, || {
+                self.corp_targets()
+                    .filter(|p| p.host == Some(host.uid) && p.uid != child.uid)
+                    .count()
+            })
         })
     }
 

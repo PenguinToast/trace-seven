@@ -50,7 +50,11 @@ impl Seat<'_> {
             p.counters.virus - self.virus_stock(p, true) >= 2
                 || purgeable_lock(p)
                     && (self.hand.iter().any(agenda)
-                        || self.view.servers.iter().any(|s| s.root.iter().any(agenda)))
+                        || self
+                            .view
+                            .servers
+                            .iter()
+                            .any(|s| s.root_contents().any(agenda)))
         }) {
             120
         } else if rez
@@ -220,8 +224,7 @@ impl Seat<'_> {
             remote(s)
                 && !s.ice.is_empty()
                 && !s
-                    .root
-                    .iter()
+                    .root_contents()
                     .any(|p| printed(p).is_some_and(|c| c.kind == Kind::Asset))
         }) {
             let before = self.guard(room, self.credits);
@@ -240,7 +243,13 @@ impl Seat<'_> {
             .any(|p| p.counters.virus > self.virus_stock(p, true) || trashed_by_purge(p))
     }
     pub(crate) fn purge(&self) -> i64 {
-        if self.view.servers.iter().any(|s| s.root.iter().any(agenda)) || self.purge_loss() > 0 {
+        if self
+            .view
+            .servers
+            .iter()
+            .any(|s| s.root_contents().any(agenda))
+            || self.purge_loss() > 0
+        {
             return 0;
         }
         let reset = self.resets_rig();
@@ -296,7 +305,7 @@ impl Seat<'_> {
             // The actual width check below includes shared and protected
             // counters. No individual program needs to hold four.
             || !self.rig().any(|p| p.counters.virus > 0)
-            || self.view.servers.iter().any(|s| s.root.iter().any(agenda))
+            || self.view.servers.iter().any(|s| s.root_contents().any(agenda))
             || self.hand.iter().any(agenda)
             || self.purge_loss() > 0
             || self
@@ -429,7 +438,7 @@ impl Seat<'_> {
                     "rd" => self
                         .rd_risk(self.installed_accesses("rd") as usize)
                         .is_some_and(|(p, _)| p > 0.),
-                    _ => s.root.iter().any(agenda),
+                    _ => s.root_contents().any(agenda),
                 };
                 if !risk || s.ice.is_empty() {
                     return false;

@@ -84,7 +84,9 @@ impl Seat<'_> {
             let prizes: Vec<_> = cards.iter().map(|x| x.1).collect();
             let Some(rez) = rooms
                 .iter()
-                .filter(|(s, _)| install::vacant(s) || s.root.iter().any(|p| p.uid == line.target))
+                .filter(|(s, _)| {
+                    install::vacant(s) || s.root_contents().any(|p| p.uid == line.target)
+                })
                 .map(|x| x.1)
                 .min()
             else {

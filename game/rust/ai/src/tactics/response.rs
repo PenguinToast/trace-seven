@@ -21,7 +21,7 @@ impl Seat<'_> {
         self.view
             .servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(|s| s.root_contents())
             .filter(|p| {
                 p.rezzed && !p.suppressed && offer.is_none_or(|a| a.card.as_ref() == Some(&p.uid))
             })

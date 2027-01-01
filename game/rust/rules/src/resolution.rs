@@ -117,7 +117,7 @@ impl Game {
             || self.has_corp_continuation()
             || self.funding.as_ref().is_some_and(|p| p.has_bound_rez())
             || self.queue.iter().any(|t| {
-                t.corp_observers().iter().any(|t| t.payment.is_some())
+                t.corp_observers().iter().any(|t| t.parent.is_some())
                     || matches!(
                         t,
                         Task::CostObservers(cost::CostObservers::Collecting { .. })

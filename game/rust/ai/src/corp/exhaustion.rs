@@ -24,7 +24,7 @@ impl Seat<'_> {
             .view
             .servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(|s| s.root_contents())
             .filter(|p| agenda(*p))
         {
             let value = i64::from(printed(p).and_then(|f| f.points).unwrap_or_default());
@@ -108,7 +108,11 @@ impl Seat<'_> {
                             0
                         } else if self.level == ARCHITECT
                             && deck > terms.draw + 2
-                            && !self.view.servers.iter().any(|s| s.root.iter().any(agenda))
+                            && !self
+                                .view
+                                .servers
+                                .iter()
+                                .any(|s| s.root_contents().any(agenda))
                         {
                             180
                         } else {
@@ -123,7 +127,7 @@ impl Seat<'_> {
                     .view
                     .servers
                     .iter()
-                    .flat_map(|s| &s.root)
+                    .flat_map(|s| s.root_contents())
                     .find(|p| Some(&p.uid) == a.card.as_ref())?;
                 let wins = near_win(&self.view.corp, i64::from(printed(card)?.points?));
                 (!wins && schedule::mandatory_draw(card) > self.view.corp.deck).then_some(-1)

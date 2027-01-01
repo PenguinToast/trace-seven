@@ -194,7 +194,7 @@ impl Seat<'_> {
             let Some(site) = a.server.as_deref().map(|s| self.server(s)) else {
                 continue;
             };
-            if !site.root.iter().any(|p| p.counters.advancement > 0)
+            if !site.root_contents().any(|p| p.counters.advancement > 0)
                 || !self.has_setup_target(site)
                 || !site.ice.iter().any(|p| p.rezzed)
             {
@@ -262,7 +262,7 @@ impl Seat<'_> {
                 let need = self.ambush_buffer(site);
                 if need == 0
                     || need > r.limit
-                    || !site.root.iter().any(|p| p.counters.advancement > 0)
+                    || !site.root_contents().any(|p| p.counters.advancement > 0)
                 {
                     return false;
                 }
@@ -337,7 +337,7 @@ impl Seat<'_> {
                 .view
                 .servers
                 .iter()
-                .flat_map(|s| &s.root)
+                .flat_map(Server::root_contents)
                 .any(|p| p.counters.advancement > 0 && p.id.is_none() && self.may_hold_agenda(p))
             || list.keys().any(|&id| {
                 id.card().kind == Kind::Agenda
@@ -416,8 +416,7 @@ impl Seat<'_> {
                     .iter()
                     .any(|p| self.locked_counters(p) == Some(placed))
                 && !(site
-                    .root
-                    .iter()
+                    .root_contents()
                     .any(|p| p.counters.advancement == 0 && self.unknown_prize(p))
                     && list.keys().any(|&id| {
                         id.card().kind == Kind::Upgrade
@@ -559,15 +558,20 @@ impl Seat<'_> {
     // against ice. Never infer the target from a hidden root.
     fn pays_known_sacrifice(&self, payment: &Seen, kind: Kind) -> bool {
         matches!(kind, Kind::Program | Kind::Hardware | Kind::Resource)
-            && self.view.servers.iter().flat_map(|s| &s.root).any(|p| {
-                !p.suppressed
-                    && p.print()
-                        .or_else(|| self.memory.knowledge.known_root(&p.uid))
-                        .and_then(definition)
-                        .is_some_and(|d| {
-                            self.steal_accepts(d, payment) && self.steal_rig_shortfall(d) == 1
-                        })
-            })
+            && self
+                .view
+                .servers
+                .iter()
+                .flat_map(Server::root_contents)
+                .any(|p| {
+                    !p.suppressed
+                        && p.print()
+                            .or_else(|| self.memory.knowledge.known_root(&p.uid))
+                            .and_then(definition)
+                            .is_some_and(|d| {
+                                self.steal_accepts(d, payment) && self.steal_rig_shortfall(d) == 1
+                            })
+                })
     }
 
     fn setup_step(&self, a: &Offer, allow_swap: bool) -> Option<Step<'_>> {
@@ -831,7 +835,7 @@ impl Seat<'_> {
                             }))
             }
             "archives" => false,
-            _ => site.root.iter().any(|p| self.may_hold_agenda(p)),
+            _ => site.root_contents().any(|p| self.may_hold_agenda(p)),
         }
     }
 

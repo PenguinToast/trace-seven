@@ -7,11 +7,10 @@ mod opportunity;
 
 pub use commitment::{Before, Choice, Commitment, Defense, Program, Site};
 pub use opportunity::{FollowingTurn, Opportunity, OpportunitySite};
-use std::collections::BTreeSet;
 use trace7_ai::RunnerKnowledge;
 use trace7_rules::{
     EventId, Game, JournalEntry, Kind, Occurrence as Fact, PrintId, Side,
-    observation::{Observation, Offer},
+    observation::{AccessOrigin, Observation, Offer},
     run::RunStop,
 };
 
@@ -85,7 +84,6 @@ pub struct RunAudit {
     knowledge: RunnerKnowledge,
     retained: Option<PrintId>,
     committed: Option<(Commitment, Vec<Site>)>,
-    roots: BTreeSet<String>,
     step: usize,
     last_turn: Option<u32>,
     turn: u32,
@@ -115,20 +113,14 @@ impl RunAudit {
             self.last_turn = Some(view.turn);
             self.summary.runner_turns += 1;
         }
-        self.roots.clear();
-        if let Some(rd) = view.servers.iter().find(|s| s.id == "rd") {
-            self.roots.extend(rd.root.iter().map(|p| p.uid.clone()));
-        }
         if view.phase == "action" && view.run.is_none() {
             self.commit(view, choice);
         }
         if view.phase == "access"
             && choice.access == Some(AccessKind::Leave)
-            && view.access_server.as_deref() == Some("rd")
-            && view.access_total.is_some_and(|n| n > 0)
+            && view.indexed_rd()
             && self.knowledge.access_retained() == 1
             && let Some(card) = &view.focus
-            && !self.roots.contains(&card.uid)
             && self.knowledge.top() == card.id
         {
             self.retained = card.id;
@@ -214,6 +206,8 @@ impl RunAudit {
             match event {
                 Fact::Accessed {
                     card,
+                    origin,
+                    bottom,
                     from,
                     index,
                     total,
@@ -228,13 +222,11 @@ impl RunAudit {
                             self.deck_reads = None;
                         }
                         self.access_index = *index;
-                        if self.roots.contains(&game.journal_handle(*card)) {
+                        if *origin == Some(AccessOrigin::Installed) {
                             run.rd.root += 1;
-                        } else if let Some(read) = self
-                            .deck_reads
-                            .as_mut()
-                            .filter(|_| !*direct && total.is_some_and(|n| n > 0))
-                        {
+                        } else if let Some(read) = self.deck_reads.as_mut().filter(|_| {
+                            !*direct && origin.is_some_and(|o| o.indexed_rd(*total, *bottom))
+                        }) {
                             if *read == 0 {
                                 run.rd.top += 1;
                                 run.rd.first_print.get_or_insert(card.print);

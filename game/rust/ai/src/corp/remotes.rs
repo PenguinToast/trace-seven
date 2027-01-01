@@ -68,7 +68,7 @@ impl Seat<'_> {
         self.view
             .servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(|s| s.root_contents())
             .find_map(|p| {
                 if p.suppressed {
                     return None;
@@ -94,7 +94,7 @@ impl Seat<'_> {
         self.view
             .servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(|s| s.root_contents())
             .filter(|p| agenda(*p) && left(p) == self.clicks + 1 && left(p) + fee <= self.credits)
             .find_map(|p| self.offer(OfferKind::Advance, p).map(|i| rez.unwrap_or(i)))
     }
@@ -147,8 +147,7 @@ impl Seat<'_> {
             .iter()
             .filter(|s| remote(s) && !s.ice.is_empty())
             .filter(|s| {
-                s.root
-                    .iter()
+                s.root_contents()
                     .any(|p| removed.is_none_or(|r| r.uid != p.uid))
                     || std::mem::take(&mut fill)
             })
@@ -253,13 +252,13 @@ impl Seat<'_> {
                 .iter()
                 .filter(|s| remote(s) && !s.ice.is_empty())
         };
-        let vacant = rooms().any(|s| s.root.is_empty());
+        let vacant = rooms().any(|s| s.root_slots().is_empty());
         let completed = self.protected_rooms() as i64 + i64::from(vacant);
         let discount = self
             .view
             .servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(|s| s.root_contents())
             .any(|p| p.rezzed && first_double_discount(p, false));
         let clicks = 1 + i64::from(!discount) - i64::from(free_play);
         vacant
@@ -286,7 +285,7 @@ impl Seat<'_> {
                 && self.hand.iter().any(|p| rules(p).is_some_and(placement))
             {
                 return Some(
-                    if remote(room) && !room.ice.is_empty() && room.root.is_empty() {
+                    if remote(room) && !room.ice.is_empty() && room.root_slots().is_empty() {
                         190
                     } else {
                         0
@@ -308,7 +307,7 @@ impl Seat<'_> {
             }
         }
         if a.kind == OfferKind::Select && rules(a).is_some_and(placement) {
-            if grants_play && v.servers.iter().flat_map(|s| &s.root).any(agenda) {
+            if grants_play && v.servers.iter().flat_map(|s| s.root_contents()).any(agenda) {
                 return Some(185);
             }
             if v.corp.identity == Some(source)
@@ -320,7 +319,7 @@ impl Seat<'_> {
                     .view
                     .servers
                     .iter()
-                    .flat_map(|s| &s.root)
+                    .flat_map(|s| s.root_contents())
                     .any(|p| p.rezzed && !p.suppressed && p.id.is_some_and(grants_install));
                 let op = v
                     .corp

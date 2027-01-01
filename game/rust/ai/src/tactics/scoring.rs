@@ -81,7 +81,7 @@ impl Seat<'_> {
             .view
             .servers
             .iter()
-            .map(|s| s.root.len() + s.ice.len())
+            .map(|s| s.root_contents().count() + s.ice.len())
             .sum::<usize>()
             .saturating_sub(usize::from(installed));
         if sacrifice && spare == 0 {
@@ -100,7 +100,7 @@ impl Seat<'_> {
             state.get_or_insert_with(|| self.race()).apply(self, hit);
         }
         let mut least: Option<Strike> = None;
-        for p in self.view.servers.iter().flat_map(|s| &s.root) {
+        for p in self.view.servers.iter().flat_map(|s| s.root_contents()) {
             let Some((kind, amount)) = Self::first_agenda_hit(p) else {
                 continue;
             };
@@ -143,7 +143,7 @@ impl Seat<'_> {
                     .view
                     .servers
                     .iter()
-                    .any(|s| s.root.iter().any(|p| p.print() == Some(id)));
+                    .any(|s| s.root_contents().any(|p| p.print() == Some(id)));
                 self.score_damage(id, installed, budget) > self.view.runner.hand_size as i64
             })
     }
@@ -157,7 +157,7 @@ impl Seat<'_> {
             .filter(|id| id.card().kind == Kind::Agenda && self.can_score_next_turn(*id, list))
             .map(|id| {
                 let installed = self.view.servers.iter().any(|s| {
-                    s.root.iter().any(|p| {
+                    s.root_contents().any(|p| {
                         p.print()
                             .or_else(|| self.memory.knowledge.known_root(&p.uid))
                             == Some(id)
@@ -189,7 +189,7 @@ impl Seat<'_> {
         let savings = self
             .hand
             .iter()
-            .chain(self.view.servers.iter().flat_map(|s| &s.root))
+            .chain(self.view.servers.iter().flat_map(|s| s.root_contents()))
             .filter(|p| !p.cannot_score && p.id != Some(id))
             .filter_map(|p| {
                 let rule = rules(p)?.requirement?;
@@ -291,7 +291,7 @@ impl Seat<'_> {
             .view
             .servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(|s| s.root_contents())
             .find(|p| agenda(*p));
         let available = installed.into_iter().chain(
             self.hand

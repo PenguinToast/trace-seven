@@ -172,8 +172,7 @@ impl Seat<'_> {
             "rd" => self.memory.knowledge.prefix().next(),
             "hq" if self.view.corp.hand_size == 1 => self.memory.knowledge.known_hq().next(),
             _ => site
-                .root
-                .iter()
+                .root_contents()
                 .filter_map(|p| {
                     p.print()
                         .or_else(|| self.memory.knowledge.known_root(&p.uid))
@@ -184,7 +183,7 @@ impl Seat<'_> {
             return advantage(id) > 0;
         }
         let central = matches!(site.id.as_str(), "rd" | "hq" | "archives");
-        if !central && !site.root.iter().any(|p| p.print().is_none()) {
+        if !central && !site.root_contents().any(|p| p.print().is_none()) {
             return false;
         }
         let mut unseen = 0;
@@ -280,7 +279,7 @@ impl Seat<'_> {
             self.projected_trash_price(id, Some(site))
                 .is_some_and(|n| n <= cash)
         };
-        if site.root.iter().any(|p| {
+        if site.root_contents().any(|p| {
             p.print().is_some_and(|id| {
                 local_discount(id) && self.trash_price(p, id, true).is_some_and(|fee| fee <= cash)
             })
@@ -288,8 +287,7 @@ impl Seat<'_> {
             return 12.;
         }
         if site
-            .root
-            .iter()
+            .root_contents()
             .any(|p| p.print().is_none() && p.counters.advancement > 0)
         {
             return 0.;
@@ -342,7 +340,7 @@ impl Seat<'_> {
                 continue;
             }
             let site = self.server(name);
-            let [root] = site.root.as_slice() else {
+            let [root] = site.root_slots() else {
                 continue;
             };
             if root.suppressed || root.counters.advancement != 0 {

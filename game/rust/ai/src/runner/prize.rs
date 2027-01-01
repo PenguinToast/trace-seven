@@ -67,11 +67,14 @@ impl Agenda {
             p.print()
                 .or_else(|| seat.memory.knowledge.known_root(&p.uid))
         };
-        let slot = site.root.iter().find(|p| known(p) == Some(id)).or_else(|| {
-            let mut hidden = site.root.iter().filter(|p| known(p).is_none());
-            let p = hidden.next()?;
-            hidden.next().is_none().then_some(p)
-        });
+        let slot = site
+            .root_contents()
+            .find(|p| known(p) == Some(id))
+            .or_else(|| {
+                let mut hidden = site.root_contents().filter(|p| known(p).is_none());
+                let p = hidden.next()?;
+                hidden.next().is_none().then_some(p)
+            });
         match slot {
             Some(p) => Self::installed(id, p),
             None => Self {
@@ -276,7 +279,7 @@ impl Seat<'_> {
             }
         };
         let k = &self.memory.knowledge;
-        for p in &site.root {
+        for p in site.root_contents() {
             if let Some(id) = p.print().or_else(|| k.known_root(&p.uid)) {
                 add(Agenda::installed(id, p));
             }

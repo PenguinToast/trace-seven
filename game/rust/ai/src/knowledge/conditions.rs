@@ -56,6 +56,7 @@ fn simultaneous_sightings_spend_influence_once_after_repeated_private_access() {
     assert_eq!(m.knowledge.remaining_influence(), Some(11));
     v.corp.discard.clear();
     v.phase = "access";
+    v.access_origin = Some(AccessOrigin::Hand);
     v.focus = Some(face("new", name));
     for _ in 0..3 {
         observe(&v, &mut m, None);
@@ -83,6 +84,7 @@ fn a_known_import_can_remain_in_hq_at_the_limit_but_not_after_it_is_spent() {
     assert_eq!(m.knowledge.remaining_influence(), Some(4));
     assert!(m.knowledge.threat(None, "end_of_the_line", false));
     v.phase = "access";
+    v.access_origin = Some(AccessOrigin::Hand);
     v.focus = Some(face("hq", "measured_response"));
     let seat = observe(&v, &mut m, None);
     assert_eq!(seat.memory.knowledge.remaining_influence(), Some(0));
@@ -92,6 +94,7 @@ fn a_known_import_can_remain_in_hq_at_the_limit_but_not_after_it_is_spent() {
     assert_eq!(m.knowledge.possible(None, "hedge_fund"), 3);
     v.corp.discard.push(face("played", "measured_response"));
     v.phase = "action";
+    v.access_origin = None;
     v.focus = None;
     assert!(!observe(&v, &mut m, None).response_risk(3, 0, 4));
 }
@@ -115,9 +118,11 @@ fn remember_a_revealed_trap_without_reading_the_unknown_remote() {
     let risk = |v: &Observation, m: &mut Memory| observe(v, m, None).ambush_buffer(&v.servers[0]);
     assert_eq!(risk(&v, &mut m), 0);
     v.phase = "access";
+    v.access_origin = Some(AccessOrigin::Hand);
     v.focus = Some(face("from-hq", "urtica_cipher"));
     observe(&v, &mut m, None);
     v.focus = None;
+    v.access_origin = None;
     v.phase = "action";
     assert_eq!(risk(&v, &mut m), 3);
     assert_eq!(risk(&v, &mut Memory::default()), 0);

@@ -356,7 +356,7 @@ impl Game {
         }
         if let Some(corp) = self.collecting_corp_reactions() {
             for t in &mut pending {
-                t.payment = receipt;
+                t.parent = receipt;
             }
             corp.append(&mut pending);
             Ok(())

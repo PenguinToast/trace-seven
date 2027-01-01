@@ -15,7 +15,7 @@ impl Seat<'_> {
         setup_draws: i64,
     ) -> Option<bool> {
         use crate::runner::access::{Breach, Funding, Outcome};
-        let target = site.root.iter().find(|p| agenda(*p))?;
+        let target = site.root_contents().find(|p| agenda(*p))?;
         let permanent = path.pool_left(cash);
         let drawn = self.access_cover(&site.id, setup_draws);
         let funds = Funding {
@@ -96,10 +96,9 @@ impl Seat<'_> {
         let v = self.view;
         let current = v.corp.points.max(v.runner.points);
         let remote = !matches!(site.id.as_str(), "archives" | "rd" | "hq")
-            && site.root.iter().any(|p| self.may_hold_agenda(p));
+            && site.root_contents().any(|p| self.may_hold_agenda(p));
         let threat = if remote {
-            site.root
-                .iter()
+            site.root_contents()
                 .find(|p| agenda(*p))
                 .and_then(|p| crate::prizes::prize(p.print()?, false))
                 .map_or_else(
@@ -468,7 +467,7 @@ impl Seat<'_> {
     /// one paid trap and one plausible, funded operation can flatline.
     /// Earlier clicks leave a chance to clear the tag or rebuild grip.
     pub(super) fn trap_tag_reply(&self, site: &Server, grip: i64, bank: i64) -> bool {
-        let [root] = site.root.as_slice() else {
+        let [root] = site.root_slots() else {
             return false;
         };
         let Some(list) = self.opponent else {

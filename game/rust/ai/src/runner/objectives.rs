@@ -99,7 +99,7 @@ impl Seat<'_> {
         }
         let entry = self.server("archives");
         if !entry.ice.is_empty()
-            || !entry.root.is_empty()
+            || !entry.root_slots().is_empty()
             || self.view.corp.discard.iter().any(agenda)
             || !self
                 .rig()
@@ -118,7 +118,7 @@ impl Seat<'_> {
                 continue;
             }
             let site = self.server(target.id());
-            if !site.root.is_empty() {
+            if !site.root_slots().is_empty() {
                 // This short comparison can't certify the destination
                 // toll or an opportunity to remove its root.
                 return None;
@@ -295,7 +295,7 @@ impl Seat<'_> {
                         self.view
                             .servers
                             .iter()
-                            .map(|s| s.ice.len() + s.root.len())
+                            .map(|s| s.ice.len() + s.root_contents().count())
                             .sum::<usize>()
                             >= usize::from(*n)
                     }

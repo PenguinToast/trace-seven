@@ -145,14 +145,18 @@ impl Seat<'_> {
             || self.steal_once(false)
             || self.opponent.is_none()
             || !matches!(site.id.as_str(), "rd" | "hq")
-            || !site.root.is_empty()
+            || !site.root_slots().is_empty()
             || site.ice.len() != 1
             || run.source.is_some()
             || run.no_access
             || run.no_spend
             || run.no_steal
             || site.id == "hq" && self.hq_income()
-            || self.view.servers.iter().any(|s| s.root.iter().any(agenda))
+            || self
+                .view
+                .servers
+                .iter()
+                .any(|s| s.root_contents().any(agenda))
             || self.purchasable_breach(site)?.1 > 0.
         {
             return None;
@@ -250,7 +254,11 @@ impl Seat<'_> {
                 .corp
                 .distinct_actions
                 .is_some_and(|a| a.restricted)
-            || self.view.servers.iter().any(|s| s.root.iter().any(agenda))
+            || self
+                .view
+                .servers
+                .iter()
+                .any(|s| s.root_contents().any(agenda))
             || !(side.is_some()
                 || self.joint_income(a)
                 || a.kind == OfferKind::Play
@@ -290,7 +298,7 @@ impl Seat<'_> {
             return None;
         }
         let width = |site: &Server| {
-            site.root.is_empty() && site.ice.iter().all(|ice| self.simple_wall(ice))
+            site.root_slots().is_empty() && site.ice.iter().all(|ice| self.simple_wall(ice))
         };
         let central = if is_center {
             self.server(room_name?)

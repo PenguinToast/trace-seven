@@ -425,6 +425,7 @@ fn archive_tail(game: &trace7_live::manual::Game, entries: &[JournalEntry]) -> O
             total: t,
             public: true,
             direct: false,
+            ..
         } = &pair[0].fact
         else {
             return None;
@@ -1474,6 +1475,7 @@ fn fact(
             index,
             total,
             public,
+            ..
         } => {
             let mut event = json!({"kind":"run","side":"runner"});
             if !*public && !w.discloses(Side::Runner) {

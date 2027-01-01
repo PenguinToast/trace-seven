@@ -23,8 +23,7 @@ impl Seat<'_> {
                     return None;
                 }
                 let (target, advance) = site
-                    .root
-                    .iter()
+                    .root_contents()
                     .filter_map(|p| Some((pick(p)?, p.counters.advancement)))
                     .max_by_key(|(_, n)| *n)?;
                 // A reachable follow-up run turns disruption into a steal.

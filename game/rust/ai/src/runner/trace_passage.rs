@@ -277,7 +277,7 @@ impl Seat<'_> {
             "archives" => corp.discard.len() as i64,
             _ => 0,
         };
-        let skipped = penalty - site.root.len() as i64;
+        let skipped = penalty - site.root_contents().count() as i64;
         if skipped >= pile {
             return None;
         }

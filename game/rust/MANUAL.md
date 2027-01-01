@@ -57,6 +57,16 @@ an authenticated frame before each move. Pass a card type or print ID
 to focus the sweep. The full run also guards the number of distinct
 prints exercised and central accesses reached.
 
+The [transition checks](server/src/native/matches/timeline/transitions.rs)
+also walk the actor's addressable slots in the live and restored decision.
+Require each address to resolve to the same copy, including held children
+and identity holdings. Empty the answer list on one copy and check the
+instruction still has the same address. Validate the Runner's hand display
+against individual disclosure grants even while the Corp decides. Inspect
+the access subject separately from a child prompt. Run the extended
+scripts and the catalog with `TRACE7_TRANSITIONS=1` for this comparison.
+Use the unfiltered sweep to check aggregate coverage.
+
 The [field inventory](rules/projection.mjs) classifies
 board fields, authorized controls and historical receipts. Every scripted
 next choice is applied after restoring an authenticated frame, including

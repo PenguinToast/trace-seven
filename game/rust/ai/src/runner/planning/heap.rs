@@ -351,7 +351,7 @@ impl Seat<'_> {
                 self.view
                     .servers
                     .iter()
-                    .flat_map(|s| &s.root)
+                    .flat_map(Server::root_contents)
                     .filter_map(|p| p.rezzed_text()),
             )
             .any(|d| d.modifiers.contains(&Modifier::CentralRunBeforeRemote))

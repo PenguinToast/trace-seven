@@ -282,7 +282,7 @@ impl Seat<'_> {
                     .view
                     .servers
                     .iter()
-                    .find(|s| s.root.iter().any(|root| root.uid == target.uid))
+                    .find(|s| s.root_contents().any(|root| root.uid == target.uid))
                     .map_or(0., |s| self.remote_denial(s, target));
                 let draw = rules(p).map_or(0, Self::trash_tool_draw);
                 self.tool_score(target, true, prevention, cost, draw, denial)
@@ -359,7 +359,7 @@ impl Seat<'_> {
                 }
                 continue;
             }
-            for card in &site.root {
+            for card in site.root_contents() {
                 let Some(id) = card.print() else { continue };
                 let Some(fee) = self.trash_price(card, id, true) else {
                     continue;
@@ -403,7 +403,7 @@ impl Seat<'_> {
         let Some(funds) = run.and_then(|a| ready.open_arrival(site, a)) else {
             return false;
         };
-        site.root.iter().filter(|p| !p.trash_blocked).any(|p| {
+        site.root_contents().filter(|p| !p.trash_blocked).any(|p| {
             let Some(id) = p
                 .print()
                 .or_else(|| self.memory.knowledge.known_root(&p.uid))
@@ -474,7 +474,7 @@ impl Seat<'_> {
                 .and_then(|arrived| self.purchase(card, true, true, arrived))
                 .is_some()
         };
-        site.root.iter().any(|p| {
+        site.root_contents().any(|p| {
             let mut card = p.clone();
             card.id = p
                 .print()
@@ -543,7 +543,9 @@ impl Seat<'_> {
         }
         let mut view = self.view.clone();
         for site in &mut view.servers {
-            site.root.retain(|p| p.uid != card.uid);
+            if site.remove_root_installation(&card.uid) {
+                break;
+            }
         }
         let after = Seat {
             view: &view,
@@ -603,7 +605,7 @@ impl Seat<'_> {
                 .view
                 .servers
                 .iter()
-                .find(|s| s.root.iter().any(|p| p.uid == card.uid))
+                .find(|s| s.root_contents().any(|p| p.uid == card.uid))
                 .is_some_and(|site| {
                     self.denial_score(value, fee, cash, self.remote_denial(site, card)) > 75
                 })
@@ -988,7 +990,7 @@ impl Seat<'_> {
     }
 
     pub(super) fn known_root_agenda(&self, site: &Server) -> Option<prize::Agenda> {
-        site.root.iter().find_map(|p| {
+        site.root_contents().find_map(|p| {
             let id = p
                 .print()
                 .or_else(|| self.memory.knowledge.known_root(&p.uid))?;
@@ -1059,7 +1061,7 @@ impl Seat<'_> {
             .view
             .servers
             .iter()
-            .find(|s| s.root.iter().any(|p| p.uid == source.uid))
+            .find(|s| s.root_contents().any(|p| p.uid == source.uid))
         else {
             return false;
         };
@@ -1084,18 +1086,18 @@ impl Seat<'_> {
             .view
             .servers
             .iter()
-            .find(|s| s.root.iter().any(|p| &p.uid == key))?;
+            .find(|s| s.root_contents().any(|p| &p.uid == key))?;
         let deferred = |p: &Seen| {
             let id = p.print()?;
             let tax = SiteTax::from_print(id);
             (tax != SiteTax::default() || access_trace::restriction(p).is_some())
                 .then_some(self.trash_price(p, id, true)? - tax.credits)
         };
-        let target = site.root.iter().find(|p| &p.uid == key)?;
+        let target = site.root_contents().find(|p| &p.uid == key)?;
         let savings = deferred(target)?;
         let mut rank = 0;
         let mut earlier = true;
-        for other in &site.root {
+        for other in site.root_contents() {
             if &other.uid == key {
                 earlier = false;
                 continue;
@@ -1116,7 +1118,7 @@ impl Seat<'_> {
         use trace7_rules::cards::Event;
         let v = self.view;
         if site.id != "archives"
-            || !site.root.is_empty()
+            || !site.root_slots().is_empty()
             || v.corp.discard.is_empty()
             || v.run
                 .as_ref()
@@ -1138,7 +1140,7 @@ impl Seat<'_> {
             .chain(
                 v.servers
                     .iter()
-                    .flat_map(|s| s.root.iter().chain(&s.ice))
+                    .flat_map(|s| s.root_contents().chain(&s.ice))
                     .filter(|p| p.rezzed && !p.suppressed)
                     .filter_map(Visible::print),
             )
@@ -1209,12 +1211,10 @@ impl Seat<'_> {
     }
 
     fn scoring_lock(&self, site: &Server) -> bool {
-        site.root
-            .iter()
+        site.root_contents()
             .any(|p| p.counters.advancement > 0 || agenda(p))
             && site
-                .root
-                .iter()
+                .root_contents()
                 .any(|p| p.rezzed && !p.suppressed && crate::tolls::locks_until_hq(p))
     }
 
@@ -1224,7 +1224,7 @@ impl Seat<'_> {
         card.rezzed
             && !card.suppressed
             && crate::tolls::suppresses_success(card)
-            && self.server("hq").root.iter().any(|p| p.uid == card.uid)
+            && self.server("hq").root_contents().any(|p| p.uid == card.uid)
             && self.view.servers.iter().any(|s| self.scoring_lock(s))
     }
 
@@ -1232,7 +1232,7 @@ impl Seat<'_> {
     pub(super) fn root_priority(&self, target: &Server, bank: i64, grip: i64) -> i64 {
         let mut priority = 0;
         for site in &self.view.servers {
-            for root in site.root.iter().filter(|p| p.rezzed && !p.suppressed) {
+            for root in site.root_contents().filter(|p| p.rezzed && !p.suppressed) {
                 let Some(d) = rules(root) else { continue };
                 if site.id == target.id && self.lethal_defense_trace(d, bank, grip) {
                     return -1;
@@ -1249,7 +1249,7 @@ impl Seat<'_> {
                     && self.winning_access_trigger(root)
                     && (target.id == "rd"
                         || target.id == "hq" && self.view.corp.hand_size > 0
-                        || target.root.iter().any(agenda))
+                        || target.root_contents().any(agenda))
                 {
                     return -1;
                 }

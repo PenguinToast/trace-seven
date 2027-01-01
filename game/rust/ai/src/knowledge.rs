@@ -5,7 +5,7 @@ use super::{
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
-use trace7_rules::observation::{AccessKind, PickPurpose};
+use trace7_rules::observation::{AccessKind, AccessOrigin, PickPurpose};
 use trace7_rules::{
     Side,
     cards::{Access, Effect, Target},
@@ -159,9 +159,6 @@ impl<'a> Count<'a> {
                 *self.outside.entry(print).or_default() += 1;
             }
         }
-        for child in &card.hosted {
-            self.add(child, child.id, side, false);
-        }
     }
 }
 
@@ -254,9 +251,9 @@ impl Knowledge {
             && let Some(s) = v
                 .servers
                 .iter()
-                .find(|s| remote(s) && s.root.len() == 1 && s.root[0].uid == p.uid)
+                .find(|s| remote(s) && s.root_slots().len() == 1 && s.root_slots()[0].uid == p.uid)
         {
-            if s.root[0].counters.advancement > 0 || id.card().kind == Kind::Agenda {
+            if s.root_slots()[0].counters.advancement > 0 || id.card().kind == Kind::Agenda {
                 self.misses.remove(&s.id);
             } else if self.misses.get(&s.id).is_none_or(|old| old.uid != p.uid) {
                 let prior = self.misses.get(&s.id).map_or(0, |old| old.recent(v.turn));
@@ -290,9 +287,17 @@ impl Knowledge {
             for p in &server.ice {
                 counts.add(p, p.id, side, false);
             }
-            for p in &server.root {
+            for p in server.root_slots() {
                 counts.add(p, self.root_print(p, listed), side, false);
             }
+        }
+        for slot in v.attachments() {
+            let print = if slot.installed && slot.card.hosted_side == Some(Side::Corp) {
+                self.root_print(slot.card, listed)
+            } else {
+                slot.card.id
+            };
+            counts.add(slot.card, print, side, false);
         }
         for player in [&v.corp, &v.runner] {
             for p in player
@@ -310,7 +315,11 @@ impl Knowledge {
         if v.phase == "access"
             && let Some(p) = &v.focus
         {
-            counts.add(p, p.id, side, true);
+            let pile = matches!(
+                v.access_origin,
+                Some(AccessOrigin::Hand | AccessOrigin::Deck)
+            );
+            counts.add(p, p.id, side, pile);
         }
         if let Some(source) = v.run.as_ref().and_then(|r| r.source)
             && source.card().side == side
@@ -381,7 +390,7 @@ impl Knowledge {
     }
 
     fn observe_roots(&mut self, v: &Observation) {
-        let roots = || v.servers.iter().flat_map(|s| &s.root);
+        let roots = || v.servers.iter().flat_map(Server::root_contents);
         // An accessed copy stays in this turn's memory even if it leaves
         // play. Only the same public handle can use its remembered title.
         if self.root_turn.replace(v.turn) != Some(v.turn) {
@@ -408,6 +417,7 @@ impl Knowledge {
             }
         }
         if v.phase == "access"
+            && v.access_origin == Some(AccessOrigin::Installed)
             && let Some(p) = &v.focus
             && let Some(print) = p.id
             && roots().any(|f| f.uid == p.uid)
@@ -419,7 +429,12 @@ impl Knowledge {
     // Only a Runner turn followed by a later Runner turn can bracket a
     // Corp scoring opportunity. Multiple prompts in one turn count once.
     fn observe_pressure(&mut self, v: &Observation) {
-        let roots = || v.servers.iter().filter(|s| remote(s)).flat_map(|s| &s.root);
+        let roots = || {
+            v.servers
+                .iter()
+                .filter(|s| remote(s))
+                .flat_map(Server::root_contents)
+        };
         self.advanced
             .retain(|uid, prior| roots().any(|p| p.uid == *uid && prior.matches(v, p)));
         for p in roots() {
@@ -451,14 +466,14 @@ impl Knowledge {
         self.upgrades.retain(|uid| {
             v.servers
                 .iter()
-                .flat_map(|s| &s.root)
+                .flat_map(|s| s.root_slots())
                 .any(|p| &p.uid == uid && p.print().is_none())
         });
         for s in &v.servers {
-            if remote(s) && (s.root.len() < 2 || !self.occupied_slot(s, listed)) {
+            if remote(s) && (s.root_slots().len() < 2 || !self.occupied_slot(s, listed)) {
                 continue;
             }
-            for p in &s.root {
+            for p in s.root_slots() {
                 if self.root_print(p, listed).is_none() && !self.upgrades.contains(&p.uid) {
                     self.upgrades.insert(p.uid.clone());
                 }
@@ -467,7 +482,7 @@ impl Knowledge {
     }
 
     fn occupied_slot(&self, site: &Server, listed: bool) -> bool {
-        site.root
+        site.root_slots()
             .iter()
             .filter_map(|p| self.root_print(p, listed))
             .any(|id| matches!(id.card().kind, Kind::Asset | Kind::Agenda))
@@ -851,7 +866,7 @@ fn remote_inputs(
     let mut unknown = 0usize;
     let mut recent = u32::MAX;
     let mut advancement = 0;
-    for p in &s.root {
+    for p in s.root_slots() {
         if eligible(p) {
             unknown += 1;
             recent = recent.min(age(p));
@@ -878,9 +893,9 @@ fn remote_inputs(
     }
     for t in v.servers.iter().filter(|t| remote(t)) {
         most = most.max(t.ice.len());
-        total += t.root.len();
+        total += t.root_slots().len();
         let mut hidden = false;
-        for p in &t.root {
+        for p in t.root_slots() {
             if let Some(print) = root(p) {
                 observe(print);
             } else {
@@ -894,7 +909,7 @@ fn remote_inputs(
         scale(s.ice.len() as f64, 3.),
         scale(s.ice.iter().filter(|p| p.rezzed).count() as f64, 2.),
         scale((unknown - 1) as f64, 2.),
-        scale((s.root.len() - unknown) as f64, 2.),
+        scale((s.root_slots().len() - unknown) as f64, 2.),
         scale(advancement as f64, 3.),
         scale(f64::from(recent), 4.),
         f64::from(recent == 0),
@@ -940,7 +955,7 @@ impl Knowledge {
         let defended = v
             .servers
             .iter()
-            .filter(|t| remote(t) && !t.root.is_empty() && !t.ice.is_empty())
+            .filter(|t| remote(t) && !t.root_slots().is_empty() && !t.ice.is_empty())
             .count();
         if defended < 2 {
             return 0;
@@ -950,7 +965,7 @@ impl Knowledge {
             || v.servers.iter().any(|t| {
                 t.id != s.id
                     && remote(t)
-                    && t.root.iter().any(|p| {
+                    && t.root_contents().any(|p| {
                         if let Some(print) = self.root_print(p, true) {
                             print.name() == "synchrocyclotron" && !p.suppressed
                         } else {
@@ -988,7 +1003,7 @@ impl Knowledge {
         let age = |p: &Seen| {
             if refresh.is_some()
                 && self.past_balance(&p.uid) == refresh
-                && s.root.iter().any(|f| f.uid == p.uid)
+                && s.root_contents().any(|f| f.uid == p.uid)
             {
                 return 0;
             }
@@ -998,8 +1013,7 @@ impl Knowledge {
         let Some((features, unknown, advancement)) =
             remote_inputs(v, s, root, age, |p| self.unknown_prize(p, list.is_some()))
         else {
-            if s.root
-                .iter()
+            if s.root_contents()
                 .filter_map(root)
                 .any(|p| p.card().kind == Kind::Agenda)
             {
@@ -1008,10 +1022,10 @@ impl Knowledge {
             }
             return result;
         };
-        let recent = if s.root.len() == 1 && unknown == 1 && advancement == 0 {
+        let recent = if s.root_slots().len() == 1 && unknown == 1 && advancement == 0 {
             self.misses
                 .get(&s.id)
-                .filter(|m| m.uid != s.root[0].uid)
+                .filter(|m| m.uid != s.root_slots()[0].uid)
                 .map_or(1., |m| m.weight(v.turn))
         } else {
             1.
@@ -1028,7 +1042,7 @@ impl Knowledge {
             return result;
         };
 
-        let lone = remote(s) && s.root.len() == 1;
+        let lone = remote(s) && s.root_slots().len() == 1;
         let advances = if lone && advancement == 0 {
             self.flood_advancement(v, s, list)
         } else {
@@ -1087,7 +1101,7 @@ impl Knowledge {
             && result.assets == 0
             && result.upgrades == 0
             && unknown == 1
-            && s.root
+            && s.root_slots()
                 .iter()
                 .filter_map(root)
                 .all(|p| p.card().kind == Kind::Upgrade)
@@ -1280,14 +1294,17 @@ impl ShownCards {
         looked
     }
 
-    fn indexed(&mut self, v: &Observation, p: &Seen, print: PrintId) {
+    fn indexed(&mut self, v: &Observation, print: PrintId) {
         if v.run_bottom_access {
             return;
         }
         if !v.access_total.is_some_and(|total| total > 0) {
             // Single accesses have no ordinary breach index. Only our own
             // pending choice of a position supplies a trustworthy offset.
-            if v.access_index != 1 || !matches!(self.access, Some(AccessCursor { index: 0, .. })) {
+            if v.access_origin != Some(AccessOrigin::Deck)
+                || v.access_index != 1
+                || !matches!(self.access, Some(AccessCursor { index: 0, .. }))
+            {
                 return;
             }
         } else if v.access_index == 1 {
@@ -1300,10 +1317,7 @@ impl ShownCards {
             return;
         }
         access.index = v.access_index;
-        if v.servers
-            .iter()
-            .any(|s| s.id == "rd" && s.root.iter().any(|f| f.uid == p.uid))
-        {
+        if v.access_origin != Some(AccessOrigin::Deck) {
             return;
         }
         let pos = access.retained;
@@ -1365,13 +1379,12 @@ impl ShownCards {
         if v.phase != "choice" {
             self.leaving_hq = None;
         }
-        // A public HQ access message does not distinguish an upgrade in
-        // the root. Only an explicit reveal from hand establishes that case.
+        // A revealed hand slot is already location evidence, including
+        // upgrades. A root access cannot create a hand slot.
         for print in other
             .visible_hand
             .iter()
             .filter_map(|p| p.id)
-            .filter(|p| side != Side::Corp || p.card().kind != Kind::Upgrade)
             .chain(v.reveals.iter().filter_map(|p| p.id))
         {
             self.hold(print, side);
@@ -1419,9 +1432,14 @@ impl ShownCards {
             && let Some(p) = &v.focus
             && let Some(print) = p.id
         {
-            match v.access_server.as_deref() {
-                Some("hq") if print.card().kind != Kind::Upgrade => self.hold(print, side),
-                Some("rd") => self.indexed(v, p, print),
+            match v.access_origin {
+                Some(AccessOrigin::Hand) => self.hold(print, side),
+                Some(AccessOrigin::Deck) => self.indexed(v, print),
+                // A root slot advances the breach cursor without consuming
+                // a deck position. It can itself hold an installation.
+                Some(AccessOrigin::Installed) if v.access_server.as_deref() == Some("rd") => {
+                    self.indexed(v, print)
+                }
                 _ => {}
             }
         }
@@ -1474,22 +1492,16 @@ impl ShownCards {
         if matches!(selected.access, Some(AccessKind::Steal | AccessKind::Trash))
             && let Some(print) = v.focus.as_ref().and_then(|p| p.id)
         {
-            match v.access_server.as_deref() {
-                Some("hq") if print.card().kind != Kind::Upgrade => {
+            match v.access_origin {
+                Some(AccessOrigin::Hand) => {
                     self.leaving_hq = Some(print);
                 }
-                Some("rd") => {
+                Some(AccessOrigin::Deck) => {
                     if !v.run_bottom_access
                         && let Some(access) = &self.access
                         && access.index == v.access_index
                         && let Some(pos) = access.retained.checked_sub(1)
                         && self.top.get(pos) == Some(&Some(print))
-                        && !v.servers.iter().any(|s| {
-                            s.id == "rd"
-                                && s.root
-                                    .iter()
-                                    .any(|p| v.focus.as_ref().is_some_and(|f| p.uid == f.uid))
-                        })
                     {
                         // Choosing to steal or trash can open another prompt.
                         // Do not advance the prefix until a movement is observed.
@@ -1616,6 +1628,7 @@ mod tests {
         });
         let mut memory = Knowledge::default();
         v.phase = "access";
+        v.access_origin = Some(AccessOrigin::Installed);
         v.focus = Some(seen("a", "reboot_kaede_ueno"));
         memory.observe(&v, ARCHITECT, false);
         memory.remember(
@@ -1628,6 +1641,7 @@ mod tests {
         );
         v.turn += 1;
         v.phase = "action";
+        v.access_origin = None;
         v.focus = None;
         v.servers.last_mut().unwrap().root[0] = seen("b", "");
         memory.observe(&v, ARCHITECT, false);
@@ -1706,11 +1720,13 @@ mod tests {
         let list = List::from([(print, 2)]);
         let mut memory = Knowledge::default();
         v.phase = "access";
+        v.access_origin = Some(AccessOrigin::Installed);
         v.focus = Some(seen("a", print.name()));
         memory.observe(&v, ARCHITECT, true);
         assert_eq!(memory.known_root("a"), Some(print));
         v.focus = None;
         v.phase = "action";
+        v.access_origin = None;
         memory.observe(&v, ARCHITECT, true);
         assert_eq!(memory.shown[&print], 1);
         assert_eq!(memory.possible(Some(&list), print.name()), 1);
@@ -1730,6 +1746,128 @@ mod tests {
     }
 
     #[test]
+    fn a_covered_installation_is_constrained_by_its_public_host() {
+        for (name, ice, asset, agenda) in [
+            ("awakening_center", true, false, false),
+            ("worlds_plaza", false, true, false),
+            ("full_immersion_recstudio", false, true, true),
+        ] {
+            let mut v = runner();
+            let mut host = seen("host", name);
+            host.rezzed = true;
+            let mut child = seen("child", "");
+            child.hosted_side = Some(Side::Corp);
+            host.hosted.push(child);
+            v.servers.push(Server {
+                id: "remote1".into(),
+                root: vec![host],
+                ..Default::default()
+            });
+            let site = &v.servers[0];
+            let slot = v.attachments().next().unwrap();
+            assert_eq!(slot.card.id, None);
+            assert_eq!(slot.permits_corp_kind(Kind::Ice), ice);
+            assert_eq!(slot.permits_corp_kind(Kind::Asset), asset);
+            assert_eq!(slot.permits_corp_kind(Kind::Agenda), agenda);
+            assert_eq!(v.other_unrezzed_ice("host"), usize::from(ice));
+            assert_eq!(site.root_contents().count(), 2);
+            let mut forecast = site.clone();
+            forecast
+                .root_installation_mut("child")
+                .unwrap()
+                .counters
+                .credit = 2;
+            assert_eq!(forecast.root_slots()[0].counters.credit, 0);
+            assert!(forecast.remove_root_installation("child"));
+            assert_eq!(forecast.root_contents().count(), 1);
+            assert_eq!(forecast.root_slots()[0].uid, "host");
+        }
+    }
+
+    #[test]
+    fn accessing_hosted_ice_never_puts_it_in_a_central_pile() {
+        use crate::tests::pilot::Pilot;
+        use serde_json::json;
+        use trace7_rules::{Action, run::Choice};
+
+        for name in ["rd", "hq"] {
+            let mut p = Pilot::open(json!({
+                "side":"runner","clicks":4,
+                "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,
+                    "deck":["hedge_fund","hedge_fund"],"hand":["manegarm_skunkworks"]},
+                "runner":{"identity":"the_catalyst_convention_breaker","credits":8,"deck":["sure_gamble"]},
+                "servers":[{"id":name, "root":[{"id":"awakening_center","rezzed":true,
+                    "hosted":[{"id":"eli_1_0","rezzed":true}]}]}]
+            }));
+            let child = p
+                .game
+                .installed()
+                .find(|p| p.id.name() == "eli_1_0")
+                .unwrap()
+                .uid;
+            p.until_action();
+            p.apply(Action::Run(name.into()));
+            let root = Action::Encounter(Choice::Root(child));
+            for _ in 0..20 {
+                if p.game.actions().contains(&root) {
+                    break;
+                }
+                p.pass();
+            }
+            p.apply(root);
+            assert_eq!(p.observe().access_origin, Some(AccessOrigin::Installed));
+            let formats = p.game.formats.clone();
+            let menu = p.game.actions();
+            p.game = serde_json::from_slice(&serde_json::to_vec(&p.game).unwrap()).unwrap();
+            p.game
+                .bind("puzzle/pilot", formats.each_ref().map(String::as_str))
+                .unwrap();
+            assert_eq!(p.game.actions(), menu);
+            let mut memory = Knowledge::default();
+            let v = p.observe();
+            assert_eq!(v.focus.as_ref().unwrap().id, id("eli_1_0").ok());
+            assert_eq!(v.access_origin, Some(AccessOrigin::Installed));
+            assert!(!v.indexed_rd());
+            assert!(v.hq_changes.recent.is_empty());
+            memory.observe(&v, ARCHITECT, true);
+            assert_eq!(memory.top(), None);
+            assert!(!memory.held("eli_1_0"));
+            assert_eq!(memory.shown.get(&id("eli_1_0").unwrap()), Some(&1));
+            assert_eq!(
+                memory.known_root(&v.focus.as_ref().unwrap().uid),
+                id("eli_1_0").ok()
+            );
+            let mut silent = p.game.clone();
+            for choice in [Choice::Leave, Choice::Central] {
+                silent.apply(Action::Encounter(choice)).unwrap();
+                p.apply(Action::Encounter(choice));
+            }
+            let v = p.observe();
+            assert!(silent.activity().events.is_empty());
+            assert_eq!(
+                silent
+                    .observe(silent.side, &silent.actions())
+                    .unwrap()
+                    .hq_changes,
+                v.hq_changes
+            );
+            memory.observe(&v, ARCHITECT, true);
+            if name == "rd" {
+                assert_eq!(v.access_origin, Some(AccessOrigin::Deck));
+                assert!(v.indexed_rd());
+                assert_eq!(memory.top(), id("hedge_fund").ok());
+            } else {
+                assert_eq!(v.access_origin, Some(AccessOrigin::Hand));
+                assert_eq!(
+                    v.hq_changes.recent,
+                    [(0, HqChange::Seen(id("manegarm_skunkworks").unwrap()))]
+                );
+                assert!(memory.held("manegarm_skunkworks"));
+            }
+        }
+    }
+
+    #[test]
     fn rd_top_skips_upgrades_and_removed_cards_and_requires_an_indexed_access() {
         let mut v = runner();
         let mut memory = Knowledge::default();
@@ -1743,14 +1881,29 @@ mod tests {
             ..Default::default()
         });
         v.focus = Some(seen("set-aside", "hedge_fund"));
+        v.access_origin = Some(AccessOrigin::SetAside);
         v.access_index = 1;
         memory.observe(&v, ARCHITECT, true);
         assert_eq!(memory.top(), None);
+        v.access_origin = Some(AccessOrigin::Deck);
+        memory.observe(&v, ARCHITECT, true);
+        assert_eq!(
+            memory.top(),
+            None,
+            "no positional choice for a direct access"
+        );
+        v.run_bottom_access = true;
+        v.access_total = Some(1);
+        memory.observe(&v, ARCHITECT, true);
+        assert_eq!(memory.top(), None, "bottom access does not reveal the top");
+        v.run_bottom_access = false;
         v.focus = Some(seen("root", "manegarm_skunkworks"));
+        v.access_origin = Some(AccessOrigin::Installed);
         v.access_total = Some(3);
         memory.observe(&v, ARCHITECT, true);
         assert_eq!(memory.top(), None);
         v.focus = Some(seen("agenda", "offworld_office"));
+        v.access_origin = Some(AccessOrigin::Deck);
         v.access_index = 2;
         memory.observe(&v, ARCHITECT, true);
         assert_eq!(memory.top(), Some(id("offworld_office").unwrap()));
@@ -1948,6 +2101,7 @@ mod tests {
         v.corp.deck = 28;
         v.corp.hand_size = 3;
         v.access_server = Some("rd".into());
+        v.access_origin = Some(AccessOrigin::Deck);
         v.access_index = 1;
         v.access_total = Some(1);
         v.focus = Some(seen("access", "hedge_fund"));
@@ -1970,6 +2124,7 @@ mod tests {
 
         v.phase = "access";
         v.access_server = Some("hq".into());
+        v.access_origin = Some(AccessOrigin::Hand);
         v.focus = Some(seen("hq-1", "urtica_cipher"));
         v.corp.visible_hand.push(seen("hq-1", "urtica_cipher"));
         memory.observe(&v, ARCHITECT, true);
@@ -2136,7 +2291,7 @@ impl super::Seat<'_> {
         if !remote(site) || self.memory.knowledge.occupied_slot(site, true) {
             return None;
         }
-        site.root
+        site.root_slots()
             .iter()
             .filter(|p| self.unknown_prize(p))
             .map(|p| p.counters.advancement)
@@ -2147,5 +2302,8 @@ impl super::Seat<'_> {
     /// denial and successful-run payouts are independent of this prize.
     pub(super) fn unknown_prize(&self, p: &Seen) -> bool {
         self.memory.knowledge.unknown_prize(p, true)
+            && self.view.hosted_installation(p).is_none_or(|a| {
+                a.permits_corp_kind(Kind::Asset) || a.permits_corp_kind(Kind::Agenda)
+            })
     }
 }

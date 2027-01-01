@@ -225,6 +225,30 @@ and `installations` for the whole site. A [replay address](rules/src/install_pla
 can still describe an attachment. The authorized replacements come from
 the same placement row and funding checks as the ordinary install picker.
 
+Test [host eligibility](rules/src/corp/install.rs) at the point of entry.
+For a swap, evaluate the live incoming ice before moving either partner.
+Mother Goddess can borrow Bioroid from a rezzed Eli, then stay on Awakening
+Center after Eli derezzes. A new swap at that point cannot borrow it.
+An existing attachment must have a possible entry and a structurally
+valid host. An ordinary Ice Wall cannot pass this check. Check capacity
+after constructing the entire rig, including every NetChip. The
+[sampler](rules/src/observation/simulation.rs) uses the same restrictions
+on the visible evidence and validates the completed assignment.
+
+The [access slot](rules/src/run/breach.rs) owns the origin. Read the
+installation, HQ, R&D, Archives or set-aside location at access start.
+Use it for access rules and capture it in the occurrence before observers
+can move the subject. A reaction can retire the live slot. Neither the
+server name nor a missing slot proves that a card came from the deck.
+The [Runner view](rules/src/visibility.rs) links the audience to the
+access while a child owns focus. [One allocator](visibility/aliases/src/lib.rs)
+sorts disclosed HQ cards and links the current copy first among duplicates.
+Only this view uses these aliases. An older archive with just a focus
+can link only the subject its own projection discloses.
+Contest terms have a different audience. A private HQ or R&D source
+retains the anonymous contest handle across both bids and the result,
+even when one player can identify its current hand slot.
+
 At a decision, [account for each physical copy](rules/src/state/integrity.rs)
 once. A task returning, shuffling, installing or moving a set-aside batch
 owns that batch. An uninstalled card released from a host needs its own
@@ -270,6 +294,25 @@ attachments and the destination supplies its new host. Tenma Line can
 use the Corp's knowledge of a facedown bioroid. With Tāo, a previous
 expose does not demonstrate its subtype to the Runner now. An instruction
 that specifies protecting ice still needs a protecting position.
+
+### Drawing cards
+
+One [draw instruction](rules/src/state/draw.rs) prepares the count,
+including limits and first-draw adjustments, and commits the cards before
+collecting reactions. For a simultaneous draw, check for Corp exhaustion
+first. Then issue both draws and collect one ordered reaction group.
+First-draw facts and the number drawn this turn also apply to prior
+actions in an authored opening. Supplying those facts earns no new draw.
+
+The set of freshly issued hand handles identifies the cards in a batch.
+Under [CR 8.4](https://rules.nullsignal.games/), a swap transfers membership
+and the pending per-card subjects for both players. Bug can reveal the
+incoming card once, at the normal price. Daily Business Show still acts
+on the batch. Leaving by an ordinary move retires that subject, even
+when the same physical card returns to HQ. Use the persisted batch and
+pending group on resume. The transcript only reports what happened.
+See the [draw checks](rules/src/state/draw/tests.rs) and the signed
+`draw-swap` cases in [the transition audit](rules/check.mjs).
 
 ### Following a card that leaves play
 

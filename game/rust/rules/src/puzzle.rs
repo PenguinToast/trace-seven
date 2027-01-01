@@ -1,7 +1,9 @@
 //! Objectives observe resolved game events. The position is consumed at deal
 //! time. No solution moves, hints, or authored setup go into the checkpoint.
+pub mod address;
 mod history;
 mod position;
+mod question;
 use crate::{EventRef, Game, PrintId, Side, Uid};
 pub use history::valid_history_count;
 pub use position::{Position, analysis};

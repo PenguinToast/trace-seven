@@ -103,6 +103,28 @@ struct Target<'g> {
     credits: i16,
 }
 
+/// The destination filter is also needed for a card already at that
+/// destination. The timing and requirement to move belong to the action.
+fn accepts_target(g: &Game, rule: &BoardTarget, p: &Piece) -> bool {
+    if p.id.card().side != rule.side
+        || matches!(rule.action, Mode::RehostNonAi { .. }) && g.is_ai(p)
+    {
+        return false;
+    }
+    let visible = rule.side == Runner || p.rezzed || p.faceup;
+    let remote = rule.side == Side::Corp
+        && g.servers
+            .iter()
+            .any(|s| !run::central(&s.id) && s.target_order().any(|q| q.uid == p.uid));
+    (rule.filter)(BoardCard {
+        print: visible.then_some(p.id),
+        ice: p.id.card().kind == Kind::Ice,
+        remote,
+        rezzed: p.rezzed,
+        faceup: p.faceup,
+    })
+}
+
 fn quote<'g>(
     g: &Game,
     source: Uid,
@@ -120,26 +142,12 @@ fn quote<'g>(
                 g.run.is_none() && g.runner_state.run_responses.contains(&source)
             }
         };
-    if p.id.card().side != rule.side || !timely {
+    if !timely || !accepts_target(g, rule, p) {
         return None;
     }
     if matches!(rule.action, Mode::RehostNonAi { .. })
-        && (g.piece(source).and_then(|q| q.host) == Some(p.uid) || g.is_ai(p))
+        && g.piece(source).and_then(|q| q.host) == Some(p.uid)
     {
-        return None;
-    }
-    let visible = rule.side == Runner || p.rezzed || p.faceup;
-    let remote = rule.side == Side::Corp
-        && g.servers
-            .iter()
-            .any(|s| !run::central(&s.id) && s.target_order().any(|q| q.uid == p.uid));
-    if !(rule.filter)(BoardCard {
-        print: visible.then_some(p.id),
-        ice: p.id.card().kind == Kind::Ice,
-        remote,
-        rezzed: p.rezzed,
-        faceup: p.faceup,
-    }) {
         return None;
     }
     let credits = match rule.action {
@@ -190,12 +198,11 @@ pub(crate) fn can_attach(g: &Game, source: &Piece, host: &Piece) -> bool {
         && source.faceup
         && host.faceup
         && source.uid != host.uid
-        && (super::program_hosts::placement(g, source, host).is_some()
+        && (super::program_hosts::placement_after(g, source, host, Some(source.uid)).is_some()
             || g.ability_text(source)
                 .and_then(|d| d.board_target)
                 .is_some_and(|r| {
-                    matches!(r.action, Mode::RehostNonAi { .. })
-                        && quote(g, source.uid, r, host, None).is_some()
+                    matches!(r.action, Mode::RehostNonAi { .. }) && accepts_target(g, r, host)
                 }))
 }
 

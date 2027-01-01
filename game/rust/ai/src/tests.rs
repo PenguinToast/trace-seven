@@ -48,6 +48,7 @@ pub(crate) fn position(side: Role, phase: &'static str) -> Observation {
         psi: None,
         suggested_funding: None,
         access_server: None,
+        access_origin: None,
         access_index: 0,
         access_total: None,
         heist: None,
@@ -101,6 +102,7 @@ fn trashing_an_access_weighs_the_site_and_the_credits_still_needed_after_the_run
         .index
     };
     let trap = trace7_rules::id("urtica_cipher").unwrap();
+    v.access_origin = Some(trace7_rules::observation::AccessOrigin::Hand);
     v.accessing = Some(Seen {
         id: Some(trap),
         ..Default::default()
@@ -108,6 +110,7 @@ fn trashing_an_access_weighs_the_site_and_the_credits_still_needed_after_the_run
     // A central access can deny a future ambush, even at the last credit.
     assert_eq!(pick(&v, 1), 1);
     v.runner.credits = 9;
+    v.access_origin = Some(trace7_rules::observation::AccessOrigin::Installed);
     v.focus = Some(Seen {
         uid: "root".into(),
         id: Some(trap),
@@ -125,6 +128,7 @@ fn trashing_an_access_weighs_the_site_and_the_credits_still_needed_after_the_run
     // Paying from the pool can strand the next steal. Dedicated run money
     // covers the same upgrade without touching that reserve.
     v.focus = None;
+    v.access_origin = Some(trace7_rules::observation::AccessOrigin::Hand);
     v.runner.credits = 6;
     v.accessing.as_mut().unwrap().id = Some(trace7_rules::id("manegarm_skunkworks").unwrap());
     v.offers[1].credit_cost = 3;

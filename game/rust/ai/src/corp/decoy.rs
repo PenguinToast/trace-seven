@@ -28,9 +28,6 @@ fn exclude(pool: &mut List, p: &Seen) -> Option<()> {
         let copies = pool.get_mut(&id)?;
         *copies = copies.checked_sub(1)?;
     }
-    for held in &p.hosted {
-        exclude(pool, held)?;
-    }
     Some(())
 }
 
@@ -47,7 +44,8 @@ impl Seat<'_> {
             .chain(&c.scored)
             .chain(&v.runner.scored)
             .chain(&v.rig)
-            .chain(v.servers.iter().flat_map(|s| s.root.iter().chain(&s.ice)))
+            .chain(v.servers.iter().flat_map(Server::rows))
+            .chain(v.attachments().map(|a| a.card))
         {
             exclude(&mut pool, p)?;
         }
@@ -89,7 +87,7 @@ impl Seat<'_> {
         let Some(pool) = self.remaining_corp_deck() else {
             return true;
         };
-        let placed = site.root.iter().any(|p| p.uid == trap.uid);
+        let placed = site.root_contents().any(|p| p.uid == trap.uid);
         let shown = if placed {
             trap.counters.advancement + 1
         } else {
@@ -133,7 +131,7 @@ impl Seat<'_> {
                         && !self.view.servers.iter().any(|s| {
                             s.id != site.id
                                 && remote(s)
-                                && s.root
+                                && s.root_slots()
                                     .iter()
                                     .all(|p| printed(p).is_some_and(|f| f.kind == Kind::Upgrade))
                                 && probe.stage_agenda(Some(id), face, s) > grade
@@ -199,12 +197,13 @@ impl Seat<'_> {
     }
 
     pub(super) fn advance_decoy(&self, a: &Offer) -> i64 {
-        let Some((site, card)) = self
-            .view
-            .servers
-            .iter()
-            .find_map(|s| Some((s, s.root.iter().find(|p| Some(&p.uid) == a.card.as_ref())?)))
-        else {
+        let Some((site, card)) = self.view.servers.iter().find_map(|s| {
+            Some((
+                s,
+                s.root_contents()
+                    .find(|p| Some(&p.uid) == a.card.as_ref())?,
+            ))
+        }) else {
             return 0;
         };
         let Some(hit) = ambush(card) else { return 0 };
@@ -244,7 +243,7 @@ impl Seat<'_> {
             .view
             .servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(Server::root_contents)
             .any(|p| p.id == a.id || (hit.base > 0 && agenda(p)))
         {
             return 0;
@@ -286,7 +285,7 @@ impl Seat<'_> {
         };
         let advances = (self.clicks - 1).min(2).min(self.credits - hit.fee);
         if self.level == APPRENTICE
-            || (site.ice.is_empty() && site.root.is_empty())
+            || (site.ice.is_empty() && site.root_slots().is_empty())
             || advances < 0
             || hit.base + advances <= 0
         {

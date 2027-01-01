@@ -199,7 +199,56 @@ pub(super) enum Area {
     Skipped,
 }
 
+/// The source of a disclosed access. A root of a central server is
+/// installed, and an R&D replacement can access a card already set aside.
+/// Neither consumes a position in the live pile.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum AccessOrigin {
+    Installed,
+    Hand,
+    Deck,
+    Archives,
+    SetAside,
+}
+
+impl AccessOrigin {
+    /// Only regular top-down deck accesses advance knowledge of the top of R&D.
+    /// A standalone access has no breach total.
+    pub fn indexed_rd(self, total: Option<usize>, bottom: bool) -> bool {
+        self == Self::Deck && !bottom && total.is_some_and(|n| n > 0)
+    }
+
+    fn site(self) -> trace7_cards::combat::AccessSite {
+        use trace7_cards::combat::AccessSite;
+        match self {
+            Self::Installed => AccessSite::Installed,
+            Self::Hand => AccessSite::Other,
+            Self::Deck | Self::SetAside => AccessSite::Rd,
+            Self::Archives => AccessSite::Archives,
+        }
+    }
+}
+
 impl Area {
+    fn origin(self) -> Option<AccessOrigin> {
+        Some(match self {
+            Self::Root => AccessOrigin::Installed,
+            Self::Hand => AccessOrigin::Hand,
+            Self::Deck => AccessOrigin::Deck,
+            Self::Discard => AccessOrigin::Archives,
+            Self::Skipped => return None,
+        })
+    }
+
+    fn slot(choice: Choice, server: &str) -> Result<Self> {
+        match choice {
+            Choice::Root(_) => Ok(Self::Root),
+            Choice::Archives(_) => Ok(Self::Discard),
+            Choice::Central => Ok(Self::central(server)),
+            _ => Err("Invalid access slot"),
+        }
+    }
+
     fn central(server: &str) -> Self {
         if server == "hq" {
             Self::Hand
@@ -659,6 +708,23 @@ impl Game {
             })
     }
 
+    /// The active cursor owns its slot even when the card has moved or
+    /// another server is being attacked. Do not infer a location for an
+    /// earlier access whose effects are still returning.
+    pub(crate) fn access_origin(&self, uid: Uid) -> Option<AccessOrigin> {
+        if let Some(r) = &self.run
+            && r.breach.access == Some(uid)
+        {
+            return r
+                .breach
+                .visited
+                .iter()
+                .rev()
+                .find_map(|&(id, area)| (id == uid).then(|| area.origin()).flatten());
+        }
+        (self.runner_state.aside.as_ref()?.current == Some(uid)).then_some(AccessOrigin::SetAside)
+    }
+
     pub fn access_position(&self, uid: Uid) -> (&str, usize, Option<usize>) {
         if self.accessed_card().is_none()
             && let Some((card, _, Some(server))) = self.resolving_access()
@@ -688,11 +754,11 @@ fn limits_other_access(print: crate::PrintId) -> bool {
     definition(print).is_some_and(|d| d.modifiers.contains(&Modifier::LimitOtherAccess))
 }
 
-fn start_access(g: &mut Game, uid: Uid, choice: Option<Choice>) -> Result<()> {
+fn start_access(g: &mut Game, uid: Uid, origin: AccessOrigin) -> Result<()> {
     g.runner_state.required_trash = None;
     // The Runner has seen this installation once its access fee is paid.
     // The first reaction can suspend the access or skip Corp triggers entirely.
-    if matches!(choice, Some(Choice::Root(_))) {
+    if origin == AccessOrigin::Installed {
         g.piece_mut(uid)
             .ok_or("Missing root")?
             .remember_installation();
@@ -704,9 +770,7 @@ fn start_access(g: &mut Game, uid: Uid, choice: Option<Choice>) -> Result<()> {
     // run suspended while a new one is in progress.
     // Count actual deck accesses here, after any fee, not selected
     // breach slots. A direct access can read the same card again.
-    let from_rd = g.corp.deck.iter().any(|p| p.uid == uid);
-    if !from_rd
-        && g.corp.hand.iter().any(|p| p.uid == uid)
+    if origin == AccessOrigin::Hand
         && let Some(breach) = g.run.as_mut().and_then(|r| r.breach_at_mut("hq"))
         && !breach.seen_hq.contains(&uid)
     {
@@ -719,7 +783,7 @@ fn start_access(g: &mut Game, uid: Uid, choice: Option<Choice>) -> Result<()> {
         let run = window.run_effects_mut();
         if in_attack {
             if run.actual_accesses == 0 {
-                run.only_accessed_upgrade = (matches!(choice, Some(Choice::Root(_)))
+                run.only_accessed_upgrade = (origin == AccessOrigin::Installed
                     && limits_other_access(card.print))
                 .then_some(card);
             } else if run.only_accessed_upgrade != Some(card) {
@@ -727,7 +791,7 @@ fn start_access(g: &mut Game, uid: Uid, choice: Option<Choice>) -> Result<()> {
             }
         }
         run.actual_accesses = run.actual_accesses.checked_add(1).ok_or("Access limit")?;
-        if from_rd {
+        if origin == AccessOrigin::Deck {
             run.rd_accessed = run.rd_accessed.checked_add(1).ok_or("Access limit")?;
         }
     }
@@ -736,7 +800,7 @@ fn start_access(g: &mut Game, uid: Uid, choice: Option<Choice>) -> Result<()> {
     if g.run
         .as_ref()
         .is_some_and(|r| r.run_effects().archived_copies.is_some())
-        && g.corp.discard.iter().any(|p| p.uid == uid)
+        && origin == AccessOrigin::Archives
         && observes_archive(g, active(g)?, print)
     {
         current(g)?
@@ -756,10 +820,15 @@ fn start_access(g: &mut Game, uid: Uid, choice: Option<Choice>) -> Result<()> {
     if g.piece(uid).is_some_and(|p| !p.faceup && !p.rezzed) || !access_visible(g, Side::Corp) {
         g.disclose();
     }
-    let accessed = if g.activity.is_some() {
+    // Hand evidence is observed before the optional recorder in record_fact.
+    // A silent rollout can advance past this access without another decision.
+    let accessed = {
         let (from, index, total) = g.access_position(uid);
         g.record_occurrence(crate::Occurrence::Accessed {
             card,
+            origin: Some(origin),
+            bottom: origin == AccessOrigin::Deck
+                && g.run.as_ref().is_some_and(|r| r.bottom_access()),
             direct: g.run.as_ref().is_none_or(|r| r.breach.single_access)
                 || g.runner_state
                     .aside
@@ -770,8 +839,6 @@ fn start_access(g: &mut Game, uid: Uid, choice: Option<Choice>) -> Result<()> {
             total,
             public: access_visible(g, Side::Corp),
         })
-    } else {
-        None
     };
     g.during_event(accessed, |g| {
         let mut pending = crate::runner::access_reactions(g, uid, kind == Kind::Agenda);
@@ -799,7 +866,7 @@ fn start_access(g: &mut Game, uid: Uid, choice: Option<Choice>) -> Result<()> {
                 AccessGrant::Steal,
             ));
         }
-        queue_access(g, uid, choice, pending)
+        queue_access(g, uid, origin, pending)
     })
 }
 
@@ -807,7 +874,17 @@ fn start_access(g: &mut Game, uid: Uid, choice: Option<Choice>) -> Result<()> {
 /// named waiver. Match only the part of their window still outstanding.
 pub(crate) fn continue_access(g: &mut Game, uid: Uid, choice: Option<Choice>) -> Result<()> {
     if g.accessed_card() == Some(uid) {
-        queue_access(g, uid, choice, Vec::new())?;
+        let origin = match g.access_origin(uid) {
+            Some(origin) => origin,
+            // Earlier saves can retain only the choice on this task.
+            None => match choice {
+                Some(choice) => Area::slot(choice, g.access_position(uid).0)?
+                    .origin()
+                    .ok_or("Missing access slot")?,
+                None => AccessOrigin::SetAside,
+            },
+        };
+        queue_access(g, uid, origin, Vec::new())?;
     }
     Ok(())
 }
@@ -818,7 +895,7 @@ pub(crate) fn continue_access(g: &mut Game, uid: Uid, choice: Option<Choice>) ->
 fn queue_access(
     g: &mut Game,
     uid: Uid,
-    choice: Option<Choice>,
+    origin: AccessOrigin,
     mut runner: Vec<crate::runner::Trigger>,
 ) -> Result<()> {
     use crate::runner::Trigger;
@@ -826,7 +903,7 @@ fn queue_access(
     if let Some(run) = g.active_run_mut() {
         let predictions = std::mem::take(&mut run.run_effects_mut().predictions);
         if let Some(source) = run.run_effects_mut().trash_next_access.take()
-            && !matches!(choice, Some(Choice::Archives(_)))
+            && origin != AccessOrigin::Archives
         {
             let card = g.piece(source).ok_or("Missing access source")?;
             runner.push(Trigger::access(g, card.into(), uid, AccessGrant::Trash));
@@ -871,9 +948,9 @@ fn queue_access(
     }
     if g.active == Side::Corp {
         crate::runner::queue_observers(g, runner)?;
-        corp_access_reactions(g, uid, choice)
+        corp_access_reactions(g, uid, origin)
     } else {
-        corp_access_reactions(g, uid, choice)?;
+        corp_access_reactions(g, uid, origin)?;
         crate::runner::queue_observers(g, runner)
     }
 }
@@ -891,19 +968,12 @@ impl Game {
 /// The accessed card, its hosted conditions and other Corp observers
 /// become pending together. Keep each instruction tied to this access
 /// while the Runner resolves any reactions above it on the stack.
-fn corp_access_reactions(g: &mut Game, uid: Uid, choice: Option<Choice>) -> Result<()> {
-    use trace7_cards::combat::AccessSite;
+fn corp_access_reactions(g: &mut Game, uid: Uid, origin: AccessOrigin) -> Result<()> {
     let card = g.piece(uid).ok_or("Missing access target")?;
-    let site = match choice {
-        Some(Choice::Root(_)) => AccessSite::Installed,
-        Some(Choice::Archives(_)) => AccessSite::Archives,
-        // A set-aside R&D access may have no breach location.
-        _ => AccessSite::pile(g.access_position(uid).0),
-    };
     let pending = access_instructions(
         g,
         card,
-        site,
+        origin.site(),
         g.rezzed_root_observers(Event::AgendaAccessed),
     )
     .collect();
@@ -2061,15 +2131,22 @@ fn root_fee(g: &Game, uid: Uid) -> i16 {
 }
 
 pub(super) fn pay_access(g: &mut Game, uid: Uid, price: i16, accept: bool) -> Result<()> {
+    // RootFee is itself a commitment to this installation. A restored
+    // direct fee can lack the ordinary breach's slot reservation. Consume
+    // that slot on either answer, without charging or counting it twice.
+    let run = current(g)?;
+    if run.breach.visited.last() != Some(&(uid, Area::Root)) {
+        run.breach.visited.push((uid, Area::Root));
+    }
     if !accept {
-        current(g)?.open(Window::Breach);
+        run.open(Window::Breach);
         return Ok(());
     }
     if price != root_fee(g, uid) {
         return Err("Invalid access fee");
     }
     crate::pay::demand(g, price)?;
-    reveal(g, Choice::Root(uid), uid)
+    reveal(g, uid, AccessOrigin::Installed)
 }
 
 pub(super) fn access(g: &mut Game, choice: Choice) -> Result<()> {
@@ -2187,12 +2264,7 @@ pub(super) fn enter_slot(g: &mut Game, choice: Choice, uid: Uid) -> Result<()> {
     if choice == Choice::Central && run.breach_server() == "hq" {
         run.breach.hq_accessed += 1;
     }
-    let area = match choice {
-        Choice::Root(_) => Area::Root,
-        Choice::Archives(_) => Area::Discard,
-        Choice::Central => Area::central(run.breach_server()),
-        _ => return Err("Invalid access slot"),
-    };
+    let area = Area::slot(choice, run.breach_server())?;
     run.breach.visited.push((uid, area));
     if let Some(scope) = run.interrupted.and_then(|i| i.access_scope) {
         g.queue.resume(Some(scope));
@@ -2213,17 +2285,17 @@ pub(super) fn enter_slot(g: &mut Game, choice: Choice, uid: Uid) -> Result<()> {
             return Ok(());
         }
     }
-    reveal(g, choice, uid)
+    reveal(g, uid, area.origin().ok_or("Invalid access slot")?)
 }
 
-fn reveal(g: &mut Game, choice: Choice, uid: Uid) -> Result<()> {
+fn reveal(g: &mut Game, uid: Uid, origin: AccessOrigin) -> Result<()> {
     let run = current(g)?;
     run.open(Window::Access);
     run.breach.access = Some(uid);
     // A single access can already have a prohibition from its instruction.
     // Normal accesses cleared the previous prohibition in release_access.
     g.raid_access(uid);
-    start_access(g, uid, Some(choice))
+    start_access(g, uid, origin)
 }
 
 /// tests/server/legacyFlags.test.ts:8. Today's state stores the stacked

@@ -16,7 +16,7 @@ impl Seat<'_> {
         let r = &self.view.runner;
         let site = self.server(name);
         let place = AccessSite::pile(name);
-        if !site.root.is_empty()
+        if !site.root_slots().is_empty()
             || name == "rd" && self.memory.knowledge.top().is_some()
             || self.flatline_blocked()
             || !self.opponent?.keys().any(|&id| {

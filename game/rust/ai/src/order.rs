@@ -46,7 +46,7 @@ fn slot(v: &Observation, a: &Offer) -> Option<usize> {
             // order. Neither opaque handle predicts the hidden contents.
             v.servers
                 .iter()
-                .flat_map(|s| &s.root)
+                .flat_map(Server::root_contents)
                 .position(|p| p.uid == card)
         }
         _ => None,

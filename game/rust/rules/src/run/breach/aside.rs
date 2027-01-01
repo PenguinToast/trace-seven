@@ -211,7 +211,7 @@ pub(crate) fn respond(g: &mut Game, source: Uid, step: Aside, a: Action) -> Resu
                 source,
                 &[Effect::Aside(Aside::Access), Effect::Aside(next)],
             )?;
-            start_access(g, uid, None)
+            start_access(g, uid, AccessOrigin::SetAside)
         }
         (Aside::Pick, Action::Answer(false)) if g.aside_second() => finish(g),
         (Aside::Access, Action::Encounter(choice)) => apply(g, choice),

@@ -32,7 +32,7 @@ impl Ages {
     pub fn update(&mut self, v: &Observation) {
         let mut live = BTreeMap::new();
         for s in &v.servers {
-            for (kind, pieces) in [(ICE, &s.ice), (ROOT, &s.root)] {
+            for (kind, pieces) in [(ICE, s.ice.as_slice()), (ROOT, s.root_slots())] {
                 for f in pieces {
                     let key = (s.id.clone(), kind, f.uid.clone());
                     let turn = self.first.get(&key).copied().unwrap_or(v.turn);
@@ -105,7 +105,11 @@ pub fn from_encoded(
         let site = index(row[2])
             .and_then(|i| v.servers.get(i))
             .ok_or("Unknown server")?;
-        let cards = if kind == ICE { &site.ice } else { &site.root };
+        let cards = if kind == ICE {
+            site.ice.as_slice()
+        } else {
+            site.root_slots()
+        };
         let f = index(row[3])
             .and_then(|i| cards.get(i))
             .ok_or("Unknown installation")?;

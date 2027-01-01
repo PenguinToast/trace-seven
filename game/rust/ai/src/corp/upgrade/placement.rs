@@ -42,8 +42,7 @@ impl Seat<'_> {
         let due = (a.kind == OfferKind::Play)
             .then(|| {
                 self.view.servers.iter().find(|s| {
-                    s.root
-                        .iter()
+                    s.root_contents()
                         .any(|p| agenda(p) && self.needs_score_credit(s, p))
                 })
             })
@@ -59,7 +58,7 @@ impl Seat<'_> {
                 "hq" => self.hq_risk(source, draws),
                 "rd" => self.rd_risk(draws).unwrap_or_default(),
                 _ => {
-                    if let Some(p) = site.root.iter().find(|p| agenda(*p)) {
+                    if let Some(p) = site.root_contents().find(|p| agenda(*p)) {
                         let pts = printed(p)?.points.unwrap_or_default();
                         (
                             1.,
@@ -274,13 +273,17 @@ impl Seat<'_> {
     /// R&D. Compare the same agenda and remaining actions in both rooms,
     /// with and without this copy. Installing it does not prepay the rez.
     fn scoring_upgrade(&self, a: &Offer, source: &Seen, site: &Server) -> Option<i64> {
-        let staged = site.root.iter().find(|p| agenda(*p));
+        let staged = site.root_contents().find(|p| agenda(*p));
         if staged.is_none()
             && (site
-                .root
+                .root_slots()
                 .iter()
                 .any(|p| printed(p).is_none_or(|c| c.kind != Kind::Upgrade))
-                || self.view.servers.iter().any(|s| s.root.iter().any(agenda))
+                || self
+                    .view
+                    .servers
+                    .iter()
+                    .any(|s| s.root_contents().any(agenda))
                 || !self.hand.iter().any(agenda))
         {
             return None;
@@ -394,7 +397,7 @@ impl Seat<'_> {
             return None;
         }
         if id.card().has_subtype("region")
-            && s.root
+            && s.root_slots()
                 .iter()
                 .any(|p| printed(p).is_some_and(|c| c.has_subtype("region")))
         {
@@ -412,9 +415,9 @@ impl Seat<'_> {
             return None;
         }
         if remote(s) {
-            let scoring = s.root.iter().any(agenda)
+            let scoring = s.root_contents().any(agenda)
                 || self.hand.iter().any(agenda)
-                    && s.root
+                    && s.root_slots()
                         .iter()
                         .all(|p| printed(p).is_some_and(|c| c.kind == Kind::Upgrade));
             return (bid && scoring).then_some(65 + guard.tax.min(6.) as i64);

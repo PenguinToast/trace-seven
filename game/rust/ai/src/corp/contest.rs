@@ -45,7 +45,7 @@ impl Seat<'_> {
             self.view
                 .servers
                 .iter()
-                .flat_map(|s| s.root.iter().map(move |p| (s, p))),
+                .flat_map(|s| s.root_contents().map(move |p| (s, p))),
         );
         for (site, prize) in prizes {
             let Some(id) = prize.id else { continue };
@@ -77,7 +77,7 @@ impl Seat<'_> {
         bank: i64,
         advancement: i64,
     ) -> Option<Contest> {
-        let piece = site.root.iter().find(|p| p.id == Some(id));
+        let piece = site.root_contents().find(|p| p.id == Some(id));
         let text = definition(id).filter(|_| !piece.is_some_and(|p| p.suppressed));
         let local = wall.defended.unwrap_or_else(|| SiteTax::active(site));
         if !self.with_access_scope(AccessScope::NextRunnerTurn, |seat| {
@@ -117,7 +117,7 @@ impl Seat<'_> {
         let mut trash_boost = 0;
         let mut protected = 0;
         let mut region_fee = 0;
-        for p in &site.root {
+        for p in site.root_contents() {
             if p.rezzed || p.suppressed {
                 continue;
             }
@@ -135,7 +135,7 @@ impl Seat<'_> {
                 break;
             }
         }
-        for p in site.root.iter().filter(|p| !p.suppressed) {
+        for p in site.root_contents().filter(|p| !p.suppressed) {
             let Some(id) = p.id else { continue };
             let fee = defense::fee(p);
             if wall.paid + fee > funds {
@@ -218,8 +218,7 @@ impl Seat<'_> {
         spare: i64,
     ) -> bool {
         let counters = site
-            .root
-            .iter()
+            .root_contents()
             .find(|p| p.id == Some(id))
             .map_or(0, |p| p.counters.advancement);
         let bank = (self.view.corp.credits - wall.paid).max(0);

@@ -82,7 +82,7 @@ impl Seat<'_> {
                         };
                         if !matches!(site.id.as_str(), "rd" | "hq")
                             || !ice.rezzed
-                            || !site.root.is_empty()
+                            || !site.root_slots().is_empty()
                             || !ice.subs.iter().any(|row| row.effect.end == Some("run"))
                             || self
                                 .row_price_with_grip(ice, r.hand_size as i64, BreakGoal::Access)
@@ -554,7 +554,7 @@ impl Seat<'_> {
         if damage > 0
             && (self.central_danger(&site.id, grip).is_some()
                 || self.ambush_shortfall(site, grip)
-                    && site.root.iter().any(|p| {
+                    && site.root_contents().any(|p| {
                         p.print().is_none() && self.memory.knowledge.known_root(&p.uid).is_none()
                     }))
         {

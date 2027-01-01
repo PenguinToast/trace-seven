@@ -35,7 +35,7 @@ impl Seat<'_> {
         d: &Definition,
         site: &Server,
     ) -> Option<i64> {
-        if !self.shared_hard_policy() || site.root.is_empty() {
+        if !self.shared_hard_policy() || site.root_slots().is_empty() {
             return None;
         }
         let face = printed(a)?;
@@ -49,11 +49,11 @@ impl Seat<'_> {
                 .view
                 .servers
                 .iter()
-                .flat_map(|s| &s.root)
+                .flat_map(Server::root_contents)
                 .any(|p| p.id == a.id)
             || face.has_subtype("region")
                 && site
-                    .root
+                    .root_slots()
                     .iter()
                     .any(|p| printed(p).is_some_and(|c| c.has_subtype("region")))
         {
@@ -61,14 +61,14 @@ impl Seat<'_> {
         }
         let (saving, due) = if discount > 0 {
             let partner = site
-                .root
-                .iter()
+                .root_contents()
                 .filter(|p| {
                     !p.suppressed
                         && !p.rezzed
                         && (campaign(*p)
                             || crate::runner::access_trace::restriction(p).is_some()
-                                && (site.root.iter().any(agenda) || self.hand.iter().any(agenda)))
+                                && (site.root_contents().any(agenda)
+                                    || self.hand.iter().any(agenda)))
                 })
                 .map(defense::fee)
                 .max()?;
@@ -76,15 +76,14 @@ impl Seat<'_> {
             (saved, partner - saved)
         } else {
             if site
-                .root
+                .root_slots()
                 .iter()
                 .any(|p| printed(p).is_none_or(|c| c.kind != Kind::Upgrade))
             {
                 return None;
             }
             let saved = site
-                .root
-                .iter()
+                .root_contents()
                 .filter(|p| !p.suppressed)
                 .filter_map(|p| {
                     Some(crate::income::root_discount(rules(p)?).min(price) - defense::fee(p))
@@ -104,8 +103,8 @@ impl Seat<'_> {
             && self.view.active.is_corp()
             && self.view.window == Some("start-window")
             && self.view.servers.iter().any(|s| {
-                s.root.iter().any(|p| p.uid == source.uid)
-                    && s.root.iter().any(|p| {
+                s.root_contents().any(|p| p.uid == source.uid)
+                    && s.root_contents().any(|p| {
                         let due = fee + (defense::fee(p) - discount).max(0);
                         !p.rezzed
                             && !p.suppressed
@@ -143,8 +142,9 @@ impl Seat<'_> {
                 let discount = crate::income::root_discount(d);
                 if discount > 0
                     && self.view.servers.iter().any(|s| {
-                        s.root.iter().any(|p| Some(&p.uid) == a.card.as_ref())
-                            && s.root.iter().any(|p| Some(&p.uid) == pick.card.as_ref())
+                        s.root_contents().any(|p| Some(&p.uid) == a.card.as_ref())
+                            && s.root_contents()
+                                .any(|p| Some(&p.uid) == pick.card.as_ref())
                     })
                 {
                     funds += discount;
@@ -156,7 +156,7 @@ impl Seat<'_> {
                         .view
                         .servers
                         .iter()
-                        .flat_map(|s| &s.root)
+                        .flat_map(Server::root_contents)
                         .any(|p| Some(&p.uid) == a.card.as_ref() && !p.suppressed))
                 .then_some((price, i))
             })
@@ -189,7 +189,12 @@ impl Seat<'_> {
                 && self.view.corp.deck > draw
                 && !self.spends_last_turns(draw)
                 && self.hand.iter().filter(agenda).count() as i64 + draw <= self.view.corp.limit
-                && !self.view.servers.iter().flat_map(|s| &s.root).any(agenda))
+                && !self
+                    .view
+                    .servers
+                    .iter()
+                    .flat_map(Server::root_contents)
+                    .any(agenda))
             .then_some((i, gain - fee + draw - clicks))
         })
     }
@@ -245,7 +250,7 @@ impl Seat<'_> {
                 return !v
                     .servers
                     .iter()
-                    .flat_map(|s| &s.root)
+                    .flat_map(Server::root_contents)
                     .any(|p| p.id == Some(id) && p.rezzed && !p.suppressed);
             }
             d.repeat_refund().is_some_and(|refund| {
@@ -303,8 +308,7 @@ impl Seat<'_> {
                     r.phase == "approach-server"
                         && !self
                             .server(&r.server)
-                            .root
-                            .iter()
+                            .root_contents()
                             .any(|p| Some(&p.uid) == a.card.as_ref())
                 })
         };
@@ -350,7 +354,7 @@ impl Seat<'_> {
             && !v
                 .servers
                 .iter()
-                .flat_map(|s| &s.root)
+                .flat_map(Server::root_contents)
                 .any(|p| p.rezzed && !p.suppressed && p.id == Some(id))
             && !self.breaks_reserve(self.credits - a.rez_pool_cost(), None)
         {
@@ -364,10 +368,10 @@ impl Seat<'_> {
                 let used = v
                     .servers
                     .iter()
-                    .flat_map(|s| &s.root)
+                    .flat_map(Server::root_contents)
                     .find(|p| Some(&p.uid) == a.card.as_ref())
                     .is_some_and(|p| p.used.first().copied().unwrap_or(false));
-                Self::observer_trash_hit(id, !s.root.is_empty() && !used) > 0
+                Self::observer_trash_hit(id, !s.root_slots().is_empty() && !used) > 0
             });
             let last = v.active.is_corp() && self.clicks == 0 && v.window == Some("response");
             return Some(
@@ -384,8 +388,9 @@ impl Seat<'_> {
             return Some(
                 if v.runner.tags > 0
                     && steal()
-                    && breach
-                        .is_some_and(|s| !s.root.iter().any(|p| a.card.as_ref() == Some(&p.uid)))
+                    && breach.is_some_and(|s| {
+                        !s.root_contents().any(|p| a.card.as_ref() == Some(&p.uid))
+                    })
                 {
                     125
                 } else {
@@ -430,7 +435,7 @@ impl Seat<'_> {
                     r.effect.net_damage || r.effect.damage_per_tag && v.runner.effective_tags() > 0
                 })
             }) || breach.is_some_and(|s| {
-                s.root.iter().any(|p| {
+                s.root_contents().any(|p| {
                     !p.suppressed
                         && p.id.is_some_and(|id| {
                             [

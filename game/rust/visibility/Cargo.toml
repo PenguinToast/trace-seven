@@ -5,4 +5,5 @@ edition = "2024"
 publish = false
 
 [dependencies]
+trace7-aliases = { path = "aliases" }
 serde_json = "1"

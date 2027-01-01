@@ -456,7 +456,7 @@ impl Seat<'_> {
             }
             let remote = site.id != "hq" && site.id != "rd";
             let priority = if remote { 1.2 } else { 1. } / (site.ice.len() as f64).sqrt();
-            let expiry = if remote && !site.root.is_empty() {
+            let expiry = if remote && !site.root_slots().is_empty() {
                 self.score_window(site).ready
             } else {
                 0.

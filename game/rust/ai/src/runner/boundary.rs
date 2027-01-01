@@ -4,8 +4,7 @@ use super::*;
 use trace7_rules::cards::{AlternativeBreach, Event, effects};
 
 pub(super) fn denies_success(site: &Server) -> bool {
-    site.root
-        .iter()
+    site.root_contents()
         .any(|p| p.rezzed && !p.suppressed && crate::tolls::suppresses_success(p))
 }
 
@@ -188,7 +187,7 @@ impl Seat<'_> {
                 p.id.is_none_or(|id|id.card().kind==Kind::Agenda ||
                   self.single_access_damage(id, AccessSite::Archives, 0)>0))
             || !site.ice.is_empty()
-            || !site.root.is_empty()
+            || !site.root_slots().is_empty()
             || self.scored_run_hit() > 0
             || self.after_success_tagged_hit(v.runner.tags) > 0
             || self.server_tolls(target, self.credits, self.clicks - 1) != Default::default()

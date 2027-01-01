@@ -269,6 +269,8 @@ fn completed_accesses_keep_their_own_origin_and_audience_across_identical_prints
             },
             parent: None,
             fact: Fact::Accessed {
+                origin: None,
+                bottom: false,
                 card: card(i),
                 direct: false,
                 from: from.into(),

@@ -105,7 +105,11 @@ impl<'a> Route<'a> {
                 None => (),
             }
         }
-        for card in self.site.root.iter().filter(|p| p.rezzed && !p.suppressed) {
+        for card in self
+            .site
+            .root_contents()
+            .filter(|p| p.rezzed && !p.suppressed)
+        {
             for m in rules(card).into_iter().flat_map(|d| d.modifiers) {
                 if let Modifier::IceRezDiscountHere(n) = *m {
                     price -= i64::from(n);

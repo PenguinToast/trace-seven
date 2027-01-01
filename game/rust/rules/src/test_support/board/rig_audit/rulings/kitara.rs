@@ -328,7 +328,7 @@ fn asa_and_419_share_the_first_install_and_jinja_redirects_a_drawn_ice_to_the_gr
     assert_eq!(b.game.corp.credits, 19);
     let grid = live(&mut b, "jinja_city_grid", "rd");
     let enigma = top(&mut b, "enigma");
-    b.game.draw_into_hand(Corp, 1).unwrap();
+    b.game.draw(Corp, 1).unwrap();
     settle(&mut b);
     complete(&mut b, &[Card(enigma), Branch(true), Answer(true)]);
     assert_eq!(site(&b, enigma), site(&b, grid));

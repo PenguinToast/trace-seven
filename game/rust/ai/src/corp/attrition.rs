@@ -67,7 +67,7 @@ impl Seat<'_> {
             let s = self.server(a.server.as_deref()?);
             let after = self.credits - cost(a) - i64::from(a.id?.card().cost?);
             (s.ice.is_empty()
-                && s.root.is_empty()
+                && s.root_slots().is_empty()
                 && after >= 0
                 && !self.breaks_reserve(after, None))
             .then_some((i, amount))
@@ -94,7 +94,7 @@ impl Seat<'_> {
             .servers
             .iter()
             .filter(|s| s.ice.is_empty())
-            .flat_map(|s| &s.root)
+            .flat_map(|s| s.root_contents())
             .filter(|p| p.rezzed && !p.suppressed)
             .filter_map(|p| open_net(rules(p)?))
             .sum::<i64>();
@@ -172,7 +172,7 @@ impl Seat<'_> {
             let goal = match s.id.as_str() {
                 "hq" => self.hand.iter().any(agenda),
                 "rd" => self.installed_accesses("rd") > 1.,
-                _ => s.root.iter().any(agenda),
+                _ => s.root_contents().any(agenda),
             };
             goal && {
                 let guard = self.guard(s, cash);
@@ -188,7 +188,7 @@ impl Seat<'_> {
         let active = || self.rig().filter_map(|p| p.live_text());
         let copies = active().filter(|d| Self::tagged_mill(d)).count() as i64;
         if copies == 0
-            || !self.compare_corp_plans() && v.servers.iter().any(|s| s.root.iter().any(agenda))
+            || !self.compare_corp_plans() && v.servers.iter().any(|s| s.root_contents().any(agenda))
         {
             return None;
         }
@@ -260,7 +260,7 @@ impl Seat<'_> {
         self.view
             .servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(|s| s.root_contents())
             .filter(|p| !p.suppressed)
             .filter_map(|card| {
                 rules(card)?.abilities.iter().find_map(|text| {

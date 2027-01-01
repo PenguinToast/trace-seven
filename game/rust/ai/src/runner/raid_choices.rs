@@ -93,10 +93,9 @@ impl Seat<'_> {
         if clicks < 5
             || self.view.runner.tags > 0
             || self.hand.len() < 2
-            || remote.root.is_empty()
+            || remote.root_slots().is_empty()
             || remote
-                .root
-                .iter()
+                .root_contents()
                 .any(|p| p.id.is_none() && p.counters.advancement > 0)
         {
             return false;
@@ -193,9 +192,14 @@ impl Seat<'_> {
                     .corp
                     .identity
                     .is_some_and(|id| id.card().faction == "nbn"));
-        let drago = self.view.servers.iter().flat_map(|s| &s.root).any(|p| {
-            p.rezzed && !p.suppressed && p.id.is_some_and(|id| id.name() == "drago_ivanov")
-        });
+        let drago = self
+            .view
+            .servers
+            .iter()
+            .flat_map(|s| s.root_contents())
+            .any(|p| {
+                p.rezzed && !p.suppressed && p.id.is_some_and(|id| id.name() == "drago_ivanov")
+            });
         if self.clicks == 1
             && threat
             && (runner.tags > 0 || drago)

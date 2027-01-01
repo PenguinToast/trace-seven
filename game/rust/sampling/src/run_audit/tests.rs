@@ -218,6 +218,29 @@ fn a_silent_shuffle_forgets_the_retained_rd_top_even_with_identical_copies() {
     assert!(before(first).choice.id.is_none());
 }
 
+#[test]
+fn an_awakening_center_child_is_never_an_extra_read_of_the_deck() {
+    let mut p = pair(
+        Runner,
+        4,
+        json!([{"id":"rd","root":[{"id":"awakening_center","rezzed":true,"hosted":["eli_1_0"]}]}]),
+        json!([]),
+        json!(["hedge_fund", "sprint"]),
+    );
+    p.run("rd");
+    p.run("rd");
+    let [first, repeat] = p.runs() else { panic!() };
+    for run in [first, repeat] {
+        assert_eq!(run.accesses, 3);
+        assert_eq!(
+            (run.rd.root, run.rd.top, run.rd.further, run.rd.uncertain),
+            (2, 1, 0, 0)
+        );
+        assert_eq!(run.rd.first_print, Some(id("hedge_fund").unwrap()));
+    }
+    assert_eq!(before(repeat).rd_known_top, Some(id("hedge_fund").unwrap()));
+}
+
 // neuralRunAudit:85
 #[test]
 fn rd_root_upgrade_and_identical_top_have_distinct_access_origins() {

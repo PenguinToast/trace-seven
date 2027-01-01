@@ -420,7 +420,7 @@ impl Seat<'_> {
             .any(|p| Self::free_run_trash(p.id).is_some());
         let visible = self.view.servers.iter().any(|s| {
             s.ice.is_empty()
-                && s.root.iter().any(|p| {
+                && s.root_contents().any(|p| {
                     !p.trash_blocked
                         && p.print().is_some_and(|id| {
                             self.trash_price(p, id, true)
@@ -652,7 +652,7 @@ impl Seat<'_> {
                     .count();
                 known += opened;
                 if opened > 0
-                    && !site.root.is_empty()
+                    && !site.root_slots().is_empty()
                     && !matches!(site.id.as_str(), "hq" | "rd" | "archives")
                 {
                     let window = self.score_window(site);

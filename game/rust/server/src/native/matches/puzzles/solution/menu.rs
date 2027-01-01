@@ -3,6 +3,7 @@
 //! or accepts an internal card identifier from the puzzle.
 use crate::native::matches::portable::{Access, Destination, Operation, Price, central};
 use trace7_live::manual::observation::{OfferKind, PickPurpose};
+use trace7_live::manual::puzzle::address::slot;
 mod corp;
 mod history;
 mod identity;
@@ -15,6 +16,8 @@ mod portable_tests;
 mod record;
 mod slots;
 use super::{Command, CounterCost, ManualMatch, Print, PrintId, Side, Step, Target};
+#[cfg(test)]
+pub(in crate::native::matches) use slots::check_addresses;
 use trace7_live::manual::{
     Action, FundingSource, RunChoice, RunnerChoice, RunnerPending,
     observation::{Card, Observation, Offer},
@@ -23,7 +26,7 @@ use trace7_live::manual::{
 pub(in super::super) struct Menu<'a> {
     pub(in super::super) game: &'a ManualMatch,
     pub(in super::super) seat: Observation,
-    identities: [String; 2],
+    pub(in super::super) write_instructions: bool,
     keys: std::cell::OnceCell<Vec<String>>,
 }
 
@@ -40,12 +43,6 @@ impl<'a> From<&'a Card> for Face<'a> {
         }
     }
 }
-fn slot(s: &str) -> Option<usize> {
-    if s.starts_with('0') || !s.bytes().all(|n| n.is_ascii_digit()) {
-        return None;
-    }
-    s.parse::<usize>().ok()?.checked_sub(1)
-}
 
 impl<'a> Menu<'a> {
     pub(in super::super) fn new(game: &'a ManualMatch, side: Side) -> Option<Self> {
@@ -60,54 +57,11 @@ impl<'a> Menu<'a> {
             game,
             seat,
             keys: Default::default(),
-            identities: [g.handle(&g.corp.identity), g.handle(&g.runner.identity)],
+            write_instructions: super::super::WRITE_INSTRUCTIONS,
         })
     }
     fn actions(&self) -> &[Action] {
         self.game.menu(self.seat.side)
-    }
-    pub(super) fn location(&self, path: &str) -> Option<Face<'_>> {
-        let mut parts = path.split(".hosted.");
-        let (name, n) = parts.next()?.rsplit_once('.')?;
-        let i = slot(n)?;
-        let v = &self.seat;
-        let mut card = match name {
-            "corp.identity" if i == 0 => {
-                return Some(Face {
-                    uid: &self.identities[0],
-                    print: v.corp.identity,
-                });
-            }
-            "runner.identity" if i == 0 => {
-                return Some(Face {
-                    uid: &self.identities[1],
-                    print: v.runner.identity,
-                });
-            }
-            "rig" => v.rig.get(i)?,
-            "grip" if v.side == Side::Runner => v.hand.get(i)?,
-            "hq" if v.side == Side::Corp => v.hand.get(i)?,
-            "heap" => v.runner.discard.get(i)?,
-            "archives" => v.corp.discard.get(i)?,
-            "encounter" if i == 0 => v.run.as_ref().filter(|r| r.temporary)?.ice.as_ref()?,
-            "runner.scored" => v.runner.scored.get(i)?,
-            "corp.scored" => v.corp.scored.get(i)?,
-            "corp.other" => v.corp.other.get(i)?,
-            "runner.other" => v.runner.other.get(i)?,
-            _ => {
-                let (site, kind) = name.rsplit_once('.')?;
-                let row = v.servers.iter().find(|s| s.id == site)?;
-                match kind {
-                    "ice" => row.ice.get(i)?,
-                    "root" => row.root.get(i)?,
-                    _ => return None,
-                }
-            }
-        };
-        for part in parts {
-            card = card.hosted.get(slot(part)?)?;
-        }
-        Some(card.into())
     }
     fn visible_face(&self, uid: &str) -> Option<Face<'_>> {
         // Use the same coordinates as the writer, including an encounter

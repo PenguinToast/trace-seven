@@ -59,7 +59,7 @@ impl<'a> Arrival<'a> {
                     .view
                     .servers
                     .iter()
-                    .flat_map(|site| &site.root)
+                    .flat_map(|site| site.root_contents())
                     .filter(|p| p.rezzed && !p.suppressed)
                 {
                     if p.id.is_some_and(|id| {
@@ -238,7 +238,10 @@ impl<'a> Route<'a> {
             .actor
             .redirected(&self.site.id, self.via)
             .map_or(self.site, |server| self.actor.server(server.id()));
-        for root in reached.root.iter().filter(|p| p.rezzed && !p.suppressed) {
+        for root in reached
+            .root_contents()
+            .filter(|p| p.rezzed && !p.suppressed)
+        {
             let Some(offer) = rules(root).and_then(|d| d.approach_offer()) else {
                 continue;
             };
@@ -341,8 +344,7 @@ impl Seat<'_> {
         }
         let site = self.server(&r.server);
         if !site
-            .root
-            .iter()
+            .root_contents()
             .any(|p| p.rezzed_text().and_then(|d| d.approach_offer()).is_some())
             && drain::Drain::from_source(r.source).is_none()
         {

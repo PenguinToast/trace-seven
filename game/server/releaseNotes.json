@@ -3137,5 +3137,14 @@
     "changes": [
       "When you change Runner identities, cards set aside by your old identity now appear in a separate pile. Only you can see them, and your new identity can’t take them."
     ]
+  },
+  {
+    "id": "draw-reactions-and-access",
+    "title": "Draw reactions and access",
+    "changes": [
+      "When the Corp swaps a card it just drew, the Runner can now use draw reactions on the replacement.",
+      "When both players draw at once, you can now order your reactions to both draws together.",
+      "The Hard Runner no longer mistakes cards hosted in a server’s root for cards in HQ or R&D."
+    ]
   }
 ]

@@ -45,7 +45,7 @@ impl Seat<'_> {
             .view
             .servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(Server::root_contents)
             .filter(|p| agenda(*p) && !p.cannot_score)
             .map(left)
             .filter(|n| *n > 0)
@@ -69,7 +69,7 @@ impl Seat<'_> {
                     .iter()
                     .find(|s| s.ice.iter().any(|p| Some(&p.uid) == a.card.as_ref()));
                 let central = site.is_some_and(|s| {
-                    matches!(s.id.as_str(), "rd" | "hq") || s.root.iter().any(agenda)
+                    matches!(s.id.as_str(), "rd" | "hq") || s.root_contents().any(agenda)
                 });
                 (central, printed(*a).and_then(|p| p.cost))
             })

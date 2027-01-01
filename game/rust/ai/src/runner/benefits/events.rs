@@ -277,37 +277,35 @@ impl Seat<'_> {
         let mut best = None;
         for s in &self.view.servers {
             let remote = !matches!(s.id.as_str(), "rd" | "hq" | "archives");
-            for (ice, targets) in [(false, s.root.as_slice()), (true, s.ice.as_slice())] {
+            for (p, ice) in self.view.corp_targets(s) {
                 if risky[usize::from(ice)] {
                     continue;
                 }
-                for p in targets {
-                    if p.rezzed
-                        || p.print().is_some()
-                        || self.memory.knowledge.known_root(&p.uid).is_some()
-                    {
+                if p.rezzed
+                    || p.print().is_some()
+                    || self.memory.knowledge.known_root(&p.uid).is_some()
+                {
+                    continue;
+                }
+                let index = if choosing {
+                    let Some(i) = self.view.offers.iter().position(|a| {
+                        a.kind == OfferKind::Select && a.card.as_ref() == Some(&p.uid)
+                    }) else {
                         continue;
-                    }
-                    let index = if choosing {
-                        let Some(i) = self.view.offers.iter().position(|a| {
-                            a.kind == OfferKind::Select && a.card.as_ref() == Some(&p.uid)
-                        }) else {
-                            continue;
-                        };
-                        Some(i)
-                    } else {
-                        None
                     };
-                    let value = if remote && !ice {
-                        160 + 30 * p.counters.advancement.min(2)
-                    } else if ice && (!remote || !s.root.is_empty()) {
-                        90
-                    } else {
-                        45
-                    };
-                    if best.is_none_or(|(v, _)| value > v) {
-                        best = Some((value, index));
-                    }
+                    Some(i)
+                } else {
+                    None
+                };
+                let value = if remote && !ice {
+                    160 + 30 * p.counters.advancement.min(2)
+                } else if ice && (!remote || !s.root_slots().is_empty()) {
+                    90
+                } else {
+                    45
+                };
+                if best.is_none_or(|(v, _)| value > v) {
+                    best = Some((value, index));
                 }
             }
         }
@@ -322,7 +320,7 @@ impl Seat<'_> {
             .iter()
             .filter(|s| {
                 matches!(s.id.as_str(), "hq" | "rd")
-                    || s.root.iter().any(|p| self.may_hold_agenda(p))
+                    || s.root_contents().any(|p| self.may_hold_agenda(p))
             })
             .flat_map(|site| {
                 site.ice.iter().filter_map(move |p| {
@@ -402,7 +400,7 @@ impl Seat<'_> {
     /// A guarded HQ might consume tools the second visit would need.
     fn hq_opens_finish(&self) -> Option<usize> {
         let hq = self.server("hq");
-        if self.clicks < 3 || !hq.ice.is_empty() || !hq.root.is_empty() {
+        if self.clicks < 3 || !hq.ice.is_empty() || !hq.root_slots().is_empty() {
             return None;
         }
         let piece = self.hq_unlock()?;

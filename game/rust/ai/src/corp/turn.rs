@@ -83,7 +83,7 @@ impl Seat<'_> {
             .view
             .servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(|s| s.root_contents())
             .map(committed_draws)
             .sum::<i64>();
         Some(
@@ -110,7 +110,7 @@ impl Seat<'_> {
         self.view
             .servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(|s| s.root_contents())
             .any(|p| a.card.as_ref() != Some(&p.uid) && self.sale_value(p, gain) > 96)
             .then_some(gain)
     }
@@ -127,7 +127,7 @@ impl Seat<'_> {
                 .view
                 .servers
                 .iter()
-                .flat_map(|s| &s.root)
+                .flat_map(|s| s.root_contents())
                 .map(committed_draws)
                 .sum::<i64>();
             let take = bonus.available(true, self.view.corp.deck - draws)
@@ -147,7 +147,7 @@ impl Seat<'_> {
                 .view
                 .servers
                 .iter()
-                .flat_map(|s| s.root.iter().chain(&s.ice))
+                .flat_map(|s| s.root_contents().chain(&s.ice))
                 .find(|p| p.uid == *uid)
                 .map(|p| self.sale_value(p, gain));
         }
@@ -184,7 +184,7 @@ impl Seat<'_> {
             .view
             .servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(|s| s.root_contents())
             .map(committed_draws)
             .sum::<i64>();
         self.view.corp.deck > 1 + draws
@@ -212,7 +212,7 @@ impl Seat<'_> {
         if !triggered(Event::TurnStarted) && !triggered(Event::TurnEnded) {
             return None;
         }
-        let roots = || self.view.servers.iter().flat_map(|s| &s.root);
+        let roots = || self.view.servers.iter().flat_map(|s| s.root_contents());
         let installed = roots().find(|p| Some(&p.uid) == a.card.as_ref())?;
         let price = self.funded_root(a).map_or(a.rez_pool_cost(), |(n, _)| n);
         if self.level == ARCHITECT
@@ -341,7 +341,7 @@ impl Seat<'_> {
                 .view
                 .servers
                 .iter()
-                .any(|s| s.ice.is_empty() && s.root.iter().any(|p| p.uid == installed.uid));
+                .any(|s| s.ice.is_empty() && s.root_contents().any(|p| p.uid == installed.uid));
             let pays = price == 0
                 || self.extra_open_hit(hit) > 0 && !self.breaks_reserve(self.credits - price, None);
             return Some(if open && pays { 70 } else { 0 });

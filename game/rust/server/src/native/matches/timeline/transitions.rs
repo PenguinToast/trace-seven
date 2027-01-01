@@ -19,10 +19,19 @@ pub(in crate::native::matches) fn check(
     );
     let side = live.trusted_game().side;
     let menu = live.menu(side);
+    assert_eq!(menu, cold.menu(side));
+    assert_eq!(
+        menu.is_empty(),
+        live.trusted_game().is_finished(),
+        "{}: unreachable decision",
+        at.seed
+    );
     if menu.is_empty() {
         return;
     }
-    assert_eq!(menu, cold.menu(side));
+    super::super::puzzles::check_addresses(live, cold);
+    check_disclosure(live);
+    check_disclosure(cold);
     let signed = board::SignedMenu::new(table, live, side);
     let resolve = plan::alternatives(table, cold, side);
     let switched = switch_policy(cold, at);
@@ -152,6 +161,76 @@ pub(in crate::native::matches) fn check(
             timed[0],
             timed[1]
         );
+    }
+}
+
+/// Start with the actual grant for every visible hand slot. Comparing the
+/// two clients alone would miss a common mistake in their alias allocator.
+fn check_disclosure(game: &ManualMatch) {
+    let g = game.trusted_game();
+    if g.is_finished() {
+        return;
+    }
+    // The acting observation exists only on the Runner's turn to answer.
+    // The same disclosure is still required when the Corp has priority.
+    let runner = (g.side == Side::Runner).then(|| game.observation(Side::Runner).unwrap());
+    let mut expected = Vec::new();
+    trace7_live::manual::view::visit_slots(g, Side::Runner, |handle, zone, face, _| {
+        if zone == "hand"
+            && let Some(id) = face
+            && g.corp.hand.iter().any(|p| p.handle == handle)
+        {
+            expected.push(id.name());
+        }
+    });
+    expected.sort_unstable();
+    if let Some(view) = &runner {
+        assert_eq!(view.corp.visible_hand.len(), expected.len());
+    }
+    let board = board::view(game, Side::Runner);
+    let hand = board["corp"]["hand"].as_array().unwrap();
+    assert_eq!(hand.len(), g.corp.hand.len());
+    for (i, entry) in hand.iter().enumerate() {
+        if let Some(&print) = expected.get(i) {
+            let alias = format!("seen-{i}");
+            if let Some(view) = &runner {
+                let card = &view.corp.visible_hand[i];
+                assert_eq!(card.uid, alias);
+                assert_eq!(card.id.unwrap().name(), print);
+            }
+            assert_eq!(entry["uid"], alias);
+            assert_eq!(entry["id"], print);
+        } else {
+            assert!(entry.get("id").is_none());
+            assert_eq!(entry["uid"], format!("hidden-{i}"));
+        }
+    }
+    if let Some(runner) = runner
+        && let Some(active) = g.runner_pile_access()
+    {
+        let access = runner.accessing.as_ref().expect("unlinked central access");
+        let slot = if g.corp.hand.iter().any(|p| g.handle(p) == active) {
+            if let Some(origin) = runner.access_origin {
+                assert_eq!(origin, trace7_live::manual::observation::AccessOrigin::Hand);
+            }
+            expected
+                .iter()
+                .position(|&name| name == access.id.unwrap().name())
+        } else {
+            if let Some(origin) = runner.access_origin {
+                assert_eq!(origin, trace7_live::manual::observation::AccessOrigin::Deck);
+            }
+            None
+        };
+        assert_eq!(
+            access.uid,
+            slot.map_or_else(|| "access".into(), |i| format!("seen-{i}"))
+        );
+        assert_ne!(access.uid, active);
+        if runner.phase == "access" {
+            assert_eq!(runner.focus.as_ref().unwrap().uid, access.uid);
+            assert_eq!(board["focus"]["uid"], access.uid);
+        }
     }
 }
 

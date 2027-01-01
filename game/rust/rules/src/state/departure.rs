@@ -5,6 +5,9 @@ use super::*;
 
 impl Game {
     pub(super) fn left_pile(&mut self, card: Source, from: &Location) {
+        if *from == Location::Hand {
+            self.leave_draw(card);
+        }
         if card.print.card().side == Side::Runner {
             match from {
                 // Check at the next checkpoint, after the entire instruction.

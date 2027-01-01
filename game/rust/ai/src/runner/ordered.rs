@@ -26,7 +26,7 @@ impl Seat<'_> {
     fn can_reach_below_top(&self) -> bool {
         self.opponent.is_some()
             && self.view.corp.deck > 0
-            && self.server("rd").root.is_empty()
+            && self.server("rd").root_slots().is_empty()
             && self.rig().any(|p| {
                 !p.suppressed
                     && matches!(
@@ -47,7 +47,7 @@ impl Seat<'_> {
         clicks > 0
             && self.view.mission.is_none()
             && self.view.heist.is_none()
-            && site.root.is_empty()
+            && site.root_slots().is_empty()
             && self.can_return_non_agenda()
             && match site.id.as_str() {
                 // Only remembered, untrashable misses substitute for empty
@@ -128,7 +128,7 @@ impl Seat<'_> {
             if remaining == 0 {
                 if !clear
                     || !rd.ice.is_empty()
-                    || !rd.root.is_empty()
+                    || !rd.root_slots().is_empty()
                     || trips >= 3
                     || plan.clicks == 0
                 {
@@ -192,7 +192,7 @@ impl Seat<'_> {
     fn positional_breach(&self, rd: &Server) -> Option<usize> {
         let v = self.view;
         let run = v.run.as_ref()?;
-        if !rd.root.is_empty()
+        if !rd.root_slots().is_empty()
             || v.run_bottom_access
             || self.access_width(true, Access::None, run.source) != 1
         {
@@ -258,16 +258,17 @@ impl Seat<'_> {
                         1,
                     );
                     let archive = self.server("archives");
-                    let recover = (archive.ice.is_empty() && archive.root.is_empty() && agenda(a))
-                        .then(|| self.future_steal(archive, a.id?))
-                        .flatten()
-                        .filter(|&(cash, clicks, cards)| {
-                            cash <= self.credits
-                                && clicks < self.clicks
-                                && cards <= self.hand.len() as i64
-                        })
-                        .and_then(|_| prizes::prize(a.id?, true))
-                        .unwrap_or_default() as i64;
+                    let recover =
+                        (archive.ice.is_empty() && archive.root_slots().is_empty() && agenda(a))
+                            .then(|| self.future_steal(archive, a.id?))
+                            .flatten()
+                            .filter(|&(cash, clicks, cards)| {
+                                cash <= self.credits
+                                    && clicks < self.clicks
+                                    && cards <= self.hand.len() as i64
+                            })
+                            .and_then(|_| prizes::prize(a.id?, true))
+                            .unwrap_or_default() as i64;
                     let value = points.max(recover);
                     (value > 0).then_some((value, std::cmp::Reverse(i)))
                 })

@@ -405,7 +405,12 @@ impl Seat<'_> {
         };
         let balance = || {
             self.rig()
-                .chain(self.view.servers.iter().flat_map(|s| &s.root))
+                .chain(
+                    self.view
+                        .servers
+                        .iter()
+                        .flat_map(Server::corp_installations),
+                )
                 .find(|p| p.uid == uid)
                 .map_or(0, |p| p.counters.credit)
         };

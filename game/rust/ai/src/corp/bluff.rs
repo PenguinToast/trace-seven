@@ -21,7 +21,7 @@ impl Bluff {
         if !v.side.is_corp() || self.turn == Some(v.turn) {
             return;
         }
-        if self.disguised && !v.servers.iter().any(|s| s.root.iter().any(agenda)) {
+        if self.disguised && !v.servers.iter().any(|s| s.root_contents().any(agenda)) {
             self.failed = true;
         }
         self.disguised = false;
@@ -53,7 +53,7 @@ impl Bluff {
 pub(super) fn fresh_remote(site: &Server) -> bool {
     remote(site)
         && site.ice.is_empty()
-        && matches!(site.root.as_slice(),[p] if p.installed_this_turn && !p.rezzed && p.counters.advancement == 0)
+        && matches!(site.root_slots(),[p] if p.installed_this_turn && !p.rezzed && p.counters.advancement == 0)
 }
 
 impl Seat<'_> {
@@ -84,7 +84,7 @@ impl Seat<'_> {
                 .view
                 .servers
                 .iter()
-                .any(|room| room.root.iter().any(agenda))
+                .any(|room| room.root_contents().any(agenda))
         {
             return None;
         }
@@ -108,7 +108,7 @@ impl Seat<'_> {
         let passed_up_asset = self.view.servers.iter().any(|s| {
             remote(s)
                 && s.ice.is_empty()
-                && s.root.iter().any(|p| {
+                && s.root_contents().any(|p| {
                     !p.installed_this_turn && printed(p).is_some_and(|f| f.kind == Kind::Asset)
                 })
         });
@@ -145,7 +145,7 @@ impl Seat<'_> {
                     .view
                     .servers
                     .iter()
-                    .flat_map(|s| &s.root)
+                    .flat_map(Server::root_contents)
                     .any(|p| p.id == Some(id)))
     }
 
@@ -192,7 +192,7 @@ impl Seat<'_> {
         let actionable = self
             .hand
             .iter()
-            .chain(self.view.servers.iter().flat_map(|s| s.root.iter()));
+            .chain(self.view.servers.iter().flat_map(Server::root_contents));
         if self.ice_profile().lethal
             && (self
                 .hand

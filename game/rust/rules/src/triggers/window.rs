@@ -129,10 +129,11 @@ impl OrderWindow {
 
     pub(crate) fn runner(event: Event, window: Event) -> Option<Self> {
         use Event::*;
-        if matches!(event, CorpCardDrawn | RunnerCardDrawn) {
+        if crate::state::draw::subject_owner(event).is_some() {
             return Some(Self::CardDrawn);
         }
         Some(match window {
+            FurtherCorpDraw => Self::Draw,
             TurnStarted | OpponentTurnStarted => Self::TurnStart,
             ApproachRezzedIce | ApproachUnrezzedIce => Self::ApproachIce,
             e if crate::run::EncounterOwner::runner_entry(e) => Self::Encounter,
@@ -237,7 +238,7 @@ impl OrderWindow {
         use Event::*;
         // Each per-card reaction addresses its own copy. A batch reaction
         // instead addresses the draw itself, even when ordered together.
-        if matches!(event, CorpCardDrawn | RunnerCardDrawn) {
+        if crate::state::draw::subject_owner(event).is_some() {
             return Some(Self::CardDrawn);
         }
         Some(match window {

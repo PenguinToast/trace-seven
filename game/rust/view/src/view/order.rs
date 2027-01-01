@@ -87,13 +87,9 @@ pub fn ordered_instruction(g: &Game, action: &Action) -> Option<OrderedInstructi
             let key = trigger.order_window().map(crate::OrderWindow::key);
             let p = g.order_piece(*uid)?;
             let public = trigger.public_subject(g);
-            let title = public.map(|p| p.id).or_else(|| {
-                if matches!(a, Choice::OrderPart(..)) && trigger.event == RunnerCardDrawn {
-                    g.ordered_draw_subject(&crate::Action::Runner(a.clone()))
-                } else {
-                    None
-                }
-            });
+            let title = public
+                .map(|p| p.id)
+                .or_else(|| g.ordered_draw_subject(action));
             let mut row = entry(
                 g,
                 &p,

@@ -786,19 +786,9 @@ impl Game {
             match prompt.effect {
                 Effect::Psi(_) => {
                     let source = self.piece(prompt.source).ok_or("Missing psi source")?;
-                    let hidden = self
-                        .corp
-                        .deck
-                        .iter()
-                        .chain(&self.corp.hand)
-                        .any(|p| p.uid == prompt.source);
                     psi = Some(Psi {
                         id: source.id,
-                        uid: if hidden {
-                            "access".into()
-                        } else {
-                            self.handle(source)
-                        },
+                        uid: self.contest_handle(source),
                         copied_from: self
                             .instruction_print(source.uid)
                             .map(trace7_cards::rule_print)
@@ -1019,6 +1009,7 @@ impl Game {
             },
             active_lockdown: self.lockdown().map(|card| self.ability_print(card)),
             access_server: access.map(|(server, _, _)| server.to_owned()),
+            access_origin: accessed.and_then(|p| self.access_origin(p.uid)),
             access_index: access.map_or(0, |(_, index, _)| index),
             access_total: access.and_then(|(_, _, total)| total),
             pending_run,
@@ -1127,7 +1118,7 @@ impl Game {
             }
         }
         if seat == Runner {
-            observation.mask_central_access(self, accessed);
+            observation.mask_central_access(self);
         }
         observation.number_anonymous_copies(self, menu);
         Ok(observation)
@@ -1188,57 +1179,38 @@ impl Observation {
     /// A Runner can count distinct revealed prints but cannot track HQ
     /// slots. Keep the current access and the same card in an offer linked
     /// only within this decision. Never give the policy a pile handle.
-    fn mask_central_access(&mut self, g: &Game, accessed: Option<&Piece>) {
+    fn mask_central_access(&mut self, g: &Game) {
         let hand = &mut self.corp.visible_hand;
-        if hand.is_empty() && accessed.is_none() {
+        let active = g.runner_pile_access();
+        if hand.is_empty() && active.is_none() {
             return;
         }
-        let active = accessed
-            .filter(|p| {
-                g.corp
-                    .hand
-                    .iter()
-                    .chain(&g.corp.deck)
-                    .any(|q| q.uid == p.uid)
-            })
-            .map(|p| g.handle(p));
-        let mut alias = |old: &str, new: &str| {
-            for uid in self
-                .focus
-                .iter_mut()
-                .map(|p| &mut p.uid)
-                .chain(self.offers.iter_mut().filter_map(|o| o.card.as_mut()))
-                .chain(self.run.iter_mut().filter_map(|r| r.source_handle.as_mut()))
-            {
-                if uid.as_str() == old {
-                    new.clone_into(uid);
-                }
+        let aliases = trace7_aliases::assign(
+            hand,
+            active.as_deref(),
+            |p| {
+                (
+                    p.id.map(crate::visibility::hand_order).unwrap_or_default(),
+                    &p.uid,
+                )
+            },
+            |p, uid| p.uid = uid,
+        );
+        for uid in self
+            .focus
+            .iter_mut()
+            .map(|p| &mut p.uid)
+            .chain(self.offers.iter_mut().filter_map(|o| o.card.as_mut()))
+            .chain(self.run.iter_mut().filter_map(|r| r.source_handle.as_mut()))
+        {
+            if let Some(slot) = aliases.get(uid) {
+                uid.clone_from(slot);
             }
-        };
-        hand.sort_by_key(|p| {
-            (
-                p.id.map(crate::visibility::hand_order),
-                Some(&p.uid) != active.as_ref(),
-            )
-        });
-        for (i, card) in hand.iter_mut().enumerate() {
-            let slot = format!("seen-{i}");
-            alias(&card.uid, &slot);
-            if Some(&card.uid) == active.as_ref() {
-                if let Some(access) = &mut self.accessing {
-                    access.uid.clone_from(&slot);
-                }
-                if let Some(psi) = &mut self.psi
-                    && g.prompt
-                        .is_some_and(|q| accessed.is_some_and(|p| p.uid == q.source))
-                {
-                    psi.uid.clone_from(&slot);
-                }
-            }
-            card.uid = slot;
         }
-        if let Some(old) = active {
-            alias(&old, "access");
+        if let Some(slot) = active.as_ref().and_then(|uid| aliases.get(uid))
+            && let Some(access) = &mut self.accessing
+        {
+            access.uid.clone_from(slot);
         }
     }
 }

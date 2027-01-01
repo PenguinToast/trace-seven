@@ -765,7 +765,7 @@ fn smart_archives_and_explicit_access_have_identical_domain_facts() {
         .apply(Encounter(Choice::Archives(picked.uid)))
         .unwrap();
     assert!(manual.activity().events.iter().any(|e| {
-        matches!(&e.fact, Accessed {card, direct: false, from, public: true, index: 1, total: Some(n)}
+        matches!(&e.fact, Accessed {card, direct: false, from, public: true, index: 1, total: Some(n), origin: Some(AccessOrigin::Archives), ..}
             if *card == picked && from == "archives" && *n == manual.corp.discard.len())
     }));
 
@@ -1475,6 +1475,8 @@ fn hq_access_is_without_replacement_and_deterministic_across_saves() {
                 index,
                 total: Some(2),
                 public: true,
+                origin: Some(AccessOrigin::Hand),
+                ..
             } if from == "hq" => Some((*card, *index)),
             _ => None,
         })
@@ -1533,11 +1535,19 @@ fn hidden_rd_order_exposes_only_the_root_and_defers_ambush_until_access() {
                 index,
                 public,
                 total: Some(2),
-            } if from == "rd" => Some((card.uid, *index, *public)),
+                origin,
+                ..
+            } if from == "rd" => Some((card.uid, *index, *public, *origin)),
             _ => None,
         })
         .collect();
-    assert_eq!(seen, [(g.corp.deck[0].uid, 1, false), (uid, 2, true)]);
+    assert_eq!(
+        seen,
+        [
+            (g.corp.deck[0].uid, 1, false, Some(AccessOrigin::Deck)),
+            (uid, 2, true, Some(AccessOrigin::Installed))
+        ]
+    );
 }
 
 #[test]
@@ -1552,7 +1562,7 @@ fn agenda_access_is_public_even_after_the_revealing_asset_has_scored_itself() {
     assert!(g.corp.scored.iter().any(|p| p.uid == observer));
     g.apply(Encounter(Choice::Steal)).unwrap();
     assert!(g.activity().events.iter().any(|e| {
-        matches!(&e.fact, crate::Occurrence::Accessed {card, direct: false, from, index: 1, public: true, total: Some(1)}
+        matches!(&e.fact, crate::Occurrence::Accessed {card, direct: false, from, index: 1, public: true, total: Some(1), ..}
             if *card == agenda && from == "rd")
     }));
 }

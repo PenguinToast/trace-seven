@@ -159,6 +159,15 @@ impl Game {
                 !self.lineage(host).any(|(uid, _)| uid == p.uid),
                 "Host cycle"
             );
+            if !stored && p.id.card().side == Side::Corp {
+                let parent = self.piece(host).expect("Missing installation parent");
+                assert!(
+                    self.existing_host(parent, p),
+                    "Impossible installed child {:?} on {:?}",
+                    p.id,
+                    parent.id
+                );
+            }
         }
         for p in self.hosted.iter().filter(|p| p.host.is_none()) {
             // A paid host can release a private group. The cleanup task

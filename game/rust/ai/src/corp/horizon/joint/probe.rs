@@ -51,7 +51,7 @@ impl Seat<'_> {
     /// and one-use passages belong to the single visit calculation.
     fn hq_sequence(&self, wall: Guard) -> (usize, Commitment) {
         let hq = self.server("hq");
-        if !hq.root.is_empty() {
+        if !hq.root_slots().is_empty() {
             return Default::default();
         }
         (1..=self.runner_turn_clicks())

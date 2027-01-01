@@ -238,20 +238,27 @@ impl Stack {
         }
     }
 
-    /// Only a draw replacement transfers pending draw occurrences. All
-    /// other movement leaves the original target and its causal event.
-    pub(crate) fn replace_draw(&mut self, uid: Uid, other: Uid) {
+    /// Each reaction keeps its own instruction identity and receipt.
+    /// A swap redirects the drawn member for both seats. Otherwise a
+    /// departing card can no longer be acted on by a waiting observer.
+    pub(crate) fn change_draw(&mut self, side: Side, uid: Uid, new: Option<Uid>) {
+        let keep = |event, target: &mut Uid| {
+            if *target != uid || crate::state::draw::subject_owner(event) != Some(side) {
+                return true;
+            }
+            if let Some(new) = new {
+                *target = new;
+                true
+            } else {
+                false
+            }
+        };
         for frame in &mut self.pending {
-            let Some(remaining) = frame.task.corp_group_mut() else {
-                continue;
-            };
-            for instruction in remaining {
-                if instruction.event == Event::CorpCardDrawn
-                    && let Some(target) = &mut instruction.target
-                    && target.uid == uid
-                {
-                    target.uid = other;
-                }
+            if let Some(group) = frame.task.corp_group_mut() {
+                group.retain_mut(|t| t.target.as_mut().is_none_or(|p| keep(t.event, &mut p.uid)));
+            }
+            if let Some(group) = frame.task.runner_group_mut() {
+                group.retain_mut(|t| t.target.as_mut().is_none_or(|uid| keep(t.event, uid)));
             }
         }
     }

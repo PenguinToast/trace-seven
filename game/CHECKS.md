@@ -171,6 +171,46 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Access evidence, attachments and draw reactions · January 1, 2027
+
+Run the [signed scripts](rust/rules/check.mjs) with `--extended --all-fields`
+and the [catalog](rust/rules/sweep.mjs) with `--history`. Set
+`TRACE7_TRANSITIONS=1` for the [sibling checks](rust/server/src/native/matches/timeline/transitions.rs).
+They resolve visible puzzle addresses in both directions, change the set
+of answers under a question and check hand disclosure against the actual
+grants. Keep the [recovery corpus](rust/live/tests/recovery/first.rs) in
+the check. Its access-fee decision has the installation in the pending
+question even when it lacks a previous visit.
+
+- **HQ and R&D**. Access Eli on Awakening Center, then the central card.
+  Only the actual hand or deck card becomes central knowledge. Test an
+  upgrade in HQ, an operation in R&D, bottom and set-aside reads, an
+  intervening shuffle and identical copies. Compare recording on and off.
+  A child Snare! prompt retains the Runner's link to the active copy. The
+  public psi contest has one anonymous reference for both bids and result.
+- **Placement**. Exchange Mother Goddess with a rezzed Bioroid. Lose the
+  donor and restore. The installation survives, a fresh exchange fails
+  and Ice Wall cannot enter. Sample four worlds from each seat. Load a
+  two-unit program on either of two NetChips in either order.
+- **Draws**. After a Corp draw, take or decline Raman Rai's swap. Only
+  accepting costs a click. In both timing modes, allow Bug to reveal
+  just the resulting card for two credits. Declining costs nothing and
+  reveals nothing. Check the separate batch decision, departure and
+  reentry, and a simultaneous draw with reactions for both seats.
+- **Puzzles**. Resolve each of Madani's two identical held programs by
+  address. Spend three credits once and leave the other program on its
+  host. Replay the chosen rez payment when an alternative appears. For
+  Archer, verify four credits plus exactly the chosen additional cost.
+  Passing keeps both cards and all credits.
+
+The Table checks submitted 2,445 signed choices across 45 Chromium and
+35 WebKit profiles. Both hands, all ten iPhone Duo sizes, short landscape,
+fold and safe-area overrides, rotations, mouse, touch and Enter passed.
+Eight additional crowded boards exercised scrolling, the full log and
+returning to the reaction. These were synthetic native positions in a
+bundled component with intercepted requests. Native tests cover authoring,
+save, reopen and playback separately.
+
 ### Hosted cards, granted plays and turn state · January 1, 2027
 
 Run the native server suite with `TRACE7_WIRE_DIR` pointing to an

@@ -135,6 +135,23 @@ steals and any spent turn allowance to the next run. Original Haarpsichord
 permits one steal per turn. Its Reboot version allows additional steals in
 Archives.
 
+Use the [seat observation](rust/rules/src/observation.rs) to distinguish
+occupied root slots, accessible root contents, protecting ice and all
+installed Corp cards. Count a hosted campaign once. A hosted Eli can be
+accessed at R&D without becoming either a protecting ice or a deck read.
+Only an indexed, top-down deck access contributes a new top card to
+Runner memory. The run audit reads the origin captured at access start,
+even when the card moves before the next decision. The sampler still
+assigns physical slots and attachments separately, keeping the board
+feature positions stable.
+
+For an unknown attachment, infer only kinds admitted by the public
+host. A visible ice-only host rules out an agenda. If a simple forecast
+cannot represent the restricted pool, skip that forecast. The
+[world sampler](rust/sampling/src/worlds.rs) can check a complete
+assignment. A projection that spends, withdraws or trashes a child
+looks up its own handle and leaves its host and siblings in place.
+
 Use the [steal window](rust/rules/src/run/breach/steal/limits.rs) for both
 seats. An access restriction expires with that copy. A title revealed by
 Perfect Recall stays protected during additional breaches of the same run,

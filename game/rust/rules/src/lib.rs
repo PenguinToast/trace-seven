@@ -409,8 +409,6 @@ pub struct Game {
     /// while a rezzed source can affect the current score.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) runner_point_tax: Option<i16>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) draw_replacements: Vec<Uid>,
     #[serde(default)]
     pub next_clicks: i16,
     #[serde(default, skip_serializing_if = "Option::is_none")]

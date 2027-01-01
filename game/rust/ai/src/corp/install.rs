@@ -204,7 +204,7 @@ impl Seat<'_> {
 
     pub(super) fn overwrites_agenda(&self, card: &Seen, site: &Server) -> bool {
         printed(card).is_some_and(|face| matches!(face.kind, Kind::Agenda | Kind::Asset))
-            && site.root.iter().any(agenda)
+            && site.root_slots().iter().any(agenda)
     }
 
     /// Use the same placement policy for the initial card picker and the
@@ -219,12 +219,12 @@ impl Seat<'_> {
             if self.clicks > 0
                 && self.view.active.is_corp()
                 && self.hand.iter().any(|p| p.uid == card.uid)
-                && !site.root.iter().any(agenda)
+                && !site.root_contents().any(agenda)
                 && self
                     .view
                     .servers
                     .iter()
-                    .any(|s| s.ice.is_empty() && s.root.iter().any(agenda))
+                    .any(|s| s.ice.is_empty() && s.root_contents().any(agenda))
                 && !self
                     .hand
                     .iter()
@@ -240,7 +240,7 @@ impl Seat<'_> {
             if self.level == ARCHITECT
                 && price == 0
                 && remote(site)
-                && (self.hand.iter().any(agenda) || !site.root.is_empty())
+                && (self.hand.iter().any(agenda) || !site.root_slots().is_empty())
                 && !self.exposed_hq(&[&card.uid], self.credits, 0.5)
             {
                 let before = self.guard(site, self.credits);
@@ -272,7 +272,7 @@ impl Seat<'_> {
         if face.kind == Kind::Asset
             && site.ice.is_empty()
             && site
-                .root
+                .root_slots()
                 .iter()
                 .any(|p| printed(p).is_some_and(|f| f.kind == Kind::Asset))
         {
@@ -296,7 +296,7 @@ impl Seat<'_> {
             };
             return Some(
                 if site
-                    .root
+                    .root_slots()
                     .iter()
                     .all(|p| printed(p).is_some_and(|f| f.kind == Kind::Upgrade))
                 {
@@ -308,7 +308,7 @@ impl Seat<'_> {
         }
         if face.kind == Kind::Asset
             && site.ice.is_empty()
-            && site.root.is_empty()
+            && site.root_slots().is_empty()
             && research::recycler(d).is_some()
         {
             return Some(
@@ -615,7 +615,7 @@ impl Seat<'_> {
                     return Some(-100);
                 }
                 if site
-                    .root
+                    .root_slots()
                     .iter()
                     .any(|p| printed(p).is_some_and(|f| f.kind != Kind::Upgrade))
                 {
@@ -654,7 +654,7 @@ impl Seat<'_> {
                     && self.credits >= needed
                     && text.requirement.is_none()
                     && text.scoring.is_none_or(|r| r.cost_restriction.is_none())
-                    && !v.servers.iter().flat_map(|s| &s.root).any(agenda);
+                    && !v.servers.iter().flat_map(Server::root_contents).any(agenda);
                 Some(if ready { 188 } else { -5 })
             }
             _ => None,
@@ -773,7 +773,11 @@ impl Seat<'_> {
         if self.level == ARCHITECT
             && clicks >= 1
             && !self.funded_existing()
-            && !self.view.servers.iter().any(|s| s.root.iter().any(agenda))
+            && !self
+                .view
+                .servers
+                .iter()
+                .any(|s| s.root_contents().any(agenda))
             && let Some((target, Some(gate))) = self.best_install(Route::Delayed(n), cash, clicks)
             && !self.exposed_hq(&[spent, &target.uid, &gate.uid], cash, 1.)
         {
@@ -1053,7 +1057,7 @@ impl Seat<'_> {
                 .and_then(|line| {
                     self.hand
                         .iter()
-                        .chain(self.view.servers.iter().flat_map(|s| &s.root))
+                        .chain(self.view.servers.iter().flat_map(Server::root_contents))
                         .find(|p| p.uid == line.target)
                 })
                 .map_or(0, left);
@@ -1100,7 +1104,7 @@ impl Seat<'_> {
             .view
             .servers
             .iter()
-            .find(|s| remote(s) && s.root.iter().any(agenda))
+            .find(|s| remote(s) && s.root_contents().any(agenda))
         {
             // The second install is complete. Spend the saved click on
             // the ice, even when another server is still undefended.
@@ -1108,8 +1112,7 @@ impl Seat<'_> {
                 return None;
             }
             let target = room
-                .root
-                .iter()
+                .root_contents()
                 .find(|p| agenda(*p) && p.cannot_score && p.installed_this_turn)?;
             return actions.iter().position(|a| {
                 a.kind == OfferKind::Play
@@ -1201,7 +1204,7 @@ impl Seat<'_> {
                 .view
                 .servers
                 .iter()
-                .flat_map(|s| &s.root)
+                .flat_map(Server::root_contents)
                 .any(|p| p.uid == source.uid && p.installed_this_turn)
         {
             return actions.iter().position(|a| a.answer == Some(true));
@@ -1230,7 +1233,11 @@ impl Seat<'_> {
             return None;
         }
         if matches!(route, Route::Delayed(_))
-            && self.view.servers.iter().any(|s| s.root.iter().any(agenda))
+            && self
+                .view
+                .servers
+                .iter()
+                .any(|s| s.root_contents().any(agenda))
         {
             let gate = self
                 .hand
@@ -1268,7 +1275,7 @@ impl Seat<'_> {
             .corp
             .discard
             .iter()
-            .chain(&self.server("archives").root)
+            .chain(self.server("archives").root_contents())
             .filter(|p| Some(p.uid.as_str()) != removed)
             .filter_map(|p| prizes::prize(p.id?, true))
             .sum::<usize>() as i64
@@ -1279,7 +1286,7 @@ fn decoy_fee(card: &Seen) -> Option<i64> {
     hit.grows().then_some(i64::from(hit.cost))
 }
 pub(super) fn vacant(s: &Server) -> bool {
-    s.root
+    s.root_slots()
         .iter()
         .all(|p| printed(p).is_some_and(|f| f.kind == Kind::Upgrade))
 }

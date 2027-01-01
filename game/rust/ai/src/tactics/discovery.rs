@@ -396,7 +396,7 @@ impl Seat<'_> {
             .view
             .servers
             .iter()
-            .flat_map(|s| s.root.iter())
+            .flat_map(|s| s.root_contents())
             .map(|p| (p, true));
         for (p, installed) in sites.chain(self.hand.iter().chain(fetched).map(|p| (p, false))) {
             let len = search.moves.len();

@@ -61,7 +61,7 @@ impl Seat<'_> {
             .view
             .servers
             .iter()
-            .find(|site| site.root.iter().any(|p| p.uid == focus.uid))?;
+            .find(|site| site.root_contents().any(|p| p.uid == focus.uid))?;
         d.draw_after_look(!site.ice.is_empty())
     }
 
@@ -153,7 +153,7 @@ impl Seat<'_> {
         self.view
             .servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(Server::root_contents)
             .filter_map(|p| p.rezzed_text())
             .any(|d| {
                 recycler(d).is_some_and(|n| n > agendas)
@@ -167,7 +167,7 @@ impl Seat<'_> {
         };
         let face = id.card();
         let held = hand.iter().any(|t| t.id == Some(id));
-        let roots = || self.view.servers.iter().flat_map(|s| &s.root);
+        let roots = || self.view.servers.iter().flat_map(Server::root_contents);
         let installed = roots().any(|t| t.id == Some(id));
         if face.unique && (held || installed) {
             return 0;
@@ -251,7 +251,7 @@ impl Seat<'_> {
             .view
             .servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(Server::root_contents)
             .filter(|p| !p.suppressed)
         {
             if let Some(cap) = rules(p).and_then(recycle::capacity) {
@@ -276,7 +276,7 @@ impl Seat<'_> {
             .view
             .servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(Server::root_contents)
             .filter(agenda)
             .map(|p| (p, false));
         let held = hand.iter().filter(agenda).map(|p| (p, true));
@@ -334,11 +334,10 @@ impl Seat<'_> {
                 .view
                 .servers
                 .iter()
-                .filter(|s| remote(s) && !s.root.iter().any(agenda))
+                .filter(|s| remote(s) && !s.root_contents().any(agenda))
             {
                 for q in site
-                    .root
-                    .iter()
+                    .root_contents()
                     .filter_map(|p| score::local_placement(p, false))
                 {
                     // Without a reveal, price a typical four-advance
@@ -383,7 +382,7 @@ impl Seat<'_> {
                 .view
                 .servers
                 .iter()
-                .flat_map(|s| &s.root)
+                .flat_map(Server::root_contents)
                 .any(|p| score::local_placement(p, self.view.corp.installed_hq).is_some())
     }
 

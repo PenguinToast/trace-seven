@@ -5,7 +5,7 @@ impl Seat<'_> {
     /// The reply budget owns run money and bad publicity. Dedicated
     /// removal accounts or an available tool can reduce the cash fee.
     pub(in crate::corp) fn income_target_for_breach(&self, site: &Server) -> Option<(i64, f64)> {
-        let asset = site.root.iter().find(|p| {
+        let asset = site.root_contents().find(|p| {
             p.rezzed
                 && !p.trash_blocked
                 && p.print().is_some_and(|id| id.card().kind == Kind::Asset)

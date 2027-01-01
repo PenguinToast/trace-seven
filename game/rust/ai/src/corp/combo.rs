@@ -129,7 +129,7 @@ impl Seat<'_> {
                 agenda(p) && basic + c + 2 <= self.clicks + gain && basic <= self.credits
             };
             for s in &self.view.servers {
-                if let Some(p) = s.root.iter().find(|p| !p.cannot_score && viable(p, 0)) {
+                if let Some(p) = s.root_contents().find(|p| !p.cannot_score && viable(p, 0)) {
                     if left(p) > amount {
                         return self.offer(OfferKind::Advance, p);
                     }
@@ -169,7 +169,12 @@ impl Seat<'_> {
         }
         if (self.view.corp.identity_counters.credit > 0 || self.credits >= 2)
             && self.view.corp.deck > 3
-            && !self.view.servers.iter().flat_map(|s| &s.root).any(agenda)
+            && !self
+                .view
+                .servers
+                .iter()
+                .flat_map(|s| s.root_contents())
+                .any(agenda)
             && let Some(p) = ice.find(|p| focusable_ice(p))
         {
             return self.offer(OfferKind::Advance, p);
@@ -191,8 +196,7 @@ impl Seat<'_> {
         }
         for s in &self.view.servers {
             if let Some(p) = s
-                .root
-                .iter()
+                .root_contents()
                 .find(|p| !p.cannot_score && agenda(*p) && left(p) > 0)
             {
                 if left(p) <= stock {
@@ -220,7 +224,7 @@ impl Seat<'_> {
                 };
                 if !remote(site)
                     || site.ice.is_empty()
-                    || site.root.iter().any(|p| {
+                    || site.root_slots().iter().any(|p| {
                         printed(p).is_some_and(|c| matches!(c.kind, Kind::Asset | Kind::Agenda))
                     })
                 {

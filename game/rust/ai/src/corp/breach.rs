@@ -97,6 +97,24 @@ fn sample(size: usize, accesses: usize, prizes: &[usize], need: usize) -> (f64, 
 }
 
 impl Seat<'_> {
+    /// Visible cards for a Corp breach estimate. A random HQ draw
+    /// samples the hand alone. All-access servers include installed
+    /// children and, in Archives, cards from the discard pile too.
+    /// R&D draws require a separate estimate from the unseen deck.
+    pub(super) fn visible_access_pool<'a>(
+        &'a self,
+        site: &'a Server,
+    ) -> impl Iterator<Item = &'a Seen> + Clone {
+        let hand = site.id == "hq";
+        let pile: &[Seen] = match site.id.as_str() {
+            "hq" => self.hand,
+            "archives" => &self.view.corp.discard,
+            _ => &[],
+        };
+        pile.iter()
+            .chain(site.root_contents().filter(move |_| !hand))
+    }
+
     /// Only one card can start the run. Before it begins, price the
     /// strongest visible option. Once started use the public source,
     /// preserving its handle so a second copy contributes no counters.
@@ -344,7 +362,7 @@ impl Seat<'_> {
                     .corp
                     .discard
                     .iter()
-                    .chain(&self.server(name).root)
+                    .chain(self.server(name).root_contents())
                     .filter_map(|p| p.id.and_then(|id| prize(id, true)))
                     .sum::<usize>()
                     >= self.needed()
@@ -513,13 +531,8 @@ impl Seat<'_> {
             }
             _ => {
                 let archives = site.id == "archives";
-                let contents = if archives {
-                    &self.view.corp.discard
-                } else {
-                    &site.root
-                };
-                let points = contents
-                    .iter()
+                let points = self
+                    .visible_access_pool(site)
                     .filter_map(|p| prize(p.id.filter(|&id| payable(id))?, archives))
                     .sum::<usize>();
                 Some((
@@ -707,7 +720,7 @@ impl Seat<'_> {
         let bank = self.credits + gain - fee;
         let mut effect = 0;
         for site in &self.view.servers {
-            let staged = site.root.iter().any(agenda);
+            let staged = site.root_contents().any(agenda);
             if !staged && !matches!(site.id.as_str(), "hq" | "rd") {
                 continue;
             }

@@ -68,7 +68,7 @@ impl Seat<'_> {
         self.view
             .servers
             .iter()
-            .filter(|s| matches!(s.id.as_str(), "rd" | "hq") || !s.root.is_empty())
+            .filter(|s| matches!(s.id.as_str(), "rd" | "hq") || !s.root_slots().is_empty())
             .flat_map(|s| &s.ice)
             .filter(|ice| ice.rezzed)
     }

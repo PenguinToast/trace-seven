@@ -54,7 +54,7 @@ pub fn features(v: &Observation) -> [f64; 77] {
     let c = &v.corp;
     let runner = v.side == Side::Runner;
     let ice = || v.servers.iter().flat_map(|s| &s.ice);
-    let roots = || v.servers.iter().flat_map(|s| &s.root);
+    let roots = || v.servers.iter().flat_map(|s| s.root_contents());
     let remotes = || v.servers.iter().filter(|s| remote(s));
     let kind = |p: &Card| p.id.map(|id| id.card().kind);
     let tools: Vec<_> = v.faceup_rig(None).filter(|p| !p.suppressed).collect();
@@ -174,7 +174,7 @@ pub fn features(v: &Observation) -> [f64; 77] {
         count(ice().filter(|p| p.rezzed).count(), 7),
         count(
             remotes()
-                .filter(|s| !s.ice.is_empty() && !s.root.is_empty())
+                .filter(|s| !s.ice.is_empty() && !s.root_slots().is_empty())
                 .count(),
             4,
         ),
@@ -239,7 +239,7 @@ impl History {
         let known = v
             .servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(|s| s.root_contents())
             .map(|p| {
                 let since = previous.and_then(|h| h.since(&p.uid)).unwrap_or(v.turn);
                 (p.uid.clone(), (since, p.counters.advancement))
@@ -287,7 +287,7 @@ pub fn behavior(v: &Observation, prev: Option<&History>) -> Option<[f64; 22]> {
     row[12] = count(
         v.servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(|s| s.root_contents())
             .filter(|p| p.id.is_none() && prev.and_then(|h| h.since(&p.uid)).is_none())
             .count(),
         3,
@@ -302,7 +302,7 @@ pub fn location(v: &Observation, s: &Server, prev: Option<&History>) -> Option<[
     row[18..40].copy_from_slice(&behavior(v, prev)?);
     let mut fresh = 0;
     let mut advancement = 0;
-    for p in s.root.iter().filter(|p| p.id.is_none()) {
+    for p in s.root_contents().filter(|p| p.id.is_none()) {
         let old = prev.and_then(|h| h.known.get(&p.uid));
         fresh += usize::from(old.is_none());
         advancement = advancement.max(p.counters.advancement - old.map_or(0, |q| q.1));

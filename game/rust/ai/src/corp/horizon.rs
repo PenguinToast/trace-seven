@@ -668,7 +668,11 @@ impl Seat<'_> {
         if self.opponent.is_none()
             || self.memory.knowledge.flood_turns() < 2
             || self.clicks <= 0
-            || self.view.servers.iter().any(|s| s.root.iter().any(agenda))
+            || self
+                .view
+                .servers
+                .iter()
+                .any(|s| s.root_contents().any(agenda))
         {
             return None;
         }
@@ -757,8 +761,7 @@ impl Seat<'_> {
             self.view.servers.iter().filter(|s| {
                 remote(s)
                     && !s.ice.is_empty()
-                    && s.root
-                        .iter()
+                    && s.root_contents()
                         .all(|p| printed(p).is_some_and(|c| c.kind == Kind::Upgrade))
             })
         };

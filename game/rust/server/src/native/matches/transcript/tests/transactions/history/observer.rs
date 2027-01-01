@@ -110,12 +110,20 @@ fn the_future_perfect_uses_one_psi_handle_and_no_private_pile_handles() {
         let secret = pile.iter().map(|p| g.handle(p)).collect::<Vec<_>>();
         let source = t.last()[Corp as usize]["psiBid"].clone();
         assert_eq!(source["id"], "the_future_perfect");
-        assert!(source["uid"].is_string());
+        assert_eq!(source["uid"], "access");
         for action in [None, Some(Action::Bid(1)), Some(Action::Bid(0))] {
             if let Some(action) = &action {
                 let (restored, _) = signed(&t.game, action);
                 t.game = restored;
                 t.apply(action.clone());
+            }
+            if action != Some(Action::Bid(0)) {
+                let actor = t.game.trusted_game().side;
+                let decision = t.game.observation(actor).unwrap();
+                assert_eq!(decision.psi.unwrap().uid, "access");
+                if actor == Runner && server == "hq" {
+                    assert_eq!(decision.accessing.unwrap().uid, "seen-0");
+                }
             }
             let frame = t.frames.last().unwrap();
             for seat in VIEWERS {

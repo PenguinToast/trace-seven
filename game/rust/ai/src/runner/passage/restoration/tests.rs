@@ -139,6 +139,45 @@ fn a_stripped_trace_guard_moves_from_archives_to_exactly_one_root_on_the_return(
 }
 
 #[test]
+fn a_hosted_agenda_remains_the_prize_when_forecasting_a_returning_tax() {
+    let mut p = Pilot::open(json!({
+        "side":"runner","clicks":2,
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":6,"deck":["sure_gamble"]},
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":10,
+           "deck":["hedge_fund"],"discard":["ash_2x3zb9cy"]},
+        "servers":[{"id":SITE,"ice":[{"id":"architect","rezzed":true}],
+            "root":[{"id":"full_immersion_recstudio","rezzed":true,"hosted":["project_atlas"]}]}]
+    }));
+    p.game.phase = Phase::Action;
+    p.game.goal = 2;
+    // The public board shows a back. A prior access can have identified
+    // that same installed handle in the Runner's own memory.
+    let view = p.observe();
+    p.memory = p.memory.observed(&view);
+    let uid = view.servers.iter().find(|s| s.id == SITE).unwrap().root[0].hosted[0]
+        .uid
+        .clone();
+    for known in [false, true] {
+        if known {
+            p.memory
+                .knowledge
+                .observed_roots()
+                .insert(uid.clone(), id("project_atlas").unwrap());
+        }
+        assess(&p, |route| {
+            assert_eq!(route.site.root_slots().len(), 1);
+            assert_eq!(route.local_cards().count(), 2);
+            assert_eq!(route.site.root[0].hosted[0].print(), None);
+            assert_eq!(
+                route.actor.memory.knowledge.known_root(&uid).is_some(),
+                known
+            );
+            assert_eq!(route.can_steal(), known);
+        });
+    }
+}
+
+#[test]
 fn a_trace_upgrade_in_archives_blocks_the_win_only_if_the_corp_can_rez_it() {
     let mut p = rig("ash_2x3zb9cy", 2);
     p.game.runner.clicks = 1;

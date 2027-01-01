@@ -625,6 +625,11 @@ pub enum Occurrence {
     /// move this copy, reveal it, or replace the current access altogether.
     Accessed {
         card: Source,
+        /// Captured before movement, independent of the accessed server.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        origin: Option<crate::observation::AccessOrigin>,
+        #[serde(default, skip_serializing_if = "crate::is_default")]
+        bottom: bool,
         /// An instruction selected this card directly, outside a breach.
         #[serde(default, skip_serializing_if = "crate::is_default")]
         direct: bool,

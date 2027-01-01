@@ -41,9 +41,7 @@ impl Seat<'_> {
         let corp = &self.view.corp;
         corp.identity_used.first() != Some(&true)
             && corp.stop_payment().is_some_and(|cost| {
-                site.ice
-                    .iter()
-                    .chain(&site.root)
+                site.corp_installations()
                     .any(|p| p.id.is_some_and(|id| cost.accepts(id.card(), p.rezzed)))
             })
     }

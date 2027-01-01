@@ -509,7 +509,7 @@ impl Seat<'_> {
                         .next()
                         .is_some()
                 })
-        }) || !site.root.is_empty()
+        }) || !site.root_slots().is_empty()
             || self.memory.runs.repeats_stop(v, site, None, 1)
         {
             return None;

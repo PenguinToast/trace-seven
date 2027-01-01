@@ -198,7 +198,7 @@ impl Seat<'_> {
         let mut twice = 2 + steal;
         let mut remove = payment
             .filter(|cost| {
-                site.root.iter().any(|p| {
+                site.root_contents().any(|p| {
                     printed(p).is_some_and(|c| c.kind == Kind::Upgrade && cost.accepts(c, p.rezzed))
                 })
             })
@@ -230,8 +230,9 @@ impl Seat<'_> {
         if face.kind != Kind::Ice {
             return replacement + 1.;
         }
-        let retry =
-            self.opponent.is_some() && self.view.runner.clicks > 0 && site.root.iter().any(agenda);
+        let retry = self.opponent.is_some()
+            && self.view.runner.clicks > 0
+            && site.root_contents().any(agenda);
         let clicks = if retry {
             self.bioroid_clicks(site, p, self.view.runner.credits + 3)
                 .single
@@ -248,7 +249,7 @@ impl Seat<'_> {
     ) -> bool {
         let runner = &self.view.runner;
         let name = site.id.as_str();
-        if site.root.iter().any(agenda)
+        if site.root_contents().any(agenda)
             || name == "archives" && self.view.corp.discard.iter().any(agenda)
         {
             return true;
@@ -263,7 +264,14 @@ impl Seat<'_> {
         {
             return true;
         }
-        if runner.clicks > 0 && self.view.servers.iter().flat_map(|s| &s.root).any(agenda) {
+        if runner.clicks > 0
+            && self
+                .view
+                .servers
+                .iter()
+                .flat_map(Server::root_contents)
+                .any(agenda)
+        {
             return false;
         }
         let remaining = runner.goal - runner.points;
@@ -286,7 +294,7 @@ impl Seat<'_> {
         };
         runner.clicks == 0
             || multiple
-                && site.ice.iter().chain(&site.root).any(|p| {
+                && site.corp_installations().any(|p| {
                     printed(p).is_some_and(|c| cost.accepts(c, p.rezzed))
                         && self.sacrifice_cost(site, p) <= 3.
                 })
@@ -371,9 +379,7 @@ impl Seat<'_> {
             self.view.corp.stop_payment()?;
             let s = self.server(&run.server);
             let card = s
-                .ice
-                .iter()
-                .chain(&s.root)
+                .corp_installations()
                 .find(|p| Some(&p.uid) == action.card.as_ref())?;
             return Some(300 - (10. * self.sacrifice_cost(s, card)).round() as i64);
         }

@@ -227,6 +227,34 @@ fn hosted_ice_uses_root_discounts_and_only_qualifying_local_credits() {
 }
 
 #[test]
+fn a_mirrored_subtype_can_earn_a_slot_but_cannot_reopen_it_after_the_donor_derezzes() {
+    let mut g = table();
+    remote(&mut g, &["awakening_center"]);
+    let guest = host(&mut g, "eli_1_0");
+    let center = g.piece(guest).unwrap().host.unwrap();
+    let mirror = install(&mut g, "mother_goddess");
+    let wall = install(&mut g, "ice_wall");
+    let permits = |g: &Game, incoming| {
+        g.can_exchange(Corp, g.piece(incoming).unwrap(), g.piece(guest).unwrap())
+    };
+    assert!(!permits(&g, mirror));
+    g.piece_mut(guest).unwrap().rezzed = true;
+    assert!(permits(&g, mirror));
+    assert!(!permits(&g, wall));
+    crate::runner::swap_ice(&mut g, Corp, mirror, guest).unwrap();
+    g.derez_by(Corp, guest).unwrap();
+    for state in [&g, &restore(&g)] {
+        let p = state.piece(mirror).unwrap();
+        let owner = state.piece(center).unwrap();
+        assert!(!state.ice_has_type(p, "bioroid"));
+        assert_eq!(p.host, Some(center));
+        assert!(state.existing_host(owner, p));
+        assert!(!state.accepts_install(owner, p));
+        assert!(!state.existing_host(owner, state.piece(wall).unwrap()));
+    }
+}
+
+#[test]
 fn only_protecting_ice_can_rez_at_amazons_discount() {
     let mut g = table();
     remote(&mut g, &["awakening_center", "amazon_industrial_zone"]);

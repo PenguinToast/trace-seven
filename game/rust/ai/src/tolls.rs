@@ -41,8 +41,7 @@ pub(super) fn locks_until_hq(card: &impl Visible) -> bool {
 /// PassedIceHere fires even when the Corp declined to rez the ice
 /// or the Runner bypassed it. Count approaches, not encounters.
 pub(crate) fn passing(site: &Server) -> i64 {
-    site.root
-        .iter()
+    site.root_contents()
         .filter(|p| p.rezzed && !p.suppressed)
         .filter_map(Visible::print)
         .flat_map(|id| effects(id, Event::PassedIceHere))
@@ -148,7 +147,7 @@ impl Seat<'_> {
         self.view
             .servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(Server::root_contents)
             .filter(|p| p.rezzed)
             .filter_map(Self::first_agenda_hit)
             .map(|(_, n)| i64::from(n))
@@ -256,7 +255,7 @@ impl Seat<'_> {
     /// A lone public toll upgrade offers no agenda. Check the balance
     /// after paying, both when planning the approach and at the prompt.
     pub(super) fn unproductive_toll(&self, site: &Server, balance: i64) -> bool {
-        let [root] = site.root.as_slice() else {
+        let [root] = site.root_slots() else {
             return false;
         };
         let Some(price) = root.print().and_then(|id| self.trash_price(root, id, true)) else {
@@ -356,7 +355,7 @@ impl Seat<'_> {
             && let Some(focus) = &self.view.focus
             && self
                 .server(&run.server)
-                .root
+                .root_slots()
                 .first()
                 .is_some_and(|p| p.uid == focus.uid)
             && self.unproductive_toll(

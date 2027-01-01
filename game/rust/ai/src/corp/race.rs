@@ -74,7 +74,7 @@ impl Seat<'_> {
             120 + 12 * i64::from(attacked)
                 + 6 * i64::from(transfer)
                 + 3 * i64::from(n == 0)
-                + i64::from(site.root.iter().any(agenda)),
+                + i64::from(site.root_contents().any(agenda)),
         )
     }
 
@@ -112,7 +112,7 @@ impl Seat<'_> {
             "hq" => self.hand.iter().any(agenda),
             "archives" => self.view.corp.discard.iter().any(agenda),
             _ => {
-                site.root.iter().any(agenda)
+                site.root_contents().any(agenda)
                     || self.hand.iter().any(agenda) && install::vacant(site)
             }
         };

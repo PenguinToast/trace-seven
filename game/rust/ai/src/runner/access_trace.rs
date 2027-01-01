@@ -55,8 +55,7 @@ impl AccessChoice {
 }
 
 pub(super) fn local_bonus(site: &Server) -> i64 {
-    site.root
-        .iter()
+    site.root_contents()
         .filter_map(|p| p.rezzed_text())
         .flat_map(|d| d.modifiers)
         .filter_map(|m| match *m {
@@ -76,7 +75,7 @@ impl Seat<'_> {
                 .is_some_and(|d| d.triggers.iter().any(|t| t.on == event))
         };
         self.view.servers.iter().any(|s| {
-            s.root.iter().any(|p| {
+            s.root_contents().any(|p| {
                 p.rezzed
                     && (observes(p, Event::SuccessfulTrace)
                         || s.id == site.id && observes(p, Event::SuccessfulTraceHere))
@@ -144,7 +143,7 @@ impl Seat<'_> {
         };
         let restricted = quote(source, funds).unwrap_or(0).max(0);
         let mut open = 0;
-        for p in site.root.iter().filter(|p| p.uid != source.uid) {
+        for p in site.root_contents().filter(|p| p.uid != source.uid) {
             let remembered;
             let card = if p.print().is_some() {
                 p
@@ -171,7 +170,7 @@ impl Seat<'_> {
     /// needs *after* tying. Only price a single exposed income source.
     /// Unknown cards, agendas and mixed rooms keep their own forecasts.
     fn guarded_income(&self, site: &Server, source: &Seen) -> Option<GuardedIncome> {
-        let mut others = site.root.iter().filter(|p| p.uid != source.uid);
+        let mut others = site.root_contents().filter(|p| p.uid != source.uid);
         let Some(target) = others.next() else {
             return Some(GuardedIncome::default());
         };
@@ -221,11 +220,10 @@ impl Seat<'_> {
         if self.corp() {
             return None;
         }
-        let site = self
-            .view
-            .servers
-            .iter()
-            .find(|s| s.id.starts_with("remote") && s.root.iter().any(|p| p.uid == card.uid))?;
+        let site =
+            self.view.servers.iter().find(|s| {
+                s.id.starts_with("remote") && s.root_contents().any(|p| p.uid == card.uid)
+            })?;
         let (source, base) = self.access_only_guard(site)?;
         if source.uid != card.uid {
             return None;
@@ -312,8 +310,7 @@ pub(super) fn guard(site: &Server) -> Option<(&Seen, i64)> {
         return None;
     }
     let mut found = site
-        .root
-        .iter()
+        .root_contents()
         .filter(|p| p.rezzed && !p.suppressed)
         .filter_map(|p| Some((p, restriction(p)?)));
     let only = found.next()?;
@@ -326,15 +323,15 @@ impl Seat<'_> {
     /// remain accessible, including other copies of the same defense.
     pub(super) fn after_withdrawal(&self, site: &Server) -> Option<Server> {
         if self.level != ARCHITECT
-            || site.root.len() < 2
+            || site.root_contents().count() < 2
             || !site.id.starts_with("remote")
             || self.view.mission.is_some()
             || self.view.heist.is_some()
         {
             return None;
         }
-        let mut hidden = site.root.iter().enumerate().filter(|(_, p)| !p.rezzed);
-        let (index, face) = hidden.next()?;
+        let mut hidden = site.root_contents().filter(|p| !p.rezzed);
+        let face = hidden.next()?;
         if hidden.next().is_some() {
             return None;
         }
@@ -342,8 +339,7 @@ impl Seat<'_> {
             .print()
             .or_else(|| self.memory.knowledge.known_root(&face.uid));
         let mut guards = site
-            .root
-            .iter()
+            .root_contents()
             .filter(|p| p.rezzed && !p.suppressed)
             .filter_map(escape);
         let protected = guards.any(|effect| {
@@ -374,13 +370,14 @@ impl Seat<'_> {
             return None;
         }
         let mut remaining = site.clone();
-        remaining.root.remove(index);
-        Some(remaining)
+        remaining
+            .remove_root_installation(&face.uid)
+            .then_some(remaining)
     }
 
     fn defended_prizes(&self, site: &Server) -> Option<Vec<Prize>> {
         let list = self.opponent?;
-        let mut slots = site.root.iter().filter(|p| !p.rezzed);
+        let mut slots = site.root_contents().filter(|p| !p.rezzed);
         let target = slots.next()?;
         if slots.next().is_some() {
             return None;
@@ -541,8 +538,7 @@ impl Seat<'_> {
                 continue;
             }
             if !site
-                .root
-                .iter()
+                .root_contents()
                 .any(|p| !p.rezzed && p.counters.advancement > 0)
             {
                 continue;

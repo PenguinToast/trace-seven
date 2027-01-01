@@ -28,7 +28,7 @@ impl AccessHits {
 }
 
 fn open_agenda(site: &Server) -> Option<PrintId> {
-    site.root.iter().find_map(|p| {
+    site.root_contents().find_map(|p| {
         p.id.filter(|id| {
             id.card().kind == Kind::Agenda && p.orientation != Some(Orientation::Facedown)
         })
@@ -64,8 +64,7 @@ impl Seat<'_> {
             return 0;
         }
         self.hit_on_success(
-            site.root
-                .iter()
+            site.root_contents()
                 .filter(|p| p.rezzed && !p.suppressed)
                 .filter_map(Visible::print),
         )
@@ -161,7 +160,7 @@ impl Seat<'_> {
             first = p.hits;
         }
         let mut all = first;
-        for p in site.root.iter().filter(|p| p.rezzed && !p.suppressed) {
+        for p in site.root_contents().filter(|p| p.rezzed && !p.suppressed) {
             if let Some(hit) = rules(p).and_then(Definition::rezzed_damage)
                 && *bank >= i64::from(hit.credits)
             {
@@ -315,8 +314,7 @@ impl Seat<'_> {
             let mut bank = v.corp.credits;
             let hits = self.root_hits(site, &mut bank, true);
             let terms = site
-                .root
-                .iter()
+                .root_contents()
                 .find(|p| p.id == Some(root) && !p.suppressed)
                 .and_then(rules);
             let required = if wins { hits.before } else { hits.total() }

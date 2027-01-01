@@ -185,7 +185,9 @@ fn available(g: &Game, rule: RunnerPile) -> impl Iterator<Item = &Piece> {
         .chain(remote.then(|| g.remote_roots()).into_iter().flatten())
         .filter(move |p| !g.selected.contains(&p.uid))
         .filter(move |p| match rule {
-            BottomDrawn { first, count } => (first..first + u64::from(count)).contains(&p.handle),
+            BottomDrawn { first, count } => {
+                crate::state::draw::DrawBatch::issued(first, count.into()).contains(p)
+            }
             TakeProgram(_) => p.id.card().kind == Kind::Program,
             TrashPrefix(_)
             | TrashCorp(_)

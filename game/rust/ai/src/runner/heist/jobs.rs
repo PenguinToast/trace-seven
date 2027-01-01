@@ -56,8 +56,7 @@ impl Seat<'_> {
             _ => {}
         }
         let urgent = site
-            .root
-            .iter()
+            .root_contents()
             .any(|p| p.id == Some(target.id) && p.counters.advancement >= 2);
         let last = h.job == Job::Lab && h.progress > 0 && h.targets.is_empty();
         Some(if dropped || urgent || last {
@@ -92,7 +91,7 @@ impl Seat<'_> {
                 } else {
                     self.view.corp.deck == 0
                 };
-                if empty && site.root.is_empty() {
+                if empty && site.root_slots().is_empty() {
                     0
                 } else if launch.is_some_and(|p| p.extra_access != Access::None) {
                     1900
@@ -136,7 +135,7 @@ impl Seat<'_> {
                 }
             }
             Job::Evidence => {
-                if site.root.is_empty() {
+                if site.root_slots().is_empty() {
                     0
                 } else {
                     1600

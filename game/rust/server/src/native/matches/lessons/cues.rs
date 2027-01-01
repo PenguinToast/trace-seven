@@ -137,9 +137,13 @@ impl Note {
     fn applies(&self, v: &Observation) -> bool {
         let clicks = v.runner.clicks;
         match self.when {
-            When::NoAdvance => !v.servers.iter().flat_map(|s| &s.root).any(|face| {
-                print(face) == Some("offworld_office") && face.counters.advancement > 0
-            }),
+            When::NoAdvance => !v
+                .servers
+                .iter()
+                .flat_map(|s| s.root_contents())
+                .any(|face| {
+                    print(face) == Some("offworld_office") && face.counters.advancement > 0
+                }),
             When::LastClick => clicks == 1,
             When::Retry => v.run.is_none(),
             When::NoClicks => v.run.is_some() && clicks == 0,

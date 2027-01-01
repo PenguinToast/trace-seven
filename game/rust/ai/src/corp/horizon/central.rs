@@ -53,7 +53,7 @@ impl Seat<'_> {
             };
             if spend != crate::plans::budget::Spend::default() {
                 if width != 1
-                    || !site.root.is_empty()
+                    || !site.root_slots().is_empty()
                     || self.runner_accounts(site).ordinary > 0
                     || spend.cards > 0 && self.net_guard(spend.cards) > 0
                 {
@@ -173,7 +173,7 @@ impl Seat<'_> {
         };
         let bare = |s: &str| {
             let room = self.server(s);
-            room.ice.is_empty() && room.root.is_empty()
+            room.ice.is_empty() && room.root_slots().is_empty()
         };
         if !bare(site) {
             return None;

@@ -39,7 +39,9 @@ impl Seat<'_> {
         if event == Some("pinhole_threading")
             && matches!(mission.progress, Progress::Envelopes(_))
             && self.view.servers.iter().any(|s| {
-                s.id != site.id && mission.targets.contains(&s.id) && s.root.iter().any(trashable)
+                s.id != site.id
+                    && mission.targets.contains(&s.id)
+                    && s.root_contents().any(trashable)
             })
         {
             return Some(2000);
@@ -79,15 +81,14 @@ impl Seat<'_> {
             }
             Progress::Envelopes(_)
                 if site
-                    .root
-                    .iter()
+                    .root_contents()
                     .any(|p| p.id.is_none() || agenda(p) || trashable(p)) =>
             {
                 1300
             }
             progress @ (Progress::Line(_) | Progress::Ballots(_))
                 if (matches!(progress, Progress::Ballots(_)) || !site.ice.is_empty())
-                    && site.root.iter().any(|p| {
+                    && site.root_contents().any(|p| {
                         p.id.is_none() && self.memory.knowledge.known_root(&p.uid).is_none()
                     }) =>
             {

@@ -273,7 +273,7 @@ fn trashing_a_set_aside_card_pays_and_resolves_access_reactions_without_a_run() 
     g.apply(Action::Select(target)).unwrap();
     assert!(g.activity().events.iter().any(|e| matches!(
         &e.fact,
-        Occurrence::Accessed { card, direct: true, from, index: 1, total: None, public: true }
+        Occurrence::Accessed { card, direct: true, from, index: 1, total: None, public: true, origin: Some(crate::run::AccessOrigin::SetAside), .. }
         if card.uid == target && from == "rd"
     )));
     let mut g = restore(&g);

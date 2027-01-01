@@ -9,6 +9,7 @@ publish = false
 test-fixtures = []
 
 [dependencies]
+trace7-aliases = { path = "../visibility/aliases" }
 trace7-heist = { path = "../heist" }
 trace7-catalog = { path = "../catalog" }
 trace7-cards = { path = "../cards" }

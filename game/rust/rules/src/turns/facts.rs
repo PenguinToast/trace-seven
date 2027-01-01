@@ -41,10 +41,9 @@ pub struct TurnFacts {
     pub added_archives: bool,
     #[serde(default, skip_serializing_if = "is_default")]
     pub(crate) drew_corp: bool,
-    /// Handle range of the first draw batch while a printed draw modifier
-    /// was active. Cards moved out of HQ lose membership on rotation.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) draw_batch: Option<std::ops::Range<u64>>,
+    /// The extra first draw is a single set, including any substitutions.
+    #[serde(flatten)]
+    pub(crate) draw_batch: crate::state::draw::DrawBatch,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub played_double: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

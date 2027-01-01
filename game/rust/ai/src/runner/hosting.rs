@@ -186,7 +186,7 @@ impl Seat<'_> {
             "hq" => self.view.corp.hand_size > 0,
             "rd" => self.view.corp.deck > 0,
             "archives" => self.view.corp.discard.iter().any(agenda),
-            _ => !site.root.is_empty(),
+            _ => !site.root_slots().is_empty(),
         }
     }
 
@@ -249,8 +249,7 @@ impl Seat<'_> {
                 return Some(0);
             }
             let contest = server
-                .root
-                .iter()
+                .root_contents()
                 .any(|p| agenda(p) || p.counters.advancement > 0);
             let central = matches!(server.id.as_str(), "rd" | "hq");
             let base = if contest {
@@ -430,7 +429,7 @@ impl Seat<'_> {
         self.view
             .servers
             .iter()
-            .filter(|s| matches!(s.id.as_str(), "rd" | "hq") || !s.root.is_empty())
+            .filter(|s| matches!(s.id.as_str(), "rd" | "hq") || !s.root_slots().is_empty())
             .flat_map(|s| s.ice.iter().map(move |ice| (s, ice)))
             .filter(|(_, ice)| {
                 !ice.live_text()
@@ -442,8 +441,7 @@ impl Seat<'_> {
                     && self.row_price(ice).is_none();
                 let score = if blocked { 75 } else { 32 };
                 let contest = s
-                    .root
-                    .iter()
+                    .root_contents()
                     .any(|p| agenda(p) || p.counters.advancement > 0);
                 ((score, contest, self.ice_threat(ice), ice.strength), ice)
             })

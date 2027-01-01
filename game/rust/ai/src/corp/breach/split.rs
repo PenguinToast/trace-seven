@@ -435,7 +435,7 @@ impl Seat<'_> {
             marked: site.marked,
             lingering: site.lingering.clone(),
             root: site
-                .root
+                .root_slots()
                 .iter()
                 .filter(|p| printed(*p).is_some_and(|c| c.kind == Kind::Upgrade))
                 .cloned()

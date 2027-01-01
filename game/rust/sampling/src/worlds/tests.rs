@@ -248,6 +248,13 @@ fn sample(g: &mut Game, lists: &[List; 2]) -> (Observation, Vec<World>, Branch) 
             let e = Evidence::observe(&v, &Memory::default(), &lists[0]);
             let draws = worlds(&v, lists.each_ref(), &e, 4, 0).unwrap();
             assert_eq!(draws.len(), 4);
+            for (i, world) in draws.iter().enumerate().skip(1) {
+                assert!(
+                    world.branch(&v).is_some(),
+                    "sample {i} incompatible with {:?}",
+                    g.actions()
+                );
+            }
             let b = draws[0]
                 .branch(&v)
                 .unwrap_or_else(|| panic!("incompatible window {:?} {:?}", v.phase, g.actions()));

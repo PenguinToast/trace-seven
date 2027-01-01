@@ -54,7 +54,7 @@ impl Seat<'_> {
     /// first, with each source limited by its own remaining balance.
     pub(crate) fn corp_withdrawals(&self, removed: Option<&Seen>) -> Income {
         let mut payouts = Vec::new();
-        for p in self.view.servers.iter().flat_map(|s| &s.root) {
+        for p in self.view.servers.iter().flat_map(|s| s.root_contents()) {
             if !p.rezzed
                 || p.suppressed
                 || p.counters.advancement > 0
@@ -296,20 +296,21 @@ impl Seat<'_> {
     fn corp_receipts(&self) -> [i64; 4] {
         let mut earned = [0; 4];
         earned[1] = self.start_income();
-        for root in self.view.servers.iter().flat_map(|s| &s.root) {
-            for card in std::iter::once(root)
-                .chain(&root.hosted)
-                .filter(|p| p.rezzed && !p.suppressed)
-            {
-                let Some(d) = rules(card) else { continue };
-                let mut held = card.counters.credit;
-                for (turn, value) in earned.iter_mut().enumerate().skip(1) {
-                    let paid = self.next_payment(d, held);
-                    if turn > 1 {
-                        *value += paid;
-                    }
-                    held = (held - paid).max(0);
+        for card in self
+            .view
+            .servers
+            .iter()
+            .flat_map(Server::root_contents)
+            .filter(|p| p.rezzed && !p.suppressed)
+        {
+            let Some(d) = rules(card) else { continue };
+            let mut held = card.counters.credit;
+            for (turn, value) in earned.iter_mut().enumerate().skip(1) {
+                let paid = self.next_payment(d, held);
+                if turn > 1 {
+                    *value += paid;
                 }
+                held = (held - paid).max(0);
             }
         }
         earned[2] += earned[1];
@@ -435,6 +436,48 @@ impl Chances {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_hosted_campaign_is_one_copy_and_pays_only_once_per_turn() {
+        use trace7_rules::{Side::Corp, id};
+        let mut v = crate::tests::position(Corp, "action");
+        let plaza = id("worlds_plaza").unwrap();
+        let campaign = id("adonis_campaign").unwrap();
+        let last = id("hedge_fund").unwrap();
+        v.corp.deck = 1;
+        let mut child = Seen {
+            uid: "child".into(),
+            id: Some(campaign),
+            rezzed: true,
+            hosted_side: Some(Corp),
+            ..Default::default()
+        };
+        child.counters.credit = 12;
+        v.servers.push(Server {
+            id: "remote1".into(),
+            root: vec![Seen {
+                uid: "host".into(),
+                id: Some(plaza),
+                rezzed: true,
+                hosted: vec![child],
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        let list = List::from([(plaza, 1), (campaign, 1), (last, 1)]);
+        let memory = Memory::default();
+        let s = Seat::new(
+            &v,
+            &memory,
+            Context {
+                own: Some(&list),
+                ..Default::default()
+            },
+        );
+        assert_eq!(s.remaining_corp_deck(), Some(List::from([(last, 1)])));
+        assert_eq!(s.root_income(&v.servers[0].root_slots()[0]), 3);
+        assert_eq!(s.corp_receipts(), [0, 3, 6, 9]);
+    }
 
     #[test]
     fn a_draw_can_make_a_late_expensive_answer_unaffordable() {

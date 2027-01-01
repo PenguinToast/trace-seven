@@ -155,26 +155,33 @@ impl Seat<'_> {
                 let known =
                     |piece: &Seen| piece.print().or_else(|| knowledge.known_root(&piece.uid));
                 let occupied = s
-                    .root
+                    .root_slots()
                     .iter()
                     .filter_map(known)
                     .any(|p| matches!(p.card().kind, Kind::Asset | Kind::Agenda));
-                s.root.iter().any(|p| {
-                    let plausible = known(p).map_or(unknown && !occupied, |print| print == id);
+                s.root_contents().any(|p| {
+                    let plausible = known(p).map_or_else(
+                        || {
+                            unknown
+                                && self
+                                    .view
+                                    .hosted_installation(p)
+                                    .map_or(!occupied, |slot| slot.permits(id))
+                        },
+                        |print| print == id,
+                    );
                     if !plausible {
                         return false;
                     }
                     let need = p.advancement.unwrap_or_else(|| {
                         required
-                            - s.root
-                                .iter()
+                            - s.root_contents()
                                 .filter(|p| p.rezzed)
                                 .map(crate::corp::local_discount)
                                 .sum::<i64>()
                     }) - p.counters.advancement;
                     ready(p.counters.advancement, need, 3)
-                        || s.root
-                            .iter()
+                        || s.root_contents()
                             .filter_map(crate::corp::LocalPlacement::next_turn)
                             .any(|q| q.finishes(need, 3, corp.credits + self.start_income()))
                 })
@@ -629,7 +636,7 @@ impl Seat<'_> {
         self.view
             .servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(Server::root_contents)
             .map(tagged_hit)
             .sum()
     }
@@ -660,7 +667,7 @@ impl Seat<'_> {
         if !run.no_steal && self.win_on_this_breach(site, funds) {
             return false;
         }
-        for source in &site.root {
+        for source in site.root_contents() {
             let hit = tagged_hit(source);
             if hit > 0
                 && let Some(after) = self.purchase(source, true, true, funds)
@@ -711,7 +718,7 @@ impl Seat<'_> {
                 let Some(funds) = self.open_arrival(site, a) else {
                     return false;
                 };
-                site.root.iter().any(|p| {
+                site.root_contents().any(|p| {
                     p.rezzed
                         && Self::first_agenda_hit(p).is_some()
                         && self

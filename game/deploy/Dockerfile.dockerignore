@@ -23,6 +23,8 @@
 !game/rust/*/src/**/*.json
 !game/rust/entropy/chance/Cargo.toml
 !game/rust/entropy/chance/src/**/*.rs
+!game/rust/visibility/aliases/Cargo.toml
+!game/rust/visibility/aliases/src/**/*.rs
 !game/rust/archive/packedKeys.json
 !game/rust/assets/browser.json
 !game/rust/database/sql/baseline.sql

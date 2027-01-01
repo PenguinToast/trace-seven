@@ -92,19 +92,8 @@ impl Seat<'_> {
                     .then_some(value)
             };
             let visible = |guard| {
-                let pile = if hq_site {
-                    self.hand
-                } else {
-                    site.root.as_slice()
-                };
-                let discards = if archives {
-                    self.view.corp.discard.as_slice()
-                } else {
-                    &[]
-                };
-                let values = pile
-                    .iter()
-                    .chain(discards)
+                let values = self
+                    .visible_access_pool(site)
                     .filter(|p| !removed.contains(&p.uid.as_str()))
                     .filter_map(|p| payable(p.id?, guard));
                 if hq_site {
@@ -181,7 +170,7 @@ impl Seat<'_> {
         if line.recycle != 0 {
             return None;
         }
-        let staged = || self.view.servers.iter().flat_map(|s| &s.root);
+        let staged = || self.view.servers.iter().flat_map(|s| s.root_contents());
         let first = self
             .hand
             .iter()
@@ -295,7 +284,7 @@ impl Seat<'_> {
             let mut prepared = best;
             let mut opened = best;
             for (i, site) in self.view.servers.iter().enumerate() {
-                let vacated = site.root.iter().any(|p| p.uid == line.target);
+                let vacated = site.root_slots().iter().any(|p| p.uid == line.target);
                 if !remote(site)
                     || site.ice.is_empty()
                     || !site.ice.iter().all(horizon::reusable)
@@ -379,13 +368,13 @@ impl Seat<'_> {
             .view
             .servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(|s| s.root_contents())
             .any(|p| !p.suppressed && p.id.is_some_and(remotes::grants_install));
         let opens = self
             .view
             .servers
             .iter()
-            .any(|s| !s.ice.is_empty() && s.root.iter().any(|p| p.uid == first.target))
+            .any(|s| !s.ice.is_empty() && s.root_slots().iter().any(|p| p.uid == first.target))
             && (self.hand.iter().any(agenda) || self.own.is_some() && self.view.corp.deck >= 2);
         if first.wins || frontier.0.is_empty() && !opens || changes_board {
             return vec![(first, base)];

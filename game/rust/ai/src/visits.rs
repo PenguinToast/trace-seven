@@ -208,7 +208,7 @@ fn inclusion<'a>(v: &'a Observation, a: &Offer) -> Option<Reinstall<'a>> {
         return None;
     }
     let site = v.servers.iter().find(|s| s.id == run.server)?;
-    let root = site.root.last()?;
+    let root = site.root_slots().last()?;
     if crate::agenda(root) || !site.ice.iter().any(|p| p.uid == ice.uid) {
         return None;
     }
@@ -223,7 +223,9 @@ fn reinstall<'a>(v: &'a Observation, a: &'a Offer) -> Option<Reinstall<'a>> {
     if !v.side.is_corp() {
         return inclusion(v, a);
     }
-    if a.kind != OfferKind::Select {
+    if a.kind != OfferKind::Select
+        || v.access_origin != Some(trace7_rules::observation::AccessOrigin::Installed)
+    {
         return None;
     }
     let focus = v.focus.as_ref()?;
@@ -233,7 +235,7 @@ fn reinstall<'a>(v: &'a Observation, a: &'a Offer) -> Option<Reinstall<'a>> {
     let site = v.servers.iter().find(|s| s.id == server)?;
     (focus.id.is_some()
         && focus.id == access.id
-        && site.root.iter().any(|p| p.uid == focus.uid)
+        && site.root_contents().any(|p| p.uid == focus.uid)
         && site.ice.iter().any(|p| p.uid == ice))
     .then_some(Reinstall {
         root: &focus.uid,
@@ -353,7 +355,13 @@ fn board(
         piece(p, false, amounts, h);
     }
     for site in &v.servers {
-        (&site.id, site.marked, site.ice.len(), site.root.len()).hash(h);
+        (
+            &site.id,
+            site.marked,
+            site.ice.len(),
+            site.root_slots().len(),
+        )
+            .hash(h);
         for p in &site.ice {
             piece(p, false, amounts, h);
         }
@@ -361,10 +369,10 @@ fn board(
         // the next visit even the *other* copy has a new handle. Keep all
         // observed state, including counters, and every unrelated handle.
         let source = match renewal {
-            Some(Renewal::Breach(uid)) => site.root.iter().find(|p| p.uid == uid),
+            Some(Renewal::Breach(uid)) => site.root_contents().find(|p| p.uid == uid),
             _ => None,
         };
-        for p in &site.root {
+        for p in site.root_slots() {
             let same = |r: &Seen| r.id == p.id && r.seen_id == p.seen_id;
             let renewed = source.is_some_and(|r| same(r) && r.rezzed == p.rezzed)
                 || (matches!(renewal, Some(Renewal::FromArchives))
@@ -495,6 +503,9 @@ fn position_hash(v: &Observation) -> DefaultHasher {
         card.hash(&mut h);
     }
     (v.access_index, v.access_total).hash(&mut h);
+    if let Some(origin) = v.access_origin {
+        origin.hash(&mut h);
+    }
     board(v, None, &mut amounts, &mut h);
     h
 }
@@ -1059,6 +1070,7 @@ mod tests {
             ..Default::default()
         }];
         v.access_server = Some("hq".into());
+        v.access_origin = Some(trace7_rules::observation::AccessOrigin::Installed);
         for i in 1..=3 {
             let root = || Seen {
                 id: Some(id("caprice_nisei").unwrap()),

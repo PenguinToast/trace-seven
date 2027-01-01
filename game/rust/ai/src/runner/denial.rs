@@ -19,7 +19,7 @@ impl Seat<'_> {
     /// another use (such as a repeatable draw). A live access, including
     /// one from another server, still uses the normal trash decision.
     pub(super) fn can_vacate(&self, site: &Server) -> bool {
-        let [card] = site.root.as_slice() else {
+        let [card] = site.root_slots() else {
             return false;
         };
         site.id.starts_with("remote")
@@ -89,7 +89,7 @@ impl Seat<'_> {
             return 0.;
         }
         let delay = self.scoring_denial(source);
-        if site.ice.is_empty() || site.root.len() != 1 {
+        if site.ice.is_empty() || site.root_slots().len() != 1 {
             return delay;
         }
         let mut income = false;
@@ -120,7 +120,7 @@ impl Seat<'_> {
     }
 
     pub(super) fn denied_operation_value(&self, site: &Server, cash: i64, tax: i64) -> i64 {
-        let [source] = site.root.as_slice() else {
+        let [source] = site.root_slots() else {
             return 0;
         };
         let denied = self.remote_denial(site, source);

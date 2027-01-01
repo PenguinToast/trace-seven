@@ -26,8 +26,12 @@ mod script;
 use condition::Condition;
 mod moments;
 mod solution;
+// Read instruction-based decisions and held copy addresses before publishing them.
+const WRITE_INSTRUCTIONS: bool = false;
 #[cfg(test)]
 pub(in crate::native) use solution::diagnostic_line;
+#[cfg(test)]
+pub(super) use solution::menu::check_addresses;
 pub(in crate::native) use solution::{author_play, catalog as printed_puzzle, diagnostic_options};
 
 /// A public address identifies a publication, not a shuffle seed. Only

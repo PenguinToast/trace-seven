@@ -131,7 +131,7 @@ impl Seat<'_> {
             .view
             .servers
             .iter()
-            .map(|s| s.root.len() + s.ice.len())
+            .map(|s| s.root_contents().count() + s.ice.len())
             .sum::<usize>();
         let installed = self
             .rig()

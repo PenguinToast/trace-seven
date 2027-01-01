@@ -65,7 +65,7 @@ impl ArchiveInstall {
             board: v
                 .servers
                 .iter()
-                .flat_map(|s| s.ice.iter().chain(&s.root))
+                .flat_map(|s| s.corp_installations())
                 .map(|p| p.uid.clone())
                 .collect(),
         })
@@ -108,7 +108,7 @@ impl ArchiveInstall {
                     return None;
                 }
             }
-            for p in &s.root {
+            for p in s.root_contents() {
                 if !self.board.remove(&p.uid) {
                     if added.is_some() || !remote(s) || p.print().is_some() {
                         return None;

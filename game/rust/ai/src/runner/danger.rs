@@ -118,7 +118,7 @@ impl Seat<'_> {
             .view
             .servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(Server::root_contents)
             .filter_map(|p| {
                 let id = p
                     .print()
@@ -284,7 +284,7 @@ impl Seat<'_> {
             return None;
         }
         let site = self.server(name);
-        if !site.ice.is_empty() || !site.root.is_empty() || !self.arrival_succeeds(name) {
+        if !site.ice.is_empty() || !site.root_slots().is_empty() || !self.arrival_succeeds(name) {
             return None;
         }
         let draw = v
@@ -359,7 +359,7 @@ impl Seat<'_> {
         self.view
             .servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(Server::root_contents)
             .filter_map(|p| self.activated_cost(p, bank))
             .any(|(hit, reserve)| {
                 let need = self.ambush_buffer_at(site, bank - reserve);
@@ -383,7 +383,7 @@ impl Seat<'_> {
             .iter()
             .filter(|s| s.id.starts_with("remote"))
         {
-            for p in &site.root {
+            for p in site.root_contents() {
                 if p.print().or_else(|| knowledge.known_root(&p.uid)).is_some() {
                     activated = activated.max(self.activated_hit(p).unwrap_or_default());
                 } else if p.counters.advancement >= 2

@@ -4,6 +4,7 @@ mod bids;
 mod commitments;
 mod fixed;
 mod grants;
+mod holdings;
 use super::{
     Action, ManualMatch, Menu, RunChoice,
     Side::{Corp, Runner},

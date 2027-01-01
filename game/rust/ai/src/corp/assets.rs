@@ -76,7 +76,7 @@ impl Seat<'_> {
             .view
             .servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(Server::root_contents)
             .any(|p| p.print().is_some_and(public_recipient))
         {
             return true;
@@ -117,7 +117,7 @@ impl Seat<'_> {
     /// for recurring triggers. Leave dedicated archives recovery, ambushes
     /// and occupied servers to their own installation plans.
     pub(super) fn swarm_asset(&self, action: &Offer, site: &Server, d: &Definition) -> bool {
-        site.root.is_empty()
+        site.root_slots().is_empty()
             && site.ice.is_empty()
             // A deferred payout can load counters on rez without giving
             // the Corp any income until it spends another action.
@@ -134,7 +134,7 @@ impl Seat<'_> {
                     .view
                     .servers
                     .iter()
-                    .flat_map(|s| &s.root)
+                    .flat_map(Server::root_contents)
                     .any(|p| p.id == action.id))
     }
 
@@ -164,7 +164,7 @@ impl Seat<'_> {
             } else {
                 v.servers
                     .iter()
-                    .filter(|s| remote(s) && !s.root.is_empty())
+                    .filter(|s| remote(s) && !s.root_slots().is_empty())
                     .take(2)
                     .count()
                     == 2
@@ -186,7 +186,7 @@ impl Seat<'_> {
         if !self.shared_hard_policy() || self.opponent.is_none() || self.view.phase != "action" {
             return;
         }
-        let empty = |s: &Server| remote(s) && s.root.is_empty() && !s.ice.is_empty();
+        let empty = |s: &Server| remote(s) && s.root_slots().is_empty() && !s.ice.is_empty();
         if !self.view.servers.iter().any(empty) || self.expand_remotes() {
             return;
         }
@@ -293,7 +293,7 @@ impl Seat<'_> {
         self.view
             .servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(Server::root_contents)
             .any(|p| p.rezzed && !p.suppressed && p.id.is_some_and(|id| expansion_income(id) > 0))
             || self.asset_setup(i).is_some_and(|j| {
                 self.view.offers[j]
@@ -312,7 +312,7 @@ impl Seat<'_> {
             self.view
                 .servers
                 .iter()
-                .flat_map(|s| &s.root)
+                .flat_map(Server::root_contents)
                 .any(|p| p.id == Some(id))
         };
         if kind == Kind::Upgrade && crate::income::deposit(d).is_some() {
@@ -358,12 +358,17 @@ impl Seat<'_> {
         let refill = matches!(bank, AssetBank::Refill { .. });
         let turns = (self.view.corp.deck - i64::from(refill && self.clicks < 2)).max(0);
         let value = bank.surplus(turns, load) - price;
-        let duplicate = self.view.servers.iter().flat_map(|s| &s.root).any(|p| {
-            p.id == Some(id)
-                && (id.card().unique
-                    || !p.suppressed
-                        && (!p.rezzed || self.remaining_bank_value(p).is_some_and(|v| v > 1)))
-        });
+        let duplicate = self
+            .view
+            .servers
+            .iter()
+            .flat_map(Server::root_contents)
+            .any(|p| {
+                p.id == Some(id)
+                    && (id.card().unique
+                        || !p.suppressed
+                            && (!p.rezzed || self.remaining_bank_value(p).is_some_and(|v| v > 1)))
+            });
         if value <= 1
             || duplicate && (id.card().unique || matches!(bank, AssetBank::Withdrawal { .. }))
         {
@@ -410,7 +415,7 @@ impl Seat<'_> {
             .view
             .servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(Server::root_contents)
             .find(|p| Some(&p.uid) == a.card.as_ref())?;
         let balance = p.counters.credit;
         // A reactivated source may still hold counters. Let the normal
@@ -451,7 +456,7 @@ impl Seat<'_> {
                     .view
                     .servers
                     .iter()
-                    .flat_map(|s| &s.root)
+                    .flat_map(Server::root_contents)
                     .find(|p| Some(&p.uid) == a.card.as_ref())?;
                 return self.deposit_priority(a, d, p, self.credits < 14);
             }
@@ -480,7 +485,7 @@ impl Seat<'_> {
 
     fn investment(&self, id: PrintId) -> Option<i64> {
         let d = definition(id)?;
-        let roots = || self.view.servers.iter().flat_map(|s| &s.root);
+        let roots = || self.view.servers.iter().flat_map(Server::root_contents);
         let copies = roots().filter(|p| p.id == Some(id)).count();
         if copies > 0 && id.card().unique {
             return Some(-10);
@@ -523,7 +528,13 @@ impl Seat<'_> {
             return None;
         }
         let d = definition(id)?;
-        if self.view.servers.iter().flat_map(|s| &s.root).any(agenda) {
+        if self
+            .view
+            .servers
+            .iter()
+            .flat_map(Server::root_contents)
+            .any(agenda)
+        {
             return None;
         }
         if self.level == ARCHITECT && searches_alliance(id) {
@@ -583,7 +594,14 @@ impl Seat<'_> {
         if self.view.phase != "action" || !self.view.active.is_corp() {
             return None;
         }
-        if self.ice_free() && !self.view.servers.iter().flat_map(|s| &s.root).any(agenda) {
+        if self.ice_free()
+            && !self
+                .view
+                .servers
+                .iter()
+                .flat_map(Server::root_contents)
+                .any(agenda)
+        {
             let access = d.ambush(AccessSite::Installed);
             let new = a.kind == OfferKind::Play && a.server.as_deref() == Some("new");
             if id.card().kind == Kind::Asset {
@@ -607,7 +625,7 @@ impl Seat<'_> {
                         .view
                         .servers
                         .iter()
-                        .flat_map(|s| &s.root)
+                        .flat_map(Server::root_contents)
                         .any(|p| p.counters.advancement >= 2)
                 {
                     if a.kind == OfferKind::Advance && self.credits >= 4 {
@@ -690,7 +708,7 @@ impl Seat<'_> {
                     .view
                     .servers
                     .iter()
-                    .flat_map(|s| &s.root)
+                    .flat_map(Server::root_contents)
                     .any(|p| p.rezzed && !p.suppressed && p.id.is_some_and(recycler)))
             .then_some(-10);
         }
@@ -715,7 +733,12 @@ impl Seat<'_> {
         let source = self.view.focus.as_ref()?.id?;
         if let Some(server) = a.server.as_deref()
             && source.card().kind == Kind::Asset
-            && !self.view.servers.iter().flat_map(|s| &s.root).any(agenda)
+            && !self
+                .view
+                .servers
+                .iter()
+                .flat_map(Server::root_contents)
+                .any(agenda)
             && let Some(value) = self.investment(source)
         {
             return Some(if server == "new" && value > 0 {
@@ -769,7 +792,7 @@ impl Seat<'_> {
                 .view
                 .servers
                 .iter()
-                .flat_map(|s| &s.root)
+                .flat_map(Server::root_contents)
                 .find(|p| Some(&p.uid) == a.card.as_ref())?;
             return Some(if agenda(copy) && left(copy) > 0 {
                 220 - 10 * left(copy)

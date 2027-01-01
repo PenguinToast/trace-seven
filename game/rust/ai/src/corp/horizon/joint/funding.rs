@@ -35,7 +35,7 @@ impl Seat<'_> {
             || !self.view.servers.iter().any(|site| {
                 let g = self.guard(site, raised);
                 g.paid > cash
-                    || site.root.iter().any(agenda)
+                    || site.root_contents().any(agenda)
                         && self.scoring_guard(site, g, raised).paid > cash
             })
         {
@@ -55,7 +55,7 @@ impl Seat<'_> {
                 prize = p;
                 (&prize.target, prize.total)
             } else {
-                let Some(p) = site.root.iter().find(|p| agenda(*p)) else {
+                let Some(p) = site.root_contents().find(|p| agenda(*p)) else {
                     continue;
                 };
                 let Some((_, stake)) = p.id.and_then(|id| self.attack_stake(site, id)) else {
@@ -80,7 +80,11 @@ impl Seat<'_> {
         if self.clicks != 1
             || self.opponent.is_none()
             || self.own.is_none()
-            || self.view.servers.iter().any(|s| s.root.iter().any(agenda))
+            || self
+                .view
+                .servers
+                .iter()
+                .any(|s| s.root_contents().any(agenda))
         {
             return None;
         }
@@ -153,7 +157,7 @@ impl Seat<'_> {
             .view
             .servers
             .iter()
-            .flat_map(|s| s.root.iter().filter(agenda).map(move |p| (s, p)));
+            .flat_map(|s| s.root_contents().filter(agenda).map(move |p| (s, p)));
         let (room, prize) = staged.next()?;
         let id = prize.id?;
         let d = rules(prize)?;

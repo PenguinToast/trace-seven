@@ -40,7 +40,12 @@ impl Seat<'_> {
         }
         let placement = self.hand.iter().find_map(|p| rules(p)?.tag_placement())?;
         let runner = &self.view.runner;
-        let installed = self.view.servers.iter().flat_map(|s| &s.root).find(agenda);
+        let installed = self
+            .view
+            .servers
+            .iter()
+            .flat_map(|s| s.root_contents())
+            .find(agenda);
         if clicks < if installed.is_some() { 1 } else { 2 } {
             return None;
         }

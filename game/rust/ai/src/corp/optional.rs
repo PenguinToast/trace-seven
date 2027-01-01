@@ -53,7 +53,7 @@ impl Seat<'_> {
             _ => None,
         };
         if risk.is_some_and(|(hit, _)| hit == 0.)
-            && site.root.is_empty()
+            && site.root_slots().is_empty()
             && !(site.id == "hq" && self.hq_income())
         {
             return false;
@@ -68,7 +68,7 @@ impl Seat<'_> {
             if count < limit
                 && ready.map(defense::fee).sum::<i64>() <= self.credits
                 && !risk.is_some_and(|(_, win)| win > 0.)
-                && !site.root.iter().any(agenda)
+                && !site.root_contents().any(agenda)
             {
                 return false;
             }
@@ -195,7 +195,11 @@ impl Seat<'_> {
             || self.credits < 12
             || id.card().kind != Kind::Operation
             || self.hand.iter().any(agenda)
-            || self.view.servers.iter().any(|s| s.root.iter().any(agenda))
+            || self
+                .view
+                .servers
+                .iter()
+                .any(|s| s.root_contents().any(agenda))
         {
             return false;
         }

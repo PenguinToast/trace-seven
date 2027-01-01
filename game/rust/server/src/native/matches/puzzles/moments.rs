@@ -9,12 +9,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use trace7_live::manual::observation::{Observation, Offer};
 
-const QUESTION: &str = "choice/v1/";
+const PREVIOUS: &str = "choice/v1/";
 
-/// The rest of the address already identifies the focus, turn, window
-/// and occurrence. Keep this part independent of legal target identities,
-/// costs, translations, and the order of the menu.
-fn question(seat: &Observation) -> Option<String> {
+/// Only old recordings derive an address from the available answers.
+fn previous(seat: &Observation) -> Option<String> {
     (seat.phase == "choice").then(|| {
         let role = if seat.ordering {
             "order"
@@ -25,7 +23,7 @@ fn question(seat: &Observation) -> Option<String> {
         } else {
             purpose(&seat.offers)
         };
-        format!("{QUESTION}{role}")
+        format!("{PREVIOUS}{role}")
     })
 }
 
@@ -120,31 +118,49 @@ impl Decision {
 }
 
 impl Plan {
-    /// TypeScript-authored lines used an untranslated catalog key in
-    /// place of a purpose. Retain it only for that recorded address.
-    /// Never infer a move from rendered text or message arguments.
-    fn match_legacy_question(&self, at: &mut Moment, legacy: impl FnOnce() -> Option<String>) {
+    /// Keep the original spelling only for an existing address. Once the
+    /// moment matches, the recorded answer still needs its own legal offer.
+    fn match_legacy_question(
+        &self,
+        at: &mut Moment,
+        seat: &Observation,
+        legacy: impl FnOnce() -> Option<String>,
+    ) {
         if at.context.question.is_none() {
             return;
         }
         let decisions = || self.scripts.iter().flat_map(|s| &s.decisions);
+        if decisions().any(|d| d.at.same(at)) {
+            return;
+        }
+        if decisions().any(|d| {
+            d.at.context
+                .question
+                .as_deref()
+                .is_some_and(|q| q.starts_with(PREVIOUS))
+        }) {
+            let current = std::mem::replace(&mut at.context.question, previous(seat));
+            if decisions().any(|d| d.at.same(at)) {
+                return;
+            }
+            at.context.question = current;
+        }
         if !decisions().any(|d| {
             d.at.context.phase == "choice"
                 && d.at
                     .context
                     .question
                     .as_deref()
-                    .is_none_or(|q| !q.starts_with(QUESTION))
-        }) || decisions().any(|d| d.at.same(at))
-        {
+                    .is_none_or(|q| !q.starts_with("choice/"))
+        }) {
             return;
         }
-        let legacy = legacy();
-        let key = legacy.as_deref();
-        if key.is_some_and(|q| q.starts_with(QUESTION)) {
+        // TypeScript recordings used an untranslated catalog key.
+        let old = legacy();
+        if old.as_deref().is_some_and(|q| q.starts_with("choice/")) {
             return;
         }
-        let native = std::mem::replace(&mut at.context.question, key.map(str::to_owned));
+        let native = std::mem::replace(&mut at.context.question, old);
         if !decisions().any(|d| d.at.same(at)) {
             at.context.question = native;
         }
@@ -178,8 +194,23 @@ impl Plan {
     }
     pub(super) fn moment(&self, menu: &Menu<'_>, solver: Side) -> Result<Moment> {
         let g = menu.game.trusted_game();
+        let mut question = None;
+        if menu.seat.phase == "choice" {
+            let (owner, stage) = g.puzzle_question().ok_or(UNAVAILABLE)?;
+            question = Some(format!("choice/v2/{owner}/{stage}"));
+            if !menu.write_instructions
+                && !self
+                    .scripts
+                    .iter()
+                    .flat_map(|s| &s.decisions)
+                    .any(|d| d.at.context.question == question)
+            {
+                question = previous(&menu.seat);
+            }
+        }
         self.address(
             &menu.seat,
+            question,
             g.decision_window(),
             || super::solution::legacy_question(menu.game),
             solver,
@@ -190,6 +221,7 @@ impl Plan {
     fn address(
         &self,
         seat: &Observation,
+        question: Option<String>,
         window: Option<&str>,
         legacy: impl FnOnce() -> Option<String>,
         solver: Side,
@@ -221,7 +253,7 @@ impl Plan {
                 .as_ref()
                 .and_then(|c| c.id)
                 .map(|id| id.name().to_owned()),
-            question: question(seat),
+            question,
             ice: ice.and_then(|c| c.id).map(|id| id.name().to_owned()),
             copy: ice.filter(|_| installed).map(|c| c.uid.clone()),
             rezzed: (installed && ice.is_some_and(|c| c.rezzed)).then_some(true),
@@ -234,7 +266,7 @@ impl Plan {
                 .filter(|r| installed && r.position > 0)
                 .and_then(|r| r.position.try_into().ok()),
         };
-        self.match_legacy_question(&mut at, legacy);
+        self.match_legacy_question(&mut at, seat, legacy);
         if let Some(last) = self.visits.iter().rev().find(|x| x.at.same(&at)) {
             if last.approach.is_some() && last.approach == approach {
                 at.occurrence = last.at.occurrence;
@@ -399,6 +431,7 @@ mod tests {
                 let at = plan
                     .address(
                         &menu.seat,
+                        previous(&menu.seat),
                         menu.seat.window,
                         || view["promptMessage"]["key"].as_str().map(str::to_owned),
                         Side::Runner,
@@ -409,7 +442,7 @@ mod tests {
                     .map(|c| c.into_move().index(menu.game).unwrap())
             };
 
-        let fresh = question(&menu.seat).unwrap();
+        let fresh = previous(&menu.seat).unwrap();
         assert_eq!(resolve(&menu, &fresh, &view), Some(1));
         view["prompt"] = json!("Activate?");
         view["actions"][1]["label"] = json!("Activate");

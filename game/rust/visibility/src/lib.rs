@@ -3,6 +3,9 @@
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
+#[cfg(test)]
+mod access;
+
 fn contains(card: &Value, uid: &str) -> bool {
     card["uid"] == uid
         || card["hosted"]
@@ -33,25 +36,41 @@ fn visible_location(board: &Value, uid: &str) -> bool {
         })
 }
 
-/// HQ has no public order and a central access does not disclose a
-/// persistent copy. Apply to a Runner projection, then reuse the returned
-/// aliases for any controls added later to this same position.
-/// Preserve a private search focus only for a recognized Runner card.
+/// A recorded board has only the focus as evidence for the active copy.
 pub fn mask_central_access(
     view: &mut Value,
     runner_card: impl FnOnce(&str, &str) -> bool,
 ) -> CentralAliases {
+    let active = hidden_focus(view, runner_card);
+    mask(view, active.as_deref(), None)
+}
+
+/// A live board has an authoritative access even when another decision
+/// covers it. Keep a separate private Corp focus masked as well.
+pub fn mask_live_access(
+    view: &mut Value,
+    active: Option<&str>,
+    runner_card: impl FnOnce(&str, &str) -> bool,
+) -> CentralAliases {
+    let focus = hidden_focus(view, runner_card);
+    mask(view, active, focus)
+}
+
+fn hidden_focus(view: &Value, runner_card: impl FnOnce(&str, &str) -> bool) -> Option<String> {
     let focus = &view["focus"];
-    let access = focus["uid"]
+    focus["uid"]
         .as_str()
         .filter(|uid| {
             !focus["id"]
                 .as_str()
                 .is_some_and(|print| runner_card(uid, print))
+                && !visible_location(view, uid)
         })
-        .map(str::to_owned);
-    let mut aliases = HashMap::new();
-    if let Some(hand) = view
+        .map(str::to_owned)
+}
+
+fn mask(view: &mut Value, active: Option<&str>, focus: Option<String>) -> CentralAliases {
+    let mut aliases = if let Some(hand) = view
         .get_mut("corp")
         .and_then(|p| p.get_mut("hand"))
         .and_then(Value::as_array_mut)
@@ -59,32 +78,31 @@ pub fn mask_central_access(
     {
         let len = hand.len();
         hand.retain(|f| f["id"].is_string());
-        hand.sort_by(|a, b| {
-            a["id"].as_str().cmp(&b["id"].as_str()).then_with(|| {
-                let active = |p: &Value| access.as_ref().is_some_and(|uid| p["uid"] == *uid);
-                active(b).cmp(&active(a))
-            })
-        });
-        for (i, face) in hand.iter_mut().enumerate() {
-            let key = format!("seen-{i}");
-            if let Some(uid) = face["uid"].as_str() {
-                aliases.insert(uid.to_owned(), key.clone());
-            }
-            face["uid"] = key.into();
-        }
+        let aliases = trace7_aliases::assign(hand, active, face, set_uid);
         while hand.len() < len {
             hand.push(json!({"uid":format!("hidden-{}",hand.len())}));
         }
-    }
-    if let Some(uid) = access
-        && !aliases.contains_key(&uid)
-        && !visible_location(view, &uid)
-    {
-        aliases.insert(uid, "access".into());
+        aliases
+    } else {
+        trace7_aliases::assign(&mut [], active, face, set_uid)
+    };
+    if let Some(uid) = focus {
+        aliases.entry(uid).or_insert_with(|| "access".into());
     }
     let aliases = CentralAliases(aliases);
     aliases.mask_controls(view);
     aliases
+}
+
+fn face(card: &Value) -> (&str, &str) {
+    (
+        card["id"].as_str().unwrap_or_default(),
+        card["uid"].as_str().unwrap_or_default(),
+    )
+}
+
+fn set_uid(card: &mut Value, uid: String) {
+    card["uid"] = uid.into();
 }
 
 /// One Runner view's private-to-public handle mapping. Only the rewrite

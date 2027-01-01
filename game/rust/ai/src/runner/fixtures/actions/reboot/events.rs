@@ -16,6 +16,7 @@ fn play(p: &mut Pilot, name: &str) {
 fn remember_top(p: &mut Pilot, name: &str) {
     let mut v = p.observe();
     v.phase = "access";
+    v.access_origin = Some(trace7_rules::observation::AccessOrigin::Deck);
     v.run = Some(Default::default());
     v.access_server = Some("rd".to_owned());
     v.access_index = 1;

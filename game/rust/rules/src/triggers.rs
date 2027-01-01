@@ -575,6 +575,11 @@ impl Game {
             let Task::Triggers { event, subject, .. } = self.queue.last()? else {
                 return None;
             };
+            // The first-draw group is presented under the Corp identity.
+            // Its placement never names an individual draw as a target.
+            if t.event == Event::FirstCorpDraw {
+                return Some(self.corp.identity.uid);
+            }
             let uid = t.target.map(|target| target.uid).or(*subject)?;
             // A Corp installation is addressed by its public board slot
             // even while unrezzed. This grants neither the printed face nor
@@ -606,19 +611,22 @@ impl Game {
         if seat != self.side {
             return None;
         }
-        let uid = match action {
+        let (event, uid) = match action {
             Action::CorpChoice(_) if self.side == Corp => {
                 let t = self.ordered_instruction(action)?;
                 t.binding.part()?;
-                (t.event == Event::CorpCardDrawn).then_some(t.target?.uid)?
+                (t.event, t.target?.uid)
             }
             Action::Runner(choice) if self.side == Side::Runner => {
                 let t = self.ordered_runner_trigger(choice)?;
                 t.binding.part()?;
-                (t.event == Event::RunnerCardDrawn).then_some(t.target?)?
+                (t.event, t.target?)
             }
             _ => return None,
         };
+        if crate::state::draw::subject_owner(event) != Some(seat) {
+            return None;
+        }
         self.player(seat).hand.iter().find(|p| p.uid == uid)
     }
 
@@ -666,10 +674,10 @@ pub struct CorpInstruction {
     pub(crate) binding: Binding,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) target: Option<TriggerTarget>,
-    /// A reaction to one component of a simultaneous cost keeps the
-    /// receipt for that component, independent of the chosen order.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) payment: Option<crate::EventRef>,
+    /// A subject-free reaction still belongs to its own draw or cost
+    /// component, independent of the chosen order. Keep the original key.
+    #[serde(default, rename = "payment", skip_serializing_if = "Option::is_none")]
+    pub(crate) parent: Option<crate::EventRef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     consequence: Option<Box<Consequence>>,
 }
@@ -682,7 +690,7 @@ impl CorpInstruction {
             binding: Binding::default(),
             upgrade_handle: None,
             target: None,
-            payment: None,
+            parent: None,
             consequence: None,
         }
     }
@@ -693,6 +701,11 @@ impl CorpInstruction {
             instruction.upgrade_handle = Some(card.handle);
         }
         instruction
+    }
+
+    pub(crate) fn on_event(mut self, parent: Option<crate::EventRef>) -> Self {
+        self.parent = parent;
+        self
     }
 
     pub(crate) fn for_target(mut self, uid: Uid, movement: Option<crate::EventRef>) -> Self {
@@ -769,7 +782,7 @@ impl CorpInstruction {
                     self.upgrade_handle,
                 )
             }),
-            None => g.during_event(self.payment, |g| {
+            None => g.during_event(self.parent, |g| {
                 g.trigger_instruction(
                     self.source,
                     self.event,

@@ -32,7 +32,7 @@ pub(super) fn designated_balance(id: PrintId) -> Option<(i64, i64)> {
 pub(crate) fn bypass_blocked(ice: &Seen, site: &Server) -> bool {
     ice.live_text()
         .is_some_and(|d| d.modifiers.contains(&Modifier::NoBypass))
-        || site.root.iter().any(|p| {
+        || site.root_contents().any(|p| {
             p.rezzed_text()
                 .is_some_and(|d| d.modifiers.contains(&Modifier::NoBypassHere))
         })
@@ -319,8 +319,7 @@ impl Seat<'_> {
             !matches!(s.id.as_str(), "hq" | "rd" | "archives")
                 && !s.ice.is_empty()
                 && s.ice.iter().all(|p| !p.rezzed)
-                && s.root
-                    .iter()
+                && s.root_contents()
                     .any(|p| p.counters.advancement > 0 && self.may_hold_agenda(p))
         })?;
         let at = v

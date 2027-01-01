@@ -24,7 +24,7 @@ impl Seat<'_> {
                 .view
                 .servers
                 .iter()
-                .flat_map(|s| &s.root)
+                .flat_map(|s| s.root_contents())
                 .find(|p| &p.uid == target)
                 .map_or(0, |p| p.counters.advancement);
             let hit = rules(a)?.access_damage(AccessSite::Installed, self.credits, placed);
@@ -50,8 +50,8 @@ impl Seat<'_> {
                     .as_ref()
                     .or_else(|| self.view.run.as_ref().map(|r| &r.server))?;
                 let site = self.server(name);
-                let repeat =
-                    self.memory.visits.accepted_replacement(name) && !site.root.iter().any(agenda);
+                let repeat = self.memory.visits.accepted_replacement(name)
+                    && !site.root_contents().any(agenda);
                 !repeat && self.ambush_buffer(site) <= grip
             }
             _ => return None,

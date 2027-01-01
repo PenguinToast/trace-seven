@@ -283,8 +283,7 @@ impl Seat<'_> {
             s.ice
                 .iter()
                 .any(|p| !p.rezzed && p.print().is_none_or(purchase))
-                || s.root
-                    .iter()
+                || s.root_contents()
                     .any(|p| !p.rezzed && p.print().is_some_and(purchase))
         }) || self.corp() && self.hand.iter().any(|p| p.print().is_some_and(purchase))
     }
@@ -307,7 +306,7 @@ impl Seat<'_> {
             return true;
         }
         self.view.servers.iter().any(|s| {
-            s.root.iter().any(|p| {
+            s.root_contents().any(|p| {
                 p.rezzed
                     && !p.suppressed
                     && (p
@@ -387,7 +386,7 @@ impl Seat<'_> {
                 .view
                 .servers
                 .iter()
-                .flat_map(|s| &s.root)
+                .flat_map(|s| s.root_contents())
                 .any(|p| p.rezzed && !p.suppressed && rules(p).is_some_and(tag_pressure))
     }
 
@@ -412,15 +411,15 @@ impl Seat<'_> {
             .view
             .servers
             .iter()
-            .find(|s| s.root.iter().any(|p| p.uid == asset.uid))?;
+            .find(|s| s.root_contents().any(|p| p.uid == asset.uid))?;
         (!asset.suppressed && bonus.available(site.ice.is_empty(), self.view.corp.deck))
             .then_some(bonus)
     }
 
     /// An installed host can take several other sources with it.
     pub(crate) fn root_income(&self, source: &Seen) -> i64 {
-        std::iter::once(source)
-            .chain(&source.hosted)
+        source
+            .corp_subtree()
             .filter(|p| p.rezzed && !p.suppressed)
             .filter_map(|p| {
                 let d = rules(p)?;
@@ -439,7 +438,7 @@ impl Seat<'_> {
         self.view
             .servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(Server::root_slots)
             .map(|p| self.root_income(p))
             .sum()
     }
@@ -550,7 +549,7 @@ impl Seat<'_> {
                 cash += v
                     .servers
                     .iter()
-                    .flat_map(|s| &s.root)
+                    .flat_map(|s| s.root_contents())
                     .filter(|p| p.rezzed && !p.suppressed)
                     .filter_map(|p| opening_income(p.print()?))
                     .sum::<i64>();

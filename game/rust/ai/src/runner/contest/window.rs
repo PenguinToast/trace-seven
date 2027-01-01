@@ -54,8 +54,7 @@ impl<'a> Budget<'a> {
         // sale may consume another root, but never a defending ice.
         let target = (!install)
             .then(|| {
-                site.root
-                    .iter()
+                site.root_contents()
                     .filter(|p| seat.may_hold_agenda(p))
                     .max_by_key(|p| p.counters.advancement)
             })
@@ -67,11 +66,11 @@ impl<'a> Budget<'a> {
         let mut root = 0;
         let mut best = 0;
         for s in &seat.view.servers {
-            for p in s.ice.iter().chain(&s.root).filter(|p| available(p)) {
+            for p in s.corp_installations().filter(|p| available(p)) {
                 counters += p.counters.advancement;
                 best = best.max(p.counters.advancement);
             }
-            for p in s.root.iter().filter(|p| available(p)) {
+            for p in s.root_contents().filter(|p| available(p)) {
                 root = root.max(p.counters.advancement);
             }
         }
@@ -116,8 +115,7 @@ impl<'a> Budget<'a> {
             local: if install {
                 None
             } else {
-                site.root
-                    .iter()
+                site.root_contents()
                     .filter(|p| available(p))
                     .find_map(crate::corp::LocalPlacement::next_turn)
             },
@@ -125,8 +123,7 @@ impl<'a> Budget<'a> {
         let mut double_discount = false;
         for s in &v.servers {
             for p in s
-                .root
-                .iter()
+                .root_contents()
                 .filter(|p| p.rezzed && !p.suppressed && removed.is_none_or(|r| r.uid != p.uid))
             {
                 double_discount |= crate::corp::first_double_discount(p, true);
@@ -308,7 +305,7 @@ impl Seat<'_> {
                         }
                     }
                 }
-                let shown = site.root.iter().find_map(|p| {
+                let shown = site.root_contents().find_map(|p| {
                     let id = p.print().or_else(|| knowledge.known_root(&p.uid))?;
                     (id.card().kind == Kind::Agenda).then_some((p, id))
                 });
@@ -320,9 +317,8 @@ impl Seat<'_> {
                     continue;
                 }
                 let blind = site
-                    .root
-                    .iter()
-                    .filter(|p| self.unknown_prize(p))
+                    .root_contents()
+                    .filter(|p| self.may_hold_agenda(p))
                     .map(|p| p.counters.advancement)
                     .max();
                 if !install && blind.is_none() {
@@ -366,7 +362,9 @@ impl Seat<'_> {
             .view
             .servers
             .iter()
-            .filter(|s| s.id.starts_with("remote") && s.root.iter().any(|p| p.print().is_none()))
+            .filter(|s| {
+                s.id.starts_with("remote") && s.root_contents().any(|p| p.print().is_none())
+            })
             .count();
         let slots = budget.unseen + blind;
         let mut total = 0;

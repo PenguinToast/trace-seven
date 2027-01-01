@@ -236,11 +236,10 @@ impl Seat<'_> {
         {
             return None;
         }
-        let mut rooms = self
-            .view
-            .servers
-            .iter()
-            .filter(|site| remote(site) && site.root.is_empty() && !site.ice.is_empty());
+        let mut rooms =
+            self.view.servers.iter().filter(|site| {
+                remote(site) && site.root_slots().is_empty() && !site.ice.is_empty()
+            });
         let first = rooms.next()?;
         rooms.next()?;
         let future = Seat {

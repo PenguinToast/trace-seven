@@ -51,7 +51,7 @@ impl Seat<'_> {
         } else {
             None
         };
-        let roots = site.root.iter().filter(|f| (f.uid == source) == only);
+        let roots = site.root_contents().filter(|f| (f.uid == source) == only);
         let archived = c.discard.iter().filter(|_| archives && !only);
         let total = roots.clone().count() + archived.clone().count() + usize::from(central);
         let top = Seen {

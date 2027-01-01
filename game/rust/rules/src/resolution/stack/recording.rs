@@ -481,7 +481,7 @@ impl Stack {
                 self.pending
                     .iter()
                     .flat_map(|p| p.task.corp_observers())
-                    .filter_map(|t| t.payment.or_else(|| t.target?.movement))
+                    .filter_map(|t| t.parent.or_else(|| t.target?.movement))
                     .flat_map(EventRef::receipts),
             )
             .chain(

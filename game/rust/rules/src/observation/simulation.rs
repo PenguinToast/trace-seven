@@ -278,6 +278,23 @@ pub struct Attachment<'a> {
 }
 
 impl Attachment<'_> {
+    /// An installed back can narrow a forecast without revealing a title.
+    /// Storage, conditions and Runner cards never supply Corp installs.
+    pub fn permits_corp_kind(&self, kind: crate::Kind) -> bool {
+        self.installed
+            && self.card.hosted_side == Some(Side::Corp)
+            && self.card.id.or(self.card.seen_id).map_or_else(
+                || {
+                    self.host_print.is_none_or(|host| {
+                        crate::definition(host).is_some_and(|rule| {
+                            crate::corp::install::HostChild::Possible(kind).fits(rule, || 0)
+                        })
+                    })
+                },
+                |id| id.card().kind == kind,
+            )
+    }
+
     /// The physical sleeve determines which registration supplies a card.
     /// Final installed legality also needs its host in the speculative game.
     pub fn permits(&self, id: PrintId) -> bool {
@@ -291,12 +308,7 @@ impl Attachment<'_> {
                 && (!id.card().side.is_corp()
                     || self.host_print.is_none_or(|host| {
                         crate::definition(host).is_some_and(|rule| {
-                            crate::corp::install::host_permits(
-                                rule,
-                                id,
-                                |t| id.card().has_subtype(t),
-                                || 0,
-                            )
+                            crate::corp::install::HostChild::Attached(id).fits(rule, || 0)
                         })
                     }))
         } else {

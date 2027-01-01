@@ -532,10 +532,15 @@ impl Runs {
             v.runner.passage.printed_ice_locks.hash(&mut key);
         }
         key.cards(&s.ice);
-        key.cards(&s.root);
+        key.cards(s.root_slots());
         key.cards(&v.rig);
         for site in v.servers.iter().filter(|other| other.id != s.id) {
-            for p in site.root.iter().filter(|p| p.rezzed) {
+            // tool hashes the complete attachment tree exactly once.
+            for p in site
+                .root_slots()
+                .iter()
+                .filter(|p| p.rezzed || !p.hosted.is_empty())
+            {
                 key.tool(p);
             }
         }
@@ -781,23 +786,9 @@ impl Runs {
                 .filter(|s| s.as_str() != "decline")
                 .cloned();
         }
-        let server = v
-            .access_server
-            .as_deref()
-            .or_else(|| v.run.as_ref().map(|r| r.server.as_str()));
         if v.phase == "access"
-            && server == Some("rd")
-            && !v.run_bottom_access
-            // An isolated access (e.g. a chosen R&D position) does not
-            // establish that the Runner saw or removed the top card.
-            && v.access_total.is_some_and(|total| total > 0)
+            && v.indexed_rd()
             && let Some(action) = selected.access
-            && let Some(focus) = &v.focus
-            && !v
-                .servers
-                .iter()
-                .flat_map(|s| &s.root)
-                .any(|p| p.uid == focus.uid)
         {
             // Once a retained card stays on top, stealing a deeper card in
             // the same multiaccess breach cannot expose a fresh top card.
@@ -1061,6 +1052,7 @@ mod tests {
             m.runs.observe(&v, ARCHITECT);
             v.phase = "access";
             v.access_server = Some("rd".into());
+            v.access_origin = Some(trace7_rules::observation::AccessOrigin::Deck);
             v.access_total = Some(1);
             v.focus = Some(Seen::default());
             m.runs.remember(
@@ -1093,6 +1085,7 @@ mod tests {
             m.runs.observe(&v, ARCHITECT);
             v.phase = "access";
             v.access_server = Some("rd".into());
+            v.access_origin = Some(trace7_rules::observation::AccessOrigin::Deck);
             v.access_total = Some(2);
             for access in [first, "steal"] {
                 v.focus = Some(Seen {

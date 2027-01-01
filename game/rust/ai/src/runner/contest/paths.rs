@@ -16,8 +16,7 @@ impl Seat<'_> {
         if self.view.run.is_some() {
             return 0;
         }
-        site.root
-            .iter()
+        site.root_contents()
             .filter(|p| p.rezzed && !p.suppressed)
             .filter_map(|p| p.id)
             .flat_map(|id| effects(id, Event::RunStarted))

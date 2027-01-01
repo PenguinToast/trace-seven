@@ -73,10 +73,9 @@ impl Seat<'_> {
             || site_tolls(site).next().is_some()
             || matches!(site.id.as_str(), "hq" | "rd" | "archives")
             || !site
-                .root
-                .iter()
+                .root_contents()
                 .any(|p| !p.rezzed && printed(p).is_some_and(|c| c.kind == Kind::Upgrade))
-            || !site.root.iter().any(agenda)
+            || !site.root_contents().any(agenda)
         {
             return None;
         }
@@ -87,7 +86,7 @@ impl Seat<'_> {
         };
         let mut upgrades = Vec::new();
         let mut active_discount = 0;
-        for p in site.root.iter().filter(|p| !p.suppressed) {
+        for p in site.root_contents().filter(|p| !p.suppressed) {
             let id = p.print()?;
             let card = id.card();
             if card.kind != Kind::Upgrade {
@@ -103,8 +102,7 @@ impl Seat<'_> {
             {
                 if card.unique
                     && self.view.servers.iter().any(|s| {
-                        s.root
-                            .iter()
+                        s.root_contents()
                             .any(|other| other.rezzed && other.id == Some(id))
                     })
                 {

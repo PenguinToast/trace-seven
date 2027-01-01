@@ -49,7 +49,7 @@ impl Seat<'_> {
         self.view
             .servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(Server::root_contents)
             .filter(|p| p.rezzed && !p.suppressed)
             .any(|p| {
                 p.id.is_some_and(crate::corp::recycler)
@@ -111,7 +111,7 @@ impl Seat<'_> {
                     matches!(name, "rd" | "hq" | "archives")
                         && self.arrival_succeeds(name)
                         && self.server(name).ice.is_empty()
-                        && self.server(name).root.is_empty()
+                        && self.server(name).root_slots().is_empty()
                 })
         })
     }
@@ -120,7 +120,7 @@ impl Seat<'_> {
     // normal score window counts free counters but no action clicks
     // on an empty deck. Without a list, respect any advanced candidate.
     fn can_act_before_draw(&self, site: &Server) -> bool {
-        if site.root.iter().any(|p| {
+        if site.root_contents().any(|p| {
             p.rezzed
                 && !p.suppressed
                 && p.counters.power == 1
@@ -131,7 +131,7 @@ impl Seat<'_> {
             return true;
         }
         if !site.id.starts_with("remote")
-            || !site.root.iter().any(|p| {
+            || !site.root_contents().any(|p| {
                 !p.cannot_score
                     && self.may_hold_agenda(p)
                     // A passed scoring window weakens a bluff, never an
@@ -328,7 +328,7 @@ impl Seat<'_> {
     // A root can give a refill run a separate objective, but only
     // count a known copy we would take with the funds left at access.
     pub(super) fn has_root_target(&self, site: &Server, funds: access::Funding) -> bool {
-        site.root.iter().any(|card| {
+        site.root_contents().any(|card| {
             self.known_upgrade(card)
                 .is_some_and(|id| self.would_remove_upgrade(site, card, id, funds))
         })
@@ -341,7 +341,7 @@ impl Seat<'_> {
         if site.id != "hq" || !self.can_cycle_hq() {
             return false;
         }
-        let leaves_refill = site.root.iter().any(|card| {
+        let leaves_refill = site.root_contents().any(|card| {
             !card.suppressed
                 && self.known_upgrade(card).is_some_and(|id| {
                     access_refill(id) && !self.would_remove_upgrade(site, card, id, funds)
@@ -388,7 +388,7 @@ impl Seat<'_> {
                 return false;
             };
             let site = self.server(name);
-            let [card] = site.root.as_slice() else {
+            let [card] = site.root_slots() else {
                 return false;
             };
             if !start_refill(card) || self.breach_reward(name).is_some() {

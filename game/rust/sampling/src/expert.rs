@@ -27,9 +27,8 @@ fn systems(v: &Observation, side: Side, list: &mut List) {
         return;
     }
     // Systems are additional physical pieces, outside the draw pile.
-    let installed = v.servers.iter().flat_map(|s| s.root.iter().chain(&s.ice));
-    for id in installed
-        .chain(&v.rig)
+    for id in v
+        .installed_cards()
         .chain(&v.corp.discard)
         .chain(&v.runner.discard)
         .chain(&v.corp.other)

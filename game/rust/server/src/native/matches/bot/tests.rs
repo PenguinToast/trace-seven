@@ -54,6 +54,7 @@ fn position(side: Role, phase: &'static str) -> Observation {
         psi: None,
         suggested_funding: None,
         access_server: None,
+        access_origin: None,
         access_index: 0,
         access_total: None,
         heist: None,

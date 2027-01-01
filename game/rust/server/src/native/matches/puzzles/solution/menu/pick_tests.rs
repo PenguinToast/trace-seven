@@ -112,16 +112,99 @@ fn a_recorded_skip_identifies_the_tool_and_scope_even_when_the_old_tape_said_no(
     }
 }
 
-#[test]
-fn old_unlabelled_rez_picks_record_the_exact_payment_on_extension() {
-    let game = reach_pick(json!({
-        "id":"rez", "side":"runner", "active":"runner", "clicks":1, "target":{"kind":"points"},
+fn archer(agenda: bool, bow: bool) -> ManualMatch {
+    let mut p = json!({
+        "id":"quoted", "side":"runner", "active":"runner", "clicks":1, "target":{"kind":"points"},
         "corp":{"identity":"the_syndicate_profit_over_principle","credits":12,
                 "scored":["offworld_office"],"deck":["hedge_fund","hedge_fund"]},
         "runner":{"identity":"the_catalyst_convention_breaker","credits":8,"deck":["sure_gamble","diesel"]},
         "servers":[{"id":"hq","ice":[{"id":"archer","rezzed":false}]},
                    {"id":"rd","ice":[{"id":"reboot_bowstring","rezzed":true}]}]
-    }));
+    });
+    if !agenda {
+        p["corp"]["scored"] = json!([]);
+    }
+    if !bow {
+        p["servers"][1]["ice"] = json!([]);
+    }
+    reach_pick(p)
+}
+
+#[test]
+fn the_question_names_the_rez_cost_not_the_first_payment_on_offer() {
+    use super::Side::Runner;
+    use crate::native::matches::{puzzles::Plan, selective::restore};
+    let empty = Plan::load_scripts(&json!("runner"), [json!({})].iter(), 0).unwrap();
+    let mixed = archer(true, true);
+    let mut menu = Menu::new(&mixed, Corp).unwrap();
+    let key = |m: &Menu<'_>| empty.moment(m, Runner).unwrap().display();
+    menu.write_instructions = false;
+    assert_eq!(key(&menu)["question"], "choice/v1/forfeit");
+    menu.write_instructions = true;
+    let at = key(&menu);
+    assert_eq!(at["question"], "choice/v2/effect/RezPayment");
+    let i = index(
+        &menu,
+        json!({"actor":"corp","kind":"select","targets":[{"id":"reboot_bowstring"}]}),
+    )
+    .unwrap();
+    let selected = json!(menu.record(i).unwrap());
+    assert_eq!(selected["purpose"], "trash");
+    menu.seat.offers.clear();
+    assert_eq!(key(&menu), at);
+    let old = archer(false, true);
+    let mut one = Menu::new(&old, Corp).unwrap();
+    one.write_instructions = false;
+    assert_eq!(key(&one)["question"], "choice/v1/trash");
+    one.write_instructions = true;
+    assert_eq!(key(&one), at);
+    let scripted = |game: &ManualMatch, question: Value| {
+        let mut plan =
+            Plan::load(&json!({"side":"runner","decisions":[{"at":question,"move":selected}]}))
+                .unwrap()
+                .unwrap();
+        plan.choose(game, 1).unwrap().map(|r| r.into_move())
+    };
+    assert!(scripted(&archer(true, false), at.clone()).is_none());
+    let mut prior = at.clone();
+    prior["question"] = json!("choice/v1/trash");
+    assert!(scripted(&old, prior.clone()).is_some());
+    assert!(scripted(&mixed, prior).is_none());
+    let mut other = at.clone();
+    other["question"] = json!("choice/v2/selection/TrashFromHq");
+    assert!(scripted(&old, other).is_none());
+    for (parent, scored) in [(&mixed, 1), (&old, 0)] {
+        for mut child in [parent.clone(), restore(parent)] {
+            let before = child.trusted_game().corp.credits;
+            let mut here = Menu::new(&child, Corp).unwrap();
+            here.write_instructions = true;
+            assert_eq!(key(&here), at);
+            assert!(
+                index(&here, selected.clone()).is_some(),
+                "{selected}, {scored}"
+            );
+            let choice = scripted(&child, at.clone()).expect("missing Archer payment");
+            choice.apply(&mut child, Corp).unwrap();
+            let paused = restore(&child);
+            let g = paused.trusted_game();
+            assert!(g.server("hq").unwrap().ice[0].rezzed);
+            assert_eq!(g.corp.credits, before - 4);
+            assert_eq!(g.corp.scored.len(), scored);
+            assert_eq!(
+                g.corp
+                    .discard
+                    .iter()
+                    .filter(|c| c.id.name() == "reboot_bowstring")
+                    .count(),
+                1
+            );
+        }
+    }
+}
+
+#[test]
+fn old_unlabelled_rez_picks_record_the_exact_payment_on_extension() {
+    let game = archer(true, true);
     let m = Menu::new(&game, Corp).unwrap();
     for (id, correct, wrong) in [
         ("offworld_office", "forfeit", "trash"),

@@ -53,7 +53,14 @@ fn a_turn_preview_pass_does_not_consume_the_later_trigger_answer() {
     assert_eq!(at["phase"], "choice");
     assert_eq!(at["window"], "start-window");
     assert_eq!(at["focus"], "reaper_function");
-    assert_eq!(at["question"], "choice/v1/answer");
+    assert_eq!(
+        at["question"],
+        if crate::native::matches::puzzles::WRITE_INSTRUCTIONS {
+            "choice/v2/preview/TrashForNetDamage"
+        } else {
+            "choice/v1/answer"
+        }
+    );
     p["moves"] = moves("credit end-turn pass pass");
     for question in ["Trash to do {0} net damage?", "choice/v1/answer"] {
         let mut trigger = at.clone();
@@ -94,7 +101,14 @@ fn an_approach_preview_has_the_same_private_address_in_replies_and_the_editor() 
     assert_eq!(at["phase"], corp["phase"]);
     assert_eq!(at["focus"], "anoetic_void");
     assert_eq!(at["focus"], corp["focus"]["id"]);
-    assert_eq!(at["question"], "choice/v1/answer");
+    assert_eq!(
+        at["question"],
+        if crate::native::matches::puzzles::WRITE_INSTRUCTIONS {
+            "choice/v2/window/ApproachServer"
+        } else {
+            "choice/v1/answer"
+        }
+    );
     let runner = editor.game.view(Side::Runner).unwrap();
     assert!(runner["earlyChoice"].is_null());
     assert!(runner["focus"].is_null());
@@ -108,6 +122,7 @@ fn an_approach_preview_has_the_same_private_address_in_replies_and_the_editor() 
         .unwrap();
     assert_eq!(decline["move"]["source"]["id"], "anoetic_void");
     for question in [
+        "choice/v2/window/ApproachServer",
         "choice/v1/answer",
         "Pay 2₡ and trash 2 cards from HQ to end the run?",
     ] {

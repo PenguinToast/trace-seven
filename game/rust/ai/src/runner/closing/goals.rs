@@ -41,7 +41,7 @@ pub(super) fn settle(
     let c = &seat.view.corp;
     let r = &seat.view.runner;
     let mut uncertain = false;
-    let (root, pile) = row.cards.split_at_checked(site.root.len())?;
+    let (root, pile) = row.cards.split_at_checked(site.root_contents().count())?;
 
     // Reserve the compulsory hits in later roots before considering an
     // optional grip cost. A winning steal need not pay a subsequent hit.
@@ -74,8 +74,8 @@ pub(super) fn settle(
     };
     // A sampled pile keeps its actual order. The unknown remote face, if
     // present, is the last sampled card after all known root cards.
-    let known = site.root.iter().filter(|p| p.print().is_some());
-    let hidden = site.root.iter().filter(|p| p.print().is_none());
+    let known = site.root_contents().filter(|p| p.print().is_some());
+    let hidden = site.root_contents().filter(|p| p.print().is_none());
     let mut order = pile.iter().map(|f| (f, None)).chain(
         root.iter()
             .zip(known.chain(hidden))

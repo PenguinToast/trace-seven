@@ -110,15 +110,14 @@ impl<'a> Route<'a> {
                     .view
                     .servers
                     .iter()
-                    .flat_map(|s| &s.root)
+                    .flat_map(Server::root_contents)
                     .filter(|p| self.location(p) == Some(Destination::Archives)),
             )
     }
 
     fn local_cards(&self) -> impl Iterator<Item = (&'a Seen, bool)> + '_ {
         self.site
-            .root
-            .iter()
+            .root_contents()
             .filter(|p| self.location(p).is_none())
             .map(|p| (p, p.rezzed))
             .chain(

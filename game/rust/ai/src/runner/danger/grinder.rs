@@ -16,7 +16,7 @@ impl Seat<'_> {
 
     pub(in crate::runner) fn trash_observers(&self, installed: bool) -> TrashHits {
         let mut hits = TrashHits::default();
-        for p in self.view.servers.iter().flat_map(|s| &s.root) {
+        for p in self.view.servers.iter().flat_map(Server::root_contents) {
             if p.rezzed
                 && !p.suppressed
                 && let Some(id) = p.id
@@ -168,8 +168,7 @@ impl Seat<'_> {
                     .any(|m| matches!(m, Modifier::CentralRunBeforeRemote))
             });
         let success = site
-            .root
-            .iter()
+            .root_contents()
             .filter(|p| p.rezzed && !p.suppressed)
             .filter_map(|p| p.id)
             .any(|id| {
@@ -239,14 +238,13 @@ impl Seat<'_> {
             .filter(|s| s.id.starts_with("remote") && s.ice.is_empty())
         {
             if activated_only
-                && !matches!(site.root.as_slice(), [p] if self.activated_hit(p).is_some())
+                && !matches!(site.root_slots(), [p] if self.activated_hit(p).is_some())
             {
                 continue;
             }
             if !activated_only
                 && site
-                    .root
-                    .iter()
+                    .root_contents()
                     .any(|p| !p.rezzed && p.counters.advancement >= 2)
                 && let Some(i) = self.central_to_open(site)
             {
@@ -261,8 +259,7 @@ impl Seat<'_> {
             };
             let cash = funds.cash;
             for p in site
-                .root
-                .iter()
+                .root_contents()
                 .filter(|p| !p.suppressed && (p.rezzed || activated_only))
             {
                 if self

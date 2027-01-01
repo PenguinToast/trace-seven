@@ -41,7 +41,7 @@ impl Seat<'_> {
     fn operation_finish(&self) -> Option<Finish<'_>> {
         let c = &self.view.corp;
         let list = self.own?;
-        let roots = self.view.servers.iter().flat_map(|s| &s.root);
+        let roots = self.view.servers.iter().flat_map(|s| s.root_contents());
         if roots.clone().filter(|p| agenda(*p)).take(2).count() > 1 {
             return None;
         }
@@ -117,7 +117,7 @@ impl Seat<'_> {
                 .view
                 .servers
                 .iter()
-                .flat_map(|s| &s.root)
+                .flat_map(|s| s.root_contents())
                 .find(|p| recycle(*p) && !p.suppressed)?;
             if !source.rezzed {
                 return self.offer(OfferKind::Rez, source);
@@ -173,7 +173,7 @@ impl Seat<'_> {
                     .view
                     .servers
                     .iter()
-                    .flat_map(|s| &s.root)
+                    .flat_map(|s| s.root_contents())
                     .any(|p| p.rezzed && !p.suppressed && recycle(p));
             if !valid {
                 return None;

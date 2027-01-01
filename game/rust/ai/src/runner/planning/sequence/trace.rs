@@ -14,7 +14,9 @@ impl Seat<'_> {
         bank: i64,
         pool: &List,
     ) -> bool {
-        if site.ice.is_empty() || site_tolls(site).next().is_some() || !site.root.iter().all(agenda)
+        if site.ice.is_empty()
+            || site_tolls(site).next().is_some()
+            || !site.root_contents().all(agenda)
         {
             return false;
         }

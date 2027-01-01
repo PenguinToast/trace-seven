@@ -748,7 +748,7 @@ impl Seat<'_> {
             .servers
             .iter()
             .filter(|s| s.id != site)
-            .flat_map(|s| &s.root)
+            .flat_map(Server::root_contents)
             .filter_map(|p| p.rezzed_text())
             .flat_map(|d| d.abilities)
             .any(|a| {
@@ -843,8 +843,7 @@ impl Seat<'_> {
         let mut bank = self.view.corp.credits;
         self.arrival_hits(site, &mut bank).total()
             + site
-                .root
-                .iter()
+                .root_contents()
                 .filter(|p| !p.suppressed)
                 .filter_map(|p| {
                     let id = p.id.or_else(|| self.memory.knowledge.known_root(&p.uid))?;

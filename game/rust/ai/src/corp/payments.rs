@@ -48,7 +48,7 @@ impl Seat<'_> {
 
     fn loses_window(&self, bank: i64, after: i64) -> bool {
         for site in &self.view.servers {
-            for p in site.root.iter().filter(|p| agenda(*p)) {
+            for p in site.root_contents().filter(|p| agenda(*p)) {
                 let need = left(p);
                 let spare = 3 - need;
                 if spare >= 0 && need <= bank + spare && need > after + spare {
@@ -186,7 +186,7 @@ impl Seat<'_> {
                 self.view
                     .servers
                     .iter()
-                    .flat_map(|s| &s.root)
+                    .flat_map(|s| s.root_contents())
                     .filter_map(Visible::print),
             )
             .chain(pool.iter().filter_map(|(&id, &n)| (n > 0).then_some(id)))
@@ -215,7 +215,7 @@ impl Seat<'_> {
             return false;
         }
         for site in &self.view.servers {
-            if let Some(p) = site.root.iter().find(|p| agenda(*p))
+            if let Some(p) = site.root_contents().find(|p| agenda(*p))
                 && self.view.active.is_corp()
                 && self.view.run.is_none()
                 && self.funded_reveal_risk(

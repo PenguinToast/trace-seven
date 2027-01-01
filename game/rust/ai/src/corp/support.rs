@@ -101,7 +101,11 @@ impl Seat<'_> {
         let (install, gain, _) = ice_and_income(definition(id)?)?;
         if self.practice
             && self.level == ARCHITECT
-            && self.view.servers.iter().all(|s| !s.root.iter().any(agenda))
+            && self
+                .view
+                .servers
+                .iter()
+                .all(|s| !s.root_contents().any(agenda))
             && self
                 .hand
                 .iter()
@@ -184,7 +188,7 @@ impl Seat<'_> {
             let target = v
                 .servers
                 .iter()
-                .flat_map(|s| &s.root)
+                .flat_map(|s| s.root_contents())
                 .find(|p| Some(&p.uid) == pick.card.as_ref())?;
             let need = left(target);
             let text = rules(target)?;
@@ -239,7 +243,7 @@ impl Seat<'_> {
             // Keep a two-benefit operation for a live scoring plan.
             if !retain
                 && !reports
-                && v.servers.iter().all(|s| !s.root.iter().any(agenda))
+                && v.servers.iter().all(|s| !s.root_contents().any(agenda))
                 && let Some(play) = v.offers.iter().position(|a| {
                     a.kind == OfferKind::Play
                         && a.server.is_none()
@@ -399,7 +403,7 @@ impl Seat<'_> {
                         .view
                         .servers
                         .iter()
-                        .any(|s| s.root.iter().any(|p| p.id == a.id)) =>
+                        .any(|s| s.root_contents().any(|p| p.id == a.id)) =>
                 {
                     Some(
                         if crate::income::click_draw(d).is_some()
@@ -433,7 +437,13 @@ impl Seat<'_> {
                     .servers
                     .iter()
                     .filter(|s| remote(s) && !s.ice.is_empty())
-                    .map(|s| if s.root.iter().any(agenda) { 110 } else { 55 })
+                    .map(|s| {
+                        if s.root_contents().any(agenda) {
+                            110
+                        } else {
+                            55
+                        }
+                    })
                     .max()
                     .unwrap_or_default(),
             );
@@ -511,7 +521,11 @@ impl Seat<'_> {
         if self.opponent.is_none()
             || self.clicks < 1
             || self.view.corp.deck <= 1
-            || self.view.servers.iter().any(|s| s.root.iter().any(agenda))
+            || self
+                .view
+                .servers
+                .iter()
+                .any(|s| s.root_contents().any(agenda))
         {
             return None;
         }
@@ -582,7 +596,7 @@ impl Seat<'_> {
         let available = || {
             self.hand
                 .iter()
-                .chain(self.view.servers.iter().flat_map(|s| &s.root))
+                .chain(self.view.servers.iter().flat_map(|s| s.root_contents()))
         };
         let source = self.view.focus.as_ref().and_then(Visible::print);
         if a.kind == OfferKind::Select && source.is_some_and(replenishes_at_start) {
@@ -638,7 +652,11 @@ impl Seat<'_> {
             return Some(100);
         }
         if a.kind != OfferKind::Play
-            || self.view.servers.iter().any(|s| s.root.iter().any(agenda))
+            || self
+                .view
+                .servers
+                .iter()
+                .any(|s| s.root_contents().any(agenda))
             || self.credits < 20 + needed
             || !(hide || self.clicks == 1 + needed % 3)
         {
@@ -647,7 +665,7 @@ impl Seat<'_> {
         let site = self.server(a.server.as_deref()?);
         let cover = self.guard(site, self.credits - needed);
         let asset = site
-            .root
+            .root_slots()
             .iter()
             .any(|p| printed(p).is_some_and(|c| c.kind == Kind::Asset));
         let hit = campaign

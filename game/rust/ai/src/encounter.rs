@@ -317,7 +317,7 @@ impl Seat<'_> {
                     if self.exit_before_success(site, after) {
                         return true;
                     }
-                    if matches!(site.id.as_str(), "hq" | "rd") && site.root.is_empty() {
+                    if matches!(site.id.as_str(), "hq" | "rd") && site.root_slots().is_empty() {
                         return false;
                     }
                 }
@@ -404,7 +404,7 @@ impl Seat<'_> {
                 .view
                 .servers
                 .iter()
-                .flat_map(|s| &s.root)
+                .flat_map(Server::root_contents)
                 .any(|p| p.id.is_none() || agenda(p))
             {
                 55
@@ -1371,8 +1371,7 @@ impl Seat<'_> {
                 })
             } else {
                 let forced = site
-                    .root
-                    .iter()
+                    .root_contents()
                     .filter(|p| !p.suppressed)
                     .filter_map(|p| p.id)
                     .flat_map(|id| effects(id, Event::AccessedOutsideArchives))

@@ -1148,8 +1148,7 @@ pub fn basic_draw(g: &mut Game) -> Result<usize> {
         }
         g.modifier_income(source, amount);
     }
-    g.runner_state.this_turn.basic_draws = count;
-    g.runner_state.this_turn.drew = Some(g.serial);
+    g.note_basic_runner_draw(count);
     Ok(n)
 }
 

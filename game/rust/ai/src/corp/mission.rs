@@ -56,7 +56,7 @@ impl Seat<'_> {
         let id = a.id.map(|p| p.name());
         let ice = printed(a).is_some_and(|c| c.kind == Kind::Ice);
         let attacked = self.view.run.as_ref().map(|r| self.server(&r.server));
-        let roots = || self.view.servers.iter().flat_map(|s| &s.root);
+        let roots = || self.view.servers.iter().flat_map(Server::root_contents);
         let hold = matches!(m.progress, Progress::Vault(..) | Progress::Clinic(..));
         if matches!(m.progress, Progress::Seal(..)) {
             let wanted = (4 - self.view.corp.points).min(2);
@@ -145,8 +145,7 @@ impl Seat<'_> {
         let ballot = matches!(m.progress, Progress::Ballots(_))
             && m.targets.contains(&site.id)
             && !site
-                .root
-                .iter()
+                .root_contents()
                 .any(|p| printed(p).is_some_and(|f| f.kind == Kind::Asset));
         if !primary && !signing && !ballot {
             return (matches!(m.progress, Progress::Ballots(_))

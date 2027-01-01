@@ -217,7 +217,7 @@ impl Seat<'_> {
             return None;
         }
         let site = self.server("archives");
-        if !site.root.is_empty() {
+        if !site.root_slots().is_empty() {
             return None;
         }
         let breach = BreachEstimate {
@@ -792,7 +792,7 @@ impl Seat<'_> {
                 }
                 if matches!(name, "rd" | "hq") {
                     if !site.ice.is_empty()
-                        || !site.root.is_empty()
+                        || !site.root_slots().is_empty()
                         || self.can_remove_prize(site, None)
                     {
                         return None;
@@ -999,7 +999,7 @@ impl Seat<'_> {
         if win == 0.
             && v.servers
                 .iter()
-                .flat_map(|s| &s.root)
+                .flat_map(Server::root_contents)
                 .any(|p| p.counters.advancement > 0 && self.unknown_prize(p))
         {
             return race;
@@ -1046,10 +1046,11 @@ impl Seat<'_> {
         v.servers
             .iter()
             .filter(|room| {
-                !matches!(room.id.as_str(), "hq" | "rd" | "archives") && !room.root.is_empty()
+                !matches!(room.id.as_str(), "hq" | "rd" | "archives")
+                    && !room.root_slots().is_empty()
             })
             .map(|room| {
-                if room.root.iter().any(|p| {
+                if room.root_contents().any(|p| {
                     p.print()
                         .or_else(|| self.memory.knowledge.known_root(&p.uid))
                         .is_some_and(|id| id.card().kind == Kind::Agenda)
@@ -1726,10 +1727,12 @@ mod tests {
         v.run = Some(Default::default());
         v.focus = Some(card("hedge_fund"));
         v.access_server = Some("rd".into());
+        v.access_origin = Some(trace7_rules::observation::AccessOrigin::Deck);
         v.access_index = 1;
         v.access_total = Some(1);
         assert_eq!(quote(&v, 5, Access::None), 0.);
         v.run = None;
+        v.access_origin = None;
         v.focus = None;
         v.phase = "action";
         v.corp.deck = 1;

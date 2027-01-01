@@ -598,21 +598,10 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
             }
         }
         SwapDrawn(uid) => {
-            if g.corp.clicks > 0
-                && g.piece(source).is_some_and(|p| p.used != Some(g.serial))
-                && let Some(card) = g.corp.hand.iter().find(|p| p.uid == uid)
-            {
-                let start = out.len();
-                out.extend(
-                    g.corp
-                        .discard
-                        .iter()
-                        .filter(|q| q.id.card().kind == card.id.card().kind)
-                        .map(|q| Action::Select(q.uid)),
-                );
-                if out.len() > start {
-                    out.push(Action::Answer(false));
-                }
+            let start = out.len();
+            out.extend(g.draw_substitutes(source, uid).map(Action::Select));
+            if out.len() > start {
+                out.push(Action::Answer(false));
             }
         }
         RevealGrip => {
@@ -1017,17 +1006,13 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
             }
         }
         BottomDrawn => {
-            if let Some(range) = &g.this_turn.draw_batch {
-                out.extend(
-                    g.corp
-                        .hand
-                        .iter()
-                        .filter(|p| {
-                            range.contains(&p.handle) || g.draw_replacements.contains(&p.uid)
-                        })
-                        .map(|p| Action::Select(p.uid)),
-                );
-            }
+            out.extend(
+                g.corp
+                    .hand
+                    .iter()
+                    .filter(|p| g.this_turn.draw_batch.contains(p))
+                    .map(|p| Action::Select(p.uid)),
+            );
         }
         TopOfDeck | PutOnTop | ReturnTop | BottomHq | TrashFromHq => {
             out.extend(g.corp.hand.iter().map(|p| Action::Select(p.uid)));
@@ -1799,32 +1784,7 @@ pub(crate) fn apply(
             g.reveal_by_corp(g.piece(uid).ok_or("Missing drawn card")?.id);
             g.install_revealed(uid, server, fee)
         }
-        (SwapDrawn(uid), Some(Select(other))) => {
-            g.lose_clicks(Corp, 1)?;
-            let serial = g.serial;
-            g.piece_mut(source).ok_or("Missing source")?.used = Some(serial);
-            let mut drawn = g.take(uid)?;
-            let mut replacement = g.take(other)?;
-            g.reveal_group(Corp, vec![drawn.id, replacement.id], None, false);
-            if let Some(slot) = g.draw_replacements.iter_mut().find(|v| **v == uid) {
-                *slot = other;
-            } else if g
-                .this_turn
-                .draw_batch
-                .as_ref()
-                .is_some_and(|range| range.contains(&drawn.handle))
-            {
-                g.draw_replacements.push(other);
-            }
-            g.queue.replace_draw(uid, other);
-            g.rotate(&mut drawn);
-            drawn.faceup = false;
-            g.corp.discard.push(drawn);
-            g.rotate(&mut replacement);
-            replacement.faceup = false;
-            g.corp.hand.push(replacement);
-            Ok(())
-        }
+        (SwapDrawn(uid), Some(Select(other))) => g.swap_drawn(source, uid, other),
         (RevealGrip, Some(Answer(true))) => {
             g.reveal_grip_by_corp();
             apply(g, source, None, TrashRevealedGrip)

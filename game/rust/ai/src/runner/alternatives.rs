@@ -511,7 +511,7 @@ impl Seat<'_> {
             && self.view.corp.deck > 0
             && self.view.servers.iter().any(|site| {
                 Some(site.id.as_str()) != taken
-                    && site.root.iter().any(|p| {
+                    && site.root_contents().any(|p| {
                         p.print()
                             .or_else(|| self.memory.knowledge.known_root(&p.uid))
                             .is_some_and(|id| {
@@ -547,7 +547,7 @@ impl Seat<'_> {
             }
             for room in runs::destinations(a, run.target) {
                 let site = self.server(room);
-                if !site.ice.is_empty() || !site.root.is_empty() {
+                if !site.ice.is_empty() || !site.root_slots().is_empty() {
                     continue;
                 }
                 let Some(target) = offers
@@ -644,7 +644,9 @@ impl Seat<'_> {
         } else if site.id == "archives" {
             // A winning steal settles before exit damage. Require a
             // completely known, unguarded pile to certify the outcome.
-            if !site.root.is_empty() || self.view.corp.discard.iter().any(|p| p.print().is_none()) {
+            if !site.root_slots().is_empty()
+                || self.view.corp.discard.iter().any(|p| p.print().is_none())
+            {
                 return None;
             }
             for p in &self.view.corp.discard {
@@ -653,7 +655,7 @@ impl Seat<'_> {
                 }
             }
         } else if site.id != "hq" {
-            let [p] = site.root.as_slice() else {
+            let [p] = site.root_slots() else {
                 return None;
             };
             let id = p

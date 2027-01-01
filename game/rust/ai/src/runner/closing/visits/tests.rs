@@ -308,6 +308,7 @@ fn remote_steal_needs_confirmed_points_and_a_fresh_top_to_extend_through_rd() {
     assert_eq!(proposal(&v, &memory), Some(1));
     v.phase = "access";
     v.access_server = Some("rd".into());
+    v.access_origin = Some(trace7_rules::observation::AccessOrigin::Deck);
     v.access_index = 1;
     v.access_total = Some(1);
     v.focus = Some(Seen {
@@ -325,6 +326,7 @@ fn remote_steal_needs_confirmed_points_and_a_fresh_top_to_extend_through_rd() {
     );
     v.phase = "action";
     v.access_server = None;
+    v.access_origin = None;
     v.access_total = None;
     v.focus = None;
     assert_eq!(proposal(&v, &memory), None);

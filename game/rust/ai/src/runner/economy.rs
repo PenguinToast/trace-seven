@@ -407,7 +407,7 @@ impl Seat<'_> {
         self.view
             .servers
             .iter()
-            .flat_map(|s| s.root.iter().map(move |p| (p, s.ice.is_empty())))
+            .flat_map(|s| s.root_contents().map(move |p| (p, s.ice.is_empty())))
             .filter(|(p, _)| !p.suppressed)
             .filter_map(|(p, open)| {
                 let id = p.id.or_else(|| self.memory.knowledge.known_root(&p.uid))?;
@@ -577,8 +577,7 @@ impl Seat<'_> {
                 && self.view.servers.iter().any(|site| {
                     !matches!(site.id.as_str(), "rd" | "hq" | "archives")
                         && site
-                            .root
-                            .iter()
+                            .root_contents()
                             .any(|p| self.unknown_prize(p) && grip < 2 + p.counters.advancement)
                 });
             if grip < 2 || exposed || runner.tags > 0 && grip < 4 {

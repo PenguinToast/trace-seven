@@ -374,7 +374,7 @@ impl Seat<'_> {
     fn credit_click_trade(&self, d: &Definition, bank: i64) -> Option<(bool, i64)> {
         let [yes, no] = d.corp_credit_clicks()?;
         let funds_stop = self.view.servers.iter().any(|s| {
-            s.root.iter().any(agenda)
+            s.root_contents().any(agenda)
                 && !s.ice.iter().any(|p| p.rezzed && self.strong_stop(p))
                 && self.loses_stop(
                     s.ice.iter(),
@@ -406,7 +406,7 @@ impl Seat<'_> {
                 .view
                 .servers
                 .iter()
-                .flat_map(|s| &s.root)
+                .flat_map(Server::root_contents)
                 .find(|p| Some(&p.uid) == a.card.as_ref())
                 .map_or(0, |p| p.counters.credit);
             return a
@@ -452,7 +452,7 @@ impl Seat<'_> {
             .view
             .servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(Server::root_contents)
             .find(|p| action.card.as_deref() == Some(&p.uid));
         let Some(p) = target else {
             return 155;
@@ -485,7 +485,7 @@ impl Seat<'_> {
                 .view
                 .servers
                 .iter()
-                .find(|s| s.root.iter().any(|q| q.uid == p.uid))
+                .find(|s| s.root_contents().any(|q| q.uid == p.uid))
                 .is_some_and(|s| {
                     let budget = self.credits - 1
                         + if p.counters.advancement == 0 {
@@ -537,7 +537,7 @@ impl Seat<'_> {
         let mut deployed = false;
         for s in &self.view.servers {
             let local = s.ice.iter().map(defense::fee).sum::<i64>();
-            if let Some(p) = s.root.iter().find(|p| agenda(*p)) {
+            if let Some(p) = s.root_contents().find(|p| agenda(*p)) {
                 if self.needs_score_credit(s, p) {
                     return 81;
                 }
@@ -547,7 +547,7 @@ impl Seat<'_> {
                 deployed = true;
             }
             defense += local;
-            for p in &s.root {
+            for p in s.root_contents() {
                 if agenda(p) {
                     spending = spending.max(left(p))
                 }
@@ -617,13 +617,17 @@ impl Seat<'_> {
         if let Some(value) = self.move_top_agenda(space) {
             return value;
         }
-        let deployed = self.view.servers.iter().any(|s| s.root.iter().any(agenda));
+        let deployed = self
+            .view
+            .servers
+            .iter()
+            .any(|s| s.root_contents().any(agenda));
         if space
             && corp.deck > 3
             && self.level == ARCHITECT
             && self.view.servers.iter().any(|s| {
-                s.root.iter().any(agenda)
-                    && s.root.iter().filter(|p| !p.suppressed).any(|p| {
+                s.root_contents().any(agenda)
+                    && s.root_contents().filter(|p| !p.suppressed).any(|p| {
                         defense::stop_price(p).is_some_and(|(fee, need)| {
                             hand_size - (count as i64) < need
                                 && self.credits
@@ -662,7 +666,7 @@ impl Seat<'_> {
                     .view
                     .servers
                     .iter()
-                    .flat_map(|s| &s.root)
+                    .flat_map(Server::root_contents)
                     .filter(|p| rules(*p).is_some_and(income))
                     .count()
                     >= 3
@@ -828,7 +832,7 @@ impl Seat<'_> {
             .view
             .servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(Server::root_contents)
             .find(|p| p.uid == line.target && tag_score(p))?;
         let remaining = left(target);
         self.view.offers.iter().position(|a| {
@@ -905,7 +909,7 @@ impl Seat<'_> {
                 .view
                 .servers
                 .iter()
-                .flat_map(|s| &s.root)
+                .flat_map(Server::root_contents)
                 .find(agenda)
                 .is_some_and(tag_score);
         if self.credits > cost(a) && setup {
@@ -1131,7 +1135,11 @@ impl Seat<'_> {
             || plan.click_cost >= self.clicks
             || self.fragile_hq_space(self.hand.len() as i64)
             || agenda(plan)
-            || self.view.servers.iter().any(|s| s.root.iter().any(agenda))
+            || self
+                .view
+                .servers
+                .iter()
+                .any(|s| s.root_contents().any(agenda))
             || self
                 .memory
                 .knowledge
@@ -1324,8 +1332,7 @@ impl Seat<'_> {
             return i64::from(face.advancement.unwrap_or(5));
         };
         let discount: i64 = site
-            .root
-            .iter()
+            .root_contents()
             .filter(|p| p.rezzed)
             .map(score::discount)
             .sum();
@@ -1427,7 +1434,7 @@ impl Seat<'_> {
         let bare = site.ice.is_empty() && !matches!(change, defense::Layer::Outside(_));
         if bare
             && (!self.shared_hard_policy()
-                || site.root.is_empty()
+                || site.root_slots().is_empty()
                     && !id
                         .and_then(definition)
                         .is_some_and(|d| self.exceeds_runner_supply(d)))
@@ -1436,7 +1443,12 @@ impl Seat<'_> {
         }
         // Keep only one exposed scoring attempt. An immediate score
         // has already been considered before reaching this staging pass.
-        if self.view.servers.iter().any(|s| s.root.iter().any(agenda)) {
+        if self
+            .view
+            .servers
+            .iter()
+            .any(|s| s.root_contents().any(agenda))
+        {
             return 0;
         }
         let acceleration = self.delayed_advances();
@@ -1666,7 +1678,7 @@ impl Seat<'_> {
         }
         let name = action.server.as_deref().unwrap_or_default();
         let target = self.server(name);
-        let root = &target.root;
+        let root = target.root_slots();
         let runner = &self.view.runner;
         let grip = runner.hand_size as i64;
         if matches!(face.kind, Kind::Asset | Kind::Upgrade)
@@ -1688,7 +1700,7 @@ impl Seat<'_> {
                 .view
                 .servers
                 .iter()
-                .flat_map(|s| &s.root)
+                .flat_map(Server::root_contents)
                 .any(|p| p.id == action.id);
             return if !root.is_empty()
                 || !target.ice.is_empty()
@@ -1712,14 +1724,20 @@ impl Seat<'_> {
         match face.kind {
             Kind::Asset if name.starts_with("host/") && campaign(action) => {
                 let host = name.trim_start_matches("host/");
-                if self.view.servers.iter().flat_map(|s| &s.root).any(|p| {
-                    p.uid == host
-                        && rules(p).is_some_and(|d| {
-                            d.modifiers.iter().any(
+                if self
+                    .view
+                    .servers
+                    .iter()
+                    .flat_map(Server::root_contents)
+                    .any(|p| {
+                        p.uid == host
+                            && rules(p).is_some_and(|d| {
+                                d.modifiers.iter().any(
                                 |m| matches!(m,Modifier::HostAssets{discount,..} if *discount>0),
                             )
-                        })
-                }) {
+                            })
+                    })
+                {
                     94
                 } else {
                     51
@@ -1844,7 +1862,7 @@ impl Seat<'_> {
                         .view
                         .servers
                         .iter()
-                        .flat_map(|s| &s.root)
+                        .flat_map(Server::root_contents)
                         .any(|p| agenda(p) && !p.installed_this_turn && left(p) >= amount)
                     {
                         220
@@ -1980,7 +1998,7 @@ impl Seat<'_> {
                         .view
                         .servers
                         .iter()
-                        .flat_map(|s| &s.root)
+                        .flat_map(Server::root_contents)
                         .any(|p| p.id == action.id)
                 {
                     0
@@ -1995,7 +2013,7 @@ impl Seat<'_> {
                     .view
                     .servers
                     .iter()
-                    .flat_map(|s| &s.root)
+                    .flat_map(Server::root_contents)
                     .any(|p| p.id == action.id);
                 (if self.cash_out_after_install() {
                     97
@@ -2007,12 +2025,12 @@ impl Seat<'_> {
                 if self.level == ARCHITECT
                     && self.opponent.is_some()
                     && target.ice.is_empty()
-                    && target.root.is_empty()
+                    && target.root_slots().is_empty()
                     && !self
                         .view
                         .servers
                         .iter()
-                        .flat_map(|s| &s.root)
+                        .flat_map(Server::root_contents)
                         .any(|p| p.id == action.id)
                     && (self.tempo_asset(d)
                         || self.scoring_asset(action.id, d)
@@ -2059,7 +2077,7 @@ impl Seat<'_> {
                             .view
                             .servers
                             .iter()
-                            .flat_map(|s| &s.root)
+                            .flat_map(Server::root_contents)
                             .any(|p| p.id == action.id)) =>
             {
                 71
@@ -2079,7 +2097,7 @@ impl Seat<'_> {
                         .view
                         .servers
                         .iter()
-                        .flat_map(|s| &s.root)
+                        .flat_map(Server::root_contents)
                         .any(|p| p.id == action.id)
                 {
                     return 0;
@@ -2100,13 +2118,13 @@ impl Seat<'_> {
                 self.install_decoy(action, target)
             }
             Kind::Upgrade => {
-                if root.iter().any(|p| p.id == action.id)
+                if target.root_contents().any(|p| p.id == action.id)
                     || face.unique
                         && self
                             .view
                             .servers
                             .iter()
-                            .flat_map(|s| &s.root)
+                            .flat_map(Server::root_contents)
                             .any(|p| p.id == action.id)
                 {
                     return 0;
@@ -2116,8 +2134,8 @@ impl Seat<'_> {
                 }
                 if purge::purge_upgrade(d) {
                     let central = name == "rd" || name == "hq" && self.hand.iter().any(agenda);
-                    let scoring =
-                        remote(target) && (!target.ice.is_empty() || root.iter().any(agenda));
+                    let scoring = remote(target)
+                        && (!target.ice.is_empty() || target.root_contents().any(agenda));
                     return if scoring || central { 50 } else { 20 };
                 }
                 match face.id.as_str() {

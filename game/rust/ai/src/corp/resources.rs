@@ -43,7 +43,7 @@ impl Seat<'_> {
             Dividend::Hand => hq,
             Dividend::Rooms => servers
                 .iter()
-                .filter(|s| !trace7_rules::run::central(&s.id) && !s.root.is_empty())
+                .filter(|s| !trace7_rules::run::central(&s.id) && !s.root_slots().is_empty())
                 .count() as i64,
             Dividend::Rezzed => self
                 .view
@@ -195,7 +195,8 @@ impl Seat<'_> {
         let (site, card) = self.view.servers.iter().find_map(|site| {
             Some((
                 site,
-                site.root.iter().find(|p| Some(&p.uid) == a.card.as_ref())?,
+                site.root_contents()
+                    .find(|p| Some(&p.uid) == a.card.as_ref())?,
             ))
         })?;
         let n = card.counters.advancement;
@@ -245,7 +246,7 @@ impl Seat<'_> {
             || self.credits < 10
             || self.hand.len() as i64 > self.view.corp.limit
             || !s.ice.is_empty()
-            || !s.root.is_empty()
+            || !s.root_slots().is_empty()
             || !d.ai.iter().any(|h| matches!(h, Hint::DeferredIncome))
         {
             return false;
@@ -457,7 +458,7 @@ impl Seat<'_> {
             if printed(a)?.kind == Kind::Upgrade
                 && v.servers
                     .iter()
-                    .any(|s| remote(s) && !s.ice.is_empty() && s.root.is_empty())
+                    .any(|s| remote(s) && !s.ice.is_empty() && s.root_slots().is_empty())
             {
                 return Some(110);
             }
@@ -478,13 +479,13 @@ impl Seat<'_> {
     pub(super) fn reserve_upgrade(&self, site: &Server, price: i64) -> bool {
         if !self.shared_hard_policy()
             || !remote(site)
-            || site.root.len() != 1
+            || site.root_contents().count() != 1
             || !self.hand.iter().any(agenda)
         {
             return false;
         }
         let v = self.view;
-        let gate = &site.root[0];
+        let gate = &site.root_slots()[0];
         let Some(trash) = gate
             .print()
             .filter(|p| p.card().kind == Kind::Upgrade)

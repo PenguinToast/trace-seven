@@ -56,7 +56,7 @@ impl Seat<'_> {
                 .view
                 .servers
                 .iter()
-                .flat_map(|s| &s.root)
+                .flat_map(|s| s.root_contents())
                 .filter(agenda)
                 .any(|p| {
                     let need = left(p);

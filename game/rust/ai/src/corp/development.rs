@@ -102,7 +102,7 @@ impl Seat<'_> {
         }
         let mut income = None;
         for room in &v.servers {
-            let target = room.root.iter().find(|p| agenda(*p));
+            let target = room.root_contents().find(|p| agenda(*p));
             // Only pay for the full central forecast when an ordinary
             // breach could finish. Multi-access has its own wider search.
             if target.is_none()
@@ -244,12 +244,7 @@ impl Seat<'_> {
                 }
                 after == 0.
             };
-            if room
-                .ice
-                .iter()
-                .chain(&room.root)
-                .any(|p| !p.rezzed && !agenda(p))
-            {
+            if room.corp_installations().any(|p| !p.rezzed && !agenda(p)) {
                 for (i, gain) in funds.into_iter().flatten() {
                     protect(i, self.credits + gain, None);
                 }

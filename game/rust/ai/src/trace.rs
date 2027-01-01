@@ -47,7 +47,7 @@ impl Seat<'_> {
         identity
             + v.servers
                 .iter()
-                .flat_map(|s| s.root.iter().chain(&s.ice))
+                .flat_map(|s| s.root_contents().chain(&s.ice))
                 .filter(|c| c.rezzed)
                 .map(trace_only)
                 .sum::<i64>()
@@ -110,7 +110,7 @@ impl Seat<'_> {
             slot.print()
                 .or_else(|| self.memory.knowledge.known_root(&slot.uid))
         };
-        for slot in &site.root {
+        for slot in site.root_contents() {
             if let Some(id) = known(slot).filter(|p| p.card().kind == Kind::Agenda) {
                 return self
                     .trace_steal_fee(site, slot, id, !within_budget)
@@ -124,7 +124,10 @@ impl Seat<'_> {
             return true;
         };
         let mut priced = false;
-        for slot in site.root.iter().filter(|p| !p.rezzed && known(p).is_none()) {
+        for slot in site
+            .root_contents()
+            .filter(|p| !p.rezzed && known(p).is_none())
+        {
             for &id in list.keys() {
                 if id.card().kind != Kind::Agenda
                     || self.memory.knowledge.possible(Some(list), id.name()) == 0
@@ -195,12 +198,14 @@ impl Seat<'_> {
                     };
                 }
                 if let Some((target, id)) = site
-                    .root
-                    .iter()
+                    .root_contents()
                     .find_map(|p| Some((p, p.print().filter(|id| id.card().kind == Kind::Agenda)?)))
                 {
                     let fee = self.trace_steal_fee(site, target, id, false);
-                    if fee.is_none() && site.root.len() == 2 && site.id.starts_with("remote") {
+                    if fee.is_none()
+                        && site.root_contents().count() == 2
+                        && site.id.starts_with("remote")
+                    {
                         // The trace source itself remains accessible even
                         // when the Runner loses. No other prize is at risk.
                         return 0;

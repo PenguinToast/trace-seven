@@ -145,8 +145,7 @@ pub(super) fn defended_targets(
     let all = !matches!(site.id.as_str(), "hq" | "rd");
     let tax = x.taxes_with_local(local);
     let advance = site
-        .root
-        .iter()
+        .root_contents()
         .filter(agenda)
         .map(|p| p.counters.advancement)
         .max()
@@ -222,8 +221,7 @@ pub(super) fn targets(x: &Seat<'_>, site: &Server, removed: Option<&Seen>) -> Ve
         return vec![];
     }
     let max_advance = site
-        .root
-        .iter()
+        .root_contents()
         .filter(agenda)
         .map(|f| f.counters.advancement)
         .max()
@@ -304,12 +302,7 @@ impl Pile {
             }
             unknown = pool.values().map(|n| usize::from(*n)).sum();
         } else {
-            let cards = match site.id.as_str() {
-                "hq" => x.hand,
-                "archives" => &x.view.corp.discard,
-                _ => &site.root,
-            };
-            for p in cards {
+            for p in x.visible_access_pool(site) {
                 if removed.is_some_and(|ice| ice.uid == p.uid) {
                     continue;
                 }

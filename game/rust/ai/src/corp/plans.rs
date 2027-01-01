@@ -134,7 +134,7 @@ impl Seat<'_> {
             || spare < 0
             || !near_win(&v.corp, i64::from(id.card().points?))
             || !schedule::advances_fit(id, self.first_advance_income(), cash + spare, 0, need)
-            || !site.root.iter().any(|p| {
+            || !site.root_contents().any(|p| {
                 p.rezzed && !p.suppressed && crate::runner::access_trace::escape(p).is_some()
             })
             || !self.contest_within(site, id, guard, self.runner_turn_clicks() - 1)
@@ -382,7 +382,7 @@ impl Seat<'_> {
         // A setup that needs another turn competes with other uses
         // of the same resources. Credit only the nearest plausible
         // score, not every duplicate agenda in hand.
-        let staged = self.view.servers.iter().flat_map(|s| &s.root);
+        let staged = self.view.servers.iter().flat_map(|s| s.root_contents());
         let progress = |p: &Seen| {
             let points = printed(p).and_then(|f| f.points).unwrap_or_default();
             let turns = 1. + left(p).max(1) as f64 / 3.;

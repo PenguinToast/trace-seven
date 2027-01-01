@@ -218,7 +218,7 @@ impl Seat<'_> {
         pass: Spend,
         continuing: bool,
     ) -> Option<Breaches<'a>> {
-        if !site.root.is_empty()
+        if !site.root_slots().is_empty()
             || !self.can_repeat_layers(site, 2)
             || self.memory.knowledge.known_hq().next().is_some() && site.id == "hq"
             || self.memory.knowledge.prefix().next().is_some() && site.id == "rd"

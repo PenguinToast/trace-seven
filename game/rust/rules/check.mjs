@@ -671,6 +671,33 @@ if (interactive) for (const manual of [true, false]) {
   // reaching the decision through ordinary play. Reopen both paths.
   const start = passes(2)
   const runOn = server => a => a.kind === 'run' && a.server === server
+  // A swap transfers the pending draw without disclosing the hand slot.
+  // Both players can decline their own effect, including at exactly 2 credits.
+  const drawSetup = {
+    side: 'corp', clicks: 3, rig: ['bug'],
+    corp: { credits: 7, deck: ['hedge_fund', 'ice_wall', 'enigma'], discard: ['beanstalk_royalties'] },
+    runner: { credits: 2 }, servers: [{ id: 'remote1', root: [{ id: 'raman_rai', rezzed: true }] }],
+  }
+  for (const exchange of [false, true]) for (const reveal of [false, true]) {
+    verify('draw-swap-' + exchange + '-' + reveal, drawSetup, [...start, 'draw',
+      exchange ? choose('beanstalk_royalties') : a => a.mode === 'decline',
+      a => a.answer === reveal], (pair, frames) => {
+      const [waiting, offered] = frames.at(-2)
+      assert.deepEqual(waiting.actions, [])
+      assert.equal(offered.decision, 'runner')
+      assert.equal(offered.actions.find(a => a.answer === true)?.terms.cost.args[0], 2)
+      assert.ok(offered.actions.some(a => a.answer === false))
+      assert.ok(offered.corp.hand.every(c => !c.id))
+      const drawn = exchange ? 'beanstalk_royalties' : 'hedge_fund'
+      assert.deepEqual(pair[0].corp.hand.map(c => c.id), [drawn])
+      for (const seat of pair) {
+        assert.equal(seat.corp.clicks, exchange ? 1 : 2)
+        assert.equal(seat.runner.credits, reveal ? 0 : 2)
+        const seen = seat.events.filter(e => e.kind === 'reveal' && e.source === 'bug').flatMap(e => e.ids)
+        assert.deepEqual(seen, reveal ? [drawn] : [])
+      }
+    })
+  }
   const prior = {
     corp: { identity: 'weyland_consortium_built_to_last', credits: 25,
       hand: ['active_policing', 'riot_suppression', 'hedge_fund'], deck: ['ice_wall', 'hedge_fund'] },

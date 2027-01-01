@@ -76,6 +76,24 @@ impl<'a> Layout<'a> {
                 self.place(slot, Some(&site.id), None)?;
             }
         }
+        // Capacity and subtype grants can depend on other branches of the
+        // tree. An authored board and a sampled deal both describe a whole
+        // position. Traversal order is not an installation sequence.
+        for p in self.g.installed() {
+            let Some(parent) = p.host else { continue };
+            let owner = self.g.piece(parent).ok_or(UNSUPPORTED)?;
+            let allowed = match p.id.card().side {
+                Side::Corp => self.g.existing_host(owner, p),
+                Side::Runner if owner.id.card().kind == Kind::Ice => {
+                    definition(p.id).is_some_and(|d| d.modifiers.contains(&Modifier::HostIce))
+                        && self.g.accepts_hosted_program(owner)
+                }
+                Side::Runner => crate::runner::targets::can_attach(self.g, p, owner),
+            };
+            if !allowed {
+                return Err(UNSUPPORTED);
+            }
+        }
         Ok(())
     }
 
@@ -94,21 +112,7 @@ impl<'a> Layout<'a> {
         if p.installed > self.g.serial || p.used.is_some_and(|n| n != self.g.serial) {
             return Err(UNSUPPORTED);
         }
-        if let Some(parent) = host {
-            let owner = self.g.piece(parent).ok_or(UNSUPPORTED)?;
-            let allowed = match side {
-                Side::Corp => self.g.existing_host(owner, &p),
-                Side::Runner if owner.id.card().kind == Kind::Ice => {
-                    definition(p.id).is_some_and(|d| d.modifiers.contains(&Modifier::HostIce))
-                        && self.g.ice_hosts().any(|q| q.uid == parent)
-                }
-                Side::Runner => crate::runner::targets::can_attach(self.g, &p, owner),
-            };
-            if !allowed {
-                return Err(UNSUPPORTED);
-            }
-            p.host = Some(parent);
-        }
+        p.host = host;
         match (side, server) {
             (Side::Corp, Some(site)) => {
                 let site = self.g.server_mut(site).ok_or(UNSUPPORTED)?;

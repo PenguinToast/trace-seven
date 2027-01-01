@@ -125,7 +125,7 @@ impl Seat<'_> {
             .view
             .servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(|s| s.root_contents())
             .any(|p| crate::corp::local_discount(p) > 0)
             || self.view.corp.scored.iter().any(|p| {
                 p.counters.agenda > 0

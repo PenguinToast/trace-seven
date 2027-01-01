@@ -102,7 +102,7 @@ impl super::Seat<'_> {
             .view
             .servers
             .iter()
-            .flat_map(|site| site.root.iter().filter(|p| p.rezzed))
+            .flat_map(|site| site.root_contents().filter(|p| p.rezzed))
             .chain(&self.view.corp.scored)
             .chain(self.rig())
             .filter(|p| !p.suppressed)
@@ -361,8 +361,7 @@ impl SiteTax {
     pub(super) fn installed(site: &Server) -> Self {
         let mut taxes = Self::default();
         for id in site
-            .root
-            .iter()
+            .root_contents()
             .filter(|p| p.rezzed && !p.suppressed)
             .filter_map(Visible::print)
         {
@@ -383,7 +382,7 @@ impl SiteTax {
     /// identify a hidden defender from a deck list or another server.
     pub fn forecast(site: &Server, mut bank: i64) -> Self {
         let mut tax = Self::active(site);
-        for face in site.root.iter().filter(|f| !f.rezzed && !f.suppressed) {
+        for face in site.root_contents().filter(|f| !f.rezzed && !f.suppressed) {
             let Some(id) = face.seen_id else { continue };
             let price = face.rez_cost.or_else(|| id.card().cost.map(i64::from));
             if let Some(fee) = price.filter(|&n| n <= bank) {

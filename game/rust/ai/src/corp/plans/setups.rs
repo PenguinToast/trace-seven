@@ -10,9 +10,9 @@ enum Step {
     Upgrade(usize),
     Current,
     Raise,
-    Withdraw(usize, usize, i64),
+    Withdraw(usize, i64),
     Draw,
-    Advance(usize, usize),
+    Advance(usize),
     Stage(usize, i64),
 }
 
@@ -56,7 +56,7 @@ impl Purchase {
                 .view
                 .servers
                 .get(site)
-                .is_some_and(|s| !remote(s) || s.root.iter().any(agenda)),
+                .is_some_and(|s| !remote(s) || s.root_contents().any(agenda)),
             Step::Current => true,
             _ => false,
         }
@@ -145,6 +145,14 @@ impl Seat<'_> {
                 self.view.servers.iter().position(|s| s.id == name)
             }
         };
+        let target = || {
+            let uid = a.card.as_deref().filter(|uid| !uid.is_empty())?;
+            self.view
+                .servers
+                .iter()
+                .enumerate()
+                .find_map(|(i, s)| s.root_contents().find(|p| p.uid == uid).map(|p| (i, p)))
+        };
         let mut payout = 0;
         let step = if self.joint_income(a) {
             payout = self.cash_gain(a) + cost(a);
@@ -152,30 +160,15 @@ impl Seat<'_> {
                 Some(Payout::FromCounters(_) | Payout::TakeAllPlus(_))
                     if a.kind == OfferKind::Ability =>
                 {
-                    let (i, j) = self.view.servers.iter().enumerate().find_map(|(i, s)| {
-                        s.root
-                            .iter()
-                            .position(|p| Some(&p.uid) == a.card.as_ref())
-                            .map(|j| (i, j))
-                    })?;
-                    Step::Withdraw(
-                        i,
-                        j,
-                        payout.min(self.view.servers[i].root[j].counters.credit),
-                    )
+                    let (i, source) = target()?;
+                    Step::Withdraw(i, payout.min(source.counters.credit))
                 }
                 _ => Step::Raise,
             }
         } else if a.kind == OfferKind::Draw && self.memory.knowledge.top().is_none() {
             Step::Draw
         } else if a.kind == OfferKind::Advance && agenda(a) {
-            let (i, j) = self.view.servers.iter().enumerate().find_map(|(i, s)| {
-                s.root
-                    .iter()
-                    .position(|p| Some(&p.uid) == a.card.as_ref())
-                    .map(|j| (i, j))
-            })?;
-            Step::Advance(i, j)
+            Step::Advance(target()?.0)
         } else if a.kind == OfferKind::Play {
             let d = rules(a)?;
             if d.requires_first_action() || !d.pay_extra.is_empty() {
@@ -185,9 +178,13 @@ impl Seat<'_> {
                 Kind::Ice => Step::Ice(destination()?),
                 Kind::Agenda
                     if destination()? < self.view.servers.len()
-                        && !self.view.servers[destination()?].root.iter().any(|p| {
-                            printed(p).is_some_and(|c| matches!(c.kind, Kind::Asset | Kind::Agenda))
-                        }) =>
+                        && !self.view.servers[destination()?]
+                            .root_slots()
+                            .iter()
+                            .any(|p| {
+                                printed(p)
+                                    .is_some_and(|c| matches!(c.kind, Kind::Asset | Kind::Agenda))
+                            }) =>
                 {
                     let site = destination()?;
                     let need = self.staging_need(a.id, printed(a)?, &self.view.servers[site]);
@@ -238,9 +235,10 @@ impl Seat<'_> {
     fn scoring_option(&self, funds: Budget) -> f64 {
         let mut best = 0_f64;
         for site in self.view.servers.iter().filter(|s| remote(s)) {
-            let held = site.root.iter().find(|p| agenda(*p));
+            let held = site.root_contents().find(|p| agenda(*p));
             if held.is_none()
-                && (site.ice.is_empty() && site.root.is_empty() || !self.hand.iter().any(agenda))
+                && (site.ice.is_empty() && site.root_slots().is_empty()
+                    || !self.hand.iter().any(agenda))
             {
                 continue;
             }
@@ -312,10 +310,23 @@ impl Seat<'_> {
     /// HQ becomes narrower and the deck still reconciles. All failures
     /// (including a repeated physical copy) are checked before mutation.
     fn setup_reply(&self, view: &mut Observation, setup: &[Purchase], funds: Budget) -> Outlook {
+        let target = |item: &Purchase| self.view.offers[item.offer].card.as_deref().unwrap();
         for item in setup {
             match item.step {
-                Step::Advance(i, j) => view.servers[i].root[j].counters.advancement += 1,
-                Step::Withdraw(i, j, n) => view.servers[i].root[j].counters.credit -= n,
+                Step::Advance(i) => {
+                    view.servers[i]
+                        .root_installation_mut(target(item))
+                        .unwrap()
+                        .counters
+                        .advancement += 1
+                }
+                Step::Withdraw(i, n) => {
+                    view.servers[i]
+                        .root_installation_mut(target(item))
+                        .unwrap()
+                        .counters
+                        .credit -= n
+                }
                 _ if item.slot.is_none() => {}
                 _ => {
                     let slot = item.slot.unwrap();
@@ -360,12 +371,20 @@ impl Seat<'_> {
         let kept = next.scoring_option(funds);
         for item in setup.iter().rev() {
             let p = match item.step {
-                Step::Withdraw(i, j, n) => {
-                    view.servers[i].root[j].counters.credit += n;
+                Step::Withdraw(i, n) => {
+                    view.servers[i]
+                        .root_installation_mut(target(item))
+                        .unwrap()
+                        .counters
+                        .credit += n;
                     continue;
                 }
-                Step::Advance(i, j) => {
-                    view.servers[i].root[j].counters.advancement -= 1;
+                Step::Advance(i) => {
+                    view.servers[i]
+                        .root_installation_mut(target(item))
+                        .unwrap()
+                        .counters
+                        .advancement -= 1;
                     continue;
                 }
                 Step::Ice(site) => view.servers[site].ice.pop(),

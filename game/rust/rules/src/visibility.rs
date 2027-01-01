@@ -8,6 +8,21 @@ pub fn hand_order(id: PrintId) -> &'static str {
     id.name()
 }
 
+impl Game {
+    /// A Runner's central access links a revealed HQ slot for this decision.
+    /// Once the card has moved to a public zone its new handle stands on its
+    /// own. A child prompt can change focus without changing the access.
+    pub fn runner_pile_access(&self) -> Option<String> {
+        let p = run::viewed_access(self, Side::Runner)?;
+        self.corp
+            .hand
+            .iter()
+            .chain(&self.corp.deck)
+            .any(|q| q.uid == p.uid)
+            .then(|| self.handle(p))
+    }
+}
+
 pub(crate) fn hand_prints(cards: impl Iterator<Item = PrintId>) -> Vec<PrintId> {
     let mut ids: Vec<_> = cards.collect();
     ids.sort_unstable_by_key(|&id| hand_order(id));
@@ -244,7 +259,7 @@ impl<'a> Board<'a> {
     /// removal pile. Reverse the detachments in their original slots, even
     /// for multiple children of the same host. These cards cannot start
     /// new activations while the destination is being decided.
-    pub fn rig(&self) -> impl Iterator<Item = &Piece> {
+    pub fn rig(&self) -> impl Iterator<Item = &'a Piece> {
         let staged = self.staged_rig();
         let live = if staged.is_some() {
             &[]
@@ -276,7 +291,7 @@ impl<'a> Board<'a> {
         Some(staged)
     }
 
-    pub fn installed_children(&self, p: &Piece) -> impl Iterator<Item = &Piece> {
+    pub fn installed_children(&self, p: &Piece) -> impl Iterator<Item = &'a Piece> {
         let uid = p.uid;
         let roots = (p.id.card().side == Side::Corp && p.id.card().kind != Kind::Ice)
             .then_some(&self.g.servers);
@@ -290,7 +305,7 @@ impl<'a> Board<'a> {
 
     /// A held copy has no installed abilities. Its owner can inspect it
     /// even when only its back is visible to the opposing seat.
-    pub fn held_children(&self, p: &Piece) -> impl Iterator<Item = &Piece> {
+    pub fn held_children(&self, p: &Piece) -> impl Iterator<Item = &'a Piece> {
         let uid = p.uid;
         // Legacy boards traverse Runner holdings before Corp holdings.
         // Keep the order within each physical pile, including duplicate prints.
@@ -675,6 +690,16 @@ impl Game {
             .iter()
             .chain(&owner.deck)
             .any(|p| p.uid == card.uid)
+    }
+
+    /// Bids identify the public contest through both responses and the result.
+    /// Even a temporary grant to the Runner's HQ view cannot identify its source.
+    pub fn contest_handle(&self, card: &Piece) -> String {
+        if self.anonymous_contest(card) {
+            "access".into()
+        } else {
+            self.handle(card)
+        }
     }
 
     /// Public action links cannot identify a hand or deck slot, even if a

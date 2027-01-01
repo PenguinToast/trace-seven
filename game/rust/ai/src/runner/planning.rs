@@ -96,7 +96,7 @@ impl Seat<'_> {
             for site in &self.view.servers {
                 let central = matches!(site.id.as_str(), "hq" | "rd" | "archives");
                 if central && (self.level != ARCHITECT || run.gain_after == 0)
-                    || !central && !site.root.iter().any(|p| self.may_hold_agenda(p))
+                    || !central && !site.root_contents().any(|p| self.may_hold_agenda(p))
                     || !self.view.offers.iter().any(|o| {
                         o.kind == OfferKind::Run
                             && o.server.as_deref() == Some(site.id.as_str())
@@ -129,7 +129,7 @@ impl Seat<'_> {
                     // clicks left after setup and passage can replace it.
                     let Some(visit) = arrival else { continue };
                     if site.ice.iter().any(|p| !p.rezzed)
-                        || site.root.iter().any(|p| p.print().is_none())
+                        || site.root_contents().any(|p| p.print().is_none())
                         || visit.wallet.cash + visit.income <= self.credits + setup + clicks
                     {
                         continue;
@@ -298,7 +298,7 @@ impl Seat<'_> {
             .iter()
             .filter(|s| !matches!(s.id.as_str(), "rd" | "hq" | "archives"))
             .any(|s| {
-                s.root.iter().any(|p| {
+                s.root_contents().any(|p| {
                     self.unknown_prize(p)
                         && (!rd
                             || self.remote_denial(s, p) > 0.

@@ -343,6 +343,8 @@ fn two_private_two_card_breaches_count_only_authorized_accesses_even_without_cap
                     (
                         Cause::Rule(Rule::Access),
                         Fact::Accessed {
+                            origin: None,
+                            bottom: false,
                             card: Source::from(card),
                             direct: false,
                             from: "rd".into(),

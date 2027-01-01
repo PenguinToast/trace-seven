@@ -51,6 +51,9 @@ impl<'a> Menu<'a> {
             v.access_total,
         )
             .hash(&mut h);
+        if let Some(origin) = v.access_origin {
+            origin.hash(&mut h);
+        }
         if let Some(r) = &v.run {
             (&r.server, r.position, &r.ice, r.credits, &r.source_handle).hash(&mut h);
         }

@@ -303,7 +303,7 @@ impl Seat<'_> {
                 continue;
             }
             let remote = !matches!(site.id.as_str(), "hq" | "rd");
-            let staged = remote && site.root.is_empty();
+            let staged = remote && site.root_slots().is_empty();
             let kits = self.kits(index, tools, pool, staged, max_bank);
             let Some(current) = kits.first() else {
                 continue;
@@ -662,7 +662,7 @@ impl Seat<'_> {
     }
 
     fn steal_prices(&self, site: &Server) -> Vec<(f64, i64, i64, i64)> {
-        let actual = site.root.iter().find_map(|f| {
+        let actual = site.root_contents().find_map(|f| {
             f.print()
                 .or_else(|| self.memory.knowledge.known_root(&f.uid))
                 .filter(|id| id.card().kind == Kind::Agenda)

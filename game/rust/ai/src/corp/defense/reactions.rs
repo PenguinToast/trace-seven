@@ -72,7 +72,7 @@ impl Seat<'_> {
     fn expendable_ice(&self, uid: Option<&str>) -> bool {
         self.view.servers.iter().any(|s| {
             remote(s)
-                && !s.root.iter().any(agenda)
+                && !s.root_contents().any(agenda)
                 && s.ice
                     .iter()
                     .any(|ice| ice.rezzed && uid.is_none_or(|uid| ice.uid == uid))
@@ -100,7 +100,10 @@ impl Seat<'_> {
             return false;
         }
         let site = self.server(&run.server);
-        let Some(target) = site.root.iter().find(|p| Some(&p.uid) == a.card.as_ref()) else {
+        let Some(target) = site
+            .root_contents()
+            .find(|p| Some(&p.uid) == a.card.as_ref())
+        else {
             return false;
         };
         let due = crate::prizes::Taxes::default().steal_cost(

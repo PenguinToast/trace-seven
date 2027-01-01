@@ -26,7 +26,7 @@ impl Stock {
         let mut staged = 0.;
         for site in &s.view.servers {
             slots = slots.checked_sub(closing::reserved_slots(s, site))?;
-            if let [p] = site.root.as_slice()
+            if let [p] = site.root_slots()
                 && site.id.starts_with("remote")
                 && s.unknown_prize(p)
                 && p.counters.advancement > 0
@@ -81,7 +81,7 @@ impl Contest {
             (id.card().kind == Kind::Agenda).then_some(())?;
             s.continued_stake(site, id)
         };
-        let weight = if matches!(site.id.as_str(), "rd" | "hq") && site.root.is_empty() {
+        let weight = if matches!(site.id.as_str(), "rd" | "hq") && site.root_slots().is_empty() {
             // A later HQ sample contains only the original hidden
             // slots. Do not count R&D draws again in the new hand.
             let share = if site.id == "hq" {
@@ -100,7 +100,7 @@ impl Contest {
             };
             share / stock.slots.max(1) as f64
         } else if site.id.starts_with("remote") {
-            let [root] = site.root.as_slice() else {
+            let [root] = site.root_slots() else {
                 return None;
             };
             if s.faceup_tags(site) > 0 || passage::installs_during_passage(site) {

@@ -432,7 +432,7 @@ impl Seat<'_> {
         if !self.arrival_succeeds(&site.id)
             || self.view.run.is_some()
             || site.ice.iter().any(|p| !p.rezzed)
-            || site.root.iter().any(|p| !p.suppressed)
+            || site.root_contents().any(|p| !p.suppressed)
         {
             return None;
         }

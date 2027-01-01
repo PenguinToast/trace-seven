@@ -26,7 +26,7 @@ impl Seat<'_> {
             .servers
             .iter()
             .filter(|s| s.id != site.id)
-            .flat_map(|s| &s.root)
+            .flat_map(Server::root_contents)
             .find(|p| {
                 !p.suppressed
                     && fee(p) <= cash

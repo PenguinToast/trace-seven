@@ -63,7 +63,7 @@ impl Seat<'_> {
         }
         let available = self.clicks > 0
             && self.view.servers.iter().filter(|s| remote(s)).any(|s| {
-                s.root
+                s.root_slots()
                     .iter()
                     .all(|p| printed(p).is_some_and(|f| f.kind == Kind::Upgrade))
                     && self.guard(s, self.credits).stop
@@ -71,7 +71,11 @@ impl Seat<'_> {
         if remains
             && wins
             && available
-            && !self.view.servers.iter().any(|s| s.root.iter().any(agenda))
+            && !self
+                .view
+                .servers
+                .iter()
+                .any(|s| s.root_contents().any(agenda))
         {
             return Some(take(38));
         }
@@ -190,7 +194,7 @@ impl Seat<'_> {
         if id.card().kind != Kind::Agenda || self.level != ARCHITECT {
             return None;
         }
-        let sites = || self.view.servers.iter().flat_map(|s| &s.root);
+        let sites = || self.view.servers.iter().flat_map(|s| s.root_contents());
         // Give up a repeatable draw ability only to move a vulnerable
         // prize into the safer pile. Smart timing offers a free
         // recycler on approach to Archives or to its own server.
@@ -289,7 +293,7 @@ impl Seat<'_> {
                 .view
                 .servers
                 .iter()
-                .flat_map(|s| &s.root)
+                .flat_map(|s| s.root_contents())
                 .any(|p| p.id == Some(id))
         {
             return 0;

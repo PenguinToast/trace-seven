@@ -22,8 +22,7 @@ fn tutor(id: PrintId) -> bool {
         .any(|fx| matches!(fx, Effect::Corp(CorpEffect::OptionalSearchNonAgenda)))
 }
 fn protects_prize(s: &Server) -> bool {
-    s.root
-        .iter()
+    s.root_contents()
         .any(|p| p.id.is_some_and(|id| id.card().kind == Kind::Agenda))
 }
 impl Seat<'_> {
@@ -41,16 +40,15 @@ impl Seat<'_> {
     /// leaves the root. A search is valuable even without a lethal
     /// follow-up, but preserve a win already funded by the score.
     fn local_score_rez(&self, score: &Offer) -> Option<usize> {
-        let s = self
-            .view
-            .servers
-            .iter()
-            .find(|s| s.root.iter().any(|p| Some(&p.uid) == score.card.as_ref()))?;
+        let s = self.view.servers.iter().find(|s| {
+            s.root_contents()
+                .any(|p| Some(&p.uid) == score.card.as_ref())
+        })?;
         let mut fallback = None;
         for (index, a) in self.view.offers.iter().enumerate() {
             if a.kind != OfferKind::Rez
                 || !legal(a)
-                || !s.root.iter().any(|p| Some(&p.uid) == a.card.as_ref())
+                || !s.root_contents().any(|p| Some(&p.uid) == a.card.as_ref())
             {
                 continue;
             }
@@ -62,7 +60,7 @@ impl Seat<'_> {
                         .view
                         .servers
                         .iter()
-                        .flat_map(|s| &s.root)
+                        .flat_map(Server::root_contents)
                         .any(|p| p.rezzed && p.id == Some(id))
             {
                 continue;
@@ -105,7 +103,8 @@ impl Seat<'_> {
                 a.kind == OfferKind::Rez
                     && a.id.is_some_and(relocates)
                     && self.view.servers.iter().any(|s| {
-                        protects_prize(s) && !s.root.iter().any(|p| Some(&p.uid) == a.card.as_ref())
+                        protects_prize(s)
+                            && !s.root_contents().any(|p| Some(&p.uid) == a.card.as_ref())
                     })
             });
         }
@@ -166,7 +165,7 @@ impl Seat<'_> {
                 .view
                 .servers
                 .iter()
-                .flat_map(|s| &s.root)
+                .flat_map(Server::root_contents)
                 .filter_map(|p| p.id)
                 .flat_map(|id| effects(id, Event::Scored))
                 .any(|e| {
@@ -199,11 +198,10 @@ impl Seat<'_> {
             }
         }
         if relocates(id) {
-            let mut answers = self
-                .view
-                .servers
-                .iter()
-                .filter(|s| protects_prize(s) && !s.root.iter().any(|p| p.uid == focus.uid));
+            let mut answers =
+                self.view.servers.iter().filter(|s| {
+                    protects_prize(s) && !s.root_contents().any(|p| p.uid == focus.uid)
+                });
             if let Some(yes) = a.answer {
                 return Some(if yes == answers.next().is_some() {
                     130
@@ -224,7 +222,7 @@ impl Seat<'_> {
                 .view
                 .servers
                 .iter()
-                .flat_map(|s| &s.root)
+                .flat_map(Server::root_contents)
                 .filter(|p| !p.suppressed)
                 .filter_map(|p| p.id)
                 .flat_map(|id| effects(id, Event::Scored))

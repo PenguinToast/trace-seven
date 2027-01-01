@@ -237,7 +237,7 @@ impl Menu<'_> {
                 offer
                     .card
                     .as_deref()
-                    .and_then(|uid| self.slot_of(uid))
+                    .and_then(|uid| self.recorded_slot(uid))
                     .or_else(|| {
                         (offer.card_pick || offer.kind == OfferKind::Select)
                             .then(|| self.pick_slot(i))
@@ -301,7 +301,7 @@ impl Menu<'_> {
             Some(Print {
                 id: p.id?,
                 uid: if distinguish {
-                    self.slot_of(&p.uid)
+                    self.recorded_slot(&p.uid)
                 } else {
                     None
                 },

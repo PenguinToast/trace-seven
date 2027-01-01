@@ -2971,12 +2971,7 @@ impl Game {
                     cards::selection::RunnerPile::TakeProgram(count),
                 )?;
             }
-            Effect::DrawThenBottom(n) => {
-                if self.runner_draw_limit() > 0 {
-                    self.runner_state.bottom_after_draw = Some(source);
-                    self.draw(Runner, n as usize)?;
-                }
-            }
+            Effect::DrawThenBottom(n) => self.draw_then_bottom(source, usize::from(n))?,
             Effect::ChooseFiringOrder => return Err("Missing firing order prompt"),
             Effect::ClaimAndTrash => self.ask(Runner, Runner, source, effect)?,
             Effect::InstallRevealedTop(top) => {
@@ -3824,11 +3819,10 @@ impl Game {
                         public: None,
                     },
                 );
-                if matches!(draw, Effect::BottomBeforeSharedDraw(_)) {
-                    self.shared_draw_into_hand(count.into())?;
-                } else {
-                    self.draw_into_hand(Runner, count.into())?;
-                }
+                self.finish_filtered_draw(
+                    count.into(),
+                    matches!(draw, Effect::BottomBeforeSharedDraw(_)),
+                )?;
             }
             (Effect::OptionalDraw(n), Action::Answer(true)) => self.draw(owner, n.into())?,
             (Effect::OptionalPower(n), Action::Answer(true)) => self.add_power(source, n)?,

@@ -56,7 +56,7 @@ impl PublicCards {
                 result.add(p);
             }
         }
-        let installed = || v.servers.iter().flat_map(|s| s.ice.iter().chain(&s.root));
+        let installed = || v.servers.iter().flat_map(|s| s.rows());
         match side {
             Side::Corp => {
                 for p in installed() {

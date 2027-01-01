@@ -4,8 +4,7 @@ use super::*;
 
 fn speculative(v: &Observation, name: &str) -> bool {
     v.servers.iter().find(|s| s.id == name).is_some_and(|site| {
-        site.root
-            .iter()
+        site.root_contents()
             .all(|f| f.print().is_none() && f.counters.advancement == 0)
     })
 }

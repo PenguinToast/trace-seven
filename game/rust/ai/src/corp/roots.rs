@@ -9,8 +9,7 @@ impl Seat<'_> {
         let Some(id) = action.id else { return 0 };
         let Some(d) = definition(id) else { return 0 };
         let Some(source) = self.view.servers.iter().find_map(|site| {
-            site.root
-                .iter()
+            site.root_contents()
                 .find(|p| Some(&p.uid) == action.card.as_ref())
         }) else {
             return 0;
@@ -64,12 +63,17 @@ impl Seat<'_> {
                 && self.clicks >= clicks.max(1)
                 && first > clicks
                 && !self.view.offers.iter().any(|a| a.kind == OfferKind::Score)
-                && !self.view.servers.iter().flat_map(|s| &s.root).any(|p| {
-                    p.rezzed
-                        && !p.suppressed
-                        && p.id == action.id
-                        && payout.amount(p.counters.credit) > clicks
-                })
+                && !self
+                    .view
+                    .servers
+                    .iter()
+                    .flat_map(|s| s.root_contents())
+                    .any(|p| {
+                        p.rezzed
+                            && !p.suppressed
+                            && p.id == action.id
+                            && payout.amount(p.counters.credit) > clicks
+                    })
                 && !self.breaks_reserve(after + first, None)
             {
                 return self.income_priority(action, d);

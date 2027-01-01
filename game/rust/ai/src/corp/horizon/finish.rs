@@ -20,9 +20,7 @@ impl Seat<'_> {
         let room = start.room;
         let guard = self.coverage_with(room, i64::MAX / 2, change);
         let total = room
-            .ice
-            .iter()
-            .chain(&room.root)
+            .corp_installations()
             .chain(start.layer)
             .map(defense::fee)
             .sum::<i64>();
@@ -88,7 +86,7 @@ impl Seat<'_> {
                 .view
                 .servers
                 .iter()
-                .any(|s| s.root.iter().any(agenda) || s.ice.iter().any(forfeit))
+                .any(|s| s.root_contents().any(agenda) || s.ice.iter().any(forfeit))
         {
             return None;
         }

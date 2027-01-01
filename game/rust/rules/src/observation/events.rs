@@ -70,12 +70,13 @@ impl HqChanges {
                 }
                 return;
             }
-            // Access messages for HQ include root upgrades.
-            Accessed { card, from, .. }
-                if from == "hq" && card.print.card().kind != Kind::Upgrade =>
-            {
-                HqChange::Seen(card.print)
-            }
+            // A hosted ice in HQ's root is installed. An upgrade accessed
+            // from the hand really is hand evidence. Neither kind decides.
+            Accessed {
+                card,
+                origin: Some(crate::run::AccessOrigin::Hand),
+                ..
+            } => HqChange::Seen(card.print),
             ToHand { card, public, .. }
             | Returned {
                 card,

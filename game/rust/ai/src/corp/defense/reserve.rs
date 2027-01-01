@@ -18,7 +18,7 @@ impl Seat<'_> {
             if protecting.is_some_and(|lane| lane.id == room.id) {
                 continue;
             }
-            let Some(target) = room.root.iter().find(|p| agenda(*p)) else {
+            let Some(target) = room.root_contents().find(|p| agenda(*p)) else {
                 continue;
             };
             let advance = left(target);
@@ -138,7 +138,7 @@ impl Seat<'_> {
                 .view
                 .servers
                 .iter()
-                .flat_map(|s| &s.root)
+                .flat_map(Server::root_contents)
                 .any(|p| p.uid != asset.uid && p.id == asset.id && p.rezzed && !p.suppressed)
     }
 }

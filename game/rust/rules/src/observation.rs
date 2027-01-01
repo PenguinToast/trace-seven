@@ -143,6 +143,11 @@ pub struct Observation {
     #[serde(skip)]
     pub active_lockdown: Option<PrintId>,
     pub access_server: Option<String>,
+    /// Only a disclosed, open access has an origin. The card's new
+    /// location during a reaction does not identify where it was accessed.
+    /// Keep the v1 policy encoding and historical positions unchanged.
+    #[serde(skip)]
+    pub access_origin: Option<AccessOrigin>,
     pub access_index: usize,
     pub access_total: Option<usize>,
     pub run_bottom_access: bool,
@@ -263,7 +268,7 @@ pub struct RunCharge {
     pub first_basic: i64,
 }
 
-pub use crate::run::{AccessScope, StealLimits};
+pub use crate::run::{AccessOrigin, AccessScope, StealLimits};
 
 #[derive(Clone, Default, Debug, Hash, PartialEq, serde::Serialize)]
 pub struct Player {
@@ -352,6 +357,13 @@ pub struct Player {
 }
 
 impl Observation {
+    /// An ordinary, indexed access can contribute to the observed top of
+    /// R&D. Its index counts the entire breach, including root cards.
+    pub fn indexed_rd(&self) -> bool {
+        self.access_origin
+            .is_some_and(|o| o.indexed_rd(self.access_total, self.run_bottom_access))
+    }
+
     /// Walk every installed copy once, including hosted programs and Corp
     /// installs. A holding or a condition is not an installed card. Keep
     /// the seat's masks intact, even for children of a known card.
@@ -365,32 +377,44 @@ impl Observation {
         self.servers.iter().flat_map(Server::rows)
     }
 
+    /// The public attachment of this installation. Use its observer's
+    /// host print to constrain a hidden candidate, never the live card.
+    pub fn hosted_installation(&self, card: &Card) -> Option<simulation::Attachment<'_>> {
+        card.hosted_side?;
+        self.attachments()
+            .find(|a| a.installed && a.card.uid == card.uid)
+    }
+
+    /// Card kind and protecting position differ for hosted ice. Skip
+    /// targets whose ice status the viewer cannot establish.
+    pub fn corp_targets<'a>(&'a self, site: &'a Server) -> impl Iterator<Item = (&'a Card, bool)> {
+        use crate::Kind;
+        site.ice
+            .iter()
+            .map(|p| (p, true))
+            .chain(site.root_contents().filter_map(|p| {
+                let ice = if let Some(id) = p.id.or(p.seen_id) {
+                    id.card().kind == Kind::Ice
+                } else if p.hosted_side.is_some() {
+                    let a = self.hosted_installation(p)?;
+                    if a.permits_corp_kind(Kind::Ice) && a.permits_corp_kind(Kind::Asset) {
+                        return None;
+                    }
+                    a.permits_corp_kind(Kind::Ice)
+                } else {
+                    false
+                };
+                Some((p, ice))
+            }))
+    }
+
     /// Count observable ice for a proposed rez. A hidden installation
     /// on a known ice-only host identifies its kind, never its print.
     pub fn other_unrezzed_ice(&self, except: &str) -> usize {
         self.servers
             .iter()
-            .flat_map(|s| {
-                s.ice.iter().chain(s.root.iter().flat_map(|host| {
-                    let ice_only = host
-                        .id
-                        .or(host.seen_id)
-                        .and_then(crate::definition)
-                        .is_some_and(|d| {
-                            d.modifiers
-                                .iter()
-                                .any(|m| matches!(m, trace7_cards::Modifier::HostIceSubtype(_)))
-                        });
-                    host.hosted.iter().filter(move |p| {
-                        p.hosted_condition.is_none()
-                            && p.hosted_side == Some(Side::Corp)
-                            && p.id
-                                .or(p.seen_id)
-                                .map_or(ice_only, |id| id.card().kind == crate::Kind::Ice)
-                    })
-                }))
-            })
-            .filter(|p| !p.rezzed && p.uid != except)
+            .flat_map(|s| self.corp_targets(s))
+            .filter(|(p, ice)| *ice && !p.rezzed && p.uid != except)
             .count()
     }
 
@@ -485,6 +509,42 @@ pub struct Server {
 }
 
 impl Server {
+    /// Occupancy, authored positions and projections which move an entire
+    /// subtree use the direct slots. An access sees all root contents.
+    pub fn root_slots(&self) -> &[Card] {
+        &self.root
+    }
+
+    fn root_entry_mut(&mut self, uid: &str) -> Option<(&mut Vec<Card>, usize)> {
+        fn find<'a>(cards: &'a mut Vec<Card>, uid: &str) -> Option<(&'a mut Vec<Card>, usize)> {
+            if let Some(index) = cards.iter().position(|p| p.uid == uid) {
+                return Some((cards, index));
+            }
+            cards.iter_mut().find_map(|p| find(&mut p.hosted, uid))
+        }
+        if uid.is_empty() || !self.root_contents().any(|p| p.uid == uid) {
+            return None;
+        }
+        find(&mut self.root, uid)
+    }
+
+    /// Change an installed counter in a forecast without conflating
+    /// an attachment with the host's position in the root.
+    pub fn root_installation_mut(&mut self, uid: &str) -> Option<&mut Card> {
+        let (cards, index) = self.root_entry_mut(uid)?;
+        cards.get_mut(index)
+    }
+
+    /// Remove precisely this installation and its children when pricing
+    /// a hypothetical withdrawal or trash. A child need not occupy a slot.
+    pub fn remove_root_installation(&mut self, uid: &str) -> bool {
+        let Some((cards, index)) = self.root_entry_mut(uid) else {
+            return false;
+        };
+        cards.remove(index);
+        true
+    }
+
     /// Top-level entries only, in the same order as the board-wide traversal.
     pub fn rows(&self) -> impl DoubleEndedIterator<Item = &Card> + Clone {
         self.ice.iter().chain(&self.root)
@@ -492,16 +552,20 @@ impl Server {
 
     /// Root membership follows the hosted installation tree. Only its
     /// top level supplies visible root slots.
-    pub fn root_contents(&self) -> impl Iterator<Item = &Card> {
-        self.root
-            .iter()
-            .flat_map(|p| p.installed_tree(None))
+    pub fn root_contents(&self) -> impl DoubleEndedIterator<Item = &Card> + Clone {
+        self.root_slots().iter().flat_map(Card::corp_subtree)
+    }
+
+    /// All Corp installations here, including hosted ice that does not
+    /// protect this server. Runner attachments never supply Corp effects.
+    pub fn corp_installations(&self) -> impl DoubleEndedIterator<Item = &Card> + Clone {
+        self.installations()
             .filter(|p| p.hosted_side != Some(Side::Runner))
     }
 
     /// Installed children contribute ongoing effects at this site even
     /// though only their ancestors occupy a server slot.
-    pub(crate) fn installations(&self) -> impl Iterator<Item = &Card> {
+    pub(crate) fn installations(&self) -> impl DoubleEndedIterator<Item = &Card> + Clone {
         self.rows().flat_map(|p| p.installed_tree(None))
     }
 
@@ -650,6 +714,12 @@ pub struct Card {
 }
 
 impl Card {
+    /// All installations lost by the Corp if this host leaves play.
+    pub fn corp_subtree(&self) -> impl DoubleEndedIterator<Item = &Card> + Clone {
+        self.installed_tree(None)
+            .filter(|p| p.hosted_side != Some(Side::Runner))
+    }
+
     /// Include the host itself. Server occupancy and protection use only
     /// the direct entries in root and ice, never this traversal.
     fn installed_tree(

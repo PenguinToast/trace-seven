@@ -180,7 +180,12 @@ impl Seat<'_> {
             || c.deck <= 3
             || !c.scored.iter().any(agenda)
             || !self.hand.iter().any(agenda)
-            || self.view.servers.iter().flat_map(|s| &s.root).any(agenda)
+            || self
+                .view
+                .servers
+                .iter()
+                .flat_map(Server::root_contents)
+                .any(agenda)
         {
             return None;
         }
@@ -192,8 +197,7 @@ impl Seat<'_> {
         if !remote(room)
             || room.ice.is_empty()
             || room
-                .root
-                .iter()
+                .root_contents()
                 .any(|p| printed(p).is_none_or(|f| f.kind != Kind::Upgrade))
         {
             return None;
@@ -216,14 +220,7 @@ impl Seat<'_> {
             piles.reserve(slot, points);
         }
         let rez = self.guard(room, i64::MAX / 2).paid;
-        if rez
-            != room
-                .ice
-                .iter()
-                .chain(&room.root)
-                .map(defense::fee)
-                .sum::<i64>()
-        {
+        if rez != room.corp_installations().map(defense::fee).sum::<i64>() {
             return None;
         }
         let launches = self

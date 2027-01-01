@@ -97,6 +97,7 @@ fn a_blind_estimate_counts_only_private_agendas_and_the_winning_share() {
         ["breaking_news"]
     );
     v.phase = "access";
+    v.access_origin = Some(trace7_rules::observation::AccessOrigin::Installed);
     v.focus = Some(Seen {
         uid: v.servers[s].root[0].uid.clone(),
         id: Some(id("project_junebug").unwrap()),
@@ -104,6 +105,7 @@ fn a_blind_estimate_counts_only_private_agendas_and_the_winning_share() {
     });
     t.memory.knowledge.observe(&v, ARCHITECT, true);
     v.phase = "action";
+    v.access_origin = None;
     v.focus = None;
     assert!(read(&t, &v).remote_forecast(&v.servers[s]).is_none());
 }
@@ -229,6 +231,7 @@ fn only_a_known_mandatory_draw_and_paid_clicks_can_accelerate_the_score() {
         access.phase = "access";
         access.run = Some(Default::default());
         access.access_server = Some("rd".into());
+        access.access_origin = Some(trace7_rules::observation::AccessOrigin::Deck);
         access.access_total = Some(known.len());
         t.memory = Memory::default();
         for (i, name) in known.iter().enumerate() {

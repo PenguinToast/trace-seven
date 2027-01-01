@@ -192,10 +192,10 @@ impl<'a> Board<'a> {
                 site,
                 &[
                     0,
-                    s.root.len() as i32,
+                    s.root_slots().len() as i32,
                     s.ice.len() as i32,
-                    s.root.iter().filter(|c| c.id.is_none()).count() as i32,
-                    s.root
+                    s.root_slots().iter().filter(|c| c.id.is_none()).count() as i32,
+                    s.root_slots()
                         .iter()
                         .map(|f| f.counters.advancement)
                         .max()
@@ -214,7 +214,7 @@ impl<'a> Board<'a> {
             if let Some(r) = run {
                 b.rows[server as usize - 1][27] = r.ice_ahead as i32;
             }
-            for (zone, pile) in [(15, &s.ice), (16, &s.root)] {
+            for (zone, pile) in [(15, s.ice.as_slice()), (16, s.root_slots())] {
                 for (j, f) in pile.iter().enumerate() {
                     b.face(
                         seat,

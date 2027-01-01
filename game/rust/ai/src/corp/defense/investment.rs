@@ -202,7 +202,9 @@ impl Seat<'_> {
         {
             return None;
         }
-        if site.root.iter().any(agenda) || !v.servers.iter().any(|s| s.root.iter().any(agenda)) {
+        if site.root_contents().any(agenda)
+            || !v.servers.iter().any(|s| s.root_contents().any(agenda))
+        {
             return None;
         }
         let start = self.balances();
@@ -286,7 +288,7 @@ impl Seat<'_> {
         if pay.no_spend
             && !pass.no_spend
             && !held
-            && site.root.iter().any(agenda)
+            && site.root_contents().any(agenda)
             && self.scoring_guard(site, pay, self.credits).stop
         {
             return 160;
@@ -353,7 +355,7 @@ impl Seat<'_> {
         }
         if self.level == ARCHITECT {
             let prize = objective.is_some()
-                || !site.root.is_empty()
+                || !site.root_slots().is_empty()
                 || self.theft_risk(site) && !run.no_access && !run.no_steal
                 || run.source.is_some()
                 || self.successful_run_income(&site.id) > 0
@@ -438,8 +440,8 @@ impl Seat<'_> {
         if on_rez || live.peek().is_none() || !live.all(|row| row.passage == Passage::EndRun) {
             return false;
         }
-        let [gate] = site.root.as_slice() else {
-            return site.root.is_empty();
+        let [gate] = site.root_slots() else {
+            return site.root_slots().is_empty();
         };
         if gate.rezzed || gate.suppressed {
             return false;
@@ -508,9 +510,7 @@ impl Seat<'_> {
             return Some(0);
         };
         let (site, target) = self.view.servers.iter().find_map(|s| {
-            s.ice
-                .iter()
-                .chain(&s.root)
+            s.corp_installations()
                 .find(|p| p.uid == *uid)
                 .map(|p| (s, p))
         })?;
@@ -520,7 +520,7 @@ impl Seat<'_> {
         let price = i64::from(printed(target)?.cost.unwrap_or_default());
         let threatened = self.view.servers.iter().any(|s| {
             let current = s.id == run.server;
-            if !current && (self.view.runner.clicks < 2 || !s.root.iter().any(agenda)) {
+            if !current && (self.view.runner.clicks < 2 || !s.root_contents().any(agenda)) {
                 return false;
             }
             s.ice
@@ -528,7 +528,7 @@ impl Seat<'_> {
                 .take(if current { run.position } else { s.ice.len() })
                 .any(|p| self.lock_matters(s, p, target, lock.subtype, current))
         });
-        let exposed = price > self.credits && site.root.iter().any(agenda);
+        let exposed = price > self.credits && site.root_contents().any(agenda);
         if (!threatened && price > 0)
             || (exposed && site.id != run.server && self.hq_risk(None, 1).1 == 0.)
         {

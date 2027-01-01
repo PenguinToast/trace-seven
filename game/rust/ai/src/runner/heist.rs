@@ -111,8 +111,7 @@ impl Seat<'_> {
         {
             return false;
         }
-        site.root
-            .iter()
+        site.root_contents()
             .filter(|p| p.print().is_none() && self.memory.knowledge.known_root(&p.uid).is_none())
             .any(|p| p.counters.advancement > grip.min(self.view.runner.limit))
     }
@@ -212,7 +211,7 @@ impl Seat<'_> {
         // A checked asset stays face down. Reserve the last click for
         // the return run and base the price on that copy's known print.
         for site in &self.view.servers {
-            let [asset] = site.root.as_slice() else {
+            let [asset] = site.root_slots() else {
                 continue;
             };
             if !site.ice.is_empty() || self.raid_threat(asset).is_none() {

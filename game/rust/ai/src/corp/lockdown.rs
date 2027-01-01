@@ -27,7 +27,7 @@ impl Seat<'_> {
             "rd" => self.rd_risk(draws)?,
             name => {
                 let archives = name == "archives";
-                let cards = if archives { &corp.discard } else { &site.root };
+                let cards = self.visible_access_pool(site);
                 let mut value = 0;
                 let mut hit = false;
                 for card in cards {

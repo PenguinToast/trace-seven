@@ -32,7 +32,7 @@ impl Seat<'_> {
         self.view.servers.iter().any(|site| {
             if matches!(site.id.as_str(), "rd" | "hq" | "archives")
                 || !site.ice.is_empty()
-                || site.root.iter().any(|p| p.print().is_none())
+                || site.root_contents().any(|p| p.print().is_none())
                 || site_tolls(site).next().is_some()
             {
                 return false;
@@ -54,7 +54,7 @@ impl Seat<'_> {
             cards: self.hand.len() as i64,
             ..Default::default()
         };
-        for p in site.root.iter().filter(|p| !p.suppressed) {
+        for p in site.root_contents().filter(|p| !p.suppressed) {
             if rules(p).is_some_and(|d| d.modifiers.contains(&Modifier::TrashRequired))
                 && let Some(purchase) = self.purchase(p, true, true, funds)
             {
@@ -214,7 +214,7 @@ impl Seat<'_> {
             }
             "archives" => return self.view.corp.discard.iter().any(|p| test(p, false)),
             _ => {
-                if site.root.iter().any(|p| test(p, true)) {
+                if site.root_contents().any(|p| test(p, true)) {
                     return true;
                 }
                 self.hidden_prize_slot(site)
@@ -278,7 +278,7 @@ impl Seat<'_> {
             }
         }
         let archives = self.server("archives");
-        (archives.ice.is_empty() && archives.root.is_empty() && v.corp.discard.is_empty())
+        (archives.ice.is_empty() && archives.root_slots().is_empty() && v.corp.discard.is_empty())
             .then(|| launch("archives"))
             .flatten()
     }
@@ -310,7 +310,7 @@ impl Seat<'_> {
                         .as_deref()
                         .is_some_and(|s| !matches!(s, "rd" | "hq" | "archives"))
             })
-            || !v.servers.iter().any(|s| s.root.iter().any(agenda))
+            || !v.servers.iter().any(|s| s.root_contents().any(agenda))
         {
             return None;
         }
@@ -388,7 +388,7 @@ impl Seat<'_> {
                 continue;
             }
             let site = self.server(name);
-            if !site.root.is_empty() || site.ice.iter().any(|p| !p.rezzed) {
+            if !site.root_slots().is_empty() || site.ice.iter().any(|p| !p.rezzed) {
                 continue;
             }
             for (i, a) in v.offers.iter().enumerate() {
@@ -537,7 +537,7 @@ impl Seat<'_> {
                 return None;
             }
             let site = self.server(server);
-            if !site.ice.is_empty() || !site.root.is_empty() || cost(offer) != 0 {
+            if !site.ice.is_empty() || !site.root_slots().is_empty() || cost(offer) != 0 {
                 return None;
             }
             let budget = Budget {
@@ -584,15 +584,14 @@ impl Seat<'_> {
             || ahead == 0
             || ahead > site.ice.len()
             || !matches!(site.id.as_str(), "hq" | "rd")
-            || !site.root.is_empty()
+            || !site.root_slots().is_empty()
             || run.source.is_some()
             || run.temporary
             || self.memory.runs.goal.is_some()
             || near_win(&v.runner, 3)
-            || !v
-                .servers
-                .iter()
-                .any(|s| !matches!(s.id.as_str(), "hq" | "rd" | "archives") && !s.root.is_empty())
+            || !v.servers.iter().any(|s| {
+                !matches!(s.id.as_str(), "hq" | "rd" | "archives") && !s.root_slots().is_empty()
+            })
         {
             return false;
         }

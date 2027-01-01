@@ -15,7 +15,7 @@ impl Seat<'_> {
     pub(in crate::corp) fn cover_repeated_access(&self) -> Option<(usize, f64, f64)> {
         if !self.shared_hard_policy()
             || self.clicks <= 0
-            || self.view.servers.iter().any(|s| s.root.iter().any(agenda))
+            || self.view.servers.iter().any(|s| s.root_contents().any(agenda))
             // Leave the race for a final score to the window planner.
             || self.hand.iter().any(|p| {
                 agenda(p) && printed(p).and_then(|f| f.points)
@@ -302,7 +302,11 @@ impl Seat<'_> {
             || self.credits < 5
             || score >= 7.5
             || self.hand.len() as i64 > c.limit
-            || self.view.servers.iter().any(|s| s.root.iter().any(agenda))
+            || self
+                .view
+                .servers
+                .iter()
+                .any(|s| s.root_contents().any(agenda))
             || !self.hand.iter().any(|p| {
                 p.id.and_then(|id| prize(id, false))
                     .is_some_and(|n| n >= self.needed())
@@ -375,7 +379,11 @@ impl Seat<'_> {
     pub(in crate::corp) fn exposes_hq(&self) -> bool {
         if self.opponent.is_none()
             || self.hand.iter().filter(agenda).count() < 2
-            || self.view.servers.iter().any(|s| s.root.iter().any(agenda))
+            || self
+                .view
+                .servers
+                .iter()
+                .any(|s| s.root_contents().any(agenda))
         {
             return false;
         }

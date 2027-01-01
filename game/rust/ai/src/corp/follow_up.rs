@@ -69,8 +69,7 @@ impl Seat<'_> {
         );
         let extra = (guard.toll - self.successful_run_income(&site.id)).max(0);
         let counters = site
-            .root
-            .iter()
+            .root_contents()
             .find(|p| p.id == Some(agenda))
             .map_or(0, |p| p.counters.advancement);
         let Some(due) = self.contest_quote(site, guard, agenda, funds - guard.paid, counters)
@@ -138,7 +137,7 @@ impl Seat<'_> {
                 .view
                 .servers
                 .iter()
-                .any(|site| site.root.iter().any(agenda))
+                .any(|site| site.root_contents().any(agenda))
         {
             return None;
         }

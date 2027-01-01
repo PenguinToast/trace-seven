@@ -17,7 +17,7 @@ pub(in crate::native) use legacy::catalog;
 pub(super) use legacy::legacy_question;
 #[cfg(test)]
 mod locations;
-pub(super) mod menu;
+pub(in super::super) mod menu;
 mod payment;
 use super::super::plan::{self, Choice as BoardChoice};
 #[cfg(test)]

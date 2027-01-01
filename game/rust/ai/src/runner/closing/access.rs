@@ -20,7 +20,7 @@ impl Reserve {
         Self {
             ice: site.ice.iter().filter(unknown).count(),
             upgrades: site
-                .root
+                .root_slots()
                 .iter()
                 .filter(unknown)
                 .filter(|p| seat.memory.knowledge.known_root(&p.uid).is_none())
@@ -106,7 +106,7 @@ pub(super) fn next_hit(
 impl Breach<'_> {
     fn collect(mut self, site: &Server, corp: &Player, width: usize) -> Option<Vec<Row>> {
         let mut unknown = None;
-        for card in &site.root {
+        for card in site.root_contents() {
             let advances = card.counters.advancement;
             if let Some(print) = card.id.or(card.seen_id) {
                 self.path.push(Face { print, advances });
@@ -420,6 +420,17 @@ impl Seat<'_> {
         }
         breach.held = held.into_iter().collect();
         for s in &v.servers {
+            // Reservations below represent one free content slot, upgrades
+            // and unrestricted ice. A hidden child can be restricted to
+            // a subtype or share a host with more than one content card.
+            // Leave these estimates to the host-aware simulation.
+            if s.root_contents().any(|p| {
+                p.hosted_side.is_some()
+                    && p.print().is_none()
+                    && memory.known_root(&p.uid).is_none()
+            }) {
+                return None;
+            }
             // A remembered guard is no longer a blind reservation,
             // but its particular copy still cannot appear in the pile.
             for id in s
@@ -464,7 +475,7 @@ impl Seat<'_> {
         // The enumerator handles at most one covered root. A remembered
         // title is already outside the pool. If only its type is known,
         // sample upgrades so the breach still includes their effects.
-        if let Some(p) = site.root.iter().find(|p| p.print().is_none())
+        if let Some(p) = site.root_contents().find(|p| p.print().is_none())
             && !self.unknown_prize(p)
         {
             breach.remembered_root = memory.known_root(&p.uid);

@@ -147,7 +147,9 @@ impl CorpInstruction {
             Event::TrashedOwnRezzed if window == Event::CorpCardTrashedByRunner => {
                 g.matches_trigger(&g.corp.identity, self.event)
             }
-            Event::OutsideSpent => g
+            // Only the per-turn allowance can change here. Printed
+            // subject conditions were already checked at the draw.
+            Event::OutsideSpent | Event::CorpCardDrawn => g
                 .piece(self.source)
                 .is_some_and(|p| g.matches_trigger(p, self.event)),
             _ => true,

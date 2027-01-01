@@ -22,14 +22,6 @@ fn break_question(g: &Game, question: Message) -> Message {
     }
 }
 
-fn contest_handle(g: &Game, p: &Piece) -> String {
-    if g.anonymous_contest(p) {
-        "access".into()
-    } else {
-        g.handle(p)
-    }
-}
-
 pub fn psi_result(g: &Game, p: crate::psi::Resolution) -> Option<Value> {
     let rule = definition(p.template)?.psi?;
     let text = if p.corp == p.runner {
@@ -336,7 +328,7 @@ fn current_reaction(g: &Game, seat: Side, v: &mut DecisionView) {
             {
                 let same = Message::from_text(rule.same, Some(p.id));
                 let other = Message::from_text(rule.different, Some(p.id));
-                let uid = contest_handle(g, p);
+                let uid = g.contest_handle(p);
                 v.psi_bid = json!({
                     "id":p.id.name(), "uid":uid,
                     "matchMessage":same.fields, "differMessage":other.fields,
@@ -377,7 +369,7 @@ fn current_reaction(g: &Game, seat: Side, v: &mut DecisionView) {
                 let mut info = trace_info(
                     trace,
                     p.id,
-                    contest_handle(g, p),
+                    g.contest_handle(p),
                     bid.base,
                     crate::trace::link(g, bid),
                 );

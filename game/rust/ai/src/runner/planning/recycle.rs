@@ -270,14 +270,19 @@ impl Seat<'_> {
         recurring_loss
             || self.view.runner.draw_limit.is_some()
             || self.start_damage() > 0
-            || self.view.servers.iter().flat_map(|s| &s.root).any(|p| {
-                p.rezzed
-                    && !p.suppressed
-                    && p.id.is_some_and(|id| {
-                        effects(id, Event::InstalledTrashedByRunner)
-                            .any(|e| matches!(e, Effect::Damage(_, n) if n>0))
-                    })
-            })
+            || self
+                .view
+                .servers
+                .iter()
+                .flat_map(|s| s.root_contents())
+                .any(|p| {
+                    p.rezzed
+                        && !p.suppressed
+                        && p.id.is_some_and(|id| {
+                            effects(id, Event::InstalledTrashedByRunner)
+                                .any(|e| matches!(e, Effect::Damage(_, n) if n>0))
+                        })
+                })
             || self.opponent.is_some_and(|list| {
                 list.keys()
                     .any(|id| definition(*id).is_some_and(|d| d.steal_requirement.net() > 0))

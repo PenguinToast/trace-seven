@@ -63,7 +63,7 @@ impl Seat<'_> {
             "hq" if self.first_hq_bonus() => 30,
             "hq" => 18,
             "archives" => 0,
-            _ if site.root.iter().any(|p| p.counters.advancement > 0) => 30,
+            _ if site.root_contents().any(|p| p.counters.advancement > 0) => 30,
             _ => 10,
         }
     }

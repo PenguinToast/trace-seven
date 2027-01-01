@@ -245,7 +245,7 @@ impl Seat<'_> {
                 // One copy covers a future root. Further copies have
                 // no independent payoff on a board with no targets.
                 || self.replaces_with_remote_access(a.id)
-                    && self.view.servers.iter().all(|site|site.root.is_empty())
+                    && self.view.servers.iter().all(|site|site.root_slots().is_empty())
                 || d.breaker.is_some_and(|b| {
                     b.payment == BreakPayment::Credits && !b.trash_after_run() && d.bypass.is_none()
                 }))
@@ -1277,20 +1277,16 @@ impl Seat<'_> {
                 use trace7_rules::{cards::selection::BoardCard, observation::Orientation};
                 let ready = self.view.servers.iter().any(|site| {
                     let remote = !matches!(site.id.as_str(), "hq" | "rd" | "archives");
-                    site.ice
-                        .iter()
-                        .map(|p| (p, true))
-                        .chain(site.root.iter().map(|p| (p, false)))
-                        .any(|(p, ice)| {
-                            let faceup = p.rezzed || p.orientation == Some(Orientation::Faceup);
-                            (t.filter)(BoardCard {
-                                print: p.id,
-                                ice,
-                                remote,
-                                rezzed: p.rezzed,
-                                faceup,
-                            })
+                    self.view.corp_targets(site).any(|(p, ice)| {
+                        let faceup = p.rezzed || p.orientation == Some(Orientation::Faceup);
+                        (t.filter)(BoardCard {
+                            print: p.id,
+                            ice,
+                            remote,
+                            rezzed: p.rezzed,
+                            faceup,
                         })
+                    })
                 });
                 if !ready {
                     return 0;

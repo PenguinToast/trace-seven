@@ -762,7 +762,7 @@ impl Seat<'_> {
             .servers
             .iter()
             .filter(|s| !location.fresh() || s.id != location.room().id)
-            .flat_map(|s| &s.root)
+            .flat_map(Server::root_contents)
             .filter(|p| !p.suppressed)
             .filter_map(|p| p.archive_recovery)
             .filter(|r| {
@@ -891,7 +891,11 @@ impl Seat<'_> {
     pub(super) fn recover_agenda(&self) -> Option<plans::Award> {
         if self.level != ARCHITECT
             || self.view.runner.scored.is_empty()
-            || self.view.servers.iter().any(|s| s.root.iter().any(agenda))
+            || self
+                .view
+                .servers
+                .iter()
+                .any(|s| s.root_contents().any(agenda))
         {
             return None;
         }
@@ -947,7 +951,7 @@ impl Seat<'_> {
             .view
             .servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(Server::root_contents)
             .filter(|p| !p.suppressed)
             .filter_map(|p| {
                 let cap = recycle::capacity(rules(p)?)?;
@@ -1033,7 +1037,10 @@ impl Seat<'_> {
                 copies: left(target),
             })
         }
-        for p in site.root.iter().filter(|p| !p.rezzed && discount(p) > 0) {
+        for p in site
+            .root_contents()
+            .filter(|p| !p.rezzed && discount(p) > 0)
+        {
             let index = self.offer(OfferKind::Rez, p);
             let price = index.map_or_else(|| defense::fee(p), |i| cost(&acts[i]));
             if index.is_some() || price > self.credits || installing && self.view.phase == "choice"
@@ -1059,7 +1066,7 @@ impl Seat<'_> {
             .view
             .servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(Server::root_contents)
             .filter(|p| !p.suppressed)
         {
             let Some(d) = rules(p) else { continue };
@@ -1108,7 +1115,7 @@ impl Seat<'_> {
                 }
             }
         }
-        for p in &site.root {
+        for p in site.root_contents() {
             if let Some(quote) =
                 local_placement(p, location.from_hand() || self.view.corp.installed_hq)
             {
@@ -1248,13 +1255,13 @@ impl Seat<'_> {
                 Move::FundedPlacement(mode.amount, mode.income)
             } else if remotes::placement(d) {
                 let occupied = self.protected_rooms() + usize::from(extra_protected);
-                let fills = installing && !site.ice.is_empty() && site.root.is_empty();
+                let fills = installing && !site.ice.is_empty() && site.root_slots().is_empty();
                 let mut discount = self
                     .view
                     .servers
                     .iter()
                     .filter(|s| !(installing && s.id == site.id))
-                    .flat_map(|s| &s.root)
+                    .flat_map(Server::root_contents)
                     .filter(|asset| remotes::first_double_discount(asset, false));
                 let active = discount.clone().any(|p| p.rezzed);
                 let setup = (!active)
@@ -1414,7 +1421,7 @@ impl Seat<'_> {
                 continue;
             };
             let site = self.server(name);
-            if site.root.is_empty() {
+            if site.root_slots().is_empty() {
                 // Some payouts depend on filling a protected remote.
                 // All other empty rooms with the same fee are equivalent.
                 let quoted = &mut empty[usize::from(!site.ice.is_empty())];
@@ -1423,8 +1430,11 @@ impl Seat<'_> {
                 }
                 *quoted = Some(cost(offer));
             } else if !install::vacant(site)
-                && (site.root.iter().any(agenda)
-                    || !site.root.iter().any(|p| local_placement(p, true).is_some()))
+                && (site.root_slots().iter().any(agenda)
+                    || !site
+                        .root_slots()
+                        .iter()
+                        .any(|p| local_placement(p, true).is_some()))
             {
                 continue;
             }
@@ -1461,7 +1471,7 @@ impl Seat<'_> {
     ) -> Option<bool> {
         let location = if install {
             Location::Hand(site, None)
-        } else if site.root.iter().any(|card| card.uid == p.uid) {
+        } else if site.root_contents().any(|card| card.uid == p.uid) {
             Location::Board(site)
         } else {
             Location::Granted(site)
@@ -1568,7 +1578,7 @@ impl Seat<'_> {
                     .view
                     .servers
                     .iter()
-                    .flat_map(|s| &s.root)
+                    .flat_map(Server::root_contents)
                     .filter(|p| !p.rezzed && Self::first_agenda_hit(p).is_some())
                     .find_map(|p| self.offer(OfferKind::Rez, p))
             {
@@ -1616,7 +1626,10 @@ impl Seat<'_> {
         }
         let site = location.room();
         let discount = if location.fresh() {
-            site.root.iter().filter(|p| p.rezzed).map(discount).sum()
+            site.root_contents()
+                .filter(|p| p.rezzed)
+                .map(discount)
+                .sum()
         } else {
             0
         };
@@ -1811,7 +1824,7 @@ impl Seat<'_> {
         }
         let mut search = Search {
             frontier,
-            fills_room: location.fresh() && site.root.is_empty(),
+            fills_room: location.fresh() && site.root_slots().is_empty(),
             seat: self,
             target: p,
             installing,
@@ -1871,7 +1884,7 @@ impl Seat<'_> {
         self.view
             .servers
             .iter()
-            .flat_map(|s| s.root.iter().filter(agenda).map(move |p| (p, Some(s))))
+            .flat_map(|s| s.root_contents().filter(agenda).map(move |p| (p, Some(s))))
             .chain(self.hand.iter().filter(agenda).map(|p| (p, None)))
             .filter_map(|(p, s)| self.finish_into(p, s, None, frontier.as_deref_mut()))
             .fold(None, |best, line| {
@@ -1887,7 +1900,7 @@ impl Seat<'_> {
                     let (threat, reward) = self
                         .hand
                         .iter()
-                        .chain(self.view.servers.iter().flat_map(|s| &s.root))
+                        .chain(self.view.servers.iter().flat_map(Server::root_contents))
                         .find(|p| p.uid == candidate.target)
                         .map_or((false, 0), |p| {
                             (
@@ -1973,9 +1986,9 @@ impl Seat<'_> {
             .view
             .servers
             .iter()
-            .filter(|s| remote(s) && !s.root.iter().any(agenda))
+            .filter(|s| remote(s) && !s.root_contents().any(agenda))
         {
-            for grid in site.root.iter().filter(|p| !p.rezzed) {
+            for grid in site.root_contents().filter(|p| !p.rezzed) {
                 let reduction = discount(grid);
                 if reduction <= 0 {
                     continue;
@@ -2029,7 +2042,11 @@ impl Seat<'_> {
     fn prepare_local_score(&self) -> Option<usize> {
         if self.level != ARCHITECT
             || self.view.corp.deck == 0
-            || self.view.servers.iter().any(|s| s.root.iter().any(agenda))
+            || self
+                .view
+                .servers
+                .iter()
+                .any(|s| s.root_contents().any(agenda))
         {
             return None;
         }
@@ -2055,12 +2072,12 @@ impl Seat<'_> {
                     self.view
                         .servers
                         .iter()
-                        .find_map(|s| Some((s, s.root.iter().find(|p| &p.uid == uid)?)))?
+                        .find_map(|s| Some((s, s.root_contents().find(|p| &p.uid == uid)?)))?
                 };
                 if !remote(room)
                     || !install::vacant(room)
                     || printed(source)?.kind != Kind::Upgrade
-                    || held && room.root.iter().any(|p| p.id == source.id)
+                    || held && room.root_contents().any(|p| p.id == source.id)
                 {
                     return None;
                 }
@@ -2072,7 +2089,7 @@ impl Seat<'_> {
                                 .view
                                 .servers
                                 .iter()
-                                .flat_map(|s| &s.root)
+                                .flat_map(Server::root_contents)
                                 .any(|p| p.id == source.id) =>
                     {
                         0
@@ -2140,7 +2157,7 @@ impl Seat<'_> {
                 .servers
                 .iter()
                 .filter(|s| remote(s) && install::vacant(s))
-                .any(|s| s.root.iter().any(|p| discount(p) > 0))
+                .any(|s| s.root_contents().any(|p| discount(p) > 0))
         {
             return None;
         }

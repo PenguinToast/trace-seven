@@ -273,7 +273,8 @@ impl Drain {
                 // for both. A derezzed route must open outside HQ.
                 let opens = seat.view.servers.iter().any(|s| {
                     (s.id == "rd"
-                        || !matches!(s.id.as_str(), "hq" | "archives") && !s.root.is_empty())
+                        || !matches!(s.id.as_str(), "hq" | "archives")
+                            && !s.root_slots().is_empty())
                         && s.ice.iter().any(|p| !p.rezzed)
                 });
                 if left.corp == 0 && amount >= 3 && clicks >= 2 && left.cash >= 5 && opens {

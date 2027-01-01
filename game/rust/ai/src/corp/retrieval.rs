@@ -175,7 +175,12 @@ impl Seat<'_> {
         let early = (need - 3).max(0);
         if remaining <= 0
             || self.hand.iter().any(agenda)
-            || locked && self.view.servers.iter().any(|s| s.root.iter().any(agenda))
+            || locked
+                && self
+                    .view
+                    .servers
+                    .iter()
+                    .any(|s| s.root_contents().any(agenda))
             || site.ice.is_empty()
             || early > clicks.min(cash)
         {
@@ -197,7 +202,11 @@ impl Seat<'_> {
     /// are no reason to spend the recovery.
     fn returned_accelerator(&self, id: PrintId, first: usize) -> i64 {
         if !self.hand.iter().any(agenda)
-            && !self.view.servers.iter().any(|s| s.root.iter().any(agenda))
+            && !self
+                .view
+                .servers
+                .iter()
+                .any(|s| s.root_contents().any(agenda))
         {
             return 0;
         }
@@ -228,8 +237,7 @@ impl Seat<'_> {
             .filter(agenda)
             .flat_map(|p| self.scoring_rooms().map(move |room| (p, room, true)));
         let staged = self.view.servers.iter().flat_map(|room| {
-            room.root
-                .iter()
+            room.root_contents()
                 .filter(agenda)
                 .map(move |p| (p, room, false))
         });
@@ -335,7 +343,7 @@ impl Seat<'_> {
                         .view
                         .servers
                         .iter()
-                        .flat_map(|s| &s.root)
+                        .flat_map(Server::root_contents)
                         .any(|p| p.id == Some(id) && id.card().unique)
                 {
                     return 0;

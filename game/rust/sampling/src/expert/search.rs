@@ -51,20 +51,18 @@ fn priority(v: &Observation, a: &Offer) -> i8 {
     let Some(s) = v.servers.iter().find(|s| Some(&s.id) == a.server.as_ref()) else {
         return -1;
     };
-    if s.root
-        .iter()
+    if s.root_contents()
         .any(|p| p.id.is_some_and(|id| id.card().kind == Kind::Agenda))
     {
         7
     } else if s
-        .root
-        .iter()
+        .root_contents()
         .any(|p| p.id.is_none() && p.counters.advancement > 0)
     {
         6
     } else if s.id == "rd" || s.id == "hq" && v.corp.hand_size > 0 {
         4
-    } else if s.root.iter().any(|p| p.id.is_none()) {
+    } else if s.root_contents().any(|p| p.id.is_none()) {
         3
     } else {
         0

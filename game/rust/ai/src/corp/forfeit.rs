@@ -51,10 +51,15 @@ impl Seat<'_> {
             self.view
                 .servers
                 .iter()
-                .flat_map(|s| s.root.iter().map(move |p| (p, Some(s))))
+                .flat_map(|s| s.root_contents().map(move |p| (p, Some(s))))
                 .chain(self.hand.iter().map(|p| (p, None)))
         };
-        let agenda_live = self.view.servers.iter().flat_map(|s| &s.root).any(agenda);
+        let agenda_live = self
+            .view
+            .servers
+            .iter()
+            .flat_map(|s| s.root_contents())
+            .any(agenda);
         let mut best = None;
         for (tool, location) in sources() {
             let Some(face) = printed(tool) else { continue };
@@ -148,7 +153,11 @@ impl Seat<'_> {
 
     fn refund_choice(&self) -> Option<usize> {
         let v = self.view;
-        let cards = || v.servers.iter().flat_map(|s| s.root.iter().chain(&s.ice));
+        let cards = || {
+            v.servers
+                .iter()
+                .flat_map(|s| s.root_contents().chain(&s.ice))
+        };
         let reclaimable = cards()
             .filter(|c| reclaim(c) > 0)
             .max_by_key(|c| reclaim(c));
@@ -171,15 +180,17 @@ impl Seat<'_> {
 
     fn refund_line(&self) -> Option<(usize, Value)> {
         let v = self.view;
-        let cards = || v.servers.iter().flat_map(|s| s.root.iter().chain(&s.ice));
+        let cards = || {
+            v.servers
+                .iter()
+                .flat_map(|s| s.root_contents().chain(&s.ice))
+        };
         let guarded = self
             .server("hq")
-            .root
-            .iter()
+            .root_contents()
             .find(|p| !p.suppressed && crate::tolls::suppresses_success(*p));
         let closed = v.servers.iter().filter(|s| remote(s)).find_map(|s| {
-            s.root
-                .iter()
+            s.root_contents()
                 .find(|p| !p.suppressed && crate::tolls::locks_until_hq(*p))
                 .map(|p| (s, p))
         });
@@ -200,7 +211,7 @@ impl Seat<'_> {
                 }
             };
             let reserve = fee(grid) + fee(upgrade);
-            let staged = closed.and_then(|(site, _)| site.root.iter().find(agenda));
+            let staged = closed.and_then(|(site, _)| site.root_contents().find(agenda));
             let setup = i64::from(guarded.is_none())
                 + i64::from(closed.is_none())
                 + i64::from(staged.is_none());
@@ -324,7 +335,7 @@ impl Seat<'_> {
                     .view
                     .servers
                     .iter()
-                    .flat_map(|s| &s.root)
+                    .flat_map(|s| s.root_contents())
                     .filter(|p| agenda(*p) && left(p) > 0)
                     .filter_map(|p| Some((pick(p)?, p)))
                     .max_by_key(|(_, p)| worth(p))

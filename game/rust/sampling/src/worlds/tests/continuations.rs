@@ -548,6 +548,87 @@ fn a_late_current_cannot_turn_the_next_encounter_back_into_the_first() {
 }
 
 #[test]
+fn reconstruction_checks_the_capacity_of_the_complete_rig_in_either_order() {
+    for seat in [Corp, Runner] {
+        for occupied in [0, 1] {
+            let mut chips = [json!("netchip"), json!("netchip")];
+            chips[occupied] = json!({"id":"netchip","hosted":["garrote"]});
+            let (mut g, lists) = position(seat, json!([]), json!([]), json!(chips));
+            let (v, worlds, _) = sample(&mut g, &lists);
+            for w in worlds {
+                let branch = w.branch(&v).unwrap();
+                let card = branch.view.attachments().next().unwrap();
+                assert_eq!(card.host, branch.view.rig[occupied].uid);
+                assert_eq!(card.card.id, Some(id("garrote").unwrap()));
+                assert_eq!(branch.view.runner.memory, v.runner.memory);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_tenma_exchange_moves_a_live_bioroid_to_an_existing_host_in_every_world() {
+    let (mut g, lists) = position(
+        Corp,
+        json!([]),
+        json!([
+            {"id":"remote1","root":[{"id":"tenma_line","rezzed":true}]},
+            {"id":"rd","root":[{"id":"awakening_center","rezzed":true,"hosted":[{"id":"eli_1_0","rezzed":true}]}]},
+            {"id":"hq","ice":[{"id":"mother_goddess","rezzed":true}]}
+        ]),
+        json!([]),
+    );
+    play(&mut g, "ability", Some("tenma_line"), None);
+    play(&mut g, "select", Some("mother_goddess"), None);
+    let (v, worlds, _) = sample(&mut g, &lists);
+    for w in worlds {
+        let branch = w.branch(&v).unwrap();
+        assert_eq!(
+            branch.view.attachments().next().unwrap().card.id,
+            Some(id("mother_goddess").unwrap())
+        );
+        assert_eq!(
+            branch.game.server("hq").unwrap().ice[0].id,
+            id("eli_1_0").unwrap()
+        );
+        assert_eq!(branch.view.corp.clicks, 2);
+    }
+}
+
+#[test]
+fn a_hosted_mirror_survives_reconstruction_without_evidence_of_its_previous_donor() {
+    for seat in [Corp, Runner] {
+        for rezzed in [true, false] {
+            let (mut g, lists) = position(
+                seat,
+                json!([]),
+                json!([{"id":"hq","root":[{"id":"awakening_center","rezzed":true,
+                    "hosted":[{"id":"mother_goddess","rezzed":rezzed}]}]}]),
+                json!([]),
+            );
+            let (v, worlds, _) = sample(&mut g, &lists);
+            let attachment = v.attachments().next().unwrap();
+            let mirror = id("mother_goddess").unwrap();
+            assert!(attachment.permits(mirror));
+            assert!(!attachment.permits(id("ice_wall").unwrap()));
+            let visible = (seat == Corp || rezzed).then_some(mirror);
+            assert_eq!(attachment.card.id, visible);
+            for w in worlds {
+                let b = w.branch(&v).unwrap();
+                let restored = b.view.attachments().next().unwrap();
+                assert_eq!(restored.card.id, visible);
+                assert_eq!(restored.card.rezzed, rezzed);
+                let child = b.game.installed().find(|p| p.id == mirror).unwrap();
+                assert_eq!(
+                    b.game.piece(child.host.unwrap()).unwrap().id,
+                    id("awakening_center").unwrap()
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn installed_descendants_rebind_on_both_sides_without_revealing_a_hosted_agenda() {
     for seat in [Corp, Runner] {
         let (mut g, lists) = position(

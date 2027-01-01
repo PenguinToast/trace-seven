@@ -49,10 +49,9 @@ impl From<&Server> for Site {
         Self {
             server: s.id.clone(),
             ice: s.ice.len(),
-            roots: s.root.len(),
+            roots: s.root_contents().count(),
             advancement: s
-                .root
-                .iter()
+                .root_contents()
                 .map(|p| p.counters.advancement)
                 .max()
                 .unwrap_or(0),

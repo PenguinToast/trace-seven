@@ -154,7 +154,7 @@ impl Seat<'_> {
         let held = || {
             self.hand
                 .iter()
-                .chain(self.view.servers.iter().flat_map(|s| &s.root))
+                .chain(self.view.servers.iter().flat_map(Server::root_contents))
                 .filter_map(|c| c.id)
                 .chain(first)
         };
@@ -281,7 +281,7 @@ impl Seat<'_> {
                     .view
                     .servers
                     .iter()
-                    .flat_map(|s| &s.root)
+                    .flat_map(Server::root_contents)
                     .filter(|p| p.id.or(p.seen_id) == Some(id))
                     .count();
                 return Some(

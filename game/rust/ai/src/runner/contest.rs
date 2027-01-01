@@ -99,7 +99,7 @@ impl Forecast {
     /// Risk a possible lethal ambush only when this very card could
     /// decide the game for either side and the Runner can take it.
     pub(super) fn decisive_contest(&self, v: &Observation, site: &Server, after: &Approach) -> f64 {
-        if site.root.len() != 1 || site.root[0].print().is_some() {
+        if site.root_slots().len() != 1 || site.root_slots()[0].print().is_some() {
             return 0.;
         }
         self.prices
@@ -195,7 +195,7 @@ impl Seat<'_> {
         let Some(list) = self.opponent else {
             return ScoreWindow::default();
         };
-        for p in &site.root {
+        for p in site.root_contents() {
             let Some(id) = p
                 .print()
                 .or_else(|| self.memory.knowledge.known_root(&p.uid))
@@ -359,7 +359,7 @@ impl Seat<'_> {
         runner_credits: i64,
         bank: i64,
     ) -> Option<std::rc::Rc<Forecast>> {
-        if site.root.is_empty() || self.opponent.is_none() {
+        if site.root_slots().is_empty() || self.opponent.is_none() {
             return None;
         }
         let price = || {
@@ -379,7 +379,7 @@ impl Seat<'_> {
         let memory = &self.memory.knowledge;
         let placed = self.hidden_prize_counters(site)?;
         let list = self.opponent?;
-        let blind = || site.root.iter().filter(|p| self.unknown_prize(p));
+        let blind = || site.root_slots().iter().filter(|p| self.unknown_prize(p));
         let fresh = blind().any(|p| {
             memory
                 .first_seen(&p.uid)
@@ -558,7 +558,7 @@ impl Seat<'_> {
         after: &Approach,
         funds: access::Funding,
     ) -> i64 {
-        let Some(face) = site.root.iter().find(|p| !p.rezzed) else {
+        let Some(face) = site.root_contents().find(|p| !p.rezzed) else {
             return 0;
         };
         let bank = after.corp_credits;

@@ -267,7 +267,7 @@ impl Pressure {
             draw_cap: v
                 .servers
                 .iter()
-                .flat_map(|s| &s.root)
+                .flat_map(|s| s.root_contents())
                 .filter_map(|p| p.rezzed_text())
                 .filter_map(crate::income::draw_cap)
                 .min()
@@ -435,7 +435,7 @@ impl Seat<'_> {
                 .view
                 .servers
                 .iter()
-                .filter(|q| q.id.starts_with("remote") && !q.root.is_empty())
+                .filter(|q| q.id.starts_with("remote") && !q.root_slots().is_empty())
                 .count();
             let Some(i) = p
                 .sites

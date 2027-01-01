@@ -552,7 +552,7 @@ impl Seat<'_> {
             .view
             .servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(|s| s.root_contents())
             .filter(|p| p.uid != source.uid && !p.suppressed)
             .filter_map(|p| {
                 let (kind, n) = rules(p)?.start_hit(p.counters.advancement)?;
@@ -638,7 +638,7 @@ impl Seat<'_> {
                 .view
                 .servers
                 .iter()
-                .flat_map(|s| s.ice.iter().chain(&s.root))
+                .flat_map(|s| s.corp_installations())
                 .find(|p| Some(&p.uid) == a.card.as_ref() && p.rezzed && !p.suppressed)?;
             rules(card)?.abilities.iter().find_map(|ability| {
                 let Cost::Power(price) = ability.cost else {

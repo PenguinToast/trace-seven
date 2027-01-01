@@ -40,7 +40,7 @@ impl<'a> Pile<'a> {
             tax,
             ..Default::default()
         }];
-        for p in site.root.iter().filter(|p| !p.suppressed) {
+        for p in site.root_contents().filter(|p| !p.suppressed) {
             let Some(id) = p.id else { continue };
             let bid = crate::runner::access_trace::restriction(p)
                 .map_or(0, |base| x.trace_floor(base).max(0));
@@ -568,7 +568,7 @@ impl Seat<'_> {
             || run.source.is_some()
             || pay.stop
             || pay.paid <= pass.paid
-            || !site.root.iter().any(|p| {
+            || !site.root_contents().any(|p| {
                 !p.rezzed
                     && p.id.is_some_and(|id| {
                         SiteTax::from_print(id) != SiteTax::default()

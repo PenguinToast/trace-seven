@@ -388,7 +388,7 @@ impl Seat<'_> {
             .view
             .servers
             .iter()
-            .find(|s| s.root.iter().any(|p| p.uid == first.uid))?;
+            .find(|s| s.root_contents().any(|p| p.uid == first.uid))?;
         let next = self.next_score(site, first, false)?;
         (next.now > 0).then_some(if next.wins { 70 } else { 48 })
     }
