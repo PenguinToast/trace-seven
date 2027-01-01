@@ -64,25 +64,35 @@ fn max_with_install<'a>(
     )
 }
 
-/// A program may count as in the grip for an install while still being
-/// priced from the heap. Multiple permissions offer each physical copy once.
-pub(super) fn grip_sources(g: &Game, offer: Option<GripInstall>) -> impl Iterator<Item = &Piece> {
+/// A play or install from the grip may use another zone without moving
+/// the card into the grip. Keep each physical copy in its original zone
+/// for payment, reactions and disclosure. Searches and grip costs still
+/// inspect the actual hand.
+pub(crate) fn grip_sources(g: &Game, offer: Option<GripInstall>) -> impl Iterator<Item = &Piece> {
     let reinstall = matches!(offer, Some(GripInstall::ReinstallProgram));
-    let factions: Vec<_> = super::bonuses(g)
-        .filter_map(|m| match m {
-            Modifier::HeapProgramFaction(faction) => Some(faction),
-            _ => None,
-        })
-        .collect();
+    let mut factions = Vec::new();
+    let mut hosts = Vec::new();
+    for (source, modifier) in super::modifier_sources(g) {
+        match modifier {
+            Modifier::HeapProgramFaction(faction) => factions.push(faction),
+            Modifier::HeldAsHand => hosts.push(source.uid),
+            _ => {}
+        }
+    }
     let heap = if (!reinstall && factions.is_empty()) || g.heap_locked() {
         &[]
     } else {
         g.runner.discard.as_slice()
     };
-    g.runner.hand.iter().chain(heap.iter().filter(move |p| {
+    let programs = heap.iter().filter(move |p| {
         p.id.card().kind == Kind::Program
             && (reinstall || factions.contains(&p.id.card().faction.as_str()))
-    }))
+    });
+    let held = g
+        .hosted
+        .iter()
+        .filter(move |p| !p.is_condition() && p.host.is_some_and(|uid| hosts.contains(&uid)));
+    g.runner.hand.iter().chain(programs).chain(held)
 }
 
 fn blocked(g: &Game, p: &Piece) -> bool {
@@ -357,10 +367,7 @@ pub(super) fn from_grip(g: &Game) -> impl Iterator<Item = &Piece> {
 
 /// Preview a potential discount without installing it in the live state.
 pub(super) fn discounted_grip(g: &Game, discount: i16) -> impl Iterator<Item = &Piece> {
-    g.runner
-        .hand
-        .iter()
-        .filter(move |p| eligible_with(g, p, discount))
+    grip_sources(g, None).filter(move |p| eligible_with(g, p, discount))
 }
 
 pub(super) fn removable(p: &Piece, removed: &[Uid]) -> bool {
@@ -457,7 +464,10 @@ pub(super) fn granted(
     let from = g.location_before_move(uid);
     g.runner_state
         .select_install(uid, from.clone(), sponsor, follow);
-    if matches!(from, crate::Location::Hand | crate::Location::Discard) {
+    if matches!(
+        from,
+        crate::Location::Hand | crate::Location::Discard | crate::Location::Hosted
+    ) {
         return super::discount::from_pile(g, uid, from, super::discount::Destination::Install);
     }
     let mut incoming = g.take(uid)?;

@@ -59,6 +59,7 @@ pub(crate) fn position(side: Role, phase: &'static str) -> Observation {
         stack: Default::default(),
         run_bottom_access: false,
         pending_run: None,
+        pending_weakening: 0,
         reveals: vec![],
         ordering: false,
         psi_result: None,

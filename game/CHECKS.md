@@ -171,6 +171,30 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Installing during a run · January 1, 2027
+
+The [Bling cases](rust/rules/src/test_support/board/rig_rulings/vantage.rs)
+check an empty grip, a matching copy in the grip, a card hosted elsewhere,
+optional payment and the only affordable installation host. Reopen the
+choice after an earlier installation changes the available cards. The
+43 focused rules cases passed.
+
+The [encounter test](rust/ai/src/runner/fixtures/actions/allocation.rs)
+plays through a tag, an optional Connection install and a paid ice trash.
+With only two credits, the Hard Runner can decline or install for free.
+An extra credit in the pool or on the run lets it pay for both actions.
+In 240 Smart and 80 manual paired deals, changing the Hard Runner or Corp
+separately left every winner unchanged. No game reached the decision limit.
+Three additional deals selected for missed ice removal recovered the
+follow-up. These examples are separate from the comparison.
+
+All 179 focused AI checks passed, including the loop guard. Both release
+bullets appeared under Highlights in all 45 Chromium and 35 WebKit layouts
+using a simulated combined release greeting. The checks opened and closed
+the dialog and reached both bullets, rotating through English and the 12
+translations. After an initial WebKit timeout at 594×368, both full WebKit
+reruns passed, including one with a direct connection to the local server.
+
 ### Translated identity reminders and puzzle controls · December 31, 2026
 
 The [language check](tests/checkLanguages.ts) visits every public identity

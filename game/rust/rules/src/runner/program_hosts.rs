@@ -338,7 +338,13 @@ pub fn destinations<'a>(
     g: &'a Game,
     p: &'a Piece,
 ) -> impl Iterator<Item = (&'a Piece, ProgramHost)> {
-    let enabled = p.host.is_none()
+    // A card held before the install still has its storage host. That
+    // attachment ends when the card moves and cannot fix its destination.
+    let unplaced = p.host.is_none()
+        || g.hosted
+            .iter()
+            .any(|held| held.uid == p.uid && held.host == p.host && !held.is_condition());
+    let enabled = unplaced
         && (matches!(p.id.card().kind, Kind::Program | Kind::Resource) || requires_breaker(p))
         && !modifiers(p).contains(&Modifier::HostIce);
     let hosts = if enabled { &g.rig[..] } else { &[] };

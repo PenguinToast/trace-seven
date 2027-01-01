@@ -1374,6 +1374,35 @@ impl Seat<'_> {
         plan.layer(ice)?
     }
 
+    /// Compare the same current-layer bill before and after an optional
+    /// purchase during a paid ability. Don't reserve for an unfunded plan
+    /// or assume a restricted credit can pay both bills.
+    pub(super) fn strands_encounter(
+        &self,
+        price: i64,
+        paid: &crate::accounts::InstallSpend,
+    ) -> bool {
+        let Some(run) = &self.view.run else {
+            return false;
+        };
+        if self.view.pending_weakening <= 0 {
+            return false;
+        }
+        let Some(mut ice) = run.ice.clone() else {
+            return false;
+        };
+        ice.strength = ice.strength.map(|n| n - self.view.pending_weakening);
+        let Some(pay) = self.encounter_payment(&ice, BreakGoal::Pass) else {
+            return false;
+        };
+        let site = self.server(&run.server);
+        let bill = pay.bill(&ice);
+        let before = self.runner_funds(site);
+        let after = self.with_payment(paid, |s| s.runner_funds(site));
+        bill.ordinary(&before.program) <= before.ordinary
+            && bill.ordinary(&after.program) > after.ordinary - price
+    }
+
     pub(super) fn use_allocation(&self) -> Option<usize> {
         let run = self.view.run.as_ref()?;
         let ice = run.ice.as_ref()?;

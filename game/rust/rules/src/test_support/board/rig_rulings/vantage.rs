@@ -109,6 +109,146 @@ fn bling_hosts_faceup_and_the_same_copy_can_be_played_or_installed_after_restore
     }
 }
 
+fn held(g: &mut Game, host: Uid, print: &str) -> Uid {
+    let card = g.create_copy(id(print).unwrap()).unwrap();
+    let uid = card.uid;
+    g.host_card(card, host, true).unwrap();
+    uid
+}
+
+#[test]
+fn illumination_can_install_only_the_eligible_bling_card_even_with_an_empty_grip() {
+    let mut g = table();
+    let cafe = rig(&mut g, "paules_cafe");
+    let bling = buy(&mut g, "bling");
+    let charm = held(&mut g, bling, "devil_charm");
+    let others = [
+        held(&mut g, cafe, "devil_charm"),
+        held(&mut g, bling, "sure_gamble"),
+        held(&mut g, bling, "botulus"),
+    ];
+    g.runner.credits = 4;
+    cast(&mut g, "illumination");
+    drive(&mut g, |g| g.runner_pending.is_some(), |_, _| None);
+    let mut g = super::super::ice_rows::restore(&g);
+    assert!(g.runner.hand.is_empty());
+    let pick = Action::Runner(runner::Choice::Pick(charm));
+    assert_eq!(
+        g.actions(),
+        [pick.clone(), Action::Runner(runner::Choice::Pass)]
+    );
+    g.apply(pick).unwrap();
+    pass(&mut g);
+    assert_eq!(g.runner.credits, 4);
+    assert!(has(&g.rig, charm));
+    assert_eq!(piece(&g, charm).host, None);
+    assert!(others.into_iter().all(|uid| has(&g.hosted, uid)));
+}
+
+#[test]
+fn bling_keeps_the_granting_cards_restrictions_and_destination() {
+    let mut g = table();
+    g.runner.identity.id = id("barry_baz_wong_tri_maf_veteran").unwrap();
+    let library = rig(&mut g, "london_library");
+    let bling = rig(&mut g, "bling");
+    let program = held(&mut g, bling, "corroder");
+    let hardware = held(&mut g, bling, "devil_charm");
+    let pick = Action::Runner(runner::Choice::Pick(hardware));
+    g.trigger(g.runner.identity.uid, Event::IceRezzed).unwrap();
+    g.settle().unwrap();
+    assert_eq!(
+        g.actions(),
+        [pick.clone(), Action::Runner(runner::Choice::Pass)]
+    );
+    g.apply(pick).unwrap();
+    settle(&mut g);
+    assert_eq!(g.runner.credits, 29);
+    assert_eq!(piece(&g, hardware).host, None);
+    activate(&mut g, library);
+    play(&mut g, |g, m| target(g, m, program));
+    assert_eq!(piece(&g, program).host, Some(library));
+    assert_eq!(g.runner.credits, 29);
+}
+
+#[test]
+fn bling_does_not_prevent_a_program_install_on_the_only_affordable_host() {
+    let mut g = table();
+    let daemon = rig(&mut g, "dhegdheer");
+    let bling = buy(&mut g, "bling");
+    let program = held(&mut g, bling, "corroder");
+    g.runner.credits = 2;
+    cast(&mut g, "mass_install");
+    let pick = Action::Runner(runner::Choice::Pick(program));
+    assert!(g.actions().contains(&pick));
+    g.apply(pick).unwrap();
+    let mut g = super::super::ice_rows::restore(&g);
+    let destination = Action::Runner(runner::Choice::Host(daemon));
+    assert_eq!(g.actions(), [destination.clone()]);
+    g.apply(destination).unwrap();
+    assert_eq!(piece(&g, program).host, Some(daemon));
+    assert_eq!(g.runner.credits, 0);
+    assert!(!has(&g.hosted, program));
+}
+
+#[test]
+fn illumination_reopens_bling_after_a_free_install_and_funds_only_the_chosen_copy() {
+    use super::super::ice_rows::restore;
+    use runner::Choice::{Pass, Pick};
+
+    let mut g = table();
+    let bank = rig(&mut g, "paladin_poemu");
+    let host = buy(&mut g, "bling");
+    g.piece_mut(bank).unwrap().credits = 1;
+    g.manual_funding[Runner as usize] = true;
+    let held = top(&mut g, "the_twinning");
+    let grip = add(&mut g, "the_twinning");
+    let first = add(&mut g, "bookmark");
+    let event = cast(&mut g, "illumination");
+    let choosing = |g: &Game| matches!(g.runner_pending, Some(runner::Pending::Discount { source, .. }) if source == event);
+    drive(&mut g, choosing, |_, _| None);
+    let pick = |uid| Action::Runner(Pick(uid));
+    let stop = Action::Runner(Pass);
+    assert_eq!(g.actions(), [pick(first), pick(grip), stop.clone()]);
+    g.apply(pick(first)).unwrap();
+    drive(&mut g, choosing, |_, m| prefer(m, Answer(true)));
+    assert_eq!(piece(&g, held).host, Some(host));
+    assert_eq!(g.actions(), [pick(grip), pick(held), stop.clone()]);
+    let pool = g.runner.credits;
+    let clicks = g.runner.clicks;
+    let mut declined = restore(&g);
+    declined.apply(stop.clone()).unwrap();
+    pass(&mut declined);
+    assert_eq!(piece(&declined, held).host, Some(host));
+    assert_eq!(declined.runner.credits, pool);
+    assert_eq!(piece(&declined, bank).credits, 1);
+    for (mut branch, spend) in [(restore(&g), 1), (g, 0)] {
+        branch.apply(pick(held)).unwrap();
+        assert_eq!(piece(&branch, held).host, Some(host));
+        assert!(has(&branch.runner.hand, grip));
+        assert_eq!(branch.runner.credits, pool);
+        assert_eq!(piece(&branch, bank).credits, 1);
+        if spend == 1 {
+            branch = restore(&branch);
+        }
+        branch.begin_recording();
+        branch.apply(Action::Funding(spend)).unwrap();
+        assert_eq!(branch.actions(), [pick(grip), stop.clone()]);
+        assert!(has(&branch.rig, held));
+        assert!(piece(&branch, held).host.is_none());
+        assert!(!has(&branch.hosted, held));
+        assert!(has(&branch.runner.hand, grip));
+        assert_eq!(branch.runner.credits, pool - 2 + spend);
+        assert_eq!(piece(&branch, bank).credits, 1 - spend);
+        assert_eq!(branch.runner.clicks, clicks);
+        assert!(branch.activity().events.iter().any(|e| matches!(
+            e.fact, Occurrence::Installed { card, from: crate::Location::Hosted, .. } if card.uid == held
+        )));
+        branch.apply(stop.clone()).unwrap();
+        pass(&mut branch);
+        assert_eq!(branch.runner.credits, pool - 2 + spend);
+    }
+}
+
 #[test]
 fn bling_ignores_activation_cost_and_hosted_steelskin_is_not_trashed_from_grip() {
     ruling!(bling_install_payments);

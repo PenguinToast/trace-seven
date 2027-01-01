@@ -145,6 +145,10 @@ pub struct Observation {
     /// A destination or toll awaiting the Runner. The previous run may
     /// still be visible when its result enables this follow-up.
     pub pending_run: Option<trace7_cards::Run>,
+    /// Runner-only forecast during a cost reaction. Keep the actual ice
+    /// strength, legal menu and saved loop-detection hashes unchanged.
+    #[serde(skip)]
+    pub pending_weakening: i64,
     pub run_events: Vec<RunEvent>,
     pub run_event_count: u64,
     pub corp_shuffles: u64,

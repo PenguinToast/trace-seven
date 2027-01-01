@@ -1033,6 +1033,11 @@ impl Game {
             access_index: access.map_or(0, |(_, index, _)| index),
             access_total: access.and_then(|(_, _, total)| total),
             pending_run,
+            pending_weakening: if seat == Runner && self.runner_pending.is_some() {
+                self.pending_weakening()
+            } else {
+                0
+            },
             run_bottom_access: self.run.as_ref().is_some_and(|r| r.bottom_access()),
             // A question can interrupt a run while multiple triggers remain.
             // Only the order decision itself lacks a single source.

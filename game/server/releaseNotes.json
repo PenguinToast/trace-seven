@@ -3067,5 +3067,19 @@
       "After you reinstall IT Department, its new power counters no longer increase earlier ice boosts.",
       "When installing several cards in one server, you can now finish the installs even if another ability replaces the first card."
     ]
+  },
+  {
+    "id": "hard-runner-ice-removal",
+    "title": "Hard Runner ice removal",
+    "changes": [
+      "The Hard Runner now keeps enough credits to trash ice when taking a tag lets it install a Connection first."
+    ]
+  },
+  {
+    "id": "installing-cards-from-bling",
+    "title": "Installing cards from Bling",
+    "changes": [
+      "When an ability lets you install a card from your grip, you can now choose eligible cards hosted on Bling."
+    ]
   }
 ]
