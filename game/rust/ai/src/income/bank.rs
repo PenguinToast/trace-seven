@@ -135,7 +135,7 @@ impl Seat<'_> {
     pub(crate) fn resource_denial(&self, p: &Seen, fee: i64) -> Option<i64> {
         let id = p.id?;
         if id.card().kind != Kind::Resource
-            || !p.hosted.is_empty()
+            || p.has_active_children()
             || p.suppressed
             || p.orientation == Some(trace7_rules::observation::Orientation::Facedown)
         {
@@ -149,7 +149,7 @@ impl Seat<'_> {
     pub(crate) fn remaining_bank_value(&self, p: &Seen) -> Option<i64> {
         // Only a live source has a known remaining balance. Leave the
         // uncertain cost of opening a hidden asset to the normal bid.
-        if !p.rezzed || !p.hosted.is_empty() || p.suppressed {
+        if !p.rezzed || p.has_active_children() || p.suppressed {
             return None;
         }
         let id = p.print()?;

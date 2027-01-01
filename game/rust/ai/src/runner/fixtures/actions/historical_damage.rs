@@ -169,6 +169,36 @@ fn spend_armor_before_trashing_the_entire_grip_and_sanctuary() {
 }
 
 #[test]
+fn an_informant_leaves_the_agenda_slot_available_until_the_critic_uses_it() {
+    let mut p = listed_position(
+        json!({"corp":{"hand":["napd_contract","mca_informant"]},"runner":{"credits":3},"rig":["film_critic"]}),
+        &[("napd_contract", 1), ("mca_informant", 1)],
+    );
+    let host = p.game.rig[0].uid;
+    let slot = p
+        .game
+        .corp
+        .hand
+        .iter()
+        .position(|p| p.id.name() == "mca_informant")
+        .unwrap();
+    let condition = p.game.corp.hand.remove(slot);
+    p.game.attach_condition(condition, host).unwrap();
+    let available = |p: &Pilot| {
+        let v = p.observe();
+        Seat::new(&v, &p.memory, p.context()).empty_agenda_host()
+    };
+    assert!(available(&p));
+    attack(&mut p, "hq");
+    assert!(
+        p.game
+            .stored_cards(host)
+            .any(|p| p.id.name() == "napd_contract")
+    );
+    assert!(!available(&p));
+}
+
+#[test]
 fn host_the_unaffordable_agenda_then_take_an_immediate_winning_steal() {
     let mut p = listed_position(
         json!({"corp":{"hand":["napd_contract","napd_contract"]},"runner":{"credits":3},"rig":["film_critic"]}),

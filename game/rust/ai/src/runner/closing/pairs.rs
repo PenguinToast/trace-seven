@@ -602,7 +602,7 @@ impl Seat<'_> {
         let grip = self.hand.len() as i64;
         if inner.iter().any(|p| {
             !p.rezzed
-                || !p.hosted.is_empty()
+                || p.has_active_children()
                 || self.native_break(p, self.breaks_needed(p)).is_some()
                 || !p
                     .subs

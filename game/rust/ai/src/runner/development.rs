@@ -30,7 +30,7 @@ pub(super) fn expendable(card: &Seen) -> bool {
         cards::{Event, effects},
         observation::Orientation,
     };
-    if !card.hosted.is_empty() || card.stored_count > 0 {
+    if card.has_active_children() || card.stored_count > 0 {
         return false;
     }
     if card.orientation == Some(Orientation::Facedown) {
@@ -104,7 +104,7 @@ impl Seat<'_> {
         let Some(p) = self.rig().find(|p| p.uid == uid) else {
             return false;
         };
-        if !p.hosted.is_empty() || p.stored_count != 0 {
+        if p.has_active_children() || p.stored_count != 0 {
             return false;
         }
         let Some(d) = rules(p) else { return false };
@@ -593,7 +593,7 @@ impl Seat<'_> {
             .filter_map(|(i, o)| {
                 let host = self
                     .rig()
-                    .find(|p| p.held.iter().any(|q| Some(&q.uid) == o.card.as_ref()))?;
+                    .find(|p| p.stored_cards().any(|q| Some(&q.uid) == o.card.as_ref()))?;
                 let discount =
                     trace7_rules::cards::effects(host.id?, trace7_rules::cards::Event::TurnStarted)
                         .find_map(|e| match e {

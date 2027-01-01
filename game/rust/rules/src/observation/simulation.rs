@@ -361,7 +361,7 @@ impl Observation {
                     host: &host.uid,
                     host_print: host.id.or(host.seen_id),
                     card,
-                    installed: card.hosted_condition.is_none(),
+                    installed: true,
                 })
                 .chain(host.held.iter().map(move |card| Attachment {
                     host: &host.uid,

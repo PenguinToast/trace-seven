@@ -482,7 +482,7 @@ pub struct AccessFunding {
 impl AccessFunding {
     pub(crate) fn quotes(g: &Game, source: &Piece, d: &trace7_cards::Definition) -> Box<[Self]> {
         use trace7_cards::{Central, Event};
-        let host = if d.storage.is_some() && g.hosted.iter().any(|p| p.host == Some(source.uid)) {
+        let host = if d.storage.is_some() && g.hosts_corp_card(source.uid) {
             trace7_cards::effects(source.id, Event::HqBreach).find_map(|step| {
                 if let Effect::ExtraAccessForHost { cost, count } = step {
                     Some((cost, count))

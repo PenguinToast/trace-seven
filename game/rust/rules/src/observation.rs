@@ -677,7 +677,7 @@ pub struct Card {
     pub marked_server: Option<String>,
     /// Server classes excluded by this revealed program's prior use.
     pub blocked_servers: Vec<&'static str>,
-    /// Installed children and active operation conditions only.
+    /// Installed children only, in their physical row order.
     pub hosted: Vec<Card>,
     /// Cards placed on a host without being installed. A facedown back
     /// preserves the slot, but only an authorized seat gets the print.
@@ -714,6 +714,30 @@ pub struct Card {
 }
 
 impl Card {
+    /// Faceup operations attached as conditions on this installation.
+    /// An operation in storage has no effect even if its face is public.
+    pub fn operation_conditions(&self) -> impl Iterator<Item = &Card> + Clone {
+        self.held.iter().filter(|p| {
+            p.hosted_condition.is_some()
+                && p.id
+                    .is_some_and(|id| id.card().kind == crate::Kind::Operation)
+        })
+    }
+
+    /// For evaluating an installation and its modifiers. Portable
+    /// addresses use the physical installed and held rows instead.
+    pub fn active_children(&self) -> impl Iterator<Item = &Card> + Clone {
+        self.hosted.iter().chain(self.operation_conditions())
+    }
+
+    pub fn has_active_children(&self) -> bool {
+        !self.hosted.is_empty() || self.operation_conditions().next().is_some()
+    }
+
+    pub fn stored_cards(&self) -> impl Iterator<Item = &Card> + Clone {
+        self.held.iter().filter(|p| p.hosted_condition.is_none())
+    }
+
     /// All installations lost by the Corp if this host leaves play.
     pub fn corp_subtree(&self) -> impl DoubleEndedIterator<Item = &Card> + Clone {
         self.installed_tree(None)
@@ -728,7 +752,7 @@ impl Card {
     ) -> impl DoubleEndedIterator<Item = &Card> + Clone {
         fn collect<'a>(host: &'a Card, removed: Option<&str>, children: &mut Vec<&'a Card>) {
             for child in &host.hosted {
-                if child.hosted_condition.is_none() && removed != Some(&child.uid) {
+                if removed != Some(&child.uid) {
                     children.push(child);
                     collect(child, removed, children);
                 }

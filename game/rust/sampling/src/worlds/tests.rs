@@ -191,7 +191,7 @@ fn hidden_storage_obeys_the_public_host_rule_before_drawing_the_other_hand() {
 #[test]
 fn operation_on_a_runner_resource_consumes_a_corp_registration_slot() {
     for seat in [Corp, Runner] {
-        let (mut g, lists) = position(
+        let (mut g, mut lists) = position(
             seat,
             json!(["mca_informant"]),
             json!([]),
@@ -199,9 +199,22 @@ fn operation_on_a_runner_resource_consumes_a_corp_registration_slot() {
         );
         let operation = g.corp.hand.remove(0);
         g.attach_condition(operation, g.rig[0].uid).unwrap();
+        let mut event = g.runner.hand.remove(0);
+        lists[1].remove(&event.id);
+        event.id = id("on_the_lam").unwrap();
+        lists[1].insert(event.id, 1);
+        g.attach_condition(event, g.rig[0].uid).unwrap();
         let (v, _, branch) = sample(&mut g, &lists);
         for board in [&v, &branch.view] {
-            let operation = &board.rig[0].hosted[0];
+            let host = &board.rig[0];
+            assert!(host.hosted.is_empty());
+            assert_eq!(host.stored_cards().count(), 0);
+            assert_eq!(host.held[0].id, Some(id("on_the_lam").unwrap()));
+            let operation = &host.held[1];
+            assert_eq!(
+                host.operation_conditions().next().unwrap().uid,
+                operation.uid
+            );
             assert_eq!(operation.id, Some(id("mca_informant").unwrap()));
             assert!(operation.hosted_condition.is_some());
             assert_eq!(operation.hosted_side, Some(Corp));

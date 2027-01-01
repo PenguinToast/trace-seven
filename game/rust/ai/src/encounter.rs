@@ -1166,7 +1166,7 @@ impl Seat<'_> {
                 .subs
                 .iter()
                 .any(|r| r.unresolved() && r.passage != Passage::EndRun)
-            || !ice.hosted.is_empty()
+            || ice.has_active_children()
             || rules(ice)?
                 .triggers
                 .iter()

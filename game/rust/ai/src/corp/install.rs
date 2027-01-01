@@ -356,7 +356,10 @@ impl Seat<'_> {
             }
             _ => hold,
         };
-        Some((value + 10 * (card.counters.advancement + card.hosted.len() as i64)).min(150))
+        Some(
+            (value + 10 * (card.counters.advancement + card.active_children().count() as i64))
+                .min(150),
+        )
     }
 
     pub(super) fn installed_loss(&self, site: &Server, card: &Seen) -> Option<i64> {

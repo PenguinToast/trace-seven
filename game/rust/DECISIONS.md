@@ -850,7 +850,11 @@ does both lookup and recording. An opening has full setup locations. The
 acting seat has only its own addressable rows. Count installed children
 then held children under their immediate parent, including identities.
 A hidden back occupies its slot without supplying a print. A held program
-can have a location without being installed.
+can have a location without being installed. Conditions remain in their
+owners’ holding rows. Applying an operation to its host cannot renumber
+a Runner’s event. Anonymous server targets in
+approach and selection commands use the direct ice or root address split
+into three fields. A child cannot be represented as its parent's slot.
 
 Separate the [instruction](rules/src/puzzle/question.rs) from its answers.
 The v2 question uses the current owner and step together with the turn,
@@ -858,9 +862,12 @@ window, focus and occurrence. Declines, targets, prices and the number of
 affordable alternatives belong to the answers. If Archer can now rez by
 trashing a card too, the question stays the same. The chosen forfeit
 must still be available on its own terms. Use only the saved edition
-when matching older scripts. Deploy the reader for these questions and
-held locations before enabling new recordings. For old scripts referencing
-a prompt template, `matches/puzzles/solution/legacy.rs` can still read the
+when matching older scripts. One decision may reach several editions
+in different branches. Record one visit, count each matching address
+separately and test each branch’s own answer and conditions. An ineligible
+branch cannot suppress a valid fallback in another edition. Deploy a
+reader for all editions and held locations before recording new solutions.
+For scripts referencing a prompt template, `matches/puzzles/solution/legacy.rs` reads the
 actor's `promptMessage.key` to locate that question. That adapter also inserts
 an implicit install omitted by older scripts. The answer must still resolve
 against the current menu.

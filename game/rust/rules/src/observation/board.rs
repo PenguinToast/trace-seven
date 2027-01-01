@@ -116,22 +116,9 @@ impl<'a> Projection<'a> {
         }
         if matches!(zone, Zone::Installed | Zone::Scored | Zone::CorpScored) && !g.hosted.is_empty()
         {
-            card.held = self
-                .holdings(p, zone)
-                .filter_map(|child| {
-                    // Active operation text belongs with installed defenders.
-                    // A faceup copy in storage is still an inactive holding.
-                    if installed
-                        && child.hosted_condition.is_some()
-                        && child.id.is_some_and(|id| id.card().kind == Kind::Operation)
-                    {
-                        card.hosted.push(child);
-                        None
-                    } else {
-                        Some(child)
-                    }
-                })
-                .collect();
+            // Keep the actual board order even when a held operation
+            // modifies its host. Ability queries select its text separately.
+            card.held = self.holdings(p, zone).collect();
         }
         if self.visible(p, zone) {
             card.id = Some(p.id);

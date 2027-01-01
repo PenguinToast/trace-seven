@@ -134,7 +134,7 @@ impl Deal {
         let Slot::Copy(mut p) = slot(f, id, serial)? else {
             return None;
         };
-        for child in f.hosted.iter().filter(|c| c.hosted_condition.is_none()) {
+        for child in &f.hosted {
             let print = child
                 .id
                 .or(child.seen_id)
@@ -381,7 +381,7 @@ impl Deal {
                 .iter_mut()
                 .flat_map(|s| s.peers_mut(Some(host)))
                 .chain(g.rig.iter_mut().filter(|p| p.host == Some(host)));
-            for child in f.hosted.iter().filter(|p| p.hosted_condition.is_none()) {
+            for child in &f.hosted {
                 let piece = children.next()?;
                 bind(&mut copies, child, piece)?;
                 piece.runner_seen = child.seen_id.is_some();

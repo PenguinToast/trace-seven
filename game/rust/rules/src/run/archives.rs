@@ -209,11 +209,16 @@ impl Game {
         Ok(())
     }
 
+    pub(crate) fn hosts_corp_card(&self, source: Uid) -> bool {
+        self.held_cards(source)
+            .any(|p| p.id.card().side == Side::Corp)
+    }
+
     pub(crate) fn can_spend_host(&self, source: Uid, cost: i16) -> bool {
         self.rig
             .iter()
             .any(|p| p.uid == source && p.faceup && !self.source_disabled(p))
-            && self.hosted.iter().any(|p| p.host == Some(source))
+            && self.hosts_corp_card(source)
             && self.run.is_some()
             && pay::ability(self, source) >= cost
     }
@@ -251,7 +256,7 @@ impl Game {
             && host.faceup
             && !self.source_disabled(host)
             && !self.declined_in_archives(host.uid, target.uid)
-            && !self.hosted.iter().any(|h| h.host == Some(host.uid))
+            && self.held_cards(host.uid).next().is_none()
             && pay::ability(self, host.uid) >= cost
     }
 

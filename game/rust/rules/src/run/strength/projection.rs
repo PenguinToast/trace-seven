@@ -94,7 +94,7 @@ impl Observation {
             });
         }
         let mut current = base(&ctx)?;
-        for piece in ice.hosted.iter().filter(|p| p.hosted_condition.is_some()) {
+        for piece in ice.operation_conditions() {
             for &m in piece.live_text().into_iter().flat_map(|d| d.modifiers) {
                 current +=
                     i64::from(host_bonus(m, piece.counters.power as i16).unwrap_or_default());

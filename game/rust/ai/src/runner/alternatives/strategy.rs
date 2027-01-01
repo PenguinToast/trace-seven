@@ -361,7 +361,7 @@ impl Seat<'_> {
             return true;
         }
         let Some(d) = rules(p) else { return false };
-        if p.hosted.is_empty()
+        if !p.has_active_children()
             && d.breaker.is_none()
             && d.bypass.is_none()
             && d.modifiers.is_empty()
@@ -375,7 +375,7 @@ impl Seat<'_> {
         }
         let [ability] = d.abilities else { return false };
         let survival = self.projected_install.is_some_and(|q| q.id == p.id);
-        p.hosted.is_empty()
+        !p.has_active_children()
             && d.breaker.is_none()
             && d.bypass.is_none()
             && d.modifiers

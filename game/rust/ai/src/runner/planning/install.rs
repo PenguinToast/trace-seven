@@ -107,8 +107,7 @@ impl Seat<'_> {
         let held = self
             .rig()
             .filter(|host| Self::held_as_hand(host))
-            .flat_map(|host| &host.held)
-            .filter(|p| p.hosted_condition.is_none());
+            .flat_map(Seen::stored_cards);
         self.hand
             .iter()
             .chain(held)

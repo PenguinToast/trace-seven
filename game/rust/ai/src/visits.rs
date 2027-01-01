@@ -291,8 +291,9 @@ fn piece(p: &Seen, renewed: bool, amounts: &mut Vec<i64>, h: &mut DefaultHasher)
     } else {
         (p.counters.advancement, p.counters.virus, p.counters.agenda).hash(h);
     }
-    p.hosted.len().hash(h);
-    for child in &p.hosted {
+    let children = p.active_children();
+    children.clone().count().hash(h);
+    for child in children {
         piece(child, false, amounts, h);
     }
 }

@@ -190,6 +190,12 @@ An unknown hosted agenda uses a hypothesized print and keeps its back in
 the Runner's projection. An existing installation can outlast a host's
 active ability. A new installation still needs an eligible host and room.
 
+Reconstruct installed children, then all holdings in the order visible
+at the table. Conditions retain their own positions even if their text
+changes an installation. The board features still encode installations
+and active operation modifiers in the same positions as before. Storage
+and a Runner condition must not create extra installed-card rows.
+
 Rebind the actions already taken to the new copies. Wage Workers checks
 prior actions on that particular card. Jeeves counts only clicks spent
 while that installation was active, and spending its refund closes the

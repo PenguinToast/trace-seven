@@ -48,7 +48,7 @@ impl Seat<'_> {
         let Some(id) = p.id.filter(|id| id.card().kind == Kind::Asset) else {
             return 0;
         };
-        if !p.hosted.is_empty() {
+        if p.has_active_children() {
             return 0;
         }
         if self.level == ARCHITECT

@@ -56,8 +56,8 @@ impl<'a> Menu<'a> {
         Some(Self {
             game,
             seat,
-            keys: Default::default(),
             write_instructions: super::super::WRITE_INSTRUCTIONS,
+            keys: Default::default(),
         })
     }
     fn actions(&self) -> &[Action] {
@@ -232,11 +232,10 @@ impl Print {
 impl Menu<'_> {
     // An approach names the next, inward ICE. A card hidden from this seat
     // has only a public one-based slot, even in an author's private script.
-    fn approaching(&self) -> Option<(usize, &Card)> {
+    fn approaching(&self) -> Option<&Card> {
         let run = self.seat.run.as_ref()?;
         let server = self.seat.servers.iter().find(|s| s.id == run.server)?;
-        let card = server.ice.get(run.ice_ahead.checked_sub(1)?)?;
-        Some((run.ice_ahead, card))
+        server.ice.get(run.ice_ahead.checked_sub(1)?)
     }
 
     /// Earlier portable moves encoded a whole Runner memory plan as
@@ -564,15 +563,10 @@ impl Menu<'_> {
                     && v.run.as_ref().is_some_and(|r| r.server == *server)
                     && match (ice, self.approaching()) {
                         (None, None) => true,
-                        (Some(Target::Card(p)), Some((_, c))) => p.seen(self, c.into()),
-                        (
-                            Some(Target::Slot {
-                                server: site,
-                                zone,
-                                position,
-                            }),
-                            Some((slot, c)),
-                        ) => c.id.is_none() && site == server && zone == "ice" && slot == *position,
+                        (Some(Target::Card(p)), Some(c)) => p.seen(self, c.into()),
+                        (Some(slot @ Target::Slot { .. }), Some(c)) => {
+                            c.id.is_none() && self.server_face(slot).is_some_and(|f| f.uid == c.uid)
+                        }
                         _ => false,
                     }
             }
@@ -712,16 +706,9 @@ impl Menu<'_> {
                                 || matches!(purpose, Some("access" | "order")) && o.card_pick))
                     && match target {
                         Target::Card(p) => p.offered(self, i),
-                        Target::Slot {
-                            server,
-                            zone,
-                            position,
-                        } => {
-                            matches!(zone.as_str(), "root" | "ice")
-                                && self
-                                    .location(&format!("{server}.{zone}.{position}"))
-                                    .is_some_and(|f| Some(f.uid) == o.card.as_deref())
-                        }
+                        Target::Slot { .. } => self
+                            .server_face(target)
+                            .is_some_and(|f| Some(f.uid) == o.card.as_deref()),
                     }
             }
             Subtypes { source, types } => {

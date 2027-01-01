@@ -63,18 +63,22 @@ impl Game {
         self.hosted.push(card);
     }
 
-    /// The host's contents are independent of conditions attached by play.
+    /// Count the cards here, even when the host could no longer take a
+    /// new copy. Attached condition counters never fill a card slot.
+    pub(crate) fn held_cards(&self, host: Uid) -> impl Iterator<Item = &Piece> + Clone {
+        self.hosted
+            .iter()
+            .filter(move |p| p.host == Some(host) && !p.is_condition())
+    }
+
     /// Use the same policy when quoting, authorizing and resolving a retrieval.
     pub fn stored_cards(&self, host: Uid) -> impl Iterator<Item = &Piece> + Clone {
         let rule = (!self.hosted.is_empty())
             .then(|| self.piece(host))
             .flatten()
             .and_then(|p| Some((p.id, crate::definition(self.ability_print(p))?.storage?)));
-        self.hosted.iter().filter(move |p| {
-            p.host == Some(host)
-                && !p.is_condition()
-                && rule.is_none_or(|(id, storage)| storage.permits(id, p.id, p.faceup))
-        })
+        self.held_cards(host)
+            .filter(move |p| rule.is_none_or(|(id, storage)| storage.permits(id, p.id, p.faceup)))
     }
 
     /// An event or operation attaches by its own resolving effect. Storage

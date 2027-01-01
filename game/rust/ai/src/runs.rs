@@ -143,10 +143,10 @@ impl Setup {
         if let Some(types) = &p.modified_ice_types {
             types.hash(self);
         }
-        self.cards(&p.hosted);
+        self.cards(p.active_children());
     }
-    fn cards(&mut self, cards: &[Seen]) {
-        cards.len().hash(self);
+    fn cards<'a>(&mut self, cards: impl IntoIterator<Item = &'a Seen> + Clone) {
+        cards.clone().into_iter().count().hash(self);
         for p in cards {
             self.tool(p);
         }
@@ -539,7 +539,7 @@ impl Runs {
             for p in site
                 .root_slots()
                 .iter()
-                .filter(|p| p.rezzed || !p.hosted.is_empty())
+                .filter(|p| p.rezzed || p.has_active_children())
             {
                 key.tool(p);
             }

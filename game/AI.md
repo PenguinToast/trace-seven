@@ -145,6 +145,12 @@ even when the card moves before the next decision. The sampler still
 assigns physical slots and attachments separately, keeping the board
 feature positions stable.
 
+Keep installation, storage and active text separate. The two physical
+rows on each host keep the same order as the table. A condition cannot
+fill Film Critic’s agenda slot. Evaluate an installed host’s modifiers
+with its operation conditions, including the free rez that can make a
+Blue Sun refund valuable. A visible operation in storage grants no text.
+
 For an unknown attachment, infer only kinds admitted by the public
 host. A visible ice-only host rules out an agenda. If a simple forecast
 cannot represent the restricted pool, skip that forecast. The

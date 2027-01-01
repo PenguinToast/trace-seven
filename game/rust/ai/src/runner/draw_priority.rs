@@ -352,10 +352,9 @@ impl Seat<'_> {
         if competing || !d.triggers.is_empty() {
             return false;
         }
-        let Some(source) = self
-            .rig()
-            .find(|p| a.card.as_deref() == Some(&p.uid) && !p.suppressed && p.hosted.is_empty())
-        else {
+        let Some(source) = self.rig().find(|p| {
+            a.card.as_deref() == Some(&p.uid) && !p.suppressed && !p.has_active_children()
+        }) else {
             return false;
         };
         match d.modifiers {

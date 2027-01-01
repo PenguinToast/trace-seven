@@ -66,33 +66,77 @@ struct Context {
     window: Option<String>,
     server: Option<String>,
     focus: Option<String>,
-    question: Option<String>,
     ice: Option<String>,
     copy: Option<String>,
     rezzed: Option<bool>,
 }
+
 #[derive(Serialize, Deserialize, Clone)]
-pub(super) struct Moment {
-    #[serde(flatten)]
-    context: Context,
-    position: Option<u16>,
+struct Count {
+    question: Option<String>,
     occurrence: u32,
     offer: Option<u32>,
 }
+
+#[derive(Serialize, Deserialize, Clone)]
+struct Moment {
+    #[serde(flatten)]
+    context: Context,
+    position: Option<u16>,
+    #[serde(flatten)]
+    count: Count,
+}
+
+// One decision can be addressed by several editions. Only the question
+// spelling and its counts differ. Keep the author wire and single-edition
+// saves unchanged, and never accept alternative keys from an authored move.
+#[derive(Serialize, Deserialize, Clone)]
+pub(super) struct Addresses {
+    at: Moment,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    aliases: Vec<Count>,
+}
+
 #[derive(Serialize, Deserialize)]
 pub(super) struct Visit {
     revision: i32,
-    at: Moment,
+    #[serde(flatten)]
+    addresses: Addresses,
     approach: Option<u32>,
     candidates: Vec<(usize, usize)>,
     rule: Option<usize>,
 }
+
 impl Moment {
-    fn same(&self, b: &Self) -> bool {
-        self.context == b.context && (self.context.copy.is_some() || self.position == b.position)
+    fn same_context(&self, context: &Context, position: Option<u16>) -> bool {
+        self.context == *context && (context.copy.is_some() || self.position == position)
+    }
+}
+
+impl Addresses {
+    fn get(&self, expected: &Moment) -> Option<&Count> {
+        self.lookup(
+            &expected.context,
+            expected.position,
+            &expected.count.question,
+        )
+    }
+
+    fn lookup(
+        &self,
+        context: &Context,
+        position: Option<u16>,
+        question: &Option<String>,
+    ) -> Option<&Count> {
+        if !self.at.same_context(context, position) {
+            return None;
+        }
+        std::iter::once(&self.at.count)
+            .chain(&self.aliases)
+            .find(|x| x.question == *question)
     }
     pub(super) fn display(&self) -> Value {
-        let mut value = json!(self);
+        let mut value = json!(self.at);
         super::super::board::omit_nulls(&mut value);
         value
     }
@@ -102,68 +146,89 @@ impl Decision {
         self.when.as_ref().is_none_or(|w| w.matches(g))
     }
     pub(super) fn valid(&self, solver: &Value) -> bool {
-        self.at.occurrence > 0
+        self.at.count.occurrence > 0
             && self.when.as_ref().is_none_or(Condition::valid)
             && self
                 .action
                 .as_ref()
                 .is_none_or(|m| solver != m.actor.name())
     }
-    fn here(&self, at: &Moment) -> bool {
-        self.at.same(at)
-            && self.at.offer == at.offer
-            && (self.at.occurrence == at.occurrence
-                || self.repeat && self.at.occurrence < at.occurrence)
+    fn here(&self, addresses: &Addresses) -> bool {
+        let expected = &self.at.count;
+        addresses.get(&self.at).is_some_and(|actual| {
+            expected.offer == actual.offer
+                && (expected.occurrence == actual.occurrence
+                    || self.repeat && expected.occurrence < actual.occurrence)
+        })
+    }
+}
+
+impl Count {
+    fn first(question: Option<String>) -> Self {
+        Self {
+            question,
+            occurrence: 1,
+            offer: None,
+        }
     }
 }
 
 impl Plan {
-    /// Keep the original spelling only for an existing address. Once the
-    /// moment matches, the recorded answer still needs its own legal offer.
-    fn match_legacy_question(
+    // A fork can mix recordings. Match each decision only by its own
+    // edition, even when another branch addresses the very same question.
+    fn addresses(
         &self,
-        at: &mut Moment,
+        mut at: Moment,
         seat: &Observation,
         legacy: impl FnOnce() -> Option<String>,
-    ) {
-        if at.context.question.is_none() {
-            return;
-        }
-        let decisions = || self.scripts.iter().flat_map(|s| &s.decisions);
-        if decisions().any(|d| d.at.same(at)) {
-            return;
-        }
-        if decisions().any(|d| {
-            d.at.context
-                .question
-                .as_deref()
-                .is_some_and(|q| q.starts_with(PREVIOUS))
-        }) {
-            let current = std::mem::replace(&mut at.context.question, previous(seat));
-            if decisions().any(|d| d.at.same(at)) {
-                return;
+        approach: Option<u32>,
+    ) -> Addresses {
+        let mut aliases = Vec::new();
+        if at.count.question.is_some() {
+            let paths = self.paths();
+            let questions = || {
+                paths
+                    .iter()
+                    .flat_map(|&(line, _)| &self.scripts[line].decisions)
+                    .filter(|d| d.at.same_context(&at.context, at.position))
+                    .map(|d| d.at.count.question.as_deref())
+            };
+            let mut include = |key: Option<String>| {
+                if key != at.count.question && questions().any(|q| q == key.as_deref()) {
+                    aliases.push(Count::first(key));
+                }
+            };
+            if questions().any(|q| q.is_some_and(|s| s.starts_with(PREVIOUS))) {
+                include(previous(seat));
             }
-            at.context.question = current;
+            // Earlier TypeScript recordings used a catalog key. They
+            // cannot stand in for either version of a structured address.
+            if questions().any(|q| q.is_none_or(|s| !s.starts_with("choice/"))) {
+                let key = legacy();
+                if key.as_deref().is_none_or(|s| !s.starts_with("choice/")) {
+                    include(key);
+                }
+            }
+            if !aliases.is_empty() && !questions().any(|q| q == at.count.question.as_deref()) {
+                at.count = aliases.remove(0);
+            }
         }
-        if !decisions().any(|d| {
-            d.at.context.phase == "choice"
-                && d.at
-                    .context
-                    .question
-                    .as_deref()
-                    .is_none_or(|q| !q.starts_with("choice/"))
-        }) {
-            return;
+        for count in std::iter::once(&mut at.count).chain(&mut aliases) {
+            if let Some((prior, same_approach)) = self.visits.iter().rev().find_map(|v| {
+                let prior = v
+                    .addresses
+                    .lookup(&at.context, at.position, &count.question)?;
+                Some((prior, approach.is_some() && approach == v.approach))
+            }) {
+                if same_approach {
+                    count.occurrence = prior.occurrence;
+                    count.offer = Some(prior.offer.unwrap_or(1) + 1);
+                } else {
+                    count.occurrence = prior.occurrence + 1;
+                }
+            }
         }
-        // TypeScript recordings used an untranslated catalog key.
-        let old = legacy();
-        if old.as_deref().is_some_and(|q| q.starts_with("choice/")) {
-            return;
-        }
-        let native = std::mem::replace(&mut at.context.question, old);
-        if !decisions().any(|d| d.at.same(at)) {
-            at.context.question = native;
-        }
+        Addresses { at, aliases }
     }
     pub(super) fn used(&self, revision: i32) -> Option<usize> {
         self.visits
@@ -192,7 +257,7 @@ impl Plan {
                 .is_some_and(|c| c.line == line && c.next == Some(s.replies.len()))
         }
     }
-    pub(super) fn moment(&self, menu: &Menu<'_>, solver: Side) -> Result<Moment> {
+    pub(super) fn moment(&self, menu: &Menu<'_>, solver: Side) -> Result<Addresses> {
         let g = menu.game.trusted_game();
         let mut question = None;
         if menu.seat.phase == "choice" {
@@ -203,7 +268,7 @@ impl Plan {
                     .scripts
                     .iter()
                     .flat_map(|s| &s.decisions)
-                    .any(|d| d.at.context.question == question)
+                    .any(|d| d.at.count.question == question)
             {
                 question = previous(&menu.seat);
             }
@@ -226,7 +291,7 @@ impl Plan {
         legacy: impl FnOnce() -> Option<String>,
         solver: Side,
         approach: Option<u32>,
-    ) -> Result<Moment> {
+    ) -> Result<Addresses> {
         let active = seat.active;
         let run = seat.run.as_ref();
         let ice = run.and_then(|r| r.ice.as_ref());
@@ -253,29 +318,18 @@ impl Plan {
                 .as_ref()
                 .and_then(|c| c.id)
                 .map(|id| id.name().to_owned()),
-            question,
             ice: ice.and_then(|c| c.id).map(|id| id.name().to_owned()),
             copy: ice.filter(|_| installed).map(|c| c.uid.clone()),
             rezzed: (installed && ice.is_some_and(|c| c.rezzed)).then_some(true),
         };
-        let mut at = Moment {
+        let at = Moment {
             context,
-            occurrence: 1,
-            offer: None,
+            count: Count::first(question),
             position: run
                 .filter(|r| installed && r.position > 0)
                 .and_then(|r| r.position.try_into().ok()),
         };
-        self.match_legacy_question(&mut at, seat, legacy);
-        if let Some(last) = self.visits.iter().rev().find(|x| x.at.same(&at)) {
-            if last.approach.is_some() && last.approach == approach {
-                at.occurrence = last.at.occurrence;
-                at.offer = Some(last.at.offer.unwrap_or(1) + 1);
-            } else {
-                at.occurrence = last.at.occurrence + 1;
-            }
-        }
-        Ok(at)
+        Ok(self.addresses(at, seat, legacy, approach))
     }
     pub(super) fn choose(&mut self, game: &ManualMatch, revision: i32) -> Result<Option<Reply>> {
         let g = game.trusted_game();
@@ -308,7 +362,7 @@ impl Plan {
     pub(super) fn visit(
         &mut self,
         menu: &Menu<'_>,
-        at: Moment,
+        at: Addresses,
         revision: i32,
         editing: bool,
     ) -> Option<Reply> {
@@ -316,9 +370,12 @@ impl Plan {
         let g = game.trusted_game();
         let paths = self.paths();
         if !editing
-            && !paths
-                .iter()
-                .any(|&(line, _)| self.scripts[line].decisions.iter().any(|d| d.at.same(&at)))
+            && !paths.iter().any(|&(line, _)| {
+                self.scripts[line]
+                    .decisions
+                    .iter()
+                    .any(|d| at.get(&d.at).is_some())
+            })
         {
             return None;
         }
@@ -379,7 +436,7 @@ impl Plan {
             (None, None, paths)
         };
         self.visits.push(Visit {
-            at,
+            addresses: at,
             revision,
             approach: g.puzzle_approach(g.side),
             rule,
@@ -399,6 +456,73 @@ impl Plan {
 mod tests {
     use super::*;
     use trace7_live::manual::observation::OfferKind;
+
+    #[test]
+    fn mixed_forks_count_only_their_own_questions_across_save_and_rewind() {
+        let game = super::super::super::fixed_game("mixed editions", "starter");
+        let mut menu = Menu::new(&game, game.trusted_game().side).unwrap();
+        menu.seat.phase = "choice";
+        menu.seat.active = Side::Corp;
+        menu.seat.turn = 6;
+        menu.seat.offers = [false, true]
+            .into_iter()
+            .map(|answer| Offer {
+                kind: OfferKind::Choice,
+                answer: Some(answer),
+                ..Default::default()
+            })
+            .collect();
+        let current = "choice/v2/effect/OptionalDraw";
+        let prior = "choice/v1/answer";
+        let catalog = "Draw {0}?";
+        let script = |question: &str, occurrence: u32| {
+            json!({"decisions":[{
+                "at":{"turn":1,"active":"corp","phase":"choice","occurrence":occurrence,"question":question},
+                "move":{"actor":"corp","kind":"choice","answer":true}
+            }]})
+        };
+        let lines = [script(prior, 2), script(current, 3), script(catalog, 2)];
+        let mut plan = Plan::load_scripts(&json!("runner"), lines.iter(), 0).unwrap();
+        let mut visit = |plan: &mut Plan, n: i32| {
+            // The older names both change once while the instruction stays
+            // the same. The third visit is the second for each older name.
+            menu.seat.ordering = n == 1;
+            let at = plan
+                .address(
+                    &menu.seat,
+                    Some(current.into()),
+                    None,
+                    || (n != 1).then(|| catalog.into()),
+                    Side::Runner,
+                    None,
+                )
+                .unwrap();
+            plan.visit(&menu, at, n, false)
+                .map(|r| r.into_move().index(&game).unwrap())
+        };
+        assert_eq!(visit(&mut plan, 1), None);
+        let old = json!(plan);
+        assert!(old["visits"][0].get("aliases").is_none());
+        let mut plan = Plan::deserialize(&old).unwrap();
+        assert_eq!(visit(&mut plan, 2), None);
+        let mixed = json!(plan);
+        assert_eq!(mixed["visits"].as_array().unwrap().len(), 2);
+        let mut plan = Plan::deserialize(&mixed).unwrap();
+        for _ in 0..2 {
+            assert_eq!(visit(&mut plan, 3), Some(1));
+            assert!((0..3).all(|line| plan.reached(line)));
+            plan.retain_visits(2);
+        }
+        // An eliminated newer line must not take over a surviving one.
+        plan.visits
+            .last_mut()
+            .unwrap()
+            .candidates
+            .retain(|&(line, _)| line == 0);
+        assert_eq!(visit(&mut plan, 3), Some(1));
+        assert!(plan.reached(0));
+        assert!(!plan.reached(1));
+    }
 
     #[test]
     fn recorded_choices_survive_rewording_and_only_old_scripts_consult_message_keys() {

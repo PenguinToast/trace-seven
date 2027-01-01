@@ -112,6 +112,22 @@ fn install_an_unaffordable_wall_then_recoup_the_free_rez() {
 }
 
 #[test]
+fn reclaim_only_the_free_rez_even_when_a_different_condition_guards_costlier_ice() {
+    let mut t = return_credit();
+    let free = t.live("ice_wall", "hq");
+    let patched = t.live("curtain_wall", "rd");
+    for (host, name) in [(free, "oversight_ai"), (patched, "patch")] {
+        let condition = t.copy(name);
+        t.game.attach_condition(condition, host).unwrap();
+    }
+    let credits = t.game.corp.credits;
+    start(&mut t);
+    assert!(t.in_hq(free));
+    assert_eq!(t.site(patched), "rd");
+    assert_eq!(t.game.corp.credits, credits + 1);
+}
+
+#[test]
 fn reclaim_the_final_campaign_installment_while_leaving_ordinary_ice_installed() {
     let mut t = return_credit();
     let wall = t.live("ice_wall", "hq");

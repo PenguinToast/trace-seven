@@ -513,7 +513,11 @@ impl Seat<'_> {
                 // One prospective card can be attached to only one layer.
                 // Its host and subtype changes must enable the *same* route.
                 let mut routes = Vec::new();
-                for slot in room.ice.iter().filter(|p| p.rezzed && p.hosted.is_empty()) {
+                for slot in room
+                    .ice
+                    .iter()
+                    .filter(|p| p.rezzed && !p.has_active_children())
+                {
                     let Some(mut alternative) = crate::runner::altered_host(slot, id, &room.id)
                     else {
                         continue;

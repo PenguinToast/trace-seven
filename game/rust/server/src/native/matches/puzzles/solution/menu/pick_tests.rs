@@ -169,7 +169,9 @@ fn the_question_names_the_rez_cost_not_the_first_payment_on_offer() {
     let mut prior = at.clone();
     prior["question"] = json!("choice/v1/trash");
     assert!(scripted(&old, prior.clone()).is_some());
-    assert!(scripted(&mixed, prior).is_none());
+    assert!(scripted(&mixed, prior.clone()).is_none());
+    prior["question"] = json!("choice/v1/forfeit");
+    assert!(scripted(&mixed, prior).is_some());
     let mut other = at.clone();
     other["question"] = json!("choice/v2/selection/TrashFromHq");
     assert!(scripted(&old, other).is_none());
@@ -198,6 +200,51 @@ fn the_question_names_the_rez_cost_not_the_first_payment_on_offer() {
                     .count(),
                 1
             );
+        }
+    }
+}
+
+#[test]
+fn a_new_question_on_an_alternative_line_does_not_hide_a_legacy_payment() {
+    use super::Side::Runner;
+    use crate::native::matches::{puzzles::Plan, selective::restore};
+    let game = archer(true, true);
+    let empty = Plan::load_scripts(&json!("runner"), [json!({})].iter(), 0).unwrap();
+    let menu = Menu::new(&game, Corp).unwrap();
+    let mut current = empty.moment(&menu, Runner).unwrap().display();
+    current["question"] = json!("choice/v2/effect/RezPayment");
+    let mut old = current.clone();
+    old["question"] = json!("choice/v1/forfeit");
+    let credits = game.trusted_game().corp.credits;
+    for (threshold, trash) in [(credits + 1, false), (credits, true)] {
+        let scripts = [
+            json!({"decisions":[{"at":old,"move":{"actor":"corp","kind":"select",
+                "purpose":"forfeit","targets":[{"id":"offworld_office"}]}}]}),
+            json!({"decisions":[{"at":current,"when":{"side":"corp","resource":"credits",
+                "atLeast":threshold},"move":{"actor":"corp","kind":"select",
+                "purpose":"trash","targets":[{"id":"reboot_bowstring"}]}}]}),
+        ];
+        for first in [0, 1] {
+            let mut plan = Plan::load_scripts(&json!("runner"), scripts.iter(), first).unwrap();
+            let mut child = restore(&game);
+            let payment = plan
+                .choose(&child, 1)
+                .unwrap()
+                .expect("missing eligible payment");
+            payment.into_move().apply(&mut child, Corp).unwrap();
+            let g = child.trusted_game();
+            assert!(g.server("hq").unwrap().ice[0].rezzed);
+            assert_eq!(g.corp.credits, credits - 4);
+            assert_eq!(g.corp.scored.len(), usize::from(trash));
+            assert_eq!(
+                g.corp
+                    .discard
+                    .iter()
+                    .any(|c| c.id.name() == "reboot_bowstring"),
+                trash
+            );
+            assert!(plan.reached(usize::from(trash)));
+            assert!(!plan.reached(usize::from(!trash)));
         }
     }
 }

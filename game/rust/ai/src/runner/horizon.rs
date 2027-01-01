@@ -203,6 +203,7 @@ pub(crate) fn possible_layer(layer: &Seen, id: PrintId, server: &str) -> Seen {
     {
         p.hosted.clone_from(&layer.hosted);
     }
+    p.held.clone_from(&layer.held);
     p.counters = layer.counters.clone();
     p.subs = printed_rows(id, None);
     p

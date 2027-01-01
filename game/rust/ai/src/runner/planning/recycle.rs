@@ -336,8 +336,8 @@ impl Seat<'_> {
                     && self.rig().any(|p| {
                         Some(&p.uid) == a.card.as_ref()
                             && !p.suppressed
-                            && !p.held.is_empty()
-                            && p.hosted.is_empty()
+                            && p.stored_cards().next().is_some()
+                            && !p.has_active_children()
                     })
             })
         {

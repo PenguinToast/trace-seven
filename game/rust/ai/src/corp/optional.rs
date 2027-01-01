@@ -368,7 +368,7 @@ impl Seat<'_> {
                 };
                 let extra = if matches!(site.id.as_str(), "hq" | "rd")
                     && !run.no_access
-                    && card.hosted.is_empty()
+                    && !card.has_active_children()
                 {
                     let rd = site.id == "rd";
                     let available = if rd {

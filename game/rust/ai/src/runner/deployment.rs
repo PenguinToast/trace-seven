@@ -353,7 +353,7 @@ impl Seat<'_> {
                         .stored_breaks(ice)
                         .find(|(host, id, _)| {
                             *id == change.id
-                                && host.held.iter().any(|p| a.card.as_ref() == Some(&p.uid))
+                                && host.stored_cards().any(|p| a.card.as_ref() == Some(&p.uid))
                         })
                         .map(|(_, _, bill)| bill.ordinary(&accounts.program))
                         .or_else(|| self.deployment_price(ice, change, 0, &accounts.program))?;

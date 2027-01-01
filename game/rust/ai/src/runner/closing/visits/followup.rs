@@ -23,7 +23,7 @@ impl Seat<'_> {
         if !site.id.starts_with("remote")
             || !site.ice.is_empty()
             || !asset.rezzed
-            || !asset.hosted.is_empty()
+            || asset.has_active_children()
             || printed(asset)?.kind != Kind::Asset
             || self.known_access_damage(site) > 0
         {

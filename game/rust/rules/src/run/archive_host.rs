@@ -99,7 +99,7 @@ impl Game {
                 && self.matches_trigger(p, Event::AgendaAccessed)
                 && !self.source_disabled(p)
                 && !self.declined_in_archives(p.uid, target)
-                && !self.hosted.iter().any(|h| h.host == Some(p.uid)))
+                && self.held_agenda(p.uid).is_none())
             .then_some(p.uid)
         })
     }
@@ -157,9 +157,8 @@ impl Game {
     }
 
     pub(crate) fn held_agenda(&self, source: Uid) -> Option<Uid> {
-        self.hosted
-            .iter()
-            .find(|p| p.host == Some(source) && p.id.card().kind == Kind::Agenda)
+        self.held_cards(source)
+            .find(|p| p.id.card().kind == Kind::Agenda)
             .map(|p| p.uid)
     }
 
@@ -436,6 +435,56 @@ mod tests {
             assert_eq!(g.corp.removed.len(), limit);
             assert!(!g.this_turn.stole);
         }
+    }
+
+    #[test]
+    fn a_condition_does_not_fill_or_leave_with_the_critics_agenda() {
+        let mut g = table();
+        let host = install(&mut g, "film_critic");
+        let mut op = g.corp.deck.pop().unwrap();
+        op.id = id("mca_informant").unwrap();
+        let condition = op.uid;
+        g.attach_condition(op, host).unwrap();
+        for card in &mut g.corp.deck[..2] {
+            card.id = id("offworld_office").unwrap();
+        }
+        let agenda = g.corp.deck[0].uid;
+        let other = g.corp.deck[1].uid;
+        g.apply(Action::Run("rd".into())).unwrap();
+        for _ in 0..15 {
+            if g.archives_tool_prompt().is_some()
+                || g.actions().contains(&Action::Encounter(Choice::Steal))
+            {
+                break;
+            }
+            g.apply(Action::Continue).unwrap();
+        }
+        assert_eq!(g.archives_tool_prompt(), Some((host, agenda)));
+        let mut decline = restore(&g);
+        decline.apply(Action::Answer(false)).unwrap();
+        assert_eq!(decline.actions(), [Action::Encounter(Choice::Steal)]);
+        g.apply(Action::Answer(true)).unwrap();
+        let mut g = restore(&g);
+        assert_eq!(g.held_agenda(host), Some(agenda));
+        assert!(g.agenda_hosts(other).next().is_none());
+        let collect = Action::Ability {
+            uid: host,
+            index: 0,
+        };
+        for _ in 0..15 {
+            if g.actions().contains(&collect) {
+                break;
+            }
+            g.apply(Action::Continue).unwrap();
+        }
+        let clicks = g.runner.clicks;
+        g.apply(collect).unwrap();
+        assert_eq!(g.runner.clicks, clicks - 2);
+        assert_eq!(g.runner.scored[0].uid, agenda);
+        assert_eq!(g.agenda_hosts(other).collect::<Vec<_>>(), [host]);
+        assert_eq!(g.hosted.len(), 1);
+        assert_eq!(g.hosted[0].uid, condition);
+        assert!(g.hosted[0].is_condition());
     }
 
     #[test]

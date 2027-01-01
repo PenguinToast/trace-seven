@@ -130,7 +130,7 @@ impl Menu<'_> {
         let target = self.seat.accessing.as_ref()?;
         let card = Print {
             id: target.id?,
-            uid: self.slot_of(&target.uid),
+            uid: self.recorded_slot(&target.uid),
         };
         let tool = |uid| self.visible_print(&self.game.trusted_game().uid(uid));
         let price = access.price;
@@ -246,22 +246,6 @@ impl Menu<'_> {
             })
             .flatten();
         Some(Print { id: offer.id?, uid })
-    }
-
-    fn hidden_slot(&self, o: &Offer) -> Option<Target> {
-        let uid = o.card.as_deref()?;
-        for site in &self.seat.servers {
-            for (zone, cards) in [("ice", &site.ice), ("root", &site.root)] {
-                if let Some(i) = cards.iter().position(|p| p.uid == uid) {
-                    return Some(Target::Slot {
-                        server: site.id.clone(),
-                        zone: zone.into(),
-                        position: i + 1,
-                    });
-                }
-            }
-        }
-        None
     }
 
     pub(in super::super) fn summary_card(&self, i: Option<usize>) -> Option<super::PrintId> {
@@ -394,13 +378,14 @@ impl Menu<'_> {
                 OfferKind::JackOut => JackOut {},
                 OfferKind::Continue if g.continue_approaches() => {
                     let r = v.run.as_ref()?;
-                    let ice = self.approaching().map(|(position, c)| {
-                        face(c).map(Target::Card).unwrap_or_else(|| Target::Slot {
-                            server: r.server.clone(),
-                            zone: "ice".into(),
-                            position,
-                        })
-                    });
+                    let ice = match self.approaching() {
+                        Some(c) => Some(
+                            face(c)
+                                .map(Target::Card)
+                                .or_else(|| self.server_slot(&c.uid))?,
+                        ),
+                        None => None,
+                    };
                     Approach {
                         server: r.server.clone(),
                         ice,
@@ -437,7 +422,9 @@ impl Menu<'_> {
                 OfferKind::Choice | OfferKind::Select
                     if o.card.is_some() || o.card_pick || o.id.is_some() =>
                 {
-                    let t = target().map(Target::Card).or_else(|| self.hidden_slot(o))?;
+                    let t = target()
+                        .map(Target::Card)
+                        .or_else(|| self.server_slot(o.card.as_deref()?))?;
                     let source = focus().filter(|p| {
                         // A local advancement points at its destination.
                         // Keep the source only for an ice instruction.

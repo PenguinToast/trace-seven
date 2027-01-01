@@ -201,7 +201,19 @@ question even when it lacks a previous visit.
   address. Spend three credits once and leave the other program on its
   host. Replay the chosen rez payment when an alternative appears. For
   Archer, verify four credits plus exactly the chosen additional cost.
-  Passing keeps both cards and all credits.
+  Passing keeps both cards and all credits. Mix v1 and v2 branches and
+  exercise a conditional answer just below and at its price. Check each
+  branch’s visit counts after saving and rewinding.
+- **Mixed attachments**. Play a Runner and a Corp condition on the same
+  Connection. Check both seats against the table and a sampled branch.
+  Film Critic must offer to host the first agenda. After acceptance it
+  cannot host a second until collection. Spending two clicks leaves the
+  condition on the host. A stored operation grants no active text.
+
+The Film Critic follow-up exercised 28 signed sequences (405 actions).
+The same browser profiles passed 1,310 additional submissions across
+both hands. These checks used paced inputs on synthetic Table mounts.
+They include an empty slot, a full slot, refusal and collection.
 
 The Table checks submitted 2,445 signed choices across 45 Chromium and
 35 WebKit profiles. Both hands, all ten iPhone Duo sizes, short landscape,

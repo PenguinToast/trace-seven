@@ -125,7 +125,7 @@ impl Seat<'_> {
     pub(in crate::corp) fn redundant_income(&self, asset: &Seen) -> bool {
         use trace7_rules::cards::{CorpEffect, Orders};
         self.opponent.is_some()
-            && asset.hosted.is_empty()
+            && !asset.has_active_children()
             && asset.id.is_some_and(|id| {
                 effects(id, Event::TurnStarted).any(|e| {
                     matches!(

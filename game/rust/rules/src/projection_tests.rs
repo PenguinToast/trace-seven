@@ -342,6 +342,35 @@ fn scored_conditions_and_private_holdings_keep_separate_slots_after_restore() {
 }
 
 #[test]
+fn opposite_conditions_keep_the_same_positions_for_both_players() {
+    let mut g = table();
+    let host = install(&mut g, "kati_jones");
+    let mut op = g.corp.deck.pop().unwrap();
+    op.id = id("mca_informant").unwrap();
+    g.attach_condition(op, host).unwrap();
+    let mut event = g.runner.deck.pop().unwrap();
+    event.id = id("on_the_lam").unwrap();
+    g.attach_condition(event, host).unwrap();
+    let mut g = restore(&g);
+    for seat in [Corp, Runner] {
+        g.side = seat;
+        g.active = seat;
+        let board = view(&g, seat, &[]);
+        let observed = g.observe(seat, &g.actions()).unwrap();
+        let children = &observed.rig[0];
+        for (i, print) in ["on_the_lam", "mca_informant"].into_iter().enumerate() {
+            let face = &board["rig"][0]["hosted"][i];
+            assert_eq!(face["id"], print);
+            assert_eq!(face["hostedState"], "held");
+            let child = children.hosted.iter().chain(&children.held).nth(i).unwrap();
+            assert_eq!(child.id, id(print).ok());
+            assert_eq!(face["uid"], child.uid);
+            assert!(child.hosted_condition.is_some());
+        }
+    }
+}
+
+#[test]
 fn a_faceup_operation_in_storage_and_a_played_condition_have_distinct_roles() {
     let mut g = table();
     let host = install(&mut g, "detente");

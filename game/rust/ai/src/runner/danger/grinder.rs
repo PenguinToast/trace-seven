@@ -82,8 +82,7 @@ impl Seat<'_> {
     pub(crate) fn empty_agenda_host(&self) -> bool {
         self.rig().any(|p| {
             !p.suppressed
-                && p.stored_count == 0
-                && p.hosted.is_empty()
+                && p.stored_cards().next().is_none()
                 && rules(p).is_some_and(Self::agenda_host_card)
         })
     }

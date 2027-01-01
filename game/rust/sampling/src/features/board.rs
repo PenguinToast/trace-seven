@@ -100,7 +100,7 @@ impl<'a> Board<'a> {
         }
         row[26] = i32::from(hosted_runner);
         row[27] = run.is_some_and(|r| r.source_handle.as_ref() == Some(&f.uid)) as i32;
-        row[31] = f.hosted.len() as i32;
+        row[31] = f.active_children().count() as i32;
         if let Some(id) = id.filter(|_| zone == 16) {
             let row = &mut self.rows[at.server as usize - 1];
             let c = id.card();
@@ -110,7 +110,7 @@ impl<'a> Board<'a> {
             row[25] += i32::from(c.trash.unwrap_or_default());
             row[26] += c.has_subtype("ambush") as i32;
         }
-        for h in &f.hosted {
+        for h in f.active_children() {
             self.face(seat, context, h, 17, Position { host: num, ..at })
         }
         for (i, s) in f.subs.iter().enumerate() {

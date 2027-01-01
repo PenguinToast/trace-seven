@@ -3146,5 +3146,12 @@
       "When both players draw at once, you can now order your reactions to both draws together.",
       "The Hard Runner no longer mistakes cards hosted in a server’s root for cards in HQ or R&D."
     ]
+  },
+  {
+    "id": "hosting-agendas-with-conditions",
+    "title": "Hosting agendas",
+    "changes": [
+      "When you access an agenda, you can host it on Film Critic even if a condition is already attached."
+    ]
   }
 ]

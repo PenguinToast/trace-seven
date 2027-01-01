@@ -63,8 +63,8 @@ impl Seat<'_> {
             .filter_map(|p| {
                 let d = rules(p)?;
                 let storage = d.storage.as_ref()?;
-                if !p.held.is_empty()
-                    || !p.hosted.is_empty()
+                if p.stored_cards().next().is_some()
+                    || p.has_active_children()
                     || !storage.permits_print(p.id?, target)
                 {
                     return None;

@@ -188,15 +188,13 @@ impl Game {
         known: bool,
     ) -> Option<Vec<&'a crate::Piece>> {
         use trace7_cards::Modifier;
-        let mut children: Vec<_> = self
-            .servers
-            .iter()
-            .flat_map(|s| s.children())
-            .chain(&self.rig)
-            .filter(|q| q.host == Some(p.uid))
-            .collect();
+        let board = crate::visibility::Board {
+            g: self,
+            seat: self.side,
+        };
+        let mut children: Vec<_> = board.installed_children(p).collect();
         if !installed_only {
-            children.extend(self.hosted.iter().filter(|q| q.host == Some(p.uid)));
+            children.extend(board.held_children(p));
         }
         if !children.is_empty() {
             return Some(children);
