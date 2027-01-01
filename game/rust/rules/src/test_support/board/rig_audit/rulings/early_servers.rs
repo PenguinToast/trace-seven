@@ -119,7 +119,7 @@ fn the_tag_from_public_trail_triggers_reality_plus() {
     ruling!(public_trail);
     let mut b = fixture(Corp);
     identity(&mut b, "nbn_reality_plus");
-    b.game.successful_last_turn = true;
+    b.game.last_runner.successful.ensure_total(1);
     let op = cast(&mut b, "public_trail", &[Mode("credits"), Branch(true)]);
     assert_eq!(b.game.runner.tags, 1);
     assert_eq!(

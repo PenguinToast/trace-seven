@@ -322,7 +322,7 @@ fn only_the_first_net_hit_allows_a_choice_and_the_draw_cap_only_applies_on_runne
     b.game.draw(Runner, 3).unwrap();
     assert_eq!(b.game.runner.hand.len(), grip + 3);
     action(&mut b, Runner);
-    b.game.runner_state.drawn = 0;
+    b.game.runner_state.this_turn.drawn = 0;
     b.game.draw(Runner, 1).unwrap();
     b.game.draw(Runner, 3).unwrap();
     assert_eq!(b.game.runner.hand.len(), grip + 5);

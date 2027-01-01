@@ -116,10 +116,10 @@ fn charges<'a>(
         .into_iter();
     let current = g.current(Side::Corp).and_then(|p| {
         let mut price = current_toll(p.id);
-        if !basic || g.runner_state.basic_run {
+        if !basic || g.runner_state.this_turn.basic_run {
             price.clicks = 0;
         }
-        if g.active != Side::Runner || !g.ran.is_empty() {
+        if g.active != Side::Runner || !g.this_turn.ran.is_empty() {
             price.credits = 0;
         }
         (!price.free()).then_some((p, price))
@@ -154,7 +154,7 @@ fn charges<'a>(
 }
 
 pub(crate) fn score_toll(g: &Game, site: &crate::Server) -> Option<Uid> {
-    if g.successful.servers().iter().any(|s| s == "hq") {
+    if g.this_turn.successful.servers().iter().any(|s| s == "hq") {
         return None;
     }
     site.root
@@ -192,14 +192,18 @@ pub(crate) fn prohibition_for(
     site: &crate::Server,
     payment: trace7_cards::Initiation,
 ) -> Option<RunWarning> {
-    if g.runner_state.blocked_servers.contains(&site.id) {
+    if g.runner_state
+        .turn_effects
+        .blocked_servers
+        .contains(&site.id)
+    {
         return Some(RunWarning::AlreadyRan);
     }
-    if g.runner_state.runs_blocked {
+    if g.runner_state.turn_effects.runs_blocked {
         return Some(RunWarning::NoMoreRuns);
     }
-    if !central(&site.id) && !g.ran.servers().iter().any(|s| central(s)) {
-        let first = g.ran.is_empty();
+    if !central(&site.id) && !g.this_turn.ran.servers().iter().any(|s| central(s)) {
+        let first = g.this_turn.ran.is_empty();
         if let Some(p) = g.corp_sources().find(|p| {
             definition(p.id).is_some_and(|d| {
                 d.modifiers.contains(&Modifier::CentralRunBeforeRemote)
@@ -307,7 +311,7 @@ pub(crate) fn offer<'a>(
             d.modifiers
                 .contains(&Modifier::BlankIdentitiesWhileResolving)
         });
-        if p.id.card().has_subtype("run") && g.runner_state.played_run != Some(g.serial) {
+        if p.id.card().has_subtype("run") && g.runner_state.this_turn.played_run != Some(g.serial) {
             for effect in runner::active(g)
                 .flat_map(|p| trace7_cards::effects(p.id, crate::Event::FirstRunEventPlayed))
             {

@@ -160,7 +160,7 @@ fn declining_yagi_covers_the_next_ice_but_never_a_new_toll() {
             for d in offers {
                 assert_eq!(d.has(swap), hand == "diviner", "{d:?}");
             }
-            assert!(g.successful.servers().contains(&site));
+            assert!(g.this_turn.successful.servers().contains(&site));
         }
     }
 }

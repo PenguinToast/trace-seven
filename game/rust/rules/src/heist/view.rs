@@ -100,7 +100,13 @@ impl Game {
                 view.central_runs = Some(
                     ["hq", "rd", "archives"]
                         .into_iter()
-                        .filter(|s| self.successful.servers().iter().any(|site| site == s))
+                        .filter(|s| {
+                            self.this_turn
+                                .successful
+                                .servers()
+                                .iter()
+                                .any(|site| site == s)
+                        })
                         .collect(),
                 );
             }

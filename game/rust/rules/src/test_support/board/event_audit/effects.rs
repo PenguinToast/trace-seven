@@ -67,7 +67,7 @@ fn declining_insight_keeps_the_four_revealed_cards_in_order() {
 fn out_of_the_ashes_can_be_declined_and_later_used_from_the_heap() {
     let mut b = runner();
     let card = resolve(&mut b, "out_of_the_ashes", &[Site("hq")]);
-    assert_eq!(b.game.successful.servers(), ["hq"]);
+    assert_eq!(b.game.this_turn.successful.servers(), ["hq"]);
     assert!(has(&b.game.runner.discard, card));
     for again in [false, true] {
         end_runner(&mut b);
@@ -80,9 +80,9 @@ fn out_of_the_ashes_can_be_declined_and_later_used_from_the_heap() {
         assert_eq!(has(&b.game.runner.discard, card), !again);
         assert_eq!(removed(&b, card), again);
         if again {
-            assert_eq!(b.game.successful.servers(), ["hq"]);
+            assert_eq!(b.game.this_turn.successful.servers(), ["hq"]);
         } else {
-            assert!(b.game.ran.is_empty());
+            assert!(b.game.this_turn.ran.is_empty());
         }
     }
 }
@@ -132,7 +132,7 @@ fn glut_cipher_still_replaces_when_there_are_too_few_archived_cards() {
     let mut b = runner();
     let atlas = discard(&mut b, "project_atlas");
     resolve(&mut b, "glut_cipher", &[]);
-    assert_eq!(b.game.successful.servers(), ["archives"]);
+    assert_eq!(b.game.this_turn.successful.servers(), ["archives"]);
     assert!(has(&b.game.corp.discard, atlas));
     assert_eq!(b.game.runner.points, 0);
 }
@@ -179,7 +179,7 @@ fn cold_read_breaks_from_an_empty_pool_then_trashes_the_user() {
     start(&mut b, Runner);
     b.game.runner.credits = cost("cold_read");
     resolve(&mut b, "cold_read", &[Site("hq"), Kind("dynamic-ability")]);
-    assert_eq!(b.game.successful.servers(), ["hq"]);
+    assert_eq!(b.game.this_turn.successful.servers(), ["hq"]);
     assert_eq!(b.game.runner.credits, 0);
     assert!(has(&b.game.runner.discard, breaker));
 }
@@ -211,7 +211,7 @@ fn leave_no_trace_derezzes_only_the_newly_rezzed_ice_on_a_failed_run() {
     assert_eq!(b.game.corp.credits, 29);
     assert!(piece(&b, old).rezzed);
     assert!(!piece(&b, new).rezzed);
-    assert!(b.game.successful.is_empty());
+    assert!(b.game.this_turn.successful.is_empty());
 }
 
 #[test]
@@ -236,7 +236,7 @@ fn deuces_wild_can_remove_a_tag_and_gain_credits_without_running_or_exposing() {
     resolve(&mut b, "deuces_wild", &[Mode("tag"), Mode("gain")]);
     assert_eq!(b.game.runner.tags, 1);
     assert_eq!(b.game.runner.credits, 33 - cost("deuces_wild"));
-    assert!(b.game.ran.is_empty());
+    assert!(b.game.this_turn.ran.is_empty());
     assert!(reveals(&b).is_empty());
 }
 

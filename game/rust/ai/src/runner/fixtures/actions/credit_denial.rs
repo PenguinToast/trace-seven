@@ -272,7 +272,7 @@ fn draining_the_bank_reserves_a_clear_tag_click_and_a_follow_up() {
             ),
             (w.cash, w.corp, w.tags)
         );
-        assert_eq!(p.game.breached.is_empty(), take);
+        assert_eq!(p.game.this_turn.breached.is_empty(), take);
     }
 }
 
@@ -290,7 +290,7 @@ fn the_hq_trash_offer_leaves_a_click_and_never_pays_for_missing_cards() {
         play(&mut p, "wanton_destruction");
         assert_eq!(p.game.corp.discard.len(), trashed);
         assert_eq!(usize::from(p.game.runner.clicks), 3 - trashed);
-        assert_eq!(p.game.breached.is_empty(), trashed > 0);
+        assert_eq!(p.game.this_turn.breached.is_empty(), trashed > 0);
     }
 }
 

@@ -165,7 +165,7 @@ fn central_unlocks_remote_with_a_click_tax_and_a_tagged_success_takes_both_hits(
     let grid = live(&mut b, "ruhr_valley", "new");
     let remote = site(&b, grid);
     assert!(run::fees::prohibition(&b.game, b.game.server(&remote).unwrap()).is_some());
-    b.game.ran.push("rd".into());
+    b.game.this_turn.ran.push("rd".into());
     let s = b.game.server(&remote).unwrap();
     assert!(run::fees::prohibition(&b.game, s).is_none());
     assert_eq!(run::fees::quote(&b.game, s).clicks, 1);
@@ -186,8 +186,8 @@ fn net_police_tracks_link_and_trace_margins_limit_targets_and_tags() {
     assert_eq!(piece(&b, police).credits, 1);
     let expensive = put(&mut b, "grimoire");
     let cheap = put(&mut b, "akamatsu_mem_chip");
-    b.game.successful_last_turn = true;
-    b.game.stolen_last_turn = true;
+    b.game.last_runner.successful.ensure_total(1);
+    b.game.last_runner.stole = true;
     b.game.runner.credits = 0;
     cast(
         &mut b,

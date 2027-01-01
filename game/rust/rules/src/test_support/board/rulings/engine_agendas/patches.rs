@@ -236,7 +236,7 @@ fn hudson_blocks_every_access_without_ending_the_run() {
         assert!(take(b).is_none());
         None
     });
-    assert!(!b.game.successful.is_empty());
+    assert!(!b.game.this_turn.successful.is_empty());
     assert!(has(&b.game.corp.deck, target));
 }
 

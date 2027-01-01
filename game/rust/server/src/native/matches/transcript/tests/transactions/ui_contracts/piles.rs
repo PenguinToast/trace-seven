@@ -163,7 +163,8 @@ fn deep_dive_announces_exactly_eight_without_the_hidden_ninth_card() {
     ];
     p["corp"]["deck"] = json!(deck);
     let mut g = Table::position(p).game.trusted_game().clone();
-    g.successful = ["hq".into(), "rd".into(), "archives".into()].into();
+    g.this_turn.successful = ["hq".into(), "rd".into(), "archives".into()].into();
+    g.this_turn.ran = g.this_turn.successful.clone();
     let mut t = Table::new(ManualMatch::opened(g));
     t.choose(|a| matches!(a, Action::Play { .. }));
     batch(&t, "deep_dive", "aside", "deck", &deck[..8]);

@@ -136,7 +136,7 @@ fn moshing_trashes_three_simultaneously_and_aniccam_queues_once_before_the_event
         matches!(b.game.runner_pending, Some(Pending::Order { .. }))
     });
     assert!(b.game.runner.hand.is_empty());
-    assert!(!b.game.runner_state.event_played);
+    assert!(!b.game.runner_state.this_turn.event_played);
     assert_eq!(b.game.actions().len(), 3);
     complete(&mut b, &[Answer(true), Branch(true)]);
     assert_eq!(b.game.runner.hand.len(), 4);
@@ -149,7 +149,7 @@ fn game_over_protects_the_breaker_and_the_paid_choice_then_trashes_the_rest_toge
     let mut b = fixture();
     let [breaker, saved, a, c] =
         ["cleaver", "nga", "leech", "fermenter"].map(|name| install(&mut b, name, ""));
-    b.game.stolen_last_turn = true;
+    b.game.last_runner.stole = true;
     play(&mut b, "game_over");
     choose_action(
         &mut b,

@@ -156,7 +156,7 @@ pub(super) fn prompt(
                     if let Some(old) = crate::corp_extra::selection::placement(g, uid) {
                         let card = printed(old.piece.id);
                         let site = server(&old.site.id);
-                        let slot = slot(old.ice, old.index + 1);
+                        let slot = slot(old.ice, old.position);
                         v.selection.hint = Some(Message {
                             fields: json!({"key":rule.incoming_hint,
                             "args":{"0":card.fields,"1":site.fields,"2":slot.fields}}),

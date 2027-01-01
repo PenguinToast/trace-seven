@@ -171,7 +171,7 @@ fn discounts_and_newly_reset_click_costs_change_the_next_install_offer() {
         }
         let mut t = after_clicks(json!({"runner":extra,"rig":slots}), |g| match id {
             LOOP => g.runner.identity.used = Some(g.serial),
-            SMC => g.runner_state.installed_program = Some(g.serial),
+            SMC => g.runner_state.this_turn.installed_program = Some(g.serial),
             CHIP => {
                 let uid = g.rig.last().unwrap().uid;
                 g.trash(uid).unwrap();

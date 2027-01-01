@@ -19,7 +19,7 @@ fn attacking_hq_with_beatriz_and_wake_satisfies_amelia_but_not_conduit() {
     assert_eq!(piece(&b, amelia).power, 1);
     assert_eq!(piece(&b, wake).power, 0);
     assert_eq!(piece(&b, conduit).virus, 0);
-    assert!(successful(&b, "hq") && b.game.breached.iter().any(|s| s == "rd"));
+    assert!(successful(&b, "hq") && b.game.this_turn.breached.iter().any(|s| s == "rd"));
 }
 
 // Liberation:37
@@ -128,7 +128,7 @@ fn hannah_gives_no_tag_for_a_vanished_remote_and_can_cash_out_untagged() {
     settle(&mut b);
     complete(&mut b, &[]);
     assert_eq!(b.game.runner.tags, 0);
-    assert!(b.game.successful.is_empty());
+    assert!(b.game.this_turn.successful.is_empty());
     ability(&mut b, hannah);
     complete(&mut b, &[]);
     assert!(has(&b.game.runner.discard, hannah));
@@ -198,7 +198,7 @@ fn pivot_permits_an_operation_not_expend_and_its_granted_play_is_not_an_action()
     let pivot = hand(&mut b, "pivot");
     let expend = hand(&mut b, "slash_and_burn_agriculture");
     deck(&mut b, "hedge_fund", 3);
-    b.game.repeats = Some(Vec::new());
+    b.game.this_turn.repeats = Some(Vec::new());
     complete(&mut b, &[]);
     play(&mut b, pivot);
     let mut plays = vec![];
@@ -324,8 +324,7 @@ fn reality_plus_can_fund_the_second_tag_instruction_before_oppo_ends_the_turn() 
     ruling!(oppo_research);
     let mut b = fixture(Corp);
     identity(&mut b, "nbn_reality_plus");
-    b.game.stolen_last_turn = true;
-    b.game.interference_last_turn = true;
+    b.game.last_runner.stole = true;
     b.game.runner.points = 4;
     b.game.corp.credits = 5;
     launch(&mut b, "oppo_research");

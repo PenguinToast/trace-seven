@@ -35,7 +35,7 @@ fn a_prohibited_follow_up_finishes_the_original_run_in_either_trigger_order() {
         assert!(t.discarded(t.source));
         assert_eq!(t.b.game.runner.points, 2);
         assert_eq!(t.b.game.runner.credits, t.balance + 1);
-        assert!(t.b.game.runner_state.runs_blocked);
+        assert!(t.b.game.runner_state.turn_effects.runs_blocked);
 
         t.end_turn();
         t.end_turn();
@@ -68,7 +68,7 @@ fn a_run_prohibition_warns_before_spending_the_click_but_cannot_launch_a_run() {
     assert_eq!(t.b.game.runner.clicks, before - 1);
     assert_eq!(t.b.game.piece(team).unwrap().credits, 12);
     assert!(t.b.game.run.is_none());
-    assert_eq!(t.b.game.ran.servers(), ["rd"]);
+    assert_eq!(t.b.game.this_turn.ran.servers(), ["rd"]);
 }
 
 #[test]
@@ -125,7 +125,7 @@ fn bravado_never_pays_for_an_empty_board() {
     let mut t = Table::new("bravado");
     t.play();
     assert_eq!(t.b.game.runner.credits, t.balance);
-    assert!(t.b.game.successful.is_empty());
+    assert!(t.b.game.this_turn.successful.is_empty());
 }
 
 #[test]
@@ -138,7 +138,7 @@ fn bravado_skips_a_defended_remote_when_front_company_bars_it() {
     t.put("ice_wall", "remote2", false);
     t.event_with(&[], &[Mode("skip")]);
     assert_eq!(t.b.game.runner.credits, t.balance);
-    assert!(t.b.game.ran.is_empty());
+    assert!(t.b.game.this_turn.ran.is_empty());
     assert!(t.on_board(goal));
 }
 

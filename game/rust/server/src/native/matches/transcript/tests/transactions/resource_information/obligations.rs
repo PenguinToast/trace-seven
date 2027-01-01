@@ -62,9 +62,12 @@ fn the_second_private_access_retains_the_selected_copy_and_only_the_assigned_run
     )
     .unwrap();
     g.bad_pub = 1;
-    g.runner_state
-        .next_main_access
-        .push((g.runner.identity.uid, 2, 1));
+    // Earn the second access in play and keep the original pool available
+    // for the trash decision. Setup grants expire when the first turn opens.
+    let interface = id("r_d_interface").unwrap();
+    g.runner.hand[0].id = interface;
+    g.runner.credits += interface.card().cost.unwrap();
+    let interface_uid = g.runner.hand[0].uid;
     let mut t = Table::new(ManualMatch::opened(g));
     for _ in 0..2 {
         play(&mut t, Action::Keep);
@@ -77,9 +80,14 @@ fn the_second_private_access_retains_the_selected_copy_and_only_the_assigned_run
         answer(&mut t, |a| *a == Action::Credit);
     }
     answer(&mut t, |a| *a == Action::EndTurn);
-    answer(&mut t, |a| {
-        matches!(a, Action::Install { server: None, .. })
-    });
+    answer(
+        &mut t,
+        |a| matches!(a, Action::Install { uid, server: None, .. } if *uid != interface_uid),
+    );
+    answer(
+        &mut t,
+        |a| matches!(a, Action::Install { uid, server: None, .. } if *uid == interface_uid),
+    );
     let pool = t.game.trusted_game().runner.credits;
     t.game.set_manual_funding([false, true]);
     answer(&mut t, |a| *a == Action::Run("rd".into()));

@@ -379,7 +379,7 @@ fn a_paid_lock_blocks_clicks_on_a_later_run_but_not_a_funded_breaker() {
         p.game.runner.credits = cash;
         if locked {
             let source = trace7_rules::Source::from(&p.game.server("hq").unwrap().ice[0]);
-            p.game.printed_ice_locks.push(source);
+            p.game.turn_effects.printed_ice_locks.push(source);
         }
         let v = p.observe();
         let seat = Seat::new(&v, &p.memory, p.context());

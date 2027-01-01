@@ -434,7 +434,7 @@ mod tests {
                     .any(|(uid, _)| g.corp.removed.iter().any(|p| p.uid == *uid))
             );
             assert_eq!(g.corp.removed.len(), limit);
-            assert!(!g.stolen_this_turn);
+            assert!(!g.this_turn.stole);
         }
     }
 
@@ -478,8 +478,8 @@ mod tests {
         assert_eq!(g.runner.scored[0].host, None);
         assert_eq!(g.runner.points, 2);
         assert!(g.hosted.is_empty());
-        assert_eq!(g.stolen_points, 0);
-        assert!(!g.stolen_this_turn);
+        assert_eq!(g.this_turn.stolen_points, 0);
+        assert!(!g.this_turn.stole);
     }
 
     #[test]

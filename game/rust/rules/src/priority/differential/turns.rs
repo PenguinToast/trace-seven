@@ -200,7 +200,7 @@ fn smart_derez_waits_for_consent_and_only_resolves_a_single_free_target() {
     preferences(&mut paid, [false; 2], [false; 2]);
     let source = install(&mut paid, "rubicon_switch");
     let ice = install(&mut paid, "ice_wall");
-    paid.runner_state.ice_rezzed_this_turn.push(ice);
+    paid.runner_state.this_turn.rezzed_ice.record(ice);
     let credits = paid.runner.credits;
     paid.apply(Action::Ability {
         uid: source,

@@ -173,9 +173,7 @@ pub(super) fn transfer_donor<'a>(
     limit: i64,
 ) -> Option<(&'a Seen, i64)> {
     let need = left(target);
-    v.servers
-        .iter()
-        .flat_map(|s| s.ice.iter().chain(&s.root))
+    v.installed_cards()
         .filter(|p| {
             p.uid != target.uid && p.counters.advancement > 0 && (!agenda(*p) || left(p) > 0)
         })

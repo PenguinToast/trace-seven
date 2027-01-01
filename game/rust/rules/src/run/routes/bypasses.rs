@@ -35,7 +35,7 @@ fn reactions(g: &Game, ice: &Piece, resume: Option<&[Uid]>) -> Result<Vec<Trigge
         resume.is_none() || run.pending.iter().any(|t| t.uid == uid && test(t.event))
     };
     let mut sources = Vec::new();
-    if g.runner_state.encounter_count == 1 {
+    if g.runner_state.this_turn.encounter_count == 1 {
         // An encounter grant competes with bypass. Choosing bypass first
         // closes the encounter and consumes the first-encounter opportunity.
         for p in crate::runner::active(g) {
@@ -69,7 +69,7 @@ fn reactions(g: &Game, ice: &Piece, resume: Option<&[Uid]>) -> Result<Vec<Trigge
         if allowed && triggered {
             sources.push(Trigger::new(p.uid, RunEvent::Emit(Event::EncounteredIce)));
         }
-        if g.runner_state.encounter_count == 1
+        if g.runner_state.this_turn.encounter_count == 1
             && definition(p.id)
                 .is_some_and(|d| d.modifiers.contains(&Modifier::PrefixOnFirstEncounter))
             && pending(p.uid, |e| matches!(e, RunEvent::EncounterPrefix))
@@ -190,7 +190,7 @@ pub(super) fn select_bypass(g: &mut Game, choice: Choice) -> Result<()> {
         });
         return g.during_event(parent, |g| match trigger.event {
             RunEvent::EncounterSubtype(class) => {
-                g.runner_state.painted.push((ice, class));
+                g.runner_state.turn_effects.painted.push((ice, class));
                 g.record_type_grant(ice, trigger.uid, None);
                 Ok(())
             }

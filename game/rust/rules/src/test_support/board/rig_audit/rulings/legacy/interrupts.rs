@@ -296,7 +296,7 @@ fn charlatan_cannot_bypass_ice_rezzed_after_the_approach_trigger() {
         &[Site("hq"), Kind("rez"), Answer(true), Branch(true)],
     );
     assert!(piece(&b, wall).rezzed);
-    assert!(b.game.successful.is_empty());
+    assert!(b.game.this_turn.successful.is_empty());
     assert_eq!(b.game.runner.credits, 30);
 }
 

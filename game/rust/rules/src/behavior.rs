@@ -17,7 +17,7 @@ impl Game {
         Stats {
             archives: self.corp.discard.len(),
             corp_turn: self.active == Side::Corp,
-            corp_income: self.corp_income,
+            corp_income: self.this_turn.corp_income,
             unbroken_rows: self
                 .run
                 .as_ref()
@@ -36,10 +36,10 @@ impl Game {
             runner_credits: self.runner.credits,
             runner_scored: self.runner.scored.len(),
             runner_clicks: self.runner.clicks,
-            successful_run: !self.successful.is_empty(),
+            successful_run: !self.this_turn.successful.is_empty(),
             threat: self.threat(),
-            scored_this_turn: self.scored_points,
-            stolen_last_turn: self.last_stolen_points,
+            scored_this_turn: self.this_turn.scored_points,
+            stolen_last_turn: self.last_runner.stolen_points,
         }
     }
 
@@ -87,7 +87,7 @@ impl Game {
                 .run
                 .as_ref()
                 .is_some_and(|r| r.breached_attacked_server()),
-            ice_rezzed: self.runner_state.ice_rezzed,
+            ice_rezzed: self.runner_state.this_turn.rezzed_ice.any(),
             rd_size: self.corp.deck.len(),
             rd_accessed: self.run.as_ref().map_or(0, |r| {
                 i16::try_from(r.run_effects().rd_accessed).unwrap_or(i16::MAX)
@@ -440,15 +440,13 @@ impl Game {
                     context
                         .game
                         .record_occurrence(crate::Occurrence::AssignedServer(site.clone()));
-                    context
-                        .game
-                        .runner_state
-                        .assignments
-                        .push(crate::run::Assignment {
+                    context.game.runner_state.turn_effects.assignments.push(
+                        crate::run::Assignment {
                             source,
                             site,
                             spent: false,
-                        });
+                        },
+                    );
                 }
                 Ok(())
             }
@@ -766,7 +764,7 @@ impl Actions for Resolution<'_> {
     }
 
     fn damage_taken(&self) -> u16 {
-        self.game.runner_state.damage_points
+        self.game.runner_state.this_turn.damage_points
     }
 
     fn trash_top(&mut self, deck: Side, by: Side, count: u16) -> Result<()> {
@@ -925,7 +923,7 @@ impl Actions for Resolution<'_> {
                     }
                 }
                 RunnerAgendas => game.runner.scored.len(),
-                SuccessfulRuns => game.successful.len(),
+                SuccessfulRuns => game.this_turn.successful.len(),
                 ScoredCopies(side) => copies(&game.player(side).scored),
                 DistinctScoredTitles(side) => trace7_cards::economy::distinct_titles(
                     game.player(side).scored.iter().map(|p| p.id),
@@ -933,12 +931,14 @@ impl Actions for Resolution<'_> {
                 ProtectedRemotes => game
                     .servers
                     .iter()
-                    .filter(|s| !run::central(&s.id) && !s.ice.is_empty() && !s.root.is_empty())
+                    .filter(|s| {
+                        !run::central(&s.id) && !s.ice.is_empty() && s.root_cards().next().is_some()
+                    })
                     .count(),
                 RootedRemotes => game
                     .servers
                     .iter()
-                    .filter(|s| !run::central(&s.id) && !s.root.is_empty())
+                    .filter(|s| !run::central(&s.id) && s.root_cards().next().is_some())
                     .count(),
                 AdvancedCards => game.installed().filter(|p| p.advancement > 0).count(),
                 ProtectsCentral => usize::from(game.servers.iter().any(|s| {
@@ -984,9 +984,7 @@ impl Actions for Resolution<'_> {
                     .find(|s| s.root.iter().chain(&s.ice).any(|p| p.uid == self.source))
                     .map_or(0, |s| s.ice.len()),
                 RezzedIce | RezzedIceOf(_) => game
-                    .servers
-                    .iter()
-                    .flat_map(|s| &s.ice)
+                    .installed_ice_cards()
                     .filter(|p| {
                         p.rezzed
                             && match what {
@@ -1032,17 +1030,18 @@ impl Actions for Resolution<'_> {
     }
 
     fn prevent_advance_this_turn(&mut self) {
-        self.game.advance_blocked = true;
+        self.game.turn_effects.advance_blocked = true;
     }
 
     fn skip_discard_this_turn(&mut self) {
-        self.game.skip_discard = true;
+        self.game.turn_effects.skip_discard = true;
     }
 
     fn block_attacked_server(&mut self) -> Result<bool> {
         let run = self.game.run.as_ref().ok_or("Missing run")?;
         self.game
             .runner_state
+            .turn_effects
             .blocked_servers
             .push(run.server.clone());
         Ok(run.successful)

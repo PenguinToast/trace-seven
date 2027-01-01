@@ -4,7 +4,7 @@ use crate::{Action, Side};
 
 fn all_centrals(t: &mut Table) {
     for site in ["hq", "rd", "archives"] {
-        t.b.game.successful.push(site.into());
+        t.b.game.this_turn.successful.push(site.into());
     }
 }
 
@@ -93,12 +93,12 @@ fn peace_in_our_time_pays_both_seats_and_blocks_basic_and_event_runs_until_next_
         t.b.game.runner.credits,
         t.balance + 10 - super::cost("dirty_laundry")
     );
-    assert!(t.b.game.ran.is_empty());
-    assert!(t.b.game.successful.is_empty());
+    assert!(t.b.game.this_turn.ran.is_empty());
+    assert!(t.b.game.this_turn.successful.is_empty());
     t.end_turn();
     t.end_turn();
     t.play_card(next, &[Site("hq")]);
-    assert_eq!(t.b.game.successful.len(), 1);
+    assert_eq!(t.b.game.this_turn.successful.len(), 1);
 }
 
 #[test]
@@ -350,7 +350,7 @@ fn government_investigations_excludes_the_secret_two_credit_wager() {
         t.b.game.runner.credits,
         t.balance - super::cost("rigged_results") - 1
     );
-    assert!(t.b.game.successful.is_empty());
+    assert!(t.b.game.this_turn.successful.is_empty());
 }
 
 fn rez_during_run(t: &mut Table, server: &str, uid: crate::Uid) {

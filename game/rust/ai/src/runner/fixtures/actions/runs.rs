@@ -208,6 +208,7 @@ fn bank_between_attacks_when_the_first_breach_is_already_funded() {
     assert_eq!(p.game.runner.credits, 1);
     assert_eq!(
         p.game
+            .this_turn
             .breached
             .iter()
             .filter(|s| s.as_str() == "hq")
@@ -270,7 +271,7 @@ fn a_partial_damage_break_keeps_the_inner_stop_funded_without_risking_a_flatline
         if grip == 1 {
             assert!(p.game.winner.is_none());
             assert_eq!(p.game.runner.hand.len(), 1);
-            assert!(p.game.breached.is_empty());
+            assert!(p.game.this_turn.breached.is_empty());
         } else {
             assert_eq!(p.game.winner, Some(Runner));
             assert_eq!(p.game.runner.credits, 0);
@@ -307,7 +308,7 @@ fn a_first_run_event_refund_is_worth_buying_before_the_next_hq_attack() {
         }),
     );
     p.opponent = tag_list();
-    p.game.runner_state.played_run = Some(p.game.serial);
+    p.game.runner_state.this_turn.played_run = Some(p.game.serial);
     p.memory.runs.prior_success(p.game.turn);
     assert_eq!(p.step().id, Some(id("swift").unwrap()));
     settle(&mut p);

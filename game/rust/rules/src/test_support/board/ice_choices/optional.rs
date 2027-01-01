@@ -1052,7 +1052,7 @@ fn wormhole_retains_the_chosen_identical_row_through_a_trace_or_end_run_interrup
             let target = rez(&mut g, print, "rd");
             let charm = put(&mut g, "lucky_charm", "");
             g.piece_mut(target).unwrap().advancement = 2;
-            g.successful.push("hq".into());
+            g.this_turn.successful.push("hq".into());
             g.begin_recording();
             let mut checked = false;
             row(&mut g, ice, 0, |g, a| {

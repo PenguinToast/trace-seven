@@ -5,7 +5,7 @@ use crate::{Action, Event, Game, definition, effects::Task};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub(crate) enum Repeat {
+pub(crate) enum Repeat<H = u64> {
     Credit,
     Draw,
     Install,
@@ -14,8 +14,8 @@ pub(crate) enum Repeat {
     Trash,
     Purge,
     Expend,
-    Ability(u64, usize),
-    Archive(u64),
+    Ability(H, usize),
+    Archive(H),
     Run,
     RemoveTag,
     Resource,
@@ -29,11 +29,44 @@ pub(crate) enum Repeat {
 
 /// A card only sees clicks paid while it is active, so these totals can't
 /// be inferred from all actions taken this turn. Installations are distinct.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub(crate) struct Spend {
-    observer: u64,
-    action: Repeat,
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Spend<H = u64> {
+    observer: H,
+    action: Repeat<H>,
     clicks: u8,
+}
+
+impl<H> Repeat<H> {
+    /// Bind the stable action to a different physical inventory. A name
+    /// or ability index alone cannot identify a repeated action.
+    pub(crate) fn rebind<T>(&self, bind: impl Fn(&H) -> Option<T>) -> Option<Repeat<T>> {
+        Some(match *self {
+            Self::Ability(ref card, id) => Repeat::Ability(bind(card)?, id),
+            Self::Archive(ref card) => Repeat::Archive(bind(card)?),
+            Self::Credit => Repeat::Credit,
+            Self::Draw => Repeat::Draw,
+            Self::Install => Repeat::Install,
+            Self::Play => Repeat::Play,
+            Self::Advance => Repeat::Advance,
+            Self::Trash => Repeat::Trash,
+            Self::Purge => Repeat::Purge,
+            Self::Expend => Repeat::Expend,
+            Self::Run => Repeat::Run,
+            Self::RemoveTag => Repeat::RemoveTag,
+            Self::Resource => Repeat::Resource,
+            Self::Unspecified { actions, distinct } => Repeat::Unspecified { actions, distinct },
+        })
+    }
+}
+
+impl<H> Spend<H> {
+    pub(crate) fn rebind<T>(&self, bind: impl Fn(&H) -> Option<T>) -> Option<Spend<T>> {
+        Some(Spend {
+            observer: bind(&self.observer)?,
+            action: self.action.rebind(bind)?,
+            clicks: self.clicks,
+        })
+    }
 }
 
 impl Game {
@@ -68,13 +101,15 @@ impl Game {
     /// The same physical copy and stable ability ID used to filter a
     /// restricted click also identify the private reason for its absence.
     pub fn repeated_action_source(&self, action: &Action) -> Option<crate::Source> {
-        self.distinct_action_from
+        self.this_turn
+            .distinct_action_from
             .filter(|_| !self.unused_action(action))
     }
 
     pub(crate) fn unused_action(&self, action: &Action) -> bool {
         self.action_key(action).is_some_and(|key| {
-            self.repeats
+            self.this_turn
+                .repeats
                 .as_ref()
                 .is_none_or(|history| !history.contains(&key))
         })
@@ -109,14 +144,14 @@ impl Game {
     }
 
     pub(crate) fn record_click_action(&mut self, action: &Action) -> crate::Result<()> {
-        if self.repeats.is_none() {
+        if self.this_turn.repeats.is_none() {
             return Ok(());
         }
         let Some(key) = self.action_key(action) else {
             return Ok(());
         };
-        self.distinct_action_from = None;
-        if let Some(history) = &mut self.repeats {
+        self.this_turn.distinct_action_from = None;
+        if let Some(history) = &mut self.this_turn.repeats {
             history.push(key);
         }
         if self.side == crate::Side::Corp {
@@ -127,7 +162,8 @@ impl Game {
     }
 
     fn already_refunded(&self, observer: u64, threshold: u8) -> bool {
-        self.repeat_spend
+        self.this_turn
+            .repeat_spend
             .iter()
             .any(|s| s.observer == observer && s.clicks >= threshold)
     }
@@ -141,7 +177,7 @@ impl Game {
         refund: trace7_cards::economy::Refund,
     ) -> Option<crate::observation::RefundWindow> {
         use trace7_cards::economy::RepeatBasis::*;
-        let history = self.repeats.as_ref()?;
+        let history = self.this_turn.repeats.as_ref()?;
         if refund.basis == ClicksWhileActive && self.already_refunded(observer, refund.threshold) {
             return None;
         }
@@ -149,6 +185,7 @@ impl Game {
             let progress = match refund.basis {
                 ActionsThisTurn => history.iter().filter(|k| **k == action).count(),
                 ClicksWhileActive => self
+                    .this_turn
                     .repeat_spend
                     .iter()
                     .find(|spend| spend.observer == observer && spend.action == action)
@@ -188,6 +225,7 @@ impl Game {
                 continue;
             }
             let spent = if let Some(entry) = self
+                .this_turn
                 .repeat_spend
                 .iter_mut()
                 .find(|s| s.observer == observer && s.action == key)
@@ -195,7 +233,7 @@ impl Game {
                 entry.clicks = entry.clicks.saturating_add(price);
                 entry.clicks
             } else {
-                self.repeat_spend.push(Spend {
+                self.this_turn.repeat_spend.push(Spend {
                     observer,
                     action: key,
                     clicks: price,
@@ -216,7 +254,7 @@ impl Game {
     /// Number of prior actions of the same type in this turn. The engine
     /// registers this history only for games with repeated-action observers.
     pub(crate) fn prior_actions(&self, action: &Action) -> usize {
-        let Some(history) = self.repeats.as_ref() else {
+        let Some(history) = self.this_turn.repeats.as_ref() else {
             return 0;
         };
         let Some(key) = self.action_key(action) else {
@@ -226,7 +264,7 @@ impl Game {
     }
 
     pub(crate) fn action_count(&self) -> usize {
-        let Some(history) = &self.repeats else {
+        let Some(history) = &self.this_turn.repeats else {
             return 0;
         };
         let Some(last) = history.last() else { return 0 };
@@ -234,7 +272,7 @@ impl Game {
     }
 
     pub(crate) fn distinct_actions(&self, count: usize) -> bool {
-        let Some(history) = &self.repeats else {
+        let Some(history) = &self.this_turn.repeats else {
             return false;
         };
         if history.len() > count {
@@ -277,7 +315,7 @@ mod tests {
         g.side = Corp;
         g.active = Corp;
         g.corp.clicks = 3;
-        g.repeats = Some(Vec::new());
+        g.this_turn.repeats = Some(Vec::new());
         g
     }
 
@@ -324,7 +362,7 @@ mod tests {
             let before = g.corp.credits;
             g.apply(Action::CorpChoice(Choice::Different)).unwrap();
             if installable {
-                assert!(g.distinct_action_from.is_some());
+                assert!(g.this_turn.distinct_action_from.is_some());
                 assert!(!g.actions().is_empty());
                 assert!(
                     g.actions()
@@ -333,7 +371,7 @@ mod tests {
                 );
                 assert!(g.apply(Action::Credit).is_err());
             } else {
-                assert!(g.distinct_action_from.is_none());
+                assert!(g.this_turn.distinct_action_from.is_none());
                 assert_eq!((g.corp.credits, g.corp.clicks), (before + 1, 0));
             }
         }

@@ -131,7 +131,7 @@ fn search_offers_are_private_and_hidden_grip_handles_are_not_physical_ids() {
 fn turn_limits_distinguish_turn_history_from_individual_activations() {
     let mut g = table();
     // The first successful run has already happened when the hardware enters play.
-    g.successful.push("hq".into());
+    g.this_turn.successful.push("hq".into());
     install(&mut g, "endurance");
     install(&mut g, "afterimage");
     install(&mut g, "verbal_plasticity");
@@ -152,7 +152,7 @@ fn turn_limits_distinguish_turn_history_from_individual_activations() {
     }
     g.active = Corp;
     g.serial += 1;
-    g.successful.clear();
+    g.this_turn.successful.clear();
     let v = view(&g, Runner, &[]);
     assert_eq!(v["rig"][0]["turnLimits"][0]["used"], false);
     assert!(v["rig"][2].get("turnLimits").is_none());

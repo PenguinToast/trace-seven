@@ -186,8 +186,8 @@ impl Game {
             }
         }
         printed
-            || (matches!(subtype,"barrier"|"sentry"|"code gate") && self.runner_state.primary_types.contains(&ice.uid))
-            || self.runner_state.painted.iter().any(|(uid,class)|*uid==ice.uid&&class.subtype()==Some(subtype))
+            || (matches!(subtype,"barrier"|"sentry"|"code gate") && self.runner_state.turn_effects.primary_types.contains(&ice.uid))
+            || self.runner_state.turn_effects.painted.iter().any(|(uid,class)|*uid==ice.uid&&class.subtype()==Some(subtype))
             || self.rig.iter().chain(&self.hosted).any(|p| {
                 p.faceup && p.host == Some(ice.uid) && self.live_text(p).is_some_and(|d| {
                     d.modifiers.iter().any(|m| matches!(m,
@@ -1800,7 +1800,7 @@ fn open_window(g: &mut Game, server: &str, opening: Opening) -> Result<()> {
             credits,
         } => {
             let owner = g.open_attack()?;
-            g.ran.push(server.to_owned());
+            g.this_turn.ran.push(server.to_owned());
             (owner, None, position, source, spec, credits)
         }
         Opening::Interruption(resume) => (
@@ -1940,7 +1940,7 @@ pub(crate) fn begin(
     spec: trace7_cards::Run,
 ) -> Result<()> {
     if source.is_none() {
-        g.runner_state.basic_run = true;
+        g.runner_state.this_turn.basic_run = true;
     }
     let bad_publicity = g.effective_bad_pub();
     let mut credits = i16::from(bad_publicity);
@@ -1977,7 +1977,7 @@ pub(crate) fn begin(
     {
         current(g)?.first_unrezzed = Some((None, n));
     }
-    if let Some((event, uid, amount)) = g.runner_state.next_boost.take()
+    if let Some((event, uid, amount)) = g.runner_state.turn_effects.next_boost.take()
         && source == Some(event)
         && g.boost_targets(true).any(|p| p.uid == uid)
     {
@@ -2012,10 +2012,16 @@ fn start_reactions(g: &mut Game) -> Result<()> {
     crate::heist::systems::run_start(g)?;
     // The active player resolves their run-start effects before the
     // defender. Queue the defender first so a Runner choice can suspend.
-    let first = g.ran.len() == 1;
+    let first = g.this_turn.ran.len() == 1;
     let attacked = &g.run.as_ref().ok_or("Missing run")?.server;
-    let first_archives =
-        attacked == "archives" && g.ran.servers().iter().filter(|s| *s == "archives").count() == 1;
+    let first_archives = attacked == "archives"
+        && g.this_turn
+            .ran
+            .servers()
+            .iter()
+            .filter(|s| *s == "archives")
+            .count()
+            == 1;
     let mut pending = Vec::new();
     for site in &g.servers {
         for card in site.root.iter().chain(&site.ice).filter(|p| p.rezzed) {
@@ -2260,6 +2266,7 @@ impl Game {
         });
         let temporary = self
             .runner_state
+            .turn_effects
             .extra_rez
             .iter()
             .filter(|&&(uid, turn, _)| uid == ice.uid && turn == self.serial)
@@ -2844,7 +2851,7 @@ pub fn resume(g: &mut Game) -> Result<bool> {
                     Event::SuccessfulCentral,
                 ));
             }
-            if g.successful.len() == 1
+            if g.this_turn.successful.len() == 1
                 && g.matches_trigger(&g.corp.identity, Event::FirstSuccessfulRun)
             {
                 pending.push(CorpInstruction::new(
@@ -2876,7 +2883,8 @@ pub fn resume(g: &mut Game) -> Result<bool> {
                 }
             }
             if r.server == "hq"
-                && g.successful
+                && g.this_turn
+                    .successful
                     .servers()
                     .iter()
                     .filter(|s| s.as_str() == "hq")
@@ -2900,7 +2908,8 @@ pub fn resume(g: &mut Game) -> Result<bool> {
             if let Some(p) = g.current(Side::Corp) {
                 if g.matches_trigger(p, Event::SuccessfulRun) {
                     pending.push(CorpInstruction::new(p.uid, Event::SuccessfulRun));
-                } else if g.successful.len() == 1 && g.matches_trigger(p, Event::FirstSuccessfulRun)
+                } else if g.this_turn.successful.len() == 1
+                    && g.matches_trigger(p, Event::FirstSuccessfulRun)
                 {
                     pending.push(CorpInstruction::new(p.uid, Event::FirstSuccessfulRun));
                 }
@@ -2920,7 +2929,7 @@ pub fn resume(g: &mut Game) -> Result<bool> {
         }
         RunEnd if !r.run_effects().leased.is_empty() => targets::release_inward(g)?,
         RunEnd => {
-            g.runner_state.last_passed = active(g)?
+            g.runner_state.this_turn.last_passed = active(g)?
                 .run_effects()
                 .passed_ice
                 .iter()

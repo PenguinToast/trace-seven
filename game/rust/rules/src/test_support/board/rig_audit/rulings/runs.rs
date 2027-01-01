@@ -18,8 +18,12 @@ fn redirected_success_never_claims_a_reward_for_the_declared_central() {
         deck(&mut b, "sure_gamble", 6);
         let breaker = hand(&mut b, "cleaver");
         cast(&mut b, print, &[Card(agenda), Card(breaker)]);
-        assert_eq!(b.game.successful.servers(), ["archives"], "{print}");
-        assert_eq!(b.game.breached, ["archives"], "{print}");
+        assert_eq!(
+            b.game.this_turn.successful.servers(),
+            ["archives"],
+            "{print}"
+        );
+        assert_eq!(b.game.this_turn.breached, ["archives"], "{print}");
         assert_eq!(
             (b.game.runner.tags, b.game.bad_pub, b.game.corp.credits),
             (0, 0, 20),
@@ -37,12 +41,12 @@ fn red_team_remembers_which_servers_were_unvisited_at_declaration() {
         let mut b = fixture(Runner);
         let team = put(&mut b, "red_team");
         if previous {
-            b.game.ran.push("archives".into());
+            b.game.this_turn.ran.push("archives".into());
         }
         let agenda = redirect(&mut b);
         ability(&mut b, team);
         complete(&mut b, &[Card(agenda), Site("hq")]);
-        assert_eq!(b.game.successful.servers(), ["archives"]);
+        assert_eq!(b.game.this_turn.successful.servers(), ["archives"]);
         assert_eq!(piece(&b, team).credits, if previous { 12 } else { 9 });
     }
 }
@@ -89,7 +93,7 @@ fn only_the_chosen_breach_replacement_spends_its_counter_or_trashes_a_card() {
             &mut b,
             &[Card(if trash { gate } else { cat }), Answer(true)],
         );
-        assert!(b.game.breached.is_empty());
+        assert!(b.game.this_turn.breached.is_empty());
         assert_eq!(b.game.corp.discard.len(), usize::from(trash));
         assert_eq!(piece(&b, cat).power, 1 + i16::from(trash));
     }
@@ -103,12 +107,12 @@ fn beatriz_converts_only_the_paid_bonus_and_does_not_breach_the_mark() {
     put(&mut b, "mu_safecracker");
     let stealth = put(&mut b, "mantle");
     put(&mut b, "virtuoso");
-    b.game.runner_state.mark = Some("hq".into());
+    b.game.runner_state.this_turn.mark = Some("hq".into());
     deck(&mut b, "hedge_fund", 5);
     ability(&mut b, source);
     complete(&mut b, &[Site("rd"), Answer(true)]);
     assert_eq!(piece(&b, stealth).credits, 0);
-    assert_eq!(b.game.breached, ["rd"]);
+    assert_eq!(b.game.this_turn.breached, ["rd"]);
     assert_eq!(b.accesses, ["rd", "rd"]);
 }
 
@@ -186,7 +190,7 @@ fn redirect_during_a_forced_encounter_keeps_the_original_ice_firing() {
     run::encounter_ice(&mut b.game, ice).unwrap();
     settle(&mut b);
     complete(&mut b, &[Card(agenda)]);
-    assert_eq!(b.game.successful.servers(), ["archives"]);
+    assert_eq!(b.game.this_turn.successful.servers(), ["archives"]);
     assert_eq!(piece(&b, agenda).agenda, 0);
     assert_eq!(b.game.corp.credits, 21);
     assert!(b.game.runner.hand.is_empty());
@@ -338,7 +342,7 @@ fn zero_power_neither_replaces_rd_nor_spends_the_trash_and_breach_ability() {
         assert!(!matches!(focus, Some("nga" | "cataloguer")));
         done(b)
     });
-    assert_eq!(b.game.breached, ["rd"]);
+    assert_eq!(b.game.this_turn.breached, ["rd"]);
     assert!(
         !b.game
             .actions()
@@ -349,5 +353,5 @@ fn zero_power_neither_replaces_rd_nor_spends_the_trash_and_breach_ability() {
     ability(&mut b, cat);
     complete(&mut b, &[]);
     assert!(b.game.runner.discard.iter().any(|p| p.uid == cat));
-    assert_eq!(b.game.breached, ["rd", "rd"]);
+    assert_eq!(b.game.this_turn.breached, ["rd", "rd"]);
 }

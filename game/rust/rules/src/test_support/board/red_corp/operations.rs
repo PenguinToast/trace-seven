@@ -153,7 +153,7 @@ fn ultraviolet_installs_after_drawing_hunter_seeker_trashes_and_ipo_ends_actions
     complete(&mut b, &[Card(wall), Site("rd")]);
     assert_eq!(site(&b, wall), "rd");
     b.game.corp.clicks = 3;
-    b.game.stolen_last_turn = true;
+    b.game.last_runner.stole = true;
     let victim = install(&mut b, "daily_casts", "");
     play(&mut b, "hunter_seeker");
     complete(&mut b, &[Card(victim)]);

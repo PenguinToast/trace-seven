@@ -303,7 +303,7 @@ fn hippo_trashes_the_outermost_ice_before_it_can_redirect_or_swap() {
         assert!(has(&g.corp.discard, ice));
         assert_eq!(g.run.as_ref().unwrap().server, "rd");
         pass(&mut g);
-        assert!(g.successful.servers().iter().any(|s| s == "rd"));
+        assert!(g.this_turn.successful.servers().iter().any(|s| s == "rd"));
         assert!(has(&g.corp.hand, q));
     }
 }

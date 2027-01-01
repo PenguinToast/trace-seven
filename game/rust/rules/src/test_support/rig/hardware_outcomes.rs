@@ -70,10 +70,10 @@ fn alarm_clock_marks_the_first_encounter_only_on_its_own_turn_start_run() {
         assert!(t.b.game.run.is_none());
         if alarm {
             assert_eq!(stages, [false, true]);
-            assert_eq!(t.b.game.runner_state.encounter_count, 2);
+            assert_eq!(t.b.game.runner_state.this_turn.encounter_count, 2);
             assert_eq!(t.b.game.runner.clicks, 2);
         }
-        assert!(t.b.game.successful.is_empty());
+        assert!(t.b.game.this_turn.successful.is_empty());
     }
 }
 

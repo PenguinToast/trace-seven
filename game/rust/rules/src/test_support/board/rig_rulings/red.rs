@@ -58,7 +58,7 @@ fn los_and_keros_pay_only_once_as_ice_is_derezzed_swapped_and_rezzed_again() {
     g.rez(rd, 0).unwrap();
     settle(&mut g);
     for s in ["rd", "hq", "archives"] {
-        g.successful.push(s.into());
+        g.this_turn.successful.push(s.into());
     }
     cast(&mut g, "exploit");
     play(&mut g, |g, m| target(g, m, rd).or_else(|| target(g, m, hq)));

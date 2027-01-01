@@ -81,7 +81,7 @@ fn only_one_break_rebate_applies_to_two_fully_broken_barriers() {
         t.play();
         t.run("hq", &[Kind("dynamic-ability"), Kind("dynamic-ability")]);
         assert_eq!(t.b.game.runner.credits, t.balance - 1);
-        assert!(!t.b.game.successful.is_empty());
+        assert!(!t.b.game.this_turn.successful.is_empty());
     }
 }
 
@@ -95,7 +95,7 @@ fn two_failed_protected_runs_only_draw_once() {
     t.run("hq", &[]);
     t.run("hq", &[]);
     assert_eq!(t.b.game.runner.hand.len(), 2);
-    assert!(t.b.game.successful.is_empty());
+    assert!(t.b.game.this_turn.successful.is_empty());
 }
 
 // hardwareRuns:71
@@ -209,10 +209,10 @@ fn a_mark_grants_an_extra_access_only_on_the_first_marked_hq_success() {
         t.end_turn();
         t.end_turn();
         assert!(matches!(
-            t.b.game.runner_state.mark.as_deref(),
+            t.b.game.runner_state.this_turn.mark.as_deref(),
             Some("hq" | "rd" | "archives")
         ));
-        t.b.game.runner_state.mark = Some(site.into());
+        t.b.game.runner_state.this_turn.mark = Some(site.into());
         t.run(site, &[]);
         t.run(site, &[]);
         assert_eq!(t.b.game.runner.points, if site == "hq" { 3 } else { 1 });
@@ -240,7 +240,7 @@ fn hardware_breaks_without_an_installed_icebreaker() {
     t.play();
     t.run("hq", &[Use(t.print)]);
     assert_eq!(t.piece().power, 2);
-    assert!(!t.b.game.successful.is_empty());
+    assert!(!t.b.game.this_turn.successful.is_empty());
 }
 
 // hardwareRuns:225
@@ -266,7 +266,7 @@ fn two_poison_activations_can_finish_a_partially_broken_barrier() {
     );
     assert!(installed(&t.b, "corroder").is_some());
     assert_eq!(t.piece().power, 1);
-    assert!(!t.b.game.successful.is_empty());
+    assert!(!t.b.game.this_turn.successful.is_empty());
 }
 
 // hardwareRuns:249
@@ -433,7 +433,7 @@ fn a_single_ice_rez_limit_never_offers_the_inner_ice() {
     assert!(t.b.game.runner.discard.iter().any(|p| p.uid == t.source));
     assert!(t.b.game.piece(outer).unwrap().rezzed);
     assert!(!t.b.game.piece(inner).unwrap().rezzed);
-    assert!(!t.b.game.successful.is_empty());
+    assert!(!t.b.game.this_turn.successful.is_empty());
 }
 
 // hardwareRuns:303

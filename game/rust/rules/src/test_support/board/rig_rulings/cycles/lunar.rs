@@ -13,14 +13,14 @@ fn shard_installs_replace_central_breaches_without_spending_credits() {
         drive(&mut g, done, |_, m| yes(m));
         assert!(has(&g.rig, p));
         assert_eq!(g.runner.credits, 30);
-        assert!(!g.breached.iter().any(|s| s == server));
+        assert!(!g.this_turn.breached.iter().any(|s| s == server));
         activate(&mut g, p);
         pass(&mut g);
         assert!(has(&g.runner.discard, p));
         match server {
             "rd" => assert_eq!(g.corp.hand.len(), 2),
             "hq" => assert!(g.corp.hand.is_empty()),
-            _ => assert!(g.breached.iter().any(|s| s == "archives")),
+            _ => assert!(g.this_turn.breached.iter().any(|s| s == "archives")),
         }
     }
 }
@@ -39,7 +39,28 @@ fn cyber_threat_limits_ice_rez_to_the_pre_run_offer() {
             central(m, "hq").or_else(|| if accept { target(g, m, wall) } else { skip(m) })
         });
         assert_eq!(piece(&g, wall).rezzed, accept);
-        assert_eq!(g.successful.is_empty(), accept);
+        assert_eq!(g.this_turn.successful.is_empty(), accept);
+    }
+}
+
+#[test]
+fn social_engineering_prevents_a_rez_preview_only_for_the_chosen_ice() {
+    for watched in [false, true] {
+        let mut g = setup();
+        let wall = put(&mut g, "ice_wall", "hq");
+        let other = put(&mut g, "ice_wall", "rd");
+        cast(&mut g, "social_engineering");
+        play(&mut g, |g, m| {
+            target(g, m, if watched { wall } else { other })
+        });
+        approach(&mut g, "hq");
+        let rez = Action::Rez { uid: wall, cost: 1 };
+        drive(&mut g, |g| g.actions().contains(&rez), |_, _| None);
+        let credits = g.runner.credits;
+        assert_eq!(g.preview_approach(&rez).is_none(), watched);
+        assert_eq!(g.runner.credits, credits);
+        g.apply(rez).unwrap();
+        assert_eq!(g.runner.credits, credits + i16::from(watched));
     }
 }
 
@@ -272,7 +293,7 @@ fn code_siphon_replaces_rd_and_the_tag_trashes_both_contacts() {
     let cost = |uid| piece(&g, uid).id.card().cost.unwrap();
     assert_eq!(g.runner.credits, 31 - cost(event) - (cost(p) - 3).max(0));
     assert!(has(&g.rig, p));
-    assert!(!g.breached.iter().any(|s| s == "rd"));
+    assert!(!g.this_turn.breached.iter().any(|s| s == "rd"));
     assert_eq!(g.runner.tags, 1);
     for uid in [rachel, zona] {
         assert!(has(&g.runner.discard, uid));
@@ -389,7 +410,7 @@ fn three_steps_ahead_and_power_tap_pay_independently_before_duggars_draws_ten() 
     settle(&mut g);
     assert_eq!(g.runner.tags, 0);
     rig(&mut g, "power_tap");
-    g.acted = false;
+    g.this_turn.acted = false;
     cast(&mut g, "three_steps_ahead");
     settle(&mut g);
     let before = g.runner.credits;

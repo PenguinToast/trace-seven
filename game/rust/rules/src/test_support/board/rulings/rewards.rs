@@ -198,7 +198,7 @@ fn reopen_the_amount_prompt_before_apocalypse_turns_the_rig_facedown() {
         install(&mut b, "pad_campaign", "new");
     }
     let event = hand(&mut b, "apocalypse");
-    b.game.successful = ["hq".into(), "rd".into(), "archives".into()].into();
+    b.game.this_turn.successful = ["hq".into(), "rd".into(), "archives".into()].into();
     act(&mut b, Runner);
     exact(&mut b, Action::Credit);
     play_copy(&mut b, event);

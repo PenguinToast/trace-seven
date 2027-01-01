@@ -129,6 +129,10 @@ impl PublicPool {
 pub struct Observation {
     pub pool: PublicPool,
     pub restrictions: Vec<simulation::Restriction>,
+    /// Current actor's progress when opening a hypothetical action.
+    /// Never part of the policy wire or a stored game.
+    #[serde(skip)]
+    pub continuation: Option<Box<simulation::Continuation>>,
     #[serde(serialize_with = "wire::standard")]
     pub heist: Option<Raid>,
     #[serde(serialize_with = "wire::standard")]
@@ -348,28 +352,30 @@ pub struct Player {
 }
 
 impl Observation {
-    /// Installed Runner cards that retain their printed types, even if
-    /// blanked. Held cards are outside the rig. Removing a host in a
-    /// forecast also removes its installed descendants.
-    pub fn faceup_rig(&self, removed: Option<&str>) -> impl Iterator<Item = &Card> + Clone {
-        let on_ice = self
-            .servers
+    /// Walk every installed copy once, including hosted programs and Corp
+    /// installs. A holding or a condition is not an installed card. Keep
+    /// the seat's masks intact, even for children of a known card.
+    pub fn installed_cards(&self) -> impl DoubleEndedIterator<Item = &Card> + Clone {
+        self.server_rows()
+            .chain(&self.rig)
+            .flat_map(|card| card.installed_tree(None))
+    }
+
+    fn server_rows(&self) -> impl DoubleEndedIterator<Item = &Card> + Clone {
+        self.servers
             .iter()
-            .flat_map(|s| &s.ice)
-            .flat_map(|p| &p.hosted);
-        let mut roots = self.rig.iter().chain(on_ice);
-        let mut children = Vec::new();
-        std::iter::from_fn(move || {
-            loop {
-                let card = children.pop().or_else(|| roots.next())?;
-                if removed == Some(card.uid.as_str()) {
-                    continue;
-                }
-                children.extend(card.hosted.iter().rev());
-                return Some(card);
-            }
-        })
-        .filter(|p| p.faceup_runner_install())
+            .flat_map(|s| s.ice.iter().chain(&s.root))
+    }
+
+    /// Installed Runner cards that retain their printed types, even if
+    /// blanked. Keep the historical rig-first order. A program may be
+    /// attached to ice that is itself hosted on a Corp installation.
+    pub fn faceup_rig(&self, removed: Option<&str>) -> impl Iterator<Item = &Card> + Clone {
+        self.rig
+            .iter()
+            .chain(self.server_rows().filter(|p| !p.hosted.is_empty()))
+            .flat_map(move |card| card.installed_tree(removed))
+            .filter(|p| p.faceup_runner_install())
     }
 
     pub fn damage_attempted(&self, kind: trace7_cards::behavior::Damage) -> bool {
@@ -584,6 +590,28 @@ pub struct Card {
 }
 
 impl Card {
+    /// Include the host itself. Server occupancy and protection use only
+    /// the direct entries in root and ice, never this traversal.
+    fn installed_tree(
+        &self,
+        removed: Option<&str>,
+    ) -> impl DoubleEndedIterator<Item = &Card> + Clone {
+        fn collect<'a>(host: &'a Card, removed: Option<&str>, children: &mut Vec<&'a Card>) {
+            for child in &host.hosted {
+                if child.hosted_condition.is_none() && removed != Some(&child.uid) {
+                    children.push(child);
+                    collect(child, removed, children);
+                }
+            }
+        }
+        let root = (removed != Some(&self.uid)).then_some(self);
+        let mut children = Vec::new();
+        if let Some(card) = root {
+            collect(card, removed, &mut children);
+        }
+        root.into_iter().chain(children)
+    }
+
     /// At the projected encounter a proposed rez has its visible text.
     /// For an effect before the rez, check rezzed_text instead.
     pub fn can_lower_in_encounter(&self) -> bool {

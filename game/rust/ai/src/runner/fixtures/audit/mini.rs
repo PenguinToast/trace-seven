@@ -27,11 +27,14 @@ fn finish_the_sweep_in_empty_archives_with_a_funded_payoff() {
     t.add("harbinger");
     t.own = pool(&[("apocalypse", 3)]);
     t.opponent = pool(&[("hedge_fund", 8)]);
-    t.game.successful.extend(["hq".into(), "rd".into()]);
+    t.game
+        .this_turn
+        .successful
+        .extend(["hq".into(), "rd".into()]);
     t.game.runner.clicks = 2;
     t.game.runner.credits = 3;
     assert_eq!(t.pick().server.as_deref(), Some("archives"));
-    t.game.successful.push("archives".into());
+    t.game.this_turn.successful.push("archives".into());
     t.game.runner.clicks = 1;
     assert_eq!(t.pick().id, id("apocalypse").ok());
 }
@@ -219,7 +222,7 @@ fn install_a_success_dependent_resource_after_a_success_only() {
     t.add("reboot_grifter");
     let basics = ["credit", "play"];
     assert_eq!(last_click(&mut t, &basics, false).kind, "credit");
-    t.game.successful.push("hq".into());
+    t.game.this_turn.successful.push("hq".into());
     assert_eq!(
         last_click(&mut t, &basics, false).id,
         id("reboot_grifter").ok()

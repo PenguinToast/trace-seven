@@ -193,7 +193,7 @@ impl Game {
         else {
             return Ok(());
         };
-        if self.advanced_roots.contains(&site.id) {
+        if self.this_turn.advanced_roots.contains(&site.id) {
             return Ok(());
         }
         // Remember even an unpaid first placement so a grid rezzed
@@ -209,7 +209,7 @@ impl Game {
                 })
             })
             .collect();
-        self.advanced_roots.push(site.id.clone());
+        self.this_turn.advanced_roots.push(site.id.clone());
         for (source, amount) in rewards {
             self.during_event(entry, |g| g.income_from(source, amount))?;
         }
@@ -286,7 +286,7 @@ impl Game {
                 }
             }
         }
-        if (self.scored_this_turn || self.stolen_this_turn)
+        if (self.this_turn.scored || self.this_turn.stole)
             && let Some(rule) = crate::definition(p.id)
         {
             for modifier in rule.modifiers {

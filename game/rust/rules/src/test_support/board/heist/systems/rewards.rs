@@ -65,7 +65,14 @@ fn tailwind_cannot_fund_the_event_itself_and_recharges_after_a_stopped_run() {
     b.game.runner.credits = 1;
     choose_action(&mut b, event);
     resolve(&mut b, |_, a| a["server"] == "hq");
-    assert!(!b.game.successful.servers().iter().any(|s| s == "hq"));
+    assert!(
+        !b.game
+            .this_turn
+            .successful
+            .servers()
+            .iter()
+            .any(|s| s == "hq")
+    );
     assert_eq!(b.game.runner.credits, 4);
     assert_eq!(used(&b), json!(["slipstream"]));
     play_event(&mut b, "tread_lightly", 1, "hq");

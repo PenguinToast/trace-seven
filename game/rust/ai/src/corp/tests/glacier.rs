@@ -201,7 +201,7 @@ fn spend_the_psi_reserve_only_if_the_innermost_ice_cannot_stop_the_current_run()
         t.game.corp.credits = 8;
         // The reference starts after declaring a legal target and before
         // deciding whether to rez the innermost ice.
-        t.game.ran.push("archives".into());
+        t.game.this_turn.ran.push("archives".into());
         t.apply(Action::Run(room));
         for _ in 0..20 {
             if t.game.side == Corp

@@ -532,8 +532,8 @@ mod tests {
             RunOwner::current(first.trusted_game()),
             RunOwner::current(later.trusted_game())
         );
-        assert_eq!(first.trusted_game().ran.len(), 1);
-        assert_eq!(later.trusted_game().ran.len(), 2);
+        assert_eq!(first.trusted_game().this_turn.ran.len(), 1);
+        assert_eq!(later.trusted_game().this_turn.ran.len(), 2);
         assert!(sequence(&m, &first, &order).unwrap().next(&first).is_some());
         assert!(sequence(&m, &first, &order).unwrap().next(&later).is_none());
     }

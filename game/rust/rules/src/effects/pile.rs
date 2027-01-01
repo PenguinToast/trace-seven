@@ -257,7 +257,7 @@ fn available(g: &Game, rule: RunnerPile) -> impl Iterator<Item = &Piece> {
             | RunToll(_) | TrashToWeakenIce(_) => true,
             BottomProgram => p.id.card().kind == Kind::Program,
             MoveCards { movement, .. } => movement.accepts(p.id.card().kind),
-            SwapUnrezzedIce => !p.rezzed && p.id.card().kind == Kind::Ice,
+            SwapUnrezzedIce => g.unrezzed_swap_target(p, g.selected.first().copied()),
             AgendaOrPeek(_) => p.id.card().kind == Kind::Agenda,
             RevealSubtype(kind) => p.id.card().has_subtype(kind.name()),
             HostOnResource => p.faceup && p.id.card().kind == Kind::Resource,
@@ -272,15 +272,16 @@ fn available(g: &Game, rule: RunnerPile) -> impl Iterator<Item = &Piece> {
             AccessRoot => {
                 p.id.card().kind != Kind::Ice
                     && !g.fixed_installation(p)
-                    && !g.runner_state.no_access.contains(&p.uid)
+                    && !g.runner_state.turn_effects.no_access.contains(&p.uid)
             }
             AdvanceRemote { .. } => !p.rezzed,
             ExposeIce => g.can_expose(p) && p.id.card().kind == Kind::Ice,
             ExposeRemote => g.can_expose(p),
-            BlockRemoteRez => g.servers.iter().any(|s| {
-                !run::central(&s.id) && s.root.iter().chain(&s.ice).any(|q| q.uid == p.uid)
-            }),
-            VirusOnGains(_) => g.runner_state.gained_virus.contains(&p.uid),
+            BlockRemoteRez => matches!(
+                g.place(p.uid),
+                Some(crate::state::Place::Server(site, _)) if !run::central(&site.id)
+            ),
+            VirusOnGains(_) => g.runner_state.this_turn.gained_virus.contains(&p.uid),
             VirusOnCorp => true,
             VirusOnEmpty(_) => g.viruses(p) == 0,
             TrashArchivedCopy => {
@@ -301,7 +302,7 @@ fn available(g: &Game, rule: RunnerPile) -> impl Iterator<Item = &Piece> {
             TrashPassedIce => {
                 p.id.card().kind == Kind::Ice
                     && !p.rezzed
-                    && g.runner_state.last_passed.contains(&p.uid)
+                    && g.runner_state.this_turn.last_passed.contains(&p.uid)
             }
             DerezIce | DerezMany(_) => p.rezzed && p.id.card().kind == Kind::Ice,
             Expose | ExposeRoot => {
@@ -322,6 +323,31 @@ fn grip_payment(rule: RunnerPile) -> Option<usize> {
         TrashGrip(n) | TrashBeforeRun(n) => Some(usize::from(n)),
         RunToll(n) => Some(n),
         _ => None,
+    }
+}
+
+impl Game {
+    /// Older Reshape prompts could name ice with no legal partner. A
+    /// staged pick has not swapped anything. Keep a viable prefix, or
+    /// reopen the original decision without replaying the event cost.
+    pub(crate) fn bind_ice_exchange(&mut self, binding: crate::state::Binding) -> Result<()> {
+        if !self
+            .ordinary_prompt()
+            .is_some_and(|p| p.effect == Effect::RunnerPile(SwapUnrezzedIce))
+        {
+            return Ok(());
+        }
+        if self.selected.len() > 1 {
+            return Err("Invalid pending ice exchange");
+        }
+        if available(self, SwapUnrezzedIce).next().is_some() {
+            return Ok(());
+        }
+        self.selected.clear();
+        if available(self, SwapUnrezzedIce).next().is_none() {
+            self.finish_empty_prompt(binding)?;
+        }
+        Ok(())
     }
 }
 
@@ -574,9 +600,11 @@ fn finish(g: &mut Game, source: Uid, rule: RunnerPile) -> Result<()> {
         ReserveRecycle { host, .. } => return runner::set_aside::recycle(g, host),
         ChallengeIce { bonus, .. } => {
             g.runner_state
+                .turn_effects
                 .next_main_access
                 .retain(|&(_, turn, _)| turn == g.serial);
             g.runner_state
+                .turn_effects
                 .next_main_access
                 .push((source, g.serial, bonus));
         }
@@ -859,11 +887,14 @@ pub(super) fn resolve(g: &mut Game, source: Uid, rule: RunnerPile, action: Actio
             ),
             ExposeRemote => g.attempt_exposure(uid, crate::runner::Exposure::Trigger(source)),
             BlockRemoteRez => {
-                g.runner_state.no_rez.push(uid);
+                g.runner_state.turn_effects.no_rez.push(uid);
                 Ok(())
             }
             WatchRez => {
-                g.runner_state.rez_observers.push((source, uid));
+                g.runner_state
+                    .turn_effects
+                    .rez_observers
+                    .push((source, uid));
                 Ok(())
             }
             ForceRez => {
@@ -888,8 +919,8 @@ pub(super) fn resolve(g: &mut Game, source: Uid, rule: RunnerPile, action: Actio
                 g.trash_as_cost(uid)
             }
             AddPrimarySubtypes => {
-                if !g.runner_state.primary_types.contains(&uid) {
-                    g.runner_state.primary_types.push(uid);
+                if !g.runner_state.turn_effects.primary_types.contains(&uid) {
+                    g.runner_state.turn_effects.primary_types.push(uid);
                 }
                 Ok(())
             }

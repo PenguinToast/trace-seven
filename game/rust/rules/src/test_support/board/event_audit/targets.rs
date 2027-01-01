@@ -111,7 +111,7 @@ fn bravado_pays_for_the_selected_ice_and_requires_a_run_for_base_income() {
             answer(&mut b, Site(server));
         }
         ready(&mut b, Runner);
-        assert_eq!(b.game.ran.len(), usize::from(site.is_some()));
+        assert_eq!(b.game.this_turn.ran.len(), usize::from(site.is_some()));
         let reward = match site {
             Some("rd") => 8,
             Some(_) => 6,
@@ -174,7 +174,7 @@ fn central_trashes_spend_the_event_allowance_only_on_the_chosen_server() {
                 );
                 assert_eq!(b.game.runner.credits, 30 - cost(print));
                 assert!(has(&b.game.runner.scored, agenda));
-                assert_eq!(b.game.ran.len(), 2);
+                assert_eq!(b.game.this_turn.ran.len(), 2);
             } else {
                 b.game.runner.credits = cost(print);
                 resolve(&mut b, print, &[Site(server), AccessSource(print)]);
@@ -229,7 +229,7 @@ fn take_a_dive_counts_only_subroutines_resolved_on_the_selected_server() {
             &[Site(site)],
             &[Mode("pay"), Access("leave")],
         );
-        assert_eq!(b.game.successful.servers(), [site]);
+        assert_eq!(b.game.this_turn.successful.servers(), [site]);
         assert_eq!(b.game.bad_pub, u8::from(site == "rd"));
         assert!(removed(&b, source));
     }
@@ -342,13 +342,13 @@ fn front_company_requires_a_central_before_bravados_only_iced_remote() {
     start(&mut b, Runner);
     launch(&mut b, "bravado");
     b.finish_script("bravado", &[], &[Mode("skip")]);
-    assert!(b.game.ran.is_empty());
+    assert!(b.game.this_turn.ran.is_empty());
     assert!(installed(&b, goal));
     assert_eq!(b.game.runner.credits, 30 - cost("bravado"));
     run(&mut b, "hq");
     launch(&mut b, "bravado");
     b.finish_script("bravado", &[], &[Site("remote2")]);
-    assert_eq!(b.game.ran.len(), 2);
+    assert_eq!(b.game.this_turn.ran.len(), 2);
     assert!(has(&b.game.runner.scored, goal));
     assert_eq!(b.game.runner.credits, 30 - 2 * cost("bravado") + 7);
 }
@@ -452,18 +452,107 @@ fn labor_rights_can_choose_an_old_heap_copy_and_two_newly_trashed_cards() {
 }
 
 #[test]
+fn careful_planning_targets_remote_slots_but_not_ice_on_an_upgrade() {
+    let mut b = opening();
+    let center = live(&mut b, "awakening_center", "new");
+    let host = format!("host/{}", b.game.uid(center));
+    let child = install(&mut b, "eli_1_0", &host);
+    let remote = site(&b, center);
+    let asset = install(&mut b, "pad_campaign", &remote);
+    let wall = install(&mut b, "ice_wall", &remote);
+    let central = install(&mut b, "ice_wall", "hq");
+    start(&mut b, Runner);
+    launch(&mut b, "careful_planning");
+    let choices = b.game.actions();
+    for uid in [asset, wall, center] {
+        assert!(choices.contains(&Action::Select(uid)));
+    }
+    for uid in [child, central] {
+        assert!(!choices.contains(&Action::Select(uid)));
+    }
+    choose(&mut b, wall);
+    assert!(b.game.discounted_rez_cost(piece(&b, wall), 0).is_none());
+    assert!(b.game.discounted_rez_cost(piece(&b, central), 0).is_some());
+}
+
+#[test]
 fn reshape_exchanges_only_the_selected_unrezzed_ice() {
     let mut b = opening();
+    let center = live(&mut b, "awakening_center", "rd");
+    let host = format!("host/{}", b.game.uid(center));
+    let child = install(&mut b, "eli_1_0", &host);
     let a = install(&mut b, "ice_wall", "hq");
     let keep = install(&mut b, "pop_up_window", "rd");
     let c = install(&mut b, "wall_of_static", "archives");
     start(&mut b, Runner);
-    resolve(&mut b, "reshape", &[Card(a), Card(c)]);
-    assert_eq!(
-        [a, keep, c].map(|uid| site(&b, uid)),
-        ["archives", "rd", "hq"]
-    );
-    assert!([a, keep, c].iter().all(|&uid| !piece(&b, uid).rezzed));
+    launch(&mut b, "reshape");
+    assert!(!b.game.actions().contains(&Action::Select(child)));
+    let mut grouped = b.reopen();
+    assert!(grouped.game.apply_picks(vec![a, child]).is_err());
+    grouped.game.apply_picks(vec![a, c]).unwrap();
+    choose(&mut b, a);
+    assert!(!b.game.actions().contains(&Action::Select(child)));
+    choose(&mut b, c);
+    for game in [&b, &grouped] {
+        assert_eq!(piece(game, child).host, Some(center));
+        assert_eq!(
+            [a, keep, c].map(|uid| site(game, uid)),
+            ["archives", "rd", "hq"]
+        );
+        assert!([a, keep, c].iter().all(|&uid| !piece(game, uid).rezzed));
+    }
+}
+
+#[test]
+fn reshape_with_no_legal_pair_never_opens_a_partial_choice() {
+    let mut b = opening();
+    let center = live(&mut b, "awakening_center", "rd");
+    let host = format!("host/{}", b.game.uid(center));
+    let child = install(&mut b, "eli_1_0", &host);
+    let wall = install(&mut b, "ice_wall", "hq");
+    live(&mut b, "eli_1_0", "archives");
+    start(&mut b, Runner);
+    resolve(&mut b, "reshape", &[]);
+    assert!(b.game.prompt.is_none());
+    assert_eq!(piece(&b, child).host, Some(center));
+    assert_eq!(site(&b, wall), "hq");
+}
+
+#[test]
+fn reopening_an_unfinishable_reshape_retracts_only_the_staged_pick() {
+    let mut b = opening();
+    let center = live(&mut b, "awakening_center", "rd");
+    let host = format!("host/{}", b.game.uid(center));
+    let child = install(&mut b, "eli_1_0", &host);
+    let a = install(&mut b, "ice_wall", "hq");
+    let c = install(&mut b, "wall_of_static", "archives");
+    start(&mut b, Runner);
+    let source = launch(&mut b, "reshape");
+    let balance = (b.game.runner.credits, b.game.runner.clicks);
+    for other_pair in [true, false] {
+        // Older writers offered the hosted copy as a first pick, even
+        // if there was only one other unrezzed ice on the entire board.
+        let mut old = b.game.clone();
+        old.selected.push(child);
+        old.piece_mut(c).unwrap().rezzed = !other_pair;
+        let mut game: crate::Game =
+            serde_json::from_slice(&serde_json::to_vec(&old).unwrap()).unwrap();
+        game.bind(&b.seed, old.formats.each_ref().map(String::as_str))
+            .unwrap();
+        assert!(game.selected.is_empty());
+        assert_eq!(game.piece(child).unwrap().host, Some(center));
+        assert!(has(&game.server("hq").unwrap().ice, a));
+        assert!(has(&game.server("archives").unwrap().ice, c));
+        if other_pair {
+            assert_eq!(game.actions(), b.game.actions());
+            game.apply_picks(vec![a, c]).unwrap();
+            assert!(has(&game.server("hq").unwrap().ice, c));
+        }
+        assert!(game.prompt.is_none());
+        assert_eq!((game.runner.credits, game.runner.clicks), balance);
+        assert_eq!(hand_ids(&game.runner.discard), [source]);
+        crate::test_support::restore(&game);
+    }
 }
 
 #[test]

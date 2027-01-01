@@ -107,29 +107,14 @@ impl Game {
         // Uniqueness, recurring credits and additional costs were excluded.
         // Activate only the physical copy. Never execute on-rez triggers here.
         next.activate(uid, cost).ok()?;
-        let observer = |p: &crate::Piece, events: &[Event]| {
-            events.iter().any(|&event| next.matches_trigger(p, event))
-        };
-        if observer(
-            next.piece(uid)?,
-            &[Event::Rezzed, Event::RezzedAgainstThisServer],
-        ) || next.corp_targets().filter(|p| p.rezzed).any(|p| {
-            observer(
-                p,
-                &[
-                    Event::CardRezzed,
-                    Event::IceRezzed,
-                    Event::IceRezzedHere,
-                    Event::ForeignCorpCard,
-                ],
-            )
-        }) || observer(&next.corp.identity, &[Event::FirstAdvertisementRez])
-            || next.matches_subject(&next.corp.identity, Event::IceRezzed, Some(uid))
-            || crate::runner::active(&next).any(|p| {
-                observer(p, &[Event::IceRezzed])
-                    || !self.runner_state.ice_rezzed && observer(p, &[Event::FirstIceRezzed])
-                    || p.host == Some(uid) && observer(p, &[Event::HostRezzed])
-            })
+        let first_ice = !self.runner_state.this_turn.rezzed_ice.any();
+        if !next
+            .corp_rez_instructions(next.piece(uid)?, first_ice)
+            .is_empty()
+            || next
+                .runner_ice_rez_triggers(uid, first_ice)
+                .next()
+                .is_some()
         {
             return None;
         }

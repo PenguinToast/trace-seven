@@ -15,9 +15,18 @@ pub enum Payment {
     Waived,
     Forfeit(Forfeited),
     Substitute,
-    Trash { printed: i16 },
-    Return { printed: i16 },
-    Vacated { site: Site, index: u16 },
+    Trash {
+        printed: i16,
+    },
+    Return {
+        printed: i16,
+    },
+    Vacated {
+        site: Site,
+        index: u16,
+    },
+    /// Paid in full, but hosted ice occupies no position (CR 6.2.1a).
+    TrashedHostedIce,
 }
 
 /// The card selects the printed quantity it uses. These discriminants
@@ -58,7 +67,7 @@ impl AfterPayment {
             }
             Self::Vacated(apply) => match paid {
                 Payment::Vacated { site, index } => Ok(apply(Some((site, index)))),
-                Payment::Waived => Ok(apply(None)),
+                Payment::TrashedHostedIce | Payment::Waived => Ok(apply(None)),
                 _ => Err("No installation slot for this play"),
             },
         }

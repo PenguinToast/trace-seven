@@ -19,10 +19,18 @@ fn accepting_the_run_and_paying_for_the_bypass_are_separate_decisions() {
             plan.push(Answer(bypass));
         }
         let b = start("alarm_clock", json!({"ice":["ice_wall"]}), &plan);
-        assert_eq!(b.game.ran.servers().iter().any(|id| id == "hq"), run);
+        assert_eq!(
+            b.game.this_turn.ran.servers().iter().any(|id| id == "hq"),
+            run
+        );
         assert_eq!(b.game.runner.clicks, if bypass { 2 } else { 4 });
         assert_eq!(
-            b.game.successful.servers().iter().any(|id| id == "hq"),
+            b.game
+                .this_turn
+                .successful
+                .servers()
+                .iter()
+                .any(|id| id == "hq"),
             bypass
         );
     }

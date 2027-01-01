@@ -240,7 +240,12 @@ fn avoid_lethal_retaliation_unless_the_breach_can_win_or_remove_its_source() {
             "{site} {agenda} {cash}"
         );
         assert_eq!(
-            p.game.successful.servers().iter().any(|s| s == site),
+            p.game
+                .this_turn
+                .successful
+                .servers()
+                .iter()
+                .any(|s| s == site),
             agenda || trash,
             "{site} {agenda} {cash}"
         );

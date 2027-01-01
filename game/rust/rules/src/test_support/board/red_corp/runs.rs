@@ -191,7 +191,7 @@ fn aginfusion_passes_the_unrezzed_outer_layer_without_an_extra_rez_window() {
     }
     assert!(b.game.run.is_none());
     assert!(has(&b.game.corp.discard, discarded));
-    assert_eq!(b.game.successful.servers(), ["hq"]);
+    assert_eq!(b.game.this_turn.successful.servers(), ["hq"]);
 }
 
 // redCorp:532

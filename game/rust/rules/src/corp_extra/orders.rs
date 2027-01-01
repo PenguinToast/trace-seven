@@ -19,6 +19,14 @@ use cards::{
 pub(super) use install::install_at;
 use serde::{Deserialize, Serialize};
 
+/// The Corp chooses from these destinations. The Runner knows the
+/// domain of the declaration until the central is revealed.
+pub(crate) const SECRET_CENTRALS: [cards::Central; 3] = [
+    cards::Central::Hq,
+    cards::Central::Rd,
+    cards::Central::Archives,
+];
+
 impl Game {
     /// A server destination and its optional decline answer the same
     /// question, including when offered before both players have passed.
@@ -91,14 +99,12 @@ pub(crate) fn local_roots(
 ) -> impl Iterator<Item = &Piece> {
     site(g, source)
         .into_iter()
-        .flat_map(|s| &s.root)
+        .flat_map(crate::Server::root_cards)
         .filter(move |p| p.uid != source && (!advanceable || g.advanceable(p)))
 }
 
 fn site(g: &Game, source: Uid) -> Option<&crate::Server> {
-    g.servers
-        .iter()
-        .find(|s| s.root.iter().any(|q| q.uid == source))
+    g.installed_site(source)
 }
 fn installed(g: &Game) -> impl Iterator<Item = &Piece> {
     g.corp_targets()
@@ -120,13 +126,9 @@ pub(crate) fn placement_targets(
 }
 
 fn other_roots<'a>(g: &'a Game, p: &'a Piece) -> impl Iterator<Item = &'a crate::Server> {
-    g.servers.iter().filter(move |site| {
-        crate::corp::install::fits(p, &site.id)
-            && site.root.iter().all(|other| {
-                p.uid != other.uid
-                    && !crate::corp::Replacement::required(p.id.card(), other.id.card())
-            })
-    })
+    g.servers
+        .iter()
+        .filter(move |site| p.host.is_none() && site.slot(p.uid).is_none() && site.accepts(p, None))
 }
 
 pub(crate) fn movable_upgrades(g: &Game) -> impl Iterator<Item = &Piece> {
@@ -391,7 +393,7 @@ pub fn transfer_limit(g: &Game, source: Uid, op: trace7_cards::orders::Transfer)
 fn swap_pool(g: &Game, source: Uid) -> impl Iterator<Item = &Piece> {
     g.servers
         .iter()
-        .flat_map(|s| s.root_cards().chain(&s.ice))
+        .flat_map(crate::Server::occupants)
         .filter(move |p| p.uid != source)
 }
 
@@ -399,19 +401,9 @@ pub(super) fn compatible(g: &Game, a: &Piece, b: &Piece) -> bool {
     if a.uid == b.uid {
         return false;
     }
-    let ice = |p: &Piece| p.id.card().kind == Kind::Ice;
-    if ice(a) || ice(b) {
-        return ice(a) && ice(b);
-    }
     let fits = |incoming: &Piece, out: &Piece| {
-        site(g, out.uid).is_some_and(|s| {
-            crate::corp::install::fits(incoming, &s.id)
-                && !s.root_cards().any(|q| {
-                    q.uid != a.uid
-                        && q.uid != b.uid
-                        && crate::Replacement::required(incoming.id.card(), q.id.card())
-                })
-        })
+        matches!(g.place(out.uid), Some(crate::state::Place::Server(s, slot))
+            if s.accepts(incoming, Some(slot)))
     };
     fits(a, b) && fits(b, a)
 }
@@ -423,7 +415,10 @@ pub(super) fn exchange_roots(g: &mut Game, a: Uid, b: Uid) -> Result<()> {
         g.servers
             .iter()
             .enumerate()
-            .find_map(|(s, site)| site.root.iter().position(|p| p.uid == uid).map(|i| (s, i)))
+            .find_map(|(s, site)| match site.slot(uid)? {
+                crate::state::Slot::Root(i) => Some((s, i)),
+                _ => None,
+            })
             .ok_or("Missing swap target")
     };
     let (s, i) = slot(a)?;
@@ -444,6 +439,7 @@ pub(super) fn exchange_roots(g: &mut Game, a: Uid, b: Uid) -> Result<()> {
             .get_disjoint_mut([s, t])
             .map_err(|_| "Invalid swap")?;
         std::mem::swap(&mut x.root[i], &mut y.root[j]);
+        g.follow_moved_hosts()?;
     }
     Ok(())
 }
@@ -490,13 +486,7 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
                 );
             }
         }
-        TrashIceForSlot => out.extend(
-            g.servers
-                .iter()
-                .flat_map(|s| &s.ice)
-                .filter(|p| p.rezzed)
-                .map(|p| Select(p.uid)),
-        ),
+        TrashIceForSlot => out.extend(g.payable_ice().map(|p| Select(p.uid))),
         InstallFirstIce(_) | RezInstalledIce(_) => {}
         PlayTopOperations(count) => top::options(g, source, count, out),
         PlayNonterminal => optional_pick(
@@ -616,7 +606,7 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
             let (pile, limit, hidden) = match source {
                 AgendaSource::Hand { max_points } => (&g.corp.hand, max_points, false),
                 AgendaSource::FacedownArchives { unchanged } => {
-                    if unchanged && g.added_archives {
+                    if unchanged && g.this_turn.added_archives {
                         return;
                     }
                     (&g.corp.discard, i16::MAX, true)
@@ -743,7 +733,7 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
                 }
                 IceAndRoot => {
                     if let Some(s) = site(g, source) {
-                        out.extend(s.ice.iter().chain(&s.root).map(|p| Select(p.uid)));
+                        out.extend(s.ice.iter().chain(s.root_cards()).map(|p| Select(p.uid)));
                     }
                 }
                 OtherRoot | AdvanceableRoot => out.extend(
@@ -767,8 +757,7 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
             out.push(CorpChoice(Choice::Decline));
         }
         SecretCentral => {
-            use cards::Central::*;
-            out.extend([Hq, Rd, Archives].map(|id| CorpChoice(Choice::Server(id))));
+            out.extend(SECRET_CENTRALS.map(|id| CorpChoice(Choice::Server(id))));
         }
         BuyBreakLimit { .. } => out.extend([Answer(true), Answer(false)]),
         PreventBreaking => out.extend(g.rig.iter().map(|p| Select(p.uid))),
@@ -1333,7 +1322,7 @@ pub(super) fn apply(
                     }
                     LocalAdvancement::Transfer(n) => g.move_advancement(source, uid, i16::from(*n)),
                     LocalAdvancement::Place(amount) => {
-                        g.place_advancement(uid, amount(g.installed_hq))
+                        g.place_advancement(uid, amount(g.this_turn.installed_hq))
                     }
                 },
             )?;
@@ -1469,6 +1458,7 @@ pub(super) fn apply(
                 .ok_or(missing)?;
             let card = crate::Source::from(&p);
             g.server_mut(&destination).ok_or(missing)?.root.push(p);
+            g.follow_moved_hosts()?;
             g.record_occurrence(crate::Occurrence::RootMoved {
                 card,
                 server: destination,
@@ -1506,12 +1496,12 @@ pub(super) fn apply(
             g.side = Corp;
             g.phase = crate::Phase::Action;
             g.combined = true;
-            g.distinct_action_from = Some(crate::Source::from(
+            g.this_turn.distinct_action_from = Some(crate::Source::from(
                 g.piece(source).ok_or("Missing action source")?,
             ));
             if g.actions().is_empty() {
                 g.spend(Corp, 1)?;
-                g.distinct_action_from = None;
+                g.this_turn.distinct_action_from = None;
                 g.card_gain(source, Corp, credits)?;
                 g.after_action()?;
             }
@@ -1586,7 +1576,9 @@ pub(super) fn apply(
                 g.draw(Corp, n as usize)?;
             }
         }
-        (ForbidRunnerInstall, None) => g.runner_state.install_prohibited = Some(g.serial),
+        (ForbidRunnerInstall, None) => {
+            g.runner_state.turn_effects.install_prohibited = Some(g.serial)
+        }
         (StackNominated(_), None) => return g.ask(crate::Side::Runner, Corp, source, rule(order)),
         (StackNominated(_), Some(Select(uid))) => {
             g.return_to_stack(uid, false)?;

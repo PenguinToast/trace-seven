@@ -509,16 +509,16 @@ fn only_the_original_run_can_claim_a_first_pump_while_turn_strength_survives() {
         }
         assert!(!branch.paid_boost(uid, 1, None, Some(owner), false).unwrap());
         assert_eq!(strength(&branch, uid), Some(base + 1));
-        assert!(branch.runner_state.increased_breaker);
+        assert!(branch.runner_state.this_turn.increased_breaker);
         assert_eq!(branch.has_scoped_turn_pumps(), same_run);
         if !same_run {
             // Nothing from the new run is required to read this increase.
             let legacy = serde_json::json!([[uid, 1]]);
             assert_eq!(
-                serde_json::to_value(&branch.runner_state.turn_pump).unwrap(),
+                serde_json::to_value(&branch.runner_state.turn_effects.pumps).unwrap(),
                 legacy
             );
-            branch.runner_state.turn_pump = serde_json::from_value(legacy).unwrap();
+            branch.runner_state.turn_effects.pumps = serde_json::from_value(legacy).unwrap();
         }
         let mut branch = restore(&branch);
         branch.trash_by(Runner, hardware).unwrap();

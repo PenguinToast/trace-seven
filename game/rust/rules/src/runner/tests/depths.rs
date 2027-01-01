@@ -129,7 +129,7 @@ fn smart_keeps_a_paid_window_for_new_income_or_a_waived_trade_after_discard() {
         target.faceup = true;
         let program = target.uid;
         g.runner.discard.push(target);
-        g.runner_state.trashed_program = true;
+        g.runner_state.this_turn.trashed_program = true;
         g.runner.hand[0].id = id(source).unwrap();
         let uid = g.runner.hand[0].uid;
         g.draw(Runner, 1).unwrap();
@@ -570,7 +570,7 @@ fn first_spend_from_an_installed_card_earns_a_single_optional_access() {
 fn first_run_on_mark_consumes_the_payout_even_if_it_fails() {
     let mut g = table();
     install(&mut g, "info_bounty");
-    g.runner_state.mark = Some("hq".into());
+    g.runner_state.this_turn.mark = Some("hq".into());
     let before = g.runner.credits;
     for blocked in [true, false] {
         let mut branch = g.clone();

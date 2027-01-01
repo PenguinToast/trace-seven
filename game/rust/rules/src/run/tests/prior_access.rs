@@ -8,7 +8,7 @@ fn multi_access(credits: i16, extra: u16) -> Game {
     for p in &mut g.corp.deck[..2] {
         p.id = id("bellona").unwrap();
     }
-    g.central_extra_access = extra;
+    g.turn_effects.central_extra_access = extra;
     g.apply(Action::Run("rd".into())).unwrap();
     pass(&mut g, Window::Access);
     g
@@ -308,7 +308,7 @@ fn solving_a_trash_objective_clears_both_the_access_and_its_unearned_reactions()
         if card == "marilyn_campaign" {
             assert_eq!(g.winner, None);
             g.apply(Action::Answer(true)).unwrap();
-            assert!(!g.added_archives);
+            assert!(!g.this_turn.added_archives);
         }
         assert_eq!(g.winner, Some(Runner));
         assert_eq!(g.reason.as_deref(), Some("puzzleSolved"));
@@ -343,7 +343,7 @@ fn a_campaign_redirects_the_trash_without_undoing_the_access_or_its_rewards() {
         assert!(g.has_trash_destination());
         assert!(active(&g).unwrap().breach.prior_access.is_none());
         assert!(g.installed().any(|p| p.uid == target && p.rezzed));
-        assert!(!g.added_archives);
+        assert!(!g.this_turn.added_archives);
         assert_eq!((g.runner.credits, g.runner.hand.len()), (credits - 3, grip));
         assert_eq!(g.piece(audrey).unwrap().virus, 0);
         assert!(g.runner_state.access_trash.is_none());
@@ -362,7 +362,7 @@ fn a_campaign_redirects_the_trash_without_undoing_the_access_or_its_rewards() {
             assert!(!fork.has_trash_destination());
             assert_eq!(fork.corp.deck.iter().any(|p| p.uid == target), shuffle);
             assert_eq!(fork.corp.discard.iter().any(|p| p.uid == target), !shuffle);
-            assert_eq!(fork.added_archives, !shuffle);
+            assert_eq!(fork.this_turn.added_archives, !shuffle);
             assert_eq!(fork.runner_state.access_trash, Some(fork.serial));
             if manual {
                 assert_eq!(
@@ -554,7 +554,7 @@ fn the_first_central_access_trash_counts_the_root_but_excludes_a_remote() {
             g.apply(Action::Select(hq)).unwrap();
             assert!(g.corp.discard.iter().any(|p| p.uid == hq));
         } else {
-            assert_eq!(g.runner_state.central_access_trash, None);
+            assert_eq!(g.runner_state.this_turn.central_access_trash, None);
         }
     }
 }
@@ -1560,7 +1560,7 @@ fn a_private_shortfall_receipt_preserves_the_card_rule_at_the_failed_access() {
     let mut g = table();
     install(&mut g, "akamatsu_mem_chip");
     g.corp.deck[0].id = id("degree_mill").unwrap();
-    g.central_extra_access = 1;
+    g.turn_effects.central_extra_access = 1;
     g.apply(Action::Run("rd".into())).unwrap();
     pass(&mut g, Window::Access);
     assert_eq!(g.actions(), [Encounter(Choice::Leave)]);
@@ -1624,7 +1624,7 @@ fn net_damage_blockers_agree_at_offer_refusal_and_reopen() {
         install(&mut g, tool);
         g.runner.hand.truncate(cards);
         g.corp.deck[0].id = agenda;
-        g.central_extra_access = 1;
+        g.turn_effects.central_extra_access = 1;
         g.apply(Action::Run("rd".into())).unwrap();
         pass(&mut g, Window::Access);
         for mut state in [restore(&g), g] {
@@ -1721,7 +1721,7 @@ fn a_removal_retains_the_charge_without_reporting_a_trash_or_exposing_the_next_c
         g.corp.deck[0].id = id("marilyn_campaign").unwrap();
         let first = g.corp.deck[0].uid;
         let next = g.corp.deck[1].uid;
-        g.central_extra_access = 1;
+        g.turn_effects.central_extra_access = 1;
         g.apply(Action::Run("rd".into())).unwrap();
         pass(&mut g, Window::Access);
         for (choice, removed, trashed) in [
@@ -1787,7 +1787,7 @@ fn paying_carnivore_under_a_prohibition_is_a_discard_without_a_trash() {
     let mut g = table();
     let tool = install(&mut g, "carnivore");
     let target = g.corp.deck[0].uid;
-    g.central_extra_access = 1;
+    g.turn_effects.central_extra_access = 1;
     g.apply(Action::Run("rd".into())).unwrap();
     current(&mut g).unwrap().run_effects_mut().locked = true;
     pass(&mut g, Window::Access);
@@ -1838,7 +1838,7 @@ fn paying_a_tool_can_pause_before_its_destination_is_known() {
         install(&mut g, "net_mercur");
         g.piece_mut(bank).unwrap().credits = 4;
         g.runner.credits = 0;
-        g.central_extra_access = 1;
+        g.turn_effects.central_extra_access = 1;
         g.corp.deck[0].id = id("marilyn_campaign").unwrap();
         let target = g.corp.deck[0].uid;
         let next = g.corp.deck[1].uid;
@@ -1971,7 +1971,7 @@ fn paying_a_tool_can_pause_before_its_destination_is_known() {
 fn hosting_an_accessed_agenda_ends_that_access_without_a_steal() {
     let mut g = table();
     let host = install(&mut g, "film_critic");
-    g.central_extra_access = 1;
+    g.turn_effects.central_extra_access = 1;
     g.corp.deck[0].id = id("offworld_office").unwrap();
     let target = g.corp.deck[0].uid;
     let next = g.corp.deck[1].uid;
@@ -2008,7 +2008,7 @@ fn hosting_before_whistleblower_consumes_the_waiver_on_the_first_matching_agenda
     let first = g.corp.deck[0].uid;
     let next = g.corp.deck[1].uid;
     g.runner.credits = 0;
-    g.central_extra_access = 1;
+    g.turn_effects.central_extra_access = 1;
     g.apply(Action::Run("rd".into())).unwrap();
     pass(&mut g, Window::Success);
     g.apply(Action::Answer(true)).unwrap();
@@ -2058,7 +2058,7 @@ fn a_prediction_competes_with_edward_on_the_first_access_and_never_moves_to_the_
     // would reveal and pay out on the second Hedge Fund.
     let first = g.corp.deck[0].uid;
     let next = g.corp.deck[1].uid;
-    g.central_extra_access = 1;
+    g.turn_effects.central_extra_access = 1;
     g.apply(Action::Run("rd".into())).unwrap();
     pass(&mut g, Window::Success);
     let before = g.runner.credits;
@@ -2105,7 +2105,7 @@ fn hosting_the_horde_target_does_not_trash_the_next_access() {
     let first = g.corp.deck[0].uid;
     g.corp.deck[0].id = id("project_atlas").unwrap();
     let next = g.corp.deck[1].uid;
-    g.central_extra_access = 1;
+    g.turn_effects.central_extra_access = 1;
     g.apply(Action::Run("rd".into())).unwrap();
     pass(&mut g, Window::Access);
     let order = |uid| Action::Runner(crate::runner::Choice::Order(uid));
@@ -2139,7 +2139,7 @@ fn a_steal_waiver_waives_prices_but_cannot_bypass_the_run_lock() {
     g.corp.deck[0].id = print;
     let first = g.corp.deck[0].uid;
     let second = g.corp.deck[1].uid;
-    g.central_extra_access = 1;
+    g.turn_effects.central_extra_access = 1;
     g.runner.credits = 0;
     g.runner.hand[0].id = id("whistleblower").unwrap();
     let tool = crate::Source::from(&g.runner.hand[0]);

@@ -93,7 +93,10 @@ fn damage_trash_waits_for_destination_then_resolves_in_turn_order() {
             matches!(&e.fact, Occurrence::Damage { lost, .. } if lost.len() == 1 && lost[0].uid == event)
         }).expect("initial damage").id;
         assert_eq!(piece(&b, tracker).power, 0);
-        assert_ne!(b.game.runner_state.first_faction_trash, Some(b.game.serial));
+        assert_ne!(
+            b.game.runner_state.this_turn.first_faction_trash,
+            Some(b.game.serial)
+        );
         // Each answer also resumes the serialized position and compares journals.
         choose_action(&mut b, Action::Select(event));
         assert!(has(&b.game.runner.removed, event));

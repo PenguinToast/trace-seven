@@ -189,7 +189,7 @@ fn a_first_use_reset_or_a_change_in_power_tags_or_payout_renews_the_response() {
             root,
         );
         if id == "the_class_act" {
-            edit(&mut t, |g| g.runner_state.drew = Some(g.serial));
+            edit(&mut t, |g| g.runner_state.this_turn.drew = Some(g.serial));
         }
         t.act("end-turn");
         t.act("continue");

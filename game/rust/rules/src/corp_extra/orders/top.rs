@@ -177,8 +177,8 @@ pub(super) fn install_first(g: &mut Game, source: Uid, slot: Option<(Site, u16)>
         return Ok(());
     };
     g.reveal_rd(index + 1);
-    // A waived additional cost still reveals the cards, but it created
-    // no slot in which to install the ice.
+    // Neither waiving the cost nor trashing hosted ice vacates a
+    // protective position. The reveal and shuffle still happen.
     if let Some((site, position)) = slot {
         let server = site.id();
         if g.piece(uid)

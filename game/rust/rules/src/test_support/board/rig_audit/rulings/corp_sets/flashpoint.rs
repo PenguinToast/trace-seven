@@ -38,7 +38,7 @@ fn two_installed_trashes_produce_one_trace_and_news_requires_a_prior_run() {
     assert_eq!(b.game.runner.tags, 1);
     let news = hand(&mut b, "hard_hitting_news");
     assert!(!playable(&b, news));
-    b.game.ran_last_turn = true;
+    b.game.last_runner.attempted = true;
     assert!(playable(&b, news));
     play_card(&mut b, news, &[]);
     assert_eq!(b.game.runner.tags, 5);

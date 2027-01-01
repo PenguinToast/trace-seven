@@ -188,7 +188,7 @@ impl Game {
             }
         }
         let roots = offers.iter().any(|o| matches!(o, Offer::Root { .. }));
-        let used = self.runner_state.installed_program == Some(self.serial);
+        let used = self.runner_state.this_turn.installed_program == Some(self.serial);
         for p in std::iter::once(&self.runner.identity).chain(self.rig.iter().filter(|p| p.faceup))
         {
             let rule = definition(p.id)?;
@@ -212,7 +212,8 @@ impl Game {
                     Modifier::FirstHardwareOrProgramDiscount(_) if installs => {
                         offers.push(Offer::Discount(
                             p.handle,
-                            used || self.runner_state.installed_hardware == Some(self.serial),
+                            used || self.runner_state.this_turn.installed_hardware
+                                == Some(self.serial),
                         ))
                     }
                     Modifier::IceRezTax(_) if roots => {
@@ -625,7 +626,7 @@ mod tests {
         }
         install(&mut g, "unity");
         assert!(g.kept_start());
-        g.runner_state.trashed_program = true;
+        g.runner_state.this_turn.trashed_program = true;
         assert!(!g.kept_start());
         assert_eq!(g.kept_turns(Runner), ["corp"]);
     }
@@ -730,7 +731,7 @@ mod tests {
         install(&mut g, "dzmz_optimizer");
         assert!(!g.kept_start());
         g.keep_turn_pass().unwrap();
-        g.runner_state.installed_program = Some(g.serial);
+        g.runner_state.this_turn.installed_program = Some(g.serial);
         assert!(!g.kept_start());
     }
 }

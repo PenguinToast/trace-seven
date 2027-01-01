@@ -12,7 +12,7 @@ fn the_extra_server_is_offered_only_after_accepting_the_second_run() {
         }
         let b = scenario("doppelganger", json!({}), &plan);
         assert_eq!(
-            b.game.ran.servers(),
+            b.game.this_turn.ran.servers(),
             if yes { vec!["hq", "rd"] } else { vec!["hq"] }
         );
     }
@@ -92,7 +92,7 @@ fn a_run_spends_one_power_or_boosts_a_specific_breaker() {
         json!({"rig":["net_ready_eyes","corroder","mimic"]}),
         &[Run("hq"), Card("corroder")],
     );
-    assert_eq!(b.game.successful.servers(), ["hq"]);
+    assert_eq!(b.game.this_turn.successful.servers(), ["hq"]);
 }
 
 // hardware:severnius_stim_implant
@@ -105,7 +105,7 @@ fn both_centrals_can_take_one_or_two_more_accesses_for_two_cards_each() {
                 json!({"hand":&DECK[..4]}),
                 &[Use("severnius_stim_implant"), Count(n), Server(site)],
             );
-            assert_eq!(b.game.successful.servers(), [site]);
+            assert_eq!(b.game.this_turn.successful.servers(), [site]);
             assert_eq!(b.game.runner.discard.len(), n as usize);
         }
     }
@@ -154,7 +154,7 @@ fn a_jack_out_trashes_the_hardware_but_only_exposure_records_the_ice() {
             assert_eq!(ice.runner_seen, expose);
             assert!(!ice.rezzed);
             assert_eq!(installed(&b, "gpi_net_tap").is_some(), !jack);
-            assert_eq!(b.game.successful.is_empty(), jack);
+            assert_eq!(b.game.this_turn.successful.is_empty(), jack);
         }
     }
 }

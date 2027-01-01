@@ -55,13 +55,13 @@ fn a_borrowed_stop_prices_the_attacked_root_and_ends_or_returns_to_that_attack()
             assert_eq!(selected, [trap, wall]);
             assert_eq!(questions, 1);
             assert!(g.run.is_none());
-            assert_eq!(g.ran.servers(), ["remote1"]);
+            assert_eq!(g.this_turn.ran.servers(), ["remote1"]);
             // HQ has no root cards. Shred charges for the remote's agenda
             // in addition to Ganked! trashing itself from HQ.
             assert_eq!(g.corp.hand.len(), hq - 1 - usize::from(pay));
             assert!(g.corp.discard.iter().any(|p| p.uid == trap));
             assert!(g.corp.discard.iter().any(|p| p.uid == remote[1]));
-            assert_eq!(g.successful.len(), usize::from(!pay));
+            assert_eq!(g.this_turn.successful.len(), usize::from(!pay));
             assert_eq!(g.runner.points, if pay { 0 } else { 2 });
             assert_eq!(g.runner.scored.iter().any(|p| p.uid == remote[0]), !pay);
         }
@@ -105,7 +105,7 @@ fn a_standalone_stop_leaves_the_parked_attack_its_first_stop() {
     // With no cards left in HQ the Corp cannot pay for the actual stop.
     assert!(g.corp.hand.is_empty());
     pass(&mut g, Window::Access);
-    assert_eq!(g.successful.servers(), ["remote1"]);
+    assert_eq!(g.this_turn.successful.servers(), ["remote1"]);
     step(&mut g, Encounter(Choice::Steal), true);
     assert_eq!(g.runner.points, 2);
 }

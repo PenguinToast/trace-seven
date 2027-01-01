@@ -159,7 +159,7 @@ fn each_independent_mark_source_identifies_a_single_central() {
         b.finish_script(print, &[], &[Answer(true)]);
         assert!(
             matches!(
-                b.game.runner_state.mark.as_deref(),
+                b.game.runner_state.this_turn.mark.as_deref(),
                 Some("hq" | "rd" | "archives")
             ),
             "{print}"
@@ -228,7 +228,7 @@ fn curupira_bypasses_a_barrier_for_three_power_without_paying_for_breaks() {
     b.finish_script("curupira", &[Answer(true)], &[]);
     assert_eq!(piece(&b, p).power, 0);
     assert_eq!(b.game.runner.credits, 30);
-    assert_eq!(b.game.successful.servers(), ["hq"]);
+    assert_eq!(b.game.this_turn.successful.servers(), ["hq"]);
 }
 
 // runnerCardOutcomes:115
@@ -240,7 +240,7 @@ fn backup_plan_retries_the_blocked_server_and_steals_behind_the_stopping_ice() {
     active(&mut b, Runner);
     play(&mut b, "always_have_a_backup_plan");
     b.finish_script("backup", &[Site("hq")], &[Answer(true), Access("steal")]);
-    assert_eq!(b.game.ran.servers(), ["hq", "hq"]);
+    assert_eq!(b.game.this_turn.ran.servers(), ["hq", "hq"]);
     assert!(has(&b.game.runner.scored, target));
 }
 
@@ -257,7 +257,7 @@ fn hannah_only_takes_the_tag_when_the_remote_run_fails() {
         active(&mut b, Runner);
         activate(&mut b, card);
         b.finish_script("hannah", &[], &[Site("remote1"), Access("steal")]);
-        assert_eq!(b.game.ran.servers(), ["remote1"]);
+        assert_eq!(b.game.this_turn.ran.servers(), ["remote1"]);
         assert_eq!(b.game.runner.tags, u16::from(stopped));
     }
 }

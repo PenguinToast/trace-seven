@@ -292,7 +292,14 @@ fn sunny_plus_nexus_bypasses_ice_by_tying_the_trace_with_two_credits() {
     }
     choose_action(&mut b, Action::Bid(2));
     finish(&mut b);
-    assert!(b.game.successful.servers().iter().any(|s| s == "rd"));
+    assert!(
+        b.game
+            .this_turn
+            .successful
+            .servers()
+            .iter()
+            .any(|s| s == "rd")
+    );
     assert_eq!(b.game.runner.tags, 0);
 }
 
@@ -356,7 +363,7 @@ fn replicating_perfection_requires_a_central_attempt_but_no_success_or_fee() {
     b.run("rd");
     during(&mut b, |a| a["kind"] == "jack-out");
     finish(&mut b);
-    assert!(b.game.successful.is_empty());
+    assert!(b.game.this_turn.successful.is_empty());
     assert!(free(&b, "remote1"));
 }
 
@@ -434,7 +441,7 @@ fn dorm_computer_prevents_the_tag_cost_and_funhouse_ends_the_run() {
     activate(&mut b, dorm);
     destination(&mut b, "rd");
     finish(&mut b);
-    assert!(b.game.successful.is_empty());
+    assert!(b.game.this_turn.successful.is_empty());
     assert_eq!(b.game.runner.tags, 0);
 }
 
@@ -475,7 +482,7 @@ fn navi_mumbai_allows_the_conditional_e3_break_after_mimic() {
     );
     boolean(&mut b, true);
     finish(&mut b);
-    assert_eq!(b.game.successful.servers(), ["hq"]);
+    assert_eq!(b.game.this_turn.successful.servers(), ["hq"]);
     assert_eq!(b.game.runner.credits, before - 2);
 }
 

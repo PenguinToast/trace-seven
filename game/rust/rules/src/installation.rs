@@ -218,7 +218,7 @@ impl From<InstallationId> for Saved {
 /// part depends on the original source. Moving the target in play keeps
 /// the entire grant, losing it removes both parts. Tuple encoding keeps
 /// the existing saved pair of card numbers (zero means retired).
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(from = "(Uid, InstallationRef)", into = "(Uid, InstallationRef)")]
 pub(crate) struct PowerBoost {
     target: Uid,

@@ -91,8 +91,8 @@ pub(crate) fn open_headquarters(g: &mut Game, v: &Observation) -> Option<()> {
         .into_iter()
         .chain(h.repeat_targets.iter().copied())
     {
-        if !g.breached.iter().any(|s| s == server) {
-            g.breached.push(server.to_owned());
+        if !g.this_turn.breached.iter().any(|s| s == server) {
+            g.this_turn.breached.push(server.to_owned());
         }
     }
     Some(())

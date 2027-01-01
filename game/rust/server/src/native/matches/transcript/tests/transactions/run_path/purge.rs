@@ -35,7 +35,7 @@ fn an_empty_purge_spends_three_clicks_and_consumes_the_first_purge_trigger() {
     t.step(Action::Purge);
     let g = t.game.trusted_game();
     assert_eq!(g.corp.clicks, 0);
-    assert!(g.purged);
+    assert!(g.this_turn.purged);
     assert_eq!(removed(&t, "corp"), [json!([])]);
     t.step(Action::Score(sandbox));
     let g = t.game.trusted_game();

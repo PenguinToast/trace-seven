@@ -35,11 +35,11 @@ fn interrupt(g: &mut Game, question: Pending) {
 fn restore_turn(g: &mut Game, cp: &Checkpoint<'_>) {
     let flags = cp.root.get("flags").unwrap();
     let one = |name| flags.get(name).and_then(|v| v.as_i64()).unwrap_or(0) > 0;
-    g.agenda_op_credit = one("agendaOpCredit");
-    g.operation_played = one("played:operation");
-    g.runner_state.event_played = one("played:event");
+    g.this_turn.agenda_op_credit = one("agendaOpCredit");
+    g.this_turn.operation_played = one("played:operation");
+    g.runner_state.this_turn.event_played = one("played:event");
     if one("draw:runner") {
-        g.runner_state.draw_turn = Some(g.serial);
+        g.runner_state.this_turn.draw_turn = Some(g.serial);
     }
     if let Some(batch) = flags.get("firstStackOrGripTrash").and_then(|v| v.as_i64()) {
         let relevant = cp
@@ -54,7 +54,7 @@ fn restore_turn(g: &mut Game, cp: &Checkpoint<'_>) {
                 .then_some(i as u32)
             })
             .collect();
-        g.runner_state.first_trash = Some((g.serial, relevant));
+        g.runner_state.this_turn.first_trash = Some((g.serial, relevant));
     }
     if one("noScore") {
         g.score_locks.push(trace7_rules::ScoreLock {
@@ -282,7 +282,7 @@ pub(super) fn resume(
             g = routes::interrupt_route(g, &cp, record);
         }
         "mark" => {
-            g.runner_state.mark = Some(
+            g.runner_state.this_turn.mark = Some(
                 sel.get("markedServer")
                     .unwrap()
                     .as_str()

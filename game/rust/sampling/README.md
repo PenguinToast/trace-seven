@@ -166,3 +166,46 @@ fn first_move() -> Result<(DecisionPoint, [Memory; 2]), String> {
   stay with the real match. Discard a failed reconstruction and keep the original game intact.
   A refinement callback receives the hypothetical registrations and the
   acting seat's inputs. Keep proposed deals and both seats' labels in the executor.
+
+## When a sampled action is the same decision
+
+An open list determines the physical supply. The [seat observation](../rules/src/observation/simulation.rs)
+determines the visible placement and the [actor's progress](../rules/src/observation/simulation/turn.rs).
+The progress record stays in memory and contains only facts available to that
+actor. It has no original game reference or private shuffle state. A policy
+wire export cannot substitute for a fresh decision.
+
+Rebuild each host before its children. Reserve one copy per installation,
+held card or condition in its owner's list, including nested attachments.
+An unknown hosted agenda uses a hypothesized print and keeps its back in
+the Runner's projection. An existing installation can outlast a host's
+active ability. A new installation still needs an eligible host and room.
+
+Rebind the actions already taken to the new copies. Wage Workers checks
+prior actions on that particular card. Jeeves counts only clicks spent
+while that installation was active, and spending its refund closes the
+window for every action. A fresh observer cannot inherit a spent allowance
+from a removed copy. A shared turn limit need not mean a card used its own
+ability.
+
+Keep the actual installations involved in prior rezzes, passes,
+equipment use and virus gains. An anonymous rez still consumes the first
+rez. A removed ice leaves no target for an effect that needs that copy.
+Rebind the first trash batch only when its targets are still in the heap.
+An unrepresentable delayed instruction or declaration blocks simulation.
+An unrevealed campus is a known pending choice. Draw its hypothetical
+destination uniformly from the same legal choices given to the Corp.
+The sampled deal never receives the actual answer.
+
+Admission reconstructs both sets of turn effects from the same terms used
+to open the deal. Central access and outermost ice restrictions survive.
+A different grant, such as skipping discard at turn end, can change later
+play without changing the current offers. Those decisions are ineligible
+until the grant can be restored.
+
+Compare both players' visible facts, the full projected card trees and
+every typed offer after translating handles. A different price, prior
+count or grant fails the comparison even if the menu labels are unchanged.
+Missing evidence, unresolved references, unsupported terms or ambiguous
+matches discard the proposal. An unavailable forecast leaves the original
+choice intact. See [the outcome checks](src/worlds/tests/continuations.rs).

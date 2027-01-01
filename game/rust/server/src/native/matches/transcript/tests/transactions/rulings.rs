@@ -368,7 +368,7 @@ fn recovery_precedes_the_next_archives_access_and_hq_theft_is_a_new_event() {
     t.step(Action::Run("hq".into()));
     t.step(Action::Encounter(RunChoice::Steal));
     until_action(&mut t);
-    assert_eq!(t.game.trusted_game().stolen_points - points, 6);
+    assert_eq!(t.game.trusted_game().this_turn.stolen_points - points, 6);
     assert_eq!(
         rows(&t, 1, "events")
             .filter(|e| e["kind"] == "steal")

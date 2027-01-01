@@ -99,7 +99,7 @@ fn successful_event_installs_its_reverse_and_pays_only_for_icebreakers() {
         crate::Cause::Rule(crate::Rule::Install)
     );
     let mut game = restore(&game);
-    assert_eq!(game.successful.servers(), ["hq"]);
+    assert_eq!(game.this_turn.successful.servers(), ["hq"]);
     assert!(game.runner.resolving.is_empty());
     assert!(game.runner.discard.is_empty());
     assert!(game.rig.iter().any(|card| card.uid == uid));
@@ -183,7 +183,7 @@ fn a_current_turns_over_on_the_third_central_and_restores_the_front_after_a_stea
         "balance {} pool {} successes {:?}",
         g.current(Runner).unwrap().credits,
         g.runner.credits,
-        g.successful.servers()
+        g.this_turn.successful.servers()
     );
     assert_eq!(g.runner.credits, initial + 3);
     notify(&mut g, crate::Event::Stolen).unwrap();
@@ -226,5 +226,5 @@ fn a_terminal_event_waits_for_all_four_runs_even_after_an_interrupted_run() {
     }
     assert_eq!(g.runner.discard.last().unwrap().uid, source);
     assert_eq!(g.runner.clicks, 0);
-    assert_eq!(g.successful.len(), 3);
+    assert_eq!(g.this_turn.successful.len(), 3);
 }

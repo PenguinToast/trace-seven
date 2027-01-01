@@ -297,13 +297,13 @@ fn jeitinho_needs_all_three_centrals_and_the_third_zero_point_assassination_wins
     let mut g = table();
     for n in 1..=3 {
         let p = rig(&mut g, "jeitinho");
-        g.successful.clear();
-        g.successful.push("hq".into());
-        g.successful.push("rd".into());
+        g.this_turn.successful.clear();
+        g.this_turn.successful.push("hq".into());
+        g.this_turn.successful.push("rd".into());
         runner::turn_end(&mut g).unwrap();
         play(&mut g, |_, m| prefer(m, Answer(true)));
         assert!(has(&g.rig, p));
-        g.successful.push("archives".into());
+        g.this_turn.successful.push("archives".into());
         runner::turn_end(&mut g).unwrap();
         play(&mut g, |_, m| prefer(m, Answer(true)));
         assert_eq!(g.runner.scored.len(), n);
@@ -326,7 +326,7 @@ fn zwicky_distinguishes_a_nested_grid_gain_from_a_later_agenda_gain() {
     let asset = top(&mut g, "nico_campaign");
     g.piece_mut(award).unwrap().advancement = 5;
     g.piece_mut(office).unwrap().advancement = 4;
-    g.installed_roots.clear();
+    g.this_turn.installed_roots.clear();
     g.apply(Action::Score(award)).unwrap();
     play(&mut g, |g, m| {
         m.iter()

@@ -63,7 +63,12 @@ fn paid_during_run(b: &mut Board, source: Uid) {
 }
 
 fn success(b: &Board, site: &str) -> bool {
-    b.game.successful.servers().iter().any(|s| s == site)
+    b.game
+        .this_turn
+        .successful
+        .servers()
+        .iter()
+        .any(|s| s == site)
 }
 
 fn trace(b: &Board) -> Option<i16> {

@@ -225,7 +225,7 @@ fn use_mode(t: &mut Office, uid: Uid, mode: Option<&'static str>) {
 fn archives(t: &mut Office) {
     t.apply(Action::Run("archives".into()));
     settle(t);
-    assert!(!t.game.successful.is_empty());
+    assert!(!t.game.this_turn.successful.is_empty());
 }
 fn stolen(t: &Office, uid: Uid) -> bool {
     t.game.runner.scored.iter().any(|p| p.uid == uid)

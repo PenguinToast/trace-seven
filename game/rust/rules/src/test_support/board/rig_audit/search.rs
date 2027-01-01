@@ -262,7 +262,7 @@ fn wizard_chest_installs_the_named_copy_or_shuffles_every_card_back() {
             let mut b = table();
             let p = rig(&mut b, "the_wizards_chest");
             for site in ["hq", "rd", "archives"] {
-                b.game.successful.push(site.into());
+                b.game.this_turn.successful.push(site.into());
             }
             let target = top(&mut b, name);
             let other = top(&mut b, name);

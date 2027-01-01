@@ -10,7 +10,7 @@ fn ngo_cannot_cash_out_between_success_and_access() {
     let server = site(&b, target);
     start_run(&mut b, &server);
     resolve(&mut b, |b, _| {
-        if b.game.run.is_some() && !b.game.successful.is_empty() {
+        if b.game.run.is_some() && !b.game.this_turn.successful.is_empty() {
             assert!(
                 !b.game
                     .actions()
@@ -69,7 +69,7 @@ fn aginfusion_redirects_past_front_company_to_an_encounter_or_a_jack_out_window(
                 run::Window::Movement
             })
         );
-        assert!(!b.game.successful.servers().contains(&target));
+        assert!(!b.game.this_turn.successful.servers().contains(&target));
     }
 }
 
@@ -147,7 +147,7 @@ fn restoring_face_reveals_the_facedown_executive_to_the_runner() {
 fn power_shutdown_can_mill_an_empty_target_list() {
     ruling!(power_shutdown);
     let mut b = setup(Corp);
-    b.game.ran_last_turn = true;
+    b.game.last_runner.attempted = true;
     let size = b.game.corp.deck.len();
     let op = play(&mut b, "power_shutdown");
     resolve(&mut b, |_, a| bid(a, 2));
@@ -171,7 +171,7 @@ fn trashing_plaza_during_access_invalidates_the_hosted_access() {
     start_run(&mut b, &target);
     resolve(&mut b, |b, a| {
         assert_ne!(b.game.accessed_card(), Some(pad));
-        if !b.game.successful.is_empty() {
+        if !b.game.this_turn.successful.is_empty() {
             return a
                 .iter()
                 .position(|r| r["access"] == "trash")

@@ -21,7 +21,10 @@ fn mirrormorph_distinguishes_no_bonus_gain_and_an_unused_action() {
         b.choose(|a| a["mode"] == mode);
         assert_eq!(b.game.corp.credits, 10 + i16::from(mode == "gain"));
         assert_eq!(b.game.corp.clicks, u8::from(mode == "action"));
-        assert_eq!(b.game.distinct_action_from.is_some(), mode == "action");
+        assert_eq!(
+            b.game.this_turn.distinct_action_from.is_some(),
+            mode == "action"
+        );
     }
 }
 

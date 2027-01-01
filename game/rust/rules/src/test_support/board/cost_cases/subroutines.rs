@@ -314,8 +314,8 @@ fn encounter_restrictions_survive_movement_for_their_printed_duration() {
         let r = g.run.as_ref().unwrap();
         assert_eq!(r.phase, Window::Movement);
         match print {
-            "excalibur" => assert!(g.runner_state.runs_blocked),
-            "lockdown" => assert!(g.runner_state.draw_blocked),
+            "excalibur" => assert!(g.runner_state.turn_effects.runs_blocked),
+            "lockdown" => assert!(g.runner_state.turn_effects.draw_blocked),
             "gyri_labyrinth" => {
                 assert_eq!(g.runner_state.hand_penalty, 2);
                 assert_eq!(crate::runner::hand_size(g), 3);

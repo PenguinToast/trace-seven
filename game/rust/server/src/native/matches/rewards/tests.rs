@@ -86,7 +86,7 @@ fn first_fund_is_branch_specific_even_after_reopening_the_match() {
 #[test]
 fn double_dip_needs_two_steals_from_the_same_resolving_play() {
     let mut g = game(Runner);
-    g.successful = ["hq", "rd", "archives"].map(String::from).into();
+    g.this_turn.successful = ["hq", "rd", "archives"].map(String::from).into();
     g.runner.points = 3;
     let mut p = Progress::default();
     let targets = [0, 1].map(|slot| {
@@ -152,7 +152,7 @@ async fn grants_belong_to_opaque_owners_and_commit_only_once() {
 #[test]
 fn no_refunds_checks_the_paid_branch_and_actual_flatline_source() {
     let mut g = game(Corp);
-    g.successful_last_turn = true;
+    g.last_runner.successful.ensure_total(1);
     g.runner.points = 4;
     g.runner.credits = 8;
     g.runner.hand.truncate(3);

@@ -56,7 +56,7 @@ fn use_an_exact_debit_only_when_the_ordinary_pool_can_pay_it() {
     for money in [3, 4] {
         let mut t = nbn();
         t.add("economic_warfare");
-        t.game.successful_last_turn = true;
+        t.game.last_runner.successful.ensure_total(1);
         t.game.runner.credits = money;
         t.game.corp.credits = 2;
         let a = t.step();
@@ -120,7 +120,7 @@ fn psychographics_uses_a_hosted_tag_but_paparazzi_requires_all_three_stored_coun
 fn a_hosted_tag_saves_one_trace_credit_for_the_last_beale_counter() {
     let mut t = Office::new();
     t.identity("new_angeles_sol_your_news");
-    t.game.stolen_last_turn = true;
+    t.game.last_runner.stole = true;
     t.game.corp.credits = 18;
     t.game.runner.credits = 6;
     t.informant();
@@ -203,7 +203,7 @@ fn save_power_through_the_runners_window_and_spend_only_two_for_boom() {
 fn the_trace_budget_leaves_exactly_enough_for_two_extra_beale_points() {
     let mut t = Office::new();
     t.identity("new_angeles_sol_your_news");
-    t.game.stolen_last_turn = true;
+    t.game.last_runner.stole = true;
     t.game.corp.credits = 19;
     t.game.runner.credits = 6;
     let agenda = t.add("project_beale");
@@ -440,7 +440,7 @@ fn a_tag_trace_funds_a_winning_swap_above_the_routine_bid_limit() {
     t.game.runner.points = 4;
     t.game.runner.credits = 16;
     t.game.corp.credits = 22;
-    t.game.successful_last_turn = true;
+    t.game.last_runner.successful.ensure_total(1);
     t.add("sea_source");
     t.add("exchange_of_information");
     t.turn(2);
@@ -452,7 +452,7 @@ fn a_tag_trace_funds_a_winning_swap_above_the_routine_bid_limit() {
 #[test]
 fn only_spend_the_last_click_on_a_funded_terminal_tag_trace() {
     let mut t = nbn();
-    t.game.ran_last_turn = true;
+    t.game.last_runner.attempted = true;
     t.game.runner.credits = 3;
     t.game.corp.credits = 12;
     let news = t.add("hard_hitting_news");
@@ -474,7 +474,7 @@ fn a_funded_tag_trace_must_win_the_bid_for_a_held_reboot_attack() {
     let mut t = nbn();
     t.game.runner.credits = 16;
     t.game.corp.credits = 22;
-    t.game.successful_last_turn = true;
+    t.game.last_runner.successful.ensure_total(1);
     grip(&mut t, 2);
     t.add("sea_source");
     t.add("reboot_scorched_earth");

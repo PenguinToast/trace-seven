@@ -60,7 +60,7 @@ fn named_type_grip_effects_count_duplicates_and_keep_unrelated_cards_out_of_the_
                 "sure_gamble",
                 "sure_gamble"
             ]);
-            let mut b = play(p, |g| g.successful_last_turn = true);
+            let mut b = play(p, |g| g.last_runner.successful.ensure_total(1));
             if print == "touch_ups" {
                 pick(&mut b, "offworld_office");
             }
@@ -163,7 +163,7 @@ fn matching_damage_repeats_only_until_the_first_incorrect_name() {
     let mut p = fixture("complete_image");
     p["runner"]["scored"] = json!(["send_a_message"]);
     p["runner"]["hand"] = json!(["sure_gamble", "sure_gamble", "sure_gamble"]);
-    let mut b = play(p, |g| g.successful_last_turn = true);
+    let mut b = play(p, |g| g.last_runner.successful.ensure_total(1));
     pick(&mut b, "sure_gamble");
     pick(&mut b, "cleaver");
     assert_eq!(b.game.runner.hand.len(), 1);
@@ -182,7 +182,7 @@ fn protecting_a_single_copy_and_exempting_icebreakers_changes_only_the_eligible_
             "leech",
             "daily_casts"
         ]);
-        let mut b = play(p, |g| g.stolen_last_turn = true);
+        let mut b = play(p, |g| g.last_runner.stole = true);
         let installed = b.game.rig.clone();
         name_kind(&mut b, kind);
         match kind {
@@ -347,10 +347,9 @@ fn effect_and_payment_consequences_survive_every_branch_of_the_runner_and_corp_r
         p["runner"]["credits"] = 10.into();
         let mut b = play(p, |g| {
             g.bad_pub = 2;
-            g.successful_last_turn = true;
-            g.stolen_last_turn = true;
-            g.trashed_corp_last_turn = true;
-            g.interference_last_turn = true;
+            g.last_runner.successful.ensure_total(1);
+            g.last_runner.stole = true;
+            g.last_runner.trashed_corp = true;
         });
         use crate::{Occurrence, PaymentReason, observation::Interaction};
         use trace7_cards::orders::Bonus;
@@ -442,7 +441,7 @@ fn effect_and_payment_consequences_survive_every_branch_of_the_runner_and_corp_r
 fn a_prior_tag_purchase_continuation_uses_the_same_quote_and_pays_once() {
     let mut p = fixture("oppo_research");
     p["corp"]["scored"] = json!(["offworld_office", "offworld_office"]);
-    let mut current = play(p, |g| g.interference_last_turn = true);
+    let mut current = play(p, |g| g.last_runner.trashed_corp = true);
     let mut prior = current.reopen();
     let prompt = prior.game.prompt.as_mut().unwrap();
     prompt.effect = serde_json::from_value(json!({
@@ -505,10 +504,9 @@ fn targeted_operation_moves_only_the_chosen_second_physical_copy() {
         p["runner"]["tags"] = 2.into();
         p["runner"]["scored"] = json!(["offworld_office"]);
         let mut b = play(p, |g| {
-            g.ran_last_turn = true;
-            g.successful_last_turn = true;
-            g.stolen_last_turn = true;
-            g.interference_last_turn = true;
+            g.last_runner.attempted = true;
+            g.last_runner.successful.ensure_total(1);
+            g.last_runner.stole = true;
             g.accessed_turn = g.serial.checked_sub(1);
             g.runner_state.installed_resource = g.serial.checked_sub(1);
         });
@@ -556,8 +554,7 @@ fn resource_threats_respect_the_selected_copy_protection_choice_and_payment() {
             p["runner"]["tags"] = 1.into();
             let mut b = play(p, |g| {
                 g.bad_pub = 1;
-                g.trashed_corp_last_turn = true;
-                g.interference_last_turn = true;
+                g.last_runner.trashed_corp = true;
                 g.runner_state.access_trash = g.serial.checked_sub(1);
             });
             bid_when_prompted(&mut b, 0);

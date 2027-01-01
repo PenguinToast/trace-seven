@@ -124,16 +124,15 @@ fn hidden_root(cards: &[Piece]) -> bool {
 fn after_discard_bluff(g: &Game) -> bool {
     let possible = |minimum: i16| {
         g.servers.iter().any(|s| {
-            s.root.len() >= 2
+            s.root_cards().nth(1).is_some()
                 && !s
-                    .root
-                    .iter()
+                    .root_cards()
                     .any(|p| p.rezzed && p.id.card().has_subtype("region"))
-                && s.root.iter().any(|p| {
+                && s.root_cards().any(|p| {
                     !p.faceup
                         && !p.rezzed
                         && p.advancement >= minimum
-                        && s.root.iter().any(|q| {
+                        && s.root_cards().any(|q| {
                             p.uid != q.uid
                                 && ((!q.rezzed && !q.faceup)
                                     || q.id.card().kind == crate::Kind::Agenda
@@ -363,13 +362,13 @@ fn window_facts<'a>(g: &'a Game, p: &Piece, paid: PaidWindow) -> Window<'a> {
         grip: g.runner.hand.len(),
         held: g.stored_cards(p.uid).count(),
         uid: p.uid,
-        first_success: g.successful.is_empty(),
+        first_success: g.this_turn.successful.is_empty(),
         first_central: g
             .run
             .as_ref()
             .is_some_and(|r| crate::run::central(&r.server))
             && !g
-                .successful
+                .this_turn.successful
                 .servers()
                 .iter()
                 .any(|s| crate::run::central(s)),
@@ -377,7 +376,7 @@ fn window_facts<'a>(g: &'a Game, p: &Piece, paid: PaidWindow) -> Window<'a> {
             && g.run
                 .as_ref()
                 .is_some_and(|r| crate::run::may_steal(g, r, false)),
-        first_agenda: !g.stolen_this_turn && !g.scored_this_turn,
+        first_agenda: !g.this_turn.stole && !g.this_turn.scored,
         forced_encounter: g.run.as_ref().is_some_and(|r| r.forced_encounter()),
         advancement: p.advancement,
         corp_credits: g.corp.credits,
@@ -396,7 +395,7 @@ fn window_facts<'a>(g: &'a Game, p: &Piece, paid: PaidWindow) -> Window<'a> {
             && g.servers.iter().flat_map(|s| &s.root).any(|p| {
                 p.rezzed && definition(p.id).is_some_and(|d| d.timing.uses_advancement_at_start)
             }),
-        root_occupied: site.is_some_and(|s| !s.root.is_empty()),
+        root_occupied: site.is_some_and(|s| s.root_cards().next().is_some()),
         used: p.used == Some(g.serial),
         other_hidden_root: paid == PaidWindow::End
             && crate::corp_extra::orders::local_roots(g, p.uid, false)
@@ -423,7 +422,7 @@ fn window_facts<'a>(g: &'a Game, p: &Piece, paid: PaidWindow) -> Window<'a> {
                         })
                     }))
                 }),
-        occupied: site.is_some_and(|s| !s.root.is_empty() || !s.ice.is_empty()),
+        occupied: site.is_some_and(|s| s.occupied()),
         has_ice_ahead: g.run.as_ref().is_some_and(|r| r.position > 0),
         innermost_ice: g.run.as_ref().is_some_and(|r| r.position == 1),
         hq: g.corp.hand.len(),
@@ -674,18 +673,18 @@ impl RunnerTiming for Game {
             PaidWindow::ApproachIce => run.ice.and_then(|uid| self.piece(uid)).is_some_and(demands),
             PaidWindow::ApproachServer => self
                 .server(&run.server)
-                .is_some_and(|s| s.root.iter().any(demands)),
+                .is_some_and(|s| s.root_cards().any(demands)),
             _ => false,
         }
     }
 
     fn can_trash_first_corp_card(&self) -> bool {
-        self.runner_state.trashed_installed_corp != Some(self.serial)
+        self.runner_state.this_turn.trashed_installed_corp != Some(self.serial)
             && self
                 .run
                 .as_ref()
                 .and_then(|r| self.server(&r.server))
-                .is_some_and(|s| s.root.iter().any(|p| p.id.card().trash.is_some()))
+                .is_some_and(|s| s.root_cards().any(|p| p.id.card().trash.is_some()))
     }
     fn turn_start_threat(&self) -> bool {
         self.servers
@@ -843,7 +842,7 @@ impl RunnerTiming for Game {
             return false;
         }
         self.servers.iter().any(|s|{
-            s.root.iter().any(|p|p.uid==uid) && crate::run::root_at_risk(self,r,&s.id)
+            s.root_cards().any(|p|p.uid==uid) && crate::run::root_at_risk(self,r,&s.id)
             || crate::run::approach_target(self,r,&s.id) && crate::run::approach_offers(self,s).any(|(_,offer)|
                 matches!(offer,trace7_cards::ApproachOffer::Corp{credits,..} if credits>self.corp.credits))
         })
@@ -1192,7 +1191,7 @@ fn private_timing(g: &Game, side: Side, mode: Mode, window: PaidWindow) -> bool 
                     || g.has_purge_effect()
                     || run.is_some_and(|r| crate::run::may_access(g, r)))
         }
-        PaidWindow::End => (g.stolen_this_turn || g.scored_this_turn) && hidden(),
+        PaidWindow::End => (g.this_turn.stole || g.this_turn.scored) && hidden(),
         PaidWindow::Response => {
             g.active == Side::Runner
                 && g.runner.clicks == 0
@@ -1566,7 +1565,7 @@ mod tests {
             if !event {
                 install(&mut g, "dreamnet");
                 assert!(smart_ability(&g, drive, 0, PaidWindow::ApproachServer));
-                g.successful.push("archives".into());
+                g.this_turn.successful.push("archives".into());
                 assert!(!smart_ability(&g, drive, 0, PaidWindow::ApproachServer));
             }
         }

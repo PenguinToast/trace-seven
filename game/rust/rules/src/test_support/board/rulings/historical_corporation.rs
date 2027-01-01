@@ -154,7 +154,7 @@ fn every_terminal_ends_subcontract_before_the_second_operation() {
         let mut b = setup(Corp);
         let kati = install(&mut b, "kati_jones", "");
         b.game.corp.hand.clear();
-        b.game.ran_last_turn = true;
+        b.game.last_runner.attempted = true;
         b.game.runner.tags = 1;
         b.game.corp.credits = 20;
         roots::archived(&mut b, "ice_wall");

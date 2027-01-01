@@ -30,7 +30,7 @@ fn three_sysops_relocate_without_installing_and_advance_and_discount_the_same_ic
         assert_eq!(site(&b, uid), "rd");
         assert!(piece(&b, uid).rezzed);
     }
-    assert!(!b.game.installed_roots.iter().any(|s| s == "rd"));
+    assert!(!b.game.this_turn.installed_roots.iter().any(|s| s == "rd"));
     assert_eq!(piece(&b, ice).advancement, 1);
     let price = b.game.discounted_rez_cost(piece(&b, ice), 0).unwrap();
     b.game.rez(ice, price).unwrap();
@@ -67,7 +67,7 @@ fn cold_site_charges_both_tolls_only_before_the_run_and_resets_on_corp_turn() {
     }
     b.game.runner.clicks = 1;
     assert!(run::start(&mut b.game, "archives", None, trace7_cards::Run::ANY).is_err());
-    assert!(b.game.ran.is_empty());
+    assert!(b.game.this_turn.ran.is_empty());
     assert_eq!((b.game.runner.clicks, b.game.runner.credits), (1, 5));
     b.game.runner.clicks = 2;
     start(&mut b, "archives");

@@ -120,7 +120,7 @@ fn passing_formicary_reopens_server_approach_for_the_second_copy() {
         })
     });
     assert!(piece(&g, a).rezzed && piece(&g, b).rezzed);
-    assert!(!g.successful.is_empty());
+    assert!(!g.this_turn.successful.is_empty());
     assert!(g.runner.hand.is_empty());
 }
 
@@ -171,7 +171,7 @@ fn afterimage_bypass_allows_copycat_redirect_after_passing_cobra() {
     approach(&mut g, "hq");
     drive(&mut g, ended, |_, m| prefer(m, Answer(true)));
     assert!(has(&g.runner.discard, p));
-    assert!(g.successful.servers().iter().any(|s| s == "rd"));
+    assert!(g.this_turn.successful.servers().iter().any(|s| s == "rd"));
 }
 
 #[test]
@@ -190,7 +190,7 @@ fn snitch_can_jack_out_even_after_zaibatsu_prevents_the_expose() {
         .or_else(|| prefer(m, Encounter(Choice::JackOut)))
         .or_else(|| prefer(m, Answer(true)))
     });
-    assert!(g.successful.is_empty());
+    assert!(g.this_turn.successful.is_empty());
     assert!(g.corp.credits == 29 || has(&g.corp.discard, z));
 }
 

@@ -225,7 +225,7 @@ fn laamb_changes_lotus_field_too_late_for_curupira_or_paperclip() {
     assert_eq!(g.runner.credits, 28);
     assert!(has(&g.runner.discard, h));
     assert_eq!(piece(&g, p).power, 3);
-    assert!(g.successful.is_empty());
+    assert!(g.this_turn.successful.is_empty());
 }
 
 #[test]
@@ -285,7 +285,7 @@ fn forfeiting_for_archer_drops_threat_before_s_dobrado_checks_it() {
             .cloned()
     });
     assert!(piece(&g, ice).rezzed);
-    assert!(g.successful.is_empty());
+    assert!(g.this_turn.successful.is_empty());
     assert_eq!(g.corp.scored.len(), 1);
 }
 
@@ -312,5 +312,5 @@ fn tmi_allows_a_second_rez_after_a_tied_trace_in_one_approach() {
     });
     assert_eq!(count, 2);
     assert!(piece(&g, ice).rezzed);
-    assert!(g.successful.is_empty());
+    assert!(g.this_turn.successful.is_empty());
 }

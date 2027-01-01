@@ -4,6 +4,8 @@ use super::*;
 use crate::Side::Corp;
 use crate::{ScoreScope, Source};
 use std::collections::BTreeMap;
+mod turn;
+pub use turn::Continuation;
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Rule {
@@ -44,11 +46,177 @@ pub(super) fn restrictions(g: &Game) -> Vec<Restriction> {
 /// Handles in the seat's input resolve only within this freshly issued deal.
 pub type Addresses = BTreeMap<String, String>;
 
+impl Observation {
+    /// Compare the complete public occupants, their turn windows and both
+    /// seats' visible balances after translating the known physical slots.
+    /// No labels, history events or guessed identities enter this comparison.
+    pub fn same_deal(&self, sampled: &Self, copies: &Addresses) -> bool {
+        let Some(progress) = self.continuation.as_ref().and_then(|c| c.in_deal(copies)) else {
+            return false;
+        };
+        if (self.active, self.phase, self.side, self.turn, self.window)
+            != (
+                sampled.active,
+                sampled.phase,
+                sampled.side,
+                sampled.turn,
+                sampled.window,
+            )
+            || self.pool != sampled.pool
+            || sampled.continuation.as_deref() != Some(&progress)
+            || self.central_runs != sampled.central_runs
+            || self.damage_attempts != sampled.damage_attempts
+            || self.active_lockdown != sampled.active_lockdown
+            || self.restrictions.len() != sampled.restrictions.len()
+            || self.servers.len() != sampled.servers.len()
+        {
+            return false;
+        }
+        for (a, b) in self.restrictions.iter().zip(&sampled.restrictions) {
+            if a.rule != b.rule
+                || a.print != b.print
+                || copies.get(&a.source) != Some(&b.source)
+                || !match (&a.target, &b.target) {
+                    (None, None) => true,
+                    (Some(id), Some(other)) => copies.get(id) == Some(other),
+                    _ => false,
+                }
+            {
+                return false;
+            }
+        }
+        for (a, b) in [(&self.corp, &sampled.corp), (&self.runner, &sampled.runner)] {
+            if a.in_deal(copies).as_ref() != Some(b) {
+                return false;
+            }
+        }
+        let cards = |a: &[Card], b: &[Card]| {
+            a.len() == b.len()
+                && a.iter().zip(b).all(|(card, other)| {
+                    let mut translated = card.clone();
+                    translated.rebind(copies).is_some() && &translated == other
+                })
+        };
+        cards(&self.hand, &sampled.hand)
+            && cards(&self.rig, &sampled.rig)
+            && self.servers.iter().zip(&sampled.servers).all(|(a, b)| {
+                a.id == b.id
+                    && a.marked == b.marked
+                    && a.lingering == b.lingering
+                    && cards(&a.ice, &b.ice)
+                    && cards(&a.root, &b.root)
+            })
+    }
+}
+
+impl Card {
+    fn rebind(&mut self, copies: &Addresses) -> Option<()> {
+        self.uid = copies.get(&self.uid)?.clone();
+        if let Some(id) = &mut self.marked_ice {
+            *id = copies.get(id)?.clone();
+        }
+        for child in self.hosted.iter_mut().chain(&mut self.held) {
+            child.rebind(copies)?;
+        }
+        Some(())
+    }
+}
+
+impl Player {
+    fn in_deal(&self, copies: &Addresses) -> Option<Self> {
+        let mut next = self.clone();
+        next.identity_handle = copies.get(&self.identity_handle)?.clone();
+        for ice in &mut next.passage.ice_modifiers {
+            ice.source = copies.get(&ice.source)?.clone();
+        }
+        for card in next
+            .identity_held
+            .iter_mut()
+            .chain(&mut next.discard)
+            .chain(&mut next.other)
+            .chain(&mut next.scored)
+            .chain(&mut next.visible_hand)
+        {
+            card.rebind(copies)?;
+        }
+        Some(next)
+    }
+}
+
+impl Offer {
+    /// Translate a decision into a freshly issued position. Compare the
+    /// offer itself there, so a new term participates by default. Active
+    /// action windows cannot borrow encounter row handles.
+    pub fn in_deal(&self, copies: &Addresses) -> Option<Self> {
+        fn rebind(id: &mut String, copies: &Addresses) -> Option<()> {
+            *id = copies.get(id)?.clone();
+            Some(())
+        }
+        fn site(server: &mut String, copies: &Addresses) -> Option<()> {
+            if let Some(host) = server.strip_prefix("host/") {
+                *server = format!("host/{}", copies.get(host)?);
+            }
+            Some(())
+        }
+        if self.break_quote.is_some() {
+            return None;
+        }
+        let mut next = self.clone();
+        if let Some(id) = &mut next.card {
+            rebind(id, copies)?;
+        }
+        if let Some(dest) = &mut next.server {
+            site(dest, copies)?;
+        }
+        if let Some((id, _)) = next.granted_by.as_deref_mut() {
+            rebind(id, copies)?;
+        }
+        if let Some(
+            Alternative::AccessTool { source, .. }
+            | Alternative::DeclineCopies {
+                source: Some(source),
+                ..
+            },
+        ) = next.alternative.as_deref_mut()
+        {
+            rebind(source, copies)?;
+        }
+        match &mut next.interaction {
+            Some(Interaction::InstallSites(sites)) => {
+                for (dest, _) in sites {
+                    site(dest, copies)?;
+                }
+            }
+            Some(Interaction::ExchangeStolen(id)) => rebind(id, copies)?,
+            Some(
+                Interaction::ReleaseProgram(ids)
+                | Interaction::MoveHost { targets: ids, .. }
+                | Interaction::Sabotage(Sabotage::FinishFromRd { picked: ids, .. }),
+            ) => {
+                for id in ids {
+                    rebind(id, copies)?;
+                }
+            }
+            Some(Interaction::Recover { programs, .. }) => {
+                for p in programs {
+                    rebind(&mut p.card, copies)?;
+                    for id in &mut p.hosts {
+                        rebind(id, copies)?;
+                    }
+                }
+            }
+            _ => {}
+        }
+        Some(next)
+    }
+}
+
 pub(crate) fn restore(
     g: &mut Game,
     v: &Observation,
     copies: &BTreeMap<String, Source>,
 ) -> Option<()> {
+    v.continuation.as_ref()?.restore(g, v, copies)?;
     for r in &v.restrictions {
         let source = *copies.get(&r.source).filter(|p| p.print == r.print)?;
         let target = match &r.target {
@@ -97,7 +265,7 @@ pub(crate) fn restore(
             }
         }
     }
-    Some(())
+    turn::restore_uses(g, v, copies)
 }
 
 /// A visible physical slot. Storage offers and their quoted prices do not
@@ -110,6 +278,32 @@ pub struct Attachment<'a> {
 }
 
 impl Attachment<'_> {
+    /// The physical sleeve determines which registration supplies a card.
+    /// Final installed legality also needs its host in the speculative game.
+    pub fn permits(&self, id: PrintId) -> bool {
+        if self.installed {
+            self.card.hosted_side == Some(id.card().side)
+                && self
+                    .card
+                    .id
+                    .or(self.card.seen_id)
+                    .is_none_or(|known| known == id)
+                && (!id.card().side.is_corp()
+                    || self.host_print.is_none_or(|host| {
+                        crate::definition(host).is_some_and(|rule| {
+                            crate::corp::install::host_permits(
+                                rule,
+                                id,
+                                |t| id.card().has_subtype(t),
+                                || 0,
+                            )
+                        })
+                    }))
+        } else {
+            self.can_store(id)
+        }
+    }
+
     /// Constrain a hypothetical assignment using the public host and its
     /// printed storage rule. A hidden back itself never supplies a print.
     pub fn can_store(&self, id: PrintId) -> bool {
@@ -145,13 +339,7 @@ impl Observation {
             })
         });
         let hosts = self
-            .rig
-            .iter()
-            .chain(
-                self.servers
-                    .iter()
-                    .flat_map(|s| s.ice.iter().chain(&s.root)),
-            )
+            .installed_cards()
             .chain(&self.corp.scored)
             .chain(&self.runner.scored);
         identities.chain(hosts.flat_map(|host| {
@@ -159,7 +347,7 @@ impl Observation {
                 .iter()
                 .map(move |card| Attachment {
                     host: &host.uid,
-                    host_print: host.id,
+                    host_print: host.id.or(host.seen_id),
                     card,
                     installed: card.hosted_condition.is_none(),
                 })
@@ -183,7 +371,10 @@ pub struct Site {
 /// Hidden assignments. This has no engine state, entropy or live addresses.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Deal {
-    /// One sampled print for each unrecognized held card, addressed by
+    /// A hypothesis for a pending secret declaration, independent of the
+    /// actual Corp choice. A revealed identity uses its visible face.
+    pub central: Option<trace7_cards::Central>,
+    /// One sampled print for each unrecognized attachment, addressed by
     /// the observing seat's handle. Visible cards need no assignment.
     pub held: BTreeMap<String, PrintId>,
     /// Includes a sampled identity for every facedown Runner installation.

@@ -81,7 +81,11 @@ pub(super) fn offer(g: &mut Game, source: Uid, progress: Progress) -> Result<()>
             let n = g
                 .servers
                 .iter()
-                .filter(|s| !crate::run::central(&s.id) && !s.root.is_empty() && !s.ice.is_empty())
+                .filter(|s| {
+                    !crate::run::central(&s.id)
+                        && s.root_cards().next().is_some()
+                        && !s.ice.is_empty()
+                })
                 .count();
             g.record_reminder(crate::Occurrence::PlayRepeats(n));
             if n == 0 {

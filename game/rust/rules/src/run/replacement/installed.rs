@@ -38,6 +38,7 @@ impl Game {
     pub fn chosen_breach_server(&self, p: &Piece) -> Option<&str> {
         let (_, site, _) = self
             .runner_state
+            .turn_effects
             .chosen_breach
             .iter()
             .find(|(uid, _, turn)| *uid == p.uid && self.serial == *turn)?;
@@ -63,7 +64,8 @@ fn available(g: &Game, p: &Piece, site: &str, hand: bool) -> bool {
         ReturnArchive => site == "archives" && g.corp.discard.iter().any(|q| q.faceup),
         GainFirstChosen(_) | DrawFirstChosen(_) => {
             g.chosen_breach_server(p) == Some(site)
-                && g.successful
+                && g.this_turn
+                    .successful
                     .servers()
                     .iter()
                     .filter(|s| s.as_str() == site)

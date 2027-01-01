@@ -244,7 +244,7 @@ fn the_active_corp_chooses_its_tag_reward_before_the_runner_installs() {
         identity(&mut b, "sebastiao_souza_pessoa_activist_organizer");
         let resource = hand(&mut b, "kati_jones");
         let op = hand(&mut b, "sea_source");
-        b.game.successful.push("hq".into());
+        b.game.this_turn.successful.push("hq".into());
         start(&mut b, Corp);
         choose(&mut b, op);
         exact(&mut b, Action::Bid(0));

@@ -289,7 +289,7 @@ fn climactic_showdown_offers_only_the_challenged_servers_defender() {
         assert!(has(&b.game.corp.discard, chosen));
         // The Runner controls the resource, but the Corp trashes the ice.
         assert_eq!(b.game.corp.identity.power, 0);
-        assert!(!b.game.trashed_corp_this_turn);
+        assert!(!b.game.this_turn.trashed_corp);
         // The Corp selected this layer. Choosing an unrezzed copy does
         // not disclose it to the Runner when it moves to Archives.
         let public = chosen == archives;
@@ -298,7 +298,7 @@ fn climactic_showdown_offers_only_the_challenged_servers_defender() {
         assert_eq!(runner.corp.discard.last().unwrap().id.is_some(), public);
         assert!(installed(&b, other));
         assert!(has(&b.game.runner.removed, p));
-        assert_eq!(b.game.central_extra_access, 0);
+        assert_eq!(b.game.turn_effects.central_extra_access, 0);
     }
 }
 

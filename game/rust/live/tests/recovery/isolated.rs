@@ -829,7 +829,7 @@ fn resolution(child: &Game, restored: &Game, names: &[String], expected: &Value)
                 Some((server, &names[source.uid as usize]))
             })
             .collect();
-        json!({"breached": restored.breached.iter().any(|s| s == "hq"), "replacements": replacements})
+        json!({"breached": restored.this_turn.breached.iter().any(|s| s == "hq"), "replacements": replacements})
     } else if expected.get("prevented").is_some() {
         let mut prevented = 0;
         let mut damage = None;
@@ -909,7 +909,7 @@ fn checkpoint_fact(g: &Game, names: &[String], source: u32, fact: &Value) {
                     "Barrier"=>"barrier","Sentry"=>"sentry","CodeGate"=>"code gate",_=>panic!("invalid blocked subtype")
                 }).collect::<Vec<_>>())
             }
-            "designated"=>json!(g.runner_state.chosen_breach.iter().filter(|(uid,_,serial)|*uid==source.uid && *serial==g.serial).map(|(_,server,_)|server).collect::<Vec<_>>()),
+            "designated"=>json!(g.runner_state.turn_effects.chosen_breach.iter().filter(|(uid,_,serial)|*uid==source.uid && *serial==g.serial).map(|(_,server,_)|server).collect::<Vec<_>>()),
             "rd_position" => {
                 let target = names.iter().position(|uid| uid == expected[0].as_str().unwrap()).unwrap();
                 let index = g.corp.deck.iter().position(|p| p.uid == target as u32).unwrap();

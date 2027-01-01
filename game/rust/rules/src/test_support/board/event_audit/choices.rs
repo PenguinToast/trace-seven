@@ -119,7 +119,7 @@ fn declining_a_followup_keeps_the_guaranteed_reward_and_leaves_the_remote_untouc
         }
         b.finish_script(print, &[Answer(false)], &[]);
         let run = print != "carpe_diem";
-        assert_eq!(b.game.successful.len(), usize::from(run));
+        assert_eq!(b.game.this_turn.successful.len(), usize::from(run));
         assert!(has(
             if run {
                 &b.game.runner.scored
@@ -153,7 +153,14 @@ fn ending_a_failed_run_without_a_second_attempt_preserves_the_remaining_clicks()
         ready(&mut b, Runner);
         let clicks = b.game.runner.clicks;
         resolve(&mut b, print, &[Site("hq"), Answer(false)]);
-        assert!(!b.game.successful.servers().iter().any(|s| s == "hq"));
+        assert!(
+            !b.game
+                .this_turn
+                .successful
+                .servers()
+                .iter()
+                .any(|s| s == "hq")
+        );
         assert_eq!(b.game.runner.clicks, clicks - 1);
         assert!(has(&b.game.corp.hand, target));
     }

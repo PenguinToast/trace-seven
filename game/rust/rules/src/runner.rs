@@ -4,7 +4,7 @@
 pub(crate) mod discount;
 pub(crate) mod hosting;
 mod install;
-pub(crate) use install::{event_adjustment, extra_cost, grip_sources, install_pick, install_quote};
+pub(crate) use install::{event_adjustment, extra_cost, grip_sources, install_pick};
 pub mod memory;
 pub mod program_hosts;
 pub mod protect;
@@ -14,7 +14,9 @@ pub mod resource;
 pub mod set_aside;
 pub use paid::{ability_price, is_paid, paid_abilities, resolve_paid};
 mod depths;
+mod facts;
 pub(crate) use depths::threat_modes;
+pub(crate) use facts::TurnEffects;
 pub mod holding;
 pub(crate) use depths::after;
 pub use depths::mode_warning;
@@ -52,9 +54,9 @@ pub mod stack;
 pub mod targets;
 pub(crate) use depths::heap_installable;
 pub use install::{
-    InstallFrom, InstallWindow, PaidInstall, ProgramReview, ProjectedEvent, RunnerPrices,
-    conflicts, cost, enforce_memory, install_price, max_memory, memory, needs_memory, printed_cost,
-    replacement_options,
+    InstallFrom, InstallQuote, InstallWindow, PaidInstall, ProgramReview, ProjectedEvent,
+    RunnerPrices, conflicts, cost, enforce_memory, install_price, install_quote, max_memory,
+    memory, needs_memory, printed_cost, replacement_options,
 };
 pub(crate) use install::{InstallStage, after_program_trash};
 pub use install::{Suspended as SuspendedInstall, memory_cost};
@@ -140,39 +142,55 @@ impl State {
             .retain(|d| d.program != Some(uid) && !d.removal.is_some_and(|t| t.uid == uid));
         self.return_programs.retain(|&(_, target)| target != uid);
         self.run_responses.retain(|&source| source != uid);
-        self.last_passed.retain(|&ice| ice != uid);
-        self.turn_strength.retain(|&(target, _)| target != uid);
-        if self.next_boost.is_some_and(|(_, target, _)| target == uid) {
-            self.next_boost = None;
+        self.this_turn.last_passed.retain(|&ice| ice != uid);
+        self.turn_effects
+            .strength
+            .retain(|&(target, _)| target != uid);
+        if self
+            .turn_effects
+            .next_boost
+            .is_some_and(|(_, target, _)| target == uid)
+        {
+            self.turn_effects.next_boost = None;
         }
         // A vanished target leaves a consumed choice. Reinstalling the same
         // piece does not restore the link to its prior instance.
-        self.assignments
+        self.turn_effects
+            .assignments
             .retain(|assignment| assignment.source != uid);
         self.designated.retain(|(source, _)| *source != uid);
         self.server_uses.retain(|(source, ..)| *source != uid);
-        self.chosen_breach.retain(|(source, ..)| *source != uid);
+        self.turn_effects
+            .chosen_breach
+            .retain(|(source, ..)| *source != uid);
         self.declarations.retain(|(program, _)| *program != uid);
-        self.run_targets.retain(|(uid0, _)| *uid0 != uid);
-        self.painted.retain(|(ice, _)| *ice != uid);
-        self.extra_rez.retain(|&(target, _, _)| target != uid);
+        self.this_turn.rezzed_ice.forget(uid);
+        self.turn_effects
+            .run_targets
+            .retain(|(uid0, _)| *uid0 != uid);
+        self.turn_effects.painted.retain(|(ice, _)| *ice != uid);
+        self.turn_effects
+            .extra_rez
+            .retain(|&(target, _, _)| target != uid);
         self.muted.retain(|&(target, _)| target != uid);
         self.temporary_blanks
             .retain(|&(_, target, _, _)| target != uid);
-        self.primary_types.retain(|&ice| ice != uid);
-        self.no_rez.retain(|&target| target != uid);
-        self.no_access.retain(|&target| target != uid);
-        self.rez_observers.retain(|&(_, ice)| ice != uid);
-        self.gained_virus.retain(|&id| id != uid);
+        self.turn_effects.primary_types.retain(|&ice| ice != uid);
+        self.turn_effects.no_rez.retain(|&target| target != uid);
+        self.turn_effects.no_access.retain(|&target| target != uid);
+        self.turn_effects
+            .rez_observers
+            .retain(|&(_, ice)| ice != uid);
+        self.this_turn.gained_virus.retain(|&id| id != uid);
         self.marked_ice.retain_mut(|(source, target)| {
             if *target == Some(uid) {
                 *target = None;
             }
             *source != uid
         });
-        self.turn_pump.retain(|p| p.target != uid);
-        self.turn_grip.retain(|&(target, _)| target != uid);
-        self.equipped.retain(|&source| source != uid);
+        self.turn_effects.pumps.retain(|p| p.target != uid);
+        self.turn_effects.grip.retain(|&(target, _)| target != uid);
+        self.this_turn.equipped.retain(|&source| source != uid);
     }
 
     pub fn designated_site(&self, uid: Uid) -> Option<trace7_cards::selection::Site> {
@@ -192,6 +210,10 @@ impl State {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct State {
+    #[serde(flatten)]
+    pub this_turn: facts::TurnFacts,
+    #[serde(flatten)]
+    pub turn_effects: facts::TurnEffects,
     #[serde(skip_serializing_if = "crate::is_default")]
     pub(crate) stack: stack::Knowledge,
     // Checkpoint projection only. The play itself lives in delayed.
@@ -203,22 +225,12 @@ pub struct State {
     pub(crate) remove_on_access: Vec<crate::PrintId>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) access_removals: Vec<(crate::PrintId, crate::Source)>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) operation_access: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) memory_loss: Option<memory::Penalty>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) omitted_start: Option<crate::PrintId>,
     /// Copies actually issued outside the deck registration at setup,
     /// independent of where they move after installation.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) opening_extras: Vec<crate::PrintId>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) damaged_by_corp: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) suffered_meat: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) suffered_net: Option<u32>,
     /// Only already detached cards need a snapshot of their origin. Losses
     /// still in hand and a resolving play belong to their stack instructions.
     #[serde(
@@ -229,20 +241,12 @@ pub struct State {
     pub(crate) staged_heap: Vec<PendingHeapTarget>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) muted: Vec<(Uid, u32)>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) install_prohibited: Option<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub temporary_blanks: Vec<(crate::Source, Uid, u32, u32)>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) extra_rez: Vec<(Uid, u32, i16)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) bottom_after_draw: Option<Uid>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) recheck_corp_score: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) tag_escape: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub resource_action: Option<u32>,
     /// A nested response can cause another batch of tags before the first settles.
     /// Entries hold the original amount and the number still incoming.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -253,22 +257,8 @@ pub struct State {
     pub(crate) delayed: Vec<reactions::Delayed>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub return_programs: Vec<(Uid, Uid)>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) turn_strength: Vec<(Uid, i16)>,
-    /// Boosts extended by an attachment are not independent turn bonuses.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) turn_pump: Vec<crate::run::TurnPump>,
-    /// Counts of grip-based increases retained after their runs ended.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) turn_grip: Vec<(Uid, i16)>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub equipped: Vec<Uid>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) derezzed_ice: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) access_trash: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) central_access_trash: Option<u32>,
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub purged_counters: i16,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -277,126 +267,33 @@ pub struct State {
     pub reserved: Vec<(Uid, Uid)>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub aside: Option<run::aside::Access>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub assignments: Vec<crate::run::Assignment>,
     /// A persistent installation choice, unlike a turn's assignment.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub designated: Vec<(Uid, String)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     run_credit_source: Option<(Uid, u64)>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub chosen_breach: Vec<(Uid, String, u32)>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) run_targets: Vec<(Uid, String)>,
     /// (physical copy, central server or all remotes, turn, run within turn).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub server_uses: Vec<(Uid, String, u32, usize)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub declarations: Vec<(Uid, trace7_cards::Class)>,
-    /// Lasts until the first run ends or the turn changes.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) painted: Vec<(Uid, trace7_cards::Class)>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub primary_types: Vec<Uid>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) no_rez: Vec<Uid>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) no_access: Vec<Uid>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) rez_observers: Vec<(Uid, Uid)>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) gained_virus: Vec<Uid>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) run_clicks: Option<(u32, u8)>,
     /// Public physical targets remain attached across swaps and derezzes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub marked_ice: Vec<(Uid, Option<Uid>)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    fully_broken: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    outer_broken: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub trashable_access: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) required_trash: Option<Uid>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub broke_outer: Option<u32>,
-    pub first_core: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub first_faction_trash: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) first_click_spent: Option<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) action_income: Vec<Uid>,
-    #[serde(default, skip_serializing_if = "crate::is_default")]
-    pub(crate) damage_hits: u8,
-    #[serde(default, skip_serializing_if = "crate::is_default")]
-    pub(crate) damage_points: u16,
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub(crate) damage_window: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) run_responses: Vec<Uid>,
     #[serde(default, skip_serializing_if = "crate::is_default")]
-    pub(crate) damage_attempts: u8,
-    #[serde(default)]
-    pub(crate) tag_attempts: u8,
-    #[serde(default, skip_serializing_if = "crate::is_default")]
-    pub(crate) ice_rezzed: bool,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) last_passed: Vec<Uid>,
-    /// A pre-run target follows the event that picked it through server selection.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) next_boost: Option<(Uid, Uid, i16)>,
-    // The ordinal belongs to the turn, even before a current enters play.
-    #[serde(
-        default,
-        rename = "boost_granted",
-        skip_serializing_if = "crate::is_default"
-    )]
-    pub(crate) increased_breaker: bool,
-    #[serde(default, skip_serializing_if = "crate::is_default")]
     pub(crate) prevent_damage: bool,
     #[serde(default, skip_serializing_if = "crate::is_default")]
-    pub event_played: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) equipment_trashed: Option<u32>,
-    #[serde(default, skip_serializing_if = "crate::is_default")]
     pub(crate) check_grip: bool,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) ice_rezzed_this_turn: Vec<Uid>,
-    #[serde(default, skip_serializing_if = "crate::is_default")]
-    pub(crate) basic_run: bool,
-    #[serde(default, skip_serializing_if = "crate::is_default")]
-    pub(crate) encountered: bool,
-    #[serde(default, skip_serializing_if = "crate::is_default")]
-    pub encounter_count: u16,
-    #[serde(default, skip_serializing_if = "crate::is_default")]
-    pub event_trashed: bool,
-    #[serde(default, skip_serializing_if = "crate::is_default")]
-    pub(crate) trashed_installed: bool,
-    #[serde(default, skip_serializing_if = "crate::is_default")]
-    pub(crate) trashed_program: bool,
-    pub first_trash: Option<(u32, Vec<Uid>)>,
     /// Explicit one-shot request, consumed only after selecting a host.
     pub review_programs: bool,
-    pub mark: Option<String>,
-    #[serde(default, skip_serializing_if = "crate::is_default")]
-    pub mark_success: bool,
-    /// A later grant must not turn the second qualifying run into the first.
-    #[serde(skip_serializing_if = "crate::is_default")]
-    pub(crate) subroutine_success: bool,
-    #[serde(default, skip_serializing_if = "crate::is_default")]
-    pub installed_virus: bool,
-    #[serde(default, skip_serializing_if = "crate::is_default")]
-    pub mark_run_ended: bool,
-    #[serde(default, skip_serializing_if = "crate::is_default")]
-    pub installed_spend: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub hardware_during_run: Option<u32>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub next_main_access: Vec<(Uid, u32, u8)>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub played_run: Option<u32>,
     /// A reader that lacks this capability would lose a pending follow-up.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub installation_ids: bool,
@@ -415,23 +312,6 @@ pub struct State {
     /// Persistent program-install stop, independent of manual timing.
     pub always_review_programs: bool,
     return_to: Option<(Phase, Side)>,
-    /// The basic action and the first draw instruction have separate limits.
-    pub drew: Option<u32>,
-    #[serde(default, skip_serializing_if = "crate::is_default")]
-    pub(crate) basic_draws: u8,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub draw_turn: Option<u32>,
-    /// An actual draw, distinct from a proposed draw or filtering prompt.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) first_draw_resolved: Option<u32>,
-    #[serde(default, skip_serializing_if = "crate::is_default")]
-    pub(crate) draw_blocked: bool,
-    #[serde(default, skip_serializing_if = "crate::is_default")]
-    pub(crate) drawn: u16,
-    #[serde(default, skip_serializing_if = "crate::is_default")]
-    pub(crate) runs_blocked: bool,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) blocked_servers: Vec<String>,
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub(crate) last_corp_score: bool,
     #[serde(default, skip_serializing_if = "crate::is_default")]
@@ -441,26 +321,7 @@ pub struct State {
     #[serde(default)]
     pub(crate) next_turn_hand_penalty: i16,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) outer_ice_block: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) lost_click_in_run: Option<u32>,
-    #[serde(default)]
-    pub(crate) click_losses: u8,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) empty_pool: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) grip_program: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) trashed_own: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub trashed_installed_corp: Option<u32>,
-    /// A companion installed or used for payment consumes the same opportunity.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub companion: Option<u32>,
-    pub installed_program: Option<u32>,
-    pub installed_hardware: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub weak_break: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) installed_resource: Option<u32>,
 }
@@ -1078,7 +939,7 @@ fn action_sources(g: &Game) -> impl Iterator<Item = &Piece> {
 impl Game {
     pub(crate) fn first_run_hardware_use(&self, uid: Uid) -> bool {
         self.active_run().is_some()
-            && self.runner_state.hardware_during_run != Some(self.serial)
+            && self.runner_state.this_turn.hardware_during_run != Some(self.serial)
             && self
                 .rig
                 .iter()
@@ -1089,7 +950,7 @@ impl Game {
     /// other accounts it debited instead of opening a separate window.
     pub(crate) fn note_first_run_hardware_use(&mut self, uid: Uid) -> bool {
         if self.first_run_hardware_use(uid) {
-            self.runner_state.hardware_during_run = Some(self.serial);
+            self.runner_state.this_turn.hardware_during_run = Some(self.serial);
             true
         } else {
             false
@@ -1191,13 +1052,13 @@ pub fn identity_has_subtype(g: &Game, subtype: &str) -> bool {
 }
 
 fn first_full_break(g: &mut Game) -> bool {
-    g.runner_state.fully_broken.replace(g.serial) != Some(g.serial)
+    g.runner_state.this_turn.fully_broken.replace(g.serial) != Some(g.serial)
 }
 
 pub fn first_draw_bonus(g: &Game) -> u8 {
     bonuses(g)
         .filter_map(|m| match m {
-            Modifier::FirstDraw(n) if g.runner_state.drew != Some(g.serial) => Some(n),
+            Modifier::FirstDraw(n) if g.runner_state.this_turn.drew != Some(g.serial) => Some(n),
             Modifier::BasicDraw(n) => Some(n),
             _ => None,
         })
@@ -1230,7 +1091,7 @@ pub(crate) fn reward_modifiers(g: &mut Game, income: impl Fn(Modifier) -> Option
 
 pub(crate) fn emptied_pool(g: &mut Game) {
     reactions::on_payment(g, Event::RunnerPoolEmptied);
-    if g.runner_state.empty_pool.replace(g.serial) != Some(g.serial) {
+    if g.runner_state.this_turn.empty_pool.replace(g.serial) != Some(g.serial) {
         reward_modifiers(g, |m| match m {
             Modifier::PoolEmptyReward(n) => Some(n),
             _ => None,
@@ -1243,8 +1104,12 @@ pub(crate) fn genetics(g: &Game, count: u8) -> bool {
 }
 
 fn next_basic_draw(g: &Game) -> u8 {
-    if g.runner_state.drew == Some(g.serial) {
-        g.runner_state.basic_draws.max(1).saturating_add(1)
+    if g.runner_state.this_turn.drew == Some(g.serial) {
+        g.runner_state
+            .this_turn
+            .basic_draws
+            .max(1)
+            .saturating_add(1)
     } else {
         1
     }
@@ -1280,8 +1145,8 @@ pub fn basic_draw(g: &mut Game) -> Result<usize> {
         }
         g.modifier_income(source, amount);
     }
-    g.runner_state.basic_draws = count;
-    g.runner_state.drew = Some(g.serial);
+    g.runner_state.this_turn.basic_draws = count;
+    g.runner_state.this_turn.drew = Some(g.serial);
     Ok(n)
 }
 
@@ -1781,10 +1646,12 @@ fn use_ability(g: &mut Game, uid: Uid, index: usize) -> Result<()> {
             _
         ))
     ) {
-        g.runner_state.equipped.push(uid);
+        g.runner_state.this_turn.equipped.push(uid);
     }
     // Action reactions follow any suspended choices and cost reactions.
-    if resource_action && g.runner_state.resource_action.replace(g.serial) != Some(g.serial) {
+    if resource_action
+        && g.runner_state.this_turn.resource_action.replace(g.serial) != Some(g.serial)
+    {
         notify(g, Event::FirstResourceAction)?;
     }
     // Put the continuation below all cost reactions. In particular a
@@ -1892,8 +1759,8 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
                 ),
                 (Some(ice), select) if paint_targets(g).any(|p| p.uid == ice) => {
                     let class = chosen_class(&PAINT_TYPES, select)?;
-                    if !g.runner_state.painted.contains(&(ice, class)) {
-                        g.runner_state.painted.push((ice, class));
+                    if !g.runner_state.turn_effects.painted.contains(&(ice, class)) {
+                        g.runner_state.turn_effects.painted.push((ice, class));
                         g.record_type_grant(ice, source, None);
                     }
                     finish(g)
@@ -1977,7 +1844,9 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
                 finish(g)?;
                 match boost {
                     RunBoost::Link(_) => {}
-                    RunBoost::NextRun(n) => g.runner_state.next_boost = Some((source, target, n)),
+                    RunBoost::NextRun(n) => {
+                        g.runner_state.turn_effects.next_boost = Some((source, target, n))
+                    }
                     RunBoost::TurnStrength(n) => {
                         g.grant_strength(target, run::StrengthGrant::Turn(n))?
                     }
@@ -2059,7 +1928,10 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
                     if g.server(site).is_none() {
                         return Err(INVALID);
                     }
-                    g.runner_state.run_targets.push((source, site.clone()));
+                    g.runner_state
+                        .turn_effects
+                        .run_targets
+                        .push((source, site.clone()));
                 }
                 finish(g)
             }
@@ -2109,15 +1981,18 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
                     return Err(INVALID);
                 };
                 g.runner_state
+                    .turn_effects
                     .chosen_breach
                     .retain(|(owner, ..)| *owner != source);
                 if let Some(site) = site {
                     if g.server(site).is_none() {
                         return Err(INVALID);
                     }
-                    g.runner_state
-                        .chosen_breach
-                        .push((source, site.clone(), g.serial));
+                    g.runner_state.turn_effects.chosen_breach.push((
+                        source,
+                        site.clone(),
+                        g.serial,
+                    ));
                 }
                 finish(g)
             }
@@ -2354,7 +2229,7 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
             interrupt(g, Pending::Replenish { source: uid })
         }
         RunnerEffect::RewardEmptyPool(amount) => {
-            g.runner_state.empty_pool = Some(g.serial);
+            g.runner_state.this_turn.empty_pool = Some(g.serial);
             g.gain(Runner, amount)
         }
         RunnerEffect::TrashIfEmpty => {
@@ -2364,7 +2239,7 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
             Ok(())
         }
         RunnerEffect::BlockOuterIce => {
-            g.runner_state.outer_ice_block = Some(g.serial);
+            g.runner_state.turn_effects.outer_ice_block = Some(g.serial);
             Ok(())
         }
         RunnerEffect::TradeRig => {
@@ -2631,12 +2506,12 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
             Ok(())
         }
         RunnerEffect::IdentifyMark => {
-            if g.runner_state.mark.is_none() {
+            if g.runner_state.this_turn.mark.is_none() {
                 const CENTRAL_COUNT: usize = 3;
                 let index = g.random(CENTRAL_COUNT);
                 let server = g.servers.get(index).ok_or(INVALID)?.id.clone();
                 g.record_occurrence(crate::Occurrence::MarkIdentified(server.clone()));
-                g.runner_state.mark = Some(server);
+                g.runner_state.this_turn.mark = Some(server);
             }
             Ok(())
         }
@@ -2864,13 +2739,6 @@ pub fn start(g: &mut Game) -> Result<()> {
 }
 
 pub fn turn_end(g: &mut Game) -> Result<()> {
-    g.runner_state.ice_rezzed_this_turn.clear();
-    g.runner_state.equipped.clear();
-    if g.active == Runner {
-        g.runner_state.run_targets.clear();
-        g.runner_state.installed_program = None;
-        g.runner_state.installed_hardware = None;
-    }
     reactions::end_triggers(g)
 }
 

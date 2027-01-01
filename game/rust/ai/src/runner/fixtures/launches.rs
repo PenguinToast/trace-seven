@@ -49,7 +49,7 @@ fn pass_movement_when_the_target_vanishes_even_with_another_known_prize() {
     }
     assert!(passed);
     assert!(g.run.is_none());
-    assert!(g.successful.is_empty());
+    assert!(g.this_turn.successful.is_empty());
 }
 
 fn trash_run(

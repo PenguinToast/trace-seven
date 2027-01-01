@@ -176,7 +176,7 @@ fn a_won_bid_can_force_a_live_damaging_encounter_on_another_server() {
 #[test]
 fn terminal_tags_leave_the_earlier_click_for_funding() {
     let mut t = Office::standard();
-    t.game.interference_last_turn = true;
+    t.game.last_runner.trashed_corp = true;
     t.game.corp.clicks = 2;
     t.game.corp.credits = 8;
     t.add("hedge_fund");

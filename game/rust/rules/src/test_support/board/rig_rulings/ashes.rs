@@ -88,7 +88,7 @@ fn lucky_charm_interrupts_corp_choices_and_unless_costs_but_not_runner_effects()
             if print == "runner" { "palisade" } else { print },
             "hq",
         );
-        g.successful.push("hq".into());
+        g.this_turn.successful.push("hq".into());
         approach(&mut g, "hq");
         if print == "runner" {
             run::end_from_card(&mut g, p).unwrap();

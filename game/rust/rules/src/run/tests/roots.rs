@@ -115,9 +115,9 @@ fn remote_cost_is_paid_only_once_and_the_root_is_blank_through_rez_and_success()
         g.apply(Continue).unwrap();
     }
     assert!(g.run.is_none());
-    assert_eq!(g.successful.servers(), ["remote1"]);
+    assert_eq!(g.this_turn.successful.servers(), ["remote1"]);
     assert!(g.server("remote1").is_none());
-    assert!(g.trashed_corp_this_turn);
+    assert!(g.this_turn.trashed_corp);
     assert_eq!(
         g.corp.discard.iter().map(|p| p.uid).collect::<Vec<_>>(),
         ids
@@ -158,10 +158,10 @@ fn prevented_trash_does_not_restore_an_access_ability() {
     let mut g = restore(&g);
     let grip = g.runner.hand.len();
     pass(&mut g, Window::Access);
-    assert_eq!(g.successful.servers(), ["remote1"]);
+    assert_eq!(g.this_turn.successful.servers(), ["remote1"]);
     assert_eq!(g.runner.hand.len(), grip);
     assert_eq!(g.server("remote1").unwrap().root[0].uid, root);
-    assert!(!g.trashed_corp_this_turn);
+    assert!(!g.this_turn.trashed_corp);
     let menu = crate::view::view(&g, Runner, &g.actions());
     assert_eq!(menu["pickHintMessage"]["args"]["0"]["key"], "trash");
     g.apply(Encounter(Choice::Leave)).unwrap();
@@ -218,7 +218,7 @@ fn destroying_the_server_cancels_breach_but_keeps_other_success_triggers() {
     assert_eq!(corp["corp"]["discard"][0]["id"], "offworld_office");
     assert_eq!(corp["corp"]["discard"][0]["facedown"], true);
     assert_eq!(g.runner.points, 0);
-    assert!(g.run.is_none() && g.breached.is_empty());
+    assert!(g.run.is_none() && g.this_turn.breached.is_empty());
 }
 
 #[test]
@@ -263,6 +263,6 @@ fn a_blocked_event_can_finish_and_explains_only_public_restrictions() {
     assert!(corp.get("runSource").is_none());
     assert!(corp.get("prohibitedRuns").is_none());
     g.apply(menu[0].clone()).unwrap();
-    assert!(g.ran.is_empty());
+    assert!(g.this_turn.ran.is_empty());
     assert!(g.runner.discard.iter().any(|p| p.uid == uid));
 }

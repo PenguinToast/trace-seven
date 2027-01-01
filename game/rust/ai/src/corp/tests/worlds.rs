@@ -127,7 +127,7 @@ fn reserve_the_last_tag_for_the_rd_breach_instead_of_empty_archives() {
     assert_eq!(t.game.runner.tags, 1);
     attack(&mut t, "rd");
     assert_eq!(t.game.runner.tags, 0);
-    assert_eq!(t.game.successful.servers(), ["archives"]);
+    assert_eq!(t.game.this_turn.successful.servers(), ["archives"]);
 }
 
 #[test]

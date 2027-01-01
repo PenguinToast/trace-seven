@@ -73,7 +73,7 @@ fn sabotage_three_cannot_select_a_shortfall_while_either_pile_has_cards() {
         assert!(done(&b));
         assert_eq!(b.game.corp.discard.len(), (hq + rd).min(3));
         assert!(b.game.corp.discard.iter().all(|p| !p.faceup));
-        assert!(!b.game.trashed_corp_this_turn);
+        assert!(!b.game.this_turn.trashed_corp);
     }
 }
 
@@ -122,7 +122,7 @@ fn capture_ends_the_access_limit_but_trashing_keeps_remaining_totals_private() {
         assert_eq!(b.accesses.len(), if capture { 5 } else { 2 });
         assert_eq!(piece(&b, twin).power, 0);
         assert!(!successful(&b, "rd"));
-        assert_eq!(b.game.breached, ["rd"]);
+        assert_eq!(b.game.this_turn.breached, ["rd"]);
     }
 }
 
@@ -230,7 +230,7 @@ fn returning_ice_to_hq_discards_its_trojan_and_releases_the_memory() {
     let ice = live(&mut b, "palisade", "hq");
     let trojan = put(&mut b, "botulus");
     assert_eq!(piece(&b, trojan).host, Some(ice));
-    b.game.stolen_this_turn = true;
+    b.game.this_turn.stole = true;
     cast(&mut b, "reprise", &[Card(ice), Answer(false)]);
     assert!(has(&b.game.corp.hand, ice));
     let dead = b

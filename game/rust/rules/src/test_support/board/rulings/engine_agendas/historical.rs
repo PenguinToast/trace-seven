@@ -243,7 +243,7 @@ fn fragments_change_the_first_install_bottom_position_and_actual_steal_surcharge
     let mut b = setup(Corp);
     scored(&mut b, Corp, "eden_fragment");
     let wall = install(&mut b, "ice_wall", "rd");
-    b.game.installed_ice = false;
+    b.game.this_turn.installed_ice = false;
     let before = b.game.corp.credits;
     for fee in [0, 2] {
         let uid = hand(&mut b, "ice_wall");

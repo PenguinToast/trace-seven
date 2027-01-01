@@ -136,9 +136,9 @@ impl ResponsePass {
             draw,
             remove_tag,
             credit_gap,
-            first_draw_used: g.runner_state.drew == Some(g.serial)
+            first_draw_used: g.runner_state.this_turn.drew == Some(g.serial)
                 && g.first_draw_filter().is_some(),
-            tag_removal_used: g.removed_tag
+            tag_removal_used: g.this_turn.removed_tag
                 && !g.suppressed(g.corp.identity.uid)
                 && definition(g.corp.identity.id).is_some_and(|d| {
                     d.triggers
@@ -146,7 +146,7 @@ impl ResponsePass {
                         .any(|t| t.on == trace7_cards::Event::FirstTagRemoved)
                 }),
             after_action: false,
-            scored: g.active == Corp && g.scored_this_turn,
+            scored: g.active == Corp && g.this_turn.scored,
             revealed: !g.revealed.is_empty(),
         })
     }
@@ -182,14 +182,14 @@ impl Game {
         {
             pass.after_action = true;
             pass.credits[0] = self.corp.credits;
-            pass.scored = self.scored_this_turn;
+            pass.scored = self.this_turn.scored;
         }
     }
 
     fn install_discount_resets(&self) -> bool {
         let id = &self.runner.identity;
         (id.used == Some(self.serial) && crate::bonus::printed(id).first_install_discount.is_some())
-            || (self.runner_state.installed_program == Some(self.serial)
+            || (self.runner_state.this_turn.installed_program == Some(self.serial)
                 && crate::runner::active(self).any(|p| {
                     definition(p.id).is_some_and(|d| {
                         d.modifiers
@@ -235,7 +235,7 @@ impl Game {
             grip: self.runner.hand.len(),
             effective_tags: self.effective_tags(),
             removable_tags: self.runner.tags,
-            scored: self.scored_points,
+            scored: self.this_turn.scored_points,
             can_draw,
         };
         trace7_cards::damage_operations().iter().any(|&id| {

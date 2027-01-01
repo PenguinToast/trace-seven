@@ -118,7 +118,7 @@ fn earn_the_score_threshold_using_hand_size_and_distinct_scored_titles() {
 fn search_gray_operations_for_lethal_damage_before_a_credit_drain() {
     let mut t = setup();
     t.game.runner.tags = 1;
-    t.game.ran_last_turn = true;
+    t.game.last_runner.attempted = true;
     t.game.corp.credits = 8;
     t.add("reboot_due_diligence");
     t.top("closed_accounts");

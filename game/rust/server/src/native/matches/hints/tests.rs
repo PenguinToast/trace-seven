@@ -145,17 +145,17 @@ fn success_expires_for_carmen_but_not_last_turn_operations() {
             "hand":[{"uid":program,"id":"carmen"}]}
     });
     for (successful, price) in [(false, 5), (true, 3)] {
-        game.successful.clear();
+        game.this_turn.successful.clear();
         if successful {
-            game.successful.push("hq".into());
+            game.this_turn.successful.push("hq".into());
         }
         let row = &explain(&view, &game).unwrap()[&program][0];
         assert_eq!(row["reason"], short(credits(price), credits(1)));
         assert_eq!(row["terms"]["cost"]["args"]["1"], credits(price));
     }
     game.active = Side::Corp;
-    game.successful_last_turn = true;
-    game.successful.clear();
+    game.last_runner.successful.ensure_total(1);
+    game.this_turn.successful.clear();
     game.turn = 5;
     view["turn"] = 5.into();
     view["active"] = "corp".into();
@@ -169,7 +169,7 @@ fn success_expires_for_carmen_but_not_last_turn_operations() {
         explain(&view, &game).unwrap()[&op][0]["reason"],
         short(credits(4), credits(1))
     );
-    game.successful_last_turn = false;
+    game.last_runner.successful.clear();
     for name in ["public_trail", "complete_image"] {
         let op = in_hand(&mut game, 0, name);
         view["corp"]["hand"][0]["uid"] = json!(op);
@@ -189,7 +189,7 @@ fn first_program_discount_stacks_with_run_success_and_expires_on_install() {
     game.turn = 2;
     game.serial = 2;
     game.active = Side::Runner;
-    game.successful.push("rd".into());
+    game.this_turn.successful.push("rd".into());
     game.runner.credits = 10;
     game.runner.clicks = 3;
     for (piece, print) in game

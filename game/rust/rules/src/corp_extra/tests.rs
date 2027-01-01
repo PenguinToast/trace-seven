@@ -193,7 +193,7 @@ fn tech_startup_trashes_itself_as_the_corp_before_searching() {
         entry.fact,
         crate::Occurrence::Trash { card, by: Some(Corp), faceup: true, .. } if card.uid == source
     )));
-    assert!(!g.trashed_corp_this_turn);
+    assert!(!g.this_turn.trashed_corp);
     assert!(g.corp.discard.iter().any(|p| p.uid == source && p.faceup));
     assert!(g.actions().contains(&Action::Select(asset)));
 }
@@ -218,7 +218,7 @@ fn corporate_town_bypasses_protection_without_awarding_runner_trash_bonuses() {
     )));
     assert!(g.runner.discard.iter().any(|p| p.uid == target));
     assert!(g.rig.iter().any(|p| p.uid == protector));
-    assert_ne!(g.runner_state.trashed_own, Some(g.serial));
+    assert_ne!(g.runner_state.this_turn.trashed_own, Some(g.serial));
     assert_eq!(g.runner.credits, credits);
     assert_eq!(g.phase, Phase::Action);
 }
@@ -983,7 +983,7 @@ fn first_interference_earns_power_and_top_install_resumes_before_the_reveal() {
         cost: 0,
     })
     .unwrap();
-    assert!(!g.installed_hq);
+    assert!(!g.this_turn.installed_hq);
     g.apply(Action::Answer(true)).unwrap();
     assert_eq!(g.revealed, [id("stoke_the_embers").unwrap()]);
     g.apply(Action::Select(target)).unwrap();
@@ -1237,7 +1237,7 @@ fn taking_credits_requotes_the_pool_and_restores_mode_and_amount_choices() {
             }
         )
     }));
-    assert!(g.removed_tag);
+    assert!(g.this_turn.removed_tag);
     assert_eq!((g.runner.tags, g.runner.credits), (4, 0));
     assert_eq!(g.corp.credits, before + 3);
 }
@@ -1301,10 +1301,10 @@ fn a_variable_tag_cost_can_interrupt_before_the_operation_is_played() {
         .unwrap();
     assert_eq!((g.corp.credits, g.runner.tags), (before - 2, 0));
     assert!(g.actions().contains(&Action::Select(ice)));
-    assert!(!g.operation_played);
+    assert!(!g.this_turn.operation_played);
     let mut g = restore(&g);
     g.apply(Action::Answer(false)).unwrap();
-    assert!(g.operation_played);
+    assert!(g.this_turn.operation_played);
     assert!(g.actions().contains(&Action::Select(target)));
     assert_eq!(g.corp.credits, before - 2);
 }
@@ -1386,7 +1386,7 @@ fn recovering_a_stolen_agenda_spends_printed_points_then_checks_the_remaining_ta
 #[test]
 fn third_basic_action_refunds_exactly_once_after_restoring() {
     let mut g = corp();
-    g.repeats = Some(Vec::new());
+    g.this_turn.repeats = Some(Vec::new());
     install(&mut g, "wage_workers");
     for n in 1..=4 {
         if n != 1 {
@@ -1472,12 +1472,12 @@ fn daily_quest_only_checks_runs_on_its_own_server_in_the_previous_turn() {
     assert!(g.rez_minimum(print, 0).is_ok());
     g.active = Runner;
     assert!(g.rez_minimum(print, 0).is_err());
-    g.successful.push("hq".into());
+    g.this_turn.successful.push("hq".into());
     g.begin_turn(Corp).unwrap();
     let mut g = restore(&g);
     assert!(!g.matches_trigger(g.piece(source).unwrap(), Event::TurnStarted));
     g.begin_turn(Runner).unwrap();
-    g.successful.push("rd".into());
+    g.this_turn.successful.push("rd".into());
     g.begin_turn(Corp).unwrap();
     assert!(g.matches_trigger(g.piece(source).unwrap(), Event::TurnStarted));
 }

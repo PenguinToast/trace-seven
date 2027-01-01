@@ -62,7 +62,7 @@ impl Ledger {
     }
 
     fn new_in<'a>(g: &'a Game, rig: impl Iterator<Item = &'a Piece>) -> Self {
-        Self::provided(g, rig).reduced(g.runner_state.memory_loss.unwrap_or_default())
+        Self::provided(g, rig).reduced(g.runner_state.turn_effects.memory_loss.unwrap_or_default())
     }
 
     fn reduced(mut self, loss: Penalty) -> Self {
@@ -656,7 +656,7 @@ pub(super) fn ordinary_capacity(bonus: i16, penalty: i16) -> i16 {
 }
 
 pub(super) fn ordinary_penalty<'a>(g: &'a Game, rig: impl Iterator<Item = &'a Piece>) -> i16 {
-    let Some(loss) = g.runner_state.memory_loss else {
+    let Some(loss) = g.runner_state.turn_effects.memory_loss else {
         return 0;
     };
     let provided = Ledger::provided(g, rig);
@@ -704,6 +704,7 @@ pub(crate) fn loss_options(g: &Game, n: u8, out: &mut Vec<crate::Action>) {
 pub(crate) fn reduce(g: &mut Game, n: u8, virus: i16, chess: i16, utility: i16) {
     let penalty = g
         .runner_state
+        .turn_effects
         .memory_loss
         .get_or_insert_with(Penalty::default);
     penalty.total = penalty.total.saturating_add(i16::from(n));

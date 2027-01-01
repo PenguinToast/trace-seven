@@ -89,7 +89,7 @@ fn sabotage_is_one_batch_and_precedes_the_look_for_the_hardware_trash() {
     ruling!(hiram_time_bomb);
     let mut b = setup(Runner);
     identity(&mut b, HIRAM);
-    b.game.successful.push("rd".into());
+    b.game.this_turn.successful.push("rd".into());
     let timer = inspect_install(&mut b, "time_bomb");
     edit(&mut b, timer).power = 3;
     let first = top(&mut b, "byte");
@@ -147,7 +147,7 @@ fn the_runner_sees_the_hardware_cost_before_breaching_or_picking_a_derez_target(
         let mut inspections = 0;
         if catalog {
             b.game.runner.clicks = 1;
-            b.game.successful.push("rd".into());
+            b.game.this_turn.successful.push("rd".into());
             edit(&mut b, target).power = 1;
             finish(&mut b);
             roots::activate(&mut b, target);
@@ -269,7 +269,7 @@ fn run_credits_from_bad_publicity_cannot_fund_the_cost_of_starting_a_run() {
     let run = Action::Run("hq".into());
     assert!(!b.game.actions().contains(&run));
     assert!(b.game.apply(run).is_err());
-    assert!(b.game.ran.is_empty());
+    assert!(b.game.this_turn.ran.is_empty());
     b.game.runner.credits = 1;
     b.run("hq");
     assert_eq!(b.game.run.as_ref().unwrap().credits, 1);

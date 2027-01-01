@@ -65,7 +65,7 @@ fn the_noble_path_protects_the_cards_drawn_by_the_grip_trash() {
     );
     assert_eq!(b.game.runner.hand.len(), 2);
     assert!(has(&b.game.runner.discard, card));
-    assert_eq!(b.game.successful.servers(), ["hq"]);
+    assert_eq!(b.game.this_turn.successful.servers(), ["hq"]);
 }
 
 #[test]

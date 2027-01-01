@@ -175,7 +175,7 @@ fn a_mark_success_counts_toward_the_second_run_click_and_returns_the_program() {
     }
     finish(&mut b);
     assert_eq!(piece(&b, p).host, Some(host));
-    b.game.runner_state.mark = Some("hq".into());
+    b.game.runner_state.this_turn.mark = Some("hq".into());
     let clicks = b.game.runner.clicks;
     run::start(&mut b.game, "hq", None, trace7_cards::Run::ANY).unwrap();
     settle(&mut b);
@@ -313,7 +313,7 @@ fn hush_installed_during_an_encounter_preserves_the_printed_break_and_its_breake
     assert_eq!(r.subs[0].by, Some(boat));
     finish(&mut b);
     assert!(installed(&b, ice));
-    assert_eq!(b.game.successful.servers(), ["hq"]);
+    assert_eq!(b.game.this_turn.successful.servers(), ["hq"]);
 }
 
 // runnerCardsAudit:195
@@ -328,7 +328,7 @@ fn a_forced_encounter_checks_the_ice_host_and_mark_without_redirecting_the_run()
             take(&mut b, ice);
         }
         finish(&mut b);
-        b.game.runner_state.mark = Some("rd".into());
+        b.game.runner_state.this_turn.mark = Some("rd".into());
         run::start(&mut b.game, "hq", None, trace7_cards::Run::ANY).unwrap();
         run::encounter_ice(&mut b.game, ice).unwrap();
         settle(&mut b);
@@ -339,7 +339,7 @@ fn a_forced_encounter_checks_the_ice_host_and_mark_without_redirecting_the_run()
         let a = full(&b, program).unwrap();
         exact(&mut b, a);
         finish(&mut b);
-        assert_eq!(b.game.successful.servers(), ["hq"], "{name}");
+        assert_eq!(b.game.this_turn.successful.servers(), ["hq"], "{name}");
     }
 }
 
@@ -377,7 +377,7 @@ fn an_inserted_stop_is_not_one_of_the_two_paid_breaks() {
     assert_eq!(r.subs[2].by, Some(breaker));
     assert!(!r.fully_broken());
     finish(&mut b);
-    assert!(b.game.successful.is_empty());
+    assert!(b.game.this_turn.successful.is_empty());
     assert!(installed(&b, ice));
 }
 

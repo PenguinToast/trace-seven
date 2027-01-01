@@ -129,7 +129,10 @@ fn bravado_counts_the_pass_but_en_passant_requires_the_passed_installation() {
         branch.apply(Encounter(Choice::Leave)).unwrap();
         assert!(branch.run.is_none());
         assert_eq!(branch.runner.credits, balance + if repass { 8 } else { 7 });
-        assert_eq!(branch.runner_state.last_passed.contains(&ice), repass);
+        assert_eq!(
+            branch.runner_state.this_turn.last_passed.contains(&ice),
+            repass
+        );
         next_action(&mut branch);
         play(&mut branch, "en_passant");
         assert_eq!(branch.actions().contains(&Action::Select(ice)), repass);
@@ -151,14 +154,14 @@ fn follow_up_run_success_checks_the_actual_destination_on_both_runs() {
         pass(&mut redirected, Window::Access);
         redirected.apply(Encounter(Choice::Leave)).unwrap();
         assert!(redirected.run.is_none() && redirected.prompt.is_none());
-        assert_eq!(redirected.successful.servers(), ["hq"]);
+        assert_eq!(redirected.this_turn.successful.servers(), ["hq"]);
         assert_eq!(redirected.runner.credits, before);
 
         pass(&mut g, Window::Access);
         g.apply(Encounter(Choice::Leave)).unwrap();
         let mut declined = restore(&g);
         declined.apply(Action::Answer(false)).unwrap();
-        assert_eq!(declined.ran.servers(), ["rd"]);
+        assert_eq!(declined.this_turn.ran.servers(), ["rd"]);
         assert!(declined.run.is_none());
 
         let mut second = restore(&g);
@@ -173,7 +176,7 @@ fn follow_up_run_success_checks_the_actual_destination_on_both_runs() {
             assert_eq!(second.runner.credits, before + bonus);
             second.apply(Encounter(Choice::Leave)).unwrap();
             assert!(second.run.is_none() && second.prompt.is_none());
-            assert_eq!(second.ran.servers(), ["rd", "rd"]);
+            assert_eq!(second.this_turn.ran.servers(), ["rd", "rd"]);
             assert_eq!(second.runner.credits, before + bonus);
         }
     }
@@ -206,7 +209,7 @@ fn follow_up_run_requotes_an_unaffordable_toll_or_vanished_site_before_consent()
         assert_eq!(next.actions(), [Action::Answer(false)]);
         assert!(next.apply(Action::Answer(true)).is_err());
         next.apply(Action::Answer(false)).unwrap();
-        assert_eq!(next.ran.servers(), ["rd"]);
+        assert_eq!(next.this_turn.ran.servers(), ["rd"]);
         assert!(next.run.is_none());
     }
 }
@@ -262,7 +265,7 @@ fn redirect_enters_hq_inside_existing_ice_and_uses_the_destination_toll() {
     assert_eq!(active(&g).unwrap().server, "hq");
     assert_eq!(passed_count(&g), 0);
     g.apply(Encounter(Choice::Pay(5))).unwrap();
-    assert_eq!(g.successful.servers(), ["hq"]);
+    assert_eq!(g.this_turn.successful.servers(), ["hq"]);
     assert_eq!(active(&g).unwrap().breach.total, 2); // HQ plus the rezzed root
 }
 
@@ -342,7 +345,7 @@ fn paid_routes_wait_for_the_observer_on_the_original_server() {
                 let mut declined = restore(&g);
                 declined.apply(decline).unwrap();
                 assert_eq!(declined.piece(battery).unwrap().credits, 3);
-                assert_eq!(declined.successful.servers(), [original]);
+                assert_eq!(declined.this_turn.successful.servers(), [original]);
                 let grip = g.runner.hand.len();
                 let pool = g.runner.credits;
                 g.apply(action).unwrap();
@@ -374,7 +377,7 @@ fn paid_routes_wait_for_the_observer_on_the_original_server() {
                     assert_eq!(after.runner.credits, pool);
                     assert_eq!(after.piece(battery).unwrap().credits, 2);
                     assert_eq!(
-                        after.successful.servers(),
+                        after.this_turn.successful.servers(),
                         [if switching { "rd" } else { "hq" }]
                     );
                     assert_eq!(
@@ -404,13 +407,13 @@ fn the_entire_initiation_price_precedes_observers_and_the_run() {
             let mut refused = restore(&g);
             refused.apply(Action::Runner(Pick::Confirm(false))).unwrap();
             assert_eq!((refused.runner.credits, refused.runner.clicks), (1, 3));
-            assert!(refused.run.is_none() && refused.ran.is_empty());
+            assert!(refused.run.is_none() && refused.this_turn.ran.is_empty());
             g.apply(Action::Runner(Pick::Confirm(true))).unwrap();
         } else {
             g.runner.credits = 1;
             g.apply(Action::Run("hq".into())).unwrap();
         }
-        assert!(g.run.is_none() && g.ran.is_empty());
+        assert!(g.run.is_none() && g.this_turn.ran.is_empty());
         assert_eq!((g.runner.credits, g.runner.clicks), (0, 2));
         assert!(g.has_run_continuation());
         let grip = g.runner.hand.len();
@@ -422,7 +425,7 @@ fn the_entire_initiation_price_precedes_observers_and_the_run() {
             for &card in &losses {
                 after.apply(Action::Select(card)).unwrap();
             }
-            assert_eq!(after.ran.servers(), ["hq"]);
+            assert_eq!(after.this_turn.ran.servers(), ["hq"]);
             let run = active(&after).unwrap();
             assert_eq!((run.position, run.credits), (1, 3));
             assert_eq!(after.runner.hand.len(), grip - 3);
@@ -440,7 +443,7 @@ fn approach_observers_finish_before_the_next_toll_or_the_end_run_interrupt() {
     let runner = install(&mut g, "manegarm_skunkworks");
     let corp = install(&mut g, "anoetic_void");
     let shield = install(&mut g, "lucky_charm");
-    g.successful.push("hq".into());
+    g.this_turn.successful.push("hq".into());
     g.apply(Action::Run("hq".into())).unwrap();
     pass(&mut g, Window::ApproachOrder);
     g.runner.credits = 0;
@@ -738,7 +741,7 @@ fn a_shard_breach_keeps_the_attack_and_restores_the_attacked_server() {
 fn marked_bravado(source: &str) -> (Game, Uid, Uid) {
     let mut g = table();
     let installed = install(&mut g, source);
-    g.runner_state.mark = Some("rd".into());
+    g.runner_state.this_turn.mark = Some("rd".into());
     install(&mut g, "tithe");
     let mut ice = g.server_mut("hq").unwrap().ice.pop().unwrap();
     ice.rezzed = false;
@@ -852,7 +855,7 @@ fn a_marked_follow_up_breach_and_run_event_income_share_the_end_window() {
 fn losing_the_untriggered_mark_ability_grants_no_follow_up_breach() {
     let mut game = table();
     let console = install(&mut game, "virtuoso");
-    game.runner_state.mark = Some("rd".into());
+    game.runner_state.this_turn.mark = Some("rd".into());
     play(&mut game, "clean_getaway");
     game.apply(Action::Runner(crate::runner::Choice::Run("rd".into())))
         .unwrap();
@@ -928,7 +931,7 @@ fn the_earned_hq_breach_survives_source_loss_before_or_after_collecting_the_orde
 fn a_follow_up_run_cannot_steal_or_drop_the_first_runs_earned_hq_breach() {
     let mut g = table();
     let console = install(&mut g, "virtuoso");
-    g.runner_state.mark = Some("rd".into());
+    g.runner_state.this_turn.mark = Some("rd".into());
     let event = g.runner.hand[0].uid;
     play(&mut g, "data_breach");
     pass(&mut g, Window::Access);
@@ -947,7 +950,7 @@ fn a_follow_up_run_cannot_steal_or_drop_the_first_runs_earned_hq_breach() {
         let mut end = restore(&branch);
         end.apply(Encounter(Choice::Leave)).unwrap();
         assert!(end.run.is_none());
-        assert_eq!(end.ran.servers(), ["rd", "rd"]);
+        assert_eq!(end.this_turn.ran.servers(), ["rd", "rd"]);
     }
 }
 
@@ -1024,7 +1027,7 @@ fn replacement_protects_the_agenda_and_cannot_access_the_attacked_root() {
     );
     g.apply(Encounter(Choice::Leave)).unwrap();
     assert!(g.run.is_none());
-    assert!(g.breached.is_empty());
+    assert!(g.this_turn.breached.is_empty());
     assert_eq!(g.runner.points, 0);
     assert!(g.piece(other).unwrap().runner_seen);
     assert!(!g.piece(second).unwrap().runner_seen);
@@ -1085,6 +1088,7 @@ fn a_run_source_and_a_marked_income_offer_compete_before_the_single_target_short
     let mut g = table();
     let income = install(&mut g, "security_testing");
     g.runner_state
+        .turn_effects
         .chosen_breach
         .push((income, "archives".into(), g.serial));
     let target = install(&mut g, "the_holo_man");
@@ -1113,7 +1117,7 @@ fn a_run_source_and_a_marked_income_offer_compete_before_the_single_target_short
         payout.apply(Action::Select(income)).unwrap();
         assert_eq!(payout.runner.credits, bank + 2);
         assert!(payout.run.is_none());
-        assert!(payout.breached.is_empty());
+        assert!(payout.this_turn.breached.is_empty());
 
         let mut access = restore(&branch);
         access.apply(Action::Select(event)).unwrap();
@@ -1127,7 +1131,7 @@ fn a_run_source_and_a_marked_income_offer_compete_before_the_single_target_short
         access.apply(Encounter(Choice::Leave)).unwrap();
         assert_eq!(access.runner.credits, bank);
         assert!(access.run.is_none());
-        assert!(access.breached.is_empty());
+        assert!(access.this_turn.breached.is_empty());
     }
 }
 
@@ -1162,7 +1166,7 @@ fn suppressing_success_keeps_the_original_breach_for_every_run_source_route() {
         let mut g = restore(&g);
         g.begin_recording();
         pass(&mut g, Window::SelectAccess);
-        assert!(g.successful.is_empty(), "{print}");
+        assert!(g.this_turn.successful.is_empty(), "{print}");
         assert_eq!(active(&g).unwrap().breach_server(), site, "{print}");
         assert!(
             g.actions().contains(&Encounter(Choice::Root(grid))),
@@ -1374,7 +1378,7 @@ fn a_trash_to_bypass_waits_for_the_destination_before_bypassing_once() {
             g.manual_windows = [manual; 2];
             g.corp.identity.id = id("skorpios_defense_systems_persuasive_power").unwrap();
             g.corp.credits = 15;
-            g.runner_state.mark = Some("hq".into());
+            g.runner_state.this_turn.mark = Some("hq".into());
             let ice = install(&mut g, "tithe");
             let source = install(&mut g, print);
             g.apply(Action::Run("hq".into())).unwrap();
@@ -1437,7 +1441,7 @@ fn a_nested_trash_is_unpreventable_and_does_not_use_a_trash_ability() {
         let mut g = table();
         g.runner.identity.id = id("armand_geist_walker_tech_lord").unwrap();
         g.corp.credits = 15;
-        g.runner_state.mark = Some("hq".into());
+        g.runner_state.this_turn.mark = Some("hq".into());
         let ice = install(&mut g, "tithe");
         let source = install(&mut g, print);
         install(&mut g, "tech_trader");
@@ -1478,6 +1482,7 @@ fn bypass_matches_the_encounter_once_and_checks_the_threshold_at_resolution() {
         branch.corp.credits = balance;
         branch
             .runner_state
+            .turn_effects
             .painted
             .push((ice, trace7_cards::Class::Barrier));
         resume_bypasses(&mut branch, ice, &[cur]).unwrap();
@@ -1604,7 +1609,7 @@ fn a_paid_bypass_belongs_to_the_window_even_when_the_same_server_and_ice_return(
         // Erasing the optional attribution and changing a counter of
         // historical visits have no effect on an existing run reference.
         paused.run.as_mut().unwrap().started = None;
-        paused.ran.push("archives".into());
+        paused.this_turn.ran.push("archives".into());
         let mut live = restore(&paused);
         live.apply(Action::Answer(false)).unwrap();
         assert_eq!(active(&live).unwrap().bypassed, Some(ice));
@@ -1868,8 +1873,8 @@ fn suppressing_an_archives_success_never_earns_the_two_followup_breaches() {
             assert!(menu.contains(&next), "trash={trash} {menu:?}");
             g.apply(next).unwrap();
         }
-        assert!(g.successful.is_empty());
-        assert_eq!(g.breached, ["archives"]);
+        assert!(g.this_turn.successful.is_empty());
+        assert_eq!(g.this_turn.breached, ["archives"]);
         assert!(g.run.is_none());
     }
 }
@@ -1904,7 +1909,7 @@ fn a_paid_hq_increase_cannot_follow_a_replacement_into_rd() {
                 assert_eq!(g.access_position(uid), ("rd", i + 1, Some(width)));
                 g.apply(Encounter(Choice::Leave)).unwrap();
             }
-            assert_eq!(g.breached, ["rd"]);
+            assert_eq!(g.this_turn.breached, ["rd"]);
             assert!(g.run.is_none());
         }
     }
@@ -1948,7 +1953,7 @@ fn a_suppression_bought_inside_an_early_breach_belongs_to_the_attack() {
         assert_eq!(RunOwner::current(&g), parent);
         let mut g = restore(&g);
         pass(&mut g, Window::Access);
-        assert_eq!(g.successful.is_empty(), buy);
+        assert_eq!(g.this_turn.successful.is_empty(), buy);
         let total = if buy { 1 } else { 3 };
         assert_eq!(
             g.access_position(g.accessed_card().unwrap()),
@@ -1970,7 +1975,7 @@ fn a_delayed_breach_and_an_attacked_breach_reward_can_be_ordered_either_way() {
     pass(&mut g, Window::Access);
     g.apply(Encounter(Choice::Steal)).unwrap();
     let order = |uid| Action::Runner(crate::runner::Choice::Order(uid));
-    assert_eq!(g.breached, ["archives"]);
+    assert_eq!(g.this_turn.breached, ["archives"]);
     let menu = g.actions();
     assert_eq!(menu.len(), 2, "{menu:?}");
     assert!(
@@ -1988,7 +1993,7 @@ fn a_delayed_breach_and_an_attacked_breach_reward_can_be_ordered_either_way() {
             branch = restore(&branch);
             branch.apply(Encounter(Choice::Leave)).unwrap();
         }
-        assert_eq!(branch.breached, expected);
+        assert_eq!(branch.this_turn.breached, expected);
         assert!(branch.run.is_none());
         assert_eq!(branch.bad_pub, 1);
         assert_eq!(branch.runner.points, 1);

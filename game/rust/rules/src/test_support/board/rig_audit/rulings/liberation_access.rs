@@ -144,7 +144,7 @@ fn window_cannot_draw_from_a_run_only_bank_before_declaring_the_run() {
         &[Card(program), Site("hq")],
     );
     assert_eq!(piece(&b, bank).credits, 2);
-    assert!(has(&b.game.runner.hand, program) && !b.game.successful.is_empty());
+    assert!(has(&b.game.runner.hand, program) && !b.game.this_turn.successful.is_empty());
 }
 
 // Liberation:374
@@ -276,7 +276,7 @@ fn pretty_mary_does_not_count_root_cards_but_counts_modified_rd_accesses() {
         put(&mut b, "pretty_mary_da_silva");
         live(&mut b, "vovo_ozetti", "rd");
         deck(&mut b, "hedge_fund", 6);
-        b.game.central_extra_access = extra;
+        b.game.turn_effects.central_extra_access = extra;
         complete(&mut b, &[]);
         b.run("rd");
         complete(&mut b, &[Answer(true)]);

@@ -75,7 +75,7 @@ fn ansel_protects_the_facedown_root_from_trash_without_reenabling_its_ability() 
     });
     choose_action(&mut b, Action::Encounter(Choice::Decline));
     finish(&mut b);
-    assert!(b.game.successful.servers().contains(&remote));
+    assert!(b.game.this_turn.successful.servers().contains(&remote));
     assert_eq!(b.game.runner.hand.len(), 4);
     assert!(installed(&b, trap));
 }

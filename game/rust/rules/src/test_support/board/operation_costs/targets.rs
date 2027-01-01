@@ -66,7 +66,7 @@ fn scapenet_removes_the_chosen_virtual_resource_or_chip_without_trashing_it() {
         } else {
             (chip, wheel)
         };
-        b.game.successful_last_turn = true;
+        b.game.last_runner.successful.ensure_total(1);
         play(&mut b, "scapenet");
         exact(&mut b, Action::Bid(0));
         exact(&mut b, Action::Bid(0));
@@ -85,7 +85,7 @@ fn shutdown_gives_the_runner_only_affordable_targets_while_retribution_leaves_rd
             let chip = install(&mut b, "akamatsu_mem_chip", "");
             let breaker = install(&mut b, "corroder", "");
             b.game.runner.tags = 1;
-            b.game.ran_last_turn = true;
+            b.game.last_runner.attempted = true;
             let first = b
                 .game
                 .corp
@@ -239,7 +239,7 @@ fn peer_review_only_announces_the_unconcealed_cards() {
 fn threat_assessment_puts_only_the_selected_card_on_top() {
     for program in [true, false] {
         let mut b = fixture();
-        b.game.trashed_corp_last_turn = true;
+        b.game.last_runner.trashed_corp = true;
         let breaker = install(&mut b, "corroder", "");
         let kati = install(&mut b, "kati_jones", "");
         let (target, other) = if program {
@@ -294,7 +294,7 @@ fn hangeki_only_exposes_the_selected_agenda_to_the_runner() {
         let mut b = fixture();
         let hostile = install(&mut b, "hostile_takeover", "new");
         let atlas = install(&mut b, "project_atlas", "new");
-        b.game.trashed_corp_last_turn = true;
+        b.game.last_runner.trashed_corp = true;
         let (target, other) = if first {
             (hostile, atlas)
         } else {

@@ -109,9 +109,13 @@ impl Progress {
             last_click,
             palette,
             all_centrals: g.runner.scored.len() == 2
-                && centrals
-                    .iter()
-                    .all(|id| g.successful.servers().iter().any(|site| site == id)),
+                && centrals.iter().all(|id| {
+                    g.this_turn
+                        .successful
+                        .servers()
+                        .iter()
+                        .any(|site| site == id)
+                }),
             triple_lock: g.active == Corp
                 && centrals
                     .iter()

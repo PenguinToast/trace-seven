@@ -70,7 +70,7 @@ fn anvil_locks_only_printed_rows_and_the_runner_trashes_their_own_resource() {
             .cloned()
     });
     assert!(in_pile(&g.runner.discard, extra));
-    assert_eq!(g.runner_state.trashed_own, Some(g.serial));
+    assert_eq!(g.runner_state.this_turn.trashed_own, Some(g.serial));
 }
 
 #[test]

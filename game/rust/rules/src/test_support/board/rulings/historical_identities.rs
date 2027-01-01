@@ -96,7 +96,7 @@ fn chisel_leaves_a_vacant_position_that_cannot_trigger_khan() {
     resolve(&mut b, |b, a| card(b, a, mimic));
     assert!(has(&b.game.corp.discard, wall));
     assert!(has(&b.game.runner.hand, mimic));
-    assert_eq!(b.game.successful.servers(), ["rd"]);
+    assert_eq!(b.game.this_turn.successful.servers(), ["rd"]);
 }
 
 #[test]
@@ -115,7 +115,7 @@ fn a_resolving_jailbreak_is_not_a_second_heap_card_for_steve() {
         a.iter()
             .position(|r| r["server"] == "hq" || r["mode"] == "hq")
     });
-    assert_eq!(b.game.successful.servers(), ["hq"]);
+    assert_eq!(b.game.this_turn.successful.servers(), ["hq"]);
     assert!(has(&b.game.runner.discard, heap) && has(&b.game.runner.discard, event));
 }
 
@@ -299,7 +299,7 @@ fn funhouse_cannot_offer_a_tag_jesminder_would_prevent() {
         );
         None
     });
-    assert!(b.game.run.is_none() && b.game.successful.is_empty());
+    assert!(b.game.run.is_none() && b.game.this_turn.successful.is_empty());
     assert_eq!(b.game.runner.tags, 0);
 }
 

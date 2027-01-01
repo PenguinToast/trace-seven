@@ -219,7 +219,8 @@ impl TurnPump {
 
 impl Game {
     fn first_increase(&self, uid: Uid) -> bool {
-        !self.runner_state.increased_breaker && self.boost_targets(true).any(|p| p.uid == uid)
+        !self.runner_state.this_turn.increased_breaker
+            && self.boost_targets(true).any(|p| p.uid == uid)
     }
 
     pub(crate) fn extends_first_increase(&self) -> bool {
@@ -231,7 +232,7 @@ impl Game {
         if amount <= 0 || !self.first_increase(uid) {
             return false;
         }
-        self.runner_state.increased_breaker = true;
+        self.runner_state.this_turn.increased_breaker = true;
         true
     }
 
@@ -270,13 +271,13 @@ impl Game {
         };
         self.note_increase(&[uid], amount);
         match grant {
-            Turn(n) => self.runner_state.turn_strength.push((uid, n)),
+            Turn(n) => self.runner_state.turn_effects.strength.push((uid, n)),
             // Re-evaluate the grip continuously, never freeze it as a pump.
             Grip => {
                 if let Some(r) = &mut self.run {
                     r.break_history_mut().strengthen_by_grip(uid)?;
                 } else if self.attached_modifier(uid, Modifier::HostTurnPump) {
-                    self.runner_state.turn_grip.push((uid, 1));
+                    self.runner_state.turn_effects.grip.push((uid, 1));
                 }
             }
             Encounter(n) | Run(n) => {
@@ -298,7 +299,8 @@ impl Game {
     ) -> Result<()> {
         if n > 0 && self.attached_modifier(uid, Modifier::HostTurnPump) {
             self.runner_state
-                .turn_pump
+                .turn_effects
+                .pumps
                 .push(TurnPump::new(uid, n, scope));
             return Ok(());
         }
@@ -324,7 +326,7 @@ impl Game {
     /// Protect the exact data, including parked callers, only while present.
     pub fn has_encounter_terms(&self) -> bool {
         use crate::effects::Task;
-        !self.runner_state.turn_grip.is_empty()
+        !self.runner_state.turn_effects.grip.is_empty()
             || std::iter::successors(self.run.as_ref(), |r| r.suspended.as_deref()).any(|r| {
                 !r.break_history().simultaneous_boosts.is_empty()
                     || r.encounter_frames().any(|(_, frame)| {
@@ -345,22 +347,26 @@ impl Game {
 
     pub fn has_scoped_turn_pumps(&self) -> bool {
         self.runner_state
-            .turn_pump
+            .turn_effects
+            .pumps
             .iter()
             .any(|p| p.original.is_some())
     }
 
     pub(super) fn detach_pump(&mut self, uid: Uid, retains_run: bool) {
-        if self.runner_state.turn_pump.is_empty() && self.runner_state.turn_grip.is_empty() {
+        if self.runner_state.turn_effects.pumps.is_empty()
+            && self.runner_state.turn_effects.grip.is_empty()
+        {
             return;
         }
         let retains_turn = self.attached_modifier(uid, Modifier::HostTurnPump);
         if !retains_turn {
             self.runner_state
-                .turn_grip
+                .turn_effects
+                .grip
                 .retain(|&(target, _)| target != uid);
         }
-        self.runner_state.turn_pump.retain_mut(|p| {
+        self.runner_state.turn_effects.pumps.retain_mut(|p| {
             if p.target != uid {
                 return true;
             }
@@ -378,10 +384,10 @@ impl Game {
     pub(super) fn end_pump_encounter(&mut self, owner: EncounterOwner) {
         let Some(window) = &self.run else { return };
         let attack = window.effect_owner().owner;
-        if self.runner_state.turn_pump.is_empty() {
+        if self.runner_state.turn_effects.pumps.is_empty() {
             return;
         }
-        let mut pumps = std::mem::take(&mut self.runner_state.turn_pump);
+        let mut pumps = std::mem::take(&mut self.runner_state.turn_effects.pumps);
         pumps.retain_mut(|p| {
             let Some(base) = &mut p.original else {
                 return true;
@@ -398,7 +404,7 @@ impl Game {
                 _ => true,
             }
         });
-        self.runner_state.turn_pump = pumps;
+        self.runner_state.turn_effects.pumps = pumps;
     }
 
     pub(in crate::run) fn end_pump_run(&mut self) {
@@ -412,10 +418,10 @@ impl Game {
             .flat_map(|e| &e.history.grip_boosts)
         {
             if self.attached_modifier(uid, Modifier::HostTurnPump) {
-                self.runner_state.turn_grip.push((uid, count));
+                self.runner_state.turn_effects.grip.push((uid, count));
             }
         }
-        self.runner_state.turn_pump.retain_mut(|p| {
+        self.runner_state.turn_effects.pumps.retain_mut(|p| {
             let Some(base) = p.original else { return true };
             let owner = match base.scope {
                 Scope::Run(owner) | Scope::Retained(owner) => owner,
@@ -526,7 +532,8 @@ impl Game {
                     // Its original run cannot give another run an extension.
                     self.count_increase(source, amount);
                     self.runner_state
-                        .turn_pump
+                        .turn_effects
+                        .pumps
                         .push(TurnPump::new(source, amount, None));
                 }
                 return Ok(false);

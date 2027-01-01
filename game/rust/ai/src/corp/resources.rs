@@ -45,15 +45,20 @@ impl Seat<'_> {
                 .iter()
                 .filter(|s| !trace7_rules::run::central(&s.id) && !s.root.is_empty())
                 .count() as i64,
-            Dividend::Rezzed => servers
-                .iter()
-                .flat_map(|s| &s.ice)
-                .filter(|ice| ice.rezzed)
+            Dividend::Rezzed => self
+                .view
+                .installed_cards()
+                .filter(|ice| {
+                    ice.rezzed
+                        && ice
+                            .id
+                            .is_some_and(|id| id.card().kind == trace7_rules::Kind::Ice)
+                })
                 .count() as i64,
             Dividend::Advanced(rate) => {
-                let installed = servers.iter().flat_map(|s| s.root.iter().chain(&s.ice));
-                let cards = installed
-                    .chain(&self.view.rig)
+                let cards = self
+                    .view
+                    .installed_cards()
                     .filter(|p| p.counters.advancement > 0)
                     .count();
                 i64::from(rate) * cards as i64

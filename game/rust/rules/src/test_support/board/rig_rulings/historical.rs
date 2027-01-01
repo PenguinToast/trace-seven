@@ -152,7 +152,7 @@ fn siphon_drains_only_available_credits_pays_gabriel_and_allows_decoy() {
         (39, 0, 1)
     );
     assert!(has(&g.runner.discard, decoy));
-    assert!(g.breached.is_empty());
+    assert!(g.this_turn.breached.is_empty());
 }
 
 #[test]
@@ -165,8 +165,8 @@ fn sneakdoor_declares_success_on_hq_even_behind_the_hq_ice() {
     rig(&mut g, "hq_interface");
     activate(&mut g, sneak);
     pass(&mut g);
-    assert_eq!(g.successful.servers(), ["hq"]);
-    assert_eq!(g.breached, ["hq"]);
+    assert_eq!(g.this_turn.successful.servers(), ["hq"]);
+    assert_eq!(g.this_turn.breached, ["hq"]);
     assert_eq!(piece(&g, agent).virus, 1);
     assert_eq!(g.runner.credits, 32);
 }
@@ -243,11 +243,11 @@ fn carver_only_applies_during_encounter_and_inside_job_only_bypasses_the_first_w
     assert_eq!(run::strength(&g, wall), Some(1));
     cast(&mut g, "inside_job");
     drive(&mut g, done, |_, m| site(m, "hq"));
-    assert_eq!(g.successful.servers(), ["hq"]);
+    assert_eq!(g.this_turn.successful.servers(), ["hq"]);
     rez(&mut g, "ice_wall", "hq");
     cast(&mut g, "inside_job");
     drive(&mut g, done, |_, m| site(m, "hq"));
-    assert_eq!(g.successful.servers(), ["hq"]);
+    assert_eq!(g.this_turn.successful.servers(), ["hq"]);
 }
 
 #[test]
@@ -292,7 +292,7 @@ fn bank_job_replaces_each_breach_and_trashes_only_when_empty() {
         drive(&mut g, done, |g, m| amount(g, m, n));
         assert_eq!(has(&g.rig, bank), n == 3);
     }
-    assert!(g.breached.is_empty());
+    assert!(g.this_turn.breached.is_empty());
     assert_eq!(g.runner.credits, 38);
     assert!(has(&g.runner.discard, bank));
 }
@@ -518,7 +518,7 @@ fn test_run_returns_only_the_original_install_and_retrieval_keeps_the_new_one() 
             settle(&mut g);
             cast(&mut g, "retrieval_run");
             drive(&mut g, done, |g, m| target(g, m, p).or_else(|| yes(m)));
-            assert!(g.breached.is_empty());
+            assert!(g.this_turn.breached.is_empty());
         }
         ready(&mut g);
         g.runner.clicks = 0;
@@ -698,7 +698,7 @@ fn satellite_exposes_both_ice_before_snitch_and_stacked_cortez_surcharges() {
     rig(&mut g, "snitch");
     approach(&mut g, "hq");
     drive(&mut g, done, |_, m| yes(m));
-    assert!(g.successful.is_empty());
+    assert!(g.this_turn.successful.is_empty());
     for _ in 0..2 {
         let chip = rig(&mut g, "cortez_chip");
         activate(&mut g, chip);
@@ -733,7 +733,7 @@ fn feedback_finishes_the_break_for_crescentus_and_indexing_reverses_only_five() 
     assert!(!piece(&g, ice).rezzed);
     assert!(has(&g.runner.discard, crescentus));
     assert_eq!(g.runner.credits, 28);
-    assert_eq!(g.successful.servers(), ["hq"]);
+    assert_eq!(g.this_turn.successful.servers(), ["hq"]);
     let mut order: Vec<_> = g.corp.deck.iter().take(6).map(|p| p.uid).collect();
     order[..5].reverse();
     cast(&mut g, "indexing");
@@ -744,7 +744,7 @@ fn feedback_finishes_the_break_for_crescentus_and_indexing_reverses_only_five() 
             .cloned()
             .or_else(|| yes(m))
     });
-    assert!(!g.breached.iter().any(|s| s == "rd"));
+    assert!(!g.this_turn.breached.iter().any(|s| s == "rd"));
     assert_eq!(
         g.corp
             .deck

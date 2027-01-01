@@ -140,7 +140,7 @@ fn a_run_install_reserves_the_break_before_buying_another_access() {
         }));
         attack(&mut p, "rd");
         assert_eq!(piece(&p, "r_d_interface"), cash == 6);
-        assert!(!p.game.successful.is_empty());
+        assert!(!p.game.this_turn.successful.is_empty());
     }
 }
 
@@ -154,7 +154,7 @@ fn passing_the_first_ice_buys_the_breaker_for_the_inner_ice() {
     }));
     attack(&mut p, "rd");
     assert!(piece(&p, "gordian_blade"));
-    assert!(!p.game.successful.is_empty());
+    assert!(!p.game.this_turn.successful.is_empty());
 }
 
 fn hold_top(p: &mut Pilot) {
@@ -207,7 +207,11 @@ fn bling_supplies_the_breaker_after_the_first_ice_without_a_grip_card() {
         });
         attack(&mut p, "rd");
         assert_eq!(piece(&p, "gordian_blade"), buy, "{inner} at {cash}");
-        assert_eq!(!p.game.successful.is_empty(), buy, "{inner} at {cash}");
+        assert_eq!(
+            !p.game.this_turn.successful.is_empty(),
+            buy,
+            "{inner} at {cash}"
+        );
         assert!(p.game.runner.hand.is_empty());
     }
 }
@@ -301,7 +305,7 @@ fn bling_supplies_an_emergency_breaker_only_with_enough_for_the_activation_and_b
         hold_top(&mut p);
         attack(&mut p, "rd");
         assert_eq!(piece(&p, "corroder"), cash == 5);
-        assert_eq!(!p.game.successful.is_empty(), cash == 5);
+        assert_eq!(!p.game.this_turn.successful.is_empty(), cash == 5);
     }
 }
 
@@ -335,7 +339,7 @@ fn bling_supplies_an_install_without_borrowing_a_different_hosts_discount() {
     );
     assert_eq!(p.step().id, Some(print("corroder")));
     settle(&mut p);
-    assert!(!p.game.successful.is_empty());
+    assert!(!p.game.this_turn.successful.is_empty());
 }
 
 #[test]
@@ -572,7 +576,7 @@ fn an_extra_install_prefers_a_funded_break_over_relying_on_a_partial_rig() {
         assert!(!piece(&p, "reboot_d4v1d"));
         let before = p.game.runner.credits;
         attack(&mut p, "rd");
-        assert_eq!(p.game.successful.servers(), ["rd"]);
+        assert_eq!(p.game.this_turn.successful.servers(), ["rd"]);
         assert_eq!(p.game.runner.credits, before - 2);
     }
 }
@@ -716,7 +720,7 @@ fn deploy_and_use_a_repeatable_mill_before_the_corp_is_close_to_empty() {
         "runner":{"credits":5,"tags":1,"hand":["data_leak_reversal","mimic","mimic","mimic"]},
         "rig":["paparazzi","wireless_net_pavilion"]
     }));
-    p.game.successful.push("hq".into());
+    p.game.this_turn.successful.push("hq".into());
     p.own = list(json!({"data_leak_reversal":3,"paparazzi":3,"wireless_net_pavilion":3}));
     p.opponent = list(json!({"hedge_fund":8}));
     let left = p.game.corp.deck.len();
@@ -732,7 +736,7 @@ fn defend_a_tagged_mill_or_exhaust_the_corp_first() {
     let mut p = access_position(
         json!({"runner":{"hand":["wireless_net_pavilion"]},"rig":["data_leak_reversal","paparazzi"]}),
     );
-    p.game.successful.push("hq".into());
+    p.game.this_turn.successful.push("hq".into());
     p.own = list(json!({"data_leak_reversal":3,"paparazzi":3,"wireless_net_pavilion":3}));
     p.opponent = list(json!({"hedge_fund":8}));
     assert_eq!(p.pick().id, Some(print("wireless_net_pavilion")));
@@ -1691,7 +1695,7 @@ fn stage_the_mill_before_exposing_resources_and_empty_rd_before_retaliation() {
         "corp":{"credits":12,"hand":["scorched_earth"],"deck":["hedge_fund","hedge_fund"]}
     }));
     p.game.corp.deck.truncate(2);
-    p.game.successful.push("hq".into());
+    p.game.this_turn.successful.push("hq".into());
     p.own = list(json!({"data_leak_reversal":3,"paparazzi":3}));
     p.opponent = list(json!({"hedge_fund":2,"scorched_earth":2}));
     for card in [
@@ -2018,7 +2022,7 @@ fn defer_an_exposed_last_click_mill_until_it_can_be_used() {
     let mut p = access_position(json!({
         "clicks":1,"runner":{"tags":1,"hand":["data_leak_reversal","sure_gamble"]}
     }));
-    p.game.successful.push("hq".into());
+    p.game.this_turn.successful.push("hq".into());
     p.opponent = list(json!({"hedge_fund":8}));
     assert_ne!(p.pick().id, Some(print("data_leak_reversal")));
 }

@@ -160,7 +160,7 @@ fn a_recovered_flood_cannot_count_the_same_double_discount_twice() {
     t.add("flood_the_market");
     t.game.corp.clicks = 2;
     assert_eq!(t.pick().id, Some(id("send_a_message").unwrap()));
-    t.game.played_double = Some(t.game.serial);
+    t.game.this_turn.played_double = Some(t.game.serial);
     assert_ne!(t.pick().id, Some(id("send_a_message").unwrap()));
 }
 
@@ -221,7 +221,7 @@ fn trail(own: &[(&str, u16)]) -> Office {
     let mut t = office(own);
     t.identity("nbn_reality_plus");
     t.game.runner.credits = 7;
-    t.game.successful_last_turn = true;
+    t.game.last_runner.successful.ensure_total(1);
     t
 }
 
@@ -768,7 +768,7 @@ fn stage_a_local_upgrade_before_the_last_chance_to_use_a_top_install_grant() {
     assert!(!t.in_hq(tool));
     assert_eq!(t.game.corp.identity.power, 1);
     t.next_turn();
-    t.game.installed_hq = false;
+    t.game.this_turn.installed_hq = false;
     super::turn_assets::start(&mut t);
     t.turn(3);
     assert!(t.scored(target));

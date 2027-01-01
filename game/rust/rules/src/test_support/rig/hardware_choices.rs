@@ -52,14 +52,17 @@ fn open(print: &str, setup: Value) -> Board {
         }
     }
     if setup["rezzedThisTurn"] == true {
-        b.game.runner_state.ice_rezzed_this_turn = b
+        let rezzed = b
             .game
             .server("hq")
             .unwrap()
             .ice
             .iter()
             .map(|p| p.uid)
-            .collect();
+            .collect::<Vec<_>>();
+        for uid in rezzed {
+            b.game.runner_state.this_turn.rezzed_ice.record(uid);
+        }
     }
     b
 }

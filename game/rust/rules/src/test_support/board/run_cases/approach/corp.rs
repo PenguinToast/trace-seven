@@ -58,9 +58,9 @@ fn only_an_unspent_purge_triggers_a_cross_server_income_stop() {
     let mut g = smart();
     rez(&mut g, "mavirus", "rd");
     scored(&mut g, "cyberdex_sandbox", 0);
-    g.purged = true;
+    g.this_turn.purged = true;
     assert!(windows(&mut g, "archives").is_empty());
-    g.purged = false;
+    g.this_turn.purged = false;
     assert_eq!(windows(&mut g, "archives"), ["approach-server"]);
 }
 
@@ -82,7 +82,7 @@ fn declining_a_tag_cost_is_remembered_until_a_new_tag_or_server_approach() {
     });
     assert_eq!(stops, ["initiation", "approach-ice", "approach-ice"]);
     assert_eq!(g.runner.tags, 1);
-    assert!(g.successful.is_empty());
+    assert!(g.this_turn.successful.is_empty());
     assert_eq!(
         windows(&mut g, "archives"),
         ["initiation", "approach-server"]
@@ -178,7 +178,7 @@ fn intercepting_damage_or_boosting_ice_requires_a_public_payoff() {
             Some(if boost { 4 } else { 2 }),
             "{boost} {stops:?}"
         );
-        assert_eq!(g.successful.is_empty(), boost);
+        assert_eq!(g.this_turn.successful.is_empty(), boost);
     }
 }
 
@@ -295,7 +295,7 @@ fn an_imminent_shortfall_can_be_supplied_by_another_server() {
                 card(m, supplier)
             }
         });
-        assert!(g.successful.is_empty(), "{print} {stops:?}");
+        assert!(g.this_turn.successful.is_empty(), "{print} {stops:?}");
         assert_eq!(
             g.corp.hand.len(),
             if cash { 3 } else { 0 },
@@ -446,10 +446,13 @@ fn the_last_window_allows_rez_and_advancement_transfer() {
 fn a_forced_encounter_allows_encounter_plays_but_does_not_create_a_run() {
     for mode in ["smart", "able", "always", "run"] {
         let mut g = position();
-        g.successful.push("rd".into());
+        g.this_turn.successful.push("rd".into());
         g.runner.tags = 1;
         let cat = put(&mut g, "cataloguer", "");
-        g.runner_state.next_main_access.push((cat, g.serial, 1));
+        g.runner_state
+            .turn_effects
+            .next_main_access
+            .push((cat, g.serial, 1));
         let room = rez(&mut g, "the_red_room", "hq");
         g.piece_mut(room).unwrap().power = 1;
         g.corp.identity.id = id("leo_construction_labor_solutions").unwrap();

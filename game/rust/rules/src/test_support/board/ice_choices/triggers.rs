@@ -1279,7 +1279,7 @@ fn assigned_replacement_damage_still_comes_from_the_named_ice() {
         g.apply(action).unwrap();
     }
     assert_eq!(g.phase, Phase::Action);
-    assert_eq!(g.runner_state.assignments[0].site, "hq");
+    assert_eq!(g.runner_state.turn_effects.assignments[0].site, "hq");
     let mut g = super::super::ice_rows::restore(&g);
     g.begin_recording();
     through(&mut g, |_, a| name(a, Kind::Event), |_| {});

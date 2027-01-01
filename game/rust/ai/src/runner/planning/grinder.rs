@@ -47,6 +47,13 @@ fn a_mandatory_shield_blocks_the_obokata_steal_even_with_five_cards() {
         }
     }
     assert!(p.game.run.is_none());
-    assert!(p.game.successful.servers().iter().any(|s| s == "archives"));
+    assert!(
+        p.game
+            .this_turn
+            .successful
+            .servers()
+            .iter()
+            .any(|s| s == "archives")
+    );
     assert!(p.game.corp.discard.iter().any(|p| p.uid == target));
 }

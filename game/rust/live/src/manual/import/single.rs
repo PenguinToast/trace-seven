@@ -5,12 +5,12 @@
 use super::refs;
 use crate::manual::{
     Action, CorpChoice, Game, Kind, ManualMatch, RunChoice, RunWindow, RunnerChoice, RunnerPending,
-    cards, early_approach, install_price,
+    cards, early_approach,
     observation::{Observation, Offer},
-    runner_install_cost,
 };
 use serde_json::Value;
 use trace7_rules::observation::{AccessKind, OfferKind, PickPurpose, RowAction};
+#[cfg(test)]
 use trace7_rules::runner::resource;
 
 /// TS privateBoard can replace the accessed card's handle with a temporary
@@ -235,35 +235,15 @@ impl Parent<'_> {
                         _ => false,
                     };
             }
-            "install" => match a {
-                // A direct play carries its quote before replacements.
-                Action::Install {
-                    server: None, cost, ..
-                } => i64::from(*cost),
-                _ => g
-                    .server_quote(a, 0)
-                    .map(|quote| i64::from(install_credits(quote, p)))
-                    .or_else(|| install_price(g, a).map(|(_, n)| i64::from(n)))
-                    // The decision may still have a memory or host review.
-                    // In that case the picker quotes the proposed install.
-                    .or_else(|| {
-                        if g.side.is_corp() || o.pick_purpose != Some(PickPurpose::Install) {
-                            return None;
-                        }
-                        let uid = match a {
-                            Action::Runner(
-                                RunnerChoice::Pick(uid)
-                                | RunnerChoice::Resource(resource::Choice::Card(uid)),
-                            ) => *uid,
-                            // A program selected from a public set-aside
-                            // group uses the generic physical-card picker.
-                            Action::Select(_) => g.program_review(a)?.incoming,
-                            _ => return None,
-                        };
-                        Some(i64::from(runner_install_cost(g, g.piece(uid)?)))
-                    })
-                    .unwrap_or(o.credit_cost),
-            },
+            // An explicit historical proposal still has to match. It
+            // cannot establish that funding was offered or completed.
+            "install" => g
+                .server_quote(a, 0)
+                .map(|quote| i64::from(install_credits(quote, p)))
+                .or_else(|| {
+                    trace7_rules::runner::install_quote(g, a).map(|q| i64::from(q.quoted()))
+                })
+                .unwrap_or(o.credit_cost),
             _ => o.credit_cost,
         };
         if p.get("credits").is_some_and(|n| n != price)
@@ -1096,7 +1076,7 @@ mod tests {
         g.corp.clicks = 3;
         g.corp.credits = 4;
         g.runner.credits = 8;
-        g.successful_last_turn = true;
+        g.last_runner.successful.ensure_total(1);
         g.corp.hand[0].id = id("public_trail").unwrap();
         let source = g.corp.hand[0].uid;
         let play = g
@@ -1540,7 +1520,7 @@ mod tests {
     fn choosing_a_set_aside_card_preserves_the_public_handle_across_duplicate_prints() {
         let mut game = runner_turn();
         let trace7_rules::DecisionSnapshot { game: g, menu } = game.point.fixture_mut();
-        g.successful = ["hq", "rd", "archives"].map(String::from).into();
+        g.this_turn.successful = ["hq", "rd", "archives"].map(String::from).into();
         let source = g.runner.hand[0].uid;
         g.runner.hand[0].id = id("deep_dive").unwrap();
         let print = id("hedge_fund").unwrap();
@@ -1674,6 +1654,10 @@ mod tests {
         let action = only(&game, &saved);
         assert_eq!(action, Action::Select(chosen));
         assert_eq!(game.game.program_review(&action).unwrap().incoming, chosen);
+        assert_eq!(
+            trace7_rules::runner::install_quote(&game.game, &action),
+            Some(trace7_rules::runner::InstallQuote::Proposal { estimate: 2 })
+        );
         saved["credits"] = 4.into();
         assert!(candidates(&game, &saved).is_empty());
         let credits = game.game.runner.credits;
@@ -1754,7 +1738,10 @@ mod tests {
             Action::Runner(RunnerChoice::Resource(resource::Choice::Card(incoming)))
         );
         assert!(game.game.program_review(&action).is_some());
-        assert!(install_price(&game.game, &action).is_none());
+        assert_eq!(
+            trace7_rules::runner::install_quote(&game.game, &action),
+            Some(trace7_rules::runner::InstallQuote::Proposal { estimate: 1 })
+        );
         saved["credits"] = 2.into();
         assert!(candidates(&game, &saved).is_empty());
         saved["credits"] = 0.into();

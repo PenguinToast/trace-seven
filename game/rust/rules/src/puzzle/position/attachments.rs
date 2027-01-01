@@ -97,7 +97,7 @@ impl<'a> Layout<'a> {
         if let Some(parent) = host {
             let owner = self.g.piece(parent).ok_or(UNSUPPORTED)?;
             let allowed = match side {
-                Side::Corp => self.g.accepts_install(owner, &p),
+                Side::Corp => self.g.existing_host(owner, &p),
                 Side::Runner if owner.id.card().kind == Kind::Ice => {
                     definition(p.id).is_some_and(|d| d.modifiers.contains(&Modifier::HostIce))
                         && self.g.ice_hosts().any(|q| q.uid == parent)

@@ -221,7 +221,7 @@ fn retaliation_offers_the_runner_counterplay_and_removes_the_operation() {
     let second = put(&mut b, "corroder");
     let wake = hand(&mut b, "wake_up_call");
     assert!(!playable(&b, wake));
-    b.game.trashed_corp_last_turn = true;
+    b.game.last_runner.trashed_corp = true;
     play(&mut b, wake);
     complete(&mut b, &[Card(item), Branch(true), Answer(true)]);
     assert!(has(&b.game.corp.removed, wake));
@@ -367,7 +367,7 @@ fn reconstruction_contract_redirects_meat_advancement_and_sso_counts_faceup_poin
 #[test]
 fn kiting_can_resume_at_a_discounted_install_and_reclaim_can_retrieve_its_own_cost() {
     let mut b = turn(Runner);
-    b.game.successful.push("rd".into());
+    b.game.this_turn.successful.push("rd".into());
     let program = hand(&mut b, "gordian_blade");
     exact(&mut b, Action::Credit);
     cast(&mut b, "credit_kiting", &[Card(program)]);

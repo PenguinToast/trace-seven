@@ -11,24 +11,20 @@ struct Context<'a> {
 
 impl Facts for Context<'_> {
     fn ran_last_turn(&self) -> bool {
-        self.game.ran_last_turn
+        self.game.last_runner.ran()
     }
     fn successful_last_turn(&self) -> bool {
-        self.game.successful_last_turn
+        self.game.last_runner.succeeded()
     }
     fn faceup_points(&self) -> i16 {
         self.game.faceup_points()
     }
     fn successful_here_last_turn(&self) -> bool {
-        self.game
-            .successful_servers_last_turn
-            .servers()
-            .iter()
-            .any(|id| {
-                self.game
-                    .server(id)
-                    .is_some_and(|s| s.root.iter().any(|p| p.uid == self.source.uid))
-            })
+        self.game.last_runner.successful.servers().iter().any(|id| {
+            self.game
+                .server(id)
+                .is_some_and(|s| s.root.iter().any(|p| p.uid == self.source.uid))
+        })
     }
 
     fn visible_transaction(&self) -> bool {
@@ -40,7 +36,7 @@ impl Facts for Context<'_> {
         self.game.corp.discard.iter().any(|p| !p.faceup)
     }
     fn added_to_archives(&self) -> bool {
-        self.game.added_archives
+        self.game.this_turn.added_archives
     }
     fn visible_archive_install(&self) -> bool {
         self.game
@@ -177,7 +173,7 @@ impl Facts for Context<'_> {
     }
 
     fn archives_flipped(&self) -> usize {
-        self.game.archives_revealed.len()
+        self.game.this_turn.archives_revealed.len()
     }
 
     fn heap_empty(&self) -> bool {
@@ -413,7 +409,7 @@ impl Facts for Context<'_> {
     }
 
     fn operation_played(&self) -> bool {
-        self.game.operation_played
+        self.game.this_turn.operation_played
     }
 
     fn attacked(&self, id: &str) -> bool {
@@ -429,11 +425,11 @@ impl Facts for Context<'_> {
     }
 
     fn has_mark(&self) -> bool {
-        self.game.runner_state.mark.is_some()
+        self.game.runner_state.this_turn.mark.is_some()
     }
 
     fn runner_has_drawn(&self) -> bool {
-        self.game.runner_state.draw_turn == Some(self.game.serial)
+        self.game.runner_state.this_turn.draw_turn == Some(self.game.serial)
     }
 
     fn earned_this_action(&self) -> bool {
@@ -468,10 +464,10 @@ impl Facts for Context<'_> {
     }
 
     fn rewarded_empty_pool(&self) -> bool {
-        self.game.runner_state.empty_pool == Some(self.game.serial)
+        self.game.runner_state.this_turn.empty_pool == Some(self.game.serial)
     }
     fn agenda_op_credit(&self) -> bool {
-        self.game.agenda_op_credit
+        self.game.this_turn.agenda_op_credit
     }
 
     fn made_prediction(&self) -> bool {
@@ -615,10 +611,15 @@ impl Facts for Context<'_> {
         self.game.active == self.source.id.card().side
     }
     fn successful_hq(&self) -> bool {
-        self.game.successful.servers().iter().any(|s| s == "hq")
+        self.game
+            .this_turn
+            .successful
+            .servers()
+            .iter()
+            .any(|s| s == "hq")
     }
     fn successful_this_turn(&self) -> bool {
-        !self.game.successful.is_empty()
+        !self.game.this_turn.successful.is_empty()
     }
     fn ability_credits(&self) -> i16 {
         crate::pay::ability(self.game, self.source.uid)

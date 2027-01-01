@@ -54,7 +54,7 @@ fn planned_assault_spends_the_double_click_and_terminal_discount_before_legwork(
     assert!(has(&g.runner.discard, run));
     let price = |p| piece(&g, p).id.card().cost.unwrap();
     assert_eq!(g.runner.credits, 32 - price(plan) - price(run));
-    assert_eq!(g.runner_state.played_run, Some(g.serial));
+    assert_eq!(g.runner_state.this_turn.played_run, Some(g.serial));
     back_to_runner(&mut g);
     g.runner.clicks = 2;
     for _ in 0..3 {
@@ -86,8 +86,8 @@ fn feint_bypasses_two_without_breach_and_allows_the_pistol_and_bug() {
             .filter(|a| matches!(a, Action::Select(_)))
             .or_else(|| skip(m))
     });
-    assert!(g.successful.servers().iter().any(|s| s == "hq"));
-    assert!(!g.breached.iter().any(|s| s == "hq"));
+    assert!(g.this_turn.successful.servers().iter().any(|s| s == "hq"));
+    assert!(!g.this_turn.breached.iter().any(|s| s == "hq"));
     runner::install_free(&mut g, bug).unwrap();
     settle(&mut g);
     g.rez(ash, 0).unwrap();
@@ -117,10 +117,10 @@ fn security_testing_replaces_only_the_first_success_and_early_bird_is_first_acti
         g.runner.credits,
         32 - piece(&g, bird).id.card().cost.unwrap()
     );
-    assert!(!g.breached.iter().any(|s| s == "hq"));
+    assert!(!g.this_turn.breached.iter().any(|s| s == "hq"));
     approach(&mut g, "hq");
     pass(&mut g);
-    assert!(g.breached.iter().any(|s| s == "hq"));
+    assert!(g.this_turn.breached.iter().any(|s| s == "hq"));
     let next = add(&mut g, "early_bird");
     ready(&mut g);
     assert!(legal_play(&g, next).is_none());
@@ -170,7 +170,7 @@ fn grappling_hook_leaves_only_the_second_subroutine_and_also_loses_coherence_chi
         assert!(has(&g.runner.discard, p));
     }
     assert!(has(&g.rig, virus));
-    assert!(g.successful.is_empty());
+    assert!(g.this_turn.successful.is_empty());
 }
 
 #[test]

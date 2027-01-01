@@ -176,15 +176,15 @@ fn a_run_by_itself_does_not_satisfy_other_history_requirements() {
             install(&mut b, "cleaver", "");
             install(&mut b, "ice_wall", "rd");
             b.game.runner.points = 4;
-            b.game.ran_last_turn = true;
+            b.game.last_runner.attempted = true;
             let op = hand(&mut b, print);
             denied(&mut b, op);
             let previous = Some(b.game.serial - 1);
             match event {
-                Success => b.game.successful_last_turn = true,
-                Steal => b.game.stolen_last_turn = true,
+                Success => b.game.last_runner.successful.ensure_total(1),
+                Steal => b.game.last_runner.stole = true,
                 Access => b.game.accessed_turn = previous,
-                Trash => b.game.trashed_corp_last_turn = true,
+                Trash => b.game.last_runner.trashed_corp = true,
                 AccessTrash => b.game.runner_state.access_trash = previous,
                 Resource => b.game.runner_state.installed_resource = previous,
             }
@@ -200,12 +200,12 @@ fn a_successful_run_only_enables_terminal_reprisals_with_a_steal_or_trash() {
         for theft in [true, false] {
             let mut b = fixture();
             b.game.corp.credits = 20;
-            b.game.successful_last_turn = true;
+            b.game.last_runner.successful.ensure_total(1);
             let op = hand(&mut b, print);
             denied(&mut b, op);
             // Roll over the two distinct causes through normal turn history.
-            b.game.stolen_this_turn = theft;
-            b.game.trashed_corp_this_turn = !theft;
+            b.game.this_turn.stole = theft;
+            b.game.this_turn.trashed_corp = !theft;
             b.game.begin_turn(Corp).unwrap();
             b.game.settle().unwrap();
             b.present();
@@ -286,10 +286,10 @@ fn news_requires_a_run_while_tennin_requires_a_previous_turn_without_success() {
     denied(&mut b, news);
     denied(&mut b, shipment);
     b.game.turn = 2;
-    b.game.ran_last_turn = true;
-    b.game.successful_last_turn = true;
+    b.game.last_runner.attempted = true;
+    b.game.last_runner.successful.ensure_total(1);
     denied(&mut b, shipment);
-    b.game.successful_last_turn = false;
+    b.game.last_runner.successful.clear();
     granted(&mut b, shipment, &[wall]);
     granted(&mut b, news, &[]);
     assert_eq!(piece(&b, wall).advancement, 2);

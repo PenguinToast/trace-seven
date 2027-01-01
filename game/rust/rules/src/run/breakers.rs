@@ -330,8 +330,8 @@ pub fn breaker(g: &Game, print: crate::PrintId) -> Option<Breaker> {
     let rule = definition(print)?;
     let b = rule.breaker?;
     let conditions = BreakConditions {
-        successful: !g.successful.is_empty(),
-        trashed_own: g.runner_state.trashed_own == Some(g.serial),
+        successful: !g.this_turn.successful.is_empty(),
+        trashed_own: g.runner_state.this_turn.trashed_own == Some(g.serial),
         run_event: g
             .attack_source()
             .and_then(|uid| g.piece(uid))
@@ -502,7 +502,7 @@ impl trace7_cards::BreakTarget for Position<'_> {
     }
     fn marked(&self) -> bool {
         self.site
-            .is_some_and(|s| self.game.runner_state.mark.as_ref() == Some(&s.id))
+            .is_some_and(|s| self.game.runner_state.this_turn.mark.as_ref() == Some(&s.id))
     }
 }
 
@@ -1482,7 +1482,8 @@ impl Game {
     pub(crate) fn printed_ability_locks(
         &self,
     ) -> impl Iterator<Item = (crate::Source, trace7_cards::ice::PrintedAbilityLock)> + '_ {
-        self.printed_ice_locks
+        self.turn_effects
+            .printed_ice_locks
             .iter()
             .filter_map(|&source| Some((source, definition(source.print)?.ice?.paid_lock?)))
     }
@@ -2619,8 +2620,10 @@ fn notify_break(g: &mut Game, source: Uid, broken: NonZeroUsize, printed: usize)
                 g.income_from(source, gain)?;
             }
         }
-        if g.runner_state.weak_break != Some(g.serial) && strength(g, ice).is_some_and(|n| n <= 0) {
-            g.runner_state.weak_break = Some(g.serial);
+        if g.runner_state.this_turn.weak_break != Some(g.serial)
+            && strength(g, ice).is_some_and(|n| n <= 0)
+        {
+            g.runner_state.this_turn.weak_break = Some(g.serial);
             crate::runner::notify_on(g, Event::FirstWeakBreak, Some(ice))?;
         }
         // An ice's per-row reactions and the Runner's final-break reactions

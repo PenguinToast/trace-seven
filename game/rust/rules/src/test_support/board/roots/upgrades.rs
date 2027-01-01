@@ -406,7 +406,14 @@ fn suppressed_success_and_flagship_limit_persist_through_trash() {
             if print == "flagship" { 1 } else { 2 }
         );
         assert_eq!(b.game.runner.credits, 16 - trash(print));
-        assert!(!b.game.successful.servers().iter().any(|s| s == "rd"));
+        assert!(
+            !b.game
+                .this_turn
+                .successful
+                .servers()
+                .iter()
+                .any(|s| s == "rd")
+        );
     }
 }
 
@@ -705,7 +712,7 @@ fn approach_tolls_wait_for_emergency_funding() {
             b.choose_index(i, None);
         }
         assert!(funded, "{print}");
-        assert!(!b.game.successful.is_empty(), "{print}");
+        assert!(!b.game.this_turn.successful.is_empty(), "{print}");
         assert_eq!(
             b.game.runner.credits,
             if print == "cayambe_grid" { 1 } else { 0 }
@@ -738,5 +745,5 @@ fn spin_doctor_can_supply_both_cards_before_void_resolves() {
     assert!(site(&b, "remote2").root[0].rezzed);
     assert!(b.game.corp.hand.is_empty());
     assert_eq!(b.game.corp.credits, 14);
-    assert!(b.game.run.is_none() && b.game.successful.is_empty());
+    assert!(b.game.run.is_none() && b.game.this_turn.successful.is_empty());
 }

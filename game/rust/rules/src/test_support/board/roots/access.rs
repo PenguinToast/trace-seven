@@ -1,5 +1,7 @@
 use super::*;
 
+mod hosted;
+
 #[test]
 fn springing_an_ambush_pays_its_price_and_declining_leaves_it_installed() {
     for (print, cost, tags, damage, core) in [

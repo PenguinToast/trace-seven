@@ -56,7 +56,7 @@ fn hudson_counts_the_kitsune_access_that_triggered_ganked() {
             }
             assert_eq!(selected, [trap, ice]);
             assert!(returned && g.run.is_none());
-            assert_eq!(g.successful.servers(), ["remote1"]);
+            assert_eq!(g.this_turn.successful.servers(), ["remote1"]);
             assert!(g.corp.discard.iter().any(|p| p.uid == trap));
             assert!(!g.piece(site[0]).unwrap().runner_seen);
             assert_eq!(g.runner.points, 0);

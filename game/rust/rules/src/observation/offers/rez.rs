@@ -11,7 +11,7 @@ impl Board<'_> {
         use trace7_cards::{CorpEffect::*, Effect, Selection};
         let g = self.g;
         let mut choices = Vec::new();
-        for t in g.own_rez_triggers(p, g.rez_site(p.uid)) {
+        for t in g.own_rez_triggers(p) {
             terms.reaction.get_or_insert(t.event);
             let effects =
                 trace7_cards::effects_on(g.ability_print(p), t.event, Some(p.uid), Some(p.id));

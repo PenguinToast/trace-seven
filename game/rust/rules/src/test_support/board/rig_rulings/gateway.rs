@@ -121,7 +121,7 @@ fn mayfly_breaks_two_consecutive_ice_and_is_trashed_once() {
         Some(action.clone())
     });
     assert_eq!(n, 2);
-    assert!(!g.successful.is_empty());
+    assert!(!g.this_turn.successful.is_empty());
     assert_eq!(
         g.runner.discard.iter().map(|p| p.uid).collect::<Vec<_>>(),
         [p]
@@ -165,7 +165,7 @@ fn replacing_the_encounter_and_all_inner_ice_never_moves_a_fresh_install_ahead()
         );
         assert!(has(&g.server("hq").unwrap().ice, fresh));
         pass(&mut g);
-        assert!(!g.successful.is_empty());
+        assert!(!g.this_turn.successful.is_empty());
     }
 }
 
@@ -228,7 +228,7 @@ fn only_mandatory_tag_prevention_blocks_funhouse_cost() {
                 .cloned()
         });
         assert_eq!(offered, !mandatory);
-        assert_eq!(g.successful.is_empty(), mandatory);
+        assert_eq!(g.this_turn.successful.is_empty(), mandatory);
         assert_eq!(g.runner.tags, u16::from(!mandatory));
     }
 }
@@ -240,7 +240,7 @@ fn s_dobrado_bypasses_funhouse_without_taking_any_tag() {
     rez(&mut g, "funhouse", "hq");
     cast(&mut g, "s_dobrado");
     pass(&mut g);
-    assert!(!g.successful.is_empty());
+    assert!(!g.this_turn.successful.is_empty());
     assert_eq!(g.runner.tags, 0);
 }
 
@@ -262,5 +262,5 @@ fn an_event_returned_to_grip_before_cleanup_never_triggers_aniccam() {
     settle(&mut g);
     assert_eq!(g.runner.hand.len(), 1);
     assert_eq!(g.runner.hand[0].uid, e);
-    assert!(!g.runner_state.event_trashed);
+    assert!(!g.runner_state.this_turn.event_trashed);
 }

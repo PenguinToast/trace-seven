@@ -223,14 +223,14 @@ fn stacked_access_reductions_exhaust_a_multiaccess_but_a_blocked_breach_never_st
             row(&mut g, sync, 1, |g, a| bids(g, a, 0, 0));
         }
         assert_eq!(g.run.as_ref().unwrap().run_effects().access_penalty, 2);
-        g.central_extra_access = 1;
+        g.turn_effects.central_extra_access = 1;
         if prevent {
             row(&mut g, holm, 0, |g, a| bids(g, a, 0, 0));
             assert!(g.run.as_ref().unwrap().access_blocked());
         }
         g.begin_recording();
         drive(&mut g, |g| g.run.is_none(), |_, _| None);
-        assert_eq!(g.breached.iter().any(|s| s == "hq"), !prevent);
+        assert_eq!(g.this_turn.breached.iter().any(|s| s == "hq"), !prevent);
         assert!(
             !g.activity()
                 .events
@@ -257,5 +257,5 @@ fn mass_driver_suppresses_the_next_encounter_then_enigma_stops_the_run() {
         assert_eq!(g.run.as_ref().unwrap().ice, Some(target));
     }
     drive(&mut g, |g| g.run.is_none(), |_, _| None);
-    assert!(g.successful.is_empty());
+    assert!(g.this_turn.successful.is_empty());
 }

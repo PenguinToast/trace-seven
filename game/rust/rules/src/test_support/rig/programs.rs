@@ -100,7 +100,7 @@ fn morning_charges_hosted_and_unhosted_programs_and_marks_exactly_one_central() 
     }
     let b = begin_turn(Board::open(corp(json!(["tunnel_vision"]), 1)));
     assert!(matches!(
-        b.game.runner_state.mark.as_deref(),
+        b.game.runner_state.this_turn.mark.as_deref(),
         Some("rd" | "hq" | "archives")
     ));
 }

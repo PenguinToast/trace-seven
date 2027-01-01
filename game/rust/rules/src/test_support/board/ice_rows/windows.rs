@@ -297,7 +297,7 @@ fn named_guard_does_not_offer_a_bypass() {
         None
     });
     assert!(ended(&g));
-    assert!(g.successful.is_empty());
+    assert!(g.this_turn.successful.is_empty());
 }
 
 #[test]

@@ -527,7 +527,7 @@ fn a_new_rez_can_put_the_remote_decoder_out_of_reach_mid_run() {
         // The second wall costs the fifth credit needed for the
         // decoder and remote break. At seven both trips still fit.
         assert_eq!(p.game.runner.credits, 5);
-        assert_eq!(p.game.breached.iter().any(|n| n == "rd"), !save);
+        assert_eq!(p.game.this_turn.breached.iter().any(|n| n == "rd"), !save);
         // The Runner must choose to leave before the second stop fires.
         assert!(p.observe().run_events.iter().any(|e| matches!(
             e, trace7_rules::observation::RunEvent::Outcome { server, success, stopped_by_ice:false }

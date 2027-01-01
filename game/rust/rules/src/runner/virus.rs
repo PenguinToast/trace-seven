@@ -166,8 +166,8 @@ impl Game {
         p.empty.virus = remaining == 0;
         let note = delta > 0 && p.id.card().kind == Kind::Program;
         let source = crate::Source::from(&*p);
-        if note && !self.runner_state.gained_virus.contains(&uid) {
-            self.runner_state.gained_virus.push(uid);
+        if note && !self.runner_state.this_turn.gained_virus.contains(&uid) {
+            self.runner_state.this_turn.gained_virus.push(uid);
         }
         Ok(self.record_counter_for(source, crate::CounterKind::Virus, delta, remaining, purpose))
     }

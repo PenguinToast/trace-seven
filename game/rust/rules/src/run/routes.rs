@@ -284,8 +284,9 @@ pub(crate) fn root_at_risk(g: &Game, r: &Run, server: &str) -> bool {
 }
 
 pub(super) fn marked_breach(g: &Game, r: &Run, server: &str) -> bool {
-    !g.runner_state.mark_success
+    !g.runner_state.this_turn.mark_success
         && g.runner_state
+            .this_turn
             .mark
             .as_deref()
             .is_some_and(|mark| approach_target(g, r, mark))
@@ -534,7 +535,7 @@ fn bypass_for(g: &Game, ice: &Piece, p: &Piece) -> Option<Bypass> {
         BypassTarget::MarkedServer => g
             .run
             .as_ref()
-            .is_some_and(|r| g.runner_state.mark.as_ref() == Some(&r.server)),
+            .is_some_and(|r| g.runner_state.this_turn.mark.as_ref() == Some(&r.server)),
     };
     (applies
         && !(rule.once && p.used == Some(g.serial))
@@ -706,17 +707,17 @@ pub(super) fn begin(g: &mut Game) -> Result<()> {
     } else if run.breach_server() == "archives" {
         // Reveal the whole batch before any response can interrupt access.
         // Already public cards and later discards aren't part of this event.
-        g.archives_revealed.clear();
+        g.this_turn.archives_revealed.clear();
         for p in g.corp.discard.iter_mut().filter(|p| !p.faceup) {
             p.faceup = true;
-            g.archives_revealed.push((p.id, p.handle));
+            g.this_turn.archives_revealed.push((p.id, p.handle));
         }
-        if !g.archives_revealed.is_empty() {
+        if !g.this_turn.archives_revealed.is_empty() {
             g.start_rule(crate::Rule::Access);
             g.disclose();
             if g.activity.is_some() {
                 g.record_occurrence(crate::Occurrence::ArchivesFlipped(
-                    g.archives_revealed.clone(),
+                    g.this_turn.archives_revealed.clone(),
                 ));
             }
             crate::runner::notify(g, Event::ArchivesFlipped)?;

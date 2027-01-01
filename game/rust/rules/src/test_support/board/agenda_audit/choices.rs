@@ -270,7 +270,7 @@ fn smart_score_order_uses_public_target_availability_without_inspecting_facedown
                 } else {
                     let archived = discard(&mut b, card);
                     edit(&mut b, archived).faceup = false;
-                    b.game.added_archives = changed;
+                    b.game.this_turn.added_archives = changed;
                 }
             }
             let agenda = score(&mut b, print, 0);
@@ -842,7 +842,7 @@ fn declining_the_run_start_benefit_preserves_the_ice_bank_and_run_success() {
         assert!(piece(&b, ice).rezzed);
         assert!(b.game.corp.hand.is_empty());
         assert_eq!(b.game.corp.credits, 30);
-        assert_eq!(b.game.successful.servers(), ["rd"]);
+        assert_eq!(b.game.this_turn.successful.servers(), ["rd"]);
     }
 }
 

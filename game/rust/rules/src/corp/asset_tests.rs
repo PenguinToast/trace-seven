@@ -384,7 +384,7 @@ fn trashing_an_active_campaign_allows_recycling_after_a_save() {
             g.apply(Action::Answer(true)).unwrap();
             assert!(g.corp.deck.iter().any(|p| p.uid == uid));
             assert!(!g.corp.discard.iter().any(|p| p.uid == uid));
-            assert!(!g.added_archives);
+            assert!(!g.this_turn.added_archives);
         }
     }
 }
@@ -426,7 +426,7 @@ fn a_hosted_campaign_redirects_only_its_own_loss_after_reopening() {
         g.settle().unwrap();
         assert_eq!(g.prompt.unwrap().source, child);
         assert_eq!(g.installed().any(|p| p.uid == host), trash_host);
-        assert!(!g.added_archives);
+        assert!(!g.this_turn.added_archives);
         let mut g = restore(&g);
         g.begin_recording();
         g.apply(Action::Answer(true)).unwrap();
@@ -498,7 +498,7 @@ fn simultaneous_campaign_interrupts_keep_both_targets_and_one_trash_batch() {
     g.apply(Action::Answer(true)).unwrap();
     let mut g = restore(&g);
     assert_eq!(g.prompt.unwrap().source, second);
-    assert!(!g.added_archives);
+    assert!(!g.this_turn.added_archives);
     assert!(group.iter().all(|&id| g.installed().any(|p| p.uid == id)));
     g.begin_recording();
     g.apply(Action::Answer(false)).unwrap();

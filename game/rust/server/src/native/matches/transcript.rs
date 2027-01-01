@@ -971,13 +971,13 @@ fn fact(
             target,
             server,
             position,
+            host,
             public,
         } => {
             let effect = if *public {
                 title(*target)
             } else {
-                json!({"key":"@join","args":{"0":site(server),
-                      "1":{"key":"ice {0}","args":{"0":position}},"separator":" · "}})
+                trace7_live::manual::view::ice_location_message(site(server), *position, *host)
             };
             let message = json!({"key":"{card} targets {effect}", "args":{"card":title(*source),"effect":effect}});
             return w.reminder(entry, row("other", Some(Side::Runner), message));

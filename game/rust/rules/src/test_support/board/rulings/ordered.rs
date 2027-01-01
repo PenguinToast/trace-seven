@@ -162,7 +162,7 @@ fn the_twins_pay_a_matching_hq_copy_to_repeat_the_broken_wall() {
     assert!(broken);
     assert!(has(&b.game.corp.discard, spare));
     assert!(b.game.run.is_none());
-    assert!(b.game.successful.servers().is_empty());
+    assert!(b.game.this_turn.successful.servers().is_empty());
 }
 
 // orderCorp:96

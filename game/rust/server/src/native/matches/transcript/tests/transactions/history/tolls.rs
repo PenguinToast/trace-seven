@@ -82,7 +82,7 @@ fn a_declined_run_has_a_private_receipt_and_stacked_tolls_pay_once() {
     t.step(Action::Runner(Choice::Confirm(false)));
     let g = t.game.trusted_game();
     assert_eq!(before, (g.runner.credits, g.runner.clicks));
-    assert!(g.ran.is_empty());
+    assert!(g.this_turn.ran.is_empty());
     let decline = "Runner declines to pay 3 credits and 3 clicks to run HQ · Cold Site Server";
     let receipt = history(&t, "runner", "logMessages");
     let line = t
@@ -129,7 +129,8 @@ fn lucky_charm_names_the_prevented_stop_without_claiming_a_second_end() {
             0,
         );
         let mut g = t.game.trusted_game().clone();
-        g.successful.push("hq".into());
+        g.this_turn.successful.push("hq".into());
+        g.this_turn.ran = g.this_turn.successful.clone();
         let mut t = Table::new(ManualMatch::opened(g));
         t.step(Action::Run("rd".into()));
         t.step(Action::Encounter(RunChoice::EndRun));
@@ -138,6 +139,7 @@ fn lucky_charm_names_the_prevented_stop_without_claiming_a_second_end() {
         assert_eq!(
             t.game
                 .trusted_game()
+                .this_turn
                 .successful
                 .servers()
                 .iter()

@@ -62,7 +62,7 @@ fn repeated_central_runs_do_not_replace_the_missing_third_server() {
         for server in ["rd", "hq", "rd"] {
             run(&mut b, server);
         }
-        assert_eq!(b.game.successful.servers(), ["rd", "hq", "rd"]);
+        assert_eq!(b.game.this_turn.successful.servers(), ["rd", "hq", "rd"]);
         assert!(!offered(&b, event), "{print}");
         run(&mut b, "archives");
         assert!(offered(&b, event), "{print}");
@@ -341,7 +341,7 @@ fn price_of_freedom_collects_a_connection_before_registering_the_event() {
     let card = hand(&mut b, "the_price_of_freedom");
     ready(&mut b, Runner);
     play(&mut b, card);
-    assert!(!b.game.runner_state.event_played);
+    assert!(!b.game.runner_state.this_turn.event_played);
     assert!(b.game.advancement_blocked.is_none());
     choose(&mut b, target);
     ready(&mut b, Runner);
@@ -393,8 +393,8 @@ fn redirected_success_pays_only_the_effects_allowed_at_the_destination() {
             )));
             assert_eq!(b.game.active, Corp);
         } else {
-            assert_eq!(b.game.successful.servers(), [to], "{print}");
-            assert_eq!(b.game.ran.len(), 1, "{print}");
+            assert_eq!(b.game.this_turn.successful.servers(), [to], "{print}");
+            assert_eq!(b.game.this_turn.ran.len(), 1, "{print}");
         }
         assert_eq!(b.game.runner.tags, 0, "{print}");
         assert_eq!(b.game.runner.credits, 30 - cost(print), "{print}");

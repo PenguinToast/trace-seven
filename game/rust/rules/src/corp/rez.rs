@@ -59,24 +59,18 @@ impl AdditionalPayment {
 }
 
 impl Game {
-    pub(crate) fn rez_site(&self, uid: Uid) -> Option<usize> {
-        self.servers
-            .iter()
-            .position(|site| site.ice.iter().chain(&site.root).any(|p| p.uid == uid))
-    }
-
     /// The same physical source, active-run and subject filters govern
     /// both the forecast and the instructions queued after payment.
     pub(crate) fn own_rez_triggers<'a>(
         &'a self,
         card: &'a Piece,
-        site: Option<usize>,
     ) -> impl Iterator<Item = crate::triggers::CorpInstruction> + 'a {
-        // The run record can survive through cleanup. Only an attack
-        // still in progress counts for local reactions.
-        let local = site
-            .zip(self.active_run())
-            .is_some_and(|(i, r)| r.server == self.servers[i].id);
+        // "This server" follows a host (CR 4.6.6k), even for ice that
+        // isn't protecting it. The attack must still be in progress.
+        let local = self.active_run().is_some_and(|run| {
+            self.installed_site(card.uid)
+                .is_some_and(|site| run.server == site.id)
+        });
         std::iter::once(Event::Rezzed)
             .chain(local.then_some(Event::RezzedAgainstThisServer))
             .filter_map(move |event| self.instruction_on(card, event, card))
@@ -84,14 +78,16 @@ impl Game {
 
     /// One rez can match the rezzed copy, the identity and cards on several
     /// servers. Capture the physical subject before either seat responds.
-    pub(crate) fn rez_triggers(&mut self, uid: Uid, first_ice: bool) -> Result<()> {
+    pub(crate) fn corp_rez_instructions(
+        &self,
+        card: &Piece,
+        first_ice: bool,
+    ) -> Vec<crate::triggers::CorpInstruction> {
         use Event::*;
-        let card = self.piece(uid).ok_or("Missing rezzed card")?;
         let ice = card.id.card().kind == Kind::Ice;
         let foreign = self.foreign_print(card.id);
         let identity = &self.corp.identity;
-        let location = self.rez_site(uid);
-        let mut instructions: Vec<_> = self.own_rez_triggers(card, location).collect();
+        let mut instructions: Vec<_> = self.own_rez_triggers(card).collect();
         let mut include = |source: &Piece, event| {
             instructions.extend(self.instruction_on(source, event, card));
         };
@@ -104,16 +100,18 @@ impl Game {
         if identity.used != Some(self.serial) && self.corp_has_type(card, "advertisement") {
             include(identity, FirstAdvertisementRez);
         }
-        for (index, site) in self.servers.iter().enumerate() {
-            let local = location == Some(index);
+        for site in &self.servers {
+            // These observers care about a direct slot, unlike the
+            // rezzed card's own reference to the attacked server.
+            let slot = site.slot(card.uid);
             for p in site.root.iter().filter(|p| p.rezzed) {
                 include(p, CardRezzed);
-                if local && p.uid != uid {
+                if slot.is_some() && p.uid != card.uid {
                     include(p, OtherRezzedHere);
                 }
                 if ice {
                     include(p, IceRezzed);
-                    if local {
+                    if slot.is_some_and(|s| s.protecting()) {
                         include(p, IceRezzedHere);
                     }
                 }
@@ -125,16 +123,22 @@ impl Game {
                 include(p, CardRezzed);
             }
         }
+        instructions
+    }
+
+    pub(crate) fn rez_triggers(&mut self, uid: Uid, first_ice: bool) -> Result<()> {
+        let card = self.piece(uid).ok_or("Missing rezzed card")?;
+        let instructions = self.corp_rez_instructions(card, first_ice);
         if instructions
             .iter()
-            .any(|t| t.source == identity.uid && t.event == FirstAdvertisementRez)
+            .any(|t| t.source == self.corp.identity.uid && t.event == Event::FirstAdvertisementRez)
         {
             self.corp.identity.used = Some(self.serial);
         }
         // Even a lone Corp observer must still be active after the Runner's
         // earlier reactions have resolved. Queue it with the same liveness
         // check as a group instead of committing its effects here.
-        self.queue_instructions(Rezzed, Some(uid), instructions);
+        self.queue_instructions(Event::Rezzed, Some(uid), instructions);
         Ok(())
     }
 
@@ -318,7 +322,7 @@ impl Game {
     }
 
     pub(crate) fn rez_locked(&self, uid: Uid) -> bool {
-        self.install_locked(uid) || self.runner_state.no_rez.contains(&uid)
+        self.install_locked(uid) || self.runner_state.turn_effects.no_rez.contains(&uid)
     }
 
     /// Only an ordinary rez pays this surcharge. A printed price of zero
@@ -626,6 +630,99 @@ mod tests {
         Server, id,
         test_support::{install, restore, table},
     };
+
+    #[test]
+    fn hosted_ice_knows_its_server_but_does_not_protect_it() {
+        for hosted in [true, false] {
+            let mut g = table();
+            g.corp.identity.id = id("the_foundry_refining_the_process").unwrap();
+            let center = install(&mut g, "awakening_center");
+            let surat = install(&mut g, "surat_city_grid");
+            let analyzer = install(&mut g, "traffic_analyzer");
+            let destination = if hosted {
+                format!("host/{}", g.uid(center))
+            } else {
+                "hq".into()
+            };
+            g.corp.hand[0].id = id("hakarl_1_0").unwrap();
+            let ice = g.corp.hand[0].uid;
+            g.install_corp(ice, destination, 0).unwrap();
+            g.settle().unwrap();
+            crate::run::start(&mut g, "hq", None, cards::Run::ANY).unwrap();
+            g.complete_rez(ice, 0).unwrap();
+            g.settle().unwrap();
+
+            let resumed = restore(&g);
+            let events: Vec<_> = resumed.order_occurrences().collect();
+            assert!(events.contains(&(ice, Event::RezzedAgainstThisServer)));
+            assert!(events.contains(&(g.corp.identity.uid, Event::FirstIceRezzed)));
+            assert_eq!(events.contains(&(surat, Event::OtherRezzedHere)), !hosted);
+            assert_eq!(events.contains(&(analyzer, Event::IceRezzedHere)), !hosted);
+            assert_eq!(events.len(), if hosted { 2 } else { 4 });
+        }
+    }
+
+    #[test]
+    fn councilman_can_answer_a_hosted_asset_but_surat_cannot() {
+        let mut g = table();
+        let plaza = install(&mut g, "worlds_plaza");
+        install(&mut g, "surat_city_grid");
+        let mut remote = Server::new("remote1".into());
+        remote.root = std::mem::take(&mut g.server_mut("hq").unwrap().root);
+        g.servers.push(remote);
+        let receiver = install(&mut g, "ice_wall");
+        g.piece_mut(receiver).unwrap().rezzed = false;
+        let councilman = install(&mut g, "councilman");
+        g.corp.hand[0].id = id("pad_campaign").unwrap();
+        let pad = g.corp.hand[0].uid;
+        g.install_corp(pad, format!("host/{}", g.uid(plaza)), 0)
+            .unwrap();
+        g.settle().unwrap();
+        g.complete_rez(pad, 0).unwrap();
+        g.settle().unwrap();
+        let mut g = restore(&g);
+        assert_eq!(g.prompt.unwrap().source, councilman);
+        g.apply(Action::Answer(false)).unwrap();
+        assert!(g.prompt.is_none());
+        assert!(g.piece(pad).unwrap().rezzed);
+        assert!(!g.piece(receiver).unwrap().rezzed);
+    }
+
+    #[test]
+    fn a_rez_preview_stops_for_a_local_discount_but_not_a_distant_trace() {
+        for (observer, local) in [("surat_city_grid", true), ("traffic_analyzer", false)] {
+            let mut g = table();
+            let source = install(&mut g, observer);
+            if !local {
+                let card = g.server_mut("hq").unwrap().root.pop().unwrap();
+                g.server_mut("rd").unwrap().root.push(card);
+            }
+            let ice = install(&mut g, "ice_wall");
+            g.piece_mut(ice).unwrap().rezzed = false;
+            let other = install(&mut g, "eli_1_0");
+            g.piece_mut(other).unwrap().rezzed = false;
+            g.apply(Action::Run("hq".into())).unwrap();
+            let rez = Action::Rez {
+                uid: other,
+                cost: 3,
+            };
+            for _ in 0..12 {
+                if g.actions().contains(&rez) {
+                    break;
+                }
+                g.apply(Action::Continue).unwrap();
+            }
+            assert!(g.actions().contains(&rez));
+            assert_eq!(g.preview_approach(&rez).is_none(), local);
+            g.apply(rez).unwrap();
+            assert_eq!(g.prompt.map(|p| p.source), local.then_some(source));
+            if local {
+                assert!(g.actions().contains(&Action::Select(ice)));
+                g.apply(Action::Answer(false)).unwrap();
+                assert!(!g.piece(ice).unwrap().rezzed);
+            }
+        }
+    }
 
     #[test]
     fn local_rez_text_precedes_identity_and_earlier_server_observers() {

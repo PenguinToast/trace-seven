@@ -65,7 +65,7 @@ fn start(g: &mut Game, print: &str) {
         }
         "virtuoso" => {
             put(g, print, "");
-            g.runner_state.mark = Some("archives".into());
+            g.runner_state.this_turn.mark = Some("archives".into());
             approach(g, "archives");
         }
         "plain" => approach(g, "archives"),
@@ -145,7 +145,14 @@ fn post_run_breach_ignores_a_defense_that_expires_before_it() {
     rez(&mut g, "perfect_recall", "rd");
     start(&mut g, "virtuoso");
     assert!(walk(&mut g, Corp, |_, _| None).is_empty());
-    assert_eq!(g.breached.iter().filter(|s| s.as_str() == "hq").count(), 1);
+    assert_eq!(
+        g.this_turn
+            .breached
+            .iter()
+            .filter(|s| s.as_str() == "hq")
+            .count(),
+        1
+    );
 }
 
 fn check(g: &mut Game, side: Side, source: Uid, legal: bool) {
@@ -285,7 +292,7 @@ fn emergency_money_counts_the_toll_and_access_but_skips_replaced_or_empty_access
                 })
                 .cloned()
         });
-        assert!(!g.successful.is_empty(), "{toll}");
+        assert!(!g.this_turn.successful.is_empty(), "{toll}");
     }
     for target in ["hq", "rd", "archives", "chastushka"] {
         let mut g = smart();

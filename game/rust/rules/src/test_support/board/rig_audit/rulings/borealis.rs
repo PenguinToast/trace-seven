@@ -202,7 +202,7 @@ fn two_mark_breaches_each_grant_an_independent_access_allocation() {
     let mut b = fixture(Runner);
     let source = put(&mut b, "the_twinning");
     put(&mut b, "virtuoso");
-    b.game.runner_state.mark = Some("rd".into());
+    b.game.runner_state.this_turn.mark = Some("rd".into());
     edit(&mut b, source).power = 4;
     deck(&mut b, "hedge_fund", 5);
     grip(&mut b, "hedge_fund", 5);
@@ -220,7 +220,7 @@ fn a_marked_run_permits_bypassing_an_encounter_on_another_server() {
     let source = put(&mut b, "backstitching");
     let wall = live(&mut b, "palisade", "rd");
     complete(&mut b, &[]);
-    b.game.runner_state.mark = Some("hq".into());
+    b.game.runner_state.this_turn.mark = Some("hq".into());
     run::start(&mut b.game, "hq", None, trace7_cards::Run::ANY).unwrap();
     run::encounter_ice(&mut b.game, wall).unwrap();
     settle(&mut b);
@@ -269,7 +269,7 @@ fn the_hidden_blocked_agenda_is_trashed_before_a_bank_job_can_replace_the_breach
         }
         complete(&mut b, &[]);
         assert!(b.game.runner.scored.is_empty());
-        assert_eq!(b.game.breached.contains(&remote), !replace);
+        assert_eq!(b.game.this_turn.breached.contains(&remote), !replace);
         assert_eq!(b.game.runner.credits, if replace { 22 } else { 20 });
     }
 }

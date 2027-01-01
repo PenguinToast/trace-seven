@@ -46,7 +46,7 @@ fn ordinary_rd_access_keeps_the_expensive_layer_after_collecting_its_toll() {
     attack(&mut t, "rd", 15);
     assert_eq!(t.site(inner), "rd");
     assert_eq!(t.game.runner.credits, 9);
-    assert_eq!(t.game.successful.servers(), ["rd"]);
+    assert_eq!(t.game.this_turn.successful.servers(), ["rd"]);
 }
 
 #[test]

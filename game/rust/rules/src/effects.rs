@@ -865,7 +865,7 @@ impl Game {
         let owner = card.side;
         let transaction = owner == Corp && card.has_subtype("transaction");
         if owner == Corp && card.has_subtype("double") {
-            self.played_double = Some(self.serial);
+            self.this_turn.played_double = Some(self.serial);
         }
         let unblank = card.has_subtype("current") && self.identity_suppressor(Corp).is_some();
         if card.has_subtype("current") {
@@ -903,20 +903,21 @@ impl Game {
             .iter()
             .any(|t| t.on == Event::FirstPlayOfTitle)
             && !self
+                .this_turn
                 .play_rewards
                 .iter()
                 .any(|id| id.card().title == played.print.card().title)
         {
-            self.play_rewards.push(played.print);
+            self.this_turn.play_rewards.push(played.print);
             self.trigger(source, Event::FirstPlayOfTitle)?;
         }
         if owner == Corp
-            && self.played_mandate != Some(self.serial)
+            && self.this_turn.played_mandate != Some(self.serial)
             && self
                 .piece(source)
                 .is_some_and(|p| p.id.card().has_subtype("mandate"))
         {
-            self.played_mandate = Some(self.serial);
+            self.this_turn.played_mandate = Some(self.serial);
             self.trigger(source, Event::FirstMandate)?;
         }
         self.effects(owner, source, rule.play)?;
@@ -940,7 +941,7 @@ impl Game {
             )?;
         }
         if owner == Corp
-            && !std::mem::replace(&mut self.operation_played, true)
+            && !std::mem::replace(&mut self.this_turn.operation_played, true)
             && self.matches_trigger(&self.corp.identity, Event::FirstOperation)
         {
             self.trigger(self.corp.identity.uid, Event::FirstOperation)?;
@@ -1234,7 +1235,7 @@ impl Game {
             self.settle_payment(crate::PaymentReason::RemoveTag, receipt);
         }
         self.during_event(receipt, |g| {
-            if !std::mem::replace(&mut g.removed_tag, true) {
+            if !std::mem::replace(&mut g.this_turn.removed_tag, true) {
                 g.trigger(g.corp.identity.uid, Event::FirstTagRemoved)?;
             }
             if owner == Runner {
@@ -1292,7 +1293,8 @@ impl Game {
         if n == 0 {
             return Ok(());
         }
-        self.runner_state.tag_attempts = self.runner_state.tag_attempts.saturating_add(1);
+        self.runner_state.this_turn.tag_attempts =
+            self.runner_state.this_turn.tag_attempts.saturating_add(1);
         let (first, all) = self.tag_protection();
         if first {
             self.active_run_mut()
@@ -1328,7 +1330,8 @@ impl Game {
     // Avoiding a batch of tags and voluntarily removing one or more tags
     // count toward the same once-per-turn opportunity.
     fn tag_escaped(&mut self, event: Event) -> Result<()> {
-        let first = self.runner_state.tag_escape.replace(self.serial) != Some(self.serial);
+        let first =
+            self.runner_state.this_turn.tag_escape.replace(self.serial) != Some(self.serial);
         let events = [Some(event), first.then_some(Event::FirstTagEscape)];
         self.simultaneous(
             |g| g.trigger_rezzed_roots(event),
@@ -1376,7 +1379,7 @@ impl Game {
                 delta: i32::from(n),
                 purpose: None,
             });
-            let first = !std::mem::replace(&mut self.received_tag, true);
+            let first = !std::mem::replace(&mut self.this_turn.received_tag, true);
             if let Some(m) = &mut self.mission {
                 m.tag(n);
                 // The stack unwinds in reverse. Check victory only after
@@ -1626,9 +1629,9 @@ impl Game {
                     // not involve a trash at all.
                     if owner == Runner
                         && matches!(remove_after, None | Some(cards::Removal::ReplaceTrash))
-                        && !self.runner_state.event_trashed
+                        && !self.runner_state.this_turn.event_trashed
                     {
-                        self.runner_state.event_trashed = true;
+                        self.runner_state.this_turn.event_trashed = true;
                         runner::notify(self, Event::FirstEventTrashed)?;
                     }
                     terminal
@@ -1645,7 +1648,7 @@ impl Game {
                     self.queue.push_after_play(Task::EndActionPhase(owner));
                 }
                 if owner == Corp {
-                    self.operation_window = true;
+                    self.this_turn.operation_window = true;
                     self.trigger_on(
                         self.corp.identity.uid,
                         Event::OperationOrExpend,
@@ -2544,7 +2547,10 @@ impl Game {
                 self.ask(side, owner, source, Effect::OfferBothDraw(first))?;
             }
             Effect::ExtraCentralAccess(n) => {
-                self.central_extra_access = self.central_extra_access.saturating_add(u16::from(n));
+                self.turn_effects.central_extra_access = self
+                    .turn_effects
+                    .central_extra_access
+                    .saturating_add(u16::from(n));
             }
             Effect::RevealStackSplit { count, trash, per } => {
                 let count = self.runner.deck.len().min(usize::from(count));
@@ -2824,7 +2830,7 @@ impl Game {
             }
             Effect::DerezAndLock(uid) => {
                 if self.installed().any(|p| p.uid == uid) {
-                    self.runner_state.no_rez.push(uid);
+                    self.runner_state.turn_effects.no_rez.push(uid);
                     if self.piece(uid).is_some_and(|p| p.rezzed) {
                         self.derez_by(owner, uid)?;
                     }
@@ -3166,8 +3172,8 @@ impl Game {
                     self.ask(Runner, owner, source, effect)?;
                 }
             }
-            Effect::PreventRunnerDraw => self.runner_state.draw_blocked = true,
-            Effect::PreventRuns => self.runner_state.runs_blocked = true,
+            Effect::PreventRunnerDraw => self.runner_state.turn_effects.draw_blocked = true,
+            Effect::PreventRuns => self.runner_state.turn_effects.runs_blocked = true,
             Effect::ExtraRunnerTurn => {
                 self.runner_state.extra_turns = self
                     .runner_state
@@ -3408,6 +3414,15 @@ impl Game {
         Ok(())
     }
 
+    /// A previously offered exchange has no legal pair under the recovered
+    /// position. Finish the instruction at its own saved return boundary.
+    /// There is no new activation, answer, cost or target to record.
+    pub(crate) fn finish_empty_prompt(&mut self, _: crate::state::Binding) -> Result<()> {
+        let prompt = self.prompt.take().ok_or("Missing exchange decision")?;
+        (self.phase, self.side) = prompt.return_to();
+        self.settle()
+    }
+
     pub(crate) fn respond(&mut self, a: Action) -> Result<()> {
         if a == Action::Answer(false) {
             self.remember_break_decline();
@@ -3461,7 +3476,7 @@ impl Game {
                 Effect::AdvanceForCredits { target, reward, .. },
                 Action::Runner(runner::Choice::Amount(n)),
             ) => {
-                self.runner_state.no_access.push(target);
+                self.runner_state.turn_effects.no_access.push(target);
                 self.place_advancement(target, n)?;
                 self.card_gain(source, Runner, n * reward)?;
             }

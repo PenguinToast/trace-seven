@@ -273,7 +273,7 @@ fn gold_farmer_charges_for_each_unbroken_row() {
                 .find(|a| matches!(a, Action::Encounter(Choice::Pay(3))))
                 .cloned()
         });
-        assert_eq!(!g.successful.is_empty(), credits == 6);
+        assert_eq!(!g.this_turn.successful.is_empty(), credits == 6);
         assert_eq!(g.runner.credits, if credits == 6 { 0 } else { 2 });
     }
 }
@@ -290,7 +290,7 @@ fn all_three_lycian_subtypes_drain_trash_then_pay_and_end_the_run() {
     assert_eq!(g.runner.credits, 29);
     assert!(has(&g.runner.discard, program));
     assert_eq!(g.corp.credits, 31);
-    assert!(g.successful.is_empty());
+    assert!(g.this_turn.successful.is_empty());
 }
 
 #[test]
@@ -338,7 +338,7 @@ fn threat_four_enables_n_pot_and_starlit_knight_snapshots_the_entering_tag_count
             });
             assert!(seen);
             assert_eq!(h.runner.tags, tags + 2);
-            assert_eq!(!h.successful.is_empty(), !extra);
+            assert_eq!(!h.this_turn.successful.is_empty(), !extra);
         }
     }
 }
@@ -357,7 +357,7 @@ fn piranhas_compares_hand_sizes_after_draw_and_damage_and_allows_ties() {
         });
         assert_eq!(g.corp.hand.len(), 1);
         assert_eq!(g.runner.hand.len(), size - 1);
-        assert_eq!(!g.successful.is_empty(), size == 2);
+        assert_eq!(!g.this_turn.successful.is_empty(), size == 2);
     }
 }
 

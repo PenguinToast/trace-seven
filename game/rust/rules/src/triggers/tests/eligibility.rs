@@ -450,7 +450,7 @@ fn the_first_weak_break_funds_a_followup_break() {
         g.apply(pass).unwrap();
     }
     assert!(g.run.is_none());
-    assert_eq!(g.runner_state.weak_break, Some(g.serial));
+    assert_eq!(g.runner_state.this_turn.weak_break, Some(g.serial));
     assert_eq!((g.runner.credits, g.corp.credits), (0, 0));
 }
 
@@ -576,7 +576,7 @@ fn a_repeat_encounter_trace_can_spend_the_credit_needed_to_tag_on_pass() {
             step(&mut g, Answer(true));
         }
         assert!(g.corp.discard.iter().any(|p| p.uid == copy));
-        assert_eq!(g.runner_state.encounter_count, 1);
+        assert_eq!(g.runner_state.this_turn.encounter_count, 1);
         assert_eq!(g.runner.tags, u16::from(funds == 2));
         assert_eq!(g.piece(ice).unwrap().power, i16::from(funds == 1));
         assert_eq!(g.corp.credits, 0);

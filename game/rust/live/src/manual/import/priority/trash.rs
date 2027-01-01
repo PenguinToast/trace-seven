@@ -60,8 +60,8 @@ fn attribution(
         || decision.choice.choose != "trash-from-rd-to-prevent-draw"
         || decision.choice.card != Some(source.id.name())
         || subject.get("$piece")?.as_str()? != g.handle(source)
-        || g.stolen_this_turn
-        || g.trashed_corp_this_turn
+        || g.this_turn.stole
+        || g.this_turn.trashed_corp
     {
         return None;
     }
@@ -171,7 +171,7 @@ mod tests {
             next.apply(Corp, next.revision(), index).unwrap();
             let g = next.trusted_game();
             assert_eq!(g.corp.identity.power, power);
-            assert_eq!(g.trashed_corp_this_turn, actor == Runner);
+            assert_eq!(g.this_turn.trashed_corp, actor == Runner);
             assert_eq!(g.corp.discard.last().unwrap().uid, target);
             assert!(g.activity().events.iter().any(|e| matches!(
                 &e.fact,

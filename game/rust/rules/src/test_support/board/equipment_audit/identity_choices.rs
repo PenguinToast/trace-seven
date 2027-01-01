@@ -97,7 +97,7 @@ fn aginfusion_redirects_the_theft_to_archives_and_leaves_rd_untouched() {
         e.fact,
         Occurrence::Trash { card, by: Some(Corp), faceup: false, .. } if card.uid == wall
     )));
-    assert!(!b.game.trashed_corp_this_turn);
+    assert!(!b.game.this_turn.trashed_corp);
     assert!(b.game.public_piece(wall).is_none());
     b = b.reopen();
     destination(&mut b, "archives");
@@ -157,7 +157,7 @@ fn steve_can_abandon_recovery_before_the_second_pick() {
     assert!(offered(&b, second));
     identity::decline(&mut b);
     finish(&mut b);
-    assert_eq!(b.game.successful.servers(), ["hq"]);
+    assert_eq!(b.game.this_turn.successful.servers(), ["hq"]);
     assert!(has(&b.game.runner.discard, first) && has(&b.game.runner.discard, second));
 }
 
@@ -218,10 +218,9 @@ fn freedom_spends_a_virus_from_either_installed_side_without_derezzing_the_wall(
         b.run("hq");
         let trash = Action::Encounter(run::Choice::TrashWithVirus(me));
         through(&mut b, |b| {
-            b.game
-                .run
-                .as_ref()
-                .is_some_and(|r| b.game.successful.servers() == ["hq"] && r.server == "hq")
+            b.game.run.as_ref().is_some_and(|r| {
+                b.game.this_turn.successful.servers() == ["hq"] && r.server == "hq"
+            })
         });
         for uid in [program, wall] {
             edit(&mut b, uid).virus = 2;

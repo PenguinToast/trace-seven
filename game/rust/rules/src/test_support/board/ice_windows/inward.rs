@@ -18,7 +18,7 @@ fn awakening_center_cannot_install_inward_from_a_hosted_bran() {
     roots::select(&mut b, center, bran);
     roots::finish(&mut b);
     assert!(has(&b.game.corp.discard, bran));
-    assert!(b.game.successful.is_empty());
+    assert!(b.game.this_turn.successful.is_empty());
     assert!(has(&b.game.corp.hand, wall));
     assert!(has(&b.game.corp.discard, barrier));
     assert!(site(&b, &server).is_empty());

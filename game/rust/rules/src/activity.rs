@@ -454,7 +454,12 @@ pub enum Occurrence {
         source: Source,
         target: Source,
         server: String,
+        /// One-based ordinal on the host, or in the protection row.
         position: usize,
+        /// The host's root ordinal at announcement. Never infer it from
+        /// the board after intervening moves or reveals.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        host: Option<usize>,
         public: bool,
     },
     BreaksPrevented {
@@ -1447,7 +1452,7 @@ impl Game {
                     cards: None | Some(trace7_cards::selection::GripInstall::Equipment),
                     source,
                     ..
-                } if !self.runner_state.equipped.contains(source) => {
+                } if !self.runner_state.this_turn.equipped.contains(source) => {
                     Some(ForcedPrompt::RunnerInstall)
                 }
                 Pending::BoardTarget { source, paid } => Some(ForcedPrompt::BoardTarget(

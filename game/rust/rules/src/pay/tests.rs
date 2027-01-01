@@ -1214,7 +1214,7 @@ fn standalone_access_and_run_end_keep_payment_effects_but_skip_run_only_reaction
         install_pay(&mut g, program, 1).unwrap();
         assert_eq!(g.piece(hardware).unwrap().credits, 0);
         assert_eq!(g.queue.len(), before);
-        assert_ne!(g.runner_state.hardware_during_run, Some(g.serial));
+        assert_ne!(g.runner_state.this_turn.hardware_during_run, Some(g.serial));
         assert_eq!(g.piece(back).unwrap().power, 0);
         let contact = hand_card(&mut g, 1, crate::id("decoy").unwrap());
         install_pay(&mut g, contact, 1).unwrap();

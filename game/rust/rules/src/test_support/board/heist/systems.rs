@@ -216,7 +216,14 @@ fn a_successful_run_leaves_the_patched_breaker_ready_for_a_fresh_rez_and_jack_ou
     b.game.runner.credits = 20;
     install(&mut b, "whitespace", "hq");
     make_run(&mut b, "hq", true);
-    assert!(b.game.successful.servers().iter().any(|s| s == "hq"));
+    assert!(
+        b.game
+            .this_turn
+            .successful
+            .servers()
+            .iter()
+            .any(|s| s == "hq")
+    );
     assert_eq!(used(&b), json!([]));
     install(&mut b, "whitespace", "rd");
     start_run(&mut b, "rd");
@@ -326,7 +333,7 @@ fn crosslink_refunds_one_archives_breach_afterimage_counts_a_failed_run() {
     let cash = b.game.runner.credits;
     let clicks = b.game.runner.clicks;
     make_run(&mut b, "hq", false);
-    assert!(b.game.successful.servers().is_empty());
+    assert!(b.game.this_turn.successful.servers().is_empty());
     assert_eq!(b.game.corp.credits, corp);
     for _ in 0..2 {
         make_run(&mut b, "archives", false);

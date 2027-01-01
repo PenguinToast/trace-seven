@@ -36,7 +36,7 @@ fn due_diligence_checks_both_restrictions_and_pays_before_removing_flare() {
     assert!(!b.game.can_play(piece(&b, op).id));
     assert!(!b.game.can_play(piece(&b, flare).id));
     b.game.runner.tags = 1;
-    b.game.ran_last_turn = true;
+    b.game.last_runner.attempted = true;
     let n = b.game.runner.hand.len();
     play(&mut b, "reboot_due_diligence");
     resolve(&mut b, |_, _| None);
@@ -78,7 +78,7 @@ fn dark_pool_changes_strength_and_stops_the_run_only_after_paid_income() {
         assert_eq!(has(&b.game.corp.discard, op), found);
         assert_eq!(b.game.corp.credits, if found { 20 } else { 14 });
         assert_eq!(run::strength(&b.game, ice), Some(if found { 4 } else { 3 }));
-        assert_eq!(b.game.successful.is_empty(), found);
+        assert_eq!(b.game.this_turn.successful.is_empty(), found);
     }
 }
 

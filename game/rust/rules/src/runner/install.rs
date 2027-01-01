@@ -97,7 +97,7 @@ pub(crate) fn grip_sources(g: &Game, offer: Option<GripInstall>) -> impl Iterato
 
 fn blocked(g: &Game, p: &Piece) -> bool {
     let card = p.id.card();
-    g.runner_state.install_prohibited == Some(g.serial)
+    g.runner_state.turn_effects.install_prohibited == Some(g.serial)
         || g.run.as_ref().is_some_and(|r| r.run_effects().no_install)
         || super::bonuses(g).any(|m| match m {
             Modifier::VirtualResourcesOnly => {
@@ -811,15 +811,40 @@ fn selectable_install<'a>(g: &'a Game, action: &Action) -> Option<InstallPick<'a
     g.piece(uid).map(InstallPick::new)
 }
 
-/// A quote is also used for consent and for validating an existing split.
-/// New allocations must wait for any prerequisite movements to finish.
-pub(crate) struct InstallQuote {
-    pub price: (PrintId, i16),
-    pub deferred: bool,
+/// A proposal still needs a choice that can change the amount. Once the
+/// amount is fixed, a search or replacement can defer collection but
+/// cannot turn a free install back into an unpriced proposal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InstallQuote {
+    Proposal {
+        estimate: i16,
+    },
+    Charge {
+        print: PrintId,
+        credits: i16,
+        deferred: bool,
+    },
+}
+
+impl InstallQuote {
+    /// The amount an older recording may have named before final payment.
+    pub fn quoted(self) -> i16 {
+        match self {
+            Self::Proposal { estimate } => estimate,
+            Self::Charge { credits, .. } => credits,
+        }
+    }
+
+    pub fn charge(self) -> Option<(PrintId, i16)> {
+        match self {
+            Self::Proposal { .. } => None,
+            Self::Charge { print, credits, .. } => Some((print, credits)),
+        }
+    }
 }
 
 pub fn install_price(g: &Game, action: &Action) -> Option<(PrintId, i16)> {
-    Some(install_quote(g, action)?.price)
+    install_quote(g, action)?.charge()
 }
 
 /// The same incoming card determines both a host's price adjustment and
@@ -907,7 +932,7 @@ impl Game {
 }
 
 /// A host choice or a further replacement review can change the payment.
-pub(crate) fn install_quote(g: &Game, action: &Action) -> Option<InstallQuote> {
+pub fn install_quote(g: &Game, action: &Action) -> Option<InstallQuote> {
     let picked;
     let mut search = false;
     let mut removed = Vec::new();
@@ -915,8 +940,9 @@ pub(crate) fn install_quote(g: &Game, action: &Action) -> Option<InstallQuote> {
     let mut destination = false;
     let incoming = match (&g.runner_pending, action) {
         (Some(Pending::VariableInstall { incoming, price }), Action::Runner(Choice::Amount(n))) => {
-            return Some(InstallQuote {
-                price: (incoming.id, price.cost(*n)),
+            return Some(InstallQuote::Charge {
+                print: incoming.id,
+                credits: price.cost(*n),
                 deferred: false,
             });
         }
@@ -959,20 +985,19 @@ pub(crate) fn install_quote(g: &Game, action: &Action) -> Option<InstallQuote> {
         || choosing
             && (super::discount::available(g, incoming).is_some()
                 || super::discount::virus(g, incoming, &g.runner_state.installation).is_some())
+        || !commit
+            && ((choosing && (hosted(incoming) || hosts::choices(g, incoming, 0).next().is_some()))
+                || review(g, incoming, &removed))
     {
-        return None;
+        let estimate = match action {
+            Action::Install { cost, .. } => *cost,
+            _ => cost(g, incoming),
+        };
+        return Some(InstallQuote::Proposal { estimate });
     }
-    if !commit
-        && ((choosing && (hosted(incoming) || hosts::choices(g, incoming, 0).next().is_some()))
-            || review(g, incoming, &removed))
-    {
-        return None;
-    }
-    Some(InstallQuote {
-        price: (
-            incoming.id,
-            g.install_cost_after_replacements(incoming, &removed),
-        ),
+    Some(InstallQuote::Charge {
+        print: incoming.id,
+        credits: g.install_cost_after_replacements(incoming, &removed),
         deferred: search || !removed.is_empty(),
     })
 }
@@ -1326,13 +1351,13 @@ impl PaidInstall {
         }
         let first_install = first_install(g);
         let first_of_kind = match incoming.id.card().kind {
-            Kind::Program => g.runner_state.installed_program != Some(g.serial),
-            Kind::Hardware => g.runner_state.installed_hardware != Some(g.serial),
+            Kind::Program => g.runner_state.this_turn.installed_program != Some(g.serial),
+            Kind::Hardware => g.runner_state.this_turn.installed_hardware != Some(g.serial),
             _ => false,
         };
         match incoming.id.card().kind {
-            Kind::Program => g.runner_state.installed_program = Some(g.serial),
-            Kind::Hardware => g.runner_state.installed_hardware = Some(g.serial),
+            Kind::Program => g.runner_state.this_turn.installed_program = Some(g.serial),
+            Kind::Hardware => g.runner_state.this_turn.installed_hardware = Some(g.serial),
             Kind::Resource => g.runner_state.installed_resource = Some(g.serial),
             _ => {}
         }
@@ -1341,7 +1366,8 @@ impl PaidInstall {
         let credits = incoming.credits;
         // Reinstallation is a new object for any earlier turn-long grant.
         g.runner_state
-            .turn_strength
+            .turn_effects
+            .strength
             .retain(|&(target, _)| target != uid);
         let target = incoming.installation_id();
         g.rig.push(incoming);

@@ -526,11 +526,11 @@ impl<'a> Board<'a> {
             }
             out["badPub"] = g.bad_pub.into();
             out["playedDouble"] =
-                (g.active == Side::Corp && g.played_double == Some(g.serial)).into();
+                (g.active == Side::Corp && g.this_turn.played_double == Some(g.serial)).into();
         } else {
             if self.seat == owner
                 && g.active == owner
-                && g.runner_state.played_run == Some(g.serial)
+                && g.runner_state.this_turn.played_run == Some(g.serial)
             {
                 out["playedRunEvent"] = true.into();
             }

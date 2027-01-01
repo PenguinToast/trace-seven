@@ -50,7 +50,7 @@ fn crisium_suppresses_jailbreak_bonus_but_not_the_regular_breach() {
             .position(|r| r["server"] == "rd" || r["mode"] == "rd" || r["access"] == "steal")
             .or_else(|| card(b, a, grid))
     });
-    assert!(b.game.successful.is_empty());
+    assert!(b.game.this_turn.successful.is_empty());
     assert!(has(&b.game.corp.deck, prize));
     assert!(b.accesses.iter().any(|s| s == "rd"));
 }
@@ -71,7 +71,7 @@ fn sneakdoor_checks_crisium_before_and_after_redirection() {
                 .position(|r| r["access"] == "steal")
                 .or_else(|| card(b, a, grid))
         });
-        assert!(b.game.successful.is_empty());
+        assert!(b.game.this_turn.successful.is_empty());
         assert_eq!(
             ids(&b.game.runner.scored),
             [if site == "hq" { hq } else { archives }]
@@ -129,7 +129,7 @@ fn twins_reencounters_archer_before_jack_out_and_consumes_the_copy() {
     });
     assert!(has(&b.game.corp.discard, copy));
     assert!(b.game.run.is_none());
-    assert!(b.game.successful.is_empty());
+    assert!(b.game.this_turn.successful.is_empty());
 }
 
 #[test]
@@ -229,7 +229,7 @@ fn preventing_the_expose_still_allows_gpi_to_jack_out() {
     assert!(has(&b.game.corp.discard, loyalty));
     assert!(!piece(&b, ice).runner_seen);
     assert!(has(&b.game.runner.discard, tap));
-    assert!(b.game.successful.is_empty());
+    assert!(b.game.this_turn.successful.is_empty());
 }
 
 #[test]

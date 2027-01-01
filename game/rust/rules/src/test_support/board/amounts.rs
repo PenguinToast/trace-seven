@@ -136,7 +136,7 @@ fn the_hq_size_caps_the_recommended_clicks_but_leaves_overpayment_legal() {
 fn shutdown_only_accounts_for_public_targets_reachable_from_the_remaining_deck() {
     for (size, n) in [(2, 0), (5, 3)] {
         let mut b = fixture();
-        b.game.ran_last_turn = true;
+        b.game.last_runner.attempted = true;
         b.game.corp.deck.truncate(size);
         let target = install(&mut b, "mimic", "");
         let other = install(&mut b, "gordian_blade", "");

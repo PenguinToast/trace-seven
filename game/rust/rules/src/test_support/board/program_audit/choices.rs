@@ -346,7 +346,7 @@ fn baker_spends_one_stealth_only_for_redirecting_to_another_central() {
         });
         play(g, a);
         drain(g, |_| None);
-        assert_eq!(g.successful.servers(), [site]);
+        assert_eq!(g.this_turn.successful.servers(), [site]);
         assert_eq!(
             g.piece(bank).unwrap().credits,
             if mode == "stay" { 3 } else { 2 }
@@ -451,7 +451,7 @@ fn the_runner_can_decline_a_breach_replacement_and_access_normally() {
         let a = until(g, negative);
         play(g, a);
         drain(g, |_| None);
-        assert_eq!(g.successful.len(), 1);
+        assert_eq!(g.this_turn.successful.len(), 1);
         assert_eq!(accesses(g), 1);
         assert_eq!(reveals(g, "hedge_fund"), 0);
         assert!(installed(&b, target));
@@ -589,7 +589,7 @@ fn crypsis_can_leave_play_rather_than_spend_a_virus() {
     });
     assert_eq!(asks, 1);
     assert!(has(&g.runner.discard, source));
-    assert_eq!(g.successful.len(), 1);
+    assert_eq!(g.this_turn.successful.len(), 1);
 }
 
 #[test]
@@ -607,7 +607,7 @@ fn passing_the_outer_expose_can_leave_just_the_inner_ice_known() {
     assert!(asks > 1);
     assert!(piece(&b, inner).runner_seen);
     assert!(!piece(&b, outer).runner_seen);
-    assert!(b.game.successful.is_empty());
+    assert!(b.game.this_turn.successful.is_empty());
 }
 
 fn subtype(g: &Game, kind: &'static str) -> Option<Action> {
@@ -892,7 +892,7 @@ fn designating_one_central_scopes_rewards_runs_install_prices_and_breaks() {
         play(g, Action::Runner(runner::Choice::Assign(Some(site.into()))));
         use_program(g, p);
         drain(g, |_| None);
-        assert_eq!(g.successful.servers(), [site]);
+        assert_eq!(g.this_turn.successful.servers(), [site]);
         assert_eq!(g.runner.credits, 28);
 
         let mut b = fixture();
@@ -915,7 +915,7 @@ fn designating_one_central_scopes_rewards_runs_install_prices_and_breaks() {
             g.settle().unwrap();
             run_to_end(g, target, |g| full(g, p));
             assert_eq!(
-                g.successful.servers().iter().any(|s| s == target),
+                g.this_turn.successful.servers().iter().any(|s| s == target),
                 target == site
             );
             assert!(installed(&b, p));
@@ -1098,7 +1098,7 @@ fn the_first_fully_broken_outer_ice_consumes_the_only_swap_offer_even_after_decl
             Some(a)
         });
         assert_eq!(asks, 1);
-        assert!(g.successful.servers().iter().any(|s| s == site));
+        assert!(g.this_turn.successful.servers().iter().any(|s| s == site));
         assert_eq!(g.server("hq").unwrap().ice[0].uid, first);
         assert_eq!(g.server("rd").unwrap().ice[0].uid, second);
     }
@@ -1160,7 +1160,7 @@ fn surfer_carries_the_encounter_in_both_directions_and_adjusts_remaining_break_c
             g.server("hq").unwrap().ice[if outward { 2 } else { 0 }].uid,
             middle
         );
-        assert_eq!(g.successful.len(), 1);
+        assert_eq!(g.this_turn.successful.len(), 1);
         assert_eq!(g.runner.credits, if outward { 24 } else { 26 });
     }
 }

@@ -53,7 +53,7 @@ fn gpi_net_tap_trashes_to_jack_out_before_a_success() {
     approach(&mut g, "rd");
     drive(&mut g, done, |_, m| yes(m));
     assert!(has(&g.runner.discard, tap));
-    assert!(g.successful.is_empty());
+    assert!(g.this_turn.successful.is_empty());
 }
 
 #[test]
@@ -121,7 +121,7 @@ fn deuces_wild_runs_then_resumes_the_draw_mode() {
             .or_else(|| central(m, "hq"))
             .or_else(|| target(g, m, ice).filter(|a| !matches!(a, Action::Rez { .. })))
     });
-    assert_eq!(g.successful.len(), 1);
+    assert_eq!(g.this_turn.successful.len(), 1);
     assert_eq!(g.runner.hand.len(), 2);
 }
 
@@ -163,7 +163,7 @@ fn data_breach_pays_temujin_twice_but_obelus_draws_only_once() {
     play(&mut g, |_, m| central(m, "rd"));
     cast(&mut g, "data_breach");
     drive(&mut g, done, |_, m| yes(m));
-    assert_eq!(g.successful.len(), 2);
+    assert_eq!(g.this_turn.successful.len(), 2);
     assert_eq!(piece(&g, t).credits, 12);
     assert_eq!(g.runner.hand.len(), 1);
 }
@@ -244,7 +244,7 @@ fn omar_redirects_only_at_success_and_top_hat_keeps_the_position_menu_blind() {
         yes(m)
     });
     assert!(blind && redirected);
-    assert_eq!(g.successful.servers(), ["rd"]);
+    assert_eq!(g.this_turn.successful.servers(), ["rd"]);
     assert!(has(&g.runner.scored, a));
 }
 
@@ -367,7 +367,7 @@ fn tracker_skips_the_wall_and_equivocation_forces_the_top_card_into_hq() {
     let t = g.corp.deck[0].uid;
     activate(&mut g, tracker);
     drive(&mut g, done, |_, m| yes(m));
-    assert_eq!(g.successful.servers(), ["rd"]);
+    assert_eq!(g.this_turn.successful.servers(), ["rd"]);
     assert!(has(&g.corp.hand, t));
 }
 
@@ -376,7 +376,7 @@ fn peace_blocks_further_runs_and_encore_grants_a_turn_then_tapwrm_falls_to_purge
     let mut g = setup();
     cast(&mut g, "peace_in_our_time");
     settle(&mut g);
-    assert!(g.runner_state.runs_blocked);
+    assert!(g.runner_state.turn_effects.runs_blocked);
     let mut g = setup();
     for s in ["rd", "hq", "archives"] {
         approach(&mut g, s);

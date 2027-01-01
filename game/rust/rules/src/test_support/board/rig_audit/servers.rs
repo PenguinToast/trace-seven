@@ -198,7 +198,12 @@ fn bankhar_replaces_only_the_selected_servers_end_the_run() {
             b.run(server);
             finish(&mut b);
             assert_eq!(
-                b.game.successful.servers().iter().any(|s| s == server),
+                b.game
+                    .this_turn
+                    .successful
+                    .servers()
+                    .iter()
+                    .any(|s| s == server),
                 chosen == Some(server),
                 "{chosen:?} {server}"
             );

@@ -166,7 +166,7 @@ fn tatu_bola_swap_from_hq_enables_a_teia_in_another_remote() {
     let wall = hand(&mut b, "tithe");
     let asset = hand(&mut b, "nico_campaign");
     identity(&mut b, "a_teia_ip_recovery");
-    b.game.installed_hq = false;
+    b.game.this_turn.installed_hq = false;
     let server = site(&b, ice);
     start_run(&mut b, &server);
     b.game.trigger(ice, crate::Event::PassedIce).unwrap();
@@ -275,8 +275,7 @@ fn nuvem_can_reward_sabotage_and_resolves_after_a_terminal_operation() {
             install(&mut b, "marrow", "");
             score(&mut b, "superconducting_hub");
         } else {
-            b.game.stolen_last_turn = true;
-            b.game.interference_last_turn = true;
+            b.game.last_runner.stole = true;
             play(&mut b, "active_policing");
         }
         resolve(&mut b, |b, _| (!marrow).then(|| accept(b)).flatten());
@@ -318,8 +317,7 @@ fn gemilang_bonus_clicks_cannot_survive_a_terminal_operation() {
     let mut b = setup(Corp);
     let id = identity(&mut b, "nebula_talent_management_making_stars");
     edit(&mut b, id).face = 1;
-    b.game.stolen_last_turn = true;
-    b.game.interference_last_turn = true;
+    b.game.last_runner.stole = true;
     play(&mut b, "active_policing");
     resolve(&mut b, |_, _| None);
     assert_eq!(b.game.corp.clicks, 0);

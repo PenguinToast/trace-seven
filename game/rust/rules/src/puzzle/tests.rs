@@ -226,20 +226,20 @@ fn authored_history_preserves_counts_without_inventing_destinations_or_firing_tr
         &[],
     )
     .unwrap();
-    assert_eq!(g.ran.len(), 4);
-    assert_eq!(g.ran.servers(), ["rd", "rd"]);
-    assert_eq!(g.successful.len(), 3);
-    assert_eq!(g.successful.servers(), ["rd", "rd"]);
-    assert!(g.runner_state.mark_success && g.runner_state.mark_run_ended);
-    assert!(g.stolen_last_turn && g.interference_last_turn);
-    assert!(g.runner_state.event_played);
-    assert_eq!(g.corp_revealed, Some(g.serial));
-    assert_eq!(g.installed_roots, ["remote4"]);
+    assert_eq!(g.this_turn.ran.len(), 4);
+    assert_eq!(g.this_turn.ran.servers(), ["rd", "rd"]);
+    assert_eq!(g.this_turn.successful.len(), 3);
+    assert_eq!(g.this_turn.successful.servers(), ["rd", "rd"]);
+    assert!(g.runner_state.this_turn.mark_success && g.runner_state.this_turn.mark_run_ended);
+    assert!(g.last_runner.stole && g.last_runner.interfered());
+    assert!(g.runner_state.this_turn.event_played);
+    assert_eq!(g.this_turn.corp_revealed, Some(g.serial));
+    assert_eq!(g.this_turn.installed_roots, ["remote4"]);
     assert!(g.server("remote4").is_none());
-    assert_eq!(g.runner_state.encounter_count, 2);
-    assert_eq!(g.runner_state.broke_outer, Some(g.serial));
-    assert_eq!(g.runner_state.weak_break, Some(g.serial));
-    assert_eq!(g.runner_state.drew, Some(g.serial));
+    assert_eq!(g.runner_state.this_turn.encounter_count, 2);
+    assert_eq!(g.runner_state.this_turn.broke_outer, Some(g.serial));
+    assert_eq!(g.runner_state.this_turn.weak_break, Some(g.serial));
+    assert_eq!(g.runner_state.this_turn.drew, Some(g.serial));
     assert_eq!(g.runner.credits, before);
     assert!(g.queue.is_empty());
 }
@@ -315,7 +315,7 @@ fn named_use_binds_only_to_the_matching_nested_physical_copy() {
         json!([{"copy":"rig.1.hosted.1","count":1}]),
     );
     for g in [&game, &reopen(&game)] {
-        let prior = g.repeats.as_ref().unwrap();
+        let prior = g.this_turn.repeats.as_ref().unwrap();
         assert_eq!(prior.len(), 2);
         assert!(prior.contains(&Repeat::Credit));
         for p in g.rig.iter().filter(|p| p.id.name() == "stargate") {
@@ -344,7 +344,7 @@ fn removed_copies_keep_their_separate_archives_and_ability_uses_after_restore() 
         .open()
         .unwrap();
     for g in [&game, &reopen(&game)] {
-        let entries = g.repeats.as_ref().unwrap();
+        let entries = g.this_turn.repeats.as_ref().unwrap();
         assert_eq!(entries.len(), 2);
         assert!(entries.contains(&Repeat::Archive(g.corp.removed[0].handle)));
         assert!(entries.contains(&Repeat::Ability(g.runner.removed[1].handle, 0)));
@@ -389,7 +389,7 @@ fn prior_basic_actions_have_independent_total_distinct_and_repeat_counts() {
     for mut g in [reopen(&game), game] {
         g.apply(Action::Credit).unwrap();
         assert_eq!(
-            g.repeats.as_deref(),
+            g.this_turn.repeats.as_deref(),
             Some([Repeat::Advance, Repeat::Credit, Repeat::Credit].as_slice())
         );
         assert_eq!(g.action_count(), 2);
@@ -411,13 +411,16 @@ fn a_resource_click_already_in_the_aggregate_is_counted_once_then_incremented_fo
             json!([{"copy":"rig.1","count":1}]),
         );
         let used = Repeat::Ability(g.rig[0].handle, 0);
-        assert_eq!(g.repeats.as_deref(), Some([used].as_slice()));
+        assert_eq!(g.this_turn.repeats.as_deref(), Some([used].as_slice()));
         g.apply(Action::Ability {
             uid: g.rig[0].uid,
             index: 0,
         })
         .unwrap();
-        assert_eq!(g.repeats.as_deref(), Some([used, used].as_slice()));
+        assert_eq!(
+            g.this_turn.repeats.as_deref(),
+            Some([used, used].as_slice())
+        );
         assert_eq!(g.action_count(), 2);
         assert_eq!(g.rig[1].power, 3);
     }

@@ -406,7 +406,7 @@ fn unmatched_khusyuk_cost_replaces_the_breach_without_touching_the_agenda() {
     install(&mut b, "corroder", "");
     start(&mut b, Runner);
     resolve(&mut b, "khusyuk", &[Mode("unmatched")]);
-    assert_eq!(b.game.successful.servers(), ["rd"]);
+    assert_eq!(b.game.this_turn.successful.servers(), ["rd"]);
     assert!(has(&b.game.corp.deck, a));
     assert_eq!(b.game.runner.points, 0);
 }
@@ -479,7 +479,7 @@ fn exploratory_romp_replaces_hq_when_removing_some_or_no_counters() {
         );
         assert_eq!(piece(&b, wall).advancement, 5 - amount.unwrap_or_default());
         assert!(has(&b.game.corp.hand, agenda));
-        assert_eq!(b.game.successful.servers(), ["hq"]);
+        assert_eq!(b.game.this_turn.successful.servers(), ["hq"]);
     }
 }
 

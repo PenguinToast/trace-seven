@@ -191,6 +191,38 @@ and sources again. A stored marker alone never orders a reaction.
 
 ## Card movements and replacements
 
+### Where a card is installed
+
+Ask separate questions about [a card's location](rules/src/state/location.rs).
+
+| Question | Source | Example |
+| --- | --- | --- |
+| Which server slot does it occupy? | The direct root or protecting slot, if any | Yagi-Uda can select the ice protecting R&D. It cannot select Eli on Awakening Center. |
+| Which server is it associated with? | Follow its chain of hosts to a server | When Daruma exchanges the Center with another root, Eli goes with the Center. |
+| Is this an installation? | The installed cards on the board, including installed children | A hosted agenda contributes advancement counters. A card held for later installation does not. |
+
+Under [CR 4.6, 6.2.1a and 8.8](https://rules.nullsignal.games/), an
+installed card on a host occupies neither a root slot nor an ice position.
+Use the direct slot for root conflicts, position numbers, local install
+and rez conditions and removal choices. A host leaving play takes its
+children with it. They do not increase the count of cards that an effect
+trashed directly from a server. An in-play relocation preserves the
+subtree's installations. Reconcile the flat storage on movement and
+on recovery of earlier live positions. A pending
+[host loss](rules/src/state/trash.rs) can own a child while its host
+is already in HQ. Retain the child until the trash replacement returns.
+Without that owner, reject a missing host. The physical offsets do not
+go into a prompt, signature or replay.
+
+An exchange asks for a complete legal pair. Check both final locations
+before offering the first half. On live recovery an old partial choice
+can have no legal partner. Withdraw that pick, retain the cost already
+paid, and offer the remaining pairs. If there are none, return from the
+current prompt once. Only the active prompt can be repaired. A recording
+does not run this recovery path.
+
+### Following a card that leaves play
+
 [CR 9.1.8g](https://rules.nullsignal.games/) lets a card react to leaving
 play in its new zone. The original departure earns the reaction. A later
 move of that object ends the reference, even if the physical copy comes
@@ -276,6 +308,31 @@ its base duration. Detaching a host removes only the time that host added.
 Use the same duration when quoting the ability, deciding whether to stop
 and displaying the choice. Continuous strength modifiers still follow
 the live board.
+
+### What crosses a turn boundary
+
+Keep [current occurrences](rules/src/turns/facts.rs) separate from
+effects that change the rules for the rest of the turn. Dropping an
+installation can end its eligibility as a target without undoing the
+fact that the first rez already happened. [Runner facts and effects](rules/src/runner/facts.rs)
+use the same boundary. Keep both through the last end-of-turn answer,
+then replace the records together. A grant until a particular seat's
+next turn follows that seat instead.
+
+The previous Runner result records attempts, successful visits, steals
+and trash separately. A steal or a trash can establish interference.
+Only a trash qualifies for a trash-specific operation. Puzzles feed
+the same facts, including counts with no known server or ice. An
+older save with interference alone establishes a trash if it records
+no steal. When it also records a steal, there is no evidence for a
+separate trash unless explicitly saved. Legacy success and interference
+flags are derived when writing a checkpoint.
+
+The [turn tests](rules/src/turns/facts/tests.rs) compare grants, declines,
+earned effects and reopened positions. The [hosted install tests](rules/src/corp/install/tests/hosted.rs)
+also distinguish the first Corp install from the first in a root or
+protecting a server. A hosted installation can consume the first without
+consuming either of the others.
 
 ### Which lifetime owns a fact
 

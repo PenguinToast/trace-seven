@@ -246,3 +246,121 @@ fn a_single_media_blitz_offer_keeps_the_effective_print_across_reopen() {
         assert_eq!((player.clicks, player.credits), (0, credits));
     }
 }
+
+// Exercise the incoming recording on the reader before enabling the writer.
+fn exact(menu: &Menu<'_>, i: usize) -> Step {
+    let mut step = menu.record(i).unwrap();
+    step.variant = None;
+    step.credits = menu.selection_price(i, &step.command).unwrap().credits;
+    step.variant = Some(menu.subject(&step, i).unwrap());
+    step
+}
+
+#[test]
+fn the_same_cash_out_price_cannot_authorize_more_damage() {
+    let position = |id: &str, power: u8, credits: u8| {
+        let game = ManualMatch::from_puzzle(&json!({
+            "id":id,"side":"corp","target":{"kind":"points"},"clicks":3,
+            "corp":{"identity":NORMAL,"credits":credits,"deck":["hedge_fund"]},
+            "runner":{"identity":"the_catalyst_convention_breaker","credits":5,
+                      "hand":["sure_gamble","diesel","dirty_laundry"]},
+            "servers":[{"id":"remote1","root":[{"id":"prana_condenser","rezzed":true,
+                                                "counters":{"power":power}}]}]
+        }))
+        .unwrap();
+        reach(game, |a| matches!(a, Action::Ability { .. }))
+    };
+    let one = position("cash", 1, 10);
+    let two = position("cash", 2, 10);
+    let mut after = restore(&position("changed", 1, 5));
+    let menu = Menu::new(&one, Corp).unwrap();
+    let i = menu
+        .actions()
+        .iter()
+        .position(|a| matches!(a, Action::Ability { .. }))
+        .unwrap();
+    let step = exact(&menu, i);
+    assert_eq!(step.clicks, Some(2));
+    assert!(step.variant.is_some());
+    assert!(step.selection(&restore(&two)).is_err());
+    let mut older = read(json!(step));
+    older.variant = Some(
+        menu.instruction_v1(&step, i, menu.seat.offers[i].counters_spent)
+            .unwrap(),
+    );
+    assert!(older.selection(&two).is_ok());
+    older.variant = None;
+    assert!(older.selection(&two).is_ok());
+    let wire = json!(step);
+    let choice = read(wire.clone()).selection(&after).unwrap();
+    let movement = played_move(&after, &after.view(Corp).unwrap(), &wire, &choice).unwrap();
+    assert!(movement.get("variant").is_none());
+    choice.apply(&mut after, Corp).unwrap();
+    let after = restore(&after);
+    let g = after.trusted_game();
+    assert_eq!((g.corp.clicks, g.corp.credits), (1, 5));
+    assert_eq!(g.corp.discard[0].id.name(), "prana_condenser");
+    assert_eq!((g.runner.hand.len(), g.runner.discard.len()), (2, 1));
+}
+
+#[test]
+fn the_same_install_estimate_and_charge_are_distinct_even_at_zero() {
+    use trace7_live::manual::RunnerChoice;
+    let offered = |a: &Action| matches!(a, Action::Install { server: None, .. });
+    let position = |review: bool, free: bool| {
+        let mut rig = Vec::new();
+        if free {
+            rig.push("dzmz_optimizer");
+        }
+        if review {
+            rig.push("unity");
+        }
+        let game = ManualMatch::from_puzzle(&json!({
+            "id":"placement","side":"runner","target":{"kind":"points"},"clicks":3,
+            "corp":{"identity":NORMAL,"deck":["hedge_fund"],"credits":5},
+            "runner":{"identity":"the_catalyst_convention_breaker","hand":["mayfly"],"credits":5},
+            "rig":rig
+        }))
+        .unwrap();
+        reach(game, offered)
+    };
+    for price in [0i16, 1] {
+        let fixed = position(false, price == 0);
+        let pending = position(true, price == 0);
+        for (game, changed, fee) in [(&fixed, &pending, Some(price)), (&pending, &fixed, None)] {
+            let menu = Menu::new(game, Runner).unwrap();
+            let i = menu.actions().iter().position(offered).unwrap();
+            let step = exact(&menu, i);
+            assert!(step.variant.is_some());
+            assert_eq!(step.credits, fee);
+            assert!(step.selection(&restore(changed)).is_err());
+            let mut old = read(json!(step));
+            old.credits = Some(price);
+            old.variant = None;
+            assert!(old.selection(game).is_ok());
+            assert!(old.selection(changed).is_ok());
+            old.credits = Some(1 - price);
+            assert!(old.selection(game).is_err());
+            let mut m = restore(game);
+            let mut wire = json!(step);
+            if fee.is_none() {
+                wire["bundle"] = json!({"reviewPrograms":true});
+            }
+            let choice = read(wire.clone()).selection(&m).unwrap();
+            let movement = played_move(&m, &m.view(Runner).unwrap(), &wire, &choice).unwrap();
+            assert_eq!(movement["credits"], json!(fee));
+            choice.apply(&mut m, Runner).unwrap();
+            if fee.is_none() {
+                m = restore(&m);
+                assert_eq!(m.trusted_game().runner.credits, 5);
+                let keep = read(record(&m, |a| *a == Action::Runner(RunnerChoice::Keep)));
+                assert_eq!(keep.credits, Some(price));
+                keep.selection(&m).unwrap().apply(&mut m, Runner).unwrap();
+            }
+            let after = restore(&m);
+            let g = after.trusted_game();
+            assert_eq!(g.runner.credits, 5 - price);
+            assert_eq!(g.rig.last().unwrap().id.name(), "mayfly");
+        }
+    }
+}

@@ -220,7 +220,7 @@ fn only_the_first_central_each_turn_charges_the_current_before_the_steal_payout(
     let uid = cast(&mut b, "reboot_on_the_trail", &[]);
     let before = b.game.runner.credits;
     for turn in 1..=3 {
-        b.game.successful.clear();
+        b.game.this_turn.successful.clear();
         b.game.serial += 2;
         b.game.runner.clicks = 4;
         for _ in 0..2 {
@@ -446,7 +446,7 @@ fn multitasking_discounts_each_install_but_both_menus_exclude_programs() {
         assert_eq!(before - b.game.runner.credits, cost(&b, uid) - 2);
     }
     complete(&mut b, &[]);
-    assert_eq!(b.game.successful.servers(), ["hq"; 2]);
+    assert_eq!(b.game.this_turn.successful.servers(), ["hq"; 2]);
 }
 
 // RebootEvents:263

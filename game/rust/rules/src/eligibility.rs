@@ -5,7 +5,7 @@ use trace7_cards::{Ability, Cost, ability::Requirement};
 
 impl Game {
     pub fn trashed_program(&self) -> bool {
-        self.runner_state.trashed_program
+        self.runner_state.this_turn.trashed_program
     }
 
     pub fn installed_resource(&self) -> bool {
@@ -18,12 +18,12 @@ impl Game {
         trace7_cards::ability::Counters {
             held: self.stored_cards(p.uid).next().is_some(),
             runner_resource: self.installed_resource(),
-            damage_points: self.runner_state.damage_points,
+            damage_points: self.runner_state.this_turn.damage_points,
             trashed_program: self.trashed_program(),
             credits: p.credits,
             viruses: self.viruses(p),
             physical_viruses: p.virus,
-            installed_hq: self.installed_hq,
+            installed_hq: self.this_turn.installed_hq,
             power: p.power,
             advancement: p.advancement,
             bad_pub: if p.id.card().side == crate::Side::Runner {
@@ -38,6 +38,7 @@ impl Game {
     pub(crate) fn selected_site(&self, source: crate::Uid) -> Option<&str> {
         let (_, id) = self
             .runner_state
+            .turn_effects
             .run_targets
             .iter()
             .find(|(uid, _)| *uid == source)?;
@@ -151,17 +152,32 @@ impl Game {
                 self.boost_targets(true).next().is_some()
             }
             Requirement::SuccessfulCentral => self
+                .this_turn
                 .successful
                 .servers()
                 .iter()
                 .any(|s| crate::run::central(s)),
-            Requirement::SuccessfulHq => self.successful.servers().iter().any(|s| s == "hq"),
-            Requirement::SuccessfulRd => self.successful.servers().iter().any(|s| s == "rd"),
+            Requirement::SuccessfulHq => self
+                .this_turn
+                .successful
+                .servers()
+                .iter()
+                .any(|s| s == "hq"),
+            Requirement::SuccessfulRd => self
+                .this_turn
+                .successful
+                .servers()
+                .iter()
+                .any(|s| s == "rd"),
             Requirement::OtherInstalled => self.installed().any(|p| p.uid != source.uid),
             Requirement::BoardTarget => crate::runner::targets::available(self, source.uid),
-            Requirement::SufferedMeat => self.runner_state.suffered_meat == Some(self.serial),
+            Requirement::SufferedMeat => {
+                self.runner_state.this_turn.suffered_meat == Some(self.serial)
+            }
             Requirement::AfterDamage => self.runner_state.damage_window,
-            Requirement::DamagedByCorp => self.runner_state.damaged_by_corp == Some(self.serial),
+            Requirement::DamagedByCorp => {
+                self.runner_state.this_turn.damaged_by_corp == Some(self.serial)
+            }
             Requirement::DuringRun => self.active_run().is_some(),
             Requirement::AvailableMode(_) => corp_extra::orders::modes::menu(self, source.uid)
                 .is_some_and(|menu| {
@@ -202,7 +218,7 @@ impl Game {
             Requirement::AfterOperation => {
                 // A terminal proceeds directly to discard. Its first paid window
                 // is the end window, without intervening action priority.
-                self.operation_window
+                self.this_turn.operation_window
                     && (matches!(self.phase, crate::Phase::Response | crate::Phase::End)
                         || self.combined)
             }
@@ -211,7 +227,7 @@ impl Game {
                 self.runner.can_forfeit() && crate::effects::pile::has_event_to_replay(self)
             }
             Requirement::UnusedEquipmentInstall(amount) => {
-                !self.runner_state.equipped.contains(&source.uid)
+                !self.runner_state.this_turn.equipped.contains(&source.uid)
                     && crate::runner::has_install(
                         self,
                         trace7_cards::selection::GripInstall::Equipment,
@@ -465,7 +481,7 @@ mod tests {
         assert!(available(&g, assembly));
         assert!(!available(&g, crew));
         g.phase = Phase::Response;
-        g.operation_window = true;
+        g.this_turn.operation_window = true;
         assert!(available(&g, crew));
         assert!(g.requirement_met(g.piece(repeat).unwrap(), super::Requirement::InstallFromHq));
 
@@ -534,7 +550,7 @@ mod tests {
         assert_eq!(g.corp.points, 3);
         assert_eq!(g.corp.scored[0].uid, uid);
         assert_eq!(g.corp.scored[0].advancement, 0);
-        assert!(!g.scored_this_turn);
+        assert!(!g.this_turn.scored);
     }
 
     #[test]

@@ -75,7 +75,7 @@ fn a_first_derez_before_keros_is_installed_still_consumes_the_opportunity() {
     b.game.runner.credits = 10;
     b.game.runner.clicks = 4;
     let wall = live(&mut b, "ice_wall", "hq");
-    b.game.successful.push("hq".into());
+    b.game.this_turn.successful.push("hq".into());
     for first in [true, false] {
         active(&mut b, Runner);
         let op = hand(&mut b, "emergency_shutdown");

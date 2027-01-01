@@ -385,7 +385,7 @@ fn second_run_reuses_the_remainder_after_the_first_run_ends_and_restores() {
     pass(&mut g, Window::Access);
     g.apply(Encounter(Choice::Leave)).unwrap();
     assert!(g.run.is_none());
-    assert_eq!(g.ran.servers(), ["rd", "remote1"]);
+    assert_eq!(g.this_turn.ran.servers(), ["rd", "remote1"]);
     assert_eq!(g.runner.discard[0].uid, uid);
 }
 
@@ -798,7 +798,7 @@ fn smart_archives_and_explicit_access_have_identical_domain_facts() {
     };
     let journal = facts(&g);
     assert_eq!(journal, facts(&ordered));
-    assert!(journal.contains(&ArchivesFlipped(g.archives_revealed.clone())));
+    assert!(journal.contains(&ArchivesFlipped(g.this_turn.archives_revealed.clone())));
     assert_eq!(
         journal
             .iter()
@@ -913,10 +913,13 @@ fn nurse_hanh_counts_only_new_archives_flips_on_each_breach() {
         }
         assert!(g.corp.discard.iter().all(|p| p.faceup));
         assert_eq!(g.runner.hand.len(), drawn);
-        assert_eq!(g.archives_revealed.len(), if drawn == 0 { 1 } else { new });
+        assert_eq!(
+            g.this_turn.archives_revealed.len(),
+            if drawn == 0 { 1 } else { new }
+        );
     }
     g.begin_turn(Corp).unwrap();
-    assert!(g.archives_revealed.is_empty());
+    assert!(g.this_turn.archives_revealed.is_empty());
 }
 
 #[test]
@@ -1647,7 +1650,7 @@ fn a_paid_response_interrupts_an_early_answer_before_any_payment() {
     pass(&mut interrupted, Window::ApproachCost);
     interrupted.apply(Encounter(Choice::EndRun)).unwrap();
     assert_eq!(interrupted.runner.credits, credits);
-    assert!(interrupted.successful.is_empty());
+    assert!(interrupted.this_turn.successful.is_empty());
 }
 
 #[test]
@@ -1867,7 +1870,7 @@ fn movement_commit_counts_each_passed_ice_even_on_a_failed_run() {
     let mut g = restore(&g);
     g.apply(Continue).unwrap();
     assert!(g.run.is_none());
-    assert!(g.successful.is_empty());
+    assert!(g.this_turn.successful.is_empty());
     assert_eq!(g.runner.credits, credits + 7);
 }
 
@@ -2085,7 +2088,7 @@ fn bioroid_breaks_apply_to_next_turn_and_derezzing_can_lock_them() {
     let mut locked = restore(&g);
     let source = install(&mut locked, "hakarl_1_0");
     let lock = crate::Source::from(locked.piece(source).unwrap());
-    locked.printed_ice_locks.push(lock);
+    locked.turn_effects.printed_ice_locks.push(lock);
     let spend = Encounter(Choice::ClickBreak(1));
     assert!(!locked.actions().contains(&spend));
     g.apply(spend).unwrap();
@@ -2139,7 +2142,7 @@ fn remote_success_does_not_spend_the_first_central_or_first_hq_reward() {
     let mut g = table();
     g.runner.identity.id = id("liza_talking_thunder_prominent_legislator").unwrap();
     let hardware = install(&mut g, "pan_weave");
-    g.successful.push("remote1".into());
+    g.this_turn.successful.push("remote1".into());
     let hand = g.runner.hand.len();
     let credits = g.runner.credits;
     let corp = g.corp.credits;
@@ -2270,7 +2273,7 @@ fn run_source_protects_against_each_batch_only_while_it_remains_active() {
 fn first_archives_success_forces_the_corp_to_choose_before_the_breach_reveals_its_trash() {
     let mut g = table();
     g.runner.identity.id = id("alice_merchant_clan_agitator").unwrap();
-    g.successful.push("rd".into());
+    g.this_turn.successful.push("rd".into());
     g.apply(Action::Run("archives".into())).unwrap();
     pass(&mut g, Window::Success);
     let mut g = restore(&g);
@@ -2334,7 +2337,7 @@ fn assignment_is_private_until_both_pass_then_replaces_only_one_encounter() {
     );
     let mut g = restore(&g);
     g.apply(Continue).unwrap();
-    assert_eq!(g.runner_state.assignments[0].source, source);
+    assert_eq!(g.runner_state.turn_effects.assignments[0].source, source);
     let committed = hint(&g).unwrap();
     assert_eq!(committed.0, "hq");
     assert_eq!(
@@ -2365,11 +2368,11 @@ fn mark_bypass_costs_the_resource_only_if_accepted() {
     let mut g = table();
     let uid = install(&mut g, "backstitching");
     install(&mut g, "palisade");
-    g.runner_state.mark = Some("rd".into());
+    g.runner_state.this_turn.mark = Some("rd".into());
     let mut off_mark = g.clone();
     off_mark.apply(Action::Run("hq".into())).unwrap();
     pass(&mut off_mark, Window::EncounterIce);
-    g.runner_state.mark = Some("hq".into());
+    g.runner_state.this_turn.mark = Some("hq".into());
     g.apply(Action::Run("hq".into())).unwrap();
     pass(&mut g, Window::Bypass);
     let mut declined = restore(&g);
@@ -2470,7 +2473,7 @@ fn free_install_commits_only_one_set_aside_card_and_returns_the_rest() {
         index: 0,
     };
     assert!(!g.actions().contains(&activate));
-    g.successful = ["hq", "archives", "rd"].map(String::from).into();
+    g.this_turn.successful = ["hq", "archives", "rd"].map(String::from).into();
     let n = g.runner.deck.len();
     let chosen = g.runner.deck[1].uid;
     g.runner.deck[1].id = id("cleaver").unwrap();

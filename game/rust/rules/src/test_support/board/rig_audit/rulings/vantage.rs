@@ -39,7 +39,7 @@ fn replacement_covers_the_added_row_and_the_printed_stop() {
     complete(&mut b, &[]);
     assert!(b.game.runner.hand.is_empty());
     assert_eq!(b.game.runner.deck.len(), 1);
-    assert_eq!(b.game.successful.servers(), ["hq"]);
+    assert_eq!(b.game.this_turn.successful.servers(), ["hq"]);
 }
 
 // Vantage:65
@@ -75,7 +75,7 @@ fn redirect_limits_the_derez_to_archives_without_cancelling_the_follow_up() {
             assert!(!piece(&b, final_ice).rezzed);
             assert_eq!(b.game.bad_pub, 0);
         } else {
-            assert!(b.game.ran.servers().contains(&site(&b, root)));
+            assert!(b.game.this_turn.ran.servers().contains(&site(&b, root)));
         }
     }
 }
@@ -246,8 +246,8 @@ fn flagship_at_the_destination_blocks_success_and_the_extra_access() {
     grip(&mut b, "hedge_fund", 3);
     ability(&mut b, breaker);
     let n = finish_central(&mut b, &[Mode("hq")], "hq");
-    assert!(b.game.breached.iter().any(|s| s == "hq"));
-    assert!(b.game.successful.is_empty());
+    assert!(b.game.this_turn.breached.iter().any(|s| s == "hq"));
+    assert!(b.game.this_turn.successful.is_empty());
     assert_eq!(n, 1);
 }
 
@@ -279,7 +279,7 @@ fn bad_publicity_cannot_pay_the_toll_to_declare_the_run() {
         b.game.runner.credits = 0;
         let offered = |b: &Board| b.game.actions().contains(&Action::Run("hq".into()));
         assert!(!offered(&b), "{print}");
-        assert!(b.game.ran.is_empty());
+        assert!(b.game.this_turn.ran.is_empty());
         b.game.runner.credits = (1..=10)
             .find(|n| {
                 b.game.runner.credits = *n;
@@ -288,7 +288,7 @@ fn bad_publicity_cannot_pay_the_toll_to_declare_the_run() {
             .unwrap();
         b.run("hq");
         complete(&mut b, &[]);
-        assert_eq!(b.game.ran.servers(), ["hq"]);
+        assert_eq!(b.game.this_turn.ran.servers(), ["hq"]);
         assert_eq!(b.game.runner.credits, 0);
     }
 }
@@ -345,7 +345,7 @@ fn a_late_access_limit_includes_the_current_card_and_exempts_its_source() {
     let mut b = fixture(Runner);
     let grid = install(&mut b, "flagship", "rd");
     deck(&mut b, "hedge_fund", 5);
-    b.game.central_extra_access = 3;
+    b.game.turn_effects.central_extra_access = 3;
     complete(&mut b, &[]);
     b.run("rd");
     until(&mut b, &[Want::AccessSource("rd")], |b| {

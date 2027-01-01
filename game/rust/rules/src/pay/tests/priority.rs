@@ -101,7 +101,7 @@ fn a_paid_derez_quotes_the_ice_before_resolving_the_target() {
     let switch = put(&mut g, "rubicon_switch");
     let mantle = loaded(&mut g, "mantle", 1);
     let ice = put(&mut g, "ice_wall");
-    g.runner_state.ice_rezzed_this_turn.push(ice);
+    g.runner_state.this_turn.rezzed_ice.record(ice);
     g.apply(Action::Ability {
         uid: switch,
         index: 0,
@@ -388,7 +388,7 @@ fn a_spent_or_unavoidable_install_reward_needs_no_consent() {
     for spent in [false, true] {
         let mut g = table();
         let poemu = loaded(&mut g, "paladin_poemu", 2);
-        g.runner_state.installed_spend = spent;
+        g.runner_state.this_turn.installed_spend = spent;
         if !spent {
             g.runner.credits = 2;
         }
@@ -529,7 +529,7 @@ fn only_a_stealth_run_event_can_fund_a_stealth_pump_after_restore() {
             assert_eq!(next.runner.credits, pool);
             assert_eq!(next.run.as_ref().unwrap().credits, 1);
             assert!(next.run.as_ref().unwrap().run_effects().spent_stealth);
-            assert_eq!(next.runner_state.installed_spend, from_event == 0);
+            assert_eq!(next.runner_state.this_turn.installed_spend, from_event == 0);
             assert_eq!(run::strength(&next, breaker), Some(strength + 3));
         }
     }

@@ -75,7 +75,7 @@ fn recycle_a_second_hit_then_the_tag_operation_and_keep_both_hits_at_discard() {
         }
     }
     assert!(t.game.corp.discard.iter().any(|p| p.uid == spare));
-    t.game.successful_last_turn = true;
+    t.game.last_runner.successful.ensure_total(1);
     t.turn(3);
     assert_eq!(t.game.winner, Some(Corp));
     assert_eq!(t.game.reason.as_deref(), Some("flatline"));

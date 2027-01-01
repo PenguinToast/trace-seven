@@ -698,9 +698,10 @@ fn install_tradeoff(
         return false;
     };
     let modifiers = def.modifiers;
-    let companion =
-        modifiers.contains(&CompanionReward) && g.runner_state.companion != Some(g.serial);
-    let installed = modifiers.contains(&InstalledSpendReward) && !g.runner_state.installed_spend;
+    let companion = modifiers.contains(&CompanionReward)
+        && g.runner_state.this_turn.companion != Some(g.serial);
+    let installed =
+        modifiers.contains(&InstalledSpendReward) && !g.runner_state.this_turn.installed_spend;
     let hardware = modifiers.contains(&RunHardwareSpendReward);
     let forfeits = move |a: Account| {
         ((installed || companion && a.companion) && a.installed(g))
@@ -879,8 +880,8 @@ pub(super) fn missed_rewards<'a>(
     sources: &[Account],
     payment: impl Iterator<Item = i16>,
 ) -> impl Iterator<Item = PrintId> + 'a {
-    let mut companion = source.companion && g.runner_state.companion != Some(g.serial);
-    let mut installed = !g.runner_state.installed_spend && source.installed(g);
+    let mut companion = source.companion && g.runner_state.this_turn.companion != Some(g.serial);
+    let mut installed = !g.runner_state.this_turn.installed_spend && source.installed(g);
     let rewards_hardware =
         |a: Account| matches!(a.source, Source::Card(uid) if g.first_run_hardware_use(uid));
     let mut hardware = rewards_hardware(source);

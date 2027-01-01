@@ -114,6 +114,15 @@ impl TrashDestination {
 }
 
 impl Game {
+    /// A non-trash departure moves the host first. Its children stay in
+    /// the old storage until their replacement decisions have all returned.
+    pub(super) fn resolving_host_loss(&self, host: Uid) -> bool {
+        self.queue.iter().any(|task| {
+            matches!(task, Task::TrashDestination(pending)
+                if matches!(pending.owner, Owner::Hosted { host: id } if id == host))
+        })
+    }
+
     pub fn has_trash_destination(&self) -> bool {
         self.queue.iter().any(|task| {
             matches!(

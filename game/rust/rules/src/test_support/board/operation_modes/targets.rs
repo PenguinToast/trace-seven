@@ -37,7 +37,7 @@ fn bring_them_home_can_buy_a_third_card_at_threat() {
 fn refusing_hangeki_scores_a_negative_agenda_without_accessing_the_trap() {
     let mut b = prepared();
     let trap = install(&mut b, "snare", "new");
-    b.game.trashed_corp_last_turn = true;
+    b.game.last_runner.trashed_corp = true;
     let grip = b.game.runner.hand.len();
     let op = play(&mut b, "hangeki");
     if b.game.actions().contains(&Action::Select(trap)) {
@@ -136,9 +136,9 @@ fn paid_trace_ties_preserve_tags_grip_and_each_eligible_copy() {
         ]
         .map(|p| install(&mut b, p, ""));
         b.game.runner.credits = 12;
-        b.game.ran_last_turn = true;
+        b.game.last_runner.attempted = true;
         b.game.accessed_turn = b.game.serial.checked_sub(1);
-        b.game.last_stolen_points = 3;
+        b.game.last_runner.stolen_points = 3;
         let grip: Vec<_> = b.game.runner.hand.iter().map(|p| p.uid).collect();
         play(&mut b, print);
         if print == "door_to_door" {
@@ -278,8 +278,8 @@ fn mismatched_hyoubu_bids_deny_the_agenda_without_erasing_run_success() {
         });
         amount(&mut b, 1);
         amount(&mut b, 0);
-        assert_eq!(b.game.successful.servers(), [site]);
-        assert!(!b.game.breached.iter().any(|s| s == site));
+        assert_eq!(b.game.this_turn.successful.servers(), [site]);
+        assert!(!b.game.this_turn.breached.iter().any(|s| s == site));
         assert!(!has(&b.game.runner.scored, q));
     }
 }

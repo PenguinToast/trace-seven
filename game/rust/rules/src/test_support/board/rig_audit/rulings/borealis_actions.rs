@@ -8,29 +8,37 @@ fn the_first_mark_success_ignores_prior_runs_and_the_mark_outlives_its_source() 
     let mut b = fixture(Runner);
     put(&mut b, "virtuoso");
     let p = put(&mut b, "backstitching");
-    assert!(b.game.runner_state.mark.is_none());
+    assert!(b.game.runner_state.this_turn.mark.is_none());
     b.run("rd");
     complete(&mut b, &[]);
-    assert!(!b.game.runner_state.mark_success);
+    assert!(!b.game.runner_state.this_turn.mark_success);
     for offset in 0..64 {
         let mut branch = b.reopen();
         for _ in 0..offset {
             branch.game.random(3);
         }
         launch(&mut branch, "carpe_diem");
-        if branch.game.runner_state.mark.as_deref() != Some("rd") {
+        if branch.game.runner_state.this_turn.mark.as_deref() != Some("rd") {
             continue;
         }
         b = branch;
         break;
     }
     complete(&mut b, &[Answer(true), Site("hq")]);
-    assert_eq!(b.game.successful.servers(), ["rd", "rd"]);
-    assert!(b.game.runner_state.mark_success);
-    assert_eq!(b.game.breached.iter().filter(|s| *s == "hq").count(), 1);
+    assert_eq!(b.game.this_turn.successful.servers(), ["rd", "rd"]);
+    assert!(b.game.runner_state.this_turn.mark_success);
+    assert_eq!(
+        b.game
+            .this_turn
+            .breached
+            .iter()
+            .filter(|s| *s == "hq")
+            .count(),
+        1
+    );
     b.game.trash(p).unwrap();
     settle(&mut b);
-    assert_eq!(b.game.runner_state.mark.as_deref(), Some("rd"));
+    assert_eq!(b.game.runner_state.this_turn.mark.as_deref(), Some("rd"));
 }
 
 // Borealis:277
@@ -60,7 +68,7 @@ fn a_rez_tag_passes_priority_to_the_corp_before_the_removal_resource() {
     assert_eq!(b.game.side, Corp);
     super::super::ability(&mut b, stop);
     complete(&mut b, &[]);
-    assert!(b.game.successful.is_empty());
+    assert!(b.game.this_turn.successful.is_empty());
     assert!(installed(&b, lunch));
 }
 
@@ -69,7 +77,7 @@ fn a_rez_tag_passes_priority_to_the_corp_before_the_removal_resource() {
 fn deep_dive_only_offers_a_single_extra_access_even_with_spare_clicks() {
     ruling!(deep_dive);
     let mut b = fixture(Runner);
-    b.game.successful = ["hq".into(), "rd".into(), "archives".into()].into();
+    b.game.this_turn.successful = ["hq".into(), "rd".into(), "archives".into()].into();
     b.game.runner.clicks = 4;
     deck(&mut b, "offworld_office", 8);
     cast(

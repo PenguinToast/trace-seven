@@ -286,6 +286,13 @@ impl Menu<'_> {
                 let price = self.selection_price(i, &step.command)?;
                 step.credits = price.credits;
                 step.clicks = price.clicks;
+                if !super::RECORD_CONTRACTS
+                    && step.credits.is_none()
+                    && self.seat.side == Side::Runner
+                    && matches!(step.command, Install { .. })
+                {
+                    step.credits = Some(self.previous_quote(i, &step.command).try_into().ok()?);
+                }
             }
         }
         Some(step)

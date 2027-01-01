@@ -16,7 +16,7 @@ fn a_dive_prefers_the_points_an_agenda_yields_when_stolen() {
         json!({"clicks":1,"corp":{"deck":["let_them_dream","offworld_office"]},"runner":{"hand":["deep_dive"]}}),
     );
     p.game.runner.points = 4;
-    p.game.successful = ["rd", "hq", "archives"].map(String::from).into();
+    p.game.this_turn.successful = ["rd", "hq", "archives"].map(String::from).into();
     assert_eq!(p.step().id, id("deep_dive").ok());
     finish(&mut p, "offworld_office");
 }

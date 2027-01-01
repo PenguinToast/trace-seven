@@ -142,12 +142,16 @@ pub(super) fn quote(g: &Game, action: &Action) -> Option<Quote> {
     if let Some((uid, n)) = crate::run::stealth_cost(g, action) {
         return Some(Now(Purpose::Stealth(uid), n));
     }
-    if let Some(install) = crate::runner::install_quote(g, action) {
-        let (id, n) = install.price;
-        return Some(if install.deferred {
-            Quote::AfterMovement(id, n)
+    if let Some(crate::runner::InstallQuote::Charge {
+        print,
+        credits,
+        deferred,
+    }) = crate::runner::install_quote(g, action)
+    {
+        return Some(if deferred {
+            Quote::AfterMovement(print, credits)
         } else {
-            Now(Purpose::Install(id), n)
+            Now(Purpose::Install(print), credits)
         });
     }
     if let Some((uid, n)) =

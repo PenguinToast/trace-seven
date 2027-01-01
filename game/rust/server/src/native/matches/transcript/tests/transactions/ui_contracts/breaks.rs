@@ -175,7 +175,7 @@ fn street_magic_firing_keys_distinguish_identical_rows_even_after_the_order_is_r
     choose(&mut t, |a| a["orderSub"] == 0);
     let g = t.game.trusted_game();
     assert_eq!(g.runner.hand.len(), grip);
-    assert!(g.run.is_none() && g.successful.is_empty());
+    assert!(g.run.is_none() && g.this_turn.successful.is_empty());
 }
 
 #[test]

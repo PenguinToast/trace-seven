@@ -83,7 +83,7 @@ fn transport_monopoly_blocks_success_but_allows_the_breach_and_steal() {
     });
     assert_eq!(b.game.runner.points, 1);
     assert!(has(&b.game.runner.scored, target));
-    assert!(b.game.successful.is_empty());
+    assert!(b.game.this_turn.successful.is_empty());
 }
 
 #[test]

@@ -377,6 +377,22 @@ conservative comparison covers plain scores with a known HQ sample.
 Hidden answers, mandatory discards and later actions can change the
 outcome. An immediate win always takes priority.
 
+#### What is available to spend
+
+Use [the seat's installed cards](rules/src/observation.rs) to count
+advancement donors, the proceeds of Mass Commercialization and rezzed
+ice. Visit each host before its descendants. Preserve the viewer's masks
+and exclude held cards and attached conditions. Keep direct root and
+protecting rows for distance, server occupancy and breach targets.
+The [scoring regression](ai/src/corp/tests/combo.rs) needs both the
+counters on a hosted agenda and those on ice to win, then checks both
+sources have been drained exactly once.
+
+A [simulated position](sampling/README.md) must retain what the acting
+seat has already done. For example, the third repeated action can
+refund a click. Rebind public progress to copies in the proposed deal.
+Return no simulation if a live effect needs an unavailable owner.
+
 #### Planning toward the score goal
 
 In fixed Hard Skirmish, both seats can compare plans before locating

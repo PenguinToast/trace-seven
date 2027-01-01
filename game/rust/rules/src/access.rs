@@ -250,7 +250,7 @@ fn an_access_can_score_a_non_agenda_without_stealing_or_offer_to_remove_it() {
     g.apply(Action::Answer(true)).unwrap();
     assert_eq!(g.runner.points, -1);
     assert_eq!(g.runner.scored[0].uid, uid);
-    assert!(!g.stolen_this_turn);
+    assert!(!g.this_turn.stole);
     assert!(g.run.is_none());
     alt.apply(Action::Answer(false)).unwrap();
     assert_eq!(alt.corp.removed[0].uid, uid);

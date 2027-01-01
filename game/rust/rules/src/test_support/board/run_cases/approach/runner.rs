@@ -37,7 +37,7 @@ fn emergency_credits_use_the_same_estimate_before_unknown_agendas_and_operations
                 .flatten()
         });
         assert_eq!(windows, ["approach-server", "approach-server"], "{print}");
-        assert!(g.breached.iter().any(|s| s == "rd"));
+        assert!(g.this_turn.breached.iter().any(|s| s == "rd"));
     }
 }
 
@@ -180,7 +180,7 @@ fn a_newly_rezzed_threat_reopens_jack_out_while_an_ordinary_campaign_does_not() 
             }
         );
         assert_eq!(g.runner.discard.iter().any(|p| p.uid == source), threat);
-        assert_eq!(g.successful.is_empty(), threat);
+        assert_eq!(g.this_turn.successful.is_empty(), threat);
     }
 }
 
@@ -453,7 +453,7 @@ fn charging_at_the_start_window_waits_for_the_immediate_sabotage_threshold() {
     for power in [1, 2] {
         let mut g = smart();
         let room = put(&mut g, "stoneship_chart_room", "");
-        g.successful.push("rd".into());
+        g.this_turn.successful.push("rd".into());
         let bomb = put(&mut g, "time_bomb", "");
         g.piece_mut(bomb).unwrap().power = power;
         g.corp.deck.truncate(4);
@@ -483,7 +483,7 @@ fn the_first_successful_run_can_set_up_a_draw_and_a_later_run_skips_it() {
         top_deck(&mut g, "sure_gamble");
         deck(&mut g, "bravado");
         if !first {
-            g.successful.push("hq".into());
+            g.this_turn.successful.push("hq".into());
         }
         let mut stopped = false;
         approach(&mut g, "archives");

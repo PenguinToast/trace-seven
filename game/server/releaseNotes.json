@@ -3098,5 +3098,13 @@
       "Smart timing now pauses for Arissana when you can install a program from Bling, even with an empty grip.",
       "The Hard Runner can now choose to host cards on Bling and considers installing hosted programs during runs."
     ]
+  },
+  {
+    "id": "card-swaps-and-puzzle-history",
+    "title": "Card swaps and puzzle history",
+    "changes": [
+      "When two installed cards swap places, hosted cards now stay with their host. You can no longer choose them as cards in a server’s root or as ice protecting it.",
+      "In puzzles, the Corp can now play operations that require the Runner to have trashed a Corp card last turn. Ice strength now accounts for earlier encounters this turn."
+    ]
   }
 ]

@@ -70,7 +70,7 @@ impl Game {
         self.bind_legacy_run_owners(binding)?;
         if let Some(run) = &mut self.run {
             run.bind_borrowed_effects()?;
-            for pump in &mut self.runner_state.turn_pump {
+            for pump in &mut self.runner_state.turn_effects.pumps {
                 pump.bind_attack(run);
             }
             run.including_suspended(|run| run.bind_sources(&self.rig, &self.servers));
@@ -130,7 +130,7 @@ impl Game {
         }
         let mut id = RunOwner {
             turn: self.serial,
-            visit: self.ran.len(),
+            visit: self.this_turn.ran.len(),
             window: 0,
         };
         let mut frame = self.run.as_mut();

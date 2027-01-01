@@ -135,7 +135,7 @@ fn extra_breaches_only_spend_the_surplus_above_a_priced_steal() {
             "rig":if required{json!(["always_be_running"])}else{json!([])},
             "runner":{"credits":4,"hand":["r_d_interface","femme_fatale","femme_fatale","femme_fatale"]}}));
         p.opponent = list(json!({"napd_contract":3}));
-        p.game.acted = required;
+        p.game.this_turn.acted = required;
         if required {
             p.game.runner.credits = 7;
             assert_ne!(p.pick().id, Some(print("r_d_interface")));

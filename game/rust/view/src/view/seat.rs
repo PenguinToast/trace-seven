@@ -106,7 +106,7 @@ impl Board<'_> {
         out["runner"] = self.player(Side::Runner);
         out["rig"] = self.installed(self.visibility().rig());
         out["servers"] = g.servers.iter().map(|s| {
-            let mut site = json!({"id":s.id, "marked":g.runner_state.mark.as_deref()==Some(&s.id), "label":server_label(&s.id)});
+            let mut site = json!({"id":s.id, "marked":g.runner_state.this_turn.mark.as_deref()==Some(&s.id), "label":server_label(&s.id)});
             if let Some(r) = &g.run {
                 let upgrades: Vec<_> = r.persistent_upgrades().iter().filter(|(id,_)| id == &s.id).map(|(_,source)| source.print.name()).collect();
                 if !upgrades.is_empty() { site["persistentUpgrades"] = upgrades.into(); }
@@ -152,13 +152,13 @@ impl Board<'_> {
         if seat == Side::Runner && g.heist.is_none() {
             out["centralRuns"] = ["hq", "rd", "archives"]
                 .into_iter()
-                .filter(|k| g.successful.servers().iter().any(|s| s == *k))
+                .filter(|k| g.this_turn.successful.servers().iter().any(|s| s == *k))
                 .map(Value::from)
                 .collect();
-            if !g.successful.is_empty() {
+            if !g.this_turn.successful.is_empty() {
                 out["successfulRun"] = true.into();
             }
-        } else if seat == Side::Corp && g.successful_last_turn {
+        } else if seat == Side::Corp && g.last_runner.succeeded() {
             out["lastSuccessfulRun"] = true.into();
         }
     }

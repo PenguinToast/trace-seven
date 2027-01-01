@@ -881,7 +881,7 @@ fn suppressed_success_still_breaches_and_only_the_limiting_upgrade_is_exempt() {
     let before = g.runner.hand.len();
     run_hq(&mut g);
     pass(&mut g, Window::SelectAccess);
-    assert!(g.successful.is_empty());
+    assert!(g.this_turn.successful.is_empty());
     assert_eq!(g.runner.hand.len(), before);
     assert!(g.actions().contains(&Encounter(Choice::Central)));
     let mut first = restore(&g);

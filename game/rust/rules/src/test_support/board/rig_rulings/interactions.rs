@@ -160,14 +160,14 @@ fn two_mark_sources_identify_once_at_turn_start_and_leave_the_mark_in_place() {
     let mut g = position();
     let a = rig(&mut g, "virtuoso");
     let b = rig(&mut g, "tunnel_vision");
-    assert!(g.runner_state.mark.is_none());
+    assert!(g.runner_state.this_turn.mark.is_none());
     runner::notify_on(&mut g, Event::TurnStarted, None).unwrap();
     settle(&mut g);
-    let mark = g.runner_state.mark.clone().unwrap();
+    let mark = g.runner_state.this_turn.mark.clone().unwrap();
     for p in [a, b] {
         g.trash_by(Runner, p).unwrap();
         settle(&mut g);
-        assert_eq!(g.runner_state.mark.as_ref(), Some(&mark));
+        assert_eq!(g.runner_state.this_turn.mark.as_ref(), Some(&mark));
     }
 }
 

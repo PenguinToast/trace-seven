@@ -106,7 +106,7 @@ fn reprise_returns_exactly_the_old_slot_and_only_the_corp_can_follow_it_to_hq() 
         let mut g = original.game.trusted_game().clone();
         let uid = g.server("hq").unwrap().ice[0].uid;
         let old = g.uid(uid);
-        g.stolen_this_turn = true;
+        g.this_turn.stole = true;
         g.generation = 0;
         let mut t = Table::new(ManualMatch::opened(g));
         t.choose(|a| matches!(a, Action::Play { .. }));
@@ -195,7 +195,7 @@ fn knowledge_follows_only_the_accessed_copy_until_a_private_move() {
     assert_eq!(slot(&resumed.view(Runner).unwrap(), &old), known);
     let mut g = resumed.trusted_game().clone();
     g.generation = 0;
-    g.stolen_this_turn = true;
+    g.this_turn.stole = true;
     let mut t = Table::new(ManualMatch::opened(g));
     t.choose(|a| matches!(a, Action::Play { .. }));
     t.step(Action::Runner(Choice::Pick(first)));

@@ -252,8 +252,8 @@ struct InstallHistory {
 
 impl InstallHistory {
     fn current(g: &Game) -> Self {
-        let program = g.runner_state.installed_program == Some(g.serial);
-        let equipment = program || g.runner_state.installed_hardware == Some(g.serial);
+        let program = g.runner_state.this_turn.installed_program == Some(g.serial);
+        let equipment = program || g.runner_state.this_turn.installed_hardware == Some(g.serial);
         Self {
             any: equipment || g.runner_state.installed_resource == Some(g.serial),
             equipment,
@@ -432,8 +432,8 @@ pub(super) fn adjusted_for(
 fn printed_discount(g: &Game, id: PrintId) -> PrintedReductions {
     printed_reductions(
         id,
-        !g.successful.is_empty(),
-        || g.successful.servers().iter().any(|s| s == "hq"),
+        !g.this_turn.successful.is_empty(),
+        || g.this_turn.successful.servers().iter().any(|s| s == "hq"),
         || runner::link(g),
         || g.server("hq").map_or(0, |s| s.ice.len()),
     )
@@ -505,7 +505,7 @@ impl RunnerPrices {
         Self {
             installs: InstallHistory::current(g),
             install_taxes: install_taxes(g).map(|(_, tax)| tax).collect(),
-            successful_hq: g.successful.servers().iter().any(|s| s == "hq"),
+            successful_hq: g.this_turn.successful.servers().iter().any(|s| s == "hq"),
             adjustment: event_adjustment(g),
             fees: named_taxes(g)
                 .chain(repeat_taxes(g))

@@ -91,7 +91,7 @@ fn fairchild_never_consumes_partial_credits_when_only_trashing_is_affordable() {
 }
 
 fn operative(g: &mut Game) -> Uid {
-    g.successful.push("hq".into());
+    g.this_turn.successful.push("hq".into());
     put(g, "political_operative", "")
 }
 
@@ -444,7 +444,7 @@ fn minds_eye_can_use_exer_but_does_not_access_the_rd_root() {
     });
     assert_eq!(g.runner.scored.len(), 2);
     assert_eq!(piece(&g, eye).power, 0);
-    assert!(g.successful.is_empty());
+    assert!(g.this_turn.successful.is_empty());
 }
 
 // historicalIceRulings:219

@@ -93,7 +93,7 @@ fn distributed_tracing_after_a_steal_enables_hardware_only_retribution() {
     for uid in [trace, punishment] {
         assert!(!b.game.can_grant_operation(piece(&b, uid)));
     }
-    b.game.stolen_last_turn = true;
+    b.game.last_runner.stole = true;
     grant(&mut b, trace);
     assert_eq!(b.game.runner.tags, 1);
     assert_eq!(b.game.corp.clicks, 1);
@@ -204,7 +204,7 @@ fn measured_response_checks_threat_recent_success_and_an_exact_eight_credit_buyo
     for credits in [7, 8] {
         let mut b = fixture();
         let op = hand(&mut b, "measured_response");
-        b.game.successful_last_turn = true;
+        b.game.last_runner.successful.ensure_total(1);
         let first = agenda(&mut b, "bellona", "new");
         score(&mut b, first);
         finish(&mut b);
@@ -212,9 +212,9 @@ fn measured_response_checks_threat_recent_success_and_an_exact_eight_credit_buyo
         let second = agenda(&mut b, "greenmail", "new");
         score(&mut b, second);
         finish(&mut b);
-        b.game.successful_last_turn = false;
+        b.game.last_runner.successful.clear();
         assert!(!playable(&b, op));
-        b.game.successful_last_turn = true;
+        b.game.last_runner.successful.ensure_total(1);
         b.game.runner.credits = credits;
         play_copy(&mut b, op);
         if credits == 8 {
@@ -293,7 +293,7 @@ fn scapenet_skips_empty_bid_pools_removes_only_eligible_targets_and_loses_ties()
         let chip = install(&mut b, "simulchip", "");
         let spare = extra_chip.then(|| install(&mut b, "akamatsu_mem_chip", ""));
         let program = install(&mut b, "cleaver", "");
-        b.game.successful_last_turn = true;
+        b.game.last_runner.successful.ensure_total(1);
         let op = hand(&mut b, "scapenet");
         if resist == 0 {
             b.game.corp.credits = price("scapenet");

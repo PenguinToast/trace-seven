@@ -148,7 +148,7 @@ fn load(
     g.random_index = root["randomIndex"].as_i64().unwrap().try_into().unwrap();
     g.active = serde_json::from_value(root["active"].clone()).unwrap();
     g.side = g.active;
-    g.installed_hq = root["flags"]["installedHQ"].as_i64().is_some_and(|n| n > 0);
+    g.this_turn.installed_hq = root["flags"]["installedHQ"].as_i64().is_some_and(|n| n > 0);
     g.manual_windows = [true; 2];
     let reference = &s["progress"];
     let uid = if let Some(key) = reference

@@ -113,7 +113,7 @@ fn canceling_an_inner_stop_does_not_uncover_its_parent_early() {
     let outer = install(&mut g, "ice_wall");
     let inner = install(&mut g, "enigma");
     let shield = install(&mut g, "lucky_charm");
-    g.successful.push("hq".into());
+    g.this_turn.successful.push("hq".into());
     g.apply(Action::Run("hq".into())).unwrap();
     run::end_from_card(&mut g, outer).unwrap();
     for expanded in [false, true] {
@@ -151,7 +151,7 @@ fn an_older_stop_keeps_its_signed_choices_but_never_follows_a_second_visit() {
     let mut g = table();
     install(&mut g, "ice_wall");
     let shield = install(&mut g, "lucky_charm");
-    g.successful.push("hq".into());
+    g.this_turn.successful.push("hq".into());
     g.apply(Action::Run("hq".into())).unwrap();
     ready(&mut g, RemoveToContinue);
     let signed = |g: &Game| {

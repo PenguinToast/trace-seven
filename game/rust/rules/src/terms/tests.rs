@@ -104,7 +104,7 @@ fn run_shortcuts_must_match_both_the_owners_offer_and_the_next_route() {
     let source = install(&mut g, "red_team");
     g.trigger(source, Event::Installed).unwrap();
     g.settle().unwrap();
-    g.ran.push("rd".into());
+    g.this_turn.ran.push("rd".into());
     let activate = Action::Ability {
         uid: source,
         index: 0,

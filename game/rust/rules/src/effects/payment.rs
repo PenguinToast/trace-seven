@@ -8,6 +8,12 @@ use trace7_cards::{
 };
 
 impl Game {
+    /// Deploy the reader for TrashedHostedIce before accepting this cost.
+    pub(crate) fn payable_ice(&self) -> impl Iterator<Item = &crate::Piece> {
+        self.installed_ice_cards()
+            .filter(|p| p.rezzed && p.host.is_none())
+    }
+
     pub(crate) fn play_payment(&self, source: Uid, uid: Uid) -> Option<(Payment, super::Effect)> {
         let rule = definition(self.piece(source)?.id)?.after_payment?;
         let p = self.piece(uid)?;
@@ -26,13 +32,18 @@ impl Game {
                     })
                 }
             }
-            AfterPayment::Vacated(_) => self.servers.iter().find_map(|site| {
-                let i = site.ice.iter().position(|p| p.uid == uid && p.rezzed)?;
-                Some(Payment::Vacated {
-                    site: Site::from_id(&site.id)?,
-                    index: u16::try_from(i).ok()?,
-                })
-            })?,
+            AfterPayment::Vacated(_) if p.rezzed && p.id.card().kind == crate::Kind::Ice => {
+                use crate::state::{Place, Slot};
+                match self.place(uid)? {
+                    Place::Server(site, Slot::Protecting(i)) => Payment::Vacated {
+                        site: Site::from_id(&site.id)?,
+                        index: u16::try_from(i).ok()?,
+                    },
+                    Place::InstalledOn(_) => Payment::TrashedHostedIce,
+                    _ => return None,
+                }
+            }
+            AfterPayment::Vacated(_) => return None,
         };
         Some((paid, rule.bind(paid).ok()?))
     }

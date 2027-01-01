@@ -313,7 +313,7 @@ pub(crate) fn initiation_funds(g: &Game, action: &Action, cost: i16) -> i16 {
     };
     let (shared, companion) = shared_cost(g, first, Purpose::Ordinary, cost);
     let mut funds = available.saturating_sub(shared);
-    if companion && g.runner_state.companion != Some(g.serial) && pool_available(g) {
+    if companion && g.runner_state.this_turn.companion != Some(g.serial) && pool_available(g) {
         for p in crate::runner::active(g) {
             if p.used != Some(g.serial)
                 && definition(p.id).is_some_and(|d| {
@@ -1591,10 +1591,10 @@ fn observe_card_spend(
             .is_some_and(|run| !std::mem::replace(&mut run.run_effects_mut().spent_stealth, true));
     let installed = account.installed(g);
     let first_installed =
-        installed && !std::mem::replace(&mut g.runner_state.installed_spend, true);
+        installed && !std::mem::replace(&mut g.runner_state.this_turn.installed_spend, true);
     let first_companion = installed
         && account.companion
-        && g.runner_state.companion.replace(g.serial) != Some(g.serial);
+        && g.runner_state.this_turn.companion.replace(g.serial) != Some(g.serial);
     let events = [
         first_hardware.then_some(Event::FirstRunHardwareUse),
         first_stealth.then_some(Event::FirstStealthSpend),

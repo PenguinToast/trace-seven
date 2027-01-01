@@ -171,6 +171,48 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Installed cards, turn results and recorded decisions · January 1, 2027
+
+Check the [location rules](rust/RESOLUTION.md#where-a-card-is-installed)
+with both an empty and an occupied protecting row. Project Yagi-Uda
+cannot select ice on Awakening Center. If Enigma protects the same
+server, only Enigma qualifies. Moving the Center preserves its child.
+A [hosted asset accessed outside a normal breach](rust/rules/src/test_support/board/roots/access/hosted.rs)
+can instead be swapped onto that same host if it accepts the replacement.
+Check acceptance, refusal, sibling order, counters and the hidden face
+on both sides of a save.
+
+The [turn checks](rust/rules/src/turns/facts/tests.rs) cover an extra turn,
+last-turn trash versus theft, a lost first rez, a final credit decision
+and an earlier encounter before Scrubbed. [Simulated decisions](rust/sampling/src/worlds/tests/continuations.rs)
+check that a third qualifying action refunds exactly one click, conditional
+grants survive or stop simulation, and changing the opponent's secret
+campus does not change sampled deals. [Recorded answers](rust/server/src/native/matches/puzzles/solution/menu/portable_tests/commitments.rs)
+distinguish a proposal from a fixed price and the damage agreed at activation.
+
+[Transition checks](rust/server/src/native/matches/timeline/transitions.rs)
+now validate [physical copies](rust/rules/src/state/integrity.rs) in
+direct, signed, scripted, simulated and unrecorded branches. Check that
+new copies have a valid source, count a detached payment once, and
+exclude the temporary face used for an encounter. An identity exchange
+may replace the Runner identity. Losing an unrelated copy still fails.
+
+The [signed scripts](rust/rules/check.mjs) covered 264 games, 4,824
+seat views and 13,221 alternative moves through reopen. An independent
+walk of all 2,709 prints covered 24,968 seat views, 24,893 seat events
+and 109,152 alternative moves. Both used `TRACE7_TRANSITIONS=1`.
+In a separate mixed-version check the previous release and the new
+reader alternated at the first encounter and after playing Scrubbed.
+Both seats kept the original disclosure and Enigma had strength 2
+on the second encounter in either direction.
+
+The 24 matched deals against the policy from `a842f5473` used both
+advanced and sparring decks. Baseline, Corp change and Runner change
+each finished without a cap or fault. No moves changed in this sample.
+Use the directed [counter example](rust/ai/src/corp/tests/combo.rs)
+to distinguish a winning score that needs a hosted donor. The small
+panel does not estimate playing strength.
+
 ### Smart timing and installs from Bling · January 1, 2027
 
 The [approach cases](rust/rules/src/test_support/board/run_cases/approach/runner.rs)

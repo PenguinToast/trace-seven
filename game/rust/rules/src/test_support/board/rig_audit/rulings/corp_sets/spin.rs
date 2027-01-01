@@ -153,7 +153,7 @@ fn hellion_requires_a_recent_resource_and_punitive_uses_the_printed_points_stole
     b.game.runner_state.installed_resource = Some(b.game.serial - 1);
     play_card(&mut b, test, &[Card(resource)]);
     assert_eq!(b.game.runner.deck[0].uid, resource);
-    b.game.last_stolen_points = 2;
+    b.game.last_runner.stolen_points = 2;
     b.game.corp.credits = 4;
     grip(&mut b, "sure_gamble", 5);
     cast(&mut b, "punitive_counterstrike", &[]);
@@ -168,7 +168,7 @@ fn power_shutdown_mills_three_and_never_offers_the_four_cost_program() {
     let decoder = put(&mut b, "gordian_blade");
     let shutdown = hand(&mut b, "power_shutdown");
     assert!(!playable(&b, shutdown));
-    b.game.ran_last_turn = true;
+    b.game.last_runner.attempted = true;
     deck(&mut b, "ice_wall", 5);
     play_card(&mut b, shutdown, &[Number(3), Card(decoder), Card(killer)]);
     assert_eq!(b.game.corp.deck.len(), 2);
@@ -225,10 +225,10 @@ fn subliminal_refunds_only_the_first_play_but_returns_each_copy_after_a_turn_wit
     let a = cast(&mut b, "subliminal_messaging", &[]);
     let c = cast(&mut b, "subliminal_messaging", &[]);
     assert_eq!(b.game.corp.clicks, 1);
-    b.game.ran_last_turn = true;
+    b.game.last_runner.attempted = true;
     start_triggers(&mut b, &[Branch(true), Answer(true)]);
     assert!(has(&b.game.corp.discard, a));
-    b.game.ran_last_turn = false;
+    b.game.last_runner.attempted = false;
     start_triggers(&mut b, &[Branch(true), Answer(true)]);
     assert!(has(&b.game.corp.hand, a) && has(&b.game.corp.hand, c));
 }

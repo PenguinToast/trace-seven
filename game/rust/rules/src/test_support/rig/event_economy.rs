@@ -301,7 +301,7 @@ fn mining_accident_removes_itself_after_either_corp_choice() {
     for pay in [false, true] {
         let mut t = Table::new("mining_accident");
         for site in ["hq", "rd", "archives"] {
-            t.b.game.successful.push(site.into());
+            t.b.game.this_turn.successful.push(site.into());
         }
         t.play_with(&[Answer(pay)]);
         assert_eq!(t.b.game.bad_pub, u8::from(!pay));
@@ -332,7 +332,7 @@ fn carpe_diem_pays_whether_or_not_the_mark_is_run() {
     for run in [false, true] {
         let mut t = Table::new("carpe_diem");
         t.play_with(&[Answer(run)]);
-        assert_eq!(t.b.game.successful.len(), usize::from(run));
+        assert_eq!(t.b.game.this_turn.successful.len(), usize::from(run));
         assert_eq!(t.b.game.runner.credits, t.balance + 4);
     }
 }

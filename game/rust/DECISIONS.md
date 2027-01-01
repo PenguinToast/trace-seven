@@ -685,6 +685,15 @@ Only accepting the toll commits its price. A copied ability identifies
 both the card in play and the printing that supplies the instruction.
 Neither a unique button nor a matching price establishes that identity.
 
+[Runner install quotes](rules/src/runner/install.rs) distinguish a
+proposal from a charge. A host, a discount, a review of installed
+programs or the choice of X can still change a proposal. The signed
+offer retains the estimate, including one Smart may accept immediately.
+Only a fixed charge belongs in the selected price and the replay move.
+A search or replacement can delay collection after that price is fixed.
+An explicit zero is a fixed price too. Historical imports still check
+the amount they quoted at the original step.
+
 [Portable steps](server/src/native/matches/puzzles/solution/menu.rs)
 can carry these exact terms. A previously omitted amount in an older
 script remains unspecified. When demonstrating a solution, derive the
@@ -764,6 +773,16 @@ payment purpose. Check only the recorded version, even when a v2 proof
 fails. Publish the readers before writing new proofs or selectors.
 
 ## Portable puzzles
+
+An exact activation uses the [same contract](rules/src/terms/offer.rs)
+as a live offer and its funding proof. The [printed ability](cards/src/ability.rs)
+defines what it captures before payment. Prāna Condenser costs the same
+two clicks at one and two power, but those activations deal different
+damage. The [portable selector](server/src/native/matches/puzzles/solution/menu/identity.rs)
+keeps that distinction, translating a lending copy and its host to
+locations visible to the author. It treats a full break as the underlying
+activation with the same rows. A Runner install selector distinguishes a
+proposal from a charge even when both amounts are equal.
 
 An exact card answer binds the same branch as live play. Replace physical
 subjects with the author's visible print and slot, and reject a recording

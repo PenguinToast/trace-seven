@@ -37,14 +37,14 @@ fn operation_and_agenda_share_a_single_income_offer_even_after_a_decline() {
     let office = agenda(&mut g, "offworld_office");
     // Income from the basic click is not printed income.
     g.apply(Action::Credit).unwrap();
-    assert!(!g.agenda_op_credit);
+    assert!(!g.this_turn.agenda_op_credit);
     g.apply(Action::Continue).unwrap();
     g.apply(Action::Continue).unwrap();
     let grip = g.corp.hand.len();
     play(&mut g, "hedge_fund");
     let mut g = restore(&g);
     g.apply(Action::Answer(false)).unwrap();
-    assert!(g.agenda_op_credit);
+    assert!(g.this_turn.agenda_op_credit);
     assert_eq!(g.corp.hand.len(), grip - 1);
     g.apply(Action::Score(office)).unwrap();
     assert!(g.prompt.is_none());

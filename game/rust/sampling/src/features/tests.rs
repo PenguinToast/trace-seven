@@ -198,7 +198,7 @@ fn choose(g: &mut Game, accept: impl Fn(&Action) -> bool) {
 fn name_actions_use_the_full_catalog_even_for_unregistered_prints() {
     let mut g = fixture(Corp);
     g.runner.points = 3;
-    g.successful_last_turn = true;
+    g.last_runner.successful.ensure_total(1);
     g.corp.hand[0].id = id("complete_image").unwrap();
     let source = g.corp.hand[0].uid;
     choose(&mut g, |a| matches!(a,Action::Play{uid,..} if *uid==source));

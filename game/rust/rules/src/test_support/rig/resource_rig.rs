@@ -500,7 +500,7 @@ fn the_corp_only_gets_a_veto_after_the_runner_spends_both_counters() {
         // should count this as a Runner trash or consume its first opportunity.
         assert_eq!(installed(&b, "solidarity_badge").unwrap().power, 0);
         assert_eq!(b.game.corp.identity.power, 0);
-        assert!(!b.game.trashed_corp_this_turn);
+        assert!(!b.game.this_turn.trashed_corp);
     }
 }
 
@@ -569,14 +569,17 @@ fn the_second_hosted_program_installs_and_the_rest_are_trashed() {
 fn the_installation_turn_draw_resolves_at_the_end_of_the_turn() {
     let mut b = deal(&[], &["the_class_act"], json!({}));
     play(&mut b, "the_class_act");
-    b.game.runner_state.mark = Some("archives".into());
+    b.game.runner_state.this_turn.mark = Some("archives".into());
     end_runner(&mut b);
     until(&mut b, |b| b.offers().iter().any(|a| a["kind"] == "select"));
     let mut b = b.reopen();
-    assert_eq!(b.game.runner_state.mark.as_deref(), Some("archives"));
+    assert_eq!(
+        b.game.runner_state.this_turn.mark.as_deref(),
+        Some("archives")
+    );
     b.card("sure_gamble");
     ready(&mut b, Corp);
-    assert!(b.game.runner_state.mark.is_none());
+    assert!(b.game.runner_state.this_turn.mark.is_none());
     ready(&mut b, Runner);
     assert_eq!(b.game.runner.hand.len(), 8);
 }

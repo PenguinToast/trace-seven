@@ -37,11 +37,11 @@ impl Game {
     }
 
     pub(crate) fn steal_restricted(&self) -> bool {
-        self.stolen_this_turn && self.steal_allowance() == Some(Modifier::OneStealPerTurn)
+        self.this_turn.stole && self.steal_allowance() == Some(Modifier::OneStealPerTurn)
     }
 
     pub(crate) fn steal_restricted_outside_archives(&self) -> bool {
-        self.stolen_outside_archives
+        self.this_turn.stolen_outside_archives
             && self.steal_allowance() == Some(Modifier::OneNonArchivesStealPerTurn)
     }
 }

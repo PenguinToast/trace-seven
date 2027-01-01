@@ -49,7 +49,7 @@ pub(super) fn restore(
                     .as_i64(),
                 Some(1)
             );
-            g.ran_last_turn = true;
+            g.last_runner.attempted = true;
             return instructions::resume(g, seed, pos, record);
         }
         "off-run" => {

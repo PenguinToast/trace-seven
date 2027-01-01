@@ -123,7 +123,7 @@ pub fn tags(g: &Game) -> u16 {
 }
 
 pub(crate) fn first_threat(g: &Game) -> bool {
-    let state = &g.runner_state;
+    let state = &g.runner_state.this_turn;
     match current(g) {
         Some(Window::Tags) => {
             state.tag_attempts == 1 && state.damage_attempts & super::attempt_bit(Damage::Net) == 0
@@ -349,7 +349,7 @@ mod tests {
         let mut g = table();
         install(&mut g, "ice_wall");
         let shield = install(&mut g, "lucky_charm");
-        g.successful.push("hq".into());
+        g.this_turn.successful.push("hq".into());
         g.begin_recording();
         g.apply(Action::Run("hq".into())).unwrap();
         ready(&mut g, RemoveToContinue);

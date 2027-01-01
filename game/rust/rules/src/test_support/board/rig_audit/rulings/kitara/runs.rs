@@ -251,7 +251,7 @@ fn rehosting_gebrselassie_expires_only_the_extended_bonus_and_never_restores_it(
     let a = put(&mut b, "corroder");
     let c = put(&mut b, "mimic");
     attach(&mut b, hw, a);
-    b.game.runner_state.turn_strength.push((a, 2));
+    b.game.runner_state.turn_effects.strength.push((a, 2));
     let base = strength(&b, a);
     start_run(&mut b, "rd");
     run::boost(&mut b.game, a, 3);

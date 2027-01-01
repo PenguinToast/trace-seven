@@ -92,13 +92,13 @@ fn each_mark_source_selects_exactly_one_central_only_on_the_runner_turn() {
         b.game.begin_turn(Corp).unwrap();
         settle(&mut b);
         finish(&mut b);
-        assert!(b.game.runner_state.mark.is_none(), "{name}");
+        assert!(b.game.runner_state.this_turn.mark.is_none(), "{name}");
         b.game.begin_turn(Runner).unwrap();
         settle(&mut b);
         finish(&mut b);
         assert!(
             matches!(
-                b.game.runner_state.mark.as_deref(),
+                b.game.runner_state.this_turn.mark.as_deref(),
                 Some("hq" | "rd" | "archives")
             ),
             "{name}"
@@ -114,7 +114,7 @@ fn backstitching_bypasses_the_shared_mark_for_the_info_bounty() {
     rig(&mut b, "info_bounty");
     start(&mut b);
     finish(&mut b);
-    let site = b.game.runner_state.mark.clone().unwrap();
+    let site = b.game.runner_state.this_turn.mark.clone().unwrap();
     assert!(matches!(site.as_str(), "hq" | "rd" | "archives"));
     live(&mut b, "palisade", &site);
     finish(&mut b);
@@ -123,7 +123,7 @@ fn backstitching_bypasses_the_shared_mark_for_the_info_bounty() {
     yes(&mut b);
     finish(&mut b);
     assert!(has(&b.game.runner.discard, p));
-    assert_eq!(b.game.successful.servers(), [site]);
+    assert_eq!(b.game.this_turn.successful.servers(), [site]);
     assert_eq!(b.game.runner.credits, 32);
 }
 
@@ -301,8 +301,8 @@ fn five_failed_runs_cash_out_side_hustle_and_draw_a_card() {
         run::start(&mut b.game, "hq", None, trace7_cards::Run::ANY).unwrap();
         settle(&mut b);
         finish(&mut b);
-        assert_eq!(b.game.ran.len(), count);
-        assert!(b.game.successful.is_empty());
+        assert_eq!(b.game.this_turn.ran.len(), count);
+        assert!(b.game.this_turn.successful.is_empty());
         if count == 4 {
             assert_eq!(piece(&b, source).credits, 5);
             assert_eq!(b.game.runner.credits, 30);
@@ -368,5 +368,5 @@ fn arruaceiras_can_weaken_then_trash_the_barrier_in_one_encounter() {
     assert_eq!((b.game.runner.tags, b.game.runner.credits), (1, 28));
     assert!(has(&b.game.runner.discard, crew));
     assert!(has(&b.game.corp.discard, wall));
-    assert_eq!(b.game.successful.servers(), ["hq"]);
+    assert_eq!(b.game.this_turn.successful.servers(), ["hq"]);
 }

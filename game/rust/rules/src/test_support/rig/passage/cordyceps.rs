@@ -62,7 +62,14 @@ fn attack(ice: Value, seen: bool, extra: bool, shared: bool) -> (Board, Slot) {
         }
         b.pass();
     }
-    assert!(b.game.successful.servers().iter().any(|id| id == "hq"));
+    assert!(
+        b.game
+            .this_turn
+            .successful
+            .servers()
+            .iter()
+            .any(|id| id == "hq")
+    );
     (b, slot)
 }
 

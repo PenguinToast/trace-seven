@@ -30,7 +30,11 @@ fn femme_and_cyberfeeder_bypass_tollbooth_only_with_both_original_installations(
         g.runner.credits = 0;
         approach(&mut g, "hq");
         drive(&mut g, ended, |_, m| prefer(m, Answer(true)));
-        assert_eq!(!g.successful.is_empty(), reinstall == "none", "{reinstall}");
+        assert_eq!(
+            !g.this_turn.successful.is_empty(),
+            reinstall == "none",
+            "{reinstall}"
+        );
     }
 }
 
@@ -44,7 +48,7 @@ fn tollbooth_requires_full_payment_and_inside_job_skips_tollbooth_or_funhouse() 
         approach(&mut g, "hq");
         drive(&mut g, ended, |_, _| None);
         assert_eq!(g.runner.credits, if n < 3 { n } else { n - 3 });
-        assert!(g.successful.is_empty());
+        assert!(g.this_turn.successful.is_empty());
     }
     for print in ["tollbooth", "funhouse"] {
         let mut g = table();
@@ -56,7 +60,7 @@ fn tollbooth_requires_full_payment_and_inside_job_skips_tollbooth_or_funhouse() 
             30 - id("inside_job").unwrap().card().cost.unwrap()
         );
         assert_eq!(g.runner.tags, 0);
-        assert!(!g.successful.is_empty());
+        assert!(!g.this_turn.successful.is_empty());
     }
 }
 

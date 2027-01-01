@@ -112,7 +112,7 @@ fn a_mandatory_draw_moves_one_known_print_into_hq_and_leaves_the_other_on_top() 
     let mut p = position(&["r_d_interface"]);
     breach(&mut p);
     p.game.turn += 1;
-    p.game.successful.clear();
+    p.game.this_turn.successful.clear();
     p.game.draw(Corp, 1).unwrap();
     read(&mut p);
     assert_eq!(p.memory.known_hand(), [id("ice_wall").unwrap()]);

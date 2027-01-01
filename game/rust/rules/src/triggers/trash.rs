@@ -40,9 +40,9 @@ impl Game {
         let mut instructions = Vec::new();
         if actor == Side::Runner {
             let first = installed.is_some()
-                && self.runner_state.trashed_installed_corp != Some(self.serial);
+                && self.runner_state.this_turn.trashed_installed_corp != Some(self.serial);
             if first {
-                self.runner_state.trashed_installed_corp = Some(self.serial);
+                self.runner_state.this_turn.trashed_installed_corp = Some(self.serial);
             }
             self.observe_runner_trash(uid, origin, content, first, &mut instructions);
         }
@@ -105,7 +105,7 @@ impl Game {
         instructions: &mut Vec<CorpInstruction>,
     ) {
         use Event::*;
-        let first = !self.trashed_corp_this_turn;
+        let first = !self.this_turn.trashed_corp;
         let local = origin.and_then(|id| self.server(id));
         // Intrinsic trash abilities precede the active sources. An ordinary
         // observer of its own departure follows the other active sources.
@@ -150,7 +150,7 @@ impl Game {
             for (eligible, event) in [
                 (first, FirstCorpCardTrashedByRunner),
                 (first_installed, FirstInstalledCorpTrash),
-                (first && !self.stolen_this_turn, FirstInterference),
+                (first && !self.this_turn.stole, FirstInterference),
                 (here, RunnerTrashBatchHere),
                 (here && content, RunnerTrashedContentHere),
                 (true, CorpCardTrashedByRunner),

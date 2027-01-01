@@ -120,7 +120,7 @@ fn granted_doubles_and_triples_still_charge_each_additional_click() {
         for &print in names {
             let mut b = fixture();
             b.game.runner.tags = 2;
-            b.game.stolen_last_turn = true;
+            b.game.last_runner.stole = true;
             for _ in 0..3 {
                 hand(&mut b, "sure_gamble");
             }
@@ -165,10 +165,9 @@ fn terminal_operations_end_the_phase_after_resolution_even_when_hosted_or_remove
         install(&mut b, "project_atlas", "new");
         scored(&mut b, Runner, "priority_requisition");
         b.game.corp.credits = 30;
-        b.game.ran_last_turn = true;
-        b.game.successful_last_turn = true;
-        b.game.stolen_last_turn = true;
-        b.game.interference_last_turn = true;
+        b.game.last_runner.attempted = true;
+        b.game.last_runner.successful.ensure_total(1);
+        b.game.last_runner.stole = true;
         let op = hand(&mut b, print);
         granted(&mut b, op, &[]);
         assert!(

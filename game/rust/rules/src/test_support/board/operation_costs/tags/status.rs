@@ -181,7 +181,7 @@ fn play_forecast_rechecks_success_responses_at_the_projected_threat() {
     use crate::play::PlayForecast;
     let mut b = fixture();
     let d = crate::definition(id("measured_response").unwrap()).unwrap();
-    b.game.successful_last_turn = true;
+    b.game.last_runner.successful.ensure_total(1);
     for points in [3, 4, 5] {
         b.game.runner.points = points;
         assert_eq!(
@@ -190,6 +190,6 @@ fn play_forecast_rechecks_success_responses_at_the_projected_threat() {
         );
         assert_eq!(b.game.unmet_requirement(d).is_none(), points >= 4);
     }
-    b.game.successful_last_turn = false;
+    b.game.last_runner.successful.clear();
     assert!(b.game.unmet_requirement(d).is_some());
 }

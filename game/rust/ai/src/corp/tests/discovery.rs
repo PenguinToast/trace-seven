@@ -213,7 +213,7 @@ fn failed_conditions_or_resources_prevent_a_mixed_fast_score() {
             t.add("nanomanagement");
         }
         if block == "lastRun" {
-            t.game.successful_last_turn = true;
+            t.game.last_runner.successful.ensure_total(1);
         }
         if block == "clot" {
             t.rig("clot");

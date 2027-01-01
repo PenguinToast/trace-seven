@@ -22,7 +22,12 @@ fn activate(b: &mut Board, print: &str) {
     ability(b, print);
 }
 fn reached(b: &Board, site: &str) -> bool {
-    b.game.successful.servers().iter().any(|s| s == site)
+    b.game
+        .this_turn
+        .successful
+        .servers()
+        .iter()
+        .any(|s| s == site)
 }
 fn access(b: &mut Board) {
     until(b, |b| b.offers().iter().any(|a| a["access"].is_string()));
@@ -392,7 +397,7 @@ fn the_second_red_team_offer_excludes_the_already_run_central() {
 fn breaching_the_mark_pays_separately_from_the_successful_turn_end_bonus() {
     let mut b = deal(&["info_bounty", "grifter"], &[], json!({}));
     ready(&mut b, Runner);
-    let mark = b.game.runner_state.mark.clone().unwrap();
+    let mark = b.game.runner_state.this_turn.mark.clone().unwrap();
     b.run(&mark);
     ready(&mut b, Runner);
     assert_eq!(b.game.runner.credits, 22);

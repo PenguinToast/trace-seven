@@ -23,7 +23,7 @@ fn paywall_charges_on_encounter_before_collecting_the_toll() {
         g.runner.credits = pool;
         run_hq(&mut g);
         assert_eq!(g.runner.credits, 0);
-        assert_eq!(g.successful.len(), usize::from(pool == 2));
+        assert_eq!(g.this_turn.successful.len(), usize::from(pool == 2));
     }
 }
 
@@ -138,7 +138,7 @@ fn pulse_and_echo_count_rezzed_harmonics_before_the_inner_stop() {
     assert_eq!(g.runner.credits, 28);
     assert_eq!(g.runner.clicks, 2);
     assert_eq!(encounters, 2);
-    assert!(g.successful.is_empty());
+    assert!(g.this_turn.successful.is_empty());
 }
 
 #[test]
@@ -148,7 +148,7 @@ fn mic_takes_the_last_two_clicks_before_ending_the_run() {
     g.runner.clicks = 2;
     run_hq(&mut g);
     assert_eq!(g.runner.clicks, 0);
-    assert!(g.successful.is_empty());
+    assert!(g.this_turn.successful.is_empty());
 }
 
 #[test]
@@ -160,7 +160,7 @@ fn grubber_only_gives_bad_publicity_on_a_central_and_both_tolls_can_be_paid() {
     assert_eq!(g.bad_pub, 1);
     g.runner.credits = 5;
     run_hq(&mut g);
-    assert_eq!(g.successful.len(), 1);
+    assert_eq!(g.this_turn.successful.len(), 1);
     assert_eq!(g.runner.credits, 0);
 }
 
@@ -178,7 +178,7 @@ fn loot_box_neither_pays_out_nor_leaves_play_if_the_toll_is_refused() {
             })
             .cloned()
     });
-    assert!(g.successful.is_empty());
+    assert!(g.this_turn.successful.is_empty());
     assert!(in_pile(&g.server("hq").unwrap().ice, ice));
     assert_eq!(g.corp.credits, 30);
     assert!(g.runner.hand.is_empty());
@@ -216,7 +216,7 @@ fn airbladex_only_interrupts_the_active_encounter_ability() {
                 "{ice} threat {points}"
             );
             assert_eq!(g.runner.clicks, 4);
-            assert_eq!(g.successful.servers(), ["hq"]);
+            assert_eq!(g.this_turn.successful.servers(), ["hq"]);
         }
     }
 }
@@ -237,7 +237,7 @@ fn lamplighter_ends_the_run_with_its_own_tag_then_leaves_only_the_scored_server(
     g.runner.credits = 2;
     through(&mut g, &remote, |_, _| None);
     assert_eq!(g.runner.tags, 1);
-    assert!(g.successful.is_empty());
+    assert!(g.this_turn.successful.is_empty());
     g.active = Corp;
     g.piece_mut(agenda).unwrap().advancement = 4;
     g.after_action().unwrap();
@@ -336,7 +336,7 @@ fn lionsmane_charges_for_the_second_hit_and_allows_jacking_out_before_the_third(
     });
     assert_eq!(g.runner.hand.len(), 1);
     assert_eq!(g.runner.credits, 27);
-    assert!(g.successful.is_empty());
+    assert!(g.this_turn.successful.is_empty());
 }
 
 #[test]
@@ -357,5 +357,5 @@ fn envelopment_loses_a_stop_only_on_corp_turns_and_trashes_itself_when_empty() {
     }
     run_hq(&mut g);
     assert!(in_pile(&g.corp.discard, ice));
-    assert_eq!(g.successful.len(), 1);
+    assert_eq!(g.this_turn.successful.len(), 1);
 }

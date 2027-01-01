@@ -40,7 +40,7 @@ fn the_katorga_run_needs_no_heap_card_and_cannot_recur_itself() {
     ruling!(katorga_breakout);
     let mut b = fixture(Runner);
     let source = cast(&mut b, "katorga_breakout", &[]);
-    assert_eq!(b.game.successful.len(), 1);
+    assert_eq!(b.game.this_turn.successful.len(), 1);
     assert_eq!(b.game.runner.discard.len(), 1);
     assert!(has(&b.game.runner.discard, source));
     assert!(b.game.runner.hand.is_empty());
@@ -112,10 +112,13 @@ fn the_first_encounter_uses_up_bankhar_even_when_bypassed_and_the_damage_belongs
             b.run("hq");
             complete(&mut b, &[]);
         }
-        assert!(b.game.successful.is_empty());
+        assert!(b.game.this_turn.successful.is_empty());
         assert_eq!(b.game.runner.hand.len(), usize::from(bypass));
         if !bypass {
-            assert_eq!(b.game.runner_state.damaged_by_corp, Some(b.game.serial));
+            assert_eq!(
+                b.game.runner_state.this_turn.damaged_by_corp,
+                Some(b.game.serial)
+            );
         }
         assert!(!marked(&b, Runner));
         b.run("hq");
@@ -143,7 +146,7 @@ fn the_off_server_wall_in_a_nested_encounter_still_deals_damage_instead_of_endin
         let bid = i16::from(b.game.side == Corp);
         step(&mut b, &[Card(wall), Number(bid), Answer(true)]);
     }
-    assert_eq!(b.game.runner_state.encounter_count, 2);
+    assert_eq!(b.game.runner_state.this_turn.encounter_count, 2);
     assert!(successful(&b, "hq"));
     assert!(b.game.runner.hand.is_empty());
 }
@@ -191,11 +194,11 @@ fn a_replaced_first_marked_breach_does_not_pay_info_bounty() {
     let bank = put(&mut b, "security_testing");
     start(&mut b);
     complete(&mut b, &[Site("hq"), Answer(true)]);
-    b.game.runner_state.mark = Some("hq".into());
+    b.game.runner_state.this_turn.mark = Some("hq".into());
     b.run("hq");
     complete(&mut b, &[Card(bank), Answer(true)]);
     assert_eq!(b.game.runner.credits, 22);
-    assert!(b.game.breached.is_empty());
+    assert!(b.game.this_turn.breached.is_empty());
 }
 
 // Borealis:518
@@ -219,7 +222,7 @@ fn a_scored_nonagenda_does_not_enable_distributed_tracing() {
     breach(&mut b, Central::Hq, &[Branch(true)]);
     assert!(has(&b.game.runner.scored, card));
     action(&mut b, Corp);
-    b.game.stolen_last_turn = b.game.stolen_this_turn;
+    b.game.last_runner.stole = b.game.this_turn.stole;
     let op = hand(&mut b, "distributed_tracing");
     assert!(!playable(&b, op));
 }
@@ -306,7 +309,7 @@ fn a_granted_subroutine_survives_zato_while_the_departed_ice_drops_out_of_play()
     b.choose_index(0, None);
     complete(&mut b, &[Answer(true)]);
     assert!(has(&b.game.corp.discard, ice));
-    assert!(b.game.successful.is_empty());
+    assert!(b.game.this_turn.successful.is_empty());
 }
 
 // Borealis:679

@@ -15,7 +15,7 @@ fn install_program(b: &mut Board, target: Uid, host: Uid) {
 fn change_to_corp(b: &mut Board) {
     action(b, Corp);
     b.game.corp.clicks = 3;
-    b.game.acted = false;
+    b.game.this_turn.acted = false;
 }
 
 // Legacy:998
@@ -228,7 +228,7 @@ fn keros_distinguishes_corp_derez_from_an_emergency_shutdown() {
     assert!(!piece(&b, wall).rezzed);
     assert_eq!(b.game.runner.credits, 30);
     b.game.rez(wall, 0).unwrap();
-    b.game.successful = ["hq".into()].into();
+    b.game.this_turn.successful = ["hq".into()].into();
     cast(&mut b, "emergency_shutdown", &[Card(wall)]);
     assert_eq!(b.game.runner.credits, 32);
 }
@@ -320,7 +320,7 @@ fn moose_can_remove_a_program_sold_at_the_same_turn_start() {
 fn mining_accident_forces_bad_publicity_with_less_than_five_credits() {
     ruling!(mining_accident);
     let mut b = runner_board();
-    b.game.successful = ["rd".into()].into();
+    b.game.this_turn.successful = ["rd".into()].into();
     b.game.corp.credits = 4;
     cast(&mut b, "mining_accident", &[Answer(true), Branch(true)]);
     assert_eq!((b.game.bad_pub, b.game.corp.credits), (1, 4));
@@ -339,7 +339,7 @@ fn femme_installed_during_the_encounter_cannot_use_its_own_encounter_trigger() {
         &[Site("hq"), Card(femme), Card(wall), Branch(true)],
     );
     assert!(has(&b.game.runner.discard, femme));
-    assert!(b.game.successful.is_empty());
+    assert!(b.game.this_turn.successful.is_empty());
 }
 
 // Legacy:1163
@@ -463,7 +463,7 @@ fn avoiding_the_credit_kiting_tag_preserves_the_installed_program() {
     let mut b = runner_board();
     let decoy = put(&mut b, "decoy");
     let target = hand(&mut b, "gordian_blade");
-    b.game.successful = ["hq".into()].into();
+    b.game.this_turn.successful = ["hq".into()].into();
     cast(
         &mut b,
         "credit_kiting",

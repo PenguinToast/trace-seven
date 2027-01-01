@@ -201,7 +201,7 @@ fn mycoweb_separates_both_copied_arrows_without_ending_a_nonexistent_run() {
 #[test]
 fn lucky_charm_prevents_only_the_first_of_two_identical_end_the_run_rows() {
     let mut b = face("pharos", json!(["lucky_charm"]), 5, STARTER);
-    b.game.successful.push("hq".into());
+    b.game.this_turn.successful.push("hq".into());
     through(&mut b, |b| b.offers().iter().any(|o| o["answer"] == true));
     let pending = result(&b);
     let hit = &pending["rows"][1];

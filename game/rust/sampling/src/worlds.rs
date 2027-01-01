@@ -169,19 +169,23 @@ fn known(f: &Card, e: &Evidence) -> Option<Option<PrintId>> {
     Some(revealed)
 }
 /// The registration follows the physical child, never the controlling
-/// seat of its host. The current simulator binds one level of attachments.
+/// seat of its host. Only installed copies can host further attachments.
 /// Reject incomplete observations before drawing any missing identities.
 pub(crate) fn sleeve(slot: &simulation::Attachment<'_>, viewer: Side) -> Option<Side> {
     let child = slot.card;
     let side = child.hosted_side?;
-    if !child.hosted.is_empty()
-        || !child.held.is_empty()
+    if (!slot.installed && (!child.hosted.is_empty() || !child.held.is_empty()))
         || child.uid.is_empty()
-        || child.seen_id.is_some()
+        || child.seen_id.is_some_and(|id| {
+            !slot.installed
+                || side != Side::Corp
+                || viewer != Side::Runner
+                || id.card().side != side
+                || child.id.is_some()
+        })
         || child.id.is_some_and(|id| id.card().side != side)
         || child.id.is_none()
-            && (slot.installed
-                || side == viewer
+            && (side == viewer
                 || child.hosted_condition.is_some()
                 || child.orientation != Some(trace7_rules::observation::Orientation::Facedown))
     {
@@ -197,6 +201,7 @@ struct Remaining<'a> {
 
 fn remaining<'a>(v: &'a Observation, e: &Evidence, lists: [&List; 2]) -> Option<Remaining<'a>> {
     if v.side != v.active
+        || v.continuation.is_none()
         || v.phase != "action"
         || v.offers.is_empty()
         || v.run.is_some()
@@ -252,7 +257,7 @@ fn remaining<'a>(v: &'a Observation, e: &Evidence, lists: [&List; 2]) -> Option<
     let mut hidden = [vec![], vec![]];
     for attachment in v.attachments() {
         let side = sleeve(&attachment, v.side)?;
-        if let Some(id) = attachment.card.id {
+        if let Some(id) = attachment.card.id.or(attachment.card.seen_id) {
             reserve(&mut pool, id, side)?;
         } else {
             hidden[side as usize].push(attachment);
@@ -272,7 +277,7 @@ fn remaining<'a>(v: &'a Observation, e: &Evidence, lists: [&List; 2]) -> Option<
     for (slots, available) in hidden.iter_mut().zip(&pool) {
         if slots.len() > 1 {
             slots.sort_by_cached_key(|slot| {
-                available.iter().filter(|&&id| slot.can_store(id)).count()
+                available.iter().filter(|&&id| slot.permits(id)).count()
             });
         }
     }
@@ -372,7 +377,7 @@ fn sample(
         // Reserve constrained backs before filling anonymous hand and
         // discard slots. Each assignment uses only the shuffled surplus.
         for slot in &remaining.hidden[i] {
-            let hypothesis = take(&mut pool[i], |id| slot.can_store(id))?;
+            let hypothesis = take(&mut pool[i], |id| slot.permits(id))?;
             if held.insert(slot.card.uid.clone(), hypothesis).is_some() {
                 return None;
             }
@@ -434,7 +439,11 @@ fn sample(
     if pool[0].len() as i64 != v.corp.deck || pool[1].len() as i64 != v.runner.deck {
         return None;
     }
+    let choices = v.unrevealed_centrals();
+    let central =
+        (!choices.is_empty()).then(|| choices[(rng.uniform() * choices.len() as f64) as usize]);
     Some(Deal {
+        central,
         held,
         rig,
         servers,

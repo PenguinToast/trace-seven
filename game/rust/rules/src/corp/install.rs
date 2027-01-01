@@ -9,6 +9,38 @@ use trace7_cards::{orders::InstallSite, selection::Site};
 #[cfg(test)]
 mod tests;
 
+/// Check the incoming face against the kind of installation the host
+/// supports. Eligibility to *start* an install additionally requires a
+/// live host and an available slot.
+pub(crate) fn host_permits(
+    rule: &cards::Definition,
+    incoming: PrintId,
+    has_type: impl Fn(&'static str) -> bool,
+    occupied: impl Fn() -> usize,
+) -> bool {
+    let face = incoming.card();
+    rule.modifiers.iter().any(|m| match *m {
+        cards::Modifier::HostIceSubtype(required) => face.kind == Kind::Ice && has_type(required),
+        cards::Modifier::HostAssets {
+            limit,
+            allow_agendas,
+            allow_restricted,
+            ..
+        } => {
+            let allowed = match face.kind {
+                Kind::Agenda => allow_agendas,
+                Kind::Asset => {
+                    allow_restricted
+                        || !(face.has_subtype("ambush") || face.has_subtype("executive"))
+                }
+                _ => false,
+            };
+            allowed && occupied() < usize::from(limit)
+        }
+        _ => false,
+    })
+}
+
 /// These instructions name a server relative to an installation. The
 /// reference belongs to the instruction, never to the next occupant of a
 /// slot. A card-dependent follow-up such as a free rez remains separate.
@@ -160,6 +192,22 @@ pub(crate) fn fits(p: &Piece, site: &str) -> bool {
             || !(exclusive(kind)
                 || definition(p.id)
                     .is_some_and(|d| d.modifiers.contains(&cards::Modifier::RemoteOnly))))
+}
+
+impl crate::Server {
+    /// A relocation has no optional trash step. Check the location after
+    /// the outgoing card leaves, ignoring the mover at its previous slot.
+    pub(crate) fn accepts(&self, incoming: &Piece, outgoing: Option<crate::state::Slot>) -> bool {
+        let ice = outgoing.is_some_and(crate::state::Slot::protecting);
+        ice == (incoming.id.card().kind == Kind::Ice)
+            && fits(incoming, &self.id)
+            && (ice
+                || self.root_cards().all(|p| {
+                    p.uid == incoming.uid
+                        || outgoing.is_some_and(|slot| p.uid == self.at(slot).uid)
+                        || !Replacement::required(incoming.id.card(), p.id.card())
+                }))
+    }
 }
 
 impl Replacement {
@@ -510,23 +558,28 @@ impl Placement {
     /// occurrence. Collect observers after placement, before resolving any
     /// of them, so the same copy and event parent survive an interruption.
     fn installation_window(&self, g: &mut Game) -> Result<()> {
-        use crate::triggers::CorpInstruction;
+        use crate::{state::Slot, triggers::CorpInstruction};
         use Event::*;
         let subject = Some(self.uid);
         let ice = g
             .piece(self.uid)
             .is_some_and(|p| p.id.card().kind == Kind::Ice);
-        let remote = !run::central(&self.server);
-        let first_root = !ice && g.installed_roots.is_empty();
+        // Hosted cards count as installations, including ice. Only direct
+        // slots can consume a root or protecting-server occurrence.
+        let slot = g.server(&self.server).and_then(|s| s.slot(self.uid));
+        let root = matches!(slot, Some(Slot::Root(_)));
+        let remote = slot.is_some() && !run::central(&self.server);
+        let first_root = root && g.this_turn.installed_roots.is_empty();
         let first = !g.corp_installed_this_turn();
-        let local = if ice {
-            g.installed_ice = true;
-            Some(IceInstalledHere)
-        } else if !g.installed_roots.contains(&self.server) {
-            g.installed_roots.push(self.server.clone());
-            Some(FirstRootInstallHere)
-        } else {
-            None
+        g.this_turn.installed_ice |= ice;
+        g.this_turn.installed_hosted |= slot.is_none();
+        let local = match slot {
+            Some(Slot::Protecting(_)) => Some(IceInstalledHere),
+            Some(Slot::Root(_)) if !g.this_turn.installed_roots.contains(&self.server) => {
+                g.this_turn.installed_roots.push(self.server.clone());
+                Some(FirstRootInstallHere)
+            }
+            _ => None,
         };
 
         let mut corp = Vec::new();
@@ -544,13 +597,10 @@ impl Placement {
                 corp.push(self.identity_reaction(g, event)?);
             }
         }
-        let root = remote
-            && g.server(&self.server)
-                .is_some_and(|site| site.root_cards().any(|p| p.uid == self.uid));
         for event in [
             Some(CorpInstalled),
             self.created_remote.then_some(RemoteCreated),
-            root.then_some(RemoteRootInstalled),
+            (remote && root).then_some(RemoteRootInstalled),
             ice.then_some(IceInstalled),
         ]
         .into_iter()
@@ -591,7 +641,7 @@ impl Placement {
     pub(crate) fn react(self, g: &mut Game) -> Result<()> {
         self.installation_window(g)?;
         if self.from_hq {
-            g.installed_hq = true;
+            g.this_turn.installed_hq = true;
         } else {
             g.trigger(self.uid, Event::InstalledOutsideHq)?;
         }
@@ -665,11 +715,13 @@ impl Game {
     }
 
     pub(crate) fn corp_installed_this_turn(&self) -> bool {
-        self.installed_ice || !self.installed_roots.is_empty()
+        self.this_turn.installed_hosted
+            || self.this_turn.installed_ice
+            || !self.this_turn.installed_roots.is_empty()
     }
 
     fn free_ice_install(&self) -> bool {
-        !self.installed_ice
+        !self.this_turn.installed_ice
             && self
                 .agenda_modifiers()
                 .any(|(_, m)| m == cards::Modifier::FirstIceInstallFree)
@@ -687,43 +739,51 @@ impl Game {
     /// The same host restrictions apply when exchanging an installed piece
     /// of ice. An unrezzed installation uses only its printed subtypes.
     pub(crate) fn accepts_install(&self, host: &Piece, incoming: &Piece) -> bool {
+        self.accepts_on_host(host, incoming, None)
+    }
+
+    /// A swap installs into the slot vacated by the outgoing child. Every
+    /// other child still counts against the live host's capacity.
+    pub(crate) fn accepts_on_host(
+        &self,
+        host: &Piece,
+        incoming: &Piece,
+        outgoing: Option<Uid>,
+    ) -> bool {
         self.rezzed_text(host).is_some_and(|rule| {
-            rule.modifiers.iter().any(|m| {
-                if let cards::Modifier::HostIceSubtype(subtype) = *m {
-                    return incoming.id.card().kind == Kind::Ice
-                        && if incoming.rezzed {
-                            self.ice_has_type(incoming, subtype)
-                        } else {
-                            incoming.id.card().has_subtype(subtype)
-                        };
-                }
-                let cards::Modifier::HostAssets {
-                    limit,
-                    allow_agendas,
-                    allow_restricted,
-                    ..
-                } = *m
-                else {
-                    return false;
-                };
-                let incoming = incoming.id.card();
-                match incoming.kind {
-                    Kind::Agenda if !allow_agendas => return false,
-                    Kind::Asset
-                        if !allow_restricted
-                            && (incoming.has_subtype("ambush")
-                                || incoming.has_subtype("executive")) =>
-                    {
-                        return false;
+            host_permits(
+                rule,
+                incoming.id,
+                |subtype| {
+                    if incoming.rezzed {
+                        self.ice_has_type(incoming, subtype)
+                    } else {
+                        incoming.id.card().has_subtype(subtype)
                     }
-                    Kind::Agenda | Kind::Asset => (),
-                    _ => return false,
-                }
-                self.corp_targets()
-                    .filter(|p| p.host == Some(host.uid))
-                    .count()
-                    < usize::from(limit)
-            })
+                },
+                || {
+                    self.corp_targets()
+                        .filter(|p| p.host == Some(host.uid) && Some(p.uid) != outgoing)
+                        .count()
+                },
+            )
+        })
+    }
+
+    /// A puzzle or proposal describes an existing installation. The
+    /// host may have become inactive since the card was installed.
+    pub(crate) fn existing_host(&self, host: &Piece, child: &Piece) -> bool {
+        definition(host.id).is_some_and(|rule| {
+            host_permits(
+                rule,
+                child.id,
+                |t| child.id.card().has_subtype(t),
+                || {
+                    self.corp_targets()
+                        .filter(|p| p.host == Some(host.uid))
+                        .count()
+                },
+            )
         })
     }
 
@@ -757,7 +817,7 @@ impl Game {
             .run
             .as_ref()
             .is_some_and(|r| r.run_effects().no_install)
-            || (self.installed_ice
+            || (self.this_turn.installed_ice
                 && p.id.card().kind == Kind::Ice
                 && self
                     .current_modifiers()
@@ -820,7 +880,7 @@ impl Game {
         if card.id.card().kind == Kind::Ice {
             site.ice.iter().all(|p| self.immune_to_trash(p))
         } else {
-            site.root.is_empty()
+            site.root_cards().next().is_none()
         }
     }
 

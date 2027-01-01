@@ -54,7 +54,7 @@ fn paid_ice_effects_can_end_the_run_under_a_subroutine_only_shield() {
     let g = t.game.trusted_game();
     assert_eq!(g.runner.credits, 28);
     assert!(g.corp.discard.iter().any(|p| p.uid == ice));
-    assert!(g.successful.is_empty());
+    assert!(g.this_turn.successful.is_empty());
     assert!(t.lines("corp").iter().any(|s|s=="Runner spends 2 credits · Banner · Event Horizon’s subroutines can’t end the run this encounter"),"{:?}",t.lines("corp"));
 }
 
@@ -332,7 +332,7 @@ fn satisfying_a_target_requirement_keeps_the_printed_batch_and_cost() {
             .is_none()
         );
         match source {
-            "tunnel_vision" => g.runner_state.mark = Some("hq".into()),
+            "tunnel_vision" => g.runner_state.this_turn.mark = Some("hq".into()),
             "umbrella" => {
                 let mut virus = g.runner.hand.remove(0);
                 virus.id = trace7_rules::id("botulus").unwrap();
@@ -378,7 +378,7 @@ fn each_printed_strength_gap_links_the_encounter_or_its_combined_pump() {
             g.rig[0].id = print;
             g.rig[0].virus = 1;
             g.rig[0].power = 1;
-            g.runner_state.mark = Some("hq".into());
+            g.runner_state.this_turn.mark = Some("hq".into());
             g.piece_mut(target).unwrap().virus = 1;
             if matches!(id, "living_mural" | "ika" | "knight") {
                 g.rig[0].host = Some(target);

@@ -426,8 +426,8 @@ impl Game {
     }
     fn attempted(&mut self, kind: Damage) -> bool {
         let bit = attempt_bit(kind);
-        let first = self.runner_state.damage_attempts & bit == 0;
-        self.runner_state.damage_attempts |= bit;
+        let first = self.runner_state.this_turn.damage_attempts & bit == 0;
+        self.runner_state.this_turn.damage_attempts |= bit;
         first
     }
 
@@ -775,13 +775,13 @@ impl Game {
         // the first *attempt*. A lethal hit must not reveal the grip.
         if pending.kind == Damage::Net
             && pending.remaining > 0
-            && self.runner_state.suffered_net != Some(self.serial)
+            && self.runner_state.this_turn.suffered_net != Some(self.serial)
             && definition(self.corp.identity.id).is_some_and(|d| {
                 d.modifiers
                     .contains(&trace7_cards::Modifier::ChooseFirstNet)
             })
         {
-            self.runner_state.suffered_net = Some(self.serial);
+            self.runner_state.this_turn.suffered_net = Some(self.serial);
             if pending.remaining <= self.runner.hand.len()
                 && !self.suppressed(self.corp.identity.uid)
             {
@@ -849,7 +849,7 @@ impl Game {
                 return Ok(());
             }
             if owner == Some(Side::Corp) {
-                self.runner_state.damaged_by_corp = Some(self.serial);
+                self.runner_state.this_turn.damaged_by_corp = Some(self.serial);
             }
             if let After::MatchingType { kind, amount } = pending.after
                 && report.trashed.iter().any(|id| id.card().kind == kind)
@@ -1495,7 +1495,7 @@ mod tests {
         g.side = Corp;
         g.corp.clicks = 3;
         g.runner.points = 3;
-        g.successful_last_turn = true;
+        g.last_runner.successful.ensure_total(1);
         g.corp.credits = 12;
         let operation = id("complete_image").unwrap();
         g.corp.hand[0].id = operation;

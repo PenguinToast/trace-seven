@@ -360,7 +360,8 @@ impl Game {
 
 pub(super) fn run_start(g: &mut Game) -> Result<()> {
     let first_rd = g.run.as_ref().is_some_and(|r| r.server == "rd")
-        && g.ran
+        && g.this_turn
+            .ran
             .servers()
             .iter()
             .filter(|s| s.as_str() == "rd")
@@ -371,7 +372,7 @@ pub(super) fn run_start(g: &mut Game) -> Result<()> {
             let triggered = |event| Trigger::new(g, p, event, None);
             triggered(Event::RunStarted)
                 .or_else(|| {
-                    if g.ran.len() == 1 {
+                    if g.this_turn.ran.len() == 1 {
                         triggered(Event::FirstRunStarted)
                     } else {
                         None
@@ -494,7 +495,7 @@ impl Game {
             .delayed
             .iter()
             .filter_map(|d| d.trigger(self, Event::DelayedTurnEnd, None));
-        let heap = (runner_turn && self.successful.len() >= 3 && !self.heap_locked())
+        let heap = (runner_turn && self.this_turn.successful.len() >= 3 && !self.heap_locked())
             .then_some(&self.runner.discard)
             .into_iter()
             .flatten()
@@ -502,7 +503,7 @@ impl Game {
         let rig = active(self).flat_map(move |p| {
             [
                 runner_turn.then_some(Event::DiscardEnded),
-                (runner_turn && self.trashed_corp_this_turn).then_some(Event::TurnEndedAfterTrash),
+                (runner_turn && self.this_turn.trashed_corp).then_some(Event::TurnEndedAfterTrash),
                 (p.used == Some(self.serial)).then_some(Event::CreditSpentTurnEnded),
                 (p.installed == self.serial).then_some(Event::InstallationTurnEnded),
             ]
@@ -511,6 +512,35 @@ impl Game {
             .filter_map(move |event| Trigger::new(self, p, event, None))
         });
         delayed.chain(heap).chain(rig)
+    }
+
+    /// A delayed choice of ice can react even after its event has left
+    /// play. Both the paid-window preview and the live rez see it.
+    pub(crate) fn runner_ice_rez_triggers(
+        &self,
+        ice: Uid,
+        first: bool,
+    ) -> impl Iterator<Item = Trigger> {
+        let installed = active(self).filter_map(move |p| {
+            let matching = |event| Trigger::new(self, p, event, Some(ice));
+            matching(Event::IceRezzed)
+                .or_else(|| first.then(|| matching(Event::FirstIceRezzed)).flatten())
+                .or_else(|| {
+                    (p.host == Some(ice))
+                        .then(|| matching(Event::HostRezzed))
+                        .flatten()
+                })
+        });
+        let chosen = self
+            .runner_state
+            .turn_effects
+            .rez_observers
+            .iter()
+            .filter(move |&&(_, target)| target == ice)
+            .filter_map(move |&(source, _)| {
+                Trigger::new(self, self.piece(source)?, Event::ChosenIceRezzed, Some(ice))
+            });
+        installed.chain(chosen)
     }
 }
 
@@ -524,28 +554,7 @@ pub(super) fn end_triggers(g: &mut Game) -> Result<()> {
 
 /// One physical rez is one simultaneous window, including first-rez cards.
 pub(crate) fn ice_rezzed(g: &mut Game, ice: Uid, first: bool) -> Result<()> {
-    if !g.runner_state.ice_rezzed_this_turn.contains(&ice) {
-        g.runner_state.ice_rezzed_this_turn.push(ice);
-    }
-    let mut pending: Vec<_> = active(g)
-        .filter_map(|p| {
-            let matching = |event| Trigger::new(g, p, event, Some(ice));
-            matching(Event::IceRezzed)
-                .or_else(|| first.then(|| matching(Event::FirstIceRezzed)).flatten())
-                .or_else(|| {
-                    (p.host == Some(ice))
-                        .then(|| matching(Event::HostRezzed))
-                        .flatten()
-                })
-        })
-        .collect();
-    for &(source, target) in &g.runner_state.rez_observers {
-        if target == ice
-            && let Some(event) = g.piece(source)
-        {
-            pending.extend(Trigger::new(g, event, Event::ChosenIceRezzed, Some(ice)));
-        }
-    }
+    let pending = g.runner_ice_rez_triggers(ice, first).collect();
     queue(g, pending)
 }
 
@@ -644,7 +653,7 @@ pub(crate) fn derezzed(g: &mut Game, uid: Uid, by_runner: bool) -> Result<()> {
     let first = by_runner
         && g.piece(uid)
             .is_some_and(|p| p.id.card().kind == crate::Kind::Ice)
-        && g.runner_state.derezzed_ice.replace(g.serial) != Some(g.serial);
+        && g.runner_state.this_turn.derezzed_ice.replace(g.serial) != Some(g.serial);
     let mut pending = Vec::new();
     for p in active(g) {
         if first {
@@ -876,7 +885,7 @@ pub(super) fn full_break(g: &mut Game, source: Option<Uid>, first_host: Option<U
                 .filter(|p| Some(p.uid) == r.ice)
         })
         .map(|p| p.uid)
-        .filter(|_| g.runner_state.outer_broken.replace(g.serial) != Some(g.serial));
+        .filter(|_| g.runner_state.this_turn.outer_broken.replace(g.serial) != Some(g.serial));
     let mut pending = Vec::new();
     if let Some(r) = &g.run
         && !r.break_history().matched_break
@@ -945,19 +954,20 @@ pub(super) fn installed(g: &mut Game, facts: Installation) -> Result<()> {
     } = facts;
     let p = g.rig.last().filter(|p| p.uid == uid).ok_or(INVALID)?;
     let virus = p.id.card().kind == crate::Kind::Program && p.id.card().has_subtype("virus");
-    let first_virus = virus && !std::mem::replace(&mut g.runner_state.installed_virus, true);
+    let first_virus =
+        virus && !std::mem::replace(&mut g.runner_state.this_turn.installed_virus, true);
     let equipment = matches!(
         p.id.card().kind,
         crate::Kind::Program | crate::Kind::Hardware
     );
     let from_heap = from == crate::Location::Discard;
     let companion = p.id.card().has_subtype("companion")
-        && g.runner_state.companion.replace(g.serial) != Some(g.serial);
+        && g.runner_state.this_turn.companion.replace(g.serial) != Some(g.serial);
     let from_grip = from == crate::Location::Hand;
     let first_grip_program = p.id.card().kind == crate::Kind::Program
         && from_grip
         && g.active == Runner
-        && g.runner_state.grip_program.replace(g.serial) != Some(g.serial);
+        && g.runner_state.this_turn.grip_program.replace(g.serial) != Some(g.serial);
     let technology = super::install::technology(p.id);
     let free = fee == 0 && !g.runner.deck.is_empty();
     let paid_print = p.id.card().cost.unwrap_or_default() > 0 && !g.runner_state.delayed.is_empty();
@@ -1064,7 +1074,7 @@ pub(super) fn installed(g: &mut Game, facts: Installation) -> Result<()> {
     let matched = g.chosen_type == Some(p.id.card().kind) && p.faceup;
     if p.id.card().kind == crate::Kind::Program
         && p.id.card().has_subtype("icebreaker")
-        && g.runner_state.played_run != Some(g.serial)
+        && g.runner_state.this_turn.played_run != Some(g.serial)
     {
         g.scored_reactions(Event::FirstRunOrBreaker, false)?;
     }
@@ -1083,7 +1093,7 @@ pub(super) fn installed(g: &mut Game, facts: Installation) -> Result<()> {
 /// Capture copies now. Installing a new observer during this event
 /// cannot make it eligible when the event leaves play.
 pub(crate) fn after_first_event(g: &mut Game, source: Uid) {
-    if !g.runner_state.event_played {
+    if !g.runner_state.this_turn.event_played {
         let triggers: Vec<_> = active(g)
             .filter_map(|p| Trigger::new(g, p, Event::AfterFirstEvent, Some(source)))
             .collect();
@@ -1101,11 +1111,12 @@ pub(crate) fn played(g: &mut Game, source: Uid) -> Result<()> {
     let run_event = g
         .piece(source)
         .is_some_and(|p| p.id.card().has_subtype("run"));
-    let first_run = run_event && g.runner_state.played_run.replace(g.serial) != Some(g.serial);
+    let first_run =
+        run_event && g.runner_state.this_turn.played_run.replace(g.serial) != Some(g.serial);
     if first_run {
         g.scored_reactions(Event::FirstRunOrBreaker, false)?;
     }
-    let first = !std::mem::replace(&mut g.runner_state.event_played, true);
+    let first = !std::mem::replace(&mut g.runner_state.this_turn.event_played, true);
     if first {
         g.trigger_current(crate::Side::Corp, Event::FirstEventPlayed)?;
     }
@@ -1196,25 +1207,27 @@ pub(crate) fn trash_reactions(g: &mut Game, start: usize, batch: TrashBatch<'_>)
     // Match the damage and every card it trashed in one timing window.
     // Record occurrences before matching so all observers see the same facts.
     if damage == Some(Damage::Meat) {
-        g.runner_state.suffered_meat = Some(g.serial);
+        g.runner_state.this_turn.suffered_meat = Some(g.serial);
     }
     let first_core = damage == Some(Damage::Core)
-        && g.runner_state.first_core.replace(g.serial) != Some(g.serial);
+        && g.runner_state.this_turn.first_core.replace(g.serial) != Some(g.serial);
     let genetics = if damage.is_some() {
-        g.runner_state.damage_hits = g.runner_state.damage_hits.saturating_add(1);
-        super::genetics(g, g.runner_state.damage_hits)
+        g.runner_state.this_turn.damage_hits =
+            g.runner_state.this_turn.damage_hits.saturating_add(1);
+        super::genetics(g, g.runner_state.this_turn.damage_hits)
     } else {
         false
     };
     let mut heap = g.runner.discard[start..].iter().peekable();
     let first = batch.movements().len() > 0
         && g.runner_state
+            .this_turn
             .first_trash
             .as_ref()
             .is_none_or(|(turn, _)| *turn != g.serial);
     if first {
         let cards = batch.movements().map(|(id, _)| id).collect();
-        g.runner_state.first_trash = Some((g.serial, cards));
+        g.runner_state.this_turn.first_trash = Some((g.serial, cards));
     }
     // Each occurrence matches the trashed card first, then its observers.
     // A once-per-batch observer follows the first card, not the entire batch.
@@ -1236,7 +1249,7 @@ pub(crate) fn trash_reactions(g: &mut Game, start: usize, batch: TrashBatch<'_>)
         if matches!(
             p.id.card().kind,
             crate::Kind::Hardware | crate::Kind::Program
-        ) && g.runner_state.equipment_trashed.replace(g.serial) != Some(g.serial)
+        ) && g.runner_state.this_turn.equipment_trashed.replace(g.serial) != Some(g.serial)
         {
             pending.extend(
                 active(g)
@@ -1246,8 +1259,8 @@ pub(crate) fn trash_reactions(g: &mut Game, start: usize, batch: TrashBatch<'_>)
         if entered_heap.is_some() && matches!(damage, Some(Damage::Net | Damage::Meat)) {
             pending.extend(Trigger::new(g, p, Event::NetOrMeatDamageTrash, None));
         }
-        if !g.runner_state.event_trashed && p.id.card().kind == crate::Kind::Event {
-            g.runner_state.event_trashed = true;
+        if !g.runner_state.this_turn.event_trashed && p.id.card().kind == crate::Kind::Event {
+            g.runner_state.this_turn.event_trashed = true;
             pending.extend(
                 active(g).filter_map(|p| Trigger::new(g, p, Event::FirstEventTrashed, None)),
             );
@@ -1945,6 +1958,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
                 target: target.into(),
                 server: g.servers[server].id.clone(),
                 position: position + 1,
+                host: None,
                 public: g.public_piece(*uid).is_some(),
             });
             g.runner_state.marked_ice.push((source, Some(*uid)));
@@ -1953,7 +1967,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
         (Pending::Mark { source }, Choice::Confirm(yes)) => {
             finish(g)?;
             if *yes {
-                let mark = g.runner_state.mark.clone().ok_or(INVALID)?;
+                let mark = g.runner_state.this_turn.mark.clone().ok_or(INVALID)?;
                 crate::run::start(g, &mark, Some(source), trace7_cards::Run::ANY)?;
             }
             Ok(())

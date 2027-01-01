@@ -193,7 +193,7 @@ fn runner_upkeep_and_agenda_dividends_wait_until_priority_closes() {
         let mut t = last_click(Runner, layout);
         if print == "jeitinho" {
             let mut g = t.game.trusted_game().clone();
-            g.successful = ["hq".into(), "rd".into(), "archives".into()].into();
+            g.this_turn.successful = ["hq".into(), "rd".into(), "archives".into()].into();
             t.game = ManualMatch::opened(g);
         }
         stop(&mut t, Corp, "end-window");

@@ -188,7 +188,9 @@ impl Game {
             Action::Discard(_) => Some(count),
             // An action-phase-end trigger can still change the hand or limit.
             Action::EndTurn
-                if count > 0 && !self.skip_discard && !self.has_end_action_observer() =>
+                if count > 0
+                    && !self.turn_effects.skip_discard
+                    && !self.has_end_action_observer() =>
             {
                 Some(count)
             }
@@ -268,7 +270,9 @@ impl Game {
         };
         let ice = p.id.card().kind == Kind::Ice;
         let pile = if ice { &site.ice } else { &site.root };
-        if pile.is_empty() || pile.iter().any(|p| self.immune_to_trash(p)) {
+        let occupants = pile.iter().filter(|p| p.host.is_none());
+        if occupants.clone().next().is_none() || occupants.clone().any(|p| self.immune_to_trash(p))
+        {
             return Placement::default();
         }
         let server = if ice {
@@ -284,7 +288,7 @@ impl Game {
             // A bulk review permits any replacement subset. If a removed
             // card could be needed for funding, use the individual picker.
             if cost > self.corp.credits {
-                let removed = pile.iter().map(|p| p.uid).collect::<Vec<_>>();
+                let removed = occupants.clone().map(|p| p.uid).collect::<Vec<_>>();
                 if self.install_funds_after(p.id, id, &removed) < cost {
                     return Placement::default();
                 }
@@ -299,11 +303,8 @@ impl Game {
         };
         Placement {
             server: Some(server),
-            replaces: pile
-                .iter()
-                .filter(|q| {
-                    q.host.is_none() && crate::Replacement::required(p.id.card(), q.id.card())
-                })
+            replaces: occupants
+                .filter(|q| crate::Replacement::required(p.id.card(), q.id.card()))
                 .map(|q| q.uid)
                 .collect(),
             ..Default::default()

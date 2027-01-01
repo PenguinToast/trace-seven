@@ -81,7 +81,7 @@ fn considered_tagged_enables_hypoxia_but_provides_no_damage_multiplier() {
 fn grow_tags_before_the_multiplier_and_use_an_emp_only_after_a_run() {
     let mut t = setup(6, &["high_profile_target", "big_brother", "neural_emp"]);
     assert!(forecast(&t).is_none());
-    t.game.ran_last_turn = true;
+    t.game.last_runner.attempted = true;
     let line = forecast(&t).unwrap();
     before(&line, op("big_brother"), op("high_profile_target"));
     assert!(line.contains(&op("neural_emp")));
@@ -161,8 +161,8 @@ fn a_single_paid_trace_and_two_meat_hits_can_only_overcome_partial_armor() {
     let mut t = setup(5, &["sea_source", "scorched_earth", "scorched_earth"]);
     t.identity("weyland_consortium_building_a_better_world");
     t.game.runner.tags = 0;
-    t.game.ran_last_turn = true;
-    t.game.successful_last_turn = true;
+    t.game.last_runner.attempted = true;
+    t.game.last_runner.successful.ensure_total(1);
     t.game.corp.clicks = 3;
     t.game.corp.credits = 11;
     t.game.runner.credits = 5;
@@ -209,9 +209,9 @@ fn combat_forecasts_match_settlement_across_paid_choices_modes_and_traces() {
         t.game.runner.tags = 3;
         t.informant();
         t.game.runner.credits = credits;
-        t.game.scored_points = 2;
-        t.game.last_stolen_points = 3;
-        t.game.successful_last_turn = true;
+        t.game.this_turn.scored_points = 2;
+        t.game.last_runner.stolen_points = 3;
+        t.game.last_runner.successful.ensure_total(1);
         let print = id(name).unwrap();
         let d = definition(print).unwrap();
         let v = t.observe();
@@ -305,8 +305,11 @@ fn combat_forecast_uses_the_scored_cards_tag_branch_and_meat_prevention() {
 fn a_public_success_can_fund_a_response_absent_from_the_current_menu() {
     for succeeds in [false, true] {
         let mut t = setup(0, &["neural_emp"]);
-        t.game.ran_last_turn = succeeds;
-        t.game.successful_last_turn = succeeds;
+        t.game.last_runner.attempted = succeeds;
+        t.game
+            .last_runner
+            .successful
+            .ensure_total(usize::from(succeeds));
         t.game.corp.credits = 1;
         t.game.corp.clicks = 2;
         if succeeds {

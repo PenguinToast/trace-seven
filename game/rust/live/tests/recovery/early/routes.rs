@@ -13,7 +13,7 @@ pub(super) fn interrupt_route(mut g: Game, cp: &Checkpoint<'_>, record: &Value) 
         "toll-row" => g.runner.credits += 1,
         "credit-row" => g.corp.credits -= 1,
         "break" => g.runner.credits += sel.get("creditsPaid").unwrap().as_i64().unwrap() as i16,
-        "interrupt" => g.successful.push("hq".into()),
+        "interrupt" => g.this_turn.successful.push("hq".into()),
         "draw-sub" => g.corp.deck.insert(0, g.corp.hand.pop().unwrap()),
         _ => (),
     }
@@ -147,8 +147,8 @@ pub(super) fn theft(mut g: Game, seed: &str, cp: &Checkpoint<'_>, record: &Value
     g.phase = Phase::Run;
     g.side = Runner;
     g.passed = false;
-    g.breached.push(server.clone());
-    g.successful.push(server.clone());
+    g.this_turn.breached.push(server.clone());
+    g.this_turn.successful.push(server.clone());
     let (source, owner, effect) = if record["early"] == "include" {
         let uid = physical_copy(cp, cp.runtime.resolution.selection.get("p").unwrap());
         (

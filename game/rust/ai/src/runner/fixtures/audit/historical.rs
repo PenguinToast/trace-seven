@@ -133,7 +133,7 @@ fn bypass_a_wall_but_not_a_guard() {
 #[test]
 fn protected_mill_can_empty_the_last_three_cards() {
     let mut t = turn();
-    t.game.successful.push("hq".into());
+    t.game.this_turn.successful.push("hq".into());
     t.rig("paparazzi");
     t.rig("data_leak_reversal");
     t.game.corp.deck.truncate(3);

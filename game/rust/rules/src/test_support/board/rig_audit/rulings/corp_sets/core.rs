@@ -8,7 +8,7 @@ fn making_news_funds_a_trace_after_sea_source_spends_the_last_pool_credit() {
     edit(&mut b, id).credits = 2;
     let op = hand(&mut b, "sea_source");
     b.game.corp.credits = price(&b, op);
-    b.game.successful_last_turn = true;
+    b.game.last_runner.successful.ensure_total(1);
     b.game.runner.credits = 4;
     assert_eq!(b.game.reserved_install_funds(), b.game.corp.credits);
     assert_eq!(pay::corp::trace_funds(&b.game), b.game.corp.credits + 2);
@@ -265,7 +265,7 @@ fn personal_evolution_nisei_then_neural_emp_requires_a_previous_run_even_when_it
     action(&mut b, Corp);
     let emp = hand(&mut b, "neural_emp");
     assert!(!playable(&b, emp));
-    b.game.ran_last_turn = true;
+    b.game.last_runner.attempted = true;
     play_card(&mut b, emp, &[]);
     assert!(b.game.runner.hand.is_empty());
 }

@@ -144,13 +144,13 @@ pub(super) fn begin_at(g: &mut Game, source: Uid, mut bid: Bid) -> Result<()> {
             }
         }
     }
-    bid.ignore_link = !g.traced
+    bid.ignore_link = !g.this_turn.traced
         && g.agenda_modifiers()
             .any(|(_, m)| m == Modifier::IgnoreFirstTraceLink);
     bid.runner_first = g.active_run().is_some()
         && g.current_modifiers()
             .any(|m| m == Modifier::ReverseTraceDuringRun);
-    g.traced = true;
+    g.this_turn.traced = true;
     g.queue.push(Task::TraceBids {
         source,
         bid,

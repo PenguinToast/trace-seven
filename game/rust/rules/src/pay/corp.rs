@@ -43,7 +43,7 @@ impl Use<'_> {
             .filter_map(move |(p, site)| {
                 if p.credits <= 0
                     || matches!(self, Self::Install(_, _, removed)
-                        if removed.contains(&p.uid) || p.host.is_some_and(|host| removed.contains(&host)))
+                        if g.leaves_with(p, removed))
                 {
                     return None;
                 }

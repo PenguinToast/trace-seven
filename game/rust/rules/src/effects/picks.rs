@@ -174,7 +174,7 @@ impl Game {
         let first = chosen
             .first()
             .copied()
-            .filter(|_| !self.runner_state.ice_rezzed);
+            .filter(|_| !self.runner_state.this_turn.rezzed_ice.any());
         let mut rezzed = Vec::with_capacity(chosen.len());
         for id in chosen {
             let (_, receipt) = self.activate(id, 0)?;
@@ -350,7 +350,7 @@ mod tests {
         assert_eq!(g.corp.scored[0].uid, survivor);
         assert_eq!(g.corp.points, 1);
         assert_eq!(g.corp.credits, credits + 7);
-        assert!(!g.scored_this_turn);
+        assert!(!g.this_turn.scored);
     }
 
     #[test]
@@ -428,7 +428,7 @@ mod tests {
             assert_eq!(g.corp.removed.len(), n.min(3));
             assert_eq!(g.corp.scored.len(), usize::from(n == 4));
             assert_eq!(g.runner.tags, u16::from(n == 4));
-            assert!(!g.scored_this_turn);
+            assert!(!g.this_turn.scored);
         }
     }
 
@@ -546,7 +546,7 @@ mod tests {
     fn mandatory_search_cannot_submit_a_prefix_and_private_copies_stay_distinct() {
         let (mut g, action) = operation("reboot_aggressive_negotiation");
         assert!(!g.actions().contains(&action));
-        g.scored_this_turn = true;
+        g.this_turn.scored = true;
         g.apply(action).unwrap();
         assert_eq!(g.picks_remaining(), Some(2));
         let a = g.corp.deck[0].uid;

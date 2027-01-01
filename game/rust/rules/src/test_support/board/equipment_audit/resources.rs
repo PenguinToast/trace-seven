@@ -298,11 +298,11 @@ fn jaks_free_run_prevents_corroder_only_for_the_duration_of_that_run() {
     });
     assert!(!offered(&b, breaker));
     finish(&mut b);
-    assert!(b.game.successful.is_empty());
+    assert!(b.game.this_turn.successful.is_empty());
     b.run("hq");
     during(&mut b, |a| {
         a["id"] == "corroder" && a["dynamic"] == "auto-pump-and-break"
     });
     finish(&mut b);
-    assert_eq!(b.game.successful.servers(), ["hq"]);
+    assert_eq!(b.game.this_turn.successful.servers(), ["hq"]);
 }

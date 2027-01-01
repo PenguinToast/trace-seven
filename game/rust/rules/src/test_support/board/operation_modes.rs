@@ -94,9 +94,8 @@ fn prepared() -> Board {
     let mut b = fixture();
     b.game.corp.credits = 20;
     b.game.runner.tags = 2;
-    b.game.successful_last_turn = true;
-    b.game.stolen_last_turn = true;
-    b.game.interference_last_turn = true;
+    b.game.last_runner.successful.ensure_total(1);
+    b.game.last_runner.stole = true;
     super::operation_costs::scored(&mut b, Runner, "priority_requisition");
     assert_eq!(b.game.runner.points, 3);
     b

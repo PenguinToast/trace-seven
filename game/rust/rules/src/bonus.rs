@@ -90,7 +90,7 @@ impl Game {
             {
                 changes.hand += amount;
             }
-            if self.first_action_open && self.active_run().is_some() {
+            if self.this_turn.first_action_open && self.active_run().is_some() {
                 changes.trash_cost += trash::first_action(d);
             }
             for m in d.modifiers {

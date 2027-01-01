@@ -590,7 +590,7 @@ fn projected_prices_keep_spent_first_uses_but_count_only_surviving_faceup_breake
     p.game.runner.identity.id = id("kate_mac_mccaffrey_digital_tinker").unwrap();
     p.game.rig[2].faceup = false;
     // A different program was installed and then trashed this turn.
-    p.game.runner_state.installed_program = Some(p.game.serial);
+    p.game.runner_state.this_turn.installed_program = Some(p.game.serial);
     let target = id("principia").unwrap();
     let printed = target.card().cost.unwrap();
     assert_eq!(p.game.runner_hand_cost(&p.game.runner.hand[0]), printed - 1);

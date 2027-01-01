@@ -100,8 +100,8 @@ fn declining_run_and_access_reactions_performs_the_ordinary_breach() {
         );
         decline(&mut b);
         finish(&mut b);
-        assert_eq!(b.game.ran.servers(), [site], "{name}");
-        assert_eq!(b.game.successful.servers(), [site]);
+        assert_eq!(b.game.this_turn.ran.servers(), [site], "{name}");
+        assert_eq!(b.game.this_turn.successful.servers(), [site]);
         assert_eq!(
             (b.game.runner.credits, b.game.runner.tags),
             (30, 0),
@@ -164,7 +164,7 @@ fn refusing_encounter_reactions_keeps_the_unbroken_end_the_run_and_toll() {
         let p = rig(&mut b, name);
         let toll = name == "hunting_grounds";
         let ice = live(&mut b, if toll { "tollbooth" } else { "ice_wall" }, "rd");
-        b.game.runner_state.mark = Some("rd".into());
+        b.game.runner_state.this_turn.mark = Some("rd".into());
         finish(&mut b);
         b.run("rd");
         optional_run_decision(&mut b);
@@ -172,7 +172,7 @@ fn refusing_encounter_reactions_keeps_the_unbroken_end_the_run_and_toll() {
         assert_eq!(b.game.runner.credits, if toll { 27 } else { 30 }, "{name}");
         assert_eq!(b.game.runner.tags, 0);
         assert_eq!(b.game.hand_limit(Runner), 5);
-        assert!(b.game.successful.is_empty());
+        assert!(b.game.this_turn.successful.is_empty());
         assert!(installed(&b, p));
         assert!(piece(&b, ice).rezzed);
         assert!(!has(&b.game.runner.removed, p));
@@ -191,7 +191,7 @@ fn charlatan_can_face_the_rezzed_barrier_instead_of_paying() {
     optional_run_decision(&mut b);
     finish(&mut b);
     assert_eq!((b.game.runner.credits, b.game.runner.clicks), (30, 2));
-    assert!(b.game.successful.is_empty());
+    assert!(b.game.this_turn.successful.is_empty());
 }
 
 // auditRigChoices:341
@@ -212,7 +212,7 @@ fn gpi_can_expose_or_decline_without_trashing_the_tap() {
         finish(&mut b);
         assert_eq!(piece(&b, wall).runner_seen, expose);
         assert!(installed(&b, p));
-        assert_eq!(b.game.successful.servers(), ["rd"]);
+        assert_eq!(b.game.this_turn.successful.servers(), ["rd"]);
     }
 }
 
@@ -245,10 +245,10 @@ fn slipstream_can_decline_the_transfer_or_jack_out_after_switching_centrals() {
         assert_eq!(installed(&b, p), !change);
         assert_eq!(has(&b.game.runner.discard, p), change);
         if jack {
-            assert!(b.game.successful.is_empty());
+            assert!(b.game.this_turn.successful.is_empty());
         } else {
             assert_eq!(
-                b.game.successful.servers(),
+                b.game.this_turn.successful.servers(),
                 [if change { "hq" } else { "rd" }]
             );
         }
@@ -265,9 +265,9 @@ fn alarm_clock_can_run_without_spending_the_bypass_clicks() {
     yes(&mut b);
     optional_run_decision(&mut b);
     finish(&mut b);
-    assert_eq!(b.game.ran.servers(), ["hq"]);
+    assert_eq!(b.game.this_turn.ran.servers(), ["hq"]);
     assert_eq!(b.game.runner.clicks, 4);
-    assert!(b.game.successful.is_empty());
+    assert!(b.game.this_turn.successful.is_empty());
 }
 
 // auditRigChoices:388
@@ -403,7 +403,7 @@ fn declining_e3_leaves_rototurrets_second_subroutine_live() {
     optional_run_decision(&mut b);
     finish(&mut b);
     assert!(installed(&b, mimic));
-    assert!(b.game.successful.is_empty());
+    assert!(b.game.this_turn.successful.is_empty());
     assert_eq!(b.game.runner.credits, 29);
 }
 
@@ -440,7 +440,7 @@ fn boomerang(two: bool) {
         assert!(!b.offers().iter().any(|a| a["card"] == b.game.uid(p)));
         finish(&mut b);
         assert!(installed(&b, p));
-        assert!(b.game.successful.is_empty());
+        assert!(b.game.this_turn.successful.is_empty());
     }
     b.run("rd");
     through(&mut b, |b| {
@@ -451,7 +451,7 @@ fn boomerang(two: bool) {
     optional_run_decision(&mut b);
     finish(&mut b);
     assert!(has(&b.game.runner.discard, p));
-    assert_eq!(b.game.successful.servers(), ["rd"]);
+    assert_eq!(b.game.this_turn.successful.servers(), ["rd"]);
     assert_eq!(order(&b), before);
 }
 
@@ -498,7 +498,7 @@ fn hannah_can_choose_a_second_remote_then_decline_its_run_tax() {
     route(&mut b, "remote2");
     decline(&mut b);
     finish(&mut b);
-    assert!(b.game.ran.is_empty());
+    assert!(b.game.this_turn.ran.is_empty());
     assert!(installed(&b, agenda));
     assert_eq!(
         (

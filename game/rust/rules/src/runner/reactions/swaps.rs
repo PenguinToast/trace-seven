@@ -14,6 +14,18 @@ impl Game {
         targets(self, source, terms, None).next().map(|_| terms)
     }
 
+    /// Reshape restricts both halves of the exchange. Do not start a
+    /// pair that cannot finish, even when both cards are installed ice.
+    pub(crate) fn unrezzed_swap_target(&self, card: &Piece, first: Option<Uid>) -> bool {
+        card.id.card().kind == Kind::Ice
+            && !card.rezzed
+            && pool(self).any(|other| {
+                !other.rezzed
+                    && first.is_none_or(|uid| other.uid == uid)
+                    && partners(self, card, other)
+            })
+    }
+
     fn exchange_origin(&self, scope: IceScope, uid: Uid) -> bool {
         match scope {
             IceScope::Installed => true,

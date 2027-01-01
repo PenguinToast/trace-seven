@@ -24,7 +24,7 @@ fn delayed_income_uses_all_successes_before_the_extra_turn_resets_them() {
     let mut g = table();
     let event = printed(&mut g, "three_steps_ahead");
     g.apply(event).unwrap();
-    g.successful = ["hq".into(), "rd".into(), "archives".into(), "hq".into()].into();
+    g.this_turn.successful = ["hq".into(), "rd".into(), "archives".into(), "hq".into()].into();
     let extra = printed(&mut g, "encore");
     g.phase = Phase::Action;
     g.apply(extra).unwrap();
@@ -39,7 +39,7 @@ fn delayed_income_uses_all_successes_before_the_extra_turn_resets_them() {
     assert_eq!(g.active, Runner);
     assert_eq!(g.serial, serial + 1);
     assert_eq!(g.runner.credits, before + 8);
-    assert!(g.successful.is_empty());
+    assert!(g.this_turn.successful.is_empty());
     assert_eq!(g.runner_state.extra_turns, 0);
     assert_eq!(g.runner.clicks, 4);
 }
@@ -48,7 +48,7 @@ fn delayed_income_uses_all_successes_before_the_extra_turn_resets_them() {
 fn extra_runner_turn_remembers_the_last_corp_score() {
     let mut g = table();
     g.active = Corp;
-    g.scored_this_turn = true;
+    g.this_turn.scored = true;
     g.begin_turn(Runner).unwrap();
     let peace = id("peace_in_our_time").unwrap();
     assert!(!g.can_play(peace));
@@ -262,7 +262,7 @@ fn empty_resource_search_shuffles_and_continues_without_a_decline_only_prompt() 
 #[test]
 fn trashing_a_set_aside_card_pays_and_resolves_access_reactions_without_a_run() {
     let mut g = table();
-    g.successful = ["hq", "rd", "archives"].map(String::from).into();
+    g.this_turn.successful = ["hq", "rd", "archives"].map(String::from).into();
     let program = install(&mut g, "audrey_v2");
     let play = printed(&mut g, "deep_dive");
     let deck_len = g.corp.deck.len();
@@ -283,7 +283,10 @@ fn trashing_a_set_aside_card_pays_and_resolves_access_reactions_without_a_run() 
     g.apply(Action::Encounter(run::Choice::Trash(3))).unwrap();
     assert_eq!(g.runner.credits, credits - 3);
     assert_eq!(g.piece(program).unwrap().virus, 1);
-    assert_eq!(g.runner_state.central_access_trash, Some(g.serial));
+    assert_eq!(
+        g.runner_state.this_turn.central_access_trash,
+        Some(g.serial)
+    );
     assert_eq!(g.corp.discard[0].uid, target);
     let events = &g.activity().events;
     let moved = events
@@ -306,13 +309,13 @@ fn trashing_a_set_aside_card_pays_and_resolves_access_reactions_without_a_run() 
     assert!(g.runner_state.aside.is_none());
     assert_eq!(g.corp.deck.len(), deck_len - 1);
     assert_eq!(g.runner.credits, credits - 3);
-    assert!(g.run.is_none() && g.ran.is_empty());
+    assert!(g.run.is_none() && g.this_turn.ran.is_empty());
 }
 
 #[test]
 fn set_aside_access_restores_the_entire_choice_without_starting_a_run() {
     let mut g = table();
-    g.successful = ["hq", "rd", "archives"].map(String::from).into();
+    g.this_turn.successful = ["hq", "rd", "archives"].map(String::from).into();
     let event = printed(&mut g, "deep_dive");
     let deck_len = g.corp.deck.len();
     let first = g.corp.deck[0].uid;
@@ -352,8 +355,8 @@ fn set_aside_access_restores_the_entire_choice_without_starting_a_run() {
     assert!(g.corp.resolving.is_empty());
     assert!(g.runner_state.aside.is_none());
     assert_eq!(g.runner.scored[0].uid, agenda);
-    assert!(g.ran.is_empty());
-    assert_eq!(g.successful.len(), 3);
+    assert!(g.this_turn.ran.is_empty());
+    assert_eq!(g.this_turn.successful.len(), 3);
 }
 
 #[test]
@@ -394,8 +397,8 @@ fn printed_click_cost_and_priority_restriction_apply_before_payment() {
 #[test]
 fn failed_and_successful_runs_on_one_server_enable_both_last_turn_operations() {
     let mut g = table();
-    g.ran.push("hq".into());
-    g.successful.push("hq".into());
+    g.this_turn.ran.push("hq".into());
+    g.this_turn.successful.push("hq".into());
     run::start(&mut g, "hq", None, cards::Run::ANY).unwrap();
     run::finish(&mut g).unwrap();
     g.settle().unwrap();
@@ -830,7 +833,7 @@ fn only_the_first_copy_of_a_rewarded_operation_refunds_a_click() {
             .count(),
         2
     );
-    g.ran_last_turn = true;
+    g.last_runner.attempted = true;
     assert!(
         g.corp_start_sources()
             .all(|p| p.id != id("subliminal_messaging").unwrap())
@@ -842,7 +845,7 @@ fn declining_direct_access_scores_the_operation_instead_of_removing_it() {
     let mut g = table();
     let ice = install(&mut g, "ice_wall");
     g.piece_mut(ice).unwrap().rezzed = false;
-    g.trashed_corp_last_turn = true;
+    g.last_runner.trashed_corp = true;
     let operation_uid = g.corp.hand[0].uid;
     operation(&mut g, "hangeki");
     g.apply(Action::Select(ice)).unwrap();
@@ -1179,7 +1182,8 @@ fn remote_advancement_excludes_only_the_chosen_copy_from_direct_access() {
     g.apply(Action::Runner(runner::Choice::Amount(2))).unwrap();
     assert_eq!(g.runner.credits, before + 4);
     assert_eq!(g.piece(target).unwrap().advancement, 2);
-    g.successful
+    g.this_turn
+        .successful
         .extend(["hq", "rd", "archives"].map(str::to_owned));
     g.phase = Phase::Action;
     g.side = Runner;
@@ -1189,7 +1193,7 @@ fn remote_advancement_excludes_only_the_chosen_copy_from_direct_access() {
     g.apply(Action::Select(other)).unwrap();
     let mut g = restore(&g);
     g.apply(Action::Encounter(run::Choice::Leave)).unwrap();
-    assert!(g.run.is_none() && g.breached.is_empty());
+    assert!(g.run.is_none() && g.this_turn.breached.is_empty());
 }
 
 #[test]
@@ -1201,7 +1205,7 @@ fn a_chosen_server_gives_the_other_seat_only_its_own_ice() {
     g.server_mut("rd").unwrap().ice.push(ice);
     let play = printed(&mut g, "kraken");
     assert!(!g.actions().contains(&play));
-    g.stolen_this_turn = true;
+    g.this_turn.stole = true;
     g.apply(play).unwrap();
     g.apply(Action::Runner(runner::Choice::Assign(Some(
         "hq".to_owned(),
@@ -1219,7 +1223,7 @@ fn a_chosen_server_gives_the_other_seat_only_its_own_ice() {
 fn damage_prevention_blocks_additional_damage_costs_but_not_unpreventable_effects() {
     use trace7_cards::behavior::Damage;
     let mut g = table();
-    g.successful.push("hq".to_owned());
+    g.this_turn.successful.push("hq".to_owned());
     let play = printed(&mut g, "leverage");
     g.apply(play).unwrap();
     assert_eq!(g.side, Corp);
@@ -1318,7 +1322,7 @@ fn revealed_programs_fund_income_while_the_other_cards_go_to_the_grip() {
 fn voluntary_mill_only_offers_faceup_equipment_at_or_under_the_chosen_cost() {
     use crate::corp_extra::orders::Choice::Amount;
     let mut g = table();
-    g.ran_last_turn = true;
+    g.last_runner.attempted = true;
     let cheap = install(&mut g, "akamatsu_mem_chip");
     let expensive = install(&mut g, "cleaver");
     let facedown = install(&mut g, "leech");
@@ -1347,7 +1351,7 @@ fn paid_retaliation_binds_the_eligible_copy_and_keeps_the_runner_choice() {
         g.unmet_requirement(effect),
         Some(Condition::TrashedCorpLastTurn)
     );
-    g.trashed_corp_this_turn = true;
+    g.this_turn.trashed_corp = true;
     g.begin_turn(Corp).unwrap();
     assert_eq!(
         g.unmet_requirement(beta),
@@ -1356,7 +1360,7 @@ fn paid_retaliation_binds_the_eligible_copy_and_keeps_the_runner_choice() {
     g.runner_state.access_trash = Some(g.serial - 1);
     assert_eq!(g.unmet_requirement(beta), None);
     let mut g = table();
-    g.trashed_corp_last_turn = true;
+    g.last_runner.trashed_corp = true;
     assert_eq!(
         g.unmet_requirement(effect),
         Some(Condition::TargetAvailable)
@@ -1434,7 +1438,7 @@ fn protected_copy_is_paid_once_and_unprotected_rig_cards_leave_as_a_group() {
     let second = install(&mut g, "akamatsu_mem_chip");
     let icebreaker = install(&mut g, "cleaver");
     let virus = install(&mut g, "leech");
-    g.stolen_last_turn = true;
+    g.last_runner.stole = true;
     g.runner.credits = 5;
     operation(&mut g, "game_over");
     let mut programs = restore(&g);
@@ -1475,8 +1479,8 @@ fn saved_type_declarations_follow_the_kind_across_menu_orders_and_reject_stale_v
     let mut g = table();
     let resource = install(&mut g, "daily_casts");
     let hardware = install(&mut g, "akamatsu_mem_chip");
-    g.stolen_last_turn = true;
-    g.successful_last_turn = true;
+    g.last_runner.stole = true;
+    g.last_runner.successful.ensure_total(1);
     g.runner.hand[0].id = id("daily_casts").unwrap();
 
     // Standard Procedure puts Resource second. Game Over instead has
@@ -1533,7 +1537,7 @@ fn type_declarations_resolve_against_actual_grip_and_keep_copy_handles_hidden() 
     let mut g = table();
     let wall = install(&mut g, "ice_wall");
     g.runner.hand[0].id = id("cleaver").unwrap();
-    g.successful_last_turn = true;
+    g.last_runner.successful.ensure_total(1);
     let n = g.runner.hand.len() - 1;
     let mut pay = restore(&g);
     operation(&mut pay, "focus_group");
@@ -1901,7 +1905,7 @@ fn a_facedown_program_does_not_remove_the_empty_target_warning() {
 #[test]
 fn terminal_trace_resumes_after_the_first_bid_and_a_tie_is_a_failure() {
     let mut g = table();
-    g.ran_last_turn = true;
+    g.last_runner.attempted = true;
     g.begin_recording();
     operation(&mut g, "hard_hitting_news");
     let play = g
@@ -1952,7 +1956,7 @@ fn winning_trace_margin_limits_eligible_hardware_even_after_recovery() {
     let mut g = table();
     let cheap = install(&mut g, "akamatsu_mem_chip");
     let costly = install(&mut g, "dzmz_optimizer");
-    g.successful_last_turn = true;
+    g.last_runner.successful.ensure_total(1);
     operation(&mut g, "power_grid_overload");
     g.apply(Action::Bid(2)).unwrap();
     g.apply(Action::Bid(3)).unwrap();
@@ -1967,7 +1971,7 @@ fn winning_trace_margin_limits_eligible_hardware_even_after_recovery() {
 #[test]
 fn trace_uses_the_win_margin_and_skips_empty_pools() {
     let mut g = table();
-    g.stolen_last_turn = true;
+    g.last_runner.stole = true;
     operation(&mut g, "midseason_replacements");
     g.apply(Action::Bid(1)).unwrap();
     g.apply(Action::Bid(5)).unwrap();
@@ -2390,6 +2394,32 @@ fn top_operations_waive_the_additional_cost_only_and_never_extend_the_prefix() {
         assert_eq!(saved.corp.deck[0].uid, ids[count]);
         assert!(saved.corp.discard.iter().any(|p| p.uid == ids[1]));
     }
+}
+
+#[test]
+fn hosted_ice_is_rezzed_but_has_no_position_to_replace() {
+    let mut g = table();
+    let center = install(&mut g, "awakening_center");
+    let child = install(&mut g, "eli_1_0");
+    let hq = g.server_mut("hq").unwrap();
+    let mut p = hq.ice.pop().unwrap();
+    p.host = Some(center);
+    hq.root.push(p);
+    let cost = id("peak_efficiency").unwrap().card().cost.unwrap_or(0);
+    operation(&mut g, "peak_efficiency");
+    assert_eq!(g.corp.credits, 11 - cost);
+    let mut g = restore(&g);
+    let source = g.corp.hand[0].uid;
+    g.corp.hand[0].id = id("mutate").unwrap();
+    let (payment, effect) = g.play_payment(source, child).unwrap();
+    assert!(matches!(payment, Payment::TrashedHostedIce));
+    assert!(matches!(
+        effect,
+        Effect::Corp(cards::CorpEffect::Orders(cards::Orders::InstallFirstIce(
+            None
+        )))
+    ));
+    assert!(!g.can_play(id("mutate").unwrap()));
 }
 
 #[test]

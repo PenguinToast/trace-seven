@@ -89,7 +89,7 @@ fn firing_archived_ice_keeps_the_server_without_creating_an_encounter_or_a_pass(
             );
         }
         assert!(fired && done(&b), "{print}");
-        assert_eq!(b.game.runner_state.encounter_count, 0);
+        assert_eq!(b.game.runner_state.this_turn.encounter_count, 0);
         match print {
             "knowledge_seeker" => assert_eq!(piece(&b, ice).virus, 0),
             "tributary" => assert_eq!(site(&b, candidate), "hq"),
@@ -130,7 +130,7 @@ fn firing_a_trashed_row_recomputes_live_modifiers_and_never_reapproaches_new_out
             }
         }
         assert!(done(&b));
-        assert_eq!(b.game.runner_state.encounter_count, 1);
+        assert_eq!(b.game.runner_state.this_turn.encounter_count, 1);
         assert!(piece(&b, added).rezzed);
         assert_eq!(
             b.game.corp.credits,

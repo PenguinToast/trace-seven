@@ -334,7 +334,7 @@ impl Game {
         let budget = Budget {
             credits: self.corp.credits,
             clicks: i16::from(self.runner.clicks),
-            first: !self.runner_state.ice_rezzed,
+            first: !self.runner_state.this_turn.rezzed_ice.any(),
         };
         term.amount(
             budget,
@@ -376,7 +376,7 @@ impl Game {
     }
     fn outer_ice_blocked(&self, card: &Piece) -> bool {
         self.active_run().is_some()
-            && self.runner_state.outer_ice_block == Some(self.serial)
+            && self.runner_state.turn_effects.outer_ice_block == Some(self.serial)
             && self
                 .servers
                 .iter()
@@ -463,7 +463,7 @@ mod tests {
             assert_eq!(quote.parts, expected);
         }
 
-        g.runner_state.ice_rezzed = true;
+        g.runner_state.this_turn.rezzed_ice.include_prior(true);
         let card = g.piece(ice).unwrap();
         assert_eq!(g.ice_rez_cost(card), Some(2));
         assert_eq!(g.rez_quote(card).unwrap().parts, [expected[0]]);

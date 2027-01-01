@@ -1,6 +1,6 @@
-//! Restore facts about the turns before a puzzle opens. Like the TypeScript
-//! openingFlags pass, infer minimum counts from more specific facts. Never
-//! resolve the actions again or grant their on-play effects.
+//! Seed the same turn facts the game records in play. Named occurrences
+//! establish minimum totals. No historical action is executed, and no
+//! occurrence is attributed to a card the author did not specify.
 use super::position::UNSUPPORTED;
 use crate::{Game, Result, Side, corp::history::Repeat};
 use std::collections::BTreeMap;
@@ -33,10 +33,12 @@ pub(super) fn restore(
         if p.installed == g.serial {
             match p.id.card().kind {
                 crate::Kind::Program => {
-                    g.runner_state.installed_program = Some(g.serial);
-                    g.runner_state.installed_virus |= p.id.card().has_subtype("virus");
+                    g.runner_state.this_turn.installed_program = Some(g.serial);
+                    g.runner_state.this_turn.installed_virus |= p.id.card().has_subtype("virus");
                 }
-                crate::Kind::Hardware => g.runner_state.installed_hardware = Some(g.serial),
+                crate::Kind::Hardware => {
+                    g.runner_state.this_turn.installed_hardware = Some(g.serial)
+                }
                 _ => {}
             }
         }
@@ -64,30 +66,31 @@ pub(super) fn restore(
             };
             match prefix {
                 "mark" if crate::run::central(site) => {
-                    if g.runner_state.mark.replace(site.into()).is_some() {
+                    if g.runner_state.this_turn.mark.replace(site.into()).is_some() {
                         return Err(UNSUPPORTED);
                     }
                     continue;
                 }
                 "rootInstall" => {
-                    g.installed_roots.push(site.to_owned());
+                    g.this_turn.installed_roots.push(site.to_owned());
                     continue;
                 }
                 "ran" => {
-                    named(&mut g.ran, value);
+                    named(&mut g.this_turn.ran, value);
                     continue;
                 }
                 "success" => {
-                    named(&mut g.successful, value);
-                    named(&mut g.ran, value);
+                    named(&mut g.this_turn.successful, value);
+                    named(&mut g.this_turn.ran, value);
                     continue;
                 }
                 "lastSuccess" => {
-                    named(&mut g.successful_servers_last_turn, value);
+                    named(&mut g.last_runner.successful, value);
                     continue;
                 }
                 "breach" => {
-                    g.breached
+                    g.this_turn
+                        .breached
                         .extend(std::iter::repeat_n(site.to_owned(), value));
                     continue;
                 }
@@ -95,7 +98,7 @@ pub(super) fn restore(
             }
         }
         if let Some(action) = key.strip_prefix("action:") {
-            g.acted = true;
+            g.this_turn.acted = true;
             let action = match action {
                 "credit" => Repeat::Credit,
                 "draw" => Repeat::Draw,
@@ -109,69 +112,79 @@ pub(super) fn restore(
                 "expend" => Repeat::Expend,
                 _ => return Err(UNSUPPORTED),
             };
-            g.repeats
+            g.this_turn
+                .repeats
                 .get_or_insert_default()
                 .extend(std::iter::repeat_n(action, value));
         }
         match key.as_str() {
-            "runs" | "success" | "action:run" | "lastSuccess" => {}
-            "lastSteal" => {
-                g.stolen_last_turn = true;
-                g.interference_last_turn = true;
+            "runs" | "success" | "lastSuccess" => {}
+            "action:run" => g.runner_state.this_turn.basic_run = true,
+            "lastSteal" => g.last_runner.stole = true,
+            "lastTrash" => g.last_runner.trashed_corp = true,
+            "steal" => g.this_turn.stole = true,
+            "score" => g.this_turn.scored = true,
+            "scoredPoints" => {
+                g.this_turn.scored_points = n as i16;
+                g.this_turn.scored = true;
             }
-            "lastTrash" => g.interference_last_turn = true,
-            "steal" => g.stolen_this_turn = true,
-            "score" => g.scored_this_turn = true,
-            "scoredPoints" => g.scored_points = n as i16,
-            "runnerTrash" => g.trashed_corp_this_turn = true,
+            "runnerTrash" => g.this_turn.trashed_corp = true,
             "firstInstalledCorpTrash" => {
-                g.trashed_corp_this_turn = true;
-                g.runner_state.trashed_installed_corp = serial;
+                g.this_turn.trashed_corp = true;
+                g.runner_state.this_turn.trashed_installed_corp = serial;
             }
-            "firstStackOrGripTrash" => g.runner_state.first_trash = Some((g.serial, Vec::new())),
+            "firstStackOrGripTrash" => {
+                g.runner_state.this_turn.first_trash = Some((g.serial, Vec::new()))
+            }
             "accessed" | "accessTrash" => {
                 g.accessed_turn = serial;
-                g.trashed_corp_this_turn |= key == "accessTrash";
+                if key == "accessTrash" {
+                    g.runner_state.access_trash = serial;
+                    g.this_turn.trashed_corp = true;
+                }
             }
-            "trashedEvents" => g.runner_state.event_trashed = true,
-            "tagged" => g.received_tag = true,
-            "removedTags" | "action:remove-tag" => g.removed_tag = true,
-            "purges" | "action:purge" => g.purged = true,
-            "install:program" | "installedVirus" => g.runner_state.installed_program = serial,
-            "install:hardware" => g.runner_state.installed_hardware = serial,
-            "played:event" | "action:event" => g.runner_state.event_played = true,
+            "trashedEvents" => g.runner_state.this_turn.event_trashed = true,
+            "tagged" => g.this_turn.received_tag = true,
+            "removedTags" | "action:remove-tag" => g.this_turn.removed_tag = true,
+            "purges" | "action:purge" => g.this_turn.purged = true,
+            "install:program" | "installedVirus" => {
+                g.runner_state.this_turn.installed_program = serial
+            }
+            "install:hardware" => g.runner_state.this_turn.installed_hardware = serial,
+            "played:event" | "action:event" => g.runner_state.this_turn.event_played = true,
             "playedRunEvent" => {
-                g.runner_state.played_run = serial;
-                g.runner_state.event_played = true;
+                g.runner_state.this_turn.played_run = serial;
+                g.runner_state.this_turn.event_played = true;
             }
-            "played:operation" | "action:operation" => g.operation_played = true,
-            "iceRezzed" => g.runner_state.ice_rezzed = true,
-            "revealed" => g.corp_revealed = serial,
+            "played:operation" | "action:operation" => g.this_turn.operation_played = true,
+            "iceRezzed" => g.runner_state.this_turn.rezzed_ice.include_prior(true),
+            "revealed" => g.this_turn.corp_revealed = serial,
             "encounters" => {}
-            "breakOuter" => g.runner_state.broke_outer = serial,
-            "brokeWeakIce" => g.runner_state.weak_break = serial,
-            "double" => g.played_double = serial,
-            "agendaOpCredit" => g.agenda_op_credit = true,
+            "breakOuter" => g.runner_state.this_turn.broke_outermost(g.serial),
+            "brokeWeakIce" => g.runner_state.this_turn.weak_break = serial,
+            "double" => g.this_turn.played_double = serial,
+            "agendaOpCredit" => g.this_turn.agenda_op_credit = true,
             "resourceActions" => {
                 // The total in a saved puzzle already includes named copies.
-                g.repeats
+                g.this_turn
+                    .repeats
                     .get_or_insert_default()
                     .extend(std::iter::repeat_n(
                         Repeat::Resource,
                         value.saturating_sub(resources),
                     ));
-                g.acted = true;
-                g.runner_state.resource_action = serial;
+                g.this_turn.acted = true;
+                g.runner_state.this_turn.resource_action = serial;
             }
-            "hardwareUsesInRun" => g.runner_state.hardware_during_run = serial,
-            "spendInstalled" => g.runner_state.installed_spend = true,
-            "firstFactionTrash" => g.runner_state.first_faction_trash = serial,
-            "companion" => g.runner_state.companion = serial,
-            "gainedRunClick" => g.runner_state.run_clicks = Some((g.serial, n as u8)),
+            "hardwareUsesInRun" => g.runner_state.this_turn.hardware_during_run = serial,
+            "spendInstalled" => g.runner_state.this_turn.installed_spend = true,
+            "firstFactionTrash" => g.runner_state.this_turn.first_faction_trash = serial,
+            "companion" => g.runner_state.this_turn.companion = serial,
+            "gainedRunClick" => g.runner_state.this_turn.run_clicks = Some((g.serial, n as u8)),
             "action:draw" if g.active == Side::Runner => {
-                g.runner_state.basic_draws = n as u8;
-                g.runner_state.drew = serial;
-                g.runner_state.draw_turn = serial;
+                g.runner_state.this_turn.basic_draws = n as u8;
+                g.runner_state.this_turn.drew = serial;
+                g.runner_state.this_turn.draw_turn = serial;
             }
             "acted"
             | "action:credit"
@@ -181,7 +194,7 @@ pub(super) fn restore(
             | "action:trash-resource"
             | "action:expend"
             | "actions"
-            | "distinct" => g.acted = true,
+            | "distinct" => g.this_turn.acted = true,
             _ => return Err(UNSUPPORTED),
         }
     }
@@ -192,7 +205,7 @@ pub(super) fn restore(
         n => n,
     };
     if total != 0 || count("distinct") != 0 {
-        let actions = g.repeats.get_or_insert_default();
+        let actions = g.this_turn.repeats.get_or_insert_default();
         let known = actions
             .iter()
             .collect::<std::collections::HashSet<_>>()
@@ -209,23 +222,20 @@ pub(super) fn restore(
             });
         }
     }
-    g.runner_state.installed_virus |= count("installedVirus") > 0;
-    g.runner_state.encounter_count = count("encounters")
+    g.runner_state.this_turn.installed_virus |= count("installedVirus") > 0;
+    g.runner_state.this_turn.encounter_count = count("encounters")
         .max(count("breakOuter"))
         .max(count("brokeWeakIce")) as u16;
-    g.successful.ensure_total(count("success"));
-    g.ran.ensure_total(
+    g.this_turn.successful.ensure_total(count("success"));
+    g.this_turn.ran.ensure_total(
         count("runs")
             .max(count("action:run"))
-            .max(g.successful.len()),
+            .max(g.this_turn.successful.len()),
     );
-    g.successful_servers_last_turn
-        .ensure_total(count("lastSuccess"));
-    g.successful_last_turn = !g.successful_servers_last_turn.is_empty();
-    g.ran_last_turn = g.successful_last_turn;
-    if let Some(mark) = &g.runner_state.mark {
-        g.runner_state.mark_success = g.successful.servers().contains(mark);
-        g.runner_state.mark_run_ended = g.ran.servers().contains(mark);
+    g.last_runner.ensure_successes(count("lastSuccess"));
+    if let Some(mark) = &g.runner_state.this_turn.mark {
+        g.runner_state.this_turn.mark_success = g.this_turn.successful.servers().contains(mark);
+        g.runner_state.this_turn.mark_run_ended = g.this_turn.ran.servers().contains(mark);
     }
     Ok(())
 }

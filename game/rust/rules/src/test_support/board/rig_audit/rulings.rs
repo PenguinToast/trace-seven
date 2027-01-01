@@ -67,7 +67,12 @@ fn grip(b: &mut Board, name: &str, n: usize) {
 }
 
 fn successful(b: &Board, server: &str) -> bool {
-    b.game.successful.servers().iter().any(|id| id == server)
+    b.game
+        .this_turn
+        .successful
+        .servers()
+        .iter()
+        .any(|id| id == server)
 }
 
 fn launch(b: &mut Board, name: &str) -> Uid {

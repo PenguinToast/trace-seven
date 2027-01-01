@@ -167,7 +167,7 @@ fn reinstalled_resources_do_not_inherit_a_start_of_turn_replacement() {
     assert!(board(&g, Runner)["choices"].is_null());
     approach(&mut g, "hq");
     finish(&mut g, |_, _| None);
-    assert!(g.successful.is_empty());
+    assert!(g.this_turn.successful.is_empty());
     assert_eq!(g.runner.hand.len(), 1);
 }
 

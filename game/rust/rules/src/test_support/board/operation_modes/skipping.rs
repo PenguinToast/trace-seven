@@ -341,7 +341,7 @@ fn power_shutdown_for_zero_trashes_the_chosen_free_program_without_milling() {
     let other = install(&mut b, "datasucker", "");
     let target = install(&mut b, "self_modifying_code", "");
     let first = b.game.corp.deck[0].uid;
-    b.game.ran_last_turn = true;
+    b.game.last_runner.attempted = true;
     play(&mut b, "power_shutdown");
     amount(&mut b, 0);
     if pending(&b) {

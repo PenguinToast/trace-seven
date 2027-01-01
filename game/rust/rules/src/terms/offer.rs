@@ -21,6 +21,28 @@ pub struct ExecutionTerms<T> {
     consent: Consent,
 }
 
+/// One activation binds its printed instructions, including any captured
+/// amount, and the copy lending the ability. A portable script replaces
+/// only the physical references. Keep the original tuple on the wire.
+#[derive(Serialize)]
+pub struct Activation<C, S = Source>(crate::PrintId, Option<C>, Option<(S, Option<S>)>);
+
+impl<C> Activation<C> {
+    pub fn portable<P>(self, visible: impl Fn(Uid) -> Option<P>) -> Option<Activation<C, P>> {
+        let grant = match self.2 {
+            None => None,
+            Some((from, host)) => {
+                let host = match host {
+                    Some(copy) => Some(visible(copy.uid)?),
+                    None => None,
+                };
+                Some((visible(from.uid)?, host))
+            }
+        };
+        Some(Activation(self.0, self.1, grant))
+    }
+}
+
 #[derive(Default, PartialEq, Serialize)]
 struct Consent {
     funding: Option<Funding>,
@@ -89,6 +111,9 @@ impl Game {
             return (install.credits, terms.clicks);
         }
         let credits = match action {
+            // The direct offer still signs its proposed amount. A host,
+            // discount, replacement or X choice can leave the charge open.
+            Action::Install { server: None, .. } => payment(),
             Action::Ability { .. } if terms.activation => payment(),
             Action::Select(_) => self
                 .prompt
@@ -476,6 +501,20 @@ impl Game {
         Some((r.install_source, source, site, price))
     }
 
+    /// A full-break shortcut records its ordinary activation. Neither the
+    /// position in the menu nor the decision to use the shortcut is a term.
+    pub fn recorded_activation(
+        &self,
+        action: &Action,
+    ) -> Option<Activation<impl Serialize + use<>>> {
+        let full = matches!(action, Action::Encounter(run::Choice::FullBreak { .. }))
+            .then(|| self.action_terms(action).full_break)
+            .flatten();
+        let action = full.as_ref().map_or(action, |b| b.activation());
+        let source = self.piece(self.offer_source(action)?)?;
+        self.activation_offer(action, Some(source))
+    }
+
     /// An ability slot can retain the same cost and unnamed mode after a
     /// rules change. Bind the effective print and instructions, including
     /// the amount captured before a trash cost removes the source.
@@ -483,7 +522,7 @@ impl Game {
         &self,
         action: &Action,
         source: Option<&crate::Piece>,
-    ) -> Option<impl Serialize + use<>> {
+    ) -> Option<Activation<impl Serialize + use<>>> {
         let p = source?;
         let (print, ability, grantor) = match *action {
             Action::Ability { index, .. }
@@ -511,7 +550,7 @@ impl Game {
             }
             _ => return None,
         };
-        Some((
+        Some(Activation(
             print,
             ability.map(|a| a.contract(self.ability_counters(p))),
             grantor,

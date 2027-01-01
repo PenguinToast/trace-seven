@@ -7,7 +7,7 @@ fn the_second_name_waits_for_damage_reactions_that_replenish_the_grip() {
     ruling!(complete_image);
     let mut b = fixture(Corp);
     b.game.runner.points = 3;
-    b.game.successful_last_turn = true;
+    b.game.last_runner.successful.ensure_total(1);
     let card = hand(&mut b, "steelskin_scarring");
     let print = piece(&b, card).id;
     deck(&mut b, "sure_gamble", 2);
@@ -185,7 +185,7 @@ fn remote_only_grids_are_illegal_in_centrals_and_the_bonus_is_once_per_server() 
     assert_eq!(b.game.corp.credits, 20);
     let ice = live(&mut b, "palisade", "new");
     let second = site(&b, ice);
-    b.game.installed_roots.clear();
+    b.game.this_turn.installed_roots.clear();
     live(&mut b, "nico_campaign", &first);
     complete(&mut b, &[]);
     assert_eq!(b.game.corp.credits, 22);
@@ -218,7 +218,7 @@ fn digital_rights_management_requires_a_previous_turn_without_a_successful_hq_ru
     assert!(!playable(&b, op));
     b.game.serial = 3;
     assert!(playable(&b, op));
-    b.game.successful_servers_last_turn.push("hq".into());
+    b.game.last_runner.successful.push("hq".into());
     assert!(!playable(&b, op));
 }
 

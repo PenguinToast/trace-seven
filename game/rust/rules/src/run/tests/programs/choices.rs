@@ -103,7 +103,7 @@ fn an_observer_only_sees_the_draw_it_pays_for_and_rechecks_its_budget() {
 #[test]
 fn a_declined_draw_reveal_does_not_consume_the_next_draw() {
     let mut g = table();
-    g.successful.push("hq".into());
+    g.this_turn.successful.push("hq".into());
     g.runner.hand[0].id = id("bug").unwrap();
     let source = g.runner.hand[0].uid;
     let play = g
@@ -321,9 +321,9 @@ fn grim_cannot_erase_the_optional_hq_replacement_the_run_already_owns() {
         assert!(!expected.is_empty());
         yes.apply(Action::Answer(true)).unwrap();
         assert_eq!(yes.revealed, expected);
-        assert!(yes.breached.is_empty());
+        assert!(yes.this_turn.breached.is_empty());
         run.apply(Action::Answer(false)).unwrap();
-        assert_eq!(run.breached, ["hq"]);
+        assert_eq!(run.this_turn.breached, ["hq"]);
         assert!(run.revealed.is_empty());
     }
 }
@@ -346,12 +346,12 @@ fn a_new_installation_of_red_team_cannot_fund_the_prior_run() {
         let mut run = restore(&run);
         let before = run.runner.credits;
         for _ in 0..16 {
-            if !run.breached.is_empty() {
+            if !run.this_turn.breached.is_empty() {
                 break;
             }
             run.apply(Continue).unwrap();
         }
-        assert_eq!(run.breached, ["hq"]);
+        assert_eq!(run.this_turn.breached, ["hq"]);
         let taken = if reinstalled { 0 } else { 3 };
         assert_eq!(run.runner.credits, before + taken);
         assert_eq!(run.piece(uid).unwrap().credits, 12 - taken);
@@ -364,12 +364,12 @@ fn an_optional_replacement_does_not_change_the_original_breach_on_decline() {
     instead(&mut g, "expert_schedule_analyzer");
     let mut saved = restore(&g);
     g.apply(Action::Answer(false)).unwrap();
-    assert_eq!(g.breached, ["hq"]);
+    assert_eq!(g.this_turn.breached, ["hq"]);
     assert!(g.revealed.is_empty());
     let hand = saved.corp.hand.iter().map(|p| p.id).collect::<Vec<_>>();
     saved.apply(Action::Answer(true)).unwrap();
     assert_eq!(saved.revealed, hand);
-    assert!(saved.breached.is_empty());
+    assert!(saved.this_turn.breached.is_empty());
 }
 
 #[test]
@@ -391,7 +391,7 @@ fn looking_at_rd_keeps_duplicate_choices_but_never_emits_positions_or_reusable_h
     g.apply(Action::Select(top)).unwrap();
     assert!(g.corp.discard.iter().any(|p| p.uid == top && p.faceup));
     assert!(g.random_index > before);
-    assert!(g.breached.is_empty());
+    assert!(g.this_turn.breached.is_empty());
 }
 
 #[test]
@@ -419,7 +419,7 @@ fn a_remote_card_with_advancement_is_never_a_shuffle_target() {
     g.apply(Action::Select(a)).unwrap();
     assert!(g.corp.deck.iter().any(|p| p.uid == a));
     assert!(g.server("remote2").unwrap().root.iter().any(|p| p.uid == b));
-    assert!(g.breached.is_empty());
+    assert!(g.this_turn.breached.is_empty());
 }
 
 #[test]
@@ -494,6 +494,11 @@ fn chosen_server_expires_and_only_the_first_unbroken_row_is_ignored() {
         .unwrap();
     let mut next_turn = g.clone();
     runner::turn_end(&mut next_turn).unwrap();
+    // Collecting end triggers still belongs to the closing Runner turn.
+    assert_eq!(next_turn.selected_site(program), Some("hq"));
+    next_turn.begin_turn(crate::Side::Corp).unwrap();
+    let next_turn = restore(&next_turn);
+    assert_eq!(next_turn.selected_site(program), None);
     assert!(!next_turn.actions().contains(&activate));
     g.apply(activate).unwrap();
     assert_eq!((g.runner.clicks, g.runner.credits), (3, 10));
@@ -705,7 +710,7 @@ fn first_fully_broken_outer_ice_can_be_swapped_before_movement() {
     g.apply(pick(inner)).unwrap();
     assert_eq!(g.server("hq").unwrap().ice[0].uid, outer);
     assert_eq!(active(&g).unwrap().position, 2);
-    assert_eq!(g.runner_state.broke_outer, Some(g.serial));
+    assert_eq!(g.runner_state.this_turn.broke_outer, Some(g.serial));
 }
 
 #[test]

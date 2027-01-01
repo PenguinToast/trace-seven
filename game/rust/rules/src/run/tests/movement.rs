@@ -479,7 +479,7 @@ fn scoring_the_last_ice_preserves_the_first_smart_movement_offer() {
         assert!(next.movement_choice(Runner).is_none());
         next.apply(Continue).unwrap();
         assert!(next.run.is_none());
-        assert!(next.successful.is_empty());
+        assert!(next.this_turn.successful.is_empty());
     }
 }
 
@@ -522,7 +522,7 @@ fn losing_the_last_root_cancels_either_choice_but_not_the_paid_window() {
             game.begin_recording();
             game.apply(Continue).unwrap();
             assert!(game.run.is_none());
-            assert!(game.successful.is_empty());
+            assert!(game.this_turn.successful.is_empty());
             assert!(game.activity().events.iter().any(|e| matches!(
                 &e.fact, crate::Occurrence::RunEnded {successful: false,
                 stopped: Some((server, RunStop::Rule)), ..} if server=="remote1"
@@ -546,7 +546,7 @@ fn losing_the_last_root_cancels_either_choice_but_not_the_paid_window() {
         assert_eq!(spend.window(), Some("movement"));
         spend.apply(Continue).unwrap();
         assert!(spend.run.is_none());
-        assert!(spend.successful.is_empty());
+        assert!(spend.this_turn.successful.is_empty());
     }
 }
 
@@ -615,6 +615,6 @@ fn vanished_remote_allows_spending_run_credits_and_is_not_an_unsuccessful_run() 
         assert_eq!(ended.parent, Some(started.id));
         assert_eq!(ended.origin, started.origin);
         assert_eq!(g.runner.tags, 0);
-        assert!(g.successful.is_empty());
+        assert!(g.this_turn.successful.is_empty());
     }
 }

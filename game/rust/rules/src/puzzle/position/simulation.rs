@@ -38,17 +38,8 @@ fn slot(card: &Card, id: PrintId, serial: u32) -> Option<Slot> {
             .map(|o| o == obs::Orientation::Faceup && !card.rezzed),
         installed: card.installed_this_turn.then_some(serial),
         counters: Some(counters(&card.counters)?),
-        marks: if card.used.iter().any(|&b| b) {
-            BTreeMap::from([("used".to_owned(), serial)])
-        } else {
-            BTreeMap::new()
-        },
-        hosted: card
-            .hosted
-            .iter()
-            .filter(|p| p.hosted_condition.is_none())
-            .map(|p| slot(p, p.id?, serial))
-            .collect::<Option<_>>()?,
+        marks: BTreeMap::new(),
+        hosted: Vec::new(),
     }))
 }
 
@@ -62,17 +53,18 @@ fn bind(copies: &mut Copies, card: &Card, piece: &Piece) -> Option<()> {
 }
 
 fn install(copies: &mut Copies, visible: &[Card], placed: &mut [Piece]) -> Option<()> {
-    if placed.len() != visible.len() {
-        return None;
-    }
-    for (f, p) in visible.iter().zip(placed) {
+    // A physical row can also contain hosted installations. Only its
+    // independent cards are paired by position. Match descendants below.
+    let mut row = placed.iter_mut().filter(|p| p.host.is_none());
+    for f in visible {
+        let p = row.next()?;
         bind(copies, f, p)?;
         if let Some(orientation) = f.orientation {
             p.faceup = orientation == obs::Orientation::Faceup && !p.rezzed;
         }
         p.runner_seen = f.seen_id.is_some();
     }
-    Some(())
+    row.next().is_none().then_some(())
 }
 
 fn fill(
@@ -137,6 +129,23 @@ impl obs::PublicPool {
 }
 
 impl Deal {
+    fn installation(&self, f: &Card, id: PrintId, serial: u32) -> Option<Slot> {
+        let Slot::Copy(mut p) = slot(f, id, serial)? else {
+            return None;
+        };
+        for child in f.hosted.iter().filter(|c| c.hosted_condition.is_none()) {
+            let print = child
+                .id
+                .or(child.seen_id)
+                .or_else(|| self.held.get(&child.uid).copied())?;
+            if child.hosted_side != Some(print.card().side) {
+                return None;
+            }
+            p.hosted.push(self.installation(child, print, serial)?);
+        }
+        Some(Slot::Copy(p))
+    }
+
     /// The typed observation distinguishes cards in storage from active
     /// attachments. Both consume a physical copy but only the latter can
     /// contribute points, grant subroutines or otherwise modify their host.
@@ -148,19 +157,26 @@ impl Deal {
         copies: &mut Copies,
     ) -> Option<()> {
         let mut assigned = 0;
-        for a in v.attachments().filter(|a| !a.installed) {
+        for a in v.attachments() {
             let f = a.card;
             let host = copies.get(a.host)?.uid;
-            let id = if let Some(id) = f.id {
+            let id = if let Some(id) = f.id.or(f.seen_id) {
                 id
             } else {
                 assigned += 1;
                 let id = *self.held.get(&f.uid)?;
-                if !a.can_store(id) {
+                if !a.permits(id) {
                     return None;
                 }
                 id
             };
+            if a.installed {
+                // Layout already consumed this copy and verified the host.
+                if copies.get(&f.uid)?.print != id {
+                    return None;
+                }
+                continue;
+            }
             if f.hosted_side != Some(id.card().side) || !f.held.is_empty() || !f.hosted.is_empty() {
                 return None;
             }
@@ -202,6 +218,12 @@ impl Deal {
         let mut g = v
             .pool
             .inventory(seed, [v.corp.identity?, v.runner.identity?], lists)?;
+        let choices = v.unrevealed_centrals();
+        match self.central {
+            Some(site) if choices.contains(&site) => g.secret_server = Some(site),
+            None if choices.is_empty() => {}
+            _ => return None,
+        }
         g.turn = v.turn;
         g.serial = v
             .turn
@@ -218,10 +240,6 @@ impl Deal {
         g.phase = Phase::Action;
         g.combined = v.window == Some("response");
         g.bad_pub = v.corp.bad_pub.try_into().ok()?;
-        g.successful_last_turn = v.corp.last_successful_run;
-        for id in &v.central_runs {
-            g.successful.push(id.clone());
-        }
 
         let mut pools = [
             std::mem::take(&mut g.corp.deck),
@@ -248,13 +266,6 @@ impl Deal {
             }
             player.identity.face = stats.face;
             counters(&stats.identity_counters)?.apply(&mut player.identity);
-            if stats.identity_used.iter().any(|b| *b) {
-                player.identity.used = Some(if v.active == Side::Corp {
-                    2 * v.turn - 1
-                } else {
-                    2 * v.turn
-                });
-            }
             player.credits = stats.credits.try_into().ok()?;
             player.tags = stats.tags.try_into().ok()?;
             player.core = stats.core;
@@ -311,7 +322,7 @@ impl Deal {
             .rig
             .iter()
             .zip(&self.rig)
-            .map(|(f, &id)| slot(f, id, serial))
+            .map(|(f, &id)| self.installation(f, id, serial))
             .collect::<Option<_>>()?;
         let placed = |faces: &[Card], ids: &[PrintId]| {
             if faces.len() != ids.len() {
@@ -320,7 +331,7 @@ impl Deal {
             faces
                 .iter()
                 .zip(ids)
-                .map(|(f, &id)| slot(f, id, serial))
+                .map(|(f, &id)| self.installation(f, id, serial))
                 .collect::<Option<_>>()
         };
         let sites = v
@@ -350,27 +361,26 @@ impl Deal {
                 return None;
             }
             if s.marked {
-                g.runner_state.mark = Some(s.id.clone());
+                g.runner_state.this_turn.mark = Some(s.id.clone());
             }
             install(&mut copies, &s.ice, &mut placed.ice)?;
             install(&mut copies, &s.root, &mut placed.root)?;
         }
-        let mut placed = g.rig.iter().filter(|p| p.host.is_none());
-        for f in &v.rig {
-            bind(&mut copies, f, placed.next()?)?;
-        }
-        if placed.next().is_some() {
-            return None;
-        }
-        for f in v
-            .rig
-            .iter()
-            .chain(v.servers.iter().flat_map(|s| s.ice.iter().chain(&s.root)))
-        {
+        install(&mut copies, &v.rig, &mut g.rig)?;
+        // Parent before child. A given host can have an installed child
+        // in the physical rig or in a Corp row, regardless of its own side.
+        for f in v.installed_cards().filter(|p| !p.hosted.is_empty()) {
             let host = copies.get(&f.uid)?.uid;
-            let mut children = g.rig.iter().filter(|p| p.host == Some(host));
+            let mut children = g
+                .servers
+                .iter_mut()
+                .flat_map(|s| &mut s.root)
+                .chain(&mut g.rig)
+                .filter(|p| p.host == Some(host));
             for child in f.hosted.iter().filter(|p| p.hosted_condition.is_none()) {
-                bind(&mut copies, child, children.next()?)?;
+                let piece = children.next()?;
+                bind(&mut copies, child, piece)?;
+                piece.runner_seen = child.seen_id.is_some();
             }
             if children.next().is_some() {
                 return None;
@@ -380,7 +390,7 @@ impl Deal {
         if pools.iter().any(|p| !p.is_empty()) {
             return None;
         }
-        for f in &v.rig {
+        for f in v.installed_cards() {
             if let Some(ice) = &f.marked_ice {
                 g.runner_state
                     .marked_ice

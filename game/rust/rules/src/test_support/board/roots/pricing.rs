@@ -144,7 +144,7 @@ fn a_hosted_agenda_is_still_installed_for_an_explicit_non_ice_access() {
     runner(&mut b);
     b.game.runner.credits = 15;
     for server in ["hq", "rd", "archives"] {
-        b.game.successful.push(server.into());
+        b.game.this_turn.successful.push(server.into());
     }
     let play = |b: &mut Board, source| {
         let handle = b.game.uid(source);

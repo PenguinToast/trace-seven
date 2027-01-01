@@ -129,7 +129,7 @@ fn take_a_dive_needs_both_success_and_a_resolved_subroutine() {
         t.add("sure_gamble");
         t.play_with(&[Site("hq")]);
         assert_eq!(
-            !t.b.game.successful.servers().is_empty(),
+            !t.b.game.this_turn.successful.servers().is_empty(),
             ice != Some("palisade")
         );
         assert_eq!(t.b.game.bad_pub, u8::from(ice == Some("tithe")));

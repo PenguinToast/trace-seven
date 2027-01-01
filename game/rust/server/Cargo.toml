@@ -55,4 +55,4 @@ url = { version = "2.5" }
 [dev-dependencies]
 trace7-archive = { path = "../archive", default-features = false, features = ["repack"] }
 trace7-catalog = { path = "../catalog" }
-trace7-rules = { path = "../rules" }
+trace7-rules = { path = "../rules", features = ["test-fixtures"] }

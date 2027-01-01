@@ -593,7 +593,7 @@ fn a_redirect_during_access_preserves_the_breach_and_the_paid_exit() {
     let payment = install(&mut g, "corroder");
     g.corp.deck[0].id = id("ganked").unwrap();
     let next = g.corp.deck[1].uid;
-    g.central_extra_access = 1;
+    g.turn_effects.central_extra_access = 1;
     g.begin_recording();
     g.apply(Action::Run("rd".into())).unwrap();
     pass(&mut g, Window::EncounterIce);
@@ -770,8 +770,8 @@ fn a_successful_trace_prevents_even_replacements_but_does_not_cancel_success() {
     g.apply(Continue).unwrap();
     g.apply(Continue).unwrap();
     assert!(g.run.is_none());
-    assert!(!g.successful.is_empty());
-    assert!(g.breached.is_empty());
+    assert!(!g.this_turn.successful.is_empty());
+    assert!(g.this_turn.breached.is_empty());
 }
 
 #[test]
@@ -982,7 +982,7 @@ fn a_cost_interrupt_does_not_retarget_a_forced_encounter_or_consume_the_next_acc
     g.corp.deck[0].id = id("chrysalis").unwrap();
     let first = g.corp.deck[0].uid;
     let next = g.corp.deck[1].uid;
-    g.central_extra_access = 1;
+    g.turn_effects.central_extra_access = 1;
     g.apply(Action::Run("rd".into())).unwrap();
     pass(&mut g, Window::EncounterIce);
     g.apply(Action::Ability {
@@ -1005,7 +1005,7 @@ fn a_cost_interrupt_does_not_retarget_a_forced_encounter_or_consume_the_next_acc
         g.apply(answer).unwrap();
         assert_eq!(g.corp.discard[0].uid, first);
         assert_eq!(g.runner.credits, credits - 2);
-        assert!(g.trashed_corp_this_turn);
+        assert!(g.this_turn.trashed_corp);
         let mut g = restore(&g);
         pass(&mut g, Window::Access);
         assert_eq!(g.accessed_card(), Some(next));
@@ -1023,7 +1023,7 @@ fn an_interrupted_break_cannot_fire_against_rows_of_a_retired_face() {
         g.corp.deck[0].id = id(ice).unwrap();
         let first = g.corp.deck[0].uid;
         let next = g.corp.deck[1].uid;
-        g.central_extra_access = 1;
+        g.turn_effects.central_extra_access = 1;
         g.apply(Action::Run("rd".into())).unwrap();
         pass(&mut g, Window::EncounterIce);
         let face = active(&g).unwrap().ice.unwrap();
@@ -1122,7 +1122,7 @@ fn drawing_or_protecting_the_original_never_trashes_another_copy() {
     g.trash_encountered_ice().unwrap();
     assert_eq!(g.corp.hand.last().unwrap().uid, original);
     assert_eq!(g.corp.deck[0].uid, next);
-    assert!(!g.trashed_corp_this_turn && g.corp.discard.is_empty());
+    assert!(!g.this_turn.trashed_corp && g.corp.discard.is_empty());
 }
 
 #[test]
@@ -1135,7 +1135,7 @@ fn shuffling_during_a_forced_encounter_only_reopens_the_ice_for_a_new_access() {
     g.corp.deck.truncate(1);
     g.corp.deck[0].id = id("chrysalis").unwrap();
     let original = crate::Source::from(&g.corp.deck[0]);
-    g.central_extra_access = 1;
+    g.turn_effects.central_extra_access = 1;
     g.apply(Action::Run("rd".into())).unwrap();
     pass(&mut g, Window::EncounterIce);
     let old_face = active(&g).unwrap().ice.unwrap();

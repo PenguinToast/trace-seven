@@ -256,7 +256,8 @@ fn deep_dive_keeps_the_play_resolving_while_eight_cards_are_aside() {
         json!([]),
     );
     let mut g = t.game.trusted_game().clone();
-    g.successful = ["hq".into(), "rd".into(), "archives".into()].into();
+    g.this_turn.successful = ["hq".into(), "rd".into(), "archives".into()].into();
+    g.this_turn.ran = g.this_turn.successful.clone();
     let uid = g.runner.hand[0].uid;
     let mut t = Table::new(ManualMatch::opened(g));
     t.choose(|a| matches!(a, Action::Play { .. }));
@@ -527,7 +528,7 @@ fn two_install_rewards_keep_distinct_plays_after_private_rotation_and_resume() {
         // identity is private to the Runner during the intervening draw.
         t.step(Action::Draw);
         let mut g = t.game.trusted_game().clone();
-        g.acted = false;
+        g.this_turn.acted = false;
         g.generation = 0;
         let card = g.runner.discard.pop().unwrap();
         assert_eq!(card.uid, event);

@@ -22,8 +22,8 @@ fn earlier_actions_disallow_first_click_plays_without_spending_clicks_again() {
     p["flags"] = json!({"action:credit":1,"action:advance":1,"lastSuccess:hq":1});
     both(&p, |g| {
         assert!(!g.offered(Play("petty_cash")));
-        assert_eq!(g.successful_servers_last_turn.servers(), ["hq"]);
-        assert!(g.successful_last_turn);
+        assert_eq!(g.last_runner.successful.servers(), ["hq"]);
+        assert!(g.last_runner.succeeded());
         assert_eq!((g.corp.clicks, g.corp.credits), (2, 5));
         g.play([Credit]);
         assert_eq!((g.corp.clicks, g.corp.credits), (1, 6));
@@ -277,7 +277,7 @@ fn prior_resource_action_spends_the_first_action_bonus_without_repeating_it() {
             p["flags"] = json!({"resourceActions":1,"acted":1,"actions":1,"distinct":1});
         }
         let mut g = Attempt::position(&p);
-        assert_eq!(g.runner_state.resource_action, Some(g.serial));
+        assert_eq!(g.runner_state.this_turn.resource_action, Some(g.serial));
         g.play([Ability("smartware_distributor")]);
         assert_eq!(g.runner.clicks, 1);
         assert_eq!(g.rig[1].power, 3);
@@ -348,7 +348,7 @@ fn server_picker_restores_live_restrictions_and_affordability_without_disclosing
         assert_eq!(warning["args"]["0"]["args"]["0"], 1);
         assert_eq!(warning["args"]["1"]["key"], "R&D");
         g.play([Server("hq")]);
-        assert_eq!(g.ran.servers(), ["hq"]);
+        assert_eq!(g.this_turn.ran.servers(), ["hq"]);
     });
 }
 
@@ -394,9 +394,9 @@ fn opening_stamps_follow_one_hosted_copy_and_expire_after_the_turn() {
             );
             assert_eq!(card.installed == g.serial, card.host.is_some());
         }
-        assert_eq!(g.runner_state.installed_program, Some(g.serial));
-        assert!(g.runner_state.mark_success);
-        assert_eq!(g.ran.len(), 1);
+        assert_eq!(g.runner_state.this_turn.installed_program, Some(g.serial));
+        assert!(g.runner_state.this_turn.mark_success);
+        assert_eq!(g.this_turn.ran.len(), 1);
     });
     p["active"] = "corp".into();
     p["clicks"] = 0.into();
@@ -419,7 +419,7 @@ fn opening_stamps_follow_one_hosted_copy_and_expire_after_the_turn() {
         g.play([Pass]);
     }
     assert_eq!(g.active, Runner);
-    assert_ne!(g.runner_state.installed_program, Some(g.serial));
+    assert_ne!(g.runner_state.this_turn.installed_program, Some(g.serial));
     assert_eq!(
         g.view()["actions"]
             .as_array()

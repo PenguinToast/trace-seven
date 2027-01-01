@@ -28,7 +28,7 @@ fn architect_deployment_preserves_unchosen_order_and_resolves_install_before_rez
     let deployment = agenda(&mut b, "architect_deployment_test", "new");
     identity(&mut b, "419_amoral_scammer");
     b.game.serial += 1;
-    b.game.installed_roots.clear();
+    b.game.this_turn.installed_roots.clear();
     let before = ids(&b.game.corp.deck);
     let campaign = top(&mut b, "nico_campaign");
     score_card(&mut b, deployment);
@@ -140,7 +140,7 @@ fn regenesis_distinguishes_a_played_operation_from_moon_pool_removal() {
             roots::activate(&mut b, moon);
             resolve(&mut b, |_, _| None);
             assert!(has(&b.game.corp.removed, moon));
-            assert!(!b.game.added_archives);
+            assert!(!b.game.this_turn.added_archives);
             assert_ne!(ids(&b.game.corp.deck), before);
         }
         score_card(&mut b, target);
@@ -447,7 +447,7 @@ fn repeated_encounters_offer_fresh_bypasses_without_repeating_the_pass() {
     act(&mut b, Runner);
     b.run("rd");
     resolve(&mut b, repeat_encounter);
-    assert_eq!(b.game.runner_state.encounter_count, 3);
+    assert_eq!(b.game.runner_state.this_turn.encounter_count, 3);
     assert_eq!(b.game.runner.hand.len(), 5);
     // Three bypasses cost two each. Kyuban pays two just once.
     assert_eq!(b.game.runner.credits, 6);
@@ -475,7 +475,7 @@ fn derezzing_a_passed_ice_cancels_a_pending_repeat_without_opening_another() {
             repeat_encounter(b, a)
         });
         assert_eq!(prompted, cap);
-        assert_eq!(b.game.runner_state.encounter_count, 1);
+        assert_eq!(b.game.runner_state.this_turn.encounter_count, 1);
         assert!(!piece(&b, ice).rezzed);
         if cap {
             assert_eq!(b.game.corp.credits, 4);
@@ -640,7 +640,7 @@ fn lotus_moves_a_blanked_grid_to_the_only_eligible_server_and_restores_its_incom
     let target = live(&mut b, "nico_campaign", "new");
     let dest = site(&b, target);
     b.game.serial += 1;
-    b.game.installed_roots.clear();
+    b.game.this_turn.installed_roots.clear();
     let pool = b.game.corp.credits;
     install(&mut b, "nico_campaign", &from);
     resolve(&mut b, |_, a| a.iter().position(|r| r["mode"] == "gain"));
@@ -731,9 +731,9 @@ fn a_free_steal_counts_vacheron_as_a_theft_and_score_transfers_keep_its_counters
         None
     });
     assert!(has(&b.game.runner.scored, v));
-    assert_eq!(b.game.stolen_points, 3);
+    assert_eq!(b.game.this_turn.stolen_points, 3);
     assert_eq!(b.game.runner.points, 0);
-    b.game.stolen_last_turn = b.game.stolen_this_turn;
+    b.game.last_runner.stole = b.game.this_turn.stole;
     act(&mut b, Corp);
     let game_over = hand(&mut b, "game_over");
     assert!(playable(&b, game_over));
@@ -773,7 +773,7 @@ fn a_pending_repeat_follows_the_passed_copy_but_a_destroyed_ice_cannot_start_one
     runner::swap_ice(&mut b.game, Runner, ice, other).unwrap();
     assert_eq!(site(&b, ice), "hq");
     resolve(&mut b, repeat_encounter);
-    assert_eq!(b.game.runner_state.encounter_count, 2);
+    assert_eq!(b.game.runner_state.this_turn.encounter_count, 2);
     assert_eq!(b.game.runner.hand.len(), 3);
     b.game.serial += 1;
     b.hold(Runner, "encounter-ice");

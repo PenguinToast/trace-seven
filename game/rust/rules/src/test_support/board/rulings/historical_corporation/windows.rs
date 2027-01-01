@@ -76,7 +76,7 @@ fn observer_and_loyalty_can_choose_corp_installs_but_best_defense_cannot() {
     let mut b = setup(Corp);
     let wall = install(&mut b, "ice_wall", "rd");
     let pad = install(&mut b, "pad_campaign", "new");
-    b.game.successful.push("hq".into());
+    b.game.this_turn.successful.push("hq".into());
     let hidden = install(&mut b, "data_leak_reversal", "");
     let neutral = install(&mut b, "kati_jones", "");
     let other = install(&mut b, "professional_contacts", "");
@@ -112,7 +112,7 @@ fn hatchet_job_returns_facedown_virtual_cards_but_cannot_cross_ownership() {
     ruling!(hatchet_job);
     let mut b = setup(Corp);
     let wall = install(&mut b, "ice_wall", "rd");
-    b.game.successful.push("hq".into());
+    b.game.this_turn.successful.push("hq".into());
     let hidden = install(&mut b, "data_leak_reversal", "");
     install(&mut b, "professional_contacts", "");
     edit(&mut b, hidden).faceup = false;
@@ -286,7 +286,7 @@ fn unpaid_and_declined_event_runs_preserve_the_first_run_charge() {
                 .iter()
                 .position(|a| *a == Action::Runner(runner::Choice::Confirm(accept)))
         });
-        assert_eq!(b.game.ran.is_empty(), !accept);
+        assert_eq!(b.game.this_turn.ran.is_empty(), !accept);
         assert_eq!(b.game.runner.credits, funds - i16::from(accept));
     }
 }
@@ -408,7 +408,7 @@ fn fumiko_opens_prevention_while_caprices_run_is_still_live() {
         bid(a, if b.game.side == Corp { 1 } else { 0 })
     });
     assert!(before);
-    assert!(b.game.run.is_none() && b.game.successful.is_empty());
+    assert!(b.game.run.is_none() && b.game.this_turn.successful.is_empty());
 }
 
 #[test]

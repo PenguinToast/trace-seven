@@ -9,6 +9,8 @@ use crate::{
 };
 use trace7_cards::orders::InstallPrice;
 
+mod hosted;
+
 fn taxed(site: &str) -> Game {
     let mut g = table();
     let source = install(&mut g, "diwan");
@@ -306,7 +308,7 @@ fn eden(g: &mut Game) {
     agenda.id = id("eden_fragment").unwrap();
     agenda.faceup = true;
     g.corp.scored.push(agenda);
-    g.installed_ice = false;
+    g.this_turn.installed_ice = false;
 }
 
 #[test]

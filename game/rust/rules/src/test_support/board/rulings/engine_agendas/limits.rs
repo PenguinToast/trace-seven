@@ -125,7 +125,7 @@ fn blanking_an_identity_consumes_the_first_occurrence_but_not_an_optional_use() 
         let mut b = rig();
         identity(&mut b, name);
         hand(&mut b, "hedge_fund");
-        b.game.runner_state.mark = Some("hq".into());
+        b.game.runner_state.this_turn.mark = Some("hq".into());
         direct(&mut b, "hq");
         let spent = |b: &Board| used(&frame(b, Corp)["runner"]["identity"]);
         assert_eq!(spent(&b), [!optional], "{name}");

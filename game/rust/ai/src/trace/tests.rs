@@ -90,7 +90,7 @@ fn reserve_net_corp_expenditure_after_both_recurring_accounts_and_link() {
 fn spend_only_to_the_tie_against_lethal_punitive() {
     let mut p = fixture(BASE, KATE, "punitive_counterstrike", json!([]), json!([]));
     p.game.runner.credits = 10;
-    p.game.last_stolen_points = 3;
+    p.game.last_runner.stolen_points = 3;
     start(&mut p, 5, false);
     p.apply(Action::Bid(3));
     settle(&mut p, |_, _| {});
@@ -113,7 +113,7 @@ fn exceed_the_ordinary_bid_limit_only_when_the_trace_can_flatline() {
                       "hand":["diesel"],"deck":vec!["sure_gamble";8]}
         }));
         p.until_action();
-        p.game.last_stolen_points = stolen;
+        p.game.last_runner.stolen_points = stolen;
         p.choose(|a| a.id == Some(id("punitive_counterstrike").unwrap()) && a.kind == "play");
         if override_bid {
             p.apply(Action::Bid(corp_bid));
@@ -192,7 +192,7 @@ fn ash_bids_require_a_permitted_steal_after_access_damage() {
         }));
         p.until_action();
         p.game.runner.points = p.game.goal - 2;
-        p.game.stolen_this_turn = spent;
+        p.game.this_turn.stole = spent;
         p.game.server_mut("remote1").unwrap().root[0].runner_seen = true;
         p.apply(Action::Run("remote1".into()));
         for _ in 0..16 {
@@ -390,7 +390,7 @@ fn neither_seat_funds_a_trace_that_cannot_affect_the_board() {
     // With $8 each, a Corp boost of 2 would guarantee success. Unboosted,
     // the Runner could match 7. Neither purchase buys anything.
     let mut p = fixture(BASE, RUNNER, "scapenet", json!(["corroder"]), json!([]));
-    p.game.successful_last_turn = true;
+    p.game.last_runner.successful.ensure_total(1);
     p.game.runner.credits = 8;
     p.game.corp.credits = 9;
     p.choose(|o| o.kind == "play" && o.id == id("scapenet").ok());
@@ -412,7 +412,7 @@ fn a_global_trace_reward_survives_an_empty_removal_target() {
         "servers":[{"id":"remote1","root":[{"id":"aryabhata_tech","rezzed":true}]}]
     }));
     p.until_action();
-    p.game.successful_last_turn = true;
+    p.game.last_runner.successful.ensure_total(1);
     let a = p.choose(|o| o.kind == "play" && o.id == id("scapenet").ok());
     assert!(!a.play_warning);
     settle(&mut p, |v, _| {

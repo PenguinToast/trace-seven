@@ -62,7 +62,7 @@ fn spree_moves_hush_before_echo_fires_and_the_corp_sees_one_power_spend() {
     }
     let g = t.game.trusted_game();
     assert!(g.run.is_none());
-    assert_eq!(g.successful.servers(), ["hq"]);
+    assert_eq!(g.this_turn.successful.servers(), ["hq"]);
     let debits: Vec<_> = t
         .frames
         .iter()
@@ -160,7 +160,7 @@ fn arissana_can_keep_a_breaker_for_the_follow_up_and_owns_the_eventual_trash() {
             let next = menu
                 .iter()
                 .find(|a| match a {
-                    Action::Ability { uid, .. } => *uid == source && g.ran.len() == 1,
+                    Action::Ability { uid, .. } => *uid == source && g.this_turn.ran.len() == 1,
                     Action::Runner(Choice::Pick(uid)) => *uid == breaker,
                     Action::Encounter(RunChoice::Order(uid) | RunChoice::OrderPart(uid, _)) => {
                         *uid == event
@@ -168,23 +168,24 @@ fn arissana_can_keep_a_breaker_for_the_follow_up_and_owns_the_eventual_trash() {
                     Action::Runner(Choice::Confirm(true)) | Action::Answer(true) => true,
                     Action::Runner(Choice::Run(s)) => s == server,
                     Action::Encounter(RunChoice::FullBreak { uid, .. }) => {
-                        g.ran.len() == 2 && *uid == breaker
+                        g.this_turn.ran.len() == 2 && *uid == breaker
                     }
                     _ => false,
                 })
                 .or_else(|| menu.iter().find(|a| **a == Action::Continue))
                 .or_else(|| (menu.len() == 1).then(|| &menu[0]))
-                .unwrap_or_else(|| panic!("{print} {:?}: {menu:?}", g.ran.servers()));
+                .unwrap_or_else(|| panic!("{print} {:?}: {menu:?}", g.this_turn.ran.servers()));
             if matches!(next, Action::Encounter(RunChoice::FullBreak { .. })) {
                 broke = true;
             }
             t.apply(next.clone());
         }
         let g = t.game.trusted_game();
-        assert_eq!(g.ran.servers(), ["hq", server], "{print}");
+        assert_eq!(g.this_turn.ran.servers(), ["hq", server], "{print}");
         assert!(broke, "{print}");
         assert_eq!(
-            g.successful
+            g.this_turn
+                .successful
                 .servers()
                 .iter()
                 .filter(|s| *s == server)

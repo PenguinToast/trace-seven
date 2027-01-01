@@ -5,6 +5,33 @@ use super::Menu;
 use sha2::{Digest, Sha256};
 
 impl Menu<'_> {
+    /// A direct install or a pile pick used to record its proposed price.
+    /// Other older questions used the display amount (often zero). Only
+    /// accept that spelling when the selection has no fixed charge.
+    pub(super) fn previous_quote(&self, i: usize, cmd: &super::Command) -> i64 {
+        use super::{Action, Command, RunnerChoice, Side};
+        let g = self.game.trusted_game();
+        let o = &self.seat.offers[i];
+        let a = &self.actions()[i];
+        if self.seat.side == Side::Runner && matches!(cmd, Command::Install { .. }) {
+            match a {
+                Action::Install { cost, .. } => return i64::from(*cost),
+                Action::Runner(RunnerChoice::Pick(uid))
+                    if o.pick_purpose == Some(super::PickPurpose::Install)
+                        || super::picks::legacy_install(g, a, self.purpose(a, o)) =>
+                {
+                    // Even a trash pick once used the pre-placement cost
+                    // of that copy. It need not be an incoming program.
+                    if let Some(p) = g.piece(*uid) {
+                        return i64::from(trace7_live::manual::runner_install_cost(g, p));
+                    }
+                }
+                _ => {}
+            }
+        }
+        o.credit_cost
+    }
+
     /// Before grouped refusals kept their scope, the portable encoder used
     /// the focused subject and the policy's generic mode for these commands.
     /// Only consider these spellings for an actual grouped refusal.

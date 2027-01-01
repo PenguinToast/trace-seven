@@ -13,8 +13,8 @@ mod encounter;
 mod grip;
 mod modes;
 mod offer;
-pub use offer::ExecutionTerms;
 pub(crate) use offer::InstallReview;
+pub use offer::{Activation, ExecutionTerms};
 mod names;
 pub use names::{AccessKind, OfferKind, PickPurpose, RowAction};
 mod pick;
@@ -287,7 +287,7 @@ impl Game {
         use trace7_cards::Warning;
         let g = self;
         match d.warning {
-            Some(Warning::NoScoredPoints) if g.scored_points == 0 => d.warning,
+            Some(Warning::NoScoredPoints) if g.this_turn.scored_points == 0 => d.warning,
             Some(Warning::NoInstallFromHq) => {
                 let spec = crate::corp_extra::orders::install::terms(g, p.uid);
                 (!g.corp.hand.iter().any(|card| {

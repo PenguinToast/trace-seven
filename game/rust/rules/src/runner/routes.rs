@@ -106,7 +106,7 @@ fn matches_target(g: &Game, target: Target, site: &crate::Server) -> bool {
         Target::HqOrRd => matches!(server, "hq" | "rd"),
         Target::UnrunCentral => {
             matches!(server, "hq" | "rd" | "archives")
-                && !g.ran.servers().iter().any(|id| id == server)
+                && !g.this_turn.ran.servers().iter().any(|id| id == server)
         }
         Target::Rd => server == "rd",
         Target::Archives => server == "archives",
@@ -376,7 +376,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
                 return add(g, found, reveal);
             }
             let reveal = g.reveal_one(Runner, found.id, Some(crate::Location::Deck));
-            if !g.successful.is_empty() && install::eligible(g, &found) {
+            if !g.this_turn.successful.is_empty() && install::eligible(g, &found) {
                 ask(
                     g,
                     Pending::Searched {

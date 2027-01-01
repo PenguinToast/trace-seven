@@ -396,7 +396,7 @@ fn inside_job_ignores_the_first_encounter_toll() {
             g.runner.credits,
             30 - id("inside_job").unwrap().card().cost.unwrap()
         );
-        assert_eq!(g.successful.servers(), ["hq"]);
+        assert_eq!(g.this_turn.successful.servers(), ["hq"]);
     }
 }
 
@@ -504,17 +504,17 @@ fn film_critic_cancels_fetal_ai_and_hosts_only_one_agenda_without_stealing_it() 
     drive(&mut g, done, |_, m| access_yes(m));
     assert!(g.winner.is_none());
     assert_eq!(piece(&g, fetal).host, Some(critic));
-    assert!(!g.stolen_this_turn);
+    assert!(!g.this_turn.stole);
     let other = add(&mut g, "hostile_takeover");
     approach(&mut g, "hq");
     drive(&mut g, done, |_, m| access_yes(m));
     assert_eq!(piece(&g, fetal).host, Some(critic));
     assert!(has(&g.runner.scored, other));
-    let stolen = g.stolen_points;
+    let stolen = g.this_turn.stolen_points;
     activate(&mut g, critic);
     settle(&mut g);
     assert!(has(&g.runner.scored, fetal));
-    assert_eq!(g.stolen_points, stolen);
+    assert_eq!(g.this_turn.stolen_points, stolen);
 }
 
 #[test]
@@ -562,7 +562,7 @@ fn recon_still_offers_to_jack_out_after_an_unrezzed_outermost_ice() {
         site(m, "hq")
     });
     assert!(chose);
-    assert!(g.successful.is_empty());
+    assert!(g.this_turn.successful.is_empty());
 }
 
 #[test]
@@ -851,8 +851,8 @@ fn hades_shard_replacing_archives_skips_both_extra_divide_and_conquer_breaches()
     cast(&mut g, "divide_and_conquer");
     drive(&mut g, done, |_, m| prefer(m, Answer(true)));
     assert!(has(&g.rig, shard));
-    assert_eq!(g.successful.servers(), ["archives"]);
-    assert!(g.breached.is_empty());
+    assert_eq!(g.this_turn.successful.servers(), ["archives"]);
+    assert!(g.this_turn.breached.is_empty());
     assert_eq!(g.runner.points, 0);
 }
 

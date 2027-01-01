@@ -273,7 +273,7 @@ fn a_follow_up_breach_belongs_to_virtuoso_between_two_plays_of_one_khusyuk() {
         json!(["virtuoso"]),
     );
     let mut g = t.game.trusted_game().clone();
-    g.runner_state.mark = Some("rd".into());
+    g.runner_state.this_turn.mark = Some("rd".into());
     let ability = g.rig[0].uid;
     let event = g.runner.hand[0].uid;
     let recur = g.runner.hand[1].uid;

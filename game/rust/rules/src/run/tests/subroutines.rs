@@ -1521,7 +1521,7 @@ fn trashing_the_stack_is_one_batch_before_the_ice_leaves_play() {
     g.apply(Action::Run("hq".into())).unwrap();
     pass(&mut g, Window::Movement);
     assert!(g.runner.deck.is_empty());
-    assert_eq!(g.runner_state.first_trash, Some((g.serial, top)));
+    assert_eq!(g.runner_state.this_turn.first_trash, Some((g.serial, top)));
     assert!(g.runner.discard.iter().all(|p| p.faceup));
     assert_eq!(g.corp.discard.last().unwrap().uid, uid);
     assert_eq!(active(&g).unwrap().passed, 0);
@@ -1821,7 +1821,7 @@ fn external_end_the_run_cannot_trigger_run_stop_prevention_on_its_own() {
     let mut g = table();
     let ice = install(&mut g, "ice_wall");
     let shield = install(&mut g, "lucky_charm");
-    g.successful.push("hq".into());
+    g.this_turn.successful.push("hq".into());
     fire_external(&mut g, ice, 0).unwrap();
     g.settle().unwrap();
     assert!(g.run.is_none());

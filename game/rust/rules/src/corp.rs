@@ -210,8 +210,9 @@ impl Game {
     /// The click has already been spent at a funding prompt. Only the
     /// installed copy and permission to advance it still need checking.
     pub(crate) fn advance_targets(&self) -> impl Iterator<Item = &Piece> {
-        self.corp_targets()
-            .filter(|p| !self.advance_blocked && self.advanceable(p) && self.can_advance_now(p))
+        self.corp_targets().filter(|p| {
+            !self.turn_effects.advance_blocked && self.advanceable(p) && self.can_advance_now(p)
+        })
     }
 
     /// Restrictions on the basic advance action don't block counter placement.
@@ -415,7 +416,7 @@ impl Game {
         let card = Source::from(&*p);
         self.lose_observer(card, crate::triggers::Loss::Derezzed);
         if let Some(source) = lock {
-            self.printed_ice_locks.push(source);
+            self.turn_effects.printed_ice_locks.push(source);
         }
         let receipt = self.record_occurrence(Occurrence::Derezzed {
             card,
@@ -479,7 +480,7 @@ impl Game {
             });
             return self.forfeit(agenda);
         }
-        let first = !self.runner_state.ice_rezzed;
+        let first = !self.runner_state.this_turn.rezzed_ice.any();
         let caller = self.boundary();
         let (kind, receipt) = self.activate_quoted(uid, paid, quote)?;
         let pending_loss = self
@@ -565,7 +566,7 @@ impl Game {
         }
         self.during_event(receipt, |g| crate::pay::corp::refill_rezzed(g, uid));
         if print.card().kind == Kind::Ice {
-            self.runner_state.ice_rezzed = true;
+            self.runner_state.this_turn.rezzed_ice.record(uid);
             if let Some(window) = &mut self.run {
                 let run = window.run_effects_mut();
                 if !run.rezzed_ice.contains(&uid) {
@@ -741,15 +742,15 @@ impl Game {
         let points = agenda.id.card().points.ok_or("Expected agenda")?;
         let solved = self.collected_for_puzzle(seat, agenda.id, server);
         if seat == Corp {
-            self.scored_older_agenda |= agenda.installed < self.serial;
+            self.this_turn.scored_older_agenda |= agenda.installed < self.serial;
             agenda.scored_advancement = agenda.advancement;
             agenda.scored_excess = excess;
         }
         agenda.faceup = true;
-        let first_steal = seat == Runner && !std::mem::replace(&mut self.stolen_this_turn, true);
+        let first_steal = seat == Runner && !std::mem::replace(&mut self.this_turn.stole, true);
         let movement = self.award_agenda(agenda, seat, from, suppressed)?;
         if seat == Runner && !from_archives {
-            self.stolen_outside_archives = true;
+            self.this_turn.stolen_outside_archives = true;
         }
         let unblank = seat == Corp && self.identity_suppressor(Corp).is_some();
         self.expire_current(seat.other())?;
@@ -765,9 +766,9 @@ impl Game {
             return Ok(());
         }
         if seat == Corp {
-            self.scored_points += points;
-            let first = !self.scored_this_turn && !self.stolen_this_turn;
-            self.scored_this_turn = true;
+            self.this_turn.scored_points += points;
+            let first = !self.this_turn.scored && !self.this_turn.stole;
+            self.this_turn.scored = true;
             return self.during_event(movement, |g| {
                 if unblank && let Some(limit) = g.restored_limit() {
                     g.queue.push(crate::effects::Task::ResumeScore {
@@ -788,7 +789,7 @@ impl Game {
         }
         // Punishment for a steal uses the printed value, independently
         // of point modifiers while the card is in a score area.
-        self.stolen_points += points;
+        self.this_turn.stolen_points += points;
         self.during_event(movement, |g| {
             corp_extra::steal_reactions(g, uid, origin, first_steal, suppressed)?;
             crate::heist::systems::collected(g, first_steal)

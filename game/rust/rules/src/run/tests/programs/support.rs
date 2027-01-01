@@ -207,6 +207,6 @@ fn a_redirect_changes_success_and_access_but_not_the_initial_run() {
     let mut g = restore(&g);
     pass(&mut g, Window::Access);
     assert_eq!(g.run.as_ref().unwrap().server, "hq");
-    assert_eq!(g.ran.servers(), ["archives"]);
-    assert_eq!(g.breached, ["hq"]);
+    assert_eq!(g.this_turn.ran.servers(), ["archives"]);
+    assert_eq!(g.this_turn.breached, ["hq"]);
 }

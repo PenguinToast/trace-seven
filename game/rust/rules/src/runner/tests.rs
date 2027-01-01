@@ -392,7 +392,7 @@ fn a_program_and_the_play_grant_share_one_install_price_after_a_successful_run()
 
     let mut g = table();
     g.manual_windows = [false; 2];
-    g.successful.push("rd".into());
+    g.this_turn.successful.push("rd".into());
     g.runner.hand[1].id = id("carmen").unwrap();
     let program = g.runner.hand[1].uid;
     g.begin_recording();
@@ -657,7 +657,7 @@ fn first_action_can_decline_an_additional_price_without_consuming_the_first_run(
                 (branch.runner.clicks, branch.runner.credits),
                 (3, credits + 1)
             );
-            assert!(branch.ran.is_empty());
+            assert!(branch.this_turn.ran.is_empty());
             let mut branch = restore(&branch);
             branch.apply(hq.clone()).unwrap();
             assert_eq!(
@@ -691,7 +691,7 @@ fn a_run_directive_limits_the_first_action_without_locking_out_other_actions_aft
     install(&mut g, "always_be_running");
     assert!(!g.actions().contains(&Action::Credit));
     assert!(g.actions().contains(&Action::Run("hq".into())));
-    g.acted = true;
+    g.this_turn.acted = true;
     assert!(g.actions().contains(&Action::Credit));
 }
 mod reverse;
@@ -979,7 +979,7 @@ fn stack_search_replays_the_shuffled_result_and_discounted_install_without_an_ex
     }
     let mut g = table();
     install(&mut g, "dzmz_optimizer");
-    g.successful.push("archives".into());
+    g.this_turn.successful.push("archives".into());
     let mut ids = Vec::new();
     for (p, name) in g.runner.deck.iter_mut().zip(["unity", "carmen", "carmen"]) {
         p.id = id(name).unwrap();
@@ -1103,12 +1103,15 @@ fn selected_programs_and_payment_wait_for_commit() {
 #[test]
 fn only_unattempted_centrals_are_offered_on_the_paid_run() {
     let mut g = table();
-    g.ran.push("rd".into());
+    g.this_turn.ran.push("rd".into());
     let uid = play(&mut g, "red_team");
     advance(&mut g);
     let activation = Action::Ability { uid, index: 0 };
     let mut exhausted = g.clone();
-    exhausted.ran.extend(["hq".into(), "archives".into()]);
+    exhausted
+        .this_turn
+        .ran
+        .extend(["hq".into(), "archives".into()]);
     assert!(!exhausted.actions().contains(&activation));
     g.apply(activation).unwrap();
     assert_eq!(
@@ -1521,7 +1524,7 @@ fn damage_trash_draw_resolves_before_the_next_name_is_requested() {
     g.runner.hand.truncate(1);
     g.runner.hand[0].id = print;
     g.runner.points = 3;
-    g.successful_last_turn = true;
+    g.last_runner.successful.ensure_total(1);
     g.corp.credits = 12;
     let operation = operation(&mut g, "complete_image");
     assert!(g.corp.discard.is_empty());
@@ -1563,7 +1566,7 @@ fn continue_without_run(g: &Game, reason: &str) -> Game {
     assert!(crate::view::view(&game, Side::Corp, &menu)["promptMessage"].is_null());
     game.begin_recording();
     game.apply(menu[0].clone()).unwrap();
-    assert!(game.run.is_none() && game.runner_pending.is_none() && game.ran.is_empty());
+    assert!(game.run.is_none() && game.runner_pending.is_none() && game.this_turn.ran.is_empty());
     assert!(
         !game
             .activity()
@@ -1577,7 +1580,7 @@ fn continue_without_run(g: &Game, reason: &str) -> Game {
 #[test]
 fn blocked_destination_does_not_override_a_card_target_or_allow_a_basic_run() {
     let mut g = table();
-    g.runner_state.runs_blocked = true;
+    g.runner_state.turn_effects.runs_blocked = true;
     let source = g.runner.hand[0].uid;
     let spec = trace7_cards::Run {
         target: trace7_cards::Target::Hq,
@@ -1597,7 +1600,7 @@ fn blocked_destination_does_not_override_a_card_target_or_allow_a_basic_run() {
 #[test]
 fn blocked_destination_on_a_saved_mark_keeps_both_answers_and_the_income() {
     let mut g = table();
-    g.runner_state.runs_blocked = true;
+    g.runner_state.turn_effects.runs_blocked = true;
     let before = g.runner.credits;
     let event = play(&mut g, "carpe_diem");
     let mut g = restore(&g);
@@ -1613,7 +1616,10 @@ fn blocked_destination_on_a_saved_mark_keeps_both_answers_and_the_income() {
     let continued = continue_without_run(&g, "No more runs this turn.");
     assert_eq!(continued.runner.credits, declined.runner.credits);
     assert_eq!(continued.runner.clicks, declined.runner.clicks);
-    assert_eq!(continued.runner_state.mark, declined.runner_state.mark);
+    assert_eq!(
+        continued.runner_state.this_turn.mark,
+        declined.runner_state.this_turn.mark
+    );
     assert!(continued.runner.discard.iter().any(|p| p.uid == event));
 }
 
@@ -1625,7 +1631,10 @@ fn blocked_destination_on_a_designated_server_never_redirects_or_charges_a_toll(
     g.settle().unwrap();
     g.apply(Action::Runner(Choice::Assign(Some("hq".into()))))
         .unwrap();
-    g.runner_state.blocked_servers.push("hq".into());
+    g.runner_state
+        .turn_effects
+        .blocked_servers
+        .push("hq".into());
     g.apply(Action::Ability {
         uid: program,
         index: 0,
@@ -1639,7 +1648,7 @@ fn blocked_destination_on_a_designated_server_never_redirects_or_charges_a_toll(
 fn blocked_destination_on_a_selected_ice_keeps_the_bid_spent() {
     let mut g = table();
     let ice = install(&mut g, "ice_wall");
-    g.runner_state.runs_blocked = true;
+    g.runner_state.turn_effects.runs_blocked = true;
     let event = play(&mut g, "rigged_results");
     let before = g.runner.credits;
     g.apply(Action::Runner(Choice::Amount(1))).unwrap();
@@ -1656,7 +1665,7 @@ fn repeated_mark_is_public_reused_and_consumes_only_one_random_draw() {
     let mut g = table();
     let before = g.random_index;
     play(&mut g, "carpe_diem");
-    let mark = g.runner_state.mark.clone().unwrap();
+    let mark = g.runner_state.this_turn.mark.clone().unwrap();
     assert!(matches!(mark.as_str(), "hq" | "rd" | "archives"));
     assert_eq!(g.random_index, before + 1);
     g = restore(&g);
@@ -1851,9 +1860,9 @@ fn returning_ice_trashes_hosted_programs_then_allows_a_separate_run() {
     let root = install(&mut g, "pad_campaign");
     g.runner.hand[0].id = id("reprise").unwrap();
     assert!(!g.can_play(g.runner.hand[0].id));
-    g.stolen_this_turn = true;
+    g.this_turn.stole = true;
     let event = play(&mut g, "reprise");
-    assert_eq!(g.runner_state.played_run, Some(g.serial));
+    assert_eq!(g.runner_state.this_turn.played_run, Some(g.serial));
     assert_eq!(
         g.actions(),
         [ice, root].map(|uid| Action::Runner(Choice::Pick(uid)))
@@ -1865,7 +1874,7 @@ fn returning_ice_trashes_hosted_programs_then_allows_a_separate_run() {
     assert_ne!(moved.handle, host);
     assert!(!moved.rezzed && !moved.runner_seen);
     assert_eq!(g.runner.discard[0].uid, p);
-    assert!(!g.trashed_corp_this_turn);
+    assert!(!g.this_turn.trashed_corp);
     g = restore(&g);
     let mut declined = g.clone();
     declined
@@ -2013,7 +2022,7 @@ fn event_play_and_disposal_are_separate_occurrences_before_the_next_batch() {
     play(&mut g, "sure_gamble");
     assert_eq!(g.piece(source).unwrap().credits, 1);
     assert_eq!(g.runner.hand.len(), hand);
-    assert!(g.runner_state.first_trash.is_none());
+    assert!(g.runner_state.this_turn.first_trash.is_none());
     g.damage(2, crate::cards::behavior::Damage::Net).unwrap();
     g.settle().unwrap();
     assert_eq!(g.runner.hand.len(), hand - 2);
@@ -2033,7 +2042,7 @@ fn losing_an_installed_program_trashes_the_chip_even_when_the_corp_did_it() {
     g.settle().unwrap();
     assert!(g.runner.discard.iter().any(|p| p.uid == chip));
     // The Corp trashed the program. The Runner then trashed the chip.
-    assert_eq!(g.runner_state.trashed_own, Some(g.serial));
+    assert_eq!(g.runner_state.this_turn.trashed_own, Some(g.serial));
 }
 
 #[test]
@@ -2401,7 +2410,7 @@ fn first_matching_install_and_first_run_event_have_separate_turn_limits() {
     advance(&mut g);
     play(&mut g, "jailbreak");
     assert_eq!(g.runner.clicks, 2);
-    assert_eq!(g.runner_state.played_run, Some(g.serial));
+    assert_eq!(g.runner_state.this_turn.played_run, Some(g.serial));
 }
 
 #[test]
@@ -2645,7 +2654,7 @@ fn councilman_cannot_derez_or_lock_a_reinstalled_copy_after_a_trash_reaction() {
     let mut g = restore(&g);
     g.apply(Action::Select(g.runner.deck[0].uid)).unwrap();
     assert!(g.piece(root).unwrap().rezzed);
-    assert!(!g.runner_state.no_rez.contains(&root));
+    assert!(!g.runner_state.turn_effects.no_rez.contains(&root));
     assert_eq!(g.runner.credits, credits - price);
 }
 
@@ -2680,7 +2689,7 @@ fn councilman_pays_one_nested_cost_even_when_a_legacy_save_has_only_trash_left()
         assert_eq!(g.runner.hand.len(), grip);
         assert!(g.runner.discard.iter().any(|p| p.uid == source));
         assert!(!g.piece(root).unwrap().rezzed);
-        assert!(g.runner_state.no_rez.contains(&root));
+        assert!(g.runner_state.turn_effects.no_rez.contains(&root));
     }
 }
 
@@ -2714,11 +2723,11 @@ fn intrinsic_tag_status_cannot_be_removed_and_prevention_does_not_count_as_damag
     assert!(g.is_tagged());
     assert_eq!(g.runner.tags, 0);
     assert_eq!(g.runner.hand.len(), size);
-    assert_eq!(g.runner_state.damaged_by_corp, None);
+    assert_eq!(g.runner_state.this_turn.damaged_by_corp, None);
     let mut g = restore(&g);
     g.damage_from(source, 1, Damage::Net).unwrap();
     assert_eq!(g.runner.hand.len(), size - 1);
-    assert_eq!(g.runner_state.damaged_by_corp, Some(g.serial));
+    assert_eq!(g.runner_state.this_turn.damaged_by_corp, Some(g.serial));
 }
 
 #[test]
@@ -2754,7 +2763,7 @@ fn a_standalone_hq_breach_excludes_the_root_and_resumes_the_granting_ability() {
     g.apply(Action::Encounter(crate::run::Choice::Leave))
         .unwrap();
     assert!(g.run.is_none());
-    assert!(g.ran.is_empty() && g.successful.is_empty());
+    assert!(g.this_turn.ran.is_empty() && g.this_turn.successful.is_empty());
     assert_eq!(g.runner.credits, before + 3);
     assert_eq!((g.side, g.phase), (Side::Corp, Phase::Response));
 }
@@ -2795,7 +2804,7 @@ fn a_gang_sign_breach_gives_the_active_player_first_access_priority() {
                 let damage = if host { damage_before_host } else { 2 };
                 assert_eq!(branch.runner.hand.len(), grip - damage);
                 assert_eq!(branch.piece(agenda).unwrap().host, host.then_some(critic));
-                assert!(!branch.stolen_this_turn);
+                assert!(!branch.this_turn.stole);
                 assert!(branch.run.is_none());
                 assert_eq!((branch.side, branch.phase), (active, Phase::Response));
                 assert_eq!(branch.runner.credits, credits + 3);
@@ -3086,7 +3095,7 @@ fn announced_pool_controls_complete_image_even_for_absent_cards() {
         g.formats = [format.into(), format.into()];
         g.announced = announced;
         g.runner.points = 3;
-        g.successful_last_turn = true;
+        g.last_runner.successful.ensure_total(1);
         g.corp.credits = 12;
         let grip = g.runner.hand.len();
         let hedge = id("hedge_fund").unwrap();

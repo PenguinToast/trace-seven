@@ -1071,8 +1071,8 @@ impl Board<'_> {
                         | GripInstall::RevealedTop { .. },
                     ) => msg("Choose a card to install"),
                     Some(trace7_cards::selection::GripInstall::Equipment)
-                        if !g.runner_state.equipped.is_empty()
-                            && g.runner_state.equipped.contains(source) =>
+                        if !g.runner_state.this_turn.equipped.is_empty()
+                            && g.runner_state.this_turn.equipped.contains(source) =>
                     {
                         msg("Install from grip")
                     }
@@ -1763,7 +1763,7 @@ impl Board<'_> {
                 )
             }
             Pending::Search { source } => {
-                let hint = if g.successful.is_empty() {
+                let hint = if g.this_turn.successful.is_empty() {
                     "Shuffle your stack, then add it to your grip."
                 } else {
                     "Add it to your grip or pay to install it now."

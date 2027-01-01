@@ -167,6 +167,7 @@ impl Run {
             UnrunCentral => {
                 central(&self.server)
                     && !g
+                        .this_turn
                         .ran
                         .servers()
                         .iter()
@@ -297,7 +298,7 @@ impl Game {
     /// Before granted identities could observe this event, only the
     /// identity's use marker was saved. Preserve that evidence on reopen.
     pub(crate) fn success_after_subroutine(&self, owner: &Piece) -> bool {
-        self.runner_state.subroutine_success || owner.used == Some(self.serial)
+        self.runner_state.this_turn.subroutine_success || owner.used == Some(self.serial)
     }
 }
 
@@ -334,16 +335,27 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
     let run = active(g)?;
     let identity = &g.runner.identity;
     let resolved = run.run_effects().resolved_subroutine;
-    let first_mark =
-        !g.runner_state.mark_success && g.runner_state.mark.as_deref() == Some(run.server.as_str());
-    let first_archives =
-        run.server == "archives" && !g.successful.servers().iter().any(|s| s == "archives");
-    let first_hq =
-        run.server == "hq" && !g.successful.servers().iter().any(|server| server == "hq");
+    let first_mark = !g.runner_state.this_turn.mark_success
+        && g.runner_state.this_turn.mark.as_deref() == Some(run.server.as_str());
+    let first_archives = run.server == "archives"
+        && !g
+            .this_turn
+            .successful
+            .servers()
+            .iter()
+            .any(|s| s == "archives");
+    let first_hq = run.server == "hq"
+        && !g
+            .this_turn
+            .successful
+            .servers()
+            .iter()
+            .any(|server| server == "hq");
     let first_main = trace7_cards::Central::first_hq_or_rd_success(&run.server, |site| {
-        g.successful.servers().iter().any(|s| s == site)
+        g.this_turn.successful.servers().iter().any(|s| s == site)
     });
-    let first_central = central(&run.server) && !g.successful.servers().iter().any(|s| central(s));
+    let first_central =
+        central(&run.server) && !g.this_turn.successful.servers().iter().any(|s| central(s));
     // Follow active-card order. An installed run source keeps its rig slot,
     // while a resolving event follows the rig.
     let event_source = run
@@ -376,11 +388,11 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
                 && (event != Event::FirstCentralSuccess || first_central)
                 && (event != Event::SuccessfulHq || run.server == "hq")
                 && (event != Event::SuccessfulRd || run.server == "rd")
-                && (event != Event::FirstSuccessfulRun || g.successful.is_empty())
+                && (event != Event::FirstSuccessfulRun || g.this_turn.successful.is_empty())
                 && (event != Event::GeneticsSuccess
                     || crate::runner::genetics(
                         g,
-                        u8::try_from(g.successful.servers().len() + 1).unwrap_or(u8::MAX),
+                        u8::try_from(g.this_turn.successful.servers().len() + 1).unwrap_or(u8::MAX),
                     ))
                 && (event != Event::FirstHqOrRdSuccess || first_main)
                 && (event != Event::FirstHqSuccess || first_hq)
@@ -433,16 +445,16 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
         ));
     }
     let server = run.server.clone();
-    g.runner_state.mark_success |= first_mark;
-    if resolved && !g.runner_state.subroutine_success {
-        g.runner_state.subroutine_success = true;
+    g.runner_state.this_turn.mark_success |= first_mark;
+    if resolved && !g.runner_state.this_turn.subroutine_success {
+        g.runner_state.this_turn.subroutine_success = true;
         // Preserve the first-use marker for older identity-only readers,
         // including a first occurrence while the identity was blank.
         g.claim_identity_occurrence(Side::Runner, Event::FirstMatchingSuccess, None);
     }
     let success = g.record_run_event(crate::Occurrence::SuccessfulRun(server.clone()));
     let grip = super::replacement::installed::grip_candidates(g, &server);
-    g.successful.push(server);
+    g.this_turn.successful.push(server);
     let run = current(g)?;
     run.breach.grip_replacements = grip;
     run.successful = true;
@@ -552,7 +564,7 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
             return Ok(());
         }
     }
-    g.runner_state.painted.clear();
+    g.runner_state.turn_effects.painted.clear();
     if g.is_finished() {
         return Ok(());
     }
@@ -594,14 +606,15 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
         && !central(&run.server)
         && run.breached_attacked_server()
         && !run.run_effects().stolen
-        && g.successful
+        && g.this_turn
+            .successful
             .servers()
             .iter()
             .filter(|s| !central(s))
             .count()
             == 1;
-    let first_mark_end = !g.runner_state.mark_run_ended
-        && g.runner_state.mark.as_deref() == Some(run.server.as_str());
+    let first_mark_end = !g.runner_state.this_turn.mark_run_ended
+        && g.runner_state.this_turn.mark.as_deref() == Some(run.server.as_str());
     let unsuccessful = run.unsuccessful(g);
     for p in g.rig.iter().filter(|p| p.faceup) {
         // Preserve the existing ordering of simultaneous instructions.
@@ -630,7 +643,8 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
             && run.server == "rd"
             && run.run_effects().rd_accessed > 0
             && g.matches_trigger(p, Event::FirstRdAccessEnded)
-            && g.successful
+            && g.this_turn
+                .successful
                 .servers()
                 .iter()
                 .filter(|s| s.as_str() == "rd")
@@ -661,7 +675,8 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
         if run.successful
             && matches!(run.server.as_str(), "hq" | "rd")
             && g.matches_trigger(p, Event::FirstSuccessfulHqOrRdEnded)
-            && g.successful
+            && g.this_turn
+                .successful
                 .servers()
                 .iter()
                 .filter(|s| matches!(s.as_str(), "hq" | "rd"))
@@ -797,7 +812,7 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
     } else {
         Vec::new()
     };
-    g.runner_state.mark_run_ended |= first_mark_end;
+    g.runner_state.this_turn.mark_run_ended |= first_mark_end;
     let first_failure = unsuccessful && g.failed_run.replace(g.serial) != Some(g.serial);
     // A follow-up can suspend this run while resolving its end abilities.
     // Record the result now, before that second run can start.

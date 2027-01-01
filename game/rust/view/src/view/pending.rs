@@ -75,6 +75,17 @@ pub fn trace_result(g: &Game, t: crate::trace::Resolution) -> Option<Value> {
     Some(event)
 }
 
+/// The board and journal use the same public address, independent of
+/// whether a viewer remembers the print on a facedown card.
+pub fn ice_location_message(site: Value, position: usize, host: Option<usize>) -> Value {
+    let mut label = Message { fields: site };
+    if let Some(root) = host {
+        let address = label.join(" · ", number("root {0}", root as i64));
+        label = nested("Hosted on {0}", address);
+    }
+    label.join(" · ", number("ice {0}", position as i64)).fields
+}
+
 pub(super) fn location(g: &Game, uid: Uid) -> Option<Message> {
     g.servers.iter().find_map(|s| {
         [(&s.ice, "ice {0}"), (&s.root, "root {0}")]

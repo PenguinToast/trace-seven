@@ -5,10 +5,11 @@ fn start(job: Job, n: u64) -> Board {
 }
 
 fn extra(b: &mut Board) {
-    b.game
-        .runner_state
-        .next_main_access
-        .push((b.game.runner.identity.uid, b.game.serial, 2));
+    b.game.runner_state.turn_effects.next_main_access.push((
+        b.game.runner.identity.uid,
+        b.game.serial,
+        2,
+    ));
 }
 
 #[test]

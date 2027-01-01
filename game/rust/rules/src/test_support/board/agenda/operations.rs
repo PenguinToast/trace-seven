@@ -15,12 +15,12 @@ fn play_with(print: &str, change: impl FnOnce(&mut Value)) -> Board {
         .insert(0, json!(print));
     let mut b = Board::open(p);
     let g = &mut b.game;
-    g.successful_last_turn = true;
-    g.ran_last_turn = true;
+    g.last_runner.successful.ensure_total(1);
+    g.last_runner.attempted = true;
     g.failed_run = g.serial.checked_sub(1);
-    g.stolen_last_turn = true;
-    g.last_stolen_points = 2;
-    g.interference_last_turn = true;
+    g.last_runner.stole = true;
+    g.last_runner.stolen_points = 2;
+    g.last_runner.trashed_corp = true;
     g.runner_state.installed_resource = g.serial.checked_sub(1);
     g.runner_state.access_trash = g.serial.checked_sub(1);
     if matches!(print, "myoshu" | "neurospike") {

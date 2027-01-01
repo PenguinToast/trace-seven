@@ -28,7 +28,7 @@ fn the_next_main_access_bonus_needs_ice_and_does_not_expire_on_archives() {
     put(&mut b, "climactic_showdown");
     start(&mut b);
     complete(&mut b, &[]);
-    assert!(b.game.runner_state.next_main_access.is_empty());
+    assert!(b.game.runner_state.turn_effects.next_main_access.is_empty());
     put(&mut b, "climactic_showdown");
     let _wall = live(&mut b, "palisade", "archives");
     complete(&mut b, &[]);
@@ -37,9 +37,9 @@ fn the_next_main_access_bonus_needs_ice_and_does_not_expire_on_archives() {
     grip(&mut b, "hedge_fund", 4);
     deck(&mut b, "hedge_fund", 4);
     breach(&mut b, Central::Archives, &[]);
-    assert_eq!(b.game.runner_state.next_main_access.len(), 1);
+    assert_eq!(b.game.runner_state.turn_effects.next_main_access.len(), 1);
     breach(&mut b, Central::Hq, &[]);
-    assert!(b.game.runner_state.next_main_access.is_empty());
+    assert!(b.game.runner_state.turn_effects.next_main_access.is_empty());
     assert_eq!(b.accesses.len(), 3);
     breach(&mut b, Central::Rd, &[]);
     assert_eq!(b.accesses.len(), 4);
@@ -257,9 +257,9 @@ fn a_retry_must_encounter_a_reinstalled_copy_of_the_stopping_ice() {
             .count();
         done(b)
     });
-    assert_eq!(b.game.ran.servers(), ["hq", "hq"]);
+    assert_eq!(b.game.this_turn.ran.servers(), ["hq", "hq"]);
     assert_eq!(encounters, 2);
-    assert!(b.game.successful.is_empty());
+    assert!(b.game.this_turn.successful.is_empty());
 }
 
 // Early:452
@@ -272,19 +272,19 @@ fn approach_tolls_use_the_arrival_server_but_repeat_runs_remember_the_declaratio
         live(&mut b, "manegarm_skunkworks", target);
         cast(&mut b, "maintenance_access", &[Answer(false)]);
         assert_eq!(successful(&b, "hq"), target == "archives");
-        assert_eq!(b.game.ran.servers(), ["archives"]);
+        assert_eq!(b.game.this_turn.ran.servers(), ["archives"]);
         ability(&mut b, team);
         assert!(choose_preferred(&b, &[Site("hq")]).is_some());
         assert!(choose_preferred(&b, &[Site("archives")]).is_none());
         complete(&mut b, &[Site("hq")]);
-        assert_eq!(b.game.ran.servers(), ["archives", "hq"]);
+        assert_eq!(b.game.this_turn.ran.servers(), ["archives", "hq"]);
     }
     let mut b = fixture(Runner);
     let omar = identity(&mut b, "omar_keung_conspiracy_theorist");
     live(&mut b, "manegarm_skunkworks", "rd");
     ability(&mut b, omar);
     complete(&mut b, &[Site("rd"), Mode("rd"), Answer(true)]);
-    assert_eq!(b.game.successful.servers(), ["rd"]);
+    assert_eq!(b.game.this_turn.successful.servers(), ["rd"]);
     assert_eq!(b.game.runner.credits, 20);
 }
 

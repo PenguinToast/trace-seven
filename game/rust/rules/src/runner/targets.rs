@@ -114,7 +114,7 @@ fn quote<'g>(
         || match rule.timing {
             BoardTiming::Any => true,
             BoardTiming::ThisTurn(server) => {
-                g.run.is_none() && g.successful.servers().iter().any(|s| s == server)
+                g.run.is_none() && g.this_turn.successful.servers().iter().any(|s| s == server)
             }
             BoardTiming::Response(_) => {
                 g.run.is_none() && g.runner_state.run_responses.contains(&source)
@@ -145,7 +145,7 @@ fn quote<'g>(
     let credits = match rule.action {
         Mode::BuyTrash => g.trash_cost(p)?,
         Mode::PayToDerezRecentIce => {
-            if !p.rezzed || !g.runner_state.ice_rezzed_this_turn.contains(&p.uid) {
+            if !p.rezzed || !g.runner_state.this_turn.rezzed_ice.known().contains(&p.uid) {
                 return None;
             }
             p.id.card().cost.unwrap_or(0)
@@ -280,7 +280,11 @@ pub(super) fn apply(g: &mut Game, source: Uid, paid: Option<Paid>, choice: &Choi
             }
         }
         Mode::Blank => g.runner_state.muted.push((uid, g.serial)),
-        Mode::TaxRez(n) => g.runner_state.extra_rez.push((uid, g.serial, n)),
+        Mode::TaxRez(n) => g
+            .runner_state
+            .turn_effects
+            .extra_rez
+            .push((uid, g.serial, n)),
         Mode::ReturnToHq => {
             g.return_to_hand(uid)?;
         }
@@ -326,7 +330,12 @@ mod tests {
                 RemoveFromGame => assert!(g.runner.removed.iter().any(|p| p.uid == uid)),
                 TurnFaceup => assert!(g.piece(uid).unwrap().faceup),
                 Blank => assert!(g.suppressed(uid)),
-                TaxRez => assert!(g.runner_state.extra_rez.contains(&(uid, g.serial, 2))),
+                TaxRez => assert!(
+                    g.runner_state
+                        .turn_effects
+                        .extra_rez
+                        .contains(&(uid, g.serial, 2))
+                ),
                 _ => unreachable!(),
             }
         }
@@ -452,9 +461,9 @@ mod tests {
         let same = install(&mut g, "ice_wall");
         let costly = install(&mut g, "enigma");
         let untracked = install(&mut g, "ice_wall");
-        g.runner_state
-            .ice_rezzed_this_turn
-            .extend([first, same, costly]);
+        for ice in [first, same, costly] {
+            g.runner_state.this_turn.rezzed_ice.record(ice);
+        }
         let twin = install(&mut g, "the_twinning");
         let net = install(&mut g, "net_mercur");
         g.piece_mut(net).unwrap().credits = 1;
@@ -496,8 +505,11 @@ mod tests {
                 install(&mut g, "skulljack");
             } else {
                 // Pay the printed rez price, ignoring the temporary increase.
-                g.runner_state.ice_rezzed_this_turn.push(uid);
-                g.runner_state.extra_rez.push((uid, g.serial, 2));
+                g.runner_state.this_turn.rezzed_ice.record(uid);
+                g.runner_state
+                    .turn_effects
+                    .extra_rez
+                    .push((uid, g.serial, 2));
             }
             let activate = Action::Ability {
                 uid: source,
@@ -524,7 +536,7 @@ mod tests {
             if trash {
                 stale.piece_mut(uid).unwrap().rezzed = false;
             } else {
-                stale.runner_state.ice_rezzed_this_turn.clear();
+                stale.runner_state.this_turn.rezzed_ice = Default::default();
             }
             assert!(pay::validate_commitment(&stale).is_err());
             assert!(stale.apply(Action::Funding(1)).is_err());

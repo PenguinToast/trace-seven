@@ -601,13 +601,13 @@ fn keep_both_hits_for_a_runner_who_can_survive_one() {
 #[test]
 fn bank_a_single_net_hit_until_another_can_finish_the_attack() {
     let mut t = Office::standard();
-    t.game.ran_last_turn = true;
+    t.game.last_runner.attempted = true;
     t.add("sure_gamble");
     let held = t.add("neural_emp");
     t.turn(1);
     assert!(t.in_hq(held));
     t.next_turn();
-    t.game.ran_last_turn = true;
+    t.game.last_runner.attempted = true;
     t.add("neural_emp");
     t.turn(2);
     assert_eq!(t.game.winner, Some(Corp));

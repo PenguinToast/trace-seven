@@ -78,7 +78,7 @@ fn steal(t: &mut Office) {
     let p = t.copy("send_a_message");
     t.game.runner.scored.push(p);
     t.game.runner.points = 3;
-    t.game.interference_last_turn = true;
+    t.game.last_runner.trashed_corp = true;
 }
 
 #[test]

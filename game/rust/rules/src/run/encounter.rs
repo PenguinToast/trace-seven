@@ -9,7 +9,7 @@ use super::*;
 use trace7_cards::ice::{AfterDamage, Penalty};
 use trace7_cards::{Ice, Subroutine, ice::Row};
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Assignment {
     pub source: Uid,
     pub site: String,
@@ -22,6 +22,7 @@ impl Game {
     pub(crate) fn assigned_server(&self, source: Uid) -> Option<(&str, bool)> {
         let assignment = self
             .runner_state
+            .turn_effects
             .assignments
             .iter()
             .find(|a| a.source == source && self.server(&a.site).is_some())?;
@@ -55,11 +56,15 @@ impl Game {
         }
         // Suspending an encounter does not end the assignment. Its
         // replacement applies to rows in a nested encounter as well.
-        self.runner_state.assignments.iter().find_map(|assignment| {
-            let source = assignment.source;
-            (!self.suppressed(source) && r.resolving_assignment(source))
-                .then(|| self.rig.iter().find(|p| p.uid == source && p.faceup))?
-        })
+        self.runner_state
+            .turn_effects
+            .assignments
+            .iter()
+            .find_map(|assignment| {
+                let source = assignment.source;
+                (!self.suppressed(source) && r.resolving_assignment(source))
+                    .then(|| self.rig.iter().find(|p| p.uid == source && p.faceup))?
+            })
     }
 }
 
@@ -97,8 +102,9 @@ pub(super) fn enter(g: &mut Game) -> Result<()> {
         forced: active(g)?.forced_encounter(),
     });
     current(g)?.trigger_parent = encounter;
-    g.runner_state.encounter_count = g
+    g.runner_state.this_turn.encounter_count = g
         .runner_state
+        .this_turn
         .encounter_count
         .checked_add(1)
         .ok_or("Too many encounters")?;
@@ -122,7 +128,7 @@ pub(super) fn enter(g: &mut Game) -> Result<()> {
         .map(|(origin, row)| new_sub(&mut next, origin, row))
         .collect::<Result<Vec<_>>>()?;
     g.next_row = next;
-    if !std::mem::replace(&mut g.runner_state.encountered, true) {
+    if g.runner_state.this_turn.encounter_count == 1 {
         let delta = g.current_modifiers().find_map(|m| match m {
             trace7_cards::Modifier::FirstEncounterStrength(n) => Some(n),
             _ => None,
@@ -133,7 +139,7 @@ pub(super) fn enter(g: &mut Game) -> Result<()> {
     }
     let r = g.run.as_mut().ok_or("Missing run")?;
     r.assigned.clear();
-    for assignment in &mut g.runner_state.assignments {
+    for assignment in &mut g.runner_state.turn_effects.assignments {
         if assignment.site == r.server && !assignment.spent {
             assignment.spent = true;
             r.assigned.push(assignment.source);

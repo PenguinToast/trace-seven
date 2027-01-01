@@ -284,13 +284,15 @@ fn context(g: &mut Game, root: &Node) {
             .and_then(Node::as_i64)
             .is_some_and(|v| v > 0)
     };
-    g.stolen_last_turn = flag("lastSteal");
-    g.successful_last_turn = flag("lastSuccess");
-    g.ran_last_turn = g.successful_last_turn || flag("lastRun");
-    g.trashed_corp_last_turn = flag("lastTrash");
-    g.stolen_this_turn = flag("steal");
-    g.installed_hq = flag("installedHQ");
-    g.installed_ice = flag("install:ice");
+    g.last_runner.stole = flag("lastSteal");
+    g.last_runner
+        .successful
+        .ensure_total(usize::from(flag("lastSuccess")));
+    g.last_runner.attempted = g.last_runner.succeeded() || flag("lastRun");
+    g.last_runner.trashed_corp = flag("lastTrash");
+    g.this_turn.stole = flag("steal");
+    g.this_turn.installed_hq = flag("installedHQ");
+    g.this_turn.installed_ice = flag("install:ice");
     if flag("hqWindow") {
         use trace7_rules::{cards::selection::BoardTiming, definition};
         // The old recording has one open-window flag. Bind it to the
@@ -313,16 +315,16 @@ fn context(g: &mut Game, root: &Node) {
     for s in &g.servers {
         let name = &s.id;
         if flag(&format!("ran:{name}")) {
-            g.ran.push(name.clone());
+            g.this_turn.ran.push(name.clone());
         }
         if flag(&format!("success:{name}")) {
-            g.successful.push(name.clone());
+            g.this_turn.successful.push(name.clone());
         }
         if flag(&format!("breach:{name}")) {
-            g.breached.push(name.clone());
+            g.this_turn.breached.push(name.clone());
         }
         if flag(&format!("lastSuccess:{name}")) || (name == "hq" && flag("lastHQ")) {
-            g.successful_servers_last_turn.push(name.clone());
+            g.last_runner.successful.push(name.clone());
         }
     }
     g.active = match root.get("active").unwrap().as_str().unwrap() {

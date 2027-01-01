@@ -55,7 +55,7 @@ fn approach_resolves_trash_before_the_private_swap_and_returns_to_the_origin_pil
         assert_eq!(swapped.side, Runner);
         assert_eq!(approached(&swapped), Some(next));
         assert_eq!(swapped.server("hq").unwrap().ice[0].uid, inner);
-        assert_eq!(swapped.installed_hq, next == hq);
+        assert_eq!(swapped.this_turn.installed_hq, next == hq);
         let pile = if next == hq {
             &swapped.corp.hand
         } else {
@@ -172,6 +172,79 @@ fn smart_approach_does_not_commit_an_early_answer_until_both_players_pass() {
     assert_eq!(g.corp.credits, credits + 3);
     assert_eq!(approached(&g), Some(ice));
     assert!(g.prompt.is_none());
+}
+
+#[test]
+fn a_hosted_bioroid_is_neither_a_root_slot_nor_protecting_ice() {
+    for protecting in [false, true] {
+        let mut g = table();
+        let mut agenda = g.corp.deck.pop().unwrap();
+        agenda.id = id("project_yagi_uda").unwrap();
+        agenda.agenda = 1;
+        let source = agenda.uid;
+        g.corp.scored.push(agenda);
+        let host = install(&mut g, "awakening_center");
+        let mut child = g.corp.deck.pop().unwrap();
+        child.id = id("eli_1_0").unwrap();
+        child.host = Some(host);
+        let eli = child.uid;
+        g.server_mut("hq").unwrap().root.push(child);
+        let enigma = protecting.then(|| install(&mut g, "enigma"));
+        g.corp.hand[0].id = id("ice_wall").unwrap();
+        let wall = g.corp.hand[0].uid;
+        let activate = Action::Ability {
+            uid: source,
+            index: 0,
+        };
+        g.apply(Action::Run("hq".into())).unwrap();
+        g.apply(Action::Continue).unwrap();
+        assert_eq!(g.side, Corp);
+        let mut g = restore(&g);
+        assert_eq!(g.actions().contains(&activate), protecting);
+        let Some(enigma) = enigma else {
+            assert!(g.apply(activate).is_err());
+            assert_eq!(g.piece(source).unwrap().agenda, 1);
+            continue;
+        };
+        g.apply(activate).unwrap();
+        assert_eq!(g.actions(), [Action::Select(enigma)]);
+        assert!(g.apply(Action::Select(eli)).is_err());
+        // Prior writers could suspend after the illegal first half. An
+        // untrusted pick must not choose another pair on the Corp's behalf.
+        for remaining in [true, false] {
+            let mut old = g.clone();
+            old.prompt.as_mut().unwrap().effect = rule(SwapIn(eli));
+            if !remaining {
+                let ice = old.server_mut("hq").unwrap().ice.pop().unwrap();
+                old.corp.hand.push(ice);
+            }
+            let mut saved: Game =
+                serde_json::from_slice(&serde_json::to_vec(&old).unwrap()).unwrap();
+            saved
+                .bind("production-rules", [&g.formats[0], &g.formats[1]])
+                .unwrap();
+            let saved = restore(&saved);
+            assert_eq!(saved.piece(source).unwrap().agenda, 0);
+            assert_eq!(saved.piece(eli).unwrap().host, Some(host));
+            assert!(saved.corp.hand.iter().any(|p| p.uid == wall));
+            if remaining {
+                assert_eq!(saved.actions(), [Action::Select(enigma)]);
+            } else {
+                assert!(saved.prompt.is_none());
+                assert!(!saved.actions().is_empty());
+            }
+        }
+        let mut g = restore(&g);
+        g.apply(Action::Select(enigma)).unwrap();
+        assert_eq!(g.actions(), [Action::Select(wall)]);
+        g.apply(Action::Select(wall)).unwrap();
+        let g = restore(&g);
+        let hq = g.server("hq").unwrap();
+        assert_eq!(hq.ice[0].uid, wall);
+        assert_eq!(hq.root_cards().map(|p| p.uid).collect::<Vec<_>>(), [host]);
+        assert_eq!(g.piece(eli).unwrap().host, Some(host));
+        assert_eq!(g.piece(source).unwrap().agenda, 0);
+    }
 }
 
 #[test]

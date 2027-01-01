@@ -23,7 +23,7 @@ fn formicary_moves_on_server_approach_then_stops_the_run_on_declining_damage() {
     );
     assert!(piece(&g, ice).rezzed);
     assert_eq!(ice_row(&g, "hq"), [ice]);
-    assert!(g.successful.is_empty());
+    assert!(g.this_turn.successful.is_empty());
 }
 
 // historicalIce:1301

@@ -3,9 +3,11 @@ use crate::{priority::PaidWindow, resolution::Answer};
 use Side::{Corp, Runner};
 
 mod decision;
+mod facts;
 #[cfg(feature = "test-fixtures")]
 pub use decision::Snapshot as DecisionSnapshot;
 pub use decision::{DecisionMode, DecisionPoint, Selection as DecisionSelection};
+pub use facts::{LastRunnerTurn, TurnEffects, TurnFacts};
 
 pub(crate) enum Batch {
     Single,
@@ -184,7 +186,7 @@ impl Game {
             || self.side == responder
             || self.is_finished()
             || self.run.is_some()
-            || self.distinct_action_from.is_some()
+            || self.this_turn.distinct_action_from.is_some()
         {
             return Err("The paid window has closed");
         }
@@ -253,13 +255,13 @@ impl Game {
                         question.options(self, &mut out);
                     }
                 }
-                if self.distinct_action_from.is_some() {
+                if self.this_turn.distinct_action_from.is_some() {
                     out.retain(|action| self.repeated_action_source(action).is_none());
                 }
-                if self.side == Runner && !self.acted {
+                if self.side == Runner && !self.this_turn.acted {
                     runner::first_action(self, &mut out);
                 }
-                if self.distinct_action_from.is_none() && self.combined {
+                if self.this_turn.distinct_action_from.is_none() && self.combined {
                     self.paid(self.side, &mut out);
                 }
             }
@@ -501,7 +503,7 @@ impl Game {
             self.settle()?;
             self.validate_answers()?;
             if self.funding.is_none() && matches!(self.phase, Phase::Action | Phase::Response) {
-                self.first_action_open = false;
+                self.this_turn.first_action_open = false;
             }
             let menu = self.actions();
             if self.at_recovery_stop(&menu) {
@@ -639,7 +641,7 @@ impl Game {
         // Pending event prompts above resume their originating action. A
         // fresh action or priority choice closes first-click refunds.
         self.runner_state.action_income.clear();
-        self.first_action_open = false;
+        self.this_turn.first_action_open = false;
         let paid_runner = seat == Runner
             && matches!(action,Action::Ability{uid,index} if runner::is_paid(self,uid,index));
         let paid_corp = seat == Corp
@@ -669,7 +671,7 @@ impl Game {
         }
         if (self.combined || self.phase == Phase::Action) && !paid_corp && !paid_runner {
             if seat == Corp {
-                self.operation_window = false;
+                self.this_turn.operation_window = false;
             }
             self.record_click_action(&action)?;
         }
@@ -770,131 +772,43 @@ impl Game {
         if seat == Corp {
             self.expire_lockdown()?;
         }
-        self.operation_window = false;
+        // Older windows may continue to observe the closing turn until
+        // this point. Transfer just the facts the next seat can use.
+        if seat == Corp {
+            self.last_runner = self.this_turn.runner_result();
+            self.blocked_breaks.clear();
+            self.turn += 1;
+        } else if self.active == Corp {
+            self.runner_state.last_corp_score = self.this_turn.scored;
+        }
+        self.this_turn.renew();
+        self.turn_effects = Default::default();
+        self.runner_state.begin_turn(seat);
+        self.observed.new_turn();
+
+        // A response pass and an ongoing score restriction can extend
+        // through the next seat's opening paid window.
         self.corp_response_pass = None;
         if seat == Runner {
             self.response_pass = None;
         }
-        if seat == Runner && self.active == Corp {
-            self.runner_state.last_corp_score = self.scored_this_turn;
-        }
-        self.runner_state.click_losses = 0;
-        self.scored_points = 0;
-        self.scored_this_turn = false;
-        self.scored_older_agenda = false;
-        self.runner_state.memory_loss = None;
-        self.central_extra_access = 0;
-        self.received_tag = false;
-        self.acted = false;
-        self.first_action_open = false;
-        self.traced = false;
-        // The Corp's opening paid window still belongs to the restriction.
-        // Keep these locks until the mandatory draw actually begins.
         self.score_locks
             .retain(|lock| lock.scope == crate::ScoreScope::ScoreAndRezUntilCorp);
         for lock in &mut self.score_locks {
             lock.declaration = None;
         }
-        self.advance_blocked = false;
-        self.skip_discard = false;
-        self.runner_state.draw_blocked = false;
-        self.runner_state.turn_strength.clear();
-        self.runner_state.turn_pump.clear();
-        self.runner_state.turn_grip.clear();
-        self.power_boosts.clear();
-        self.runner_state.last_passed.clear();
-        self.runner_state.next_boost = None;
-        self.runner_state.increased_breaker = false;
-        self.runner_state.drawn = 0;
-        self.runner_state.runs_blocked = false;
-        self.runner_state.blocked_servers.clear();
-        if seat == Runner {
-            self.runner_state.expiring_installs.clear();
-            self.runner_state.next_turn_hand_penalty = 0;
-            self.runner_state.prevent_damage = false;
-        }
-        if seat == Corp {
-            self.runner_state.hand_penalty = 0;
-        }
-        self.repeat_spend.clear();
-        if let Some(history) = &mut self.repeats {
-            history.clear();
-        }
-        self.operation_played = false;
-        self.play_rewards.clear();
-        self.distinct_action_from = None;
-        self.installed_hq = false;
-        self.installed_roots.clear();
-        self.advanced_roots.clear();
-        self.removed_tag = false;
-        self.agenda_op_credit = false;
-        self.corp_income = false;
-        self.observed.new_turn();
-        self.installed_ice = false;
-        self.drew_corp = false;
-        self.draw_batch = None;
-        self.runner_state.basic_run = false;
-        self.runner_state.encountered = false;
-        self.runner_state.encounter_count = 0;
-        self.added_archives = false;
+
         self.active = seat;
         self.side = seat;
         self.phase = Phase::Start;
         self.start_interrupted = false;
         self.start_answer = None;
         self.passed = false;
-        if seat == Corp {
-            self.turn += 1;
-            self.successful_last_turn = !self.successful.is_empty();
-            std::mem::swap(&mut self.successful_servers_last_turn, &mut self.successful);
-            self.blocked_breaks.clear();
-            self.ran_last_turn = !self.ran.is_empty();
-            self.stolen_last_turn = self.stolen_this_turn;
-            self.trashed_corp_last_turn = self.trashed_corp_this_turn;
-            self.last_stolen_points = self.stolen_points;
-            self.interference_last_turn = self.stolen_this_turn || self.trashed_corp_this_turn;
-        }
         self.start_rule(Rule::Turn);
         self.record_occurrence(Occurrence::Turn {
             side: seat,
             turn: self.turn,
         });
-        self.successful.clear();
-        self.ran.clear();
-        self.runner_state.damage_hits = 0;
-        self.runner_state.damage_points = 0;
-        self.runner_state.damage_window = false;
-        self.runner_state.run_responses.clear();
-        self.runner_state.damage_attempts = 0;
-        self.runner_state.tag_attempts = 0;
-        self.runner_state.ice_rezzed = false;
-        self.runner_state.assignments.clear();
-        self.runner_state.painted.clear();
-        self.runner_state.primary_types.clear();
-        self.printed_ice_locks.clear();
-        self.runner_state.no_rez.clear();
-        self.runner_state.no_access.clear();
-        self.runner_state.rez_observers.clear();
-        self.runner_state.gained_virus.clear();
-        self.runner_state.event_played = false;
-        self.runner_state.played_run = None;
-        // End-of-turn instructions can still inspect the previous mark.
-        self.runner_state.mark = None;
-        self.runner_state.mark_success = false;
-        self.runner_state.subroutine_success = false;
-        self.runner_state.installed_virus = false;
-        self.runner_state.mark_run_ended = false;
-        self.runner_state.installed_spend = false;
-        self.runner_state.event_trashed = false;
-        self.runner_state.trashed_installed = false;
-        self.runner_state.trashed_program = false;
-        self.breached.clear();
-        self.archives_revealed.clear();
-        self.stolen_this_turn = false;
-        self.stolen_outside_archives = false;
-        self.purged = false;
-        self.stolen_points = 0;
-        self.trashed_corp_this_turn = false;
         let base = if seat == Corp {
             self.corp_clicks()
                 + self
@@ -969,7 +883,7 @@ impl Game {
                 self.resolve_start_answer()?;
             }
             Phase::Response => {
-                self.operation_window = false;
+                self.this_turn.operation_window = false;
                 self.phase = Phase::Action;
             }
             Phase::End => {
@@ -1085,7 +999,7 @@ impl Game {
     pub(crate) fn discard_step(&mut self) -> Result<()> {
         self.start_interrupted = false;
         let side = self.active;
-        if self.skip_discard {
+        if self.turn_effects.skip_discard {
             self.phase = Phase::End;
             return Ok(());
         }

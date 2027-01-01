@@ -110,7 +110,7 @@ fn the_hosted_fracter_can_break_a_code_gate_with_a_click() {
     t.run("hq", &[Use("cleaver"), Granted(t.source)]);
     assert_eq!(t.b.game.runner.clicks, 3);
     assert_eq!(t.b.game.runner.credits, t.balance - 2);
-    assert!(!t.b.game.successful.is_empty());
+    assert!(!t.b.game.this_turn.successful.is_empty());
 }
 
 // hardwarePayments:100
@@ -122,7 +122,7 @@ fn the_processors_alternate_pump_reduces_the_total_barrier_cost() {
     t.play();
     t.run("hq", &[Granted(t.source), Kind("dynamic-ability")]);
     assert_eq!(t.b.game.runner.credits, t.balance - 3);
-    assert!(!t.b.game.successful.is_empty());
+    assert!(!t.b.game.this_turn.successful.is_empty());
 }
 
 // hardwarePayments:120
@@ -349,14 +349,17 @@ fn income_from_a_companion_makes_the_run_toll_affordable_only_before_its_first_u
                 .clone()
         };
         assert_eq!(destinations(&t, t.source), json!([]));
-        t.b.game.runner_state.companion = None;
+        t.b.game.runner_state.this_turn.companion = None;
         t.top(t.print, 1);
         let drawn = t.b.game.runner.deck[0].uid;
         t.b.kind("draw");
         t.b.until_action();
         assert_eq!(destinations(&t, drawn), json!(["hq"]));
         t.play_card(drawn, &[Answer(pay)]);
-        assert_eq!(t.b.game.ran.servers().iter().any(|s| s == "hq"), pay);
+        assert_eq!(
+            t.b.game.this_turn.ran.servers().iter().any(|s| s == "hq"),
+            pay
+        );
         assert_eq!(t.b.game.corp.discard.len(), if pay { 4 } else { 0 });
         assert_eq!(t.b.game.runner.credits, if pay { 0 } else { 1 });
         assert_eq!(t.b.game.piece(companion).unwrap().credits, 0);

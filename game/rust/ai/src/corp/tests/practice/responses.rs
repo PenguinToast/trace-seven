@@ -203,7 +203,7 @@ fn pay_for_a_tag_escape_only_while_the_corp_can_follow_up() {
         t.game.runner.clicks = 0;
         t.game.corp.credits = 3 + id("public_trail").unwrap().card().cost.unwrap();
         t.game.corp.clicks = left + 1;
-        t.game.successful_last_turn = true;
+        t.game.last_runner.successful.ensure_total(1);
         t.add("end_of_the_line");
         add(&mut t, "sure_gamble", 3);
         let trail = t.add("public_trail");
@@ -298,7 +298,7 @@ fn a_winning_trace_needs_a_legal_removal_target() {
         t.game.corp.credits = 1;
         t.game.corp.clicks = 1;
         t.game.runner.credits = 6;
-        t.game.successful_last_turn = true;
+        t.game.last_runner.successful.ensure_total(1);
         t.rig(tool);
         t.add("scapenet");
         let v = t.observe();

@@ -206,7 +206,10 @@ fn ansel_forces_a_minimal_memory_set_before_removing_one_of_those_programs() {
         exact(&mut b, Action::Runner(Pick::Trash(uid)));
     }
     trashes(&b, &[a, d], None);
-    assert_ne!(b.game.runner_state.trashed_own, Some(b.game.serial));
+    assert_ne!(
+        b.game.runner_state.this_turn.trashed_own,
+        Some(b.game.serial)
+    );
     passes(&mut b);
     assert_eq!(runner::memory(&b.game), 4);
     assert!(has(&b.game.runner.discard, a) && has(&b.game.runner.discard, d));

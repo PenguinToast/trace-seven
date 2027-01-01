@@ -65,6 +65,7 @@ pub(crate) fn recover(g: &mut Game, uid: Uid, top: bool) -> Result<()> {
 
 fn recent(g: &Game, uid: Uid) -> bool {
     g.runner_state
+        .this_turn
         .first_trash
         .as_ref()
         .is_some_and(|(serial, batch)| *serial == g.serial && batch.contains(&uid))

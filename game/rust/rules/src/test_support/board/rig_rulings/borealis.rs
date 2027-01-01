@@ -5,7 +5,7 @@ use crate::Occurrence;
 fn marked() -> Game {
     let mut g = table();
     rig(&mut g, "virtuoso");
-    g.runner_state.mark = Some("rd".into());
+    g.runner_state.this_turn.mark = Some("rd".into());
     g
 }
 
@@ -125,7 +125,7 @@ fn a_failed_mark_never_uses_virtuoso_but_a_replaced_breach_does_even_across_rein
     settle(&mut g);
     approach(&mut g, "rd");
     g.run.as_mut().unwrap().run_effects_mut().prevent_breach = true;
-    drive(&mut g, |g| !g.successful.is_empty(), |_, _| None);
+    drive(&mut g, |g| !g.this_turn.successful.is_empty(), |_, _| None);
     g.gain(Runner, 2).unwrap();
     drive(&mut g, done, |g, m| {
         choose_site(g, m, "hq").or_else(|| prefer(m, Answer(true)))
@@ -251,7 +251,7 @@ fn rigging_up_can_charge_a_counter_created_by_the_install() {
     ruling!(hyperbaric);
     for print in ["hyperbaric", "time_bomb"] {
         let mut g = table();
-        g.successful.push("hq".into());
+        g.this_turn.successful.push("hq".into());
         let p = add(&mut g, print);
         cast(&mut g, "rigging_up");
         play(&mut g, |g, m| {
@@ -282,7 +282,7 @@ fn off_approach_rez_effects_see_the_run_but_stavka_boost_expires_outside_it() {
         match print {
             "hakarl_1_0" => {
                 assert!(!piece(&g, old).rezzed);
-                assert!(g.printed_ice_locks.iter().any(|s| s.uid == p));
+                assert!(g.turn_effects.printed_ice_locks.iter().any(|s| s.uid == p));
             }
             "wave" => assert!(has(&g.corp.hand, found)),
             "anemone" => assert_eq!(g.runner.hand.len(), 1),
@@ -536,7 +536,7 @@ fn world_tree_resolves_the_trash_draw_before_search_and_cannot_match_a_facedown_
             if target(g, m, replacement).is_some() {
                 assert!(has(&g.runner.discard, old));
                 assert!(has(&g.runner.hand, top));
-                assert!(!g.successful.is_empty());
+                assert!(!g.this_turn.successful.is_empty());
             }
             target(g, m, old)
                 .or_else(|| target(g, m, replacement))
@@ -646,6 +646,6 @@ fn klevetnik_blanks_bankhars_pending_damage_replacement() {
     assert!(g.suppressed(bank));
     grip(&mut g, 3);
     pass(&mut g);
-    assert!(g.successful.is_empty());
+    assert!(g.this_turn.successful.is_empty());
     assert!(g.runner.discard.is_empty());
 }

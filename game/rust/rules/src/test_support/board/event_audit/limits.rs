@@ -18,7 +18,7 @@ fn window_of_opportunity_installs_from_grip_but_the_corp_can_skip_the_free_rez()
         b.game.runner.credits,
         30 - cost("window_of_opportunity") - cost("corroder")
     );
-    assert_eq!(b.game.successful.servers(), ["hq"]);
+    assert_eq!(b.game.this_turn.successful.servers(), ["hq"]);
     assert!(!piece(&b, ice).rezzed);
 }
 
@@ -83,7 +83,7 @@ fn run_tolls_are_paid_only_on_acceptance_including_the_optional_second_run() {
             b.finish_script(print, &[Answer(accept)], &[Access("leave")]);
         }
         assert_eq!(
-            b.game.successful.len(),
+            b.game.this_turn.successful.len(),
             usize::from(accept || second),
             "{print}"
         );
@@ -193,7 +193,7 @@ fn direct_access_can_shuffle_back_even_if_the_run_fails() {
     start(&mut b, Runner);
     let p = resolve(&mut b, "direct_access", &[Site("hq"), Answer(true)]);
     assert!(has(&b.game.runner.deck, p));
-    assert!(b.game.successful.is_empty());
+    assert!(b.game.this_turn.successful.is_empty());
 }
 
 #[test]
@@ -206,7 +206,7 @@ fn reprise_can_remove_ice_and_end_without_a_second_run() {
     launch(&mut b, "reprise");
     b.finish_script("reprise", &[], &[Card(ice), Answer(false)]);
     assert!(has(&b.game.corp.hand, ice));
-    assert_eq!(b.game.ran.len(), 1);
+    assert_eq!(b.game.this_turn.ran.len(), 1);
 }
 
 #[test]
@@ -216,7 +216,7 @@ fn recon_can_jack_out_before_the_first_subroutine() {
     live(&mut b, "pop_up_window", "hq");
     start(&mut b, Runner);
     resolve(&mut b, "recon", &[Site("hq"), Answer(true)]);
-    assert!(b.game.successful.is_empty());
+    assert!(b.game.this_turn.successful.is_empty());
     assert!(has(&b.game.corp.hand, atlas));
     assert_eq!(b.game.runner.credits, 30 - cost("recon"));
 }

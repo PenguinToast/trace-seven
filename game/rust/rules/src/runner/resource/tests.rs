@@ -211,7 +211,7 @@ fn core_cost_interrupts_an_event_once_then_resumes_the_exact_run() {
     assert_eq!(offer["labelMessage"], play_label("Finality", 1));
     assert!(offer.get("runTargets").is_none());
     g.apply(action).unwrap();
-    assert_eq!(g.runner_state.played_run, None);
+    assert_eq!(g.runner_state.this_turn.played_run, None);
     assert_eq!(g.runner.core, 1);
     assert!(g.run.is_none());
     assert_eq!(g.runner.hand.len(), 3);
@@ -221,7 +221,7 @@ fn core_cost_interrupts_an_event_once_then_resumes_the_exact_run() {
     assert_eq!(g.side, Corp);
     answer(&mut g, Choice::Decline);
     let run = g.run.as_ref().unwrap();
-    assert_eq!(g.runner_state.played_run, Some(g.serial));
+    assert_eq!(g.runner_state.this_turn.played_run, Some(g.serial));
     assert_eq!(run.source, Some(event));
     assert_eq!(run.server, "rd");
     assert_eq!(g.corp.discard.len(), 2);
@@ -352,7 +352,7 @@ fn a_replacement_trash_reaction_resumes_before_ending_the_run() {
         assert_eq!(resumed.piece(observer).unwrap().virus, i16::from(take));
         assert!(resumed.run.is_none());
         assert_eq!(resumed.corp.discard.len(), 1);
-        assert!(resumed.breached.is_empty());
+        assert!(resumed.this_turn.breached.is_empty());
         assert_eq!(
             resumed
                 .activity()
@@ -392,7 +392,7 @@ fn sabotage_observers_resolve_before_the_replaced_run_ends() {
     resumed.begin_recording();
     answer(&mut resumed, Choice::Decline);
     assert!(resumed.run.is_none());
-    assert!(resumed.breached.is_empty());
+    assert!(resumed.this_turn.breached.is_empty());
     assert_eq!(resumed.corp.discard.len(), 4);
     assert_eq!(resumed.corp.discard[0].uid, selected);
     let facts = resumed
@@ -444,9 +444,9 @@ fn reveal_instead_of_breach_trashes_exactly_the_selected_copy() {
     assert_eq!(g.corp.deck[0].uid, top[0]);
     assert_eq!(g.corp.deck[1].uid, top[2]);
     assert_eq!(g.corp.discard[0].uid, top[1]);
-    assert!(g.trashed_corp_this_turn);
+    assert!(g.this_turn.trashed_corp);
     assert_eq!(g.corp.identity.power, 1);
-    assert!(g.breached.is_empty());
+    assert!(g.this_turn.breached.is_empty());
 }
 
 #[test]

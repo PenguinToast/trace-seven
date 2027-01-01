@@ -462,7 +462,7 @@ fn code_replicator_allows_jacking_out_on_the_outermost_ice() {
     });
     assert!(b.game.run.is_none());
     assert!(has(&b.game.corp.discard, grid));
-    assert!(b.game.successful.is_empty());
+    assert!(b.game.this_turn.successful.is_empty());
 }
 
 #[test]
@@ -523,7 +523,7 @@ fn giordano_ends_the_successful_run_before_breaching() {
     b.game.runner.credits = 0;
     attack(&mut b, "rd");
     resolve(&mut b, |_, _| None);
-    assert_eq!(b.game.successful.servers(), ["rd"]);
+    assert_eq!(b.game.this_turn.successful.servers(), ["rd"]);
     assert!(has(&b.game.corp.deck, prize));
     assert!(b.accesses.is_empty());
 }
@@ -561,6 +561,34 @@ fn daruma_preserves_host_and_counters_in_play_and_clears_them_on_return_to_hq() 
             assert!(installed(&b, cargo));
             assert_eq!(piece(&b, cargo).host, Some(center));
             assert_eq!(site(&b, center), "hq");
+            for board in [&b, &b.reopen()] {
+                let g = &board.game;
+                assert_eq!(g.installed_site(cargo).unwrap().id, "hq");
+                assert!(
+                    g.server("hq")
+                        .unwrap()
+                        .installations()
+                        .any(|p| p.uid == cargo)
+                );
+                assert!(
+                    !g.server(&destination)
+                        .unwrap()
+                        .installations()
+                        .any(|p| p.uid == cargo)
+                );
+                for side in [Runner, Corp] {
+                    let view = crate::view::view(g, side, &[]);
+                    let hq = view["servers"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .find(|s| s["id"] == "hq")
+                        .unwrap();
+                    let child = &hq["root"][0]["hosted"][0];
+                    assert_eq!(child["hostedState"], "installed");
+                    assert_eq!(child.get("id").is_some(), side == Corp);
+                }
+            }
         }
         assert_eq!(site(&b, next), destination);
     }
@@ -680,6 +708,8 @@ fn self_destruct_counts_ice_but_excludes_its_own_cost() {
     let grid = live(&mut b, "self_destruct", "new");
     let destination = site(&b, grid);
     let wall = install(&mut b, "ice_wall", &destination);
+    let center = live(&mut b, "awakening_center", &destination);
+    let child = host_ice(&mut b, center);
     grip(&mut b, 1);
     b.hold(Corp, "initiation");
     attack(&mut b, &destination);
@@ -693,7 +723,9 @@ fn self_destruct_counts_ice_but_excludes_its_own_cost() {
         None
     });
     assert!(has(&b.game.corp.discard, wall));
-    assert_eq!(base, Some(1));
+    assert!(has(&b.game.corp.discard, child));
+    // The child left with the center. It was never in or protecting this server.
+    assert_eq!(base, Some(2));
 }
 
 #[test]

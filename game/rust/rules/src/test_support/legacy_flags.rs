@@ -31,7 +31,7 @@ fn an_already_refunded_observer_does_not_give_a_second_click() {
     g.corp.clicks = 5;
     // The fixture added this observer after registration. Enable the same
     // action history that its presence in a submitted deck activates.
-    g.repeats = Some(Vec::new());
+    g.this_turn.repeats = Some(Vec::new());
     install(&mut g, "jeeves_model_bioroids");
     for _ in 0..3 {
         g.apply(Action::Credit).unwrap();

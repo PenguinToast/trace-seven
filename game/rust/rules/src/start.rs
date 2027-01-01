@@ -238,7 +238,7 @@ impl Game {
                 (self.piece(trigger.source)?, trigger.event)
             }
             (Phase::Action, crate::Side::Runner)
-                if self.runner.clicks == 0 && self.distinct_action_from.is_none() =>
+                if self.runner.clicks == 0 && self.this_turn.distinct_action_from.is_none() =>
             {
                 let event = Event::RunnerActionPhaseEnded;
                 if self.matches_trigger(&self.corp.identity, event) {

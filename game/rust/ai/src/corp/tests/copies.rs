@@ -68,7 +68,7 @@ fn wormholes_take_orions_exit_on_both_mandatory_menus() {
             assert_eq!(wire["sub_operation"], "copy");
             assert!(arrow.row.effect.end.is_some());
             assert!(!until_copy(&mut t));
-            assert!(t.game.successful.is_empty());
+            assert!(t.game.this_turn.successful.is_empty());
         }
     }
 }
@@ -81,7 +81,7 @@ fn closed_wormholes_open_only_when_a_granted_stop_becomes_available() {
     run(&mut t);
     let checkpoint = t.game.clone();
     assert!(!until_copy(&mut t));
-    assert!(t.game.successful.servers() == ["rd"]);
+    assert!(t.game.this_turn.successful.servers() == ["rd"]);
     t.game = checkpoint;
     t.put("ice_wall", "archives");
     borrow(&mut t, other, "ice_wall", false);
@@ -93,7 +93,7 @@ fn closed_wormholes_open_only_when_a_granted_stop_becomes_available() {
     assert!(v.offers.iter().any(|o| o.row.effect.copy_sub));
     assert!(t.step().row.effect.end.is_some());
     assert!(!until_copy(&mut t));
-    assert!(t.game.successful.is_empty());
+    assert!(t.game.this_turn.successful.is_empty());
 }
 
 #[test]
@@ -119,7 +119,7 @@ fn a_doubled_copy_prefix_keeps_the_two_printed_stops_recognizable() {
     assert_eq!(fired.sub_operation, Some(RowAction::Copy));
     assert!(matches!(fired.sub_index, Some(2 | 3)));
     assert!(!until_copy(&mut t), "must exit within two choices");
-    assert!(t.game.successful.is_empty());
+    assert!(t.game.this_turn.successful.is_empty());
 }
 
 #[test]

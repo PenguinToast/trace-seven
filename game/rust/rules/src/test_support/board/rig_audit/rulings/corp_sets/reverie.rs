@@ -28,7 +28,7 @@ fn divide_and_conquer_restores_both_access_steps_without_root_traces() {
     exact(&mut b, Action::Credit);
     cast(&mut b, "divide_and_conquer", &[Access("steal")]);
     assert_eq!(b.game.runner.scored.len(), 2);
-    assert!(!b.game.traced);
+    assert!(!b.game.this_turn.traced);
 }
 
 // historicalReverie:42
@@ -198,7 +198,7 @@ fn crowdfunding_draws_on_the_final_installment_then_returns_after_three_successe
     assert_eq!(b.game.runner.hand.len(), n + 1);
     assert!(has(&b.game.runner.discard, p));
     for s in ["rd", "hq", "hq"] {
-        b.game.successful.push(s.into());
+        b.game.this_turn.successful.push(s.into());
     }
     end_runner(&mut b, &[Card(p), Branch(true), Answer(true)]);
     assert!(installed(&b, p));
@@ -334,7 +334,7 @@ fn neurostasis_returns_only_the_chosen_program_and_hangeki_is_removed_after_resu
     assert!(has(&b.game.runner.deck, x));
     assert!(installed(&b, keep));
     let q = live(&mut b, "pad_campaign", "new");
-    b.game.trashed_corp_last_turn = true;
+    b.game.last_runner.trashed_corp = true;
     action(&mut b, Corp);
     exact(&mut b, Action::Credit);
     let op = launch(&mut b, "hangeki");

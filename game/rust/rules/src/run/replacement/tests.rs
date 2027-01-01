@@ -99,8 +99,8 @@ fn attacked_breach_can_suspend_for_two_central_accesses_without_their_roots() {
         }
         g.apply(Action::Encounter(Choice::Leave)).unwrap();
     }
-    assert_eq!(g.breached, ["archives", "hq", "rd"]);
-    assert_eq!(g.ran.servers(), ["archives"]);
+    assert_eq!(g.this_turn.breached, ["archives", "hq", "rd"]);
+    assert_eq!(g.this_turn.ran.servers(), ["archives"]);
     assert!(g.run.as_ref().is_none_or(|r| !r.is_interruption()));
 }
 
@@ -234,7 +234,7 @@ fn zero_replaces_hq_without_opening_a_breach_or_taking_a_card() {
         );
         assert_eq!(g.corp.hand[0].uid, agenda);
         assert_eq!(g.runner.points, 0);
-        assert!(g.breached.is_empty() && g.run.is_none(), "{name}");
+        assert!(g.this_turn.breached.is_empty() && g.run.is_none(), "{name}");
         assert_eq!(
             g.activity()
                 .events
@@ -284,7 +284,7 @@ fn choosing_zero_replaces_hq_but_declining_reaches_access() {
     assert!(saved.apply(amount(4)).is_err());
     g.apply(Action::Answer(false)).unwrap();
     assert_eq!(g.run.as_ref().unwrap().phase, Window::Access);
-    assert_eq!(g.breached, ["hq"]);
+    assert_eq!(g.this_turn.breached, ["hq"]);
     assert_eq!(g.runner.tags, 0);
     assert!(
         !g.activity()
@@ -301,15 +301,15 @@ fn choosing_zero_replaces_hq_but_declining_reaches_access() {
     assert!(replacements.next().is_none());
     assert_eq!(zero.runner.tags, 2);
     assert_eq!(zero.corp.credits, 3);
-    assert!(zero.breached.is_empty());
+    assert!(zero.this_turn.breached.is_empty());
     let before = saved.runner.credits;
     saved.apply(amount(3)).unwrap();
     assert_eq!(saved.runner.credits, before + 6);
     assert_eq!(saved.corp.credits, 0);
     assert_eq!(saved.runner.tags, 2);
-    assert_eq!(saved.successful.len(), 1);
+    assert_eq!(saved.this_turn.successful.len(), 1);
     assert!(saved.run.is_none());
-    assert!(saved.breached.is_empty());
+    assert!(saved.this_turn.breached.is_empty());
 }
 
 #[test]
@@ -338,7 +338,7 @@ fn a_private_install_can_replace_a_breach_after_declining_the_run_event() {
     );
     assert!(g.rig.iter().any(|p| p.uid == copy));
     assert_eq!((g.runner.clicks, g.runner.credits), (clicks, credits));
-    assert!(g.breached.is_empty());
+    assert!(g.this_turn.breached.is_empty());
 }
 
 #[test]
@@ -356,7 +356,7 @@ fn quoted_loss_caps_at_hq_but_voluntary_payment_can_exceed_it() {
     zero.apply(amount(0)).unwrap();
     assert_eq!(zero.runner.tags, 0);
     assert_eq!(zero.corp.credits, 2);
-    assert!(zero.breached.is_empty());
+    assert!(zero.this_turn.breached.is_empty());
     g.apply(amount(3)).unwrap();
     assert_eq!(g.runner.credits, before - 3);
     assert_eq!(g.runner.tags, 1);
@@ -458,7 +458,7 @@ fn vamp_drains_the_paid_amount_after_the_spending_reaction() {
         after.corp.credits = balance;
         after.apply(Action::Answer(false)).unwrap();
         assert_eq!((after.corp.credits, after.runner.tags), (left, 1));
-        assert!(after.run.is_none() && after.breached.is_empty());
+        assert!(after.run.is_none() && after.this_turn.breached.is_empty());
     }
 }
 
@@ -479,7 +479,7 @@ fn wanton_destruction_counts_live_hq_only_after_spending_the_clicks() {
     assert_eq!(g.corp.hand.len(), 1);
     assert_eq!(g.corp.discard.len(), 3);
     assert!(g.corp.discard.iter().all(|p| !p.faceup));
-    assert!(g.run.is_none() && g.breached.is_empty());
+    assert!(g.run.is_none() && g.this_turn.breached.is_empty());
 }
 
 #[test]
@@ -532,7 +532,7 @@ fn stack_replacement_binds_the_discount_and_tags_once_even_after_a_failed_search
                 0
             };
             assert_eq!(resumed.runner.credits, credits - cost);
-            assert!(resumed.run.is_none() && resumed.breached.is_empty());
+            assert!(resumed.run.is_none() && resumed.this_turn.breached.is_empty());
         }
     }
 }
@@ -550,7 +550,7 @@ fn direct_transfer_is_ascending_and_decline_is_last() {
     assert_eq!(g.runner.credits, before + 5);
     assert_eq!(g.corp.credits, 2);
     assert_eq!(g.runner.tags, 0);
-    assert!(g.breached.is_empty());
+    assert!(g.this_turn.breached.is_empty());
 }
 
 #[test]
@@ -596,7 +596,7 @@ fn private_arrangement_survives_a_partial_pick_without_leaking_copy_handles() {
         g.corp.deck.iter().map(|p| p.uid).collect::<Vec<_>>(),
         saved.corp.deck.iter().map(|p| p.uid).collect::<Vec<_>>()
     );
-    assert!(saved.breached.is_empty());
+    assert!(saved.this_turn.breached.is_empty());
     assert!(saved.run.is_none());
 }
 
@@ -616,7 +616,7 @@ fn heap_program_installs_free_before_returning_to_the_action_window() {
     assert!(!saved.runner_state.free_install());
     assert!(saved.rig.iter().any(|p| p.uid == uid));
     assert!(saved.run.is_none());
-    assert!(saved.breached.is_empty());
+    assert!(saved.this_turn.breached.is_empty());
     assert_eq!(saved.phase, Phase::Response);
 }
 
@@ -645,7 +645,7 @@ fn hidden_hand_random_trash_is_reproducible_and_spends_only_the_pledged_clicks()
         assert_eq!(next.runner.clicks, before - 2);
         assert_eq!(next.corp.discard.len(), 2);
         assert!(next.corp.discard.iter().all(|p| !p.faceup));
-        assert!(next.breached.is_empty());
+        assert!(next.this_turn.breached.is_empty());
     }
     let ids = |g: &Game| g.corp.hand.iter().map(|p| p.uid).collect::<Vec<_>>();
     assert_eq!(ids(&g), ids(&saved));
@@ -739,7 +739,7 @@ fn dividing_hq_keeps_first_pile_private_and_preserves_the_chosen_order_on_restor
     assert_eq!(g.accessed_card(), Some(hand[0]));
     g.apply(Action::Encounter(Choice::Leave)).unwrap();
     assert!(g.accessed_card().is_none());
-    assert!(g.breached.is_empty());
+    assert!(g.this_turn.breached.is_empty());
 }
 
 #[test]

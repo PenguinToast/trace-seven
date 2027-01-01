@@ -253,7 +253,7 @@ fn the_outer_hit_trashes_the_only_breaker_so_the_next_lethal_ice_forces_an_exit(
     attack(&mut p, "archives");
     assert!(p.game.runner.discard.iter().any(|c| c.uid == breaker));
     assert_eq!(p.game.runner.hand.len(), 2);
-    assert!(p.game.winner.is_none() && p.game.successful.is_empty());
+    assert!(p.game.winner.is_none() && p.game.this_turn.successful.is_empty());
 }
 
 #[test]
@@ -264,7 +264,7 @@ fn the_same_ice_can_hit_twice_if_the_runner_breaches_a_visible_forced_encounter(
     );
     attack(&mut p, "remote1");
     assert_eq!(p.game.runner.hand.len(), 2);
-    assert!(p.game.winner.is_none() && p.game.successful.is_empty());
+    assert!(p.game.winner.is_none() && p.game.this_turn.successful.is_empty());
 }
 
 fn empty_grip(hq: &str, top: &[&str], list: &[(&str, u16)]) -> Pilot {
@@ -306,7 +306,7 @@ fn byte_after_the_last_ice_requires_a_winning_steal_or_no_remaining_copies() {
         );
         attack(&mut p, "hq");
         assert!(p.game.runner.hand.is_empty());
-        assert_eq!(p.game.successful.is_empty(), copies > 0);
+        assert_eq!(p.game.this_turn.successful.is_empty(), copies > 0);
     }
     let mut p = empty_grip("send_a_message", &["send_a_message", "byte"], RACE);
     p.game.runner.points = p.game.goal - 3;
@@ -347,7 +347,7 @@ fn the_runner_refills_before_an_unknown_return_to_rd_can_end_the_game() {
             assert_eq!(p.game.winner, Some(Runner));
         } else {
             assert!(p.game.winner.is_none());
-            assert!(p.game.ran.servers().iter().any(|s| s == "rd"));
+            assert!(p.game.this_turn.ran.servers().iter().any(|s| s == "rd"));
             assert!(p.game.runner.hand.is_empty());
         }
     }
@@ -583,7 +583,7 @@ fn declining_prevention_on_the_final_click_preserves_a_payable_archives_win() {
         p.game.corp.discard.push(card);
         p.game.active = Corp;
         p.game.side = Corp;
-        p.game.successful_last_turn = true;
+        p.game.last_runner.successful.ensure_total(1);
         p.game.corp.clicks = 1;
         p.choose(|a| a.kind == "play" && a.id == id("measured_response").ok());
         settle(&mut p);
@@ -641,7 +641,7 @@ fn repeated_meat_hits_need_a_retention_payment_or_a_permanent_shield() {
 
         p.game.active = Corp;
         p.game.side = Corp;
-        p.game.successful_last_turn = true;
+        p.game.last_runner.successful.ensure_total(1);
         p.game.corp.clicks = 2;
         let v = p.observe();
         let m = Memory::default();
@@ -761,7 +761,7 @@ fn a_last_click_remote_probe_prices_the_tag_and_hit_on_one_trap() {
         assert!(s.run("remote1", 0) <= 0);
         p.apply(Action::Run("remote1".into()));
         settle(&mut p);
-        assert!(p.game.successful.is_empty());
+        assert!(p.game.this_turn.successful.is_empty());
         assert_eq!(p.game.runner.hand.len(), 6);
     }
 }
@@ -888,7 +888,7 @@ fn pay_for_a_lethal_response_even_on_the_first_corp_click() {
     p.game.runner.points = 4;
     p.game.active = Corp;
     p.game.side = Corp;
-    p.game.successful_last_turn = true;
+    p.game.last_runner.successful.ensure_total(1);
     p.game.corp.clicks = 3;
     p.choose(|a| a.kind == "play" && a.id == id("measured_response").ok());
     settle(&mut p);
@@ -920,7 +920,7 @@ fn faceup_agenda_and_funded_upgrade_use_the_same_grip_after_ice() {
     // Entering anyway on four cards, exit after the ice even without a list.
     p.game.runner.hand.pop();
     attack(&mut p, "remote1");
-    assert!(p.game.successful.is_empty() && p.game.winner.is_none());
+    assert!(p.game.this_turn.successful.is_empty() && p.game.winner.is_none());
     // When it wins, take the agenda first and never pay the later hit.
     p.game.runner.points = p.game.goal - 2;
     attack(&mut p, "remote1");
@@ -939,7 +939,7 @@ fn spend_bad_publicity_on_manual_credit_breaks_without_a_stealth_bonus() {
         }));
         p.game.bad_pub = 3;
         attack(&mut p, "rd");
-        assert!(!p.game.successful.is_empty());
+        assert!(!p.game.this_turn.successful.is_empty());
         assert_eq!(p.game.runner.credits, 0);
     }
 }
@@ -1154,7 +1154,7 @@ fn decline_a_discard_install_that_spends_the_last_response_buyout() {
         p.game.runner.points = 4;
         p.game.runner.clicks = 0;
         if successful {
-            p.game.successful.push("rd".into());
+            p.game.this_turn.successful.push("rd".into());
         }
         p.apply(Action::EndTurn);
         p.choose(|a| a.id == id("unity").ok());

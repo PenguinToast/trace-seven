@@ -151,7 +151,7 @@ fn extra_access_uses_the_breach_site_and_respects_the_full_clear_and_both_lists(
             .unwrap(),
             3,
         )]);
-        p.game.central_extra_access = bonus;
+        p.game.turn_effects.central_extra_access = bonus;
         enter(&mut p, "archives");
         p.game.run.as_mut().unwrap().breach.target = Some(Central::Hq);
         let mut accesses = 0;
@@ -423,7 +423,7 @@ fn keep_the_income_and_decline_a_losing_mark_run() {
     );
     // The reference starts after the printed price was paid.
     p.game.runner.credits += p.game.runner.hand[0].id.card().cost.unwrap();
-    p.game.runner_state.mark = Some("hq".into());
+    p.game.runner_state.this_turn.mark = Some("hq".into());
     p.choose(|a| a.id == id("carpe_diem").ok() && a.kind == "play");
     play(&mut p);
     assert_eq!(p.game.runner.credits, 5);

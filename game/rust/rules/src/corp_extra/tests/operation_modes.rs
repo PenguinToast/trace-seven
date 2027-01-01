@@ -21,7 +21,7 @@ fn return_to_action(g: &mut Game) {
 fn public_trail_uses_the_quoted_alternatives_and_requires_funds_to_avoid_the_tag() {
     let mut g = corp();
     g.corp.credits = 15;
-    g.successful_last_turn = true;
+    g.last_runner.successful.ensure_total(1);
     g.runner.credits = 8;
     let mut short = g.clone();
     short.runner.credits = 7;
@@ -172,7 +172,7 @@ fn cerebral_cast_preserves_each_bid_and_offers_core_damage_only_on_a_mismatch() 
     for equal in [true, false] {
         let mut g = corp();
         g.runner.credits = 5;
-        g.successful_last_turn = true;
+        g.last_runner.successful.ensure_total(1);
         play(&mut g, "cerebral_cast");
         g.apply(Action::Bid(i16::from(equal))).unwrap();
         let mut g = restore(&g);

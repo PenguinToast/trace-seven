@@ -14,7 +14,7 @@ fn rez_ice(b: &mut Board) {
     b.kind("rez");
 }
 fn success(b: &Board) -> bool {
-    !b.game.successful.is_empty()
+    !b.game.this_turn.successful.is_empty()
 }
 
 // resourcesIce:27
@@ -39,7 +39,7 @@ fn voluntary_passage_pays_the_printed_cost_and_checks_the_same_wall() {
                 pick(&mut b, Pick(Choice::Run("rd".into())));
             } else {
                 let site = if print == "backstitching" {
-                    b.game.runner_state.mark.clone().unwrap()
+                    b.game.runner_state.this_turn.mark.clone().unwrap()
                 } else {
                     "rd".to_owned()
                 };
@@ -138,7 +138,12 @@ fn a_transfer_after_passing_ice_preserves_damage_and_can_end_at_either_central()
         ready(&mut b, Runner);
         for name in ["rd", "hq"] {
             assert_eq!(
-                b.game.successful.servers().iter().any(|s| s == name),
+                b.game
+                    .this_turn
+                    .successful
+                    .servers()
+                    .iter()
+                    .any(|s| s == name),
                 path == name
             );
         }

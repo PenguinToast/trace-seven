@@ -156,7 +156,8 @@ pub(super) fn notify(g: &mut Game, pass: Passage) -> Result<()> {
             && g.server(&run.server)
                 .and_then(|s| s.ice.last())
                 .is_some_and(|p| p.uid == ice)
-    }) && g.runner_state.broke_outer.replace(g.serial) != Some(g.serial);
+    }) && g.runner_state.this_turn.broke_outer.replace(g.serial)
+        != Some(g.serial);
     runner::passed_ice(g, pass, event, first_broken_outer)
 }
 

@@ -66,7 +66,7 @@ fn operations_resolve_the_chosen_remote_copy_or_the_optional_decline() {
         let target = install(&mut b, "offworld_office", "new");
         let other = install(&mut b, "offworld_office", "new");
         b.game.piece_mut(target).unwrap().advancement = 3;
-        b.game.trashed_corp_this_turn = true;
+        b.game.this_turn.trashed_corp = true;
         let op = play(&mut b, print);
         if skip {
             decline(&mut b);
@@ -89,7 +89,7 @@ fn operations_resolve_the_chosen_remote_copy_or_the_optional_decline() {
 #[test]
 fn accepting_hangeki_access_steals_the_target_and_removes_the_operation() {
     let mut b = table();
-    b.game.trashed_corp_this_turn = true;
+    b.game.this_turn.trashed_corp = true;
     let target = install(&mut b, "offworld_office", "new");
     install(&mut b, "ice_wall", "hq");
     let op = play(&mut b, "hangeki");
@@ -230,8 +230,8 @@ fn hyoubu_preserves_success_but_prevents_the_selected_central_breach() {
         });
         amount(&mut b, 1);
         amount(&mut b, 0);
-        assert_eq!(b.game.successful.servers(), [server]);
-        assert!(!b.game.breached.iter().any(|s| s == server));
+        assert_eq!(b.game.this_turn.successful.servers(), [server]);
+        assert!(!b.game.this_turn.breached.iter().any(|s| s == server));
         assert!(b.accesses.is_empty());
     }
 }

@@ -189,8 +189,8 @@ fn steal_observers(
     use Event::{AgendaStolen, FirstAgenda, FirstInterference, Stolen, StolenFromServer};
 
     let agenda = card.uid;
-    let first_agenda = first_steal && !g.scored_this_turn;
-    let first_interference = first_steal && !g.trashed_corp_this_turn;
+    let first_agenda = first_steal && !g.this_turn.scored;
+    let first_interference = first_steal && !g.this_turn.trashed_corp;
     let mut corp = Vec::new();
     let mut add = |p: &Piece, event| {
         if g.matches_subject(p, event, Some(agenda)) {
@@ -240,7 +240,7 @@ fn steal_observers(
 pub(crate) fn observed_archive_steal(g: &Game, card: &Piece) -> bool {
     let origin = g.servers.iter().position(|s| s.id == "archives");
     let (corp, runner) =
-        steal_observers(g, card, origin, !g.stolen_this_turn, g.suppressed(card.uid));
+        steal_observers(g, card, origin, !g.this_turn.stole, g.suppressed(card.uid));
     !corp.is_empty() || !runner.is_empty()
 }
 
@@ -386,7 +386,7 @@ impl Game {
                 .hosted
                 .iter()
                 .any(|p| p.is_condition() && self.matches_trigger(p, Event::Purged))
-            || (!self.purged
+            || (!self.this_turn.purged
                 && self
                     .corp_agenda_text()
                     .any(|p| self.matches_trigger(p, Event::Purged)))
@@ -413,7 +413,7 @@ impl Game {
             click_cost,
         });
         self.runner_state.purged_counters = removed;
-        if !std::mem::replace(&mut self.purged, true) {
+        if !std::mem::replace(&mut self.this_turn.purged, true) {
             self.scored_reactions(Event::Purged, false)?;
         }
         crate::runner::notify(self, Event::Purged)

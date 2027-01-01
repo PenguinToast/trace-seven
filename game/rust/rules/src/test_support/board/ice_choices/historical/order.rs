@@ -70,7 +70,7 @@ fn a_joint_decline_covers_just_the_selected_title_for_this_encounter() {
     let outer = rez(&mut g, "palisade", "hq");
     let mal = [(); 2].map(|_| put(&mut g, "malandragem", ""));
     let back = [(); 2].map(|_| put(&mut g, "backstitching", ""));
-    g.runner_state.mark = Some("hq".into());
+    g.runner_state.this_turn.mark = Some("hq".into());
     let mut offers = vec![];
     approach(&mut g, "hq");
     resolve(&mut g, |g, a| {
@@ -108,7 +108,7 @@ fn a_joint_decline_covers_just_the_selected_title_for_this_encounter() {
     assert_eq!(piece(&g, chisel).virus, 1);
     assert!(back.into_iter().all(|uid| has(&g.rig, uid)));
     assert_eq!(mal.map(|uid| piece(&g, uid).power), [1, 1]);
-    assert!(!g.successful.is_empty());
+    assert!(!g.this_turn.successful.is_empty());
 }
 
 // encounterOrder:40
@@ -148,7 +148,7 @@ fn smart_combines_equal_bypasses_and_manual_can_use_the_last_one() {
             copies.map(|u| piece(&g, u).power),
             if manual { [2, 2, 1] } else { [1, 2, 2] }
         );
-        assert!(!g.successful.is_empty());
+        assert!(!g.this_turn.successful.is_empty());
     }
 }
 
@@ -180,7 +180,7 @@ fn joint_threat_four_quote_retains_both_costs_without_touching_the_other_copy() 
             None
         });
         assert!(offered);
-        assert_eq!(g.successful.is_empty(), mode == 2);
+        assert_eq!(g.this_turn.successful.is_empty(), mode == 2);
         if mode == 1 {
             assert!(has(&g.runner.removed, first));
         } else {
@@ -252,7 +252,7 @@ fn bypass_order_uses_current_strength_counters_usage_and_threat() {
         } else {
             assert_eq!(piece(&g, mal).power, if case == "short" { 1 } else { 2 });
         }
-        assert!(!g.successful.is_empty());
+        assert!(!g.this_turn.successful.is_empty());
     }
 }
 
@@ -417,7 +417,7 @@ fn chisel_refreshes_a_previously_unaffordable_bypass() {
     assert_eq!(strength(&g, ice), Some(3));
     assert_eq!(piece(&g, mal).power, 1);
     assert_eq!(piece(&g, cur).power, 3);
-    assert!(!g.successful.is_empty());
+    assert!(!g.this_turn.successful.is_empty());
 }
 
 // encounterOrder:131
@@ -441,7 +441,7 @@ fn trashing_encountered_ice_removes_all_later_bypasses_and_the_paid_window() {
     });
     assert!(has(&g.corp.discard, ice));
     assert_eq!(piece(&g, mal).power, 2);
-    assert!(!g.successful.is_empty());
+    assert!(!g.this_turn.successful.is_empty());
 }
 
 // encounterOrder:147
@@ -486,7 +486,7 @@ fn physarum_competes_only_on_affordable_nonbarrier_ice_and_attributes_the_bypass
             })
             .collect();
         assert_eq!(log, [(ice, Some(if available { phys } else { mal }))]);
-        assert!(!g.successful.is_empty());
+        assert!(!g.this_turn.successful.is_empty());
     }
 }
 
@@ -511,7 +511,7 @@ fn stick_and_poke_increases_the_bypass_price_before_the_next_decision() {
     assert_eq!(orders, [vec![phys, mal, stick]]);
     assert_eq!(g.runner.credits, 2);
     assert_eq!(piece(&g, mal).power, 1);
-    assert!(!g.successful.is_empty());
+    assert!(!g.this_turn.successful.is_empty());
 }
 
 // encounterOrder:190
@@ -547,7 +547,7 @@ fn accepting_another_bypass_consumes_the_run_sources_first_encounter() {
         assert_eq!(orders, 1, "{print}");
         assert_eq!(piece(&g, mal).power, 1);
         assert_eq!(encounters, 2);
-        assert!(g.successful.is_empty());
+        assert!(g.this_turn.successful.is_empty());
     }
 }
 
@@ -567,7 +567,7 @@ fn flux_capacitor_waits_for_curupira_and_offsite_lethe_stays_silent() {
     });
     assert_eq!(piece(&g, cur).power, 2);
     assert_eq!(g.runner.tags, 0);
-    assert!(!g.successful.is_empty());
+    assert!(!g.this_turn.successful.is_empty());
 }
 
 // encounterOrder:228
@@ -593,7 +593,7 @@ fn backup_plan_competes_only_on_the_retry_at_the_recorded_ice() {
     });
     assert_eq!(orders, [2]);
     assert_eq!(piece(&g, mal).power, 2);
-    assert!(!g.successful.is_empty());
+    assert!(!g.this_turn.successful.is_empty());
 }
 
 // encounterOrder:245

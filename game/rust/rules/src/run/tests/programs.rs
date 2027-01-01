@@ -385,7 +385,7 @@ fn central_and_marked_interfaces_follow_the_protected_site() {
     let ice = install(&mut g, "ice_wall");
     let central = install(&mut g, "breach");
     let marked = install(&mut g, "tunnel_vision");
-    g.runner_state.mark = Some("hq".into());
+    g.runner_state.this_turn.mark = Some("hq".into());
     let mut remote = g.clone();
     encounter(&mut g, "hq");
     assert!(full(&g, central).is_some());
@@ -880,8 +880,8 @@ fn breaking_can_prevent_access_without_preventing_a_successful_run() {
     while g.run.is_some() {
         g.apply(Continue).unwrap();
     }
-    assert_eq!(g.successful.servers(), ["hq"]);
-    assert_eq!(g.breached, ["hq"]);
+    assert_eq!(g.this_turn.successful.servers(), ["hq"]);
+    assert_eq!(g.this_turn.breached, ["hq"]);
 }
 
 #[test]
@@ -2094,10 +2094,10 @@ fn printed_install_restrictions_apply_to_stack_and_heap_quotes() {
     let mut copy = g.runner.deck.pop().unwrap();
     copy.id = virus;
     g.runner.discard.push(copy);
-    g.successful.push("remote1".into());
+    g.this_turn.successful.push("remote1".into());
     assert_eq!(runner::programs(&g).count(), 0);
     assert_eq!(runner::heap_programs(&g).count(), 0);
-    g.successful.push("archives".into());
+    g.this_turn.successful.push("archives".into());
     assert_eq!(runner::programs(&g).count(), 1);
     assert_eq!(runner::heap_programs(&g).count(), 1);
     let before = g.runner.credits;

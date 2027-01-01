@@ -23,7 +23,7 @@ fn wizards_chest_shuffles_even_a_short_search_and_installs_x_for_zero() {
     for accept in [true, false] {
         let mut g = table();
         let p = rig(&mut g, "the_wizards_chest");
-        g.successful = ["rd".into(), "archives".into(), "hq".into()].into();
+        g.this_turn.successful = ["rd".into(), "archives".into(), "hq".into()].into();
         let x = add(&mut g, "bug_out_bag");
         let card = g.runner.hand.pop().unwrap();
         g.runner.deck.insert(0, card);
@@ -153,7 +153,7 @@ fn cupellation_hosts_after_ambushes_and_from_archives_without_stealing_or_trashi
             prefer(m, Answer(true))
         });
         assert_eq!(piece(&g, card).host, Some(tool));
-        assert!(!g.stolen_this_turn && !g.trashed_corp_this_turn);
+        assert!(!g.this_turn.stole && !g.this_turn.trashed_corp);
         assert_eq!(access_count(&g), 1);
         assert_eq!(
             remote,
@@ -238,7 +238,7 @@ fn physarum_bypass_triggers_damage_and_installing_during_the_paid_window_is_too_
     let target_ice = rez(&mut g, "whitespace", "hq");
     let p = discard(&mut g, "physarum_entangler");
     let chip = rig(&mut g, "simulchip");
-    g.runner_state.trashed_program = true;
+    g.runner_state.this_turn.trashed_program = true;
     encounter(&mut g, target_ice);
     g.begin_recording();
     activate(&mut g, chip);
@@ -264,7 +264,7 @@ fn malandragem_uses_effective_strength_before_encounter_abilities() {
         prefer(m, Encounter(Choice::BypassPower))
     });
     assert_eq!(piece(&g, p).power, 1);
-    assert!(!g.successful.is_empty());
+    assert!(!g.this_turn.successful.is_empty());
 }
 
 #[test]
@@ -360,7 +360,7 @@ fn steelskin_redraw_resolves_before_piranhas_checks_the_remaining_grip() {
     approach(&mut g, "hq");
     pass(&mut g);
     assert_eq!(g.runner.hand.len(), 2);
-    assert!(!g.successful.is_empty());
+    assert!(!g.this_turn.successful.is_empty());
 }
 
 #[test]
@@ -450,7 +450,7 @@ fn sorocaban_forces_one_corp_trash_and_allows_thunderbolts_runner_trash_separate
     assert!(trash.contains(&(resource, Some(Corp))));
     assert!(trash.contains(&(hw, Some(Runner))));
     assert!(has(&g.runner.discard, hw));
-    assert!(!g.successful.is_empty());
+    assert!(!g.this_turn.successful.is_empty());
 }
 
 #[test]
@@ -543,7 +543,7 @@ fn detente_requires_its_own_hosted_cards_and_accesses_hq_once_without_a_breach()
         }
     }
     assert_eq!(returned, 2);
-    assert!(g.successful.is_empty());
+    assert!(g.this_turn.successful.is_empty());
 }
 
 #[test]
@@ -571,7 +571,8 @@ fn scatter_field_sees_unrezzed_ice_and_stops_firing_after_replacing_itself() {
     assert!(has(&g.server("hq").unwrap().ice, fresh));
     assert!(has(&g.corp.discard, ice));
     assert_eq!(
-        g.successful
+        g.this_turn
+            .successful
             .servers()
             .iter()
             .filter(|s| s.as_str() == "hq")
@@ -622,7 +623,7 @@ fn a_recorded_damage_decision_keeps_only_legal_answers_on_the_exact_ice() {
             branch.apply(Encounter(Choice::EndRun)).unwrap();
             drive(&mut branch, done, |_, _| None);
         }
-        assert!(done(&branch) && branch.successful.is_empty());
+        assert!(done(&branch) && branch.this_turn.successful.is_empty());
         assert_eq!(branch.runner.hand.len(), 2);
     }
 }
@@ -640,8 +641,8 @@ fn semak_samun_nested_damage_cost_is_unpreventable_and_not_dealt_by_the_corp() {
         assert!(!m.iter().any(|a| matches!(a, Action::Prevent(_))));
         prefer(m, Encounter(Choice::TakeDamage(3)))
     });
-    assert!(!g.successful.is_empty());
-    assert_ne!(g.runner_state.damaged_by_corp, Some(g.serial));
+    assert!(!g.this_turn.successful.is_empty());
+    assert_ne!(g.runner_state.this_turn.damaged_by_corp, Some(g.serial));
     assert!(g.runner.hand.is_empty());
     assert_eq!(piece(&g, shield).power, 3);
     assert_eq!(piece(&g, p).power, 0);

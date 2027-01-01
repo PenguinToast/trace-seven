@@ -310,7 +310,8 @@ fn a_passed_draw_reopens_after_damage_but_not_an_accepted_prevention_cost() {
     g.runner.credits = 8;
     g.runner.points = 4;
     g.runner.tags = 1;
-    g.successful.push("hq".into());
+    g.this_turn.successful.push("hq".into());
+    g.this_turn.ran = g.this_turn.successful.clone();
     let mut room = g.runner.hand.remove(0);
     room.faceup = true;
     g.rig.push(room);

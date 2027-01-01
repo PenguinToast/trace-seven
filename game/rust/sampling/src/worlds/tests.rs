@@ -1,5 +1,6 @@
 use super::*;
 use trace7_rules::observation::OfferKind;
+mod continuations;
 mod pool;
 use crate::decks::{Pool, matchups};
 use serde_json::{Value, json};

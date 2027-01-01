@@ -59,7 +59,7 @@ fn street_magic_ends_the_run_before_thorns_can_flatline_an_empty_grip() {
     b.choose(|a| a["orderSub"] == 1);
     complete(&mut b, &[]);
     assert!(!b.game.is_finished());
-    assert!(b.game.successful.is_empty());
+    assert!(b.game.this_turn.successful.is_empty());
 }
 
 // Mumbad:57
@@ -323,7 +323,7 @@ fn noble_path_discards_ashes_before_its_turn_start_run() {
     start(&mut b);
     complete(&mut b, &[Answer(true), Branch(true), Card(ash)]);
     assert!(has(&b.game.runner.removed, ash));
-    assert_eq!(b.game.successful.len(), 2);
+    assert_eq!(b.game.this_turn.successful.len(), 2);
 }
 
 // Mumbad:239

@@ -721,7 +721,7 @@ pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) ->
     }
     let def = definition(id).unwrap();
     if matches!(stage.instruction, Body::Trigger(Event::FirstAgendaOpCredit)) {
-        g.agenda_op_credit = true;
+        g.this_turn.agenda_op_credit = true;
     }
     if stage.finish {
         // A trigger can suspend an unrelated play. Always finish the
@@ -861,7 +861,7 @@ pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) ->
             .iter()
             .find(|s| s.root.iter().any(|p| p.uid == target))
             .unwrap();
-        g.installed_roots.push(server.id.clone());
+        g.this_turn.installed_roots.push(server.id.clone());
     }
     if record["breakerUse"] == true {
         let flags = archive.root.get("run").unwrap().get("flags").unwrap();

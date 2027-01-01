@@ -734,9 +734,10 @@ fn both_seats_see_resolved_grants_and_spend_first_breach_allowances_once() {
         "rig":["climactic_showdown","docklands_pass"]
     }));
     // Black Hat and a resolved Climactic Showdown.
-    p.game.central_extra_access = 2;
+    p.game.turn_effects.central_extra_access = 2;
     p.game
         .runner_state
+        .turn_effects
         .next_main_access
         .push((p.game.rig[0].uid, p.game.serial, 2));
     for (hq, rd) in [(6, 5), (3, 3)] {

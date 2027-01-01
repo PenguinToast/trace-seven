@@ -41,7 +41,7 @@ fn action_window(identity: &str, format: &str) -> (Game, [List; 2]) {
     }
     .open("format-forecast", decks)
     .unwrap();
-    game.successful_last_turn = true;
+    game.last_runner.successful.ensure_total(1);
     (game, lists)
 }
 

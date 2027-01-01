@@ -353,7 +353,7 @@ impl Game {
     pub fn trashable_access_visible_to(&self, seat: Side) -> bool {
         seat == Side::Runner
             && self.active == Side::Runner
-            && self.runner_state.trashable_access == Some(self.serial)
+            && self.runner_state.this_turn.trashable_access == Some(self.serial)
     }
 
     pub(crate) fn include_in_breach(&mut self, uid: Uid, include: bool) -> Result<()> {
@@ -845,7 +845,7 @@ fn queue_access(
         }
     }
     if first_trashable(g, uid) {
-        g.runner_state.trashable_access = Some(g.serial);
+        g.runner_state.this_turn.trashable_access = Some(g.serial);
         crate::runner::collect_observers_with(
             g,
             &[Some(Event::FirstTrashableAccess)],
@@ -855,7 +855,7 @@ fn queue_access(
         );
     }
     if kind == Kind::Operation && g.first_operation_available() {
-        g.runner_state.operation_access = Some(g.serial);
+        g.runner_state.this_turn.operation_access = Some(g.serial);
         if g.claim_identity_occurrence(Side::Runner, Event::FirstOperationAccess, Some(uid))
             .is_some()
         {
@@ -885,7 +885,7 @@ impl Game {
     /// A change of identity cannot create a second first operation.
     /// Older saves only marked the identity that actually used the effect.
     pub(super) fn first_operation_available(&self) -> bool {
-        self.runner_state.operation_access != Some(self.serial)
+        self.runner_state.this_turn.operation_access != Some(self.serial)
             && !(self.runner.identity.used == Some(self.serial)
                 && self.matches_trigger(&self.runner.identity, Event::FirstOperationAccess))
     }
@@ -952,7 +952,7 @@ fn access_instructions<'a>(
 }
 
 fn first_trashable(g: &Game, uid: Uid) -> bool {
-    g.runner_state.trashable_access != Some(g.serial)
+    g.runner_state.this_turn.trashable_access != Some(g.serial)
         && g.piece(uid).is_some_and(|p| p.id.card().trash.is_some())
         && g.rig
             .iter()
@@ -1030,6 +1030,7 @@ fn release_access(g: &mut Game, uid: Uid) -> Result<()> {
 impl Game {
     pub(crate) fn next_pile_access(&self) -> usize {
         self.runner_state
+            .turn_effects
             .next_main_access
             .iter()
             .filter(|(_, turn, _)| *turn == self.serial)
@@ -1054,10 +1055,10 @@ fn additional(
     let mut quota = 0;
     if matches!(server, "hq" | "rd") {
         quota += g.next_pile_access();
-        quota += usize::from(g.central_extra_access);
+        quota += usize::from(g.turn_effects.central_extra_access);
         quota += usize::from(run.central_bonuses()[usize::from(server == "rd")]);
     }
-    let first_hq = server == "hq" && !g.breached.iter().any(|s| s == "hq");
+    let first_hq = server == "hq" && !g.this_turn.breached.iter().any(|s| s == "hq");
     for card in crate::runner::active(g) {
         for &modifier in definition(card.id).into_iter().flat_map(|d| d.modifiers) {
             let n = modifier.breach_bonus(server, first_hq, |target| {
@@ -1296,7 +1297,7 @@ pub(super) fn begin_at(
         if bonus.instruction > 0 {
             g.record_reminder(crate::Occurrence::ExtraAccess(bonus.instruction));
         }
-        g.runner_state.next_main_access.clear();
+        g.runner_state.turn_effects.next_main_access.clear();
     }
     for (source, amount) in passive {
         g.record_modifier(
@@ -1326,7 +1327,7 @@ pub(super) fn begin_at(
         m.begin_breach(g.corp.discard.len());
     }
     quota += g.begin_raid_breach(&server)?;
-    g.breached.push(server);
+    g.this_turn.breached.push(server);
     let run = current(g)?;
     run.note_breach();
     run.breach.active = Some(Active {
@@ -1375,7 +1376,9 @@ fn root_choices<'a>(
     site: &'a crate::Server,
 ) -> impl Iterator<Item = Choice> {
     unseen(g, site.root_cards(), run, Area::Root)
-        .filter(|p| !g.fixed_installation(p) && !g.runner_state.no_access.contains(&p.uid))
+        .filter(|p| {
+            !g.fixed_installation(p) && !g.runner_state.turn_effects.no_access.contains(&p.uid)
+        })
         .map(|p| Choice::Root(p.uid))
 }
 
@@ -2246,7 +2249,7 @@ fn a_second_save_preserves_stacked_central_bonuses_and_a_spent_ice_rez() {
     ice.rezzed = false;
     game.server_mut("rd").unwrap().ice.push(ice);
     game.apply(crate::Action::Run("rd".into())).unwrap();
-    game.central_extra_access = 4;
+    game.turn_effects.central_extra_access = 4;
     game.run.as_mut().unwrap().run_effects_mut().ice_rezzes_left = Some(0);
     for _ in 0..2 {
         game = restore(&game);

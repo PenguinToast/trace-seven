@@ -120,7 +120,7 @@ impl Detail {
             && let Some(quote) = g.server_quote(&selected.action, ids.len())
         {
             let (uid, server) = (quote.incoming, quote.server);
-            let row = g.installation_row(uid, server)?;
+            let site = g.server(server)?;
             let removed = before
                 .server_removals(uid, server, ids)
                 .ok()?
@@ -128,7 +128,7 @@ impl Detail {
                 .map(|removed| {
                     Some(Removal {
                         card: card(removed)?,
-                        number: row.iter().position(|p| p.uid == removed)? + 1,
+                        number: site.installation_number(removed)?,
                     })
                 })
                 .collect::<Option<Vec<_>>>()?;

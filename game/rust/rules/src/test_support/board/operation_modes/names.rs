@@ -11,7 +11,7 @@ fn sync_rerouting_can_leave_the_runner_tagged_with_the_full_bank_after_a_success
     finish(&mut b);
     assert_eq!(b.game.runner.tags, 1);
     assert_eq!(b.game.runner.credits, 5);
-    assert_eq!(b.game.successful.servers(), ["archives"]);
+    assert_eq!(b.game.this_turn.successful.servers(), ["archives"]);
 }
 
 #[test]

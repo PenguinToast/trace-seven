@@ -17,7 +17,7 @@ fn apex_turns_inactive_resources_into_free_installs_and_apocalypse_blanks_heartb
     let a = put(&mut g, "pad_campaign", "new");
     let b = rez(&mut g, "ice_wall", "hq");
     assert_eq!(runner::max_memory(&g), 5);
-    g.successful = ["hq".into(), "rd".into(), "archives".into()].into();
+    g.this_turn.successful = ["hq".into(), "rd".into(), "archives".into()].into();
     cast(&mut g, "apocalypse");
     pass(&mut g);
     for p in [a, b] {
@@ -48,7 +48,7 @@ fn prey_trashes_harbinger_and_wasteland_observes_only_the_first_trash() {
     assert!(has(&g.corp.discard, wall));
     assert!(has(&g.rig, h));
     assert!(!piece(&g, h).faceup);
-    assert_eq!(g.runner_state.trashed_own, Some(g.serial));
+    assert_eq!(g.runner_state.this_turn.trashed_own, Some(g.serial));
     let before = g.runner.credits;
     g.trash(h).unwrap();
     settle(&mut g);
@@ -150,7 +150,7 @@ fn jak_opens_a_start_run_and_find_the_truth_observes_success() {
     rig(&mut g, "jak_sinclair");
     started(&mut g);
     drive(&mut g, done, |_, m| yes(m).or_else(|| central(m, "rd")));
-    assert!(!g.successful.is_empty());
+    assert!(!g.this_turn.successful.is_empty());
     g.draw(Runner, 1).unwrap();
     settle(&mut g);
 }
@@ -165,7 +165,7 @@ fn security_nexus_lost_trace_tags_the_runner_and_ends_the_run() {
         yes(m).or_else(|| prefer(m, Action::Bid(0)))
     });
     assert_eq!(g.runner.tags, 1);
-    assert!(g.successful.is_empty());
+    assert!(g.this_turn.successful.is_empty());
 }
 
 #[test]

@@ -132,7 +132,7 @@ fn a_root_swap_counts_as_an_install_for_tranquility_home_grid() {
     b.game.rez(grid, 0).unwrap();
     b.game.settle().unwrap();
     let replacement = hand(&mut b, "greenmail");
-    b.game.installed_roots.clear();
+    b.game.this_turn.installed_roots.clear();
     act(&mut b, Runner);
     b.hold(Corp, "initiation");
     b.run(&remote);
@@ -170,7 +170,7 @@ fn a_displaced_encounter_still_passes_the_incoming_ice_for_into_the_depths() {
     let run = b.game.run.as_ref().unwrap();
     assert!(run.subs.is_empty());
     assert_eq!((run.ice, run.passed), (Some(replacement), 1));
-    assert_eq!(b.game.runner_state.encounter_count, 1);
+    assert_eq!(b.game.runner_state.this_turn.encounter_count, 1);
     assert!(has(&b.game.corp.hand, old));
     let v = view::view(&b.game, Corp, &[]);
     let face = &v["servers"]
@@ -198,5 +198,5 @@ fn a_displaced_encounter_still_passes_the_incoming_ice_for_into_the_depths() {
     during(&mut b, |a| a["mode"] == "gain-4-credits");
     finish(&mut b);
     assert_eq!(b.game.runner.credits, 4);
-    assert_eq!(b.game.successful.servers(), ["rd"]);
+    assert_eq!(b.game.this_turn.successful.servers(), ["rd"]);
 }

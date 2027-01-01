@@ -38,7 +38,7 @@ fn terminal_operations_still_trigger_the_end_of_the_action_phase_once() {
     for threat in [0, 3] {
         let mut b = corp();
         identity(&mut b, "nebula_talent_management_making_stars");
-        b.game.interference_last_turn = true;
+        b.game.last_runner.trashed_corp = true;
         b.game.runner.points = threat;
         for _ in 0..6 {
             hand(&mut b, "hedge_fund");
@@ -78,8 +78,7 @@ fn reversed_nebula_stacks_one_click_with_nanomanagement_and_does_not_repeat_it()
 #[test]
 fn bring_them_home_returns_exactly_two_of_three_to_the_top_and_ends_actions() {
     let mut b = corp();
-    b.game.stolen_last_turn = true;
-    b.game.interference_last_turn = true;
+    b.game.last_runner.stole = true;
     let cards = ["unity", "cleaver", "carmen"].map(|p| hand(&mut b, p));
     play(&mut b, "bring_them_home");
     resolve(&mut b, |b| {

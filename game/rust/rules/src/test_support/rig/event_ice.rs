@@ -107,7 +107,11 @@ fn bypass_events_distinguish_success_from_access_and_paid_second_bypasses() {
             }
             t.play_with(&answers);
             let success = print != "s_dobrado" || pay;
-            assert_eq!(t.b.game.successful.len(), usize::from(success), "{print}");
+            assert_eq!(
+                t.b.game.this_turn.successful.len(),
+                usize::from(success),
+                "{print}"
+            );
             assert_eq!(
                 t.b.game.runner.points,
                 if success && print != "feint" { 2 } else { 0 },
@@ -171,6 +175,7 @@ fn cyber_threat_allows_a_paid_rez_instead_of_a_central_run() {
             assert_eq!(t.b.game.piece(ice).unwrap().rezzed, yes);
             assert_eq!(
                 t.b.game
+                    .this_turn
                     .successful
                     .servers()
                     .iter()
@@ -233,7 +238,7 @@ fn first_rez_modifiers_set_costs_and_settle_cleanup_after_end_the_run() {
                 print != "leave_no_trace"
             );
         }
-        assert!(t.b.game.successful.is_empty());
+        assert!(t.b.game.this_turn.successful.is_empty());
     }
 }
 
@@ -396,7 +401,7 @@ fn kraken_leaves_a_choice_of_physical_ice_on_each_central() {
         let mut t = Table::new("kraken");
         let a = t.put("ice_wall", server, false);
         let b = t.put("ice_wall", server, false);
-        t.b.game.stolen_this_turn = true;
+        t.b.game.this_turn.stole = true;
         t.event_with(&[Site(server)], &[Card(b)]);
         assert!(t.in_archives(b));
         assert!(t.on_board(a));

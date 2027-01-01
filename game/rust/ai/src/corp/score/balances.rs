@@ -4,10 +4,7 @@
 use super::*;
 
 pub(super) fn installed(v: &Observation) -> impl DoubleEndedIterator<Item = &Seen> {
-    v.servers
-        .iter()
-        .flat_map(|s| s.ice.iter().chain(&s.root))
-        .chain(&v.rig)
+    v.installed_cards()
 }
 
 #[derive(Default, Clone, Copy)]

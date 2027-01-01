@@ -666,6 +666,62 @@ if (interactive) for (const manual of [true, false]) {
     }
     follow({ seed: 'puzzle/' + id, format: 'puzzle', puzzle, manual }, plan, undefined, outcome)
   }
+
+  // Authored prior facts must have the same future consequences as
+  // reaching the decision through ordinary play. Reopen both paths.
+  const start = passes(2)
+  const runOn = server => a => a.kind === 'run' && a.server === server
+  const prior = {
+    corp: { identity: 'weyland_consortium_built_to_last', credits: 25,
+      hand: ['active_policing', 'riot_suppression', 'hedge_fund'], deck: ['ice_wall', 'hedge_fund'] },
+    runner: { identity: 'chaos_theory_wunderkind', credits: 15,
+      hand: ['scrubbed', 'diesel', 'sure_gamble'], deck: ['dirty_laundry', 'diesel'] },
+    servers: [{ id: 'hq', ice: [{ id: 'enigma', rezzed: true }] }],
+  }
+  const operations = (trash, steal = false) => ([corp, runner]) => {
+    assert.deepEqual(runner.actions, [])
+    const offered = id => corp.actions.some(a => a.kind === 'play' && a.id === id)
+    assert.equal(offered('active_policing'), trash || steal)
+    assert.equal(offered('riot_suppression'), trash)
+  }
+  const strength = n => pair => {
+    for (const seat of pair) {
+      assert.equal(seat.phase, 'encounter-ice')
+      assert.equal(seat.servers.find(s => s.id === 'hq').ice[0].strength, n)
+    }
+  }
+  for (const earlier of [0, 1]) {
+    verify('facts-trash-' + earlier, { ...prior, side: 'corp', flags: { lastTrash: earlier } },
+      start, operations(Boolean(earlier)))
+    verify('facts-ice-' + earlier, { ...prior, flags: { encounters: earlier } },
+      [...start, choose('scrubbed'), ...passes(2), runOn('hq'), ...passes(4)], strength(earlier ? 2 : 0))
+  }
+  verify('facts-steal', { ...prior, side: 'corp', flags: { lastSteal: 1 } }, start, operations(false, true))
+  verify('facts-played-ice', prior, [...start, runOn('hq'), 'continue', ...passes(7),
+    choose('scrubbed'), ...passes(2), runOn('hq'), ...passes(4)], strength(2))
+  verify('facts-played-trash', { ...prior, servers: [...prior.servers, { id: 'remote1', root: ['pad_campaign'] }] },
+    [...start, runOn('remote1'), 'continue', 'continue', ...passes(5), a => a.access === 'trash',
+      ...passes(2), ...Array(3).fill(['credit', ...passes(2)]).flat(), 'end-turn', ...passes(6)], operations(true))
+
+  // Yagi-Uda can exchange only the protecting copy. With a single
+  // outgoing and incoming card Smart finishes both picks automatically.
+  const center = { id: 'awakening_center', rezzed: true, hosted: [{ id: 'eli_1_0', rezzed: false }] }
+  const swap = { hand: ['ice_wall'], scored: [{ id: 'project_yagi_uda', counters: { agenda: 1 } }] }
+  verify('facts-protecting', { corp: swap, servers: [{ id: 'rd', root: [center], ice: [{ id: 'enigma', rezzed: false }] }] },
+    [...start, runOn('rd'), ...passes(1), choose('project_yagi_uda'),
+      ...manual ? [choose('enigma'), choose('ice_wall')] : []], ([corp, runner]) => {
+      for (const seat of [corp, runner]) {
+        const server = seat.servers.find(s => s.id === 'rd')
+        assert.equal(server.root.length, 1)
+        assert.equal(server.ice.length, 1)
+        assert.equal(server.root[0].hosted.length, 1)
+        assert.equal(server.root[0].hosted[0].id, seat === corp ? 'eli_1_0' : undefined)
+        assert.equal(server.ice[0].id, seat === corp ? 'ice_wall' : undefined)
+        assert.equal(seat.corp.scored[0].counters.agenda ?? 0, 0)
+      }
+      assert.ok(runner.actions.some(a => a.answer === false))
+      assert.ok(runner.actions.some(a => a.answer === true))
+    })
   const pump = a => a.dynamic === 'pump'
   const full = a => a.dynamic === 'auto-pump-and-break'
   const accept = a => a.answer === true

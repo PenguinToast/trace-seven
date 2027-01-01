@@ -423,7 +423,7 @@ fn optional_mark_quotes_only_the_announced_server_after_restore() {
         .unwrap();
     g.apply(play).unwrap();
     let g = restore(&g);
-    let mark = g.runner_state.mark.as_deref().unwrap();
+    let mark = g.runner_state.this_turn.mark.as_deref().unwrap();
     let board = g.observe(Runner, &g.actions()).unwrap();
     assert_eq!(board.focus.as_ref().unwrap().id, Some(print));
     assert_eq!(board.offers.len(), 2);

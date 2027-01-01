@@ -651,7 +651,8 @@ impl Offer {
                     Some(Pending::Mark { .. }) => {
                         self.pick_purpose = Some(PickPurpose::Run);
                         if *yes {
-                            self.run_targets.extend(g.runner_state.mark.iter().cloned());
+                            self.run_targets
+                                .extend(g.runner_state.this_turn.mark.iter().cloned());
                         }
                     }
                     Some(Pending::AccessCredits { amount, .. }) if *yes => {

@@ -78,7 +78,7 @@ fn empty_targets_warn_but_still_charge_the_printed_price_and_clicks() {
             if name == "mitosis" { 2 } else { 3 },
             "{name}"
         );
-        assert!(g.ran.is_empty() && g.run.is_none(), "{name}");
+        assert!(g.this_turn.ran.is_empty() && g.run.is_none(), "{name}");
         if name == "boomerang" {
             assert!(g.rig.iter().any(|p| p.uid == uid));
             let ice = rez(&mut g, "palisade", "hq");
@@ -117,10 +117,10 @@ fn operation_requirements_distinguish_last_turns_theft_trash_and_success() {
         assert!(!clean.can_play(print), "{name}");
         for (i, legal) in allowed.into_iter().enumerate() {
             let mut g = clean.clone();
-            g.stolen_this_turn = i == 0;
-            g.trashed_corp_this_turn = i == 1;
+            g.this_turn.stole = i == 0;
+            g.this_turn.trashed_corp = i == 1;
             if i == 2 {
-                g.successful.push("hq".into());
+                g.this_turn.successful.push("hq".into());
             }
             g.begin_turn(Corp).unwrap();
             assert_eq!(g.can_play(print), legal, "{name} condition {i}");
@@ -131,11 +131,11 @@ fn operation_requirements_distinguish_last_turns_theft_trash_and_success() {
     let print = piece(&g, uid).id;
     g.corp.points = 4;
     g.runner.points = 2;
-    g.successful_last_turn = true;
+    g.last_runner.successful.ensure_total(1);
     assert!(!g.can_play(print));
     g.runner.points = 3;
     assert!(g.can_play(print));
-    g.successful_last_turn = false;
+    g.last_runner.successful.clear();
     assert!(!g.can_play(print));
 }
 
@@ -203,7 +203,7 @@ fn successful_run(g: &mut Game, site: &str) {
         |_, _| None,
     );
     assert_eq!(
-        g.successful.servers().last().map(String::as_str),
+        g.this_turn.successful.servers().last().map(String::as_str),
         Some(site)
     );
 }
@@ -258,7 +258,7 @@ fn isolation_and_rejig_require_different_installed_costs_and_groove_requires_fir
     let rejig = add(&mut g, "rejig");
     let groove = add(&mut g, "in_the_groove");
     assert!(g.can_play(piece(&g, groove).id));
-    g.acted = true;
+    g.this_turn.acted = true;
     assert!(!g.can_play(piece(&g, groove).id));
     for name in ["unity", "t400_memory_diamond", "verbal_plasticity"] {
         let uid = put(&mut g, name, "");
@@ -317,7 +317,7 @@ fn unaffordable_additional_costs_exclude_steal_and_score_actions() {
             },
         );
         assert!(g.corp.hand.iter().any(|p| p.uid == agenda));
-        assert_eq!(g.successful.servers(), ["hq"]);
+        assert_eq!(g.this_turn.successful.servers(), ["hq"]);
     }
     let mut g = table();
     corp_action(&mut g);

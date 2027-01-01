@@ -27,8 +27,8 @@ fn an_offset_addition_to_score_does_not_change_the_actual_score_count_or_points_
     t.smart();
     t.choose(|a| matches!(a, Action::Score(_)));
     let g = t.game.trusted_game();
-    assert!(g.scored_this_turn);
-    assert_eq!(g.scored_points, 2);
+    assert!(g.this_turn.scored);
+    assert_eq!(g.this_turn.scored_points, 2);
     assert_eq!(g.corp.points, 1);
     for seat in SEATS {
         let score = witnessed(&t, seat, "score");
@@ -65,7 +65,7 @@ fn a_negative_award_exposes_its_original_rd_location_without_recording_a_steal()
     t.apply(first);
     let g = t.game.trusted_game();
     assert_eq!(g.runner.points, -1);
-    assert!(!g.stolen_this_turn);
+    assert!(!g.this_turn.stole);
     let scored = g.handle(&g.runner.scored[0]);
     for seat in SEATS {
         let awards = witnessed(&t, seat, "addToScore");

@@ -20,7 +20,7 @@ fn a_seen_resource_threat_does_not_prevent_a_deep_dive_steal() {
         "corp":{"identity":"nbn_reality_plus","deck":["orbital_superiority","palisade"]},
         "runner":{"tags":1,"hand":["vrcation","echelon","deep_dive"]}
     }));
-    p.game.successful = ["rd", "hq", "archives"].map(String::from).into();
+    p.game.this_turn.successful = ["rd", "hq", "archives"].map(String::from).into();
     let agenda = p
         .game
         .corp

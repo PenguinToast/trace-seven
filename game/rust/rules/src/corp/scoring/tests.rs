@@ -46,7 +46,7 @@ fn archives_and_corp_scores_are_immediate_but_rd_waits_four_runner_turns() {
     assert_eq!(scored.corp.scored[0].agenda, 0);
 
     let uid = steal(&mut g, false);
-    assert!(g.stolen_this_turn);
+    assert!(g.this_turn.stole);
     for viewer in [Corp, Runner] {
         let board = view(&g, viewer, &[]);
         assert_eq!(board["runner"]["scored"][0]["scoreEffect"], true);
@@ -830,7 +830,7 @@ fn smart_offers_emergency_money_for_a_publicly_boosted_operation() {
     g.corp.credits = 5;
     g.runner.points = 4;
     g.runner.credits = 5;
-    g.successful_last_turn = true;
+    g.last_runner.successful.ensure_total(1);
     g.side = Runner;
     g.phase = Phase::Response;
     let stop = |g: &Game| {

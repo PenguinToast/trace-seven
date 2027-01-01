@@ -242,7 +242,7 @@ impl<'a> Seat<'a> {
                     a,
                     print,
                     trace7_live::manual::cards::ability::Counters {
-                        installed_hq: self.game.installed_hq,
+                        installed_hq: self.game.this_turn.installed_hq,
                         ..Default::default()
                     },
                 );

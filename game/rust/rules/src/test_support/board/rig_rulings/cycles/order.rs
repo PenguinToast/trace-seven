@@ -89,7 +89,7 @@ fn day_job_costs_four_clicks_and_wanton_destruction_spends_three_instead_of_brea
     drive(&mut g, done, |g, m| amount(g, m, 3));
     assert_eq!(g.corp.hand.len(), 1);
     assert_eq!(g.runner.clicks, 1);
-    assert!(!g.breached.iter().any(|s| s == "hq"));
+    assert!(!g.this_turn.breached.iter().any(|s| s == "hq"));
 }
 
 #[test]

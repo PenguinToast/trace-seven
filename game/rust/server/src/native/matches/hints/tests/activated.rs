@@ -203,7 +203,7 @@ fn payout_keeps_the_current_balance_in_live_and_blocked_quotes() {
 #[test]
 fn empty_power_prevents_the_breach_ability_without_changing_its_terms() {
     let mut g = runner();
-    g.successful.push("rd".into());
+    g.this_turn.successful.push("rd".into());
     let slot = install(&mut g, "cataloguer", 0);
     g.rig.last_mut().unwrap().power = 0;
     let (offered, blocked) = quotes(&g, Runner, &slot);

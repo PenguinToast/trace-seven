@@ -82,7 +82,7 @@ fn wardens_first_subroutine_fires_before_eli_ends_the_run() {
     attack(&mut b, root);
     finish(&mut b);
     assert_eq!(b.game.runner.clicks, 2);
-    assert!(b.game.successful.is_empty());
+    assert!(b.game.this_turn.successful.is_empty());
 }
 
 #[test]

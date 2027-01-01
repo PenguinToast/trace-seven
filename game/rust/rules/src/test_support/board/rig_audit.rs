@@ -137,8 +137,8 @@ fn scored(b: &mut Board, print: &str, owner: Side) -> Uid {
 
 fn fresh_install(b: &mut Board) {
     let s = &mut b.game.runner_state;
-    s.installed_hardware = None;
-    s.installed_program = None;
+    s.this_turn.installed_hardware = None;
+    s.this_turn.installed_program = None;
     s.installed_resource = None;
 }
 

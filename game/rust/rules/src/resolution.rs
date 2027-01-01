@@ -203,8 +203,7 @@ impl Game {
             .map(|r| r.server.as_str())
             .or_else(|| self.funding.as_ref()?.installation_site());
         self.servers.retain(|s| {
-                !s.root.is_empty()
-                    || !s.ice.is_empty()
+                s.occupied()
                     || run::central(&s.id)
                     || reserved == Some(s.id.as_str())
                     || self.queue.iter().any(|task| {

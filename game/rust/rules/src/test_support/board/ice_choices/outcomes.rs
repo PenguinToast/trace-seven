@@ -146,7 +146,7 @@ fn vicsek_tags_and_trashes_itself_before_capacitor_counts_the_tags() {
     assert_eq!(g.runner.tags, 3);
     assert_eq!(run::strength(&g, cap), Some(printed(&g, cap) + 2));
     assert_eq!(g.corp.credits, 33);
-    assert!(g.successful.is_empty());
+    assert!(g.this_turn.successful.is_empty());
 }
 
 #[test]
@@ -272,7 +272,7 @@ fn sleipnir_draws_then_shuffles_the_selected_agenda_from_either_zone() {
         let card = zone(&mut g, "offworld_office", origin);
         let drawn = g.corp.deck[0].uid;
         complete(&mut g, "hq", |_, a| pick(a, card));
-        assert!(g.successful.is_empty());
+        assert!(g.this_turn.successful.is_empty());
         assert!(has(&g.corp.hand, drawn));
         assert!(has(&g.corp.deck, card));
         assert_eq!(g.corp.deck.len(), 8);
@@ -350,12 +350,12 @@ fn winchester_resolves_a_tied_trace_then_only_ends_the_run_on_hq() {
     assert_eq!(g.runner.credits, 26);
     assert!(has(&g.rig, program));
     assert!(has(&g.runner.discard, hardware));
-    assert!(g.successful.is_empty());
+    assert!(g.this_turn.successful.is_empty());
     complete(&mut g, "rd", |g, a| {
         bids(g, a, 0, 0).or_else(|| pick(a, program))
     });
     assert!(has(&g.runner.discard, program));
-    assert!(g.successful.servers().iter().any(|s| s == "rd"));
+    assert!(g.this_turn.successful.servers().iter().any(|s| s == "rd"));
 }
 
 #[test]

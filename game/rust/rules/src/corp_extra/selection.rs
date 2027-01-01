@@ -5,8 +5,8 @@ use crate::corp::install::BreachEntry;
 use crate::{
     Server,
     Side::Runner,
-    corp::{Replacement, install::fits},
     run::{self, Window},
+    state::{Place, Slot},
 };
 use trace7_cards::Selection::{self, *};
 use trace7_cards::selection::{Candidate, Destination, Target};
@@ -123,53 +123,63 @@ fn attacked(g: &Game) -> Option<&Server> {
     g.server(&g.run.as_ref()?.server)
 }
 
+/// Display a selected copy's current ordinal without exposing its storage offset.
 pub struct Placement<'a> {
     pub site: &'a Server,
     pub piece: &'a Piece,
     pub ice: bool,
-    pub index: usize,
+    pub position: usize,
 }
 
 pub fn placement(g: &Game, uid: Uid) -> Option<Placement<'_>> {
-    in_server(attacked(g)?, uid)
+    let site = attacked(g)?;
+    let slot = site.slot(uid)?;
+    Some(Placement {
+        site,
+        piece: site.at(slot),
+        ice: slot.protecting(),
+        position: site.ordinal(slot),
+    })
 }
 
-fn in_server(site: &Server, uid: Uid) -> Option<Placement<'_>> {
-    [(false, &site.root), (true, &site.ice)]
-        .into_iter()
-        .find_map(|(ice, row)| {
-            let index = row.iter().position(|p| p.uid == uid)?;
-            Some(Placement {
-                site,
-                piece: &row[index],
-                ice,
-                index,
-            })
-        })
+fn swap_choices(g: &Game, outgoing: Uid) -> impl Iterator<Item = &Piece> {
+    let target = attacked(g).and_then(|site| {
+        let slot = site.slot(outgoing)?;
+        (!g.fixed_installation(site.at(slot))).then_some((site, slot))
+    });
+    g.corp
+        .hand
+        .iter()
+        .filter(move |q| target.is_some_and(|(site, slot)| site.accepts(q, Some(slot))))
 }
 
-fn replacement(site: &Server, outgoing: &Piece, next: &Piece) -> bool {
-    (outgoing.id.card().kind == Kind::Ice) == (next.id.card().kind == Kind::Ice)
-        && fits(next, &site.id)
-        && !site
-            .root
-            .iter()
-            .any(|p| p.uid != outgoing.uid && Replacement::required(next.id.card(), p.id.card()))
+/// An accessed asset may itself be a hosted installation. Its own
+/// exchange follows that exact location. A root exchange still starts
+/// with a direct occupant selected by the server.
+fn access_replacements(g: &Game, outgoing: Uid) -> impl Iterator<Item = &Piece> {
+    let place = g.place(outgoing);
+    g.corp.hand.iter().filter(move |p| {
+        matches!(p.id.card().kind, Kind::Asset | Kind::Agenda)
+            && match place {
+                Some(Place::Server(site, slot @ Slot::Root(_))) => site.accepts(p, Some(slot)),
+                Some(Place::InstalledOn(host)) => g
+                    .piece(host)
+                    .is_some_and(|parent| g.accepts_on_host(parent, p, Some(outgoing))),
+                _ => false,
+            }
+    })
 }
 
 fn root_replacements(g: &Game, uid: Uid) -> impl Iterator<Item = &Piece> {
-    let outgoing = placement(g, uid)
-        .filter(|old| !old.ice && old.piece.host.is_none())
-        .map(|old| (old.site, old.piece));
+    let outgoing = attacked(g).and_then(|site| {
+        let slot @ Slot::Root(_) = site.slot(uid)? else {
+            return None;
+        };
+        Some((site, site.at(slot)))
+    });
     // An HQ replacement uninstalls the outgoing root. An exchange keeps
     // both cards installed and must be legal in *both* destinations.
-    let hand = g.corp.hand.iter().filter(move |q| {
-        outgoing.is_some_and(|(site, old)| {
-            !g.fixed_installation(old)
-                && matches!(q.id.card().kind, Kind::Upgrade | Kind::Agenda | Kind::Asset)
-                && replacement(site, old, q)
-        })
-    });
+    let hand = swap_choices(g, uid).filter(move |_| outgoing.is_some());
     let installed = g
         .servers
         .iter()
@@ -179,14 +189,40 @@ fn root_replacements(g: &Game, uid: Uid) -> impl Iterator<Item = &Piece> {
     hand.chain(installed)
 }
 
+impl Game {
+    /// A pre-location save could have offered a child as a server slot.
+    /// Withdraw only an invalid partial pair. Keep the original activation,
+    /// even when no complete pair remains and the instruction must finish.
+    pub(crate) fn bind_server_exchange(&mut self, binding: crate::state::Binding) -> Result<()> {
+        let Some(&prompt) = self.ordinary_prompt() else {
+            return Ok(());
+        };
+        let Effect::Corp(SelectCards(step)) = prompt.effect else {
+            return Ok(());
+        };
+        let first = match step {
+            SwapIn(uid) if matches!(self.place(uid), Some(Place::InstalledOn(_))) => Swap,
+            SwapRoot(Some(uid)) if matches!(self.place(uid), Some(Place::InstalledOn(_))) => {
+                SwapRoot(None)
+            }
+            Swap | SwapRoot(None) | SwapOnAccess => step,
+            _ => return Ok(()),
+        };
+        let mut choices = Vec::new();
+        options(self, prompt.source, first, &mut choices);
+        if choices.is_empty() {
+            return self.finish_empty_prompt(binding);
+        }
+        self.prompt.as_mut().unwrap().effect = rule(first);
+        Ok(())
+    }
+}
+
 pub(crate) fn swappable(g: &Game) -> impl Iterator<Item = &Piece> {
-    attacked(g).into_iter().flat_map(move |site| {
-        site.root
-            .iter()
-            .chain(&site.ice)
-            .filter(|p| !g.fixed_installation(p))
-            .filter(move |p| g.corp.hand.iter().any(|q| replacement(site, p, q)))
-    })
+    attacked(g)
+        .into_iter()
+        .flat_map(Server::occupants)
+        .filter(|p| swap_choices(g, p.uid).next().is_some())
 }
 
 pub fn search_subtype(g: &Game, source: Uid, index: u8) -> Option<&'static str> {
@@ -318,24 +354,24 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
         SwapRoot(None) => out.extend(
             attacked(g)
                 .into_iter()
-                .flat_map(|s| &s.root)
+                .flat_map(Server::root_cards)
                 .filter(|p| root_replacements(g, p.uid).next().is_some())
                 .map(|p| Action::Select(p.uid)),
         ),
         SwapRoot(Some(uid)) => out.extend(root_replacements(g, uid).map(|p| Action::Select(p.uid))),
-        ReplaceOnApproach | SwapOnAccess => {
-            if effect == SwapOnAccess || approached(g).is_some() {
+        SwapOnAccess => {
+            out.extend(access_replacements(g, source).map(|p| Action::Select(p.uid)));
+            if !out.is_empty() {
+                out.push(Action::Answer(false));
+            }
+        }
+        ReplaceOnApproach => {
+            if approached(g).is_some() {
                 out.extend(
                     g.corp
                         .hand
                         .iter()
-                        .filter(|p| {
-                            if effect == SwapOnAccess {
-                                matches!(p.id.card().kind, Kind::Asset | Kind::Agenda)
-                            } else {
-                                p.id.card().kind == Kind::Ice
-                            }
-                        })
+                        .filter(|p| p.id.card().kind == Kind::Ice)
                         .map(|p| Action::Select(p.uid)),
                 );
                 if !out.is_empty() {
@@ -547,7 +583,7 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
                 out.extend(
                     g.servers
                         .iter()
-                        .flat_map(|s| &s.root)
+                        .flat_map(Server::root_cards)
                         .filter(|p| g.advanceable(p))
                         .map(|p| Action::Select(p.uid)),
                 );
@@ -983,17 +1019,7 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
                 }
             }
         }
-        SwapIn(uid) => {
-            if let Some(old) = placement(g, uid).filter(|old| !g.fixed_installation(old.piece)) {
-                out.extend(
-                    g.corp
-                        .hand
-                        .iter()
-                        .filter(|q| replacement(old.site, old.piece, q))
-                        .map(|q| Action::Select(q.uid)),
-                );
-            }
-        }
+        SwapIn(uid) => out.extend(swap_choices(g, uid).map(|p| Action::Select(p.uid))),
         AdvanceRoot | AdvanceProtectingIce | OfferFirstAdvancement => {
             if let Some(site) = g
                 .servers
@@ -1009,6 +1035,7 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
                 let start = out.len();
                 out.extend(
                     zone.iter()
+                        .filter(|p| p.host.is_none())
                         .filter(|p| !first || p.advancement == 0)
                         .map(|p| Action::Select(p.uid)),
                 );
@@ -1018,7 +1045,7 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
             }
         }
         BottomDrawn => {
-            if let Some(range) = &g.draw_batch {
+            if let Some(range) = &g.this_turn.draw_batch {
                 out.extend(
                     g.corp
                         .hand
@@ -1117,7 +1144,7 @@ fn installed<'a>(
             } else {
                 &s.root[..]
             };
-            ice.iter().chain(root)
+            ice.iter().chain(root.iter().filter(move |p| !target.remote_root || p.host.is_none()))
         }))
         .chain(after)
         .filter(move |p| {
@@ -1136,7 +1163,7 @@ fn installed<'a>(
                     power: p.power,
                     can_score: !g.scoring_blocked() && !g.cannot_score(p.uid),
                     rezzed: p.rezzed,
-                    attacked: placement(g, p.uid).is_some(),
+                    attacked: attacked(g).is_some_and(|s| s.slot(p.uid).is_some()),
                     faceup: p.faceup,
                     runner_faction: &g.runner.identity.id.card().faction,
                     margin,
@@ -1167,20 +1194,45 @@ fn swap_install(
     }
     // The incoming card occupies the same slot without changing the number
     // of ice left to pass. Uninstalling disposes of any hosted programs.
-    let Placement {
-        site, ice, index, ..
-    } = g
-        .servers
-        .iter()
-        .find_map(|s| in_server(s, outgoing))
-        .ok_or("Missing swap target")?;
-    let server = site.id.clone();
+    // CR 8.8.4b. Swapping an installed card with HQ preserves its host.
+    // Only the accessed card can use a hosted position here.
+    enum Destination {
+        Protecting(usize),
+        Peer { host: Option<Uid>, ordinal: usize },
+    }
     let text = g.instruction_text(source).ok_or("Missing swap source")?;
-    let after = text
-        .swap()
-        .and_then(|rule| rule.after.as_ref())
-        .map(|follow| follow.bind(&server, ice, index + 1))
-        .transpose()?;
+    let (site, destination, after) = match g.place(outgoing) {
+        Some(Place::Server(site, slot)) => {
+            let ordinal = site.ordinal(slot);
+            let destination = match slot {
+                Slot::Protecting(index) => Destination::Protecting(index),
+                Slot::Root(_) => Destination::Peer {
+                    host: None,
+                    ordinal,
+                },
+            };
+            let after = text
+                .swap()
+                .and_then(|rule| rule.after.as_ref())
+                .map(|follow| follow.bind(&site.id, slot.protecting(), ordinal))
+                .transpose()?;
+            (site, destination, after)
+        }
+        Some(Place::InstalledOn(parent)) if matches!(entry, BreachEntry::ReplacingAccess) => {
+            let site = g.installed_site(parent).ok_or("Missing swap host")?;
+            let host = Some(parent);
+            let ordinal = site
+                .root
+                .iter()
+                .filter(|p| p.host == host)
+                .position(|p| p.uid == outgoing)
+                .ok_or("Missing hosted card")?
+                + 1;
+            (site, Destination::Peer { host, ordinal }, None)
+        }
+        _ => return Err("Missing swap target"),
+    };
+    let server = site.id.clone();
     let archives = g.corp.discard.iter().any(|p| p.uid == incoming);
     // Only abilities explicitly exchanging with HQ disclose the old
     // slot outside the Corp's view, even if the outgoing ice was public.
@@ -1218,17 +1270,21 @@ fn swap_install(
     }
     let installed = crate::Source::from(&next);
     let site = g.server_mut(&server).ok_or("Missing attacked server")?;
-    if ice {
-        site.ice.insert(index, next);
-        if let Some(run) = &mut g.run {
-            run.including_suspended(|r| {
-                if r.server == server {
-                    r.replace_ice(previous, installed, &g.servers);
-                }
-            });
+    match destination {
+        Destination::Protecting(index) => {
+            site.ice.insert(index, next);
+            if let Some(run) = &mut g.run {
+                run.including_suspended(|r| {
+                    if r.server == server {
+                        r.replace_ice(previous, installed, &g.servers);
+                    }
+                });
+            }
         }
-    } else {
-        site.root.insert(index, next);
+        Destination::Peer { host, ordinal } => {
+            next.host = host;
+            site.insert_peer(ordinal, next);
+        }
     }
     let receipt = g.record_install(installed, original, from, Some((previous, announces_hq)));
     // Install reactions resolve before the originating card resumes.
@@ -1443,7 +1499,7 @@ pub(crate) fn apply(
         (DestroyServer, None) => {
             let targets: Vec<_> = attacked(g)
                 .into_iter()
-                .flat_map(|s| s.root.iter().chain(&s.ice))
+                .flat_map(Server::occupants)
                 .filter(|p| !g.immune_to_trash(p))
                 .map(|p| p.uid)
                 .collect();
@@ -1483,6 +1539,9 @@ pub(crate) fn apply(
         (OfferExit { .. }, None) => g.ask(Runner, Corp, source, rule(effect)),
         (OfferExit { .. }, Some(Answer(true))) => run::jack_out(g),
         (SwapOnAccess, Some(Select(next))) => {
+            if !access_replacements(g, source).any(|p| p.uid == next) {
+                return Err("Invalid access replacement");
+            }
             let counters = g.piece(source).ok_or("Missing accessed card")?.advancement;
             let direct = g.run.as_ref().is_some_and(|r| r.breach.single_access);
             run::finish_access(g, source)?;
@@ -1502,7 +1561,7 @@ pub(crate) fn apply(
                 Ok(())
             }
         }
-        (AccessReplacement(uid), Some(Answer(true))) => run::access_root(g, uid),
+        (AccessReplacement(uid), Some(Answer(true))) => run::access_installed(g, uid),
         (WakeIce(discount), Some(Select(uid))) => {
             let cost = g
                 .corp_targets()
@@ -1718,7 +1777,8 @@ pub(crate) fn apply(
         }
         (BoostIce { power, .. }, Some(Select(uid))) => {
             g.spend_power(source, power)?;
-            g.power_boosts
+            g.turn_effects
+                .power_boosts
                 .push(crate::installation::PowerBoost::new(uid, source));
             Ok(())
         }
@@ -1784,6 +1844,7 @@ pub(crate) fn apply(
             if let Some(slot) = g.draw_replacements.iter_mut().find(|v| **v == uid) {
                 *slot = other;
             } else if g
+                .this_turn
                 .draw_batch
                 .as_ref()
                 .is_some_and(|range| range.contains(&drawn.handle))
@@ -2301,7 +2362,12 @@ pub(crate) fn apply(
             super::orders::install_at(g, source, next, site, None)
         }
         (Swap, Some(Select(uid))) => g.ask(Corp, Corp, source, rule(SwapIn(uid))),
-        (SwapIn(old), Some(Select(next))) => swap(g, source, old, next),
+        (SwapIn(old), Some(Select(next))) => {
+            if !swap_choices(g, old).any(|q| q.uid == next) {
+                return Err("Invalid server swap");
+            }
+            swap(g, source, old, next)
+        }
         (SwapApproached, Some(Select(next))) => {
             let old = approached(g).ok_or("Missing approached ice")?;
             swap(g, source, old, next)

@@ -138,7 +138,8 @@ fn an_off_run_encounter_ends_without_consuming_the_next_access() {
         json!([{"id":"rd","ice":[{"id":"palisade","rezzed":true}]}]),
     );
     let mut g = setup.game.trusted_game().clone();
-    g.successful = ["hq".into(), "rd".into(), "archives".into()].into();
+    g.this_turn.successful = ["hq".into(), "rd".into(), "archives".into()].into();
+    g.this_turn.ran = g.this_turn.successful.clone();
     let (agenda, trap) = (g.corp.deck[0].uid, g.corp.deck[1].uid);
     let mut t = Table::new(ManualMatch::opened(g));
     launch(&mut t);
@@ -329,8 +330,8 @@ fn the_redirected_server_drives_the_final_success_reaction_before_breach() {
         "{lines:?}"
     );
     let g = t.game.trusted_game();
-    assert_eq!(g.successful.servers(), ["hq"]);
-    assert!(!g.breached.iter().any(|s| s == "hq"));
+    assert_eq!(g.this_turn.successful.servers(), ["hq"]);
+    assert!(!g.this_turn.breached.iter().any(|s| s == "hq"));
 }
 
 // Borealis:252
@@ -362,7 +363,7 @@ fn pinhole_access_and_the_trap_encounter_keep_the_attacked_server_and_separate_c
         menu.iter().find(|a|matches!(a,Action::Runner(Choice::Run(site)) if site=="archives")||matches!(a,Action::Runner(Choice::Pick(uid))|Action::Select(uid) if *uid==trap||*uid==ice)||matches!(a,Action::Answer(true))).cloned()
     });
     assert!(encounter && access);
-    assert!(t.game.trusted_game().breached.is_empty());
+    assert!(t.game.trusted_game().this_turn.breached.is_empty());
     let lines = t.lines("runner");
     for expected in [
         "Access Ganked! · Pinhole Threading",
@@ -394,7 +395,7 @@ fn pinhole_trash_payment_is_visible_to_both_players_and_replays() {
     });
     let g = t.game.trusted_game();
     assert!(g.corp.discard.iter().any(|p| p.uid == target));
-    assert!(g.breached.is_empty());
+    assert!(g.this_turn.breached.is_empty());
 
     // Table compares each live receipt to the one restored from that step.
     for seat in ["runner", "corp"] {

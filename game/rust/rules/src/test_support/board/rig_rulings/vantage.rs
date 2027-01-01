@@ -482,7 +482,7 @@ fn baker_redirects_after_paid_windows_and_checks_only_defenses_on_the_destinatio
         assert!(changed);
         assert_eq!(taxed, defense == "hq");
         assert_eq!(
-            g.successful.servers().iter().any(|s| s == "hq"),
+            g.this_turn.successful.servers().iter().any(|s| s == "hq"),
             defense == "archives"
         );
         assert!(g.activity().events.iter().any(

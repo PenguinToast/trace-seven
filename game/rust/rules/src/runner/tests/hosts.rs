@@ -931,13 +931,13 @@ fn swaps_ask_before_charging_and_keep_the_existing_host() {
     g.runner.hand[0].id = id("aghora").unwrap();
     let replacement = g.runner.hand[0].uid;
     let mut blocked = g.clone();
-    blocked.runner_state.install_prohibited = Some(blocked.serial);
+    blocked.runner_state.turn_effects.install_prohibited = Some(blocked.serial);
     assert!(!blocked.actions().contains(&ability(old)));
     assert!(blocked.apply(ability(old)).is_err());
     assert_eq!(blocked.runner.credits, 12);
     let mut expired = g.clone();
     expired.apply(ability(old)).unwrap();
-    expired.runner_state.install_prohibited = Some(expired.serial);
+    expired.runner_state.turn_effects.install_prohibited = Some(expired.serial);
     assert!(!expired.actions().contains(&pick(replacement)));
     assert!(expired.apply(pick(replacement)).is_err());
     assert_eq!(expired.runner.credits, 12);

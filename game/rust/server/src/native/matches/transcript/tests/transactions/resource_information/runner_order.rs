@@ -80,7 +80,11 @@ fn the_first_corp_stop_is_spent_even_when_a_different_source_prevents_it() {
             branch != "pay"
         );
         assert_eq!(
-            g.successful.servers().iter().any(|s| s == "remote1"),
+            g.this_turn
+                .successful
+                .servers()
+                .iter()
+                .any(|s| s == "remote1"),
             branch == "decline"
         );
         assert!(g.runner.removed.iter().any(|p| p.uid == charm));
@@ -168,7 +172,7 @@ fn three_mark_sources_identify_one_server_and_do_not_delay_income() {
     let g = t.game.trusted_game();
     assert_eq!(g.phase, Phase::Action, "{:?}", t.game.menu(g.side));
     assert_eq!(g.runner.credits, before + 1);
-    let mark = g.runner_state.mark.as_deref().unwrap();
+    let mark = g.runner_state.this_turn.mark.as_deref().unwrap();
     assert!(matches!(mark, "hq" | "rd" | "archives"));
     let announcements = t
         .frames

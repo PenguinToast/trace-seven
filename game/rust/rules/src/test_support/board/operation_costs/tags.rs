@@ -392,7 +392,7 @@ fn witch_hunt_removes_only_counters_before_giving_three_new_tags() {
         b.game.runner.tags = tokens;
         explicit(&mut b, Action::EndTurn);
         assert_eq!(tag_changes(&b), changes);
-        assert_eq!(b.game.removed_tag, tokens > 0);
+        assert_eq!(b.game.this_turn.removed_tag, tokens > 0);
         assert_eq!((b.game.runner.tags, b.game.effective_tags()), (3, 4));
         assert_eq!(b.game.phase, Phase::End);
         explicit(&mut b, Action::Continue);
@@ -429,12 +429,12 @@ fn paper_tripping_leaves_the_hosted_tag_and_reports_only_counter_losses() {
     for tokens in [0, 300] {
         let mut b = informer();
         super::super::operation_modes::runner(&mut b);
-        b.game.acted = false;
+        b.game.this_turn.acted = false;
         b.game.runner.tags = tokens;
         play(&mut b, "paper_tripping");
         let removal = (tokens > 0).then_some((Runner, -i32::from(tokens)));
         assert_eq!(tag_changes(&b), removal.as_slice());
-        assert_eq!(b.game.removed_tag, tokens > 0);
+        assert_eq!(b.game.this_turn.removed_tag, tokens > 0);
         assert_eq!((b.game.runner.tags, b.game.effective_tags()), (0, 1));
         assert!(!b.game.actions().contains(&Action::RemoveTag));
     }

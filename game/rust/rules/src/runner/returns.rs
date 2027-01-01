@@ -18,11 +18,7 @@ fn hardware_or_program(p: &Piece) -> bool {
 }
 
 pub(super) fn start(g: &mut Game, source: Uid, owner: Side) -> Result<()> {
-    if owner == Runner
-        || g.servers
-            .iter()
-            .any(|s| !s.ice.is_empty() || !s.root.is_empty())
-    {
+    if owner == Runner || g.servers.iter().any(|s| s.occupied()) {
         interrupt(g, Pending::Return { source, owner })?;
     }
     Ok(())

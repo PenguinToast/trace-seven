@@ -69,12 +69,12 @@ fn rejig_returns_touchstone_before_the_first_event_of_the_turn() {
     let replacement = hand(&mut b, "buffer_drive");
     play(&mut b, "rejig");
     assert_eq!(piece(&b, returned).credits, 0);
-    assert!(!b.game.runner_state.event_played);
+    assert!(!b.game.runner_state.this_turn.event_played);
     select(&mut b, returned);
     b.finish_script("rejig", &[Card(replacement)], &[]);
     assert!(has(&b.game.runner.hand, returned));
     assert!(installed(&b, replacement));
-    assert!(b.game.runner_state.event_played);
+    assert!(b.game.runner_state.this_turn.event_played);
 }
 
 #[test]
@@ -176,7 +176,7 @@ fn backroom_machinations_pays_the_tag_before_synapse_installs_ice() {
     let ice = hand(&mut b, "tithe");
     let source = play(&mut b, "backroom_machinations");
     assert_eq!(b.game.runner.tags, 0);
-    assert!(!b.game.operation_played);
+    assert!(!b.game.this_turn.operation_played);
     select(&mut b, ice);
     skip(&mut b);
     assert!(installed(&b, ice));
@@ -188,7 +188,7 @@ fn focus_group_and_big_deal_can_both_advance_an_installed_runner_program() {
     let mut b = action_fixture(Corp);
     let target = install(&mut b, "cleaver", "");
     hand(&mut b, "sure_gamble");
-    b.game.successful_last_turn = true;
+    b.game.last_runner.successful.ensure_total(1);
     b.game.corp.credits = 30;
     b.game.corp.clicks = 4;
     play(&mut b, "focus_group");
@@ -346,7 +346,7 @@ fn skorpios_may_replace_a_played_event_only_once_the_run_and_accesses_end() {
     let event = play(&mut b, "jailbreak");
     b.choose(|a| a["server"] == "rd" || a["mode"] == "rd");
     until(&mut b, |b| b.game.run.is_none());
-    assert_eq!(b.game.successful.servers(), ["rd"]);
+    assert_eq!(b.game.this_turn.successful.servers(), ["rd"]);
     assert!(has(&b.game.runner.hand, reward));
     assert!(!has(&b.game.runner.hand, bonus));
     assert_eq!(b.game.side, Corp);

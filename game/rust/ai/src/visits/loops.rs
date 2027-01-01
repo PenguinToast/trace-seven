@@ -185,7 +185,14 @@ fn repeated_mind_game_redirects_end_when_herald_refunds_both_bids() {
     }
     assert_eq!(bids, 6);
     assert!(p.game.run.is_none());
-    assert!(p.game.successful.servers().iter().any(|s| s == "hq"));
+    assert!(
+        p.game
+            .this_turn
+            .successful
+            .servers()
+            .iter()
+            .any(|s| s == "hq")
+    );
 }
 
 #[test]
@@ -395,7 +402,7 @@ fn portal_repetitions_stop_on_sustainable_income_but_continue_for_a_funded_break
                 assert_eq!(g.rig[0].credits, rezzes);
             }
             assert_eq!(
-                !g.successful.is_empty(),
+                !g.this_turn.successful.is_empty(),
                 !matches!(route, "reset" | "tags"),
                 "{route} {income:?}"
             );

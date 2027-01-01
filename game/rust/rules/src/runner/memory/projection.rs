@@ -28,7 +28,7 @@ impl Supply {
                 .sum::<i16>(),
             link: super::super::link_in(g, empty()),
             pools: Ledger::provided(g, empty()),
-            loss: g.runner_state.memory_loss.unwrap_or_default(),
+            loss: g.runner_state.turn_effects.memory_loss.unwrap_or_default(),
         }
     }
 }

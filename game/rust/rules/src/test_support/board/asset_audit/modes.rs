@@ -202,7 +202,10 @@ fn planned_assault_waives_student_loans_only_for_the_granted_run() {
     end_paid_run(&mut b);
     assert!(has(&b.game.runner.discard, legwork));
     assert_eq!(b.game.runner.credits, 0);
-    assert_eq!(b.game.runner_state.played_run, Some(b.game.serial));
+    assert_eq!(
+        b.game.runner_state.this_turn.played_run,
+        Some(b.game.serial)
+    );
 }
 
 #[test]

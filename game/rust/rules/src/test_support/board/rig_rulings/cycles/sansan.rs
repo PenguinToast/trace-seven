@@ -205,7 +205,7 @@ fn fisk_draws_once_when_analog_dreamers_replace_the_breach() {
     });
     assert!(has(&g.corp.deck, t));
     assert_eq!(g.corp.hand.len(), 4);
-    assert!(!g.breached.iter().any(|s| s == "rd"));
+    assert!(!g.this_turn.breached.iter().any(|s| s == "rd"));
 }
 
 #[test]
@@ -295,7 +295,7 @@ fn critic_scores_without_stealing_then_turntable_preserves_the_swapped_counter_t
         prefer(m, Action::Runner(runner::Choice::Order(payout))).or_else(|| yes(m))
     });
     assert_eq!(piece(&g, a).host, Some(p));
-    assert!(!g.stolen_this_turn);
+    assert!(!g.this_turn.stole);
     assert_eq!(g.runner.credits, before + 7);
     activate(&mut g, p);
     settle(&mut g);
@@ -330,7 +330,7 @@ fn spoilers_mills_and_gang_sign_breaches_while_fan_site_scores_zero() {
     assert!(has(&g.corp.discard, top));
     assert_eq!(g.runner.points, 0);
     assert!(has(&g.runner.scored, f));
-    assert!(g.breached.iter().any(|s| s == "hq"));
+    assert!(g.this_turn.breached.iter().any(|s| s == "hq"));
 }
 
 #[test]

@@ -20,7 +20,7 @@ mod reply;
 pub use price::{approach_hint, hq_explanation, price_explanation, rez_shortfall};
 pub use reply::reply_instruction;
 mod pending;
-pub use pending::{expose_order, psi_result, trace_result};
+pub use pending::{expose_order, ice_location_message, psi_result, trace_result};
 mod prevention;
 mod run_fee;
 mod seat;

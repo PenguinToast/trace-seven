@@ -423,7 +423,9 @@ fn mass_income_counts_physical_advanced_cards_even_when_unrezzed() {
     let mut t = Office::standard();
     let guard = t.put("ice_wall", "hq");
     t.put("ice_wall", "rd");
-    let root = t.put("project_atlas", "new");
+    let host = t.live("full_immersion_recstudio", "new");
+    let root = t.put("project_atlas", &t.site(host));
+    t.game.piece_mut(root).unwrap().host = Some(host);
     t.game.corp.credits = 3;
     let payout = t.add("mass_commercialization");
     t.game.piece_mut(guard).unwrap().advancement = 3;
@@ -436,6 +438,13 @@ fn mass_income_counts_physical_advanced_cards_even_when_unrezzed() {
         .unwrap();
     let seat = crate::Seat::new(&v, &t.memory, t.context());
     assert_eq!(seat.cash_gain(a), 4 - crate::cost(a));
+    let target = v
+        .installed_cards()
+        .find(|p| Some(&p.uid) == t.handle(guard).as_ref())
+        .unwrap();
+    let (donor, count) = crate::corp::transfer_donor(&v, target, 1).unwrap();
+    assert_eq!(Some(donor.uid.clone()), t.handle(root));
+    assert_eq!(count, 1);
 }
 
 #[test]
@@ -449,11 +458,18 @@ fn count_only_occupied_remote_roots_or_only_rezzed_ice_for_the_offered_return() 
         t.put("nico_campaign", "new");
     }
     t.game.corp.credits = 4;
+    let center = t.live("awakening_center", "rd");
+    let child = t.live("eli_1_0", "rd");
+    let rd = t.game.server_mut("rd").unwrap();
+    let mut hosted = rd.ice.pop().unwrap();
+    assert_eq!(hosted.uid, child);
+    hosted.host = Some(center);
+    rd.root.push(hosted);
     let rooms = t.add("diversified_portfolio");
     let ice = t.add("peak_efficiency");
     let v = t.observe();
     let seat = crate::Seat::new(&v, &t.memory, t.context());
-    for (uid, gain) in [(rooms, 3), (ice, 2)] {
+    for (uid, gain) in [(rooms, 3), (ice, 3)] {
         let a = v
             .offers
             .iter()

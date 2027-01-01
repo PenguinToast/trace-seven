@@ -226,14 +226,14 @@ fn sneakdoor_redirect_outlives_grim_but_crisium_stops_success_on_either_server()
         activate(&mut g, sneak);
         pass(&mut g);
         assert!(has(&g.runner.discard, sneak));
-        assert_eq!(!g.successful.is_empty(), server == "none");
-        assert!(g.breached.iter().any(|s| s
+        assert_eq!(!g.this_turn.successful.is_empty(), server == "none");
+        assert!(g.this_turn.breached.iter().any(|s| s
             == if server == "archives" {
                 "archives"
             } else {
                 "hq"
             }));
-        assert_eq!(g.ran.servers(), ["archives"]);
+        assert_eq!(g.this_turn.ran.servers(), ["archives"]);
     }
 }
 
@@ -271,7 +271,7 @@ fn consume_spends_shared_counters_then_witnesses_apocalypse_before_turning_faced
         assert_eq!(piece(&g, p).virus, 0);
     }
     rez(&mut g, "vanilla", "hq");
-    g.successful = ["hq".into(), "rd".into(), "archives".into()].into();
+    g.this_turn.successful = ["hq".into(), "rd".into(), "archives".into()].into();
     cast(&mut g, "apocalypse");
     pass(&mut g);
     assert_eq!(piece(&g, c).virus, 1);
@@ -401,7 +401,7 @@ fn sensei_adds_one_final_row_to_each_spiderweb() {
     let p = rig(&mut g, "corroder");
     approach(&mut g, "hq");
     drive(&mut g, ended, |_, m| full(m, p));
-    assert!(!g.successful.is_empty());
+    assert!(!g.this_turn.successful.is_empty());
     assert_eq!(g.runner.credits, 22);
 }
 
@@ -497,7 +497,7 @@ fn zahya_counts_a_zero_advancement_otoroshi_access_before_a_failed_hq_run() {
             .or_else(|| prefer(m, Encounter(Choice::Steal)))
     });
     assert!(has(&g.runner.scored, agenda));
-    assert!(g.successful.is_empty());
+    assert!(g.this_turn.successful.is_empty());
     assert_eq!(g.runner.credits, 31);
 }
 

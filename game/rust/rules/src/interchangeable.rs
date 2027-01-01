@@ -46,7 +46,11 @@ impl Game {
             .chain(&self.rig)
             .chain(self.servers.iter().flat_map(|s| &s.root))
             .any(|p| p.host == Some(uid))
-            || state.assignments.iter().any(|a| a.source == uid)
+            || state
+                .turn_effects
+                .assignments
+                .iter()
+                .any(|a| a.source == uid)
             || state.designated.iter().any(|&(source, _)| source == uid)
             || state
                 .marked_ice
@@ -56,9 +60,9 @@ impl Game {
                 .return_programs
                 .iter()
                 .any(|&(s, t)| s == uid || t == uid)
-            || state.turn_strength.iter().any(|&(s, _)| s == uid)
-            || state.turn_pump.iter().any(|p| p.target == uid)
-            || state.turn_grip.iter().any(|&(s, _)| s == uid)
+            || state.turn_effects.strength.iter().any(|&(s, _)| s == uid)
+            || state.turn_effects.pumps.iter().any(|p| p.target == uid)
+            || state.turn_effects.grip.iter().any(|&(s, _)| s == uid)
             || self.run.as_ref().is_some_and(|r| {
                 r.source == Some(uid)
                     || r.run_effects().used_breakers.contains(&uid)

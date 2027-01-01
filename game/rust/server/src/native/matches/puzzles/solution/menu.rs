@@ -14,6 +14,8 @@ mod pick_tests;
 mod portable_tests;
 mod record;
 mod slots;
+// Deploy matching support before saving exact ability or placement terms.
+const RECORD_CONTRACTS: bool = false;
 use super::{Command, CounterCost, ManualMatch, Print, PrintId, Side, Step, Target};
 use trace7_live::manual::{
     Action, FundingSource, RunChoice, RunnerChoice, RunnerPending,
@@ -180,7 +182,11 @@ impl<'a> Menu<'a> {
                         // as an install allowance). Only a legacy selector
                         // can match that displayed estimate.
                         step.credits.is_none_or(|n| {
-                            price.credits.map(i64::from).unwrap_or(o.credit_cost) == i64::from(n)
+                            price
+                                .credits
+                                .map(i64::from)
+                                .unwrap_or_else(|| self.previous_quote(i, &step.command))
+                                == i64::from(n)
                         }) && step
                             .clicks
                             .is_none_or(|n| price.clicks.unwrap_or_default() == n)
@@ -345,46 +351,20 @@ impl Menu<'_> {
         let mut price = Price::ordinary(g, action);
         // Selecting an incoming card with a destination still to choose
         // commits no price, even when the minimum shown is zero.
-        if self.seat.side == Side::Corp && matches!(cmd, Command::Install { .. }) {
+        if matches!(cmd, Command::Install { .. }) {
             return Some(price);
         }
         if price.credits.is_none()
             && !matches!(action, Action::Ability { .. } | Action::Install { .. })
+            && o.credit_cost != 0
+            && trace7_rules::runner::install_quote(g, action).is_none()
         {
-            let n = self.price(i, o, cmd);
-            if n != 0 || matches!(cmd, Command::Install { .. }) {
-                price.credits = Some(n.try_into().ok()?);
-            }
+            price.credits = Some(o.credit_cost.try_into().ok()?);
         }
         if price.clicks.is_none() && o.click_cost != 0 {
             price.clicks = Some(o.click_cost.try_into().ok()?);
         }
         Some(price)
-    }
-
-    fn price(&self, i: usize, o: &Offer, cmd: &Command) -> i64 {
-        if matches!(cmd, Command::Install { .. }) && self.seat.side == Side::Runner {
-            let g = self.game.trusted_game();
-            let action = &self.actions()[i];
-            // A legacy Install selector also included the program's
-            // install price when identifying a used program to trash.
-            if o.pick_purpose != Some(PickPurpose::Install)
-                && !picks::legacy_install(g, action, self.purpose(action, o))
-            {
-                return o.credit_cost;
-            }
-            // A committed quote accounts for the selected host. A subsequent
-            // memory or host choice may still be needed for a proposed install.
-            if let Some((_, fee)) = trace7_live::manual::install_price(g, action) {
-                return fee.into();
-            }
-            if let Action::Runner(RunnerChoice::Pick(uid)) = action
-                && let Some(p) = g.piece(*uid)
-            {
-                return trace7_live::manual::runner_install_cost(g, p).into();
-            }
-        }
-        o.credit_cost
     }
 
     fn purpose(&self, action: &Action, o: &Offer) -> Option<&'static str> {

@@ -131,7 +131,7 @@ fn delay_a_terminal_toll_until_after_jack_out_then_save_the_second_stop() {
         raid(&mut t, gate, false, |_, _| {});
         assert!(t.piece(gate).rezzed, "level {level}");
         assert!(!t.piece(spare).rezzed);
-        assert!(t.game.successful.is_empty());
+        assert!(t.game.this_turn.successful.is_empty());
     }
 }
 
@@ -174,7 +174,7 @@ fn tax_the_runner_before_spending_cards_to_end_the_run() {
             }
         }
         assert!(t.game.run.is_none());
-        assert!(t.game.successful.is_empty());
+        assert!(t.game.this_turn.successful.is_empty());
         assert_eq!(t.game.corp.credits, if bank < 5 { 5 } else { 3 });
         assert_eq!(t.game.runner.credits, 4);
     }
@@ -241,7 +241,7 @@ fn fund_the_wall_before_the_approach_trigger_with_an_empty_pool() {
     raid(&mut t, gate, false, |_, _| {});
     assert!(t.game.corp.discard.iter().any(|p| p.uid == gate));
     assert!(t.piece(wall).rezzed);
-    assert!(t.game.successful.is_empty());
+    assert!(t.game.this_turn.successful.is_empty());
 }
 
 #[test]
@@ -344,7 +344,7 @@ fn trash_the_already_rezzed_breakable_wall_to_end_the_run() {
         });
         assert!(t.piece(gate).rezzed);
         assert!(t.game.corp.discard.iter().any(|p| p.uid == wall));
-        assert!(t.game.successful.is_empty());
+        assert!(t.game.this_turn.successful.is_empty());
     }
 }
 
@@ -361,7 +361,7 @@ fn keep_the_wall_budget_after_buying_two_run_tolls() {
     let bank = t.game.runner.credits;
     raid(&mut t, gate, false, |_, _| {});
     assert_eq!(t.game.runner.credits, bank - 4);
-    assert!(t.piece(wall).rezzed && t.game.successful.is_empty());
+    assert!(t.piece(wall).rezzed && t.game.this_turn.successful.is_empty());
 }
 
 #[test]
@@ -383,7 +383,7 @@ fn bank_a_counter_on_score_and_spend_only_at_the_server_approach() {
     });
     assert_eq!(spent, Some("approach-server"));
     assert_eq!(t.piece(gate).power, 0);
-    assert!(t.game.successful.is_empty());
+    assert!(t.game.this_turn.successful.is_empty());
 }
 
 #[test]

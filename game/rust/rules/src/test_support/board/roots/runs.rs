@@ -125,7 +125,7 @@ fn anoetic_void_charges_once_and_trashes_exactly_the_two_chosen_cards() {
         for uid in cost {
             assert_eq!(has(&b.game.corp.discard, uid), fire);
         }
-        assert_eq!(b.game.successful.is_empty(), fire);
+        assert_eq!(b.game.this_turn.successful.is_empty(), fire);
     }
 }
 
@@ -174,7 +174,7 @@ fn repeated_or_swapped_encounters_preserve_the_original_ice_and_its_copy() {
             }
             finish(&mut b);
             if print == "midori" {
-                assert_eq!(b.game.successful.is_empty(), result == "jack");
+                assert_eq!(b.game.this_turn.successful.is_empty(), result == "jack");
             }
             let swap = matches!(print, "midori" | "mitra_aman") && matches!(result, "use" | "jack");
             assert_eq!(has(&b.game.corp.hand, ice), swap, "{print} {result}");
@@ -380,7 +380,7 @@ fn declining_awakening_center_leaves_the_bioroid_hosted_and_unrezzed() {
     finish(&mut b);
     assert_eq!(piece(&b, ice).host, Some(root));
     assert!(!piece(&b, ice).rezzed);
-    assert!(!b.game.successful.is_empty());
+    assert!(!b.game.this_turn.successful.is_empty());
 }
 
 #[test]

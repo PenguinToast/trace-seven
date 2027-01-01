@@ -284,7 +284,7 @@ fn an_agenda_added_from_the_host_scores_without_setting_the_steal_flag() {
             act(&mut b, "film_critic");
         }
         assert_eq!(b.game.runner.points, 2);
-        assert_eq!(b.game.stolen_this_turn, !host);
+        assert_eq!(b.game.this_turn.stole, !host);
         assert_eq!(b.game.runner.clicks, if host { 1 } else { 3 });
     }
 }

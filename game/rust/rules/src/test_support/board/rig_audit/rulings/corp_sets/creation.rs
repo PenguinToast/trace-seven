@@ -130,8 +130,8 @@ fn arcology_closes_advancement_on_rez_director_scores_on_access_and_demo_needs_a
     access(&mut b, director, &[Access("trash")]);
     assert_eq!(b.game.runner.points, 2);
     let op = hand(&mut b, "successful_demonstration");
-    b.game.successful_last_turn = true;
-    b.game.ran_last_turn = true;
+    b.game.last_runner.successful.ensure_total(1);
+    b.game.last_runner.attempted = true;
     assert!(!playable(&b, op));
     b.game.failed_run = Some(b.game.serial - 1);
     assert!(playable(&b, op));

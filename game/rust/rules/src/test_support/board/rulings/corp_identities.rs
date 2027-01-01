@@ -133,7 +133,7 @@ fn zahya_counts_both_accesses_to_one_copy_before_a_failed_run() {
             })
         })
     });
-    assert!(b.game.successful.is_empty());
+    assert!(b.game.this_turn.successful.is_empty());
     assert!(installed(&b, target));
     assert_eq!(b.accesses.len(), 2);
     assert_eq!(b.game.runner.credits, 7);
@@ -221,7 +221,7 @@ fn reality_plus_waits_for_the_first_tag_actually_taken() {
     b.game.tag(1).unwrap();
     settle(&mut b);
     assert_eq!((b.game.corp.credits, b.game.runner.tags), (5, 0));
-    b.game.successful_last_turn = true;
+    b.game.last_runner.successful.ensure_total(1);
     b.game.runner.credits = 0;
     let trail = play(&mut b, "public_trail");
     resolve(&mut b, |b, a| {
@@ -303,20 +303,20 @@ fn the_mark_survives_suppression_but_cannot_be_gained_midturn_or_carried_over() 
     identity(&mut b, print);
     roots::start(&mut b);
     turn(&mut b, Runner);
-    let mark = b.game.runner_state.mark.clone().unwrap();
+    let mark = b.game.runner_state.this_turn.mark.clone().unwrap();
     identity(&mut b, "lat_ethical_freelancer");
-    assert_eq!(b.game.runner_state.mark.as_ref(), Some(&mark));
+    assert_eq!(b.game.runner_state.this_turn.mark.as_ref(), Some(&mark));
     identity(&mut b, print);
-    assert_eq!(b.game.runner_state.mark.as_ref(), Some(&mark));
+    assert_eq!(b.game.runner_state.this_turn.mark.as_ref(), Some(&mark));
     turn(&mut b, Corp);
-    assert!(b.game.runner_state.mark.is_none());
+    assert!(b.game.runner_state.this_turn.mark.is_none());
     assert_eq!(b.game.runner.clicks, 0);
     let mut b = table();
     b.game.begin_turn(Runner).unwrap();
     settle(&mut b);
     turn(&mut b, Runner);
     identity(&mut b, print);
-    assert!(b.game.runner_state.mark.is_none());
+    assert!(b.game.runner_state.this_turn.mark.is_none());
 }
 
 #[test]
@@ -328,7 +328,7 @@ fn pravdivost_advances_the_accessed_trap_after_the_last_paid_window() {
     let server = site(&b, target);
     start_run(&mut b, &server);
     resolve(&mut b, |b, a| {
-        if b.game.run.is_some() && !b.game.successful.is_empty() {
+        if b.game.run.is_some() && !b.game.this_turn.successful.is_empty() {
             assert!(
                 !a.iter()
                     .any(|v| matches!(v["kind"].as_str(), Some("jack-out" | "ability" | "rez")))

@@ -520,8 +520,8 @@ fn carry_the_planned_payoff_into_the_operation_search_menu() {
         let mut t = Office::standard();
         t.game.corp.credits = 12;
         t.game.corp.clicks = 2;
-        t.game.ran_last_turn = true;
-        t.game.successful_last_turn = true;
+        t.game.last_runner.attempted = true;
+        t.game.last_runner.successful.ensure_total(1);
         for _ in 0..grip {
             t.add("sure_gamble");
         }
@@ -556,8 +556,11 @@ fn search_for_a_lethal_operation_only_when_its_condition_and_extra_click_are_met
         let mut t = Office::standard();
         t.game.corp.credits = 9;
         t.game.corp.clicks = clicks;
-        t.game.ran_last_turn = successful;
-        t.game.successful_last_turn = successful;
+        t.game.last_runner.attempted = successful;
+        t.game
+            .last_runner
+            .successful
+            .ensure_total(usize::from(successful));
         t.game.runner.tags = 2;
         t.add("consulting_visit");
         t.top(attack);
@@ -1120,7 +1123,7 @@ fn count_a_first_install_payout_only_when_it_still_funds_the_last_advance() {
         let mut t = Office::standard();
         t.identity("haas_bioroid_engineering_the_future");
         // Even an ice install from outside HQ consumes the trigger.
-        t.game.installed_ice = used;
+        t.game.this_turn.installed_ice = used;
         let prize = t.add("project_atlas");
         t.add("biotic_labor");
         t.game.corp.credits = 6;

@@ -9,7 +9,7 @@ fn info_bounty_counts_shiro_on_the_mark_even_when_the_runner_jacks_out() {
             let mut g = table();
             configure(&mut g, [manual; 2]);
             install(&mut g, "info_bounty");
-            g.runner_state.mark = Some(site.into());
+            g.runner_state.this_turn.mark = Some(site.into());
             install(&mut g, "shiro");
             if site == "rd" {
                 let ice = g.server_mut("hq").unwrap().ice.pop().unwrap();
@@ -22,7 +22,7 @@ fn info_bounty_counts_shiro_on_the_mark_even_when_the_runner_jacks_out() {
             g.apply(Action::Run(site.into())).unwrap();
             let parent = RunOwner::current(&g);
             pass(&mut g, Window::Access);
-            assert_eq!(g.breached, ["rd"]);
+            assert_eq!(g.this_turn.breached, ["rd"]);
             assert_eq!(g.accessed_card(), Some(g.corp.deck[0].uid));
             assert_eq!(g.active_run().unwrap().attacked_server(), Some(site));
             let mut old = serde_json::to_value(&g).unwrap();
@@ -46,8 +46,8 @@ fn info_bounty_counts_shiro_on_the_mark_even_when_the_runner_jacks_out() {
                 }
                 assert!(end.run.is_none());
                 assert_eq!(end.failed_run, Some(end.serial));
-                assert!(end.successful.is_empty());
-                assert!(end.runner_state.mark_run_ended);
+                assert!(end.this_turn.successful.is_empty());
+                assert!(end.runner_state.this_turn.mark_run_ended);
                 assert_eq!(
                     end.runner.credits,
                     credits + if site == "rd" { 2 } else { 0 }
@@ -89,7 +89,7 @@ fn zahya_counts_hades_shard_accesses_but_not_the_archives_interface_replacement(
     pass(&mut g, Window::Access);
     assert_eq!(g.access_position(g.accessed_card().unwrap()).0, "hq");
     g.apply(Encounter(Choice::Leave)).unwrap();
-    assert_eq!(g.breached, ["archives", "hq"]);
+    assert_eq!(g.this_turn.breached, ["archives", "hq"]);
     assert!(matches!(
         g.runner_pending,
         Some(crate::runner::Pending::AccessCredits { amount: 2, .. })
@@ -126,7 +126,7 @@ fn raymond_flint_waits_for_the_last_rd_access_after_stealing_clone_retirement() 
         g.apply(Encounter(Choice::Steal)).unwrap();
         assert_eq!(g.bad_pub, 1);
         assert_eq!(g.runner.scored[0].uid, first);
-        assert_eq!(g.breached, ["rd"]);
+        assert_eq!(g.this_turn.breached, ["rd"]);
         assert_eq!(RunOwner::current(&g), parent);
         assert_eq!(g.accessed_card(), Some(second));
         // Isolate the run-end checkpoint while the grant is waiting.
@@ -134,18 +134,18 @@ fn raymond_flint_waits_for_the_last_rd_access_after_stealing_clone_retirement() 
         events::finish_by(&mut stopped, source).unwrap();
         stopped.settle().unwrap();
         assert!(stopped.run.is_none());
-        assert_eq!(stopped.breached, ["rd"]);
+        assert_eq!(stopped.this_turn.breached, ["rd"]);
         assert_eq!(stopped.bad_pub, 1);
         for mut branch in [restore(&g), g] {
             branch.apply(Encounter(Choice::Leave)).unwrap();
-            assert_eq!(branch.breached, ["rd", "hq"]);
+            assert_eq!(branch.this_turn.breached, ["rd", "hq"]);
             assert_eq!(branch.accessed_card(), Some(hq));
             assert_eq!(branch.active_run().map(|r| r.owner), parent);
             let mut end = restore(&branch);
             end.apply(Encounter(Choice::Leave)).unwrap();
             assert!(end.run.is_none());
-            assert_eq!(end.breached, ["rd", "hq"]);
-            assert_eq!(end.successful.servers(), ["rd"]);
+            assert_eq!(end.this_turn.breached, ["rd", "hq"]);
+            assert_eq!(end.this_turn.successful.servers(), ["rd"]);
             assert_eq!(end.bad_pub, 1);
         }
     }

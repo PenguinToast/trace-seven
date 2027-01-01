@@ -45,7 +45,7 @@ fn injunction_retains_its_reverse_on_derez_but_returns_to_the_front_when_trashed
     b.game.corp.clicks = 2;
     ability(&mut b, p, 0);
     assert_eq!(piece(&b, p).id.name(), patent);
-    assert!(has(&b.game.corp.scored, p) && b.game.scored_this_turn);
+    assert!(has(&b.game.corp.scored, p) && b.game.this_turn.scored);
     assert_eq!((b.game.corp.points, b.game.corp.clicks), (1, 1));
     let q = claim(&mut b, patent, 0);
     resolve(&mut b, |_, a| mode(a, "rd"));

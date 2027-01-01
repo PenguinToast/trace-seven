@@ -429,7 +429,7 @@ fn the_siphon_replaces_the_breach_and_installs_an_opus_with_no_remaining_credits
     assert!(installed(&b, target));
     assert_eq!(b.game.runner.credits, 0);
     assert_eq!(b.game.runner.tags, 1);
-    assert!(b.game.breached.iter().all(|s| s != "rd"));
+    assert!(b.game.this_turn.breached.iter().all(|s| s != "rd"));
 }
 
 // rebootRunnerPatches:299

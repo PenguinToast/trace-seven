@@ -718,10 +718,10 @@ impl Game {
     }
 
     pub fn archives_revealed(&self) -> &[(PrintId, u64)] {
-        &self.archives_revealed
+        &self.this_turn.archives_revealed
     }
     pub fn corp_revealed_this_turn(&self) -> bool {
-        self.corp_revealed == Some(self.serial)
+        self.this_turn.corp_revealed == Some(self.serial)
     }
     pub fn start_answer(&self) -> Option<&crate::start::Answer> {
         self.start_answer.as_deref()

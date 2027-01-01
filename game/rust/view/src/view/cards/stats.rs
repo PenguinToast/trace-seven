@@ -15,7 +15,7 @@ impl IceTypes {
             .run
             .as_ref()
             .is_some_and(|r| r.displayed_encounter().ice == Some(p.uid))
-            || p.rezzed && g.runner_state.primary_types.contains(&p.uid))
+            || p.rezzed && g.runner_state.turn_effects.primary_types.contains(&p.uid))
         {
             return None;
         }

@@ -49,6 +49,7 @@ fn turn_end_heap_reactions_keep_the_ordered_copy_through_install_and_decline() {
     let first = discard(&mut b, "crowdfunding");
     let second = discard(&mut b, "crowdfunding");
     b.game
+        .this_turn
         .successful
         .extend(["rd", "hq", "hq"].map(String::from));
     runner::turn_end(&mut b.game).unwrap();

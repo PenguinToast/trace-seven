@@ -16,7 +16,7 @@ fn only_ashes_already_in_the_heap_trigger_and_neither_spends_the_first_action() 
     b.game.trash_by(Runner, late).unwrap();
     settle(&mut b);
     complete(&mut b, &[Answer(true), Branch(true), Card(other)]);
-    assert_eq!(b.game.successful.servers().len(), 2);
+    assert_eq!(b.game.this_turn.successful.servers().len(), 2);
     assert!(has(&b.game.runner.removed, a) && has(&b.game.runner.removed, other));
     assert!(has(&b.game.runner.discard, late));
     assert!(playable(&b, current));
@@ -234,7 +234,7 @@ fn political_operative_pays_the_modified_trash_price_without_scrubber() {
     ruling!(political_operative);
     let mut b = runner_board();
     let scrubber = put(&mut b, "scrubber");
-    b.game.successful = ["hq".into()].into();
+    b.game.this_turn.successful = ["hq".into()].into();
     hand(&mut b, "sure_gamble");
     put(&mut b, "skulljack");
     let operative = put(&mut b, "political_operative");

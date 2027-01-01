@@ -168,7 +168,7 @@ fn empty_the_deck_only_when_three_shipments_can_win_the_game() {
         let mut t = corp(CI);
         t.game.goal = 7;
         t.game.corp.points = 4;
-        t.game.ran_last_turn = true;
+        t.game.last_runner.attempted = true;
         t.own = pool(&[
             (SHIPMENT, copies),
             ("jackson_howard", 1),
@@ -257,6 +257,27 @@ fn a_free_double_places_two_counters_even_without_a_click_counter() {
     t.turn(3);
     assert!(t.scored(prize));
     assert!(archived(&t, SHIPMENT));
+}
+
+#[test]
+fn couriers_collect_advancements_on_a_hosted_installation_once() {
+    let mut t = corp("weyland_consortium_builder_of_nations");
+    t.game.goal = 6;
+    t.game.corp.credits = 10;
+    let ice = t.live("ice_wall", "rd");
+    let host = t.live("full_immersion_recstudio", "new");
+    let site = t.site(host);
+    let child = t.put("offworld_office", &site);
+    t.game.piece_mut(child).unwrap().host = Some(host);
+    t.game.piece_mut(child).unwrap().advancement = 2;
+    t.game.piece_mut(ice).unwrap().advancement = 7;
+    let prize = t.put("government_takeover", "new");
+    t.add("red_planet_couriers");
+    t.turn(3);
+    assert!(t.scored(prize));
+    assert_eq!(t.game.winner, Some(Corp));
+    assert_eq!(t.piece(child).advancement, 0);
+    assert_eq!(t.piece(ice).advancement, 0);
 }
 
 #[test]

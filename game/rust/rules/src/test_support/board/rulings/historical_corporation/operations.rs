@@ -254,7 +254,7 @@ fn wake_up_call_requires_a_target_and_lets_the_runner_trash_protected_mercs() {
     ruling!(wake_up_call);
     let mut b = setup(Corp);
     let op = hand(&mut b, "wake_up_call");
-    b.game.trashed_corp_last_turn = true;
+    b.game.last_runner.trashed_corp = true;
     assert!(!playable(&b, op));
     let mercs = install(&mut b, "jarogniew_mercs", "");
     let other = install(&mut b, "kati_jones", "");
@@ -332,7 +332,7 @@ fn standard_procedure_offers_every_type_regardless_of_grip_contents() {
     ruling!(standard_procedure);
     use crate::{Kind::*, corp_extra::orders::Choice};
     let mut b = setup(Corp);
-    b.game.successful_last_turn = true;
+    b.game.last_runner.successful.ensure_total(1);
     let op = play(&mut b, "standard_procedure");
     let menu = b.game.actions();
     let all = [
@@ -383,7 +383,7 @@ fn hangeki_permits_accessing_an_installed_ice_and_removing_it_with_imp() {
     let mut b = setup(Corp);
     let wall = install(&mut b, "ice_wall", "rd");
     let imp = install(&mut b, "imp", "");
-    b.game.trashed_corp_last_turn = true;
+    b.game.last_runner.trashed_corp = true;
     let op = play(&mut b, "hangeki");
     resolve(&mut b, |b, a| {
         card(b, a, wall)

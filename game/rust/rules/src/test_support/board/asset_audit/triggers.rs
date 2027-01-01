@@ -308,7 +308,7 @@ fn net_police_funds_a_link_based_bid_after_sea_source_empties_the_pool() {
     install(&mut b, "access_to_globalsec", "");
     let police = live(&mut b, "net_police", "new");
     let op = hand(&mut b, "sea_source");
-    b.game.successful.push("rd".into());
+    b.game.this_turn.successful.push("rd".into());
     b.game.corp.credits = 2;
     b.game.runner.credits = 2;
     start(&mut b);
@@ -420,11 +420,11 @@ fn b_1001_can_spend_a_tag_only_for_another_server() {
     activate(&mut b, root);
     finish(&mut b);
     assert_eq!(b.game.runner.tags, 1);
-    assert!(b.game.successful.is_empty());
+    assert!(b.game.this_turn.successful.is_empty());
     explicit(&mut b, Action::Run(server.clone()));
     pass_without_ability(&mut b, root);
     assert_eq!(b.game.runner.tags, 1);
-    assert_eq!(b.game.successful.servers(), [server]);
+    assert_eq!(b.game.this_turn.successful.servers(), [server]);
 }
 
 #[test]

@@ -84,10 +84,11 @@ pub(super) fn restore(g: &mut Game, uses: &[AbilityUse]) -> Result<usize> {
         }
         if p.id.card().kind == Kind::Resource {
             resources += usize::from(usage.count);
-            g.runner_state.resource_action = Some(g.serial);
+            g.runner_state.this_turn.resource_action = Some(g.serial);
         }
-        g.acted = true;
-        g.repeats
+        g.this_turn.acted = true;
+        g.this_turn
+            .repeats
             .get_or_insert_default()
             .extend(std::iter::repeat_n(entry, usize::from(usage.count)));
     }

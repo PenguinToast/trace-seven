@@ -47,9 +47,14 @@ impl Game {
                 .iter()
                 .any(|m| matches!(m, Modifier::MirrorIceSubtypes | Modifier::OddSubtype { .. }))
         }) || self.ice_types.iter().any(|&(uid, _)| uid == ice.uid)
-            || self.runner_state.primary_types.contains(&ice.uid)
             || self
                 .runner_state
+                .turn_effects
+                .primary_types
+                .contains(&ice.uid)
+            || self
+                .runner_state
+                .turn_effects
                 .painted
                 .iter()
                 .any(|&(uid, _)| uid == ice.uid)

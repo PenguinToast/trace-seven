@@ -88,7 +88,8 @@ fn spear_phishing_and_charlatan_both_get_past_ice_but_only_charlatan_pays() {
     activate(&mut g, c);
     drive(&mut g, done, |_, m| central(m, "hq").or_else(|| yes(m)));
     assert_eq!(
-        g.successful
+        g.this_turn
+            .successful
             .servers()
             .iter()
             .filter(|s| s.as_str() == "hq")

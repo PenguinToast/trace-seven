@@ -44,7 +44,7 @@ fn minds_eye_gets_exer_access_without_breaching_the_root_or_making_a_successful_
     assert_eq!(b.accesses.len(), 2);
     assert!(installed(&b, root));
     assert_eq!(b.game.runner.points, 4);
-    assert!(b.game.successful.servers().is_empty());
+    assert!(b.game.this_turn.successful.servers().is_empty());
 }
 
 // historicalRulings:56
@@ -222,7 +222,7 @@ fn eden_and_hades_replace_their_own_central_breaches_and_trash_for_later_access(
     use_card(&mut b, hades, &[Access("steal")]);
     assert!(has(&b.game.runner.discard, hades));
     assert!(has(&b.game.runner.scored, archives));
-    assert_eq!(b.game.successful.servers().len(), 2);
+    assert_eq!(b.game.this_turn.successful.servers().len(), 2);
 }
 
 // historicalRulings:170
@@ -265,7 +265,10 @@ fn neutralize_adds_one_hq_access_without_spending_unavailable_bones_credits() {
     grip(&mut b, "pad_campaign", 3);
     attack(&mut b, "hq", &[Access("leave")]);
     assert_eq!(b.accesses.len(), 2);
-    assert_eq!(b.game.runner_state.trashable_access, Some(b.game.serial));
+    assert_eq!(
+        b.game.runner_state.this_turn.trashable_access,
+        Some(b.game.serial)
+    );
     assert_eq!(b.game.corp.hand.len(), 3);
     assert_eq!(piece(&b, bones).credits, 12);
 }

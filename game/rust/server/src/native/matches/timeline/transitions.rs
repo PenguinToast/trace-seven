@@ -11,6 +11,12 @@ pub(in crate::native::matches) fn check(
     cold: &ManualMatch,
     at: &Binding<'_>,
 ) {
+    let inventory = live.trusted_game().checked_inventory(live.trusted_game());
+    assert_eq!(
+        cold.trusted_game().checked_inventory(live.trusted_game()),
+        inventory,
+        "cold parent"
+    );
     let side = live.trusted_game().side;
     let menu = live.menu(side);
     if menu.is_empty() {
@@ -104,6 +110,14 @@ pub(in crate::native::matches) fn check(
             .apply(side, direct.revision(), i)
             .unwrap_or_else(|e| panic!("{}: {action:?}: {e}", at.seed));
         choice.apply(&mut resumed, side).unwrap();
+        for game in [&direct, &resumed] {
+            assert_eq!(
+                game.trusted_game().checked_inventory(live.trusted_game()),
+                inventory,
+                "{}: {action:?} changed physical copies",
+                at.seed
+            );
+        }
         compare(&direct, &resumed, action);
         suspended += usize::from(check_suspension(at, &resumed, action));
         // A restored game's activity recorder is transient. Leave it
@@ -114,6 +128,11 @@ pub(in crate::native::matches) fn check(
             .apply(side, silent.revision(), i)
             .unwrap_or_else(|e| panic!("{}: {action:?} without recording: {e}", at.seed));
         assert!(silent.trusted_game().activity().is_empty());
+        assert_eq!(
+            silent.trusted_game().checked_inventory(live.trusted_game()),
+            inventory,
+            "silent {action:?}"
+        );
         compare_silent(&direct, &silent, action);
         if !matches!(action, Action::Funding(_)) {
             reviews += usize::from(compare_review(live, side, i, &direct, at));
@@ -176,6 +195,9 @@ fn timed_siblings(table: &Match, cold: &ManualMatch, smart: bool) -> usize {
     };
     let mut parent = cold.clone();
     policy.configure(&mut parent);
+    let inventory = parent
+        .trusted_game()
+        .checked_inventory(parent.trusted_game());
     let side = parent.trusted_game().side;
     let menu = parent.menu(side);
     let mut reversed = menu.to_vec();
@@ -212,6 +234,13 @@ fn timed_siblings(table: &Match, cold: &ManualMatch, smart: bool) -> usize {
         };
         let expected = branch.game();
         let actual = scripted.trusted_game();
+        for outcome in [expected, actual, live.trusted_game()] {
+            assert_eq!(
+                outcome.checked_inventory(parent.trusted_game()),
+                inventory,
+                "{action:?} smart={smart}"
+            );
+        }
         assert_eq!(
             actual.generation, expected.generation,
             "{action:?} smart={smart}"

@@ -172,7 +172,7 @@ fn position_and_server_restrictions_prevent_the_wrong_breaker_from_interfacing()
             .clone();
         approach(&mut g, &site);
         drive(&mut g, |g| g.run.is_none(), |g, a| activate(g, a, p));
-        assert!(g.successful.is_empty(), "{program}");
+        assert!(g.this_turn.successful.is_empty(), "{program}");
     }
 }
 
@@ -418,7 +418,7 @@ fn excalibur_prevents_further_runs_after_a_successful_run() {
     rez(&mut g, "excalibur", "hq");
     approach(&mut g, "hq");
     drive(&mut g, |g| g.phase == Phase::Action, |_, _| None);
-    assert_eq!(g.successful.servers(), ["hq"]);
+    assert_eq!(g.this_turn.successful.servers(), ["hq"]);
     assert!(g.runner.clicks > 0 && !g.actions().iter().any(|a| matches!(a, Action::Run(_))));
 }
 
@@ -431,7 +431,7 @@ fn susanoo_redirects_to_the_outermost_archives_defender() {
     approach(&mut g, "hq");
     drive(&mut g, |g| g.run.is_none(), |_, _| None);
     assert_eq!(piece(&g, inner).power, 1);
-    assert!(g.successful.is_empty());
+    assert!(g.this_turn.successful.is_empty());
 }
 
 // historicalEncounters:217
@@ -452,7 +452,7 @@ fn later_ice_break_costs_respond_to_previous_unbroken_rows() {
                     .flatten()
             },
         );
-        assert_eq!(g.successful.servers(), ["hq"]);
+        assert_eq!(g.this_turn.successful.servers(), ["hq"]);
         assert_eq!(g.runner.credits, 30 - cost, "{print}");
     }
 }

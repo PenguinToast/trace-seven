@@ -25,7 +25,7 @@ fn assets_move_directly_to_score_without_firing_agenda_scored() {
     }
     assert_eq!(b.game.corp.scored.len(), 3);
     assert_eq!(b.game.corp.clicks, 0);
-    assert!(!b.game.scored_this_turn);
+    assert!(!b.game.this_turn.scored);
 }
 
 // Kitara:704
@@ -34,7 +34,7 @@ fn warfare_has_a_threshold_market_forces_is_capped_and_high_profile_scales_with_
     let mut b = turn(Corp);
     let econ = hand(&mut b, "economic_warfare");
     assert!(!playable(&b, econ));
-    b.game.successful_last_turn = true;
+    b.game.last_runner.successful.ensure_total(1);
     b.game.runner.credits = 7;
     grip(&mut b, "sure_gamble", 5);
     for _ in 0..2 {

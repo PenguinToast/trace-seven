@@ -359,7 +359,7 @@ fn the_firing_order_can_stop_the_run_before_or_after_damage() {
         b.choose(|a| a["orderSub"] == u8::from(stop_first));
         ready(&mut b, Runner);
         assert_eq!(b.game.runner.hand.len(), if stop_first { 5 } else { 3 });
-        assert!(b.game.successful.is_empty());
+        assert!(b.game.this_turn.successful.is_empty());
     }
 }
 
@@ -505,5 +505,5 @@ fn the_borrowed_identity_replenishes_only_on_the_next_turn_and_pays_for_a_break(
     ready(&mut b, Runner);
     assert_eq!(b.game.runner.credits, bank);
     assert_eq!(b.game.piece(dj).unwrap().credits, 0);
-    assert!(!b.game.successful.is_empty());
+    assert!(!b.game.this_turn.successful.is_empty());
 }

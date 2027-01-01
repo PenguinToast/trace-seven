@@ -255,7 +255,7 @@ impl<'a> Projection<'a> {
                     // A forced success can finish without another Runner
                     // prompt. Quote only a still-available first success.
                     g.chosen_breach_server(p)
-                        .filter(|site| !g.successful.servers().iter().any(|s| s == *site))
+                        .filter(|site| !g.this_turn.successful.servers().iter().any(|s| s == *site))
                         .map(str::to_owned)
                 }
                 _ => g.locked_server(p).map(|(id, _)| id.to_owned()),
@@ -347,7 +347,8 @@ impl<'a> Projection<'a> {
             .as_ref()
             .map(|r| r.displayed_encounter())
             .filter(|r| r.ice == Some(p.uid));
-        if live.is_some() || p.rezzed && g.runner_state.primary_types.contains(&p.uid) {
+        if live.is_some() || p.rezzed && g.runner_state.turn_effects.primary_types.contains(&p.uid)
+        {
             card.ice_types = Some(
                 ["barrier", "code gate", "sentry"]
                     .into_iter()
@@ -484,13 +485,14 @@ impl Projection<'_> {
             identity_held: self.holdings(&p.identity, Zone::Identity).collect(),
             identity_counters: self.counters(&p.identity),
             identity_used: self.uses(&p.identity),
-            encountered: owner == Runner && g.runner_state.encountered,
+            encountered: owner == Runner && g.runner_state.this_turn.encounter_count > 0,
             opening_extras: if owner == Runner && self.seat == owner {
                 g.runner_state.opening_extras.clone()
             } else {
                 Vec::new()
             },
-            net_selection_used: owner.is_corp() && g.runner_state.suffered_net == Some(g.serial),
+            net_selection_used: owner.is_corp()
+                && g.runner_state.this_turn.suffered_net == Some(g.serial),
             face: p.identity.face,
             limit: g.hand_limit(owner) as i64,
             scored: p.scored.iter().map(|q| self.observed(q, zone)).collect(),
@@ -528,7 +530,7 @@ impl Projection<'_> {
             Corp => {
                 if self.seat == Corp
                     && g.active == Corp
-                    && let Some(history) = &g.repeats
+                    && let Some(history) = &g.this_turn.repeats
                 {
                     use crate::corp::history::Repeat;
                     stats.distinct_actions =
@@ -539,54 +541,54 @@ impl Projection<'_> {
                             install: history.contains(&Repeat::Install),
                             advance: history.contains(&Repeat::Advance),
                             operation: history.contains(&Repeat::Play),
-                            restricted: g.distinct_action_from.is_some(),
+                            restricted: g.this_turn.distinct_action_from.is_some(),
                         });
                 }
                 stats.bad_pub = g.bad_pub.into();
-                stats.scored_this_turn = g.scored_points.into();
-                stats.installed_hq = self.seat == Corp && g.installed_hq;
+                stats.scored_this_turn = g.this_turn.scored_points.into();
+                stats.installed_hq = self.seat == Corp && g.this_turn.installed_hq;
                 stats.installed_any = self.seat == Corp && g.corp_installed_this_turn();
                 stats.last_successful_run =
-                    self.seat == Corp && g.active == Corp && g.successful_last_turn;
+                    self.seat == Corp && g.active == Corp && g.last_runner.succeeded();
             }
             Runner => {
-                stats.ran_this_turn = g.active == Runner && !g.ran.is_empty();
-                stats.passage.trashed_own = g.runner_state.trashed_own == Some(g.serial);
+                stats.ran_this_turn = g.active == Runner && !g.this_turn.ran.is_empty();
+                stats.passage.trashed_own = g.runner_state.this_turn.trashed_own == Some(g.serial);
                 stats.passage.first_boost = if !g.extends_first_increase() {
                     FirstBoost::Absent
-                } else if g.runner_state.increased_breaker {
+                } else if g.runner_state.this_turn.increased_breaker {
                     FirstBoost::Used
                 } else {
                     FirstBoost::Available
                 };
-                stats.passage.trashed_corp = g.trashed_corp_this_turn;
+                stats.passage.trashed_corp = g.this_turn.trashed_corp;
                 stats.passage.outside_trash_cost = g
                     .runner_sources_in(g.runner.hand.len(), std::iter::empty())
                     .map(|(_, changes)| changes.trash_cost)
                     .sum();
                 stats.passage.first_action_run = g.active == Runner
                     && if g.run.is_some() {
-                        g.first_action_open && g.active_run().is_some()
+                        g.this_turn.first_action_open && g.active_run().is_some()
                     } else {
-                        !g.acted
+                        !g.this_turn.acted
                     };
                 stats.trash_resource_price = Some(g.trash_resource_price().into());
-                stats.successful_run = g.active == Runner && !g.successful.is_empty();
+                stats.successful_run = g.active == Runner && !g.this_turn.successful.is_empty();
                 stats.prices = crate::runner::RunnerPrices::observe(g);
                 stats.trashable_access = g.trashable_access_visible_to(self.seat);
                 if g.active == Runner || g.run.is_some() {
-                    stats.passage.breached_hq = g.breached.iter().any(|s| s == "hq");
+                    stats.passage.breached_hq = g.this_turn.breached.iter().any(|s| s == "hq");
                     stats.passage.next_pile_access = g.next_pile_access();
-                    stats.passage.turn_pile_access = g.central_extra_access;
+                    stats.passage.turn_pile_access = g.turn_effects.central_extra_access;
                 }
                 if self.seat == Runner {
                     stats.remove_tag_price = Some(g.remove_tag_price().into());
                     stats.basic_draw_rewards = runner::basic_draw_rewards(g);
                     let limit = g.runner_draw_limit();
                     stats.draw_limit = (limit != usize::MAX).then_some(limit);
-                    stats.passage.ice_rezzed = g.runner_state.ice_rezzed;
+                    stats.passage.ice_rezzed = g.runner_state.this_turn.rezzed_ice.any();
                     stats.passage.outer_ice_block =
-                        g.runner_state.outer_ice_block == Some(g.serial);
+                        g.runner_state.turn_effects.outer_ice_block == Some(g.serial);
                     stats.passage.ice_modifiers = g
                         .rig_ice_modifiers()
                         .chain(g.corp_ice_modifiers().map(|(p, term)| (p, None, term)))
@@ -617,7 +619,7 @@ impl Projection<'_> {
                 stats.additional_tags = g.additional_tags().into();
                 stats.always_tagged = g.always_tagged();
                 stats.link = runner::link(g).into();
-                stats.stolen_last_turn = g.last_stolen_points.into();
+                stats.stolen_last_turn = g.last_runner.stolen_points.into();
                 stats.stolen_from.clone_from(&g.observed.stolen_from);
                 let (used, limit) = runner::memory::visible(self);
                 stats.memory = used.into();
@@ -981,7 +983,7 @@ impl Game {
         let central_runs = if seat == Runner && self.active == Runner && self.heist.is_none() {
             ["hq", "rd", "archives"]
                 .into_iter()
-                .filter(|k| self.successful.servers().iter().any(|s| s == *k))
+                .filter(|k| self.this_turn.successful.servers().iter().any(|s| s == *k))
                 .map(String::from)
                 .collect()
         } else {
@@ -1016,6 +1018,7 @@ impl Game {
         let mut observation = Observation {
             pool: PublicPool::observe(self),
             restrictions: simulation::restrictions(self),
+            continuation: simulation::Continuation::observe(self, seat, &runner.passage),
             reveals,
             run_events,
             run_event_count,
@@ -1057,7 +1060,7 @@ impl Game {
             window: self.window(),
             corp: b.player_stats(Corp),
             runner,
-            damage_attempts: self.runner_state.damage_attempts,
+            damage_attempts: self.runner_state.this_turn.damage_attempts,
             hand: b.own_hand(),
             rig: b.installations(b.rig()),
             servers: self
@@ -1072,7 +1075,7 @@ impl Game {
                         .filter(|(id, _)| id == &s.id)
                         .map(|(_, source)| source.print)
                         .collect(),
-                    marked: self.runner_state.mark.as_ref() == Some(&s.id),
+                    marked: self.runner_state.this_turn.mark.as_ref() == Some(&s.id),
                     root: b.installations(s.root.iter()),
                     ice: s.ice.iter().map(|p| b.ice_slot(p, installed(p))).collect(),
                 })

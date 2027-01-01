@@ -66,6 +66,7 @@ fn mark(p: &mut Pilot, server: &str) {
         .uid;
     p.game
         .runner_state
+        .turn_effects
         .chosen_breach
         .push((uid, server.into(), p.game.serial));
 }
@@ -1392,7 +1393,14 @@ fn hard_keeps_its_clicks_at_eli_for_empty_hq_or_a_single_access_covered_by_seidr
         assert_eq!(p.game.runner.clicks, 3);
         settle(&mut p);
         assert_eq!(p.game.runner.clicks, 3, "{site}");
-        assert!(!p.game.successful.servers().iter().any(|s| s == site));
+        assert!(
+            !p.game
+                .this_turn
+                .successful
+                .servers()
+                .iter()
+                .any(|s| s == site)
+        );
         assert!(p.game.corp.discard.iter().any(|card| card.uid == ipo));
     }
 }

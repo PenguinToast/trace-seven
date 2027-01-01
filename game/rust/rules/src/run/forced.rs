@@ -479,12 +479,13 @@ pub(crate) fn encounter_copy(g: &mut Game, uid: Uid) -> Result<()> {
     }
     // Physical pieces are allocated from zero up. Allocate the temporary
     // objects downwards, uniquely even across nested encounters this turn.
-    let temporary = Uid::MAX - u32::from(g.runner_state.encounter_count);
+    let temporary = Uid::MAX - u32::from(g.runner_state.this_turn.encounter_count);
     if g.piece(temporary).is_some() {
         return Err("Encounter limit reached");
     }
     let mut copy = Piece::issued(temporary, source.id);
-    copy.handle = crate::state::encounter_handle(g.serial, g.runner_state.encounter_count);
+    copy.handle =
+        crate::state::encounter_handle(g.serial, g.runner_state.this_turn.encounter_count);
     copy.rezzed = true;
     let copy = Box::new(EncounterCopy {
         face: copy,

@@ -80,7 +80,7 @@ fn ob_replaces_depleted_envelopment_behind_the_runner() {
             .count(),
         1
     );
-    assert!(!g.successful.is_empty());
+    assert!(!g.this_turn.successful.is_empty());
 }
 
 #[test]
@@ -112,7 +112,7 @@ fn zato_declares_the_row_before_airblade_prevents_its_encounter_ability() {
     assert_eq!(order, ["target", "prevent"]);
     assert_eq!(piece(&g, air).power, 2);
     assert!(piece(&g, ice).rezzed);
-    assert!(g.successful.is_empty());
+    assert!(g.this_turn.successful.is_empty());
 }
 
 #[test]
@@ -318,7 +318,7 @@ fn mic_interrupts_after_the_end_the_run_break_before_envelopment_can_trash_itsel
         interrupted = true;
         Some(a)
     });
-    assert!(interrupted && g.successful.is_empty());
+    assert!(interrupted && g.this_turn.successful.is_empty());
     assert!(has(&g.corp.discard, mic));
     assert!(piece(&g, ice).rezzed);
 }
@@ -601,7 +601,7 @@ fn sipa_counts_only_the_first_fresh_fully_broken_outermost_ice_across_servers() 
     grip(&mut g, 2);
     approach(&mut g, "hq");
     pass(&mut g);
-    assert_ne!(g.runner_state.broke_outer, Some(g.serial));
+    assert_ne!(g.runner_state.this_turn.broke_outer, Some(g.serial));
     assert_eq!(remote(&g, first), "hq");
     assert_eq!(remote(&g, second), "rd");
 }

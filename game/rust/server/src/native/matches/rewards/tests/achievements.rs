@@ -115,7 +115,7 @@ fn a_last_card_gamble_earns_two_independent_goals_after_three_centrals() {
     }
     for i in 0..3 {
         let mut changed = prior.clone();
-        changed.successful = ["hq", "rd"].map(String::from).into();
+        changed.this_turn.successful = ["hq", "rd"].map(String::from).into();
         match i {
             0 => changed.runner.credits = 6,
             1 => changed.runner.clicks = 2,
@@ -285,7 +285,7 @@ fn only_the_third_jeitinho_wins_and_the_deciding_score_owns_both_result_links() 
             g.runner.scored.push(card);
         }
         rig(&mut g, "jeitinho");
-        g.successful = ["hq", "rd", "archives"].map(String::from).into();
+        g.this_turn.successful = ["hq", "rd", "archives"].map(String::from).into();
         g.runner.clicks = 0;
         g.begin_recording();
         let before = Progress::capture(&g);

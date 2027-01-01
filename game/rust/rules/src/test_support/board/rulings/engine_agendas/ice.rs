@@ -275,7 +275,7 @@ fn rasmin_taxes_a_pass_and_sisters_can_hide_an_unrezzed_card_before_access() {
             finish(&mut b);
         }
         assert_eq!(b.game.runner.credits, before - i16::from(payment));
-        assert_eq!(b.game.successful.is_empty(), !payment);
+        assert_eq!(b.game.this_turn.successful.is_empty(), !payment);
         assert_eq!(installed(&b, prize), !hide);
         assert_eq!(b.game.corp.deck[0].uid == prize, hide);
     }

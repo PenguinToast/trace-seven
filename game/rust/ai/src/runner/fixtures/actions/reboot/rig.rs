@@ -304,7 +304,7 @@ fn a_third_central_success_requires_one_cover_card() {
     let cover = p.game.runner.deck.remove(0);
     p.game.runner.hand.push(cover);
     assert!(decide(&p, |x| x.run("rd", 0)) > 0);
-    p.game.successful.push("hq".to_string());
+    p.game.this_turn.successful.push("hq".to_string());
     assert!(!decide(&p, |x| x.damage_at_success("rd", 0)));
 }
 

@@ -262,7 +262,7 @@ fn compile_can_decline_after_looking_but_cannot_bypass_an_ice_wall() {
     );
     assert!(has(&b.game.runner.deck, t));
     assert!(b.game.rig.is_empty());
-    assert!(b.game.successful.is_empty());
+    assert!(b.game.this_turn.successful.is_empty());
 }
 
 #[test]
@@ -331,7 +331,7 @@ fn declining_the_only_stack_target_keeps_it_there_during_the_successful_breach()
         assert!(b.installs.is_empty());
         assert!(has(&b.game.runner.deck, p));
         assert_eq!(b.accesses, ["hq"]);
-        assert_eq!(b.game.successful.len(), 1);
+        assert_eq!(b.game.this_turn.successful.len(), 1);
     }
 }
 
@@ -352,7 +352,7 @@ fn failed_search_does_not_grant_an_install_or_run_and_preserves_the_prior_trash(
         }
         b.finish_script(print, &[Mode("decline")], &[]);
         assert!(has(&b.game.runner.deck, p));
-        assert!(b.game.ran.is_empty());
+        assert!(b.game.this_turn.ran.is_empty());
         assert_eq!(b.game.runner.credits, 30 - cost(print));
         if let Some(uid) = trash {
             assert!(has(&b.game.runner.discard, uid));

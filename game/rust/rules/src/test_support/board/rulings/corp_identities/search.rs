@@ -301,7 +301,7 @@ fn the_replacement_for_an_encountered_copy_is_outside_the_runner() {
     start_run(&mut b, "rd");
     resolve(&mut b, |b, a| find(b, a, next, "rd"));
     assert!(piece(&b, next).rezzed);
-    assert_eq!(b.game.runner_state.encounter_count, 1);
+    assert_eq!(b.game.runner_state.this_turn.encounter_count, 1);
 }
 
 #[test]

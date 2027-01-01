@@ -71,10 +71,10 @@ fn a_prevented_end_does_not_spend_shred_on_the_first_of_two_walls() {
             break;
         }
         if b.game.side == Corp && b.game.prompt.is_some_and(|p| p.source == event) {
-            assert_eq!(b.game.runner_state.encounter_count, 2);
+            assert_eq!(b.game.runner_state.this_turn.encounter_count, 2);
             questions += 1;
             exact(&mut b, Action::Answer(false));
-        } else if b.game.runner_state.encounter_count == 1 {
+        } else if b.game.runner_state.this_turn.encounter_count == 1 {
             step(&mut b, &[Card(banner), Branch(true)]);
         } else {
             step(&mut b, &[Site("hq")]);
@@ -144,7 +144,7 @@ fn humanoid_can_play_petty_cash_during_the_first_action_but_never_afterwards() {
     assert!(has(&b.game.corp.discard, op));
     assert_eq!(b.game.corp.credits, 26);
     let second = hand(&mut b, "petty_cash");
-    assert!(b.game.acted && !playable(&b, second));
+    assert!(b.game.this_turn.acted && !playable(&b, second));
 }
 
 // Elevation:286
@@ -157,18 +157,18 @@ fn archives_cash_is_removed_without_hitting_archives_and_counts_as_its_own_actio
     live(&mut b, "wage_workers", "new");
     let next = hand(&mut b, "hedge_fund");
     grip(&mut b, "hedge_fund", 2);
-    b.game.repeats = Some(Vec::new());
-    b.game.added_archives = false;
+    b.game.this_turn.repeats = Some(Vec::new());
+    b.game.this_turn.added_archives = false;
     complete(&mut b, &[]);
     play(&mut b, op);
     complete(&mut b, &[]);
-    assert!(!b.game.added_archives);
+    assert!(!b.game.this_turn.added_archives);
     assert!(has(&b.game.corp.removed, op));
     assert!(!has(&b.game.corp.resolving, op));
     play(&mut b, next);
     complete(&mut b, &[]);
     assert!(matches!(
-        b.game.repeats.as_deref(),
+        b.game.this_turn.repeats.as_deref(),
         Some([Repeat::Archive(_), Repeat::Play])
     ));
 }

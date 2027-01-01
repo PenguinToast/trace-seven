@@ -130,7 +130,7 @@ fn fraud_counts_tag_events_even_after_removal_and_waits_for_the_corp_reward() {
     g.settle().unwrap();
     g.apply(Answer(true)).unwrap();
     g.runner.tags = 0;
-    g.received_tag = false;
+    g.this_turn.received_tag = false;
     scored(&mut g, "tomorrows_headline", "remote1");
     assert_eq!(g.winner, None);
     assert_eq!(progress(&g), Progress::Fraud(4, 1));

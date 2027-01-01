@@ -383,6 +383,6 @@ fn declarations_keep_a_stop_out_of_the_visible_rigs_reach() {
         assert_eq!(end.effect.end, Some("run"));
         assert!(dormant.iter().all(|r| r.effect.safe_to_fire));
         t.ai_both_until(32, |t| t.game.run.is_none());
-        assert!(t.game.successful.is_empty());
+        assert!(t.game.this_turn.successful.is_empty());
     }
 }

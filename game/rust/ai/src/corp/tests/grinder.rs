@@ -45,7 +45,7 @@ fn three_clicks_and_three_credits_fund_the_remaining_advance_the_hit_and_one_qua
         }
         let emp = t.add("neural_emp");
         t.add("genetics_pavilion");
-        t.game.ran_last_turn = true;
+        t.game.last_runner.attempted = true;
         t.game.corp.credits = 3;
         t.turn(3);
         assert_eq!(t.game.winner, Some(Corp));
@@ -113,7 +113,7 @@ fn a_selectable_nonlethal_hit_must_leave_the_winning_hq_prize_defended() {
         t.put("enigma", "hq");
         t.add("global_food_initiative");
         let hit = t.add("neural_emp");
-        t.game.ran_last_turn = true;
+        t.game.last_runner.attempted = true;
         t.game.runner.points = 5;
         for _ in 0..3 {
             t.add("sure_gamble");
@@ -135,7 +135,7 @@ fn a_selectable_nonlethal_hit_must_leave_the_winning_hq_prize_defended() {
 #[test]
 fn a_non_prison_deck_funds_two_taxed_resource_attacks_through_a_sacrifice() {
     let mut t = office("nbn_making_news");
-    t.game.successful.push("rd".to_owned());
+    t.game.this_turn.successful.push("rd".to_owned());
     let leak = t.rig("data_leak_reversal");
     let guard = t.rig("fall_guy");
     t.rig("wireless_net_pavilion");
@@ -181,7 +181,7 @@ fn remove_the_missing_fracter_before_an_installed_recovery_can_reinstall_it() {
     t.game.runner.discard.push(heap);
     t.add("neural_emp");
     t.add("ark_lockdown");
-    t.game.ran_last_turn = true;
+    t.game.last_runner.attempted = true;
     t.opponent = pool(&[
         ("corroder", 1),
         ("gordian_blade", 1),
@@ -249,7 +249,7 @@ fn without_a_follow_up_remove_income_instead_of_enabling_drawing_or_heap_install
 #[test]
 fn reserve_a_nonlethal_repeat_for_the_next_selectable_damage_turn() {
     let mut t = chronos();
-    t.game.ran_last_turn = true;
+    t.game.last_runner.attempted = true;
     t.add("neural_emp");
     t.add("neural_emp");
     for _ in 0..3 {
@@ -287,7 +287,7 @@ fn spend_the_conditional_net_hit_when_it_also_depletes_the_stack() {
     let mut t = Office::standard();
     t.identity("jinteki_potential_unleashed");
     t.game.corp.clicks = 1;
-    t.game.ran_last_turn = true;
+    t.game.last_runner.attempted = true;
     let shot = t.add("neural_emp");
     for _ in 0..3 {
         t.add("sure_gamble");
@@ -314,7 +314,7 @@ fn remove_repeatable_mill_before_scoring_if_it_denies_the_next_mandatory_draw() 
         t.game.corp.deck.truncate(size);
         t.game.corp.credits = 7;
         t.game.corp.clicks = 3;
-        t.game.successful.push("rd".to_owned());
+        t.game.this_turn.successful.push("rd".to_owned());
         t.rig("data_leak_reversal");
         t.game.runner.tags = 1;
         t.add("hostile_takeover");

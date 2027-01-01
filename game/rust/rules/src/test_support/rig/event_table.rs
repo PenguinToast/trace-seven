@@ -23,7 +23,7 @@ impl Table {
     }
     pub(super) fn all_centrals(&mut self) {
         for site in ["hq", "rd", "archives"] {
-            self.b.game.successful.push(site.into());
+            self.b.game.this_turn.successful.push(site.into());
         }
     }
     pub(super) fn stack_top(&mut self, print: &str) -> Uid {

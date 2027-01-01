@@ -132,6 +132,7 @@ fn an_early_assignment_applies_only_after_refills_and_opposing_priority() {
     assert!(
         !t.state()
             .runner_state
+            .turn_effects
             .assignments
             .iter()
             .any(|a| a.source == source)
@@ -141,6 +142,7 @@ fn an_early_assignment_applies_only_after_refills_and_opposing_priority() {
     assert!(
         t.state()
             .runner_state
+            .turn_effects
             .assignments
             .iter()
             .any(|a| a.source == source && a.site == "rd" && !a.spent)

@@ -139,7 +139,7 @@ fn printed_interfaces_check_strength_subtype_funds_and_the_size_of_one_activatio
             if design == "vamadeva" { 1 } else { 5 },
         );
         match design {
-            "tunnel_vision" => c.b.game.runner_state.mark = Some("hq".into()),
+            "tunnel_vision" => c.b.game.runner_state.this_turn.mark = Some("hq".into()),
             "ika" | "knight" => edit(&mut c.b, c.source).host = Some(c.ice),
             "sadyojata" => c.subtypes(&["barrier", "sentry", "code gate"]),
             "umbrella" => {
@@ -241,7 +241,7 @@ fn panchatantra_needs_a_distinct_third_subtype_to_enable_the_break() {
         }
         assert!(chose && g.run.is_none());
         assert_eq!(g.runner.credits, if broken { 29 } else { 30 });
-        assert_eq!(g.successful.servers() == ["hq"], broken);
+        assert_eq!(g.this_turn.successful.servers() == ["hq"], broken);
         assert!(!g.ice_has_type(g.piece(ice).unwrap(), "bioroid"));
     }
 }
@@ -693,7 +693,7 @@ fn invalidated_targets_block_both_manual_and_complete_breaks() {
     ] {
         let mut c = encounter(print, kind, 5);
         match print {
-            "tunnel_vision" => c.b.game.runner_state.mark = Some("rd".into()),
+            "tunnel_vision" => c.b.game.runner_state.this_turn.mark = Some("rd".into()),
             "cyber_cypher" => c.b.game.run.as_mut().unwrap().server = "rd".into(),
             "ika" | "knight" | "living_mural" => {
                 let host = live(&mut c.b, "ice_wall", "rd");

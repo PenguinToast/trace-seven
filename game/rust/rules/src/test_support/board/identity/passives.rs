@@ -130,7 +130,7 @@ fn even_a_failed_central_run_unlocks_replicating_perfection_remotes() {
     assert!(!b.game.actions().contains(&Action::Run("remote1".into())));
     run_at(&mut b, "hq");
     ready(&mut b, Runner);
-    assert!(b.game.successful.is_empty());
+    assert!(b.game.this_turn.successful.is_empty());
     run_at(&mut b, "remote1");
     ready(&mut b, Runner);
     assert_eq!(b.game.runner.points, 2);
@@ -452,7 +452,7 @@ fn nisei_refunds_one_after_snowflake_reveals_the_psi_bids() {
     run_at(&mut b, "hq");
     bids(&mut b, 2, 0);
     assert_eq!(b.game.corp.credits, bank - 1);
-    assert!(b.game.successful.is_empty());
+    assert!(b.game.this_turn.successful.is_empty());
 }
 
 #[test]
@@ -520,11 +520,11 @@ fn kit_allows_a_decoder_to_break_only_the_first_barrier_encounter() {
     encounter_hq(&mut b);
     b.choose(decoder);
     ready(&mut b, Runner);
-    assert_eq!(b.game.successful.servers(), ["hq"]);
+    assert_eq!(b.game.this_turn.successful.servers(), ["hq"]);
     encounter_hq(&mut b);
     assert!(!b.offers().iter().any(decoder));
     ready(&mut b, Runner);
-    assert_eq!(b.game.successful.len(), 1);
+    assert_eq!(b.game.this_turn.successful.len(), 1);
 }
 
 #[test]
@@ -571,7 +571,7 @@ fn jesminder_cannot_pay_a_prevented_funhouse_tag_to_continue() {
     run_at(&mut b, "hq");
     ready(&mut b, Runner);
     assert_eq!(b.game.runner.tags, 0);
-    assert!(b.game.successful.is_empty());
+    assert!(b.game.this_turn.successful.is_empty());
 }
 
 #[test]

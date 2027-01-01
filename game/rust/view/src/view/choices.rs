@@ -7,7 +7,7 @@ pub(super) fn project(g: &Game, seat: Side) -> Option<Value> {
     next_access(g, &mut choices);
     run_instructions(g, &mut choices);
     ice_types(g, &mut choices);
-    for &source in &g.printed_ice_locks {
+    for &source in &g.turn_effects.printed_ice_locks {
         if let Some(lock) = definition(source.print).and_then(|d| d.ice?.paid_lock) {
             choices.push(json!({"source":g.journal_handle(source), "id":source.print,
                 "valueMessage":msg(lock.label).fields, "effectMessage":msg(lock.effect).fields}));
@@ -24,7 +24,7 @@ pub(super) fn project(g: &Game, seat: Side) -> Option<Value> {
 }
 
 fn next_access(g: &Game, choices: &mut Vec<Value>) {
-    for &(uid, turn, _) in &g.runner_state.next_main_access {
+    for &(uid, turn, _) in &g.runner_state.turn_effects.next_main_access {
         if turn == g.serial
             && let Some(p) = g.piece(uid)
         {

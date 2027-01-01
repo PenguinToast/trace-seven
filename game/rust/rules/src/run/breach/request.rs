@@ -82,10 +82,10 @@ fn a_saved_breach_returns_once_after_its_granting_card_leaves() {
     assert!(g.has_window_terms());
     let leave = Action::Encounter(Choice::Leave);
     g.apply(leave.clone()).unwrap();
-    assert_eq!(g.breached, ["rd", "hq"]);
+    assert_eq!(g.this_turn.breached, ["rd", "hq"]);
     assert!(g.corp.hand.iter().any(|p| Some(p.uid) == g.accessed_card()));
     let mut g = restore(&g);
     g.apply(leave).unwrap();
     assert!(g.run.is_none());
-    assert_eq!(g.breached, ["rd", "hq"]);
+    assert_eq!(g.this_turn.breached, ["rd", "hq"]);
 }

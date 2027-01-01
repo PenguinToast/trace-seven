@@ -88,7 +88,7 @@ fn refusing_the_turn_start_offer_preserves_both_piles_the_rig_and_clicks() {
             (30, 30, 4),
             "{name}"
         );
-        assert!(b.game.ran.is_empty());
+        assert!(b.game.this_turn.ran.is_empty());
         assert_eq!(b.game.runner.deck[0].uid, card);
         assert!(installed(&b, p) && installed(&b, imp));
         assert!(has(&b.game.runner.discard, heap));
@@ -293,7 +293,7 @@ fn turn_end_can_leave_the_heap_and_rig_alone_after_three_successes() {
             rig(&mut b, name)
         };
         for site in ["hq", "rd", "archives"] {
-            b.game.successful.push(site.into());
+            b.game.this_turn.successful.push(site.into());
         }
         ending(&mut b);
         order_listeners(&mut b);
@@ -480,7 +480,7 @@ fn sabotage_can_spend_an_hq_card_then_split_between_both_zones() {
     let mut b = table();
     hand(&mut b, "sure_gamble");
     rig(&mut b, "marrow");
-    b.game.successful.push("hq".into());
+    b.game.this_turn.successful.push("hq".into());
     let bomb = rig(&mut b, "time_bomb");
     let a = hand(&mut b, "project_atlas");
     let c = hand(&mut b, "hostile_takeover");

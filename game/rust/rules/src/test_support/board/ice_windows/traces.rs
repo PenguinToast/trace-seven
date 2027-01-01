@@ -86,7 +86,7 @@ fn winning_each_trace_and_tying_it_at_printed_strength_have_distinct_effects() {
                     b.game.run.as_ref().unwrap().run_effects().access_penalty,
                     usize::from(win)
                 ),
-                "uroboros" => assert_eq!(b.game.runner_state.runs_blocked, win),
+                "uroboros" => assert_eq!(b.game.runner_state.turn_effects.runs_blocked, win),
                 _ => (),
             }
         }

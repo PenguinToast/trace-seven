@@ -80,7 +80,7 @@ fn myoshu_requires_scoring_an_agenda_installed_before_this_turn() {
 fn reprisal_accepts_stack_return_meat_or_core_damage_before_removal() {
     for print in ["threat_assessment", "wake_up_call", "riot_suppression"] {
         let mut b = fixture();
-        b.game.trashed_corp_last_turn = true;
+        b.game.last_runner.trashed_corp = true;
         b.game.corp.credits = 10;
         let target = install(&mut b, "kati_jones", "");
         let grip = b.game.runner.hand.len();
@@ -125,7 +125,7 @@ fn accepting_the_archives_offer_never_permits_jacking_out() {
         exact(&mut b, Action::Continue);
     }
     assert!(b.game.run.is_none());
-    assert_eq!(b.game.successful.servers(), ["archives"]);
+    assert_eq!(b.game.this_turn.successful.servers(), ["archives"]);
     assert!(has(&b.game.corp.discard, op));
     assert_eq!(b.game.corp.points, 0);
 }
@@ -157,7 +157,7 @@ fn paywall_rewards_each_success_even_at_the_same_server_but_not_a_failure() {
     runner(&mut b);
     b.run("hq");
     finish(&mut b);
-    assert!(b.game.successful.is_empty());
+    assert!(b.game.this_turn.successful.is_empty());
     assert_eq!(b.game.corp.credits, credits);
     for n in 1..=2 {
         b.run("archives");
@@ -227,12 +227,12 @@ fn cold_site_toll_scores_the_offer_on_a_decline_or_a_click_shortfall() {
         }
         finish(&mut b);
         if payment == "pay" {
-            assert_eq!(b.game.successful.servers(), ["archives"]);
+            assert_eq!(b.game.this_turn.successful.servers(), ["archives"]);
             assert_eq!(b.game.runner.credits, credits - 1);
             assert!(has(&b.game.corp.discard, op));
         } else {
             assert_eq!(b.game.runner.credits, credits);
-            assert!(b.game.ran.is_empty());
+            assert!(b.game.this_turn.ran.is_empty());
             assert!(has(&b.game.corp.scored, op));
             assert_eq!(b.game.corp.points, 1);
         }

@@ -399,7 +399,7 @@ fn runner_start_checks_the_top_cards_mark_grip_size_or_score_deficit() {
             assert!(has(&b.game.runner.discard, top[1]));
             assert!(has(&b.game.runner.hand, top[2]));
         } else if print.starts_with("nyusha") {
-            let mark = b.game.runner_state.mark.clone().unwrap();
+            let mark = b.game.runner_state.this_turn.mark.clone().unwrap();
             assert!(matches!(mark.as_str(), "archives" | "hq" | "rd"));
             b.run(&mark);
             success(&mut b, &mark);

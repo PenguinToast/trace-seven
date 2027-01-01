@@ -162,7 +162,7 @@ fn central_run_events_resolve_the_selected_server_and_its_own_rewards() {
                 t.put("pop_up_window", "rd", true);
             }
             t.event_with(&[Site(server)], &[Access("trash"), Mode("pay")]);
-            assert_eq!(t.b.game.successful.servers(), [server], "{print}");
+            assert_eq!(t.b.game.this_turn.successful.servers(), [server], "{print}");
             assert_eq!(
                 t.b.game.runner.points,
                 match print {
@@ -363,10 +363,10 @@ fn reprise_returns_an_agenda_to_hq_and_can_run_to_steal_it() {
         let mut t = Table::new("reprise");
         let p = t.put("project_atlas", "new", false);
         t.put("pad_campaign", "new", false);
-        t.b.game.stolen_this_turn = true;
+        t.b.game.this_turn.stole = true;
         t.event_with(&[Card(p), Answer(yes)], &[Site("hq")]);
         assert_eq!(t.b.game.runner.clicks, 5);
-        assert_eq!(t.b.game.ran.len(), usize::from(yes));
+        assert_eq!(t.b.game.this_turn.ran.len(), usize::from(yes));
         assert_eq!(stolen(&t, p), yes);
         assert_eq!(hq(&t, p), !yes);
         assert_eq!(t.b.game.runner.points, if yes { 2 } else { 0 });

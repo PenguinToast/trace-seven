@@ -71,7 +71,7 @@ fn nero_can_take_one_success_before_jacking_out_from_the_same_sentry() {
         through(&mut b, |b| b.game.actions().contains(&Action::Answer(true)));
         boolean(&mut b, jack);
         finish(&mut b);
-        assert_eq!(b.game.successful.servers(), ["rd"]);
+        assert_eq!(b.game.this_turn.successful.servers(), ["rd"]);
     }
 }
 
@@ -112,7 +112,7 @@ fn omar_redirects_success_and_the_theft_to_hq() {
     during(&mut b, |a| a["server"] == "hq" || a["mode"] == "hq");
     steal(&mut b);
     finish(&mut b);
-    assert_eq!(b.game.successful.servers(), ["hq"]);
+    assert_eq!(b.game.this_turn.successful.servers(), ["hq"]);
     assert!(has(&b.game.runner.scored, stolen));
     assert!(has(&b.game.corp.discard, untouched));
 }
@@ -228,7 +228,7 @@ fn passing_the_first_hq_opportunity_never_discloses_the_wall_on_rd() {
         through(&mut b, optional_prompt);
         identity::decline(&mut b);
         finish(&mut b);
-        assert_eq!(b.game.successful.servers(), ["hq"]);
+        assert_eq!(b.game.this_turn.successful.servers(), ["hq"]);
         assert_eq!(b.game.corp.hand.len(), 1);
         assert!(has(&b.game.runner.discard, first) && has(&b.game.runner.discard, second));
         assert_eq!(piece(&b, wall).advancement, 0);
@@ -344,7 +344,7 @@ fn thunderbolts_extra_subroutine_can_end_the_run_while_cleaver_stays_installed()
     identity::decline(&mut b);
     finish(&mut b);
     assert!(piece(&b, ice).rezzed);
-    assert!(b.game.successful.is_empty());
+    assert!(b.game.this_turn.successful.is_empty());
     assert!(installed(&b, prog));
     assert_eq!(b.game.runner.hand.len(), 2);
 }

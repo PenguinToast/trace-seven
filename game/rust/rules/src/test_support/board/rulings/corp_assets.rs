@@ -479,7 +479,7 @@ fn front_company_restricts_declarations_without_stopping_an_existing_run_redirec
     start_run(&mut b, "rd");
     b.game.run.as_mut().unwrap().server = server.clone();
     resolve(&mut b, |_, _| None);
-    assert!(b.game.successful.servers().contains(&server));
+    assert!(b.game.this_turn.successful.servers().contains(&server));
 }
 
 #[test]
@@ -529,7 +529,7 @@ fn humanoid_can_install_a_newly_drawn_card_and_still_play_a_first_action_operati
     for _ in 0..3 {
         top(&mut b, "palisade");
     }
-    b.game.installed_roots.clear();
+    b.game.this_turn.installed_roots.clear();
     finish(&mut b);
     roots::activate(&mut b, hr);
     resolve(&mut b, |b, a| {
@@ -589,13 +589,13 @@ fn plutus_exposes_the_rez_cost_and_removes_the_transaction_directly() {
     let hedge = roots::archived(&mut b, "hedge_fund");
     let pool = b.game.corp.credits;
     b.game.corp.clicks = 0;
-    b.game.added_archives = false;
+    b.game.this_turn.added_archives = false;
     turn_start(&mut b);
     resolve(&mut b, |b, a| card(b, a, hedge).or_else(|| accept(b)));
     assert_eq!(b.game.corp.credits, pool + 4);
     assert_eq!(b.game.corp.clicks, 0);
     assert!(has(&b.game.corp.removed, hedge));
-    assert!(!b.game.added_archives);
+    assert!(!b.game.this_turn.added_archives);
 }
 
 #[test]
@@ -609,7 +609,7 @@ fn synchrocyclotron_allows_a_first_double_with_a_single_click_left() {
     b.kind("credit");
     play_copy(&mut b, op);
     assert_eq!(b.game.corp.clicks, 0);
-    assert_eq!(b.game.played_double, Some(b.game.serial));
+    assert_eq!(b.game.this_turn.played_double, Some(b.game.serial));
 }
 
 #[test]
@@ -713,5 +713,5 @@ fn preventing_the_first_damage_does_not_allow_net_shield_to_prevent_the_next_hit
     roots::activate(&mut b, prana);
     assert!(b.game.prevention.is_none());
     assert_eq!(b.game.runner.hand.len(), 4);
-    assert_eq!(b.game.runner_state.damage_hits, 1);
+    assert_eq!(b.game.runner_state.this_turn.damage_hits, 1);
 }

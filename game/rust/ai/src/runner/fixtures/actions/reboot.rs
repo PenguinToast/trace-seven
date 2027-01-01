@@ -63,6 +63,7 @@ fn scored(p: &Pilot, uid: u32) -> bool {
 
 fn successful(p: &Pilot, site: &str) -> usize {
     p.game
+        .this_turn
         .successful
         .servers()
         .iter()

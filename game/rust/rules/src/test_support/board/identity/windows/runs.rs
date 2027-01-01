@@ -24,7 +24,7 @@ fn omar_records_the_diversion_instead_of_an_archives_success() {
                 .any(|a| a["server"] == central || a["mode"] == central)
         });
         destination(&mut b, central);
-        assert_eq!(b.game.successful.servers(), [central]);
+        assert_eq!(b.game.this_turn.successful.servers(), [central]);
     }
 }
 
@@ -262,7 +262,7 @@ fn ordering_inside_job_before_the_first_encounter_subtype_skips_only_the_grant()
         assert_eq!(b.game.actions(), [order(kit), order(job)]);
         assert!(!b.game.ice_has_type(b.game.piece(ice).unwrap(), "code gate"));
         exact(&mut b, order(if grant { kit } else { job }));
-        assert_eq!(b.game.runner_state.encounter_count, 1);
+        assert_eq!(b.game.runner_state.this_turn.encounter_count, 1);
         assert_eq!(
             b.game.ice_has_type(b.game.piece(ice).unwrap(), "code gate"),
             grant

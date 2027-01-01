@@ -264,7 +264,7 @@ fn a_mandatory_unaffordable_toll_ends_the_run_without_debit() {
     let mut t = Movement::early(pos, &[]);
     t.towards(false);
     t.step(Continue);
-    assert!(t.g().run.is_none() && t.g().successful.is_empty());
+    assert!(t.g().run.is_none() && t.g().this_turn.successful.is_empty());
     assert_eq!(t.g().runner.credits, 1);
 }
 

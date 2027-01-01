@@ -27,7 +27,8 @@ fn tennin_checks_last_turn_success_and_neotokyo_rewards_only_the_first_advanceme
     let agenda = install(&mut b, "hostile_takeover", &server);
     let before = b.game.corp.credits;
     for blocked in [true, false] {
-        b.game.successful_last_turn = blocked;
+        b.game.last_runner = Default::default();
+        b.game.last_runner.ensure_successes(usize::from(blocked));
         start_triggers(&mut b, &[Card(agenda), Branch(true), Answer(true)]);
         assert_eq!(piece(&b, agenda).advancement, i16::from(!blocked));
     }
@@ -149,7 +150,7 @@ fn cerebral_cast_allows_accepting_a_tag_instead_of_core_damage_after_winning_psi
     assert!(!playable(&b, op));
     cast(&mut b, "medical_research_fundraiser", &[]);
     assert_eq!(b.game.runner.credits, 8);
-    b.game.successful_last_turn = true;
+    b.game.last_runner.successful.ensure_total(1);
     play(&mut b, op);
     exact(&mut b, Action::Bid(1));
     complete(&mut b, &[Branch(true), Answer(true)]);

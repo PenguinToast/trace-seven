@@ -126,7 +126,7 @@ pub fn spent(g: &Game, print: PrintId) -> bool {
             .and_then(|d| d.system)
             .is_some_and(|d| matches!(d.threat, Threat::FirstSteal { .. }))
     {
-        return g.stolen_this_turn;
+        return g.this_turn.stole;
     }
     g.heist
         .as_ref()
@@ -197,7 +197,7 @@ pub(crate) fn run_start(g: &mut Game) -> Result<()> {
         .is_some_and(|p| p.id.card().is_run_event());
     // Use the opening pool even if an earlier system awards credits.
     let pool = g.runner.credits;
-    if g.ran.len() == 2 {
+    if g.this_turn.ran.len() == 2 {
         on_each(g, Corp, |g, p| {
             if let Threat::SecondRun(n) = p.text.threat
                 && claim(g, p, Limit::Ordinal).is_some()
@@ -337,9 +337,9 @@ pub(crate) fn collected(g: &mut Game, first_steal: bool) -> Result<()> {
 
 pub(super) fn breach(g: &mut Game, server: &str) -> Result<usize> {
     let mut extra = 0;
-    let repeated =
-        matches!(server, "hq" | "rd") && g.breached.iter().filter(|s| *s == server).count() == 1;
-    let different = g.breached.iter().any(|s| s != server);
+    let repeated = matches!(server, "hq" | "rd")
+        && g.this_turn.breached.iter().filter(|s| *s == server).count() == 1;
+    let different = g.this_turn.breached.iter().any(|s| s != server);
     on_each(g, Runner, |g, p| {
         let (limit, credits, accesses, clicks) = match p.text.boon {
             Boon::FirstBreach {
@@ -369,7 +369,7 @@ pub(super) fn breach(g: &mut Game, server: &str) -> Result<usize> {
 fn payout(g: &Game, threat: Threat) -> Option<i16> {
     Some(match threat {
         Threat::Unbreached(id, n) => {
-            if g.breached.iter().any(|s| s == id) {
+            if g.this_turn.breached.iter().any(|s| s == id) {
                 0
             } else {
                 n
@@ -383,7 +383,7 @@ fn payout(g: &Game, threat: Threat) -> Option<i16> {
             }
         }
         Threat::NoSuccess(n) => {
-            if g.successful.is_empty() {
+            if g.this_turn.successful.is_empty() {
                 n
             } else {
                 0
@@ -466,13 +466,15 @@ pub(super) fn system_view(g: &Game) -> SystemsView<'_> {
             out.runner.push(key);
             match p.text.boon {
                 Boon::DifferentServers(_) if !used => {
-                    out.express_server = g.breached.first().map(String::as_str);
+                    out.express_server = g.this_turn.breached.first().map(String::as_str);
                 }
                 Boon::RepeatCentral { .. } if !used => {
                     out.repeat_targets = Some(
                         ["hq", "rd"]
                             .into_iter()
-                            .filter(|&id| g.breached.iter().filter(|s| *s == id).count() == 1)
+                            .filter(|&id| {
+                                g.this_turn.breached.iter().filter(|s| *s == id).count() == 1
+                            })
                             .collect(),
                     );
                 }
@@ -619,7 +621,7 @@ mod tests {
 
     fn enter(g: &mut Game, server: &str) -> usize {
         let accesses = breach(g, server).unwrap();
-        g.breached.push(server.to_owned());
+        g.this_turn.breached.push(server.to_owned());
         accesses
     }
 
@@ -643,7 +645,7 @@ mod tests {
         assert_eq!(enter(&mut g, "archives"), 0);
         assert_eq!((g.runner.credits - before, g.runner.clicks), (5, 5));
         g.serial += 1;
-        g.breached.clear();
+        g.this_turn.breached.clear();
         assert_eq!(enter(&mut g, "hq"), 1);
     }
 

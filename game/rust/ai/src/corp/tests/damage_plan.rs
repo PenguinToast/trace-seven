@@ -238,8 +238,11 @@ fn recover_and_fund_a_measured_response_only_for_a_live_successful_run() {
         let mut t = setup(9, 0, 3, &[], 3);
         t.game.runner.points = 4;
         t.game.runner.credits = if in_hand { 14 } else { 6 };
-        t.game.ran_last_turn = successful;
-        t.game.successful_last_turn = successful;
+        t.game.last_runner.attempted = successful;
+        t.game
+            .last_runner
+            .successful
+            .ensure_total(usize::from(successful));
         let mut p = t.copy("the_basalt_spire");
         p.agenda = 1;
         p.faceup = true;
@@ -276,8 +279,7 @@ fn recover_and_fund_a_measured_response_only_for_a_live_successful_run() {
 fn terminal_tags_require_a_live_offer_a_reachable_price_and_a_payoff() {
     let oppo = |bank, threat, payoff: bool| {
         let mut t = setup(bank, 0, 0, &["oppo_research", "bladderwort"], 2);
-        t.game.trashed_corp_last_turn = true;
-        t.game.interference_last_turn = true;
+        t.game.last_runner.trashed_corp = true;
         if threat {
             let mut agenda = t.copy("send_a_message");
             agenda.faceup = true;
@@ -373,8 +375,7 @@ fn the_terminal_follow_up_must_force_more_draws_and_clears_than_available_clicks
             &["end_of_the_line", "end_of_the_line", "oppo_research"],
             2,
         );
-        t.game.trashed_corp_last_turn = live;
-        t.game.interference_last_turn = live;
+        t.game.last_runner.trashed_corp = live;
         if plasticity {
             t.rig("verbal_plasticity");
         }
@@ -514,7 +515,7 @@ fn keep_both_tags_until_the_second_hit_is_ready() {
 #[test]
 fn bank_the_one_tag_trace_for_two_qualifying_hits() {
     let mut t = setup(10, 0, 5, &["sea_source", "scorched_earth"], 2);
-    t.game.successful_last_turn = true;
+    t.game.last_runner.successful.ensure_total(1);
     t.game.runner.credits = 0;
     let tag = t.game.corp.hand[1].uid;
     *t.own.get_mut(&id("scorched_earth").unwrap()).unwrap() += 1;
@@ -536,7 +537,7 @@ fn the_pair_must_exhaust_prevention_before_it_can_exceed_the_grip() {
             &["measured_response", "measured_response", "hedge_fund"],
             2,
         );
-        t.game.successful_last_turn = true;
+        t.game.last_runner.successful.ensure_total(1);
         t.game.runner.points = 4;
         t.game.runner.credits = 0;
         let plate = t.rig("plascrete_carapace");
@@ -557,7 +558,7 @@ fn the_pair_must_exhaust_prevention_before_it_can_exceed_the_grip() {
 fn a_prevented_attempt_still_exhausts_first_hit_protection() {
     let mut t = setup(7, 0, 0, &["neural_emp", "neural_emp"], 2);
     t.rig("net_shield");
-    t.game.ran_last_turn = true;
+    t.game.last_runner.attempted = true;
     t.game.runner.credits = 2;
     t.choose(|a| a.kind == "play" && a.id == id("neural_emp").ok());
     t.apply(Action::Answer(true));
@@ -575,7 +576,7 @@ fn count_the_credit_defense_once_across_repeated_net_hits() {
     for (funds, grip, win) in [(2, 1, true), (3, 1, false), (3, 0, true), (6, 0, false)] {
         let mut t = setup(7, 0, grip, &["neural_emp", "neural_emp", "hedge_fund"], 2);
         t.rig("feedback_filter");
-        t.game.ran_last_turn = true;
+        t.game.last_runner.attempted = true;
         t.game.runner.credits = funds;
         assert_eq!(t.pick().id == id("neural_emp").ok(), win, "{funds}, {grip}");
     }
@@ -597,7 +598,10 @@ fn mix_a_post_run_hit_only_if_the_runner_cannot_buy_it_off() {
             &["end_of_the_line", "measured_response", "hedge_fund"],
             2,
         );
-        t.game.successful_last_turn = success;
+        t.game
+            .last_runner
+            .successful
+            .ensure_total(usize::from(success));
         t.game.runner.points = threat;
         t.game.runner.credits = cash;
         let plate = t.rig("plascrete_carapace");
@@ -707,7 +711,7 @@ fn scored_damage_bonus_changes_the_hit_but_not_the_buyout() {
         agenda.score_value = agenda.id.card().points;
         t.game.corp.points = agenda.score_value.unwrap();
         t.game.corp.scored.push(agenda);
-        t.game.successful_last_turn = true;
+        t.game.last_runner.successful.ensure_total(1);
         t.game.runner.points = 4;
         t.game.runner.credits = cash;
         assert_eq!(t.pick().id == id("measured_response").ok(), win);
@@ -748,7 +752,10 @@ fn a_known_draw_completes_the_post_run_pair_only_while_its_window_is_live() {
         (true, 8, 3, 9, false),
     ] {
         let mut t = setup(funded, 0, grip, &["measured_response"], 3);
-        t.game.successful_last_turn = success;
+        t.game
+            .last_runner
+            .successful
+            .ensure_total(usize::from(success));
         t.game.runner.points = 4;
         t.game.runner.credits = cash;
         let v = t.observe();
@@ -764,7 +771,7 @@ fn a_survivable_response_forces_a_costly_buyout_only_without_armor() {
         let mut t = setup(13, 0, 3, &["measured_response", "petty_cash"], 3);
         t.game.runner.points = 4;
         t.game.runner.credits = 13;
-        t.game.successful_last_turn = true;
+        t.game.last_runner.successful.ensure_total(1);
         if protected {
             t.rig("paparazzi");
         }
@@ -777,8 +784,8 @@ fn withdraw_the_missing_cash_before_playing_and_recovering_the_same_hit() {
     let mut t = setup(7, 0, 3, &["measured_response"], 3);
     t.game.runner.points = 4;
     t.game.runner.credits = 14;
-    t.game.ran_last_turn = true;
-    t.game.successful_last_turn = true;
+    t.game.last_runner.attempted = true;
+    t.game.last_runner.successful.ensure_total(1);
     let mut score = t.copy("the_basalt_spire");
     score.agenda = 1;
     score.faceup = true;

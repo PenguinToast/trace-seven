@@ -149,7 +149,7 @@ impl Commitment {
                 };
                 return vec![Task::AdvanceInstalled {
                     uid: copy(&progress["q"]),
-                    counters: rate(game.installed_hq),
+                    counters: rate(game.this_turn.installed_hq),
                 }];
             }
             Self::CashOut => {

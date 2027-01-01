@@ -260,7 +260,7 @@ fn john_and_grifter_observe_first_failures_successes_and_turn_end() {
     runner::turn_end(&mut g).unwrap();
     settle(&mut g);
     assert_eq!(g.runner.credits, before + 1);
-    g.successful.clear();
+    g.this_turn.successful.clear();
     runner::turn_end(&mut g).unwrap();
     settle(&mut g);
     assert!(has(&g.runner.discard, grifter));
@@ -283,7 +283,7 @@ fn false_echo_can_force_rez_and_copycat_redirects_inside_job_to_the_other_copy()
             .or_else(|| target(g, m, other))
             .or_else(|| yes(m))
     });
-    assert!(g.successful.servers().iter().any(|s| s == "rd"));
+    assert!(g.this_turn.successful.servers().iter().any(|s| s == "rd"));
     assert!(has(&g.runner.discard, cat));
 }
 
@@ -374,7 +374,7 @@ fn three_different_breach_replacements_still_fund_hemorrhage_and_quest_completed
     assert_eq!(g.corp.deck[0].uid, card);
     assert_eq!(piece(&g, virus).virus, 3);
     for server in ["hq", "rd", "archives"] {
-        assert!(!g.breached.iter().any(|s| s == server));
+        assert!(!g.this_turn.breached.iter().any(|s| s == server));
     }
     activate(&mut g, virus);
     play(&mut g, |g, m| target(g, m, hq));

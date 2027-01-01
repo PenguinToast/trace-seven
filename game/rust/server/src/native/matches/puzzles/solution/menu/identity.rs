@@ -179,7 +179,12 @@ impl Menu<'_> {
     }
 
     pub(in super::super) fn bind_subject(&self, step: &mut Step, i: usize) -> Option<()> {
-        if let Some(variant) = self.subject(step, i) {
+        let variant = if super::RECORD_CONTRACTS {
+            self.subject(step, i)
+        } else {
+            self.previous_subject(step, i)
+        };
+        if let Some(variant) = variant {
             step.variant = Some(variant);
         } else if step.rows().is_some() || self.requires_instruction(step, i) {
             // An invisible grant or unresolved row cannot be substituted
@@ -190,6 +195,41 @@ impl Menu<'_> {
     }
 
     pub(super) fn subject(&self, step: &Step, i: usize) -> Option<String> {
+        let previous = self.previous_subject(step, i);
+        // A script written with a narrower subject keeps that scope. A
+        // newer selector cannot fall back to it when the effect changes.
+        if step.variant.is_some() && step.variant == previous {
+            return previous;
+        }
+        let g = self.game.trusted_game();
+        let action = &self.actions()[i];
+        if self.seat.side == super::Side::Runner
+            && matches!(step.command, Command::Install { .. })
+            // A review request and an ice destination accompany the
+            // incoming quote. Rig hosting and completed replacement
+            // lists have their own placement price and selector.
+            && !matches!(
+                step.bundle,
+                Some(Selection::RigHost(_) | Selection::TrashInstalled(_))
+            )
+            && let Some(quote) = trace7_rules::runner::install_quote(g, action)
+        {
+            // A proposal and a final price can display the same number.
+            // Only the latter can authorize a charge, even when it is zero.
+            let charge = quote.charge();
+            if step.credits != charge.map(|(_, n)| n) || step.clicks.is_some() {
+                return None;
+            }
+            return selector(b"puzzle/runner-install/v2", (quote.quoted(), charge));
+        }
+        if let Some(activation) = g.recorded_activation(action) {
+            let contract = activation.portable(|uid| self.visible_print(&g.uid(uid)))?;
+            return selector(b"puzzle/activation/v2", (previous?, contract));
+        }
+        previous
+    }
+
+    fn previous_subject(&self, step: &Step, i: usize) -> Option<String> {
         if let Some(site) = super::central(self.game.trusted_game(), &self.actions()[i]) {
             return selector(b"puzzle/central/v1", site);
         }

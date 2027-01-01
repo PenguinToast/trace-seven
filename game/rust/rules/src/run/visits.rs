@@ -3,7 +3,7 @@
 //! server. All visits during play have a destination.
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Visits {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     servers: Vec<String>,
@@ -32,7 +32,8 @@ impl Visits {
         self.servers.clear();
         self.unspecified = 0;
     }
-    pub(crate) fn ensure_total(&mut self, count: usize) {
+    /// Apply an aggregate lower bound without inventing any destination.
+    pub fn ensure_total(&mut self, count: usize) {
         self.unspecified = self
             .unspecified
             .max(count.saturating_sub(self.servers.len()));

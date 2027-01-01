@@ -6,7 +6,7 @@ use trace7_live::manual::{CorpChoice, Kind};
 fn successful(layout: Value) -> Table {
     let mut t = Table::open(Corp, layout);
     let mut state = t.game.trusted_game().clone();
-    state.successful_last_turn = true;
+    state.last_runner.successful.ensure_total(1);
     t.game = ManualMatch::opened(state);
     t.timing.configure(&mut t.game);
     t.act("credit");

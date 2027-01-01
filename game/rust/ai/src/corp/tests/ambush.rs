@@ -98,7 +98,7 @@ fn posted_bounty_keeps_the_point_unless_the_tag_buys_a_funded_finish() {
 #[test]
 fn hangeki_selects_a_loaded_ambush_and_runner_concedes_to_survive() {
     let mut t = Office::standard();
-    t.game.trashed_corp_last_turn = true;
+    t.game.last_runner.trashed_corp = true;
     t.put("pad_campaign", "new");
     let trap = t.put("project_junebug", "new");
     t.game.piece_mut(trap).unwrap().advancement = 2;

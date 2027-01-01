@@ -78,7 +78,7 @@ fn a_blank_root_still_supplies_a_bioroid_to_pay_the_identity() {
             .or_else(|| card(b, a, bot))
     });
     assert!(has(&b.game.corp.discard, bot));
-    assert!(b.game.successful.is_empty() && b.game.run.is_none());
+    assert!(b.game.this_turn.successful.is_empty() && b.game.run.is_none());
 }
 
 #[test]
@@ -98,7 +98,14 @@ fn the_maintenance_redirect_is_after_the_last_identity_window() {
         );
         None
     });
-    assert!(b.game.successful.servers().iter().any(|s| s == "hq"));
+    assert!(
+        b.game
+            .this_turn
+            .successful
+            .servers()
+            .iter()
+            .any(|s| s == "hq")
+    );
 }
 
 #[test]

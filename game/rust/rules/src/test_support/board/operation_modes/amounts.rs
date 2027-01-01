@@ -120,7 +120,7 @@ fn scoring_locks_and_too_few_tags_leave_the_amount_open_and_ice_selectable() {
 #[test]
 fn focus_group_waits_for_the_grip_reveal_before_suggesting_the_reachable_requirement() {
     let mut b = fixture();
-    b.game.successful_last_turn = true;
+    b.game.last_runner.successful.ensure_total(1);
     let target = install(&mut b, "project_atlas", "new");
     b.game.piece_mut(target).unwrap().advancement = 1;
     for _ in 0..3 {

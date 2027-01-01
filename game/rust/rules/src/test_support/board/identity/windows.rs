@@ -50,6 +50,11 @@ fn revealed(b: &Board) -> Vec<crate::PrintId> {
 
 fn success(b: &mut Board, server: &str) {
     through(b, |b| {
-        b.game.successful.servers().iter().any(|s| s == server)
+        b.game
+            .this_turn
+            .successful
+            .servers()
+            .iter()
+            .any(|s| s == server)
     });
 }

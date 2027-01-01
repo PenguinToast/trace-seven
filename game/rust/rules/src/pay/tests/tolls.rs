@@ -78,7 +78,7 @@ fn event_funds_are_unavailable_before_initiation_and_refusal_does_not_reverse_pl
     assert_eq!(changes(&g), [-5]);
     assert_eq!(g.runner.credits, 1);
     assert_eq!(g.runner.clicks, 1);
-    assert!(g.ran.is_empty() && g.run.is_none());
+    assert!(g.this_turn.ran.is_empty() && g.run.is_none());
     assert!(g.runner.discard.iter().any(|p| p.uid == uid));
 }
 
@@ -93,7 +93,7 @@ fn the_run_event_blanks_an_identity_toll_only_while_resolving() {
     g.apply(play).unwrap();
     g.apply(Action::Runner(Run("hq".into()))).unwrap();
     assert_eq!(g.runner.credits, 0);
-    assert_eq!(g.ran.servers(), ["hq"]);
+    assert_eq!(g.this_turn.ran.servers(), ["hq"]);
     assert_eq!(fee(&g), 0);
     run::finish(&mut g).unwrap();
     g.settle().unwrap();
@@ -110,17 +110,17 @@ fn the_first_run_event_refund_can_cover_a_click_toll_after_its_play() {
     put(&mut g, "swift");
     g.runner.credits = 4;
     g.runner.clicks = 1;
-    g.runner_state.played_run = Some(g.serial);
+    g.runner_state.this_turn.played_run = Some(g.serial);
     assert!(g.offered_servers(&play).unwrap().is_empty());
     let terms = view::action(&g, &play);
     assert_eq!(terms["secondary"], true);
     assert!(!terms["playWarningMessage"].is_null());
-    g.runner_state.played_run = None;
+    g.runner_state.this_turn.played_run = None;
     assert_eq!(g.offered_servers(&play).unwrap(), ["hq"]);
     assert!(view::action(&g, &play)["playWarningMessage"].is_null());
     g.apply(play).unwrap();
     g.apply(Action::Runner(Confirm(true))).unwrap();
-    assert_eq!(g.ran.servers(), ["hq"]);
+    assert_eq!(g.this_turn.ran.servers(), ["hq"]);
     assert_eq!(g.runner.clicks, 0);
     assert_eq!(g.runner.credits, 0);
 }
@@ -140,7 +140,7 @@ fn an_event_only_balance_preserves_pool_money_but_cannot_pay_a_toll() {
         g.apply(Action::Funding(1)).unwrap();
     }
     g.apply(Action::Runner(Confirm(true))).unwrap();
-    assert_eq!(g.ran.servers(), ["hq"]);
+    assert_eq!(g.this_turn.ran.servers(), ["hq"]);
     assert_eq!(g.piece(companion).unwrap().credits, 0);
     assert_eq!(g.runner.credits, 0);
 }
@@ -151,14 +151,14 @@ fn a_first_companion_reward_can_fund_a_toll_before_the_run_starts() {
     loaded(&mut g, "mystic_maemi", 3);
     put(&mut g, "keiko");
     g.runner.credits = 0;
-    g.runner_state.companion = Some(g.serial);
+    g.runner_state.this_turn.companion = Some(g.serial);
     assert!(g.offered_servers(&play).unwrap().is_empty());
-    g.runner_state.companion = None;
+    g.runner_state.this_turn.companion = None;
     assert_eq!(g.offered_servers(&play).unwrap(), ["hq"]);
     g.apply(play).unwrap();
     assert_eq!(g.runner.credits, 1);
     g.apply(Action::Runner(Confirm(true))).unwrap();
-    assert_eq!(g.ran.servers(), ["hq"]);
+    assert_eq!(g.this_turn.ran.servers(), ["hq"]);
     assert_eq!(g.runner.credits, 0);
 }
 
@@ -196,7 +196,7 @@ fn the_picker_requotes_the_toll_after_a_manual_event_payment() {
     spend_pool
         .apply(Action::Runner(runner::Choice::Pass))
         .unwrap();
-    assert!(spend_pool.ran.is_empty() && spend_pool.run.is_none());
+    assert!(spend_pool.this_turn.ran.is_empty() && spend_pool.run.is_none());
     assert_eq!(spend_pool.piece(companion).unwrap().credits, 1);
 }
 
@@ -215,7 +215,7 @@ fn both_payment_observers_finish_before_the_suspended_toll() {
         assert_eq!(game.piece(bank).unwrap().power, 1);
         assert_eq!(game.runner.credits, 1);
         game.apply(Action::Runner(Confirm(true))).unwrap();
-        assert_eq!(game.ran.servers(), ["hq"]);
+        assert_eq!(game.this_turn.ran.servers(), ["hq"]);
         assert_eq!(game.runner.credits, 0);
     }
 }

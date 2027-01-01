@@ -65,7 +65,7 @@ fn installed(g: &mut Game, program: PrintId, ice: Uid) -> Uid {
             copy.faceup = true;
             g.hosted.push(copy);
         }
-        "tunnel_vision" => g.runner_state.mark = Some("hq".into()),
+        "tunnel_vision" => g.runner_state.this_turn.mark = Some("hq".into()),
         "baba_yaga" => {
             let target = put(g, "corroder", "");
             g.piece_mut(target).unwrap().host = Some(uid);

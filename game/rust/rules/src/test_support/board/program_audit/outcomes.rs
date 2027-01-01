@@ -228,7 +228,7 @@ fn a_self_trash_bypass_preserves_the_entire_grip_and_the_run() {
     run_to_end(g, "hq", |g| ability(g, p));
     assert_eq!(g.runner.hand.len(), 4);
     assert!(has(&g.runner.discard, p));
-    assert_eq!(g.successful.servers(), ["hq"]);
+    assert_eq!(g.this_turn.successful.servers(), ["hq"]);
 }
 
 #[test]
@@ -292,7 +292,7 @@ fn one_sabotage_each_turn_even_when_the_final_counter_empties_the_program() {
     for turn in 1..=3 {
         g.serial += 1;
         g.runner.clicks = 4;
-        g.successful = Default::default();
+        g.this_turn.successful = Default::default();
         for _ in 0..2 {
             run_to_end(g, "hq", |_| None);
             assert_eq!(g.corp.discard.len(), turn);
@@ -376,5 +376,5 @@ fn a_two_row_activation_cannot_be_repeated_on_the_next_ice() {
     assert!(checked_inner);
     assert_eq!(uses, 1);
     assert_eq!(g.runner.credits, 25);
-    assert_eq!(g.successful.servers(), ["hq"]);
+    assert_eq!(g.this_turn.successful.servers(), ["hq"]);
 }

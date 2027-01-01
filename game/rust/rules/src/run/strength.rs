@@ -432,19 +432,21 @@ fn evaluate(
     }
     let mut turn: i16 = g
         .runner_state
-        .turn_strength
+        .turn_effects
+        .strength
         .iter()
         .filter(|(uid, _)| *uid == card.uid)
         .map(|&(_, n)| n)
         .sum();
-    for &(uid, count) in &g.runner_state.turn_grip {
+    for &(uid, count) in &g.runner_state.turn_effects.grip {
         if uid == card.uid && g.attached_modifier(uid, Modifier::HostTurnPump) {
             turn = turn.saturating_add(count.saturating_mul(ctx.grip()));
         }
     }
     for pump in g
         .runner_state
-        .turn_pump
+        .turn_effects
+        .pumps
         .iter()
         .filter(|p| p.target == card.uid)
     {
@@ -460,7 +462,7 @@ fn evaluate(
         total += i32::from(pump.amount);
         observe(source, pump.amount);
     }
-    for grant in &g.power_boosts {
+    for grant in &g.turn_effects.power_boosts {
         turn = turn.saturating_add(grant.bonus(g, card.uid));
     }
     if turn != 0 {

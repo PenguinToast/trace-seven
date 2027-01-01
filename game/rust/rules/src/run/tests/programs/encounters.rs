@@ -88,7 +88,7 @@ fn severnius_uses_current_grip_rules_even_after_resuming_an_older_pool() {
         g.apply(Action::Runner(runner::Choice::Run("rd".into())))
             .unwrap();
         steal_from_rd(&mut g);
-        assert!(!g.successful.is_empty());
+        assert!(!g.this_turn.successful.is_empty());
         assert_eq!(g.runner.scored.len(), n);
     }
 }
@@ -120,7 +120,7 @@ fn a_breach_replacement_charges_for_all_tags_before_electing_fewer_individual_ac
     assert_eq!(g.runner.credits, 9);
     let mut g = restore(&g);
     g.apply(amount).unwrap();
-    assert!(g.breached.is_empty());
+    assert!(g.this_turn.breached.is_empty());
     let choices = g.actions();
     assert_eq!(
         choices,
@@ -133,7 +133,7 @@ fn a_breach_replacement_charges_for_all_tags_before_electing_fewer_individual_ac
     g.apply(Encounter(Choice::Root(uid))).unwrap();
     g.apply(Encounter(Choice::Leave)).unwrap();
     assert!(g.run.is_none());
-    assert!(g.breached.is_empty());
+    assert!(g.this_turn.breached.is_empty());
     assert_eq!(g.runner.credits, 9);
 }
 

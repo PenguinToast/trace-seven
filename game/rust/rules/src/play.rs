@@ -160,7 +160,7 @@ impl Position<'_> {
         };
         let opening = crate::run::Visits::default();
         let successful = match self {
-            Self::Live(g) => Some(&g.successful),
+            Self::Live(g) => Some(&g.this_turn.successful),
             Self::Event(_, EventWindow::AfterRuns(successful)) => Some(successful),
             Self::Event(
                 _,
@@ -174,11 +174,11 @@ impl Position<'_> {
         };
         Some(match c {
             Condition::BadPublicity => game?.effective_bad_pub() > 0,
-            Condition::StoleThisTurn => game?.stolen_this_turn,
-            Condition::ScoredThisTurn => game?.scored_this_turn,
-            Condition::ScoredOlderAgenda => game?.scored_older_agenda,
+            Condition::StoleThisTurn => game?.this_turn.stole,
+            Condition::ScoredThisTurn => game?.this_turn.scored,
+            Condition::ScoredOlderAgenda => game?.this_turn.scored_older_agenda,
             Condition::CardInRd => !game?.corp.deck.is_empty(),
-            Condition::RezzedIce => game?.servers.iter().any(|s| s.ice.iter().any(|p| p.rezzed)),
+            Condition::RezzedIce => game?.payable_ice().next().is_some(),
             Condition::NoScoreLastTurn => !game?.runner_state.last_corp_score,
             Condition::InstalledSubtype(subtype, _) => game?
                 .rig
@@ -203,7 +203,7 @@ impl Position<'_> {
             Condition::AccessedLastTurn => {
                 game?.accessed_turn.and_then(|turn| turn.checked_add(1)) == Some(game?.serial)
             }
-            Condition::StoleLastTurn(_) => game?.stolen_last_turn,
+            Condition::StoleLastTurn(_) => game?.last_runner.stole,
             Condition::FirstAction => match self {
                 Self::Event(_, phase) => matches!(
                     phase,
@@ -213,7 +213,7 @@ impl Position<'_> {
                             ..
                         }
                 ),
-                _ => !game?.acted || game?.first_action_open,
+                _ => !game?.this_turn.acted || game?.this_turn.first_action_open,
             },
             Condition::AllCentrals | Condition::EachCentral => successful?.all_centrals(),
             Condition::OtherCardInHq => game?.corp.hand.len() >= 2,
@@ -232,7 +232,7 @@ impl Position<'_> {
                 let g = game?;
                 g.rig
                     .iter()
-                    .any(|p| g.runner_state.gained_virus.contains(&p.uid))
+                    .any(|p| g.runner_state.this_turn.gained_virus.contains(&p.uid))
             }
             Condition::DamageCostAllowed => !game?.damage_cost_blocked(),
             Condition::SuccessfulRun => !successful?.servers().is_empty(),
@@ -258,20 +258,21 @@ impl Position<'_> {
                 _ => runner::link(game?) >= n,
             },
             Condition::MinimumTags(n, _) => self.tags()?.effective >= u16::from(n),
-            Condition::InterferenceLastTurn => game?.interference_last_turn,
+            Condition::InterferenceLastTurn => game?.last_runner.interfered(),
             Condition::SuccessfulLastTurn => self.previous_success()?,
             Condition::CreditsBelow(n) => game?.corp.credits < n,
             Condition::RunnerCreditsAtLeast(n, _) => game?.runner.credits >= n,
             Condition::RunnerHadTurn(_) => game?.serial > 1,
             Condition::NoSuccessfulHqLastTurn(_) => !game?
-                .successful_servers_last_turn
+                .last_runner
+                .successful
                 .servers()
                 .iter()
                 .any(|s| s == "hq"),
             Condition::RunnerScored => !game?.runner.scored.is_empty(),
             Condition::RunnerCreditsBelow(n, _) => game?.runner.credits < n,
             Condition::RemovableTag => Tags::can_pay_play_cost(self.tags()?.physical, d),
-            Condition::TrashedCorpLastTurn => game?.trashed_corp_last_turn,
+            Condition::TrashedCorpLastTurn => game?.last_runner.trashed_corp,
             Condition::TargetAvailable => {
                 let g = game?;
                 d.target()
@@ -285,7 +286,7 @@ impl Position<'_> {
                     == Some(game?.serial)
             }
             Condition::RanLastTurn(_) => match self {
-                Self::Live(g) => g.ran_last_turn,
+                Self::Live(g) => g.last_runner.ran(),
                 // A success implies a run. Its absence does not rule one out.
                 Self::Forecast(f) => f.previous_success.filter(|&ran| ran)?,
                 Self::Event(..) => return None,
@@ -307,7 +308,7 @@ impl Position<'_> {
 
     fn previous_success(self) -> Option<bool> {
         Some(match self {
-            Self::Live(g) => g.successful_last_turn,
+            Self::Live(g) => g.last_runner.succeeded(),
             Self::Forecast(f) => f.previous_success?,
             Self::Event(..) => return None,
         })

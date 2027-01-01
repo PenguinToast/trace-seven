@@ -57,7 +57,7 @@ fn only_fresh_centrals_are_quoted_and_the_initiating_copy_pays() {
     let mut g = table();
     let red = put(&mut g, "red_team", "");
     put(&mut g, "palisade", "new");
-    g.ran.push("hq".into());
+    g.this_turn.ran.push("hq".into());
     click_window(&mut g);
     let before = g.runner.credits;
     let quoted = choice(&g, red);
@@ -105,7 +105,7 @@ fn a_refunded_click_funds_the_only_remote_without_trashing_the_source() {
     settle(&mut g);
     assert!(g.rig.iter().any(|p| p.uid == hannah));
     assert_eq!(g.runner.clicks, 0);
-    assert_eq!(g.ran.servers(), ["remote1"]);
+    assert_eq!(g.this_turn.ran.servers(), ["remote1"]);
 }
 
 // runTargets:47
@@ -144,7 +144,7 @@ fn a_blocked_sole_server_reports_the_rule_and_finishes_the_event() {
     );
     g.apply(menu[0].clone()).unwrap();
     settle(&mut g);
-    assert!(g.ran.is_empty() && g.runner.discard.iter().any(|p| p.uid == event));
+    assert!(g.this_turn.ran.is_empty() && g.runner.discard.iter().any(|p| p.uid == event));
 }
 
 fn earth(g: &mut Game, face: u8) {
@@ -276,7 +276,7 @@ fn an_unaffordable_sole_target_requires_a_refusal_without_erasing_the_click() {
     assert_eq!(submessage(prompt, "Server {n}").unwrap()["args"]["n"], "1");
     assert_eq!(g.actions().len(), 1);
     g.apply(g.actions()[0].clone()).unwrap();
-    assert!(g.ran.is_empty());
+    assert!(g.this_turn.ran.is_empty());
     assert_eq!(g.runner.clicks, 1);
 }
 
@@ -332,15 +332,15 @@ fn last_click_quotes_only_the_free_second_site() {
             let (offers, tolls) = trips(&mut g, event);
             assert_eq!(tolls, 0);
             assert_eq!(offers.len(), usize::from(free), "{name}");
-            assert_eq!(g.ran.len(), 1 + usize::from(free));
-            assert!(!g.ran.servers().iter().any(|s| s == "remote1"));
+            assert_eq!(g.this_turn.ran.len(), 1 + usize::from(free));
+            assert!(!g.this_turn.ran.servers().iter().any(|s| s == "remote1"));
             if free {
                 assert_eq!(offers[0]["key"], "Run {0}");
                 assert_eq!(
                     offers[0]["args"]["0"],
                     json!({"key":"Server {n}","args":{"n":"2"}})
                 );
-                assert_eq!(g.ran.servers()[1], "remote2");
+                assert_eq!(g.this_turn.ran.servers()[1], "remote2");
             }
         }
     }
@@ -354,7 +354,7 @@ fn between_runs_money_can_fund_the_next_toll_but_run_only_money_cannot() {
         cold(&mut g, "new", 1);
         if mode == "bounty" {
             put(&mut g, "info_bounty", "");
-            g.runner_state.mark = Some("rd".into());
+            g.runner_state.this_turn.mark = Some("rd".into());
         }
         let event = add(&mut g, if mode == "bounty" { "trick_shot" } else { mode });
         click_window(&mut g);
@@ -368,7 +368,7 @@ fn between_runs_money_can_fund_the_next_toll_but_run_only_money_cannot() {
             (usize::from(funded), usize::from(funded)),
             "{mode}"
         );
-        assert_eq!(g.ran.len(), 1 + usize::from(funded));
+        assert_eq!(g.this_turn.ran.len(), 1 + usize::from(funded));
         assert_eq!(g.runner.clicks, u8::from(!funded));
         assert_eq!(g.runner.credits, i16::from(mode == "bounty"));
     }
@@ -442,7 +442,7 @@ fn the_ability_cost_is_mandatory_even_when_the_run_it_grants_will_fail() {
         assert_eq!(g.actions(), [Action::Runner(Pick::Pass)]);
         g.apply(Action::Runner(Pick::Pass)).unwrap();
         assert_eq!(g.runner.clicks, 1);
-        assert!(g.ran.is_empty());
+        assert!(g.this_turn.ran.is_empty());
         if limited {
             drive(&mut g, |g| g.phase == Phase::Action, |_, _| None);
             assert!(actions(&g, ability).next().is_none());
@@ -509,7 +509,7 @@ fn risky_launches_disclose_irreversible_costs_without_offering_quick_targets() {
         let mut g = restore(&g);
         settle(&mut g);
         assert_eq!(g.runner.clicks, 0);
-        assert!(g.ran.is_empty());
+        assert!(g.this_turn.ran.is_empty());
         if takes_tag {
             assert_eq!(g.runner.tags, 1);
             g.runner.clicks = 1;
@@ -527,7 +527,7 @@ fn smart_defers_the_unfunded_trip_without_removing_manual_order_or_consent() {
     let mut g = table();
     cold(&mut g, "new", 1);
     let payout = put(&mut g, "info_bounty", "");
-    g.runner_state.mark = Some("rd".into());
+    g.runner_state.this_turn.mark = Some("rd".into());
     let event = add(&mut g, "trick_shot");
     click_window(&mut g);
     g.runner.clicks = 2;
@@ -557,7 +557,7 @@ fn smart_defers_the_unfunded_trip_without_removing_manual_order_or_consent() {
     for game in [&mut smart, &mut manual] {
         assert_eq!(game.runner.credits, 2);
         game.apply(Action::Answer(false)).unwrap();
-        assert_eq!(game.ran.len(), 1);
+        assert_eq!(game.this_turn.ran.len(), 1);
         assert_eq!(game.runner.credits, 2);
         assert_eq!(game.runner.clicks, 1);
     }
