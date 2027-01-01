@@ -815,9 +815,11 @@ impl Seat<'_> {
             return None;
         }
         let id = ice.print()?;
-        let mut projected = horizon::possible_layer(ice, id, site);
-        projected.rezzed = ice.rezzed;
-        projected.strength = ice.strength;
+        let mut projected = if ice.rezzed {
+            ice.clone()
+        } else {
+            horizon::possible_layer(ice, id, site)
+        };
         projected
             .subs
             .extend(std::iter::repeat_n(Row::projected(id, row), count));

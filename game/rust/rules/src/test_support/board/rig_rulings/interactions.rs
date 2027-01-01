@@ -134,7 +134,12 @@ fn banner_prevents_tree_line_after_the_row_fires_without_breaking_it() {
         source: piece(&g, ice).into(),
         target: piece(&g, b).into(),
     };
-    g.run.as_mut().unwrap().break_locks.push(lock);
+    g.run
+        .as_mut()
+        .unwrap()
+        .run_effects_mut()
+        .break_locks
+        .push(lock);
     drive(&mut g, past_ice, |g, _| ability(g, b));
     assert_eq!(g.corp.credits, before + 1);
     assert!(!ended(&g));

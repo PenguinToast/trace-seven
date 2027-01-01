@@ -72,7 +72,7 @@ fn chilo_ignores_bernice_failure_then_tags_with_ash_protecting_the_deck() {
     through(&mut b, |b| b.game.trigger_order().contains(&ash));
     b.card("ash_2x3zb9cy");
     assert_eq!(b.game.runner.tags, 1);
-    assert_eq!(b.game.run.as_ref().unwrap().access_only, [ash]);
+    assert_eq!(b.game.run.as_ref().unwrap().breach.access_only, [ash]);
     finish(&mut b);
 }
 

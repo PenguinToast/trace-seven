@@ -459,12 +459,19 @@ pub enum Access {
 }
 
 impl Access {
-    /// A fixed bonus triggers on success. Free memory and virus
-    /// counters are counted during access, even on a neutral breach.
+    /// How much is earned and when it is measured are independent.
+    /// A success-only instruction can measure live MU or virus counters
+    /// at breach without applying when success was prevented.
     pub fn on_arrival(self, successful: bool) -> Self {
         match self {
-            Self::Extra(_) if !successful => Self::None,
-            _ => self,
+            Self::None | Self::EachBreach(_) => self,
+            Self::Extra(_) | Self::UnusedMemory(_) | Self::Bottom | Self::Virus => {
+                if successful {
+                    self
+                } else {
+                    Self::None
+                }
+            }
         }
     }
 

@@ -546,9 +546,9 @@ impl Game {
             corp_increase,
             runner_net: preventable && first && kind == Damage::Net,
             corp_net: (preventable && kind == Damage::Net).then(|| {
-                corp && self
-                    .active_run_mut()
-                    .is_some_and(|r| !std::mem::replace(&mut r.first_corp_net, true))
+                corp && self.active_run_mut().is_some_and(|r| {
+                    !std::mem::replace(&mut r.run_effects_mut().first_corp_net, true)
+                })
             }),
             first,
             asked: vec![],
@@ -1477,7 +1477,7 @@ mod tests {
         install(&mut g, "recon_drone");
         g.apply(Action::Run("rd".into())).unwrap();
         let source = g.corp.deck[0].uid;
-        g.run.as_mut().unwrap().access = Some(source);
+        g.run.as_mut().unwrap().breach.access = Some(source);
         g.damage_from(source, 2, Damage::Net).unwrap();
         let waiting = view(&g, Corp, &[]);
         assert!(waiting["incomingDamage"]["source"].is_null());

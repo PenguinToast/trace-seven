@@ -293,7 +293,7 @@ pub(super) fn settle(child: &mut ManualMatch, fork: &Value) {
         assert_eq!(r.server, "archives");
         let done = fork["next"].is_null();
         assert_eq!(g.corp.discard.len(), if done { 1 } else { 2 });
-        let card = g.piece(r.access.unwrap()).unwrap();
+        let card = g.piece(r.breach.access.unwrap()).unwrap();
         assert!(card.faceup && g.corp.discard.iter().any(|p| p.uid == card.uid));
         assert!(g.before_archives_access(card.uid).next().is_none());
         assert_eq!(

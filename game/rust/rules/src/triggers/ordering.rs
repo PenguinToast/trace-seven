@@ -475,10 +475,12 @@ impl Facts for Context<'_> {
     }
 
     fn made_prediction(&self) -> bool {
-        self.game
-            .run
-            .as_ref()
-            .is_some_and(|r| r.predictions.iter().any(|(uid, _)| *uid == self.source.uid))
+        self.game.run.as_ref().is_some_and(|r| {
+            r.run_effects()
+                .predictions
+                .iter()
+                .any(|(uid, _)| *uid == self.source.uid)
+        })
     }
     fn rd_size(&self) -> usize {
         self.game.corp.deck.len()
@@ -531,7 +533,10 @@ impl Facts for Context<'_> {
         crate::runner::heap_installable(self.game, self.source.uid)
     }
     fn access_count(&self) -> usize {
-        self.game.run.as_ref().map_or(0, |r| r.actual_accesses)
+        self.game
+            .run
+            .as_ref()
+            .map_or(0, |r| r.run_effects().actual_accesses)
     }
     fn accessed_this_turn(&self) -> bool {
         self.game.accessed_turn == Some(self.game.serial)
@@ -545,7 +550,7 @@ impl Facts for Context<'_> {
         self.game
             .run
             .as_ref()
-            .is_some_and(|r| r.resolved_subroutine)
+            .is_some_and(|r| r.run_effects().resolved_subroutine)
     }
 
     fn breached_target(&self) -> bool {
@@ -569,7 +574,7 @@ impl Facts for Context<'_> {
             .run
             .as_ref()
             .and_then(crate::run::Run::attack)
-            .is_some_and(|run| run.broke_subroutine)
+            .is_some_and(|run| run.run_effects().broke_subroutine)
     }
     fn subject_ice_has_subtype(&self, subtype: &str) -> bool {
         self.target

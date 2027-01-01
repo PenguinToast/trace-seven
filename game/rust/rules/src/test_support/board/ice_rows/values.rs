@@ -356,6 +356,7 @@ fn loki_inherits_run_subtypes_and_respects_the_odd_advance_replacement() {
     g.run
         .as_mut()
         .unwrap()
+        .run_effects_mut()
         .run_types
         .push((donor, "grail".into()));
     drive(

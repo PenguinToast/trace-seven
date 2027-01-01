@@ -125,7 +125,10 @@ fn high_stakes_job_pays_after_the_last_access() {
     let event = launch(&mut b, "high_stakes_job");
     let price = cost(&b, event);
     until(&mut b, &[Site("rd")], |b| {
-        b.game.run.as_ref().is_some_and(|r| r.access.is_some())
+        b.game
+            .run
+            .as_ref()
+            .is_some_and(|r| r.breach.access.is_some())
     });
     assert_eq!(b.game.runner.credits, 30 - price);
     complete(&mut b, &[]);

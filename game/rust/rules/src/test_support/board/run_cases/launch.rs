@@ -248,7 +248,7 @@ fn a_nested_encounter_restores_the_outer_penalty_and_broken_row() {
         |_, _| None,
     );
     let r = g.run.as_ref().unwrap();
-    assert_eq!(r.ice_strength, [(outer, -2)]);
+    assert_eq!(r.run_effects().ice_strength, [(outer, -2)]);
     assert_eq!(run::strength(&g, outer), Some(before - 2));
     assert_eq!(g.runner.hand.len(), 1);
     assert!(r.subs[0].broken);

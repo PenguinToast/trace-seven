@@ -81,7 +81,7 @@ fn a_newly_rezzed_encounter_threat_allows_a_draw_or_jack_out_first() {
         let menu = next_stop(&mut g);
         assert_eq!(g.side, Runner);
         assert_eq!(g.window(), Some("approach-ice"));
-        assert_eq!(g.run.as_ref().unwrap().encounters, 0);
+        assert_eq!(g.run.as_ref().unwrap().run_effects().encounters, 0);
         g.apply(ability(&menu, source).unwrap()).unwrap();
         assert!(g.runner.discard.iter().any(|p| p.uid == source));
         if print == "flip_switch" {

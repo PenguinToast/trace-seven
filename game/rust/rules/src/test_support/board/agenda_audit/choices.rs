@@ -703,7 +703,7 @@ fn sisyphus_may_use_hq_even_if_funded_or_decline_the_repeat() {
         super::super::roots::during(&mut b, |a| a["mode"] == "pay" && a["creditCost"] == 1);
         super::super::roots::through(&mut b, |b| b.offers().iter().any(|a| a["mode"] == "trash"));
         let before = b.game.corp.credits;
-        let encounters = b.game.run.as_ref().unwrap().encounters;
+        let encounters = b.game.run.as_ref().unwrap().run_effects().encounters;
         assert!(b.offers().iter().any(|a| a["mode"] == "pay"));
         pick(&mut b, if accept { "trash" } else { "decline" });
         if accept {
@@ -725,7 +725,7 @@ fn sisyphus_may_use_hq_even_if_funded_or_decline_the_repeat() {
             card
         ));
         assert_eq!(
-            b.game.run.as_ref().unwrap().encounters,
+            b.game.run.as_ref().unwrap().run_effects().encounters,
             encounters + u16::from(accept)
         );
     }
@@ -935,7 +935,12 @@ fn matching_bids_prevent_corp_hq_selection_and_still_consume_the_first_run() {
             bids(&mut b, 2, 2);
         }
         super::super::roots::through(&mut b, |b| {
-            assert!(b.game.run.as_ref().is_none_or(|r| r.hq_selector.is_none()));
+            assert!(
+                b.game
+                    .run
+                    .as_ref()
+                    .is_none_or(|r| r.run_effects().hq_selector.is_none())
+            );
             assert!(
                 b.game
                     .actions()

@@ -24,7 +24,7 @@ impl Seat<'_> {
             && !ice.rezzed
             && let Some(print) = ice.print()
         {
-            projected = horizon::possible_layer(ice, print, site);
+            projected = self.rez_layer(ice, print, self.server(site));
             &projected
         } else {
             ice

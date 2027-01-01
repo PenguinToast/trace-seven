@@ -424,8 +424,8 @@ impl Board<'_> {
                 run.source["virusAccess"] = n.into();
             }
         }
-        if (r.replaced
-            || r.single_access
+        if (r.breach.replaced
+            || r.breach.single_access
             || r.phase == Window::OtherRoot
             || crate::resource::replacing(g))
             && let Some(source) = r.replacement_source().or_else(|| {
@@ -439,7 +439,7 @@ impl Board<'_> {
                 state["phase"] = "success".into();
             }
         }
-        if let Some(target) = r.breach_target
+        if let Some(target) = r.breach.target
             && r.phase != Window::RunEnd
             && let Some(source) = r.source.and_then(|u| g.piece(u))
         {
@@ -449,10 +449,10 @@ impl Board<'_> {
             }
             state["replacement"] = replacement;
         }
-        if r.locked && !r.single_access {
+        if r.steal_locked() {
             state["noSteal"] = true.into();
         }
-        if r.no_spend {
+        if r.run_effects().no_spend {
             state["noSpend"] = true.into();
         }
         if g.access_closed() {
@@ -461,7 +461,7 @@ impl Board<'_> {
         if r.is_interruption() {
             state["traversal"] = Value::Null;
         }
-        if !live.single_access || !live.is_interruption() {
+        if !live.breach.single_access || !live.is_interruption() {
             run.current = state;
         }
         let r = live;
@@ -470,11 +470,11 @@ impl Board<'_> {
             && g.phase == Phase::Run
             && g.funding.is_none()
             && g.prevention.is_none()
-            && !r.single_access
-            && r.direct_accesses.is_none()
-            && let Some(prior) = r.prior_access.as_deref()
+            && !r.breach.single_access
+            && r.breach.direct_accesses.is_none()
+            && let Some(prior) = r.breach.prior_access.as_deref()
             && (r.phase == Window::SelectAccess
-                || (r.phase == Window::Access && prior.index < r.index && access.is_some()))
+                || (r.phase == Window::Access && prior.index < r.breach.index && access.is_some()))
         {
             run.prior_access = prior_view(prior);
         }
@@ -495,7 +495,7 @@ impl Board<'_> {
         // Both sources are public. Only the payer sees the chosen cards.
         if g.phase == Phase::Run
             && r.phase == Window::GripCost
-            && r.single_access
+            && r.breach.single_access
             && let Some(tool) = g.rig.iter().find(|p| p.faceup && Some(p.uid) == r.focus)
             && let Some(source) = r.source.and_then(|uid| g.piece(uid))
         {
@@ -595,9 +595,9 @@ impl Board<'_> {
                     question.prompt(v);
                 }
             }
-            Window::SelectAccess if r.direct_accesses.is_some() => msg("Access").prompt(v),
+            Window::SelectAccess if r.breach.direct_accesses.is_some() => msg("Access").prompt(v),
             Window::SelectAccess => {
-                let next = r.index as i32 + 1;
+                let next = r.breach.index as i32 + 1;
                 let label = if let Some(total) = r.access_total(g) {
                     Message::from_text(
                         trace7_cards::ability::Text::Numbers(
@@ -1803,6 +1803,7 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
             row
         }
         JackOut => r
+            .run_effects()
             .grip_fee
             .map_or_else(
                 || {
@@ -1991,7 +1992,7 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
             }
             row
         }
-        Root(uid) | Archives(uid) if r.direct_accesses.is_some() => {
+        Root(uid) | Archives(uid) if r.breach.direct_accesses.is_some() => {
             let Some(p) = g.piece(uid) else {
                 return Value::Null;
             };
@@ -2008,7 +2009,7 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
             };
             label.action("choice")
         }
-        Central if r.direct_accesses.is_some() => server(r.breach_server()).action("choice"),
+        Central if r.breach.direct_accesses.is_some() => server(r.breach_server()).action("choice"),
         SkipFaceup(uid) => pending::skip_copies(g, &Action::Encounter(SkipFaceup(uid))),
         Root(uid) | Archives(uid) => {
             let Some(p) = g.piece(uid) else {
@@ -2141,7 +2142,7 @@ pub fn strength_requirement(g: &Game, ice: &Piece, tool: &Piece, required: i16) 
         }
     };
     if let Some(run) = &g.run {
-        for &(target, origin, delta) in &run.lasting_strength {
+        for &(target, origin, delta) in &run.run_effects().lasting_strength {
             if target == crate::Source::from(ice)
                 && delta > 0
                 && let Some(source) = origin.cause.source()

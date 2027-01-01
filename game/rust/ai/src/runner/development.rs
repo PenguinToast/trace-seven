@@ -1355,14 +1355,18 @@ impl Seat<'_> {
         };
         for layer in site.ice.iter().filter(|p| !p.suppressed) {
             let stranded = |id: PrintId, rows| {
-                let possible = horizon::possible_layer(layer, id, &site.id);
-                let Some(strength) = possible.strength else {
-                    return false;
+                let projected;
+                let possible = if layer.rezzed {
+                    layer
+                } else {
+                    projected = self.rez_layer(layer, id, site);
+                    &projected
                 };
+                let strength = self.encounter_strength(possible);
                 !self.rig().any(|piece| {
                     self.break_cost_with_grip(
                         piece,
-                        &possible,
+                        possible,
                         strength,
                         rows,
                         EarlierBreaks::default(),

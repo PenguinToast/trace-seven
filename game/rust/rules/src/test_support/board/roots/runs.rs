@@ -497,6 +497,7 @@ fn paid_run_abilities_use_the_selected_copy_at_the_approach_stop() {
                         .run
                         .as_ref()
                         .unwrap()
+                        .run_effects()
                         .protected_prints
                         .contains(&(id(card).unwrap(), crate::Source::from(piece(&b, root))))
                 ),

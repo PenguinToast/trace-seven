@@ -183,7 +183,7 @@ impl TurnPump {
         if let Some(frame) = std::iter::successors(Some(window), |r| r.suspended.as_deref())
             .find(|r| r.owner == *owner)
         {
-            *owner = frame.run_effects().owner;
+            *owner = frame.effect_owner().owner;
         }
     }
 
@@ -200,7 +200,7 @@ impl TurnPump {
             return Some(BoostDuration::Turn);
         }
         let window = g.run.as_ref()?;
-        let run = window.run_effects();
+        let run = window.effect_owner();
         match self.original?.scope {
             Scope::Run(owner) if owner == run.owner => Some(BoostDuration::Run),
             Scope::Retained(owner) | Scope::Pump(EncounterOwner { owner, .. })
@@ -252,7 +252,7 @@ impl Game {
     }
 
     pub(crate) fn grant_event_strength(&mut self, targets: &[Uid], amount: i16) -> Result<()> {
-        let Some(owner) = self.run.as_ref().map(|r| r.run_effects().owner) else {
+        let Some(owner) = self.run.as_ref().map(|r| r.effect_owner().owner) else {
             return Ok(());
         };
         self.note_increase(targets, amount);
@@ -326,7 +326,7 @@ impl Game {
         use crate::effects::Task;
         !self.runner_state.turn_grip.is_empty()
             || std::iter::successors(self.run.as_ref(), |r| r.suspended.as_deref()).any(|r| {
-                !r.saved_history().simultaneous_boosts.is_empty()
+                !r.break_history().simultaneous_boosts.is_empty()
                     || r.encounter_frames().any(|(_, frame)| {
                         frame.has_break_credit() || frame.subs.iter().any(|s| s.retired_breaker)
                     })
@@ -377,7 +377,7 @@ impl Game {
 
     pub(super) fn end_pump_encounter(&mut self, owner: EncounterOwner) {
         let Some(window) = &self.run else { return };
-        let attack = window.run_effects().owner;
+        let attack = window.effect_owner().owner;
         if self.runner_state.turn_pump.is_empty() {
             return;
         }
@@ -405,7 +405,12 @@ impl Game {
         let Some(run) = &self.run else { return };
         // Transfer the live formula once as its run retires. Subsequent
         // changes to the grip still change the strength of its recipient.
-        for &(uid, count) in &run.saved_history().grip_boosts {
+        for &(uid, count) in run
+            .active
+            .owned()
+            .into_iter()
+            .flat_map(|e| &e.history.grip_boosts)
+        {
             if self.attached_modifier(uid, Modifier::HostTurnPump) {
                 self.runner_state.turn_grip.push((uid, count));
             }
@@ -459,11 +464,11 @@ impl Game {
         let profile = self.increase_profile(uid, run_long);
         // note_increase has already awarded first-use retention.
         if profile.independent(true, false) {
-            Some(Scope::Run(run.run_effects().owner))
+            Some(Scope::Run(run.effect_owner().owner))
         } else if self.pump_encounter(paid_in) {
             Some(Scope::Pump(run.encounter_owner()))
         } else if profile.run_attachment {
-            Some(Scope::Retained(run.run_effects().owner))
+            Some(Scope::Retained(run.effect_owner().owner))
         } else {
             None
         }

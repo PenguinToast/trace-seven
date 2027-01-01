@@ -149,7 +149,7 @@ fn letheia_keeps_the_jack_out_choice_when_trashing_her_removes_the_remote() {
         }
         start(&mut b, &server);
         through(&mut b, |b| b.game.actions().contains(&Bid(2)));
-        b.game.run.as_mut().unwrap().no_jack_out = locked;
+        b.game.run.as_mut().unwrap().run_effects_mut().no_jack_out = locked;
         take(&mut b, Bid(2));
         take(&mut b, Bid(0));
         answer(&mut b, root, true);

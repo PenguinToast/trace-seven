@@ -256,7 +256,7 @@ impl Offer {
             }
             Some(Effect::Corp(CorpEffect::SelectCards(Selection::IncludeInBreach))) => {
                 self.answer = Some(yes);
-                self.pick_purpose = Some(if g.run.as_ref().is_some_and(|r| r.locked) {
+                self.pick_purpose = Some(if g.run.as_ref().is_some_and(|r| r.steal_locked()) {
                     PickPurpose::AccessLimit
                 } else {
                     PickPurpose::IncludeInBreach

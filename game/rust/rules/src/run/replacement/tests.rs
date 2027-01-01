@@ -93,7 +93,7 @@ fn attacked_breach_can_suspend_for_two_central_accesses_without_their_roots() {
         let run = g.run.as_ref().unwrap();
         assert!(run.is_interruption());
         if server == "hq" {
-            assert_eq!(run.known_hq(), [run.access.unwrap()]);
+            assert_eq!(run.known_hq(), [run.breach.access.unwrap()]);
         } else {
             assert!(run.known_hq().is_empty());
         }
@@ -675,7 +675,7 @@ fn replacing_hq_recovers_the_chosen_copy_and_still_accesses_the_root() {
     }));
     assert!(g.runner.hand.iter().any(|p| p.uid == recovered));
     assert_eq!(g.accessed_card(), Some(root));
-    assert_eq!(g.run.as_ref().unwrap().hq_accessed, 0);
+    assert_eq!(g.run.as_ref().unwrap().breach.hq_accessed, 0);
 }
 
 #[test]
@@ -790,15 +790,18 @@ fn a_second_central_has_its_own_disclosure_index_and_only_counts_available_cards
     let held = g.corp.hand[0].uid;
     g.apply(Action::Run("rd".into())).unwrap();
     let outer = g.run.as_mut().unwrap();
-    outer.index = 2;
-    outer.actual_accesses = 2;
-    outer.rd_accessed = 2;
-    outer.total = 3;
+    outer.breach.index = 2;
+    outer.run_effects_mut().actual_accesses = 2;
+    outer.run_effects_mut().rd_accessed = 2;
+    outer.breach.total = 3;
     g.begin_recording();
     crate::run::additional_breach(&mut g, "hq").unwrap();
     g.settle().unwrap();
     for _ in 0..6 {
-        if g.run.as_ref().is_some_and(|r| r.access == Some(held)) {
+        if g.run
+            .as_ref()
+            .is_some_and(|r| r.breach.access == Some(held))
+        {
             break;
         }
         let actions = g.actions();
@@ -839,7 +842,7 @@ fn a_second_central_has_its_own_disclosure_index_and_only_counts_available_cards
     g.apply(Action::Encounter(Choice::Leave)).unwrap();
     let r = g.run.as_ref().unwrap();
     assert_eq!(r.server, "rd");
-    assert_eq!(r.actual_accesses, 3);
+    assert_eq!(r.run_effects().actual_accesses, 3);
 }
 
 #[test]

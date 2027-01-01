@@ -638,7 +638,7 @@ impl Projection<'_> {
     fn run_state(&self) -> Option<Run> {
         let g = self.g;
         let live = g.run.as_ref()?;
-        if live.is_interruption() && live.single_access {
+        if live.is_interruption() && live.breach.single_access {
             return None;
         }
         let r = live.displayed();
@@ -654,9 +654,12 @@ impl Projection<'_> {
                     .any(|q| q.uid == p.uid && self.other_zone(q) != Zone::Hand)
         });
         Some(Run {
-            breaker_tax: r.breaker_tax,
-            asset_trash_tax: g.active_run().map_or(0, |attack| attack.asset_trash_tax),
+            breaker_tax: r.run_effects().breaker_tax,
+            asset_trash_tax: g
+                .active_run()
+                .map_or(0, |attack| attack.run_effects().asset_trash_tax),
             break_locks: r
+                .run_effects()
                 .break_locks
                 .iter()
                 .filter_map(|lock| lock.public_target(g))
@@ -678,12 +681,13 @@ impl Projection<'_> {
                 .ice
                 .and_then(|uid| g.piece(uid))
                 .map(|p| self.ice_slot(p, self.observed(p, Zone::Installed))),
-            central_access: r.central_access,
+            central_access: r.central_bonuses(),
             no_access: g.access_closed(),
             no_steal: live.steal_locked(),
-            prevent_success: r.prevent_success,
-            broke_subroutine: r.broke_subroutine || encounter.subs.iter().any(|row| row.broken),
-            no_spend: r.no_spend,
+            prevent_success: r.run_effects().prevent_success,
+            broke_subroutine: r.run_effects().broke_subroutine
+                || encounter.subs.iter().any(|row| row.broken),
+            no_spend: r.run_effects().no_spend,
             credits: r.displayed_credits(g).into(),
         })
     }
@@ -815,7 +819,10 @@ impl Game {
                         available: [Corp, Runner]
                             .map(|owner| crate::psi::available(self, owner).into()),
                         limit: crate::psi::limit(self).into(),
-                        exit_returns: self.run.as_ref().map_or(0, |r| r.stack_exit.len()),
+                        exit_returns: self
+                            .run
+                            .as_ref()
+                            .map_or(0, |r| r.run_effects().stack_exit.len()),
                     })
                 }
                 Effect::Trace(bid) => {
@@ -1026,10 +1033,7 @@ impl Game {
             access_index: access.map_or(0, |(_, index, _)| index),
             access_total: access.and_then(|(_, _, total)| total),
             pending_run,
-            run_bottom_access: self
-                .run
-                .as_ref()
-                .is_some_and(|r| matches!(r.spec.extra_access, trace7_cards::Access::Bottom)),
+            run_bottom_access: self.run.as_ref().is_some_and(|r| r.bottom_access()),
             // A question can interrupt a run while multiple triggers remain.
             // Only the order decision itself lacks a single source.
             ordering: !self.corp_instructions().is_empty()

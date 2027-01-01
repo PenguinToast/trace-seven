@@ -305,7 +305,11 @@ fn installed_power_excludes_scored_agendas_and_preventing_a_jack_out_locks_the_r
     start_run(&mut b, "rd");
     let mut locked = false;
     resolve(&mut b, |b, rows| {
-        if b.game.run.as_ref().is_some_and(|r| r.no_jack_out) {
+        if b.game
+            .run
+            .as_ref()
+            .is_some_and(|r| r.run_effects().no_jack_out)
+        {
             locked = true;
             assert!(next(b, Action::Encounter(run::Choice::JackOut)).is_none());
         }
@@ -578,12 +582,12 @@ fn neural_net_selects_distinct_hq_cards_after_an_unequal_bid() {
             && let Some(i) = card(b, a, second)
         {
             let r = b.game.run.as_ref().unwrap();
-            assert!(r.hq_selector.is_some());
+            assert!(r.run_effects().hq_selector.is_some());
             chosen += 1;
             if chosen == 1 {
                 return Some(card(b, a, first).unwrap());
             }
-            assert_eq!(r.actual_accesses, 1);
+            assert_eq!(r.run_effects().actual_accesses, 1);
             assert!(card(b, a, first).is_none());
             return Some(i);
         }

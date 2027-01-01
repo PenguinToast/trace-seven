@@ -239,27 +239,29 @@ fn leaving_play_releases_only_the_selected_program_and_ice_in_the_suspended_run(
     // Isolate the resolved target restrictions from the actions that
     // granted them. The bypass has already consumed Charlatan's use.
     let run = current(&mut g).unwrap();
-    run.activated.push(charlatan);
+    run.run_effects_mut().activated.push(charlatan);
     run.prepaid_bypass = Some(inner);
-    run.disabled.extend([program, other]);
-    run.printed_limits.extend([(inner, 1), (outer, 1)]);
+    run.run_effects_mut().disabled.extend([program, other]);
+    run.run_effects_mut()
+        .printed_limits
+        .extend([(inner, 1), (outer, 1)]);
     access_root(&mut g, root).unwrap();
     g.settle().unwrap();
     let mut g = restore(&g);
     reroute::move_ice(&mut g, inner, "rd", false).unwrap();
     let run = g.active_run().unwrap();
     assert_eq!(run.prepaid_bypass, Some(inner));
-    assert_eq!(run.printed_limits, [(inner, 1), (outer, 1)]);
+    assert_eq!(run.run_effects().printed_limits, [(inner, 1), (outer, 1)]);
     g.trash(inner).unwrap();
     g.return_to_hand(program).unwrap();
     g.settle().unwrap();
     let mut g = restore(&g);
     g.apply(Encounter(Choice::Leave)).unwrap();
     let run = active(&g).unwrap();
-    assert!(run.activated.contains(&charlatan));
+    assert!(run.run_effects().activated.contains(&charlatan));
     assert_eq!(run.prepaid_bypass, None);
-    assert_eq!(run.printed_limits, [(outer, 1)]);
-    assert_eq!(run.disabled, [other]);
+    assert_eq!(run.run_effects().printed_limits, [(outer, 1)]);
+    assert_eq!(run.run_effects().disabled, [other]);
     assert!(g.source_disabled(g.piece(other).unwrap()));
     assert_eq!(g.break_limits(outer).printed, 1);
 }
@@ -281,7 +283,7 @@ fn a_direct_access_preserves_the_encounter_while_its_route_changes() {
         branch.settle().unwrap();
         let parent = branch.active_run().unwrap();
         assert_eq!(parent.position, 1);
-        assert!(parent.ice_strength.is_empty());
+        assert!(parent.run_effects().ice_strength.is_empty());
 
         // Inserting inside the same suspended encounter restores the
         // distance but does not revive the lost installation's bonus.

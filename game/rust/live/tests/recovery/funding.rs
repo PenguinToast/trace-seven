@@ -39,9 +39,9 @@ pub(super) fn resume(mut g: Game, cp: &Checkpoint<'_>, source: Uid) -> ManualMat
         if let Some(target) = progress.get("t") {
             assert_eq!(r.phase, Window::Breach);
             r.phase = Window::Access;
-            r.index = 1;
-            r.total = 1;
-            r.access = Some(physical_copy(cp, target));
+            r.breach.index = 1;
+            r.breach.total = 1;
+            r.breach.access = Some(physical_copy(cp, target));
         }
         Phase::Run
     } else if g.side == Corp {

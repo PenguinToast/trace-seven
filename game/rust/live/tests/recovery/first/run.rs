@@ -161,7 +161,7 @@ impl Question<'_> {
                         target: Some(self.pick("t")),
                     }
                 };
-                g.run.as_mut().unwrap().replaced = true;
+                g.run.as_mut().unwrap().breach.replaced = true;
                 self.ask(g, Effect::ReplaceBreach(replacement));
             }
             "swap-approached" => self.select(g, Selection::SwapApproached),
@@ -228,7 +228,7 @@ impl Question<'_> {
             "archive" => {
                 let r = g.run.as_mut().unwrap();
                 r.phase = Window::Breach;
-                r.total = g.corp.discard.len();
+                r.breach.total = g.corp.discard.len();
                 let target = self.pick("t");
                 let effect = trace7_rules::cards::effects_on(
                     print,
@@ -243,7 +243,7 @@ impl Question<'_> {
             "fee" => {
                 instructions::direct_access(g, source, "installed");
                 let run = g.run.as_mut().unwrap();
-                run.access = None;
+                run.breach.access = None;
                 run.phase = Window::RootFee {
                     uid: source,
                     price: selection

@@ -106,18 +106,6 @@ pub(super) enum Historical {
 }
 
 impl Requirement {
-    // Until both release and rollback slots can open typed selectors,
-    // record the three previous commands exactly as before.
-    fn record(cards: StealCards) -> Self {
-        let key = match cards {
-            StealCards::TrashInstalledProgram {} => Historical::Program,
-            StealCards::TrashGrip {} => Historical::Grip,
-            StealCards::ShuffleInstalled { count: 2 } => Historical::ShuffleTwo,
-            StealCards::ShuffleInstalled { .. } => return Self::Cards(cards),
-        };
-        Self::Legacy { key }
-    }
-
     fn cards(self) -> StealCards {
         match self {
             Self::Cards(cards) => cards,
@@ -207,7 +195,7 @@ impl Price {
                 Some(AccessCost::Steal {
                     net: q.due.net(),
                     returned: q.due.taxes.grip,
-                    requirement: q.due.card_cost().map(Requirement::record),
+                    requirement: q.due.card_cost().map(Requirement::Cards),
                 })
             }
             D::Trash {

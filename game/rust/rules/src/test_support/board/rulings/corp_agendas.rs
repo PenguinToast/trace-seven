@@ -568,7 +568,7 @@ fn archive_redirection_allows_jacking_out_only_after_passing_the_outermost_ice()
             if let Some(i) = a.iter().position(|x| x["kind"] == "jack-out") {
                 let r = b.game.run.as_ref().unwrap();
                 assert_eq!(r.server, "archives");
-                assert_eq!(r.encounters, u16::from(defended));
+                assert_eq!(r.run_effects().encounters, u16::from(defended));
                 jacked = true;
                 return Some(i);
             }
@@ -719,7 +719,13 @@ fn a_free_steal_counts_vacheron_as_a_theft_and_score_transfers_keep_its_counters
     let whistler = hand(&mut b, "whistleblower");
     let free = (piece(&b, v).id, crate::Source::from(piece(&b, whistler)));
     start_run(&mut b, "hq");
-    b.game.run.as_mut().unwrap().free_steals.push(free);
+    b.game
+        .run
+        .as_mut()
+        .unwrap()
+        .run_effects_mut()
+        .free_steals
+        .push(free);
     resolve(&mut b, |_, a| {
         assert!(!a.iter().any(|r| r["access"] == "steal"));
         None

@@ -240,10 +240,7 @@ fn an_exact_damage_answer_binds_only_the_selected_capped_amount() {
     let i = menu.actions().iter().position(damage).unwrap();
     let mut legacy = read(wire.clone());
     legacy.variant = Some(menu.instruction_v1(&legacy, i, 0).unwrap());
-    let mut exact = read(wire.clone());
-    // Build a new-format recording even on the compatibility reader.
-    exact.variant = Some(String::new());
-    exact.variant = Some(menu.subject(&exact, i).unwrap());
+    let exact = read(wire.clone());
     assert_ne!(exact.variant, legacy.variant);
     assert!(exact.selection(&one).is_err());
     assert!(exact.selection(&three).is_ok());

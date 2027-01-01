@@ -12,9 +12,7 @@ fn a_visible_ice_flips_only_for_a_run_event_while_its_text_is_active() {
         rezzed: true,
         ..Default::default()
     };
-    let face = |ice: &Seen, via: &str| {
-        crate::runner::event_face(ice, "hq", Some(id(via).unwrap())).and_then(|p| p.id)
-    };
+    let face = |ice: &Seen, via: &str| crate::runner::event_face(ice, Some(id(via).unwrap()));
     assert_eq!(
         face(&ice, "overclock"),
         Some(id("reboot_blockade").unwrap())

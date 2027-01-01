@@ -2092,16 +2092,11 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
                 let Choice::Assign(Some(id)) = choice else {
                     return Err(INVALID);
                 };
-                let i = match id.as_str() {
-                    "hq" => 0,
-                    "rd" => 1,
-                    _ => return Err(INVALID),
-                };
-                let total = g.run.as_ref().ok_or(INVALID)?.central_access[i]
-                    .checked_add(u16::from(amount))
-                    .ok_or("Access limit")?;
+                run::Run::access_central(&id)?;
                 g.spend_power(source, cost)?;
-                g.run.as_mut().ok_or(INVALID)?.central_access[i] = total;
+                g.active_run_mut()
+                    .ok_or(INVALID)?
+                    .grant_each_breach(&id, amount)?;
                 finish(g)
             }
             Pending::ChallengeServer { source, bonus } => {
@@ -2599,7 +2594,11 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
         RunnerEffect::ExtraAccess(n) => run::extra_access(g, n.into()),
         RunnerEffect::GrantRunAccess => g.grant_run_access(uid),
         RunnerEffect::TrashNextAccess => {
-            g.run.as_mut().ok_or(INVALID)?.trash_next_access = Some(uid);
+            g.run
+                .as_mut()
+                .ok_or(INVALID)?
+                .run_effects_mut()
+                .trash_next_access = Some(uid);
             Ok(())
         }
         RunnerEffect::TrashOnAccess(target) => {
@@ -2646,12 +2645,7 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
         RunnerEffect::BonusBreach(server) => {
             let run = g.run.as_mut().ok_or(INVALID)?;
             if run.server == server.id() {
-                let slot = match server {
-                    trace7_cards::Central::Hq => 0,
-                    trace7_cards::Central::Rd => 1,
-                    trace7_cards::Central::Archives => return Err(INVALID),
-                };
-                run.central_access[slot] += 1;
+                run.increase_access(1)?;
             } else {
                 run.defer_successful_end(uid);
             }

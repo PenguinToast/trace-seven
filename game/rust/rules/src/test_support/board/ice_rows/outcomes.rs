@@ -127,7 +127,7 @@ fn pulse_and_echo_count_rezzed_harmonics_before_the_inner_stop() {
     put(&mut g, "echo", "rd");
     let mut encounters = 0;
     through(&mut g, "hq", |g, menu| {
-        encounters = encounters.max(g.run.as_ref().unwrap().encounters);
+        encounters = encounters.max(g.run.as_ref().unwrap().run_effects().encounters);
         menu.iter()
             .find(|a| matches!(a, Action::Rez { uid, .. } if *uid == pulse))
             .cloned()

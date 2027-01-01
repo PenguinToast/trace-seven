@@ -94,7 +94,12 @@ fn every_icebreaker_checks_class_phase_and_strength_separately_from_a_combined_b
             encounter(&mut g, target);
             if print.ends_with("wyrm") {
                 let amount = run::strength(&g, target).unwrap();
-                g.run.as_mut().unwrap().ice_strength.push((target, -amount));
+                g.run
+                    .as_mut()
+                    .unwrap()
+                    .run_effects_mut()
+                    .ice_strength
+                    .push((target, -amount));
             }
             let direct = |rows: &[Value]| {
                 rows.iter().any(|a| {

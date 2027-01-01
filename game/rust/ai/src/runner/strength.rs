@@ -104,39 +104,7 @@ impl Seat<'_> {
     }
 
     pub(super) fn ice_strength_for(&self, ice: &Seen, new_run: bool) -> i64 {
-        self.starting_strength(ice, new_run, true) + self.encounter_adjustment(ice)
-    }
-
-    /// A faceup installation has an exact rules quote. A possible rez
-    /// has only a candidate print and public modifiers on the rig. Apply
-    /// the encounter change alone so hosted offsets stay in the base.
-    pub(crate) fn encounter_adjustment(&self, ice: &Seen) -> i64 {
-        use trace7_rules::{cards::ice::StrengthTarget, observation::Orientation};
-        if ice.rezzed && ice.orientation == Some(Orientation::Faceup) {
-            return ice.encounter_delta;
-        }
-        let Some(id) = ice.print() else { return 0 };
-        self.rig()
-            .filter_map(|source| {
-                let effect = source.live_text()?.modify_strength?;
-                let value = |encountered| {
-                    let amount = effect(StrengthTarget {
-                        encountered,
-                        card: id.card(),
-                        host: ice.hosted.iter().any(|p| p.uid == source.uid),
-                        hosted: false,
-                        protects_host_server: false,
-                        viruses: source.counters.virus.try_into().unwrap_or(i16::MAX),
-                    });
-                    i64::from(if ice.can_lower_in_encounter() {
-                        amount
-                    } else {
-                        amount.max(0)
-                    })
-                };
-                Some(value(true) - value(false))
-            })
-            .sum()
+        self.starting_strength(ice, new_run, true) + ice.encounter_delta
     }
 
     pub(super) fn breaker_strength_for(

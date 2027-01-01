@@ -136,7 +136,13 @@ fn optional_rez_abilities_can_be_accepted_and_declined() {
                 "hafrun" => assert_eq!(r.break_lock(b.game.rig[2].uid).is_some(), pay),
                 "anemone" => assert_eq!(b.game.runner.hand.len(), if pay { 3 } else { 5 }),
                 "unsmiling_tsarevna" => {
-                    assert_eq!(r.printed_limits.iter().any(|&(uid, _)| uid == ice), pay)
+                    assert_eq!(
+                        r.run_effects()
+                            .printed_limits
+                            .iter()
+                            .any(|&(uid, _)| uid == ice),
+                        pay
+                    )
                 }
                 "klevetnik" => {}
                 _ => unreachable!(),

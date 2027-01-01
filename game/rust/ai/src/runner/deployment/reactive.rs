@@ -2,7 +2,8 @@
 //! spend each launcher, physical heap copy, stack title and counter once.
 //! A live decision always recomputes against its own authorized menu.
 use super::*;
-use trace7_rules::cards::{Event, ability::Encounter, ice::StrengthTarget};
+use trace7_rules::cards::{Event, ability::Encounter};
+use trace7_rules::observation::StrengthQuote;
 
 #[derive(Clone, Default)]
 pub(in crate::runner) struct Route<'a> {
@@ -56,15 +57,17 @@ impl Seat<'_> {
 
     fn host_kill(&self, tool: &Seen, ice: &Seen) -> Option<i64> {
         let d = tool.live_text()?;
-        let change = d.modify_strength?(StrengthTarget {
-            encountered: true,
-            card: printed(ice)?,
-            host: true,
-            hosted: false,
-            protects_host_server: false,
-            viruses: tool.counters.virus.try_into().ok()?,
-        });
-        allocation::weaken_to_remove(ice, self.encounter_strength(ice) + i64::from(change), tool)
+        let change = StrengthQuote::attachment(
+            d,
+            ice.print()?,
+            self.counted_viruses(tool, false).try_into().ok()?,
+            ice.can_lower_in_encounter(),
+        )?;
+        allocation::weaken_to_remove(
+            ice,
+            self.encounter_strength(ice) + change.encountered(),
+            tool,
+        )
     }
 
     /// Any hosted modifier is already reflected in the visible strength.

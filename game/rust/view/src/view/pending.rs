@@ -698,7 +698,7 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
                 if g.corp.discard.iter().any(|q| q.uid == uid)
                     && g.run
                         .as_ref()
-                        .is_none_or(|r| r.breach_server() != "archives" || r.index == 0)
+                        .is_none_or(|r| r.breach_server() != "archives" || r.breach.index == 0)
                 {
                     row["pickByTitle"] = true.into();
                 }
@@ -988,7 +988,7 @@ pub(super) fn select(g: &Game, uid: Uid) -> Value {
                 let mut row = target(g, p, "select");
                 if g.run
                     .as_ref()
-                    .is_none_or(|r| r.breach_server() != "archives" || r.index == 0)
+                    .is_none_or(|r| r.breach_server() != "archives" || r.breach.index == 0)
                 {
                     row["pickByTitle"] = true.into();
                 }
@@ -1413,6 +1413,7 @@ impl Board<'_> {
                             let question = nested("Run {0} again for free?", server(&run.server));
                             if g.follow_up().is_some_and(|next| next.bypass_last)
                                 && let Some(ice) = run
+                                    .run_effects()
                                     .last_encountered
                                     .and_then(|uid| g.piece(uid))
                                     .filter(|p| p.rezzed)
@@ -2508,7 +2509,7 @@ pub(super) fn response(g: &Game, yes: bool) -> Value {
         }
         Effect::Corp(SelectCards(IncludeInBreach | IncludeReplacement)) => {
             let mut row = actions::answer(yes);
-            if g.run.as_ref().is_some_and(|r| r.locked) {
+            if g.run.as_ref().is_some_and(|r| r.steal_locked()) {
                 row["pickPurpose"] = "accessLimit".into();
             }
             row

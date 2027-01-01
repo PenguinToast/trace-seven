@@ -70,7 +70,12 @@ fn sifting_requires_nonempty_piles_and_never_adds_new_arrivals_to_a_chosen_pile(
                 assert!(choose_preferred(&b, &[Number(2)]).is_some());
                 choice = true
             }
-            if !added && b.game.run.as_ref().is_some_and(|r| r.access.is_some()) {
+            if !added
+                && b.game
+                    .run
+                    .as_ref()
+                    .is_some_and(|r| r.breach.access.is_some())
+            {
                 hand(&mut b, "project_atlas");
                 added = true;
             }
@@ -188,9 +193,9 @@ fn each_wheel_activation_increases_only_the_chosen_central() {
     edit(&mut b, wheel).power = 4;
     b.run("rd");
     activate_wheel(&mut b, wheel, "hq");
-    assert_eq!(b.game.run.as_ref().unwrap().central_access, [1, 0]);
+    assert_eq!(b.game.run.as_ref().unwrap().central_bonuses(), [1, 0]);
     activate_wheel(&mut b, wheel, "rd");
-    assert_eq!(b.game.run.as_ref().unwrap().central_access, [1, 1]);
+    assert_eq!(b.game.run.as_ref().unwrap().central_bonuses(), [1, 1]);
     complete(&mut b, &[]);
     assert_eq!(b.accesses.len(), 2);
 }

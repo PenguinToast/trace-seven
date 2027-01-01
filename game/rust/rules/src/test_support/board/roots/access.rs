@@ -284,7 +284,7 @@ fn sakai_preserves_advancements_and_the_runner_can_access_the_replacement() {
             // A new root at this server gets a Runner inclusion decision
             // before its access text could ask the Corp to spring the trap.
             assert_eq!(b.game.side, Runner);
-            assert!(b.game.run.as_ref().unwrap().access.is_none());
+            assert!(b.game.run.as_ref().unwrap().breach.access.is_none());
             assert!(!b.offers().iter().any(|a| a["id"] == "project_junebug"));
             b.choose(|a| a["answer"] == (result == "access"));
         }

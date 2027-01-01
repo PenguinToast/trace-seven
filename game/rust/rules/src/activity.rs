@@ -1590,7 +1590,7 @@ impl Game {
         let run = self
             .run
             .as_ref()
-            .filter(|r| matches!(fact, Occurrence::ExtraAccess(_)) && r.breach_target.is_none())
+            .filter(|r| matches!(fact, Occurrence::ExtraAccess(_)) && r.breach.target.is_none())
             .and_then(|r| r.started);
         self.remind_from(fact, run);
     }
@@ -1642,7 +1642,7 @@ impl Game {
             | RemainingArchives { .. }
             | Scored {
                 side: Side::Runner, ..
-            } => self.run.as_ref().and_then(|r| r.breach_owner.or(r.started)),
+            } => self.run.as_ref().and_then(|r| r.breach.owner.or(r.started)),
             _ => None,
         };
         let mut entry = self.queue.record(fact, parent, run);

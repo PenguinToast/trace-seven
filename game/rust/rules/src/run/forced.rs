@@ -378,7 +378,7 @@ impl Run {
         use Window::*;
         let phase = self.borrowed_window().unwrap_or(self.phase);
         !self.is_interruption()
-            && !self.single_access
+            && !self.breach.single_access
             && !self.reached_server()
             && self.phase != RunEnd
             && !matches!(
@@ -518,7 +518,7 @@ fn standalone(
     server: &str,
     copy: Option<Box<EncounterCopy>>,
 ) -> Result<()> {
-    interrupt(g, server, false, false)?;
+    interrupt(g, server, false, Relation::Standalone)?;
     enter(g, uid, copy)
 }
 
@@ -628,8 +628,10 @@ impl Run {
         self.including_suspended(|r| {
             // Bravado still counts the old pass. En Passant can only target
             // the new installation if it too is passed, earning its own slot.
-            for passed in &mut r.passed_ice {
-                passed.retire(uid);
+            if let Some(owner) = r.active.owned_mut() {
+                for passed in &mut owner.passed_ice {
+                    passed.retire(uid);
+                }
             }
             for encounter in r.encounter_states_mut() {
                 if encounter.ice == Some(uid) {
@@ -715,11 +717,10 @@ impl Run {
         if self.uses_installation() && self.source == Some(uid) {
             self.source = None;
         }
-        grants::forget_ice(self, uid);
-        self.trash_on_end.retain(|t| t.target != uid);
-        self.forget_breaker(uid);
+        if let Some(effects) = self.active.owned_mut() {
+            effects.forget_installation(uid);
+        }
         for target in [
-            &mut self.last_encountered,
             &mut self.retry_ice,
             &mut self.bypass_once,
             &mut self.prepaid_bypass,
@@ -734,23 +735,10 @@ impl Run {
         if matches!(self.first_unrezzed, Some((Some(ice), _)) if ice == uid) {
             self.first_unrezzed = None;
         }
-        self.ice_boosts.retain(|(_, _, ice, _)| *ice != uid);
-        self.ice_strength.retain(|&(ice, _)| ice != uid);
-        self.lasting_strength
-            .retain(|(target, _, _)| target.uid != uid);
         self.rezzed_on_approach.retain(|&ice| ice != uid);
-        self.rezzed_ice.retain(|&ice| ice != uid);
-        self.broken_ice.retain(|ice| ice.uid() != Some(uid));
-        self.printed_limits.retain(|&(ice, _)| ice != uid);
-        self.disabled.retain(|&program| program != uid);
-        self.break_locks.retain(|lock| lock.target.uid != uid);
-        self.activated.retain(|&source| source != uid);
-        self.archive_uses.retain(|owner| !matches!(owner,
+        self.breach.archive_uses.retain(|owner| !matches!(owner,
             crate::installation::CardBinding::Installed { installation } if installation.uid == uid
         ));
-        self.retained_boosts.retain(|&(p, _)| p != uid);
-        self.marked_programs.retain(|&program| program != uid);
-        self.used_breakers.retain(|&program| program != uid);
         for encounter in self.encounter_states_mut() {
             encounter.forget(uid);
         }
@@ -814,7 +802,7 @@ impl Run {
 
     pub(crate) fn active_encounter(&self) -> u16 {
         if self.encounter_index == 0 {
-            self.encounters
+            self.run_effects().encounters
         } else {
             self.encounter_index
         }
@@ -853,7 +841,7 @@ pub(crate) fn fire_captured(
             .iter()
             .find(|s| s.ice.iter().any(|p| p.uid == uid))
             .map_or_else(|| "archives".to_owned(), |s| s.id.clone());
-        interrupt(g, &server, false, false)?;
+        interrupt(g, &server, false, Relation::Standalone)?;
     }
     let priority = SuspendedPriority::take(g)?;
     let run = current(g)?;
@@ -874,4 +862,28 @@ pub(super) fn resume_external(g: &mut Game) -> Result<bool> {
     let seat = frame.priority.restore(run);
     return_priority(g, seat)?;
     Ok(true)
+}
+
+impl RunEffects {
+    fn forget_installation(&mut self, uid: Uid) {
+        self.history.forget_installation(uid);
+        if self.last_encountered == Some(uid) {
+            self.last_encountered = None;
+        }
+        grants::forget_ice(self, uid);
+        self.trash_on_end.retain(|t| t.target != uid);
+        self.ice_boosts.retain(|(_, _, ice, _)| *ice != uid);
+        self.ice_strength.retain(|&(ice, _)| ice != uid);
+        self.lasting_strength
+            .retain(|(target, _, _)| target.uid != uid);
+        self.rezzed_ice.retain(|&ice| ice != uid);
+        self.broken_ice.retain(|ice| ice.uid() != Some(uid));
+        self.printed_limits.retain(|&(ice, _)| ice != uid);
+        self.disabled.retain(|&program| program != uid);
+        self.break_locks.retain(|lock| lock.target.uid != uid);
+        self.activated.retain(|&source| source != uid);
+        self.retained_boosts.retain(|&(p, _)| p != uid);
+        self.marked_programs.retain(|&program| program != uid);
+        self.used_breakers.retain(|&program| program != uid);
+    }
 }

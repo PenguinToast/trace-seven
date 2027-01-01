@@ -393,10 +393,10 @@ fn each_printed_strength_gap_links_the_encounter_or_its_combined_pump() {
                 continue;
             };
             let delta = rating - strength(&g, target).unwrap();
-            g.run.as_mut().unwrap().ice_strength.push((target, delta));
+            g.run.as_mut().unwrap().strengthen(target, delta);
             let matching = |a: &Value| a["card"] == g.uid(source) && a["breakCount"].is_number();
             let printed = first_offer(&g, matching).is_some();
-            g.run.as_mut().unwrap().ice_strength[0].1 += 1;
+            g.run.as_mut().unwrap().strengthen(target, 1);
             let ice = g.uid(target);
             let retained = |g: &Game| {
                 hint_list(g, source)

@@ -14,6 +14,10 @@ fn command(game: &mut ManualMatch, action: Action) {
     game.apply(actor, game.revision(), index).unwrap();
 }
 
+fn commitment(game: &ManualMatch) -> Option<PaymentGuard> {
+    payment_guard(game).expect("valid payment terms")
+}
+
 fn pending() -> ManualMatch {
     pending_event("sure_gamble", 5, &[])
 }
@@ -52,6 +56,7 @@ fn funding_an_optional_click_keeps_only_the_accepted_instruction_across_reopen()
     assert_eq!(balances(&game), (5, 1, 4));
     assert!(game.menu(Corp).is_empty());
     let pending = game.trusted_game();
+    assert_eq!(commitment(&game).unwrap().version, 2);
     let old = json!(pending.payment_v1().unwrap());
     let current = json!(pending.payment_v2().unwrap());
     assert_eq!(old["answer"], json!([null, 2, 0, "Ability"]));
@@ -62,6 +67,16 @@ fn funding_an_optional_click_keeps_only_the_accepted_instruction_across_reopen()
             "then":[{"GainClicks":1},"DelayUntilTurnEnd"]
         }])
     );
+    // Reproduce losing the printed instruction while the command and
+    // its old price still exist. A new save must not degrade to v1.
+    let mut unbound = pending.clone();
+    unbound.generation = 0;
+    unbound.rig[0].id = pending.rig[1].id;
+    let unbound = ManualMatch::opened(unbound);
+    assert!(payment_guard_for(&unbound, 1).is_some());
+    assert!(payment_guard_for(&unbound, 2).is_none());
+    assert!(payment_guard(&unbound).is_err());
+
     let mut stale = payment_guard_for(&game, 1).unwrap();
     stale.version = 2;
     assert!(restore(&game, Some(stale), Mode::Resume).is_err());
@@ -120,10 +135,10 @@ fn a_funded_event_pays_only_once_before_its_separate_hardware_payment() {
     let mut changed = g.clone();
     changed.generation = 0;
     changed.funding.as_mut().unwrap().cost += 1;
-    let stale = payment_guard(&ManualMatch::opened(changed));
+    let stale = commitment(&ManualMatch::opened(changed));
     assert!(restore(&game, stale, Mode::Resume).is_err());
     assert_eq!(balance(&game), (7, 2));
-    let mut paid = restore(&game, payment_guard(&game), Mode::Resume).unwrap();
+    let mut paid = restore(&game, commitment(&game), Mode::Resume).unwrap();
     command(&mut paid, Action::Funding(1));
     assert_eq!(balance(&paid), (7, 1));
     assert!(paid.trusted_game().funding.is_none());
@@ -268,14 +283,14 @@ fn a_discounted_install_resumes_at_the_final_price_without_repeating_the_grip_co
         command(&mut game, Action::Continue);
     }
     command(&mut game, Action::Runner(Choice::Pick(trash)));
-    let guard = payment_guard(&game).expect("the discounted installation is committed");
+    let guard = commitment(&game).expect("the discounted installation is committed");
     let g = game.trusted_game();
     assert_eq!(g.funding.as_ref().unwrap().cost, 2);
     assert_eq!(g.funded_placement().unwrap().incoming.uid, uid);
     let mut changed = g.clone();
     changed.generation = 0;
     changed.funding.as_mut().unwrap().cost += 1;
-    let stale = payment_guard(&ManualMatch::opened(changed));
+    let stale = commitment(&ManualMatch::opened(changed));
     assert!(stale.is_some());
     assert!(restore(&game, stale, Mode::Resume).is_err());
     let mut resumed = restore(&game, Some(guard), Mode::Resume).unwrap();
@@ -298,9 +313,10 @@ fn a_discounted_install_resumes_at_the_final_price_without_repeating_the_grip_co
 #[test]
 fn changing_payment_preferences_keeps_the_commitment_and_pays_once() {
     let mut game = pending();
-    let original = payment_guard(&game).unwrap();
+    let original = commitment(&game).unwrap();
+    assert_eq!(original.version, 1);
     game.set_manual_funding([false; 2]);
-    assert_eq!(payment_guard(&game).as_ref(), Some(&original));
+    assert_eq!(commitment(&game).as_ref(), Some(&original));
     let mut game = restore(&game, Some(original), Mode::Resume).unwrap();
     let g = game.trusted_game();
     assert_eq!((g.runner.credits, g.rig[0].credits), (7, 2));
@@ -327,9 +343,9 @@ fn mismatched_price_or_physical_card_blocks_resume_but_not_historical_read() {
             changed.funding.as_mut().unwrap().cost += 1;
         }
         let changed = ManualMatch::opened(changed);
-        assert_ne!(payment_guard(&changed), payment_guard(&game));
-        assert!(restore(&game, payment_guard(&changed), Mode::Resume).is_err());
-        let playback = restore(&game, payment_guard(&changed), Mode::Playback).unwrap();
+        assert_ne!(commitment(&changed), commitment(&game));
+        assert!(restore(&game, commitment(&changed), Mode::Resume).is_err());
+        let playback = restore(&game, commitment(&changed), Mode::Playback).unwrap();
         let g = playback.trusted_game();
         assert_eq!((g.runner.credits, g.rig[0].credits), (7, 2));
     }
@@ -382,10 +398,10 @@ fn interrupted_rez_requires_the_cost_and_owner_before_committing_the_grid_paymen
             changed.server_mut("rd").unwrap().ice[0].handle = handle + 1;
         }
         let changed = ManualMatch::opened(changed);
-        assert_ne!(payment_guard(&changed), payment_guard(&game));
-        assert!(restore(&game, payment_guard(&changed), Mode::Resume).is_err());
+        assert_ne!(commitment(&changed), commitment(&game));
+        assert!(restore(&game, commitment(&changed), Mode::Resume).is_err());
     }
-    let mut resumed = restore(&game, payment_guard(&game), Mode::Resume).unwrap();
+    let mut resumed = restore(&game, commitment(&game), Mode::Resume).unwrap();
     let g = resumed.trusted_game();
     assert_eq!(
         (

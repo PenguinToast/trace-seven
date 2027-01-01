@@ -771,7 +771,7 @@ impl Game {
         if self
             .run
             .as_ref()
-            .and_then(|r| r.last_encountered)
+            .and_then(|r| r.run_effects().last_encountered)
             .is_some_and(|uid| self.piece(uid).is_none())
         {
             return Err("Missing prior encounter");
@@ -1986,7 +1986,7 @@ impl Game {
         let Some(r) = self.active_run_mut() else {
             return Ok(());
         };
-        r.click_lost = r.click_lost.saturating_add(count);
+        r.run_effects_mut().click_lost = r.run_effects().click_lost.saturating_add(count);
         let event = Event::FirstRunClickLost;
         if self.runner_state.lost_click_in_run.replace(self.serial) != Some(self.serial)
             && self.matches_trigger(&self.corp.identity, event)

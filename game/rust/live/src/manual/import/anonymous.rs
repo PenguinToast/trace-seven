@@ -183,11 +183,11 @@ fn untouched(g: &Game, side: Side, uid: Uid, print: &str) -> Option<usize> {
         || g.selected.contains(&uid)
         || g.prompt.is_some_and(|p| p.source == uid)
         || g.run.as_ref().is_some_and(|r| {
-            r.access == Some(uid)
+            r.breach.access == Some(uid)
                 || r.focus == Some(uid)
                 || r.installing == Some(uid)
-                || r.access_only.contains(&uid)
-                || r.breach_choices.contains(&uid)
+                || r.breach.access_only.contains(&uid)
+                || r.breach.choices.contains(&uid)
         })
         || g.activity().events.iter().any(|e| match &e.fact {
             Occurrence::Accessed { card, .. } | Occurrence::ToHand { card, .. } => card.uid == uid,

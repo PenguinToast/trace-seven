@@ -101,7 +101,7 @@ fn a_standalone_stop_leaves_the_parked_attack_its_first_stop() {
     }
     assert!(chosen);
     assert_eq!(RunOwner::current(&g), Some(parent));
-    assert!(!g.active_run().unwrap().stopped_once);
+    assert!(!g.active_run().unwrap().run_effects().stopped_once);
     // With no cards left in HQ the Corp cannot pay for the actual stop.
     assert!(g.corp.hand.is_empty());
     pass(&mut g, Window::Access);

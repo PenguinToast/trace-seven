@@ -299,6 +299,7 @@ fn khusyuk_never_offers_or_names_a_private_copy_deferred_by_another_effect() {
         .run
         .as_mut()
         .unwrap()
+        .run_effects_mut()
         .deferred_rd
         .push((chip, hidden));
     b.game.corp.resolving.push(deferred);

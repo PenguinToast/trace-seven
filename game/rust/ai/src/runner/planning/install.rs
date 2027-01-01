@@ -2,6 +2,7 @@
 //! copy to it. Strength and counters see the resulting position.
 use super::*;
 use trace7_rules::cards::{Event, effects, ice::Strength};
+use trace7_rules::observation::StrengthQuote;
 use trace7_rules::runner::memory::Allocation;
 
 #[derive(Clone, Copy)]
@@ -538,6 +539,10 @@ impl Seat<'_> {
     /// Prefer observed strength. For a known future rez, evaluate the
     /// printed formula at its intended destination from this seat's board.
     pub(crate) fn guard_strength(&self, ice: &Seen, site: &Server) -> Option<i64> {
+        Some(self.guard_quote(ice, site)?.current)
+    }
+
+    pub(crate) fn guard_quote(&self, ice: &Seen, site: &Server) -> Option<StrengthQuote> {
         let fee = if ice.rezzed {
             0
         } else {
@@ -551,25 +556,15 @@ impl Seat<'_> {
         ice: &Seen,
         site: &Server,
         remaining: i64,
-    ) -> Option<i64> {
-        if ice.rezzed
-            && let Some(strength) = ice.strength
-        {
-            return Some(strength);
-        }
+    ) -> Option<StrengthQuote> {
         let id = ice.print()?;
-        let base = crate::runner::projected_strength(id, &site.id, ice)?;
-        let Some(bonus) = definition(id)
-            .filter(|_| !ice.suppressed)
-            .and_then(|d| d.strength)
-        else {
-            return Some(base);
-        };
-        let context = Installation {
-            corp_credits: remaining.max(0),
-            ..Installation::new(self.view, id, site, ice)
-        };
-        Some(base + i64::from(bonus(&context)))
+        self.view
+            .ice_strength_at(ice, site, self.rig(), remaining, |corp_credits| {
+                Installation {
+                    corp_credits,
+                    ..Installation::new(self.view, id, site, ice)
+                }
+            })
     }
 
     /// Reprice only the card's contribution. Observed strength already
@@ -582,7 +577,9 @@ impl Seat<'_> {
     ) -> Option<Seen> {
         definition(original.id?)?.strength?;
         original.strength?;
-        let shared = Self::virus_donor(original, self.rig()).map_or(0, |p| p.counters.virus);
+        let shared = original
+            .virus_donor(self.rig())
+            .map_or(0, |p| p.counters.virus);
         let mut changed = original.clone();
         self.reprice_counters(&mut changed, target, (shared, shared), update);
         Some(changed)
@@ -636,17 +633,6 @@ impl Seat<'_> {
         trace7_rules::runner::retained_viruses(count, host)
     }
 
-    pub(crate) fn virus_donor<'a>(
-        tool: &Seen,
-        rig: impl Iterator<Item = &'a Seen>,
-    ) -> Option<&'a Seen> {
-        trace7_rules::runner::virus_donor(
-            tool.id?,
-            rig.filter(|p| !p.suppressed && p.uid != tool.uid && p.counters.virus > 0)
-                .filter_map(|p| Some((p.id?, p))),
-        )
-    }
-
     /// A shared balance counts for each eligible effect. It still belongs
     /// to just one holder when valuing income or the counters purged.
     pub(crate) fn counted_viruses(&self, tool: &Seen, purged: bool) -> i64 {
@@ -660,7 +646,7 @@ impl Seat<'_> {
         rig: impl Iterator<Item = &'a Seen>,
     ) -> i64 {
         let own = self.virus_stock(tool, purged);
-        let donor = Self::virus_donor(tool, rig);
+        let donor = tool.virus_donor(rig);
         own + donor.map_or(0, |p| self.virus_stock(p, purged))
     }
 

@@ -219,7 +219,7 @@ impl Seat<'_> {
 
     /// A simulated payment already includes earlier purchases, taxes and
     /// discounts. Use that balance directly, without charging a second time.
-    pub(super) fn paid_layer(
+    pub(crate) fn paid_layer(
         &self,
         slot: &Seen,
         id: PrintId,
@@ -227,9 +227,35 @@ impl Seat<'_> {
         remaining: i64,
     ) -> Seen {
         let mut layer = possible_layer(slot, id, &site.id);
-        layer.strength = self.guard_strength_at(&layer, site, remaining);
+        let quote = self.guard_strength_at(&layer, site, remaining);
+        layer.strength = quote.map(|q| q.current);
+        layer.encounter_delta = quote.map_or(0, |q| q.encounter_delta);
         layer.rezzed = true;
         layer
+    }
+
+    /// An earlier purchase can also change the strength of already
+    /// active ice. Preserve all observed rows and temporary effects.
+    pub(crate) fn defending_layer<'a>(
+        &self,
+        slot: &'a Seen,
+        id: PrintId,
+        site: &Server,
+        remaining: i64,
+    ) -> std::borrow::Cow<'a, Seen> {
+        use std::borrow::Cow;
+        if !slot.rezzed {
+            return Cow::Owned(self.paid_layer(slot, id, site, remaining));
+        }
+        if remaining != self.view.corp.credits
+            && let Some(quote) = self.guard_strength_at(slot, site, remaining)
+            && slot.strength != Some(quote.current)
+        {
+            let mut changed = slot.clone();
+            changed.strength = Some(quote.current);
+            return Cow::Owned(changed);
+        }
+        Cow::Borrowed(slot)
     }
 
     /// Estimate the first harmful encounter separately from the chance

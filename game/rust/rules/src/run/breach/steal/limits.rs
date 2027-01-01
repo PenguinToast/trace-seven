@@ -65,13 +65,11 @@ impl StealLimits {
         }
         let run = g.run.as_ref();
         let access_locked = candidate.is_some_and(|uid| {
-            run.is_some_and(|r| {
-                r.access == Some(uid) && (r.prevent_steal || r.single_access && r.locked)
-            }) || g
-                .runner_state
-                .aside
-                .as_ref()
-                .is_some_and(|a| a.prevent_steal && a.current == Some(uid))
+            run.is_some_and(|r| r.breach.access == Some(uid) && r.breach.prevent_steal)
+                || g.runner_state
+                    .aside
+                    .as_ref()
+                    .is_some_and(|a| a.prevent_steal && a.current == Some(uid))
         });
         Self {
             all: g.steal_restricted(),

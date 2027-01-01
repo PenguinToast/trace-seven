@@ -47,7 +47,7 @@ impl Game {
         target: Uid,
     ) -> impl Iterator<Item = (&crate::Piece, Replacement)> + '_ {
         let breach = self.run.as_ref().filter(|r| {
-            !r.single_access
+            !r.breach.single_access
                 && !r.visited(target, breach::Area::Discard)
                 && r.breach_server() == "archives"
                 && self.corp.discard.iter().any(|p| p.uid == target)
@@ -74,7 +74,12 @@ impl Game {
                 _ => None,
             })?;
             let owner = CardBinding::from(source.installation_id());
-            let uses = run.archive_uses.iter().filter(|&&u| u == owner).count();
+            let uses = run
+                .breach
+                .archive_uses
+                .iter()
+                .filter(|&&u| u == owner)
+                .count();
             Some((source, replacement.after(uses)?))
         })
     }
@@ -127,7 +132,7 @@ impl Game {
                 self.corp.removed.push(p);
             }
         }
-        current(self)?.archive_uses.push(owner.into());
+        current(self)?.breach.archive_uses.push(owner.into());
         Ok(())
     }
 
@@ -232,7 +237,7 @@ mod tests {
             assert_eq!(accept.hosted[0].host, Some(host));
             assert_eq!(accept.accessed_card(), Some(last));
             assert_eq!(accept.actions(), [Action::Encounter(Choice::Steal)]);
-            assert_eq!(accept.run.as_ref().unwrap().index, 1);
+            assert_eq!(accept.run.as_ref().unwrap().breach.index, 1);
             assert!(accept.before_archives_access(last).next().is_none());
         }
     }
@@ -420,11 +425,13 @@ mod tests {
             let remaining = g.corp.discard[0].uid;
             assert!(g.before_archives_access(remaining).next().is_none());
             assert!(
-                !g.run.as_ref().unwrap().visited.iter().any(|(uid, _)| g
-                    .corp
-                    .removed
+                !g.run
+                    .as_ref()
+                    .unwrap()
+                    .breach
+                    .visited
                     .iter()
-                    .any(|p| p.uid == *uid))
+                    .any(|(uid, _)| g.corp.removed.iter().any(|p| p.uid == *uid))
             );
             assert_eq!(g.corp.removed.len(), limit);
             assert!(!g.stolen_this_turn);
@@ -561,7 +568,8 @@ mod tests {
                 branch.return_to_hand(tool).unwrap();
                 if legacy {
                     // Previous readers kept the use after departure.
-                    current(&mut branch).unwrap().archive_uses = vec![CardBinding::Copy(tool)];
+                    current(&mut branch).unwrap().breach.archive_uses =
+                        vec![CardBinding::Copy(tool)];
                     branch = restore(&branch);
                 }
                 let mut piece = branch.take(tool).unwrap();

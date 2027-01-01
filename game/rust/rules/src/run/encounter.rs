@@ -167,11 +167,11 @@ pub(super) fn enter(g: &mut Game) -> Result<()> {
 
 impl Game {
     pub fn run_bypass(&self) -> Option<&'static trace7_cards::BypassLimit> {
-        let r = self.run.as_ref()?.run_effects();
+        let r = self.run.as_ref()?.effect_owner();
         let p = r.instruction_source(self)?;
         definition(p.id)?
             .run_notes
-            .bypass_limit(r.encounters.into(), self.threat().into())
+            .bypass_limit(r.run_effects().encounters.into(), self.threat().into())
     }
 
     pub(crate) fn answer_bypass(&mut self, yes: bool) -> Result<()> {
@@ -410,15 +410,22 @@ impl Run {
         None
     }
 
+    pub fn strengthen(&mut self, uid: Uid, bonus: i16) {
+        self.run_effects_mut().strengthen(uid, bonus);
+    }
+}
+
+impl RunEffects {
     pub(crate) fn strengthen(&mut self, uid: Uid, bonus: i16) {
-        let owner = self.run_effects_mut();
-        if let Some((_, n)) = owner.ice_strength.iter_mut().find(|(id, _)| *id == uid) {
+        if let Some((_, n)) = self.ice_strength.iter_mut().find(|(id, _)| *id == uid) {
             *n += bonus;
         } else {
-            owner.ice_strength.push((uid, bonus));
+            self.ice_strength.push((uid, bonus));
         }
     }
+}
 
+impl Run {
     fn movement(&mut self, passed: Option<Uid>) {
         self.no_end = None;
         self.added_types.clear();
@@ -427,7 +434,9 @@ impl Run {
         if let Some(uid) = passed {
             self.passed += 1;
             if !self.has_passed_ice(uid) {
-                self.passed_ice.push(InstallationRef::bind(uid));
+                self.run_effects_mut()
+                    .passed_ice
+                    .push(InstallationRef::bind(uid));
             }
         }
         self.allowances.blocked = false;

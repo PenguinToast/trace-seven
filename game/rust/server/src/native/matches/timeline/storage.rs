@@ -180,8 +180,12 @@ struct PaymentGuard {
     digest: u128,
 }
 
-fn payment_guard(game: &ManualMatch) -> Option<PaymentGuard> {
-    payment_guard_for(game, 1)
+fn payment_guard(game: &ManualMatch) -> Result<Option<PaymentGuard>> {
+    if game.trusted_game().requires_payment_v2() {
+        let guard = payment_guard_for(game, 2).ok_or(ARCHIVE)?;
+        return Ok(Some(guard));
+    }
+    Ok(payment_guard_for(game, 1))
 }
 
 fn payment_guard_for(game: &ManualMatch, version: u8) -> Option<PaymentGuard> {
@@ -280,7 +284,7 @@ impl Match {
             timing: timing.clone(),
             decision: decision.as_ref().map(Played::from),
             activity: (!activity.is_empty()).then_some(activity),
-            payment: payment_guard(game),
+            payment: payment_guard(game)?,
             seek,
         };
         let binding = self.binding(self.head);

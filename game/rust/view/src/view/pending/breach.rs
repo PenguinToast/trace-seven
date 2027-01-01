@@ -460,7 +460,11 @@ pub(super) fn instruction(g: &Game, v: &mut DecisionView, rule: Instruction) -> 
                     name.unwrap_or_else(|| msg("this card")),
                 )
             } else {
-                let detail = if g.run.as_ref().is_some_and(|r| !r.access_only.is_empty()) {
+                let detail = if g
+                    .run
+                    .as_ref()
+                    .is_some_and(|r| !r.breach.access_only.is_empty())
+                {
                     msg("You can set cards aside but not access them.")
                 } else {
                     msg("Access 1 of the cards set aside.")

@@ -83,7 +83,7 @@ fn winning_each_trace_and_tying_it_at_printed_strength_have_distinct_effects() {
             match print {
                 "snoop" | "viktor_2_0" => assert_eq!(site(&b, "hq")[0].power, i16::from(win)),
                 "sync_bre" => assert_eq!(
-                    b.game.run.as_ref().unwrap().access_penalty,
+                    b.game.run.as_ref().unwrap().run_effects().access_penalty,
                     usize::from(win)
                 ),
                 "uroboros" => assert_eq!(b.game.runner_state.runs_blocked, win),

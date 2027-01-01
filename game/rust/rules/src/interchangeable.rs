@@ -61,10 +61,10 @@ impl Game {
             || state.turn_grip.iter().any(|&(s, _)| s == uid)
             || self.run.as_ref().is_some_and(|r| {
                 r.source == Some(uid)
-                    || r.used_breakers.contains(&uid)
-                    || r.marked_programs.contains(&uid)
+                    || r.run_effects().used_breakers.contains(&uid)
+                    || r.run_effects().marked_programs.contains(&uid)
                     || r.break_lock(uid).is_some()
-                    || r.archive_uses.contains(&p.installation_id().into())
+                    || r.breach.archive_uses.contains(&p.installation_id().into())
                     || r.has_strength_effect(uid)
             })
         {
@@ -170,7 +170,7 @@ impl Game {
                 let Some(run) = &self.run else { return vec![] };
                 if run.phase == run::Window::Access {
                     return self.groups(
-                        run.access,
+                        run.breach.access,
                         menu.iter().filter_map(|a| {
                             use run::Choice::*;
                             let Action::Encounter(c) = a else { return None };

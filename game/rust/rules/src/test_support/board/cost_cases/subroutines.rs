@@ -320,10 +320,10 @@ fn encounter_restrictions_survive_movement_for_their_printed_duration() {
                 assert_eq!(g.runner_state.hand_penalty, 2);
                 assert_eq!(crate::runner::hand_size(g), 3);
             }
-            "hudson_1_0" => assert_eq!(r.access_limit, Some(1)),
-            "interrupt_0" => assert_eq!(r.breaker_tax, 2),
-            "rsvp" => assert!(r.no_spend),
-            "whirlpool" => assert!(r.no_jack_out),
+            "hudson_1_0" => assert_eq!(r.run_effects().access_limit, Some(1)),
+            "interrupt_0" => assert_eq!(r.run_effects().breaker_tax, 2),
+            "rsvp" => assert!(r.run_effects().no_spend),
+            "whirlpool" => assert!(r.run_effects().no_jack_out),
             "inazuma" => {
                 assert!(r.jack_locked());
                 // Check the actual break restriction on the next encounter.

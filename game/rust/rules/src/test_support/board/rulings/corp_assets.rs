@@ -454,7 +454,7 @@ fn reality_plus_drawing_the_current_or_earlier_cards_preserves_remaining_accesse
         run::extra_access(&mut b.game, n + 1).unwrap();
         let mut seen = Vec::new();
         resolve(&mut b, |b, a| {
-            if let Some(card) = b.game.run.as_ref().and_then(|r| r.access)
+            if let Some(card) = b.game.run.as_ref().and_then(|r| r.breach.access)
                 && a.iter().any(|v| v["access"] == "leave")
             {
                 seen.push(card);

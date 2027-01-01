@@ -91,7 +91,7 @@ fn approach_defenses_survive_through_the_end_of_the_run() {
         match print {
             "georgia_emelyov" => b.choose(|a| a["server"] == "hq" || a["mode"] == "hq"),
             "panic_button" => assert_eq!((b.game.corp.hand.len(), b.game.corp.credits), (6, 4)),
-            "signal_jamming" => assert!(b.game.run.as_ref().unwrap().no_install),
+            "signal_jamming" => assert!(b.game.run.as_ref().unwrap().run_effects().no_install),
             "ryon_knight" => assert_eq!(b.game.runner.core, 1),
             "self_destruct" => assert!(has(&b.game.corp.discard, ice)),
             _ => unreachable!(),

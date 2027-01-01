@@ -583,7 +583,7 @@ fn stacked_fees_are_charged_before_spending_the_counter() {
         encounter(&mut g, "hq");
         pass(&mut g, Window::Movement);
         pass(&mut g, Window::EncounterIce);
-        assert_eq!(active(&g).unwrap().breaker_tax, 2);
+        assert_eq!(active(&g).unwrap().run_effects().breaker_tax, 2);
         assert!(full(&g, uid).is_none());
         if let Some(account) = account {
             let one = power(&g, uid).unwrap();

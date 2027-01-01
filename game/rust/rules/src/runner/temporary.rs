@@ -33,9 +33,9 @@ impl Game {
                 .iter()
                 .any(|p| p.uid == uid && p.id.card().kind == Kind::Program)
             && let Some(run) = self.active_run_mut()
-            && !run.marked_programs.contains(&uid)
+            && !run.run_effects().marked_programs.contains(&uid)
         {
-            run.marked_programs.push(uid);
+            run.run_effects_mut().marked_programs.push(uid);
         }
     }
 }
@@ -56,7 +56,7 @@ fn targets(g: &Game, prompt: ProgramPrompt) -> impl Iterator<Item = &Piece> {
                     p.faceup
                         && g.run
                             .as_ref()
-                            .is_some_and(|r| r.marked_programs.contains(&p.uid))
+                            .is_some_and(|r| r.run_effects().marked_programs.contains(&p.uid))
                 }
                 _ => install::eligible_free(g, p),
             }
@@ -168,7 +168,7 @@ pub(super) fn return_run_program(g: &mut Game) -> Result<()> {
     let target = g
         .rig
         .iter()
-        .find(|p| run.marked_programs.contains(&p.uid))
+        .find(|p| run.run_effects().marked_programs.contains(&p.uid))
         .map(|p| p.uid);
     if let Some(uid) = target {
         g.return_to_stack(uid, true)?;
@@ -181,7 +181,7 @@ pub(super) fn trash_programs(g: &mut Game) -> Result<()> {
     let ids: Vec<_> = g
         .rig
         .iter()
-        .filter(|p| run.marked_programs.contains(&p.uid))
+        .filter(|p| run.run_effects().marked_programs.contains(&p.uid))
         .map(|p| p.uid)
         .collect();
     for uid in ids {

@@ -2,7 +2,13 @@
 //! Effects that last for the run follow just the windows borrowing that
 //! attack. The caller stack also contains unrelated work, so walking to
 //! its bottom or choosing a frame by server or ice identity is incorrect.
-use super::{Game, Run, RunOwner, Uid};
+use super::{Game, Interrupted, Run, RunEffects, RunOwner, Uid};
+
+impl Interrupted {
+    pub(super) fn borrows(continuation: Option<Self>, caller: Option<&Run>) -> bool {
+        continuation.is_some_and(|i| i.during_run) && caller.is_some()
+    }
+}
 
 impl Game {
     /// A resolving event can still supply an ability during a borrowed
@@ -21,7 +27,7 @@ impl Run {
     /// A standalone access or firing has a local lifetime of its own.
     /// A second real attack is a boundary, even on the same server.
     pub(super) fn borrows_attack(&self) -> bool {
-        self.interrupted.is_some_and(|i| i.during_run) && self.suspended.is_some()
+        Interrupted::borrows(self.interrupted, self.suspended.as_deref())
     }
 
     pub(super) fn shares_effects_with(&self, owner: RunOwner) -> bool {
@@ -34,11 +40,11 @@ impl Run {
         })
     }
 
-    pub fn run_effects(&self) -> &Self {
+    pub(crate) fn effect_owner(&self) -> &Self {
         self.effect_windows().last().unwrap()
     }
 
-    pub(crate) fn run_effects_mut(&mut self) -> &mut Self {
+    fn effect_owner_mut(&mut self) -> &mut Self {
         let mut owner = self;
         while owner.borrows_attack() {
             owner = owner.suspended.as_deref_mut().unwrap();
@@ -46,10 +52,21 @@ impl Run {
         owner
     }
 
+    pub fn run_effects(&self) -> &RunEffects {
+        self.effect_owner().active.owned().expect("lifetime owner")
+    }
+
+    pub(crate) fn run_effects_mut(&mut self) -> &mut RunEffects {
+        self.effect_owner_mut()
+            .active
+            .owned_mut()
+            .expect("lifetime owner")
+    }
+
     /// Costs and abilities requiring a real attack cannot use the local
     /// lifetime of an off-run encounter.
     pub(crate) fn attack(&self) -> Option<&Self> {
-        let owner = self.run_effects();
+        let owner = self.effect_owner();
         owner.interrupted.is_none().then_some(owner)
     }
 
@@ -58,7 +75,7 @@ impl Run {
     }
 
     pub(super) fn attack_mut(&mut self) -> Option<&mut Self> {
-        let owner = self.run_effects_mut();
+        let owner = self.effect_owner_mut();
         owner.interrupted.is_none().then_some(owner)
     }
 
@@ -82,29 +99,44 @@ impl Run {
         if let Some(caller) = self.suspended.as_deref_mut() {
             caller.bind_borrowed_effects()?;
         }
+        // A previous writer overloaded the run lock for an individual
+        // other-root access. Preserve the prohibition only on that card.
+        if self.breach.single_access
+            && let Some(local) = self.active.owned_mut()
+            && local.locked
+            && local.lock_source.is_none()
+        {
+            self.breach.prevent_steal = true;
+            local.locked = false;
+        }
         self.bind_breach_penalty();
         if !self.borrows_attack() {
             return Ok(());
         }
-        if self.encounters != 0 {
+        let Some(mut local) = self.active.take_legacy_effects() else {
+            return Ok(());
+        };
+        if local.encounters != 0 {
             // Previously both parent and child could be in encounter 1.
             // Translate only the ordinal used by effects. Never change a
             // signed encounter, a pending payment, or a row's stable ID.
             let base = self.run_effects().encounters;
             self.legacy_encounter_base = base;
-            for ordinal in self.following.iter_mut().map(|item| &mut item.index).chain(
-                self.grants.iter_mut().filter_map(|grant| match grant {
+            for ordinal in local
+                .following
+                .iter_mut()
+                .map(|item| &mut item.index)
+                .chain(local.grants.iter_mut().filter_map(|grant| match grant {
                     super::grants::Grant::Prefix(_, index, _) => Some(index),
                     _ => None,
-                }),
-            ) {
+                }))
+            {
                 *ordinal = ordinal.checked_add(base).ok_or("Too many encounters")?;
             }
         }
-        let history = self.take_saved_history();
         // Old granted rows referred to slots in a window-local list.
         // Translate their lookup slots before appending, never their IDs.
-        if !self.grants.is_empty() {
+        if !local.grants.is_empty() {
             let base = self.run_effects().grants.len();
             for frame in self.encounter_states_mut() {
                 for row in &mut frame.subs {
@@ -115,43 +147,65 @@ impl Run {
             }
         }
         let attack = self.suspended.as_deref_mut().unwrap().run_effects_mut();
-        attack.break_history_mut().absorb(history)?;
-        if let Some(limit) = self.access_limit.take() {
+        attack.history.absorb(local.history)?;
+        attack.extra_breaches.append(&mut local.extra_breaches);
+        if local.prevent_success {
+            attack.prevent_success = true;
+            attack.suppressor = local.suppressor;
+        }
+        attack.locked |= local.locked;
+        attack.lock_source = local.lock_source.or(attack.lock_source);
+        attack.hq_selector = local.hq_selector.or(attack.hq_selector);
+        attack.protected_prints.append(&mut local.protected_prints);
+        attack.free_steals.append(&mut local.free_steals);
+        for (total, added) in attack.central_access.iter_mut().zip(local.central_access) {
+            *total = total.checked_add(added).ok_or("Access limit")?;
+        }
+        attack.leased.append(&mut local.leased);
+        attack.deferred_rd.append(&mut local.deferred_rd);
+        attack.predictions.append(&mut local.predictions);
+        attack.trash_next_access = local.trash_next_access.or(attack.trash_next_access);
+        attack.stack_exit.append(&mut local.stack_exit);
+        if let Some((source, amount)) = local.grip_fee {
+            let (_, due) = attack.grip_fee.get_or_insert((source, 0));
+            *due = due.checked_add(amount).ok_or("Grip toll limit")?;
+        }
+        attack.prevent_breach |= local.prevent_breach;
+        attack.spent_stealth |= local.spent_stealth;
+        attack.no_spend |= local.no_spend;
+        attack.first_corp_net |= local.first_corp_net;
+        attack.claimed_nonagenda |= local.claimed_nonagenda;
+        attack.marked_programs.append(&mut local.marked_programs);
+        // Actual access counts were mirrored in each ancestor, so the
+        // owner's existing counts are already complete.
+        if let Some(limit) = local.access_limit.take() {
             attack.access_limit = Some(attack.access_limit.map_or(limit, |n| n.min(limit)));
         }
-        attack.access_penalty = attack
-            .access_penalty
-            .saturating_add(std::mem::take(&mut self.access_penalty));
-        attack.on_success.append(&mut self.on_success);
-        attack.lingering.append(&mut self.lingering);
-        attack.stolen |= std::mem::take(&mut self.stolen);
-        attack.asset_trash_tax = attack
-            .asset_trash_tax
-            .saturating_add(std::mem::take(&mut self.asset_trash_tax));
-        attack.breaker_tax = attack
-            .breaker_tax
-            .saturating_add(std::mem::take(&mut self.breaker_tax));
-        attack.click_lost = attack
-            .click_lost
-            .saturating_add(std::mem::take(&mut self.click_lost));
-        attack.derezzed_ice |= std::mem::take(&mut self.derezzed_ice);
-        attack.clicks_to_break |= std::mem::take(&mut self.clicks_to_break);
-        attack.tag_attempted |= std::mem::take(&mut self.tag_attempted);
-        attack.no_install |= std::mem::take(&mut self.no_install);
-        attack.stopped_once |= std::mem::take(&mut self.stopped_once);
-        attack.jack_until_encounter |= std::mem::take(&mut self.jack_until_encounter);
-        attack.rezzed_ice.append(&mut self.rezzed_ice);
-        attack.no_jack_out |= std::mem::take(&mut self.no_jack_out);
-        attack.disabled_programs |= std::mem::take(&mut self.disabled_programs);
-        attack.resolved_subroutine |= std::mem::take(&mut self.resolved_subroutine);
-        attack.broke_subroutine |= std::mem::take(&mut self.broke_subroutine);
-        attack.activated.append(&mut self.activated);
-        attack.used_breakers.append(&mut self.used_breakers);
-        attack.disabled.append(&mut self.disabled);
-        attack.break_locks.append(&mut self.break_locks);
-        attack.printed_limits.append(&mut self.printed_limits);
-        attack.retained_boosts.append(&mut self.retained_boosts);
-        for (server, amount) in self.server_strength.drain(..) {
+        attack.access_penalty = attack.access_penalty.saturating_add(local.access_penalty);
+        attack.on_success.append(&mut local.on_success);
+        attack.lingering.append(&mut local.lingering);
+        attack.stolen |= local.stolen;
+        attack.asset_trash_tax = attack.asset_trash_tax.saturating_add(local.asset_trash_tax);
+        attack.breaker_tax = attack.breaker_tax.saturating_add(local.breaker_tax);
+        attack.click_lost = attack.click_lost.saturating_add(local.click_lost);
+        attack.derezzed_ice |= local.derezzed_ice;
+        attack.clicks_to_break |= local.clicks_to_break;
+        attack.tag_attempted |= local.tag_attempted;
+        attack.no_install |= local.no_install;
+        attack.stopped_once |= local.stopped_once;
+        attack.jack_until_encounter |= local.jack_until_encounter;
+        attack.rezzed_ice.append(&mut local.rezzed_ice);
+        attack.no_jack_out |= local.no_jack_out;
+        attack.disabled_programs |= local.disabled_programs;
+        attack.resolved_subroutine |= local.resolved_subroutine;
+        attack.broke_subroutine |= local.broke_subroutine;
+        attack.activated.append(&mut local.activated);
+        attack.used_breakers.append(&mut local.used_breakers);
+        attack.disabled.append(&mut local.disabled);
+        attack.break_locks.append(&mut local.break_locks);
+        attack.printed_limits.append(&mut local.printed_limits);
+        attack.retained_boosts.append(&mut local.retained_boosts);
+        for (server, amount) in local.server_strength.drain(..) {
             if let Some((_, total)) = attack
                 .server_strength
                 .iter_mut()
@@ -162,23 +216,21 @@ impl Run {
                 attack.server_strength.push((server, amount));
             }
         }
-        attack.ice_strength.append(&mut self.ice_strength);
-        attack.ice_boosts.append(&mut self.ice_boosts);
-        attack.lasting_strength.append(&mut self.lasting_strength);
-        attack.run_types.append(&mut self.run_types);
-        attack.grants.append(&mut self.grants);
-        attack.next_copies = attack
-            .next_copies
-            .saturating_add(std::mem::take(&mut self.next_copies));
-        attack.successful_end.append(&mut self.successful_end);
-        attack.following.append(&mut self.following);
-        attack.trash_on_end.append(&mut self.trash_on_end);
-        if self.encounters != 0 {
+        attack.ice_strength.append(&mut local.ice_strength);
+        attack.ice_boosts.append(&mut local.ice_boosts);
+        attack.lasting_strength.append(&mut local.lasting_strength);
+        attack.run_types.append(&mut local.run_types);
+        attack.grants.append(&mut local.grants);
+        attack.next_copies = attack.next_copies.saturating_add(local.next_copies);
+        attack.successful_end.append(&mut local.successful_end);
+        attack.following.append(&mut local.following);
+        attack.trash_on_end.append(&mut local.trash_on_end);
+        if local.encounters != 0 {
             attack.encounters = attack
                 .encounters
-                .checked_add(std::mem::take(&mut self.encounters))
+                .checked_add(local.encounters)
                 .ok_or("Too many encounters")?;
-            if let Some(last) = self.last_encountered.take() {
+            if let Some(last) = local.last_encountered.take() {
                 attack.last_encountered = Some(last);
             }
         }

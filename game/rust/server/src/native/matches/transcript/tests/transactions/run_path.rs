@@ -344,7 +344,7 @@ fn basic_runs_build_counters_only_the_paid_run_spends_as_extra_accesses() {
         play(&mut t, |t, a| {
             let g = t.game.trusted_game();
             if a.contains(&Action::Encounter(RunChoice::Leave)) {
-                seen.push(g.run.as_ref().unwrap().access.unwrap());
+                seen.push(g.run.as_ref().unwrap().breach.access.unwrap());
             }
             if a.contains(&Action::Answer(true)) {
                 offered = true;

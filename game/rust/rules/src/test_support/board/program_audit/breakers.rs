@@ -40,16 +40,27 @@ fn encounter(print: &str, kind: &str, rows: usize) -> EncounterCase {
 
 impl EncounterCase {
     fn subtypes(&mut self, kinds: &[&str]) {
-        self.b.game.run.as_mut().unwrap().run_types =
-            kinds.iter().map(|&s| (self.ice, s.into())).collect();
+        self.b
+            .game
+            .run
+            .as_mut()
+            .unwrap()
+            .run_effects_mut()
+            .run_types = kinds.iter().map(|&s| (self.ice, s.into())).collect();
     }
     fn ice_strength(&mut self, n: i16) {
         let g = &mut self.b.game;
-        g.run.as_mut().unwrap().ice_strength.clear();
+        g.run
+            .as_mut()
+            .unwrap()
+            .run_effects_mut()
+            .ice_strength
+            .clear();
         let base = strength(g, self.ice);
         g.run
             .as_mut()
             .unwrap()
+            .run_effects_mut()
             .ice_strength
             .push((self.ice, n - base));
         assert_eq!(strength(g, self.ice), n);
@@ -642,7 +653,7 @@ fn inherited_subtypes_are_live_and_morph_replaces_its_printed_subtype() {
     g.piece_mut(wall).unwrap().rezzed = false;
     assert!(!g.ice_has_type(g.piece(goddess).unwrap(), "virtual"));
     assert!(!allowed(g));
-    let types = &mut g.run.as_mut().unwrap().run_types;
+    let types = &mut g.run.as_mut().unwrap().run_effects_mut().run_types;
     types.extend([(goddess, "virtual".into()), (goddess, "virtual".into())]);
     assert!(g.ice_has_type(g.piece(goddess).unwrap(), "virtual"));
     assert!(!allowed(g), "repeated grants count as one subtype");
@@ -654,6 +665,7 @@ fn inherited_subtypes_are_live_and_morph_replaces_its_printed_subtype() {
     g.run
         .as_mut()
         .unwrap()
+        .run_effects_mut()
         .run_types
         .push((morph, "virtual".into()));
     assert!(allowed(g));

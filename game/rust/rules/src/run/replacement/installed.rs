@@ -32,7 +32,7 @@ impl Game {
         if self.phase != crate::Phase::Choice || self.prompt?.effect != Effect::ChooseReplacement {
             return None;
         }
-        Some(&self.run.as_ref()?.breach_choices)
+        Some(&self.run.as_ref()?.breach.choices)
     }
 
     pub fn chosen_breach_server(&self, p: &Piece) -> Option<&str> {
@@ -74,7 +74,7 @@ fn available(g: &Game, p: &Piece, site: &str, hand: bool) -> bool {
 }
 
 pub(in crate::run) fn offer(g: &mut Game) -> Result<bool> {
-    let grip = std::mem::take(&mut current(g)?.grip_replacements);
+    let grip = std::mem::take(&mut current(g)?.breach.grip_replacements);
     let r = active(g)?;
     if !r.successful {
         return Ok(false);
@@ -96,7 +96,7 @@ pub(in crate::run) fn offer(g: &mut Game) -> Result<bool> {
     if let Some((uid, _)) = super::source_offer(g) {
         choices.insert(0, uid);
     }
-    current(g)?.breach_choices = choices;
+    current(g)?.breach.choices = choices;
     next(g)?;
     Ok(true)
 }
@@ -105,14 +105,14 @@ pub(super) fn next(g: &mut Game) -> Result<()> {
     // Ordering consents to the sequence only. Each selected source still
     // owns its activation and any explicit acceptance, costs and targets.
     if let Some(mut plan) = current(g)?.schedule.take()
-        && let Some(uid) = plan.next_replacement(g, &active(g)?.breach_choices)
+        && let Some(uid) = plan.next_replacement(g, &active(g)?.breach.choices)
     {
         if !plan.is_empty() {
             current(g)?.schedule = Some(plan);
         }
         return select(g, uid);
     }
-    match active(g)?.breach_choices.as_slice() {
+    match active(g)?.breach.choices.as_slice() {
         [] => breach::begin(g),
         &[only] => select(g, only),
         _ => g.ask(
@@ -127,11 +127,12 @@ pub(super) fn next(g: &mut Game) -> Result<()> {
 pub(crate) fn select(g: &mut Game, uid: Uid) -> Result<()> {
     let r = current(g)?;
     let i = r
-        .breach_choices
+        .breach
+        .choices
         .iter()
         .position(|&u| u == uid)
         .ok_or(INVALID)?;
-    r.breach_choices.remove(i);
+    r.breach.choices.remove(i);
     if r.source == Some(uid) {
         if !super::offer_run_card(g)? {
             next(g)?;
@@ -214,11 +215,11 @@ pub(crate) fn answer(g: &mut Game, source: Uid, offer: Rule, action: Action) -> 
         (Position(limit), Action::Runner(runner::Choice::Amount(n)))
             if n > 0 && n <= i16::from(limit) =>
         {
-            super::super::interrupt(g, "rd", true, true)?;
+            super::super::interrupt(g, "rd", true, crate::run::Relation::SameAttack)?;
             let r = current(g)?;
-            r.single_access = true;
-            r.total = 1;
-            r.remaining = 1;
+            r.breach.single_access = true;
+            r.breach.total = 1;
+            r.breach.remaining = 1;
             breach::access_at(g, super::super::Choice::Central, Some((n - 1) as usize))
         }
         (ReturnArchive, Action::Select(uid))

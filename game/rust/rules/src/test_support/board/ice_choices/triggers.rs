@@ -220,7 +220,12 @@ fn optional_rez_instructions_can_be_declined_with_eligible_targets() {
         assert!(!g.suppressed(resource));
         assert_eq!(g.runner.credits, 30);
         let r = g.run.as_ref().unwrap();
-        assert!(!r.printed_limits.iter().any(|(target, _)| *target == ice));
+        assert!(
+            !r.run_effects()
+                .printed_limits
+                .iter()
+                .any(|(target, _)| *target == ice)
+        );
         assert!(r.break_lock(trojan).is_none());
         assert!(g.blocked_breaks.is_empty());
         if print == "stavka" {
@@ -610,6 +615,7 @@ fn anvil_remains_breakable_if_the_corp_keeps_its_other_ice() {
                 !g.run
                     .as_ref()
                     .unwrap()
+                    .run_effects()
                     .printed_limits
                     .iter()
                     .any(|(uid, _)| *uid == ice)
@@ -1303,6 +1309,7 @@ fn a_granted_core_hit_cannot_trigger_the_matching_net_bonus() {
     g.run
         .as_mut()
         .unwrap()
+        .run_effects_mut()
         .run_types
         .push((ice, "bioroid".to_owned()));
     let op = g.create_copy(crate::id("wetwork_refit").unwrap()).unwrap();

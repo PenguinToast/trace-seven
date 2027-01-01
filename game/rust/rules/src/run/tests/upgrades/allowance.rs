@@ -34,8 +34,8 @@ fn hudson_counts_the_kitsune_access_that_triggered_ganked() {
                 let menu = g.actions();
                 if RunOwner::current(&g) == owner && selected.len() == 2 {
                     let attack = active(&g).unwrap();
-                    assert_eq!(attack.actual_accesses, 1);
-                    assert_eq!(attack.access_limit, Some(cap));
+                    assert_eq!(attack.run_effects().actual_accesses, 1);
+                    assert_eq!(attack.run_effects().access_limit, Some(cap));
                     assert!(attack.access_blocked());
                     returned = true;
                 }
@@ -81,14 +81,14 @@ fn hudson_counts_only_paid_accesses_and_keeps_the_current_card_actionable() {
     g.apply(Encounter(Choice::Root(cards[0]))).unwrap();
     g.apply(Action::Answer(false)).unwrap();
     let mut g = restore(&g);
-    assert_eq!(active(&g).unwrap().actual_accesses, 0);
+    assert_eq!(active(&g).unwrap().run_effects().actual_accesses, 0);
     assert!(!g.piece(cards[0]).unwrap().runner_seen);
     assert_eq!(g.runner.credits, before);
     assert!(g.actions().contains(&Action::Answer(true)));
     g.apply(Action::Answer(true)).unwrap();
     assert_eq!(g.runner.credits, before - 1);
     assert_eq!(g.accessed_card(), Some(cards[1]));
-    assert_eq!(active(&g).unwrap().actual_accesses, 1);
+    assert_eq!(active(&g).unwrap().run_effects().actual_accesses, 1);
     assert!(active(&g).unwrap().access_blocked());
     assert_access_closed(&g, false);
     let mut g = restore(&g);
@@ -124,7 +124,7 @@ fn hudson_exhaustion_follows_the_attack_across_piles_and_direct_accesses() {
     let mut g = restore(&g);
     g.apply(Encounter(Choice::Leave)).unwrap();
     assert_eq!(RunOwner::current(&g), owner);
-    assert_eq!(active(&g).unwrap().actual_accesses, 1);
+    assert_eq!(active(&g).unwrap().run_effects().actual_accesses, 1);
     assert_access_closed(&g, true);
     // Flagship exempts itself only from its own rule.
     assert_eq!(g.required_access_source().unwrap().uid, upgrade);
@@ -137,7 +137,7 @@ fn hudson_exhaustion_follows_the_attack_across_piles_and_direct_accesses() {
     let in_hand = g.corp.hand[0].uid;
     instructions::access_in_hand(&mut g, in_hand).unwrap();
     assert_eq!(RunOwner::current(&g), owner);
-    assert_eq!(active(&g).unwrap().actual_accesses, 1);
+    assert_eq!(active(&g).unwrap().run_effects().actual_accesses, 1);
     assert_eq!(active(&g).unwrap().useful_accesses(&g, 2), (0, 0));
     // An unrelated breach has its own budget. It cannot restore the attack's.
     breach_server(&mut g, trace7_cards::Central::Rd, true).unwrap();
@@ -205,7 +205,7 @@ fn sync_bre_reduces_each_future_breach_without_retroactively_cutting_a_suspended
         assert_eq!(g.accessed_card(), Some(target));
         g.apply(Encounter(Choice::Leave)).unwrap();
         assert_eq!(RunOwner::current(&g), attack);
-        assert_eq!(active(&g).unwrap().actual_accesses, 5);
+        assert_eq!(active(&g).unwrap().run_effects().actual_accesses, 5);
         assert_eq!(active(&g).unwrap().useful_accesses(&g, 1), (0, 1));
     }
 }
@@ -244,7 +244,7 @@ fn legacy_window_modifiers_bind_once_and_do_not_change_the_older_breach() {
         assert_eq!(active_window.breach_penalty(), 1);
         let attack = active_window.run_effects();
         assert_eq!(attack.access_penalty, 1);
-        assert_eq!(attack.breach_penalty(), 0);
+        assert_eq!(active_window.effect_owner().breach_penalty(), 0);
         assert_eq!(attack.actual_accesses, 2);
         assert!(active_window.access_blocked());
         next.apply(Encounter(Choice::Leave)).unwrap();
@@ -292,7 +292,7 @@ fn grouped_archives_requires_an_unlimited_breach_even_in_a_borrowed_window() {
         }
         assert_eq!(RunOwner::current(&g), parent);
         assert_eq!(
-            active(&g).unwrap().actual_accesses,
+            active(&g).unwrap().run_effects().actual_accesses,
             if restriction.is_none() { 2 } else { 1 }
         );
     }

@@ -97,7 +97,7 @@ fn do_not_revisit_a_trap_when_access_cannot_steal_or_trash() {
             .iter()
             .any(|a| a.pick_purpose == Some(PickPurpose::AccessLimit))
         {
-            assert!(p.game.run.as_ref().unwrap().locked);
+            assert!(p.game.run.as_ref().unwrap().steal_locked());
             assert_eq!(p.step().answer, Some(false));
             resolved = true;
         } else if v.side == Runner
@@ -153,7 +153,7 @@ fn extra_access_uses_the_breach_site_and_respects_the_full_clear_and_both_lists(
         )]);
         p.game.central_extra_access = bonus;
         enter(&mut p, "archives");
-        p.game.run.as_mut().unwrap().breach_target = Some(Central::Hq);
+        p.game.run.as_mut().unwrap().breach.target = Some(Central::Hq);
         let mut accesses = 0;
         for _ in 0..60 {
             if p.game.run.is_none() {

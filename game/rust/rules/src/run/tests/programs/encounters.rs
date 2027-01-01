@@ -29,9 +29,15 @@ fn trashing_the_grip_is_an_instruction_and_only_complete_pairs_increase_access()
         assert_eq!(g.runner.discard.len(), count);
         assert_eq!(g.runner.clicks, 3);
         g.apply(Action::Runner(Run("rd".into()))).unwrap();
+        // The chosen server owns the recurring bonus. No second bonus
+        // remains on the run instruction when it succeeds.
+        assert_eq!(
+            active(&g).unwrap().central_bonuses(),
+            [0, (count / 2) as u16]
+        );
         assert_eq!(
             active(&g).unwrap().spec.extra_access,
-            trace7_cards::Access::Extra((count / 2) as u8)
+            trace7_cards::Access::None
         );
         steal_from_rd(&mut g);
         assert_eq!(g.runner.scored.len(), 1 + count / 2);

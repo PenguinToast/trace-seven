@@ -367,6 +367,17 @@ Recheck that balance, including the combined demand on the grip. Preserve
 earlier payments if the remaining cost becomes impossible. No benefit or
 voluntary refusal follows a failed payment.
 
+[StealRequirement](cards/src/run.rs) states the printed balance. An effect
+can prohibit net damage costs and still allow a chosen grip card to
+be trashed. The installed-program cost shares its faceup program predicate
+with a scoring ability, independent of that ability's optional choice.
+The quote, planner, signed action and funding guard use the same rule.
+The player commits to the kind and quantity before choosing which
+surviving copies will pay. New puzzle selectors and private shortfall
+receipts preserve that obligation, even if card text later changes.
+The recorder reads the three older label-based selectors by their frozen
+wire spelling. Only the view converts a current price to localized text.
+
 Count components from the price before opening a picker. Shuffling two
 installed cards for Degree Mill takes one selection process and moves
 two copies. Reactions wait for both copies and the shuffle. A damage tax

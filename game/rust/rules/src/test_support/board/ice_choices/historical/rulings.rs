@@ -434,7 +434,11 @@ fn minds_eye_can_use_exer_but_does_not_access_the_rd_root() {
     g.begin_recording();
     ability(&mut g, eye);
     play(&mut g, |g, a| {
-        assert!(!g.run.as_ref().is_some_and(|r| r.access == Some(root)));
+        assert!(
+            !g.run
+                .as_ref()
+                .is_some_and(|r| r.breach.access == Some(root))
+        );
         let steal = Action::Encounter(Choice::Steal);
         a.contains(&steal).then_some(steal).or_else(|| yes(a))
     });

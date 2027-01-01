@@ -231,7 +231,7 @@ impl Menu<'_> {
         let Some(answer) = g.answer_branch(action) else {
             return Some(legacy);
         };
-        if step.variant.as_ref() == Some(&legacy) || step.variant.is_none() {
+        if step.variant.as_ref() == Some(&legacy) {
             return Some(legacy);
         }
         // Earlier optional branches exposed the power debit only as an

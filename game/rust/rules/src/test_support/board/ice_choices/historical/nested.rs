@@ -23,12 +23,12 @@ fn separate_access_and_steal_costs_resume_at_each_nested_decision() {
     decline.apply(Action::Answer(false)).unwrap();
     assert_eq!(decline.runner.credits, 6);
     let run = decline.run.as_ref().unwrap();
-    assert_eq!(run.actual_accesses, 0);
+    assert_eq!(run.run_effects().actual_accesses, 0);
     assert_eq!(run.phase, Window::Movement);
     let mut paid = restore(&g);
     paid.apply(Action::Answer(true)).unwrap();
     assert_eq!(paid.runner.credits, 5);
-    assert_eq!(paid.run.as_ref().unwrap().actual_accesses, 1);
+    assert_eq!(paid.run.as_ref().unwrap().run_effects().actual_accesses, 1);
     for steal in [false, true] {
         let mut resumed = restore(&paid);
         resumed
@@ -41,7 +41,7 @@ fn separate_access_and_steal_costs_resume_at_each_nested_decision() {
         assert_eq!(resumed.runner.credits, if steal { 0 } else { 5 });
         assert_eq!(has(&resumed.runner.scored, agenda), steal);
         let run = resumed.run.as_ref().unwrap();
-        assert_eq!(run.actual_accesses, 1);
+        assert_eq!(run.run_effects().actual_accesses, 1);
         assert_eq!(run.phase, Window::Movement);
     }
 }

@@ -73,7 +73,10 @@ impl Seat<'_> {
         let approaching = outer.into_iter().chain(site.ice.iter().rev());
         let changes = approaching
             .clone()
-            .map(|ice| crate::runner::event_face(ice, &site.id, Some(via)))
+            .map(|ice| {
+                crate::runner::event_face(ice, Some(via))
+                    .map(|id| self.paid_layer(ice, id, site, self.view.corp.credits))
+            })
             .collect::<Vec<_>>();
         let layers = approaching
             .zip(&changes)

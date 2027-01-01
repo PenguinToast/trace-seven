@@ -725,6 +725,7 @@ fn paid_agendas_redirect_end_block_success_deal_damage_or_remove_clicks() {
             .run
             .as_ref()
             .unwrap()
+            .run_effects()
             .prevent_success
     );
     assert_eq!(during_run("house_of_knives").game.runner.hand.len(), 5);

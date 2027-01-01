@@ -78,16 +78,11 @@ impl Seat<'_> {
         if !card.has_subtype("icebreaker") || tool.suppressed {
             return None;
         }
-        let amount = d.modify_strength?(trace7_rules::cards::ice::StrengthTarget {
-            encountered: false,
-            card,
-            host: true,
-            hosted: false,
-            protects_host_server: false,
-            viruses: 0,
-        });
+        let amount =
+            trace7_rules::observation::StrengthQuote::attachment(d, tool.print()?, 0, true)?
+                .current;
         self.strength_targets()
-            .map(|ice| self.pump_saving(tool, ice, i64::from(amount), cash, &Default::default()))
+            .map(|ice| self.pump_saving(tool, ice, amount, cash, &Default::default()))
             .max()
     }
 

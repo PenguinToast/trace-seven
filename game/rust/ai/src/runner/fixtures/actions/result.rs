@@ -32,12 +32,7 @@ fn access_scope_revealed_title_stops_reservations_for_this_run_only() {
     p.apply(Action::Run("remote1".into()));
     for protected in [false, true] {
         if protected {
-            p.game
-                .run
-                .as_mut()
-                .unwrap()
-                .protected_prints
-                .push((print, source));
+            p.game.run.as_mut().unwrap().protect_print(print, source);
         }
         for side in [Corp, Runner] {
             p.game.side = side;

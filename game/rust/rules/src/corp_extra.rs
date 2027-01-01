@@ -1893,7 +1893,7 @@ pub(crate) fn apply(
         RezAttackedIce(_) | DerezScheduledIce(_) => return Err("Missing ice selection"),
         GrantHqSelection => {
             if let Some(run) = &mut g.run {
-                run.hq_selector = Some(source);
+                run.run_effects_mut().hq_selector = Some(source);
             }
         }
         ChooseHqAccess => match answer {
@@ -2090,7 +2090,7 @@ pub(crate) fn apply(
                 .origin()
                 .zip(g.queue.current_parent())
                 .map(|(origin, id)| crate::EventRef { origin, id });
-            let run = g.run.as_mut().ok_or("Missing run")?;
+            let run = g.active_run_mut().ok_or("Missing run")?.run_effects_mut();
             run.prevent_success = true;
             run.suppressor = suppressor;
         }

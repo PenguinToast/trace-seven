@@ -120,7 +120,7 @@ fn infection(d: &Definition, ice: &Seen) -> Option<i64> {
 }
 
 /// Forecast only the public face change caused by a run event.
-pub(crate) fn event_face(ice: &Seen, server: &str, via: Option<PrintId>) -> Option<Seen> {
+pub(crate) fn event_face(ice: &Seen, via: Option<PrintId>) -> Option<PrintId> {
     if !ice.rezzed || ice.suppressed {
         return None;
     }
@@ -133,13 +133,10 @@ pub(crate) fn event_face(ice: &Seen, server: &str, via: Option<PrintId>) -> Opti
         facts,
         ice.counters.credit.try_into().ok()?,
     );
-    let face = steps.into_iter().find_map(|step| match step {
+    steps.into_iter().find_map(|step| match step {
         Effect::TurnOver { reverse, .. } => Some(reverse),
         _ => None,
-    })?;
-    let mut card = horizon::possible_layer(ice, face, server);
-    card.rezzed = true;
-    Some(card)
+    })
 }
 mod hosting;
 mod mission;
@@ -1690,31 +1687,38 @@ impl Seat<'_> {
         // A skipped encounter takes no charges from the shared tools.
         // Use the same encounter order for budgeting and for traversal.
         let bypass = approach.and_then(|a| self.automatic_bypass(a.event));
-        let encounters = layers.rev().scan(0, |count, ice| {
-            // A remembered guard that requires an unavailable forfeit
-            // spends neither the first bypass nor a breaker charge.
-            let dormant = self.level == ARCHITECT
+        let opening = self.opening_bank();
+        let encounters = layers.rev().scan((0, opening), |(count, bank), ice| {
+            // A skipped encounter can still cost a rez. Layers already
+            // funded by a sampled defense arrive active and pay nothing here.
+            let mut dormant = self.level == ARCHITECT
                 && !ice.rezzed
                 && !ice.suppressed
                 && rules(ice)
                     .and_then(|d| d.rez_cost)
                     .is_some_and(|c| c.requires_forfeit())
                 && self.view.corp.forfeit_cost_capacity() == 0;
+            let fee = ice
+                .print()
+                .and_then(|face| horizon::layers::defense::purchase(ice, face, rez_tax));
+            let affordable = ice.rezzed || fee.unwrap_or(1 + rez_tax) <= *bank;
+            if self.level == ARCHITECT
+                && !dormant
+                && let Some(price) = fee
+            {
+                if price > *bank {
+                    dormant = true;
+                } else {
+                    *bank -= price;
+                }
+            }
             let skip = !dormant
+                && affordable
                 && bypass.is_some_and(|via| {
-                    if !ice.rezzed {
-                        let fee = ice.print().map_or(1, |id| {
-                            ice.rez_cost
-                                .unwrap_or_else(|| i64::from(id.card().cost.unwrap_or(0)))
-                        });
-                        if fee + rez_tax > self.opening_bank() {
-                            return false;
-                        }
-                    }
                     *count += 1;
                     self.skips_encounter(self.server(site), ice, via, *count)
                 });
-            Some((ice, skip, dormant))
+            Some((ice, skip, dormant, *bank))
         });
         // Ordinary Stealth can survive while pool money is spent.
         // A passage without a launch record still carries that split.
@@ -1752,17 +1756,7 @@ impl Seat<'_> {
                 encounters
                     .clone()
                     .skip(passed)
-                    .filter_map(|(ice, skip, dormant)| {
-                        let overpriced = !ice.rezzed
-                            && rez_tax > 0
-                            && ice.print().is_some_and(|id| {
-                                ice.rez_cost
-                                    .unwrap_or_else(|| i64::from(id.card().cost.unwrap_or(0)))
-                                    + rez_tax
-                                    > self.opening_bank()
-                            });
-                        (!skip && !overpriced && !dormant).then_some(ice)
-                    }),
+                    .filter_map(|(ice, skip, dormant, _)| (!skip && !dormant).then_some(ice)),
                 grip,
                 if arrival.is_some() {
                     allocation::Bank::Launch(self.server(site), &balances)
@@ -1784,7 +1778,9 @@ impl Seat<'_> {
         let mut slid = false;
         let mut pass_hit = false;
         let passed = tolls::passing(self.server(site));
-        for (position, (ice, skip, dormant)) in encounters.clone().enumerate() {
+        let mut corp = opening;
+        for (position, (ice, skip, dormant, remaining)) in encounters.clone().enumerate() {
+            corp = remaining;
             held.retain_ordinary(budget - pool_left(budget, approach, &held));
             if passed > 0 {
                 pay(
@@ -1823,35 +1819,29 @@ impl Seat<'_> {
             // A remembered derezzed wall is a specific threat. Once
             // it can be paid for, check the known rows and host tools
             // exactly as for a rezzed layer. Unknown prints stay unknown.
-            let event = event_face(ice, site, approach.as_ref().and_then(|a| a.event));
+            let event = event_face(ice, approach.as_ref().and_then(|a| a.event))
+                .map(|id| self.paid_layer(ice, id, self.server(site), corp));
             let ice = event.as_ref().unwrap_or(ice);
             let projected;
             let ice = if self.level == ARCHITECT
-                && !ice.rezzed
+                && (!ice.rezzed || corp != opening && event.is_none())
                 && let Some(id) = ice.print()
             {
-                let fee = horizon::layers::defense::fee(ice);
-                if fee + rez_tax > self.opening_bank() {
-                    continue;
+                projected = self.defending_layer(ice, id, self.server(site), corp);
+                if !ice.rezzed {
+                    let n = self.pass_loss(tolls::layer_damage(&projected), &mut pass_hit);
+                    if n > grip {
+                        return None;
+                    }
+                    grip -= n;
+                    penalty += 85 * n;
                 }
-                projected = self.paid_layer(
-                    ice,
-                    id,
-                    self.server(site),
-                    self.opening_bank() - fee - rez_tax,
-                );
-                let n = self.pass_loss(tolls::layer_damage(&projected), &mut pass_hit);
-                if n > grip {
-                    return None;
-                }
-                grip -= n;
-                penalty += 85 * n;
-                &projected
+                projected.as_ref()
             } else {
                 ice
             };
             if !ice.rezzed {
-                let bank = self.opening_bank() - rez_tax;
+                let bank = corp - rez_tax;
                 if bank <= 0
                     || printed(ice).is_some_and(|p| i64::from(p.cost.unwrap_or_default()) > bank)
                 {
@@ -2004,7 +1994,7 @@ impl Seat<'_> {
                 && rules(ice)
                     .and_then(|d| d.psi)
                     .is_some_and(|p| p.stakes == trace7_rules::cards::psi::Stakes::ForceEncounter)
-                && budget < self.corp_bid_ceiling(self.opening_bank() - rez_tax)
+                && budget < self.corp_bid_ceiling(corp)
             {
                 let target = self.server(site);
                 let pool = pool_left(budget, approach, &held);
@@ -2615,8 +2605,7 @@ impl Seat<'_> {
         }
         Some(Approach {
             unbroken,
-            corp_credits: traces.map_or(self.opening_bank(), |t| t.pool(self.opening_bank()))
-                + encounter_income,
+            corp_credits: traces.map_or(corp, |t| t.pool(corp)) + encounter_income,
             risk: penalty,
             anonymous,
             discard_stop,

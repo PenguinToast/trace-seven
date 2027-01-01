@@ -290,9 +290,11 @@ impl Seat<'_> {
         };
         let fee = cost(v.offers.iter().find(|o| o.answer == Some(true))?);
         let id = source.id?;
+        let quote = trace7_rules::observation::StrengthQuote::encounter_copy(id, self.rig())?;
         let ice = Seen {
             id: Some(id),
-            strength: crate::runner::projected_strength(id, &v.run.as_ref()?.server, source),
+            strength: Some(quote.current),
+            encounter_delta: quote.encounter_delta,
             subs: trace7_rules::observation::row::printed_rows(id, None),
             ..Default::default()
         };

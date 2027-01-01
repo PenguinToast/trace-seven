@@ -621,16 +621,20 @@ async fn a_one_step_corruption_cannot_disclose_the_mandatory_draw_even_after_it_
         let uid = state.corp.hand.last().unwrap().uid;
         trace7_rules::run::start(&mut state, "hq", None, trace7_live::manual::cards::Run::ANY)
             .unwrap();
-        state.run.as_mut().unwrap().first_hq = Some(uid);
+        state.run.as_mut().unwrap().breach.first_hq = Some(uid);
         // Choose the mandatory draw but let the actual breach authorize it.
         // Selecting a candidate by itself must not create a disclosure.
         for _ in 0..16 {
-            if state.run.as_ref().is_some_and(|r| r.access == Some(uid)) {
+            if state
+                .run
+                .as_ref()
+                .is_some_and(|r| r.breach.access == Some(uid))
+            {
                 break;
             }
             state.apply(trace7_rules::Action::Continue).unwrap();
         }
-        assert_eq!(state.run.as_ref().unwrap().access, Some(uid));
+        assert_eq!(state.run.as_ref().unwrap().breach.access, Some(uid));
         state.generation = 0;
         game = ManualMatch::opened(state);
         let alternative = trace7_live::manual::board(&game, Runner);

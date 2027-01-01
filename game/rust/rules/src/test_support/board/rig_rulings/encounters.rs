@@ -154,7 +154,7 @@ fn holmegaard_stops_breach_and_its_replacement_only_when_the_trace_succeeds() {
             prefer(m, Action::Bid(if tie && g.side == Runner { 4 } else { 0 }))
         });
         let r = g.run.as_ref().unwrap();
-        assert_eq!(r.prevent_breach, !tie);
+        assert_eq!(r.run_effects().prevent_breach, !tie);
         assert_eq!(r.access_blocked(), !tie);
     }
 }
@@ -214,7 +214,7 @@ fn only_the_original_passed_ice_triggers_after_inversificator_moves_it() {
         let p = rig(&mut g, "inversificator");
         grip(&mut g, 1);
         encounter(&mut g, ice);
-        g.run.as_mut().unwrap().last_encountered = Some(ice);
+        g.run.as_mut().unwrap().run_effects_mut().last_encountered = Some(ice);
         let row = &mut g.run.as_mut().unwrap().subs[0];
         row.broken = true;
         row.by = Some(p);

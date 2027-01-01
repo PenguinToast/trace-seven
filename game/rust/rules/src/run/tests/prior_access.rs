@@ -341,7 +341,7 @@ fn a_campaign_redirects_the_trash_without_undoing_the_access_or_its_rewards() {
         g.apply(Encounter(Choice::Trash(3))).unwrap();
         assert_eq!(g.side, Corp);
         assert!(g.has_trash_destination());
-        assert!(active(&g).unwrap().prior_access.is_none());
+        assert!(active(&g).unwrap().breach.prior_access.is_none());
         assert!(g.installed().any(|p| p.uid == target && p.rezzed));
         assert!(!g.added_archives);
         assert_eq!((g.runner.credits, g.runner.hand.len()), (credits - 3, grip));
@@ -383,7 +383,7 @@ fn a_campaign_redirects_the_trash_without_undoing_the_access_or_its_rewards() {
                 (credits - 2, grip + 1)
             );
             assert!(view(&fork, Corp, &[]).get("priorAccess").is_none());
-            let prior = active(&fork).unwrap().prior_access.as_ref().unwrap();
+            let prior = active(&fork).unwrap().breach.prior_access.as_ref().unwrap();
             assert_eq!((prior.id, prior.paid), (id("marilyn_campaign").unwrap(), 3));
             assert!(matches!(prior.result, AccessResult::Trashed(None)));
             // Only the repeatable observer earns the second access.
@@ -510,9 +510,9 @@ fn a_trashed_archives_root_is_a_new_access_in_discard_but_only_once() {
     let pick = Encounter(Choice::Archives(uid));
     assert!(g.actions().contains(&pick));
     assert!(!g.actions().contains(&Encounter(Choice::Root(uid))));
-    let before = g.run.as_ref().unwrap().index;
+    let before = g.run.as_ref().unwrap().breach.index;
     g.apply(pick.clone()).unwrap();
-    assert_eq!(g.run.as_ref().unwrap().index, before + 1);
+    assert_eq!(g.run.as_ref().unwrap().breach.index, before + 1);
     assert_eq!(g.actions(), [Encounter(Choice::Leave)]);
     g.apply(Encounter(Choice::Leave)).unwrap();
     assert!(!g.actions().contains(&pick));
@@ -1057,7 +1057,12 @@ fn moving_the_accessed_agenda_during_payment_ends_only_that_steal() {
                     .actions()
                     .contains(&Encounter(Choice::Archives(next)))
             );
-            let prior = active(&branch).unwrap().prior_access.as_ref().unwrap();
+            let prior = active(&branch)
+                .unwrap()
+                .breach
+                .prior_access
+                .as_ref()
+                .unwrap();
             assert_eq!(prior.paid, 2);
             assert_eq!(matches!(prior.result, AccessResult::Accessed), moved);
             assert_eq!(matches!(prior.result, AccessResult::Stolen), !moved);
@@ -1106,13 +1111,13 @@ fn steal_cost_charges_both_clicks_before_the_credit_reaction() {
         assert_eq!(g.piece(bank).unwrap().credits, 0);
         assert_eq!(g.accessed_card(), Some(agenda));
         assert!(g.runner.scored.is_empty());
-        assert!(active(&g).unwrap().prior_access.is_none());
+        assert!(active(&g).unwrap().breach.prior_access.is_none());
         assert!(view(&g, Corp, &[])["priorAccess"].is_null());
         // A saved spend reaction from before the combined checkpoint has
         // only paid Strongbox's click so far, plus the full credit split.
         let mut legacy = g.clone();
         legacy.runner.clicks += 1;
-        current(&mut legacy).unwrap().click_lost -= 1;
+        current(&mut legacy).unwrap().run_effects_mut().click_lost -= 1;
         let task = legacy
             .queue
             .iter_mut()
@@ -1125,7 +1130,12 @@ fn steal_cost_charges_both_clicks_before_the_credit_reaction() {
             assert_eq!(branch.piece(bank).unwrap().credits, 0);
             assert_eq!(branch.runner.hand.len(), hand + 1);
             assert_eq!(branch.runner.scored[0].uid, agenda);
-            let prior = active(&branch).unwrap().prior_access.as_ref().unwrap();
+            let prior = active(&branch)
+                .unwrap()
+                .breach
+                .prior_access
+                .as_ref()
+                .unwrap();
             assert_eq!(prior.paid, 2);
             assert!(matches!(prior.result, AccessResult::Stolen));
         }
@@ -1172,6 +1182,88 @@ fn steal_cost_damage_keeps_two_hits_but_one_reaction_window() {
             assert_eq!(fork.piece(clan).unwrap().power, 2);
             assert_eq!(fork.runner.scored[0].uid, agenda);
             assert_eq!(fork.runner.hand.len(), 1);
+        }
+    }
+}
+
+#[test]
+fn a_funded_steal_commits_the_card_rule_and_leaves_the_copies_for_payment() {
+    for (print, expected) in [
+        (
+            "sds_drone_deployment",
+            json!({"kind":"trashInstalledProgram"}),
+        ),
+        ("reboot_mindmap_optimization", json!({"kind":"trashGrip"})),
+        ("degree_mill", json!({"kind":"shuffleInstalled","count":2})),
+    ] {
+        let mut g = table();
+        let program = install(&mut g, "mimic");
+        let hardware = install(&mut g, "akamatsu_mem_chip");
+        let grip: Vec<_> = g.runner.hand.iter().map(|p| p.uid).collect();
+        g.bad_pub = 1;
+        g.runner.credits = 5;
+        let agenda = taxed_steal(&mut g, print, &["red_herrings"]);
+        let steal = Encounter(Choice::Steal);
+        let terms = json!([5, 0, 0, 0, expected]);
+        assert_eq!(json!(g.offer_terms(&steal))[10], terms);
+        let mut decline = restore(&g);
+        decline.apply(Encounter(Choice::Leave)).unwrap();
+        assert_eq!(decline.runner.credits, 5);
+        assert_eq!(decline.rig.len(), 2);
+        assert_eq!(decline.runner.hand.len(), grip.len());
+        assert!(decline.runner.scored.is_empty());
+
+        for manual in [false, true] {
+            let mut paying = restore(&g);
+            paying.manual_funding[Runner as usize] = manual;
+            if manual {
+                paying.begin_recording();
+            }
+            paying.apply(steal.clone()).unwrap();
+            if manual {
+                assert_eq!(paying.runner.credits, 5);
+                let legacy = json!(paying.payment_v1().unwrap());
+                assert_eq!(legacy["steal"], json!([5, 0, 0, 0, true]));
+                paying = restore(&paying);
+                assert_eq!(json!(paying.payment_v2().unwrap())["steal"], terms);
+                paying.apply(Action::Funding(1)).unwrap();
+            }
+            assert_eq!(paying.runner.credits, 1);
+            assert!(paying.runner.scored.is_empty());
+            assert_eq!(paying.accessed_card(), Some(agenda));
+            assert!(view(&paying, Corp, &[])["priorAccess"].is_null());
+            let eligible = match print {
+                "sds_drone_deployment" => vec![program],
+                "reboot_mindmap_optimization" => grip.clone(),
+                _ => vec![program, hardware],
+            };
+            let offered = paying.actions();
+            assert_eq!(offered.len(), eligible.len());
+            assert!(
+                eligible
+                    .iter()
+                    .all(|&uid| offered.contains(&Action::Select(uid)))
+            );
+            for mut branch in [paying.clone(), restore(&paying)] {
+                branch.apply(Action::Select(eligible[0])).unwrap();
+                if print == "degree_mill" {
+                    assert!(branch.runner.scored.is_empty());
+                    branch = restore(&branch);
+                    assert_eq!(branch.actions(), [Action::Select(hardware)]);
+                    branch.apply(Action::Select(hardware)).unwrap();
+                    for uid in [program, hardware] {
+                        assert!(branch.runner.deck.iter().any(|p| p.uid == uid));
+                    }
+                } else {
+                    assert_eq!(branch.runner.discard.len(), 1);
+                    assert_eq!(branch.runner.discard[0].uid, eligible[0]);
+                }
+                let reopened = restore(&branch);
+                assert_eq!(reopened.runner.scored.len(), 1);
+                assert_eq!(reopened.runner.scored[0].uid, agenda);
+                assert_eq!(reopened.runner.credits, 1);
+                assert_ne!(reopened.accessed_card(), Some(agenda));
+            }
         }
     }
 }
@@ -1246,9 +1338,9 @@ fn an_older_steal_can_lose_a_required_install_during_a_spending_reaction() {
     // Older writers provisionally recorded a steal and settled credit
     // reactions before requesting the two installed cards.
     let r = g.run.as_mut().unwrap();
-    r.prior_access = Some(Box::new(PriorAccess {
+    r.breach.prior_access = Some(Box::new(PriorAccess {
         id: id("degree_mill").unwrap(),
-        index: r.index,
+        index: r.breach.index,
         result: AccessResult::Stolen,
         paid: 5,
         removed_by: None,
@@ -1280,7 +1372,12 @@ fn an_older_steal_can_lose_a_required_install_during_a_spending_reaction() {
             assert_eq!(branch.rig[0].uid, mercur);
             let next = branch.accessed_card().unwrap();
             assert_eq!(branch.piece(next).unwrap().id, id("red_herrings").unwrap());
-            let prior = active(&branch).unwrap().prior_access.as_ref().unwrap();
+            let prior = active(&branch)
+                .unwrap()
+                .breach
+                .prior_access
+                .as_ref()
+                .unwrap();
             assert_eq!(prior.paid, 5);
             assert!(matches!(prior.result, AccessResult::Accessed));
             let events = &branch.activity().events;
@@ -1348,9 +1445,9 @@ fn an_older_steal_checks_only_the_remaining_hit_at_the_last_card_threshold() {
     g.runner.credits = 0;
     g.runner.discard.extend(g.runner.hand.split_off(4));
     let r = g.run.as_mut().unwrap();
-    r.prior_access = Some(Box::new(PriorAccess {
+    r.breach.prior_access = Some(Box::new(PriorAccess {
         id: id("obokata_protocol").unwrap(),
-        index: r.index,
+        index: r.breach.index,
         result: AccessResult::Stolen,
         paid: 5,
         removed_by: None,
@@ -1378,7 +1475,12 @@ fn an_older_steal_checks_only_the_remaining_hit_at_the_last_card_threshold() {
                 assert_eq!(branch.runner.discard.len(), if short { 3 } else { 6 });
                 assert_eq!(branch.runner.scored.iter().any(|p| p.uid == agenda), !short);
                 assert_eq!(branch.corp.hand.iter().any(|p| p.uid == agenda), short);
-                let prior = active(&branch).unwrap().prior_access.as_ref().unwrap();
+                let prior = active(&branch)
+                    .unwrap()
+                    .breach
+                    .prior_access
+                    .as_ref()
+                    .unwrap();
                 assert_eq!(prior.paid, 5);
                 assert_eq!(matches!(prior.result, AccessResult::Stolen), !short);
                 assert_eq!(matches!(prior.result, AccessResult::Accessed), short);
@@ -1440,11 +1542,73 @@ fn steal_cost_shuffles_both_cards_before_a_surviving_bank_can_react() {
             assert_eq!(branch.runner.scored[0].uid, agenda);
             assert_eq!(branch.runner.credits, 0);
             assert_eq!(
-                active(&branch).unwrap().prior_access.as_ref().unwrap().paid,
+                active(&branch)
+                    .unwrap()
+                    .breach
+                    .prior_access
+                    .as_ref()
+                    .unwrap()
+                    .paid,
                 5
             );
         }
     }
+}
+
+#[test]
+fn a_private_shortfall_receipt_preserves_the_card_rule_at_the_failed_access() {
+    let mut g = table();
+    install(&mut g, "akamatsu_mem_chip");
+    g.corp.deck[0].id = id("degree_mill").unwrap();
+    g.central_extra_access = 1;
+    g.apply(Action::Run("rd".into())).unwrap();
+    pass(&mut g, Window::Access);
+    assert_eq!(g.actions(), [Encounter(Choice::Leave)]);
+    let hint = view(&g, Runner, &g.actions())["pickHintMessage"].clone();
+    assert_eq!(
+        hint["args"]["0"]["key"],
+        "Shuffle 2 installed cards into the stack"
+    );
+    g.begin_recording();
+    g.apply(Encounter(Choice::Leave)).unwrap();
+    let (rules, unpaid) = g
+        .activity()
+        .events
+        .iter()
+        .find_map(|e| {
+            if let crate::Occurrence::StealDeclined {
+                restrictions,
+                unpaid,
+                ..
+            } = &e.fact
+            {
+                Some((restrictions, unpaid))
+            } else {
+                None
+            }
+        })
+        .unwrap();
+    assert_eq!(
+        unpaid,
+        &[UnpaidStealCost::Cards(
+            trace7_cards::StealCards::ShuffleInstalled { count: 2 }
+        )]
+    );
+    let reopened = restore(&g);
+    assert_eq!(
+        view(&reopened, Runner, &reopened.actions())["priorAccess"]["summaryMessage"],
+        hint
+    );
+    assert!(view(&reopened, Corp, &[])["priorAccess"].is_null());
+
+    // Simulate a changed print. Only the old marker needs to consult the
+    // printed definition to recover the missing details.
+    let new_text = id("sds_drone_deployment").unwrap();
+    let old = serde_json::from_value(json!("Card")).unwrap();
+    let render =
+        |costs: &[UnpaidStealCost]| crate::view::steal_declined(new_text, rules, costs).to_string();
+    assert!(render(unpaid).contains("Shuffle 2 installed cards into the stack"));
+    assert!(render(&[old]).contains("trash 1 installed program"));
 }
 
 #[test]
@@ -1589,7 +1753,12 @@ fn a_removal_retains_the_charge_without_reporting_a_trash_or_exposing_the_next_c
                     active(&state).unwrap().credits,
                     if removed || trashed { 0 } else { 1 }
                 );
-                let prior = active(&state).unwrap().prior_access.as_deref().unwrap();
+                let prior = active(&state)
+                    .unwrap()
+                    .breach
+                    .prior_access
+                    .as_deref()
+                    .unwrap();
                 assert_eq!(prior.paid, if removed || trashed { 3 } else { 0 });
                 assert_eq!(
                     prior.removed_by,
@@ -1620,7 +1789,7 @@ fn paying_carnivore_under_a_prohibition_is_a_discard_without_a_trash() {
     let target = g.corp.deck[0].uid;
     g.central_extra_access = 1;
     g.apply(Action::Run("rd".into())).unwrap();
-    current(&mut g).unwrap().locked = true;
+    current(&mut g).unwrap().run_effects_mut().locked = true;
     pass(&mut g, Window::Access);
     let action = Choice::TrashWithGrip {
         uid: tool,
@@ -1683,7 +1852,7 @@ fn paying_a_tool_can_pause_before_its_destination_is_known() {
         g.apply(Encounter(choice)).unwrap();
         let draw = Action::Runner(Mode(Draw));
         assert!(g.actions().contains(&draw), "{:?}", g.actions());
-        assert!(active(&g).unwrap().prior_access.is_none());
+        assert!(active(&g).unwrap().breach.prior_access.is_none());
         assert_eq!(g.accessed_card(), Some(target));
         assert_eq!(g.piece(bank).unwrap().credits, 4 - price);
         assert_eq!(g.piece(tool).unwrap().used == Some(g.serial), removal);
@@ -1718,7 +1887,12 @@ fn paying_a_tool_can_pause_before_its_destination_is_known() {
                     fork.piece(tool).unwrap().used == Some(fork.serial),
                     removal && !reinstall
                 );
-                let prior = active(&fork).unwrap().prior_access.as_deref().unwrap();
+                let prior = active(&fork)
+                    .unwrap()
+                    .breach
+                    .prior_access
+                    .as_deref()
+                    .unwrap();
                 assert_eq!(prior.paid, price);
                 assert_eq!(prior.removed_by.is_some(), removal);
                 assert_eq!(
@@ -1771,7 +1945,12 @@ fn paying_a_tool_can_pause_before_its_destination_is_known() {
             lost.apply(draw.clone()).unwrap();
             assert!(lost.corp.deck.iter().any(|p| p.uid == target));
             assert_eq!(lost.accessed_card(), Some(next));
-            let receipt = active(&lost).unwrap().prior_access.as_deref().unwrap();
+            let receipt = active(&lost)
+                .unwrap()
+                .breach
+                .prior_access
+                .as_deref()
+                .unwrap();
             assert!(matches!(receipt.result, AccessResult::Accessed));
             assert_eq!(receipt.paid, price);
         }
@@ -1841,7 +2020,7 @@ fn hosting_before_whistleblower_consumes_the_waiver_on_the_first_matching_agenda
     assert_eq!(choices.len(), 2);
     assert!(choices.contains(&order(critic)) && choices.contains(&order(whistle)));
     assert_eq!(g.accessed_card(), Some(first));
-    assert!(active(&g).unwrap().free_steals.is_empty());
+    assert!(active(&g).unwrap().run_effects().free_steals.is_empty());
 
     for mut steal in [restore(&g), g] {
         let mut host = restore(&steal);
@@ -1909,7 +2088,7 @@ fn a_prediction_competes_with_edward_on_the_first_access_and_never_moves_to_the_
         for game in [trash, reward] {
             assert_eq!(game.corp.discard.len(), 1);
             assert_eq!(game.corp.discard[0].uid, first);
-            assert!(active(&game).unwrap().predictions.is_empty());
+            assert!(active(&game).unwrap().run_effects().predictions.is_empty());
             assert_eq!(game.accessed_card(), Some(next));
             assert_eq!(game.actions(), [Encounter(Choice::Leave)]);
         }
@@ -1943,7 +2122,13 @@ fn hosting_the_horde_target_does_not_trash_the_next_access() {
     for fork in [host, trash] {
         assert_eq!(fork.accessed_card(), Some(next));
         assert_eq!(fork.runner.identity.power, 5);
-        assert!(active(&fork).unwrap().trash_next_access.is_none());
+        assert!(
+            active(&fork)
+                .unwrap()
+                .run_effects()
+                .trash_next_access
+                .is_none()
+        );
     }
 }
 
@@ -1959,12 +2144,16 @@ fn a_steal_waiver_waives_prices_but_cannot_bypass_the_run_lock() {
     g.runner.hand[0].id = id("whistleblower").unwrap();
     let tool = crate::Source::from(&g.runner.hand[0]);
     g.apply(Action::Run("rd".into())).unwrap();
-    current(&mut g).unwrap().free_steals.push((print, tool));
+    current(&mut g)
+        .unwrap()
+        .run_effects_mut()
+        .free_steals
+        .push((print, tool));
     for locked in [false, true] {
         let mut fork = restore(&g);
-        current(&mut fork).unwrap().locked = locked;
+        current(&mut fork).unwrap().run_effects_mut().locked = locked;
         pass(&mut fork, Window::Access);
-        assert!(active(&fork).unwrap().free_steals.is_empty());
+        assert!(active(&fork).unwrap().run_effects().free_steals.is_empty());
         if locked {
             assert_eq!(fork.accessed_card(), Some(first));
             assert_eq!(fork.actions(), [Encounter(Choice::Leave)]);
@@ -1975,7 +2164,12 @@ fn a_steal_waiver_waives_prices_but_cannot_bypass_the_run_lock() {
         assert_eq!(fork.accessed_card(), Some(second));
         assert_eq!(fork.runner.credits, 0);
         assert_eq!(fork.runner.scored.iter().any(|p| p.uid == first), !locked);
-        let prior = active(&fork).unwrap().prior_access.as_deref().unwrap();
+        let prior = active(&fork)
+            .unwrap()
+            .breach
+            .prior_access
+            .as_deref()
+            .unwrap();
         assert_eq!(prior.paid, 0);
         assert_eq!(matches!(prior.result, AccessResult::Stolen), !locked);
         assert_eq!(matches!(prior.result, AccessResult::Blocked(_)), locked);

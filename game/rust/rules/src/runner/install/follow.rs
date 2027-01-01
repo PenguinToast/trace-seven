@@ -34,7 +34,7 @@ impl FollowUp {
             },
             Self::MarkForRun(owner) => {
                 if let Some(run) = g.active_run_mut().filter(|r| r.owner == owner) {
-                    run.marked_programs.push(target.uid);
+                    run.run_effects_mut().marked_programs.push(target.uid);
                 }
                 return Ok(());
             }

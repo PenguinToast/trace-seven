@@ -1662,9 +1662,9 @@ fn program_recurring_balances_respect_server_and_payment_target() {
     g.apply(Action::Run("hq".into())).unwrap();
     assert_eq!(pay::ordinary(&g), 14);
     assert_eq!(pay::ability(&g, mult), 16);
-    g.run.as_mut().unwrap().access = Some(asset);
+    g.run.as_mut().unwrap().breach.access = Some(asset);
     assert_eq!(pay::trash(&g), 16);
-    g.run.as_mut().unwrap().access = Some(other);
+    g.run.as_mut().unwrap().breach.access = Some(other);
     assert_eq!(pay::trash(&g), 14);
     g.run.as_mut().unwrap().server = "remote1".into();
     assert_eq!(pay::trash(&g), 12);
@@ -1871,7 +1871,7 @@ fn repeated_central_breaches_offer_extra_cards_without_spending_viruses() {
         assert!(!g.actions().contains(&choose(5)));
         let mut g = restore(&g);
         g.apply(choose(2)).unwrap();
-        assert_eq!(active(&g).unwrap().total, 3);
+        assert_eq!(active(&g).unwrap().breach.total, 3);
         assert_eq!(g.piece(source).unwrap().virus, 5);
     }
 }
@@ -2453,9 +2453,9 @@ fn access_trash_with_a_shared_virus_resumes_before_revealing_the_discard() {
         let mut blocked = restore(&g);
         let run = current(&mut blocked).unwrap();
         if all {
-            run.disabled_programs = true;
+            run.run_effects_mut().disabled_programs = true;
         } else {
-            run.disabled.push(source);
+            run.run_effects_mut().disabled.push(source);
         }
         assert!(!blocked.actions().contains(&use_virus));
         assert!(blocked.apply(use_virus.clone()).is_err());
@@ -2705,15 +2705,15 @@ fn a_paid_edge_break_rechecks_the_position_only_in_the_original_encounter() {
         assert!(g.runner.discard.iter().any(|p| p.uid == source));
         assert!(plans::broken(&g).is_empty());
         // Neither edge that existed before paying is still on the ice.
-        current(&mut g).unwrap().grants.clear();
+        current(&mut g).unwrap().run_effects_mut().grants.clear();
         g.derez(warden).unwrap();
         crate::run::encounter::refresh_rows(&mut g).unwrap();
         assert_eq!(active(&g).unwrap().subs.len(), 2);
         for mut live in [g.clone(), restore(&g)] {
             let mut later = live.clone();
             let run = current(&mut later).unwrap();
-            run.encounters += 1;
-            run.encounter_index = run.encounters;
+            run.run_effects_mut().encounters += 1;
+            run.encounter_index = run.run_effects().encounters;
             later.apply(bottom.clone()).unwrap();
             assert!(plans::broken(&later).is_empty());
 
@@ -2820,7 +2820,7 @@ fn extra_central_access_waits_to_spend_power_until_a_server_is_chosen() {
     assert!(!g.actions().contains(&choose("archives")));
     let mut g = restore(&g);
     g.apply(choose("rd")).unwrap();
-    assert_eq!(g.run.as_ref().unwrap().central_access, [0, 1]);
+    assert_eq!(g.run.as_ref().unwrap().run_effects().central_access, [0, 1]);
     assert_eq!(g.piece(wheel).unwrap().power, 0);
     assert!(!g.actions().contains(&use_wheel));
 }

@@ -2,6 +2,62 @@ use super::*;
 use trace7_rules::Side::{Corp, Runner};
 
 #[test]
+fn a_known_route_cannot_reuse_the_outer_rez_money() {
+    let mut p = table(
+        json!([{"id":"ice_wall", "rezzed":false}, {"id":"ice_wall", "rezzed":false}]),
+        json!(["corroder"]),
+        &[],
+    );
+    for ice in &mut p.game.server_mut("hq").unwrap().ice {
+        ice.runner_seen = true;
+    }
+    for (pool, runner, corp) in [(1, 9, 0), (2, 8, 0), (3, 8, 1)] {
+        p.game.corp.credits = pool;
+        let view = p.observe();
+        let seat = Seat::new(&view, &p.memory, p.context());
+        let site = seat.server("hq");
+        let path = seat
+            .approach_cost("hq", site.ice.iter(), 10, 0, 0, None)
+            .unwrap();
+        assert_eq!((path.credits, path.corp_credits), (runner, corp));
+    }
+}
+
+#[test]
+fn remembered_ice_gets_public_modifiers_once_at_their_own_timing() {
+    for (face, before, during) in [("ice_wall", 0, -1), ("lotus_field", 4, 4)] {
+        let mut p = table(
+            json!([{"id":face, "rezzed":false}]),
+            json!(["the_tungsten_tailor", "ice_carver"]),
+            &[],
+        );
+        let view = p.observe();
+        let seat = Seat::new(&view, &p.memory, p.context());
+        let site = seat.server("hq");
+        assert!(seat.guard_quote(&site.ice[0], site).is_none());
+        p.game.server_mut("hq").unwrap().ice[0].runner_seen = true;
+        for rezzed in [false, true] {
+            p.game.server_mut("hq").unwrap().ice[0].rezzed = rezzed;
+            for side in [Corp, Runner] {
+                p.game.side = side;
+                let view = p.game.observe(side, &[]).unwrap();
+                let seat = Seat::new(&view, &p.memory, p.context());
+                let site = seat.server("hq");
+                let ice = &site.ice[0];
+                let quote = seat.guard_quote(ice, site).unwrap();
+                assert_eq!(
+                    (quote.current, quote.encountered()),
+                    (before, during),
+                    "{side:?} {face} {rezzed}"
+                );
+                let layer = seat.defending_layer(ice, ice.print().unwrap(), site, 20);
+                assert_eq!(seat.encounter_strength(&layer), during);
+            }
+        }
+    }
+}
+
+#[test]
 fn reductions_need_a_legal_target_and_apply_once_before_the_break() {
     for (wall, breaker, due, consumed) in [
         ("lotus_field", "gordian_blade", 3, 0),

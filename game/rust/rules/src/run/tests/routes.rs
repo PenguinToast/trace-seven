@@ -244,7 +244,7 @@ fn trash_after_selecting_the_last_row_preserves_the_open_encounter_window() {
         "rd".into(),
     ))))
     .unwrap();
-    assert_eq!(active(&g).unwrap().central_access, [0, 1]);
+    assert_eq!(active(&g).unwrap().run_effects().central_access, [0, 1]);
     assert_eq!(g.piece(wheel).unwrap().power, 0);
     pass(&mut g, Window::Movement);
 }
@@ -263,7 +263,7 @@ fn redirect_enters_hq_inside_existing_ice_and_uses_the_destination_toll() {
     assert_eq!(passed_count(&g), 0);
     g.apply(Encounter(Choice::Pay(5))).unwrap();
     assert_eq!(g.successful.servers(), ["hq"]);
-    assert_eq!(active(&g).unwrap().total, 2); // HQ plus the rezzed root
+    assert_eq!(active(&g).unwrap().breach.total, 2); // HQ plus the rezzed root
 }
 
 #[test]
@@ -297,7 +297,7 @@ fn redirected_access_uses_stealth_and_bonus_is_consumed_only_on_acceptance() {
     assert_ne!(decline.runner.identity.used, Some(g.serial));
     assert_eq!(remaining(&decline), 0);
     g.apply(Action::Answer(true)).unwrap();
-    assert_eq!(active(&g).unwrap().total, 2);
+    assert_eq!(active(&g).unwrap().breach.total, 2);
     assert_eq!(g.runner.identity.used, Some(g.serial));
     assert!(!access_visible(&g, Corp));
 }
@@ -349,7 +349,7 @@ fn paid_routes_wait_for_the_observer_on_the_original_server() {
                 assert!(g.actions().contains(&Action::Runner(Mode(Draw))));
                 let run = active(&g).unwrap();
                 assert_eq!((run.server.as_str(), run.phase), (original, window));
-                assert_eq!(run.central_access, [0, 0]);
+                assert_eq!(run.run_effects().central_access, [0, 0]);
                 assert_eq!(g.piece(battery).unwrap().credits, 2);
                 // An old continuation can neither redirect nor add access
                 // to a later run on the identical server.
@@ -367,7 +367,7 @@ fn paid_routes_wait_for_the_observer_on_the_original_server() {
                 paid.resume(&mut expired).unwrap();
                 let run = active(&expired).unwrap();
                 assert_eq!((run.server.as_str(), run.phase), (original, window));
-                assert_eq!(run.central_access, [0, 0]);
+                assert_eq!(run.run_effects().central_access, [0, 0]);
                 for mut after in [g.clone(), restore(&g)] {
                     after.apply(Action::Runner(Mode(Draw))).unwrap();
                     assert_eq!(after.runner.hand.len(), grip + 1);
@@ -377,7 +377,10 @@ fn paid_routes_wait_for_the_observer_on_the_original_server() {
                         after.successful.servers(),
                         [if switching { "rd" } else { "hq" }]
                     );
-                    assert_eq!(active(&after).unwrap().total, if switching { 1 } else { 2 });
+                    assert_eq!(
+                        active(&after).unwrap().breach.total,
+                        if switching { 1 } else { 2 }
+                    );
                 }
             }
         }
@@ -557,7 +560,7 @@ fn smart_breach_only_requests_order_when_both_access_bonuses_are_available() {
         assert_eq!(g.prompt.unwrap().source, identity);
         assert_eq!(g.actions(), [Action::Answer(true), Action::Answer(false)]);
         g.apply(Action::Answer(true)).unwrap();
-        assert_eq!(active(&g).unwrap().total, 2);
+        assert_eq!(active(&g).unwrap().breach.total, 2);
         assert_eq!(g.runner.credits, credits);
         assert!(g.rig.iter().any(|p| p.uid == program));
     }
@@ -616,7 +619,7 @@ fn breach_payment_waits_for_the_hosts_trash_observer_before_granting_access() {
     assert_eq!(grants.len(), 1);
     assert_eq!(grants[0].parent, Some(paid));
     assert_eq!(grants[0].origin.cause.source().unwrap().uid, host);
-    assert_eq!(active(&resumed).unwrap().total, 3);
+    assert_eq!(active(&resumed).unwrap().breach.total, 3);
     assert_eq!(heap(&resumed), [host]);
     assert_eq!(resumed.piece(bank).unwrap().credits, 1);
     assert_eq!(resumed.runner.hand.len(), grip + 1);
@@ -684,12 +687,12 @@ fn an_optional_identity_access_shares_the_breach_window_with_a_paid_bonus() {
         assert_eq!(fork.runner.identity.used, Some(g.serial));
         assert_eq!(fork.runner.credits, credits - 1);
         assert!(fork.runner.discard.iter().any(|p| p.uid == program));
-        assert_eq!(active(&fork).unwrap().total, 4);
+        assert_eq!(active(&fork).unwrap().breach.total, 4);
     }
 }
 
 #[test]
-fn a_standalone_archives_breach_suspends_and_restores_the_attacked_server() {
+fn a_shard_breach_keeps_the_attack_and_restores_the_attacked_server() {
     let mut g = table();
     let shard = install(&mut g, "hades_shard");
     let mut root = g.corp.deck.pop().unwrap();
@@ -709,16 +712,17 @@ fn a_standalone_archives_breach_suspends_and_restores_the_attacked_server() {
     let mut g = restore(&g);
     let pick = |uid| Encounter(Choice::Archives(uid));
     assert_eq!(g.actions(), [pick(first), pick(second)]);
-    assert!(active(&g).unwrap().attack().is_none());
+    assert_eq!(g.active_run().unwrap().server, "rd");
     let observation = g.observe(Runner, &g.actions()).unwrap();
-    assert_eq!(observation.run.unwrap().server, "archives");
+    assert_eq!(observation.run.unwrap().server, "rd");
     for side in [Corp, Runner] {
         let view = crate::view::view(&g, side, &[]);
-        assert_eq!(view["run"]["server"], "archives");
+        assert_eq!(view["run"]["server"], "rd");
         assert_eq!(view["run"]["phase"], "breach");
-        assert!(view["run"]["traversal"].is_null());
+        assert_eq!(view["run"]["traversal"]["reached"], false);
     }
     g.apply(pick(first)).unwrap();
+    assert_eq!(g.access_position(first).0, "archives");
     g.apply(Encounter(Choice::Leave)).unwrap();
     if g.accessed_card().is_none() {
         g.apply(pick(second)).unwrap();
@@ -888,8 +892,8 @@ fn the_earned_hq_breach_survives_source_loss_before_or_after_collecting_the_orde
         let mut older = game.clone();
         let r = current(&mut older).unwrap();
         // Before the split, an earned bonus was stored with once-per-run uses.
-        assert_eq!(r.successful_end, [hardware]);
-        r.activated = std::mem::take(&mut r.successful_end);
+        assert_eq!(r.run_effects().successful_end, [hardware]);
+        r.run_effects_mut().activated = std::mem::take(&mut r.run_effects_mut().successful_end);
         let mut migrated = restore(&older);
         if collected {
             game.apply(Encounter(Choice::Leave)).unwrap();
@@ -1119,7 +1123,7 @@ fn a_run_source_and_a_marked_income_offer_compete_before_the_single_target_short
             access.apply(Action::Select(target)).unwrap();
         }
         assert_eq!(access.accessed_card(), Some(target));
-        assert!(active(&access).unwrap().breach_choices.is_empty());
+        assert!(active(&access).unwrap().breach.choices.is_empty());
         access.apply(Encounter(Choice::Leave)).unwrap();
         assert_eq!(access.runner.credits, bank);
         assert!(access.run.is_none());
@@ -1297,7 +1301,10 @@ fn an_extra_access_sacrifice_is_paid_before_either_bank_reaction() {
         // bank is the Runner's first reaction, before the Corp's choice.
         assert_eq!(heap(&paid), [host, bank]);
         assert_eq!(paid.corp.discard.last().unwrap().uid, hosted);
-        assert_eq!(active(&paid).unwrap().total, active(&g).unwrap().total);
+        assert_eq!(
+            active(&paid).unwrap().breach.total,
+            active(&g).unwrap().breach.total
+        );
         assert!(
             !paid
                 .activity()
@@ -1313,7 +1320,7 @@ fn an_extra_access_sacrifice_is_paid_before_either_bank_reaction() {
                 next.apply(Action::Answer(damage)).unwrap();
                 assert_eq!(next.runner.hand.len(), if damage { 1 } else { 5 });
                 // One HQ card, the two extra accesses, and Shackleton in the root.
-                assert_eq!(active(&next).unwrap().total, 4);
+                assert_eq!(active(&next).unwrap().breach.total, 4);
                 assert_eq!(
                     next.activity()
                         .events
@@ -1336,8 +1343,8 @@ fn an_older_split_breach_sacrifice_resumes_only_its_unpaid_part() {
     g.apply(Action::Run("hq".into())).unwrap();
     let run = current(&mut g).unwrap();
     run.phase = Window::Breach;
-    run.total = 1;
-    run.remaining = 1;
+    run.breach.total = 1;
+    run.breach.remaining = 1;
     let card = crate::Source::from(g.piece(host).unwrap());
     let task = breach::BreachStep::ExtraAccess(2)
         .task(&g, Some(card))
@@ -1350,11 +1357,11 @@ fn an_older_split_breach_sacrifice_resumes_only_its_unpaid_part() {
     moved.rig.push(copy);
     let mut moved = restore(&moved);
     moved.settle().unwrap();
-    assert_eq!(active(&moved).unwrap().total, 1);
+    assert_eq!(active(&moved).unwrap().breach.total, 1);
     assert_eq!(moved.runner.credits, balance);
     assert!(moved.rig.iter().any(|p| p.uid == host));
     g.settle().unwrap();
-    assert_eq!(active(&g).unwrap().total, 3);
+    assert_eq!(active(&g).unwrap().breach.total, 3);
     assert_eq!(g.runner.credits, balance);
     assert!(g.runner.discard.iter().any(|p| p.uid == host));
 }
@@ -1698,7 +1705,7 @@ fn bypass_preserves_the_hardware_payment_in_either_rig_order() {
         assert_eq!(credits(&g, "mantle"), [1, 1]);
         pass(&mut g, Window::AccessCost);
         g.apply(Action::Answer(true)).unwrap();
-        assert_eq!(active(&g).unwrap().total, 2);
+        assert_eq!(active(&g).unwrap().breach.total, 2);
         assert_eq!(credits(&g, "mantle"), [0, 0]);
         assert_eq!(g.runner.credits, pool);
     }
@@ -1761,11 +1768,11 @@ fn an_unfunded_access_ability_remains_in_the_success_window() {
         let mut branch = restore(&g);
         branch.apply(order(first)).unwrap();
         pass(&mut branch, Window::Access);
-        assert_eq!(active(&branch).unwrap().total, 1);
+        assert_eq!(active(&branch).unwrap().breach.total, 1);
         assert_eq!(branch.piece(console).unwrap().credits, 1);
     }
     pass(&mut smart, Window::Access);
-    assert_eq!(active(&smart).unwrap().total, 1);
+    assert_eq!(active(&smart).unwrap().breach.total, 1);
     assert_eq!(smart.piece(console).unwrap().credits, 1);
 }
 
@@ -1779,14 +1786,14 @@ fn a_recurring_credit_can_buy_the_hq_access_but_no_pool_can_buy_an_rd_access() {
     let mut rd = restore(&g);
     rd.apply(Action::Run("rd".into())).unwrap();
     pass(&mut rd, Window::Access);
-    assert_eq!(active(&rd).unwrap().total, 1);
+    assert_eq!(active(&rd).unwrap().breach.total, 1);
     let credits = g.runner.credits;
     g.apply(Action::Run("hq".into())).unwrap();
     pass(&mut g, Window::AccessCost);
     g.apply(Action::Answer(true)).unwrap();
     assert_eq!(g.piece(battery).unwrap().credits, 0);
     assert_eq!(g.runner.credits, credits);
-    assert_eq!(active(&g).unwrap().total, 2);
+    assert_eq!(active(&g).unwrap().breach.total, 2);
 }
 
 #[test]
@@ -1821,5 +1828,131 @@ fn single_access_explains_a_run_lock_only_to_the_runner_even_on_another_root() {
         assert_eq!(hint["key"], "{0} prevents stealing and trashing this run.");
         assert_eq!(hint["args"]["0"], printed_title(id("ansel_1_0").unwrap()));
         assert!(view(&g, Corp, &[])["pickHintMessage"].is_null());
+    }
+}
+
+#[test]
+fn suppressing_an_archives_success_never_earns_the_two_followup_breaches() {
+    for trash in [false, true] {
+        let mut g = table();
+        let grid = install(&mut g, "crisium_grid");
+        let p = g.take(grid).unwrap();
+        g.server_mut("archives").unwrap().root.push(p);
+        play(&mut g, "divide_and_conquer");
+        pass(&mut g, Window::Access);
+        assert_eq!(g.accessed_card(), Some(grid));
+        let mut g = restore(&g);
+        let action = if trash {
+            g.actions()
+                .into_iter()
+                .find(|a| matches!(a, Encounter(Choice::Trash(_))))
+                .unwrap()
+        } else {
+            Encounter(Choice::Leave)
+        };
+        g.apply(action).unwrap();
+        // A trashed upgrade can now be in the Archives pile. Finish
+        // that breach and any run-end work before checking the result.
+        for _ in 0..8 {
+            if g.run.is_none() {
+                break;
+            }
+            assert_eq!(active(&g).unwrap().breach_server(), "archives");
+            let menu = g.actions();
+            let next = if menu.contains(&Encounter(Choice::Leave)) {
+                assert_eq!(g.accessed_card(), Some(grid));
+                Encounter(Choice::Leave)
+            } else {
+                Continue
+            };
+            assert!(menu.contains(&next), "trash={trash} {menu:?}");
+            g.apply(next).unwrap();
+        }
+        assert!(g.successful.is_empty());
+        assert_eq!(g.breached, ["archives"]);
+        assert!(g.run.is_none());
+    }
+}
+
+#[test]
+fn a_paid_hq_increase_cannot_follow_a_replacement_into_rd() {
+    for paid in [false, true] {
+        for rd in [false, true] {
+            let mut g = table();
+            let beatriz = install(&mut g, "beatriz_friere_gonzalez");
+            install(&mut g, "mu_safecracker");
+            play(&mut g, "mantle");
+            next_action(&mut g);
+            let battery = g.rig.last().unwrap().uid;
+            g.apply(Action::Ability {
+                uid: beatriz,
+                index: 0,
+            })
+            .unwrap();
+            let site = if rd { "rd" } else { "hq" };
+            current(&mut g).unwrap().grant_each_breach(site, 1).unwrap();
+            pass(&mut g, Window::AccessCost);
+            let mut g = restore(&g);
+            g.apply(Action::Answer(paid)).unwrap();
+            assert_eq!(g.piece(battery).unwrap().credits, i16::from(!paid));
+            pass(&mut g, Window::Access);
+            let mut g = restore(&g);
+            let width = if rd { 3 } else { 2 };
+            for i in 0..width {
+                let uid = g.corp.deck[i].uid;
+                assert_eq!(g.accessed_card(), Some(uid));
+                assert_eq!(g.access_position(uid), ("rd", i + 1, Some(width)));
+                g.apply(Encounter(Choice::Leave)).unwrap();
+            }
+            assert_eq!(g.breached, ["rd"]);
+            assert!(g.run.is_none());
+        }
+    }
+}
+
+#[test]
+fn a_suppression_bought_inside_an_early_breach_belongs_to_the_attack() {
+    for buy in [false, true] {
+        let mut g = table();
+        let mut agenda = g.corp.deck.pop().unwrap();
+        let uid = agenda.uid;
+        agenda.id = id("transport_monopoly").unwrap();
+        agenda.agenda = 1;
+        agenda.faceup = true;
+        g.corp.scored.push(agenda);
+        let ice = install(&mut g, "ice_wall");
+        play(&mut g, "the_makers_eye");
+        let parent = RunOwner::current(&g);
+        additional_breach(&mut g, "rd").unwrap();
+        g.settle().unwrap();
+        pass(&mut g, Window::Access);
+        let card = g.accessed_card().unwrap();
+        forced::encounter_ice(&mut g, ice).unwrap();
+        g.settle().unwrap();
+        pass(&mut g, Window::EncounterIce);
+        if g.side == Runner {
+            g.apply(Continue).unwrap();
+        }
+        let pay = Action::Ability { uid, index: 0 };
+        assert!(g.actions().contains(&pay), "{:?}", g.actions());
+        if buy {
+            g.apply(pay).unwrap();
+        }
+        let mut g = restore(&g);
+        assert_eq!(g.corp.scored[0].agenda, i16::from(!buy));
+        g.trash_encountered_ice().unwrap();
+        g.settle().unwrap();
+        pass(&mut g, Window::Access);
+        assert_eq!(g.accessed_card(), Some(card));
+        g.apply(Encounter(Choice::Leave)).unwrap();
+        assert_eq!(RunOwner::current(&g), parent);
+        let mut g = restore(&g);
+        pass(&mut g, Window::Access);
+        assert_eq!(g.successful.is_empty(), buy);
+        let total = if buy { 1 } else { 3 };
+        assert_eq!(
+            g.access_position(g.accessed_card().unwrap()),
+            ("rd", 1, Some(total))
+        );
     }
 }

@@ -145,7 +145,7 @@ impl Seat<'_> {
         if rows == 0 {
             return Clicks::default();
         }
-        let strength = self.guard_strength(ice, site).unwrap_or_default();
+        let strength = self.guard_quote(ice, site).map_or(0, |q| q.encountered());
         if self
             .rig()
             .any(|p| self.breaker_price_at(p, ice, strength, rows).is_some())

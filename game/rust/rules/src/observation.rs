@@ -447,6 +447,20 @@ pub struct Server {
     pub root: Vec<Card>,
 }
 
+/// Strength before entering an encounter and the remaining change at entry.
+/// An observation made inside the encounter already includes that change.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StrengthQuote {
+    pub current: i64,
+    pub encounter_delta: i64,
+}
+
+impl StrengthQuote {
+    pub fn encountered(self) -> i64 {
+        self.current + self.encounter_delta
+    }
+}
+
 /// A faceup card remains in play independently of whether this viewer
 /// knows the identity of its physical copy. Rezzed cards are faceup.
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -572,6 +586,16 @@ impl Card {
         !self
             .live_text()
             .is_some_and(|d| d.modifiers.contains(&trace7_cards::Modifier::CannotLower))
+    }
+
+    /// The donor is a separate installation. Both the effect and a
+    /// possible payment must use the same visible set of active holders.
+    pub fn virus_donor<'a>(&self, rig: impl Iterator<Item = &'a Card>) -> Option<&'a Card> {
+        crate::runner::virus_donor(
+            self.id?,
+            rig.filter(|p| !p.suppressed && p.uid != self.uid && p.counters.virus > 0)
+                .filter_map(|p| Some((p.id?, p))),
+        )
     }
 
     /// For an installed card or a proposed faceup install (no orientation yet).

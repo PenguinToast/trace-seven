@@ -1043,7 +1043,7 @@ pub(super) fn apply(
             }
         }
         (RevealAccessInRd, None) => {
-            if let Some(target) = g.run.as_ref().and_then(|r| r.access)
+            if let Some(target) = g.run.as_ref().and_then(|r| r.breach.access)
                 && let Some(p) = g.corp.deck.iter().find(|p| p.uid == target)
             {
                 let print = p.id;
@@ -1687,9 +1687,7 @@ pub(super) fn apply(
             g.run
                 .as_mut()
                 .ok_or("Missing run")?
-                .run_effects_mut()
-                .break_locks
-                .push(crate::run::BreakLock { source, target });
+                .prevent_breaks(crate::run::BreakLock { source, target });
             g.record_reminder(crate::Occurrence::BreaksPrevented { target, public });
         }
         (ProtectPrinted, Some(Select(uid))) => {
@@ -1772,7 +1770,7 @@ pub(super) fn apply(
         (RedirectAndTaxExit, Some(CorpChoice(Choice::MoveTo(server)))) => {
             crate::run::reroute::Arrival::Approach.redirect(g, &server)?;
             let run = g.run.as_mut().ok_or("Missing run")?;
-            run.stack_exit.push(source);
+            run.run_effects_mut().stack_exit.push(source);
             if !run.jack_locked() {
                 g.effects(Corp, source, &[Effect::OfferJackOut { named: false }])?;
             }
@@ -1780,10 +1778,10 @@ pub(super) fn apply(
         (ReturnForExit, Some(Select(uid))) => {
             g.return_to_stack(uid, true)?;
             let run = g.run.as_mut().ok_or("Missing run")?;
-            if run.stack_exit.first() != Some(&source) {
+            if run.run_effects().stack_exit.first() != Some(&source) {
                 return Err("Unexpected exit cost");
             }
-            run.stack_exit.remove(0);
+            run.run_effects_mut().stack_exit.remove(0);
             g.queue.push(crate::effects::Task::PayJackOut);
         }
         (RezAndIntercept, None) => {
@@ -1864,10 +1862,7 @@ pub(super) fn apply(
             super::selection::swap(g, source, source, uid)?;
         }
         (OfferChosenHqBreach, Some(Select(uid))) => {
-            if g.installed().any(|p| p.uid == source) {
-                g.effects(Corp, source, &[Effect::TrashSelf])?;
-            }
-            crate::run::breach_hq_first(g, uid)?;
+            crate::run::BreachRequest::ChosenHq(uid).issue(g, source)?;
         }
         (GrantByGrip, Some(CorpChoice(Choice::Type(kind)))) => {
             g.record_occurrence(crate::Occurrence::TypeChosen(kind));

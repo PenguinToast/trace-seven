@@ -255,7 +255,10 @@ fn redirecting_both_trick_shot_runs_cannot_collect_first_run_rd_rewards() {
         });
         b.game.run.as_mut().unwrap().server = destination.to_owned();
         until(&mut b, &[], |b| {
-            b.game.run.as_ref().is_some_and(|r| r.access.is_some())
+            b.game
+                .run
+                .as_ref()
+                .is_some_and(|r| r.breach.access.is_some())
         });
         recorded.push(piece(&b, trick).credits);
     }

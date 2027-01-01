@@ -151,14 +151,14 @@ impl Run {
     }
 
     pub(crate) fn success_blocked(&self, g: &Game) -> bool {
-        self.prevent_success
+        self.run_effects().prevent_success
             || self
                 .root_modifier(g, trace7_cards::Modifier::SuppressSuccess)
                 .is_some()
     }
 
     /// A redirected run does not grant a reward for the original server.
-    pub(super) fn success_target(&self, g: &Game) -> bool {
+    pub(super) fn matches_destination(&self, g: &Game) -> bool {
         use trace7_cards::Target::*;
         match self.spec.target {
             // The declaration is already recorded, and redirects do not
@@ -181,6 +181,10 @@ impl Run {
             _ => true,
         }
     }
+    pub(super) fn successful_at_target(&self, g: &Game) -> bool {
+        self.successful && self.matches_destination(g)
+    }
+
     /// An order applies only to the particular group that offered it.
     pub(super) fn clear_pending(&mut self) {
         self.schedule = None;
@@ -312,7 +316,7 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
         // receives its successful-run reactions or rewards. Preserve this
         // outcome if the blocking upgrade is trashed during the breach.
         let server = run.server.clone();
-        let source = run.suppressor;
+        let source = run.run_effects().suppressor;
         if source.is_none()
             && let Some(p) = run.root_modifier(g, trace7_cards::Modifier::SuppressSuccess)
         {
@@ -321,7 +325,7 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
         g.remind_from(crate::Occurrence::RunSuccessSuppressed(server), source);
         g.start_rule(crate::Rule::Run);
         let run = current(g)?;
-        run.prevent_success = true;
+        run.run_effects_mut().prevent_success = true;
         run.open(Window::Success);
         run.clear_pending();
         return Ok(());
@@ -329,7 +333,7 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
     let mut pending = Vec::new();
     let run = active(g)?;
     let identity = &g.runner.identity;
-    let resolved = run.resolved_subroutine;
+    let resolved = run.run_effects().resolved_subroutine;
     let first_mark =
         !g.runner_state.mark_success && g.runner_state.mark.as_deref() == Some(run.server.as_str());
     let first_archives =
@@ -391,7 +395,7 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
         if (run.spec.draw_on_success > 0
             || run.spec.take_on_success > 0
             || run.spec.store_on_success > 0)
-            && run.success_target(g)
+            && run.matches_destination(g)
             && run.source == Some(p.uid)
             && g.can_trigger_from(p.uid, Event::SuccessfulRun)
         {
@@ -399,7 +403,7 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
         }
     }
     if let Some(source) = run.instruction_source(g)
-        && run.success_target(g)
+        && run.matches_destination(g)
         && g.matches_trigger(source, Event::OwnTargetSuccessful)
     {
         pending.push(Trigger::new(
@@ -420,7 +424,7 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
         .as_ref()
         .and_then(|r| r.continuation(run.source, run.spec.target))
         && next.gain_on_success > 0
-        && run.success_target(g)
+        && run.matches_destination(g)
         && let Some(source) = run.instruction_source(g)
     {
         pending.push(Trigger::new(
@@ -440,7 +444,7 @@ pub(super) fn success(g: &mut Game) -> Result<()> {
     let grip = super::replacement::installed::grip_candidates(g, &server);
     g.successful.push(server);
     let run = current(g)?;
-    run.grip_replacements = grip;
+    run.breach.grip_replacements = grip;
     run.successful = true;
     run.trigger_parent = success;
     run.open(Window::Success);
@@ -528,12 +532,12 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
     // Only the actual firing receives the end-the-run receipt.
     let mut stopped = matches!(reason, RunStop::Ice | RunStop::Jack);
     loop {
-        current(g)?.active_breach = None;
+        current(g)?.breach.active = None;
         super::cascade::finish_run(g, stopped);
         stopped = false;
         g.complete_mission_breach();
         g.complete_raid_breach();
-        let Some(resume) = active(g)?.interrupted else {
+        if !active(g)?.is_interruption() {
             break;
         };
         let ending_attack = !matches!(end, End::Rule) && active(g)?.borrows_attack();
@@ -543,11 +547,7 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
                 super::forced::resume(g)?;
             }
         }
-        g.end_pump_run();
-        g.run = current(g)?.suspended.take().map(|r| *r);
-        g.phase = resume.phase;
-        g.side = resume.side;
-        g.passed = resume.passed;
+        return_window(g)?;
         if !ending_attack {
             return Ok(());
         }
@@ -557,14 +557,14 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
         return Ok(());
     }
     end_current_encounter(g)?;
-    let mut delayed = std::mem::take(&mut current(g)?.successful_end);
+    let mut delayed = std::mem::take(&mut current(g)?.run_effects_mut().successful_end);
     let run = active(g)?;
     if !run.successful {
         delayed.clear();
     }
     let mut pending = Vec::new();
     let income = i16::from(run.spec.gain_after)
-        + i16::from(run.spec.gain_after_per_passed) * run.passed_ice.len() as i16
+        + i16::from(run.spec.gain_after_per_passed) * run.run_effects().passed_ice.len() as i16
         + if run.successful {
             run.spec.gain_after_success
         } else {
@@ -580,7 +580,7 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
             RunEvent::Emit(Event::SuccessfulCentralEnded),
         ));
     }
-    if run.actual_accesses > 0
+    if run.run_effects().actual_accesses > 0
         && matches!(run.server.as_str(), "hq" | "rd")
         && identity.used != Some(g.serial)
         && g.matches_trigger(identity, Event::CentralAccessEnded)
@@ -593,7 +593,7 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
     let first_remote_no_steal = run.successful
         && !central(&run.server)
         && run.breached_attacked_server()
-        && !run.stolen
+        && !run.run_effects().stolen
         && g.successful
             .servers()
             .iter()
@@ -628,7 +628,7 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
         }
         if run.successful
             && run.server == "rd"
-            && run.rd_accessed > 0
+            && run.run_effects().rd_accessed > 0
             && g.matches_trigger(p, Event::FirstRdAccessEnded)
             && g.successful
                 .servers()
@@ -674,7 +674,7 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
             ));
         }
         if matches!(run.server.as_str(), "hq" | "rd")
-            && !run.stolen
+            && !run.run_effects().stolen
             && g.matches_trigger(p, Event::HqOrRdEndedWithoutSteal)
         {
             pending.push(Trigger::new(
@@ -688,7 +688,12 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
                 RunEvent::Emit(Event::FirstMarkRunEnded),
             ));
         }
-        if let Some(trash) = run.trash_on_end.iter().find(|t| t.target == p.uid) {
+        if let Some(trash) = run
+            .run_effects()
+            .trash_on_end
+            .iter()
+            .find(|t| t.target == p.uid)
+        {
             pending.push(trash.trigger());
         }
         if run.successful
@@ -723,7 +728,8 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
         pending.push(Trigger::new(uid, RunEvent::Income(income)));
     }
     pending.extend(
-        run.deferred_rd
+        run.run_effects()
+            .deferred_rd
             .iter()
             .map(|&(uid, target)| Trigger::new(uid, RunEvent::BottomRd(target))),
     );
@@ -735,6 +741,7 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
     // Match now, before a Runner run-end ability changes the tag count.
     // Resolve only after all of the active player's abilities have finished.
     let mut corp_end: Vec<_> = run
+        .run_effects()
         .trash_on_end
         .iter()
         .copied()
@@ -765,7 +772,7 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
     // A replacement breach may have accessed a different server. Match
     // the actual run target, including sources trashed during access, once
     // before the active player's run-end abilities can move any cards.
-    if run.stolen {
+    if run.run_effects().stolen {
         let event = Event::RunEndedWithSteal;
         let active = g
             .server(&run.server)
@@ -884,6 +891,7 @@ pub(super) fn resolve(g: &mut Game, choice: Choice) -> Result<()> {
     let started = run.started;
     let continuation = match effect {
         RunEvent::Trash(target) => run
+            .run_effects()
             .trash_on_end
             .iter()
             .find(|t| t.target == target)

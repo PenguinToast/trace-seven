@@ -261,7 +261,7 @@ fn a_closed_group_of_copy_arrows_terminates() {
     g.server_mut("rd").unwrap().ice.push(outer);
     g.apply(Action::Run("hq".into())).unwrap();
     pass(&mut g, Window::Access);
-    assert_eq!(active(&g).unwrap().encounters, 2);
+    assert_eq!(active(&g).unwrap().run_effects().encounters, 2);
 }
 
 #[test]
@@ -294,7 +294,7 @@ fn mixed_copy_scopes_close_only_when_every_path_cycles() {
     let mut closed = restore(&g);
     assert!(closed.ice_has_type(closed.piece(wormhole).unwrap(), "bioroid"));
     pass(&mut closed, Window::Movement);
-    assert_eq!(active(&closed).unwrap().encounters, 1);
+    assert_eq!(active(&closed).unwrap().run_effects().encounters, 1);
 
     // A real exit two searches away must preserve both menus, even
     // though the immediate target still has only copying instructions.
@@ -627,7 +627,7 @@ fn a_redirect_during_access_preserves_the_breach_and_the_paid_exit() {
     stay.apply(Action::Answer(false)).unwrap();
     pass(&mut stay, Window::Access);
     assert_eq!(stay.accessed_card(), Some(next));
-    assert_eq!(active(&stay).unwrap().index, 2);
+    assert_eq!(active(&stay).unwrap().breach.index, 2);
     assert_eq!(stay.runner.credits, credits);
     assert!(stay.rig.iter().any(|p| p.uid == payment));
 
@@ -663,7 +663,7 @@ fn a_positionless_firing_still_derezzes_ice_without_restarting_traversal() {
         g.begin_recording();
         if !standalone {
             g.apply(Action::Run("rd".into())).unwrap();
-            current(&mut g).unwrap().prevent_success = true;
+            current(&mut g).unwrap().run_effects_mut().prevent_success = true;
             pass(&mut g, Window::Access);
             assert!(!active(&g).unwrap().successful);
         }
@@ -765,7 +765,7 @@ fn a_successful_trace_prevents_even_replacements_but_does_not_cancel_success() {
     g.apply(Action::Bid(0)).unwrap();
     g.apply(Action::Bid(0)).unwrap();
     let mut g = restore(&g);
-    assert!(active(&g).unwrap().prevent_breach);
+    assert!(active(&g).unwrap().run_effects().prevent_breach);
     pass(&mut g, Window::ApproachServer);
     g.apply(Continue).unwrap();
     g.apply(Continue).unwrap();
@@ -879,7 +879,7 @@ fn an_access_encounter_never_mints_a_public_link_to_the_card_in_rd() {
     g.begin_recording();
     pass(&mut g, Window::Access);
     assert_eq!(g.runner.hand.len(), grip - 2);
-    assert_eq!(active(&g).unwrap().access, Some(physical));
+    assert_eq!(active(&g).unwrap().breach.access, Some(physical));
     assert_eq!(active(&g).unwrap().passed, 0);
     assert_eq!(g.uid(physical), original);
     assert!(g.piece(copy).is_none());
@@ -1009,7 +1009,7 @@ fn a_cost_interrupt_does_not_retarget_a_forced_encounter_or_consume_the_next_acc
         let mut g = restore(&g);
         pass(&mut g, Window::Access);
         assert_eq!(g.accessed_card(), Some(next));
-        assert_eq!(active(&g).unwrap().index, 2);
+        assert_eq!(active(&g).unwrap().breach.index, 2);
     }
 }
 
@@ -1077,7 +1077,7 @@ fn temporary_ice_loses_run_effects_on_completion_or_loss_of_its_original() {
     pass(&mut g, Window::EncounterIce);
     let copy = active(&g).unwrap().ice.unwrap();
     g.strengthen_ice_for_run(copy, 3, false);
-    assert_eq!(active(&g).unwrap().ice_strength, [(copy, 3)]);
+    assert_eq!(active(&g).unwrap().run_effects().ice_strength, [(copy, 3)]);
     for lost in [false, true] {
         let mut branch = restore(&g);
         if lost {
@@ -1089,7 +1089,13 @@ fn temporary_ice_loses_run_effects_on_completion_or_loss_of_its_original() {
             assert_eq!(branch.accessed_card(), Some(physical));
         }
         assert!(branch.piece(copy).is_none());
-        assert!(active(&branch).unwrap().ice_strength.is_empty());
+        assert!(
+            active(&branch)
+                .unwrap()
+                .run_effects()
+                .ice_strength
+                .is_empty()
+        );
     }
 }
 
@@ -1103,11 +1109,11 @@ fn drawing_or_protecting_the_original_never_trashes_another_copy() {
     let next = g.corp.deck[1].uid;
     g.apply(Action::Run("rd".into())).unwrap();
     pass(&mut g, Window::EncounterIce);
-    current(&mut g).unwrap().locked = true;
+    current(&mut g).unwrap().run_effects_mut().locked = true;
     g.trash_encountered_ice().unwrap();
     assert_eq!(active(&g).unwrap().phase, Window::EncounterIce);
     assert_eq!(g.accessed_card(), Some(original));
-    current(&mut g).unwrap().locked = false;
+    current(&mut g).unwrap().run_effects_mut().locked = false;
     g.draw(Corp, 1).unwrap();
     g.settle().unwrap();
     let mut g = restore(&g);
@@ -1160,7 +1166,7 @@ fn shuffling_during_a_forced_encounter_only_reopens_the_ice_for_a_new_access() {
     let grip = g.runner.hand.len();
     pass(&mut g, Window::EncounterIce);
     assert_eq!(g.runner.hand.len(), grip);
-    assert_eq!(active(&g).unwrap().index, 2);
+    assert_eq!(active(&g).unwrap().breach.index, 2);
     assert_ne!(active(&g).unwrap().ice, Some(old_face));
     assert_eq!(g.accessed_card(), Some(original.uid));
     assert!(!g.actions().contains(&trash));
@@ -1231,12 +1237,12 @@ fn a_nested_encounter_resumes_the_outer_rows_without_recording_a_pass() {
     let r = active(&g).unwrap();
     assert_eq!(g.runner.tags, 1);
     assert_eq!(r.ice, Some(outer));
-    assert_eq!(r.encounters, 2);
+    assert_eq!(r.run_effects().encounters, 2);
     assert_eq!(r.passed, 0);
     assert!(r.subs.is_empty());
     pass(&mut g, Window::Movement);
     assert_eq!(
-        active(&g).unwrap().passed_ice,
+        active(&g).unwrap().run_effects().passed_ice,
         [InstallationRef::bind(outer)]
     );
 }
@@ -1359,7 +1365,7 @@ fn first_hq_access_is_chosen_then_the_source_is_trashed_before_movement() {
         .unwrap();
     assert_eq!(access.origin, fired.origin);
     assert_eq!(access.parent, Some(fired.id));
-    assert_eq!(active(&g).unwrap().access, Some(chosen));
+    assert_eq!(active(&g).unwrap().breach.access, Some(chosen));
     assert!(g.installed().any(|p| p.uid == uid));
     let mut g = restore(&g);
     let menu = g.actions();
@@ -1428,7 +1434,7 @@ fn a_copied_kitsune_row_suspends_for_archangels_own_trace() {
                 assert_eq!(ice.subs[0].fired, fired);
             }
         }
-        assert_eq!(active(&g).unwrap().access, Some(original));
+        assert_eq!(active(&g).unwrap().breach.access, Some(original));
         let outer = g.observe(Runner, &g.actions()).unwrap().run.unwrap();
         assert!(!outer.temporary);
         let ice = outer.ice.unwrap();
@@ -1514,7 +1520,7 @@ fn a_passive_allowance_does_not_take_over_a_resumed_breach() {
         })
         .unwrap();
     assert!(matches!(revealed.origin.cause, crate::Cause::Subroutine(_)));
-    assert_eq!(active(&bonus).unwrap().access, Some(first));
+    assert_eq!(active(&bonus).unwrap().breach.access, Some(first));
 }
 
 #[test]
@@ -1669,11 +1675,14 @@ fn a_paid_external_trace_returns_through_the_inner_encounter_to_the_outer_run() 
         g.apply(Continue).unwrap();
         g.apply(Continue).unwrap();
         let run = active(&g).unwrap();
-        assert_eq!((run.ice, run.encounters, run.passed), (Some(outer), 2, 0));
+        assert_eq!(
+            (run.ice, run.run_effects().encounters, run.passed),
+            (Some(outer), 2, 0)
+        );
         assert_eq!((g.runner.tags, g.runner.credits), (1, pool - 2));
         pass(&mut g, Window::Movement);
         assert_eq!(
-            active(&g).unwrap().passed_ice,
+            active(&g).unwrap().run_effects().passed_ice,
             [InstallationRef::bind(outer)]
         );
     }
@@ -1698,7 +1707,7 @@ fn a_separate_firing_resumes_the_same_encounter_after_the_bid() {
     assert_eq!(g.side, side);
     assert_eq!(run.phase, Window::EncounterIce);
     assert_eq!(run.ice, Some(wall));
-    assert_eq!(run.encounters, 1);
+    assert_eq!(run.run_effects().encounters, 1);
     assert!(!run.subs[0].fired);
 }
 

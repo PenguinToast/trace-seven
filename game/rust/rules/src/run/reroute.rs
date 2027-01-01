@@ -178,7 +178,7 @@ pub(crate) fn outside(g: &mut Game, target: trace7_cards::ice::Outside) -> Resul
         Outside::OtherArchives if r.server == "archives" => Ok(()),
         Outside::OtherArchives => {
             redirect_outside(g, "archives")?;
-            current(g)?.jack_until_encounter = true;
+            current(g)?.run_effects_mut().jack_until_encounter = true;
             Ok(())
         }
     }

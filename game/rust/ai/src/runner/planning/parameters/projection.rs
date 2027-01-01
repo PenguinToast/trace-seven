@@ -3,7 +3,8 @@
 use super::*;
 use crate::encounter::LayerCost;
 use crate::runner::objectives::hosted_breaks;
-use trace7_rules::cards::{Event, effects, ice::StrengthTarget};
+use trace7_rules::cards::{Event, effects};
+use trace7_rules::observation::StrengthQuote;
 
 pub(super) use crate::runner::hosting::eligible;
 
@@ -15,19 +16,9 @@ fn viruses(e: Effect) -> i16 {
 }
 
 fn offset(program: PrintId, face: PrintId, viruses: i16, cannot_lower: bool) -> i64 {
-    let offset = definition(program)
-        .and_then(|d| d.modify_strength)
-        .map_or(0, |change| {
-            change(StrengthTarget {
-                encountered: false,
-                card: face.card(),
-                host: true,
-                hosted: false,
-                protects_host_server: true,
-                viruses,
-            })
-        });
-    i64::from(if cannot_lower { offset.max(0) } else { offset })
+    definition(program)
+        .and_then(|d| StrengthQuote::attachment(d, face, viruses, !cannot_lower))
+        .map_or(0, |q| q.current)
 }
 
 fn removes_host(program: PrintId, strength: Option<i64>, viruses: i16) -> bool {
@@ -177,8 +168,8 @@ impl<'a> Attachment<'a> {
         if host && self.removed {
             return Some(LayerCost::paid());
         }
-        let strength = if host { self.strength } else { ice.strength }.unwrap_or(0)
-            + s.encounter_adjustment(ice);
+        let strength =
+            if host { self.strength } else { ice.strength }.unwrap_or(0) + ice.encounter_delta;
         let entry = LayerCost::enter(ice);
         let rows = s.breaks_needed(ice);
         let mut price = s
@@ -278,7 +269,7 @@ impl Seat<'_> {
                 .and_then(|n| {
                     crate::runner::allocation::weaken_to_remove(
                         host,
-                        n + self.encounter_adjustment(host),
+                        n + host.encounter_delta,
                         &a.tool,
                     )
                 })

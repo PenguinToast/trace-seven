@@ -659,7 +659,7 @@ pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) ->
         if let Some(key) = route["access"].as_str() {
             let uid = lookup(key);
             assert_eq!(subject, Some(uid));
-            g.run.as_mut().unwrap().access = Some(uid);
+            g.run.as_mut().unwrap().breach.access = Some(uid);
         }
     }
     if matches!(stage.instruction, Body::Funding) {
@@ -914,7 +914,8 @@ pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) ->
         assert_eq!(usize::from(total) % n, 0);
         let run = g.run.as_mut().unwrap();
         assert_eq!(run.subs.iter().filter(|row| row.broken).count(), n);
-        run.grip_fee = Some((source, u8::try_from(usize::from(total) / n).unwrap()));
+        run.run_effects_mut().grip_fee =
+            Some((source, u8::try_from(usize::from(total) / n).unwrap()));
         stack.push(Task::ReportBreak {
             source: breaker,
             resolution: None,
@@ -1172,10 +1173,10 @@ pub(super) fn direct_access(g: &mut Game, uid: Uid, zone: &str) {
     run::start(&mut setup, site, None, Run::ANY).unwrap();
     let mut r = setup.run.unwrap();
     r.phase = Window::Access;
-    r.single_access = true;
-    r.index = 1;
-    r.total = 1;
-    r.access = Some(uid);
+    r.breach.single_access = true;
+    r.breach.index = 1;
+    r.breach.total = 1;
+    r.breach.access = Some(uid);
     r.ice = None;
     r.position = 0;
     let mut image = json!(r);
@@ -1271,7 +1272,7 @@ pub(super) fn restore_run(
         }
         r = serde_json::from_value(state).unwrap();
         let mut approach = r.clone();
-        approach.encounters = 0;
+        approach.run_effects_mut().encounters = 0;
         approach.phase = Window::ApproachIce;
         sandbox.run = Some(approach);
         sandbox.phase = Phase::Run;
@@ -1319,7 +1320,7 @@ pub(super) fn restore_run(
     r.successful = route["successful"]
         .as_bool()
         .unwrap_or(matches!(phase, Window::Success | Window::Breach));
-    r.stolen = route["stolen"].as_u64().unwrap_or(0) > 0;
+    r.run_effects_mut().stolen = route["stolen"].as_u64().unwrap_or(0) > 0;
     g.run = Some(r);
 }
 

@@ -391,7 +391,7 @@ fn flip_switch_resolves_before_trebuchet_bids_then_link_and_run_credits_preserve
     assert!(has(&g.runner.discard, flip));
     assert_eq!(g.run.as_ref().unwrap().credits, 0);
     assert_eq!(g.runner.credits, 1);
-    assert!(!g.run.as_ref().unwrap().locked);
+    assert!(!g.run.as_ref().unwrap().steal_locked());
     let reports = traces(&g);
     assert_eq!(reports.len(), 1);
     let t = reports[0];
@@ -407,7 +407,7 @@ fn flip_switch_resolves_before_trebuchet_bids_then_link_and_run_credits_preserve
         (ice, 0, 1, 2, 1, false)
     );
     row(&mut g, ice, 1, |g, a| bids(g, a, 0, 0));
-    assert!(g.run.as_ref().unwrap().locked);
+    assert!(g.run.as_ref().unwrap().steal_locked());
 }
 
 #[test]

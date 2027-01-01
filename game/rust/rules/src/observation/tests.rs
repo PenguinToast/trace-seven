@@ -135,6 +135,7 @@ fn access_scope_borrowed_breach_preserves_revealed_titles_without_exposing_the_n
     g.run
         .as_mut()
         .unwrap()
+        .run_effects_mut()
         .protected_prints
         .push((print, source));
     for seat in [Corp, Runner] {

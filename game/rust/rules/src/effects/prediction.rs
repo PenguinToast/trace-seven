@@ -32,10 +32,15 @@ pub(super) fn begin(g: &mut Game, source: Uid, rule: Prediction) -> Result<()> {
             let Some(run) = g.run.as_mut() else {
                 return Ok(());
             };
-            let Some(i) = run.predictions.iter().position(|(s, _)| *s == source) else {
+            let Some(i) = run
+                .run_effects()
+                .predictions
+                .iter()
+                .position(|(s, _)| *s == source)
+            else {
                 return Ok(());
             };
-            let (_, n) = run.predictions.remove(i);
+            let (_, n) = run.run_effects_mut().predictions.remove(i);
             check_access(g, source, uid, n)
         }
         ReturnMatch(uid, class) => {
@@ -69,7 +74,12 @@ pub(super) fn answer(g: &mut Game, source: Uid, rule: Prediction, a: Action) -> 
     match (rule, a) {
         (Number(_), Action::Answer(false)) => Ok(()),
         (Number(max), Action::Runner(Amount(n))) if (0..=i16::from(max)).contains(&n) => {
-            g.run.as_mut().ok_or(INVALID)?.predictions.push((source, n));
+            g.run
+                .as_mut()
+                .ok_or(INVALID)?
+                .run_effects_mut()
+                .predictions
+                .push((source, n));
             Ok(())
         }
         (NameClass, Action::Runner(choice)) => {

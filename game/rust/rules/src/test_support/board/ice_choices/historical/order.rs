@@ -535,7 +535,7 @@ fn accepting_another_bypass_consumes_the_run_sources_first_encounter() {
         let mut encounters = 0;
         resolve(&mut g, |g, a| {
             if let Some(r) = &g.run {
-                encounters = encounters.max(r.encounters);
+                encounters = encounters.max(r.run_effects().encounters);
             }
             if !order(a).is_empty() {
                 orders += 1;

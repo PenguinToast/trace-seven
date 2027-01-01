@@ -864,7 +864,7 @@ impl Seat<'_> {
         spent: &[&str],
     ) -> Option<Removal<'_>> {
         use trace7_rules::cards::eligibility::IceRemoval;
-        let strength = self.guard_strength(gate, room)? + self.encounter_adjustment(gate);
+        let strength = self.guard_quote(gate, room)?.encountered();
         let cash = self.contest_bank(3);
         let ready = || {
             self.rig()

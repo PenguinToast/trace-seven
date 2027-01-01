@@ -372,7 +372,7 @@ fn sifr_preserves_negative_and_immutable_strength_and_cannot_undercut_wraparound
         r.ice = Some(ice);
         r.phase = run::Window::EncounterIce;
         if print == "architect" {
-            r.ice_strength.push((ice, -4));
+            r.run_effects_mut().ice_strength.push((ice, -4));
         }
         let before = run::strength(&b.game, ice);
         runner::notify(&mut b.game, crate::Event::EncounteredIce).unwrap();

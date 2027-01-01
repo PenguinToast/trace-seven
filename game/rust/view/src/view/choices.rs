@@ -168,7 +168,7 @@ fn runner_cards(g: &Game, choices: &mut Vec<Value>) {
 
 fn run_declarations(g: &Game, choices: &mut Vec<Value>) {
     if let Some(run) = &g.run {
-        for lock in &run.break_locks {
+        for lock in &run.run_effects().break_locks {
             if let Some(target) = lock.public_target(g) {
                 let effect = msg("Can’t break subroutines this run");
                 choices.push(
@@ -192,7 +192,7 @@ fn run_declarations(g: &Game, choices: &mut Vec<Value>) {
                     "card":g.handle(ice),"valueMessage":value.fields,"effectMessage":effect.fields}));
             }
         }
-        for (source, id, target, amount) in &run.ice_boosts {
+        for (source, id, target, amount) in &run.run_effects().ice_boosts {
             if let Some(ice) = g.piece(*target) {
                 let reminder = msg(&format!(
                     "This ice gets +{amount} strength for the rest of the run."
@@ -229,14 +229,14 @@ fn run_declarations(g: &Game, choices: &mut Vec<Value>) {
         .as_ref()
         .filter(|r| r.phase != crate::run::Window::RunEnd)
     {
-        for &(id, source) in &run.protected_prints {
+        for &(id, source) in &run.run_effects().protected_prints {
             let effect = msg("Copies of this card can’t be stolen or trashed this run.");
             choices.push(
                 json!({"source":g.public_handle(source.handle),"id":source.print,
                 "effectMessage":effect.fields,"valueMessage":printed(id).fields}),
             );
         }
-        for &(id, source) in &run.free_steals {
+        for &(id, source) in &run.run_effects().free_steals {
             let effect = msg("Steal the next copy accessed this run, ignoring all costs.");
             let value = printed(id);
             choices.push(

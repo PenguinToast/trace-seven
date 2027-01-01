@@ -890,9 +890,16 @@ an existing target. A known prize can justify buying a program even
 when it adds no ice coverage. The more conservative multi-server
 search avoids planning another contest with a rig it just spent.
 
-For a known guard, the [strength forecast](ai/src/runner/planning/install.rs)
-uses the observed active value or evaluates its printed formula at the
-proposed server. The [encounter planner](ai/src/runner/allocation.rs)
+The [strength forecast](rules/src/run/strength/projection.rs) separates
+the current value from the change still due on encounter. For active ice
+the observed strength already includes public modifiers. A proposed rez
+starts from its candidate face, destination and public counters. Both
+seats use the [rules calculation](rules/src/run/strength.rs) for printed
+strength, attachments, server bonuses and the rig. The Tungsten Tailor
+reduces an unadvanced Ice Wall to zero before the encounter. Ice Carver
+applies on entry. Neither can lower an active Lotus Field.
+
+The [encounter planner](ai/src/runner/allocation.rs)
 can combine an optional strength reduction, virus counters and a
 [paid ice removal](ai/src/runner/disrupt.rs). Both seats reserve the
 allocated copies across layers. Removal needs ordinary run money and
@@ -1064,12 +1071,17 @@ pool. Breaking the first row changes the budget needed to pass. Temporary
 run credits cannot satisfy that check. Use the actual rows in policy
 tests, including replacements and any broken or fired rows.
 
-For a possible install or an unknown piece of ice, both planners use the
-card's [protection bonus](cards/src/ice.rs) and the public destination.
 The Runner samples candidate prints from the remaining public distribution.
-A face-up ice uses its observed strength, including active effects. A
-hypothetical ice may still differ when its strength depends on other cards
-or counters.
+A [layout](ai/src/runner/horizon/layers/defense.rs) fixes the possible
+faces. Each defense pays for its rezzes outside first and prices each
+encounter against the remaining Corp pool. For example, with 13 credits,
+rezzing Ice Wall and then Dark Pool leaves nine and puts Dark Pool at
+strength two. Declining Ice Wall leaves ten and puts it at strength
+three. The [Corp planner](ai/src/corp/defense.rs) also accounts for
+eligible recurring credits. A credit paid from a card leaves the pool
+unchanged. The layout search considers the greedy defense and up to
+four alternatives. It can miss other combinations and changes caused
+by later triggered abilities.
 
 The [Runner planner](ai/src/runner/planning/sequence.rs) checks whether
 earlier visits can fund a winning run. It prices the actual order of

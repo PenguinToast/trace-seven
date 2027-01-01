@@ -11,7 +11,7 @@ fn cross(g: &mut Game, site: &str, breaker: Option<Uid>) {
             ended(g)
                 || (g.phase == Phase::Run
                     && g.run.as_ref().is_some_and(|r| {
-                        r.phase == Window::Movement && r.last_encountered.is_some()
+                        r.phase == Window::Movement && r.run_effects().last_encountered.is_some()
                     }))
         },
         |g, a| bids(g, a, 0, 0).or_else(|| breaker.and_then(|uid| activate(g, a, uid))),

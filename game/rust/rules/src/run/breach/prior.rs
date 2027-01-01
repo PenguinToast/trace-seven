@@ -54,23 +54,34 @@ pub enum Restriction {
 
 impl Game {
     /// Explain a prohibition already established for the accessed copy.
+    // An instruction can protect the accessed agenda against both
+    // operations. An agenda's own steal prohibition still allows trashing.
+    pub(crate) fn protected_on_access(&self, p: &Piece) -> Option<PrintId> {
+        let r = self.run.as_ref()?;
+        if !r.breach.prevent_steal
+            || !r.breach.single_access
+            || r.breach.access != Some(p.uid)
+            || p.id.card().kind != Kind::Agenda
+        {
+            return None;
+        }
+        let id = r.instruction_source(self)?.id;
+        definition(id)?
+            .modifiers
+            .contains(&Modifier::OtherRootAccess)
+            .then_some(id)
+    }
+
     /// A run-wide lock takes precedence over an agenda-only restriction.
     pub fn access_restriction(&self, p: &Piece) -> Restriction {
         let Some(r) = &self.run else {
             return Restriction::Prohibited;
         };
-        if let Some(source) = r.lock_source.or_else(|| r.attack()?.lock_source) {
+        if let Some(source) = r.run_effects().lock_source {
             return Restriction::Run(source);
         }
-        if r.locked
-            && r.single_access
-            && r.access == Some(p.uid)
-            && p.id.card().kind == Kind::Agenda
-            && let Some(source) = r.instruction_source(self)
-            && definition(source.id)
-                .is_some_and(|d| d.modifiers.contains(&Modifier::OtherRootAccess))
-        {
-            return Restriction::Access(source.id);
+        if let Some(source) = self.protected_on_access(p) {
+            return Restriction::Access(source);
         }
         if let Some((_, source)) = r.copy_protections().find(|(id, _)| *id == p.id) {
             return Restriction::Copies(source.print);
@@ -150,8 +161,8 @@ pub(super) struct Pending {
 
 fn owner(g: &Game, uid: Uid) -> Option<&Run> {
     g.run.as_ref().filter(|r| {
-        !r.single_access
-            && r.access == Some(uid)
+        !r.breach.single_access
+            && r.breach.access == Some(uid)
             && g.runner_state
                 .aside
                 .as_ref()
@@ -166,11 +177,11 @@ pub(in crate::run) fn begin(g: &mut Game, target: crate::Source, tool: Option<Pr
     let pending = Pending {
         uid: target.uid,
         id: target.print,
-        index: r.index,
+        index: r.breach.index,
         tool,
         paid,
     };
-    if let Some(breach) = g.run.as_mut().and_then(|r| r.active_breach.as_mut()) {
+    if let Some(breach) = g.run.as_mut().and_then(|r| r.breach.active.as_mut()) {
         breach.pending = Some(pending);
     }
 }
@@ -189,7 +200,7 @@ pub(super) fn remember(g: &mut Game, uid: Uid, choice: &AccessDecision) -> Resul
         return Ok(());
     }
 
-    let mut prior = PriorAccess::new(p.id, r.index, 0);
+    let mut prior = PriorAccess::new(p.id, r.breach.index, 0);
     prior.leave(g, p);
     if g.activity.is_some() && p.id.card().kind == Kind::Agenda {
         let restrictions = match &prior.result {
@@ -203,7 +214,7 @@ pub(super) fn remember(g: &mut Game, uid: Uid, choice: &AccessDecision) -> Resul
             from: Some(g.location_before_move(uid)),
         });
     }
-    current(g)?.prior_access = Some(Box::new(prior));
+    current(g)?.breach.prior_access = Some(Box::new(prior));
     Ok(())
 }
 
@@ -213,15 +224,16 @@ pub(super) fn remember(g: &mut Game, uid: Uid, choice: &AccessDecision) -> Resul
 /// on success and correct averted moves on that path.
 pub(super) fn settle(g: &mut Game, uid: Uid) -> Option<(&mut PriorAccess, Option<PrintId>)> {
     let r = g.run.as_mut()?;
-    let pending = &mut r.active_breach.as_mut()?.pending;
+    let pending = &mut r.breach.active.as_mut()?.pending;
     if !pending
         .as_ref()
-        .is_some_and(|p| p.uid == uid && p.index == r.index)
+        .is_some_and(|p| p.uid == uid && p.index == r.breach.index)
     {
         return None;
     }
     let p = pending.take()?;
     let receipt = r
+        .breach
         .prior_access
         .insert(Box::new(PriorAccess::new(p.id, p.index, p.paid)));
     Some((receipt, p.tool))
@@ -242,9 +254,12 @@ pub(crate) fn trashed(g: &mut Game, uid: Uid) {
 pub(crate) fn averted(g: &mut Game, uid: Uid) {
     if settle(g, uid).is_none()
         && let Some(r) = &mut g.run
-        && r.visited.last().is_some_and(|&(last, _)| last == uid)
-        && let Some(prior) = r.prior_access.as_deref_mut()
-        && prior.index == r.index
+        && r.breach
+            .visited
+            .last()
+            .is_some_and(|&(last, _)| last == uid)
+        && let Some(prior) = r.breach.prior_access.as_deref_mut()
+        && prior.index == r.breach.index
         && matches!(
             prior.result,
             AccessResult::Trashed(_) | AccessResult::Hosted(_) | AccessResult::Stolen

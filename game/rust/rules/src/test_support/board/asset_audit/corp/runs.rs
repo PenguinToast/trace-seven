@@ -190,6 +190,7 @@ fn recall_protection_outlasts_the_consumed_whistleblower_name() {
             .run
             .as_ref()
             .unwrap()
+            .run_effects()
             .free_steals
             .iter()
             .any(|(print, _)| *print == piece(&b, copy).id)
@@ -205,7 +206,15 @@ fn recall_protection_outlasts_the_consumed_whistleblower_name() {
         explicit(&mut b, Action::Encounter(Choice::Leave));
     }
     assert!(installed(&b, copy));
-    assert!(b.game.run.as_ref().unwrap().free_steals.is_empty());
+    assert!(
+        b.game
+            .run
+            .as_ref()
+            .unwrap()
+            .run_effects()
+            .free_steals
+            .is_empty()
+    );
     assert_eq!(choices(&b), ["perfect_recall"]);
 }
 

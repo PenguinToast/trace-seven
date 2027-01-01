@@ -807,7 +807,7 @@ fn an_offered_run_can_be_refused_but_an_accepted_run_cannot_be_abandoned() {
     assert!(
         g.run
             .as_ref()
-            .is_some_and(|r| r.no_jack_out && r.server == "hq")
+            .is_some_and(|r| r.run_effects().no_jack_out && r.server == "hq")
     );
     assert_eq!(g.corp.points, 0);
 }

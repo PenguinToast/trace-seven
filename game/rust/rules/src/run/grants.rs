@@ -29,7 +29,7 @@ pub(super) enum Grant {
 
 /// CR 1.12.1. A new installation cannot revive an old grant. Keep slots
 /// because later ordinals identify rows in live and suspended encounters.
-pub(super) fn forget_ice(run: &mut Run, uid: Uid) {
+pub(super) fn forget_ice(run: &mut RunEffects, uid: Uid) {
     for grant in &mut run.grants {
         let bound = match grant {
             Grant::Prefix(target, ..) | Grant::Borrowed(target, _) | Grant::Target(target, _) => {

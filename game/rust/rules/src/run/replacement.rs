@@ -21,7 +21,7 @@ const TYPES: [Kind; 4] = [Kind::Asset, Kind::Ice, Kind::Operation, Kind::Upgrade
 
 impl super::Run {
     fn clear_replacements(&mut self) {
-        self.breach_choices.clear();
+        self.breach.choices.clear();
         self.schedule = None;
     }
 
@@ -29,8 +29,9 @@ impl super::Run {
     /// the run source. Its handle survives a last-counter self-trash.
     pub fn replacement_source(&self) -> Option<crate::Source> {
         // Before the explicit binding, only recorded positions retained it.
-        self.breach_source
-            .or_else(|| self.breach_owner?.origin.cause.source())
+        self.breach
+            .source
+            .or_else(|| self.breach.owner?.origin.cause.source())
     }
 }
 
@@ -74,8 +75,8 @@ impl Game {
             power,
         });
         if let Some(run) = &mut self.run {
-            run.breach_source = committed;
-            run.breach_owner = replacement;
+            run.breach.source = committed;
+            run.breach.owner = replacement;
         }
         // The replacement names the copy that started the run. A later
         // cost cannot activate that card again after it left the rig.
@@ -91,7 +92,7 @@ impl Game {
 fn commit(g: &mut Game, source: Uid) -> Result<()> {
     g.record_breach_replacement(source, None);
     current(g)?.clear_replacements();
-    current(g)?.replaced = true;
+    current(g)?.breach.replaced = true;
     g.queue.push(crate::effects::Task::finish_breach(g)?);
     Ok(())
 }
@@ -107,8 +108,7 @@ enum RunOffer {
 /// when it has no decline button. The same check applies when it is chosen.
 fn source_offer(g: &Game) -> Option<(Uid, RunOffer)> {
     let r = g.run.as_ref()?;
-    if !r.successful
-        || !r.success_target(g)
+    if !r.successful_at_target(g)
         || (r.spec.target == trace7_cards::Target::Remote && super::central(&r.server))
     {
         return None;
@@ -165,12 +165,12 @@ fn offer_run_card(g: &mut Game) -> Result<bool> {
             g.record_breach_replacement(source, None);
             let r = current(g)?;
             r.clear_replacements();
-            r.replaced = true;
+            r.breach.replaced = true;
             if let Ok(price) = price
                 && price > 0
                 && pay::ability(g, source) >= price
             {
-                current(g)?.direct_accesses = Some(tags);
+                current(g)?.breach.direct_accesses = Some(tags);
                 g.effects(Runner, source, &[Effect::ReplaceBreach(rule)])?;
                 pay::ability_balance(g, source, price)?;
             } else {
@@ -356,7 +356,7 @@ pub fn maximum(g: &Game, rule: Instead) -> i16 {
         PayForTagAccess => g
             .run
             .as_ref()
-            .and_then(|r| i16::try_from(r.direct_accesses?).ok())
+            .and_then(|r| i16::try_from(r.breach.direct_accesses?).ok())
             .unwrap_or(0),
         Transfer { limit, .. } => g.corp.credits.min(i16::from(limit)),
         RemoveAdvancement {
@@ -455,7 +455,7 @@ pub(crate) fn resume(g: &mut Game, source: Uid, rule: Instead, a: Action) -> Res
         return Err(INVALID);
     }
     let quoted = quote(g, source, rule, &a);
-    if !active(g)?.replaced {
+    if !active(g)?.breach.replaced {
         if a == Action::Answer(false) {
             if rule == HeapProgram {
                 g.runner_state.cancel_install();
@@ -477,11 +477,11 @@ pub(crate) fn resume(g: &mut Game, source: Uid, rule: Instead, a: Action) -> Res
     match (rule, a) {
         (PayForTagAccess, Action::Runner(Amount(n))) if (0..=maximum(g, rule)).contains(&n) => {
             let r = current(g)?;
-            r.direct_accesses = Some(n as u16);
-            r.remaining = n as usize;
-            r.breach_target = None;
-            r.breach_owner = None;
-            r.breach_source = None;
+            r.breach.direct_accesses = Some(n as u16);
+            r.breach.remaining = n as usize;
+            r.breach.target = None;
+            r.breach.owner = None;
+            r.breach.source = None;
             if r.server == "archives" {
                 for card in &mut g.corp.discard {
                     card.faceup = true;

@@ -12,7 +12,10 @@ fn strongbox_trash_keeps_a_serializable_one_click_toll_on_the_next_rd_steal() {
         b.run("rd");
         until(&mut b, &[Card(guard), Access("trash")], |b| {
             has(&b.game.corp.discard, guard)
-                && b.game.run.as_ref().is_some_and(|r| r.access == Some(prize))
+                && b.game
+                    .run
+                    .as_ref()
+                    .is_some_and(|r| r.breach.access == Some(prize))
         });
         if extra == 0 {
             let restored = b.reopen();

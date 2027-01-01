@@ -78,14 +78,14 @@ impl Run {
     /// one installation still distinguishes it while its caller is parked.
     pub(crate) fn has_strength_effect(&self, uid: Uid) -> bool {
         std::iter::successors(Some(self), |r| r.suspended.as_deref()).any(|r| {
-            let history = r.saved_history();
+            let history = r.break_history();
             history.retains_increases(uid)
                 || history
                     .bonuses
                     .iter()
                     .chain(&history.event_bonuses)
                     .chain(&history.grip_boosts)
-                    .chain(&r.retained_boosts)
+                    .chain(&r.run_effects().retained_boosts)
                     .chain(
                         r.encounter_frames().flat_map(|(_, e)| {
                             e.boosts.iter().chain(&e.allowances.encounter_bonus)
@@ -584,7 +584,7 @@ impl Game {
             || self.run.as_ref().is_some_and(|r| {
                 !p.id.card().has_subtype("icebreaker")
                     && self.rig.iter().any(|source| source.uid == p.uid)
-                    && self.server(&r.run_effects().server).is_some_and(|s| {
+                    && self.server(&r.effect_owner().server).is_some_and(|s| {
                         s.root.iter().any(|q| {
                             q.rezzed
                                 && !self.suppressed(q.uid)
@@ -1778,7 +1778,11 @@ impl Game {
         let retains_run = self.attached_modifier(uid, Modifier::HostRetainsBoost);
         self.detach_pump(uid, retains_run);
         if !retains_run && let Some(run) = self.run.as_mut() {
-            run.including_suspended(|r| r.retained_boosts.retain(|&(p, _)| p != uid));
+            run.including_suspended(|r| {
+                if let Some(owner) = r.active.owned_mut() {
+                    owner.retained_boosts.retain(|&(p, _)| p != uid);
+                }
+            });
         }
     }
 }
@@ -2512,7 +2516,7 @@ fn charge_and_report(
         encounter: active(g)?.encounter_owner(),
         after,
     };
-    if let Some((agenda, fee)) = active(g)?.grip_fee {
+    if let Some((agenda, fee)) = active(g)?.run_effects().grip_fee {
         let n = broken
             .get()
             .checked_mul(usize::from(fee))

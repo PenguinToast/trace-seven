@@ -97,7 +97,7 @@ fn the_breaker_hint_cites_the_ice_source_even_after_it_leaves_play() {
     source.faceup = true;
     source.rezzed = false;
     g.corp.discard.push(source);
-    g.run.as_mut().unwrap().break_locks.push(lock);
+    g.run.as_mut().unwrap().prevent_breaks(lock);
     assert!(mentions(&reasons(&g, target)[0], "hafrun"));
     g.trash(target).unwrap();
     assert!(g.run.as_ref().unwrap().break_lock(target).is_none());
@@ -178,7 +178,7 @@ fn a_targeted_lock_precedes_a_lockdown_but_does_not_disable_the_ice_itself() {
     assert_eq!(trace7_rules::run::strength(&g, ice), Some(6));
     assert!(gap.to_string().contains("Requires strength"));
     let increase = 6 - trace7_rules::run::strength(&g, blade).unwrap();
-    g.run.as_mut().unwrap().ice_strength.push((ice, -increase));
+    g.run.as_mut().unwrap().strengthen(ice, -increase);
     assert!(reasons(&g, blade).is_empty());
 }
 

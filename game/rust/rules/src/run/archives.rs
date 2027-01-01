@@ -239,11 +239,11 @@ impl Game {
     }
 
     pub(crate) fn declined_in_archives(&self, source: Uid, target: Uid) -> bool {
-        let Some(run) = self.run.as_ref().filter(|r| !r.declines.is_empty()) else {
+        let Some(run) = self.run.as_ref().filter(|r| !r.breach.declines.is_empty()) else {
             return false;
         };
         self.piece(source)
-            .is_some_and(|p| run.declines.contains(&(p.id, target)))
+            .is_some_and(|p| run.breach.declines.contains(&(p.id, target)))
     }
 
     pub(super) fn can_host_access(&self, host: &Piece, target: &Piece, cost: i16) -> bool {
@@ -276,10 +276,10 @@ impl Game {
     pub(super) fn can_group_archives(&self) -> bool {
         self.run.as_ref().is_some_and(|r| {
             r.breach_server() == "archives"
-                && r.direct_accesses.is_none()
+                && r.breach.direct_accesses.is_none()
                 && r.breach_penalty() == 0
                 && !r.access_limited(self)
-                && !r.single_access
+                && !r.breach.single_access
         })
     }
 
@@ -328,13 +328,18 @@ impl Game {
         let agenda = p.id.card().kind == Kind::Agenda;
         let predictable = super::instructions::matching_offer(self, uid).is_none();
         let bypass = self.runner_state.access_removal(p.id).is_some()
-            || (agenda && run.free_steals.iter().any(|(named, _)| *named == p.id));
+            || (agenda
+                && run
+                    .run_effects()
+                    .free_steals
+                    .iter()
+                    .any(|(named, _)| *named == p.id));
         let known = predictable
             && !bypass
             && super::breach::archive_instructions(self, p)
                 .next()
                 .is_none();
-        let steal = if known && agenda && !run.locked {
+        let steal = if known && agenda && !run.steal_locked() {
             let q = self.steal_quote(p);
             !q.may_decline() && q.payable() && !crate::corp_extra::observed_archive_steal(self, p)
         } else {
@@ -384,7 +389,7 @@ impl Game {
         self.can_group_archives()
             && self.run.as_ref().is_some_and(|r| {
                 r.phase == Window::SelectAccess
-                    && (r.continuing_picks
+                    && (r.breach.continuing_picks
                         || crate::runner::active(self).any(|p| self.may_decline_archives(p.id)))
             })
     }
@@ -520,11 +525,11 @@ impl Game {
 
     pub(crate) fn apply_declines(&mut self, Declines { titles, cards }: Declines) -> Result<()> {
         let r = current(self)?;
-        r.continuing_picks = false;
+        r.breach.continuing_picks = false;
         for id in titles {
             for &uid in &cards {
-                if !r.declines.contains(&(id, uid)) {
-                    r.declines.push((id, uid));
+                if !r.breach.declines.contains(&(id, uid)) {
+                    r.breach.declines.push((id, uid));
                 }
             }
         }

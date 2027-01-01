@@ -68,7 +68,8 @@ impl Game {
         let mut price = Price::new(
             target.id,
             || self.installed().any(|p| p.uid == target.uid),
-            self.active_run().map_or(0, |r| r.asset_trash_tax),
+            self.active_run()
+                .map_or(0, |r| r.run_effects().asset_trash_tax),
         )?;
         price.credits += self.runner_bonuses().map(|b| b.trash_cost).sum::<i16>();
         price.local(self.local_modifiers(target, false), false);

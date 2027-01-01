@@ -59,10 +59,10 @@ impl Seat<'_> {
                 && self.memory.knowledge.copies(Some(list), id) > 0
                 && definition(id).is_some_and(|d| d.ice.is_some())
             {
-                best = best.max(pressure(&horizon::possible_layer(
+                best = best.max(pressure(&self.rez_layer(
                     &Seen::default(),
                     id,
-                    "hq",
+                    self.server("hq"),
                 )));
             }
         }

@@ -19,7 +19,7 @@ fn progress(g: &Game) -> Progress {
 fn pass_to_access(g: &mut Game, site: &str) {
     g.apply(Run(site.into())).unwrap();
     for _ in 0..24 {
-        if g.run.as_ref().is_some_and(|r| r.access.is_some()) {
+        if g.run.as_ref().is_some_and(|r| r.breach.access.is_some()) {
             return;
         }
         g.apply(Continue).unwrap();

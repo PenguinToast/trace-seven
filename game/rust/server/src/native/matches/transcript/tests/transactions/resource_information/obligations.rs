@@ -86,12 +86,20 @@ fn the_second_private_access_retains_the_selected_copy_and_only_the_assigned_run
     until(&mut t, |_, m| {
         m.contains(&Action::Encounter(RunChoice::Leave))
     });
-    let declined = t.game.trusted_game().run.as_ref().unwrap().access.unwrap();
+    let declined = t
+        .game
+        .trusted_game()
+        .run
+        .as_ref()
+        .unwrap()
+        .breach
+        .access
+        .unwrap();
     play(&mut t, Action::Encounter(RunChoice::Leave));
     check_private(&t);
     let g = t.game.trusted_game();
     let run = g.run.as_ref().unwrap();
-    let trashed = run.access.unwrap();
+    let trashed = run.breach.access.unwrap();
     assert_ne!(declined, trashed);
     let v = board::view(&t.game, Runner);
     assert_eq!(
@@ -113,10 +121,17 @@ fn the_second_private_access_retains_the_selected_copy_and_only_the_assigned_run
     assert_eq!(pending.kind(), trace7_rules::pay::FundingKind::Trash);
     assert_eq!(pending.owed(), 2);
     assert!(pending.assigned.iter().all(|&n| n == 0));
-    assert_eq!(g.run.as_ref().unwrap().access, Some(trashed));
+    assert_eq!(g.run.as_ref().unwrap().breach.access, Some(trashed));
     // Funding hides the access summary, but must retain the outer
     // continuation and the first card's outcome in the authoritative run.
-    let prior = g.run.as_ref().unwrap().prior_access.as_ref().unwrap();
+    let prior = g
+        .run
+        .as_ref()
+        .unwrap()
+        .breach
+        .prior_access
+        .as_ref()
+        .unwrap();
     assert_eq!(prior.id.name(), "nico_campaign");
     assert_eq!(prior.index, 1);
     assert!(matches!(

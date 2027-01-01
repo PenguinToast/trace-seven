@@ -644,7 +644,7 @@ fn only_one_scored_copy_can_prevent_the_same_jack_out() {
         g.apply(Select(first)).unwrap();
     }
     g.apply(Answer(true)).unwrap();
-    assert!(g.run.as_ref().unwrap().no_jack_out);
+    assert!(g.run.as_ref().unwrap().run_effects().no_jack_out);
     assert_eq!(g.corp.scored.iter().map(|p| p.power).sum::<i16>(), 3);
     assert!(g.prompt.is_none());
 }

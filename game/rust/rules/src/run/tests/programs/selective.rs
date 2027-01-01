@@ -40,7 +40,7 @@ pub(super) fn begin(g: &mut Game, interrupt: bool, shackleton: bool) {
     if interrupt {
         pass(g, Window::Movement);
         pass(g, Window::EncounterIce);
-        assert_eq!(active(g).unwrap().breaker_tax, 2);
+        assert_eq!(active(g).unwrap().run_effects().breaker_tax, 2);
     }
     g.begin_recording();
 }
@@ -790,7 +790,13 @@ fn alternate_breaks_pay_by_row_without_spending_the_once_per_run_mode() {
         history(&g),
         [("utae", vec![0], 1, false), ("utae", vec![1], 0, true)]
     );
-    assert!(!active(&g).unwrap().activated.contains(&rig[0]));
+    assert!(
+        !active(&g)
+            .unwrap()
+            .run_effects()
+            .activated
+            .contains(&rig[0])
+    );
     let (mut g, ice, uid) = same_turn("palisade", "penrose", true, 10);
     g.apply_break(quote(&g, uid), &g.uid(ice), vec![0, 1])
         .unwrap();
@@ -1229,7 +1235,11 @@ fn a_paid_exact_break_with_stale_intent_returns_to_the_same_live_choice_as_manua
             let surviving = [offered[1].id, offered[2].id];
             // Remove A while paying to break two rows. Neither B nor C
             // has been announced. The player chooses the first live row.
-            current(&mut branch).unwrap().grants.clear();
+            current(&mut branch)
+                .unwrap()
+                .run_effects_mut()
+                .grants
+                .clear();
             crate::run::encounter::refresh_rows(&mut branch).unwrap();
             decline_damage(&mut branch);
             assert_eq!(
@@ -1242,7 +1252,7 @@ fn a_paid_exact_break_with_stale_intent_returns_to_the_same_live_choice_as_manua
             branch.apply(Encounter(Choice::Sub(1))).unwrap();
             assert_eq!(branch.runner.credits, 8);
             assert_eq!(crate::view::recorded(&branch, Runner)["run"]["credits"], 4);
-            assert_eq!(active(&branch).unwrap().activated, [source]);
+            assert_eq!(active(&branch).unwrap().run_effects().activated, [source]);
             assert!(!branch.actions().contains(&buy));
             assert_eq!(broken(&branch), [0, 1]);
             check_activations(&branch, "utae", 1);
@@ -1358,7 +1368,11 @@ fn after_announcement_only_the_surviving_target_is_broken() {
         // A now cannot substitute B, even though B moves into A's slot.
         assert!(branch.breaking_card(0).is_some() && branch.breaking_card(2).is_some());
         let mut branch = restore(&branch);
-        current(&mut branch).unwrap().grants.clear();
+        current(&mut branch)
+            .unwrap()
+            .run_effects_mut()
+            .grants
+            .clear();
         crate::run::encounter::refresh_rows(&mut branch).unwrap();
         assert!(branch.breaking_card(0).is_none() && branch.breaking_card(1).is_some());
         let mut branch = restore(&branch);
@@ -1367,7 +1381,7 @@ fn after_announcement_only_the_surviving_target_is_broken() {
         assert_eq!(history(&branch), [("utae", vec![1], 1, false)]);
         assert_eq!(broken(&branch), [1]);
         assert_eq!(branch.runner.credits, 8);
-        assert_eq!(active(&branch).unwrap().activated, [uid]);
+        assert_eq!(active(&branch).unwrap().run_effects().activated, [uid]);
     }
 }
 
@@ -1506,7 +1520,7 @@ fn a_paid_count_without_selected_targets_must_use_the_remaining_live_rows() {
         assert_eq!(branch.runner.credits, 8);
         assert_eq!(branch.piece(overclock).unwrap().credits, 4);
         assert_eq!(active(&branch).unwrap().credits, 0);
-        assert_eq!(active(&branch).unwrap().activated, [uid]);
+        assert_eq!(active(&branch).unwrap().run_effects().activated, [uid]);
         assert_eq!(active(&branch).unwrap().phase, Window::EncounterIce);
         if lost == 1 {
             assert_eq!(broken(&branch), [1]);
@@ -1544,13 +1558,17 @@ fn a_copied_break_rejects_a_stale_fee_but_keeps_its_choice_after_the_fee() {
     g.apply_break(activation, &g.uid(ice), vec![0]).unwrap();
     spend_overclock(&mut g, 1, 0);
     let mut stale = restore(&g);
-    current(&mut stale).unwrap().grants.clear();
+    current(&mut stale)
+        .unwrap()
+        .run_effects_mut()
+        .grants
+        .clear();
     crate::run::encounter::refresh_rows(&mut stale).unwrap();
     assert!(stale.apply(Action::Funding(1)).is_err());
     assert_eq!(stale.runner.credits, 8);
     spend_overclock(&mut g, 1, 1);
     let mut g = restore(&g);
-    current(&mut g).unwrap().grants.clear();
+    current(&mut g).unwrap().run_effects_mut().grants.clear();
     crate::run::encounter::refresh_rows(&mut g).unwrap();
     decline_damage(&mut g);
     assert_eq!(

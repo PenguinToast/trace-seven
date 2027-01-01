@@ -173,7 +173,7 @@ fn prediction_compares_printed_advancement_on_the_first_access_only() {
     let mut g = restore(&g);
     let before = g.runner.credits;
     g.apply(Action::Runner(runner::Choice::Amount(4))).unwrap();
-    assert!(active(&g).unwrap().predictions.is_empty());
+    assert!(active(&g).unwrap().run_effects().predictions.is_empty());
     assert_eq!(g.revealed, [id("offworld_office").unwrap()]);
     let mut g = restore(&g);
     g.apply(Action::Answer(true)).unwrap();
@@ -578,7 +578,7 @@ fn free_trash_on_the_first_hand_access_expires_before_the_next_agenda() {
     let mut g = restore(&g);
     g.apply(Encounter(Choice::FreeTrash(source))).unwrap();
     assert!(g.corp.discard.iter().any(|p| p.uid == first && p.faceup));
-    assert_eq!(active(&g).unwrap().hq_accessed, 2);
+    assert_eq!(active(&g).unwrap().breach.hq_accessed, 2);
     assert_eq!(g.actions(), [Encounter(Choice::Steal)]);
 }
 
@@ -600,7 +600,7 @@ fn first_deck_access_must_trash_an_agenda_but_the_next_may_be_stolen() {
     assert!(g.corp.discard.iter().any(|p| p.uid == agenda && p.faceup));
     assert_ne!(g.accessed_card(), Some(agenda));
     assert_eq!(g.actions(), [Encounter(Choice::Steal)]);
-    assert_eq!(active(&g).unwrap().rd_accessed, 2);
+    assert_eq!(active(&g).unwrap().run_effects().rd_accessed, 2);
 }
 
 #[test]

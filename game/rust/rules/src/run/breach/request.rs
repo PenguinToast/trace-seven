@@ -11,18 +11,43 @@ pub(crate) enum BreachRequest {
 }
 
 impl BreachRequest {
+    /// CR 7.3.8 applies to the instruction, regardless of its source.
+    /// A direct access or forced encounter can be above the open breach.
+    pub(crate) fn issue(self, g: &mut Game, uid: Uid) -> Result<()> {
+        let source = crate::Source::from(g.piece(uid).ok_or("Missing breach source")?);
+        // A pending part of a run instruction cannot open a fresh timing
+        // structure once that attack ended (CR 6.8.2c).
+        if matches!(self, Self::Additional(_))
+            && g.active_run().is_none()
+            && trace7_cards::effects(source.print, Event::AfterAttackedBreach)
+                .next()
+                .is_some()
+        {
+            return Ok(());
+        }
+        let mut window = g.run.as_mut();
+        while let Some(run) = window {
+            if let Some(active) = &mut run.breach.active {
+                active.delayed.push((source, self));
+                return Ok(());
+            }
+            window = run.suspended.as_deref_mut();
+        }
+        self.open(g, source)
+    }
+
     pub(crate) fn open(self, g: &mut Game, source: crate::Source) -> Result<()> {
         match self {
             Self::Server { server, skip_root } => {
                 if g.server(server.id()).is_none() {
                     return Ok(());
                 }
-                interrupt(g, server.id(), skip_root, g.active_run().is_some())?;
+                interrupt(g, server.id(), skip_root, Relation::for_access(g))?;
                 g.record_reminder(crate::Occurrence::StandaloneBreach(server));
                 begin(g)
             }
             Self::Additional(server) => {
-                interrupt(g, server.id(), true, g.active_run().is_some())?;
+                interrupt(g, server.id(), true, Relation::for_access(g))?;
                 begin(g)
             }
             Self::ChosenHq(uid) => {
@@ -55,7 +80,8 @@ fn a_saved_breach_returns_once_after_its_granting_card_leaves() {
     };
     current(&mut g)
         .unwrap()
-        .active_breach
+        .breach
+        .active
         .as_mut()
         .unwrap()
         .delayed

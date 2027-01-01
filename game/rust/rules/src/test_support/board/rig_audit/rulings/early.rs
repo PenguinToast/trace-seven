@@ -237,7 +237,7 @@ fn a_retry_must_encounter_a_reinstalled_copy_of_the_stopping_ice() {
             && b.game
                 .run
                 .as_ref()
-                .is_some_and(|r| r.last_encountered == Some(ice))
+                .is_some_and(|r| r.run_effects().last_encountered == Some(ice))
     });
     // Reinstall exactly the physical copy, as a new installation between runs.
     b.game.trash_by(Corp, ice).unwrap();

@@ -205,28 +205,27 @@ impl Seat<'_> {
             // the earliest promotion, including an already rezzed guard.
             return Some(70 / server.ice.len().max(1) as i64);
         }
-        if let Some(change) = rule.modify_strength {
+        if rule.modify_strength.is_some() {
             let Some(id) = ice.print() else {
                 return Some(1);
             };
-            let reduction = change(trace7_rules::cards::ice::StrengthTarget {
-                encountered: false,
-                card: id.card(),
-                host: true,
-                hosted: false,
-                protects_host_server: true,
-                viruses: 0,
-            });
+            let reduction = trace7_rules::observation::StrengthQuote::attachment(
+                rule,
+                id,
+                0,
+                ice.can_lower_in_encounter(),
+            )?
+            .encountered();
             if reduction >= 0 {
                 return Some(0);
             }
-            let strength = ice.strength.or_else(|| id.card().strength.map(i64::from))?;
+            let strength = self.guard_quote(ice, server)?.encountered();
             let quote = |value| {
                 self.rig()
                     .filter_map(|p| self.breaker_price_at(p, ice, value, self.breaks_needed(ice)))
                     .min()
             };
-            let Some(after) = quote(strength + i64::from(reduction)) else {
+            let Some(after) = quote(strength + reduction) else {
                 return Some(0);
             };
             let before = quote(strength);

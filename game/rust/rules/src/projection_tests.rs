@@ -87,9 +87,9 @@ fn a_private_rd_access_discloses_no_target_to_the_corp() {
     run::start(&mut g, "rd", None, trace7_cards::Run::ANY).unwrap();
     let r = g.run.as_mut().unwrap();
     r.phase = run::Window::Access;
-    r.index = 1;
-    r.total = 1;
-    r.access = Some(g.corp.deck[0].uid);
+    r.breach.index = 1;
+    r.breach.total = 1;
+    r.breach.access = Some(g.corp.deck[0].uid);
     g.side = Runner;
     let menu = [Action::Encounter(run::Choice::Leave)];
     let hidden = view(&g, Corp, &menu);

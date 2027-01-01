@@ -130,7 +130,7 @@ fn jack_out_access_and_breach_decisions_are_independent() {
     resolve(&mut b);
     assert_eq!(b.game.corp.hand.len(), 4);
     assert_eq!(site(&b, "hq")[0].id.name(), "kitsune");
-    assert_eq!(b.game.run.as_ref().unwrap().index, 0);
+    assert_eq!(b.game.run.as_ref().unwrap().breach.index, 0);
     assert!(b.accesses.is_empty());
 
     let mut b = encounter("sadaka");

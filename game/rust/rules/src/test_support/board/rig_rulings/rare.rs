@@ -280,7 +280,7 @@ fn amelia_counts_multiaccess_on_hq_and_rd_only_then_drains_the_corp() {
     for (server, expected) in [("rd", 1), ("archives", 1), ("hq", 2), ("rd", 3)] {
         approach(&mut g, server);
         let run = g.run.as_mut().unwrap();
-        run.actual_accesses = 3;
+        run.run_effects_mut().actual_accesses = 3;
         run.successful = true;
         run::finish(&mut g).unwrap();
         settle(&mut g);

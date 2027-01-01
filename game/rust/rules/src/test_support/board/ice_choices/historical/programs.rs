@@ -24,7 +24,8 @@ fn jua_needs_two_targets_and_the_runner_selects_the_one_to_stack() {
     assert!(has(&g.rig, a) && has(&g.rig, b));
     assert_eq!(g.runner.deck[0].uid, c);
     assert!(
-        g.run.as_ref().unwrap().no_install || g.runner_state.install_prohibited == Some(g.serial)
+        g.run.as_ref().unwrap().run_effects().no_install
+            || g.runner_state.install_prohibited == Some(g.serial)
     );
     let copy = add(&mut g, "daily_casts");
     assert!(runner::install_free(&mut g, copy).is_err());

@@ -28,7 +28,7 @@ pub(super) fn run_parent(g: &mut Game, source: Uid, parent: &Value) -> Option<Ta
             let run = g.run.as_mut().unwrap();
             assert_eq!(run.phase, Window::Success);
             assert_eq!(run.source, Some(source));
-            run.replaced = true;
+            run.breach.replaced = true;
             Some(Task::finish_breach(g).unwrap())
         }
         "finish" => {
@@ -233,7 +233,7 @@ pub(super) fn resume(
             // breach still have to finish before the run can end.
             let r = g.run.as_mut().unwrap();
             assert_eq!(r.phase, Window::Breach);
-            r.stolen = true;
+            r.run_effects_mut().stolen = true;
             let mut state = json!(r);
             instructions::open_breach(&mut state);
             state["index"] = json!(1);
@@ -359,8 +359,8 @@ pub(super) fn resume(
                 });
             let r = g.run.as_mut().unwrap();
             r.phase = Window::Access;
-            r.access = Some(card);
-            r.index = 1;
+            r.breach.access = Some(card);
+            r.breach.index = 1;
             let mut run = json!(r);
             instructions::open_breach(&mut run);
             run["remaining"] = json!(0);
@@ -401,7 +401,7 @@ pub(super) fn resume(
             let card = trace7_rules::definition(g.piece(uid).unwrap().id).unwrap();
             g.effects(Runner, uid, card.abilities[0].effects()).unwrap();
         }
-        "replace" => assert!(g.run.as_ref().unwrap().replaced),
+        "replace" => assert!(g.run.as_ref().unwrap().breach.replaced),
         "finish" => assert_eq!(g.run.as_ref().unwrap().phase, Window::Fire),
         "opening" => {
             g = instructions::pending(g, seed, vec![Task::OpeningHand(Runner)]);

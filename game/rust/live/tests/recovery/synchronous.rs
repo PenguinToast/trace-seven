@@ -760,9 +760,18 @@ fn verify_settlement(
             let id = find(&ice).uid;
             let p = find(&source);
             let run = after.run.as_ref().unwrap();
-            assert_eq!(run.ice_boosts, [(after.handle(p), p.id, id, amount)]);
+            assert_eq!(
+                run.run_effects().ice_boosts,
+                [(after.handle(p), p.id, id, amount)]
+            );
             let mut baseline = after.clone();
-            baseline.run.as_mut().unwrap().ice_strength.clear();
+            baseline
+                .run
+                .as_mut()
+                .unwrap()
+                .run_effects_mut()
+                .ice_strength
+                .clear();
             assert_eq!(
                 trace7_rules::run::strength(after, id).unwrap(),
                 trace7_rules::run::strength(&baseline, id).unwrap() + amount
@@ -822,7 +831,7 @@ fn verify_settlement(
             assert_eq!(events, [(find(&source).uid, count, 0)]);
         }
         Settlement::FreeSteal { source, title } => {
-            let waivers = &after.run.as_ref().unwrap().free_steals;
+            let waivers = &after.run.as_ref().unwrap().run_effects().free_steals;
             assert_eq!(waivers.len(), 1);
             assert_eq!(waivers[0].0.name(), title);
             assert_eq!(waivers[0].1.uid, find(&source).uid);

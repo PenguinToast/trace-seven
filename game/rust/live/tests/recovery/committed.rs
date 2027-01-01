@@ -333,7 +333,10 @@ impl Commitment {
                 };
                 assert!(abilities.next().is_none());
                 // These snapshots all suspend at one outer encounter.
-                assert_eq!(run.encounters, u16::from(!run.subs.is_empty()));
+                assert_eq!(
+                    run.run_effects().encounters,
+                    u16::from(!run.subs.is_empty())
+                );
                 assert!(!run.forced_encounter());
                 // The archived frame is inserted after binding this game.
                 // Name its live run just as a newly paid interaction does.
@@ -341,7 +344,7 @@ impl Commitment {
                 let paid = serde_json::from_value(serde_json::json!({
                     "source": source, "plan": null,
                     "effect":{"Encounter":{"run":null, "owner":owner, "ice":run.ice.unwrap(),
-                        "encounter":run.encounters, "instruction":instruction}}
+                        "encounter":run.run_effects().encounters, "instruction":instruction}}
                 }))
                 .unwrap();
                 return vec![Task::PaidActivation(Box::new(paid))];

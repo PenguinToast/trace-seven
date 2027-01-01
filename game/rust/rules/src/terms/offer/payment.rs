@@ -140,9 +140,21 @@ impl Game {
         )))
     }
 
-    /// Only these two commands have richer terms. Other funding prompts
-    /// continue to use v1, including detached installs and events.
+    /// Choose the proof format from the suspended command, before resolving
+    /// its print or terms. A missing branch cannot turn a card answer into
+    /// an unrelated fee that also happens to use Action::Answer.
+    pub fn requires_payment_v2(&self) -> bool {
+        self.funding.as_ref().is_some_and(|pending| {
+            pending.is_steal()
+                || matches!(pending.committed_action(), Some(Action::Answer(_)))
+                    && self.answer_origin().is_some()
+        })
+    }
+
     pub fn payment_v2(&self) -> Option<impl Serialize + '_> {
+        if !self.requires_payment_v2() {
+            return None;
+        }
         let pending = self.funding.as_ref()?;
         let action = pending.committed_action()?;
         let answer = self

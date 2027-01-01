@@ -580,7 +580,7 @@ fn check(record: &Value, probe: impl FnOnce(&ManualMatch, &str, &str)) {
                     && !r.forced_encounter()
                     && restored.trusted_game().piece(ice).is_none()
                 {
-                    assert_ne!(r.last_encountered, Some(ice));
+                    assert_ne!(r.run_effects().last_encountered, Some(ice));
                     assert_ne!(r.ice, Some(ice));
                 }
                 if let Some(allocation) = fork.get("allocation") {
@@ -1438,7 +1438,10 @@ fn a_forced_encounter_returns_to_the_same_ice_after_a_checkpoint_and_delta() {
     let board = game.trusted_game();
     let run = board.run.as_ref().unwrap();
     assert_eq!(board.runner.tags, 1);
-    assert_eq!((run.ice, run.encounters, run.passed), (Some(outer), 2, 0));
+    assert_eq!(
+        (run.ice, run.run_effects().encounters, run.passed),
+        (Some(outer), 2, 0)
+    );
     assert!(!run.forced_encounter());
     assert!(run.subs.is_empty());
 }

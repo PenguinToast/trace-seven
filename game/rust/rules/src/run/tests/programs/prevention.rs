@@ -50,7 +50,7 @@ fn a_prevented_click_stays_spent_but_leaves_the_first_weak_break_available() {
     prevent(&mut g);
     assert_eq!((g.runner.clicks, g.runner.credits), (2, 12));
     assert!(broken(&g).is_empty());
-    assert!(active(&g).unwrap().clicks_to_break);
+    assert!(active(&g).unwrap().run_effects().clicks_to_break);
     assert!(!active(&g).unwrap().allowances.activated);
     assert!(
         !g.activity()
@@ -141,7 +141,7 @@ fn a_paid_instruction_survives_prevention_but_successful_break_reactions_do_not(
         assert_eq!(g.runner.credits, 11, "{print}");
         assert!(broken(&g).is_empty(), "{print}");
         let r = active(&g).unwrap();
-        assert!(!r.used_breakers.contains(&source), "{print}");
+        assert!(!r.run_effects().used_breakers.contains(&source), "{print}");
         assert_eq!(r.break_history().no_access, print == "eater", "{print}");
         assert!(!r.break_history().remembered(source), "{print}");
         assert_eq!(strength(&g, source), before, "{print}");
@@ -166,8 +166,8 @@ fn a_new_encounter_cannot_inherit_announced_rows_but_the_run_still_owes_eaters_i
     // Model a fresh encounter with the same physical ice and row IDs.
     let mut later = restore(&g);
     let run = current(&mut later).unwrap();
-    run.encounters += 1;
-    run.encounter_index = run.encounters;
+    run.run_effects_mut().encounters += 1;
+    run.encounter_index = run.run_effects().encounters;
     let mut later = restore(&later);
     assert_eq!(later.actions(), [Action::Answer(false)]);
     assert!(later.breaking_card(0).is_none());

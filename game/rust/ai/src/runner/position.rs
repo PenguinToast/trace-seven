@@ -81,8 +81,11 @@ impl Seat<'_> {
         evaluate: impl FnOnce(&Seat<'_>) -> T,
     ) -> T {
         let shared = |card: &Seen| {
-            let before = Self::virus_donor(card, prior.rig()).map_or(0, |p| p.counters.virus);
-            let after = Self::virus_donor(card, self.rig())
+            let before = card
+                .virus_donor(prior.rig())
+                .map_or(0, |p| p.counters.virus);
+            let after = card
+                .virus_donor(self.rig())
                 .and_then(|p| changes.stock(p))
                 .map_or(0, |s| s.virus);
             (before, after)

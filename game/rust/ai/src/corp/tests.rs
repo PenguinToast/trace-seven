@@ -1500,7 +1500,8 @@ fn both_seats_distinguish_neutral_breach_from_success_and_apply_the_multiaccess_
         ("jailbreak", true, false, false, 3),
         ("jailbreak", true, true, true, 3),
         ("jailbreak", false, true, false, 4),
-        ("deep_data_mining", true, true, false, 4),
+        ("deep_data_mining", true, true, false, 1),
+        ("deep_data_mining", false, true, false, 5),
     ] {
         let via = id(event).unwrap();
         let run = *definition(via).unwrap().play_runs().next().unwrap().run;

@@ -152,7 +152,7 @@ pub(super) fn verify(game: &ManualMatch, cp: &Checkpoint<'_>) -> Result<(), &'st
         "access-card" | "other-root-card-to-access" if g.phase == Phase::Run => {
             let r = g.run.as_ref().ok_or("run-presence")?;
             let expected = match (decision.choice.choose, r.phase) {
-                ("access-card", Window::Access) => r.access,
+                ("access-card", Window::Access) => r.breach.access,
                 ("other-root-card-to-access", Window::OtherRoot) => r.focus,
                 _ => return Err("run-access-decision"),
             }
@@ -217,7 +217,7 @@ fn run(g: &Game, saved: Option<&Node>, pieces: &Pieces<'_>) -> Result<(), &'stat
         // A single access outside a run is an access with no TS Run.
         // Rust temporarily uses a separate Run to drive that access.
         (Some(r), None)
-            if r.single_access
+            if r.breach.single_access
                 && r.displayed().is_interruption()
                 && r.ice.is_none()
                 && r.subs.is_empty()
@@ -290,9 +290,10 @@ fn run(g: &Game, saved: Option<&Node>, pieces: &Pieces<'_>) -> Result<(), &'stat
 // access decision. Require the same replacement and the same attacked server.
 fn direct_access(g: &Game, r: &Run, saved: &Node) -> bool {
     if !r.successful
-        || r.breach_target.is_some()
+        || r.breach.target.is_some()
         || !matches!(r.phase, Window::OtherRoot)
-            && !(r.phase == Window::Access && (r.single_access || r.direct_accesses.is_some()))
+            && !(r.phase == Window::Access
+                && (r.breach.single_access || r.breach.direct_accesses.is_some()))
     {
         return false;
     }

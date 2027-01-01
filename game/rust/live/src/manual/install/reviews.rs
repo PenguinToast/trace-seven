@@ -738,7 +738,7 @@ fn a_single_free_program_can_be_reviewed_before_a_run_install_commits() {
             // RSVP bars spending credits. Replacing the funded program
             // cannot deprive this free install of an eligible source.
             m.game.rig[0].credits = 2;
-            m.game.run.as_mut().unwrap().no_spend = true;
+            m.game.run.as_mut().unwrap().prevent_spending();
             m.menu = m.game.actions();
         }
         let ability = m

@@ -211,7 +211,7 @@ fn root_duplicates_interleaved_tools_wrong_seat_and_stale_keys_never_advance_the
             selected.extend(other);
             assert!(decline(&m, &mut state, seat, &selected).is_err());
             assert_eq!(state.revision(), revision);
-            assert_eq!(state.trusted_game().run.as_ref().unwrap().index, 0);
+            assert_eq!(state.trusted_game().run.as_ref().unwrap().breach.index, 0);
             assert_eq!(board::menu(&m, &state, Runner), menu);
         }
         decline(&m, &mut state, Runner, &tools).unwrap();

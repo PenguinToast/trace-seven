@@ -47,7 +47,7 @@ fn replacing_hq_breach_preserves_docklands_until_a_real_breach() {
     rig(&mut g, "docklands_pass");
     g.begin_recording();
     approach(&mut g, "hq");
-    g.run.as_mut().unwrap().prevent_breach = true;
+    g.run.as_mut().unwrap().run_effects_mut().prevent_breach = true;
     drive(&mut g, ended, |_, _| None);
     assert_eq!(access_count(&g), 0);
     pass(&mut g);
@@ -95,7 +95,7 @@ fn conduit_gains_its_optional_virus_only_after_one_access() {
         {
             assert_eq!(r.phase, Window::RunEnd);
             assert_eq!(piece(g, p).virus, 0);
-            count = Some(r.actual_accesses);
+            count = Some(r.run_effects().actual_accesses);
             return Some(Answer(true));
         }
         None
@@ -140,7 +140,7 @@ fn replacing_the_encounter_and_all_inner_ice_never_moves_a_fresh_install_ahead()
         approach(&mut g, "hq");
         drive(
             &mut g,
-            |g| at(g, Window::Movement) && g.run.as_ref().unwrap().encounters > 0,
+            |g| at(g, Window::Movement) && g.run.as_ref().unwrap().run_effects().encounters > 0,
             |g, m| {
                 assert!(
                     !m.iter()
@@ -157,8 +157,8 @@ fn replacing_the_encounter_and_all_inner_ice_never_moves_a_fresh_install_ahead()
             },
         );
         let r = g.run.as_ref().unwrap();
-        assert!(!r.prevent_steal);
-        assert_eq!(r.encounters, 1);
+        assert!(!r.breach.prevent_steal);
+        assert_eq!(r.run_effects().encounters, 1);
         assert!(
             has(&g.corp.discard, inner) && has(&g.corp.discard, ice),
             "{print}"
@@ -192,7 +192,7 @@ fn karuna_jack_out_during_multiaccess_stops_further_access() {
     approach(&mut g, "rd");
     run::extra_access(&mut g, 2).unwrap();
     drive(&mut g, |g| at(g, Window::Access), |_, _| None);
-    assert_eq!(g.run.as_ref().unwrap().total, 3);
+    assert_eq!(g.run.as_ref().unwrap().breach.total, 3);
     run::encounter_ice(&mut g, ice).unwrap();
     drive(&mut g, ended, |_, m| {
         prefer(m, Encounter(Choice::JackOut)).or_else(|| prefer(m, Answer(true)))

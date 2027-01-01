@@ -57,7 +57,15 @@ fn information_sifting_supersedes_hq_selection_after_losing_psi() {
             .iter()
             .position(|a| *a == Action::Runner(runner::Choice::Amount(0)));
         if first.is_some() {
-            assert!(b.game.run.as_ref().unwrap().hq_selector.is_some());
+            assert!(
+                b.game
+                    .run
+                    .as_ref()
+                    .unwrap()
+                    .run_effects()
+                    .hq_selector
+                    .is_some()
+            );
             chosen = true;
         }
         first

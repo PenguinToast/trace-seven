@@ -257,7 +257,7 @@ fn ansel_still_permits_the_once_per_turn_carnivore_cost_but_prevents_the_trash()
     let grip = b.game.runner.hand.len();
     for first in [true, false] {
         run::start(&mut b.game, "rd", None, trace7_cards::Run::ANY).unwrap();
-        b.game.run.as_mut().unwrap().locked = true;
+        b.game.run.as_mut().unwrap().run_effects_mut().locked = true;
         settle(&mut b);
         let offer = AccessSource("carnivore");
         until(&mut b, &[], |b| b.game.accessed_card() == Some(card));

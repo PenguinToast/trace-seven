@@ -1588,7 +1588,7 @@ fn observe_card_spend(
     let first_hardware = g.note_first_run_hardware_use(uid);
     let first_stealth = account.stealth
         && g.active_run_mut()
-            .is_some_and(|run| !std::mem::replace(&mut run.spent_stealth, true));
+            .is_some_and(|run| !std::mem::replace(&mut run.run_effects_mut().spent_stealth, true));
     let installed = account.installed(g);
     let first_installed =
         installed && !std::mem::replace(&mut g.runner_state.installed_spend, true);

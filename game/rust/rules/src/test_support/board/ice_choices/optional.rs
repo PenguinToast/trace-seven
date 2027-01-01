@@ -844,7 +844,7 @@ fn every_psi_comparison_spends_both_bids_and_only_tests_equality() {
             }
             match print {
                 "mind_game" => assert_eq!(
-                    g.run.as_ref().unwrap().stack_exit.len(),
+                    g.run.as_ref().unwrap().run_effects().stack_exit.len(),
                     usize::from(different)
                 ),
                 "bullfrog" => {

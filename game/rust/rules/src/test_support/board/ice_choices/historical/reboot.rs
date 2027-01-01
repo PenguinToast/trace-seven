@@ -10,8 +10,8 @@ fn fixture(program: &str, kind: &str, n: usize) -> (Game, Uid, Uid) {
     }
     let base = strength(&g, ice).unwrap();
     let r = g.run.as_mut().unwrap();
-    r.run_types = vec![(ice, kind.into())];
-    r.ice_strength = vec![(ice, -base)];
+    r.run_effects_mut().run_types = vec![(ice, kind.into())];
+    r.run_effects_mut().ice_strength = vec![(ice, -base)];
     g.runner.credits = 10;
     assert_eq!(r.subs.len(), n);
     (g, breaker, ice)
@@ -42,14 +42,14 @@ fn sniper_requires_an_actual_run_event() {
 fn walrus_has_two_power_breaks_and_a_separate_paid_barrier_break() {
     let (mut g, p, ice) = fixture("reboot_walrus", "ap", 5);
     for kind in ["ap", "destroyer"] {
-        g.run.as_mut().unwrap().run_types = vec![(ice, kind.into())];
+        g.run.as_mut().unwrap().run_effects_mut().run_types = vec![(ice, kind.into())];
         ability(&mut g, p);
         play(&mut g, |_, _| None);
     }
     assert_eq!(piece(&g, p).power, 0);
     assert!(!g.actions().contains(&Action::Ability { uid: p, index: 0 }));
     assert_eq!(g.runner.credits, 10);
-    g.run.as_mut().unwrap().run_types = vec![(ice, "barrier".into())];
+    g.run.as_mut().unwrap().run_effects_mut().run_types = vec![(ice, "barrier".into())];
     single(&mut g, p);
     assert!(g.run.as_ref().unwrap().subs.iter().all(|s| s.broken));
     assert_eq!(g.runner.credits, 7);
@@ -124,7 +124,7 @@ fn spite_makes_a_paid_virus_mark_sufficient_to_break_until_purge() {
         let (mut g, p, ice) = fixture(print, kind, 3);
         put(&mut g, "reboot_spite", "");
         let target = strength(&g, p).unwrap() + 1;
-        g.run.as_mut().unwrap().ice_strength[0].1 += target;
+        g.run.as_mut().unwrap().run_effects_mut().ice_strength[0].1 += target;
         assert!(full(&g, p).is_none());
         g.begin_recording();
         ability(&mut g, p);

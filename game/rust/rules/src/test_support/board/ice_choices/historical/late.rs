@@ -108,7 +108,7 @@ fn resuming_information_sifting_does_not_grant_an_additional_hq_access() {
     g.apply(pile).unwrap();
     for uid in [first, second] {
         g = restore(&g);
-        assert_eq!(g.run.as_ref().unwrap().access, Some(uid));
+        assert_eq!(g.run.as_ref().unwrap().breach.access, Some(uid));
         let a = if uid == first {
             Choice::Steal
         } else {
@@ -120,7 +120,7 @@ fn resuming_information_sifting_does_not_grant_an_additional_hq_access() {
         &mut g,
         |g| g.run.is_none(),
         |g, _| {
-            assert!(g.run.as_ref().unwrap().access.is_none());
+            assert!(g.run.as_ref().unwrap().breach.access.is_none());
             None
         },
     );

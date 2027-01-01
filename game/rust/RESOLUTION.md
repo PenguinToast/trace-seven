@@ -293,6 +293,33 @@ the current window for encounter payments, row IDs and access choices.
 Walking all parked frames is appropriate for retiring an installation,
 since a card that leaves play leaves every suspended board too.
 
+**Where state can live.** [Opening](rules/src/run.rs) distinguishes
+starting a new attack from interrupting a caller. A borrowing window has
+its own `BreachState`, current encounter and return point, and allocates
+no `RunEffects`. A standalone window owns isolated effects. Returning
+consumes one window and restores its saved priority or the next run-end
+instruction. Do not store a second copy of a run effect on an access or
+count an access once for each ancestor. The [save adapter](rules/src/run/encounter_save.rs)
+retains the flat named fields for existing readers. At live import, bind
+older child-local grants into their owner once. Old actual-access counts
+already included the children.
+
+**When an award applies.** Determine the owner, the event that earns it,
+the destination and the point where its amount is measured separately.
+An instruction to breach another server replaces the original breach's
+budget. The charges for that budget stand. An additional breach instead
+parks its caller with the caller's budget intact.
+
+| Fact or grant | When to read or consume it | Check |
+| --- | --- | --- |
+| Each breach of a chosen central | Bind the server when chosen. The Turning Wheel and Severnius apply on every matching breach of this attack, including a breach before success. A direct access does not spend a breach. | [Signed choices and controls](rules/check.mjs), [nested and repeated visits](rules/src/run/tests/access_lifetimes.rs) |
+| Success on the specified server | A redirect changes which destination qualifies. A neutral breach earns no success instruction. At breach, count unused MU or live virus counters and capture the result. | [Amount and deck direction](rules/src/run/tests/access_lifetimes.rs), [Conduit source loss](rules/src/test_support/board/rig_rulings/early.rs) |
+| Increase to the original breach | Add Mu Safecracker, Virtuoso and paid success awards to that pending breach. A replacement on a different server discards that budget and retains any per-server grants for its destination. | [Paid and declined, both destinations](rules/src/run/tests/routes.rs) |
+| An extra card during the current breach | Extend the open cursor. Keep replacement, visited slots, card-specific exemptions, current fee and prior access local. | [Interrupted purchases](rules/src/run/tests/routes.rs), [prior card receipts](rules/src/run/tests/prior_access.rs) |
+| A restriction or selection rule for the run | Keep the title protection, access lock, HQ chooser and success suppression on the attack. A prohibition limited to an individual agenda ends when that access does. | [Two copies across servers](rules/check.mjs), [two HQ visits](rules/src/run/tests/access_lifetimes.rs), [suppression and single-access controls](rules/src/run/tests/routes.rs) |
+| Next matching access or next qualifying central | Consume a named steal waiver or pending prediction at its matching access. Consume turn awards on a qualifying pile breach. Keep run, turn and breach scopes distinct. | [Waiver and prohibitions](rules/src/run/tests/prior_access.rs), [access observers](rules/src/run/breach.rs) |
+| After the attacked breach | Require the successful attack and its original breach. Losing the card that blocked success cannot make a completed neutral run successful. | [Crisium retained and trashed](rules/src/run/tests/routes.rs) |
+
 | Rule | Commitment and expiry | Independent check |
 | --- | --- | --- |
 | An increase to a breaker | The granting instruction supplies the duration. A paid run increase follows its beneficiary through later breaches. An encounter increase stays with the encounter. | [Gordian Blade](rules/check.mjs) costs 1 at each Archangel after the earlier increase, or 5 then 1 when the first increase is bought in HQ. |

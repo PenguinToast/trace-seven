@@ -136,7 +136,11 @@ pub(crate) fn set_aside(g: &mut Game, source: Uid, n: u8, second: bool) -> Resul
         grip: None,
     });
 
-    if g.run.as_ref().is_some_and(|r| !r.access_only.is_empty()) || choices(g).next().is_none() {
+    if g.run
+        .as_ref()
+        .is_some_and(|r| !r.breach.access_only.is_empty())
+        || choices(g).next().is_none()
+    {
         return finish(g);
     }
     g.ask(

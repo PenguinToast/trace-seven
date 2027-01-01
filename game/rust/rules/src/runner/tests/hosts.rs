@@ -1037,7 +1037,7 @@ fn damage_hits_the_original_grip_before_swapping_or_changing_hosts() {
 fn a_swap_cannot_bypass_a_new_install_prohibition_or_refund_the_trigger() {
     let (g, source, intended) = move_during_run("vamadeva", false, 2);
     for mut branch in [g.clone(), restore(&g)] {
-        branch.run.as_mut().unwrap().no_install = true;
+        branch.run.as_mut().unwrap().run_effects_mut().no_install = true;
         branch.apply(Action::Answer(false)).unwrap();
         assert_eq!((branch.phase, branch.side), (Phase::Run, Runner));
         assert!(branch.rig.iter().any(|p| p.uid == source));

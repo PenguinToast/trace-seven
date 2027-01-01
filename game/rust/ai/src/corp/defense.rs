@@ -23,9 +23,47 @@ use trace7_rules::cards::{
 use trace7_rules::observation::row::{Passage, PoolPass, Sequence};
 
 struct FundedLayer<'a> {
+    // The original slot owns its rez triggers. Both allocation and
+    // individual break prices use the resulting defender.
     ice: &'a Seen,
+    defender: std::borrow::Cow<'a, Seen>,
     quote: Option<&'a Offer>,
     price: i64,
+}
+
+#[test]
+fn only_ordinary_rez_spending_reduces_the_inner_defenders_strength() {
+    let card = |name: &str| Seen {
+        id: Some(trace7_rules::id(name).unwrap()),
+        uid: name.into(),
+        ..Default::default()
+    };
+    let mut view = crate::tests::position(trace7_rules::Side::Corp, "action");
+    view.corp.credits = 13;
+    view.servers = vec![Server {
+        id: "rd".into(),
+        ice: vec![card("reboot_dark_pool"), card("ice_wall")],
+        root: vec![Seen {
+            rezzed: true,
+            ..card("mumba_temple")
+        }],
+        ..Default::default()
+    }];
+    let memory = crate::Memory::default();
+    for (recurring, due, strength) in [(0, 1, 2), (1, 0, 3)] {
+        view.servers[0].root[0].counters.credit = recurring;
+        let seat = Seat::new(&view, &memory, crate::Context::default());
+        let (layers, _) = seat.funded_layers(
+            seat.server("rd"),
+            13,
+            Layer::Current,
+            &mut RezFunds::default(),
+        );
+        assert_eq!(layers.len(), 2);
+        assert_eq!((layers[0].price, layers[1].price), (due, 3));
+        assert_eq!(layers[1].defender.strength, Some(strength));
+        assert!(!layers[1].ice.rezzed);
+    }
 }
 
 /// A single-use break targeting marked ice is an installable answer, but
@@ -569,14 +607,14 @@ impl Seat<'_> {
         ice: &Seen,
         site: &Server,
     ) -> Option<crate::runner::BreakCost> {
-        self.install_break_after(tool, ice, site, 0)
+        self.install_break_after(tool, ice, self.guard_quote(ice, site)?.encountered(), 0)
     }
 
     fn install_break_after(
         &self,
         tool: &Seen,
         ice: &Seen,
-        site: &Server,
+        strength: i64,
         increase: i64,
     ) -> Option<crate::runner::BreakCost> {
         let rows = ice
@@ -584,14 +622,7 @@ impl Seat<'_> {
             .iter()
             .filter(|r| r.unresolved())
             .count();
-        let strength = self.guard_strength(ice, site).unwrap_or_default();
-        self.breaker_quote_after(
-            tool,
-            ice,
-            strength + self.encounter_adjustment(ice),
-            rows,
-            increase,
-        )
+        self.breaker_quote_after(tool, ice, strength, rows, increase)
     }
 
     /// The registered list can establish odds, never a card location.
@@ -1782,7 +1813,15 @@ impl Seat<'_> {
                 forfeits += 1;
             }
 
-            layers.push(FundedLayer { ice, price, quote });
+            let defender = ice.print().map_or(std::borrow::Cow::Borrowed(ice), |id| {
+                self.defending_layer(ice, id, site, budget - paid)
+            });
+            layers.push(FundedLayer {
+                ice,
+                defender,
+                price,
+                quote,
+            });
         }
         (layers, shift)
     }
@@ -1850,8 +1889,8 @@ impl Seat<'_> {
             self.allocate_prepared(
                 layers
                     .iter()
-                    .map(|p| p.ice)
-                    .filter(|ice| !change.skipped(ice)),
+                    .filter(|p| !change.skipped(p.ice))
+                    .map(|p| p.defender.as_ref()),
                 launch.grip,
                 crate::runner::Bank::Defense {
                     site,
@@ -1900,10 +1939,11 @@ impl Seat<'_> {
             self.corp() && !agenda(*p) && change.proposed().is_none_or(|added| added.uid != p.uid)
         });
 
-        for FundedLayer { ice, quote, price } in layers {
+        for layer in &layers {
+            let ice = layer.ice;
             let (pool, temporary) = ordinary_split(guard.toll, losses, &breaker_funds);
             breaker_funds.retain_ordinary(temporary);
-            guard.paid += price;
+            guard.paid += layer.price;
             // A local sacrifice can wait until the Runner has paid
             // to approach the prize. Breaking or bypassing its rows
             // still requires a new run. Destroying the layer does not.
@@ -1928,7 +1968,7 @@ impl Seat<'_> {
             // the eligible consequences, including the physical subject.
             // For hypothetical future layers use the printed forecast.
             // The result persists inside this traversal only.
-            if let Some(offer) = quote {
+            if let Some(offer) = layer.quote {
                 use trace7_rules::observation::IceRez;
                 for effect in &offer.rez.ice {
                     tagged |= matches!(effect, IceRez::Tag(1..));
@@ -1980,10 +2020,15 @@ impl Seat<'_> {
             } else {
                 None
             };
-            let projected = grants
+            let mut projected = grants
                 .or_else(|| self.forecast_stop_rows(ice, site))
                 .or_else(|| self.project_hq_stop(ice, change.proposed()))
                 .or_else(|| self.conditional_stop(ice, grip, change.proposed()));
+            if let Some(rows) = &mut projected {
+                rows.strength = layer.defender.strength;
+                rows.encounter_delta = layer.defender.encounter_delta;
+            }
+            let defender = projected.as_ref().unwrap_or(&layer.defender);
             let ice = projected.as_ref().unwrap_or(ice);
             let breaking = |seat: &Seat<'_>, added: Option<&Seen>| {
                 seat.rig_with(added)
@@ -1991,11 +2036,16 @@ impl Seat<'_> {
                     .filter(|tool| goal.allows(*tool) && !seat.break_locked(&tool.uid))
                     .filter_map(|tool| {
                         let q = if proposed && !ice.rezzed {
-                            seat.install_break_after(tool, ice, site, increases.on(tool))
+                            seat.install_break_after(
+                                tool,
+                                defender,
+                                seat.encounter_strength(defender),
+                                increases.on(tool),
+                            )
                         } else {
                             seat.attack_break_after(
                                 tool,
-                                ice,
+                                defender,
                                 launch.grip,
                                 launch.event,
                                 increases.on(tool),
@@ -2220,7 +2270,7 @@ impl Seat<'_> {
                         && self.layer_threat(ice, route.map(|n| n + discards)) > 0.)
                     && bypasses
                         .get_or_insert_with(|| self.bypass_plan(attack_tools()))
-                        .pay(self, ice, site)
+                        .pay(self, defender, site)
                 {
                     single_use = true;
                     continue;

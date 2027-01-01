@@ -286,7 +286,12 @@ fn funhouse_cannot_offer_a_tag_jesminder_would_prevent() {
     live(&mut b, "funhouse", "rd");
     attack(&mut b, "rd");
     resolve(&mut b, |b, _| {
-        assert!(!b.game.run.as_ref().is_some_and(|r| r.tag_attempted));
+        assert!(
+            !b.game
+                .run
+                .as_ref()
+                .is_some_and(|r| r.run_effects().tag_attempted)
+        );
         assert!(
             !b.game
                 .prompt

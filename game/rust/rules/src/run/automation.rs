@@ -126,7 +126,7 @@ impl Game {
                 && self.side == Side::Runner
                 && matches!(menu, [Action::Encounter(Choice::Archives(_))])
                 && self.run.as_ref().is_some_and(|r| {
-                    r.phase == SelectAccess && r.continuing_picks && r.choices.len() == 1
+                    r.phase == SelectAccess && r.breach.continuing_picks && r.choices.len() == 1
                 }))
             .then_some(0);
         }
@@ -266,7 +266,8 @@ impl Game {
             && self.run.as_ref().is_some_and(|r| {
                 r.phase == Access
                     && r.breach_server() == "archives"
-                    && r.access
+                    && r.breach
+                        .access
                         .is_some_and(|id| self.corp.discard.iter().any(|p| p.uid == id && p.faceup))
             })
     }

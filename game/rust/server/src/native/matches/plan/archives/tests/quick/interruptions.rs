@@ -130,7 +130,15 @@ fn manual_windows_or_a_single_access_limit_leave_each_answer_with_the_runner() {
             }
         });
         if hudson {
-            assert!(b.g().run.as_ref().unwrap().access_limit.is_some());
+            assert!(
+                b.g()
+                    .run
+                    .as_ref()
+                    .unwrap()
+                    .run_effects()
+                    .access_limit
+                    .is_some()
+            );
         }
         assert!(b.row(0)["archives"].is_null() && b.row(1)["archives"].is_null());
         b.reject(&b.picks(&[(0, None), (1, Some(0))]));

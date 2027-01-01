@@ -844,7 +844,11 @@ mod tests {
                 // Losing a grant before payment invalidates the quote. It
                 // must not become a purchase of the first printed row.
                 let mut stale = pending.clone();
-                current(&mut stale).unwrap().grants.clear();
+                current(&mut stale)
+                    .unwrap()
+                    .run_effects_mut()
+                    .grants
+                    .clear();
                 encounter::refresh_rows(&mut stale).unwrap();
                 assert!(stale.bind("production-rules", ["starter"; 2]).is_err());
                 assert!(stale.apply(pay.clone()).is_err());
@@ -855,7 +859,7 @@ mod tests {
             let mut paid = restore(&pending);
             // The cost now stands. Drop the grant while the trash
             // reaction waits and move the surviving printed rows up.
-            current(&mut paid).unwrap().grants.clear();
+            current(&mut paid).unwrap().run_effects_mut().grants.clear();
             encounter::refresh_rows(&mut paid).unwrap();
             paid.apply(Action::Runner(crate::runner::Choice::Confirm(false)))
                 .unwrap();
@@ -909,7 +913,7 @@ mod tests {
             let mut g = restore(&g);
             let run = current(&mut g).unwrap();
             run.encounter_index = run.active_encounter() + 1;
-            run.encounters = run.encounter_index;
+            run.run_effects_mut().encounters = run.encounter_index;
             g.apply(Action::Runner(crate::runner::Choice::Confirm(false)))
                 .unwrap();
             let run = active(&g).unwrap();

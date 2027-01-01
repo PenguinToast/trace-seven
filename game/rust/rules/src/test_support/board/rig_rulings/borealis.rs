@@ -124,7 +124,7 @@ fn a_failed_mark_never_uses_virtuoso_but_a_replaced_breach_does_even_across_rein
     g.trash_by(Runner, ice).unwrap();
     settle(&mut g);
     approach(&mut g, "rd");
-    g.run.as_mut().unwrap().prevent_breach = true;
+    g.run.as_mut().unwrap().run_effects_mut().prevent_breach = true;
     drive(&mut g, |g| !g.successful.is_empty(), |_, _| None);
     g.gain(Runner, 2).unwrap();
     drive(&mut g, done, |g, m| {
@@ -208,7 +208,7 @@ fn ending_an_encounter_inside_an_off_run_virtuoso_breach_leaves_the_next_access(
             break;
         }
         if at(&g, Window::Access) && g.run.as_ref().is_some_and(|r| r.is_interruption()) {
-            let uid = g.run.as_ref().unwrap().access.unwrap();
+            let uid = g.run.as_ref().unwrap().breach.access.unwrap();
             if !seen.contains(&uid) {
                 seen.push(uid);
                 run::encounter_ice(&mut g, ice).unwrap();

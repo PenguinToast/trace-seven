@@ -1484,7 +1484,7 @@ pub(crate) fn apply(
         (OfferExit { .. }, Some(Answer(true))) => run::jack_out(g),
         (SwapOnAccess, Some(Select(next))) => {
             let counters = g.piece(source).ok_or("Missing accessed card")?.advancement;
-            let direct = g.run.as_ref().is_some_and(|r| r.single_access);
+            let direct = g.run.as_ref().is_some_and(|r| r.breach.single_access);
             run::finish_access(g, source)?;
             if direct {
                 g.effects(Corp, source, &[rule(AccessReplacement(next))])?;
@@ -2030,9 +2030,7 @@ pub(crate) fn apply(
             let by = crate::Source::from(g.piece(source).ok_or("Missing source")?);
             g.spend_power(source, cost)?;
             g.reveal_by_corp(id);
-            let prints = &mut g.run.as_mut().ok_or("Missing run")?.protected_prints;
-            prints.retain(|(print, _)| *print != id);
-            prints.push((id, by));
+            g.run.as_mut().ok_or("Missing run")?.protect_print(id, by);
             Ok(())
         }
         (RevealAndProtect, Some(Select(uid))) => {

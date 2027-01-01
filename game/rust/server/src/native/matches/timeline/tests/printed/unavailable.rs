@@ -466,7 +466,7 @@ fn closed_priority_and_lasting_break_locks_never_highlight_nonpayable_interfaces
                 .iter()
                 .any(|a| a.get("encounterBreak").is_some())
         );
-        g.run.as_mut().unwrap().break_locks.push(BreakLock {
+        g.run.as_mut().unwrap().prevent_breaks(BreakLock {
             source: cause,
             target: Source::from(p),
         });

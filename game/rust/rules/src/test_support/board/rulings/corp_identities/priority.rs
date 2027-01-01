@@ -95,7 +95,7 @@ fn both_baz_windows_precede_the_program_lock_target() {
         assert_eq!(chose_target, multiple);
         assert!(installed(&b, boom));
         let run = b.game.run.as_ref().unwrap();
-        assert_eq!(run.break_locks.len(), 1);
+        assert_eq!(run.run_effects().break_locks.len(), 1);
         assert_eq!(run.break_lock(boom).unwrap().uid, lock);
     }
 }

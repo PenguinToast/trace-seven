@@ -288,7 +288,7 @@ fn first_rd_run_charges_before_draw_then_access_reactions_use_the_updated_quota(
     g.apply(Pick(Choice::Confirm(true))).unwrap();
     let leave = Action::Encounter(run::Choice::Leave);
     for i in 1..=3 {
-        assert_eq!(g.run.as_ref().unwrap().index, i);
+        assert_eq!(g.run.as_ref().unwrap().breach.index, i);
         g.apply(leave.clone()).unwrap();
     }
     assert!(g.run.is_none());
@@ -562,7 +562,7 @@ fn first_spend_from_an_installed_card_earns_a_single_optional_access() {
         let mut run = restore(&run);
         run.apply(Pick(Choice::Amount(1))).unwrap();
         assert_eq!(run.piece(twinning).unwrap().power, 0);
-        assert_eq!(run.run.as_ref().unwrap().total, 2);
+        assert_eq!(run.run.as_ref().unwrap().breach.total, 2);
     }
 }
 

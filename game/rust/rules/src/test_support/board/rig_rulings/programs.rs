@@ -235,7 +235,12 @@ fn negative_cradle_strength_still_must_reach_quandary() {
     assert_eq!(run::strength(&g, p), Some(-1));
     encounter(&mut g, ice);
     assert!(breaking(&g.actions(), p).is_none());
-    g.run.as_mut().unwrap().ice_strength.push((ice, -1));
+    g.run
+        .as_mut()
+        .unwrap()
+        .run_effects_mut()
+        .ice_strength
+        .push((ice, -1));
     assert!(breaking(&g.actions(), p).is_some());
 }
 

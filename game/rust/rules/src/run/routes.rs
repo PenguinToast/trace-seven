@@ -76,8 +76,24 @@ impl Run {
         }
     }
 
+    /// A purchased bonus is bound to the chosen central, not to the
+    /// current destination of the attack. Only new breaches consult it.
+    pub(crate) fn grant_each_breach(&mut self, server: &str, amount: u8) -> Result<()> {
+        let central = Self::access_central(server)?;
+        let slot = usize::from(central == trace7_cards::Central::Rd);
+        let total = &mut self.run_effects_mut().central_access[slot];
+        *total = total.checked_add(amount.into()).ok_or("Access limit")?;
+        Ok(())
+    }
+
+    pub(crate) fn central_bonuses(&self) -> [u16; 2] {
+        self.run_effects().central_access
+    }
+
+    /// One increase to this pending or open breach. Returning to a
+    /// sibling does not consume it or carry it along.
     pub(crate) fn increase_access(&mut self, n: usize) -> Result<()> {
-        self.remaining = self.remaining.checked_add(n).ok_or("Access limit")?;
+        self.breach.remaining = self.breach.remaining.checked_add(n).ok_or("Access limit")?;
         Ok(())
     }
 }
@@ -92,7 +108,7 @@ pub fn extra_access(g: &mut Game, n: usize) -> Result<()> {
     Ok(())
 }
 pub fn remaining(g: &Game) -> usize {
-    g.run.as_ref().map_or(0, |r| r.remaining)
+    g.run.as_ref().map_or(0, |r| r.breach.remaining)
 }
 pub fn passed_count(g: &Game) -> usize {
     g.run.as_ref().map_or(0, |r| r.passed)
@@ -165,7 +181,7 @@ fn approach_server(g: &mut Game) -> Result<()> {
 
 impl Run {
     pub fn breach_server(&self) -> &str {
-        match self.breach_target {
+        match self.breach.target {
             Some(target) => target.id(),
             None => &self.server,
         }
@@ -328,7 +344,7 @@ pub(crate) fn may_access(g: &Game, r: &Run) -> bool {
 /// A hidden card is a possible agenda without consulting its identity. A
 /// public agenda is the stricter condition for a concealed global defense.
 pub(crate) fn may_steal(g: &Game, r: &Run, public_only: bool) -> bool {
-    if r.locked || g.steal_restricted() {
+    if r.steal_locked() || g.steal_restricted() {
         return false;
     }
     let source = r.breach_modifiers(g);
@@ -660,7 +676,7 @@ fn other_root_ids<'a>(g: &'a Game, r: &'a Run) -> impl Iterator<Item = Uid> + 'a
         .filter(|s| s.id != r.server)
         .flat_map(|s| s.root_cards().map(|p| p.uid))
         .filter(|&uid| g.may_access_installation(uid))
-        .filter(|uid| r.access_only.is_empty() || r.access_only.contains(uid))
+        .filter(|uid| r.breach.access_only.is_empty() || r.breach.access_only.contains(uid))
 }
 
 pub(super) fn other_roots(g: &Game, r: &Run, out: &mut Vec<Action>) {
@@ -735,9 +751,7 @@ pub(super) fn access_after_payment(g: &mut Game, server: trace7_cards::Central) 
         return Ok(());
     }
     if r.server == server.id() {
-        let central = usize::from(server == trace7_cards::Central::Rd);
-        let n = &mut r.central_access[central];
-        *n = n.checked_add(1).ok_or("Access limit")?;
+        r.increase_access(1)?;
     }
     r.open(Window::Success);
     Ok(())
@@ -870,9 +884,9 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
             let agenda =
                 g.piece(uid).ok_or("Missing access target")?.id.card().kind == Kind::Agenda;
             let r = current(g)?;
-            r.single_access = true;
-            r.total = 1;
-            r.locked |= agenda;
+            r.breach.single_access = true;
+            r.breach.total = 1;
+            r.breach.prevent_steal |= agenda;
             breach::access(g, Choice::Root(uid))
         }
         _ => Err("Unexpected run instruction"),

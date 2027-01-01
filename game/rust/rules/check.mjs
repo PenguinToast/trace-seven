@@ -650,12 +650,12 @@ if (interactive) for (const manual of [true, false]) {
   })
 }
 
-// Strength depends on the duration of the instruction and on which
-// installation remains live. The two seats must see the same public result.
+// Effects with different lifetimes can share a source or an encounter.
+// Exercise both seats and the actual choices made on returning to a parent.
 if (interactive) for (const manual of [true, false]) {
   const passes = n => Array(manual ? n : 0).fill('continue')
   const verify = (name, setup, plan, outcome) => {
-    const id = 'lifetime-' + name + (manual ? '-manual' : '-smart')
+    const id = setup.id ?? 'lifetime-' + name + (manual ? '-manual' : '-smart')
     const puzzle = {
       id, side: 'runner', clicks: 4, turns: 3, target: { kind: 'points', count: 7 },
       ...setup,
@@ -708,6 +708,108 @@ if (interactive) for (const manual of [true, false]) {
   ], pair => {
     for (const seat of pair) assert.equal(seat.servers.find(s => s.id === 'hq').ice[0].strength, 4)
   })
+
+  const access = frames => frames.filter(([, runner]) => runner.phase === 'access')
+  const checkBreach = (frames, cards, credits, points) => {
+    const seen = access(frames)
+    assert.deepEqual(seen.map(([, runner]) => runner.focus.id), cards)
+    for (const [corp, runner] of seen) {
+      assert.equal(corp.focus, undefined)
+      assert.deepEqual(corp.actions, [])
+      assert.equal(runner.decision, 'runner')
+    }
+    for (const seat of frames.at(-1)) {
+      assert.ok(!seat.run)
+      assert.equal(seat.runner.clicks, 3)
+      assert.equal(seat.runner.credits, credits)
+      assert.equal(seat.runner.points, points)
+    }
+    return seen
+  }
+  const agenda = 'offworld_office'
+  const divide = 'divide_and_conquer'
+  const steal = a => a.access === 'steal'
+  const attack = [...passes(2), choose(divide)]
+  const approach = [...passes(4), 'continue', ...passes(2)]
+
+  // The two additional breaches have independent quotas. Only the
+  // selected central gets a second access, paid for before either starts.
+  for (const site of ['hq', 'rd']) {
+    const wheel = 'the_turning_wheel'
+    const hq = site === 'hq'
+    verify('wheel-' + site, {
+      rig: [{ id: wheel, counters: { power: 2 } }], runner: { hand: [divide] },
+      corp: { hand: ['hedge_fund', 'hedge_fund'], deck: ['palisade', agenda, 'ice_wall'] },
+    }, [...attack, choose(wheel), a => a.mode === site, ...approach,
+      leave, leave, hq ? leave : steal], (pair, frames) => {
+      const seen = checkBreach(frames, hq
+        ? ['hedge_fund', 'hedge_fund', 'palisade']
+        : ['hedge_fund', 'palisade', agenda], 27, hq ? 0 : 2)
+      assert.deepEqual(seen.map(([, r]) => r.corp.hand.filter(c => c.id).length),
+        hq ? [1, 2, 0] : [1, 0, 0])
+      for (const seat of [...seen[0], ...pair]) assert.equal(seat.rig[0].counters.power, 0)
+    })
+  }
+
+  // Shiro breaches R&D before the attack succeeds. Severnius applies to
+  // each breach of the chosen server. The Maker's Eye requires success.
+  for (const repeat of [true, false]) {
+    const source = repeat ? 'severnius_stim_implant' : 'the_makers_eye'
+    const grip = repeat ? ['diesel', 'sure_gamble'] : [source]
+    // The browser offers these two destinations by message key only.
+    const payment = repeat ? [a => a.mode === 2, ...grip.map(choose),
+      a => a.labelMessage?.key === 'R&D'] : []
+    verify(source, {
+      runner: { hand: grip }, rig: repeat ? [source] : [],
+      corp: { credits: 0, deck: ['palisade', 'enigma', 'ice_wall'] },
+      servers: [{ id: 'rd', ice: [{ id: 'shiro', rezzed: true }] }],
+    }, [...passes(2), choose(source), ...payment, ...passes(5), 'continue',
+      choose('enigma'), choose('ice_wall'), leave, ...(repeat ? [leave] : []),
+      ...passes(2), 'continue', ...passes(2), leave, leave, ...(repeat ? [] : [leave])],
+    (pair, frames) => {
+      checkBreach(frames, repeat
+        ? ['enigma', 'ice_wall', 'enigma', 'ice_wall']
+        : ['enigma', 'enigma', 'ice_wall', 'palisade'], repeat ? 30 : 28, 0)
+      for (const seat of pair) {
+        assert.equal(seat.corp.credits, 0)
+        assert.deepEqual(seat.runner.discard.map(c => c.id).sort(), grip.toSorted())
+      }
+    })
+  }
+
+  // The seed puts Archangel first in HQ. An unused Nisei counter keeps
+  // the Corp's paid window open in Smart timing. Perfect Recall can name
+  // an agenda there, protecting the title even in the later R&D breach.
+  for (const copies of [1, 2]) for (const protect of [false, true]) {
+    const recall = 'perfect_recall'
+    const reveal = protect ? ['continue', choose(recall), choose(agenda), 'continue'] : []
+    const agendas = Array(copies).fill(agenda)
+    verify('recall', {
+      id: 'recall-0', rig: ['gordian_blade', ...(copies === 2 ? ['hq_interface'] : [])],
+      runner: { hand: [divide] },
+      corp: { hand: ['archangel', agenda], deck: [agenda, 'hedge_fund'],
+        scored: [{ id: 'nisei_mk_ii', counters: { agenda: 1 } }] },
+      servers: [{ id: 'remote1', root: [{ id: recall, rezzed: true, counters: { power: 1 } }] }],
+    }, [...attack, ...approach, ...(manual ? [] : ['continue']), accept, ...reveal, full,
+      ...passes(1), 'continue', leave, ...Array(copies).fill(protect ? leave : steal)], (pair, frames) => {
+      const seen = checkBreach(frames, ['archangel', ...agendas], 22, protect ? 0 : 2 * copies)
+      for (const [, r] of seen.slice(1)) {
+        assert.deepEqual(r.actions.map(a => a.access), [protect ? 'leave' : 'steal'])
+      }
+      if (protect) {
+        const [corp, runner] = frames.find(([c]) => c.focus?.id === recall)
+        assert.equal(corp.run.phase, 'encounter-ice')
+        assert.deepEqual(corp.actions.map(a => a.id).sort(), ['archangel', agenda])
+        assert.deepEqual(runner.actions, [])
+        assert.deepEqual(runner.corp.hand.flatMap(c => c.id ?? []), ['archangel'])
+      }
+      for (const seat of pair) {
+        assert.equal(seat.corp.credits, 27)
+        const root = seat.servers.find(s => s.id === 'remote1').root
+        assert.equal(root[0].counters.power, protect ? 0 : 1)
+      }
+    })
+  }
 }
 
 assert(scenarios.length, 'No scripted games matched the requested seed')
@@ -745,7 +847,7 @@ await walk(scenarios, ({ input, plan, frames, control }, pair, step) => {
 
 const requests = [], expected = []
 for (const { input, control, outcome, frames } of scenarios) {
-  outcome?.(frames.at(-1))
+  outcome?.(frames.at(-1), frames)
   input.control ??= control
   const request = JSON.stringify(input)
   requests.push(request)

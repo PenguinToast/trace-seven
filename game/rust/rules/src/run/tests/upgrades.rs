@@ -36,7 +36,7 @@ fn flagship_limits_actual_accesses_on_the_attack_including_borrowed_windows() {
         access_root(&mut g, remote).unwrap();
         g.settle().unwrap();
         g.apply(Action::Answer(false)).unwrap();
-        assert_eq!(active(&g).unwrap().actual_accesses, 0);
+        assert_eq!(active(&g).unwrap().run_effects().actual_accesses, 0);
         assert!(!g.piece(remote).unwrap().runner_seen);
         if trash {
             trash_borrowed_upgrade(&mut g, flagship);
@@ -56,7 +56,7 @@ fn flagship_limits_actual_accesses_on_the_attack_including_borrowed_windows() {
         access_random_hq(&mut g).unwrap();
         assert_eq!(RunOwner::current(&g), parent);
         assert_eq!(
-            g.active_run().unwrap().actual_accesses,
+            g.active_run().unwrap().run_effects().actual_accesses,
             if trash { 2 } else { 1 }
         );
         if !trash {
@@ -101,7 +101,7 @@ fn flagship_allows_both_extra_accesses_to_a_server_that_was_not_attacked() {
         }
         assert_eq!(RunOwner::current(&g), parent);
         assert_eq!(
-            active(&g).unwrap().actual_accesses,
+            active(&g).unwrap().run_effects().actual_accesses,
             if borrowed { 2 } else { 0 }
         );
     }
@@ -133,7 +133,7 @@ fn run_wide_and_local_asset_fees_follow_their_respective_scopes() {
         g.apply(Encounter(Choice::Leave)).unwrap();
         assert_eq!(g.trash_cost(g.piece(local[1]).unwrap()), Some(price));
         let mut outside = restore(&g);
-        interrupt(&mut outside, "hq", true, false).unwrap();
+        interrupt(&mut outside, "hq", true, Relation::Standalone).unwrap();
         assert_eq!(
             outside.trash_cost(outside.piece(local[1]).unwrap()),
             Some(base)
@@ -187,7 +187,7 @@ fn borrowed_access_keeps_the_original_servers_price_and_public_source_for_one_at
         outside.apply(Encounter(Choice::Steal)).unwrap();
         assert_eq!(outside.runner.credits, credits);
         assert_eq!(RunOwner::current(&outside), parent);
-        assert!(!active(&outside).unwrap().stolen);
+        assert!(!active(&outside).unwrap().run_effects().stolen);
 
         access_random_hq(&mut g).unwrap();
         g.settle().unwrap();
@@ -221,7 +221,7 @@ fn borrowed_access_keeps_the_original_servers_price_and_public_source_for_one_at
         assert_eq!(RunOwner::current(&g), parent);
         assert_eq!(g.runner.credits, 0);
         assert_eq!(g.runner.scored.len(), 1);
-        assert!(active(&g).unwrap().stolen);
+        assert!(active(&g).unwrap().run_effects().stolen);
         pass(&mut g, Window::Access);
         assert_eq!(g.actions(), [Encounter(Choice::Leave)]);
         g.apply(Encounter(Choice::Leave)).unwrap();
@@ -280,7 +280,7 @@ fn a_parked_persistent_observer_follows_its_own_queue_boundary() {
     assert!(current.actions().contains(&Action::Answer(false)));
     assert_eq!(signed(&old), signed(&current));
     assert_eq!(signed(&old), signed(&restore(&current)));
-    interrupt(&mut g, "hq", true, false).unwrap();
+    interrupt(&mut g, "hq", true, Relation::Standalone).unwrap();
     let mut g = restore(&g);
     let upgrade = g.take(source).unwrap();
     g.corp.hand.push(upgrade);
@@ -450,7 +450,7 @@ fn the_trace_winner_controls_access_to_hq_and_every_other_root_card() {
 
     g.apply(Action::Bid(0)).unwrap();
     let mut g = restore(&g);
-    assert_eq!(active(&g).unwrap().access, Some(ash));
+    assert_eq!(active(&g).unwrap().breach.access, Some(ash));
     g.apply(Encounter(Choice::Leave)).unwrap();
     assert!(g.run.is_none());
 }
@@ -775,7 +775,7 @@ fn access_payments_return_to_the_proper_seat_and_prevention_consumes_all_remaini
     g.apply(Action::Run("remote1".into())).unwrap();
     pass(&mut g, Window::Access);
     assert_eq!(g.side, Corp);
-    assert_eq!(active(&g).unwrap().access, Some(uid));
+    assert_eq!(active(&g).unwrap().breach.access, Some(uid));
     g.apply(Action::Answer(true)).unwrap();
     assert_eq!(g.side, Runner);
     assert_eq!(g.corp.credits, pool - 2);
@@ -887,7 +887,7 @@ fn suppressed_success_still_breaches_and_only_the_limiting_upgrade_is_exempt() {
     let mut first = restore(&g);
     first.apply(Encounter(Choice::Root(other))).unwrap();
     first.apply(Encounter(Choice::Leave)).unwrap();
-    assert_eq!(active(&first).unwrap().access, Some(flagship));
+    assert_eq!(active(&first).unwrap().breach.access, Some(flagship));
     first.apply(Encounter(Choice::Leave)).unwrap();
     assert!(first.run.is_none());
 
@@ -1036,7 +1036,7 @@ fn a_grid_charges_for_initiation_before_click_loss_observers_become_active() {
     let mut g = restore(&g);
     g.spend(Runner, 1).unwrap();
     assert_eq!(g.runner.credits, 0);
-    assert_eq!(active(&g).unwrap().click_lost, 1);
+    assert_eq!(active(&g).unwrap().run_effects().click_lost, 1);
 }
 
 #[test]

@@ -843,7 +843,7 @@ mod tests {
         let no = only(&game, &decline);
         game.game.apply(no).unwrap();
         assert_eq!(game.game.runner.tags, 0);
-        assert_eq!(game.game.run.as_ref().unwrap().total, 2);
+        assert_eq!(game.game.run.as_ref().unwrap().breach.total, 2);
         assert_eq!(game.game.runner.identity.used, Some(game.game.serial));
     }
 
@@ -886,7 +886,7 @@ mod tests {
         game.game.apply(yes).unwrap();
         assert_eq!(game.game.piece(bank).unwrap().credits, 0);
         assert_eq!(game.game.runner.credits, pool);
-        assert_eq!(game.game.run.as_ref().unwrap().total, 2);
+        assert_eq!(game.game.run.as_ref().unwrap().breach.total, 2);
     }
 
     #[test]
@@ -935,7 +935,7 @@ mod tests {
                 let mut branch = game.game.clone();
                 branch.apply(selected).unwrap();
                 assert_eq!(branch.piece(source).unwrap().power, held - n);
-                assert_eq!(branch.run.as_ref().unwrap().total, 1 + n as usize);
+                assert_eq!(branch.run.as_ref().unwrap().breach.total, 1 + n as usize);
             }
             saved["amount"] = (limit + 1).into();
             assert!(candidates(&game, &saved).is_empty());

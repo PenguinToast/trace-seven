@@ -335,7 +335,7 @@ fn a_trashed_observer_only_applies_to_its_original_server_for_this_run() {
     let mut b = b.reopen();
     let g = &b.game;
     assert_eq!(
-        g.run.as_ref().unwrap().lingering,
+        g.run.as_ref().unwrap().run_effects().lingering,
         [("remote1".into(), source)]
     );
     for event in [Event::ScoredFromServer, Event::StolenFromServer] {

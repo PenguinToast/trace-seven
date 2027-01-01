@@ -340,7 +340,12 @@ fn sync_bre_reduces_the_entire_breach_and_the_runner_can_omit_a_root() {
         };
         as_runner(&mut b);
         run::start(&mut b.game, &target, None, trace7_cards::Run::ANY).unwrap();
-        b.game.run.as_mut().unwrap().access_penalty = 1;
+        b.game
+            .run
+            .as_mut()
+            .unwrap()
+            .run_effects_mut()
+            .access_penalty = 1;
         settle(&mut b);
         if server == "rd" {
             let next = Action::Encounter(run::Choice::Central);

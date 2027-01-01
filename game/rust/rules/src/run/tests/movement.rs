@@ -460,7 +460,7 @@ fn scoring_the_last_ice_preserves_the_first_smart_movement_offer() {
     g.apply(Action::Answer(true)).unwrap();
     assert_eq!(g.runner.scored[0].uid, ice);
     assert!(g.server("remote1").is_none());
-    assert!(active(&g).unwrap().passed_ice.is_empty());
+    assert!(active(&g).unwrap().run_effects().passed_ice.is_empty());
     assert_eq!(active(&g).unwrap().phase, Window::Movement);
     let menu = g.actions();
     assert_eq!(menu, [Continue, Encounter(Choice::JackOut)]);

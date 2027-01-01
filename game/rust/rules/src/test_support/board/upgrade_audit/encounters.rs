@@ -95,7 +95,7 @@ fn declining_pass_reactions_preserves_the_position_and_does_not_start_an_encount
         assert_eq!(r.position, 2);
         assert!(installed(&b, root));
         assert!(has(&b.game.corp.hand, copy));
-        assert_eq!(r.encounters, 0);
+        assert_eq!(r.run_effects().encounters, 0);
     }
 }
 

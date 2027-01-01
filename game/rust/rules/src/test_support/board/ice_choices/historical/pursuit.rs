@@ -24,7 +24,7 @@ fn kitsune_preserves_the_hq_choice_across_restore_and_only_shiro_earns_a_virus()
     assert_eq!(g.side, Corp);
     pick_one(&mut g, agenda);
     assert_eq!(g.side, Runner);
-    assert_eq!(g.run.as_ref().unwrap().access, Some(agenda));
+    assert_eq!(g.run.as_ref().unwrap().breach.access, Some(agenda));
     assert!(!targets(&g.actions()).contains(&root));
     let mut g = restore(&g);
     g.apply(Action::Encounter(Choice::Steal)).unwrap();
@@ -39,7 +39,11 @@ fn kitsune_preserves_the_hq_choice_across_restore_and_only_shiro_earns_a_virus()
     assert_eq!(piece(&g, virus).virus, 1);
     drive(
         &mut g,
-        |g| g.run.as_ref().is_some_and(|r| r.access == Some(root)),
+        |g| {
+            g.run
+                .as_ref()
+                .is_some_and(|r| r.breach.access == Some(root))
+        },
         |_, a| pick(a, root),
     );
 }
@@ -218,7 +222,7 @@ fn stacked_access_reductions_exhaust_a_multiaccess_but_a_blocked_breach_never_st
         for _ in 0..2 {
             row(&mut g, sync, 1, |g, a| bids(g, a, 0, 0));
         }
-        assert_eq!(g.run.as_ref().unwrap().access_penalty, 2);
+        assert_eq!(g.run.as_ref().unwrap().run_effects().access_penalty, 2);
         g.central_extra_access = 1;
         if prevent {
             row(&mut g, holm, 0, |g, a| bids(g, a, 0, 0));

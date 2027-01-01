@@ -159,7 +159,7 @@ impl Writer<'_> {
     // this after the action finishes, in the remaining rules context.
     fn stat_rule(&self) -> Value {
         rule(match &self.g.run {
-            Some(run) if run.access.is_some() => "access",
+            Some(run) if run.breach.access.is_some() => "access",
             Some(_) => "run",
             None if self.g.serial > 0 => "turn",
             None => "setup",

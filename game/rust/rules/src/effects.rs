@@ -1248,7 +1248,7 @@ impl Game {
         let Some(r) = self.active_run() else {
             return (false, false);
         };
-        let first = !r.tag_attempted
+        let first = !r.run_effects().tag_attempted
             && runner::bonuses(self).any(|m| m == cards::Modifier::PreventFirstTagEachRun);
         let all = r.source.is_some_and(|uid| {
             self.rig.iter().any(|p| {
@@ -1295,7 +1295,10 @@ impl Game {
         self.runner_state.tag_attempts = self.runner_state.tag_attempts.saturating_add(1);
         let (first, all) = self.tag_protection();
         if first {
-            self.active_run_mut().ok_or("Missing run")?.tag_attempted = true;
+            self.active_run_mut()
+                .ok_or("Missing run")?
+                .run_effects_mut()
+                .tag_attempted = true;
         }
         let shield = self
             .runner_state
@@ -1494,11 +1497,10 @@ impl Game {
                 if run::RunOwner::current(self) == Some(run)
                     && let Some(r) = self.run.as_mut()
                 {
-                    let r = r.run_effects_mut();
-                    r.resolved_subroutine = true;
+                    r.run_effects_mut().resolved_subroutine = true;
                     // An event can leave play during a nested effect.
                     // Its copy in the heap cannot gain new counters.
-                    if let Some(source) = r.source
+                    if let Some(source) = r.attack_source()
                         && self
                             .runner
                             .resolving
@@ -2227,7 +2229,7 @@ impl Game {
             Effect::PredictExposure(_) => out.extend(runner::type_choices(pile::PREDICTIONS)),
             Effect::ChooseReplacement => {
                 if let Some(r) = &self.run {
-                    out.extend(r.breach_choices.iter().copied().map(Action::Select));
+                    out.extend(r.breach.choices.iter().copied().map(Action::Select));
                 }
             }
             Effect::OfferReplacement(rule) => {
@@ -2458,8 +2460,12 @@ impl Game {
                     self.return_random_grip(count)?;
                 }
             }
-            Effect::Breach { server, skip_root } => run::breach_server(self, server, skip_root)?,
-            Effect::AdditionalBreach(server) => run::additional_breach(self, server.id())?,
+            Effect::Breach { server, skip_root } => {
+                run::BreachRequest::Server { server, skip_root }.issue(self, source)?
+            }
+            Effect::AdditionalBreach(server) => {
+                run::BreachRequest::Additional(server).issue(self, source)?
+            }
             Effect::ScoreInstalled => {
                 if self
                     .piece(source)
@@ -2492,7 +2498,10 @@ impl Game {
             Effect::GainClicks(n) => self.gain_clicks(owner, n)?,
             Effect::Draw(n) => self.draw(owner, n.into())?,
             Effect::DrawPerAccess => {
-                let n = self.run.as_ref().map_or(0, |run| run.actual_accesses);
+                let n = self
+                    .run
+                    .as_ref()
+                    .map_or(0, |run| run.run_effects().actual_accesses);
                 self.draw(owner, n)?;
             }
             Effect::LookTop {
@@ -2709,9 +2718,13 @@ impl Game {
             Effect::WaiveNextSteal(id) => {
                 let card = crate::Source::from(self.piece(source).ok_or("Missing naming source")?);
                 if let Some(run) = &mut self.run
-                    && run.free_steals.iter().all(|&(named, _)| named != id)
+                    && run
+                        .run_effects_mut()
+                        .free_steals
+                        .iter()
+                        .all(|&(named, _)| named != id)
                 {
-                    run.free_steals.push((id, card));
+                    run.run_effects_mut().free_steals.push((id, card));
                 }
             }
             Effect::StrengthenBreakers(n) => {
@@ -3161,7 +3174,7 @@ impl Game {
             }
             Effect::PreventBreach => {
                 if let Some(run) = &mut self.run {
-                    run.prevent_breach = true;
+                    run.run_effects_mut().prevent_breach = true;
                     run.break_history_mut().no_access = true;
                 }
             }
@@ -3204,7 +3217,7 @@ impl Game {
                 if self.run.as_ref().is_some_and(|r| {
                     r.phase != run::Window::RunEnd
                         && r.can_afford_exit(self)
-                        && (named || !r.no_jack_out)
+                        && (named || !r.run_effects().no_jack_out)
                 }) {
                     self.ask(Runner, owner, source, effect)?;
                 }
@@ -3216,7 +3229,7 @@ impl Game {
             Effect::DerezSelf => self.derez(source)?,
             Effect::GripRunCost(n) => {
                 let run = self.run.as_mut().ok_or("Missing run")?;
-                let (_, cost) = run.grip_fee.get_or_insert((source, 0));
+                let (_, cost) = run.run_effects_mut().grip_fee.get_or_insert((source, 0));
                 *cost = cost.checked_add(n).ok_or("Grip cost limit")?;
             }
             Effect::BreakerTax(n) => {

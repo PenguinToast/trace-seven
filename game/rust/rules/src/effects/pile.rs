@@ -284,7 +284,7 @@ fn available(g: &Game, rule: RunnerPile) -> impl Iterator<Item = &Piece> {
                     && usize::from(g.trash_grip(p)) <= g.runner.hand.len()
                     && g.run
                         .as_ref()
-                        .and_then(|r| r.archived_copies.as_ref())
+                        .and_then(|r| r.run_effects().archived_copies.as_ref())
                         .is_some_and(|seen| seen.contains(&p.id))
             }
             TrashNewIce => {
@@ -460,7 +460,7 @@ pub(super) fn run_after_trash(
     let extra = n.checked_div(per_access).ok_or("Invalid access rate")?;
     let spec = trace7_cards::Run {
         target,
-        extra_access: trace7_cards::Access::Extra(extra),
+        extra_access: trace7_cards::Access::EachBreach(extra),
         ..trace7_cards::Run::ANY
     };
     g.effects(Runner, source, &[Effect::StartRun(spec)])?;

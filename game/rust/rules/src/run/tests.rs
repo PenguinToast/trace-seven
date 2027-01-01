@@ -294,6 +294,7 @@ fn a_prevention_prompt_keeps_the_fired_damage_instruction_after_its_row_moves() 
     g.apply(Action::Run("hq".into())).unwrap();
     current(&mut g)
         .unwrap()
+        .run_effects_mut()
         .run_types
         .push((ice, "bioroid".into()));
     pass(&mut g, Window::EncounterIce);
@@ -503,7 +504,10 @@ fn free_retry_bypasses_the_previous_encounter_only_once() {
     g.apply(Action::Answer(true)).unwrap();
     assert_eq!(active(&g).unwrap().retry_ice, Some(ice));
     pass(&mut g, Window::Movement);
-    assert_eq!(active(&g).unwrap().passed_ice, [InstallationRef::bind(ice)]);
+    assert_eq!(
+        active(&g).unwrap().run_effects().passed_ice,
+        [InstallationRef::bind(ice)]
+    );
     assert!(active(&g).unwrap().spec.follow_up.is_none());
     assert_eq!(g.runner.clicks, 3);
 }
@@ -526,7 +530,7 @@ fn central_event_bypasses_the_first_encounter_then_asks_once_for_a_click() {
         g.apply(Continue).unwrap();
     }
     let mut g = restore(&g);
-    assert_eq!(active(&g).unwrap().encounters, 2);
+    assert_eq!(active(&g).unwrap().run_effects().encounters, 2);
     assert_eq!(g.runner.clicks, 3);
     g.apply(Action::Answer(true)).unwrap();
     assert_eq!(g.runner.clicks, 2);
@@ -816,7 +820,10 @@ fn smart_archives_and_explicit_access_have_identical_domain_facts() {
     assert!(menu.contains(&agenda) && menu.contains(&ambush));
     assert_eq!(menu.len(), mixed.corp.discard.len());
     assert_eq!(mixed.actions(), menu);
-    assert_eq!(active(&mixed).unwrap().total, mixed.corp.discard.len());
+    assert_eq!(
+        active(&mixed).unwrap().breach.total,
+        mixed.corp.discard.len()
+    );
     assert!(
         !mixed
             .activity()
@@ -848,7 +855,7 @@ fn smart_archives_opens_the_only_public_agenda_without_paying_for_it() {
     assert!(options.contains(&Encounter(Choice::Archives(agenda))));
     manual.apply(Encounter(Choice::Archives(agenda))).unwrap();
     pass(&mut smart, Window::Access);
-    assert_eq!(active(&smart).unwrap().access, Some(agenda));
+    assert_eq!(active(&smart).unwrap().breach.access, Some(agenda));
     assert_eq!(smart.runner.points, 0);
     assert_eq!(smart.legal_actions(), manual.legal_actions());
     assert_eq!(smart.legal_actions(), [Encounter(Choice::Steal)]);
@@ -930,7 +937,7 @@ fn nurse_hanh_draw_resumes_after_a_private_filter_before_the_first_access() {
         g.apply(Continue).unwrap();
     }
     assert!(g.corp.discard.iter().all(|p| p.faceup));
-    assert_eq!(active(&g).unwrap().index, 0);
+    assert_eq!(active(&g).unwrap().breach.index, 0);
     let mut g = restore(&g);
     assert_eq!(g.actions().len(), 3);
     assert!(
@@ -1032,7 +1039,7 @@ fn a_successful_access_grant_orders_with_draw_and_survives_its_interruption_once
             assert_eq!(granted(&resumed), usize::from(first == draw));
             let run = active(&resumed).unwrap();
             assert_eq!(run.phase, Window::Access);
-            assert_eq!(run.total, bonus + 1);
+            assert_eq!(run.breach.total, bonus + 1);
         }
     }
 }
@@ -1048,7 +1055,7 @@ fn a_passive_breach_bonus_has_no_success_order_of_its_own() {
         g.apply(Action::Play { uid, cost: 2 }).unwrap();
         pass(&mut g, Window::Access);
         assert_eq!(g.runner.hand.len(), original);
-        assert_eq!(active(&g).unwrap().total, 3, "{event}");
+        assert_eq!(active(&g).unwrap().breach.total, 3, "{event}");
     }
 }
 
@@ -1098,7 +1105,7 @@ fn success_draws_and_counters_skip_ordering_only_when_independent() {
             pass(&mut g, Window::Access);
             assert_eq!(g.piece(hardware).unwrap().credits, 1);
             assert_eq!(g.runner.hand.len(), original);
-            assert_eq!(active(&g).unwrap().total, 2);
+            assert_eq!(active(&g).unwrap().breach.total, 2);
         }
     }
 }
@@ -1403,12 +1410,12 @@ fn chosen_hq_access_resumes_without_rerolling_or_offering_the_first_card_twice()
     let mut g = restore(&g);
     assert!(g.actions().contains(&Action::Select(first)));
     g.apply(Action::Select(first)).unwrap();
-    assert_eq!(active(&g).unwrap().access, Some(first));
+    assert_eq!(active(&g).unwrap().breach.access, Some(first));
     g.apply(Encounter(Choice::Leave)).unwrap();
     assert_eq!(g.side, Corp);
     assert!(!g.actions().contains(&Action::Select(first)));
     g.apply(Action::Select(next)).unwrap();
-    assert_eq!(active(&g).unwrap().access, Some(next));
+    assert_eq!(active(&g).unwrap().breach.access, Some(next));
     assert_eq!(g.random_index, random);
     assert_eq!(active(&g).unwrap().known_hq(), [first, next]);
 }
@@ -1420,9 +1427,9 @@ fn hq_access_is_without_replacement_and_deterministic_across_saves() {
     g.begin_recording();
     g.apply(Action::Run("hq".into())).unwrap();
     pass(&mut g, Window::Access);
-    let first = active(&g).unwrap().access;
+    let first = active(&g).unwrap().breach.access;
     assert!(access_visible(&g, Corp));
-    assert_eq!(active(&g).unwrap().total, 2);
+    assert_eq!(active(&g).unwrap().breach.total, 2);
     let runner_hand_grants = |g: &Game| {
         let mut handles = Vec::new();
         crate::visibility::visit_slots(g, Runner, |handle, zone, print, _| {
@@ -1439,7 +1446,7 @@ fn hq_access_is_without_replacement_and_deterministic_across_saves() {
     let mut other = restore(&g);
     for state in [&mut g, &mut other] {
         state.apply(Encounter(Choice::Leave)).unwrap();
-        assert_ne!(active(state).unwrap().access, first);
+        assert_ne!(active(state).unwrap().breach.access, first);
     }
     assert_eq!(
         active(&g).unwrap().known_hq(),
@@ -1510,7 +1517,7 @@ fn hidden_rd_order_exposes_only_the_root_and_defers_ambush_until_access() {
             ..
         }
     )));
-    assert_eq!(active(&g).unwrap().access, Some(uid));
+    assert_eq!(active(&g).unwrap().breach.access, Some(uid));
     let seen: Vec<_> = g
         .activity()
         .events
@@ -1651,7 +1658,7 @@ fn only_the_lone_remaining_grip_cost_is_automatic_in_smart_timing() {
     let [first, last] = [1, 0].map(|i| g.runner.hand[i].uid);
     g.apply(Action::Run("rd".into())).unwrap();
     pass(&mut g, Window::Access);
-    let target = active(&g).unwrap().access.unwrap();
+    let target = active(&g).unwrap().breach.access.unwrap();
     let pay = Encounter(Choice::TrashWithGrip {
         uid: tool,
         count: 2,
@@ -1750,7 +1757,7 @@ fn grip_cost_and_trash_bonus_survive_a_save_without_leaking_rd() {
     let size = g.runner.hand.len();
     g.apply(Action::Run("rd".into())).unwrap();
     pass(&mut g, Window::Access);
-    let target = active(&g).unwrap().access.unwrap();
+    let target = active(&g).unwrap().breach.access.unwrap();
     g.apply(Encounter(Choice::TrashWithGrip {
         uid: tool,
         count: 2,
@@ -2633,6 +2640,8 @@ fn first_encounter_subtype_and_advanced_damage_are_limited_to_once_per_turn() {
 
 mod traces;
 
+mod access_lifetimes;
+mod breach_timing;
 mod fired;
 mod lifecycle;
 
@@ -2713,7 +2722,7 @@ fn a_paid_grip_toll_precedes_break_and_jack_out_reactions() {
     assert_eq!(g.run.as_ref().unwrap().ice, Some(ice));
     assert!(g.run.as_ref().unwrap().subs[0].broken);
     // A stack of payments uses the same source and counts once per row.
-    current(&mut g).unwrap().grip_fee = Some((agenda, 2));
+    current(&mut g).unwrap().run_effects_mut().grip_fee = Some((agenda, 2));
     assert_eq!(g.break_limits(ice).total, 2);
     current(&mut g).unwrap().open(Window::JackOut);
     g.apply(Encounter(Choice::JackOut)).unwrap();

@@ -2,26 +2,29 @@
 //! which rig the Runner intends to build. The Corp may decline an outer
 //! encounter to afford a more dangerous inner layer.
 use super::*;
-
-pub(in crate::runner) fn remembered(seat: &Seat<'_>, site: &Server) -> Vec<Option<Seen>> {
-    site.ice
-        .iter()
-        .map(|ice| {
-            let id = ice.print().filter(|_| !ice.rezzed)?;
-            Some(seat.rez_layer(ice, id, site))
-        })
-        .collect()
-}
+use std::borrow::Cow;
 
 pub(in crate::runner) struct World<'a> {
     pub(in crate::runner) chance: f64,
-    pub(in crate::runner) replies: Vec<Vec<&'a Seen>>,
+    pub(in crate::runner) replies: Vec<Reply<'a>>,
+}
+
+#[derive(PartialEq)]
+pub(in crate::runner) struct Reply<'a> {
+    pub(in crate::runner) guards: Vec<Cow<'a, Seen>>,
+    pub(in crate::runner) spent: i64,
+}
+
+struct Slot<'a> {
+    card: &'a Seen,
+    face: PrintId,
+    cost: Option<i64>,
 }
 
 pub(in crate::runner) fn worlds<'a>(
+    seat: &Seat<'_>,
     site: &'a Server,
-    assignments: &'a [(Vec<Seen>, f64)],
-    remembered: &'a [Option<Seen>],
+    assignments: &[(Vec<PrintId>, f64)],
     credits: i64,
     tax: i64,
 ) -> Vec<World<'a>> {
@@ -32,20 +35,21 @@ pub(in crate::runner) fn worlds<'a>(
             let guards: Vec<_> = site
                 .ice
                 .iter()
-                .zip(remembered)
                 .rev()
-                .map(|(ice, known)| {
-                    let face = if ice.print().is_none() {
-                        unknown.next().expect("one print per unknown guard")
-                    } else {
-                        known.as_ref().unwrap_or(ice)
-                    };
-                    (face, (!ice.rezzed).then(|| (fee(face) + tax).max(0)))
+                .map(|card| {
+                    let face = card
+                        .print()
+                        .unwrap_or_else(|| *unknown.next().expect("one print per unknown guard"));
+                    Slot {
+                        card,
+                        face,
+                        cost: purchase(card, face, tax),
+                    }
                 })
                 .collect();
             World {
                 chance: *chance,
-                replies: defenses(&guards, credits),
+                replies: defenses(seat, site, &guards, credits),
             }
         })
         .collect()
@@ -60,42 +64,58 @@ pub(in crate::runner) fn fee_for(slot: &Seen, face: Option<PrintId>) -> i64 {
         .unwrap_or_else(|| face.and_then(|id| id.card().cost).map_or(0, i64::from))
 }
 
-fn defenses<'a>(guards: &[(&'a Seen, Option<i64>)], credits: i64) -> Vec<Vec<&'a Seen>> {
-    let mut replies = Vec::new();
+/// A free rez still activates the card. An active layer makes no purchase.
+pub(in crate::runner) fn purchase(slot: &Seen, face: PrintId, tax: i64) -> Option<i64> {
+    (!slot.rezzed).then(|| (fee_for(slot, Some(face)) + tax).max(0))
+}
+
+fn defenses<'a>(
+    seat: &Seat<'_>,
+    site: &Server,
+    guards: &[Slot<'a>],
+    credits: i64,
+) -> Vec<Reply<'a>> {
     let payable = guards
         .iter()
         .enumerate()
-        .filter_map(|(i, (_, fee))| fee.is_some_and(|n| n <= credits).then_some(i));
-    // Greedy outside-first is the first reply. Then reserve one inner
-    // rez before spending on the earlier layers (bounded as in defenses).
-    for priority in std::iter::once(None).chain(payable.take(5).skip(1).map(Some)) {
+        .filter_map(|(i, slot)| slot.cost.filter(|&n| n <= credits).map(|n| (i, n)));
+    let affordable = payable.clone().map(|(_, n)| n).sum::<i64>() <= credits;
+    let quote = |reserve: Option<(usize, i64)>| {
         let mut left = credits;
         let mut live = Vec::with_capacity(guards.len());
-        let mut all = true;
-        for (i, &(guard, fee)) in guards.iter().enumerate() {
-            let Some(cost) = fee else {
-                live.push(guard);
-                continue;
-            };
-            if cost > credits {
-                continue;
-            }
-            let hold = priority
-                .filter(|&j| j > i)
-                .and_then(|j| guards[j].1)
-                .unwrap_or(0);
-            if left >= cost + hold {
+        for (i, slot) in guards.iter().enumerate() {
+            if let Some(cost) = slot.cost {
+                let hold = reserve.filter(|&(at, _)| i < at).map_or(0, |(_, n)| n);
+                if left < cost + hold {
+                    continue;
+                }
                 left -= cost;
-                live.push(guard);
-            } else {
-                all = false;
             }
+            live.push(seat.defending_layer(slot.card, slot.face, site, left));
         }
-        if !replies.contains(&live) {
-            replies.push(live);
+        Reply {
+            guards: live,
+            spent: credits - left,
         }
-        if all {
-            break;
+    };
+    // Ordinarily reserve a specific inner rez. Even when every rez is
+    // affordable, declining the outer ones can leave stronger defenders.
+    let mut replies = vec![quote(None)];
+    for (index, price) in payable.skip(usize::from(!affordable)).take(4) {
+        let reserve = if affordable {
+            if index + 1 == guards.len() {
+                break;
+            }
+            (index + 1, credits)
+        } else {
+            (index, price)
+        };
+        let reply = quote(Some(reserve));
+        if affordable && reply.guards.iter().all(|p| replies[0].guards.contains(p)) {
+            continue;
+        }
+        if !replies.contains(&reply) {
+            replies.push(reply);
         }
     }
     replies

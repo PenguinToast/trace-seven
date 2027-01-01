@@ -111,12 +111,17 @@ fn a_power_break_at_five_is_unavailable_one_strength_lower() {
     play(g, Action::Run("hq".into()));
     reach(g, Window::EncounterIce);
     assert_eq!(strength(g, ice), 8);
-    g.run.as_mut().unwrap().ice_strength.push((ice, -3));
+    g.run
+        .as_mut()
+        .unwrap()
+        .run_effects_mut()
+        .ice_strength
+        .push((ice, -3));
     use_program(g, p);
     play(g, Encounter(Choice::Sub(0)));
     assert_eq!(g.piece(p).unwrap().power, 2);
     assert_eq!(g.run.as_ref().unwrap().subs[0].by, Some(p));
-    g.run.as_mut().unwrap().ice_strength[0].1 -= 1;
+    g.run.as_mut().unwrap().run_effects_mut().ice_strength[0].1 -= 1;
     assert!(choose(g, |o| o["id"] == "d4v1d").is_none());
 }
 
@@ -326,7 +331,12 @@ fn complete_breaks_charge_both_the_breaker_and_takobi_independently() {
             play(g, Action::Run("hq".into()));
             reach(g, Window::EncounterIce);
             let adjustment = 1 - strength(g, ice);
-            g.run.as_mut().unwrap().ice_strength.push((ice, adjustment));
+            g.run
+                .as_mut()
+                .unwrap()
+                .run_effects_mut()
+                .ice_strength
+                .push((ice, adjustment));
             let a = full(g, p).unwrap();
             play(g, a);
             drain(g, take_yes);
@@ -414,7 +424,12 @@ fn bypass_spends_once_per_turn_and_threat_offers_independent_removal() {
             play(g, Action::Run("hq".into()));
             if threat && n == 2 {
                 let base = strength(g, ice);
-                g.run.as_mut().unwrap().ice_strength.push((ice, 7 - base));
+                g.run
+                    .as_mut()
+                    .unwrap()
+                    .run_effects_mut()
+                    .ice_strength
+                    .push((ice, 7 - base));
             }
             for _ in 0..20 {
                 if g.run

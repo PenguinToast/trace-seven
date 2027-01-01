@@ -490,7 +490,9 @@ fn selection_hint(g: &Game, a: &Action, row: &mut Value) {
             }
         }
         Action::Encounter(run::Choice::Root(_) | run::Choice::Archives(_))
-            if g.run.as_ref().is_some_and(|r| r.direct_accesses.is_some()) =>
+            if g.run
+                .as_ref()
+                .is_some_and(|r| r.breach.direct_accesses.is_some()) =>
         {
             return;
         }

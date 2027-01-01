@@ -391,7 +391,7 @@ impl<'a> Budget<'a> {
         let mut restricted = |ice, card: &'a Seen, virus, power| {
             let left = take(ice, card, virus, power);
             if left > 0
-                && let Some(donor) = Seat::virus_donor(card, rig())
+                && let Some(donor) = card.virus_donor(rig())
             {
                 take(ice, donor, left, 0);
             }
@@ -414,7 +414,7 @@ impl<'a> Budget<'a> {
         }
         for (ice, p) in purchased().filter(|(_, p)| p.weaken > 0) {
             let sources = || rig().filter(|p| p.live_text().is_some_and(weakener));
-            let donor = sources().find_map(|p| Seat::virus_donor(p, rig()));
+            let donor = sources().find_map(|p| p.virus_donor(rig()));
             let mut left = p.weaken;
             for holder in sources().chain(donor) {
                 left = take(ice, holder, left, 0);
@@ -1113,7 +1113,7 @@ impl Seat<'_> {
             };
             let stock = Supply {
                 local: piece.counters.virus,
-                donor: Self::virus_donor(piece, rig()).map_or(0, |p| p.counters.virus),
+                donor: piece.virus_donor(rig()).map_or(0, |p| p.counters.virus),
             };
             if weakener(d) {
                 budget.pool.weaken.local += stock.local;
@@ -1196,22 +1196,6 @@ impl Seat<'_> {
             let projected;
             let ice = if layer.rezzed && layer.id.is_some() {
                 layer
-            } else if let Bank::Defense { site, .. } = bank
-                && let Some(id) = layer.print()
-            {
-                // Preserve printed rows on a proposal. Its public strength
-                // includes the server and advancement bonuses.
-                if ordinary
-                    && budget.pool.weaken.available(0) == 0
-                    && !layer
-                        .live_text()
-                        .is_some_and(|d| d.modifiers.contains(&Modifier::BreakWithGrip))
-                    && self.extra_break_price().is_none()
-                {
-                    continue;
-                }
-                projected = self.rez_layer(layer, id, site);
-                &projected
             } else if (removal || grant)
                 && !self.corp()
                 && !layer.rezzed

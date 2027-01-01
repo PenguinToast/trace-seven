@@ -724,6 +724,9 @@ fn wendigo_suppresses_only_the_selected_installed_program_for_this_run() {
     resolve(&mut b);
     let run = b.game.run.as_ref().unwrap();
     for p in &b.game.rig {
-        assert_eq!(run.disabled.contains(&p.uid), p.id.name() == "crypsis");
+        assert_eq!(
+            run.run_effects().disabled.contains(&p.uid),
+            p.id.name() == "crypsis"
+        );
     }
 }

@@ -177,12 +177,13 @@ impl Run {
         // An older breach retained the exempt root and its consumed
         // slot separately. An unpaid slot alone is not an access.
         if self.interrupted.is_none()
-            && self.actual_accesses == 1
-            && self.only_accessed_upgrade.is_none()
-            && let Some((uid, _)) = self.one_other
-            && self.visited.contains(&(uid, breach::Area::Root))
+            && self.run_effects().actual_accesses == 1
+            && self.run_effects().only_accessed_upgrade.is_none()
+            && let Some((uid, _)) = self.breach.one_other
+            && self.breach.visited.contains(&(uid, breach::Area::Root))
         {
-            self.only_accessed_upgrade = self
+            self.run_effects_mut().only_accessed_upgrade = self
+                .run_effects()
                 .lingering
                 .iter()
                 .find_map(|(_, source)| (source.uid == uid).then_some(*source))
@@ -197,7 +198,7 @@ impl Run {
         // Only the resolving run event can spend a use outside the rig.
         // Older saves kept departed tools. Retire those now, before
         // reinstalling the same copy can make a later load ambiguous.
-        self.archive_uses.retain_mut(|owner| {
+        self.breach.archive_uses.retain_mut(|owner| {
             let Some(tool) = rig.iter().find(|p| p.uid == owner.uid()) else {
                 return self.source == Some(owner.uid());
             };
@@ -206,7 +207,10 @@ impl Run {
         });
         // Earlier saves kept the mark reward among once-per-run uses.
         // The earned instruction belongs to the run from now on.
-        self.activated.retain(|&uid| {
+        let Some(effects) = self.active.owned_mut() else {
+            return;
+        };
+        effects.activated.retain(|&uid| {
             if rig.iter().find(|p| p.uid == uid).is_some_and(|p| {
                 trace7_cards::effects(p.id, Event::FirstMarkSuccess).any(|e| {
                     matches!(
@@ -216,7 +220,7 @@ impl Run {
                 })
             }) {
                 if self.phase != Window::RunEnd {
-                    self.successful_end.push(uid);
+                    effects.successful_end.push(uid);
                 }
                 false
             } else {

@@ -154,7 +154,7 @@ fn each_optional_income_or_counter_award_applies_only_the_named_delta_on_accepta
             }
             let subject = hand(&mut b, "pad_campaign");
             start_run(&mut b, "rd");
-            b.game.run.as_mut().unwrap().rd_accessed = 4;
+            b.game.run.as_mut().unwrap().run_effects_mut().rd_accessed = 4;
             let balances = [b.game.corp.credits, b.game.runner.credits];
             b.game
                 .trigger_on(

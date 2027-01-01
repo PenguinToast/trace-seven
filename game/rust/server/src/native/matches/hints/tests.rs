@@ -344,12 +344,15 @@ fn runner_payment_and_strength_use_only_disclosed_run_values() {
     top.id = id("nico_campaign").unwrap();
     let active = top.uid;
     for _ in 0..16 {
-        if game.run.as_ref().and_then(|r| r.access) == Some(active) {
+        if game.run.as_ref().and_then(|r| r.breach.access) == Some(active) {
             break;
         }
         game.apply(Action::Continue).unwrap();
     }
-    assert_eq!(game.run.as_ref().and_then(|r| r.access), Some(active));
+    assert_eq!(
+        game.run.as_ref().and_then(|r| r.breach.access),
+        Some(active)
+    );
     let hints = explain(&view, &game).unwrap();
     assert_eq!(hints["focus"][0]["access"], "trash");
     assert_eq!(hints["focus"][0]["reason"]["args"]["1"], 1);

@@ -218,8 +218,8 @@ mod tests {
         let mut repeated = g.clone();
         let run = repeated.run.as_mut().unwrap();
         let mut saved = serde_json::to_value(&*run).unwrap();
-        saved["encounter_index"] = json!(run.encounters + 1);
-        saved["encounters"] = json!(run.encounters + 1);
+        saved["encounter_index"] = json!(run.run_effects().encounters + 1);
+        saved["encounters"] = json!(run.run_effects().encounters + 1);
         *run = serde_json::from_value(saved).unwrap();
         repeated
     }

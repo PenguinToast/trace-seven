@@ -291,7 +291,7 @@ impl StealCost {
                 }
             };
             if missing {
-                unpaid.push(UnpaidStealCost::LegacyCard);
+                unpaid.push(UnpaidStealCost::Cards(cards));
             }
         }
         (credits || grip || !unpaid.is_empty()).then_some(StealBlock::Cost {

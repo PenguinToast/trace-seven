@@ -221,7 +221,8 @@ impl Strength {
         })?;
         if let Some(r) = &g.run {
             parts.lasting.extend(
-                r.lasting_strength
+                r.run_effects()
+                    .lasting_strength
                     .iter()
                     .filter(|(target, ..)| *target == Source::from(p))
                     .map(|&(_, origin, n)| (origin, n)),

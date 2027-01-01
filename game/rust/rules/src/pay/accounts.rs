@@ -577,7 +577,7 @@ impl RedirectFunding {
 pub(super) fn blocked(g: &Game) -> bool {
     // Each firing keeps its scope through nested instructions and prevention.
     // The parent encounter can belong to a completely different piece of ice.
-    g.active_run().is_some_and(|r| r.no_spend)
+    g.active_run().is_some_and(|r| r.run_effects().no_spend)
         || g.queue.iter().rev().any(|task| {
             matches!(
                 task,

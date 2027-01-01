@@ -131,7 +131,10 @@ fn a_run_cost_can_only_trash_a_program_used_during_that_run() {
         .find(|a1| matches!(a1, Encounter(Choice::Pump { uid, .. }) if *uid == a))
         .unwrap();
     g.apply(pump).unwrap();
-    assert_eq!(g.run.as_ref().unwrap().marked_programs, vec![a]);
+    assert_eq!(
+        g.run.as_ref().unwrap().run_effects().marked_programs,
+        vec![a]
+    );
     events::finish(&mut g).unwrap();
     events::resolve(&mut g, Choice::Order(source)).unwrap();
     g.settle().unwrap();
@@ -354,7 +357,7 @@ fn the_run_source_observes_a_firing_only_after_the_trace_resolves() {
     assert_eq!(g.piece(event).unwrap().power, 0);
     g.apply(Action::Bid(0)).unwrap();
     let mut g = restore(&g);
-    assert!(!active(&g).unwrap().resolved_subroutine);
+    assert!(!active(&g).unwrap().run_effects().resolved_subroutine);
     assert_eq!(g.piece(event).unwrap().power, 0);
     // A late result cannot award the same physical source a counter in a
     // different turn or on a subsequent visit to the same server.
@@ -366,7 +369,7 @@ fn the_run_source_observes_a_firing_only_after_the_trace_resolves() {
             stale.run.as_mut().unwrap().owner = stale.open_attack().unwrap();
         }
         stale.apply(Action::Bid(0)).unwrap();
-        assert!(!active(&stale).unwrap().resolved_subroutine);
+        assert!(!active(&stale).unwrap().run_effects().resolved_subroutine);
         assert_eq!(stale.piece(event).unwrap().power, 0);
     }
     let mut absent = restore(&g);
@@ -374,12 +377,12 @@ fn the_run_source_observes_a_firing_only_after_the_trace_resolves() {
     assert_eq!(card.uid, event);
     absent.runner.discard.push(card);
     absent.apply(Action::Bid(0)).unwrap();
-    assert!(active(&absent).unwrap().resolved_subroutine);
+    assert!(active(&absent).unwrap().run_effects().resolved_subroutine);
     assert_eq!(absent.piece(event).unwrap().power, 0);
     g.begin_recording();
     g.apply(Action::Bid(0)).unwrap();
     assert_eq!(g.piece(event).unwrap().power, 1);
-    assert!(active(&g).unwrap().resolved_subroutine);
+    assert!(active(&g).unwrap().run_effects().resolved_subroutine);
     let gain = g.activity().events.iter().find(|e| matches!(e.fact,
         crate::Occurrence::Counter { card, kind: crate::CounterKind::Power, delta: 1, .. } if card.uid == event
     )).unwrap();
@@ -912,7 +915,13 @@ fn a_single_payment_breaks_exactly_x_rows_and_consumes_one_copy_or_run_limit() {
         if print == "matryoshka" {
             assert!(g.hosted.iter().any(|p| p.host == Some(source) && !p.faceup));
         } else {
-            assert!(active(&g).unwrap().activated.contains(&source));
+            assert!(
+                active(&g)
+                    .unwrap()
+                    .run_effects()
+                    .activated
+                    .contains(&source)
+            );
         }
     }
 }
@@ -1318,7 +1327,7 @@ fn a_negative_strength_breaker_does_not_quote_an_unaffordable_tag_based_gap() {
     let agenda = install(&mut g, "stegodon_mk_iv");
     let scored = g.take(agenda).unwrap();
     g.corp.scored.push(scored);
-    current(&mut g).unwrap().derezzed_ice = true;
+    current(&mut g).unwrap().run_effects_mut().derezzed_ice = true;
     g.side = Runner;
     assert_eq!(strength(&g, ice), Some(i16::MAX));
     assert_eq!(strength(&g, exact), Some(-2));
@@ -1554,8 +1563,8 @@ fn a_paid_hook_follows_a_shifted_exception_but_never_a_later_encounter_even_on_i
         assert!(!shifted.has_paid_exception());
 
         let later = current(&mut pending).unwrap();
-        later.encounters += 1;
-        later.encounter_index = later.encounters;
+        later.run_effects_mut().encounters += 1;
+        later.encounter_index = later.run_effects().encounters;
         let mut pending = restore(&pending);
         pending.apply(bottom.clone()).unwrap();
         assert!(super::plans::broken(&pending).is_empty());

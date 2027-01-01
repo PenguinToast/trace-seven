@@ -55,9 +55,9 @@ pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) ->
             assert!(r.successful);
             r.phase = Window::SelectAccess;
             r.focus = r.source;
-            r.replaced = true;
-            r.direct_accesses = Some(count);
-            r.total = usize::from(count);
+            r.breach.replaced = true;
+            r.breach.direct_accesses = Some(count);
+            r.breach.total = usize::from(count);
             let mut image = json!(r);
             image["remaining"] = json!(count);
             image["choices"] = json!([Choice::Central]);

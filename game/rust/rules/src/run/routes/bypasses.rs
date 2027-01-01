@@ -7,11 +7,11 @@ use super::*;
 /// A different bypass can end this occurrence, but cannot postpone a
 /// first-encounter instruction to the next piece of ice.
 fn run_bypass(g: &Game, ice: Uid) -> Option<Trigger> {
-    let r = g.run.as_ref()?.run_effects();
+    let r = g.run.as_ref()?.effect_owner();
     let source = r.instruction_source(g)?;
     let notes = definition(source.id)?.run_notes;
     let automatic = notes.automatic_bypass(
-        usize::from(r.encounters),
+        usize::from(r.run_effects().encounters),
         g.server(&r.server)
             .and_then(|s| s.ice.first())
             .is_some_and(|p| p.uid == ice),

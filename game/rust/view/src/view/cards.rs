@@ -323,13 +323,13 @@ impl<'a> Board<'a> {
             && let Some(r) = g.active_run()
             && let Some(label) = definition(p.id).and_then(|d| d.run_notes.first_encounter)
         {
-            f["runLimits"] = json!([{"label":label, "used":r.encounters > 0}]);
+            f["runLimits"] = json!([{"label":label, "used":r.run_effects().encounters > 0}]);
         }
         if let Some(r) = g.run.as_ref().filter(|r| r.source == Some(p.uid))
             && let Some(d) = definition(p.id)
             && let Some(label) = d.run_notes.first_stop_price
         {
-            f["runLimits"] = json!([{"label":label,"used":r.stopped_once}]);
+            f["runLimits"] = json!([{"label":label,"used":r.run_effects().stopped_once}]);
         }
         if let Some(r) = g.run.as_ref().filter(|r| r.source == Some(p.uid))
             && let Some(d) = definition(p.id)
@@ -337,7 +337,7 @@ impl<'a> Board<'a> {
         {
             f["runLimits"]=d.run_notes.bypasses.iter().enumerate()
                 .filter(|(_,limit)|g.threat()>=limit.threat)
-                .map(|(index,limit)|json!({"label":limit.label,"used":usize::from(r.encounters)>index})).collect();
+                .map(|(index,limit)|json!({"label":limit.label,"used":usize::from(r.run_effects().encounters)>index})).collect();
         }
         if installed && p.faceup && !g.runner_state.server_uses.is_empty() {
             let blocked: Vec<_> = g.blocked_servers(p.uid).collect();

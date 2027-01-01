@@ -93,7 +93,7 @@ pub(super) fn restore(
             let active = instructions::resume(g, seed, pos, record);
             g = active.trusted_game().clone();
             let r = g.run.as_mut().unwrap();
-            r.total = 1;
+            r.breach.total = 1;
             let mut state = json!(r);
             state["remaining"] = json!(1);
             instructions::open_breach(&mut state);
@@ -118,7 +118,7 @@ pub(super) fn restore(
             super::windows::restore(&mut g, seed, cp, source, id, &record["route"]);
             let r = g.run.as_mut().unwrap();
             r.phase = Window::Access;
-            r.access = Some(source);
+            r.breach.access = Some(source);
             g = instructions::pending(g, seed, vec![Task::CompleteSteal(source)]);
             g.phase = Phase::Action;
             g.side = g.active;

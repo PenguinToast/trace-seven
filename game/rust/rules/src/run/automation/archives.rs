@@ -18,8 +18,8 @@ impl Game {
         // No eligibility or price queries against an unknown title.
         if !p.faceup
             || self.runner_state.access_removal(p.id).is_some()
-            || !r.predictions.is_empty()
-            || r.trash_next_access.is_some()
+            || !r.run_effects().predictions.is_empty()
+            || r.run_effects().trash_next_access.is_some()
             || self.hosts_on_access(p).next().is_some()
             || self.before_archives_access(p.uid).next().is_some()
             || (p.id.card().kind == Kind::Operation
@@ -46,7 +46,10 @@ impl Game {
         if p.id.card().kind == Kind::Agenda {
             let q = self.steal_quote(p);
             if q.payable()
-                || r.free_steals.iter().any(|&(id, _)| id == p.id)
+                || r.run_effects()
+                    .free_steals
+                    .iter()
+                    .any(|&(id, _)| id == p.id)
                 || self.agenda_hosts(p.uid).next().is_some()
                 || observed
             {
@@ -94,7 +97,7 @@ impl Game {
             Some(_) if many => return None,
             // Leave the last public pick open to assign a host or replacement.
             Some(Choice::Archives(uid))
-                if r.continuing_picks
+                if r.breach.continuing_picks
                     && self.corp.discard.iter().any(|p| p.uid == uid && p.faceup) =>
             {
                 return None;

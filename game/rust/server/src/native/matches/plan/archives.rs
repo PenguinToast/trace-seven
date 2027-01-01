@@ -328,7 +328,7 @@ impl Sequence {
         // Once the card has actually been accessed, replacement effects
         // no longer apply. Validate every remaining tool and price against
         // the same signed offer without expecting those expired options.
-        let replacing = g.run.as_ref()?.access != Some(card);
+        let replacing = g.run.as_ref()?.breach.access != Some(card);
         if !replacing {
             p.quoted.tools.retain(|t| !t.replaces());
         }

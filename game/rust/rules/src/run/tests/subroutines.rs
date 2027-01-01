@@ -757,8 +757,8 @@ fn waiting_single_and_ordered_reactions_cannot_follow_the_same_ice_to_a_later_en
         assert_eq!(g.prompt.unwrap().source, g.runner.identity.uid);
         let mut g = restore(&g);
         let run = current(&mut g).unwrap();
-        run.encounters += 1;
-        run.encounter_index = run.encounters;
+        run.run_effects_mut().encounters += 1;
+        run.encounter_index = run.run_effects().encounters;
         let mut g = restore(&g);
         g.apply(Action::Answer(false)).unwrap();
         assert_eq!(active(&g).unwrap().ice, Some(ice));
@@ -1107,7 +1107,7 @@ fn losing_jack_out_survives_the_source_leaving_play() {
     g.apply(Action::Run("hq".into())).unwrap();
     pass(&mut g, Window::Movement);
     let mut g = restore(&g);
-    assert!(active(&g).unwrap().no_jack_out);
+    assert!(active(&g).unwrap().run_effects().no_jack_out);
     pass(&mut g, Window::ApproachIce);
     assert_eq!(active(&g).unwrap().ice, Some(inner));
 }
@@ -1411,14 +1411,14 @@ fn mandatory_archives_install_skips_an_empty_selection_and_recovers_old_prompts(
     g.apply(Action::Run("hq".into())).unwrap();
     pass(&mut g, Window::EncounterIce);
     let mut blocked = restore(&g);
-    current(&mut blocked).unwrap().no_install = true;
+    current(&mut blocked).unwrap().run_effects_mut().no_install = true;
     pass(&mut blocked, Window::Movement);
     assert!(blocked.corp.discard.iter().any(|p| p.uid == uid));
 
     pass(&mut g, Window::Install);
     assert_eq!(g.actions(), [Action::Select(uid)]);
     // An earlier build could stop here even while installation was prohibited.
-    current(&mut g).unwrap().no_install = true;
+    current(&mut g).unwrap().run_effects_mut().no_install = true;
     let mut g = restore(&g);
     assert_eq!(g.actions(), [Encounter(Choice::Decline)]);
     g.apply(Encounter(Choice::Decline)).unwrap();

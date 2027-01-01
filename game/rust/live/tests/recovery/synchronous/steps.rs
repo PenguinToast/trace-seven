@@ -155,7 +155,7 @@ impl Step {
                     super::super::instructions::direct_access(g, target, "deck");
                 }
                 let run = g.run.as_mut().unwrap();
-                run.access = Some(target);
+                run.breach.access = Some(target);
                 run.phase = trace7_rules::run::Window::Access;
                 if matches!(self, Self::RemoveAccess) {
                     // The earlier handoff still owes the once-per-turn use.
@@ -173,7 +173,7 @@ impl Step {
                 let paid = serde_json::from_value(json!({
                     "source":source,"plan":null,
                     "effect":{"Encounter":{"run":null,"owner":owner,"ice":r.ice.unwrap(),
-                        "encounter":r.encounters,"instruction":"SwapAdjacent"}}
+                        "encounter":r.run_effects().encounters,"instruction":"SwapAdjacent"}}
                 }))
                 .unwrap();
                 return vec![Task::PaidActivation(Box::new(paid))];
@@ -349,15 +349,17 @@ impl Step {
                 let id = p.id;
                 let run = g.run.as_mut().unwrap();
                 assert_eq!(run.ice, Some(target));
-                run.ice_boosts.push((handle, id, target, 3));
-                run.ice_strength.push((target, 3));
+                run.run_effects_mut()
+                    .ice_boosts
+                    .push((handle, id, target, 3));
+                run.run_effects_mut().ice_strength.push((target, 3));
                 return vec![];
             }
             Self::PaidHost => {
                 let target = target("t");
                 assert_eq!(progress["payment"], "access");
                 let r = g.run.as_mut().unwrap();
-                r.access = Some(target);
+                r.breach.access = Some(target);
                 // This frozen owner predates installation-bound hosting.
                 return vec![Task::PaidAccessHost {
                     source,

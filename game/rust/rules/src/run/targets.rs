@@ -593,7 +593,7 @@ pub(crate) fn lease_inward(g: &mut Game, source: Uid, target: Uid) -> Result<()>
     if let Some(source) = g.piece(source).map(crate::Source::from)
         && let Some(r) = g.active_run_mut()
     {
-        r.leased.push((source, destination));
+        r.run_effects_mut().leased.push((source, destination));
     }
     if !paid {
         g.rez_free(target)?;
@@ -602,7 +602,7 @@ pub(crate) fn lease_inward(g: &mut Game, source: Uid, target: Uid) -> Result<()>
 }
 
 pub(super) fn release_inward(g: &mut Game) -> Result<()> {
-    let (source, target) = current(g)?.leased.remove(0);
+    let (source, target) = current(g)?.run_effects_mut().leased.remove(0);
     let installed = |g: &Game, saved: crate::Source| {
         g.servers
             .iter()

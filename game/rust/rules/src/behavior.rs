@@ -89,15 +89,14 @@ impl Game {
                 .is_some_and(|r| r.breached_attacked_server()),
             ice_rezzed: self.runner_state.ice_rezzed,
             rd_size: self.corp.deck.len(),
-            rd_accessed: self
-                .run
-                .as_ref()
-                .map_or(0, |r| i16::try_from(r.rd_accessed).unwrap_or(i16::MAX)),
+            rd_accessed: self.run.as_ref().map_or(0, |r| {
+                i16::try_from(r.run_effects().rd_accessed).unwrap_or(i16::MAX)
+            }),
             stole_during_run: self
                 .run
                 .as_ref()
                 .and_then(|r| r.attack())
-                .is_some_and(|r| r.stolen),
+                .is_some_and(|r| r.run_effects().stolen),
             physical_advancement: piece.advancement.max(0) as usize,
             advancement: if event == Event::Scored {
                 piece.scored_advancement
@@ -901,7 +900,7 @@ impl Actions for Resolution<'_> {
                 ClicksLostThisRun => game
                     .run
                     .as_ref()
-                    .map_or(0, |run| usize::from(run.click_lost)),
+                    .map_or(0, |run| usize::from(run.run_effects().click_lost)),
                 ClickGainsDuringRuns => usize::from(game.run_click_gains()),
                 EncounteredRezCost => {
                     return game

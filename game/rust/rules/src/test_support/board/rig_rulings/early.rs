@@ -22,7 +22,7 @@ fn carnivore_commits_both_cards_before_loup_draws_and_respects_ansel() {
         });
         approach(&mut g, "rd");
         // The restriction is applied by Ansel's final subroutine.
-        g.run.as_mut().unwrap().locked = true;
+        g.run.as_mut().unwrap().run_effects_mut().locked = true;
         drive(&mut g, |g| at(g, Window::Access), |_, _| None);
         assert!(g.actions().contains(&pay), "{name}");
         let quote = view::action(&g, &pay);

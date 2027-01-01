@@ -464,6 +464,82 @@ fn a_discard_only_activation_cannot_turn_into_a_trash_with_the_same_tool() {
 }
 
 #[test]
+fn card_prices_bind_the_zone_and_count_while_old_selectors_keep_their_original_bytes() {
+    // Frozen access/v1 selectors from the previous recorder. Its localizable
+    // labels are inputs only for reading those existing commands.
+    for (print, cost, label, old, changed) in [
+        (
+            "sds_drone_deployment",
+            json!({"kind":"trashInstalledProgram"}),
+            "trash 1 installed program",
+            "8ad7c0d9d3560c1820bd78f4c1fba485",
+            json!({"kind":"trashGrip"}),
+        ),
+        (
+            "reboot_mindmap_optimization",
+            json!({"kind":"trashGrip"}),
+            "Trash a card from the grip",
+            "d208d434dc38b1aa00ca3b8058cb3719",
+            json!({"kind":"trashInstalledProgram"}),
+        ),
+        (
+            "degree_mill",
+            json!({"kind":"shuffleInstalled","count":2}),
+            "Shuffle 2 installed cards into the stack",
+            "fc7104615d5ec83618248daccc956a86",
+            json!({"kind":"shuffleInstalled","count":1}),
+        ),
+    ] {
+        let game = ManualMatch::from_puzzle(&json!({
+            "id":"quoted","target":{"kind":"points"},"side":"runner","clicks":3,
+            "corp":{"identity":"the_syndicate_profit_over_principle","deck":[print],"credits":0},
+            "runner":{"identity":"the_catalyst_convention_breaker","credits":5,"hand":["diesel","sure_gamble"]},
+            "rig":["mimic","akamatsu_mem_chip"],
+            "servers":[{"id":"rd","root":[{"id":"daniela_jorge_inacio","rezzed":false}]}]
+        })).unwrap();
+        let central = Action::Encounter(RunChoice::Central);
+        let mut game = reach(game, |a| a == &central);
+        let i = game
+            .menu(Runner)
+            .iter()
+            .position(|a| a == &central)
+            .unwrap();
+        game.apply(Runner, game.revision(), i).unwrap();
+        let steal = Action::Encounter(RunChoice::Steal);
+        let game = reach(game, |a| a == &steal);
+        let current = record(&game, |a| a == &steal);
+        assert_eq!(current["accessCost"]["requirement"], cost);
+        assert!(!current.to_string().contains(label));
+        let mut legacy = current.clone();
+        legacy["accessCost"]["requirement"] = json!({"key":label});
+        legacy["variant"] = json!(old);
+        for command in [&legacy, &current] {
+            let reopened = restore(&game);
+            let choice = read(command.clone()).selection(&reopened).unwrap();
+            assert_eq!(choice.action(), &steal);
+            let replay = super::super::played_move(
+                &reopened,
+                &reopened.view(Runner).unwrap(),
+                command,
+                &choice,
+            )
+            .unwrap();
+            assert_eq!(replay["accessCost"]["requirement"], json!({"key":label}));
+        }
+        let mut mixed = current.clone();
+        mixed["accessCost"]["requirement"]["key"] = json!(label);
+        assert!(serde_json::from_value::<Step>(mixed).is_err());
+        let mut stale = current;
+        stale["accessCost"]["requirement"] = changed;
+        assert!(read(stale.clone()).selection(&game).is_err());
+        stale.as_object_mut().unwrap().remove("variant");
+        assert!(read(stale).selection(&game).is_err());
+        legacy["accessCost"]["requirement"] = json!({"key":"future translation"});
+        assert!(serde_json::from_value::<Step>(legacy).is_err());
+    }
+}
+
+#[test]
 fn adding_or_losing_an_extra_cost_expires_a_steal_even_with_the_same_credit_total() {
     let position = |rezzed| {
         let game = ManualMatch::from_puzzle(&json!({

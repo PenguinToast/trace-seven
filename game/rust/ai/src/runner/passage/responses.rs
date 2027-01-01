@@ -297,19 +297,19 @@ impl<'a> Route<'a> {
             next.advance(ice);
             return vec![next];
         }
-        let revealed;
-        let layer = if ice.rezzed {
-            ice
+        let id = if ice.rezzed {
+            ice.print().expect("visible rezzed defender")
         } else {
-            let id = next
-                .exposed
+            next.exposed
                 .iter()
                 .find(|(i, _)| *i + 1 == self.ahead)
                 .unwrap()
-                .1;
-            revealed = self.actor.paid_layer(ice, id, self.site, next.left.corp);
-            &revealed
+                .1
         };
+        let defender = self
+            .actor
+            .defending_layer(ice, id, self.site, next.left.corp);
+        let layer = defender.as_ref();
         let entry = next
             .encounter_tags
             .enter(self.actor, &self.site.id, layer, self.via);

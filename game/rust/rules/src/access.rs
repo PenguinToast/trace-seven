@@ -352,7 +352,7 @@ fn smart_timing_can_skip_an_empty_ambush_but_cannot_withdraw_a_saved_offer() {
     smart.manual_windows[Corp as usize] = false;
     breach(&mut smart, "remote1");
     assert!(smart.prompt.is_none());
-    assert_eq!(smart.run.unwrap().access, Some(uid));
+    assert_eq!(smart.run.unwrap().breach.access, Some(uid));
 
     breach(&mut g, "remote1");
     assert_eq!(g.side, Corp);
@@ -365,7 +365,7 @@ fn smart_timing_can_skip_an_empty_ambush_but_cannot_withdraw_a_saved_offer() {
     paid.apply(Action::Answer(true)).unwrap();
     assert_eq!((paid.corp.credits, paid.runner.core), (2, 0));
     resumed.apply(Action::Answer(false)).unwrap();
-    assert_eq!(resumed.run.unwrap().access, Some(uid));
+    assert_eq!(resumed.run.unwrap().breach.access, Some(uid));
     assert_eq!(resumed.corp.credits, 5);
 }
 
@@ -381,6 +381,6 @@ fn declining_a_paid_ambush_keeps_the_same_access_and_costs_nothing() {
     assert_eq!((no.corp.credits, no.runner.core), (5, 0));
     for game in [g, no] {
         assert_eq!(game.side, Runner);
-        assert_eq!(game.run.unwrap().access, Some(uid));
+        assert_eq!(game.run.unwrap().breach.access, Some(uid));
     }
 }

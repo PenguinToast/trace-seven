@@ -121,7 +121,10 @@ impl Game {
             && let Some(next) = run.spec.follow_up
             && let Some(source) = self.piece(prompt.source)
         {
-            let bypass = run.last_encountered.filter(|_| next.bypass_last);
+            let bypass = run
+                .run_effects()
+                .last_encountered
+                .filter(|_| next.bypass_last);
             return Contract::FollowUp(binding, Source::from(source), next, bypass, source.credits);
         }
         if let Some(run) = &self.run
@@ -209,7 +212,13 @@ impl Game {
     pub fn decision_scope(&self) -> impl Serialize + '_ {
         let run = self.run.as_ref().map(|r| {
             (
-                &r.server, r.phase, r.position, r.source, r.ice, r.focus, r.access,
+                &r.server,
+                r.phase,
+                r.position,
+                r.source,
+                r.ice,
+                r.focus,
+                r.breach.access,
             )
         });
         let pending = self
@@ -377,7 +386,7 @@ impl Game {
         } else {
             None
         };
-        let steal = self.steal_terms(action);
+        let steal = self.steal_contract(action);
         let mut click = self.click_terms(action);
         if let Some((old, _)) = self.historical_copy(action) {
             click.price.priority = old;

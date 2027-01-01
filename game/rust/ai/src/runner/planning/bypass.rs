@@ -101,9 +101,10 @@ impl BypassPlan {
         }
         // The Corp knows its planned rez. The Runner may not substitute
         // a printed estimate when the strength is hidden.
-        let strength = match ice.strength {
-            None if self.project_rez => seat.guard_strength(ice, site),
-            known => known,
+        let strength = if self.project_rez && !ice.rezzed {
+            seat.guard_strength(ice, site)
+        } else {
+            ice.strength
         };
         let mut next = Vec::new();
         let mut paid = false;

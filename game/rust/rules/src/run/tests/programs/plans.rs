@@ -670,7 +670,11 @@ fn a_payment_interrupt_invalidates_only_the_extra_break_target() {
         for remove in [false, true] {
             let mut resumed = restore(&paid);
             if remove {
-                current(&mut resumed).unwrap().grants.clear();
+                current(&mut resumed)
+                    .unwrap()
+                    .run_effects_mut()
+                    .grants
+                    .clear();
                 crate::run::encounter::refresh_rows(&mut resumed).unwrap();
             }
             decline_damage(&mut resumed);

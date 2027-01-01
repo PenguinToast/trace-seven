@@ -343,12 +343,12 @@ pub(super) fn resume(
         } else {
             run::Window::Access
         };
-        r.total = record["total"].as_u64().unwrap_or(1) as usize;
-        r.index = usize::from(target.is_some());
-        r.access = target;
+        r.breach.total = record["total"].as_u64().unwrap_or(1) as usize;
+        r.breach.index = usize::from(target.is_some());
+        r.breach.access = target;
         let mut image = json!(r);
         super::instructions::open_breach(&mut image);
-        image["remaining"] = json!(r.total - r.index);
+        image["remaining"] = json!(r.breach.total - r.breach.index);
         if tag == "hq" {
             image["hq_selector"] = json!(source)
         }

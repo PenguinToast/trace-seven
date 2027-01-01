@@ -130,7 +130,7 @@ fn reduced_hq_points_are_public_without_disclosing_the_other_copy() {
     let hidden = g.uid(g.corp.hand[0].uid);
     let target = g.corp.hand[1].uid;
     trace7_rules::run::start(&mut g, "hq", None, trace7_live::manual::cards::Run::ANY).unwrap();
-    g.run.as_mut().unwrap().first_hq = Some(target);
+    g.run.as_mut().unwrap().breach.first_hq = Some(target);
     g.generation = 0;
     t = Table::new(ManualMatch::opened(g));
     t.step(Action::Encounter(RunChoice::Steal));

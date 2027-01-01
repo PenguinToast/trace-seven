@@ -352,7 +352,7 @@ fn nested_hq_access_quotes_and_debits_the_suspended_attack_across_restore() {
         let mut g = restore(&g);
         let access = g.run.as_ref().unwrap();
         assert!(access.is_interruption());
-        assert_eq!(access.access, Some(uid));
+        assert_eq!(access.breach.access, Some(uid));
         assert_eq!(access.credits, 0);
         assert_eq!(
             accounts(&g, Purpose::Trash)
@@ -363,7 +363,7 @@ fn nested_hq_access_quotes_and_debits_the_suspended_attack_across_restore() {
         assert_eq!(access.displayed().displayed_credits(&g), trash(&g));
         let action = Action::Encounter(run::Choice::Trash(4));
         let mut blocked = g.clone();
-        blocked.active_run_mut().unwrap().no_spend = true;
+        blocked.active_run_mut().unwrap().run_effects_mut().no_spend = true;
         assert_eq!(trash(&blocked), 0);
         assert!(!blocked.actions().contains(&action));
         g.apply(action).unwrap();

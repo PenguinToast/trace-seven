@@ -154,7 +154,7 @@ fn prevented_trash_does_not_restore_an_access_ability() {
     let root = remote(&mut g, "remote1", &[("urtica_cipher", false)])[0];
     activate(&mut g, uid);
     choose_remote(&mut g);
-    current(&mut g).unwrap().locked = true;
+    current(&mut g).unwrap().run_effects_mut().locked = true;
     let mut g = restore(&g);
     let grip = g.runner.hand.len();
     pass(&mut g, Window::Access);

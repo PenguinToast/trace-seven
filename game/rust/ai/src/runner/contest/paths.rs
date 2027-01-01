@@ -127,12 +127,11 @@ impl Seat<'_> {
         live: Option<i64>,
         offer: impl Fn(&Approach) -> f64,
     ) -> Option<(f64, f64, Option<usize>)> {
-        let hidden = assignments(self, site, &self.available_guards(), limit);
+        let hidden = assignments(site, &self.available_guards(), limit);
         if hidden.is_empty() {
             return None;
         }
-        let known = defense::remembered(self, site);
-        let worlds = defense::worlds(site, &hidden, &known, self.opening_bank(), attack.tax);
+        let worlds = defense::worlds(self, site, &hidden, self.opening_bank(), attack.tax);
         let choices = self.commitments(attack.entry.setup, live);
         choices
             .iter()
@@ -161,7 +160,7 @@ impl Seat<'_> {
                             let score = self
                                 .approach_cost(
                                     &site.id,
-                                    reply.iter().copied().rev(),
+                                    reply.guards.iter().map(|p| p.as_ref()).rev(),
                                     attack.budget,
                                     attack.grip,
                                     attack.tax,
@@ -171,14 +170,7 @@ impl Seat<'_> {
                                 .map(|mut path| {
                                     // Money paid to reveal a layer cannot
                                     // also fund a hidden upgrade at arrival.
-                                    let paid = reply
-                                        .iter()
-                                        .filter(|p| {
-                                            site.ice.iter().any(|q| q.uid == p.uid && !q.rezzed)
-                                        })
-                                        .map(|p| (defense::fee(p) + attack.tax).max(0))
-                                        .sum::<i64>();
-                                    path.corp_credits = (path.corp_credits - paid).max(0);
+                                    path.corp_credits = (path.corp_credits - reply.spent).max(0);
                                     offer(&path)
                                 });
                             if worlds.len() > 1 {

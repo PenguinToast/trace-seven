@@ -528,7 +528,7 @@ fn only_a_stealth_run_event_can_fund_a_stealth_pump_after_restore() {
             assert_eq!(credit(&next, mantle), from_event);
             assert_eq!(next.runner.credits, pool);
             assert_eq!(next.run.as_ref().unwrap().credits, 1);
-            assert!(next.run.as_ref().unwrap().spent_stealth);
+            assert!(next.run.as_ref().unwrap().run_effects().spent_stealth);
             assert_eq!(next.runner_state.installed_spend, from_event == 0);
             assert_eq!(run::strength(&next, breaker), Some(strength + 3));
         }

@@ -213,14 +213,7 @@ impl Trigger {
                     return Err(INVALID);
                 }
                 return g.with_source(crate::Cause::CardOnly(source), |g| {
-                    if let crate::run::AccessGrant::Breach(_, request) = grant {
-                        return request.open(g, source);
-                    }
-                    let target = self.target.ok_or(INVALID)?;
-                    if g.accessed_card() != Some(target) {
-                        return Err(INVALID);
-                    }
-                    grant.resolve(g, source.uid, target)
+                    grant.resolve(g, source, self.target)
                 });
             }
             if let Some(Delayed {
@@ -813,7 +806,9 @@ pub(crate) fn notify_on(g: &mut Game, event: Event, subject: Option<Uid>) -> Res
 pub(crate) fn encounter_triggers(g: &Game, ice: Option<Uid>) -> Vec<Trigger> {
     let mut pending = Vec::new();
     let run = g.run.as_ref();
-    let first = g.active_run().is_some_and(|r| r.encounters == 1);
+    let first = g
+        .active_run()
+        .is_some_and(|r| r.run_effects().encounters == 1);
     let after_rez = run.is_some_and(|r| ice.is_some_and(|id| r.rezzed_on_approach.contains(&id)));
     for p in active(g) {
         if ice.is_some() && p.host == ice {
@@ -885,7 +880,7 @@ pub(super) fn full_break(g: &mut Game, source: Option<Uid>, first_host: Option<U
     let mut pending = Vec::new();
     if let Some(r) = &g.run
         && !r.break_history().matched_break
-        && let Some(event) = r.run_effects().source.and_then(|id| g.piece(id))
+        && let Some(event) = r.effect_owner().source.and_then(|id| g.piece(id))
         && let Some(class) =
             crate::definition(event.id).and_then(|d| d.run_notes.first_matching_break)
         && let Some(ice) = r.ice.and_then(|id| g.piece(id))
@@ -1626,13 +1621,13 @@ fn installable(g: &Game, p: &Piece, hardware_or_resource: bool) -> bool {
 
 pub(super) fn access_credits(g: &mut Game, source: Uid) -> Result<()> {
     let Some(run) = &g.run else { return Ok(()) };
-    if run.actual_accesses == 0
+    if run.run_effects().actual_accesses == 0
         || !matches!(run.server.as_str(), "hq" | "rd")
         || g.piece(source).is_none_or(|p| p.used == Some(g.serial))
     {
         return Ok(());
     }
-    let amount = i16::try_from(run.actual_accesses).map_err(|_| INVALID)?;
+    let amount = i16::try_from(run.run_effects().actual_accesses).map_err(|_| INVALID)?;
     interrupt(g, Pending::AccessCredits { source, amount })
 }
 

@@ -171,7 +171,11 @@ fn enhanced_vision_reveals_a_copy_but_does_not_leave_hq_visible_during_access() 
     b.run("hq");
     until(&mut b, &[], |b| {
         shown |= revealed(b, a) || revealed(b, c);
-        if b.game.run.as_ref().is_some_and(|r| r.access.is_some()) {
+        if b.game
+            .run
+            .as_ref()
+            .is_some_and(|r| r.breach.access.is_some())
+        {
             accessed = true;
             let view = crate::view::view(&b.game, Runner, &b.game.actions());
             assert_eq!(
@@ -277,7 +281,11 @@ fn mobius_pays_at_the_second_success_before_the_second_access() {
     let post = 30 - cost(&b, event);
     let mut cash = vec![];
     until(&mut b, &[Branch(true), Answer(true)], |b| {
-        if b.game.run.as_ref().is_some_and(|r| r.access.is_some()) {
+        if b.game
+            .run
+            .as_ref()
+            .is_some_and(|r| r.breach.access.is_some())
+        {
             cash.push(b.game.runner.credits);
         }
         done(b)

@@ -139,6 +139,7 @@ fn bypasses_leave_the_source_and_every_cost_untouched_when_declined() {
                 g.run
                     .as_mut()
                     .unwrap()
+                    .run_effects_mut()
                     .run_types
                     .push((ice, "observer".into()));
             }

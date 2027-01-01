@@ -41,7 +41,7 @@ impl Upgrade {
 fn activate(
     replies: &mut Vec<Reply>,
     price: i64,
-    mut update: impl FnMut(&mut Reply),
+    mut update: impl FnMut(&mut Reply) -> Option<()>,
 ) -> Option<()> {
     let len = replies.len();
     for i in 0..len {
@@ -51,7 +51,7 @@ fn activate(
             continue;
         }
         reply.bank -= cost;
-        update(&mut reply);
+        update(&mut reply)?;
         if replies.len() == MAX_REPLIES {
             return None;
         }
@@ -122,27 +122,22 @@ impl Seat<'_> {
         }
         opening.passage.credits += tolls::passing(site) * site.ice.len() as i64;
         let mut replies = vec![opening];
-        for guard in &site.ice {
+        for guard in site.ice.iter().rev() {
             let id = guard.print()?;
-            let potential;
-            let layer = if guard.rezzed {
-                guard
-            } else {
-                potential = self.rez_layer(guard, id, site);
-                &potential
-            };
-            if !guard.rezzed && layer.subs.is_empty() && !layer.suppressed {
-                return None;
-            }
-            let pass = self.cross_layer(layer, tool, site.ice.len() > 1)?;
             let pay = |r: &mut Reply| {
+                let layer = self.defending_layer(guard, id, site, r.bank);
+                if !guard.rezzed && layer.subs.is_empty() && !layer.suppressed {
+                    return None;
+                }
+                let pass = self.cross_layer(&layer, tool, site.ice.len() > 1)?;
                 r.passage.credits += pass.credits;
                 r.passage.clicks += pass.clicks;
                 r.passage.cards += pass.cards;
+                Some(())
             };
             if guard.rezzed {
                 for r in &mut replies {
-                    pay(r);
+                    pay(r)?;
                 }
             } else {
                 let price = guard.rez_cost.or_else(|| id.card().cost.map(i64::from))?;
@@ -159,6 +154,7 @@ impl Seat<'_> {
                 r.bonus += u.bonus;
                 r.trace += u.trace;
                 r.tax.add(id);
+                Some(())
             })?;
         }
         let mut required = Spend::default();

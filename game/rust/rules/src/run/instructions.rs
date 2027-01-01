@@ -32,11 +32,11 @@ fn matches(g: &Game, uid: Uid) -> impl Iterator<Item = Uid> + '_ {
 pub(super) fn matching_offer(g: &Game, target: Uid) -> Option<Uid> {
     let r = g.run.as_ref()?;
     let source = r.source?;
-    if r.single_access
+    if r.breach.single_access
         || !r.successful
         || r.breach_server() != "archives"
         || r.visited(target, super::breach::Area::Discard)
-        || r.archive_uses.contains(&CardBinding::Copy(source))
+        || r.breach.archive_uses.contains(&CardBinding::Copy(source))
         || g.declined_in_archives(source, target)
     {
         return None;
@@ -156,7 +156,7 @@ pub(crate) fn start(g: &mut Game, source: Uid, rule: Rule) -> Result<()> {
             g.trash_installed(Some(Runner), uid)?
         }
         RecoverInstead if !g.runner.discard.is_empty() && !g.heap_locked() => {
-            let count = active(g)?.remaining;
+            let count = active(g)?.breach.remaining;
             if count > 0 {
                 return ask(g, source, RecoverCount(count));
             }
@@ -373,8 +373,10 @@ pub(crate) fn apply(g: &mut Game, source: Uid, rule: Rule, action: Action) -> Re
             if matches(g, target).any(|ice| ice == uid) =>
         {
             let r = current(g)?;
-            r.archive_uses.push(CardBinding::Copy(source));
-            r.visited.push((target, super::breach::Area::Discard));
+            r.breach.archive_uses.push(CardBinding::Copy(source));
+            r.breach
+                .visited
+                .push((target, super::breach::Area::Discard));
             g.trash_by(Runner, uid)
         }
         (Protect { target, cost }, Action::Answer(answer)) => {
@@ -399,7 +401,7 @@ pub(crate) fn apply(g: &mut Game, source: Uid, rule: Rule, action: Action) -> Re
             finish_cost(g, source, target)
         }
         (RecoverCount(count), Action::Answer(true)) => {
-            current(g)?.remaining = 0;
+            current(g)?.breach.remaining = 0;
             ask(g, source, PickFromHeap(count.min(g.runner.discard.len())))
         }
         (PickFromHeap(count), Action::Select(uid)) => {
@@ -438,14 +440,16 @@ pub(super) fn remove(g: &mut Game, uid: Uid) -> Result<()> {
 }
 
 pub(super) fn accessed(g: &mut Game, uid: Uid) -> Option<crate::runner::Trigger> {
-    let attack = g.active_run().filter(|r| !r.claimed_nonagenda)?;
+    let attack = g
+        .active_run()
+        .filter(|r| !r.run_effects().claimed_nonagenda)?;
     let source = g.piece(attack.source?)?;
     let reaction = |event| crate::runner::Trigger::new(g, source, event, Some(uid));
     let trigger = (attack.successful && !super::central(&attack.server))
         .then(|| reaction(Event::OwnFirstRemoteNonAgenda))
         .flatten()
         .or_else(|| reaction(Event::OwnFirstNonAgenda))?;
-    g.active_run_mut()?.claimed_nonagenda = true;
+    g.active_run_mut()?.run_effects_mut().claimed_nonagenda = true;
     Some(trigger)
 }
 
@@ -491,10 +495,10 @@ pub(crate) fn access_in_hand(g: &mut Game, uid: Uid) -> Result<()> {
     if !g.may_access_central() || !g.corp.hand.iter().any(|p| p.uid == uid) {
         return Ok(());
     }
-    super::interrupt(g, "hq", true, true)?;
+    super::interrupt(g, "hq", true, crate::run::Relation::for_access(g))?;
     let run = current(g)?;
-    run.single_access = true;
-    run.total = 1;
+    run.breach.single_access = true;
+    run.breach.total = 1;
     super::breach::enter_slot(g, super::Choice::Central, uid)
 }
 

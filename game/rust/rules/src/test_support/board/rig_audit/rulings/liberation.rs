@@ -368,7 +368,7 @@ fn a_runner_unable_to_spend_gets_one_zero_bid_option_and_a_psi_result() {
     live(&mut b, "adrian_seis", "hq");
     complete(&mut b, &[]);
     run::start(&mut b.game, "hq", None, trace7_cards::Run::ANY).unwrap();
-    b.game.run.as_mut().unwrap().no_spend = true;
+    b.game.run.as_mut().unwrap().run_effects_mut().no_spend = true;
     settle(&mut b);
     let mut result = false;
     let mut bid = false;

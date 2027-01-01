@@ -78,7 +78,7 @@ impl Question {
                 assert_eq!(cards.len(), usize::from(n).min(game.corp.hand.len()));
                 stack.push(Task::finish_breach(&game).unwrap());
                 let mut g = pending(game, seed, stack);
-                g.run.as_mut().unwrap().replaced = true;
+                g.run.as_mut().unwrap().breach.replaced = true;
                 for node in cards {
                     let uid = super::continuations::physical_copy(cp, node);
                     assert!(g.corp.hand.iter().any(|p| p.uid == uid));

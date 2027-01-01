@@ -71,7 +71,7 @@ impl Question<'_> {
             let run = g.run.as_mut().unwrap();
             assert_eq!(run.phase, Window::Success);
             assert_eq!(run.source, Some(source));
-            run.replaced = true;
+            run.breach.replaced = true;
         }
         if spec["endBreach"] == true || instruction == "reveal" {
             stack.push(Task::finish_breach(g).unwrap());

@@ -159,7 +159,7 @@ pub(super) fn protection(
     } else {
         let (kind, amount) = hit(saved);
         if stage.parent == Some(Parent::Access) {
-            let target = g.run.as_ref().unwrap().access.unwrap();
+            let target = g.run.as_ref().unwrap().breach.access.unwrap();
             let effect = Effect::Damage(kind, amount.try_into().unwrap());
             let task = Task::Apply {
                 owner: Side::Corp,

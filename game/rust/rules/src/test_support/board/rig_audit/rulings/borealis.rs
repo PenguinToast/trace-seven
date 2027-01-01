@@ -251,6 +251,7 @@ fn the_hidden_blocked_agenda_is_trashed_before_a_bank_job_can_replace_the_breach
             .run
             .as_mut()
             .unwrap()
+            .run_effects_mut()
             .protected_prints
             .push((id, blocker));
         let mut trashed = false;

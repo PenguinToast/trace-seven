@@ -21,6 +21,10 @@ impl BreakLock {
 }
 
 impl Run {
+    pub fn prevent_breaks(&mut self, lock: BreakLock) {
+        self.run_effects_mut().break_locks.push(lock);
+    }
+
     pub fn break_lock(&self, uid: Uid) -> Option<Source> {
         self.run_effects()
             .break_locks
@@ -188,6 +192,7 @@ impl Game {
             cap = cap.min(limit);
         }
         let budget = run
+            .run_effects()
             .grip_fee
             .and_then(|(_, n)| self.runner.hand.len().checked_div(usize::from(n)))
             .unwrap_or(usize::MAX);

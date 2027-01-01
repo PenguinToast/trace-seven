@@ -371,7 +371,7 @@ fn jesminder_prevents_the_first_tag_from_a_winning_hunter_trace() {
     through(&mut b, |b| b.game.actions().contains(&Action::Bid(0)));
     exact(&mut b, Action::Bid(0));
     exact(&mut b, Action::Bid(0));
-    assert!(b.game.run.as_ref().unwrap().tag_attempted);
+    assert!(b.game.run.as_ref().unwrap().run_effects().tag_attempted);
     assert_eq!(b.game.runner.tags, 0);
 }
 

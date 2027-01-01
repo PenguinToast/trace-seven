@@ -446,7 +446,7 @@ impl Seat<'_> {
         max_bank: i64,
     ) -> Vec<Kit<'a>> {
         let site = &self.view.servers[index];
-        let worlds = assignments(self, site, pool, 6);
+        let worlds = assignments(site, pool, 6);
         if worlds.is_empty() {
             return vec![];
         }
@@ -460,8 +460,7 @@ impl Seat<'_> {
             } else {
                 0
             };
-        let known = defense::remembered(self, site);
-        let worlds = defense::worlds(site, &worlds, &known, bank, 0);
+        let worlds = defense::worlds(self, site, &worlds, bank, 0);
         let mut result = Vec::new();
         let mut quotes = Vec::<BreakQuotes>::new();
         let mut kits = vec![Vec::new()];
@@ -551,7 +550,8 @@ impl Seat<'_> {
                         }
                         let mut pass_hit = false;
                         let mut tags = routes::EncounterTags::default();
-                        for &guard in reply {
+                        for guard in &reply.guards {
+                            let guard = guard.as_ref();
                             remaining -= self.pass_loss(tolls::layer_damage(guard), &mut pass_hit);
                             let Some(entry) = tags.enter(self, &site.id, guard, None) else {
                                 projected.clicks = 4;
@@ -696,18 +696,12 @@ impl Seat<'_> {
 /// Use a common sample for every proposed set of tools. Remove copies as
 /// they are assigned so one unseen guard cannot occupy two layers.
 pub(in crate::runner) fn assignments(
-    seat: &Seat<'_>,
     site: &Server,
     pool: &List,
     limit: usize,
-) -> Vec<(Vec<Seen>, f64)> {
-    let hidden = site
-        .ice
-        .iter()
-        .rev()
-        .filter(|p| p.print().is_none())
-        .collect::<Vec<_>>();
-    if hidden.is_empty() {
+) -> Vec<(Vec<PrintId>, f64)> {
+    let hidden = site.ice.iter().filter(|p| p.print().is_none()).count();
+    if hidden == 0 {
         return vec![(vec![], 1.)];
     }
     let mut ids = pool
@@ -716,35 +710,13 @@ pub(in crate::runner) fn assignments(
         .collect::<Vec<_>>();
     ids.sort_unstable_by_key(|(id, _)| id.name());
     let count = ids.iter().map(|(_, n)| n).sum::<usize>();
-    if hidden.len() > 5 || count < hidden.len() {
+    if hidden > 5 || count < hidden {
         return vec![];
     }
-    if hidden.len() == 1 && ids.len() <= limit {
-        return ids
-            .into_iter()
-            .map(|(id, n)| {
-                (
-                    vec![seat.rez_layer(hidden[0], id, site)],
-                    n as f64 / count as f64,
-                )
-            })
-            .collect();
-    }
-    if hidden.len() > 1
-        && ids.len() <= limit
-        && let Some(layouts) = defense::exact_layouts(&mut ids, count, hidden.len(), limit)
+    if ids.len() <= limit
+        && let Some(layouts) = defense::exact_layouts(&mut ids, count, hidden, limit)
     {
-        return layouts
-            .into_iter()
-            .map(|(layout, chance)| {
-                let guards = hidden
-                    .iter()
-                    .zip(layout)
-                    .map(|(layer, id)| seat.rez_layer(layer, id, site))
-                    .collect();
-                (guards, chance)
-            })
-            .collect();
+        return layouts;
     }
     let stride = [
         1. / limit as f64,
@@ -756,13 +728,13 @@ pub(in crate::runner) fn assignments(
     (0..limit)
         .map(|i| {
             let mut left = ids.clone();
-            let mut picks = Vec::with_capacity(hidden.len());
-            for (j, layer) in hidden.iter().enumerate() {
-                let quantile = ((i as f64 + 0.5) * stride[j]).fract();
+            let mut picks = Vec::with_capacity(hidden);
+            for (j, step) in stride.iter().take(hidden).enumerate() {
+                let quantile = ((i as f64 + 0.5) * step).fract();
                 let mut draw = (quantile * (count - j) as f64) as usize;
                 for (id, n) in &mut left {
                     if draw < *n {
-                        picks.push(seat.rez_layer(layer, *id, site));
+                        picks.push(*id);
                         *n -= 1;
                         break;
                     }
@@ -840,6 +812,79 @@ mod tests {
     }
 
     #[test]
+    fn a_layout_commits_faces_while_each_reply_prices_its_own_rezzes() {
+        let pool = id("reboot_dark_pool").unwrap();
+        let mut v = position(Runner, "action");
+        v.corp.credits = 13;
+        let memory = Memory::default();
+        let seat = Seat::new(&v, &memory, Context::default());
+        for known in [false, true] {
+            let site = Server {
+                id: "hq".into(),
+                ice: vec![
+                    Seen {
+                        uid: "inner".into(),
+                        seen_id: known.then_some(pool),
+                        ..Default::default()
+                    },
+                    Seen {
+                        uid: "outer".into(),
+                        seen_id: Some(id("ice_wall").unwrap()),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            };
+            let layouts = assignments(&site, &List::from([(pool, 1)]), 6);
+            let worlds = defense::worlds(&seat, &site, &layouts, 13, 0);
+            assert_eq!(worlds.len(), 1);
+            let quotes: Vec<_> = worlds[0]
+                .replies
+                .iter()
+                .map(|r| {
+                    let inner = r.guards.last().unwrap();
+                    assert_eq!(inner.id, Some(pool));
+                    (r.spent, inner.strength)
+                })
+                .collect();
+            // 13 - 1 - 3 leaves nine. Declining Ice Wall leaves ten.
+            assert_eq!(quotes, [(4, Some(2)), (3, Some(3))]);
+            let taxed = defense::worlds(&seat, &site, &layouts, 13, 1);
+            assert_eq!(taxed[0].replies[0].spent, 6);
+            assert_eq!(taxed[0].replies[0].guards.last().unwrap().strength, Some(2));
+            assert_eq!(site.ice[0].id, None);
+            assert_eq!(site.ice[0].seen_id.is_some(), known);
+        }
+    }
+
+    #[test]
+    fn spending_updates_public_credit_bonuses_without_losing_other_live_strength() {
+        let mut v = position(Runner, "action");
+        v.corp.credits = 10;
+        let mut live = active("reboot_dark_pool");
+        live.strength = Some(7); // printed two, one from pool, two from Sandburg, two temporary
+        live.temporary_strength = 2;
+        v.servers.push(Server {
+            id: "hq".into(),
+            root: vec![Seen {
+                id: Some(id("sandburg").unwrap()),
+                rezzed: true,
+                ..Default::default()
+            }],
+            ice: vec![live],
+            ..Default::default()
+        });
+        let memory = Memory::default();
+        let seat = Seat::new(&v, &memory, Context::default());
+        let site = seat.server("hq");
+        let ice = &site.ice[0];
+        let layer = seat.defending_layer(ice, ice.id.unwrap(), site, 9);
+        assert_eq!(layer.strength, Some(4));
+        assert_eq!(layer.temporary_strength, 2);
+        assert_eq!(ice.strength, Some(7));
+    }
+
+    #[test]
     fn a_new_rez_preserves_public_power_on_the_same_layer() {
         let v = position(Runner, "action");
         let memory = Memory::default();
@@ -856,7 +901,7 @@ mod tests {
         };
         for power in [0, 3] {
             site.ice[0].counters.power = power;
-            let layer = defense::remembered(&seat, &site).remove(0).unwrap();
+            let layer = seat.rez_layer(&site.ice[0], face, &site);
             assert_eq!(layer.strength, Some(base + power));
             assert_eq!(layer.counters.power, power);
             assert!(!site.ice[0].rezzed);
@@ -956,14 +1001,11 @@ mod tests {
             ice: vec![Seen::default(), Seen::default()],
             ..Default::default()
         };
-        let v = position(Runner, "action");
-        let memory = Memory::default();
-        let seat = Seat::new(&v, &memory, Context::default());
-        let hidden = assignments(&seat, &site, &pool, 6);
+        let hidden = assignments(&site, &pool, 6);
         assert_eq!(hidden.len(), 3);
         for (path, weight) in hidden {
             assert_eq!(path.len(), 2);
-            let gates = path.iter().filter(|p| p.print() == Some(gate)).count();
+            let gates = path.iter().filter(|&&p| p == gate).count();
             assert!(gates <= 1);
             assert_eq!(weight, if gates == 0 { 0.5 } else { 0.25 });
         }

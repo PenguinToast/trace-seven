@@ -54,11 +54,17 @@ impl Seat<'_> {
                 if !returns_from_archives(id) {
                     return false;
                 }
-                let fee = layer.rez_cost.or_else(|| id.card().cost.map(i64::from));
-                if !layer.rezzed && fee.is_none_or(|n| n + tax > self.view.corp.credits) {
-                    return false;
+                let mut left = self.view.corp.credits;
+                if !layer.rezzed {
+                    let Some(fee) = layer.rez_cost.or_else(|| id.card().cost.map(i64::from)) else {
+                        return false;
+                    };
+                    left -= fee + tax;
+                    if left < 0 {
+                        return false;
+                    }
                 }
-                let candidate = self.rez_layer(layer, id, site);
+                let candidate = self.defending_layer(layer, id, site, left);
                 self.layer_cost(&candidate)
                     .map(|q| q.total())
                     .is_none_or(|n| n > cash)

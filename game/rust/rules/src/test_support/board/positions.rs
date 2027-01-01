@@ -99,7 +99,7 @@ fn locks_on_a_former_install_do_not_follow_the_copy_into_a_later_encounter() {
     );
     let r = cold.run.as_ref().unwrap();
     assert_eq!(r.ice, Some(uid));
-    assert_eq!(r.last_encountered, r.ice);
+    assert_eq!(r.run_effects().last_encountered, r.ice);
     assert_eq!(
         r.subroutine_end_prevention(),
         Some((Source::from(g.piece(banner).unwrap()), uid))
@@ -110,7 +110,11 @@ fn locks_on_a_former_install_do_not_follow_the_copy_into_a_later_encounter() {
     cold.piece_mut(uid).unwrap().advancement += 1;
     assert_eq!(fork.piece(uid).unwrap().advancement, 0);
     assert_eq!(prior.score_locks[0].declaration, Some(old));
-    cold.run.as_mut().unwrap().last_encountered = Some(u32::MAX);
+    cold.run
+        .as_mut()
+        .unwrap()
+        .run_effects_mut()
+        .last_encountered = Some(u32::MAX);
     rejects(&cold);
     assert!(
         image
@@ -133,7 +137,10 @@ fn charm_and_crew_release_the_same_ice_without_reassigning_the_encounter() {
     b.choose(|a| a["kind"] == "rez" && a["id"] == "ping");
     boolean(&mut b, true);
     let source = Source::from(b.game.piece(ping).unwrap());
-    assert_eq!(b.game.run.as_ref().unwrap().last_encountered, Some(ping));
+    assert_eq!(
+        b.game.run.as_ref().unwrap().run_effects().last_encountered,
+        Some(ping)
+    );
     let handle = b.game.uid(crew);
     b.choose(|a| a["card"] == handle && a["abilityMode"] == "trash");
     let cold = b.reopen();
@@ -147,8 +154,13 @@ fn charm_and_crew_release_the_same_ice_without_reassigning_the_encounter() {
     assert!(!discarded.rezzed);
     assert_eq!(discarded.id, source.print);
     let r = cold.game.run.as_ref().unwrap();
-    assert!(r.last_encountered.is_none());
-    assert!(r.ice_strength.iter().all(|&(id, _)| id != ping));
+    assert!(r.run_effects().last_encountered.is_none());
+    assert!(
+        r.run_effects()
+            .ice_strength
+            .iter()
+            .all(|&(id, _)| id != ping)
+    );
     assert!(b.game.activity().events.iter().any(|e| matches!(e.fact,
         crate::Occurrence::Trash { card, by: Some(Runner), .. } if card == source
     )));
@@ -306,7 +318,10 @@ fn a_teia_remembers_the_selected_amaze_after_an_inward_replacement() {
         assert!(g.score_locks.iter().all(|r| r.target != Some(target)));
         assert!(g.corp.discard.iter().any(|p| p.uid == target));
         let run = g.run.as_ref().unwrap();
-        assert_eq!(run.lingering, [("remote2".to_owned(), installed)]);
+        assert_eq!(
+            run.run_effects().lingering,
+            [("remote2".to_owned(), installed)]
+        );
         line.choose(|a| a["access"] == "leave");
         assert!(line.game.run.is_none());
         assert_eq!(line.game.runner.credits, 2);
