@@ -167,6 +167,14 @@ serialization, sorting and fingerprint boundaries.
 
 ## What a copy owns
 
+An instruction to play or install from the grip uses the same
+[eligible sources](rules/src/runner/install.rs) as a basic action, then
+applies its own restrictions. A card on Bling can be such a source. It
+stays on Bling until selected and retains its real origin through discounts,
+payment and save recovery. Its storage host does not choose the destination
+of the install. Counting, revealing or discarding cards from the grip still
+uses the actual hand.
+
 A Current that copies an agenda still occupies the Current zone. Its
 [active text](rules/src/corp/scoring.rs) determines which abilities to offer,
 their restrictions and which instructions to run. The physical source owns

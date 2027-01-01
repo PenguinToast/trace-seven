@@ -1441,6 +1441,27 @@ impl PaidEffect {
 }
 
 impl Game {
+    /// A cost reaction can offer the Runner another purchase before a
+    /// paid ability lowers the current ice's strength. Only count the
+    /// instruction that would still apply on resumption.
+    pub(crate) fn pending_weakening(&self) -> i64 {
+        self.current_instructions()
+            .filter_map(|(_, task)| {
+                let crate::effects::Task::PaidActivation(paid) = task else {
+                    return None;
+                };
+                let PaidEffect::Encounter(effect) = &paid.effect else {
+                    return None;
+                };
+                let Instruction::Weaken(n) = effect.instruction else {
+                    return None;
+                };
+                let ice = self.piece(effect.ice)?;
+                (effect.is_current(self) && !self.cannot_lower(ice)).then_some(i64::from(n))
+            })
+            .sum()
+    }
+
     /// The rows outlive a displaced encounter until its window closes.
     /// A deferred payment must still address a live face, including when a
     /// card accessed from a hidden zone moved during a cost reaction.

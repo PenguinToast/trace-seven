@@ -43,24 +43,27 @@ impl Game {
 fn targets(g: &Game, prompt: ProgramPrompt) -> impl Iterator<Item = &Piece> {
     use ProgramPrompt::*;
     let cards: &[Piece] = match prompt {
-        Grip => &g.runner.hand,
         Stack => &g.runner.deck,
         Heap if !g.heap_locked() => &g.runner.discard,
         Used => &g.rig,
         _ => &[],
     };
-    cards.iter().filter(move |p| {
-        p.id.card().kind == Kind::Program
-            && match prompt {
-                Used => {
-                    p.faceup
-                        && g.run
-                            .as_ref()
-                            .is_some_and(|r| r.marked_programs.contains(&p.uid))
+    let grip = (prompt == Grip).then(|| install::grip_sources(g, None));
+    cards
+        .iter()
+        .chain(grip.into_iter().flatten())
+        .filter(move |p| {
+            p.id.card().kind == Kind::Program
+                && match prompt {
+                    Used => {
+                        p.faceup
+                            && g.run
+                                .as_ref()
+                                .is_some_and(|r| r.marked_programs.contains(&p.uid))
+                    }
+                    _ => install::eligible_free(g, p),
                 }
-                _ => install::eligible_free(g, p),
-            }
-    })
+        })
 }
 
 pub(super) fn offer(g: &mut Game, source: Uid, prompt: ProgramPrompt) -> Result<()> {
@@ -133,7 +136,8 @@ pub(super) fn apply(
                 install::FollowUp::ReturnAtTurnEnd(source)
             };
             if prompt != Stack {
-                return super::install_free_from(g, uid, prompt == Heap, Some(follow));
+                super::reactions::set_return(g, (g.phase, g.side))?;
+                return install::granted(g, uid, None, Some(follow));
             }
             let mut card = g.take(uid)?;
             card.faceup = true;

@@ -299,7 +299,7 @@ pub(super) fn resume(g: &mut Game, p: Pending, choice: &Pick) -> Result<()> {
     if matches!(p.question, Question::Install)
         && let Choice::Card(target) = choice
     {
-        return install::from_pile(g, target, crate::Location::Hand);
+        return install::granted(g, target, None, None);
     }
     finish(g)?;
     use Question::*;

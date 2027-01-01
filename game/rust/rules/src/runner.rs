@@ -4,7 +4,7 @@
 pub(crate) mod discount;
 pub(crate) mod hosting;
 mod install;
-pub(crate) use install::{event_adjustment, extra_cost, install_pick, install_quote};
+pub(crate) use install::{event_adjustment, extra_cost, grip_sources, install_pick, install_quote};
 pub mod memory;
 pub mod program_hosts;
 pub mod protect;
@@ -1020,15 +1020,10 @@ pub(crate) fn install_on_source(g: &mut Game, source: Uid, uid: Uid) -> Result<(
 }
 
 pub(crate) fn install_free(g: &mut Game, uid: Uid) -> Result<()> {
-    install_free_from(g, uid, false, None)
+    install_free_from(g, uid, false)
 }
 
-fn install_free_from(
-    g: &mut Game,
-    uid: Uid,
-    heap: bool,
-    follow: Option<install::FollowUp>,
-) -> Result<()> {
+fn install_free_from(g: &mut Game, uid: Uid, heap: bool) -> Result<()> {
     let pile = if heap {
         &g.runner.discard
     } else {
@@ -1046,7 +1041,7 @@ fn install_free_from(
     if !g.runner_state.free_install() {
         g.offer_free_install(uid);
     }
-    install::begin_with(
+    install::begin(
         g,
         p,
         if heap {
@@ -1054,8 +1049,6 @@ fn install_free_from(
         } else {
             crate::Location::Hand
         },
-        None,
-        follow,
     )
 }
 
@@ -1109,22 +1102,6 @@ impl Game {
         }
         Ok(())
     }
-}
-
-fn playable_hand(g: &Game) -> impl Iterator<Item = &Piece> {
-    let held = g.hosted.iter().filter(|p| {
-        !p.is_condition()
-            && p.host.is_some_and(|uid| {
-                g.rig.iter().any(|q| {
-                    q.uid == uid
-                        && q.faceup
-                        && !g.suppressed(uid)
-                        && definition(q.id)
-                            .is_some_and(|d| d.modifiers.contains(&Modifier::HeldAsHand))
-                })
-            })
-    });
-    install::grip_sources(g, None).chain(held)
 }
 
 pub(crate) fn active(g: &Game) -> impl Iterator<Item = &Piece> {
@@ -1607,7 +1584,7 @@ pub(crate) fn first_action(g: &Game, out: &mut Vec<Action>) {
                 !run::fees::basic(g, site).free() || run::fees::score_toll(g, site).is_some(),
             )
         }),
-        Action::Play { uid, .. } => playable_hand(g)
+        Action::Play { uid, .. } => grip_sources(g, None)
             .find(|p| p.uid == *uid && p.id.card().has_subtype("run"))
             .map(|p| {
                 Obligation::with_additional(
@@ -1637,7 +1614,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
         return;
     }
     // The order is also the stable tie break for policy and recorded picks.
-    for p in playable_hand(g) {
+    for p in grip_sources(g, None) {
         if !g.can_play_with_costs(p, g.play_clicks(p.id), false) {
             continue;
         }
@@ -1758,7 +1735,9 @@ fn action_price(g: &Game, p: &Piece) -> Option<i16> {
 }
 
 fn play(g: &mut Game, uid: Uid, price: i16, event: bool) -> Result<()> {
-    let p = playable_hand(g).find(|p| p.uid == uid).ok_or(INVALID)?;
+    let p = grip_sources(g, None)
+        .find(|p| p.uid == uid)
+        .ok_or(INVALID)?;
     let from_heap = g.runner.discard.iter().any(|p| p.uid == uid);
     if event != (p.id.card().kind == Kind::Event)
         || action_price(g, p) != Some(price)
@@ -2320,7 +2299,7 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
                     .iter()
                     .any(|p| p.uid == uid && eligible_free(g, p))
             {
-                install_free_from(g, uid, true, None)?;
+                install_free_from(g, uid, true)?;
             }
             Ok(())
         }

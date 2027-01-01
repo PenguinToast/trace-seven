@@ -179,6 +179,7 @@ impl Game {
         let mut p = self.take(uid)?;
         let original = crate::Source::from(&p);
         self.rotate(&mut p);
+        p.host = None;
         p.faceup = false;
         p.runner_seen = false;
         p.installed = self.serial;

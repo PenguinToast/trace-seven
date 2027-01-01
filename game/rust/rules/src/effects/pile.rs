@@ -136,6 +136,7 @@ fn can_offer_event(g: &Game, p: &Piece) -> bool {
 }
 
 fn available(g: &Game, rule: RunnerPile) -> impl Iterator<Item = &Piece> {
+    let grip = matches!(rule, ExtraEvent | InstallProgramFree(_) | InstallFacedown);
     let remote = matches!(
         rule,
         AdvanceRemote { .. } | ExposeRemote | PredictExposure { .. }
@@ -169,7 +170,7 @@ fn available(g: &Game, rule: RunnerPile) -> impl Iterator<Item = &Piece> {
             movement: cards::selection::batch::Movement::TrashInstalled,
             ..
         } => &g.rig[..],
-        MoveCards { .. } | ExtraEvent | BottomDrawn { .. } | ShuffleFromGrip => &g.runner.hand[..],
+        MoveCards { .. } | BottomDrawn { .. } | ShuffleFromGrip => &g.runner.hand[..],
         TrashPrefix(n) | TakeProgram(n) | OrderPrefix { count: n, .. } | Look(n) => {
             &g.runner.deck[..usize::from(n).min(g.runner.deck.len())]
         }
@@ -183,19 +184,23 @@ fn available(g: &Game, rule: RunnerPile) -> impl Iterator<Item = &Piece> {
         SwapStolen(_) => &g.corp.scored[..],
         ReturnHostedHq { .. } | RetrieveHosted(_) => &g.hosted[..],
         AgendaOrPeek(_) => &g.corp.hand[..],
-        RevealSubtype(_) | InstallProgramFree(_) => &g.runner.hand[..],
+        RevealSubtype(_) | StoreGrip(_) => &g.runner.hand[..],
         HostOnResource | ReturnInstalled(_) => &g.rig[..],
-        StoreGrip(_) | InstallFacedown => &g.runner.hand[..],
         TakeHeld | ShuffleHeld(_) | PlayHeld => &g.hosted[..],
         ExpiringInstall => &g.rig[..],
         TrashConnection | TrashAsCost(_) | TrashForPrice(_) | VirusOnEmpty(_) | VirusOnGains(_) => {
             &g.rig[..]
         }
-        _ if board || remote => &[],
+        _ if grip || board || remote => &[],
         _ if g.heap_locked() => &[],
         _ => &g.runner.discard[..],
     };
     zone.iter()
+        .chain(
+            grip.then(|| runner::grip_sources(g, None))
+                .into_iter()
+                .flatten(),
+        )
         .chain(board.then(|| g.corp_targets()).into_iter().flatten())
         .chain(remote.then(|| g.remote_roots()).into_iter().flatten())
         .filter(move |p| !g.selected.contains(&p.uid))

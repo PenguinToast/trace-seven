@@ -680,6 +680,36 @@ fn combine_two_expendable_sources_to_remove_a_stop_without_a_breaker() {
 }
 
 #[test]
+fn a_tag_trigger_can_only_spend_the_surplus_above_the_follow_up() {
+    for (cash, bad_pub, connection, install) in [
+        (2, 0, "friend_of_a_friend", false),
+        (3, 0, "friend_of_a_friend", true),
+        (2, 1, "friend_of_a_friend", true),
+        (2, 0, "hannah_wheels_pilintra", true),
+    ] {
+        let mut p = remote(&["ablative_barrier"], json!(["arruaceiras_crew"]), cash);
+        p.game.bad_pub = bad_pub;
+        p.game.runner.identity.id = id("sebastiao_souza_pessoa_activist_organizer").unwrap();
+        p.game.runner.hand[0].id = id(connection).unwrap();
+        p.game.runner.clicks = 2;
+        p.opponent = List::from([
+            (id("ablative_barrier").unwrap(), 1),
+            (id("offworld_office").unwrap(), 1),
+            (id("hedge_fund").unwrap(), 8),
+        ]);
+        attack(&mut p, "remote1");
+        assert_eq!(p.game.runner.tags, 1);
+        assert_eq!(p.game.runner.points, 2);
+        assert_eq!(p.game.runner.credits, 0);
+        assert!(p.game.server("remote1").is_none_or(|s| s.ice.is_empty()));
+        assert_eq!(
+            p.game.rig.iter().any(|p| p.id == id(connection).unwrap()),
+            install
+        );
+    }
+}
+
+#[test]
 fn remove_tag_and_damage_ice_when_the_follow_up_is_lethal() {
     for finisher in [true, false] {
         let mut p = remote(

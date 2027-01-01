@@ -1594,13 +1594,14 @@ fn take(g: &mut Game, mut pending: Vec<Trigger>, index: usize, selected: bool) -
     chosen.resolve(g)
 }
 
-fn installable(g: &Game, p: &Piece, hardware_or_resource: bool) -> bool {
-    (!hardware_or_resource
-        || matches!(
-            p.id.card().kind,
-            crate::Kind::Hardware | crate::Kind::Resource
-        ))
-        && install::eligible(g, p)
+fn installable(g: &Game, hardware_or_resource: bool) -> impl Iterator<Item = &Piece> {
+    install::from_grip(g).filter(move |p| {
+        !hardware_or_resource
+            || matches!(
+                p.id.card().kind,
+                crate::Kind::Hardware | crate::Kind::Resource
+            )
+    })
 }
 
 pub(super) fn access_credits(g: &mut Game, source: Uid) -> Result<()> {
@@ -1616,11 +1617,7 @@ pub(super) fn access_credits(g: &mut Game, source: Uid) -> Result<()> {
 }
 
 pub(super) fn grip(g: &mut Game, source: Uid, hardware_or_resource: bool) -> Result<()> {
-    if g.runner
-        .hand
-        .iter()
-        .any(|p| installable(g, p, hardware_or_resource))
-    {
+    if installable(g, hardware_or_resource).next().is_some() {
         interrupt(
             g,
             Pending::Grip {
@@ -1884,11 +1881,7 @@ pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
             ..
         } => {
             out.extend(
-                g.runner
-                    .hand
-                    .iter()
-                    .filter(|p| installable(g, p, *hardware_or_resource))
-                    .map(|p| Action::Runner(Choice::Pick(p.uid))),
+                installable(g, *hardware_or_resource).map(|p| Action::Runner(Choice::Pick(p.uid))),
             );
             out.push(Action::Runner(Choice::Pass));
         }
@@ -2044,15 +2037,10 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             },
             Choice::Pick(uid),
         ) => {
-            if !g
-                .runner
-                .hand
-                .iter()
-                .any(|p| p.uid == *uid && installable(g, p, hardware_or_resource))
-            {
+            if !installable(g, hardware_or_resource).any(|p| p.uid == *uid) {
                 return Err(INVALID);
             }
-            install::from_pile(g, *uid, crate::Location::Hand)
+            install::granted(g, *uid, None, None)
         }
         (
             Pending::Swap {

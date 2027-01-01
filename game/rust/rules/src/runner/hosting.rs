@@ -6,7 +6,7 @@ use super::{
 };
 use trace7_cards::{
     ice::{HostMove, HostMovement, Site},
-    selection::Program,
+    selection::{GripInstall, Program},
 };
 
 fn positions(g: &Game) -> impl Iterator<Item = (Site, &Piece)> {
@@ -131,15 +131,7 @@ pub(crate) fn advance(g: &mut Game, source: Uid) -> Result<HostMovement> {
 }
 
 fn programs(g: &Game, source: Uid, filter: Program) -> impl Iterator<Item = &Piece> {
-    g.runner
-        .hand
-        .iter()
-        .chain(
-            (!g.heap_locked())
-                .then_some(&g.runner.discard)
-                .into_iter()
-                .flatten(),
-        )
+    install::grip_sources(g, Some(GripInstall::ReinstallProgram))
         .filter(move |p| p.uid != source && filter.accepts(p.id) && install::eligible_free(g, p))
 }
 
@@ -185,10 +177,7 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
         (Pending::InstallOtherProgram { source, filter }, Choice::Pick(uid))
             if programs(g, source, filter).any(|p| p.uid == *uid) =>
         {
-            let from = g.location_before_move(*uid);
-            let mut card = g.take(*uid)?;
-            card.faceup = true;
-            install::begin(g, card, from)
+            install::granted(g, *uid, None, None)
         }
         _ => Err(INVALID),
     }

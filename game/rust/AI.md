@@ -1257,8 +1257,12 @@ The [alternate route](ai/src/runs/central.rs) for both seats includes
 central bonuses that a mandatory tag activates before the breach.
 After payment those bonuses enter the ordinary quota. A first tag can
 also buy a discounted installation. The initial forecast and live
-target selection share the installation bid. An optional grip purchase
-cannot spend money already needed at the destination. At the final
+target selection share the installation bid. When a tag pays for weakening
+ice, the install can interrupt before the strength changes. The Runner
+projects only the weakening still owed on this encounter, then compares
+the [pass cost](ai/src/runner/allocation.rs) before and after paying for
+the install. The live strength and legal choices stay unchanged. An optional
+grip purchase cannot spend money already needed at the destination. At the final
 action choice, check whether a [refunded run](ai/src/runner/boundary.rs)
 serves the same destination. Preserve that destination through a second
 menu and avoid assuming success through a facedown guard.

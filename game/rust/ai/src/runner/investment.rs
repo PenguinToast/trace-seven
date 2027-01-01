@@ -406,13 +406,20 @@ impl Seat<'_> {
             && a.id?.card().has_subtype("connection")
             && let Some(discount) = self.first_tag_discount()
         {
+            // The picker has no printed price. Quote the actual discounted
+            // install, including credits shared with the interrupted run.
+            let (price, paid) =
+                self.install_price(a.id?, InstallFrom::Standard(discount.into()), None, None)?;
+            if self.strands_encounter(price, &paid) {
+                return Some(0);
+            }
             let left = self.hand.len() as i64 - 1;
             // The tag has already landed. A final discounted install
             // can expose a direct hit even with cash for every tag offer.
             let exposed = self.clicks == 0
                 && self.hand.iter().any(|p| Some(&p.uid) == a.card.as_ref())
                 && self.tag_damage_at(self.view.runner.tags, true) > left
-                || self.response_risk(left, self.credits - cost(a), self.steal_threat());
+                || self.response_risk(left, self.credits - price, self.steal_threat());
             if exposed {
                 return Some(0);
             }
