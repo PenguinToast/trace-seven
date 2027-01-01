@@ -67,6 +67,7 @@ impl Observer {
             Event::WouldEndRun if Some(source) == run_source => Self::Run,
             Event::OwnRunStarted
             | Event::OwnEncounter
+            | Event::AfterAttackedBreach
             | Event::OwnFirstEncounter
             | Event::OwnFirstMatchingBreak
             | Event::OwnPassInReach
@@ -85,6 +86,7 @@ impl Observer {
             | Event::PredictionMatched
             | Event::OwnFirstNonAgenda
             | Event::OwnFirstRemoteNonAgenda
+            | Event::DelayedBreach
             | Event::DelayedCardAccess
             | Event::DelayedAgendaAccess
             | Event::ChosenIceRezzed

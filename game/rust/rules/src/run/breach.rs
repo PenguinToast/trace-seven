@@ -4,6 +4,7 @@ use super::*;
 use trace7_cards::{Access, Modifier};
 pub(crate) mod aside;
 mod decision;
+pub(crate) mod request;
 pub use decision::{AccessDecision, TrashMethod};
 pub(super) mod prior;
 mod steal;
@@ -35,11 +36,13 @@ pub(crate) enum AccessGrant {
     Trash,
     Remove,
     Prediction(i16),
+    Breach(RunOwner, BreachRequest),
 }
 
 impl AccessGrant {
     pub(crate) fn resolve(self, g: &mut Game, source: Uid, uid: Uid) -> Result<()> {
         match self {
+            Self::Breach(..) => Err("Unexpected access grant"),
             Self::Steal => {
                 let p = g.piece(uid).ok_or("Missing access target")?;
                 if g.cannot_steal(p, &g.steal_taxes(p)) {
@@ -198,6 +201,9 @@ impl Run {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub(super) struct Active {
+    /// CR 7.3.8. Already earned and independent of the granting cards.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) delayed: Vec<(crate::Source, BreachRequest)>,
     /// The reduction already in force when this breach began. Earlier
     /// saves stored only the running total on the access window.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1379,7 +1385,11 @@ fn settle_breach(g: &mut Game) -> Result<()> {
     }
     // Follow-up breaches get a fresh set of hand grants, even when they
     // suspend this run to access the same server.
-    current(g)?.active_breach = None;
+    let delayed = current(g)?
+        .active_breach
+        .take()
+        .map(|b| b.delayed)
+        .unwrap_or_default();
     g.start_rule(crate::Rule::Run);
     let run = active(g)?;
     let after = run.source.filter(|&uid| {
@@ -1388,6 +1398,22 @@ fn settle_breach(g: &mut Game) -> Result<()> {
             && g.piece(uid)
                 .is_some_and(|p| g.matches_trigger(p, Event::AfterAttackedBreach))
     });
+    if !delayed.is_empty() {
+        let mut pending = delayed
+            .into_iter()
+            .map(|(card, request)| crate::runner::Trigger::breach(g, card, run.owner, request))
+            .collect::<Vec<_>>();
+        if let Some(card) = after.and_then(|id| g.piece(id)) {
+            pending.extend(crate::runner::Trigger::new(
+                g,
+                card,
+                Event::AfterAttackedBreach,
+                None,
+            ));
+        }
+        g.queue.push(crate::effects::Task::finish_breach(g)?);
+        return crate::runner::queue_observers(g, pending);
+    }
     if let Some(uid) = after {
         g.queue.push(crate::effects::Task::finish_breach(g)?);
         return g.trigger(uid, Event::AfterAttackedBreach);

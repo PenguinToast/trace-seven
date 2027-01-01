@@ -37,6 +37,7 @@ pub mod instructions;
 pub(crate) use archives::Declines;
 pub use archives::{ArchiveOffer, ArchiveTool};
 pub mod replacement;
+pub(crate) use breach::request::BreachRequest;
 pub(crate) use breach::{AccessGrant, aside};
 pub(crate) use breach::{hq_candidates, select_hq};
 pub(crate) use breach::{
@@ -620,6 +621,10 @@ pub struct Run {
     /// The local breach index can advance even if an access fee goes unpaid.
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub(crate) actual_accesses: usize,
+    /// Extra breaches do not advance the attack to the success phase.
+    /// The destination of the attack can still change before run end.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    extra_breaches: Vec<String>,
     /// The limiting upgrade itself is exempt. A direct access can finish
     /// before the first breach, which has its own independent seen cards.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1601,10 +1606,11 @@ impl Game {
     pub fn has_window_terms(&self) -> bool {
         std::iter::successors(self.run.as_ref(), |r| r.suspended.as_deref()).any(|run| {
             run.legacy_encounter_base != 0
+                || !run.run_effects().extra_breaches.is_empty()
                 || run
                     .active_breach
                     .as_ref()
-                    .is_some_and(|breach| breach.penalty.is_some())
+                    .is_some_and(|breach| breach.penalty.is_some() || !breach.delayed.is_empty())
         })
     }
 
@@ -1759,6 +1765,7 @@ fn open_window(
         prior_access: None,
         index: 0,
         actual_accesses: 0,
+        extra_breaches: Vec::new(),
         only_accessed_upgrade: None,
         rd_accessed: 0,
         hq_accessed: 0,

@@ -13,6 +13,10 @@ impl Game {
 }
 
 impl Run {
+    pub(crate) fn breached_attacked_server(&self) -> bool {
+        self.breached_target || self.run_effects().extra_breaches.contains(&self.server)
+    }
+
     /// A breach during an attack borrows the attack's lasting effects.
     /// A standalone access or firing has a local lifetime of its own.
     /// A second real attack is a boundary, even on the same server.

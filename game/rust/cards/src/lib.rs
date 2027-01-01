@@ -665,6 +665,7 @@ pub enum Event {
     Exposed,
     CleanBreach,
     AfterAttackedBreach,
+    DelayedBreach,
     ExposureFinished,
     ApproachUnrezzedIce,
     HostRezzed,

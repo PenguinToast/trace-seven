@@ -549,7 +549,10 @@ impl Facts for Context<'_> {
     }
 
     fn breached_target(&self) -> bool {
-        self.game.run.as_ref().is_some_and(|r| r.breached_target)
+        self.game
+            .run
+            .as_ref()
+            .is_some_and(|r| r.breached_attacked_server())
     }
 
     fn unsuccessful_run(&self) -> bool {
