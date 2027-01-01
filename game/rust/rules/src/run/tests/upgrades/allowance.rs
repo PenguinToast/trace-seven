@@ -181,7 +181,12 @@ fn sync_bre_reduces_each_future_breach_without_retroactively_cutting_a_suspended
             g.apply(Encounter(Choice::Leave)).unwrap();
         }
         assert_eq!(RunOwner::current(&g), attack);
-        assert!(!g.has_window_terms());
+        // The local quota expired. The fact that HQ was breached
+        // remains a run fact even if the attack later changes target.
+        let owner = active(&g).unwrap();
+        assert!(owner.breach.active.is_none());
+        assert_eq!(owner.run_effects().extra_breaches, ["hq"]);
+        assert!(g.has_window_terms());
         for _ in 0..2 {
             additional_breach(&mut g, "hq").unwrap();
             g.settle().unwrap();
@@ -196,7 +201,10 @@ fn sync_bre_reduces_each_future_breach_without_retroactively_cutting_a_suspended
             }
             g.apply(Encounter(Choice::Leave)).unwrap();
             assert_eq!(RunOwner::current(&g), attack);
-            assert!(!g.has_window_terms());
+            let owner = active(&g).unwrap();
+            assert!(owner.breach.active.is_none());
+            assert_eq!(owner.run_effects().extra_breaches, ["hq"]);
+            assert!(g.has_window_terms());
         }
         // A direct access never began a breach.
         let target = g.corp.hand[0].uid;
@@ -224,6 +232,10 @@ fn legacy_window_modifiers_bind_once_and_do_not_change_the_older_breach() {
     let child = RunOwner::current(&g);
     let mut old = serde_json::to_value(&g).unwrap();
     let run = &mut old["run"];
+    run["suspended"]
+        .as_object_mut()
+        .unwrap()
+        .remove("extra_breaches");
     run["access_penalty"] = 1.into();
     run["access_limit"] = 1.into();
     run["active_breach"]

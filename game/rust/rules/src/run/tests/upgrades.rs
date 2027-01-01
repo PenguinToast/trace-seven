@@ -1101,6 +1101,28 @@ fn psi_on_a_central_agenda_resumes_at_the_original_access() {
 }
 
 #[test]
+fn preventing_a_steal_after_psi_still_allows_imp_to_trash_the_agenda() {
+    let mut g = table();
+    let imp = install(&mut g, "imp");
+    g.piece_mut(imp).unwrap().virus = 2;
+    g.corp.deck[0].id = id("the_future_perfect").unwrap();
+    let target = g.corp.deck[0].uid;
+    g.apply(Action::Run("rd".into())).unwrap();
+    pass(&mut g, Window::Access);
+    g.apply(Action::Bid(0)).unwrap();
+    g.apply(Action::Bid(1)).unwrap();
+    let mut g = restore(&g);
+    let actions = g.actions();
+    assert!(actions.contains(&Encounter(Choice::Leave)));
+    assert!(!actions.contains(&Encounter(Choice::Steal)));
+    g.apply(Encounter(Choice::TrashWithVirus(imp))).unwrap();
+    assert_eq!(g.piece(imp).unwrap().virus, 1);
+    assert!(g.corp.discard.iter().any(|p| p.uid == target));
+    assert_eq!(g.runner.points, 0);
+    assert!(g.run.is_none());
+}
+
+#[test]
 fn only_real_advancement_on_a_root_earns_the_first_payment() {
     let mut g = table();
     let grid = install(&mut g, "neotokyo_grid");

@@ -1326,11 +1326,9 @@ pub(super) fn begin_at(
         m.begin_breach(g.corp.discard.len());
     }
     quota += g.begin_raid_breach(&server)?;
-    g.breached.push(server.clone());
+    g.breached.push(server);
     let run = current(g)?;
-    if run.borrows_attack() && !run.run_effects().extra_breaches.contains(&server) {
-        run.run_effects_mut().extra_breaches.push(server);
-    }
+    run.note_breach();
     run.breach.active = Some(Active {
         penalty: Some(run.run_effects().access_penalty),
         virus_access: bonus.virus,
@@ -1340,7 +1338,6 @@ pub(super) fn begin_at(
     run.breach.clean = true;
     run.breach.declines.clear();
     run.breach.continuing_picks = false;
-    run.breached_target |= run.breach_server() == run.server;
     run.breach.remaining += quota;
     run.breach.income = income;
     g.snapshot_breach_limit();

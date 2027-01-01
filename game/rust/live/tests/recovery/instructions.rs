@@ -914,7 +914,7 @@ pub(super) fn resume(mut g: Game, seed: &str, pos: &Position, record: &Value) ->
         assert_eq!(usize::from(total) % n, 0);
         let run = g.run.as_mut().unwrap();
         assert_eq!(run.subs.iter().filter(|row| row.broken).count(), n);
-        run.run_effects_mut().grip_fee =
+        run.fixture_effects().grip_fee =
             Some((source, u8::try_from(usize::from(total) / n).unwrap()));
         stack.push(Task::ReportBreak {
             source: breaker,
@@ -1272,7 +1272,7 @@ pub(super) fn restore_run(
         }
         r = serde_json::from_value(state).unwrap();
         let mut approach = r.clone();
-        approach.run_effects_mut().encounters = 0;
+        approach.fixture_effects().encounters = 0;
         approach.phase = Window::ApproachIce;
         sandbox.run = Some(approach);
         sandbox.phase = Phase::Run;
@@ -1320,7 +1320,7 @@ pub(super) fn restore_run(
     r.successful = route["successful"]
         .as_bool()
         .unwrap_or(matches!(phase, Window::Success | Window::Breach));
-    r.run_effects_mut().stolen = route["stolen"].as_u64().unwrap_or(0) > 0;
+    r.fixture_effects().stolen = route["stolen"].as_u64().unwrap_or(0) > 0;
     g.run = Some(r);
 }
 

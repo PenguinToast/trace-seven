@@ -3081,5 +3081,14 @@
     "changes": [
       "When an ability lets you install a card from your grip, you can now choose eligible cards hosted on Bling."
     ]
+  },
+  {
+    "id": "extra-breaches",
+    "title": "Extra breaches",
+    "changes": [
+      "Extra accesses granted for a run now apply each time you breach the specified server.",
+      "If you gain another breach while one is in progress, the current breach now finishes first.",
+      "If an effect prevents a successful run, you no longer get extra accesses or follow-up breaches that require success."
+    ]
   }
 ]

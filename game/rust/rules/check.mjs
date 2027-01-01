@@ -732,6 +732,34 @@ if (interactive) for (const manual of [true, false]) {
   const attack = [...passes(2), choose(divide)]
   const approach = [...passes(4), 'continue', ...passes(2)]
 
+  // A conditional breach is earned during the first access. No HQ card
+  // or choice may be exposed until both R&D accesses have finished.
+  verify('flint', {
+    rig: ['raymond_flint', 'r_d_interface'],
+    corp: { hand: ['palisade'], deck: ['clone_retirement', 'ice_wall', 'hedge_fund'] },
+  }, [...passes(2), a => a.kind === 'run' && a.server === 'rd',
+    ...(manual ? approach : Array(4).fill('continue')), steal, leave, leave], (pair, frames) => {
+    const seen = checkBreach(frames, ['clone_retirement', 'ice_wall', 'palisade'], 30, 1)
+    assert.deepEqual(seen.map(([, r]) => r.corp.hand.filter(c => c.id).length), [0, 0, 1])
+    for (const seat of pair) assert.equal(seat.runner.scored.length, 1)
+  })
+
+  // Ending the attack inside its first extra breach also cancels the
+  // second. The pending R&D card must never be revealed or scored.
+  verify('stop', {
+    rig: ['gordian_blade'], runner: { hand: [divide] },
+    corp: { hand: ['archangel'], deck: [agenda, 'hedge_fund'],
+      scored: [{ id: 'nisei_mk_ii', counters: { agenda: 1 } }] },
+  }, [...attack, ...approach, ...(manual ? [] : ['continue']), accept, 'continue',
+    choose('nisei_mk_ii')], (pair, frames) => {
+    for (const seat of pair) {
+      assert.ok(!seat.run)
+      assert.equal(seat.runner.points, 0)
+      assert.equal(seat.corp.scored[0].counters.agenda, 0)
+    }
+    assert.ok(frames.every(([, r]) => r.focus?.id !== agenda))
+  })
+
   // The two additional breaches have independent quotas. Only the
   // selected central gets a second access, paid for before either starts.
   for (const site of ['hq', 'rd']) {

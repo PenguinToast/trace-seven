@@ -233,7 +233,7 @@ pub(super) fn resume(
             // breach still have to finish before the run can end.
             let r = g.run.as_mut().unwrap();
             assert_eq!(r.phase, Window::Breach);
-            r.run_effects_mut().stolen = true;
+            r.fixture_effects().stolen = true;
             let mut state = json!(r);
             instructions::open_breach(&mut state);
             state["index"] = json!(1);

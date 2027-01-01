@@ -636,7 +636,8 @@ pub struct Run {
     #[serde(default)]
     pub(crate) approached_ice: bool,
     #[serde(default, skip_serializing_if = "crate::is_default")]
-    pub(crate) breached_target: bool,
+    #[serde(rename = "breached_target")]
+    reached_by_breach: bool,
     choices: Vec<Choice>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     toll_resume: Option<(Window, Side)>,
@@ -1871,7 +1872,7 @@ fn open_window(g: &mut Game, server: &str, opening: Opening) -> Result<()> {
         stealth: 0,
         passed: 0,
         approached_ice: false,
-        breached_target: false,
+        reached_by_breach: false,
         choices: Vec::new(),
         toll_resume: None,
         corp_end: Vec::new(),

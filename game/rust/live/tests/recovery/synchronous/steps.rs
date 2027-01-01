@@ -349,10 +349,10 @@ impl Step {
                 let id = p.id;
                 let run = g.run.as_mut().unwrap();
                 assert_eq!(run.ice, Some(target));
-                run.run_effects_mut()
+                run.fixture_effects()
                     .ice_boosts
                     .push((handle, id, target, 3));
-                run.run_effects_mut().ice_strength.push((target, 3));
+                run.fixture_effects().ice_strength.push((target, 3));
                 return vec![];
             }
             Self::PaidHost => {

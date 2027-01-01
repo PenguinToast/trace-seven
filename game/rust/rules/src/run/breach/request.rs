@@ -15,16 +15,6 @@ impl BreachRequest {
     /// A direct access or forced encounter can be above the open breach.
     pub(crate) fn issue(self, g: &mut Game, uid: Uid) -> Result<()> {
         let source = crate::Source::from(g.piece(uid).ok_or("Missing breach source")?);
-        // A pending part of a run instruction cannot open a fresh timing
-        // structure once that attack ended (CR 6.8.2c).
-        if matches!(self, Self::Additional(_))
-            && g.active_run().is_none()
-            && trace7_cards::effects(source.print, Event::AfterAttackedBreach)
-                .next()
-                .is_some()
-        {
-            return Ok(());
-        }
         let mut window = g.run.as_mut();
         while let Some(run) = window {
             if let Some(active) = &mut run.breach.active {

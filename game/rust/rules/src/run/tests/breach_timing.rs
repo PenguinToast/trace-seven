@@ -25,7 +25,13 @@ fn info_bounty_counts_shiro_on_the_mark_even_when_the_runner_jacks_out() {
             assert_eq!(g.breached, ["rd"]);
             assert_eq!(g.accessed_card(), Some(g.corp.deck[0].uid));
             assert_eq!(g.active_run().unwrap().attacked_server(), Some(site));
-            for mut branch in [restore(&g), g] {
+            let mut old = serde_json::to_value(&g).unwrap();
+            old["run"]["suspended"]
+                .as_object_mut()
+                .unwrap()
+                .remove("extra_breaches");
+            let imported = restore(&serde_json::from_value(old).unwrap());
+            for mut branch in [restore(&g), imported, g] {
                 branch.apply(Encounter(Choice::Leave)).unwrap();
                 assert_eq!(RunOwner::current(&branch), parent);
                 assert_eq!(branch.runner.credits, credits);

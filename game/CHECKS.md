@@ -171,6 +171,40 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Run ownership and delayed breaches · January 1, 2027
+
+Use the [lifetime inventory](rust/RESOLUTION.md#which-lifetime-owns-a-fact)
+and the [breach timing examples](rust/rules/src/run/tests/breach_timing.rs)
+to distinguish reaching a server from breaching it. Check the run result,
+the chosen server and the balance separately. The [two possible orders](rust/rules/src/run/tests/routes.rs)
+after stealing Clone Retirement in Archives lead to HQ, HQ, R&D or
+HQ, R&D, HQ. Both finish once with one point and one bad publicity.
+Ending a run in HQ prevents a pending R&D breach. Preventing a steal
+alone still permits Imp, while Pinhole Threading protects the agenda
+against both actions for that access.
+
+The [signed scenarios](rust/rules/check.mjs) checked 248 games, 4,594
+seat views and 12,893 offered actions through restore. The separate
+catalog sweep covered 2,709 prints, 24,968 seat views, 24,893 seat events
+and 109,152 offers. Both passes used the transition checks. These counts
+measure consistency. The expected cards, payments, declines, private
+choices and parent returns are checked in the individual cases.
+
+The [checkpoint tests](rust/live/tests/recovery.rs) exercised 60 roots,
+256 actions, 943 replies and 314 stale choices. A separate mixed-version
+test paused after stealing Clone Retirement with another R&D access due.
+Switching between the reader and writer at that access or the subsequent
+HQ access produced identical views for both seats and a single point.
+The [payment cases](rust/server/src/native/matches/timeline/storage/payment_tests.rs)
+check the accepted terms, manual funding, stale operands and playback.
+
+The ruling audit covered 1,399 rows with 914 assertions for 903 outcomes,
+six existing exceptions and no missing rows. Paired AI checks against
+the integrated reader used 16 deals across four matchups, replayed with
+each seat changed separately. No faults, turn caps or winner changes
+occurred. One Corp sequence changed and no Runner sequences changed.
+This small comparison does not estimate playing strength.
+
 ### Installing during a run · January 1, 2027
 
 The [Bling cases](rust/rules/src/test_support/board/rig_rulings/vantage.rs)

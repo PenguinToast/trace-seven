@@ -306,12 +306,39 @@ already included the children.
 
 **When an award applies.** Determine the owner, the event that earns it,
 the destination and the point where its amount is measured separately.
-An instruction to breach another server replaces the original breach's
-budget. The charges for that budget stand. An additional breach instead
-parks its caller with the caller's budget intact.
+A replacement that changes the server discards the original breach's
+budget. The charges for that budget stand. A separate instruction to
+breach a server earns a new budget, even on the same server.
+
+[Card instructions](rules/src/run/breach/request.rs) ask to open a breach.
+If a breach is in progress, including beneath a forced encounter or
+direct access, that breach holds the new instruction until it ends.
+The Runner orders it with other end-of-breach abilities. It keeps its
+original source even if the card moves. Ending the run closes the breach
+and cancels outstanding requests. A later run cannot claim them.
+See [Comprehensive Rules](https://rules.nullsignal.games/) 6.8.2c,
+7.3.5, 7.3.6 and 7.3.8. Tests that construct raw nested windows exercise
+the storage and return paths for earlier positions. Card handlers go
+through the request, including Shiro, Kitsune and Hades Shard.
+
+The destination reached by movement, the result of the attack and the
+servers actually breached during it answer different questions. Shiro
+can cause an R&D breach on the way in. If the Runner then jacks out,
+the attack failed. Info Bounty still pays if that run was on the mark
+and the mark was R&D. A run on HQ with the same R&D breach pays nothing.
+These facts are independent of recording.
+
+The [save adapter](rules/src/run/encounter_save.rs) also imports older
+windows whose effects were split across callers. It never fabricates
+previous grants from card text or log entries. For example, an old
+Severnius instruction that already committed a single bonus retains it.
+New instructions carry the chosen amount as a per-breach grant before
+the Runner chooses a server.
 
 | Fact or grant | When to read or consume it | Check |
 | --- | --- | --- |
+| Earned breach during a breach | Keep the server, root restriction and any chosen first card. Resolve once after the last access. An end-the-run effect can cancel the unopened breach. | [Raymond Flint, Clone Retirement and Shiro](rules/src/run/tests/breach_timing.rs), [ordering](rules/src/run/tests/routes.rs), [signed end during an encounter](rules/check.mjs) |
+| Actual accesses | Count each real access once across the attack. A replaced access can spend a slot without increasing the count. | [Hades Shard, Archives Interface and Zahya](rules/src/run/tests/breach_timing.rs) |
 | Each breach of a chosen central | Bind the server when chosen. The Turning Wheel and Severnius apply on every matching breach of this attack, including a breach before success. A direct access does not spend a breach. | [Signed choices and controls](rules/check.mjs), [nested and repeated visits](rules/src/run/tests/access_lifetimes.rs) |
 | Success on the specified server | A redirect changes which destination qualifies. A neutral breach earns no success instruction. At breach, count unused MU or live virus counters and capture the result. | [Amount and deck direction](rules/src/run/tests/access_lifetimes.rs), [Conduit source loss](rules/src/test_support/board/rig_rulings/early.rs) |
 | Increase to the original breach | Add Mu Safecracker, Virtuoso and paid success awards to that pending breach. A replacement on a different server discards that budget and retains any per-server grants for its destination. | [Paid and declined, both destinations](rules/src/run/tests/routes.rs) |

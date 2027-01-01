@@ -2464,7 +2464,15 @@ impl Game {
                 run::BreachRequest::Server { server, skip_root }.issue(self, source)?
             }
             Effect::AdditionalBreach(server) => {
-                run::BreachRequest::Additional(server).issue(self, source)?
+                // CR 6.8.2c. An earlier part of this very instruction may
+                // have ended its attack. A forced subroutine granting a
+                // breach outside a run has no such precondition.
+                let event = self.continuation(owner, source).and_then(|d| d.event);
+                if event != Some(Event::AfterAttackedBreach)
+                    || self.active_run().is_some_and(|r| r.source == Some(source))
+                {
+                    run::BreachRequest::Additional(server).issue(self, source)?
+                }
             }
             Effect::ScoreInstalled => {
                 if self

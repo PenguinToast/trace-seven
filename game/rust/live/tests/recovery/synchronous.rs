@@ -769,7 +769,7 @@ fn verify_settlement(
                 .run
                 .as_mut()
                 .unwrap()
-                .run_effects_mut()
+                .fixture_effects()
                 .ice_strength
                 .clear();
             assert_eq!(

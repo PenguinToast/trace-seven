@@ -1956,3 +1956,41 @@ fn a_suppression_bought_inside_an_early_breach_belongs_to_the_attack() {
         );
     }
 }
+
+#[test]
+fn a_delayed_breach_and_an_attacked_breach_reward_can_be_ordered_either_way() {
+    let mut g = table();
+    let flint = install(&mut g, "raymond_flint");
+    let mut agenda = g.corp.deck.pop().unwrap();
+    agenda.id = id("clone_retirement").unwrap();
+    g.corp.discard.push(agenda);
+    g.corp.hand.truncate(1);
+    let divide = g.runner.hand[0].uid;
+    play(&mut g, "divide_and_conquer");
+    pass(&mut g, Window::Access);
+    g.apply(Encounter(Choice::Steal)).unwrap();
+    let order = |uid| Action::Runner(crate::runner::Choice::Order(uid));
+    assert_eq!(g.breached, ["archives"]);
+    let menu = g.actions();
+    assert_eq!(menu.len(), 2, "{menu:?}");
+    assert!(
+        menu.contains(&order(flint)) && menu.contains(&order(divide)),
+        "{menu:?}"
+    );
+    for (first, expected) in [
+        (flint, ["archives", "hq", "hq", "rd"]),
+        (divide, ["archives", "hq", "rd", "hq"]),
+    ] {
+        let mut branch = restore(&g);
+        branch.apply(order(first)).unwrap();
+        for _ in 0..3 {
+            pass(&mut branch, Window::Access);
+            branch = restore(&branch);
+            branch.apply(Encounter(Choice::Leave)).unwrap();
+        }
+        assert_eq!(branch.breached, expected);
+        assert!(branch.run.is_none());
+        assert_eq!(branch.bad_pub, 1);
+        assert_eq!(branch.runner.points, 1);
+    }
+}
