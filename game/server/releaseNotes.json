@@ -3106,5 +3106,12 @@
       "When two installed cards swap places, hosted cards now stay with their host. You can no longer choose them as cards in a server’s root or as ice protecting it.",
       "In puzzles, the Corp can now play operations that require the Runner to have trashed a Corp card last turn. Ice strength now accounts for earlier encounters this turn."
     ]
+  },
+  {
+    "id": "choosing-hosted-ice",
+    "title": "Choosing hosted ice",
+    "changes": [
+      "When an ability lets you choose any installed ice, you can now choose ice hosted on another card, even if it isn’t protecting a server."
+    ]
   }
 ]

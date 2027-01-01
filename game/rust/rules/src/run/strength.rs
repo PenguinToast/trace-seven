@@ -128,9 +128,7 @@ impl Strength for Context<'_> {
     }
     fn rezzed_subtype(&self, subtype: &str) -> i16 {
         self.game
-            .servers
-            .iter()
-            .flat_map(|s| s.ice.iter().chain(&s.root))
+            .corp_targets()
             .filter(|p| p.rezzed && self.game.corp_has_type(p, subtype))
             .count() as i16
     }
@@ -179,9 +177,7 @@ impl Strength for Context<'_> {
     }
     fn other_unrezzed_ice(&self) -> i16 {
         self.game
-            .servers
-            .iter()
-            .flat_map(|s| &s.ice)
+            .installed_ice_cards()
             .filter(|p| !p.rezzed && p.uid != self.card.uid)
             .count() as i16
     }
@@ -499,9 +495,7 @@ fn evaluate(
             }
         }
         for source in site
-            .root
-            .iter()
-            .chain(&site.ice)
+            .installations()
             .filter(|p| p.rezzed && !g.suppressed(p.uid))
         {
             for modifier in definition(source.id)?.modifiers {
@@ -613,7 +607,8 @@ fn evaluate(
             hosted: card.host == Some(source.uid),
             protects_host_server: host.is_some_and(|uid| {
                 ctx.server()
-                    .is_some_and(|s| s.ice.iter().any(|p| p.uid == uid))
+                    .zip(g.installed_site(uid))
+                    .is_some_and(|(protector, host)| protector.id == host.id)
             }),
             viruses: g.viruses(source),
         };

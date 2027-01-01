@@ -42,7 +42,7 @@ fn locate<'a>(g: &'a Game, path: &str) -> Option<&'a Piece> {
             let (server, zone) = zone.split_once('.')?;
             let site = g.servers.iter().find(|s| s.id == server)?;
             match zone {
-                "root" => site.root.iter().filter(|p| p.host.is_none()).nth(index)?,
+                "root" => site.root_cards().nth(index)?,
                 "ice" => site.ice.get(index)?,
                 _ => return None,
             }

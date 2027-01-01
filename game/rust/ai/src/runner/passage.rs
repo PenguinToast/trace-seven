@@ -510,9 +510,7 @@ impl Seat<'_> {
 
     fn visible_rezzed_subtype(&self, subtype: &str) -> usize {
         self.view
-            .servers
-            .iter()
-            .flat_map(|s| s.ice.iter().chain(&s.root))
+            .installed_cards()
             .filter(|p| p.rezzed && p.ice_has_type(subtype))
             .count()
     }

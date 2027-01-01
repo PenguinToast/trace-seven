@@ -87,15 +87,26 @@ pub fn ice_location_message(site: Value, position: usize, host: Option<usize>) -
 }
 
 pub(super) fn location(g: &Game, uid: Uid) -> Option<Message> {
-    g.servers.iter().find_map(|s| {
-        [(&s.ice, "ice {0}"), (&s.root, "root {0}")]
-            .into_iter()
-            .find_map(|(pieces, key)| {
-                pieces
-                    .iter()
-                    .position(|q| q.uid == uid)
-                    .map(|i| server(&s.id).join(" · ", number(key, (i + 1) as i64)))
-            })
+    use crate::InstallationAddress;
+    Some(match g.installation_address(uid)? {
+        InstallationAddress::Ice {
+            server: site,
+            position,
+            host,
+        } => Message {
+            fields: ice_location_message(server(site).fields, position, host),
+        },
+        InstallationAddress::Root {
+            server: site,
+            position,
+            children,
+        } => {
+            let mut label = server(site).join(" · ", number("root {0}", position as i64));
+            for child in children {
+                label = nested("Hosted on {0}", label).join(" · ", number("#{0}", child as i64));
+            }
+            label
+        }
     })
 }
 

@@ -156,9 +156,7 @@ fn install(g: &Game, p: &Piece, destination: Option<&str>, cost: i16) -> Value {
             row["creditCost"] = cost.into();
             row["pickVerbMessage"] = msg("Install").fields;
             row
-        } else if definition(p.id).and_then(|d| d.warning) == Some(Warning::NoIceToMark)
-            && g.servers.iter().all(|site| site.ice.is_empty())
-        {
+        } else if g.no_ice_to_mark(p) {
             let warning = msg("No ice to choose");
             let mut row = json!({"kind":"play", "creditCost":cost});
             play_warning(&mut row, &warning);

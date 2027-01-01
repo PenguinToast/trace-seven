@@ -247,11 +247,9 @@ fn search_targets(g: &Game, source: Uid, effect: Selection) -> impl Iterator<Ite
 }
 
 pub(crate) fn boostable(g: &Game, source: Uid, local: bool) -> impl Iterator<Item = &Piece> {
-    g.servers
-        .iter()
-        .filter(move |s| !local || s.root.iter().any(|p| p.uid == source))
-        .flat_map(|s| &s.ice)
-        .filter(|p| p.rezzed)
+    let site = local.then(|| g.installed_site(source)).flatten();
+    g.rezzed_ice()
+        .filter(move |p| !local || site.is_some_and(|s| s.ice.iter().any(|ice| ice.uid == p.uid)))
 }
 
 pub(crate) fn hostable(g: &Game, source: Uid, discount: i16) -> impl Iterator<Item = &Piece> {
@@ -655,15 +653,12 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
                 .root
                 .iter()
                 .any(|p| p.uid == source && p.used != Some(g.serial))
-                && g.piece(ice)
-                    .is_some_and(|p| p.rezzed && p.id.card().kind == Kind::Ice)
+                && g.rezzed_ice().any(|p| p.uid == ice)
             {
                 let start = out.len();
                 out.extend(
-                    g.servers
-                        .iter()
-                        .flat_map(|s| &s.ice)
-                        .filter(|p| p.uid != ice && p.rezzed)
+                    g.rezzed_ice()
+                        .filter(|p| p.uid != ice)
                         .map(|p| Action::Select(p.uid)),
                 );
                 if out.len() > start {
@@ -732,8 +727,7 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
         }
         ChooseTransferDestination => {
             out.extend(
-                g.corp_targets()
-                    .chain(&g.rig)
+                g.installed_targets()
                     .filter(|p| g.advanceable(p))
                     .map(|p| Action::Select(p.uid)),
             );
@@ -749,9 +743,7 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
             };
             let eligible = |p: &Piece| !*ice_only || p.id.card().kind == Kind::Ice;
             let targets = || {
-                g.servers
-                    .iter()
-                    .flat_map(|s| s.root.iter().chain(&s.ice))
+                g.corp_installations()
                     .filter(|p| eligible(p) && g.advanceable(p))
             };
             if let Some(from) = from {
@@ -772,8 +764,7 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
             } else if let Some(destination) = to {
                 let start = out.len();
                 out.extend(
-                    g.corp_targets()
-                        .chain(&g.rig)
+                    g.installed_targets()
                         .filter(|p| p.uid != destination && p.advancement > 0 && eligible(p))
                         .map(|p| Action::Select(p.uid)),
                 );
@@ -783,9 +774,7 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
             } else {
                 let before = out.len();
                 out.extend(
-                    g.servers
-                        .iter()
-                        .flat_map(|s| s.root.iter().chain(&s.ice))
+                    g.corp_installations()
                         .chain(&g.rig)
                         .filter(|p| {
                             eligible(p) && p.advancement > 0 && targets().any(|q| p.uid != q.uid)
@@ -800,9 +789,7 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
         OfferAdvancement => {
             let before = out.len();
             out.extend(
-                g.servers
-                    .iter()
-                    .flat_map(|s| s.root.iter().chain(&s.ice))
+                g.corp_installations()
                     .filter(|p| g.advanceable(p))
                     .map(|p| Action::Select(p.uid)),
             );
@@ -822,9 +809,7 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
         }
         DiscountedIce { discount, .. } => {
             out.extend(
-                g.servers
-                    .iter()
-                    .flat_map(|s| &s.ice)
+                g.installed_ice_cards()
                     .filter(|p| !p.rezzed && g.discounted_rez_cost(p, discount).is_some())
                     .map(|p| Action::Select(p.uid)),
             );
@@ -833,11 +818,7 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
             }
         }
         AwardAdvancement { .. } => {
-            out.extend(
-                g.corp_targets()
-                    .chain(&g.rig)
-                    .map(|p| Action::Select(p.uid)),
-            );
+            out.extend(g.installed_targets().map(|p| Action::Select(p.uid)));
             if !out.is_empty() {
                 out.push(Action::Answer(false));
             }
@@ -1222,12 +1203,8 @@ fn swap_install(
             let site = g.installed_site(parent).ok_or("Missing swap host")?;
             let host = Some(parent);
             let ordinal = site
-                .root
-                .iter()
-                .filter(|p| p.host == host)
-                .position(|p| p.uid == outgoing)
-                .ok_or("Missing hosted card")?
-                + 1;
+                .child_number(parent, outgoing)
+                .ok_or("Missing hosted card")?;
             (site, Destination::Peer { host, ordinal }, None)
         }
         _ => return Err("Missing swap target"),

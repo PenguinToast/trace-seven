@@ -10,6 +10,24 @@ mod reboot_tools;
 mod reveals;
 
 #[test]
+fn spree_requires_a_protector_that_can_host_the_trojan() {
+    use crate::cards::eligibility::RunnerTiming;
+    let mut g = table();
+    let center = install(&mut g, "awakening_center");
+    let guest = crate::test_support::hosted_ice(&mut g, center, "viktor_1_0", false);
+    let hush = install(&mut g, "hush");
+    g.piece_mut(hush).unwrap().host = Some(guest);
+    let wall = install(&mut g, "ice_wall");
+    let blocked = install(&mut g, "tithonium");
+    g.apply(Action::Run("hq".into())).unwrap();
+    assert_eq!(g.attacked_ice().map(|p| p.uid).collect::<Vec<_>>(), [wall]);
+    g.run.as_mut().unwrap().ice = Some(blocked);
+    assert!(!g.trojan_before_encounter());
+    g.run.as_mut().unwrap().ice = Some(wall);
+    assert!(g.trojan_before_encounter());
+}
+
+#[test]
 fn runner_turn_end_orders_resolve_before_the_corp_derezzes_ice() {
     let mut g = table();
     let ice = install(&mut g, "reboot_chimera");

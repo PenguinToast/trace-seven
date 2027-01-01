@@ -179,12 +179,7 @@ impl Menu<'_> {
     }
 
     pub(in super::super) fn bind_subject(&self, step: &mut Step, i: usize) -> Option<()> {
-        let variant = if super::RECORD_CONTRACTS {
-            self.subject(step, i)
-        } else {
-            self.previous_subject(step, i)
-        };
-        if let Some(variant) = variant {
+        if let Some(variant) = self.subject(step, i) {
             step.variant = Some(variant);
         } else if step.rows().is_some() || self.requires_instruction(step, i) {
             // An invisible grant or unresolved row cannot be substituted

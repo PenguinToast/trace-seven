@@ -499,12 +499,10 @@ pub(crate) fn encounter_copy(g: &mut Game, uid: Uid) -> Result<()> {
 }
 
 pub(crate) fn encounter_ice(g: &mut Game, uid: Uid) -> Result<()> {
-    let site = g.servers.iter().find(|s| {
-        s.ice
-            .iter()
-            .chain(&s.root)
-            .any(|p| p.uid == uid && p.rezzed && p.id.card().kind == trace7_catalog::Kind::Ice)
-    });
+    let site = g
+        .servers
+        .iter()
+        .find(|s| s.installed_ice().any(|p| p.uid == uid && p.rezzed));
     let Some(site) = site else { return Ok(()) };
     if g.run.is_none() {
         let id = site.id.clone();
@@ -840,7 +838,7 @@ pub(crate) fn fire_captured(
         let server = g
             .servers
             .iter()
-            .find(|s| s.ice.iter().any(|p| p.uid == uid))
+            .find(|s| s.installed_ice().any(|p| p.uid == uid))
             .map_or_else(|| "archives".to_owned(), |s| s.id.clone());
         interrupt(g, &server, false, Relation::Standalone)?;
     }

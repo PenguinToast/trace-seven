@@ -242,7 +242,7 @@ impl Game {
         for p in self
             .servers
             .iter()
-            .flat_map(|s| &s.ice)
+            .flat_map(|s| s.installed_ice())
             .filter(|p| p.rezzed)
             .chain(self.corp.discard.iter().filter(|p| p.faceup))
         {

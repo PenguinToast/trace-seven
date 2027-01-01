@@ -5,33 +5,41 @@ use super::{
     interrupt, run,
 };
 use trace7_cards::{
-    ice::{HostMove, HostMovement, Site},
+    ice::{HostMove, HostMovement, IceHost, Site},
     selection::{GripInstall, Program},
 };
 
-fn positions(g: &Game) -> impl Iterator<Item = (Site, &Piece)> {
-    g.servers.iter().enumerate().flat_map(|(server, site)| {
-        site.ice.iter().enumerate().map(move |(index, ice)| {
-            (
-                Site {
-                    server,
-                    central: run::central(&site.id),
-                    index,
-                    outermost: index + 1 == site.ice.len(),
-                },
-                ice,
-            )
-        })
+/// Only ice protecting a server has a relative position. Movement
+/// restrictions decide whether that position is required at either end.
+fn ice_host(g: &Game, ice: &Piece) -> Option<IceHost> {
+    if ice.id.card().kind != crate::Kind::Ice {
+        return None;
+    }
+    if ice.host.is_some() {
+        return Some(IceHost::Hosted);
+    }
+    g.servers.iter().enumerate().find_map(|(server, site)| {
+        let crate::state::Slot::Protecting(index) = site.slot(ice.uid)? else {
+            return None;
+        };
+        Some(IceHost::Protecting(Site {
+            server,
+            central: run::central(&site.id),
+            index,
+            outermost: index + 1 == site.ice.len(),
+        }))
     })
 }
 
 impl Game {
     pub(crate) fn rehost_on_ice(&mut self, program: Uid, target: Uid) -> Result<()> {
-        let (site, ice) = positions(self)
-            .find(|(_, p)| p.uid == target)
-            .ok_or(INVALID)?;
+        let ice = self.ice_hosts().find(|p| p.uid == target).ok_or(INVALID)?;
         let host = crate::Source::from(ice);
-        let hidden_server = (!ice.rezzed).then(|| self.servers[site.server].id.clone());
+        let hidden_server = if ice.rezzed {
+            None
+        } else {
+            Some(self.installed_site(target).ok_or(INVALID)?.id.clone())
+        };
         let piece = self
             .rig
             .iter_mut()
@@ -61,17 +69,10 @@ pub(crate) fn destinations(
     host: Option<Uid>,
 ) -> impl Iterator<Item = &Piece> {
     let rule = program.and_then(|id| definition(id)?.host_move);
-    let on_ice = host
-        .and_then(|uid| g.piece(uid))
-        .is_some_and(|p| p.id.card().kind == crate::Kind::Ice);
-    let from = host.and_then(|uid| {
-        positions(g)
-            .find(|(_, p)| p.uid == uid)
-            .map(|(site, _)| site)
-    });
-    positions(g).filter_map(move |(to, ice)| {
+    let from = host.and_then(|uid| ice_host(g, g.piece(uid)?));
+    g.ice_hosts().filter_map(move |ice| {
         let accepts = rule?;
-        if !g.accepts_hosted_program(ice) || Some(ice.uid) == host {
+        if Some(ice.uid) == host {
             return None;
         }
         let occupied = g
@@ -79,9 +80,8 @@ pub(crate) fn destinations(
             .iter()
             .any(|p| p.host == Some(ice.uid) && p.id.card().has_subtype("caissa"));
         accepts(HostMove {
-            on_ice,
             from,
-            to,
+            to: ice_host(g, ice)?,
             occupied,
         })
         .then_some(ice)
@@ -108,18 +108,11 @@ pub(crate) fn advance(g: &mut Game, source: Uid) -> Result<HostMovement> {
         .rig
         .iter()
         .find(|p| p.uid == source)
-        .and_then(|p| p.host)
-        .filter(|uid| {
-            g.piece(*uid)
-                .is_some_and(|p| p.id.card().kind == crate::Kind::Ice)
-        })
+        .and_then(|p| ice_host(g, g.piece(p.host?)?))
     else {
         return Ok(HostMovement::NoHost);
     };
-    let position = positions(g)
-        .find(|(_, p)| p.uid == host)
-        .map(|(site, _)| site);
-    if let Some(site) = position
+    if let IceHost::Protecting(site) = host
         && let Some(previous) = site.index.checked_sub(1)
         && g.accepts_hosted_program(&g.servers[site.server].ice[previous])
     {

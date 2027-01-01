@@ -1663,8 +1663,26 @@ fn ice(g: &Game) -> impl Iterator<Item = &Piece> {
     g.servers.iter().flat_map(|s| &s.ice)
 }
 
+impl Game {
+    pub fn no_ice_to_mark(&self, card: &Piece) -> bool {
+        crate::definition(card.id).and_then(|d| d.warning)
+            == Some(trace7_cards::Warning::NoIceToMark)
+            && self.installed_ice_cards().next().is_none()
+    }
+
+    pub fn marked_ice(&self, source: Uid) -> Option<&Piece> {
+        let (_, target) = self
+            .runner_state
+            .marked_ice
+            .iter()
+            .find(|(owner, _)| *owner == source)?;
+        let uid = (*target)?;
+        self.installed_ice_cards().find(|ice| ice.uid == uid)
+    }
+}
+
 pub(super) fn mark_ice(g: &mut Game, source: Uid) -> Result<()> {
-    if ice(g).next().is_some() {
+    if g.installed_ice_cards().next().is_some() {
         interrupt(g, Pending::MarkIce { source })
     } else {
         g.runner_state.marked_ice.push((source, None));
@@ -1915,7 +1933,10 @@ pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
             out.push(Action::Runner(Choice::Pass));
         }
         Pending::MarkIce { .. } => {
-            out.extend(ice(g).map(|p| Action::Runner(Choice::Pick(p.uid))));
+            out.extend(
+                g.installed_ice_cards()
+                    .map(|p| Action::Runner(Choice::Pick(p.uid))),
+            );
         }
         Pending::SwapPassed { first, .. } => {
             out.extend(
@@ -1951,14 +1972,24 @@ pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
 pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<()> {
     match (pending, choice) {
         (Pending::MarkIce { source }, Choice::Pick(uid)) => {
-            let (server, position) = slot(g, *uid)?;
-            let target = &g.servers[server].ice[position];
+            let target = g
+                .installed_ice_cards()
+                .find(|p| p.uid == *uid)
+                .ok_or(INVALID)?;
+            let Some(crate::InstallationAddress::Ice {
+                server,
+                position,
+                host,
+            }) = g.installation_address(*uid)
+            else {
+                return Err(INVALID);
+            };
             g.record_reminder(crate::Occurrence::IceMarked {
                 source: g.piece(source).ok_or(INVALID)?.into(),
                 target: target.into(),
-                server: g.servers[server].id.clone(),
-                position: position + 1,
-                host: None,
+                server: server.to_owned(),
+                position,
+                host,
                 public: g.public_piece(*uid).is_some(),
             });
             g.runner_state.marked_ice.push((source, Some(*uid)));

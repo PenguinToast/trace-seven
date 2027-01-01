@@ -324,13 +324,33 @@ pub enum HostMovement {
 }
 
 #[derive(Clone, Copy, Debug)]
+pub enum IceHost {
+    Hosted,
+    Protecting(Site),
+}
+
+impl IceHost {
+    pub fn position(self) -> Option<Site> {
+        match self {
+            Self::Hosted => None,
+            Self::Protecting(position) => Some(position),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
 pub struct HostMove {
-    /// A program may be on ice which is itself hosted. That ice has no
-    /// position in the server's approach order.
-    pub on_ice: bool,
-    pub from: Option<Site>,
-    pub to: Site,
+    /// Only a program without an ice host starts at None.
+    pub from: Option<IceHost>,
+    pub to: IceHost,
     pub occupied: bool,
+}
+
+impl HostMove {
+    /// Adjacency and alignment compare two protective positions.
+    pub fn positions(self) -> Option<(Site, Site)> {
+        Some((self.from?.position()?, self.to.position()?))
+    }
 }
 
 /// Read public facts on demand. Computing a counter bonus needs no

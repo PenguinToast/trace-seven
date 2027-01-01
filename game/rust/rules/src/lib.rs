@@ -43,7 +43,7 @@ pub use runner::resource;
 pub mod setup;
 mod state;
 mod tags;
-pub use state::{RecoveryStop, printed_play_clicks};
+pub use state::{InstallationAddress, RecoveryStop, printed_play_clicks};
 mod triggers;
 pub use triggers::{InstructionId, OrderWindow, TriggerPlan};
 pub mod psi;

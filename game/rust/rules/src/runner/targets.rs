@@ -132,7 +132,7 @@ fn quote<'g>(
     let remote = rule.side == Side::Corp
         && g.servers
             .iter()
-            .any(|s| !run::central(&s.id) && s.ice.iter().chain(&s.root).any(|q| q.uid == p.uid));
+            .any(|s| !run::central(&s.id) && s.target_order().any(|q| q.uid == p.uid));
     if !(rule.filter)(BoardCard {
         print: visible.then_some(p.id),
         ice: p.id.card().kind == Kind::Ice,

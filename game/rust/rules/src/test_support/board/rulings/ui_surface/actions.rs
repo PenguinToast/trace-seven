@@ -27,6 +27,34 @@ fn the_host_and_its_root_are_distinct_destinations_for_each_recstudio() {
 }
 
 #[test]
+fn infiltration_labels_each_child_separately_from_the_next_root_upgrade() {
+    let mut b = board(Runner);
+    let studio = live(&mut b, "full_immersion_recstudio", "new");
+    let remote = site(&b, studio);
+    let host = format!("host/{}", b.game.uid(studio));
+    let agenda = install(&mut b, "hostile_takeover", &host);
+    let asset = install(&mut b, "pad_campaign", &host);
+    let upgrade = install(&mut b, "caprice_nisei", &remote);
+    act(&mut b, Runner);
+    play(&mut b, "infiltration");
+    boolean(&mut b, false);
+    for (card, label, number) in [
+        (agenda, "#{0}", 1),
+        (asset, "#{0}", 2),
+        (upgrade, "root {0}", 2),
+    ] {
+        let rows = offers(&b, card);
+        assert_eq!(rows.len(), 1);
+        let row = &rows[0];
+        assert!(row["id"].is_null());
+        let args = &row["labelMessage"]["args"];
+        assert_eq!(args["1"]["key"], label);
+        assert_eq!(args["1"]["args"]["0"], number);
+        assert_eq!(args["0"]["key"] == "Hosted on {0}", card != upgrade);
+    }
+}
+
+#[test]
 fn hosted_children_have_independent_actions_and_can_each_be_targeted_by_launch() {
     let mut b = board(Corp);
     let studio = live(&mut b, "full_immersion_recstudio", "new");

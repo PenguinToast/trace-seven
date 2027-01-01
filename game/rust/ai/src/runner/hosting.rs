@@ -273,7 +273,7 @@ impl Seat<'_> {
     pub(super) fn mobile_install(&self, a: &Offer) -> Option<i64> {
         use trace7_rules::cards::{
             Event, RunnerEffect, effects,
-            ice::{HostMove, Site},
+            ice::{HostMove, IceHost, Site},
         };
         let program = a.id?;
         let d = definition(program)?;
@@ -308,14 +308,13 @@ impl Seat<'_> {
                     .filter_map(printed)
                     .any(|p| p.has_subtype("caissa"));
                 if !accepts(HostMove {
-                    on_ice: false,
                     from: None,
-                    to: Site {
+                    to: IceHost::Protecting(Site {
                         server,
                         central,
                         index,
                         outermost: index + 1 == site.ice.len(),
-                    },
+                    }),
                     occupied,
                 }) {
                     continue;

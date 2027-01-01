@@ -11,6 +11,117 @@ fn pick(uid: Uid) -> Action {
 }
 
 #[test]
+fn hosted_ice_accepts_trojans_and_checks_both_virus_thresholds_after_reopen() {
+    for (program, threshold, rezzed) in [("trypano", 5, false), ("parasite", 3, true)] {
+        let mut g = table();
+        let center = install(&mut g, "awakening_center");
+        let other = crate::test_support::hosted_ice(&mut g, center, "viktor_1_0", false);
+        let target = crate::test_support::hosted_ice(&mut g, center, "viktor_1_0", false);
+        if rezzed {
+            g.complete_rez(target, 0).unwrap();
+            g.settle().unwrap();
+        }
+        let wall = install(&mut g, "ice_wall");
+        let forbidden = install(&mut g, "tithonium");
+        let credits = g.runner.credits;
+        let source = play(&mut g, program);
+        let mut g = restore(&g);
+        let menu = g.actions();
+        assert!(menu.contains(&host(wall)));
+        assert!(menu.contains(&host(target)));
+        assert_eq!(menu.contains(&host(other)), !rezzed);
+        assert!(!menu.contains(&host(forbidden)));
+        if !rezzed {
+            let offer = crate::view::action(&g, &host(target));
+            assert_eq!(offer["card"], g.uid(target));
+            assert!(offer["id"].is_null());
+            assert!(!offer.to_string().contains("viktor_1_0"));
+        }
+        g.apply(host(target)).unwrap();
+        assert_eq!(g.piece(source).unwrap().host, Some(target));
+        assert_eq!(
+            g.runner.credits,
+            credits - id(program).unwrap().card().cost.unwrap()
+        );
+        g.change_virus(source, threshold - 1).unwrap();
+        g.settle().unwrap();
+        assert_eq!(g.piece(target).unwrap().host, Some(center));
+        let mut g = restore(&g);
+        g.change_virus(source, 1).unwrap();
+        g.settle().unwrap();
+        assert!(g.corp.discard.iter().any(|p| p.uid == target));
+        assert!(g.runner.discard.iter().any(|p| p.uid == source));
+        assert_eq!(g.piece(other).unwrap().host, Some(center));
+        assert!(g.piece(center).unwrap().rezzed);
+    }
+}
+
+#[test]
+fn caissa_distinguish_unpositioned_ice_from_adjacent_or_outermost_ice() {
+    let mut g = table();
+    let center = install(&mut g, "awakening_center");
+    let guest = crate::test_support::hosted_ice(&mut g, center, "viktor_1_0", false);
+    let inner = install(&mut g, "ice_wall");
+    let outer = install(&mut g, "enigma");
+    let choices = |print, from| {
+        crate::runner::hosting::destinations(&g, Some(id(print).unwrap()), from)
+            .map(|p| p.uid)
+            .collect::<Vec<_>>()
+    };
+    for name in ["bishop", "knight", "rook"] {
+        assert!(choices(name, None).contains(&guest));
+    }
+    assert_eq!(choices("pawn", None), [outer]);
+    assert_eq!(choices("knight", Some(inner)), [guest]);
+    assert_eq!(choices("rook", Some(inner)), [outer]);
+    assert!(choices("bishop", Some(inner)).is_empty());
+    assert!(choices("rook", Some(guest)).is_empty());
+    assert_eq!(choices("bishop", Some(guest)), [inner, outer]);
+    let knight = install(&mut g, "knight");
+    g.piece_mut(knight).unwrap().host = Some(guest);
+    let rook = install(&mut g, "rook");
+    assert!(!crate::runner::hosting::targets(&g, rook).any(|p| p.uid == guest));
+}
+
+#[test]
+fn ika_can_pay_once_to_move_to_hidden_hosted_ice_after_reopen() {
+    let mut g = table();
+    let center = install(&mut g, "awakening_center");
+    let target = crate::test_support::hosted_ice(&mut g, center, "viktor_1_0", false);
+    install(&mut g, "enigma");
+    let source = install(&mut g, "ika");
+    let before = g.runner.credits;
+    g.apply(Action::Run("hq".into())).unwrap();
+    g.apply(ability(source)).unwrap();
+    for record in [false, true] {
+        let mut branch = restore(&g);
+        if record {
+            branch.begin_recording();
+        }
+        branch.apply(pick(target)).unwrap();
+        assert_eq!(branch.piece(source).unwrap().host, Some(target));
+        assert_eq!(branch.runner.credits, before - 2);
+        assert!(!branch.piece(target).unwrap().rezzed);
+        if record {
+            let receipts: Vec<_> = branch
+                .activity()
+                .events
+                .iter()
+                .filter_map(|entry| match &entry.fact {
+                    crate::Occurrence::Rehosted {
+                        card,
+                        host,
+                        hidden_server,
+                    } => Some((card.uid, host.uid, hidden_server.as_deref())),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(receipts, [(source, target, Some("hq"))]);
+        }
+    }
+}
+
+#[test]
 fn replacement_destination_precedes_install_payment_and_activation() {
     let mut g = table();
     g.corp.identity.id = id("skorpios_defense_systems_persuasive_power").unwrap();

@@ -37,6 +37,19 @@ pub(crate) fn restore(g: &Game) -> Game {
     next
 }
 
+/// Put a card in a pre-existing installation without giving the Corp
+/// priority during a Runner fixture or firing install reactions.
+pub(crate) fn hosted_ice(g: &mut Game, center: Uid, name: &str, rezzed: bool) -> Uid {
+    let site = g.installed_site(center).unwrap().id.clone();
+    let mut card = g.corp.deck.pop().unwrap();
+    let uid = card.uid;
+    card.id = id(name).unwrap();
+    card.host = Some(center);
+    card.rezzed = rezzed;
+    g.server_mut(&site).unwrap().root.push(card);
+    uid
+}
+
 pub(crate) fn install(g: &mut Game, print: &str) -> Uid {
     let p = id(print).unwrap();
     let mut piece = g.player_mut(p.card().side).deck.pop().unwrap();

@@ -35,6 +35,7 @@ fn installed(g: &Game, uid: Uid) -> Option<&Piece> {
     g.servers.iter().flat_map(|s| &s.ice).find(|p| p.uid == uid)
 }
 
+// Copycat resumes from the chosen copy's position protecting a server.
 fn copies(g: &Game, ice: Uid) -> impl Iterator<Item = Uid> + '_ {
     let id = g.piece(ice).map(|p| p.id);
     g.servers

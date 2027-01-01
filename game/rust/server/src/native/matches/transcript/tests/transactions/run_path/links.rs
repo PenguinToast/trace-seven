@@ -73,6 +73,77 @@ fn an_ice_target_log_uses_the_public_location_of_a_facedown_card() {
     );
 }
 
+#[test]
+fn hidden_hosted_ice_has_distinct_marks_without_disclosing_either_face() {
+    for print in ["boomerang", "femme_fatale"] {
+        let mut pos = position(
+            json!([{"id":"hq","root":[{"id":"awakening_center","rezzed":true}],
+                "ice":[{"id":"viktor_1_0","rezzed":false},{"id":"eli_1_0","rezzed":false}]}]),
+            json!([]),
+        );
+        pos["runner"]["hand"] = json!([print]);
+        let mut g = Table::position(pos).game.trusted_game().clone();
+        let site = g.server_mut("hq").unwrap();
+        let host = site.root[0].uid;
+        let children = std::mem::take(&mut site.ice);
+        let target = children[1].uid;
+        for mut child in children {
+            child.host = Some(host);
+            site.root.push(child);
+        }
+        let label = g.uid(target);
+        let mut t = Table::new(ManualMatch::opened(g));
+        let install = t.advance_to(|a| matches!(a, Action::Install { .. }));
+        let g = t.game.trusted_game();
+        assert!(view::action(g, &install)["playWarningMessage"].is_null());
+        let observed = g.observe(Runner, t.game.menu(Runner)).unwrap();
+        let offer = observed
+            .offers
+            .iter()
+            .find(|o| o.card.as_ref() == Some(&g.uid(g.runner.hand[0].uid)))
+            .unwrap();
+        assert!(!offer.play_warning);
+        t.apply(install);
+        let pick = Action::Runner(RunnerChoice::Pick(target));
+        let g = t.game.trusted_game();
+        let picks: Vec<_> = t
+            .game
+            .menu(Runner)
+            .iter()
+            .filter(|a| matches!(a, Action::Runner(RunnerChoice::Pick(_))))
+            .map(|a| view::action(g, a))
+            .collect();
+        assert_eq!(picks.len(), 2);
+        assert_ne!(picks[0]["labelMessage"], picks[1]["labelMessage"]);
+        assert!(picks.iter().all(|a| a["id"].is_null()));
+        t.apply(pick);
+        let g = t.game.trusted_game();
+        assert_eq!(
+            g.observe(g.side, t.game.menu(g.side)).unwrap().rig[0]
+                .marked_ice
+                .as_ref(),
+            Some(&label)
+        );
+        for viewer in ["runner", "public", "corp"] {
+            let v = t.frames.last().unwrap().view(viewer);
+            assert_eq!(v["choices"][0]["card"], label);
+            let lines = t.lines(viewer);
+            assert!(
+                lines
+                    .last()
+                    .unwrap()
+                    .ends_with("targets Hosted on HQ · root 1 · ice 2"),
+                "{lines:?}"
+            );
+            if viewer != "corp" {
+                for name in ["viktor_1_0", "eli_1_0"] {
+                    assert!(!v.to_string().contains(name));
+                }
+            }
+        }
+    }
+}
+
 // persistentChoices:45
 #[test]
 fn the_breaker_hint_cites_the_ice_source_even_after_it_leaves_play() {

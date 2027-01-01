@@ -176,7 +176,7 @@ impl StrengthQuote {
                 card: id.card(),
                 host,
                 hosted: false,
-                protects_host_server: host || site.is_some_and(|s| s.ice.iter().any(attached)),
+                protects_host_server: host || site.is_some_and(|s| s.has_installation(&source.uid)),
                 viruses: (source.counters.virus + shared)
                     .try_into()
                     .unwrap_or(i16::MAX),

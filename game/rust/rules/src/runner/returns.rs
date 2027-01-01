@@ -125,12 +125,7 @@ pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
                 .filter(|p| p.faceup && hardware_or_program(p))
                 .map(pick),
         ),
-        Pending::Return { .. } => out.extend(
-            g.servers
-                .iter()
-                .flat_map(|s| s.ice.iter().chain(&s.root))
-                .map(pick),
-        ),
+        Pending::Return { .. } => out.extend(g.corp_targets().map(pick)),
         Pending::Discount { cards, .. } => {
             out.extend(candidates(g, *cards).map(pick));
             if cards.is_some_and(GripInstall::optional) {

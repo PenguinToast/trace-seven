@@ -307,7 +307,7 @@ fn advanced(g: &Game) -> impl Iterator<Item = Uid> + '_ {
         .as_ref()
         .and_then(|r| g.server(&r.server))
         .into_iter()
-        .flat_map(|site| site.ice.iter().chain(&site.root))
+        .flat_map(|site| site.target_order())
         .filter(|p| p.advancement > 0)
         .map(|p| p.uid)
 }

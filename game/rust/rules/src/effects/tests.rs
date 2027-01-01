@@ -2400,15 +2400,12 @@ fn top_operations_waive_the_additional_cost_only_and_never_extend_the_prefix() {
 fn hosted_ice_is_rezzed_but_has_no_position_to_replace() {
     let mut g = table();
     let center = install(&mut g, "awakening_center");
-    let child = install(&mut g, "eli_1_0");
-    let hq = g.server_mut("hq").unwrap();
-    let mut p = hq.ice.pop().unwrap();
-    p.host = Some(center);
-    hq.root.push(p);
+    let child = crate::test_support::hosted_ice(&mut g, center, "eli_1_0", true);
+    let mut income = restore(&g);
     let cost = id("peak_efficiency").unwrap().card().cost.unwrap_or(0);
-    operation(&mut g, "peak_efficiency");
-    assert_eq!(g.corp.credits, 11 - cost);
-    let mut g = restore(&g);
+    operation(&mut income, "peak_efficiency");
+    assert_eq!(income.corp.credits, 11 - cost);
+
     let source = g.corp.hand[0].uid;
     g.corp.hand[0].id = id("mutate").unwrap();
     let (payment, effect) = g.play_payment(source, child).unwrap();
@@ -2419,7 +2416,23 @@ fn hosted_ice_is_rezzed_but_has_no_position_to_replace() {
             None
         )))
     ));
-    assert!(!g.can_play(id("mutate").unwrap()));
+    g.active = Corp;
+    g.side = Corp;
+    g.corp.clicks = 3;
+    assert!(g.can_play(id("mutate").unwrap()));
+    g.corp.deck[0].id = id("ice_wall").unwrap();
+    let revealed = g.corp.deck[0].uid;
+    let price = id("mutate").unwrap().card().cost.unwrap_or(0);
+    operation(&mut g, "mutate");
+    let mut g = restore(&g);
+    assert_eq!(g.actions(), [Action::Select(child)]);
+    g.apply(Action::Select(child)).unwrap();
+    let g = restore(&g);
+    assert!(g.corp.discard.iter().any(|p| p.uid == child));
+    assert!(g.corp.deck.iter().any(|p| p.uid == revealed));
+    assert!(g.server("hq").unwrap().ice.is_empty());
+    assert!(g.piece(center).unwrap().rezzed);
+    assert_eq!(g.corp.credits, 10 - price);
 }
 
 #[test]

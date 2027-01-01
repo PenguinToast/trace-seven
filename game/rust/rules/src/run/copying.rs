@@ -7,14 +7,10 @@ use super::{
 use trace7_cards::ice::{CopyScope, Subroutine};
 
 fn candidates(g: &Game, source: Uid, scope: CopyScope) -> impl Iterator<Item = &Piece> {
-    g.servers
-        .iter()
-        .flat_map(|site| &site.ice)
-        .filter(move |ice| {
-            ice.rezzed
-                && (ice.uid != source || scope.allows_source())
-                && scope.subtype().is_none_or(|sub| g.ice_has_type(ice, sub))
-        })
+    g.rezzed_ice().filter(move |ice| {
+        (ice.uid != source || scope.allows_source())
+            && scope.subtype().is_none_or(|sub| g.ice_has_type(ice, sub))
+    })
 }
 
 /// Only suppress a mandatory chain if none of its choices can finish.

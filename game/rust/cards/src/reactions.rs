@@ -81,7 +81,7 @@ pub trait Facts {
     fn has_stack(&self) -> bool;
     fn host_is_ice(&self) -> bool;
     fn host_rezzed(&self) -> bool;
-    fn host_protects_attacked(&self) -> bool;
+    fn host_on_attacked_server(&self) -> bool;
     fn own_run(&self) -> bool;
     fn attempted_stop(&self) -> bool;
     fn attacked_root_size(&self) -> usize;

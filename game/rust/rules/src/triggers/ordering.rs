@@ -132,12 +132,7 @@ impl Facts for Context<'_> {
     }
 
     fn rezzed_ice_count(&self) -> usize {
-        self.game
-            .servers
-            .iter()
-            .flat_map(|site| &site.ice)
-            .filter(|p| p.rezzed)
-            .count()
+        self.game.rezzed_ice().count()
     }
 
     fn in_attacked_root(&self) -> bool {
@@ -279,10 +274,7 @@ impl Facts for Context<'_> {
     fn target_at_same_server(&self) -> bool {
         self.game.servers.iter().any(|s| {
             s.root.iter().any(|p| p.uid == self.source.uid)
-                && s.root
-                    .iter()
-                    .chain(&s.ice)
-                    .any(|p| Some(p.uid) == self.target)
+                && s.installations().any(|p| Some(p.uid) == self.target)
         })
     }
 
@@ -300,9 +292,7 @@ impl Facts for Context<'_> {
         // Only the private pick tests actual eligibility. A public order
         // prompt may not disclose the type of an unrezzed target.
         self.game
-            .servers
-            .iter()
-            .flat_map(|s| s.root.iter().chain(&s.ice))
+            .corp_installations()
             .filter(|p| (!p.rezzed && !p.faceup) || self.game.advanceable(p))
             .any(|target| {
                 self.unprotected_root()
@@ -314,12 +304,7 @@ impl Facts for Context<'_> {
     }
 
     fn can_move_advancement(&self) -> bool {
-        let cards = || {
-            self.game
-                .servers
-                .iter()
-                .flat_map(|s| s.root.iter().chain(&s.ice))
-        };
+        let cards = || self.game.corp_installations();
         cards().take(2).count() == 2 && cards().any(|p| p.advancement > 0)
     }
 
@@ -332,11 +317,7 @@ impl Facts for Context<'_> {
     }
 
     fn has_unrezzed_ice(&self) -> bool {
-        self.game
-            .servers
-            .iter()
-            .flat_map(|s| &s.ice)
-            .any(|p| !p.rezzed)
+        self.game.installed_ice_cards().any(|p| !p.rezzed)
     }
 
     fn has_resource(&self) -> bool {
@@ -362,12 +343,11 @@ impl Facts for Context<'_> {
             .is_some_and(|run| !run.used_this_run(self.source.uid))
     }
 
-    fn host_protects_attacked(&self) -> bool {
+    fn host_on_attacked_server(&self) -> bool {
         self.game
-            .run
-            .as_ref()
-            .and_then(|r| self.game.server(&r.server))
-            .is_some_and(|server| server.ice.iter().any(|p| Some(p.uid) == self.source.host))
+            .installed_site(self.source.uid)
+            .zip(self.attacked_server())
+            .is_some_and(|(site, attacked)| site.id == attacked)
     }
 
     fn host_is_ice(&self) -> bool {
@@ -650,9 +630,7 @@ impl Facts for Context<'_> {
         // A reaction's target may only become eligible during resolution.
         // Ask the active definitions, without inspecting any hidden zones.
         let installed = g
-            .servers
-            .iter()
-            .flat_map(|s| s.root.iter().chain(&s.ice))
+            .corp_installations()
             .filter(|p| p.rezzed && !g.suppressed(p.uid));
         let run_event = g
             .attack_source()

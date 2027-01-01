@@ -231,7 +231,7 @@ struct Rig {
 enum RigSource {
     Installed(usize),
     Projected,
-    Ice(usize, usize),
+    Server(usize, usize),
 }
 
 struct Seat<'a> {
@@ -344,8 +344,12 @@ impl Seat<'_> {
             collect(self, &mut rig, RigSource::Projected, p, &mut path);
         }
         for (s, site) in self.view.servers.iter().enumerate() {
-            for (i, ice) in site.ice.iter().enumerate() {
-                collect(self, &mut rig, RigSource::Ice(s, i), ice, &mut path);
+            for (i, card) in site
+                .rows()
+                .enumerate()
+                .filter(|(_, p)| !p.hosted.is_empty())
+            {
+                collect(self, &mut rig, RigSource::Server(s, i), card, &mut path);
             }
         }
         rig
@@ -359,7 +363,7 @@ impl Seat<'_> {
                 let host = match *source {
                     RigSource::Installed(i) => &self.view.rig[i],
                     RigSource::Projected => self.projected_install.unwrap(),
-                    RigSource::Ice(s, i) => &self.view.servers[s].ice[i],
+                    RigSource::Server(s, i) => self.view.servers[s].rows().nth(i).unwrap(),
                 };
                 path.iter().fold(host, |parent, &i| &parent.hosted[i])
             }))

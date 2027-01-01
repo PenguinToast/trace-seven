@@ -261,19 +261,7 @@ impl<'a> Projection<'a> {
                 _ => g.locked_server(p).map(|(id, _)| id.to_owned()),
             };
             card.declared = g.declared_class(p);
-            card.marked_ice = g
-                .runner_state
-                .marked_ice
-                .iter()
-                .find(|(source, _)| *source == p.uid)
-                .and_then(|(_, uid)| *uid)
-                .and_then(|uid| {
-                    g.servers
-                        .iter()
-                        .flat_map(|s| &s.ice)
-                        .find(|ice| ice.uid == uid)
-                })
-                .map(|ice| g.handle(ice));
+            card.marked_ice = g.marked_ice(p.uid).map(|ice| g.handle(ice));
             if p.faceup
                 && rule.is_some_and(|d| {
                     d.modifiers

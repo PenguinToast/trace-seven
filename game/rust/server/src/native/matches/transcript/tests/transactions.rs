@@ -234,11 +234,14 @@ impl Table {
         frame
     }
     fn choose(&mut self, pick: impl Fn(&Action) -> bool) {
+        let action = self.advance_to(pick);
+        self.apply(action);
+    }
+    fn advance_to(&mut self, pick: impl Fn(&Action) -> bool) -> Action {
         for _ in 0..32 {
             let menu = self.game.menu(self.game.trusted_game().side);
             if let Some(a) = menu.iter().find(|a| pick(a)) {
-                self.apply(a.clone());
-                return;
+                return a.clone();
             }
             assert!(menu.contains(&Action::Continue), "stalled at {menu:?}");
             self.apply(Action::Continue);

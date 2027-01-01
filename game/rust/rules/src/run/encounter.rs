@@ -943,7 +943,7 @@ pub(super) fn resolve_row(
                 .filter(|o| matches!(o.cause, crate::Cause::Subroutine(card) if card.uid == uid))
                 .filter(|_| g.piece(uid).is_some_and(|ice| ice.rezzed || ice.faceup));
             let run = g.run.as_mut().ok_or("Missing run")?.run_effects_mut();
-            for ice in g.servers.iter().flat_map(|s| &s.ice) {
+            for ice in g.servers.iter().flat_map(crate::Server::installed_ice) {
                 run.strengthen(ice.uid, amount);
                 if let Some(origin) = origin {
                     run.lasting_strength

@@ -133,13 +133,8 @@ fn runner_cards(g: &Game, choices: &mut Vec<Value>) {
             choices.push(json!({"source":g.handle(p),"id":p.id,
                     "server":site,"effectMessage":msg(label).fields}));
         }
-        if let Some(&(_, Some(uid))) = g
-            .runner_state
-            .marked_ice
-            .iter()
-            .find(|(source, _)| *source == p.uid)
-            && let Some(ice) = g.servers.iter().flat_map(|s| &s.ice).find(|q| q.uid == uid)
-        {
+        if let Some(ice) = g.marked_ice(p.uid) {
+            let uid = ice.uid;
             let effect = definition(p.id).and_then(|d| {
                 d.abilities.iter().find_map(|a| match a.requirement {
                     Some(trace7_cards::ability::Requirement::MarkedIce(label)) => Some(label),

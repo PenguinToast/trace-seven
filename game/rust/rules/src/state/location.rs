@@ -25,6 +25,35 @@ pub(crate) enum Place<'a> {
 }
 
 impl Server {
+    fn peers(&self, host: Option<Uid>) -> impl Iterator<Item = (usize, &Piece)> {
+        self.root
+            .iter()
+            .enumerate()
+            .filter(move |(_, p)| p.host == host)
+    }
+
+    pub(crate) fn child_number(&self, host: Uid, card: Uid) -> Option<usize> {
+        self.peers(Some(host))
+            .position(|(_, p)| p.uid == card)
+            .map(|index| index + 1)
+    }
+
+    /// Hosted installations share the server's storage and can have active
+    /// abilities, but only the top-level cards occupy its root.
+    pub(crate) fn root_cards(&self) -> impl Iterator<Item = &Piece> {
+        self.peers(None).map(|(_, p)| p)
+    }
+
+    /// Ice first for published targeting order. Both walks include children.
+    pub(crate) fn target_order(&self) -> impl Iterator<Item = &Piece> {
+        self.ice.iter().chain(&self.root)
+    }
+
+    pub(crate) fn installed_ice(&self) -> impl Iterator<Item = &Piece> {
+        self.target_order()
+            .filter(|p| p.id.card().kind == crate::Kind::Ice)
+    }
+
     /// Direct occupants in root-first order. Some instructions specify
     /// ice first. Those use ice.iter().chain(server.root_cards()).
     pub(crate) fn occupants(&self) -> impl Iterator<Item = &Piece> {
@@ -61,13 +90,7 @@ impl Server {
     pub(crate) fn ordinal(&self, slot: Slot) -> usize {
         match slot {
             Slot::Protecting(index) => index + 1,
-            Slot::Root(index) => {
-                self.root[..index]
-                    .iter()
-                    .filter(|p| p.host.is_none())
-                    .count()
-                    + 1
-            }
+            Slot::Root(index) => self.peers(None).take_while(|(i, _)| *i < index).count() + 1,
         }
     }
 
@@ -80,10 +103,7 @@ impl Server {
     /// if its own descendants leave during the exchange.
     pub(crate) fn insert_peer(&mut self, ordinal: usize, card: Piece) {
         let index = self
-            .root
-            .iter()
-            .enumerate()
-            .filter(|(_, p)| p.host == card.host)
+            .peers(card.host)
             .nth(ordinal - 1)
             .map_or(self.root.len(), |(i, _)| i);
         self.root.insert(index, card);
@@ -95,12 +115,74 @@ impl Server {
 
     /// All installed Corp cards associated with this server. Use this
     /// for local observers and active sources, not for root selection.
-    pub(crate) fn installations(&self) -> impl Iterator<Item = &Piece> {
+    pub(crate) fn installations(&self) -> impl Iterator<Item = &Piece> + Clone {
         self.root.iter().chain(&self.ice)
     }
 }
 
+/// Viewer-safe coordinates at the time of a choice, never its identity.
+/// The path starts at a direct occupant and numbers each hosted card
+/// among its siblings, in the same order as the visible board.
+pub enum InstallationAddress<'a> {
+    Ice {
+        server: &'a str,
+        position: usize,
+        host: Option<usize>,
+    },
+    Root {
+        server: &'a str,
+        position: usize,
+        children: Vec<usize>,
+    },
+}
+
 impl Game {
+    pub fn installation_address(&self, uid: Uid) -> Option<InstallationAddress<'_>> {
+        let mut children = Vec::new();
+        for (card, at) in self.lineage(uid) {
+            match at {
+                Place::Server(site, slot) => {
+                    let server = &site.id;
+                    let position = site.ordinal(slot);
+                    if slot.protecting() {
+                        return children.is_empty().then_some(InstallationAddress::Ice {
+                            server,
+                            position,
+                            host: None,
+                        });
+                    }
+                    // The only installed ice outside a protection row
+                    // is hosted directly on an upgrade in the root.
+                    if self.piece(uid)?.id.card().kind == crate::Kind::Ice {
+                        let [child] = children.as_slice() else {
+                            return None;
+                        };
+                        return Some(InstallationAddress::Ice {
+                            server,
+                            position: *child,
+                            host: Some(position),
+                        });
+                    }
+                    children.reverse();
+                    return Some(InstallationAddress::Root {
+                        server,
+                        position,
+                        children,
+                    });
+                }
+                Place::InstalledOn(host) => {
+                    let child = self
+                        .servers
+                        .iter()
+                        .find_map(|site| site.child_number(host, card))?;
+                    children.push(child);
+                }
+                _ => return None,
+            }
+        }
+        None
+    }
+
     pub(crate) fn place(&self, uid: Uid) -> Option<Place<'_>> {
         if let Some(place) = self.servers.iter().find_map(|site| site.locate(uid)) {
             return Some(place);

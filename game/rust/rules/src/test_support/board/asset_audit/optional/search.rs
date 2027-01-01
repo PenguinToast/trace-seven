@@ -90,7 +90,9 @@ fn removing_the_asset_can_return_no_cards_without_exposing_archives() {
 fn declining_a_second_discounted_rez_does_not_refund_the_forfeit() {
     let mut b = table();
     let root = live(&mut b, "quarantine_system", "new");
-    let first = install(&mut b, "eli_1_0", "rd");
+    let center = live(&mut b, "awakening_center", "rd");
+    let address = format!("host/{}", b.game.uid(center));
+    let first = install(&mut b, "eli_1_0", &address);
     let second = install(&mut b, "ice_wall", "hq");
     hold_agendas(&mut b, "hostile_takeover", 1, 0);
     let agenda = b.game.corp.scored[0].uid;

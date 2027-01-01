@@ -250,7 +250,12 @@ const MOVE: &[crate::Ability] = &[click(&[Effect::Runner(RunnerEffect::MoveHost)
 
 pub(crate) const BISHOP: Definition = Definition {
     abilities: MOVE,
-    host_move: Some(|m| !m.occupied && m.from.is_none_or(|f| f.central != m.to.central)),
+    host_move: Some(|m| {
+        !m.occupied
+            && m.from
+                .and_then(|host| host.position())
+                .is_none_or(|f| m.to.position().is_some_and(|to| f.central != to.central))
+    }),
     modify_strength: Some(|t| if t.host { -2 } else { 0 }),
     ..Definition::EMPTY
 };
@@ -1035,9 +1040,9 @@ pub(crate) const CARDS: crate::Definitions = &[
             abilities: MOVE,
             host_move: Some(|m| {
                 !m.occupied
-                    && (!m.on_ice
-                        || m.from
-                            .is_some_and(|f| f.server == m.to.server || f.index == m.to.index))
+                    && (m.from.is_none()
+                        || m.positions()
+                            .is_some_and(|(f, to)| f.server == to.server || f.index == to.index))
             }),
             modifiers: &[Modifier::HostServerRezTax(2)],
             ..Definition::EMPTY
@@ -1049,8 +1054,9 @@ pub(crate) const CARDS: crate::Definitions = &[
             abilities: MOVE,
             host_move: Some(|m| {
                 !m.occupied
-                    && m.from
-                        .is_none_or(|f| f.server != m.to.server || f.index.abs_diff(m.to.index) > 1)
+                    && m.positions().is_none_or(|(f, to)| {
+                        f.server != to.server || f.index.abs_diff(to.index) > 1
+                    })
             }),
             breaker: Some(fixed(Class::Any, 2, 1, 0, 0)),
             breaker_target: Some(|t| {
@@ -1064,7 +1070,7 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             ai: &[crate::ai::Hint::MoveInwardOnSuccess],
             abilities: MOVE,
-            host_move: Some(|m| m.to.central && m.to.outermost),
+            host_move: Some(|m| m.to.position().is_some_and(|to| to.central && to.outermost)),
             triggers: &[when(Event::SuccessfulRun, |_| {
                 Decision::Apply(|g| {
                     if g.rehost_inward()? != crate::ice::HostMovement::Blocked {

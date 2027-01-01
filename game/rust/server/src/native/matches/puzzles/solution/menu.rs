@@ -14,8 +14,6 @@ mod pick_tests;
 mod portable_tests;
 mod record;
 mod slots;
-// Deploy matching support before saving exact ability or placement terms.
-const RECORD_CONTRACTS: bool = false;
 use super::{Command, CounterCost, ManualMatch, Print, PrintId, Side, Step, Target};
 use trace7_live::manual::{
     Action, FundingSource, RunChoice, RunnerChoice, RunnerPending,

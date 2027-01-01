@@ -213,6 +213,30 @@ Use the directed [counter example](rust/ai/src/corp/tests/combo.rs)
 to distinguish a winning score that needs a hosted donor. The small
 panel does not estimate playing strength.
 
+The writer reran the panel after updating the baseline's construction
+of a prospective ice host to the typed position. Each arm made the
+same moves on all 24 deals. The focused [price](rust/ai/src/runner/passage/tests/replies.rs)
+and [host tests](rust/ai/src/runner/rig.rs) check the actual amounts
+and legal breaks when protection and hosting differ.
+
+To check [hosted ice](rust/rules/src/run/tests/subroutines.rs), use two
+unrevealed bioroids on one upgrade. A mark can select either. A price
+adjustment can count both. An ability asking for ice protecting this
+server can select neither. Check the exact selected copy and host after
+a save, including paid movement and a declined rez. In a recording,
+keep the install proposal separate from any agreed price, including the
+zero paid for [the selected host](rust/server/src/native/matches/puzzles/attempt/shortcuts.rs).
+
+The built client completed 1,920 signed submissions in 45 Chromium
+and 35 WebKit profiles with both hand settings, including short
+landscapes, all Duo layouts, safe areas, resize and mixed input.
+Boomerang, Femme Fatale and Infiltration distinguished siblings
+without revealing hidden names. Project Yagi-Uda and Reshape offered
+only eligible slots. All targets stayed reachable with vertical
+scrolling on short phones and the split 951×585 fold. These checks
+used synthetic native views and a simulated socket on loopback.
+They did not exercise physical devices or live accounts.
+
 ### Smart timing and installs from Bling · January 1, 2027
 
 The [approach cases](rust/rules/src/test_support/board/run_cases/approach/runner.rs)

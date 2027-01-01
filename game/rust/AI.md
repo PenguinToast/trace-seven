@@ -388,6 +388,13 @@ The [scoring regression](ai/src/corp/tests/combo.rs) needs both the
 counters on a hosted agenda and those on ice to win, then checks both
 sources have been drained exactly once.
 
+For a [prospective rez](ai/src/runner/passage/quote.rs), count the
+other unrezzed ice the seat can identify. A Corp installation on a
+known ice-only host qualifies without disclosing its name. A hidden
+asset on a different host does not. A hosted defender can reduce the
+price of Reverb without adding a layer to the route. A program on
+that defender can affect the route through the host's server.
+
 A [simulated position](sampling/README.md) must retain what the acting
 seat has already done. For example, the third repeated action can
 refund a click. Rebind public progress to copies in the proposed deal.

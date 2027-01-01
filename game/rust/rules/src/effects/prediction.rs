@@ -10,11 +10,7 @@ pub const CLASSES: [Class; 3] = [Class::Sentry, Class::CodeGate, Class::Barrier]
 const INVALID: &str = "Invalid prediction";
 
 fn candidates(g: &Game) -> impl Iterator<Item = Uid> + '_ {
-    g.servers
-        .iter()
-        .flat_map(|s| &s.ice)
-        .filter(|p| !p.rezzed)
-        .map(|p| p.uid)
+    g.installed_ice_cards().filter(|p| !p.rezzed).map(|p| p.uid)
 }
 
 pub(crate) fn check_access(g: &mut Game, source: Uid, uid: Uid, n: i16) -> Result<()> {
@@ -44,9 +40,9 @@ pub(super) fn begin(g: &mut Game, source: Uid, rule: Prediction) -> Result<()> {
             check_access(g, source, uid, n)
         }
         ReturnMatch(uid, class) => {
-            if let Some(card) = g.servers.iter().flat_map(|s| &s.ice).find(|p| p.uid == uid)
-                && class.subtype().is_some_and(|ty| g.ice_has_type(card, ty))
-            {
+            if g.installed_ice_cards().any(|card| {
+                card.uid == uid && class.subtype().is_some_and(|ty| g.ice_has_type(card, ty))
+            }) {
                 g.return_to_hand(uid)?;
             }
             Ok(())

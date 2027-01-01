@@ -804,6 +804,7 @@ impl Game {
             .filter(|p| p.faceup && p.id.card().has_subtype("trojan"))
     }
 
+    /// Spree can move a trojan only to a legal host protecting this server.
     pub(crate) fn attacked_ice(&self) -> impl Iterator<Item = &Piece> {
         self.run
             .as_ref()
@@ -811,6 +812,7 @@ impl Game {
             .and_then(|r| self.server(&r.server))
             .into_iter()
             .flat_map(|s| &s.ice)
+            .filter(|ice| self.accepts_hosted_program(ice))
     }
 }
 
@@ -1217,13 +1219,6 @@ const PAINT_TYPES: [trace7_cards::Class; 3] = [
     trace7_cards::Class::Barrier,
 ];
 
-fn paint_targets(g: &Game) -> impl Iterator<Item = &Piece> {
-    g.servers
-        .iter()
-        .flat_map(|site| &site.ice)
-        .filter(|p| p.rezzed)
-}
-
 pub(crate) fn pending_options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
     match pending {
         Pending::ProtectWith(sources) => sources.options(g, out),
@@ -1247,7 +1242,7 @@ pub(crate) fn pending_options(g: &Game, pending: &Pending, out: &mut Vec<Action>
             set_aside::options(g, pending, out)
         }
         Pending::PaintIce { ice: None, .. } => {
-            out.extend(paint_targets(g).map(|p| Action::Runner(Choice::Pick(p.uid))))
+            out.extend(g.rezzed_ice().map(|p| Action::Runner(Choice::Pick(p.uid))))
         }
         Pending::PaintIce { ice: Some(_), .. } => out.extend(class_choices(&PAINT_TYPES)),
         Pending::ChooseSubtype { .. } => {
@@ -1750,14 +1745,14 @@ pub fn resolve(g: &mut Game, action: &Action) -> Result<()> {
                 set_aside::resume(g, pending, choice)
             }
             Pending::PaintIce { source, ice } => match (ice, choice) {
-                (None, Choice::Pick(target)) if paint_targets(g).any(|p| p.uid == *target) => ask(
+                (None, Choice::Pick(target)) if g.rezzed_ice().any(|p| p.uid == *target) => ask(
                     g,
                     Pending::PaintIce {
                         source,
                         ice: Some(*target),
                     },
                 ),
-                (Some(ice), select) if paint_targets(g).any(|p| p.uid == ice) => {
+                (Some(ice), select) if g.rezzed_ice().any(|p| p.uid == ice) => {
                     let class = chosen_class(&PAINT_TYPES, select)?;
                     if !g.runner_state.turn_effects.painted.contains(&(ice, class)) {
                         g.runner_state.turn_effects.painted.push((ice, class));
@@ -2525,7 +2520,7 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
         RunnerEffect::MoveInstalled => Err("Missing installed program"),
         RunnerEffect::InstallOtherProgramFree(filter) => hosting::offer_program(g, uid, filter),
         RunnerEffect::PaintIce => {
-            if paint_targets(g).next().is_none() {
+            if g.rezzed_ice().next().is_none() {
                 return Ok(());
             }
             interrupt(

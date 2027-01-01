@@ -22,11 +22,11 @@ impl Game {
         let installed = self
             .servers
             .iter()
-            .find(|s| s.root.iter().chain(&s.ice).any(|p| p.uid == uid));
+            .find(|s| s.installations().any(|p| p.uid == uid));
         let (origin, content) = if let Some(site) = installed {
             (
                 Some(site.id.as_str()),
-                site.root.iter().any(|p| p.uid == uid && p.host.is_none()),
+                site.root_cards().any(|p| p.uid == uid),
             )
         } else if self.corp.hand.iter().any(|p| p.uid == uid) {
             (Some("hq"), true)
@@ -134,9 +134,7 @@ impl Game {
             });
         }
         let roots = self
-            .servers
-            .iter()
-            .flat_map(|s| s.root.iter().chain(&s.ice))
+            .corp_installations()
             .filter(|p| p.rezzed && p.uid != uid);
         let agendas = self.corp_agenda_text().filter(|p| {
             self.active == Side::Runner || self.matches_trigger(p, FirstCorpCardTrashedByRunner)

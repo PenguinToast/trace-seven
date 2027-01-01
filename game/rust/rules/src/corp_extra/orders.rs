@@ -225,7 +225,7 @@ fn amount_with(
     let mut cheapest_rezzed = None;
     let mut unrezzed = false;
     if event {
-        for ice in g.servers.iter().flat_map(|s| &s.ice) {
+        for ice in g.installed_ice_cards() {
             if ice.rezzed {
                 let n = ice.id.card().cost.unwrap_or_default();
                 cheapest_rezzed = Some(cheapest_rezzed.map_or(n, |old: i16| old.min(n)));
@@ -486,7 +486,7 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
                 );
             }
         }
-        TrashIceForSlot => out.extend(g.payable_ice().map(|p| Select(p.uid))),
+        TrashIceForSlot => out.extend(g.rezzed_ice().map(|p| Select(p.uid))),
         InstallFirstIce(_) | RezInstalledIce(_) => {}
         PlayTopOperations(count) => top::options(g, source, count, out),
         PlayNonterminal => optional_pick(
@@ -639,13 +639,9 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
         PlaceOn { target, .. } => out.extend(placement_targets(g, target).map(|p| Select(p.uid))),
         PlaceAnywhere(_) => out.extend(installed(g).chain(&g.rig).map(|p| Select(p.uid))),
         OptionalPlaceAnywhere(_) => optional_pick(out, installed(g).chain(&g.rig)),
-        AdvanceFreshIce => optional_pick(
-            out,
-            g.servers
-                .iter()
-                .flat_map(|server| &server.ice)
-                .filter(|p| p.advancement == 0),
-        ),
+        AdvanceFreshIce => {
+            optional_pick(out, g.installed_ice_cards().filter(|p| p.advancement == 0))
+        }
         RefundRez => optional_pick(
             out,
             installed(g).filter(|p| p.rezzed && !g.fixed_installation(p)),
@@ -776,13 +772,7 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
         }
         ProtectPrinted => optional_pick(out, installed(g).filter(|p| p.uid != source)),
         OfferIceSearch => out.extend([Answer(true), Answer(false)]),
-        ForceAnotherEncounter => optional_pick(
-            out,
-            g.servers
-                .iter()
-                .flat_map(|s| &s.ice)
-                .filter(|p| p.uid != source && p.rezzed),
-        ),
+        ForceAnotherEncounter => optional_pick(out, g.rezzed_ice().filter(|p| p.uid != source)),
         RecycleToRd => optional_pick(out, g.corp.discard.iter()),
         PlaceInRd(_) => out.extend([
             CorpChoice(Choice::Bottom(false)),
@@ -816,10 +806,8 @@ pub(super) fn options(g: &Game, source: Uid, order: Orders, out: &mut Vec<Action
                 .map(|p| Select(p.uid)),
         ),
         InheritDefense => out.extend(
-            g.servers
-                .iter()
-                .flat_map(|s| &s.ice)
-                .filter(|p| p.rezzed && p.uid != source)
+            g.rezzed_ice()
+                .filter(|p| p.uid != source)
                 .map(|p| Select(p.uid)),
         ),
         SwapOther | SwapPartner(_) => {
@@ -1238,9 +1226,8 @@ pub(super) fn apply(
         (TrashIceForSlot, Some(Select(uid))) => return top::reserve(g, source, uid),
         (InstallFirstIce(slot), None) => return top::install_first(g, source, slot),
         (RezInstalledIce(uid), None) => {
-            if let Some(p) = g.servers.iter().flat_map(|s| &s.ice).find(|p| p.uid == uid)
-                && !p.rezzed
-                && g.rez_restriction(p.id).is_none()
+            if g.installed_ice_cards()
+                .any(|p| p.uid == uid && !p.rezzed && g.rez_restriction(p.id).is_none())
             {
                 return g.rez_free(uid);
             }
@@ -1333,10 +1320,7 @@ pub(super) fn apply(
             let mut total = g.piece(uid).ok_or(missing)?.advancement;
             let mut donors = Vec::new();
             for p in g
-                .servers
-                .iter()
-                .flat_map(|s| s.ice.iter().chain(&s.root))
-                .chain(&g.rig)
+                .installed_targets()
                 .filter(|p| p.uid != uid && p.advancement > 0)
             {
                 total = total
@@ -1584,12 +1568,7 @@ pub(super) fn apply(
             g.return_to_stack(uid, false)?;
         }
         (TakeHostedProgram, Some(Select(uid))) => {
-            if !g
-                .servers
-                .iter()
-                .flat_map(|s| &s.ice)
-                .any(|p| p.uid == source)
-            {
+            if !g.installed_ice_cards().any(|p| p.uid == source) {
                 return Ok(());
             }
             g.piece_mut(uid).ok_or("Missing hosted program")?.host = Some(source);

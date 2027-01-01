@@ -205,7 +205,7 @@ fn steal_observers(
         add(&g.corp.identity, FirstInterference);
     }
     for (i, site) in g.servers.iter().enumerate() {
-        for p in site.ice.iter().chain(&site.root).filter(|p| p.rezzed) {
+        for p in site.target_order().filter(|p| p.rezzed) {
             add(p, AgendaStolen);
             if first_agenda {
                 add(p, FirstAgenda);
@@ -437,16 +437,13 @@ pub(crate) fn pass_discount(g: &Game) -> Option<(&'static str, i16)> {
 /// quote can disappear while the triggering ice's reactions are pending.
 fn discounted_rezzes(g: &Game) -> impl Iterator<Item = (Uid, i16)> + '_ {
     let discount = pass_discount(g);
-    g.servers
-        .iter()
-        .flat_map(|s| s.ice.iter().chain(&s.root))
-        .filter_map(move |p| {
-            let (kind, amount) = discount?;
-            if !g.corp_has_type(p, kind) {
-                return None;
-            }
-            g.discounted_rez_cost(p, amount).map(|fee| (p.uid, fee))
-        })
+    g.corp_targets().filter_map(move |p| {
+        let (kind, amount) = discount?;
+        if !g.corp_has_type(p, kind) {
+            return None;
+        }
+        g.discounted_rez_cost(p, amount).map(|fee| (p.uid, fee))
+    })
 }
 
 pub(crate) fn installable_ice(g: &Game) -> impl Iterator<Item = &Piece> {
@@ -488,7 +485,7 @@ fn build_candidates(g: &Game, previous: Option<InstallSite>) -> impl Iterator<It
 pub(crate) fn subject_server(g: &Game, target: Uid) -> Option<&str> {
     g.servers
         .iter()
-        .find(|s| s.root.iter().chain(&s.ice).any(|p| p.uid == target))
+        .find(|s| s.installations().any(|p| p.uid == target))
         .map(|s| s.id.as_str())
 }
 
@@ -1483,11 +1480,13 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
 }
 
 pub(crate) fn other_ice(g: &Game) -> impl Iterator<Item = &Piece> {
-    g.servers
-        .iter()
-        .filter(|s| g.run.as_ref().is_some_and(|r| r.server != s.id))
-        .flat_map(|s| &s.ice)
-        .filter(|p| p.rezzed)
+    // A hosted installation protects no server, even the one its host is in.
+    g.rezzed_ice().filter(|p| {
+        g.run.as_ref().is_some_and(|run| {
+            g.server(&run.server)
+                .is_none_or(|site| !site.ice.iter().any(|ice| ice.uid == p.uid))
+        })
+    })
 }
 
 fn derez_targets(g: &Game, source: Uid) -> impl Iterator<Item = &Piece> {

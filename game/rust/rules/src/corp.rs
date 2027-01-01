@@ -292,9 +292,7 @@ impl Game {
                 discount,
             } = *modifier
                 && self
-                    .servers
-                    .iter()
-                    .flat_map(|s| s.root.iter().chain(&s.ice))
+                    .corp_installations()
                     .any(|q| p.uid != q.uid && q.advancement >= threshold)
             {
                 adjustment -= discount;
@@ -352,11 +350,7 @@ impl Game {
     }
 
     fn installed_options(&self, out: &mut Vec<Action>, approached: Option<Uid>, scoring: bool) {
-        for p in self
-            .servers
-            .iter()
-            .flat_map(|s| s.ice.iter().chain(&s.root))
-        {
+        for p in self.corp_targets() {
             if (p.id.card().kind != Kind::Ice
                 || approached == Some(p.uid)
                 || (!p.rezzed
@@ -829,9 +823,9 @@ impl Game {
         if let Some(site) = self
             .servers
             .iter()
-            .find(|s| s.ice.iter().chain(&s.root).any(|p| p.uid == uid))
+            .find(|s| s.target_order().any(|p| p.uid == uid))
         {
-            for p in site.ice.iter().chain(&site.root) {
+            for p in site.target_order() {
                 if p.uid == uid {
                     instructions.extend(self.instruction_on(p, Event::Advanced, target));
                 }

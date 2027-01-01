@@ -31,16 +31,14 @@ pub(super) fn optional(g: &Game, source: Uid, progress: Progress) -> bool {
 }
 
 pub fn reinstallation_targets(g: &Game) -> impl Iterator<Item = Uid> + '_ {
-    g.servers
-        .iter()
-        .flat_map(|s| &s.ice)
-        .filter(|p| p.rezzed && !g.immune_to_trash(p))
+    g.rezzed_ice()
+        .filter(|p| !g.immune_to_trash(p))
         .map(|p| p.uid)
 }
 
 pub fn visible(g: &Game, benefit: Benefit) -> bool {
     match benefit {
-        Benefit::AdvanceIce(_) => g.servers.iter().any(|s| !s.ice.is_empty()),
+        Benefit::AdvanceIce(_) => g.installed_ice_cards().next().is_some(),
         Benefit::Reveal {
             from: RevealSource::RandomHand(owner),
             ..

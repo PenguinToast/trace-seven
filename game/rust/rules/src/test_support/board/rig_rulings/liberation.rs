@@ -137,6 +137,61 @@ fn lilypad_can_draw_before_begemot_core_damage() {
     assert!(g.winner.is_none());
 }
 
+fn program_on_hosted_ice(print: &str) -> (Game, Uid, Uid, String) {
+    let mut g = table();
+    let center = rez(&mut g, "awakening_center", "hq");
+    let address = format!("host/{}", g.uid(center));
+    let host = rez(&mut g, "viktor_1_0", &address);
+    let tool = rig(&mut g, print);
+    assert_eq!(piece(&g, tool).host, Some(host));
+    assert!(g.server("hq").unwrap().ice.is_empty());
+    (g, host, tool, address)
+}
+
+#[test]
+fn stowaway_follows_its_host_even_when_the_server_is_unprotected() {
+    let (g, ..) = program_on_hosted_ice("stowaway");
+    for (server, gain) in [("hq", 2), ("rd", 0)] {
+        let mut branch = super::super::ice_rows::restore(&g);
+        let before = branch.runner.credits;
+        approach(&mut branch, server);
+        pass(&mut branch);
+        assert_eq!(branch.runner.credits, before + gain);
+    }
+}
+
+#[test]
+fn living_mural_on_hosted_ice_can_break_a_sentry_protecting_that_server() {
+    let (mut g, _, mural, _) = program_on_hosted_ice("living_mural");
+    let here = rez(&mut g, "tithe", "hq");
+    let there = rez(&mut g, "tithe", "rd");
+    for (ice, allowed) in [(here, true), (there, false)] {
+        let mut branch = super::super::ice_rows::restore(&g);
+        encounter(&mut branch, ice);
+        let menu = branch.actions();
+        let action = full(&menu, mural).or_else(|| breaking(&menu, mural));
+        assert_eq!(action.is_some(), allowed);
+        if let Some(action) = action {
+            branch.apply(action).unwrap();
+            settle(&mut branch);
+            assert_eq!(branch.run.as_ref().unwrap().subs[0].by, Some(mural));
+        }
+    }
+}
+
+#[test]
+fn monkeywrench_weakens_its_host_and_local_protectors_but_no_other_hosted_ice() {
+    let (mut g, host, _, address) = program_on_hosted_ice("monkeywrench");
+    let sibling = rez(&mut g, "viktor_1_0", &address);
+    let local = rez(&mut g, "viktor_1_0", "hq");
+    let remote = rez(&mut g, "viktor_1_0", "rd");
+    let g = super::super::ice_rows::restore(&g);
+    assert_eq!(run::strength(&g, host), Some(1));
+    assert_eq!(run::strength(&g, local), Some(2));
+    assert_eq!(run::strength(&g, sibling), Some(3));
+    assert_eq!(run::strength(&g, remote), Some(3));
+}
+
 #[test]
 fn living_mural_keeps_its_install_boost_and_breaks_only_sentries_on_the_host_server() {
     ruling!(living_mural);

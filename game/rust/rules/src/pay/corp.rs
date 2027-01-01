@@ -16,8 +16,7 @@ enum Use<'a> {
 
 impl Use<'_> {
     fn spend(self, g: &Game, location: Option<&Server>) -> Option<Spend> {
-        let protects =
-            |uid| location.is_some_and(|s| s.root.iter().chain(&s.ice).any(|p| p.uid == uid));
+        let protects = |uid| location.is_some_and(|s| s.installations().any(|p| p.uid == uid));
         Some(match self {
             Self::Install(card, destination, _) => Spend::CorpInstall {
                 card,
@@ -60,9 +59,7 @@ impl Use<'_> {
 fn active(g: &Game) -> impl Iterator<Item = (&Piece, Option<&Server>)> {
     std::iter::once((&g.corp.identity, None))
         .chain(g.servers.iter().flat_map(|s| {
-            s.ice
-                .iter()
-                .chain(&s.root)
+            s.target_order()
                 .filter(|p| p.rezzed)
                 .map(move |p| (p, Some(s)))
         }))

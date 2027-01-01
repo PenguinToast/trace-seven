@@ -9,6 +9,7 @@ mod integrity;
 mod legacy;
 mod location;
 pub use legacy::RecoveryStop;
+pub use location::InstallationAddress;
 pub(crate) use location::{Place, Slot};
 mod trash;
 pub use trash::TrashDestination;
@@ -361,12 +362,6 @@ impl Server {
             root: Vec::new(),
             ice: Vec::new(),
         }
-    }
-
-    /// Hosted installations share the server's storage and can have active
-    /// abilities, but only the top-level cards occupy its root.
-    pub(crate) fn root_cards(&self) -> impl Iterator<Item = &Piece> {
-        self.root.iter().filter(|p| p.host.is_none())
     }
 }
 
@@ -833,16 +828,17 @@ impl Game {
     /// Printed target lists follow each server from ice to root. This
     /// differs from the internal walk used for UID lookups.
     pub fn corp_targets(&self) -> impl Iterator<Item = &Piece> {
-        self.servers
-            .iter()
-            .flat_map(|s| s.ice.iter().chain(&s.root))
+        self.servers.iter().flat_map(Server::target_order)
     }
 
     /// Installed ice need not protect a server. Positional instructions
     /// use the actual protective row instead (CR 6.2.1a).
     pub(crate) fn installed_ice_cards(&self) -> impl Iterator<Item = &Piece> {
-        self.corp_targets()
-            .filter(|p| p.id.card().kind == Kind::Ice)
+        self.servers.iter().flat_map(Server::installed_ice)
+    }
+
+    pub(crate) fn rezzed_ice(&self) -> impl Iterator<Item = &Piece> {
+        self.installed_ice_cards().filter(|p| p.rezzed)
     }
 
     /// A printed instruction that targets any installed card also includes
@@ -851,10 +847,12 @@ impl Game {
         self.corp_targets().chain(&self.rig)
     }
 
+    pub(crate) fn corp_installations(&self) -> impl Iterator<Item = &Piece> + Clone {
+        self.servers.iter().flat_map(Server::installations)
+    }
+
     pub fn installed(&self) -> impl Iterator<Item = &Piece> {
-        self.rig
-            .iter()
-            .chain(self.servers.iter().flat_map(Server::installations))
+        self.rig.iter().chain(self.corp_installations())
     }
     pub fn piece(&self, uid: Uid) -> Option<&Piece> {
         self.piece_outside_payment(uid).or_else(|| {
@@ -3044,7 +3042,7 @@ impl Game {
             if self
                 .servers
                 .iter()
-                .any(|s| s.root.iter().chain(&s.ice).any(|p| p.uid == uid))
+                .any(|s| s.installations().any(|p| p.uid == uid))
                 && self.payable_trash(loss.actor, uid)?
                 && matches!(
                     self.move_trashed(loss, uid, Some(&mut group), &[], redirects)?,

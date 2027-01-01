@@ -93,13 +93,8 @@ impl BreakTarget for Layer<'_> {
         self.site.marked
     }
     fn protects_host_server(&self) -> bool {
-        if let Some(host) = self.installation_host {
-            return self.site.ice.iter().any(|ice| ice.uid == host);
-        }
         self.site
-            .ice
-            .iter()
-            .any(|i| i.hosted.iter().any(|t| t.uid == self.tool.uid))
+            .has_installation(self.installation_host.unwrap_or(&self.tool.uid))
     }
     fn on_host(&self) -> bool {
         if let Some(host) = self.installation_host {
@@ -691,6 +686,47 @@ mod tests {
         Side::{Corp, Runner},
         id,
     };
+
+    #[test]
+    fn projected_breaks_and_strength_follow_a_program_on_hosted_ice() {
+        let mut v = position(Runner, "action");
+        let card = |name: &str| Seen {
+            uid: name.into(),
+            id: Some(id(name).unwrap()),
+            ..Default::default()
+        };
+        let mut center = card("awakening_center");
+        center.rezzed = true;
+        let mut host = card("viktor_1_0");
+        host.hosted = vec![card("living_mural"), card("monkeywrench")];
+        center.hosted.push(host);
+        for site in ["hq", "rd"] {
+            let mut guard = card("tithe");
+            guard.uid = format!("{site}-guard");
+            v.servers.push(Server {
+                id: site.into(),
+                ice: vec![guard],
+                ..Default::default()
+            });
+        }
+        v.servers[0].root.push(center);
+        let memory = Memory::default();
+        let seat = Seat::new(&v, &memory, Context::default());
+        let mural = seat.rig().find(|p| p.uid == "living_mural").unwrap();
+        let rule = definition(mural.id.unwrap()).unwrap();
+        for site in &v.servers {
+            let ice = &site.ice[0];
+            let local = site.id == "hq";
+            for host in [None, Some("viktor_1_0")] {
+                assert_eq!(seat.supports_layer(mural, ice, rule, false, host), local);
+            }
+            let base = i64::from(ice.id.unwrap().card().strength.unwrap());
+            assert_eq!(
+                seat.guard_strength_at(ice, site, 0).unwrap().current,
+                base - i64::from(local)
+            );
+        }
+    }
 
     #[test]
     fn information_overload_costs_one_orca_activation_even_above_255_tags() {

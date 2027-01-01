@@ -36,15 +36,7 @@ impl rez::Context for Forecast<'_, '_> {
         (board + revealed) as i16
     }
     fn other_unrezzed_ice(&self) -> i16 {
-        let facedown = self
-            .run
-            .actor
-            .view
-            .servers
-            .iter()
-            .flat_map(|s| &s.ice)
-            .filter(|p| !p.rezzed && p.uid != self.layer.uid)
-            .count();
+        let facedown = self.run.actor.view.other_unrezzed_ice(&self.layer.uid);
         facedown.saturating_sub(self.run.exposed.len()) as i16
     }
 }

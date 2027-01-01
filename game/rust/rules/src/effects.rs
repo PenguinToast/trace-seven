@@ -92,7 +92,7 @@ impl IceBonus {
     pub(crate) fn bind(servers: &[Server], attack: &run::Run, source: Uid) -> Option<Self> {
         let ice = servers
             .iter()
-            .flat_map(|s| &s.ice)
+            .flat_map(Server::installed_ice)
             .find(|p| p.uid == source)?;
         Some(Self {
             attack: attack.owner,
@@ -2143,10 +2143,7 @@ impl Game {
     }
 
     fn eligible_previous(&self) -> impl Iterator<Item = &Piece> {
-        self.servers
-            .iter()
-            .flat_map(|s| s.ice.iter().chain(&s.root))
-            .chain(&self.rig)
+        self.installed_targets()
             .filter(|p| p.installed != self.serial)
     }
     pub(crate) fn prompt_options(&self, out: &mut Vec<Action>) {
@@ -3100,13 +3097,7 @@ impl Game {
             }
             Effect::EncounterOffer => run::alternatives::ask(self, source)?,
             Effect::GrantIceRow { ice, strength } => {
-                if self.active_run().is_some()
-                    && self
-                        .servers
-                        .iter()
-                        .flat_map(|s| &s.ice)
-                        .any(|p| p.uid == ice)
-                {
+                if self.active_run().is_some() && self.installed_ice_cards().any(|p| p.uid == ice) {
                     run::grant_from(self, source, ice, 1)?;
                     self.strengthen_ice_for_run(ice, strength, true);
                 }

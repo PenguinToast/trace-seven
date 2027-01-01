@@ -139,7 +139,7 @@ impl Game {
         let server = if card.print.card().side == Side::Corp {
             self.servers
                 .iter()
-                .find(|s| s.ice.iter().chain(&s.root).any(|p| p.uid == card.uid))
+                .find(|s| s.target_order().any(|p| p.uid == card.uid))
                 .map(|s| s.id.clone())
         } else {
             None

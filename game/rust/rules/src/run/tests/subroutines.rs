@@ -1112,9 +1112,114 @@ fn losing_jack_out_survives_the_source_leaving_play() {
     assert_eq!(active(&g).unwrap().ice, Some(inner));
 }
 
+fn awakening_center(g: &mut Game, rezzed: bool) -> Uid {
+    let center = install(g, "awakening_center");
+    crate::test_support::hosted_ice(g, center, "eli_1_0", rezzed)
+}
+
+#[test]
+fn a_hosted_bioroid_can_supply_a_copied_row_but_never_a_route_position() {
+    use trace7_cards::ice::CopyScope;
+    use trace7_cards::selection::RunInstruction::ChooseBypass;
+
+    let mut g = table();
+    let hosted = awakening_center(&mut g, true);
+    let outer = install(&mut g, "wormhole");
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::CopyIce(CopyScope::Other));
+    assert_eq!(g.actions(), [Action::Select(hosted)]);
+    assert_eq!(instructions::protectors(&g).collect::<Vec<_>>(), [outer]);
+    let mut bypass = Vec::new();
+    instructions::options(&g, ChooseBypass, &mut bypass);
+    assert_eq!(bypass, [Action::Select(outer)]);
+
+    g.apply(Action::Select(hosted)).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(active(&g).unwrap().ice, Some(outer));
+    assert_eq!(active(&g).unwrap().focus, Some(hosted));
+    g.apply(Encounter(Choice::Sub(0))).unwrap();
+    assert!(g.run.is_none());
+    assert!(g.piece(hosted).unwrap().host.is_some());
+}
+
+#[test]
+fn derezzing_a_hosted_bioroid_removes_its_types_from_mother_goddess() {
+    use crate::corp_extra::orders::Choice::Amount;
+
+    let mut g = table();
+    let hosted = awakening_center(&mut g, true);
+    let mirror = install(&mut g, "mother_goddess");
+    assert!(g.ice_has_type(g.piece(mirror).unwrap(), "bioroid"));
+    let event = g.runner.hand[0].uid;
+    g.runner.hand[0].id = id("brute_force_hack").unwrap();
+    let play = g
+        .actions()
+        .into_iter()
+        .find(|a| matches!(a, Action::Play { uid, .. } if *uid == event))
+        .unwrap();
+    g.apply(play).unwrap();
+    g.apply(Action::CorpChoice(Amount(3))).unwrap();
+    let mut g = restore(&g);
+    assert_eq!(g.actions(), [Action::Select(hosted)]);
+    g.apply(Action::Select(hosted)).unwrap();
+    assert_eq!((g.runner.clicks, g.runner.credits), (2, 9));
+    assert!(!g.piece(hosted).unwrap().rezzed);
+    assert!(!g.ice_has_type(g.piece(mirror).unwrap(), "bioroid"));
+}
+
+#[test]
+fn immolation_script_can_decline_or_trash_a_matching_hosted_copy() {
+    let mut g = table();
+    let hosted = awakening_center(&mut g, true);
+    let event = g.runner.hand[0].uid;
+    g.runner.hand[0].id = id("immolation_script").unwrap();
+    for print in ["eli_1_0", "offworld_office"] {
+        let mut p = g.corp.deck.pop().unwrap();
+        p.id = id(print).unwrap();
+        p.faceup = true;
+        g.corp.discard.push(p);
+    }
+    let target = g.corp.discard[0].uid;
+    g.apply(Action::Play {
+        uid: event,
+        cost: 0,
+    })
+    .unwrap();
+    let pick = Encounter(Choice::Archives(target));
+    for _ in 0..15 {
+        if g.actions().contains(&pick) {
+            break;
+        }
+        g.apply(Continue).unwrap();
+    }
+    g.apply(pick).unwrap();
+    let mut declined = restore(&g);
+    declined.apply(Action::Answer(false)).unwrap();
+    assert!(declined.piece(hosted).unwrap().host.is_some());
+    g.apply(Action::Select(hosted)).unwrap();
+    assert!(g.corp.discard.iter().any(|p| p.uid == hosted));
+}
+
+#[test]
+fn reverb_prices_the_unrezzed_hosted_copy_without_adding_another_layer() {
+    let mut g = table();
+    awakening_center(&mut g, false);
+    let uid = install(&mut g, "reverb");
+    g.piece_mut(uid).unwrap().rezzed = false;
+    g.corp.credits = 3;
+    g.apply(Action::Run("hq".into())).unwrap();
+    pass(&mut g, Window::ApproachIce);
+    assert_eq!(active(&g).unwrap().position, 1);
+    g.apply(Continue).unwrap();
+    g.apply(Action::Rez { uid, cost: 3 }).unwrap();
+    assert_eq!(g.corp.credits, 0);
+    assert!(g.piece(uid).unwrap().rezzed);
+}
+
 #[test]
 fn run_strength_grants_snapshot_even_unrezzed_ice_but_skip_later_installs() {
     let mut g = table();
+    let hosted = awakening_center(&mut g, false);
     let inner = install(&mut g, "ice_wall");
     g.piece_mut(inner).unwrap().rezzed = false;
     install(&mut g, "red_tape");
@@ -1122,12 +1227,15 @@ fn run_strength_grants_snapshot_even_unrezzed_ice_but_skip_later_installs() {
     pass(&mut g, Window::Movement);
     let mut g = restore(&g);
     g.piece_mut(inner).unwrap().rezzed = true;
+    g.piece_mut(hosted).unwrap().rezzed = true;
     let later = install(&mut g, "ice_wall");
+    assert_eq!(strength(&g, hosted), Some(7));
     assert_eq!(strength(&g, inner), Some(4));
     assert_eq!(strength(&g, later), Some(1));
     pass(&mut g, Window::JackOut);
     g.apply(Encounter(Choice::JackOut)).unwrap();
     assert_eq!(strength(&g, inner), Some(1));
+    assert_eq!(strength(&g, hosted), Some(4));
 }
 
 #[test]

@@ -162,10 +162,18 @@ fn hackerspace_install_replays_its_rig_host_and_discount() {
         movement["bundle"],
         json!({"rigHost":{"slot":"rig.1","id":"hackerspace"}})
     );
-    assert_eq!(movement["credits"], 1);
+    // The base action only proposed 1. The host selector binds the
+    // discounted price and the resulting install spends no credits.
+    assert!(movement.get("credits").is_none());
     assert!(movement["variant"].is_string());
-    let legacy = record(&mut p, install, plan);
-    assert_eq!(legacy["bundle"], movement["bundle"]);
+    let base = record(&mut p, install, plan);
+    assert_eq!(base["bundle"], movement["bundle"]);
+    assert_ne!(base["variant"], movement["variant"]);
+    // A historical positional bundle recorded the initial estimate and
+    // predated exact selectors. Exercise that reader independently.
+    let legacy = &mut p["decisions"][0]["move"];
+    legacy.as_object_mut().unwrap().remove("variant");
+    legacy["credits"] = 1.into();
     assert_eq!(
         capture(&p)["view"]["runner"]["credits"],
         v["runner"]["credits"]

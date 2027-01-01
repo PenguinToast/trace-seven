@@ -22,10 +22,8 @@ fn matches(g: &Game, uid: Uid) -> impl Iterator<Item = Uid> + '_ {
         .iter()
         .find(|p| p.uid == uid && p.faceup && p.id.card().kind == Kind::Ice)
         .map(|p| p.id);
-    g.servers
-        .iter()
-        .flat_map(|s| &s.ice)
-        .filter(move |p| p.rezzed && Some(p.id) == print)
+    g.rezzed_ice()
+        .filter(move |p| Some(p.id) == print)
         .map(|p| p.uid)
 }
 
@@ -47,10 +45,8 @@ pub(super) fn matching_offer(g: &Game, target: Uid) -> Option<Uid> {
 }
 
 fn derez_targets(g: &Game, limit: i16) -> impl Iterator<Item = Uid> + '_ {
-    g.servers
-        .iter()
-        .flat_map(|s| &s.ice)
-        .filter(move |p| p.rezzed && p.id.card().cost.unwrap_or_default() <= limit)
+    g.rezzed_ice()
+        .filter(move |p| p.id.card().cost.unwrap_or_default() <= limit)
         .map(|p| p.uid)
 }
 
@@ -66,10 +62,9 @@ pub(crate) fn protectors(g: &Game) -> impl Iterator<Item = Uid> + '_ {
 
 pub fn restore_ice(g: &Game) -> Option<&crate::Piece> {
     let uid = g.run.as_ref()?.restore_ice?;
-    g.servers
-        .iter()
-        .flat_map(|s| &s.ice)
-        .find(|p| p.uid == uid && !p.rezzed)
+    // The original selection required a protector. The later offer
+    // follows that same installation, even if it moved in the meantime.
+    g.installed_ice_cards().find(|p| p.uid == uid && !p.rezzed)
 }
 
 fn mark_ice(g: &mut Game, uid: Uid) -> Result<()> {
@@ -136,7 +131,7 @@ pub(crate) fn start(g: &mut Game, source: Uid, rule: Rule) -> Result<()> {
             let ids = g
                 .servers
                 .iter()
-                .flat_map(|s| s.root.iter().chain(&s.ice))
+                .flat_map(crate::Server::installations)
                 .map(|p| p.uid)
                 .collect::<Vec<_>>();
             g.trash_corp_group(Runner, ids, false)?;
@@ -220,6 +215,7 @@ pub(crate) fn options(g: &Game, rule: Rule, out: &mut Vec<Action>) {
             };
             out.extend((0..=limit).map(|n| Action::Runner(crate::runner::Choice::Amount(n))));
         }
+        // Rigged Results names ice protecting the server it will attack.
         ChooseBypass => out.extend(
             g.servers
                 .iter()

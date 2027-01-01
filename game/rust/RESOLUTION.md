@@ -214,6 +214,22 @@ is already in HQ. Retain the child until the trash replacement returns.
 Without that owner, reject a missing host. The physical offsets do not
 go into a prompt, signature or replay.
 
+Use [installed ice](rules/src/state/location.rs) for a choice of any ice,
+including a mark, a rez or a payment. A hosted card can pay Mutate.
+The [payment](rules/src/effects/payment.rs) records a trash without a
+vacated position. The reveal and shuffle still happen. The revealed
+ice stays in R&D. Waiving the cost can also leave no position, but
+only an actual trash fires its observers.
+
+A program installed on that ice can refer to the server through its
+host. Stowaway watches successful runs there. Living Mural can break
+a sentry **protecting** that server. A second hosted sentry has no
+such position. For [movement](rules/src/runner/hosting.rs), a program
+off ice, a program on hosted ice and one on a protector have distinct
+starting conditions. Adjacency compares two positions. A mark records
+the selected copy. Its public label numbers siblings within their host
+and keeps a hidden face private.
+
 An exchange asks for a complete legal pair. Check both final locations
 before offering the first half. On live recovery an old partial choice
 can have no legal partner. Withdraw that pick, retain the cost already

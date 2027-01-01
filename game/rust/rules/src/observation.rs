@@ -362,9 +362,36 @@ impl Observation {
     }
 
     fn server_rows(&self) -> impl DoubleEndedIterator<Item = &Card> + Clone {
+        self.servers.iter().flat_map(Server::rows)
+    }
+
+    /// Count observable ice for a proposed rez. A hidden installation
+    /// on a known ice-only host identifies its kind, never its print.
+    pub fn other_unrezzed_ice(&self, except: &str) -> usize {
         self.servers
             .iter()
-            .flat_map(|s| s.ice.iter().chain(&s.root))
+            .flat_map(|s| {
+                s.ice.iter().chain(s.root.iter().flat_map(|host| {
+                    let ice_only = host
+                        .id
+                        .or(host.seen_id)
+                        .and_then(crate::definition)
+                        .is_some_and(|d| {
+                            d.modifiers
+                                .iter()
+                                .any(|m| matches!(m, trace7_cards::Modifier::HostIceSubtype(_)))
+                        });
+                    host.hosted.iter().filter(move |p| {
+                        p.hosted_condition.is_none()
+                            && p.hosted_side == Some(Side::Corp)
+                            && p.id
+                                .or(p.seen_id)
+                                .map_or(ice_only, |id| id.card().kind == crate::Kind::Ice)
+                    })
+                }))
+            })
+            .filter(|p| !p.rezzed && p.uid != except)
+            .count()
     }
 
     /// Installed Runner cards that retain their printed types, even if
@@ -455,6 +482,23 @@ pub struct Server {
     pub id: String,
     pub ice: Vec<Card>,
     pub root: Vec<Card>,
+}
+
+impl Server {
+    /// Top-level entries only, in the same order as the board-wide traversal.
+    pub fn rows(&self) -> impl DoubleEndedIterator<Item = &Card> + Clone {
+        self.ice.iter().chain(&self.root)
+    }
+
+    /// A program can be on this server through a hosted piece of ice.
+    /// Only the direct ice row counts for protection.
+    pub fn has_installation(&self, uid: &str) -> bool {
+        !uid.is_empty()
+            && self
+                .rows()
+                .flat_map(|p| p.installed_tree(None))
+                .any(|p| p.uid == uid)
+    }
 }
 
 /// Strength before entering an encounter and the remaining change at entry.

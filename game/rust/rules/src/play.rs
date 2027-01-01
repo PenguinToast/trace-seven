@@ -178,7 +178,7 @@ impl Position<'_> {
             Condition::ScoredThisTurn => game?.this_turn.scored,
             Condition::ScoredOlderAgenda => game?.this_turn.scored_older_agenda,
             Condition::CardInRd => !game?.corp.deck.is_empty(),
-            Condition::RezzedIce => game?.payable_ice().next().is_some(),
+            Condition::RezzedIce => game?.rezzed_ice().next().is_some(),
             Condition::NoScoreLastTurn => !game?.runner_state.last_corp_score,
             Condition::InstalledSubtype(subtype, _) => game?
                 .rig

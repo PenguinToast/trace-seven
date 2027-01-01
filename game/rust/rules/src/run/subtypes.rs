@@ -13,12 +13,7 @@ impl Game {
         // Mirrored subtypes can come from other rezzed ice, never from a
         // hidden defender. A name granted twice is still a single subtype.
         let printed = std::iter::once(ice)
-            .chain(
-                self.servers
-                    .iter()
-                    .flat_map(|s| &s.ice)
-                    .filter(|other| other.uid != ice.uid && other.rezzed),
-            )
+            .chain(self.rezzed_ice().filter(|other| other.uid != ice.uid))
             .flat_map(|card| card.id.card().subtypes.iter().map(String::as_str));
         let granted = self.run.iter().flat_map(|r| {
             r.run_effects()

@@ -8,12 +8,6 @@ use trace7_cards::{
 };
 
 impl Game {
-    /// Deploy the reader for TrashedHostedIce before accepting this cost.
-    pub(crate) fn payable_ice(&self) -> impl Iterator<Item = &crate::Piece> {
-        self.installed_ice_cards()
-            .filter(|p| p.rezzed && p.host.is_none())
-    }
-
     pub(crate) fn play_payment(&self, source: Uid, uid: Uid) -> Option<(Payment, super::Effect)> {
         let rule = definition(self.piece(source)?.id)?.after_payment?;
         let p = self.piece(uid)?;

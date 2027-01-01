@@ -167,9 +167,8 @@ impl Game {
                 // Mirroring effects do not contribute their own derived
                 // types to one another, including across different editions.
                 if *modifier == trace7_cards::Modifier::MirrorIceSubtypes
-                    && self.servers.iter().flat_map(|s| &s.ice).any(|p| {
-                        p.rezzed
-                            && p.id != ice.id
+                    && self.rezzed_ice().any(|p| {
+                        p.id != ice.id
                             && !definition(p.id)
                                 .is_some_and(|other| other.modifiers.contains(modifier))
                             && self.ice_has_type(p, subtype)
@@ -1731,7 +1730,7 @@ pub(crate) fn access_installed(g: &mut Game, uid: Uid) -> Result<()> {
     let site = g
         .servers
         .iter()
-        .find(|s| s.root.iter().chain(&s.ice).any(|p| p.uid == uid))
+        .find(|s| s.installations().any(|p| p.uid == uid))
         .ok_or("Missing access target")?
         .id
         .clone();
@@ -2024,7 +2023,7 @@ fn start_reactions(g: &mut Game) -> Result<()> {
             == 1;
     let mut pending = Vec::new();
     for site in &g.servers {
-        for card in site.root.iter().chain(&site.ice).filter(|p| p.rezzed) {
+        for card in site.installations().filter(|p| p.rezzed) {
             if &site.id == attacked && g.matches_trigger(card, Event::RunStarted) {
                 pending.push(CorpInstruction::new(card.uid, Event::RunStarted));
             } else if first_archives && g.matches_trigger(card, Event::FirstArchivesRun) {

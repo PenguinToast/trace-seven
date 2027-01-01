@@ -981,17 +981,12 @@ impl Actions for Resolution<'_> {
                 ProtectingIce => game
                     .servers
                     .iter()
-                    .find(|s| s.root.iter().chain(&s.ice).any(|p| p.uid == self.source))
+                    .find(|s| s.installations().any(|p| p.uid == self.source))
                     .map_or(0, |s| s.ice.len()),
-                RezzedIce | RezzedIceOf(_) => game
-                    .installed_ice_cards()
-                    .filter(|p| {
-                        p.rezzed
-                            && match what {
-                                RezzedIceOf(subtype) => game.ice_has_type(p, subtype),
-                                _ => true,
-                            }
-                    })
+                RezzedIce => game.rezzed_ice().count(),
+                RezzedIceOf(subtype) => game
+                    .rezzed_ice()
+                    .filter(|p| game.ice_has_type(p, subtype))
                     .count(),
                 RezzedSubtype(subtype) => game
                     .installed()

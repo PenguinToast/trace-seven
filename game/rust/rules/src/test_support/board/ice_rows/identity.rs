@@ -371,6 +371,75 @@ fn strength_hint_deduplicates_repeated_run_effects_and_drops_expired_live_modifi
 }
 
 #[test]
+fn send_a_message_can_rez_a_hosted_bioroid_without_making_it_a_protector() {
+    let mut g = table();
+    let center = rez(&mut g, "awakening_center", "rd");
+    let host = format!("host/{}", g.uid(center));
+    let ice = put(&mut g, "viktor_1_0", &host);
+    let agenda = put(&mut g, "send_a_message", "new");
+    g.piece_mut(agenda).unwrap().advancement = 5;
+    g.active = Corp;
+    g.side = Corp;
+    g.phase = Phase::Action;
+    g.corp.credits = 0;
+    g.corp_apply(Action::Score(agenda)).unwrap();
+    g.settle().unwrap();
+    for take in [false, true] {
+        let mut branch = restore(&g);
+        let answer = if take {
+            Action::Select(ice)
+        } else {
+            Action::Answer(false)
+        };
+        assert!(branch.actions().contains(&answer));
+        branch.apply(answer).unwrap();
+        assert_eq!(piece(&branch, ice).rezzed, take);
+        assert_eq!(piece(&branch, ice).host, Some(center));
+        assert!(branch.server("rd").unwrap().ice.is_empty());
+        assert_eq!(branch.corp.credits, 0);
+    }
+}
+
+#[test]
+fn brasilia_can_derez_a_hosted_donor_or_decline_after_reopen() {
+    let mut g = table();
+    let center = rez(&mut g, "awakening_center", "rd");
+    let host = format!("host/{}", g.uid(center));
+    let donor = rez(&mut g, "viktor_1_0", &host);
+    let hidden = put(&mut g, "eli_1_0", &host);
+    let grid = rez(&mut g, "brasilia_government_grid", "hq");
+    let ice = put(&mut g, "tithe", "hq");
+    approach(&mut g, "hq");
+    g.rez(ice, 0).unwrap();
+    g.settle().unwrap();
+    let menu = g.actions();
+    assert!(menu.contains(&Action::Select(donor)));
+    assert!(menu.contains(&Action::Answer(false)));
+    assert!(!menu.contains(&Action::Select(hidden)));
+    assert!(!menu.contains(&Action::Select(ice)));
+    for take in [false, true] {
+        let mut branch = restore(&g);
+        branch
+            .apply(if take {
+                Action::Select(donor)
+            } else {
+                Action::Answer(false)
+            })
+            .unwrap();
+        let base = piece(&branch, ice).id.card().strength.unwrap();
+        assert_eq!(
+            run::strength(&branch, ice),
+            Some(base + if take { 3 } else { 0 })
+        );
+        assert_eq!(piece(&branch, grid).used == Some(branch.serial), take);
+        assert_eq!(piece(&branch, donor).rezzed, !take);
+        assert_eq!(piece(&branch, donor).host, Some(center));
+        assert!(!piece(&branch, hidden).rezzed);
+        assert!(branch.server("rd").unwrap().ice.is_empty());
+    }
+}
+
+#[test]
 fn brasilia_and_thunderbolt_strength_and_the_granted_arrow_expire_with_the_run() {
     for order in [THUNDERBOLT, "brasilia_government_grid"] {
         let mut g = table();

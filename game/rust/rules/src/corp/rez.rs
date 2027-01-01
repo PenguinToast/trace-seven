@@ -207,9 +207,8 @@ impl Game {
     }
 
     fn derez_candidates(&self, subtype: &'static str) -> impl Iterator<Item = &Piece> {
-        self.servers.iter().flat_map(|s| &s.ice).filter(move |p| {
-            p.rezzed && !self.fixed_installation(p) && self.ice_has_type(p, subtype)
-        })
+        self.rezzed_ice()
+            .filter(move |p| !self.fixed_installation(p) && self.ice_has_type(p, subtype))
     }
 
     /// Reserve the public surcharge even for a root with a printed cost.

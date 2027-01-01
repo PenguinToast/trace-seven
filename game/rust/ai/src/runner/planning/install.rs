@@ -463,18 +463,14 @@ impl Strength for Installation<'_> {
     }
     fn rezzed_assets(&self) -> usize {
         self.board
-            .servers
-            .iter()
-            .flat_map(|s| &s.root)
+            .installed_cards()
             .filter(|p| p.rezzed && printed(*p).is_some_and(|c| c.kind == Kind::Asset))
             .count()
     }
     fn rezzed_subtype(&self, subtype: &str) -> i16 {
         self.board
-            .servers
-            .iter()
-            .flat_map(|s| s.root.iter().chain(&s.ice))
-            .filter(|p| p.rezzed && printed(*p).is_some_and(|c| c.has_subtype(subtype)))
+            .installed_cards()
+            .filter(|p| p.rezzed && p.uid != self.piece.uid && p.ice_has_type(subtype))
             .count() as i16
             + i16::from(self.id.card().kind == Kind::Ice && self.id.card().has_subtype(subtype))
     }
@@ -547,7 +543,7 @@ impl Strength for Installation<'_> {
         0
     }
     fn other_unrezzed_ice(&self) -> i16 {
-        0
+        self.board.other_unrezzed_ice(&self.piece.uid) as i16
     }
 }
 

@@ -215,9 +215,7 @@ impl Game {
 
     pub fn ice_hosts(&self) -> impl Iterator<Item = &Piece> {
         // An unrezzed card cannot restrict hosting or leak its printed text.
-        self.servers
-            .iter()
-            .flat_map(|s| &s.ice)
+        self.installed_ice_cards()
             .filter(|p| self.accepts_hosted_program(p))
     }
 }

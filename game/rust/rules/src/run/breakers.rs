@@ -490,7 +490,8 @@ impl trace7_cards::BreakTarget for Position<'_> {
     }
     fn protects_host_server(&self) -> bool {
         self.site
-            .is_some_and(|s| s.ice.iter().any(|p| self.program.host == Some(p.uid)))
+            .zip(self.game.installed_site(self.program.uid))
+            .is_some_and(|(protector, host)| protector.id == host.id)
     }
     fn broke_other_ice(&self) -> bool {
         self.game.run.as_ref().is_some_and(|r| {

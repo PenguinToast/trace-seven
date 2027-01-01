@@ -111,7 +111,7 @@ impl Game {
                 .filter(|uid| {
                     self.servers
                         .iter()
-                        .any(|s| s.ice.iter().chain(&s.root).any(|p| p.uid == *uid))
+                        .any(|s| s.installations().any(|p| p.uid == *uid))
                 })
                 .collect();
             if !earned.is_empty()

@@ -71,13 +71,6 @@ pub(super) fn attach(g: &mut Game, source: Uid, uid: Uid) -> Result<()> {
     g.attach_condition(card, uid)
 }
 
-fn active(g: &Game, uid: Uid) -> bool {
-    g.servers
-        .iter()
-        .flat_map(|s| &s.ice)
-        .any(|p| p.uid == uid && p.rezzed)
-}
-
 pub(super) fn apply(
     g: &mut Game,
     source: Uid,
@@ -108,7 +101,7 @@ pub(super) fn apply(
                 attach(g, source, uid)
             }
         }
-        AttachAfterRez(uid) if active(g, uid) => attach(g, source, uid),
+        AttachAfterRez(uid) if g.rezzed_ice().any(|p| p.uid == uid) => attach(g, source, uid),
         AttachAfterRez(_) => Ok(()),
         TrashHost(side) => {
             if let Some(host) = g.piece(source).and_then(|p| p.host) {
@@ -177,6 +170,29 @@ mod tests {
         assert_eq!(run::live_subroutines(&g, host).count(), 3);
         assert!(g.ice_has_type(host, "barrier"));
         assert_eq!(run::live_subroutines(&g, g.piece(wall).unwrap()).count(), 1);
+    }
+
+    #[test]
+    fn the_free_rez_condition_attaches_to_the_chosen_hosted_bioroid() {
+        for operation in ["bioroid_efficiency_research", "oversight_ai"] {
+            let mut g = table();
+            let center = install(&mut g, "awakening_center");
+            let first = crate::test_support::hosted_ice(&mut g, center, "viktor_1_0", false);
+            let second = crate::test_support::hosted_ice(&mut g, center, "viktor_1_0", false);
+            g.corp.credits = 0;
+            let condition = play(&mut g, operation, second);
+            let g = restore(&g);
+            assert!(!g.piece(first).unwrap().rezzed);
+            let ice = g.piece(second).unwrap();
+            assert!(ice.rezzed);
+            assert_eq!(ice.host, Some(center));
+            assert_eq!(g.corp.credits, 0);
+            assert_eq!(
+                g.operations_on(second).map(|p| p.uid).collect::<Vec<_>>(),
+                [condition]
+            );
+            assert!(g.operations_on(first).next().is_none());
+        }
     }
 
     #[test]

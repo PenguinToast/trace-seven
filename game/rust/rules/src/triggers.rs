@@ -49,7 +49,7 @@ impl Source {
         let server = g
             .servers
             .iter()
-            .find(|s| s.root.iter().chain(&s.ice).any(|q| q.uid == p.uid))
+            .find(|s| s.installations().any(|q| q.uid == p.uid))
             .map(|s| s.id.clone());
         Self {
             uid: p.uid,
@@ -587,7 +587,7 @@ impl Game {
                 && self
                     .servers
                     .iter()
-                    .any(|site| site.root.iter().chain(&site.ice).any(|p| p.uid == uid))
+                    .any(|site| site.installations().any(|p| p.uid == uid))
             {
                 return Some(uid);
             }

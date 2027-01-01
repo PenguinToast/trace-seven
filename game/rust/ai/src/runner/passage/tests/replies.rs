@@ -215,6 +215,31 @@ fn imputed_ice_uses_public_modifiers_on_other_servers_and_scored_counters() {
     }
 }
 
+#[test]
+fn reverb_counts_hidden_ice_on_a_public_host_but_not_a_hosted_asset() {
+    for (host, child, discount) in [
+        ("awakening_center", "eli_1_0", 1),
+        ("full_immersion_recstudio", "pad_campaign", 0),
+    ] {
+        let mut p = table(json!([{"id":"reverb","rezzed":false}]), json!([]), &[]);
+        let mut parent = p.game.corp.deck.pop().unwrap();
+        parent.id = id(host).unwrap();
+        parent.rezzed = true;
+        let mut card = p.game.corp.deck.pop().unwrap();
+        card.id = id(child).unwrap();
+        card.host = Some(parent.uid);
+        p.game.server_mut("rd").unwrap().root.extend([parent, card]);
+        let hidden = &p.game.server("hq").unwrap().ice[0];
+        let fee = hidden.id.card().cost.unwrap() - discount;
+        assert_eq!(p.game.ice_rez_cost(hidden), Some(fee));
+        p.game.corp.credits = fee;
+        assert_eq!(
+            replies(&p, "", &[("reverb", 1), ("tollbooth", 0)]),
+            [pay("reverb", i64::from(fee)), Reply::Decline]
+        );
+    }
+}
+
 // runTriggers:82
 #[test]
 fn a_forfeit_is_a_distinct_uncertain_defense_even_with_an_empty_bank() {

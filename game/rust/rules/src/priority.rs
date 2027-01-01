@@ -389,7 +389,7 @@ fn window_facts<'a>(g: &'a Game, p: &Piece, paid: PaidWindow) -> Window<'a> {
         server: site.map(|s| s.id.as_str()),
         success_blocked: paid == PaidWindow::ApproachServer
             && g.run.as_ref().is_some_and(|r| r.success_blocked(g)),
-        at_server: site.is_some_and(|s| s.root.iter().chain(&s.ice).any(|q| p.uid == q.uid)),
+        at_server: site.is_some_and(|s| s.installations().any(|q| p.uid == q.uid)),
         early_advance: paid == PaidWindow::Start
             && g.active == Side::Corp
             && g.servers.iter().flat_map(|s| &s.root).any(|p| {
@@ -415,7 +415,7 @@ fn window_facts<'a>(g: &'a Game, p: &Piece, paid: PaidWindow) -> Window<'a> {
                 .and_then(|uid| g.piece(uid))
                 .is_some_and(|p| {
                     p.rezzed && (g.advanceable(p) || p.advancement == 0 && site.is_some_and(|s| {
-                        s.root.iter().chain(&s.ice).any(|source| {
+                        s.installations().any(|source| {
                             source.rezzed && !g.suppressed(source.uid)
                                 && definition(source.id).is_some_and(|d| d.modifiers.iter()
                                     .any(|m| matches!(m, trace7_cards::Modifier::AdvancedIceStrengthHere(n) if *n != 0)))
@@ -587,7 +587,7 @@ impl RunnerTiming for Game {
         self.run
             .as_ref()
             .and_then(|r| r.ice)
-            .and_then(|uid| self.piece(uid))
+            .and_then(|uid| self.attacked_ice().find(|ice| ice.uid == uid))
             .is_some_and(|ice| {
                 self.trojans().any(|p| {
                     p.host != Some(ice.uid)
@@ -1226,9 +1226,7 @@ pub fn discloses(g: &Game, actor: Side, menu: &[Action], mode: Mode, decision: D
     }
     let visible = |a: &Action| match *a {
         Action::Rez { uid, .. } | Action::Ability { uid, .. } => !g
-            .servers
-            .iter()
-            .flat_map(|s| s.root.iter().chain(&s.ice))
+            .corp_installations()
             .any(|p| p.uid == uid && !p.rezzed && !p.faceup),
         _ => true,
     };

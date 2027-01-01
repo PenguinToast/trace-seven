@@ -138,7 +138,33 @@ fn vacheron_transfers_all_four_counters_without_its_active_effect() {
 }
 
 #[test]
-fn stegodon_excludes_the_attacked_server_and_weakens_only_this_run() {
+fn stegodon_can_derez_hosted_ice_on_the_attacked_server() {
+    let mut b = fixture();
+    score(&mut b, "stegodon_mk_iv", 0);
+    let center = live(&mut b, "awakening_center", "rd");
+    let address = format!("host/{}", b.game.uid(center));
+    let guest = live(&mut b, "eli_1_0", &address);
+    let protecting = live(&mut b, "palisade", "rd");
+    let before = b.game.corp.credits;
+    act(&mut b, Runner);
+    b.hold(Runner, "approach-ice");
+    b.run("rd");
+    assert!(!offered(&b, protecting));
+    assert!(offered(&b, guest));
+    assert!(b.game.actions().contains(&Action::Answer(false)));
+    let mut declined = crate::test_support::restore(&b.game);
+    declined.apply(Action::Answer(false)).unwrap();
+    assert!(declined.piece(guest).unwrap().rezzed);
+    assert_eq!(declined.corp.credits, before);
+    choose(&mut b, guest);
+    assert!(!piece(&b, guest).rezzed);
+    assert!(piece(&b, protecting).rezzed);
+    assert_eq!(piece(&b, guest).host, Some(center));
+    assert_eq!(b.game.corp.credits, before + 1);
+}
+
+#[test]
+fn stegodon_excludes_the_attacked_protector_and_weakens_only_this_run() {
     let mut b = fixture();
     score(&mut b, "stegodon_mk_iv", 0);
     let attacked = live(&mut b, "palisade", "rd");

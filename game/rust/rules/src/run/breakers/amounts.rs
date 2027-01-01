@@ -74,10 +74,8 @@ impl Game {
             })
             .and_then(|r| r.ice);
         let mut defense = self
-            .servers
-            .iter()
-            .flat_map(|s| &s.ice)
-            .filter(|ice| ice.rezzed && !self.denies_ai_breaks(ice))
+            .rezzed_ice()
+            .filter(|ice| !self.denies_ai_breaks(ice))
             .filter_map(|ice| {
                 Some(Defense {
                     current: current == Some(ice.uid),

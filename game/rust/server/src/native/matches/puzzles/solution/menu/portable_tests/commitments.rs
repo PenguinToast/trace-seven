@@ -247,15 +247,6 @@ fn a_single_media_blitz_offer_keeps_the_effective_print_across_reopen() {
     }
 }
 
-// Exercise the incoming recording on the reader before enabling the writer.
-fn exact(menu: &Menu<'_>, i: usize) -> Step {
-    let mut step = menu.record(i).unwrap();
-    step.variant = None;
-    step.credits = menu.selection_price(i, &step.command).unwrap().credits;
-    step.variant = Some(menu.subject(&step, i).unwrap());
-    step
-}
-
 #[test]
 fn the_same_cash_out_price_cannot_authorize_more_damage() {
     let position = |id: &str, power: u8, credits: u8| {
@@ -279,7 +270,7 @@ fn the_same_cash_out_price_cannot_authorize_more_damage() {
         .iter()
         .position(|a| matches!(a, Action::Ability { .. }))
         .unwrap();
-    let step = exact(&menu, i);
+    let step = menu.record(i).unwrap();
     assert_eq!(step.clicks, Some(2));
     assert!(step.variant.is_some());
     assert!(step.selection(&restore(&two)).is_err());
@@ -330,7 +321,7 @@ fn the_same_install_estimate_and_charge_are_distinct_even_at_zero() {
         for (game, changed, fee) in [(&fixed, &pending, Some(price)), (&pending, &fixed, None)] {
             let menu = Menu::new(game, Runner).unwrap();
             let i = menu.actions().iter().position(offered).unwrap();
-            let step = exact(&menu, i);
+            let step = menu.record(i).unwrap();
             assert!(step.variant.is_some());
             assert_eq!(step.credits, fee);
             assert!(step.selection(&restore(changed)).is_err());

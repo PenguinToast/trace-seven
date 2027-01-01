@@ -224,7 +224,7 @@ impl Game {
         }
         let targets: Vec<_> = self
             .remotes_to_keep()
-            .flat_map(|(s, _)| s.root.iter().chain(&s.ice))
+            .flat_map(|(s, _)| s.installations())
             .map(|p| p.uid)
             .collect();
         self.selected.clear();

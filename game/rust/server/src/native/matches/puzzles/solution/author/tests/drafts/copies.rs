@@ -56,7 +56,8 @@ fn a_recorder_round_trip_preserves_each_portable_action_and_split() {
             if matches!(
                 movement["kind"].as_str(),
                 Some("steal" | "ability" | "choice" | "select" | "run")
-            ) {
+            ) || (movement["kind"] == "install" && movement["actor"] == "runner")
+            {
                 let saved = p["moves"].as_array().unwrap().last().unwrap();
                 assert!(saved["variant"].is_string());
                 movement["variant"] = saved["variant"].clone();

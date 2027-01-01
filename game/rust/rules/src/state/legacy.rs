@@ -45,7 +45,7 @@ impl Game {
                 && let Some(server) = self
                     .servers
                     .iter()
-                    .find(|s| s.root.iter().chain(&s.ice).any(|p| p.uid == uid))
+                    .find(|s| s.installations().any(|p| p.uid == uid))
             {
                 let site = Site::from_id(&server.id).ok_or("Missing installed server")?;
                 *reference = InstallSite::Bound { site };

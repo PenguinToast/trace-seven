@@ -4,9 +4,7 @@ use super::*;
 
 impl Game {
     pub(crate) fn free_rez_targets(&self) -> impl Iterator<Item = Uid> + '_ {
-        self.servers
-            .iter()
-            .flat_map(|s| s.ice.iter().chain(&s.root))
+        self.corp_targets()
             .filter(|p| {
                 !p.rezzed
                     && !p.faceup
@@ -18,9 +16,7 @@ impl Game {
     }
 
     pub(super) fn free_ice_targets(&self) -> impl Iterator<Item = Uid> + '_ {
-        self.servers
-            .iter()
-            .flat_map(|s| &s.ice)
+        self.installed_ice_cards()
             .filter(|p| {
                 !p.rezzed
                     && !p.faceup

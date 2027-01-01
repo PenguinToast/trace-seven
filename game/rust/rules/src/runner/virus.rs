@@ -51,11 +51,7 @@ pub(super) fn vulnerable_host(g: &Game, source: &Piece) -> Option<Uid> {
     if !eligible {
         return None;
     }
-    let ice = g
-        .servers
-        .iter()
-        .flat_map(|site| &site.ice)
-        .find(|p| p.uid == uid)?;
+    let ice = g.installed_ice_cards().find(|p| p.uid == uid)?;
     (!g.runner_trash_blocked(ice) && g.trash_grip(ice) == 0).then_some(uid)
 }
 

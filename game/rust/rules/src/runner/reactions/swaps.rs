@@ -136,13 +136,7 @@ fn position(g: &Game, uid: Uid) -> Result<crate::activity::IcePosition> {
     let (card, server) = g
         .servers
         .iter()
-        .find_map(|s| {
-            s.ice
-                .iter()
-                .chain(&s.root)
-                .find(|p| p.uid == uid)
-                .map(|p| (p, s))
-        })
+        .find_map(|s| s.target_order().find(|p| p.uid == uid).map(|p| (p, s)))
         .ok_or(INVALID)?;
     let host = card
         .host

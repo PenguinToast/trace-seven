@@ -162,11 +162,7 @@ fn installable(g: &Game, source: InstallFrom, focus: Option<Uid>) -> impl Iterat
 pub(super) fn options(g: &Game, r: &Run, out: &mut Vec<Action>) {
     match r.phase {
         Window::Pick(pick) => match pick {
-            Target::Advance => out.extend(
-                g.corp_targets()
-                    .chain(&g.rig)
-                    .map(|p| Action::Select(p.uid)),
-            ),
+            Target::Advance => out.extend(g.installed_targets().map(|p| Action::Select(p.uid))),
             Target::TrashGrip => out.extend(g.runner.hand.iter().map(|p| Action::Select(p.uid))),
             Target::RemoveHeap { .. } => {
                 out.extend(g.runner.discard.iter().map(|p| Action::Select(p.uid)))
@@ -604,9 +600,7 @@ pub(crate) fn lease_inward(g: &mut Game, source: Uid, target: Uid) -> Result<()>
 pub(super) fn release_inward(g: &mut Game) -> Result<()> {
     let (source, target) = current(g)?.run_effects_mut().leased.remove(0);
     let installed = |g: &Game, saved: crate::Source| {
-        g.servers
-            .iter()
-            .flat_map(|s| &s.ice)
+        g.installed_ice_cards()
             .any(|p| p.uid == saved.uid && p.handle == saved.handle)
     };
     if installed(g, target) {

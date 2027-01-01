@@ -253,7 +253,7 @@ impl Game {
             Requirement::DuringLocalRun => self
                 .active_run()
                 .and_then(|r| self.server(&r.server))
-                .is_some_and(|s| s.root.iter().chain(&s.ice).any(|p| p.uid == source.uid)),
+                .is_some_and(|s| s.installations().any(|p| p.uid == source.uid)),
             Requirement::InstalledTarget(_) => {
                 crate::corp_extra::selection::has_target(self, source)
             }

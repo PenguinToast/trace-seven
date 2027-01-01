@@ -9,7 +9,6 @@ use crate::{
     Effect, Phase, Piece, Uid, definition, run, runner,
     visibility::{Board, Zone},
 };
-use trace7_cards::Warning;
 
 impl Offer {
     fn mode(&mut self, id: &str) {
@@ -380,9 +379,7 @@ impl Board<'_> {
                                 .collect();
                             o.interaction = Some(Interaction::ReleaseProgram(choices));
                         }
-                        o.play_warning = definition(p.id).and_then(|d| d.warning)
-                            == Some(Warning::NoIceToMark)
-                            && g.servers.iter().all(|s| s.ice.is_empty());
+                        o.play_warning = g.no_ice_to_mark(p);
                     }
                 }
             }
