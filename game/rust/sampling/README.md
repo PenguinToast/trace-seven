@@ -175,6 +175,15 @@ The progress record stays in memory and contains only facts available to that
 actor. It has no original game reference or private shuffle state. A policy
 wire export cannot substitute for a fresh decision.
 
+Classify every turn fact when adding it. Keep occurrences for both
+seats, even when a later draw is the first way to use one. Restore
+per-copy locks independently of public reminders and pending click
+loss independently of today's click balance. Only the Corp needs the
+private HQ origin for its click ability. If public evidence of an
+off-turn run or access leaves relevant facts unknown, decline the
+sample. A settled draw batch is eligible. Pending instructions and
+cards still resolving are outside this reconstruction.
+
 Rebuild each host before its children. Reserve one copy per installation,
 held card or condition in its owner's list, including nested attachments.
 An unknown hosted agenda uses a hypothesized print and keeps its back in

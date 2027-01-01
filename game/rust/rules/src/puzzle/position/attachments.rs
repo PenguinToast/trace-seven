@@ -112,11 +112,7 @@ impl<'a> Layout<'a> {
         match (side, server) {
             (Side::Corp, Some(site)) => {
                 let site = self.g.server_mut(site).ok_or(UNSUPPORTED)?;
-                if p.id.card().kind == Kind::Ice && host.is_none() {
-                    site.ice.push(p);
-                } else {
-                    site.root.push(p);
-                }
+                site.store_installation(p);
             }
             (Side::Runner, None) => self.g.rig.push(p),
             _ => return Err(UNSUPPORTED),

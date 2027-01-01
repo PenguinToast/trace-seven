@@ -96,7 +96,10 @@ fn sakai_replaces_only_his_own_slot_with_an_eligible_hidden_card() {
                 .map(|uid| if uid == sakai { next } else { uid })
                 .collect();
             assert_eq!(children(&swapped, host), expected);
-            assert!(swapped.game.this_turn.installed_roots.is_empty());
+            assert_eq!(
+                swapped.game.this_turn.installed_roots,
+                [site(&swapped, host)]
+            );
             let menu = swapped.game.actions();
             let frame = crate::view::view(&swapped.game, Runner, &menu);
             assert!(!frame.to_string().contains(piece(&swapped, next).id.name()));

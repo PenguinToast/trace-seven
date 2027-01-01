@@ -423,10 +423,8 @@ pub(super) fn after(g: &mut Game, source: Uid, target: Uid) -> Result<()> {
                 .servers
                 .iter()
                 .find(|s| s.ice.iter().any(|p| p.uid == target))
-                && !site.root.iter().any(|p| p.uid == source)
-                && g.servers
-                    .iter()
-                    .any(|s| s.root.iter().any(|p| p.uid == source))
+                && !site.has_installation(source)
+                && g.servers.iter().any(|s| s.has_installation(source))
             {
                 let server = site.id.clone();
                 return super::apply(

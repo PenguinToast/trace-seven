@@ -1,6 +1,6 @@
 //! A replacement review is one decision. Resolve it on the same transaction
 //! as the signed action, including funding, reveals and triggered effects.
-use crate::{Action, Game, Kind, Phase, Piece, Result, Side, Uid, run, runner, turns::Batch};
+use crate::{Action, Game, Phase, Piece, Result, Side, Uid, run, runner, turns::Batch};
 use runner::{Choice, Pending};
 
 pub(crate) const INVALID: &str = "Invalid install plan";
@@ -53,15 +53,31 @@ impl Game {
         }
     }
 
-    /// Select the same row when resolving handles, committing a replacement
-    /// and describing the original choices in a replay.
-    pub fn installation_row(&self, uid: Uid, server: &str) -> Option<&[Piece]> {
+    /// A historical reference may name a child. Addressing that copy
+    /// does not independently authorize trashing it as a replacement.
+    pub fn installation_addresses<'a>(
+        &'a self,
+        uid: Uid,
+        server: &str,
+    ) -> Option<impl Iterator<Item = &'a Piece> + Clone + use<'a>> {
         let site = self.server(server)?;
-        Some(if self.piece(uid)?.id.card().kind == Kind::Ice {
-            &site.ice
-        } else {
-            &site.root
-        })
+        let ice = self.piece(uid)?.id.card().kind == crate::Kind::Ice;
+        Some(
+            site.root_contents()
+                .filter(move |_| !ice)
+                .chain(site.ice.iter().filter(move |_| ice)),
+        )
+    }
+
+    pub(crate) fn installation_row<'a>(
+        &'a self,
+        uid: Uid,
+        server: &str,
+    ) -> Option<impl Iterator<Item = &'a Piece> + Clone + use<'a>> {
+        Some(
+            self.server(server)?
+                .placement_row(self.piece(uid)?.id.card().kind),
+        )
     }
 
     pub(crate) fn resolve_install_plan(&mut self, first: Action, order: Vec<Uid>) -> Result<()> {
@@ -144,7 +160,8 @@ impl Game {
         let (uid, site, price) = self.server_install(first).ok_or(INVALID)?;
         let incoming = self.piece(uid).ok_or(INVALID)?;
         let row = self.installation_row(uid, site).ok_or(INVALID)?;
-        if row.is_empty() || order.len() > row.len() {
+        let n = row.clone().count();
+        if n == 0 || order.len() > n {
             return Err(INVALID);
         }
         // An effect choosing the card for a fixed remote can replace
@@ -161,8 +178,8 @@ impl Game {
         } else {
             (Vec::new(), price)
         };
-        // The row also addresses historical copies. Only the current picker
-        // and the replacements already reserved can authorize a removal.
+        // Only the current picker and the replacements already reserved
+        // can authorize a removal.
         let mut offered = self
             .corp_replacements(incoming.id, site, row, &required, charge)
             .map(|p| p.uid)

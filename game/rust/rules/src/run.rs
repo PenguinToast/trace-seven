@@ -1085,7 +1085,7 @@ impl Run {
     pub fn exit_programs(&self, g: &Game) -> usize {
         g.server(&self.server)
             .into_iter()
-            .flat_map(|site| &site.root)
+            .flat_map(crate::Server::non_ice)
             .filter(|p| p.rezzed && g.matches_trigger(p, crate::Event::JackOutPayment))
             .count()
     }
@@ -1713,11 +1713,7 @@ pub(crate) fn access_random_hq(g: &mut Game) -> Result<()> {
 }
 
 pub(crate) fn access_root(g: &mut Game, uid: Uid) -> Result<()> {
-    if !g
-        .servers
-        .iter()
-        .any(|s| s.root_cards().any(|p| p.uid == uid))
-    {
+    if !g.servers.iter().any(|s| s.in_root(uid)) {
         return Err("Missing root access target");
     }
     access_installed(g, uid)
@@ -1730,7 +1726,7 @@ pub(crate) fn access_installed(g: &mut Game, uid: Uid) -> Result<()> {
     let site = g
         .servers
         .iter()
-        .find(|s| s.installations().any(|p| p.uid == uid))
+        .find(|s| s.has_installation(uid))
         .ok_or("Missing access target")?
         .id
         .clone();
@@ -2188,10 +2184,7 @@ impl Game {
     /// server or the cards installed when the run started.
     pub fn run_suppresses(&self, uid: Uid) -> bool {
         self.active_run().is_some_and(|r| {
-            r.spec.suppress_root
-                && self
-                    .server(&r.server)
-                    .is_some_and(|s| s.root.iter().any(|p| p.uid == uid))
+            r.spec.suppress_root && self.server(&r.server).is_some_and(|s| s.in_root(uid))
         })
     }
 
@@ -2209,7 +2202,7 @@ impl Game {
     fn steal_modifiers(&self, advancement: i16) -> impl Iterator<Item = (&Piece, i16)> {
         self.servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(crate::Server::non_ice)
             .filter(|source| source.rezzed && !self.suppressed(source.uid))
             .chain(&self.corp.scored)
             .chain(self.current(Side::Corp))
@@ -2615,7 +2608,7 @@ impl Game {
             .as_ref()
             .and_then(Run::attack)
             .and_then(|r| self.server(&r.server))
-            .map_or(0, |site| site.root_cards().count())
+            .map_or(0, |site| site.root_contents().count())
     }
 }
 
@@ -2865,7 +2858,7 @@ pub fn resume(g: &mut Game) -> Result<bool> {
                 } else {
                     Event::SuccessfulRunElsewhere
                 };
-                for p in &site.root {
+                for p in site.non_ice() {
                     if !(p.rezzed || p.faceup && p.id.card().kind == Kind::Agenda) {
                         continue;
                     }

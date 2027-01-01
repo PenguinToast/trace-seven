@@ -13,7 +13,7 @@ fn stock(game: &ManualMatch, registration: &Value, side: manual::Side) {
     let installed = if side == Corp {
         g.servers
             .iter()
-            .flat_map(|s| s.root.iter().chain(&s.ice))
+            .flat_map(|s| s.installations())
             .collect::<Vec<_>>()
     } else {
         g.rig.iter().collect()

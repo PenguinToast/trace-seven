@@ -252,7 +252,10 @@ impl PowerBoost {
 
     pub(crate) fn bind(&mut self, servers: &[crate::Server]) {
         if let Some(uid) = self.source.uid()
-            && !servers.iter().flat_map(|s| &s.root).any(|p| p.uid == uid)
+            && !servers
+                .iter()
+                .flat_map(crate::Server::installations)
+                .any(|p| p.uid == uid)
         {
             self.source.retire(uid);
         }

@@ -15,6 +15,7 @@ trace7-rules = { path = "../rules" }
 trace7-ai = { path = "../ai" }
 
 [dev-dependencies]
+trace7-rules = { path = "../rules", features = ["test-fixtures"] }
 trace7-live = { path = "../live", features = ["manual"] }
 serde_json = "1"
 

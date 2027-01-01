@@ -44,14 +44,16 @@ impl Audience<'_> {
             return Reference::print(target.id);
         }
         for site in &g.servers {
-            for (zone, cards) in [("root", &site.root), ("ice", &site.ice)] {
-                if let Some(index) = cards.iter().position(|p| p.uid == uid) {
-                    return Reference::Position {
-                        server: site.id.clone(),
-                        zone,
-                        position: index + 1,
-                    };
-                }
+            if let Some(position) = site.installation_number(uid) {
+                return Reference::Position {
+                    server: site.id.clone(),
+                    zone: if target.id.card().kind == trace7_live::manual::Kind::Ice {
+                        "ice"
+                    } else {
+                        "root"
+                    },
+                    position,
+                };
             }
         }
         hidden

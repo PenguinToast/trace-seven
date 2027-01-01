@@ -361,7 +361,7 @@ impl Game {
             .servers
             .iter()
             .find_map(|server| {
-                let p = server.root_cards().find(|p| p.uid == uid)?;
+                let p = server.root_contents().find(|p| p.uid == uid)?;
                 Some((&server.id, p.handle))
             })
             .ok_or("Missing new root")?;
@@ -673,10 +673,7 @@ impl Game {
             return ("rd", 1, None);
         };
         if r.breach.single_access {
-            let site = self
-                .servers
-                .iter()
-                .find(|s| s.root.iter().any(|p| p.uid == uid));
+            let site = self.installed_site(uid);
             return (
                 site.map_or_else(|| r.breach_server(), |s| s.id.as_str()),
                 1,
@@ -1207,7 +1204,7 @@ pub(crate) fn needs_access_credits(g: &Game) -> bool {
         .filter(|s| routes::root_at_risk(g, run, &s.id))
         .any(|s| {
             let root = s
-                .root_cards()
+                .root_contents()
                 .filter(|p| !g.fixed_installation(p))
                 .filter(|p| {
                     run.breach.access_only.is_empty() || run.breach.access_only.contains(&p.uid)
@@ -1310,11 +1307,7 @@ pub(super) fn begin_at(
         .server(run.breach_server())
         .ok_or("Attacked server disappeared")?;
     let mut income = Vec::new();
-    for p in site
-        .root
-        .iter()
-        .filter(|p| p.rezzed && !g.suppressed(p.uid))
-    {
+    for p in site.non_ice().filter(|p| p.rezzed && !g.suppressed(p.uid)) {
         for modifier in definition(p.id).into_iter().flat_map(|d| d.modifiers) {
             if let Modifier::ExtraAccessForIncome { extra, per_access } = *modifier {
                 quota += usize::from(extra);
@@ -1375,7 +1368,7 @@ fn root_choices<'a>(
     run: &'a Run,
     site: &'a crate::Server,
 ) -> impl Iterator<Item = Choice> {
-    unseen(g, site.root_cards(), run, Area::Root)
+    unseen(g, site.root_contents(), run, Area::Root)
         .filter(|p| {
             !g.fixed_installation(p) && !g.runner_state.turn_effects.no_access.contains(&p.uid)
         })
@@ -1668,7 +1661,7 @@ fn card_options(g: &Game, out: &mut Vec<Action>) {
                 && !g.source_disabled(tool)
                 && !g
                     .server("archives")
-                    .is_some_and(|s| s.root.iter().any(|q| q.uid == p.uid))
+                    .is_some_and(|s| s.has_installation(p.uid))
             {
                 out.push(Encounter(Choice::FreeTrash(tool.uid)));
             }
@@ -1755,9 +1748,7 @@ fn card_options(g: &Game, out: &mut Vec<Action>) {
     if trash == Obligation::Required
         && g.live_text(p)
             .is_some_and(|d| d.modifiers.contains(&Modifier::TrashRequired))
-        && g.servers
-            .iter()
-            .any(|s| s.root.iter().any(|q| q.uid == p.uid))
+        && g.installed_site(p.uid).is_some()
     {
         let trashes = |a: &Action| matches!(a, Encounter(choice) if matches!(g.access_quote(*choice), Some(AccessDecision::Trash { .. })));
         if out[start..].iter().any(trashes) {
@@ -2042,10 +2033,7 @@ pub(crate) fn collect_access_trash(g: &mut Game, uid: Uid) -> Result<()> {
     if let Some(p) = g.piece(uid)
         && p.rezzed
         && !g.suppressed(uid)
-        && let Some(site) = g
-            .servers
-            .iter()
-            .find(|s| s.root.iter().any(|q| q.uid == uid))
+        && let Some(site) = g.installed_site(uid)
         && definition(p.id).is_some_and(|d| d.persists_after_access_trash())
     {
         let entry = (site.id.clone(), crate::Source::from(p));
@@ -2186,7 +2174,7 @@ pub(super) fn enter_slot(g: &mut Game, choice: Choice, uid: Uid) -> Result<()> {
         && let Some(p) = g
             .servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(crate::Server::root_contents)
             .find(|p| p.uid == uid)
     {
         active.new_roots.retain(|d| d.handle != p.handle);

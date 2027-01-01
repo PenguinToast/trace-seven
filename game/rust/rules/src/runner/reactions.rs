@@ -1659,10 +1659,6 @@ pub(super) fn grip(g: &mut Game, source: Uid, hardware_or_resource: bool) -> Res
     }
 }
 
-fn ice(g: &Game) -> impl Iterator<Item = &Piece> {
-    g.servers.iter().flat_map(|s| &s.ice)
-}
-
 impl Game {
     pub fn no_ice_to_mark(&self, card: &Piece) -> bool {
         crate::definition(card.id).and_then(|d| d.warning)
@@ -1692,8 +1688,9 @@ pub(super) fn mark_ice(g: &mut Game, source: Uid) -> Result<()> {
 
 pub(super) fn swap_passed(g: &mut Game, source: Uid) -> Result<()> {
     if let Some(first) = g.run.as_ref().and_then(|r| r.ice)
-        && slot(g, first).is_ok()
-        && ice(g).nth(1).is_some()
+        && g.ice_swap_choices(crate::Side::Runner, Some(first))
+            .next()
+            .is_some()
     {
         return interrupt(g, Pending::SwapPassed { source, first });
     }
@@ -1940,9 +1937,8 @@ pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
         }
         Pending::SwapPassed { first, .. } => {
             out.extend(
-                ice(g)
-                    .filter(|p| p.uid != *first)
-                    .map(|p| Action::Runner(Choice::Pick(p.uid))),
+                g.ice_swap_choices(crate::Side::Runner, Some(*first))
+                    .map(|uid| Action::Runner(Choice::Pick(uid))),
             );
             out.push(Action::Runner(Choice::Pass));
         }

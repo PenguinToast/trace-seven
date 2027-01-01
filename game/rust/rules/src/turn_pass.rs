@@ -181,7 +181,7 @@ impl Game {
         if self.side == Corp {
             price = self.root_opportunities(&mut offers)?;
         } else if self.active == Corp {
-            for p in self.servers.iter().flat_map(|s| &s.root) {
+            for p in self.servers.iter().flat_map(crate::Server::non_ice) {
                 if priority::threatens_damage(self, p) {
                     offers.push(Offer::Damage(p.handle, counters(p), self.runner.hand.len()));
                 }
@@ -232,7 +232,7 @@ impl Game {
         let mut price = 0;
         let mut slots = false;
         for site in &self.servers {
-            for p in site.root.iter().filter(|p| !p.rezzed) {
+            for p in site.root_contents().filter(|p| !p.rezzed) {
                 slots = true;
                 offers.push(Offer::Root {
                     server: site.id.clone(),
@@ -264,13 +264,7 @@ impl Game {
                 }
             }
             if self.active == Corp {
-                if self
-                    .servers
-                    .iter()
-                    .map(|s| s.root.len() + s.ice.len())
-                    .sum::<usize>()
-                    > 1
-                {
+                if self.corp_installations().nth(1).is_some() {
                     offers.push(Offer::TrashInstalled);
                 }
                 offers.push(Offer::Score {

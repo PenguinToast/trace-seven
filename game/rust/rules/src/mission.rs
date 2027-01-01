@@ -202,7 +202,7 @@ impl Game {
                         .filter(|s| {
                             !central(&s.id)
                                 && !m.visited(&s.id)
-                                && (m.id != Envelopes || !s.root.is_empty())
+                                && (m.id != Envelopes || s.root_slots().next().is_some())
                         })
                         .map(|s| s.id.as_str()),
                 );
@@ -254,7 +254,7 @@ impl Game {
         if let Some(site) = self
             .servers
             .iter()
-            .find(|s| !central(&s.id) && s.root.iter().any(|p| p.uid == uid))
+            .find(|s| !central(&s.id) && s.has_installation(uid))
         {
             m.visit(&site.id);
             // A regular breach checks only after its last access. Otherwise
@@ -273,7 +273,7 @@ impl Game {
         let Some(site) = self
             .servers
             .iter()
-            .find(|s| !central(&s.id) && s.root.iter().any(|p| p.uid == uid))
+            .find(|s| !central(&s.id) && s.has_installation(uid))
         else {
             return;
         };

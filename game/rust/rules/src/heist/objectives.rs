@@ -77,7 +77,7 @@ impl Raid {
                 .iter()
                 .filter(|s| {
                     matches!(s.id.as_str(), "hq" | "rd")
-                        || !s.root.is_empty()
+                        || s.root_slots().next().is_some()
                         || (s.id == "archives"
                             && g.corp
                                 .discard

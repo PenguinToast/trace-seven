@@ -30,7 +30,7 @@ impl ManualMatch {
 
     fn install_removals(&self, seat: Side, first: &Action, ids: &[String]) -> Result<Vec<Uid>> {
         match seat {
-            Side::Runner => self.resolve_removals(&self.trusted_game().rig, ids),
+            Side::Runner => self.resolve_removals(self.trusted_game().rig.iter(), ids),
             Side::Corp => {
                 let (uid, site, _) = self.trusted_game().server_install(first).ok_or(INVALID)?;
                 self.server_removals(uid, site, ids)
@@ -38,17 +38,20 @@ impl ManualMatch {
         }
     }
 
-    fn resolve_removals(&self, row: &[Piece], ids: &[String]) -> Result<Vec<Uid>> {
-        if ids.len() > row.len() {
-            return Err(INVALID);
-        }
+    fn resolve_removals<'a>(
+        &self,
+        row: impl Iterator<Item = &'a Piece>,
+        ids: &[String],
+    ) -> Result<Vec<Uid>> {
         if ids.is_empty() {
             return Ok(Vec::new());
         }
         let mut available = row
-            .iter()
             .map(|p| (self.trusted_game().handle(p), p.uid))
             .collect::<HashMap<_, _>>();
+        if ids.len() > available.len() {
+            return Err(INVALID);
+        }
         ids.iter()
             .map(|id| available.remove(id).ok_or(INVALID))
             .collect()
@@ -58,7 +61,7 @@ impl ManualMatch {
     pub fn server_removals(&self, uid: Uid, server: &str, ids: &[String]) -> Result<Vec<Uid>> {
         let row = self
             .trusted_game()
-            .installation_row(uid, server)
+            .installation_addresses(uid, server)
             .ok_or(INVALID)?;
         self.resolve_removals(row, ids)
     }

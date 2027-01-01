@@ -23,13 +23,20 @@ impl Facts for Context<'_> {
         self.game.last_runner.successful.servers().iter().any(|id| {
             self.game
                 .server(id)
-                .is_some_and(|s| s.root.iter().any(|p| p.uid == self.source.uid))
+                .is_some_and(|s| s.has_installation(self.source.uid))
         })
     }
 
     fn visible_transaction(&self) -> bool {
         self.game.corp.discard.iter().any(|p| {
-            p.faceup && p.id.card().has_subtype("transaction") && self.game.can_grant_operation(p)
+            p.faceup
+                && p.id.card().has_subtype("transaction")
+                && crate::play::grant::Grant::operation(
+                    self.game,
+                    trace7_cards::CorpEffect::SelectCards(trace7_cards::Selection::PaidTransaction),
+                    p,
+                )
+                .is_some()
         })
     }
     fn facedown_archive(&self) -> bool {
@@ -142,7 +149,7 @@ impl Facts for Context<'_> {
                 .run
                 .as_ref()
                 .and_then(|run| self.game.server(&run.server))
-                .is_some_and(|site| site.root.iter().any(|p| p.uid == self.source.uid))
+                .is_some_and(|site| site.in_root(self.source.uid))
     }
 
     fn has_rezzed_protector(&self) -> bool {
@@ -273,7 +280,7 @@ impl Facts for Context<'_> {
 
     fn target_at_same_server(&self) -> bool {
         self.game.servers.iter().any(|s| {
-            s.root.iter().any(|p| p.uid == self.source.uid)
+            s.has_installation(self.source.uid)
                 && s.installations().any(|p| Some(p.uid) == self.target)
         })
     }
@@ -845,7 +852,7 @@ impl Game {
             && self.servers.iter().any(|s| {
                 !crate::run::central(&s.id)
                     && s.ice.is_empty()
-                    && s.root_cards().all(|p| movers.contains(&p.uid))
+                    && s.root_slots().all(|p| movers.contains(&p.uid))
             })
         {
             return None;

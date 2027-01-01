@@ -90,7 +90,7 @@ impl Game {
                 observe(passed, PassedWithoutDecoder);
             }
         }
-        for p in site.root.iter().filter(|p| p.rezzed) {
+        for p in site.non_ice().filter(|p| p.rezzed) {
             if passed.rezzed {
                 observe(p, PassedHere);
             }
@@ -221,7 +221,10 @@ pub(crate) fn begin(
                 return Ok(());
             };
             p.used = Some(serial);
-            if installed(g, ice).is_none() || other_ice(g, ice).next().is_none() {
+            if g.ice_swap_choices(crate::Side::Runner, Some(ice))
+                .next()
+                .is_none()
+            {
                 return Ok(());
             }
             Runner
@@ -250,20 +253,15 @@ pub(crate) fn begin(
     g.ask(side, owner, source, Effect::OnPass { ice, offer })
 }
 
-fn other_ice(g: &Game, ice: Uid) -> impl Iterator<Item = Uid> + '_ {
-    g.servers
-        .iter()
-        .flat_map(|s| &s.ice)
-        .filter(move |p| p.uid != ice)
-        .map(|p| p.uid)
-}
-
 pub(crate) fn options(g: &Game, ice: Uid, offer: Passing, out: &mut Vec<Action>) {
     if offer == TrashToReapproach {
         out.extend(at_depth(g).map(Action::Select));
         out.push(Action::Answer(false));
     } else if offer == SwapOnce {
-        out.extend(other_ice(g, ice).map(Action::Select));
+        out.extend(
+            g.ice_swap_choices(crate::Side::Runner, Some(ice))
+                .map(Action::Select),
+        );
         out.push(Action::Answer(false));
     } else if offer == FollowCopy {
         out.extend(copies(g, ice).map(Action::Select));
@@ -288,7 +286,10 @@ pub(crate) fn answer(
             SwapOnce | MillForFired | TrashForCopy | TrashToForceRez | TrashToReapproach,
             Action::Answer(false),
         ) => Ok(()),
-        (SwapOnce, Action::Select(uid)) if other_ice(g, ice).any(|q| q == uid) => {
+        (SwapOnce, Action::Select(uid))
+            if g.ice_swap_choices(crate::Side::Runner, Some(ice))
+                .any(|q| q == uid) =>
+        {
             runner::swap_ice(g, crate::Side::Runner, ice, uid)
         }
         (MillForFired, Action::Answer(true)) => {

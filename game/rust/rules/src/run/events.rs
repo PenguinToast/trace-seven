@@ -143,7 +143,7 @@ impl Run {
         g: &'a Game,
         modifier: trace7_cards::Modifier,
     ) -> Option<&'a Piece> {
-        g.server(&self.server)?.root.iter().find(|p| {
+        g.server(&self.server)?.non_ice().find(|p| {
             p.rezzed
                 && !g.suppressed(p.uid)
                 && definition(p.id).is_some_and(|d| d.modifiers.contains(&modifier))
@@ -768,7 +768,7 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
         if !successful && !(local && unsuccessful) {
             continue;
         }
-        for p in site.root.iter().filter(|p| p.rezzed) {
+        for p in site.non_ice().filter(|p| p.rezzed) {
             let local_event = if successful {
                 Event::SuccessfulRunEndedHere
             } else {
@@ -792,7 +792,7 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
         let active = g
             .server(&run.server)
             .into_iter()
-            .flat_map(|s| s.root_cards())
+            .flat_map(|s| s.root_contents())
             .filter(|p| p.rezzed);
         corp_end.extend(
             active

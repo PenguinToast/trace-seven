@@ -166,8 +166,10 @@ fn iris_opens_with_fixed_consolidation_and_two_discounted_asset_slots() {
         let target = hand(&mut b, name);
         assert!(!open(&b, target), "{name}");
     }
+    let mut children = Vec::new();
     for name in ["pad_campaign", "adonis_campaign"] {
         let target = install(&mut b, name, &slot);
+        children.push(target);
         let p = piece(&b, target);
         assert_eq!(p.host, Some(host));
         assert_eq!(
@@ -181,10 +183,19 @@ fn iris_opens_with_fixed_consolidation_and_two_discounted_asset_slots() {
     act(&mut b, Runner);
     start_run(&mut b, "hq");
     assert!(!crate::corp_extra::selection::swappable(&b.game).any(|p| p.uid == host));
+    let mut accessed = std::collections::HashSet::new();
     resolve(&mut b, |b, _| {
-        assert_ne!(b.game.accessed_card(), Some(host));
-        None
+        if let Some(uid) = b.game.accessed_card() {
+            assert_ne!(uid, host);
+            accessed.insert(uid);
+        }
+        b.game.actions().iter().position(|a| {
+            matches!(
+                a, Action::Encounter(crate::run::Choice::Root(uid)) if children.contains(uid)
+            )
+        })
     });
+    assert!(children.iter().all(|uid| accessed.contains(uid)));
     b.game.trash_by(Runner, host).unwrap();
     assert!(b.game.derez(host).is_err());
     b.game.return_to_hand(host).unwrap();

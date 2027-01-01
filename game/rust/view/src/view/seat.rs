@@ -111,7 +111,7 @@ impl Board<'_> {
                 let upgrades: Vec<_> = r.persistent_upgrades().iter().filter(|(id,_)| id == &s.id).map(|(_,source)| source.print.name()).collect();
                 if !upgrades.is_empty() { site["persistentUpgrades"] = upgrades.into(); }
             }
-            site["root"]=self.installed(s.root.iter());
+            site["root"]=self.installed(s.root_slots());
             site["ice"]=self.pile(&s.ice,Zone::Installed);
             site
         }).collect();

@@ -142,56 +142,56 @@ pub fn placement(g: &Game, uid: Uid) -> Option<Placement<'_>> {
     })
 }
 
-fn swap_choices(g: &Game, outgoing: Uid) -> impl Iterator<Item = &Piece> {
-    let target = attacked(g).and_then(|site| {
-        let slot = site.slot(outgoing)?;
-        (!g.fixed_installation(site.at(slot))).then_some((site, slot))
-    });
-    g.corp
-        .hand
-        .iter()
-        .filter(move |q| target.is_some_and(|(site, slot)| site.accepts(q, Some(slot))))
+/// The card from HQ must fit the exact location vacated (CR 8.8.4b).
+/// The Corp knows its own hand, including a bioroid's printed subtype.
+fn hq_replacements(g: &Game, outgoing: Uid) -> impl Iterator<Item = &Piece> {
+    let place = g
+        .piece(outgoing)
+        .filter(|p| !g.fixed_installation(p))
+        .and_then(|_| g.place(outgoing));
+    g.corp.hand.iter().filter(move |p| match place {
+        Some(Place::Server(site, slot)) => site.accepts(p, Some(slot)),
+        Some(Place::InstalledOn(host)) => g
+            .piece(host)
+            .is_some_and(|parent| g.accepts_on_host(parent, p, Some(outgoing))),
+        _ => false,
+    })
 }
 
-/// An accessed asset may itself be a hosted installation. Its own
-/// exchange follows that exact location. A root exchange still starts
-/// with a direct occupant selected by the server.
+fn swap_choices(g: &Game, outgoing: Uid) -> impl Iterator<Item = &Piece> {
+    let here = attacked(g).is_some_and(|s| s.protects(outgoing) || s.in_root(outgoing));
+    hq_replacements(g, outgoing).filter(move |_| here)
+}
+
+/// The accessed card need not be in the attacked server.
 fn access_replacements(g: &Game, outgoing: Uid) -> impl Iterator<Item = &Piece> {
-    let place = g.place(outgoing);
-    g.corp.hand.iter().filter(move |p| {
-        matches!(p.id.card().kind, Kind::Asset | Kind::Agenda)
-            && match place {
-                Some(Place::Server(site, slot @ Slot::Root(_))) => site.accepts(p, Some(slot)),
-                Some(Place::InstalledOn(host)) => g
-                    .piece(host)
-                    .is_some_and(|parent| g.accepts_on_host(parent, p, Some(outgoing))),
-                _ => false,
-            }
-    })
+    hq_replacements(g, outgoing).filter(|p| matches!(p.id.card().kind, Kind::Asset | Kind::Agenda))
 }
 
 fn root_replacements(g: &Game, uid: Uid) -> impl Iterator<Item = &Piece> {
     let outgoing = attacked(g).and_then(|site| {
-        let slot @ Slot::Root(_) = site.slot(uid)? else {
-            return None;
-        };
-        Some((site, site.at(slot)))
+        site.root_contents()
+            .find(|p| p.uid == uid)
+            .map(|p| (site, p))
     });
-    // An HQ replacement uninstalls the outgoing root. An exchange keeps
-    // both cards installed and must be legal in *both* destinations.
-    let hand = swap_choices(g, uid).filter(move |_| outgoing.is_some());
+    // Daruma restricts the kinds chosen from HQ. Its other-server
+    // alternative can choose any root card, including hosted ice.
+    let hand = hq_replacements(g, uid).filter(move |p| {
+        outgoing.is_some() && matches!(p.id.card().kind, Kind::Agenda | Kind::Asset | Kind::Upgrade)
+    });
     let installed = g
         .servers
         .iter()
         .filter(move |site| outgoing.is_some_and(|(old, _)| site.id != old.id))
-        .flat_map(Server::root_cards)
-        .filter(move |q| outgoing.is_some_and(|(_, old)| super::orders::compatible(g, old, q)));
+        .flat_map(Server::root_contents)
+        .filter(move |q| outgoing.is_some_and(|(_, old)| g.can_exchange(Corp, old, q)));
     hand.chain(installed)
 }
 
 impl Game {
-    /// A pre-location save could have offered a child as a server slot.
-    /// Withdraw only an invalid partial pair. Keep the original activation,
+    /// Keep a legal hosted selection across a save. An older writer could
+    /// offer the wrong replacement for a child. Withdraw only an invalid
+    /// partial pair. Keep the original activation,
     /// even when no complete pair remains and the instruction must finish.
     pub(crate) fn bind_server_exchange(&mut self, binding: crate::state::Binding) -> Result<()> {
         let Some(&prompt) = self.ordinary_prompt() else {
@@ -201,10 +201,8 @@ impl Game {
             return Ok(());
         };
         let first = match step {
-            SwapIn(uid) if matches!(self.place(uid), Some(Place::InstalledOn(_))) => Swap,
-            SwapRoot(Some(uid)) if matches!(self.place(uid), Some(Place::InstalledOn(_))) => {
-                SwapRoot(None)
-            }
+            SwapIn(uid) if swap_choices(self, uid).next().is_none() => Swap,
+            SwapRoot(Some(uid)) if root_replacements(self, uid).next().is_none() => SwapRoot(None),
             Swap | SwapRoot(None) | SwapOnAccess => step,
             _ => return Ok(()),
         };
@@ -221,7 +219,7 @@ impl Game {
 pub(crate) fn swappable(g: &Game) -> impl Iterator<Item = &Piece> {
     attacked(g)
         .into_iter()
-        .flat_map(Server::occupants)
+        .flat_map(|s| s.root_contents().chain(&s.ice))
         .filter(|p| swap_choices(g, p.uid).next().is_some())
 }
 
@@ -270,7 +268,7 @@ fn drawn_destination(g: &Game, source: Uid, uid: Uid, discount: i16) -> Option<(
     let site = g
         .servers
         .iter()
-        .find(|s| s.root.iter().any(|q| q.uid == source && q.rezzed))?;
+        .find(|s| s.root_contents().any(|q| q.uid == source && q.rezzed))?;
     g.install_destinations(p).find_map(|(id, cost)| {
         let fee = trace7_cards::orders::InstallPrice::Discount(discount)
             .fee(cost, g.designated_install_tax(&id));
@@ -352,7 +350,7 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
         SwapRoot(None) => out.extend(
             attacked(g)
                 .into_iter()
-                .flat_map(Server::root_cards)
+                .flat_map(Server::root_contents)
                 .filter(|p| root_replacements(g, p.uid).next().is_some())
                 .map(|p| Action::Select(p.uid)),
         ),
@@ -551,13 +549,7 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
                 out.extend([Action::Answer(true), Action::Answer(false)]);
             }
         }
-        ExchangeIce(first) => out.extend(
-            g.servers
-                .iter()
-                .flat_map(|s| &s.ice)
-                .filter(|p| Some(p.uid) != first)
-                .map(|p| Action::Select(p.uid)),
-        ),
+        ExchangeIce(first) => out.extend(g.ice_swap_choices(Corp, first).map(Action::Select)),
         ScoreByAdvancement => {
             let counters = g.piece(source).map_or(0, |p| p.advancement);
             let before = out.len();
@@ -581,7 +573,7 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
                 out.extend(
                     g.servers
                         .iter()
-                        .flat_map(Server::root_cards)
+                        .flat_map(Server::root_contents)
                         .filter(|p| g.advanceable(p))
                         .map(|p| Action::Select(p.uid)),
                 );
@@ -630,9 +622,11 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
         }
         TrashRevealedGrip => out.extend(crate::visibility::hand_choices(g.runner.hand.iter())),
         SwapHere(ice) => {
-            let Some(site) = g.servers.iter().find(|s| {
-                s.root.iter().any(|p| p.uid == source) && s.ice.iter().any(|p| p.uid == ice)
-            }) else {
+            let Some(site) = g
+                .servers
+                .iter()
+                .find(|s| s.in_root(source) && s.protects(ice))
+            else {
                 return;
             };
             if site.ice.len() > 1 {
@@ -650,8 +644,7 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
                 return;
             };
             if site
-                .root
-                .iter()
+                .root_contents()
                 .any(|p| p.uid == source && p.used != Some(g.serial))
                 && g.rezzed_ice().any(|p| p.uid == ice)
             {
@@ -828,7 +821,10 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
                 g.corp
                     .discard
                     .iter()
-                    .filter(|p| p.id.card().has_subtype("transaction") && g.can_grant_operation(p))
+                    .filter(|p| {
+                        p.id.card().has_subtype("transaction")
+                            && Grant::operation(g, SelectCards(effect), p).is_some()
+                    })
                     .map(|p| Action::Select(p.uid)),
             );
             if !out.is_empty() {
@@ -840,9 +836,8 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
                 .discard
                 .iter()
                 .filter(|p| {
-                    p.id.card().kind == Kind::Operation
-                        && g.corp_has_type(p, "transaction")
-                        && g.can_play_with_clicks(p.id, 0)
+                    g.corp_has_type(p, "transaction")
+                        && Grant::operation(g, SelectCards(effect), p).is_some()
                 })
                 .map(|p| Action::Select(p.uid)),
         ),
@@ -851,7 +846,7 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
                 g.corp
                     .hand
                     .iter()
-                    .filter(|p| g.can_grant_operation(p))
+                    .filter(|p| Grant::operation(g, SelectCards(effect), p).is_some())
                     .map(|p| Action::Select(p.uid)),
             );
             if !out.is_empty() {
@@ -866,7 +861,7 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
                 .iter()
                 .filter(|p| {
                     g.corp_has_type(p, "alliance")
-                        && (g.can_grant_operation(p)
+                        && (Grant::operation(g, SelectCards(effect), p).is_some()
                             || p.id.card().kind != Kind::Operation
                                 && super::orders::install::eligible(g, spec, p))
                 })
@@ -1001,22 +996,18 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
             }
         }
         SwapIn(uid) => out.extend(swap_choices(g, uid).map(|p| Action::Select(p.uid))),
-        AdvanceRoot | AdvanceProtectingIce | OfferFirstAdvancement => {
-            if let Some(site) = g
-                .servers
-                .iter()
-                .find(|s| s.root.iter().any(|p| p.uid == source))
-            {
-                let zone = if effect == AdvanceRoot {
-                    &site.root
-                } else {
-                    &site.ice
-                };
+        AdvanceRoot => {
+            if let Some(site) = g.installed_site(source) {
+                out.extend(site.root_contents().map(|p| Action::Select(p.uid)));
+            }
+        }
+        AdvanceProtectingIce | OfferFirstAdvancement => {
+            if let Some(site) = g.installed_site(source) {
                 let first = effect == OfferFirstAdvancement;
                 let start = out.len();
                 out.extend(
-                    zone.iter()
-                        .filter(|p| p.host.is_none())
+                    site.ice
+                        .iter()
                         .filter(|p| !first || p.advancement == 0)
                         .map(|p| Action::Select(p.uid)),
                 );
@@ -1114,19 +1105,11 @@ fn installed<'a>(
     let (before, after) = g
         .rig
         .split_at(if target.runner_first { g.rig.len() } else { 0 });
-    before.iter().chain(g.servers.iter().flat_map(move |s| {
-            let ice = if target.remote_root {
-                &[][..]
-            } else {
-                &s.ice[..]
-            };
-            let root = if target.remote_root && run::central(&s.id) {
-                &[][..]
-            } else {
-                &s.root[..]
-            };
-            ice.iter().chain(root.iter().filter(move |p| !target.remote_root || p.host.is_none()))
-        }))
+    let all = (!target.remote_root).then(|| g.corp_targets());
+    let roots = target.remote_root.then(|| g.remote_roots());
+    before.iter()
+        .chain(all.into_iter().flatten())
+        .chain(roots.into_iter().flatten())
         .chain(after)
         .filter(move |p| {
             let card = p.id.card();
@@ -1176,7 +1159,6 @@ fn swap_install(
     // The incoming card occupies the same slot without changing the number
     // of ice left to pass. Uninstalling disposes of any hosted programs.
     // CR 8.8.4b. Swapping an installed card with HQ preserves its host.
-    // Only the accessed card can use a hosted position here.
     enum Destination {
         Protecting(usize),
         Peer { host: Option<Uid>, ordinal: usize },
@@ -1199,13 +1181,19 @@ fn swap_install(
                 .transpose()?;
             (site, destination, after)
         }
-        Some(Place::InstalledOn(parent)) if matches!(entry, BreachEntry::ReplacingAccess) => {
+        Some(Place::InstalledOn(parent)) => {
             let site = g.installed_site(parent).ok_or("Missing swap host")?;
             let host = Some(parent);
             let ordinal = site
                 .child_number(parent, outgoing)
                 .ok_or("Missing hosted card")?;
-            (site, Destination::Peer { host, ordinal }, None)
+            // A hosted card has no independent root or ice position to
+            // announce. Preserve the same jack-out opportunity.
+            let after = text
+                .swap()
+                .and_then(|rule| rule.after.as_ref())
+                .map(|_| rule(OfferExit { purpose: true }));
+            (site, Destination::Peer { host, ordinal }, after)
         }
         _ => return Err("Missing swap target"),
     };
@@ -1476,7 +1464,7 @@ pub(crate) fn apply(
         (DestroyServer, None) => {
             let targets: Vec<_> = attacked(g)
                 .into_iter()
-                .flat_map(Server::occupants)
+                .flat_map(|s| s.root_contents().chain(&s.ice))
                 .filter(|p| !g.immune_to_trash(p))
                 .map(|p| p.uid)
                 .collect();
@@ -1503,8 +1491,10 @@ pub(crate) fn apply(
             g.effects(Corp, source, &[rule(OfferExit { purpose: false })])?;
             if g.corp.hand.iter().any(|p| p.uid == next) {
                 swap(g, source, old, next)
+            } else if g.piece(next).is_some_and(|p| p.id.card().kind == Kind::Ice) {
+                crate::runner::swap_ice(g, Corp, old, next)
             } else {
-                super::orders::exchange_roots(g, old, next)
+                super::orders::exchange_non_ice(g, old, next)
             }
         }
         (ReplaceOnApproach, Some(Select(next))) => {
@@ -1513,8 +1503,6 @@ pub(crate) fn apply(
             g.effects(Corp, source, &[rule(OfferExit { purpose: true })])?;
             swap(g, source, old, next)
         }
-        (OfferExit { .. }, None) => g.ask(Runner, Corp, source, rule(effect)),
-        (OfferExit { .. }, Some(Answer(true))) => run::jack_out(g),
         (SwapOnAccess, Some(Select(next))) => {
             if !access_replacements(g, source).any(|p| p.uid == next) {
                 return Err("Invalid access replacement");
@@ -2018,18 +2006,11 @@ pub(crate) fn apply(
             {
                 return Err("Transaction is no longer playable");
             }
-            g.play_granted_operation(uid, Some(trace7_cards::Removal::Cleanup))
+            g.play_granted_operation(uid, SelectCards(effect))
         }
-        (ArchiveOperation, Some(Select(uid))) => {
-            let operation = g.take(uid)?;
-            g.play_with_costs(
-                operation,
-                Some(trace7_cards::Removal::Cleanup),
-                true,
-                crate::Location::Discard,
-            )
+        (ArchiveOperation | GrantedPlay, Some(Select(uid))) => {
+            g.play_granted_operation(uid, SelectCards(effect))
         }
-        (GrantedPlay, Some(Select(uid))) => g.play_operation(uid),
         (Alliance, None) => {
             let mut offers = Vec::new();
             options(g, source, effect, &mut offers);
@@ -2052,7 +2033,7 @@ pub(crate) fn apply(
                 g.reveal_by_corp(p.id);
                 g.corp.resolving.push(p);
                 g.shuffle(Corp);
-                g.play_operation(uid)
+                g.play_granted_operation(uid, SelectCards(effect))
             } else {
                 super::orders::install::choose(g, source, uid, trace7_cards::Origin::Deck)
             }
@@ -2349,7 +2330,7 @@ pub(crate) fn apply(
             let old = approached(g).ok_or("Missing approached ice")?;
             swap(g, source, old, next)
         }
-        (JackOut { .. }, None) => {
+        (JackOut { .. } | OfferExit { .. }, None) => {
             if g.run
                 .as_ref()
                 .is_some_and(|r| !r.jack_locked() && r.can_afford_exit(g))
@@ -2358,7 +2339,7 @@ pub(crate) fn apply(
             }
             Ok(())
         }
-        (JackOut { .. }, Some(Answer(true))) => run::jack_out(g),
+        (JackOut { .. } | OfferExit { .. }, Some(Answer(true))) => run::jack_out(g),
         (TopOfDeck | PutOnTop | ReturnTop | BottomHq | BottomDrawn, Some(Select(uid))) => {
             g.hand_to_deck(uid, matches!(effect, BottomHq | BottomDrawn))?;
             if effect == TopOfDeck {

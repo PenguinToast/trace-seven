@@ -171,7 +171,7 @@ impl Strength for Context<'_> {
         self.game
             .servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(crate::Server::non_ice)
             .filter(|p| p.rezzed && p.id.card().kind == crate::Kind::Asset)
             .count()
     }

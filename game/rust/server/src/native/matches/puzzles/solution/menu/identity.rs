@@ -179,7 +179,7 @@ impl Menu<'_> {
     }
 
     pub(in super::super) fn bind_subject(&self, step: &mut Step, i: usize) -> Option<()> {
-        if let Some(variant) = self.subject(step, i) {
+        if let Some(variant) = self.resolve_subject(step, i).ok()? {
             step.variant = Some(variant);
         } else if step.rows().is_some() || self.requires_instruction(step, i) {
             // An invisible grant or unresolved row cannot be substituted
@@ -190,6 +190,50 @@ impl Menu<'_> {
     }
 
     pub(super) fn subject(&self, step: &Step, i: usize) -> Option<String> {
+        self.resolve_subject(step, i).ok().flatten()
+    }
+
+    fn resolve_subject(&self, step: &Step, i: usize) -> Result<Option<String>, &'static str> {
+        let previous = self.base_subject(step, i);
+        if (step.variant.is_none() && !super::WRITE_COMMITMENTS)
+            || (step.variant.is_some() && step.variant == previous)
+        {
+            return Ok(previous);
+        }
+        self.exact_subject(step, i, previous)
+    }
+
+    /// An exact pick must retain its ordinary operands as well as the
+    /// consequences that the live choice binds. Rebind through this seat's
+    /// locations only. Never hash a table handle into a portable script.
+    pub(super) fn exact_subject(
+        &self,
+        step: &Step,
+        i: usize,
+        previous: Option<String>,
+    ) -> Result<Option<String>, &'static str> {
+        let g = self.game.trusted_game();
+        let action = &self.actions()[i];
+        let Some(instruction) =
+            g.recorded_instruction(action, |uid| self.visible_print(&g.uid(uid)))?
+        else {
+            return Ok(previous);
+        };
+        if previous.is_none() && (self.requires_instruction(step, i) || step.rows().is_some()) {
+            return Err("Missing base instruction");
+        }
+        let price = self
+            .selection_price(i, &step.command)
+            .ok_or("Missing selection price")?;
+        if (step.credits, step.clicks) != (price.credits, price.clicks) {
+            return Err("Changed selection price");
+        }
+        selector(b"puzzle/instruction/v3", (previous, instruction))
+            .map(Some)
+            .ok_or("Missing instruction selector")
+    }
+
+    fn base_subject(&self, step: &Step, i: usize) -> Option<String> {
         let previous = self.previous_subject(step, i);
         // A script written with a narrower subject keeps that scope. A
         // newer selector cannot fall back to it when the effect changes.
@@ -288,7 +332,12 @@ impl Menu<'_> {
         }
         let action = &self.actions()[i];
         let o = &self.seat.offers[i];
-        let price = self.selection_price(i, &step.command)?;
+        let mut price = self.selection_price(i, &step.command)?;
+        if (step.credits, step.clicks) != (price.credits, price.clicks) {
+            // Only a matching old digest may omit a grant's fixed price.
+            // An exact recording also checks the current price above.
+            price = self.recording_price(i, &step.command, false)?;
+        }
         if step.credits != price.credits || step.clicks != price.clicks {
             return None;
         }
@@ -426,7 +475,8 @@ impl Menu<'_> {
     }
 
     pub(super) fn variant(&self, step: &Step, i: usize) -> Option<String> {
-        self.subject(step, i)
+        self.resolve_subject(step, i)
+            .ok()?
             .or_else(|| self.offer_variant(step, i))
     }
 

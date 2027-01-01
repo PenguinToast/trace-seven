@@ -28,9 +28,7 @@ impl<'a> Projection<'a> {
         // rig. Use the ordinary staged child walk whenever a removal is pending.
         let installed_children_possible = status.has_hosts()
             || !g.runner_state.staged_heap.is_empty()
-            || g.servers
-                .iter()
-                .any(|s| s.root.iter().any(|p| p.host.is_some()));
+            || g.servers.iter().any(|s| s.children().next().is_some());
         Self {
             board: Board { g, seat },
             status,
@@ -1064,7 +1062,7 @@ impl Game {
                         .map(|(_, source)| source.print)
                         .collect(),
                     marked: self.runner_state.this_turn.mark.as_ref() == Some(&s.id),
-                    root: b.installations(s.root.iter()),
+                    root: b.installations(s.root_slots()),
                     ice: s.ice.iter().map(|p| b.ice_slot(p, installed(p))).collect(),
                 })
                 .collect(),

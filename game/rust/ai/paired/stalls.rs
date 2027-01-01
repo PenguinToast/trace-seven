@@ -65,7 +65,7 @@ fn priority(v: &Observation, s: &Server) -> Option<usize> {
     {
         return None;
     }
-    if s.root.iter().any(agenda) {
+    if s.root_contents().any(agenda) {
         return Some(0);
     }
     match s.id.as_str() {
@@ -75,8 +75,7 @@ fn priority(v: &Observation, s: &Server) -> Option<usize> {
         .then_some(2),
         "rd" => (v.corp.deck > 0 && !v.central_runs.contains(&s.id)).then_some(3),
         _ => s
-            .root
-            .iter()
+            .root_contents()
             .any(|c| c.id.or(c.seen_id).is_none())
             .then_some(1),
     }

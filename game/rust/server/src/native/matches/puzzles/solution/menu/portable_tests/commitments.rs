@@ -5,6 +5,80 @@ use super::*;
 
 const NORMAL: &str = "the_syndicate_profit_over_principle";
 
+#[test]
+fn retry_accepts_the_last_encounter_once_and_declining_never_binds_a_bypass() {
+    use trace7_live::manual::RunnerChoice;
+    let accept = |a: &Action| *a == Action::Answer(true);
+    let decline = |a: &Action| *a == Action::Answer(false);
+    let paused = |ice: &str| {
+        let mut m = ManualMatch::from_puzzle(&json!({
+            "id":"retry","side":"runner","target":{"kind":"points"},"clicks":4,
+            "corp":{"identity":NORMAL,"credits":5,"deck":["hedge_fund"]},
+            "runner":{"identity":"the_catalyst_convention_breaker","credits":8,
+                      "hand":["always_have_a_backup_plan"]},
+            "servers":[{"id":"hq","ice":[{"id":ice,"rezzed":true}]}]
+        }))
+        .unwrap();
+        for step in [false, true] {
+            let pick = |a: &Action| {
+                if step {
+                    matches!(a, Action::Runner(RunnerChoice::Run(server)) if server == "hq")
+                } else {
+                    matches!(a, Action::Play { .. })
+                }
+            };
+            m = reach(m, pick);
+            let i = m.menu(Runner).iter().position(pick).unwrap();
+            m.apply(Runner, m.revision(), i).unwrap();
+        }
+        reach(m, accept)
+    };
+    let a = paused("ice_wall");
+    let b = paused("wall_of_static");
+    let written = record(&a, accept);
+    let menu = Menu::new(&a, Runner).unwrap();
+    let index = menu.actions().iter().position(accept).unwrap();
+    let mut legacy = read(written.clone());
+    legacy.variant = Some(menu.instruction_v1(&legacy, index, 0).unwrap());
+    assert!(legacy.selection(&b).is_ok());
+    let mut yes = read(written.clone());
+    yes.variant = menu
+        .exact_subject(&yes, index, legacy.variant.clone())
+        .unwrap();
+    assert!(yes.variant.is_some());
+    let wire = json!(yes);
+    assert_eq!(
+        written,
+        if super::super::WRITE_COMMITMENTS {
+            wire.clone()
+        } else {
+            json!(legacy)
+        }
+    );
+    let no = read(record(&a, decline));
+    assert!(yes.selection(&b).is_err(), "{wire}");
+    let mut game = restore(&a);
+    let before = game.trusted_game();
+    let ice = before.server("hq").unwrap().ice[0].uid;
+    let balance = before.runner.credits;
+    let choice = yes.selection(&game).unwrap();
+    let public = played_move(&game, &game.view(Runner).unwrap(), &wire, &choice).unwrap();
+    assert!(public.get("variant").is_none());
+    choice.apply(&mut game, Runner).unwrap();
+    let resumed = restore(&game);
+    let g = resumed.trusted_game();
+    assert_eq!((g.runner.credits, g.runner.clicks), (balance, 3));
+    let run = g.run.as_ref().unwrap();
+    assert_eq!(run.retry_ice, Some(ice));
+    assert!(yes.selection(&resumed).is_err());
+    let mut stopped = restore(&b);
+    no.selection(&stopped)
+        .unwrap()
+        .apply(&mut stopped, Runner)
+        .unwrap();
+    assert!(stopped.trusted_game().run.is_none());
+}
+
 fn runner(identity: &str, surcharge: bool) -> ManualMatch {
     let mut puzzle = json!({
         "id":"cost","side":"runner","target":{"kind":"points"},"clicks":4,

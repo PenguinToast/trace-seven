@@ -128,7 +128,7 @@ impl Game {
             .chain(
                 self.servers
                     .iter()
-                    .flat_map(|s| &s.root)
+                    .flat_map(crate::Server::non_ice)
                     .filter(move |p| p.rezzed && !status.suppressed(p.uid)),
             )
     }

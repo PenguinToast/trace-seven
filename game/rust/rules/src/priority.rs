@@ -114,8 +114,18 @@ pub fn pause(g: &Game, menu: &[Action], opening: Opening) -> Option<Pause> {
     }
 }
 
-fn hidden_root(cards: &[Piece]) -> bool {
-    cards.iter().any(|p| !p.rezzed && !p.faceup)
+fn face_down(p: &Piece) -> bool {
+    !p.rezzed && !p.faceup
+}
+
+// A private pause must depend on the visible location and orientation.
+// Never peek at a hosted card's hidden kind to decide whether to pause.
+fn hidden_slots(site: &crate::Server) -> impl Iterator<Item = &Piece> {
+    site.root_contents().filter(|p| face_down(p))
+}
+
+fn hidden_root(site: &crate::Server) -> bool {
+    hidden_slots(site).next().is_some()
 }
 
 // A possible transfer only needs public counters and two distinct slots.
@@ -124,15 +134,15 @@ fn hidden_root(cards: &[Piece]) -> bool {
 fn after_discard_bluff(g: &Game) -> bool {
     let possible = |minimum: i16| {
         g.servers.iter().any(|s| {
-            s.root_cards().nth(1).is_some()
+            s.root_contents().nth(1).is_some()
                 && !s
-                    .root_cards()
+                    .root_slots()
                     .any(|p| p.rezzed && p.id.card().has_subtype("region"))
-                && s.root_cards().any(|p| {
+                && s.root_contents().any(|p| {
                     !p.faceup
                         && !p.rezzed
                         && p.advancement >= minimum
-                        && s.root_cards().any(|q| {
+                        && s.root_contents().any(|q| {
                             p.uid != q.uid
                                 && ((!q.rezzed && !q.faceup)
                                     || q.id.card().kind == crate::Kind::Agenda
@@ -187,15 +197,15 @@ fn useful_at_ice(
 fn possible_encounter_rez(g: &Game, ice: &Piece) -> bool {
     use trace7_cards::eligibility::EncounterRez;
     let Some(run) = &g.run else { return false };
-    let root = g.server(&run.server).is_some_and(|s| hidden_root(&s.root));
+    let root = g.server(&run.server).is_some_and(hidden_root);
     let remote = g
         .servers
         .iter()
-        .any(|s| !crate::run::central(&s.id) && hidden_root(&s.root));
+        .any(|s| !crate::run::central(&s.id) && hidden_root(s));
     let protecting = g
         .servers
         .iter()
-        .any(|s| s.ice.iter().any(|p| p.uid == ice.uid) && hidden_root(&s.ice));
+        .any(|s| s.protects(ice.uid) && s.ice.iter().any(face_down));
     if !root && !remote && !protecting {
         return false;
     }
@@ -220,13 +230,7 @@ pub(crate) fn purge_bluff(g: &Game, window: PaidWindow) -> bool {
     if !matches!(window, PaidWindow::Response | PaidWindow::Start) || !g.purge_before(window) {
         return false;
     }
-    let slots = g
-        .servers
-        .iter()
-        .flat_map(|s| &s.root)
-        .filter(|p| !p.faceup && !p.rezzed)
-        .take(2)
-        .count();
+    let slots = g.servers.iter().flat_map(hidden_slots).take(2).count();
     slots != 0
         && g.pool_scope().is_ok_and(|pool| {
             trace7_cards::purge_defenses().iter().any(|&print| {
@@ -258,10 +262,7 @@ fn board_stop(g: &Game, side: Side, window: PaidWindow) -> bool {
         && g.side == side
         && window == PaidWindow::Response
         && !g.passed
-        && g.servers
-            .iter()
-            .flat_map(|s| &s.root)
-            .any(|p| !p.faceup && !p.rezzed)
+        && g.servers.iter().any(hidden_root)
     {
         return true;
     }
@@ -284,7 +285,7 @@ fn board_stop(g: &Game, side: Side, window: PaidWindow) -> bool {
     match (side, window) {
         (Side::Corp, PaidWindow::End) if g.active == Side::Runner => {
             after_discard_bluff(g)
-                || g.servers.iter().flat_map(|s| &s.root).any(|p| {
+                || g.servers.iter().flat_map(crate::Server::non_ice).any(|p| {
                     p.rezzed
                         && definition(p.id)
                             .and_then(|d| d.timing.smart_bluff)
@@ -294,13 +295,13 @@ fn board_stop(g: &Game, side: Side, window: PaidWindow) -> bool {
                 })
         }
         (Side::Corp, PaidWindow::Start) => {
-            g.active == Side::Corp && g.servers.iter().any(|site| hidden_root(&site.root))
+            g.active == Side::Corp && g.servers.iter().any(hidden_root)
         }
         (Side::Corp, PaidWindow::Initiation | PaidWindow::Inward) => {
             g.run.as_ref().is_some_and(|r| {
                 !crate::run::central(&r.server)
                     && g.server(&r.server).is_some_and(|site| {
-                        hidden_root(&site.root)
+                        hidden_root(site)
                             && r.position
                                 .checked_sub(1)
                                 .and_then(|i| site.ice.get(i))
@@ -322,8 +323,8 @@ fn board_stop(g: &Game, side: Side, window: PaidWindow) -> bool {
         (Side::Corp, PaidWindow::ApproachServer) => g.run.as_ref().is_some_and(|r| {
             g.servers
                 .iter()
-                .any(|site| hidden_root(&site.root) && crate::run::root_at_risk(g, r, &site.id))
-                || (g.servers.iter().any(|s| hidden_root(&s.root))
+                .any(|site| hidden_root(site) && crate::run::root_at_risk(g, r, &site.id))
+                || (g.servers.iter().any(hidden_root)
                     && crate::run::may_steal(g, r, true)
                     && g.pool_scope().is_ok_and(|pool| {
                         trace7_cards::before_steal_defenses()
@@ -383,19 +384,17 @@ fn window_facts<'a>(g: &'a Game, p: &Piece, paid: PaidWindow) -> Window<'a> {
         runner_clicks: g.runner.clicks,
         unprotected_root: paid == PaidWindow::Start
             && p.rezzed
-            && g.servers
-                .iter()
-                .any(|s| s.ice.is_empty() && s.root.iter().any(|q| q.uid == p.uid)),
+            && g.in_unprotected_root(p.uid),
         server: site.map(|s| s.id.as_str()),
         success_blocked: paid == PaidWindow::ApproachServer
             && g.run.as_ref().is_some_and(|r| r.success_blocked(g)),
-        at_server: site.is_some_and(|s| s.installations().any(|q| p.uid == q.uid)),
+        at_server: site.is_some_and(|s| s.has_installation(p.uid)),
         early_advance: paid == PaidWindow::Start
             && g.active == Side::Corp
-            && g.servers.iter().flat_map(|s| &s.root).any(|p| {
+            && g.servers.iter().flat_map(crate::Server::non_ice).any(|p| {
                 p.rezzed && definition(p.id).is_some_and(|d| d.timing.uses_advancement_at_start)
             }),
-        root_occupied: site.is_some_and(|s| s.root_cards().next().is_some()),
+        root_occupied: site.is_some_and(|s| s.root_slots().next().is_some()),
         used: p.used == Some(g.serial),
         other_hidden_root: paid == PaidWindow::End
             && crate::corp_extra::orders::local_roots(g, p.uid, false)
@@ -673,7 +672,7 @@ impl RunnerTiming for Game {
             PaidWindow::ApproachIce => run.ice.and_then(|uid| self.piece(uid)).is_some_and(demands),
             PaidWindow::ApproachServer => self
                 .server(&run.server)
-                .is_some_and(|s| s.root_cards().any(demands)),
+                .is_some_and(|s| s.root_contents().any(demands)),
             _ => false,
         }
     }
@@ -684,12 +683,12 @@ impl RunnerTiming for Game {
                 .run
                 .as_ref()
                 .and_then(|r| self.server(&r.server))
-                .is_some_and(|s| s.root_cards().any(|p| p.id.card().trash.is_some()))
+                .is_some_and(|s| s.root_contents().any(|p| p.id.card().trash.is_some()))
     }
     fn turn_start_threat(&self) -> bool {
         self.servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(crate::Server::non_ice)
             .any(|p| threatens_damage(self, p))
     }
 
@@ -842,7 +841,7 @@ impl RunnerTiming for Game {
             return false;
         }
         self.servers.iter().any(|s|{
-            s.root_cards().any(|p|p.uid==uid) && crate::run::root_at_risk(self,r,&s.id)
+            s.in_root(uid) && crate::run::root_at_risk(self,r,&s.id)
             || crate::run::approach_target(self,r,&s.id) && crate::run::approach_offers(self,s).any(|(_,offer)|
                 matches!(offer,trace7_cards::ApproachOffer::Corp{credits,..} if credits>self.corp.credits))
         })
@@ -857,7 +856,7 @@ impl RunnerTiming for Game {
         self.servers.iter().any(|site| {
             let approach = crate::run::approach_target(self, run, &site.id);
             let accessed = crate::run::root_at_risk(self, run, &site.id);
-            site.root.iter().any(|p| {
+            site.non_ice().any(|p| {
                 p.rezzed
                     && !self.suppressed(p.uid)
                     && (approach
@@ -880,7 +879,7 @@ impl RunnerTiming for Game {
         reacts(ice)
             || self
                 .server(&r.server)
-                .is_some_and(|s| s.root.iter().any(|p| p.rezzed && reacts(p)))
+                .is_some_and(|s| s.non_ice().any(|p| p.rezzed && reacts(p)))
     }
 }
 
@@ -898,10 +897,7 @@ pub(crate) fn smart_rez(g: &Game, uid: Uid, window: PaidWindow) -> bool {
         && let Some(ice) = run.ice.and_then(|uid| g.piece(uid))
     {
         let useful = match defense {
-            EncounterRez::Root(check)
-                if g.server(&run.server)
-                    .is_some_and(|s| s.root.iter().any(|p| p.uid == uid)) =>
-            {
+            EncounterRez::Root(check) if g.server(&run.server).is_some_and(|s| s.in_root(uid)) => {
                 Some(check)
             }
             EncounterRez::Remote(check) => Some(check),
@@ -1060,7 +1056,7 @@ pub(crate) fn record_pass(g: &mut Game) {
         tag = g
             .servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(crate::Server::non_ice)
             .filter(|p| p.rezzed && !g.suppressed(p.uid))
             .filter_map(responses)
             .any(|response| matches!(response, Pass::UntilNextTag));
@@ -1153,7 +1149,7 @@ fn smart_reason(g: &Game, side: Side, window: PaidWindow, actions: &[Action]) ->
 /// skip convey information. Decide from public opportunities, never by
 /// checking which face-down print the opponent actually has.
 fn private_timing(g: &Game, side: Side, mode: Mode, window: PaidWindow) -> bool {
-    let hidden = || g.servers.iter().any(|s| hidden_root(&s.root));
+    let hidden = || g.servers.iter().any(hidden_root);
     let run = g.run.as_ref();
     let ice = run.and_then(|r| r.ice).and_then(|uid| g.piece(uid));
     if mode == Mode::Able {
@@ -1176,7 +1172,7 @@ fn private_timing(g: &Game, side: Side, mode: Mode, window: PaidWindow) -> bool 
     }
     let target = || {
         run.and_then(|r| g.server(&r.server))
-            .is_some_and(|s| hidden_root(&s.root))
+            .is_some_and(hidden_root)
     };
     match window {
         PaidWindow::Initiation | PaidWindow::Inward => {
@@ -1198,7 +1194,7 @@ fn private_timing(g: &Game, side: Side, mode: Mode, window: PaidWindow) -> bool 
                 && g.runner.hand.len() >= crate::runner::hand_size(g)
                 && g.servers
                     .iter()
-                    .any(|s| !crate::run::central(&s.id) && hidden_root(&s.root))
+                    .any(|s| !crate::run::central(&s.id) && hidden_root(s))
         }
         _ => false,
     }

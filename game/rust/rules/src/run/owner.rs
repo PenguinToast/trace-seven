@@ -108,11 +108,7 @@ impl Game {
                 .encounter_frames()
                 .filter(|(phase, frame)| phase.stage() == Stage::Encounter && frame.fully_broken())
                 .filter_map(|(_, frame)| frame.ice)
-                .filter(|uid| {
-                    self.servers
-                        .iter()
-                        .any(|s| s.installations().any(|p| p.uid == *uid))
-                })
+                .filter(|uid| self.servers.iter().any(|s| s.has_installation(*uid)))
                 .collect();
             if !earned.is_empty()
                 && let Some(attack) = r.attack_mut()
@@ -190,7 +186,7 @@ impl Run {
                 .or_else(|| {
                     servers
                         .iter()
-                        .flat_map(|s| &s.root)
+                        .flat_map(crate::Server::installations)
                         .find(|p| p.uid == uid)
                         .map(Into::into)
                 });

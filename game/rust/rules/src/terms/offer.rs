@@ -80,17 +80,56 @@ impl<T: Serialize> Serialize for ExecutionTerms<T> {
 // live keys retain the original action/row representation byte for byte.
 #[derive(Serialize)]
 #[serde(untagged)]
-enum Contract<A, T> {
+enum Contract<A, G, S = Source, U = Uid> {
     Plain(A),
     Play(A, payment::Additional),
-    Cost(A, Uid, trace7_cards::payment::Payment, Effect),
-    Trade(A, T),
-    Forfeit(A, Source, trace7_cards::forfeit::Outcome, Option<Effect>),
-    Prevention(A, Source, trace7_cards::prevention::Plan),
-    Bypass(A, Source, trace7_cards::ice::BypassPayment),
-    FollowUp(A, Source, trace7_cards::FollowUp, Option<Uid>, i16),
-    Trash(A, Uid, trace7_cards::ice::TrashTarget, bool),
-    DeclineTrash(A, Uid, trace7_cards::ice::OnDecline),
+    Grant(A, U, G),
+    Cost(A, U, trace7_cards::payment::Payment, Effect),
+    Trade(A, runner::TradeTerms<S>),
+    Forfeit(A, S, trace7_cards::forfeit::Outcome, Option<Effect>),
+    Prevention(A, S, trace7_cards::prevention::Plan),
+    Bypass(A, S, trace7_cards::ice::BypassPayment),
+    FollowUp(A, S, trace7_cards::FollowUp, Option<U>, i16),
+    Trash(A, U, trace7_cards::ice::TrashTarget, bool),
+    DeclineTrash(A, U, trace7_cards::ice::OnDecline),
+}
+
+impl<A, G> Contract<A, G> {
+    /// The command already identifies the pick. Replace its live binding
+    /// with a stable instruction name and translate every physical operand.
+    /// A missing coordinate cannot downgrade an exact choice to a plain one.
+    fn portable<P>(
+        self,
+        visible: impl Fn(Uid) -> Option<P>,
+    ) -> Option<Contract<&'static str, G, P, P>> {
+        use Contract::*;
+        Some(match self {
+            Plain(_) => Plain("plain"),
+            Play(_, terms) => Play("play", terms),
+            Grant(_, source, grant) => Grant("grant", visible(source)?, grant),
+            Cost(_, source, paid, effect) => Cost("cost", visible(source)?, paid, effect),
+            Trade(_, trade) => Trade("trade", trade.portable(visible)?),
+            Forfeit(_, source, outcome, next) => {
+                Forfeit("forfeit", visible(source.uid)?, outcome, next)
+            }
+            Prevention(_, source, plan) => Prevention("prevention", visible(source.uid)?, plan),
+            Bypass(_, source, price) => Bypass("bypass", visible(source.uid)?, price),
+            FollowUp(_, source, rule, bypass, bank) => FollowUp(
+                "followUp",
+                visible(source.uid)?,
+                rule,
+                match bypass {
+                    Some(uid) => Some(visible(uid)?),
+                    None => None,
+                },
+                bank,
+            ),
+            Trash(_, source, target, cost) => Trash("trash", visible(source)?, target, cost),
+            DeclineTrash(_, source, outcome) => {
+                DeclineTrash("declineTrash", visible(source)?, outcome)
+            }
+        })
+    }
 }
 
 impl Game {
@@ -131,13 +170,50 @@ impl Game {
                     };
                     Some(*cost)
                 })
+                .or(terms.credits)
                 .or_else(payment),
             _ => terms.credits.or_else(payment),
         };
         (credits.filter(|&n| n >= 0), terms.clicks)
     }
 
-    fn choice_contract<'a>(&self, action: &'a Action) -> impl Serialize + use<'a> {
+    /// An ordinary command needs no extra terms. If an instruction has
+    /// terms, require every subject to be representable for this author.
+    pub fn recorded_instruction<P: Serialize>(
+        &self,
+        action: &Action,
+        visible: impl Fn(Uid) -> Option<P>,
+    ) -> crate::Result<Option<impl Serialize>> {
+        // Rewards and mid-encounter installs occupy separate fields of the
+        // live signature. They are mutually exclusive instructions here.
+        #[derive(Serialize)]
+        enum Instruction<C, R, P> {
+            Choice(C),
+            Reward(P, R),
+            Install(trace7_cards::ice::InstallFrom, P, String, i16),
+        }
+        let subject = |uid| visible(uid).ok_or("Missing instruction subject");
+        let contract = self.choice_contract(action);
+        Ok(Some(if !matches!(contract, Contract::Plain(_)) {
+            Instruction::Choice(
+                contract
+                    .portable(visible)
+                    .ok_or("Missing instruction subject")?,
+            )
+        } else if let Some((source, reward)) = self.reward_terms(action) {
+            Instruction::Reward(subject(source)?, reward)
+        } else if let Some((origin, source, server, credits)) = self.encounter_install_terms(action)
+        {
+            Instruction::Install(origin, subject(source.uid)?, server.to_owned(), credits)
+        } else {
+            return Ok(None);
+        }))
+    }
+
+    fn choice_contract<'a>(
+        &self,
+        action: &'a Action,
+    ) -> Contract<impl Serialize + use<'a>, impl Serialize + use<>> {
         let binding = self.offer_binding(action);
         if let Action::Answer(true) = action
             && let Some(prompt) = self.prompt
@@ -204,6 +280,9 @@ impl Game {
         }
         if let Some(trade) = self.trade_offer(action) {
             return Contract::Trade(binding, trade);
+        }
+        if let Some((source, terms)) = self.grant_commitment(action) {
+            return Contract::Grant(binding, source, terms);
         }
         if let Action::Play { uid, .. } = action
             && let Some(terms) = self
@@ -384,7 +463,7 @@ impl Game {
         action: &'a Action,
         removals: usize,
     ) -> ExecutionTerms<impl Serialize + 'a> {
-        use runner::{Choice, Pending};
+        use runner::Pending;
         let source = self.offer_source(action).and_then(|uid| self.piece(uid));
         let mut review = match action {
             Action::Install { .. } => None, // already captured by click_terms
@@ -399,13 +478,7 @@ impl Game {
                 .map(runner::Trigger::signed),
             _ => None,
         };
-        let reward = match action {
-            Action::Runner(Choice::Mode(key)) => self
-                .reward_source()
-                .and_then(|source| self.reward(source, *key))
-                .map(|r| (r.mode, r.power, r.effect, r.requires_tag)),
-            _ => None,
-        };
+        let reward = self.reward_terms(action).map(|(_, terms)| terms);
         let mode = if let Action::CorpChoice(orders::Choice::Mode(id)) = action {
             Some(id.name())
         } else {
@@ -488,10 +561,21 @@ impl Game {
         })
     }
 
-    /// These prompts select a copy, but also commit to the firing ice,
-    /// its destination and the price. A waived install can still carry
-    /// a server tax. Inward placement instead ignores all costs.
-    fn encounter_install_terms(&self, action: &Action) -> Option<impl Serialize + '_> {
+    fn reward_terms(&self, action: &Action) -> Option<(Uid, impl Serialize + use<>)> {
+        let Action::Runner(runner::Choice::Mode(key)) = action else {
+            return None;
+        };
+        let source = self.reward_source()?;
+        let r = self.reward(source, *key)?;
+        Some((source, (r.mode, r.power, r.effect, r.requires_tag)))
+    }
+
+    /// The choice binds the firing ice, destination and price. A waived
+    /// install can carry a server tax. Inward placement ignores all costs.
+    fn encounter_install_terms(
+        &self,
+        action: &Action,
+    ) -> Option<(trace7_cards::ice::InstallFrom, Source, &str, i16)> {
         let r = self.run.as_ref()?;
         if self.prompt.is_some() {
             return None;
@@ -632,6 +716,42 @@ impl Game {
 mod tests {
     use super::*;
     use crate::test_support::{install, table};
+
+    #[test]
+    fn printed_cost_trade_rebinds_both_copies_including_the_computed_benefit() {
+        let deal = |offset: bool, slot: &str| {
+            let mut g = table();
+            if offset {
+                let spare = g.runner.deck.pop().unwrap();
+                g.runner.hand.push(spare);
+            }
+            let source = install(&mut g, "knickknack_obrian");
+            let target = install(&mut g, "corroder");
+            g.runner_pending = Some(runner::Pending::TradeRig { source });
+            let action = Action::Runner(runner::Choice::Pick(target));
+            let live = serde_json::to_value(g.offer_terms(&action)).unwrap();
+            assert!(
+                g.recorded_instruction(&action, |id| (id == source).then_some("rig.1"))
+                    .is_err()
+            );
+            let portable = g
+                .recorded_instruction(&action, |id| {
+                    if id == source {
+                        Some("rig.1")
+                    } else {
+                        (id == target).then_some(slot)
+                    }
+                })
+                .unwrap()
+                .unwrap();
+            (live, serde_json::to_value(portable).unwrap())
+        };
+        let first = deal(false, "rig.2");
+        let second = deal(true, "rig.2");
+        assert_ne!(first.0, second.0);
+        assert_eq!(first.1, second.1);
+        assert_ne!(first.1, deal(false, "rig.3").1);
+    }
 
     #[test]
     fn a_paid_ambush_binds_its_limit_even_when_the_fee_is_unchanged() {

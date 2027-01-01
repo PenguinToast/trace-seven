@@ -279,8 +279,8 @@ impl Inventory<'_, '_> {
         let mut attached = g
             .servers
             .iter()
-            .flat_map(|s| &s.root)
-            .filter(|p| seat == Side::Corp && p.host.is_some())
+            .filter(|_| seat == Side::Corp)
+            .flat_map(|s| s.children())
             .collect::<Vec<_>>();
         let mut placing = board
             .placements()
@@ -430,9 +430,9 @@ fn restore_hidden_slots(
         if saved["id"] != site.id {
             return Err("runner-server");
         }
-        for (key, row) in [("ice", &site.ice), ("root", &site.root)] {
+        let mut compare = |key: &str, row: &mut dyn Iterator<Item = &Piece>| -> Check {
             let mut faces = saved[key].as_array().ok_or("runner-row")?.iter();
-            for p in row.iter().filter(|p| p.host.is_none()) {
+            for p in row {
                 let face = faces.next().ok_or("runner-row")?;
                 if p.rezzed || p.faceup || !p.runner_seen {
                     continue;
@@ -462,7 +462,10 @@ fn restore_hidden_slots(
             if faces.next().is_some() {
                 return Err("runner-row");
             }
-        }
+            Ok(())
+        };
+        compare("ice", &mut site.ice.iter())?;
+        compare("root", &mut site.root_slots())?;
     }
     for uid in forget {
         g.piece_mut(uid).ok_or("missing-copy")?.runner_seen = false;
@@ -531,11 +534,7 @@ fn compare_inventory(g: &Game, checkpoint: &Checkpoint<'_>) -> Check {
             return Err("server-id");
         }
         inventory.installed(site.ice.iter(), row.get("ice"), id)?;
-        inventory.installed(
-            site.root.iter().filter(|p| p.host.is_none()),
-            row.get("root"),
-            id,
-        )?;
+        inventory.installed(site.root_slots(), row.get("root"), id)?;
     }
     Ok(())
 }

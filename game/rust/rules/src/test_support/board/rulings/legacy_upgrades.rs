@@ -631,6 +631,59 @@ fn cyberdex_cannot_interrupt_the_fermenter_payout() {
 }
 
 #[test]
+fn tenma_offers_only_pairs_that_fit_both_locations() {
+    for hosted_first in [true, false] {
+        let mut b = board(Corp);
+        let tenma = live(&mut b, "tenma_line", "new");
+        let center = live(&mut b, "awakening_center", "rd");
+        let hosted = host_ice(&mut b, center);
+        let outside = install(&mut b, "viktor_1_0", "hq");
+        act(&mut b, Corp);
+        let swap = Action::Ability {
+            uid: tenma,
+            index: 0,
+        };
+        // The Corp can verify a facedown bioroid. The Runner cannot.
+        assert!(b.game.actions().contains(&swap));
+        assert!(
+            !b.game
+                .ice_swap_choices(Runner, Some(hosted))
+                .any(|p| p == outside)
+        );
+        edit(&mut b, outside).rezzed = true;
+        edit(&mut b, outside).id = id("ice_wall").unwrap();
+        assert!(!b.game.actions().contains(&swap));
+        edit(&mut b, outside).id = id("viktor_1_0").unwrap();
+        edit(&mut b, outside).rezzed = hosted_first;
+        assert!(b.game.actions().contains(&swap));
+        // With a second compatible destination the second pick must
+        // remain a decision. A sole mandatory partner resolves immediately.
+        let alternate = hosted_first.then(|| live(&mut b, "eli_1_0", "archives"));
+        act(&mut b, Corp);
+        let before = b.game.corp.clicks;
+        ability(&mut b, tenma, 0);
+        let [first, second] = if hosted_first {
+            [hosted, outside]
+        } else {
+            [outside, hosted]
+        };
+        assert!(b.game.actions().contains(&Action::Select(first)));
+        assert!(b.game.actions().contains(&Action::Select(second)));
+        explicit(&mut b, Action::Select(first));
+        if let Some(alternate) = alternate {
+            assert!(b.game.actions().contains(&Action::Select(second)));
+            assert!(b.game.actions().contains(&Action::Select(alternate)));
+            explicit(&mut b, Action::Select(second));
+        }
+        let b = b.reopen();
+        assert_eq!(b.game.corp.clicks, before - 1);
+        assert_eq!(b.game.server("hq").unwrap().ice[0].uid, hosted);
+        assert_eq!(piece(&b, hosted).host, None);
+        assert_eq!(piece(&b, outside).host, Some(center));
+    }
+}
+
+#[test]
 fn tao_can_only_swap_a_visible_bioroid_onto_awakening_center() {
     ruling!(awakening_center_visible_swap);
     let mut b = board(Corp);
@@ -658,7 +711,12 @@ fn tao_can_only_swap_a_visible_bioroid_onto_awakening_center() {
     act(&mut b, Runner);
     b.run("rd");
     resolve(&mut b, |b, a| {
-        assert!(card(b, a, outside).is_none());
+        // The Center cannot force an encounter with an already rezzed
+        // bioroid. The Runner can still access it during the breach.
+        if let Some(index) = card(b, a, outside) {
+            assert_eq!(a[index]["pickPurpose"], "access");
+            return Some(index);
+        }
         if let Some(r) = b.game.run.as_ref() {
             assert_ne!(r.ice, Some(outside));
         }
@@ -724,8 +782,10 @@ fn self_destruct_counts_ice_but_excludes_its_own_cost() {
     });
     assert!(has(&b.game.corp.discard, wall));
     assert!(has(&b.game.corp.discard, child));
-    // The child left with the center. It was never in or protecting this server.
-    assert_eq!(base, Some(2));
+    // The Center and its hosted ice are both in the root. The wall
+    // protects the server. The source already left to pay the cost.
+    assert!(has(&b.game.corp.discard, center));
+    assert_eq!(base, Some(3));
 }
 
 #[test]

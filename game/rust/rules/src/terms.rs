@@ -214,6 +214,11 @@ impl Game {
             t.breach = Some(quote);
             return t;
         }
+        if let Some((credits, clicks)) = self.granted_price(action) {
+            t.credits = credits;
+            t.clicks = Some(clicks);
+            return t;
+        }
         match action {
             Action::Answer(true) => {
                 t.breaks = self.offered_break();

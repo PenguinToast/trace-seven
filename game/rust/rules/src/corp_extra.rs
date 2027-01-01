@@ -3,7 +3,10 @@
 pub(crate) mod batches;
 pub(crate) mod conditions;
 mod forfeiture;
-use crate::{Action, Effect, Event, Game, Kind, Piece, Result, Side::Corp, Uid, definition};
+use crate::{
+    Action, Effect, Event, Game, Kind, Piece, Result, Side::Corp, Uid, definition,
+    play::grant::Grant,
+};
 use trace7_cards::{
     CorpEffect::{self, *},
     Cost,
@@ -39,48 +42,40 @@ pub(crate) fn automatic_choice(g: &Game, menu: &[Action]) -> bool {
 }
 
 impl Game {
-    /// A granted play waives only the click for taking the action.
+    #[cfg(test)]
     pub(crate) fn can_grant_operation(&self, p: &Piece) -> bool {
-        p.id.card().kind == Kind::Operation
-            && self.can_play_with_clicks(p.id, self.play_clicks(p.id).saturating_sub(1))
-            && self.corp.credits >= self.operation_cost(p.id)
-            && (!definition(p.id).is_some_and(|d| d.variable_play_cost())
-                || self
-                    .corp
-                    .hand
-                    .iter()
-                    .chain(&self.corp.deck)
-                    .chain(&self.corp.resolving)
-                    .any(|q| q.uid == p.uid))
+        Grant::operation(self, SelectCards(trace7_cards::Selection::GrantedPlay), p).is_some()
     }
 
+    #[cfg(test)]
     pub(crate) fn play_operation(&mut self, uid: Uid) -> Result<()> {
-        self.play_granted_operation(uid, None)
+        self.play_granted_operation(uid, SelectCards(trace7_cards::Selection::GrantedPlay))
     }
 
     /// Bind the grant before paying so the operation owns its cost and
     /// subsequent choices, including transactions replayed from Archives.
-    fn play_granted_operation(
-        &mut self,
-        uid: Uid,
-        remove_after: Option<trace7_cards::Removal>,
-    ) -> Result<()> {
-        let played = crate::Source::from(
-            self.piece(uid)
-                .filter(|p| self.can_grant_operation(p))
-                .ok_or("Cannot play this operation")?,
-        );
-        let id = played.print;
+    fn play_granted_operation(&mut self, uid: Uid, effect: CorpEffect) -> Result<()> {
+        let card = self.piece(uid).ok_or("Missing operation")?;
+        let quote = Grant::operation(self, effect, card).ok_or("Cannot play this operation")?;
+        let played = crate::Source::from(card);
         self.start_granted_play(uid);
-        self.spend(Corp, self.play_clicks(id).saturating_sub(1))?;
-        let cost = self.operation_cost(id);
-        crate::pay::play(self, played, cost)?;
-        if definition(id).is_some_and(|d| d.variable_play_cost()) {
-            return orders::choose_amount(self, uid);
+        if !quote.grant.free() {
+            if quote.clicks > 0 {
+                self.spend(Corp, quote.clicks)?;
+            }
+            crate::pay::play(self, played, quote.credits)?;
+            if definition(played.print).is_some_and(|d| d.variable_play_cost()) {
+                return orders::choose_amount(self, uid);
+            }
         }
         let from = self.operation_origin(uid);
         let card = self.take(uid)?;
-        self.play_with_costs(card, remove_after, false, from)
+        self.play_with_costs(
+            card,
+            quote.grant.remove,
+            quote.grant.waive_additional(),
+            from,
+        )
     }
 
     fn operation_origin(&self, uid: Uid) -> crate::Location {
@@ -94,11 +89,9 @@ impl Game {
 }
 
 fn currents(g: &Game) -> impl Iterator<Item = &Piece> {
-    g.corp
-        .hand
-        .iter()
-        .chain(&g.corp.discard)
-        .filter(|p| p.id.card().has_subtype("current") && g.can_grant_operation(p))
+    g.corp.hand.iter().chain(&g.corp.discard).filter(|p| {
+        p.id.card().has_subtype("current") && Grant::operation(g, PlayCurrent, p).is_some()
+    })
 }
 
 /// Both seats match against the awarded agenda and its original server.
@@ -136,7 +129,7 @@ pub(crate) fn score_reactions(
         );
     }
     for (i, site) in g.servers.iter().enumerate() {
-        for p in site.root.iter().filter(|p| p.rezzed) {
+        for p in site.non_ice().filter(|p| p.rezzed) {
             add(&mut pending, p, Event::AgendaScored);
             if first {
                 add(&mut pending, p, Event::FirstAgenda);
@@ -485,7 +478,7 @@ fn build_candidates(g: &Game, previous: Option<InstallSite>) -> impl Iterator<It
 pub(crate) fn subject_server(g: &Game, target: Uid) -> Option<&str> {
     g.servers
         .iter()
-        .find(|s| s.installations().any(|p| p.uid == target))
+        .find(|s| s.has_installation(target))
         .map(|s| s.id.as_str())
 }
 
@@ -1331,7 +1324,7 @@ fn group(g: &mut Game, source: Uid, effect: CorpEffect, answer: Option<Action>) 
                 for (idx, chosen) in std::mem::take(&mut g.selected).into_iter().enumerate() {
                     let here = g.servers[site].ice.get(idx).ok_or("Missing ice slot")?.uid;
                     if here != chosen {
-                        crate::runner::exchange(g, chosen, here)?;
+                        crate::runner::exchange(g, crate::Side::Corp, chosen, here)?;
                     }
                 }
                 return Ok(());
@@ -1765,7 +1758,7 @@ pub(crate) fn apply(
                 return g.ask(Corp, Corp, source, Effect::Corp(effect));
             }
             if let Some(Action::Select(uid)) = answer {
-                return g.play_operation(uid);
+                return g.play_granted_operation(uid, effect);
             }
         }
         RevealInHand => {

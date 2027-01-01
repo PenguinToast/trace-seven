@@ -140,19 +140,23 @@ fn unique<T>(mut items: impl Iterator<Item = T>) -> Option<T> {
     items.next().is_none().then_some(first)
 }
 
-fn handles(g: &Game, refs: &Value, pieces: &[Piece]) -> Option<Vec<String>> {
+fn handles<'a>(
+    g: &Game,
+    refs: &Value,
+    pieces: impl Iterator<Item = &'a Piece> + Clone,
+) -> Option<Vec<String>> {
     let refs = refs.as_array()?;
-    if refs.is_empty() || refs.len() > pieces.len() {
+    if refs.is_empty() || refs.len() > pieces.clone().count() {
         return None;
     }
     refs.iter()
-        .map(|r| unique(pieces.iter().filter(|p| refs::matches(g, r, p))).map(|p| g.handle(p)))
+        .map(|r| unique(pieces.clone().filter(|p| refs::matches(g, r, p))).map(|p| g.handle(p)))
         .collect()
 }
 
 fn discard(game: &ManualMatch, played: &Value) -> Option<ManualMatch> {
     let g = game.trusted_game();
-    let targets = handles(g, &played["targets"], &g.player(g.side).hand)?;
+    let targets = handles(g, &played["targets"], g.player(g.side).hand.iter())?;
     let end = played["endTurn"].as_bool()?;
     let first = game.menu(g.side).iter().position(|a| match a {
         Action::EndTurn => end,
@@ -285,7 +289,7 @@ fn replacements(g: &Game, action: &Action, played: &Value) -> Option<Vec<String>
 
 fn replacement_plan(g: &Game, action: &Action, played: &Value) -> Option<(Vec<String>, i16)> {
     let (uid, site, _) = g.server_install(action)?;
-    let removed = handles(g, &played["removed"], g.installation_row(uid, site)?)?;
+    let removed = handles(g, &played["removed"], g.installation_addresses(uid, site)?)?;
     let quote = g.server_quote(action, removed.len())?;
     Some((removed, single::install_credits(quote, played)))
 }
@@ -322,7 +326,7 @@ fn program_review(game: &ManualMatch, played: &Value) -> Option<ManualMatch> {
     {
         return None;
     }
-    let ids = handles(g, &played["targets"], &g.rig)?;
+    let ids = handles(g, &played["targets"], g.rig.iter())?;
     let first = game
         .menu(g.side)
         .iter()

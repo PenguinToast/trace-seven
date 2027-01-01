@@ -25,14 +25,7 @@ impl Targets {
         let mut servers = HashSet::with_capacity(g.servers.len());
         for server in &g.servers {
             servers.insert(server.id.clone());
-            cards.extend(
-                server
-                    .root
-                    .iter()
-                    .filter(|p| p.host.is_none())
-                    .chain(&server.ice)
-                    .map(|p| g.handle(p)),
-            );
+            cards.extend(server.occupants().map(|p| g.handle(p)));
         }
         Self {
             expires: expires.unwrap_or(u64::MAX),

@@ -720,6 +720,100 @@ fn choosing_a_rig_protector_survives_reopen_without_repaying_the_corp_action() {
 }
 
 #[test]
+fn a_hosted_root_access_keeps_its_signed_choice_and_returns_to_the_host_once() {
+    use Side::{Corp, Runner};
+    use trace7_rules::{Occurrence, Phase, id, run::Choice};
+    let mut g = starter("test").point.into_game();
+    g.active = Runner;
+    g.side = Runner;
+    g.phase = Phase::Action;
+    g.runner.clicks = 4;
+    g.runner.credits = 12;
+    let mut parent = g.corp.deck.pop().unwrap();
+    parent.id = id("full_immersion_recstudio").unwrap();
+    parent.rezzed = true;
+    let mut child = g.corp.deck.pop().unwrap();
+    child.id = id("pad_campaign").unwrap();
+    child.host = Some(parent.uid);
+    let (host, guest) = (parent.uid, child.uid);
+    let mut remote = g.servers[0].clone();
+    remote.id = "remote1".into();
+    remote.root = vec![parent, child];
+    g.servers.push(remote);
+    g.next_remote = 2;
+    let mut game = ManualMatch::interactive(g);
+    let pick = |uid| Action::Encounter(Choice::Root(uid));
+    apply(&mut game, Action::Run("remote1".into()));
+    for _ in 0..16 {
+        if game.menu(Runner).contains(&pick(host)) {
+            break;
+        }
+        apply(&mut game, Action::Continue);
+    }
+    let signed = |game: &ManualMatch| {
+        let mut bytes = Vec::new();
+        game.write_decision(&mut bytes);
+        bytes
+    };
+    let original = signed(&game);
+    for mut branch in [game.clone(), reconnect(&game)] {
+        assert_eq!(signed(&branch), original);
+        assert!(branch.menu(Corp).is_empty());
+        for uid in [host, guest] {
+            assert_eq!(
+                branch
+                    .menu(Runner)
+                    .iter()
+                    .filter(|a| **a == pick(uid))
+                    .count(),
+                1
+            );
+        }
+        for side in [Corp, Runner] {
+            let seat = board(&branch, side);
+            let root = &seat["servers"][3]["root"];
+            assert_eq!(root.as_array().unwrap().len(), 1);
+            let child = &root[0]["hosted"][0];
+            assert_eq!(child["id"] == "pad_campaign", side == Corp);
+        }
+        apply(&mut branch, pick(guest));
+        assert_eq!(branch.game.accessed_card(), Some(guest));
+        assert_ne!(signed(&branch), original);
+        let mut accesses = vec![];
+        for _ in 0..16 {
+            for event in &branch.game.activity().events {
+                if let Occurrence::Accessed {
+                    card, from, direct, ..
+                } = &event.fact
+                {
+                    assert_eq!(from, "remote1");
+                    assert!(!direct);
+                    accesses.push(card.uid);
+                }
+            }
+            if branch.game.run.is_none() {
+                break;
+            }
+            branch = reconnect(&branch);
+            assert!(!branch.menu(Runner).contains(&pick(guest)));
+            let next = [
+                Action::Encounter(Choice::Leave),
+                pick(host),
+                Action::Continue,
+            ]
+            .into_iter()
+            .find(|action| branch.menu(branch.game.side).contains(action))
+            .unwrap();
+            apply(&mut branch, next);
+        }
+        assert!(branch.game.run.is_none());
+        assert_eq!(accesses, [guest, host]);
+        assert_eq!(branch.game.runner.credits, 12);
+        assert_eq!(branch.game.piece(guest).unwrap().host, Some(host));
+    }
+}
+
+#[test]
 fn a_breach_with_a_zero_reduction_must_keep_its_own_snapshot() {
     let mut game = ManualMatch::from_puzzle(&serde_json::json!({
         "id":"window", "side":"runner", "clicks":4, "target":{"kind":"points"},

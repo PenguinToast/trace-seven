@@ -138,7 +138,7 @@ impl Game {
         // Only lingering effects require an active run.
         let location = self.location_before_move(p.uid);
         if let Some(site) = location.origin(Side::Corp).and_then(|id| self.server(id)) {
-            for source in &site.root {
+            for source in site.non_ice() {
                 if source.rezzed && !self.suppressed(source.uid) {
                     taxes.add(source.into());
                 }

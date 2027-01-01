@@ -255,6 +255,30 @@ fn slots_are_seat_scoped_and_legal_copies_stay_enabled() {
 }
 
 #[test]
+fn a_hosted_copy_before_a_root_does_not_steal_its_rez_hint() {
+    let mut g = boosted();
+    g.phase = Phase::Action;
+    let mut host = g.corp.deck.pop().unwrap();
+    host.id = id("worlds_plaza").unwrap();
+    host.rezzed = true;
+    let mut child = g.corp.deck.pop().unwrap();
+    child.id = id("pad_campaign").unwrap();
+    child.host = Some(host.uid);
+    let mut grid = g.corp.deck.pop().unwrap();
+    grid.id = id("expo_grid").unwrap();
+    let target = g.handle(&grid);
+    let mut remote = g.servers[0].clone();
+    remote.id = "remote1".into();
+    remote.root = vec![host, child, grid];
+    g.servers.push(remote);
+    let seat = view::view(&g, Side::Corp, &g.actions());
+    let hints = explain(&seat, &g).unwrap();
+    assert_eq!(hints[&target][0]["reason"], msg("Requires a rez window."));
+    let peer = view::view(&g, Side::Runner, &[]);
+    assert!(explain(&peer, &g).is_none_or(|h| h.get(&target).is_none()));
+}
+
+#[test]
 fn score_uses_effective_requirement_and_rez_respects_the_window() {
     // A private rez quote is available only for an actual copy. Place
     // the root and its defender before varying the viewer's priority.

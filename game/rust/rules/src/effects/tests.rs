@@ -2178,7 +2178,7 @@ fn empty_hq_can_accept_a_free_stop_but_cannot_pay_for_an_occupied_root() {
 }
 
 #[test]
-fn a_stop_reveals_one_hq_batch_for_root_cards_excluding_hosted_ice() {
+fn a_stop_reveals_one_hq_batch_for_root_cards_including_hosted_ice() {
     use crate::{Location, Occurrence};
 
     let mut g = table();
@@ -2189,7 +2189,7 @@ fn a_stop_reveals_one_hq_batch_for_root_cards_excluding_hosted_ice() {
     hosted.host = Some(center);
     g.server_mut("hq").unwrap().root.push(hosted);
     let ice = install(&mut g, "ice_wall");
-    g.corp.hand.truncate(2);
+    g.corp.hand.truncate(3);
     g.corp.hand[0].id = id("palisade").unwrap();
     let play = printed(&mut g, "shred");
     g.apply(play).unwrap();
@@ -2216,7 +2216,7 @@ fn a_stop_reveals_one_hq_batch_for_root_cards_excluding_hosted_ice() {
     else {
         panic!("expected a public HQ reveal before any trash")
     };
-    assert_eq!(ids.len(), 2);
+    assert_eq!(ids.len(), 3);
     for id in ids {
         assert!(matches!(facts.next(), Some(Occurrence::Trash {
             card, from: Location::Hand, by: Some(Corp), faceup: true, ..

@@ -10,9 +10,9 @@ use trace7_cards::selection::{
 };
 
 #[derive(Serialize)]
-pub(crate) struct TradeTerms {
-    source: Source,
-    target: Source,
+pub(crate) struct TradeTerms<S = Source> {
+    source: S,
+    target: S,
     area: Area,
     payment: Payment,
     effects: Cow<'static, [Effect]>,
@@ -25,7 +25,7 @@ impl Game {
 
     /// Bind the same physical source, payment and benefit to a private
     /// selection and an advance answer to the corresponding turn question.
-    pub(crate) fn trade_offer(&self, action: &Action) -> Option<impl Serialize + use<>> {
+    pub(crate) fn trade_offer(&self, action: &Action) -> Option<TradeTerms> {
         let (source, target) = match action {
             Action::Select(uid) => {
                 let prompt = self.prompt?;
@@ -81,6 +81,30 @@ impl Game {
 }
 
 impl TradeTerms {
+    pub(crate) fn portable<P>(
+        mut self,
+        visible: impl Fn(Uid) -> Option<P>,
+    ) -> Option<TradeTerms<P>> {
+        // The only computed trade step reads the price of this very
+        // target. Its visible coordinate replaces the physical operand.
+        if let Cow::Owned(steps) = &mut self.effects {
+            let Effect::GainPrintedCost(uid) = steps.first_mut()? else {
+                return None;
+            };
+            if *uid != self.target.uid {
+                return None;
+            }
+            *uid = 0;
+        }
+        Some(TradeTerms {
+            source: visible(self.source.uid)?,
+            target: visible(self.target.uid)?,
+            area: self.area,
+            payment: self.payment,
+            effects: self.effects,
+        })
+    }
+
     pub(crate) fn resolve(self, g: &mut Game) -> Result<()> {
         let source = self.source.uid;
         let target = self.target.uid;

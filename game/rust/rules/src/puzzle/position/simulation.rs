@@ -52,10 +52,11 @@ fn bind(copies: &mut Copies, card: &Card, piece: &Piece) -> Option<()> {
     Some(())
 }
 
-fn install(copies: &mut Copies, visible: &[Card], placed: &mut [Piece]) -> Option<()> {
-    // A physical row can also contain hosted installations. Only its
-    // independent cards are paired by position. Match descendants below.
-    let mut row = placed.iter_mut().filter(|p| p.host.is_none());
+fn install<'a>(
+    copies: &mut Copies,
+    visible: &[Card],
+    mut row: impl Iterator<Item = &'a mut Piece>,
+) -> Option<()> {
     for f in visible {
         let p = row.next()?;
         bind(copies, f, p)?;
@@ -363,10 +364,14 @@ impl Deal {
             if s.marked {
                 g.runner_state.this_turn.mark = Some(s.id.clone());
             }
-            install(&mut copies, &s.ice, &mut placed.ice)?;
-            install(&mut copies, &s.root, &mut placed.root)?;
+            install(&mut copies, &s.ice, placed.ice.iter_mut())?;
+            install(&mut copies, &s.root, placed.peers_mut(None))?;
         }
-        install(&mut copies, &v.rig, &mut g.rig)?;
+        install(
+            &mut copies,
+            &v.rig,
+            g.rig.iter_mut().filter(|p| p.host.is_none()),
+        )?;
         // Parent before child. A given host can have an installed child
         // in the physical rig or in a Corp row, regardless of its own side.
         for f in v.installed_cards().filter(|p| !p.hosted.is_empty()) {
@@ -374,9 +379,8 @@ impl Deal {
             let mut children = g
                 .servers
                 .iter_mut()
-                .flat_map(|s| &mut s.root)
-                .chain(&mut g.rig)
-                .filter(|p| p.host == Some(host));
+                .flat_map(|s| s.peers_mut(Some(host)))
+                .chain(g.rig.iter_mut().filter(|p| p.host == Some(host)));
             for child in f.hosted.iter().filter(|p| p.hosted_condition.is_none()) {
                 let piece = children.next()?;
                 bind(&mut copies, child, piece)?;

@@ -14,6 +14,8 @@ mod pick_tests;
 mod portable_tests;
 mod record;
 mod slots;
+// Enable after the reader is serving on every replica.
+const WRITE_COMMITMENTS: bool = false;
 use super::{Command, CounterCost, ManualMatch, Print, PrintId, Side, Step, Target};
 use trace7_live::manual::{
     Action, FundingSource, RunChoice, RunnerChoice, RunnerPending,
@@ -336,6 +338,25 @@ impl Menu<'_> {
         self.visible_face(&self.game.trusted_game().uid(uid))
             .is_some_and(|f| p.seen(self, f))
     }
+    /// The original grant writer saved only nonzero amounts from one HQ
+    /// picker. Never treat an old omission as an explicit zero. The selector
+    /// still has to match that edition's exact instruction digest.
+    fn recording_price(&self, i: usize, cmd: &Command, current: bool) -> Option<Price> {
+        if !current
+            && let Some((credits, clicks)) = self
+                .game
+                .trusted_game()
+                .legacy_grant_price(&self.actions()[i])
+        {
+            return Some(Price {
+                credits,
+                clicks,
+                access_cost: None,
+            });
+        }
+        self.selection_price(i, cmd)
+    }
+
     /// The rules own fixed amounts. Some choices expose an additional
     /// amount only on the actor's offer. Don't promote a later ability bill
     /// or an install's lower bound into a fixed charge.
@@ -349,7 +370,7 @@ impl Menu<'_> {
         let mut price = Price::ordinary(g, action);
         // Selecting an incoming card with a destination still to choose
         // commits no price, even when the minimum shown is zero.
-        if matches!(cmd, Command::Install { .. }) {
+        if matches!(cmd, Command::Install { .. }) || g.grant_commitment(action).is_some() {
             return Some(price);
         }
         if price.credits.is_none()

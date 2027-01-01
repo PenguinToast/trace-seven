@@ -33,7 +33,7 @@ impl crate::observation::Observation {
         breaker_tax(
             live.map_or(0, |r| r.breaker_tax),
             room.into_iter()
-                .flat_map(|s| &s.root)
+                .flat_map(|s| s.rezzed_non_ice())
                 .filter_map(|p| p.rezzed_text())
                 .flat_map(|d| d.modifiers.iter().copied()),
         )
@@ -47,7 +47,7 @@ impl Game {
         if p.id.card().kind != Kind::Ice {
             return p.advancement;
         }
-        self.local_modifiers(p, true)
+        self.local_modifiers(p, crate::Server::protects)
             .fold(p.advancement, |v, m| match m {
                 Modifier::VirtualIceAdvancement(n) => v.saturating_add(n),
                 _ => v,
@@ -58,7 +58,7 @@ impl Game {
         self.active_run()
             .and_then(|r| self.server(&r.server))
             .into_iter()
-            .flat_map(|s| &s.root)
+            .flat_map(crate::Server::non_ice)
             .filter(|p| p.rezzed && !self.suppressed(p.uid))
             .filter_map(|p| definition(p.id))
             .flat_map(|d| d.modifiers.iter().copied())
@@ -186,11 +186,7 @@ impl Game {
         if amount <= 0 || is_ice {
             return Ok(());
         }
-        let Some(site) = self
-            .servers
-            .iter()
-            .find(|s| s.root.iter().any(|q| q.uid == uid))
-        else {
+        let Some(site) = self.servers.iter().find(|s| s.in_root(uid)) else {
             return Ok(());
         };
         if self.this_turn.advanced_roots.contains(&site.id) {
@@ -199,8 +195,7 @@ impl Game {
         // Remember even an unpaid first placement so a grid rezzed
         // later in the turn does not pay on a second placement.
         let rewards: Vec<_> = site
-            .root
-            .iter()
+            .non_ice()
             .filter(|p| p.rezzed && !self.suppressed(p.uid))
             .filter_map(|p| {
                 definition(p.id)?.modifiers.iter().find_map(|m| match m {
@@ -239,28 +234,43 @@ impl Game {
 
     /// Physical card identity is important here. A second copy in HQ, or
     /// in a different root, cannot benefit from a server-local effect.
-    pub fn local_modifiers(&self, target: &Piece, ice: bool) -> impl Iterator<Item = Modifier> {
-        self.local_modifier_sources(target, ice).map(|(_, m)| m)
+    pub fn local_modifiers(
+        &self,
+        target: &Piece,
+        applies: fn(&crate::Server, crate::Uid) -> bool,
+    ) -> impl Iterator<Item = Modifier> {
+        self.local_modifier_sources(target, applies).map(|(_, m)| m)
     }
     pub(super) fn local_modifier_sources(
         &self,
         target: &Piece,
-        ice: bool,
+        applies: fn(&crate::Server, crate::Uid) -> bool,
     ) -> impl Iterator<Item = (&Piece, Modifier)> {
         self.servers
             .iter()
-            .find(|s| {
-                let zone = if ice { &s.ice } else { &s.root };
-                zone.iter().any(|p| p.uid == target.uid)
-            })
+            .find(|site| applies(site, target.uid))
             .into_iter()
-            .flat_map(|s| &s.root)
+            .flat_map(crate::Server::non_ice)
             .filter(|p| p.rezzed && !self.suppressed(p.uid))
             .flat_map(|p| {
                 definition(p.id)
                     .into_iter()
                     .flat_map(|d| d.modifiers)
                     .map(move |m| (p, *m))
+            })
+    }
+
+    /// A discount for each card in the root also applies to hosted ice.
+    /// Discounts for protecting ice are a separate location requirement.
+    pub(super) fn root_rez_discounts(&self, p: &Piece) -> impl Iterator<Item = (&Piece, i16)> {
+        let points = self.corp.points.max(self.runner.points);
+        self.local_modifier_sources(p, crate::Server::in_root)
+            .filter_map(move |(source, m)| match m {
+                Modifier::RootRezDiscountHere(n) => Some((source, n)),
+                Modifier::RootRezDiscountAtThreat { minimum, amount } if points >= minimum => {
+                    Some((source, amount))
+                }
+                _ => None,
             })
     }
 
@@ -296,20 +306,9 @@ impl Game {
                 }
             }
         }
-        for (source, m) in self.local_modifier_sources(p, false) {
-            match m {
-                Modifier::RootRezDiscountHere(n) => {
-                    contribute(Some(source.uid), -n);
-                    price -= n;
-                }
-                Modifier::RootRezDiscountAtThreat { minimum, amount }
-                    if self.corp.points.max(self.runner.points) >= minimum =>
-                {
-                    contribute(Some(source.uid), -amount);
-                    price -= amount
-                }
-                _ => {}
-            }
+        for (source, amount) in self.root_rez_discounts(p) {
+            contribute(Some(source.uid), -amount);
+            price -= amount;
         }
         Some(price)
     }

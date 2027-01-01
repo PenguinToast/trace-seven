@@ -367,7 +367,7 @@ impl<'a> Board<'a> {
         {
             if let Some(label) = d.run_notes.first_approach
                 && g.server(&r.server)
-                    .is_some_and(|s| s.root.iter().any(|q| q.uid == p.uid))
+                    .is_some_and(|s| s.has_installation(p.uid))
             {
                 f["runLimits"] =
                     json!([{"label":label, "used":r.approached_servers.contains(&r.server)}]);

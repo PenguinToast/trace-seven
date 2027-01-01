@@ -46,7 +46,7 @@ impl Game {
     pub(crate) fn in_unprotected_root(&self, source: Uid) -> bool {
         self.servers
             .iter()
-            .any(|s| s.ice.is_empty() && s.root.iter().any(|p| p.uid == source))
+            .any(|s| s.ice.is_empty() && s.has_installation(source))
     }
 
     /// Preview guards inspect public facts, without invoking the card callback.
@@ -828,19 +828,7 @@ impl Actions for Resolution<'_> {
     }
 
     fn trash_attacked_root(&mut self) -> Result<()> {
-        let game = &mut self.game;
-        let run = game.run.as_ref().ok_or("Missing run")?;
-        let Some(site) = game.server(&run.server) else {
-            return Ok(());
-        };
-        // All targets leave before any resulting reaction or server cleanup.
-        let targets: Vec<_> = site
-            .root
-            .iter()
-            .filter(|p| self.owner != Side::Runner || !game.runner_trash_blocked(p))
-            .map(|p| p.uid)
-            .collect();
-        game.trash_corp_group(self.owner, targets, false)
+        self.game.trash_attacked_root(self.owner)
     }
 
     fn unpreventable_tag(&mut self, count: u8) -> Result<()> {
@@ -932,13 +920,13 @@ impl Actions for Resolution<'_> {
                     .servers
                     .iter()
                     .filter(|s| {
-                        !run::central(&s.id) && !s.ice.is_empty() && s.root_cards().next().is_some()
+                        !run::central(&s.id) && !s.ice.is_empty() && s.root_slots().next().is_some()
                     })
                     .count(),
                 RootedRemotes => game
                     .servers
                     .iter()
-                    .filter(|s| !run::central(&s.id) && s.root_cards().next().is_some())
+                    .filter(|s| !run::central(&s.id) && s.root_slots().next().is_some())
                     .count(),
                 AdvancedCards => game.installed().filter(|p| p.advancement > 0).count(),
                 ProtectsCentral => usize::from(game.servers.iter().any(|s| {
@@ -961,16 +949,11 @@ impl Actions for Resolution<'_> {
                     .iter()
                     .filter(|p| p.faceup && p.id.card().has_subtype(subtype))
                     .count(),
-                RezzedAssetsHere => game
-                    .servers
-                    .iter()
-                    .find(|s| s.root.iter().any(|p| p.uid == self.source))
-                    .map_or(0, |s| {
-                        s.root
-                            .iter()
-                            .filter(|p| p.rezzed && p.id.card().kind == crate::Kind::Asset)
-                            .count()
-                    }),
+                RezzedAssetsHere => game.installed_site(self.source).map_or(0, |s| {
+                    s.root_contents()
+                        .filter(|p| p.rezzed && p.id.card().kind == crate::Kind::Asset)
+                        .count()
+                }),
                 EncounterRows => game.run.as_ref().map_or(0, |run| run.subs.len()),
                 PrintedX => {
                     use trace7_cards::ice::Strength;
@@ -981,7 +964,7 @@ impl Actions for Resolution<'_> {
                 ProtectingIce => game
                     .servers
                     .iter()
-                    .find(|s| s.installations().any(|p| p.uid == self.source))
+                    .find(|s| s.has_installation(self.source))
                     .map_or(0, |s| s.ice.len()),
                 RezzedIce => game.rezzed_ice().count(),
                 RezzedIceOf(subtype) => game

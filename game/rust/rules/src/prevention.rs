@@ -582,7 +582,7 @@ impl Game {
         let mut pending_triggers = Vec::new();
         for site in &self.servers {
             let here = first && self.active_run().is_some_and(|r| r.server == site.id);
-            for p in site.root.iter().filter(|p| p.rezzed) {
+            for p in site.non_ice().filter(|p| p.rezzed) {
                 if here && self.matches_trigger(p, FirstNetDamageHere) {
                     pending_triggers.push(CorpInstruction::new(p.uid, FirstNetDamageHere));
                 } else if !pending.resolved.contains(&p.uid)

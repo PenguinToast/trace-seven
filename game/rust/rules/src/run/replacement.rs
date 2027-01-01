@@ -215,7 +215,7 @@ fn offer_run_card(g: &mut Game) -> Result<bool> {
         }
         TrashRoot => {
             commit(g, source)?;
-            root(g, false)?;
+            g.trash_attacked_root(Runner)?;
             return Ok(true);
         }
         RevealAndTrash { .. } => commit(g, source)?,
@@ -636,7 +636,7 @@ pub(crate) fn resume(g: &mut Game, source: Uid, rule: Instead, a: Action) -> Res
             g.corp.deck.insert(0, p);
             Ok(())
         }
-        (ShuffleRoot, Action::Answer(true)) => root(g, true),
+        (ShuffleRoot, Action::Answer(true)) => shuffle_root(g),
         (RevealAndTrash { count, reward }, Action::Runner(runner::Choice::Type(kind)))
             if TYPES.contains(&kind) =>
         {
@@ -672,18 +672,30 @@ pub(crate) fn resume(g: &mut Game, source: Uid, rule: Instead, a: Action) -> Res
     }
 }
 
-fn root(g: &mut Game, shuffle: bool) -> Result<()> {
+impl Game {
+    /// Successful-run instructions and breach replacements target the
+    /// entire root, including cards installed on another root card.
+    pub(crate) fn trash_attacked_root(&mut self, actor: crate::Side) -> Result<()> {
+        let Some(site) = self.server(&active(self)?.server) else {
+            return Ok(());
+        };
+        let targets = site
+            .root_contents()
+            .filter(|p| actor != Runner || !self.runner_trash_blocked(p))
+            .map(|p| p.uid)
+            .collect();
+        self.trash_corp_group(actor, targets, false)
+    }
+}
+
+fn shuffle_root(g: &mut Game) -> Result<()> {
     let site = g.server(&active(g)?.server).ok_or(INVALID)?;
-    let targets: Vec<_> = site
-        .root_cards()
-        .filter(|p| shuffle || !g.runner_trash_blocked(p))
+    let mut targets: Vec<_> = site
+        .root_contents()
+        .filter(|p| !g.fixed_installation(p))
         .map(|p| p.uid)
         .collect();
-    if !shuffle {
-        // This is one simultaneous trash. Each copy retains its own
-        // movement as the cause of the corresponding reaction.
-        return g.trash_corp_group(Runner, targets, false);
-    }
+    g.descendants_first(&mut targets);
     for uid in targets {
         let mut p = g.detach(uid)?;
         p.faceup = false;

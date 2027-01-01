@@ -194,9 +194,10 @@ impl Game {
                 self.active_run().is_some_and(|r| r.server == server)
             }
             Requirement::OutsideRun => self.active_run().is_none(),
-            Requirement::MinimumInstalledIce(minimum, _) => {
-                self.servers.iter().map(|s| s.ice.len()).sum::<usize>() >= usize::from(minimum)
-            }
+            Requirement::IceExchange => self
+                .ice_swap_choices(crate::Side::Corp, None)
+                .next()
+                .is_some(),
             Requirement::LocalRunWithoutClicks => {
                 self.runner.clicks == 0 && self.requirement_met(source, Requirement::DuringLocalRun)
             }
@@ -253,7 +254,7 @@ impl Game {
             Requirement::DuringLocalRun => self
                 .active_run()
                 .and_then(|r| self.server(&r.server))
-                .is_some_and(|s| s.installations().any(|p| p.uid == source.uid)),
+                .is_some_and(|s| s.has_installation(source.uid)),
             Requirement::InstalledTarget(_) => {
                 crate::corp_extra::selection::has_target(self, source)
             }
@@ -335,10 +336,9 @@ impl Game {
             Requirement::Stack => !self.runner.deck.is_empty(),
             Requirement::CanCharge => self.rig.iter().any(|p| p.power > 0),
             Requirement::AnotherIce => self
-                .servers
-                .iter()
-                .flat_map(|s| &s.ice)
-                .any(|p| p.uid != source.uid),
+                .ice_swap_choices(crate::Side::Corp, Some(source.uid))
+                .next()
+                .is_some(),
             Requirement::CanSwap => {
                 self.active_run().is_some()
                     && corp_extra::selection::swappable(self).next().is_some()
@@ -346,13 +346,7 @@ impl Game {
             Requirement::OtherServer => self
                 .active_run()
                 .and_then(|run| self.server(&run.server))
-                .is_some_and(|site| {
-                    !site
-                        .root
-                        .iter()
-                        .chain(&site.ice)
-                        .any(|p| p.uid == source.uid)
-                }),
+                .is_some_and(|site| !site.has_installation(source.uid)),
         }
     }
 

@@ -269,8 +269,7 @@ impl Game {
             return Placement::default();
         };
         let ice = p.id.card().kind == Kind::Ice;
-        let pile = if ice { &site.ice } else { &site.root };
-        let occupants = pile.iter().filter(|p| p.host.is_none());
+        let occupants = site.placement_row(p.id.card().kind);
         if occupants.clone().next().is_none() || occupants.clone().any(|p| self.immune_to_trash(p))
         {
             return Placement::default();
@@ -281,7 +280,7 @@ impl Game {
             } else {
                 self.corp.credits
             };
-            let quote = self.ice_price(id, cost, pile.len());
+            let quote = self.ice_price(id, cost, site.ice.len());
             let minimum = quote.minimum_removals(funds);
             ServerInstall::ice(price.map(|_| quote), minimum)
         } else {

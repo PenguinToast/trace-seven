@@ -58,7 +58,7 @@ fn public_cards(g: &Game) -> Vec<PublicCard<'_>> {
             let print = g.public_piece(p.uid).map(|p| p.id.name());
             let counters = if print.is_some() {
                 [p.advancement, p.credits, p.virus, p.agenda, p.power]
-            } else if matches!(zone, "ice" | "root") {
+            } else if matches!(zone, "ice" | "root" | "hosted") {
                 [p.advancement, 0, 0, 0, 0]
             } else {
                 [0; 5]
@@ -68,7 +68,10 @@ fn public_cards(g: &Game) -> Vec<PublicCard<'_>> {
     };
     for site in &g.servers {
         visit(site.id.as_str(), "ice", &site.ice);
-        visit(site.id.as_str(), "root", &site.root);
+        for p in site.installations().filter(|p| !site.protects(p.uid)) {
+            let zone = if p.host.is_some() { "hosted" } else { "root" };
+            visit(site.id.as_str(), zone, std::slice::from_ref(p));
+        }
     }
     visit("runner", "rig", &g.rig);
     for (side, p) in [("corp", &g.corp), ("runner", &g.runner)] {

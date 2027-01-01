@@ -418,6 +418,8 @@ fn a_hosted_campaign_redirects_only_its_own_loss_after_reopening() {
         let child = install(&mut g, "marilyn_campaign");
         g.piece_mut(child).unwrap().host = Some(host);
         let audrey = install(&mut g, "audrey_v2");
+        let before = g.clone();
+        let inventory = before.checked_inventory(&before);
         if trash_host {
             g.trash_accessed(host).unwrap();
         } else {
@@ -428,8 +430,15 @@ fn a_hosted_campaign_redirects_only_its_own_loss_after_reopening() {
         assert_eq!(g.installed().any(|p| p.uid == host), trash_host);
         assert!(!g.this_turn.added_archives);
         let mut g = restore(&g);
+        assert_eq!(g.checked_inventory(&before), inventory);
+        if !trash_host {
+            let mut broken = g.clone();
+            broken.queue = Default::default();
+            assert!(std::panic::catch_unwind(|| broken.checked_inventory(&before)).is_err());
+        }
         g.begin_recording();
         g.apply(Action::Answer(true)).unwrap();
+        assert_eq!(g.checked_inventory(&before), inventory);
         assert_eq!(g.corp.discard.iter().any(|p| p.uid == host), trash_host);
         assert_eq!(g.corp.hand.iter().any(|p| p.uid == host), !trash_host);
         assert!(

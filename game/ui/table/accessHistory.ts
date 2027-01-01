@@ -1,4 +1,5 @@
-import type { BoardEvent, CardAccess, EventRef, Face, View } from '../../types.ts'
+import type { BoardEvent, CardAccess, EventRef, Face, Server, View } from '../../types.ts'
+import { findCardCopy } from '../../decisionLabels.ts'
 import { coversEvents, eventCursor, eventRef } from '../../engine/eventWindow.ts'
 import { departingHQ } from './agendaFeedback.ts'
 
@@ -27,6 +28,16 @@ export type Pull = CardAccess & {
   focus: Face; ref: EventRef; zone: 'hand' | 'deck' | 'installed' | 'aside'
 }
 
+// Installed children share the host's root. A stored card can appear in
+// the same attachment list without being installed in that server.
+export function accessRoot(server?: Server, uid?: string) {
+  if (!server || !uid) return
+  for (const root of server.root) {
+    const face = findCardCopy(root, uid)
+    if (face === root || face?.hostedState === 'installed') return face
+  }
+}
+
 // A notice to the other seat isn't a card. Archives already has its own
 // chooser. Installed upgrades, even on centrals, always come from the root.
 export function runnerAccess(v: View): Pull | undefined {
@@ -36,7 +47,7 @@ export function runnerAccess(v: View): Pull | undefined {
   if (e?.kind !== 'run' || e.access?.id !== focus.id) return
   const a = e.access
   if (v.accessing && (v.accessing.index !== a.index || v.accessing.from !== a.from || v.accessing.id !== a.id)) return
-  const root = v.servers.find(s => s.id === a.from)?.root.some(f => f.uid === focus.uid)
+  const root = accessRoot(v.servers.find(s => s.id === a.from), focus.uid)
   const zone = root ? 'installed' : focus.otherZone === 'aside' ? 'aside' :
     a.from === 'rd' ? 'deck' : a.from === 'hq' && v.corp.hand.some(f => f.uid === focus.uid && f.id === a.id) ? 'hand' : undefined
   if (zone) return { ...a, zone, focus, ref: eventRef(v, e) ?? e.at }
@@ -71,7 +82,7 @@ export function consecutive(a: Pull, next: Pull, v: View, events: readonly Board
 // change. When the projection is ambiguous just restore the real board.
 export function staysAtSource(a: Pull, before: View, after: View, events: readonly BoardEvent[], loss?: Pull) {
   if (a.zone === 'aside') return false // the public group owns its return
-  if (a.zone === 'installed') return !!after.servers.find(s => s.id === a.from)?.root.some(f => f.uid === a.focus.uid)
+  if (a.zone === 'installed') return !!accessRoot(after.servers.find(s => s.id === a.from), a.focus.uid)
   const size = (v: View) => a.zone === 'hand' ? v.corp.hand.length : v.corp.deck
   return size(after) === size(before) - Number(loss?.zone === a.zone) &&
     !events.some(e => (e.kind === 'draw' || e.kind === 'shuffle' || e.kind === 'transfer' || e.kind === 'sabotage') && e.side === 'corp')

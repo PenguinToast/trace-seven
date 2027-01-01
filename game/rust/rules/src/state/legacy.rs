@@ -42,10 +42,7 @@ impl Game {
             if let Task::Apply { effect, .. } = task
                 && let Some(reference) = site_reference(effect)
                 && let InstallSite::Incoming(uid) = *reference
-                && let Some(server) = self
-                    .servers
-                    .iter()
-                    .find(|s| s.installations().any(|p| p.uid == uid))
+                && let Some(server) = self.servers.iter().find(|s| s.has_installation(uid))
             {
                 let site = Site::from_id(&server.id).ok_or("Missing installed server")?;
                 *reference = InstallSite::Bound { site };

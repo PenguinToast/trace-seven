@@ -207,11 +207,12 @@ impl Assignment for Game {
     }
     fn installed(&self, server: usize, name: &str, kind: i32, at: usize) -> Option<PrintId> {
         let s = self.servers.get(server).filter(|s| s.id == name)?;
-        (if kind == ICE { &s.ice } else { &s.root })
-            .iter()
-            .filter(|p| p.host.is_none())
-            .nth(at)
-            .map(|p| p.id)
+        let piece = if kind == ICE {
+            s.ice.get(at)?
+        } else {
+            s.root_slots().nth(at)?
+        };
+        Some(piece.id)
     }
 }
 impl Description {

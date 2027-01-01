@@ -197,22 +197,40 @@ Ask separate questions about [a card's location](rules/src/state/location.rs).
 
 | Question | Source | Example |
 | --- | --- | --- |
-| Which server slot does it occupy? | The direct root or protecting slot, if any | Yagi-Uda can select the ice protecting R&D. It cannot select Eli on Awakening Center. |
+| Which slot does it occupy? | A direct root slot, a protecting position or a position on a host | Eli on Awakening Center has a host and no protecting position. |
+| Is it in the root? | A direct root card or a Corp installation whose host chain ends in that root | The Runner can access Eli in the root. An effect requiring ice protecting the server cannot choose Eli. |
 | Which server is it associated with? | Follow its chain of hosts to a server | When Daruma exchanges the Center with another root, Eli goes with the Center. |
 | Is this an installation? | The installed cards on the board, including installed children | A hosted agenda contributes advancement counters. A card held for later installation does not. |
 
-Under [CR 4.6, 6.2.1a and 8.8](https://rules.nullsignal.games/), an
-installed card on a host occupies neither a root slot nor an ice position.
-Use the direct slot for root conflicts, position numbers, local install
-and rez conditions and removal choices. A host leaving play takes its
-children with it. They do not increase the count of cards that an effect
-trashed directly from a server. An in-play relocation preserves the
-subtree's installations. Reconcile the flat storage on movement and
+Use [CR 1.13, 4.6, 7.4, 8.5 and 8.8](https://rules.nullsignal.games/)
+with [rulings 616, 1260 and 1272](../tests/rulings/outcomes.json).
+The immediate host and membership in a root answer different questions.
+Trashing World's Plaza during access removes its hosted assets through
+host loss. Those copies cease to be candidates. Light the Fire! explicitly
+blanks and trashes every card in the root, including the assets. In that
+case each trash is by the Runner. Move explicitly targeted descendants
+first, preserving sibling order. An in-play relocation preserves the
+subtree's installations. Reconcile flat storage on movement and
 on recovery of earlier live positions. A pending
 [host loss](rules/src/state/trash.rs) can own a child while its host
 is already in HQ. Retain the child until the trash replacement returns.
 Without that owner, reject a missing host. The physical offsets do not
 go into a prompt, signature or replay.
+
+The saved row also stores installed children. Production code outside
+[state](rules/src/state/location.rs) cannot read it directly. Use
+`root_slots` for conflict checks and board positions, `root_contents`
+for effects and access in that root, `protects` for a defending position
+and `installations` for the whole site. A [replay address](rules/src/install_plan.rs)
+can still describe an attachment. The authorized replacements come from
+the same placement row and funding checks as the ordinary install picker.
+
+At a decision, [account for each physical copy](rules/src/state/integrity.rs)
+once. A task returning, shuffling, installing or moving a set-aside batch
+owns that batch. An uninstalled card released from a host needs its own
+pending discard. Walk each remaining host link, including Runner cards
+attached to ice. A condition or held card can belong to a scored agenda.
+An installed child needs a live installation or a pending host loss.
 
 Use [installed ice](rules/src/state/location.rs) for a choice of any ice,
 including a mark, a rez or a payment. A hosted card can pay Mutate.
@@ -236,6 +254,15 @@ can have no legal partner. Withdraw that pick, retain the cost already
 paid, and offer the remaining pairs. If there are none, return from the
 current prompt once. Only the active prompt can be repaired. A recording
 does not run this recovery path.
+
+Use [the same pair check](rules/src/state/location.rs) when offering a
+swap, choosing a partner and executing it. Reserve both outgoing slots
+before checking host capacity, card restrictions and ancestry. A hosted
+ice can change places with a legal protector. Each card keeps its
+attachments and the destination supplies its new host. Tenma Line can
+use the Corp's knowledge of a facedown bioroid. With Tāo, a previous
+expose does not demonstrate its subtype to the Runner now. An instruction
+that specifies protecting ice still needs a protecting position.
 
 ### Following a card that leaves play
 
@@ -347,8 +374,8 @@ flags are derived when writing a checkpoint.
 The [turn tests](rules/src/turns/facts/tests.rs) compare grants, declines,
 earned effects and reopened positions. The [hosted install tests](rules/src/corp/install/tests/hosted.rs)
 also distinguish the first Corp install from the first in a root or
-protecting a server. A hosted installation can consume the first without
-consuming either of the others.
+protecting a server. Installing a bioroid on Awakening Center can count
+for the first two without consuming the first protecting installation.
 
 ### Which lifetime owns a fact
 

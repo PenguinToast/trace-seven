@@ -97,7 +97,7 @@ fn installed(g: &Game, print: PrintId) -> Option<Uid> {
     } else {
         g.servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(crate::Server::installations)
             .find(|p| p.id == print && p.rezzed && !g.suppressed(p.uid))
     };
     piece.map(|p| p.uid)
@@ -393,7 +393,7 @@ fn payout(g: &Game, threat: Threat) -> Option<i16> {
             n * g
                 .servers
                 .iter()
-                .filter(|s| !central(&s.id) && !s.root.is_empty())
+                .filter(|s| !central(&s.id) && s.root_slots().next().is_some())
                 .count() as i16
         }
         _ => return None,
@@ -499,8 +499,7 @@ pub(crate) fn advancement(g: &Game, uid: Uid) -> i16 {
     active(g, Corp)
         .filter_map(|p| match p.text.threat {
             Threat::Advancement { server, amount }
-                if g.server(server)
-                    .is_some_and(|s| s.root.iter().any(|p| p.uid == uid)) =>
+                if g.server(server).is_some_and(|s| s.in_root(uid)) =>
             {
                 Some(amount)
             }

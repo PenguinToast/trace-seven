@@ -19,10 +19,10 @@ impl Game {
     pub(crate) fn unrezzed_swap_target(&self, card: &Piece, first: Option<Uid>) -> bool {
         card.id.card().kind == Kind::Ice
             && !card.rezzed
-            && pool(self).any(|other| {
+            && self.installed_ice_cards().any(|other| {
                 !other.rezzed
                     && first.is_none_or(|uid| other.uid == uid)
-                    && partners(self, card, other)
+                    && self.can_exchange(crate::Side::Runner, card, other)
             })
     }
 
@@ -33,36 +33,36 @@ impl Game {
                 .run
                 .as_ref()
                 .and_then(|r| self.server(&r.server))
-                .is_some_and(|s| s.ice.iter().any(|p| p.uid == uid)),
+                .is_some_and(|s| s.protects(uid)),
         }
     }
 
     /// An interrupted counter payment has already claimed the turn limit.
     /// Recheck the two actual slots without selecting a substitute target.
     pub(in crate::runner) fn can_finish_exchange(&self, scope: IceScope, a: Uid, b: Uid) -> bool {
-        self.exchange_origin(scope, a) && choices(self, Some(a)).any(|uid| uid == b)
+        self.exchange_origin(scope, a)
+            && self
+                .ice_swap_choices(crate::Side::Runner, Some(a))
+                .any(|uid| uid == b)
     }
-}
 
-fn pool(g: &Game) -> impl Iterator<Item = &Piece> {
-    super::ice(g).chain(
-        g.servers
-            .iter()
-            .flat_map(|s| &s.root)
-            .filter(|p| p.host.is_some() && p.id.card().kind == Kind::Ice),
-    )
-}
-
-fn fits(g: &Game, incoming: &Piece, destination: &Piece) -> bool {
-    destination.host.is_none_or(|uid| {
-        incoming.rezzed
-            && g.piece(uid)
-                .is_some_and(|host| g.accepts_install(host, incoming))
-    })
-}
-
-fn partners(g: &Game, a: &Piece, b: &Piece) -> bool {
-    a.uid != b.uid && fits(g, a, b) && fits(g, b, a)
+    /// The first pick must have at least one legal partner. Once a copy
+    /// is fixed, check both slots against that exact installation.
+    pub(crate) fn ice_swap_choices(
+        &self,
+        side: crate::Side,
+        first: Option<Uid>,
+    ) -> impl Iterator<Item = Uid> {
+        let selected = first.and_then(|uid| self.installed_ice_cards().find(|p| p.uid == uid));
+        self.installed_ice_cards()
+            .filter(move |p| match first {
+                Some(_) => selected.is_some_and(|other| self.can_exchange(side, p, other)),
+                None => self
+                    .installed_ice_cards()
+                    .any(|other| self.can_exchange(side, p, other)),
+            })
+            .map(|p| p.uid)
+    }
 }
 
 pub(super) fn targets(
@@ -78,7 +78,7 @@ pub(super) fn targets(
             (!terms.once_per_turn || p.used != Some(g.serial))
                 && (terms.viruses == 0 || g.viruses(p) >= i16::from(terms.viruses))
         });
-    choices(g, first)
+    g.ice_swap_choices(crate::Side::Runner, first)
         .filter(move |uid| eligible && g.exchange_origin(terms.first, first.unwrap_or(*uid)))
 }
 
@@ -121,17 +121,6 @@ pub(super) fn choose(
     super::finish(g)
 }
 
-/// Never offer a first target if every potential partner is ineligible.
-fn choices(g: &Game, first: Option<Uid>) -> impl Iterator<Item = Uid> {
-    let selected = first.and_then(|uid| pool(g).find(|p| p.uid == uid));
-    pool(g)
-        .filter(move |p| match first {
-            Some(_) => selected.is_some_and(|other| partners(g, p, other)),
-            None => pool(g).any(|other| partners(g, p, other)),
-        })
-        .map(|p| p.uid)
-}
-
 fn position(g: &Game, uid: Uid) -> Result<crate::activity::IcePosition> {
     let (card, server) = g
         .servers
@@ -160,32 +149,20 @@ pub(crate) fn swap_ice(g: &mut Game, side: crate::Side, a: Uid, b: Uid) -> Resul
     } else {
         None
     };
-    exchange(g, a, b)?;
+    exchange(g, side, a, b)?;
     if let Some(fact) = event {
         g.record_occurrence(fact);
     }
     Ok(())
 }
 
-pub(crate) fn exchange(g: &mut Game, a: Uid, b: Uid) -> Result<()> {
-    if !choices(g, Some(a)).any(|uid| uid == b) {
+pub(crate) fn exchange(g: &mut Game, side: crate::Side, a: Uid, b: Uid) -> Result<()> {
+    if !g.ice_swap_choices(side, Some(a)).any(|uid| uid == b) {
         return Err(INVALID);
     }
-    let mut slots = g
-        .servers
-        .iter_mut()
-        .flat_map(|s| s.ice.iter_mut().chain(&mut s.root))
-        .filter(|p| p.uid == a || p.uid == b);
-    let left = slots.next().ok_or(INVALID)?;
-    let right = slots.next().ok_or(INVALID)?;
-    // The host belongs to the slot. Counters and attached programs stay
-    // with the physical ice as it changes slots, even across servers.
-    std::mem::swap(left, right);
-    std::mem::swap(&mut left.host, &mut right.host);
     // Only an ordinary encounter follows the physical ice. A forced
     // encounter borrows that route and a pass has already fixed its slot.
-    if left.host.is_none()
-        && right.host.is_none()
+    if g.exchange_installations(a, b)?
         && let Some(run) = &mut g.run
     {
         use crate::run::Window::{Break, EncounterIce, Enter, Fire};

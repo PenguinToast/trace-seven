@@ -1,5 +1,6 @@
 //! One evaluator for printed play conditions. A forecast supplies only
 //! facts that the deciding seat can know or explicitly hypothesize.
+pub(crate) mod grant;
 mod hand;
 use crate::{
     Game,

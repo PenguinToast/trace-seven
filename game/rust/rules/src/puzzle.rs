@@ -189,7 +189,7 @@ impl Game {
         let mut children: Vec<_> = self
             .servers
             .iter()
-            .flat_map(|s| &s.root)
+            .flat_map(|s| s.children())
             .chain(&self.rig)
             .filter(|q| q.host == Some(p.uid))
             .collect();

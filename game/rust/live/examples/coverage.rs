@@ -90,17 +90,19 @@ fn opening(case: &Value, decks: &Value) -> Result<Value, String> {
         CURRENT_CARD_POOL,
     )?;
     let g = game.trusted_game();
-    let pile = |cards: &[trace7_rules::Piece]| {
-        cards
-            .iter()
-            .map(|p| (p.id, g.handle(p)))
-            .collect::<Vec<_>>()
-    };
+    let copy = |p: &trace7_rules::Piece| (p.id, g.handle(p));
+    let pile = |cards: &[trace7_rules::Piece]| cards.iter().map(copy).collect::<Vec<_>>();
     let player = |p: &trace7_rules::Player| [pile(&p.deck), pile(&p.hand), pile(&p.discard)];
     let servers = g
         .servers
         .iter()
-        .map(|s| (&s.id, pile(&s.root), pile(&s.ice)))
+        .map(|s| {
+            (
+                &s.id,
+                s.root_contents().map(copy).collect::<Vec<_>>(),
+                pile(&s.ice),
+            )
+        })
         .collect::<Vec<_>>();
     Ok(
         json!({"index":g.random_index,"mission":g.mission_view(),"corp":player(&g.corp),"runner":player(&g.runner),"servers":servers, "rig":pile(&g.rig)}),

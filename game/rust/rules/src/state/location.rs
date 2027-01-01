@@ -25,7 +25,19 @@ pub(crate) enum Place<'a> {
 }
 
 impl Server {
-    fn peers(&self, host: Option<Uid>) -> impl Iterator<Item = (usize, &Piece)> {
+    pub(crate) fn store_installation(&mut self, card: Piece) {
+        if card.host.is_none() && card.id.card().kind == crate::Kind::Ice {
+            self.ice.push(card);
+        } else {
+            self.root.push(card);
+        }
+    }
+
+    pub(crate) fn peers_mut(&mut self, host: Option<Uid>) -> impl Iterator<Item = &mut Piece> {
+        self.root.iter_mut().filter(move |p| p.host == host)
+    }
+
+    fn peers(&self, host: Option<Uid>) -> impl Iterator<Item = (usize, &Piece)> + Clone {
         self.root
             .iter()
             .enumerate()
@@ -38,10 +50,51 @@ impl Server {
             .map(|index| index + 1)
     }
 
-    /// Hosted installations share the server's storage and can have active
-    /// abilities, but only the top-level cards occupy its root.
-    pub(crate) fn root_cards(&self) -> impl Iterator<Item = &Piece> {
+    /// Only the top-level cards occupy their own slot. Address and render
+    /// each child with its host.
+    pub fn root_slots(&self) -> impl Iterator<Item = &Piece> + Clone {
         self.peers(None).map(|(_, p)| p)
+    }
+
+    /// A card installed on a root card is in that root (rulings 616,
+    /// 1272), including hosted ice. A card on a protector isn't. Follow
+    /// only installed Corp cards and stop on a missing or cyclic parent.
+    pub fn root_contents(&self) -> impl DoubleEndedIterator<Item = &Piece> + Clone {
+        self.root.iter().filter(|p| {
+            let mut host = p.host;
+            for _ in 0..self.root.len() {
+                let Some(uid) = host else { return true };
+                let Some(parent) = self.root.iter().find(|q| q.uid == uid) else {
+                    return false;
+                };
+                host = parent.host;
+            }
+            false
+        })
+    }
+
+    /// Assets, agendas and upgrades can supply static abilities and
+    /// reactions from a host. Ice supplies its own encounter text.
+    pub(crate) fn non_ice(&self) -> impl DoubleEndedIterator<Item = &Piece> + Clone {
+        self.root
+            .iter()
+            .filter(|p| p.id.card().kind != crate::Kind::Ice)
+    }
+
+    pub fn in_root(&self, uid: Uid) -> bool {
+        self.root_contents().any(|p| p.uid == uid)
+    }
+
+    pub fn protects(&self, uid: Uid) -> bool {
+        self.ice.iter().any(|p| p.uid == uid)
+    }
+
+    pub fn has_installation(&self, uid: Uid) -> bool {
+        self.installations().any(|p| p.uid == uid)
+    }
+
+    pub fn children(&self) -> impl Iterator<Item = &Piece> {
+        self.root.iter().filter(|p| p.host.is_some())
     }
 
     /// Ice first for published targeting order. Both walks include children.
@@ -55,9 +108,15 @@ impl Server {
     }
 
     /// Direct occupants in root-first order. Some instructions specify
-    /// ice first. Those use ice.iter().chain(server.root_cards()).
-    pub(crate) fn occupants(&self) -> impl Iterator<Item = &Piece> {
-        self.root_cards().chain(&self.ice)
+    /// ice first. Those use ice.iter().chain(server.root_slots()).
+    pub fn occupants(&self) -> impl Iterator<Item = &Piece> + Clone {
+        self.root_slots().chain(&self.ice)
+    }
+
+    pub(crate) fn placement_row(&self, kind: crate::Kind) -> impl Iterator<Item = &Piece> + Clone {
+        let ice = kind == crate::Kind::Ice;
+        self.occupants()
+            .filter(move |p| (p.id.card().kind == crate::Kind::Ice) == ice)
     }
 
     pub(crate) fn slot(&self, uid: Uid) -> Option<Slot> {
@@ -110,12 +169,12 @@ impl Server {
     }
 
     pub(crate) fn occupied(&self) -> bool {
-        !self.ice.is_empty() || self.root_cards().next().is_some()
+        !self.ice.is_empty() || self.root_slots().next().is_some()
     }
 
     /// All installed Corp cards associated with this server. Use this
     /// for local observers and active sources, not for root selection.
-    pub(crate) fn installations(&self) -> impl Iterator<Item = &Piece> + Clone {
+    pub fn installations(&self) -> impl Iterator<Item = &Piece> + Clone {
         self.root.iter().chain(&self.ice)
     }
 }
@@ -137,6 +196,75 @@ pub enum InstallationAddress<'a> {
 }
 
 impl Game {
+    /// A batch can explicitly move both a parent and its children.
+    /// Move children first so host loss cannot claim an addressed copy.
+    pub(crate) fn descendants_first(&self, targets: &mut [Uid]) {
+        if targets.len() > 1 {
+            targets.sort_by_key(|&uid| std::cmp::Reverse(self.lineage(uid).count()));
+        }
+    }
+
+    pub(crate) fn relocate_root(&mut self, uid: Uid, destination: &str) -> Result<()> {
+        let target = self
+            .servers
+            .iter()
+            .position(|s| s.id == destination)
+            .ok_or("Missing destination")?;
+        let card = self
+            .servers
+            .iter_mut()
+            .find_map(|s| match s.slot(uid)? {
+                Slot::Root(i) => Some(s.root.remove(i)),
+                Slot::Protecting(_) => None,
+            })
+            .ok_or("Missing root card")?;
+        self.servers[target].store_installation(card);
+        self.follow_moved_hosts()
+    }
+
+    /// Exchanging two installations leaves both installed. A direct slot
+    /// checks server limits. A host keeps its other children and may only
+    /// receive a card it can host, with no cycles through the moving subtree.
+    pub(crate) fn can_exchange(&self, side: crate::Side, a: &Piece, b: &Piece) -> bool {
+        let ice = a.id.card().kind == crate::Kind::Ice;
+        if a.uid == b.uid || ice != (b.id.card().kind == crate::Kind::Ice) {
+            return false;
+        }
+        let accepts = |incoming: &Piece, outgoing: &Piece| {
+            match self.place(outgoing.uid) {
+                Some(Place::Server(site, slot)) => site.accepts(incoming, Some(slot)),
+                Some(Place::InstalledOn(host)) => self.piece(host).is_some_and(|parent| {
+                    // The chooser must be able to verify the subtype now.
+                    // A previous expose does not let the Runner prove it.
+                    (side == crate::Side::Corp || !ice || incoming.rezzed)
+                        && !self.leaves_with(parent, &[incoming.uid])
+                        && self.accepts_on_host(parent, incoming, Some(outgoing.uid))
+                }),
+                _ => false,
+            }
+        };
+        accepts(a, b) && accepts(b, a)
+    }
+
+    /// The host belongs to the slot. Every other field and all descendants
+    /// stay with the physical card. Only a pair of protectors moves a route.
+    pub(crate) fn exchange_installations(&mut self, a: Uid, b: Uid) -> Result<bool> {
+        let mut slots = self
+            .servers
+            .iter_mut()
+            .flat_map(|s| s.ice.iter_mut().chain(&mut s.root))
+            .filter(|p| p.uid == a || p.uid == b);
+        let left = slots.next().ok_or("Missing swap target")?;
+        let right = slots.next().ok_or("Missing swap target")?;
+        std::mem::swap(left, right);
+        std::mem::swap(&mut left.host, &mut right.host);
+        if left.id.card().kind == crate::Kind::Ice {
+            return Ok(left.host.is_none() && right.host.is_none());
+        }
+        self.follow_moved_hosts()?;
+        Ok(false)
+    }
+
     pub fn installation_address(&self, uid: Uid) -> Option<InstallationAddress<'_>> {
         let mut children = Vec::new();
         for (card, at) in self.lineage(uid) {
@@ -201,7 +329,7 @@ impl Game {
 
     /// Walk from a bound card to its ultimate host. Damaged saved cycles
     /// must never hang a lookup, even before recovery has validated the game.
-    fn lineage(&self, mut uid: Uid) -> impl Iterator<Item = (Uid, Place<'_>)> {
+    pub(super) fn lineage(&self, mut uid: Uid) -> impl Iterator<Item = (Uid, Place<'_>)> {
         let bound = self.rig.len()
             + self.hosted.len()
             + self.servers.iter().map(|s| s.root.len()).sum::<usize>();

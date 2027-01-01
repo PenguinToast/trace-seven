@@ -377,7 +377,14 @@ fn declining_awakening_center_leaves_the_bioroid_hosted_and_unrezzed() {
     let ice = install(&mut b, "viktor_1_0", &host);
     attack(&mut b, root);
     decline(&mut b, root);
+    let pick = |uid| Action::Encounter(crate::run::Choice::Root(uid));
+    through(&mut b, |b| b.game.actions().contains(&pick(root)));
+    assert_eq!(b.game.side, Runner);
+    assert!(b.game.actions().contains(&pick(ice)));
+    choose_action(&mut b, pick(ice));
     finish(&mut b);
+    let server = site(&b, root);
+    assert_eq!(b.accesses, [server.clone(), server]);
     assert_eq!(piece(&b, ice).host, Some(root));
     assert!(!piece(&b, ice).rezzed);
     assert!(!b.game.this_turn.successful.is_empty());

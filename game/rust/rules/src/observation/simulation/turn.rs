@@ -1,6 +1,6 @@
-//! The next action starts with the actor's existing progress. Basic
-//! balances and public limits come from the ordinary seat view. Here we
-//! keep the minimum evidence those aggregate totals cannot recover.
+//! A decision carries the facts needed by either player's next effect.
+//! The active seat determines disclosure, never whose occurrences count.
+//! Basic balances and public limits come from the ordinary seat view.
 use super::*;
 use crate::corp::history::{Repeat, Spend};
 use crate::run::Visits;
@@ -26,7 +26,13 @@ fn effects(p: &Passage, serial: u32) -> (crate::turns::TurnEffects, crate::runne
 /// binding. Do not speculate about the answer or replay the source card.
 fn outstanding(g: &Game) -> bool {
     let r = &g.runner_state;
-    g.this_turn.draw_batch.is_some()
+    g.waiting_for_answer()
+        || !g.queue.is_empty()
+        // Resolving cards, including active currents, cannot be rebuilt
+        // by treating the visible off-board pile as removed cards.
+        || !g.corp.resolving.is_empty()
+        || !g.runner.resolving.is_empty()
+        || !g.staged_archives.is_empty()
         || !g.deferred_derezzes.is_empty()
         || !g.chosen_servers.is_empty()
         || !g.rez_marks.is_empty()
@@ -36,8 +42,16 @@ fn outstanding(g: &Game) -> bool {
         || g.secret_face.is_some()
         || !g.protected_titles.is_empty()
         || !g.blocked_breaks.is_empty()
-        || !g.draw_replacements.is_empty()
+        // A source that changed zones cannot be rebound by its new handle.
+        || g.declared_suppressions().count() != r.temporary_blanks.len()
         || !r.delayed.is_empty()
+        || r.bottom_after_draw.is_some()
+        || !r.held_install.is_empty()
+        || !r.reserved.is_empty()
+        || r.aside.is_some()
+        || !r.muted.is_empty()
+        || !r.staged_heap.is_empty()
+        || !r.tag_windows.is_empty()
         || !r.expiring_installs.is_empty()
         || !r.return_programs.is_empty()
         || !r.designated.is_empty()
@@ -99,12 +113,14 @@ pub(super) fn restore_uses(
     Some(())
 }
 
-// Only scalar facts and actor-visible ordinals belong to the projection.
-// State each mapping once for both directions. Turn stamps become a fact
-// about the present turn so a fresh deal can use a different serial.
-// Physical references are rebound separately below.
+// Both TurnFacts records are exhaustively destructured. Adding a field
+// requires deciding how it survives a deal. A stamp within one turn is
+// simply an occurrence, independent of the new game's serial. Fields
+// with their own representation or lifetime are classified at each call.
 macro_rules! progress {
-    ($name:ident, $($path:ident).+, { $($fact:ident: $ty:ty),* $(,)? }, [ $($stamp:ident),* $(,)? ]) => {
+    ($name:ident, $record:path, $($path:ident).+, { $($fact:ident: $ty:ty),* $(,)? },
+        current [$($stamp:ident),* $(,)?], seat [$($seat:ident),* $(,)?],
+        bound [$($bound:ident),* $(,)?], settled [$($settled:ident),* $(,)?]) => {
         #[derive(Clone, PartialEq)]
         struct $name {
             $($fact: $ty,)*
@@ -112,10 +128,13 @@ macro_rules! progress {
         }
         impl $name {
             fn observe(g: &Game) -> Self {
-                let source = &g.$($path).+;
+                let $record {
+                    $($fact,)* $($stamp,)*
+                    $($seat: _,)* $($bound: _,)* $($settled: _,)*
+                } = &g.$($path).+;
                 Self {
-                    $($fact: source.$fact.clone(),)*
-                    $($stamp: source.$stamp == Some(g.serial),)*
+                    $($fact: $fact.clone(),)*
+                    $($stamp: *$stamp == Some(g.serial),)*
                 }
             }
             fn restore(&self, g: &mut Game) {
@@ -127,41 +146,92 @@ macro_rules! progress {
     };
 }
 
-progress!(Turn, this_turn, {
+progress!(Turn, crate::turns::TurnFacts, this_turn, {
     acted: bool, scored: bool, stole: bool, stolen_points: i16, stolen_outside_archives: bool,
     purged: bool, traced: bool, received_tag: bool, removed_tag: bool,
     scored_older_agenda: bool, agenda_op_credit: bool, corp_income: bool,
-}, [corp_revealed]);
-
-progress!(Damage, runner_state.this_turn, {
-    damage_hits: u8, damage_points: u16, tag_attempts: u8, click_losses: u8,
-}, [first_click_spent, damaged_by_corp, suffered_meat, first_core, tag_escape]);
-
-progress!(CorpProgress, this_turn, {
     installed_ice: bool, installed_hosted: bool, installed_roots: Vec<String>,
     advanced_roots: Vec<String>, drew_corp: bool, operation_played: bool,
     operation_window: bool, added_archives: bool, play_rewards: Vec<PrintId>,
-}, [played_double, played_mandate]);
+    ran: Visits, successful: Visits, breached: Vec<String>,
+}, current [corp_revealed, played_double, played_mandate],
+seat [installed_hq, scored_points, trashed_corp],
+bound [repeats, repeat_spend, distinct_action_from],
+settled [
+    // The originating action has settled. Neither a first action nor a
+    // particular draw or Archives flip is still resolving in this window.
+    first_action_open, draw_batch, archives_revealed,
+]);
 
-progress!(RunnerProgress, runner_state.this_turn, {
+progress!(RunnerTurn, crate::runner::TurnFacts, runner_state.this_turn, {
+    damage_hits: u8, damage_points: u16, tag_attempts: u8, click_losses: u8,
     basic_run: bool, encounter_count: u16, increased_breaker: bool, basic_draws: u8,
     drawn: u16, event_played: bool, event_trashed: bool, installed_virus: bool,
     installed_spend: bool, trashed_program: bool, trashed_installed: bool,
     mark_success: bool, mark_run_ended: bool, subroutine_success: bool,
-}, [
+}, current [
+    first_click_spent, damaged_by_corp, suffered_meat, first_core, tag_escape,
     drew, draw_turn, first_draw_resolved, played_run, installed_hardware, installed_program,
-    hardware_during_run, resource_action, weak_break, broke_outer, fully_broken, outer_broken,
-    equipment_trashed, empty_pool, grip_program, companion, derezzed_ice, operation_access,
-    central_access_trash, trashable_access, first_faction_trash, trashed_installed_corp,
-]);
+    resource_action, weak_break, broke_outer, fully_broken, outer_broken,
+    equipment_trashed, empty_pool, grip_program, companion, derezzed_ice,
+    central_access_trash, first_faction_trash, trashed_installed_corp,
+], seat [
+    suffered_net, damage_attempts, trashed_own, mark, run_clicks,
+    operation_access, trashable_access, hardware_during_run,
+], bound [equipped, gained_virus, last_passed, rezzed_ice, first_trash], settled []);
+
+/// An event on the previous turn is different from the last turn of a
+/// particular player. Extra turns can change the serial of a sampled game.
+#[derive(Clone, Copy, PartialEq)]
+enum When {
+    Previous,
+    Now,
+    Next,
+}
+
+impl When {
+    fn relative(turn: Option<u32>, serial: u32) -> Option<Self> {
+        let turn = turn?;
+        match turn.abs_diff(serial) {
+            0 => Some(Self::Now),
+            1 if turn < serial => Some(Self::Previous),
+            1 => Some(Self::Next),
+            _ => None,
+        }
+    }
+
+    fn serial(self, now: u32) -> u32 {
+        // Deal::open requires 1 <= serial <= u32::MAX - 2.
+        match self {
+            Self::Previous => now - 1,
+            Self::Now => now,
+            Self::Next => now + 1,
+        }
+    }
+}
 
 #[derive(Clone, PartialEq)]
 pub struct Continuation {
-    previous: crate::LastRunnerTurn,
+    last_runner: crate::LastRunnerTurn,
+    last_corp_score: bool,
+    failed_run: Option<When>,
+    accessed: Option<When>,
+    resource: Option<When>,
+    access_trash: Option<When>,
+    advancement_blocked: Option<When>,
+    hand_penalty: i16,
+    next_turn_hand_penalty: i16,
     central_pending: bool,
     next_clicks: i16,
+    // Total clicks granted and the loss that follows the start window
+    // are separate events. Loss prevention observes the latter.
+    start_loss: [u8; 2],
     turn: Turn,
-    damage: Damage,
+    runner: RunnerTurn,
+    damage_window: bool,
+    first_trash: bool,
+    ice_rezzed: bool,
+    copies: Vec<(CopyFact, String)>,
     actor: Actor,
 }
 
@@ -183,47 +253,78 @@ impl Observation {
 #[derive(Clone, PartialEq)]
 enum Actor {
     Corp(CorpActions),
-    Runner(RunnerActions),
+    Runner {
+        operation_access: bool,
+        hardware_during_run: bool,
+    },
 }
 
 #[derive(Clone, PartialEq)]
 struct CorpActions {
-    progress: CorpProgress,
     repeats: Vec<Repeat<String>>,
     spend: Vec<Spend<String>>,
     restricted_by: Option<String>,
 }
 
-#[derive(Clone, PartialEq)]
-struct RunnerActions {
-    progress: RunnerProgress,
-    ran: Visits,
-    successful: Visits,
-    breached: Vec<String>,
-    resource: bool,
-    access_trash: bool,
-    first_trash: bool,
-    copies: Vec<(Use, String)>,
-}
-
 #[derive(Clone, Copy, PartialEq)]
-enum Use {
+enum CopyFact {
     Rezzed,
     Passed,
     Equipped,
     GainedVirus,
     Trashed,
+    RunResponse,
+    Advanced,
+    Locked(ScoreScope),
+    Scored {
+        pending: bool,
+        advancement: i16,
+        excess: i16,
+    },
 }
 
-impl RunnerActions {
-    fn copies(g: &Game) -> Option<Vec<(Use, String)>> {
+impl CopyFact {
+    fn restore(self, g: &mut Game, uid: crate::Uid) -> Option<()> {
+        let serial = g.serial;
+        let r = &mut g.runner_state.this_turn;
+        match self {
+            Self::Rezzed => r.rezzed_ice.record(uid),
+            Self::Passed => r.last_passed.push(uid),
+            Self::Equipped => r.equipped.push(uid),
+            Self::GainedVirus => r.gained_virus.push(uid),
+            Self::Trashed => r.first_trash.as_mut()?.1.push(uid),
+            Self::RunResponse => g.runner_state.run_responses.push(uid),
+            Self::Advanced => g.piece_mut(uid)?.advanced = serial,
+            Self::Locked(scope) => g.score_locks.push(crate::ScoreLock {
+                target: Some(uid),
+                declaration: None,
+                scope,
+            }),
+            Self::Scored {
+                pending,
+                advancement,
+                excess,
+            } => {
+                let p = g.piece_mut(uid)?;
+                p.scored_turn = pending.then_some(serial);
+                p.scored_advancement = advancement;
+                p.scored_excess = excess;
+            }
+        }
+        Some(())
+    }
+}
+
+impl Continuation {
+    fn copies(g: &Game) -> Option<Vec<(CopyFact, String)>> {
         let r = &g.runner_state.this_turn;
         let mut copies = Vec::new();
         for (event, ids) in [
-            (Use::Rezzed, r.rezzed_ice.known()),
-            (Use::Passed, &r.last_passed),
-            (Use::Equipped, &r.equipped),
-            (Use::GainedVirus, &r.gained_virus),
+            (CopyFact::Rezzed, r.rezzed_ice.known()),
+            (CopyFact::Passed, &r.last_passed),
+            (CopyFact::Equipped, &r.equipped),
+            (CopyFact::GainedVirus, &r.gained_virus),
+            (CopyFact::RunResponse, &g.runner_state.run_responses),
         ] {
             for &id in ids {
                 let p = g.installed().find(|p| p.uid == id)?;
@@ -236,34 +337,54 @@ impl RunnerActions {
             for &id in ids {
                 // A rotated or hidden card is not a recoverable heap target.
                 let p = g.runner.discard.iter().find(|p| p.uid == id)?;
-                copies.push((Use::Trashed, g.handle(p)));
+                copies.push((CopyFact::Trashed, g.handle(p)));
+            }
+        }
+        // Placing counters and taking an advance action have distinct
+        // consequences. A scored trigger can also outlive its score window.
+        for p in g.installed().filter(|p| p.advanced == g.serial) {
+            copies.push((CopyFact::Advanced, g.handle(p)));
+        }
+        // The public declaration expires at the change of turn. The
+        // restriction can remain on that installation until mandatory draw.
+        // Active declarations already have an owner in v.restrictions.
+        for lock in g.score_locks.iter().filter(|l| l.declaration.is_none()) {
+            let uid = lock.target?;
+            let p = g.installed().find(|p| p.uid == uid)?;
+            copies.push((CopyFact::Locked(lock.scope), g.handle(p)));
+        }
+        for p in g.corp.scored.iter().chain(&g.runner.scored) {
+            let pending = p.scored_turn == Some(g.serial);
+            if pending || p.scored_advancement != 0 || p.scored_excess != 0 {
+                copies.push((
+                    CopyFact::Scored {
+                        pending,
+                        advancement: p.scored_advancement,
+                        excess: p.scored_excess,
+                    },
+                    g.handle(p),
+                ));
             }
         }
         Some(copies)
     }
-}
 
-impl Continuation {
     pub(super) fn in_deal(&self, copies: &Addresses) -> Option<Self> {
         let bind = |h: &String| copies.get(h).cloned();
         let mut out = self.clone();
-        match &mut out.actor {
-            Actor::Corp(c) => {
-                for action in &mut c.repeats {
-                    *action = action.rebind(bind)?;
-                }
-                for spend in &mut c.spend {
-                    *spend = spend.rebind(bind)?;
-                }
-                if let Some(id) = &mut c.restricted_by {
-                    *id = bind(id)?;
-                }
+        if let Actor::Corp(c) = &mut out.actor {
+            for action in &mut c.repeats {
+                *action = action.rebind(bind)?;
             }
-            Actor::Runner(r) => {
-                for (_, id) in &mut r.copies {
-                    *id = bind(id)?;
-                }
+            for spend in &mut c.spend {
+                *spend = spend.rebind(bind)?;
             }
+            if let Some(id) = &mut c.restricted_by {
+                *id = bind(id)?;
+            }
+        }
+        for (_, id) in &mut out.copies {
+            *id = bind(id)?;
         }
         Some(out)
     }
@@ -292,8 +413,14 @@ impl Continuation {
             return None;
         }
         let t = &g.this_turn;
+        let state = &g.runner_state;
         let r = &g.runner_state.this_turn;
         let now = Some(g.serial);
+        // A second forced access can still care about a privately seen
+        // operation. Decline on the public occurrence, never its result.
+        if seat == Corp && (g.accessed_turn == now || !t.ran.is_empty()) {
+            return None;
+        }
         let expose = |h: &u64| Some(g.public_handle(*h));
         let actor = match seat {
             Corp => Actor::Corp(CorpActions {
@@ -309,25 +436,32 @@ impl Continuation {
                     .map(|s| s.rebind(expose))
                     .collect::<Option<_>>()?,
                 restricted_by: t.distinct_action_from.map(|p| g.public_handle(p.handle)),
-                progress: CorpProgress::observe(g),
             }),
-            Side::Runner => Actor::Runner(RunnerActions {
-                ran: t.ran.clone(),
-                successful: t.successful.clone(),
-                breached: t.breached.clone(),
-                progress: RunnerProgress::observe(g),
-                resource: g.runner_state.installed_resource == now,
-                access_trash: g.runner_state.access_trash == now,
-                first_trash: r.first_trash.as_ref().is_some_and(|(n, _)| *n == g.serial),
-                copies: RunnerActions::copies(g)?,
-            }),
+            Side::Runner => Actor::Runner {
+                operation_access: r.operation_access == now,
+                hardware_during_run: r.hardware_during_run == now,
+            },
         };
+        let when = |stamp| When::relative(stamp, g.serial);
         Some(Box::new(Self {
-            previous: g.last_runner.clone(),
+            last_runner: g.last_runner.clone(),
+            last_corp_score: state.last_corp_score,
+            failed_run: when(g.failed_run),
+            accessed: when(g.accessed_turn),
+            resource: when(state.installed_resource),
+            access_trash: when(state.access_trash),
+            advancement_blocked: when(g.advancement_blocked),
+            hand_penalty: state.hand_penalty,
+            next_turn_hand_penalty: state.next_turn_hand_penalty,
             central_pending,
             next_clicks: g.next_clicks,
+            start_loss: [g.corp.start_loss, g.runner.start_loss],
             turn: Turn::observe(g),
-            damage: Damage::observe(g),
+            runner: RunnerTurn::observe(g),
+            damage_window: state.damage_window,
+            first_trash: r.first_trash.as_ref().is_some_and(|(n, _)| *n == g.serial),
+            ice_rezzed: r.rezzed_ice.any(),
+            copies: Self::copies(g)?,
             actor,
         }))
     }
@@ -339,25 +473,34 @@ impl Continuation {
         copies: &BTreeMap<String, Source>,
     ) -> Option<()> {
         self.turn.restore(g);
-        self.damage.restore(g);
-        match &self.actor {
-            Actor::Corp(c) if v.side == Corp => c.progress.restore(g),
-            Actor::Runner(a) if v.side == Side::Runner => a.progress.restore(g),
-            _ => return None,
-        }
+        self.runner.restore(g);
         let t = &mut g.this_turn;
-        let r = &mut g.runner_state.this_turn;
+        let state = &mut g.runner_state;
+        let r = &mut state.this_turn;
         let serial = g.serial;
-        (g.turn_effects, g.runner_state.turn_effects) = effects(&v.runner.passage, serial);
-        g.last_runner.clone_from(&self.previous);
+        (g.turn_effects, state.turn_effects) = effects(&v.runner.passage, serial);
+        let stamp = |when: When| when.serial(serial);
+        g.failed_run = self.failed_run.map(stamp);
+        g.accessed_turn = self.accessed.map(stamp);
+        state.installed_resource = self.resource.map(stamp);
+        state.access_trash = self.access_trash.map(stamp);
+        g.advancement_blocked = self.advancement_blocked.map(stamp);
+        g.last_runner.clone_from(&self.last_runner);
+        state.last_corp_score = self.last_corp_score;
+        state.hand_penalty = self.hand_penalty;
+        state.next_turn_hand_penalty = self.next_turn_hand_penalty;
+        state.damage_window = self.damage_window;
         g.next_clicks = self.next_clicks;
+        [g.corp.start_loss, g.runner.start_loss] = self.start_loss;
         t.scored_points = v.corp.scored_this_turn.try_into().ok()?;
         t.trashed_corp = v.runner.passage.trashed_corp;
         r.suffered_net = v.corp.net_selection_used.then_some(serial);
         r.damage_attempts = v.damage_attempts;
         r.trashed_own = v.runner.passage.trashed_own.then_some(serial);
+        r.first_trash = self.first_trash.then(|| (serial, Vec::new()));
+        r.rezzed_ice.include_prior(self.ice_rezzed);
         match &self.actor {
-            Actor::Corp(c) => {
+            Actor::Corp(c) if v.side == Corp => {
                 // Costs already spent belong to each observing installation.
                 // An expired source cannot be rebound by a matching print.
                 let bind = |id: &String| Some(copies.get(id)?.handle);
@@ -377,32 +520,26 @@ impl Continuation {
                 if let Some(source) = &c.restricted_by {
                     t.distinct_action_from = Some(*copies.get(source)?);
                 }
+                // The HQ origin only governs a Corp click action. It
+                // expires before that action can occur on another turn.
                 t.installed_hq = v.corp.installed_hq;
             }
-            Actor::Runner(a) => {
-                t.ran.clone_from(&a.ran);
-                t.successful.clone_from(&a.successful);
-                t.breached.clone_from(&a.breached);
-                g.runner_state.installed_resource = a.resource.then_some(serial);
-                g.runner_state.access_trash = a.access_trash.then_some(serial);
-                r.first_trash = a.first_trash.then(|| (serial, Vec::new()));
-                for (event, id) in &a.copies {
-                    let uid = copies.get(id)?.uid;
-                    match event {
-                        Use::Rezzed => r.rezzed_ice.record(uid),
-                        Use::Passed => r.last_passed.push(uid),
-                        Use::Equipped => r.equipped.push(uid),
-                        Use::GainedVirus => r.gained_virus.push(uid),
-                        Use::Trashed => r.first_trash.as_mut()?.1.push(uid),
-                    }
-                }
-                r.rezzed_ice.include_prior(v.runner.passage.ice_rezzed);
+            Actor::Runner {
+                operation_access,
+                hardware_during_run,
+            } if v.side == Side::Runner => {
+                r.operation_access = operation_access.then_some(serial);
+                r.hardware_during_run = hardware_during_run.then_some(serial);
+                r.trashable_access = v.runner.trashable_access.then_some(serial);
                 if v.runner.passage.click_gains > 0 {
                     r.run_clicks = Some((serial, v.runner.passage.click_gains));
                 }
-                g.runner_state.lost_click_in_run =
-                    v.runner.passage.lost_click_in_run.then_some(serial);
+                state.lost_click_in_run = v.runner.passage.lost_click_in_run.then_some(serial);
             }
+            _ => return None,
+        }
+        for (event, id) in &self.copies {
+            event.restore(g, copies.get(id)?.uid)?;
         }
         Some(())
     }

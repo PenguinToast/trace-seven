@@ -270,7 +270,7 @@ impl Game {
         if self.heist.is_some() {
             adjustment += crate::heist::systems::advancement(self, p.uid);
         }
-        for m in self.local_modifiers(p, false) {
+        for m in self.local_modifiers(p, crate::Server::in_root) {
             if let cards::Modifier::AdvancementHere(n) = m {
                 adjustment += n;
             }
@@ -614,10 +614,7 @@ impl Game {
     /// were satisfied. Ignore progress, but honor all scoring restrictions.
     pub fn may_score_installed(&self, p: &Piece) -> bool {
         p.id.card().kind == Kind::Agenda
-            && self
-                .servers
-                .iter()
-                .any(|s| s.root.iter().any(|q| q.uid == p.uid))
+            && self.servers.iter().any(|s| s.has_installation(p.uid))
             && !self.scoring_blocked()
             && self.score_unlocked(p)
     }
@@ -688,9 +685,16 @@ impl Game {
     pub(crate) fn complete_score(&mut self, agenda: Source) -> Result<()> {
         // Losing a discount or overwriting the agenda can invalidate a
         // declaration. Never ask for its already-paid cost a second time.
-        if self.servers.iter().flat_map(|s| &s.root).any(|p| {
-            p.uid == agenda.uid && p.handle == agenda.handle && p.advancement >= self.requirement(p)
-        }) {
+        if self
+            .servers
+            .iter()
+            .flat_map(crate::Server::installations)
+            .any(|p| {
+                p.uid == agenda.uid
+                    && p.handle == agenda.handle
+                    && p.advancement >= self.requirement(p)
+            })
+        {
             self.finish_award(agenda.uid, Corp)?;
         }
         Ok(())

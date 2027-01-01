@@ -693,6 +693,34 @@ fn an_ice_class_declaration_is_public_and_cleared_when_the_program_returns() {
 }
 
 #[test]
+fn sipa_can_swap_a_passed_bioroid_with_hosted_ice_or_decline() {
+    let mut g = table();
+    let center = super::super::roots::remote(&mut g, "remote1", &[("awakening_center", true)])[0];
+    let hosted = crate::test_support::hosted_ice(&mut g, center, "viktor_1_0", false);
+    let outer = install(&mut g, "eli_1_0");
+    let program = install(&mut g, "corroder");
+    install(&mut g, "sipa");
+    encounter(&mut g, "hq");
+    g.apply(full(&g, program).unwrap()).unwrap();
+    pass(&mut g, Window::Movement);
+    let mut accepted = restore(&g);
+    let pick = Action::Runner(runner::Choice::Pick(hosted));
+    let decline = Action::Runner(runner::Choice::Pass);
+    assert!(g.actions().contains(&pick));
+    assert!(g.actions().contains(&decline));
+    g.apply(decline).unwrap();
+    accepted.apply(pick).unwrap();
+    for (state, protector, child) in [(&g, outer, hosted), (&accepted, hosted, outer)] {
+        let state = restore(state);
+        assert_eq!(state.server("hq").unwrap().ice[0].uid, protector);
+        assert_eq!(state.piece(child).unwrap().host, Some(center));
+        let r = active(&state).unwrap();
+        assert_eq!(r.position, 1);
+        assert!(r.has_passed_ice(outer) && !r.has_passed_ice(hosted));
+    }
+}
+
+#[test]
 fn first_fully_broken_outer_ice_can_be_swapped_before_movement() {
     let mut g = table();
     let inner = install(&mut g, "enigma");

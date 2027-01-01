@@ -1,6 +1,271 @@
 use super::*;
 
 #[test]
+fn a_corp_draw_on_the_runner_turn_consumes_the_first_draw_even_before_rez() {
+    for prior in [false, true] {
+        let (mut g, mut lists) = position(
+            Runner,
+            json!(["ice_wall", "ice_wall", "ice_wall"]),
+            json!([{"id":"remote1","root":[{"id":"daily_business_show","rezzed":!prior}]}]),
+            json!(["eden_shard"]),
+        );
+        if prior {
+            g.corp.deck.append(&mut g.corp.hand);
+            let event = &mut g.runner.hand[0];
+            lists[1].remove(&event.id);
+            event.id = id("fisk_investment_seminar").unwrap();
+            lists[1].insert(event.id, 1);
+            play(&mut g, "play", Some("fisk_investment_seminar"), None);
+            // Give the Corp its actual rez window before the next action.
+            assert_eq!(g.phase, Phase::Response);
+            pass(&mut g);
+            play(&mut g, "rez", Some("daily_business_show"), None);
+        }
+        let (_, _, mut branch) = sample(&mut g, &lists);
+        g.begin_recording();
+        for (path, game) in [("original", &mut g), ("sampled", &mut branch.game)] {
+            assert_eq!((game.corp.hand.len(), game.corp.deck.len()), (3, 2));
+            play(game, "ability", Some("eden_shard"), None);
+            assert!(game.rig.is_empty());
+            if prior {
+                assert_eq!(game.winner, None, "{path}");
+                assert_eq!((game.corp.hand.len(), game.corp.deck.len()), (5, 0));
+                assert!(!game.waiting_for_answer());
+            } else {
+                // A first draw would require three cards, before moving any.
+                assert_eq!(game.winner, Some(Runner));
+                assert_eq!((game.corp.hand.len(), game.corp.deck.len()), (3, 2));
+            }
+        }
+    }
+}
+
+#[test]
+fn failed_runs_and_card_access_expire_after_the_adjacent_turn() {
+    for previous in [false, true] {
+        let (mut g, mut lists) = position(Corp, json!([]), json!([]), json!([]));
+        // The sampled deal has its own serial. Neither aging a fact nor
+        // transporting its numeric serial works across extra turns.
+        g.turn = 3;
+        g.serial = 7;
+        let when = Some(g.serial - if previous { 1 } else { 2 });
+        g.failed_run = when;
+        g.accessed_turn = when;
+        lists[0].clear();
+        for (card, name) in g
+            .corp
+            .deck
+            .iter_mut()
+            .zip(["successful_demonstration", "trojan_horse"])
+        {
+            card.id = id(name).unwrap();
+            lists[0].insert(card.id, 1);
+        }
+        let (_, _, mut branch) = sample(&mut g, &lists);
+        for (path, game) in [("original", &mut g), ("sampled", &mut branch.game)] {
+            for _ in 0..2 {
+                play(game, "draw", None, None);
+            }
+            for _ in 0..4 {
+                if game.phase == Phase::Action {
+                    break;
+                }
+                if game.can_combine() {
+                    game.combine().unwrap();
+                } else {
+                    pass(game);
+                }
+            }
+            assert_eq!(game.phase, Phase::Action);
+            for name in ["successful_demonstration", "trojan_horse"] {
+                assert_eq!(
+                    observe(game)
+                        .offers
+                        .iter()
+                        .any(|a| a.kind == "play" && a.id == Some(id(name).unwrap())),
+                    previous,
+                    "{path} {name}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_runner_commitment_restricts_the_next_corp_turn_after_reopen() {
+    for blocked in [false, true] {
+        let (mut g, mut lists) = position(
+            Runner,
+            json!([]),
+            json!([{"id":"hq","ice":[{"id":"ice_wall","rezzed":true}]}]),
+            json!(["kati_jones"]),
+        );
+        if blocked {
+            let event = &mut g.runner.hand[0];
+            lists[1].remove(&event.id);
+            event.id = id("the_price_of_freedom").unwrap();
+            lists[1].insert(event.id, 1);
+            play(&mut g, "play", Some("the_price_of_freedom"), None);
+        } else {
+            play(&mut g, "credit", None, None);
+        }
+        let (_, _, mut branch) = sample(&mut g, &lists);
+        let mut reopened: Game = serde_json::from_slice(&serde_json::to_vec(&g).unwrap()).unwrap();
+        reopened
+            .bind("puzzle/world", g.formats.each_ref().map(String::as_str))
+            .unwrap();
+        assert_eq!(reopened.actions(), g.actions());
+        for game in [&mut g, &mut reopened, &mut branch.game] {
+            for _ in 0..2 {
+                play(game, "credit", None, None);
+            }
+            play(game, "end-turn", None, None);
+            let (v, _, b) = sample(game, &lists);
+            assert_eq!(v.side, Corp);
+            for board in [&v, &b.view] {
+                assert_eq!(board.offers.iter().any(|a| a.kind == "advance"), !blocked);
+            }
+            assert_eq!(game.corp.deck.len(), 1);
+        }
+    }
+}
+
+#[test]
+fn a_settled_daily_business_show_batch_cannot_reopen_or_disable_the_next_draw() {
+    let (mut g, lists) = position(
+        Corp,
+        json!([]),
+        json!([{"id":"remote1","root":[{"id":"daily_business_show","rezzed":true}]}]),
+        json!([]),
+    );
+    play(&mut g, "draw", None, None);
+    if g.waiting_for_answer() {
+        assert!(observe(&g).continuation.is_none());
+        play(&mut g, "select", Some("hedge_fund"), None);
+    }
+    let (_, _, mut branch) = sample(&mut g, &lists);
+    for game in [&mut g, &mut branch.game] {
+        assert_eq!((game.corp.hand.len(), game.corp.deck.len()), (1, 1));
+        play(game, "draw", None, None);
+        assert_eq!(game.winner, None);
+        assert_eq!((game.corp.hand.len(), game.corp.deck.len()), (2, 0));
+        assert!(!game.waiting_for_answer());
+    }
+}
+
+#[test]
+fn off_turn_choices_do_not_disclose_which_private_fact_holds() {
+    let (mut g, _) = position(Corp, json!([]), json!([]), json!([]));
+    g.combine().unwrap();
+    assert!(observe(&g).continuation.is_some());
+    g.accessed_turn = Some(g.serial);
+    let v = observe(&g);
+    assert!(v.continuation.is_none());
+    g.runner_state.this_turn.trashable_access = Some(g.serial);
+    assert!(v == observe(&g));
+
+    let (mut g, _) = position(Runner, json!([]), json!([]), json!([]));
+    g.combine().unwrap();
+    g.this_turn.installed_ice = true;
+    let v = observe(&g);
+    assert!(v.continuation.is_some());
+    g.this_turn.installed_hq = true;
+    assert!(v == observe(&g));
+}
+
+#[test]
+fn a_delayed_click_loss_waits_for_the_opponents_start() {
+    let (mut g, lists) = position(Corp, json!(["load_testing"]), json!([]), json!([]));
+    play(&mut g, "play", Some("load_testing"), None);
+    let (_, _, mut branch) = sample(&mut g, &lists);
+    for (path, game) in [("original", &mut g), ("sampled", &mut branch.game)] {
+        assert_eq!(game.corp.clicks, 2);
+        for _ in 0..2 {
+            play(game, "credit", None, None);
+        }
+        play(game, "end-turn", None, None);
+        let (v, _, _) = sample(game, &lists);
+        assert_eq!(v.side, Runner);
+        assert_eq!(v.runner.clicks, 3, "{path}");
+    }
+}
+
+#[test]
+fn a_scored_agenda_keeps_its_advance_and_turn_end_instructions() {
+    for advance in [false, true] {
+        let (mut g, lists) = position(
+            Corp,
+            json!([]),
+            json!([{"id":"remote1","root":[{"id":"viral_weaponization","installed":0,"counters":{"advancement": if advance {3} else {4}}}]}]),
+            json!([]),
+        );
+        g.corp.identity.id = id("issuaq_adaptics_sustaining_diversity").unwrap();
+        if advance {
+            play(&mut g, "advance", Some("viral_weaponization"), None);
+        }
+        let (_, _, mut branch) = sample(&mut g, &lists);
+        for (path, game) in [("original", &mut g), ("sampled", &mut branch.game)] {
+            play(game, "score", Some("viral_weaponization"), None);
+            let issuaq = Action::Select(game.corp.identity.uid);
+            if game.actions().contains(&issuaq) {
+                game.apply(issuaq).unwrap();
+            }
+            assert_eq!(game.corp.identity.power, i16::from(!advance), "{path}");
+            let (_, _, mut scored) = sample(game, &lists);
+            for next in [game, &mut scored.game] {
+                for _ in 0..next.corp.clicks {
+                    play(next, "credit", None, None);
+                }
+                play(next, "end-turn", None, None);
+                let (v, _, _) = sample(next, &lists);
+                assert_eq!(v.side, Runner);
+                assert_eq!(next.runner.hand.len(), 0, "{path}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_install_lock_outlasts_the_printed_reminder_without_showing_its_target() {
+    let (mut g, lists) = position(
+        Corp,
+        json!(["mushin_no_shin", "nico_campaign"]),
+        json!([]),
+        json!([]),
+    );
+    play(&mut g, "play", Some("mushin_no_shin"), None);
+    let (corp, _, _) = sample(&mut g, &lists);
+    assert_eq!(corp.restrictions.len(), 1);
+    for _ in 0..g.corp.clicks {
+        play(&mut g, "credit", None, None);
+    }
+    play(&mut g, "end-turn", None, None);
+    let (v, _, mut branch) = sample(&mut g, &lists);
+    assert_eq!(v.side, Runner);
+    for board in [&v, &branch.view] {
+        assert!(board.restrictions.is_empty());
+        assert!(board.servers.last().unwrap().root[0].id.is_none());
+    }
+    for game in [&mut g, &mut branch.game] {
+        play(game, "credit", None, None);
+        game.apply(Action::Continue).unwrap();
+        assert_eq!(game.side, Corp);
+        assert!(
+            !game
+                .actions()
+                .iter()
+                .any(|a| matches!(a, Action::Rez { .. }))
+        );
+        for _ in 0..game.runner.clicks {
+            play(game, "credit", None, None);
+        }
+        play(game, "end-turn", None, None);
+        let (corp, _, _) = sample(game, &lists);
+        assert!(corp.offers.iter().any(|a| a.kind == "rez"));
+    }
+}
+
+#[test]
 fn a_secret_campus_is_sampled_without_learning_the_corps_answer() {
     use trace7_rules::cards::Central::{Archives, Hq, Rd};
     let (mut g, lists) = position(Runner, json!([]), json!([]), json!([]));

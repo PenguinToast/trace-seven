@@ -17,7 +17,8 @@ import { fullArt } from '../cards/cardArt.ts'
 import { duration } from '../animationSpeed.ts'
 import { Glyph } from '../icons.tsx'
 import { richText } from '../richText.tsx'
-import { boardFlash, midX, midY, visibleBox } from './motionElements.ts'
+import { boardFlash, installedSelector, midX, midY, visibleBox } from './motionElements.ts'
+import { accessRoot } from './accessHistory.ts'
 import { beam } from './beam.ts'
 import { afterBoardScroll, appendEffect, prepareFlight, clearFlight } from './motionLifecycle.ts'
 import { accessSweep, linkHQ, pulseHQ } from './hqPulse.ts'
@@ -40,7 +41,7 @@ function currentAccess(v: View) {
   if (card?.id !== id) return
   const before = seen?.at(-2)
   const server = v.servers.find(s => s.id === card.from)
-  const root = server?.root.some(f => f.uid === v.focus?.uid)
+  const root = accessRoot(server, v.focus?.uid)
   return {
     ...card,
     aside: asideAccess(v),
@@ -57,7 +58,7 @@ function scan(card: Element, uid: string | undefined, from: string | undefined, 
   const server = from ? table.querySelector('[data-site="' + CSS.escape(from) + '"]') : undefined
   // Public access notices identify a server, never a particular hidden
   // slot. The Runner can also see the exact card in a server root.
-  const source = uid ? server?.querySelector('.roots [data-uid="' + CSS.escape(uid) + '"]') ??
+  const source = uid ? server?.querySelector('.roots ' + installedSelector(uid)) ??
     server?.querySelector('.node svg') : undefined
   const origin = choice ?? (server?.contains(card) ? undefined : visibleBox(source) ?? visibleBox(server?.querySelector('.sitename')))
   const target = visibleBox(card) ?? (pulse && card.getBoundingClientRect())

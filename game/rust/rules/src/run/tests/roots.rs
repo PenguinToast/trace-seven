@@ -126,6 +126,96 @@ fn remote_cost_is_paid_only_once_and_the_root_is_blank_through_rez_and_success()
 }
 
 #[test]
+fn light_the_fire_blanks_rez_credits_at_both_depths_of_the_root() {
+    for hosted in [true, false] {
+        let mut g = table();
+        let fire = install(&mut g, "light_the_fire");
+        let mut cards = vec![("ice_wall", false), ("mumba_temple", true)];
+        if hosted {
+            cards.push(("worlds_plaza", true));
+        }
+        let ids = remote(&mut g, "remote1", &cards);
+        let (ice, temple) = (ids[0], ids[1]);
+        g.corp.credits = 0;
+        let p = g.piece_mut(temple).unwrap();
+        p.credits = 2;
+        p.host = ids.get(2).copied();
+        assert_eq!(g.rez_funds(ice), 2);
+        activate(&mut g, fire);
+        choose_remote(&mut g);
+        let mut g = restore(&g);
+        assert_eq!(g.rez_funds(ice), 0);
+        pass(&mut g, Window::ApproachIce);
+        g.apply(Continue).unwrap();
+        let rez = g
+            .actions()
+            .into_iter()
+            .find(|a| matches!(a, Action::Rez { uid, .. } if *uid == ice));
+        assert!(rez.is_none());
+        assert_eq!(g.piece(temple).unwrap().credits, 2);
+    }
+}
+
+#[test]
+fn light_the_fire_directly_trashes_the_entire_root_including_a_hosted_asset() {
+    let mut g = table();
+    let source = install(&mut g, "light_the_fire");
+    // Store the parent first. Both are targeted and must independently
+    // pay Death and Taxes, even though host loss would look the same in Archives.
+    let ids = remote(
+        &mut g,
+        "remote1",
+        &[("worlds_plaza", true), ("mumba_temple", true)],
+    );
+    g.piece_mut(ids[1]).unwrap().host = Some(ids[0]);
+    let mut current = g.corp.deck.pop().unwrap();
+    current.id = id("death_and_taxes").unwrap();
+    let taxes = current.uid;
+    g.corp.resolving.push(current);
+    g.announce_current(Corp, taxes, false).unwrap();
+    activate(&mut g, source);
+    // First the activation cost trashes Light the Fire itself.
+    g.apply(Action::Answer(true)).unwrap();
+    choose_remote(&mut g);
+    let before = g.corp.credits;
+    for _ in 0..12 {
+        if g.prompt.is_some() {
+            break;
+        }
+        g.apply(Continue).unwrap();
+    }
+    for n in 1..=2 {
+        g = restore(&g);
+        assert_eq!(g.prompt.unwrap().source, taxes);
+        if n == 1 {
+            let order = g.actions();
+            assert_eq!(order.len(), 2);
+            assert!(
+                order
+                    .iter()
+                    .all(|a| g.ordered_instruction(a).is_some_and(|t| t.source == taxes))
+            );
+            for pick in order {
+                let mut branch = restore(&g);
+                branch.apply(pick).unwrap();
+                branch.apply(Action::Answer(false)).unwrap();
+                branch.apply(Action::Answer(true)).unwrap();
+                assert_eq!(branch.corp.credits, before + 1);
+                assert!(branch.run.is_none() && branch.prompt.is_none());
+            }
+            g.apply(g.actions().pop().unwrap()).unwrap();
+        }
+        g.apply(Action::Answer(true)).unwrap();
+        assert_eq!(g.corp.credits, before + n);
+    }
+    assert!(g.run.is_none() && g.prompt.is_none());
+    assert!(
+        ids.iter()
+            .all(|uid| g.corp.discard.iter().any(|p| p.uid == *uid))
+    );
+}
+
+#[test]
 fn root_suppression_moves_with_the_run_and_ends_with_it() {
     let mut g = table();
     let uid = install(&mut g, "light_the_fire");

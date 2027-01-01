@@ -21,8 +21,8 @@ pub struct TurnFacts {
     pub(crate) distinct_action_from: Option<Source>,
     #[serde(default, skip_serializing_if = "is_default")]
     pub installed_hq: bool,
-    /// Hosting consumes the first Corp installation even when the card
-    /// is not ice and never occupied a server slot.
+    /// Older turn snapshots only set this flag for a hosted installation.
+    /// New installations record the server in installed_roots instead.
     #[serde(default, skip_serializing_if = "is_default")]
     pub(crate) installed_hosted: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

@@ -202,7 +202,7 @@ impl crate::Server {
         ice == (incoming.id.card().kind == Kind::Ice)
             && fits(incoming, &self.id)
             && (ice
-                || self.root_cards().all(|p| {
+                || self.root_slots().all(|p| {
                     p.uid == incoming.uid
                         || outgoing.is_some_and(|slot| p.uid == self.at(slot).uid)
                         || !Replacement::required(incoming.id.card(), p.id.card())
@@ -216,12 +216,8 @@ impl Replacement {
             || (incoming.has_subtype("region") && current.has_subtype("region"))
     }
 
-    fn row<'a>(&self, g: &'a Game) -> Result<&'a [Piece]> {
-        if self.host.is_some() {
-            return Ok(&[]);
-        }
-        g.installation_row(self.uid, &self.server)
-            .ok_or("Missing reserved installation")
+    fn protectors<'a>(&self, g: &'a Game) -> Result<&'a [Piece]> {
+        Ok(&g.server(&self.server).ok_or("Missing reserved server")?.ice)
     }
 
     /// A bulk choice is made against the original set of offers. Mandatory
@@ -280,10 +276,13 @@ impl Replacement {
 
     fn alternatives<'a>(&'a self, g: &'a Game) -> Result<impl Iterator<Item = &'a Piece>> {
         let incoming = g.piece(self.uid).ok_or("Unknown install")?.id;
+        let row = g
+            .installation_row(self.uid, &self.server)
+            .ok_or("Missing reserved installation")?;
         Ok(g.corp_replacements(
             incoming,
             &self.server,
-            self.row(g)?,
+            row.filter(|_| self.host.is_none()),
             &self.selected,
             self.cost(),
         ))
@@ -307,7 +306,7 @@ impl Replacement {
             && g.piece(self.uid)
                 .is_some_and(|p| p.id.card().kind == Kind::Ice)
         {
-            let quote = g.ice_price(&self.server, self.price, self.row(g)?.len());
+            let quote = g.ice_price(&self.server, self.price, self.protectors(g)?.len());
             quote.after(self.selected.len())
         } else {
             self.undiscounted()
@@ -385,9 +384,11 @@ impl Replacement {
         if self.selected.is_empty() {
             return Ok(None);
         }
-        let ice = self.row(g)?;
         if let Some(i) = self.inward {
-            let before = ice.get(..i).ok_or("Invalid inward position")?;
+            let before = self
+                .protectors(g)?
+                .get(..i)
+                .ok_or("Invalid inward position")?;
             self.inward = Some(
                 before
                     .iter()
@@ -421,7 +422,7 @@ impl Replacement {
                 .is_some_and(|p| p.id.card().kind == Kind::Ice)
             && !g.free_ice_install()
         {
-            self.row(g)?.len() as i16
+            self.protectors(g)?.len() as i16
         } else {
             0
         };
@@ -458,16 +459,13 @@ impl Replacement {
         let site = g
             .server_mut(&self.server)
             .ok_or("Missing reserved server")?;
-        if p.id.card().kind == Kind::Ice && p.host.is_none() {
-            let i = position.unwrap_or(site.ice.len());
+        if let Some(i) = position {
             site.ice.insert(i, p);
-            if position.is_some()
-                && let Some(r) = &mut g.run
-            {
+            if let Some(r) = &mut g.run {
                 r.ice_inserted_at(&self.server, i);
             }
         } else {
-            site.root.push(p);
+            site.store_installation(p);
         }
         g.phase = self.resume;
         g.side = self.side;
@@ -538,8 +536,7 @@ impl Placement {
     ) -> Result<()> {
         g.during_event(receipt, |g| {
             if g.run.as_ref().is_some_and(|r| r.breaching(&self.server))
-                && g.piece(self.uid)
-                    .is_some_and(|p| p.host.is_none() && p.id.card().kind != Kind::Ice)
+                && g.server(&self.server).is_some_and(|s| s.in_root(self.uid))
             {
                 let effect = Effect::Corp(cards::CorpEffect::SelectCards(match entry {
                     BreachEntry::New => cards::Selection::IncludeInBreach,
@@ -558,29 +555,30 @@ impl Placement {
     /// occurrence. Collect observers after placement, before resolving any
     /// of them, so the same copy and event parent survive an interruption.
     fn installation_window(&self, g: &mut Game) -> Result<()> {
-        use crate::{state::Slot, triggers::CorpInstruction};
+        use crate::triggers::CorpInstruction;
         use Event::*;
         let subject = Some(self.uid);
         let ice = g
             .piece(self.uid)
             .is_some_and(|p| p.id.card().kind == Kind::Ice);
-        // Hosted cards count as installations, including ice. Only direct
-        // slots can consume a root or protecting-server occurrence.
-        let slot = g.server(&self.server).and_then(|s| s.slot(self.uid));
-        let root = matches!(slot, Some(Slot::Root(_)));
-        let remote = slot.is_some() && !run::central(&self.server);
+        // A hosted installation enters the root through its host. Ice is
+        // still ice there, but only the protecting row fires IceInstalledHere.
+        let site = g
+            .server(&self.server)
+            .ok_or("Missing installation server")?;
+        let root = site.in_root(self.uid);
+        let remote = !run::central(&self.server);
         let first_root = root && g.this_turn.installed_roots.is_empty();
         let first = !g.corp_installed_this_turn();
-        g.this_turn.installed_ice |= ice;
-        g.this_turn.installed_hosted |= slot.is_none();
-        let local = match slot {
-            Some(Slot::Protecting(_)) => Some(IceInstalledHere),
-            Some(Slot::Root(_)) if !g.this_turn.installed_roots.contains(&self.server) => {
-                g.this_turn.installed_roots.push(self.server.clone());
-                Some(FirstRootInstallHere)
-            }
-            _ => None,
+        let local = if site.protects(self.uid) {
+            Some(IceInstalledHere)
+        } else if root && !g.this_turn.installed_roots.contains(&self.server) {
+            g.this_turn.installed_roots.push(self.server.clone());
+            Some(FirstRootInstallHere)
+        } else {
+            None
         };
+        g.this_turn.installed_ice |= ice;
 
         let mut corp = Vec::new();
         if first && g.matches_subject(&g.corp.identity, FirstCorpInstall, subject) {
@@ -615,8 +613,7 @@ impl Placement {
             && let Some(site) = g.server(&self.server)
         {
             corp.extend(
-                site.root
-                    .iter()
+                site.non_ice()
                     .filter(|p| p.rezzed && g.matches_subject(p, event, subject))
                     .map(|p| CorpInstruction::new(p.uid, event)),
             );
@@ -792,8 +789,7 @@ impl Game {
     pub fn install_host(&self, key: &str) -> Option<(&Piece, &str)> {
         let handle = key.strip_prefix("host/")?;
         self.servers.iter().find_map(|s| {
-            s.root
-                .iter()
+            s.non_ice()
                 .find(|p| p.rezzed && self.handle(p) == handle)
                 .map(|p| (p, s.id.as_str()))
         })
@@ -860,7 +856,7 @@ impl Game {
             .then_some(&self.servers)
             .into_iter()
             .flatten()
-            .flat_map(|s| &s.root)
+            .flat_map(crate::Server::non_ice)
             .filter(move |host| self.accepts_install(host, p))
             .map(move |host| (Cow::Owned(format!("host/{}", self.handle(host))), 0));
         sites.chain(hosts).chain(
@@ -880,7 +876,7 @@ impl Game {
         if card.id.card().kind == Kind::Ice {
             site.ice.iter().all(|p| self.immune_to_trash(p))
         } else {
-            site.root_cards().next().is_none()
+            site.root_slots().next().is_none()
         }
     }
 
@@ -929,7 +925,7 @@ impl Game {
         };
         if card.card().kind != Kind::Ice {
             let conflicts = site
-                .root_cards()
+                .root_slots()
                 .filter(|p| Replacement::required(card.card(), p.id.card()))
                 .map(|p| p.uid)
                 .collect::<Vec<_>>();
@@ -1044,7 +1040,7 @@ impl Game {
         let mut selected = Vec::new();
         if host.is_none() && incoming.kind != Kind::Ice {
             selected.extend(
-                site.root_cards()
+                site.root_slots()
                     .filter(|p| Replacement::required(incoming, p.id.card()))
                     .map(|p| p.uid),
             );
@@ -1080,15 +1076,15 @@ impl Game {
     pub(crate) fn corp_replacements<'a>(
         &'a self,
         incoming: PrintId,
-        server: &'a str,
-        row: &'a [Piece],
-        selected: &'a [Uid],
+        server: &str,
+        row: impl Iterator<Item = &'a Piece>,
+        selected: &[Uid],
         price: i16,
     ) -> impl Iterator<Item = &'a Piece> {
         let check_funds = price > self.corp.credits && incoming.card().kind != Kind::Ice;
         let mut removed = Vec::new();
-        row.iter().filter(move |p| {
-            if p.host.is_some() || self.immune_to_trash(p) || selected.contains(&p.uid) {
+        row.filter(move |p| {
+            if self.immune_to_trash(p) || selected.contains(&p.uid) {
                 return false;
             }
             if !check_funds {

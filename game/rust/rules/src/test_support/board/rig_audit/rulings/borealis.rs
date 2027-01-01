@@ -142,34 +142,51 @@ fn stack_trash_draws_before_the_trashed_card_is_shuffled_back_but_discard_does_n
 
 // Borealis:137
 #[test]
-fn the_burning_root_suppresses_uninstall_reactions_and_removes_the_hosted_copy_in_the_same_batch() {
+fn the_burning_root_blanks_and_trashes_luana_directly_or_on_recstudio() {
     ruling!(light_the_fire_luana);
-    let mut b = fixture(Runner);
-    let host = live(&mut b, "luana_campos", "new");
-    let server = site(&b, host);
-    edit(&mut b, host).publicity = 2;
-    let grid = live(&mut b, "manegarm_skunkworks", &server);
-    edit(&mut b, grid).host = Some(host);
-    let source = put(&mut b, "light_the_fire");
-    hand(&mut b, "sure_gamble");
-    ability(&mut b, source);
-    let mut batch = false;
-    until(&mut b, &[Site(&server)], |b| {
-        let mut seen = Vec::new();
-        for e in &b.game.activity().events {
-            if let Occurrence::Trash { card, by, .. } = &e.fact
-                && (card.uid == grid || card.uid == host)
-            {
-                assert_eq!(*by, Some(Runner));
-                seen.push(card.uid);
+    for hosted in [false, true] {
+        let mut b = fixture(Runner);
+        let root = live(
+            &mut b,
+            if hosted {
+                "full_immersion_recstudio"
+            } else {
+                "luana_campos"
+            },
+            "new",
+        );
+        let server = site(&b, root);
+        let luana = if hosted {
+            let dest = format!("host/{}", b.game.uid(root));
+            live(&mut b, "luana_campos", &dest)
+        } else {
+            root
+        };
+        edit(&mut b, luana).publicity = 2;
+        let grid = live(&mut b, "manegarm_skunkworks", &server);
+        let source = put(&mut b, "light_the_fire");
+        hand(&mut b, "sure_gamble");
+        ability(&mut b, source);
+        let mut batch = false;
+        until(&mut b, &[Site(&server)], |b| {
+            let mut seen = Vec::new();
+            for e in &b.game.activity().events {
+                if let Occurrence::Trash { card, by, .. } = &e.fact
+                    && [grid, root, luana].contains(&card.uid)
+                {
+                    assert_eq!(*by, Some(Runner));
+                    seen.push(card.uid);
+                }
             }
+            batch |= seen.contains(&grid) && seen.contains(&root) && seen.contains(&luana);
+            done(b)
+        });
+        assert_eq!(b.game.bad_pub, 0);
+        for uid in [root, grid, luana] {
+            assert!(has(&b.game.corp.discard, uid));
         }
-        batch |= seen.len() == 2;
-        done(b)
-    });
-    assert_eq!(b.game.bad_pub, 0);
-    assert!(has(&b.game.corp.discard, grid));
-    assert!(batch);
+        assert!(batch);
+    }
 }
 
 // Borealis:151

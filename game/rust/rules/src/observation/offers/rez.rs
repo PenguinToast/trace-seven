@@ -77,9 +77,7 @@ impl Board<'_> {
         let Some(r) = g.run.as_ref().filter(|_| g.phase == Phase::Run) else {
             return terms;
         };
-        let here = g
-            .server(&r.server)
-            .is_some_and(|s| s.root.iter().any(|q| q.uid == p.uid));
+        let here = g.server(&r.server).is_some_and(|s| s.in_root(p.uid));
         if r.phase == Window::ApproachIce
             && let Some(ice) = r.ice.and_then(|uid| g.piece(uid))
         {

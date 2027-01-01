@@ -138,7 +138,7 @@ pub(super) fn prefixes<'a>(
     let initial = g
         .servers
         .iter()
-        .flat_map(|site| &site.root)
+        .flat_map(crate::Server::non_ice)
         .filter(move |p| p.rezzed && !g.prefix_order.contains(&p.uid));
     let borrowed = g.run.iter().flat_map(move |run| {
         run.run_effects()

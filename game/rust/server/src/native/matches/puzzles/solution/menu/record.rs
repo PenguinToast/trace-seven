@@ -283,7 +283,7 @@ impl Menu<'_> {
         match &step.command {
             Pay { .. } | Bid { .. } => step.credits = Some(o.amount?.try_into().ok()?),
             _ => {
-                let price = self.selection_price(i, &step.command)?;
+                let price = self.recording_price(i, &step.command, super::WRITE_COMMITMENTS)?;
                 step.credits = price.credits;
                 step.clicks = price.clicks;
             }
