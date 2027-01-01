@@ -146,16 +146,15 @@ impl Seat<'_> {
                     }
                 }
                 // An income that takes the first tag can buy one
-                // connection out of its proceeds. The paid card is
-                // no longer available as a damage buffer.
+                // connection out of its proceeds. Keep the resulting grip.
                 if q.tags == -1 && r.tags == 0 && installed.is_none() {
                     let purchase = self.with_rig(after, &consumed, None, |next| {
                         next.first_tag_purchase(after.cash, after.clicks, after.grip)
-                            .filter(|(_, q)| q.value > 0)
-                            .map(|(p, q)| (p.clone(), q))
+                            .filter(|(_, q, _)| q.value > 0)
+                            .map(|(p, q, grip)| (p.clone(), q, grip))
                     });
-                    if let Some((tool, quote)) = purchase {
-                        after.grip -= 1;
+                    if let Some((tool, quote, grip)) = purchase {
+                        after.grip = grip;
                         after.cash -= quote.price;
                         payment_history = Some(quote.paid);
                         installed = Some(tool);

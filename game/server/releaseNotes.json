@@ -3090,5 +3090,13 @@
       "If you gain another breach while one is in progress, the current breach now finishes first.",
       "If an effect prevents a successful run, you no longer get extra accesses or follow-up breaches that require success."
     ]
+  },
+  {
+    "id": "run-installs-from-bling",
+    "title": "Run installs from Bling",
+    "changes": [
+      "Smart timing now pauses for Arissana when you can install a program from Bling, even with an empty grip.",
+      "The Hard Runner can now choose to host cards on Bling and considers installing hosted programs during runs."
+    ]
   }
 ]

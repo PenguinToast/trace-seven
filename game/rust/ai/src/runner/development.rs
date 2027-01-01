@@ -449,7 +449,7 @@ impl Seat<'_> {
             .map(|(p, _)| p)
     }
 
-    /// The trigger presents its legal grip installs and decline together.
+    /// The trigger presents its legal installs and decline together.
     /// A saved click is valuable only if the remaining run is still funded.
     fn run_install(&self) -> Option<usize> {
         use trace7_rules::cards::{Event, effects, selection::GripInstall};
@@ -494,25 +494,20 @@ impl Seat<'_> {
                 clicks: tax.clicks,
             });
         for (i, o) in v.offers.iter().enumerate() {
-            if o.pick_purpose != Some(PickPurpose::Install)
-                || o.play_warning
-                || !self.hand.iter().any(|p| Some(&p.uid) == o.card.as_ref())
-            {
+            let Some(change) = self.offered_install(o) else {
                 continue;
-            }
-            let Some(id) = o.id else { continue };
+            };
+            let id = change.id;
             let Some(InstallQuote {
                 value: score,
                 price,
                 paid,
-            }) = self.discounted_quote(id, discount, 0, false)
+            }) = self.discounted_move(change, discount, 0, false)
             else {
                 continue;
             };
             let card = id.card();
-            let mut grip = self.hand.len() as i64 - 1;
-            let damage = self.install_damage(id);
-            grip -= damage;
+            let mut grip = i64::from(change.grip());
             if grip < 0 {
                 continue;
             }
@@ -530,7 +525,6 @@ impl Seat<'_> {
                 0
             };
             grip += draw;
-            let change = self.grip_install(id);
             let incoming = change.program(site);
             let accounts = self.funded_accounts(site, Some(&incoming), None, &paid);
             let mut funds = allocation::RouteFunds::new(
@@ -1532,14 +1526,23 @@ impl Seat<'_> {
         fee: i64,
         charge: bool,
     ) -> Option<InstallQuote> {
-        let quote = self.install_quote(id, InstallFrom::Standard(discount.into()), fee, None)?;
+        self.discounted_move(self.new_install(id), discount, fee, charge)
+    }
+
+    fn discounted_move(
+        &self,
+        change: InstallMove<'_>,
+        discount: i16,
+        fee: i64,
+        charge: bool,
+    ) -> Option<InstallQuote> {
+        let id = change.id;
+        let quote = self.install_quote(change, discount, fee)?;
         let charged = charge && definition(id)?.install_power().is_some_and(|n| n > 0);
         // An event consumes another grip card. Only buy a useful
         // installation, and prefer the event when it saves real money.
         let value = if quote.value > 0 {
-            let full = self
-                .install_price(id, InstallFrom::Standard(0), None, None)?
-                .0;
+            let full = change.price(0, None)?.0;
             quote.value + 6 * (full - quote.price + i64::from(charged)) - 4
         } else {
             quote.value
@@ -1551,15 +1554,14 @@ impl Seat<'_> {
     /// this card to grip still leaves an installation to pay for.
     pub(super) fn install_quote(
         &self,
-        id: PrintId,
-        from: InstallFrom,
+        change: InstallMove<'_>,
+        discount: i16,
         fee: i64,
-        previous: Option<&crate::accounts::InstallSpend>,
     ) -> Option<InstallQuote> {
-        if id.card().kind == Kind::Program && self.new_install(id).space() < 0 {
+        if change.id.card().kind == Kind::Program && change.space() < 0 {
             return None;
         }
-        self.runner_install_value(id, from, fee, previous)
+        self.runner_install_value(change.id, change.source(discount.into()), fee, None)
     }
 
     /// Does the new copy add to this rig without giving up another tool?
@@ -1575,15 +1577,15 @@ impl Seat<'_> {
     }
 
     /// Previewing a successful-run reward must not recursively plan another
-    /// run. Only score the purchase once the actual grip choices arrive.
+    /// run. Only score the purchase once the actual choices arrive.
     pub(crate) fn reward_install_price(
         &self,
-        id: PrintId,
+        change: InstallMove<'_>,
         discount: i16,
     ) -> Option<(i64, crate::accounts::InstallSpend)> {
-        let change = self.grip_install(id);
+        let id = change.id;
         if !self.adds_to_rig(id, definition(id)?)
-            || self.install_damage(id) >= self.hand.len() as i64
+            || change.grip() < 0
             || id.card().kind == Kind::Program && change.space() < 0
         {
             return None;
@@ -1594,7 +1596,7 @@ impl Seat<'_> {
     }
 
     /// A mode commits to an install, not to a particular card. Rank the
-    /// offered grip copies again after any draws or intervening effects.
+    /// offered copies again after any draws or intervening effects.
     pub(crate) fn run_reward_install(&self, a: &Offer) -> Option<i64> {
         use trace7_rules::cards::modes::Reward;
         let menu = Self::success_menu(self.view.focus.as_ref()?.id)?;
@@ -1602,12 +1604,9 @@ impl Seat<'_> {
             Reward::Install { discount } => Some(discount),
             _ => None,
         })?;
-        let id = self
-            .hand
-            .iter()
-            .find(|p| Some(&p.uid) == a.card.as_ref())?
-            .id?;
-        let Some((price, paid)) = self.reward_install_price(id, discount) else {
+        let change = self.offered_install(a)?;
+        let id = change.id;
+        let Some((price, paid)) = self.reward_install_price(change, discount) else {
             // A mandatory picker can outlive every useful target.
             return Some(-self.install_damage(id));
         };
@@ -2105,11 +2104,10 @@ impl Seat<'_> {
     }
 
     /// The purchase can fire before a run as well as in a breach
-    /// replacement. Use only spare pool credits and charge the grip
-    /// before reserving the clear.
+    /// replacement. Reserve the clear using the grip left by that copy.
     pub(super) fn first_tag_install_bid(&self, cash: i64, clicks: i64, grip: i64) -> i64 {
         self.first_tag_purchase(cash, clicks, grip)
-            .map_or(0, |(_, quote)| quote.value)
+            .map_or(0, |(_, quote, _)| quote.value)
     }
 
     pub(super) fn first_tag_purchase(
@@ -2117,20 +2115,23 @@ impl Seat<'_> {
         cash: i64,
         clicks: i64,
         grip: i64,
-    ) -> Option<(&Seen, InstallQuote)> {
-        if self.view.runner.tagged() || grip <= 0 {
+    ) -> Option<(&Seen, InstallQuote, i64)> {
+        if self.view.runner.tagged() {
             return None;
         }
         let discount = self.first_tag_discount()?;
-        let bank = self.tag_install_bank(cash, clicks, grip - 1, 1);
-        self.hand
-            .iter()
-            .filter_map(|p| {
-                let quote = self.connection_quote(p.id?, discount, bank)?;
-                (!self.response_risk(grip - 1, cash - quote.price, self.steal_threat()))
-                    .then_some((p, quote))
+        self.grip_install_candidates()
+            .filter_map(|(p, change)| {
+                let left = grip - i64::from(change.uses_grip());
+                if left < 0 {
+                    return None;
+                }
+                let bank = self.tag_install_bank(cash, clicks, left, 1);
+                let quote = self.connection_quote(change.id, discount, bank)?;
+                (!self.response_risk(left, cash - quote.price, self.steal_threat()))
+                    .then_some((p, quote, left))
             })
-            .max_by_key(|(_, quote)| quote.value)
+            .max_by_key(|(_, quote, _)| quote.value)
     }
 
     pub(super) fn first_tag_discount(&self) -> Option<i16> {

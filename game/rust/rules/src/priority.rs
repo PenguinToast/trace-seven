@@ -724,11 +724,10 @@ impl RunnerTiming for Game {
     }
 
     fn grip_install_window(&self, window: PaidWindow) -> bool {
-        !self.runner.hand.is_empty()
-            && self.run.as_ref().is_some_and(|r| {
-                matches!(window, PaidWindow::ApproachIce | PaidWindow::ApproachServer)
-                    || (!r.successful && self.server(&r.server).is_none())
-            })
+        self.run.as_ref().is_some_and(|r| {
+            matches!(window, PaidWindow::ApproachIce | PaidWindow::ApproachServer)
+                || (!r.successful && self.server(&r.server).is_none())
+        })
     }
 
     fn hidden_install_window(&self, window: PaidWindow) -> bool {

@@ -751,6 +751,15 @@ impl Branch {
         matches!(self.payment, Payment::Ordinary) && self.price.affordable(0, 0, 0)
     }
 
+    /// Declining an optional instruction costs nothing and does nothing.
+    /// A branch without a list of instructions can still have an immediate
+    /// effect, such as revealing a card or marking an activation used.
+    pub fn is_free_pass(&self) -> bool {
+        self.is_free()
+            && (matches!(self.body, Body::Pass)
+                || matches!(&self.body, Body::Instructions(steps) if steps.is_empty()))
+    }
+
     pub(crate) fn reveal_then(effects: &'static [Effect]) -> Self {
         Self::with_body(
             Label::Answer,

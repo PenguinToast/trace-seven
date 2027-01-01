@@ -157,6 +157,217 @@ fn passing_the_first_ice_buys_the_breaker_for_the_inner_ice() {
     assert!(!p.game.successful.is_empty());
 }
 
+fn hold_top(p: &mut Pilot) {
+    let mut held = p.game.runner.deck.remove(0);
+    held.host = Some(p.game.rig[0].uid);
+    held.faceup = true;
+    p.game.hosted.push(held);
+}
+
+#[test]
+fn bling_supplies_a_free_card_only_when_there_is_time_to_use_it() {
+    for (clicks, deck, take) in [(1, 2, false), (2, 1, false), (2, 2, true)] {
+        let mut p = access_position(json!({
+            "clicks":clicks, "runner":{"hand":["bookmark"],"deck":["sure_gamble"]},
+            "rig":["bling"]
+        }));
+        p.game.runner.deck.truncate(deck);
+        p.choose(|a| a.kind == "play" && a.id == Some(print("bookmark")));
+        settle(&mut p);
+        assert_eq!(p.game.hosted.len(), usize::from(take));
+        assert!(p.game.runner.hand.is_empty());
+        if take {
+            p.choose(|a| a.kind == "play" && a.id == Some(print("sure_gamble")));
+            settle(&mut p);
+            assert!(p.game.hosted.is_empty());
+        }
+    }
+}
+
+#[test]
+fn bling_supplies_the_breaker_after_the_first_ice_without_a_grip_card() {
+    // One to pass Ice Wall, three for the discounted decoder and one
+    // per remaining row. Enigma's click loss still matters on this run.
+    for (inner, cash, buy) in [
+        ("quandary", 4, false),
+        ("quandary", 5, true),
+        ("enigma", 5, false),
+        ("enigma", 6, true),
+    ] {
+        let mut p = access_position(json!({
+            "runner":{"identity":"khan_savvy_skiptracer","credits":cash,
+                      "hand":[],"deck":["gordian_blade"]},
+            "rig":["bling","corroder"],
+            "servers":[{"id":"rd","ice":[inner,"ice_wall"]}]
+        }));
+        hold_top(&mut p);
+        inspect(&p, |s| {
+            let rows = s.breaks_needed(&s.server("rd").ice[0]);
+            assert_eq!(rows, if inner == "enigma" { 2 } else { 1 });
+        });
+        attack(&mut p, "rd");
+        assert_eq!(piece(&p, "gordian_blade"), buy, "{inner} at {cash}");
+        assert_eq!(!p.game.successful.is_empty(), buy, "{inner} at {cash}");
+        assert!(p.game.runner.hand.is_empty());
+    }
+}
+
+#[test]
+fn bling_supplies_a_first_tag_connection_without_spending_the_last_cover_card() {
+    for size in [3, 4] {
+        let mut hand = vec!["sure_gamble"; size - 1];
+        hand.push("eru_ayase_pessoa");
+        let mut p = access_position(json!({
+            "clicks":1, "corp":{"credits":8,"hand":["end_of_the_line"]},
+            "runner":{"identity":"sebastiao_souza_pessoa_activist_organizer",
+                     "credits":3,"hand":hand,"deck":["eru_ayase_pessoa"]},
+            "rig":["bling","friend_of_a_friend"]
+        }));
+        hold_top(&mut p);
+        let held = p.game.hosted[0].uid;
+        p.opponent = list(json!({"end_of_the_line":1}));
+        let safe = size == 4;
+        let bid = inspect(&p, |s| s.first_tag_install_bid(3, 0, size as i64));
+        assert_eq!(bid > 0, safe);
+        p.choose(|a| a.ability_mode == Some("take-tag"));
+        settle(&mut p);
+        assert_eq!(p.game.rig.iter().any(|p| p.uid == held), safe);
+        assert_eq!(p.game.runner.hand.len(), size);
+    }
+}
+
+#[test]
+fn bling_supplies_a_connection_but_ordinary_storage_does_not() {
+    for host in ["bling", "the_supplier"] {
+        let mut p = access_position(json!({
+            "runner":{"identity":"sebastiao_souza_pessoa_activist_organizer",
+                      "credits":3,"hand":[],"deck":["eru_ayase_pessoa"]},
+            "rig":[host,"friend_of_a_friend"]
+        }));
+        hold_top(&mut p);
+        p.opponent = list(json!({"hedge_fund":8}));
+        let bid = inspect(&p, |s| s.first_tag_install_bid(3, 1, 0));
+        assert_eq!(bid > 0, host == "bling");
+        p.choose(|a| a.ability_mode == Some("take-tag"));
+        settle(&mut p);
+        assert_eq!(piece(&p, "eru_ayase_pessoa"), host == "bling");
+        assert!(p.game.runner.hand.is_empty());
+    }
+}
+
+#[test]
+fn bling_supplies_a_run_reward_but_cannot_absorb_install_damage() {
+    for (name, safe) in [("carmen", true), ("wake_implant_v2a_jrj", false)] {
+        let mut p = access_position(json!({
+            "runner":{"hand":["bahia_bands"],"deck":[name]},
+            "rig":["bling"]
+        }));
+        hold_top(&mut p);
+        p.game.runner.deck.clear();
+        p.game.runner.tags = 1;
+        p.choose(|a| a.kind == "play" && a.id == Some(print("bahia_bands")));
+        p.choose(|a| a.mode.as_deref() == Some("archives"));
+        settle(&mut p);
+        assert_eq!(p.game.runner.tags, 0);
+        assert!(p.game.winner.is_none());
+        assert_eq!(piece(&p, name), safe);
+    }
+}
+
+#[test]
+fn bling_supplies_the_mid_run_trojan_even_with_an_empty_grip() {
+    let mut p = access_position(json!({
+        "runner":{"identity":"arissana_rocha_nahu_street_artist","credits":2,"hand":[],"deck":["botulus"]},
+        "corp":{"credits":0,"deck":["project_atlas"]},
+        "rig":["bling"],
+        "servers":[{"id":"rd","ice":[{"id":"ice_wall","rezzed":true}]}]
+    }));
+    hold_top(&mut p);
+    p.opponent = list(json!({"project_atlas":1,"hedge_fund":8,"ice_wall":1}));
+    attack(&mut p, "rd");
+    assert!(piece(&p, "botulus"));
+    assert_eq!(p.game.runner.points, 2);
+    assert_eq!(p.game.runner.credits, 0);
+}
+
+#[test]
+fn bling_supplies_an_emergency_breaker_only_with_enough_for_the_activation_and_break() {
+    for cash in [4, 5] {
+        let mut p = access_position(json!({
+            "clicks":1, "runner":{"credits":cash,"hand":[],"deck":["corroder"]},
+            "rig":["bling","savoir_faire"],
+            "servers":[{"id":"rd","ice":["ice_wall"]}]
+        }));
+        hold_top(&mut p);
+        attack(&mut p, "rd");
+        assert_eq!(piece(&p, "corroder"), cash == 5);
+        assert_eq!(!p.game.successful.is_empty(), cash == 5);
+    }
+}
+
+#[test]
+fn bling_supplies_an_install_without_borrowing_a_different_hosts_discount() {
+    let mut p = access_position(json!({
+        "clicks":1, "runner":{"credits":6,"hand":["corroder"],"deck":["snowball"]},
+        "rig":["bling","savoir_faire",{"id":"street_peddler","hosted":["snowball","sure_gamble","sure_gamble"]}],
+        "servers":[{"id":"rd","ice":["ice_wall"]}]
+    }));
+    for stored in &mut p.game.hosted {
+        stored.faceup = false;
+    }
+    hold_top(&mut p);
+    p.choose(|a| a.kind == "run" && a.server.as_deref() == Some("rd"));
+    for _ in 0..20 {
+        if p.game.side == Runner && p.observe().phase == "encounter-ice" {
+            break;
+        }
+        p.pass();
+    }
+    p.choose(|a| a.kind == "ability" && a.id == Some(print("savoir_faire")));
+    let view = p.observe();
+    // Savoir-faire can buy Snowball on Bling, but not also pay for
+    // its break. Only the copy still on Street Peddler costs three.
+    assert!(view.offers.iter().any(|a| a.id == Some(print("snowball"))));
+    assert!(
+        view.rig
+            .iter()
+            .any(|p| p.stored.contains(&(print("snowball"), 3)))
+    );
+    assert_eq!(p.step().id, Some(print("corroder")));
+    settle(&mut p);
+    assert!(!p.game.successful.is_empty());
+}
+
+#[test]
+fn bling_supplies_either_half_of_a_discounted_purchase() {
+    for (hand, held) in [
+        ("career_fair", "earthrise_hotel"),
+        ("earthrise_hotel", "career_fair"),
+    ] {
+        let mut p = access_position(json!({
+            "clicks":3, "runner":{"credits":9,"hand":[hand],"deck":[held]},
+            "rig":["bling"]
+        }));
+        hold_top(&mut p);
+        p.opponent = list(json!({"hedge_fund":8}));
+        inspect(&p, |s| {
+            let event = s
+                .view
+                .offers
+                .iter()
+                .find(|a| a.id == Some(print("career_fair")))
+                .unwrap();
+            let (i, _) = s.via_discount(rules(event).unwrap(), Some(event)).unwrap();
+            assert_eq!(s.view.offers[i].id, Some(print("earthrise_hotel")));
+        });
+        p.choose(|a| a.id == Some(print("career_fair")));
+        settle(&mut p);
+        assert!(piece(&p, "earthrise_hotel"));
+        assert!(p.game.runner.hand.is_empty());
+        assert_eq!(p.game.runner.credits, 8);
+    }
+}
+
 #[test]
 fn collect_new_own_turn_income_after_discard_before_passing() {
     let mut p = access_position(json!({

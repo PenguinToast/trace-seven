@@ -1,7 +1,7 @@
 use super::*;
 use crate::{corp_extra::orders, runner::Pending};
 use trace7_cards::{
-    CorpEffect, Orders, Selection,
+    CorpEffect, Orders, RunnerEffect, Selection,
     selection::{Instead, StackChoice},
 };
 
@@ -322,9 +322,8 @@ impl Offer {
         if let Some([Effect::Gain(amount)]) = branch.instructions() {
             self.interaction = Some(Interaction::GainCredits(*amount));
         }
-        if let (Some([Effect::Draw(n)]), Some([])) =
-            (choice.yes.instructions(), choice.no.instructions())
-        {
+        let optional = choice.no.is_free_pass();
+        if optional && let Some([Effect::Draw(n)]) = choice.yes.instructions() {
             if choice.yes.price.power > 0 {
                 self.question = Some(trace7_cards::TurnQuestion::SpendPowerForDraw(
                     choice.yes.price.power,
@@ -333,8 +332,8 @@ impl Offer {
             } else {
                 self.interaction = Some(Interaction::OptionalDraw(*n));
             }
-        } else if let (Some([Effect::DrawFor(side, n)]), Some([])) =
-            (choice.yes.instructions(), choice.no.instructions())
+        } else if optional
+            && let Some([Effect::DrawFor(side, n)]) = choice.yes.instructions()
             && *side == choice.side
         {
             self.interaction = Some(Interaction::OptionalDraw(*n));
@@ -342,8 +341,8 @@ impl Offer {
         if choice.side.is_corp()
             && yes
             && self.question.is_none()
-            && let (Some([effect @ Effect::Tag(_)]), Some([])) =
-                (choice.yes.instructions(), choice.no.instructions())
+            && optional
+            && let Some([effect @ Effect::Tag(_)]) = choice.yes.instructions()
         {
             self.question = Some(trace7_cards::TurnQuestion::Instruction(*effect));
         }
@@ -359,13 +358,13 @@ impl Offer {
                 },
             ));
         }
-        if self.question.is_none() && choice.yes.is_free() && choice.no.is_free() {
+        if self.question.is_none() && choice.yes.is_free() && optional {
             use trace7_cards::TurnQuestion;
-            self.question = match (choice.yes.instructions(), choice.no.instructions()) {
-                (Some([effect @ Effect::DrawFor(side, _)]), Some([])) if *side != choice.side => {
+            self.question = match choice.yes.instructions() {
+                Some([effect @ Effect::DrawFor(side, _)]) if *side != choice.side => {
                     Some(TurnQuestion::Instruction(*effect))
                 }
-                (Some([Effect::GainClicks(n), Effect::DelayUntilTurnEnd]), Some([])) => {
+                Some([Effect::GainClicks(n), Effect::DelayUntilTurnEnd]) => {
                     g.piece(uid).and_then(|p| {
                         let mut later =
                             trace7_cards::effects(g.ability_print(p), crate::Event::DelayedTurnEnd);
@@ -377,31 +376,27 @@ impl Offer {
                         }
                     })
                 }
-                (Some([Effect::TrashTopRd]), Some([])) if choice.inspects_top_rd() => {
+                Some([Effect::TrashTopRd]) if choice.inspects_top_rd() => {
                     Some(TurnQuestion::Instruction(Effect::TrashTopRd))
                 }
-                (Some([Effect::Take(n)]), Some([])) => g
+                Some([Effect::Take(n)]) => g
                     .piece(uid)
                     .map(|p| TurnQuestion::Instruction(Effect::Take(p.credits.min(*n)))),
-                (
-                    Some(
-                        [
-                            effect @ (Effect::Gain(_)
-                            | Effect::Trace(_)
-                            | Effect::Damage(..)
-                            | Effect::Corp(CorpEffect::Purge)
-                            | Effect::RecoverSelf
-                            | Effect::RecycleSelfFromArchives),
-                        ],
-                    ),
-                    Some([]),
+                Some(
+                    [
+                        effect @ (Effect::Gain(_)
+                        | Effect::Trace(_)
+                        | Effect::Damage(..)
+                        | Effect::Corp(CorpEffect::Purge)
+                        | Effect::Runner(RunnerEffect::HostStack { .. })
+                        | Effect::RecoverSelf
+                        | Effect::RecycleSelfFromArchives),
+                    ],
                 ) => Some(TurnQuestion::Instruction(*effect)),
                 _ => None,
             }
         }
-        if matches!(choice.yes.instructions(), Some([Effect::EncounterCopy]))
-            && matches!(choice.no.instructions(), Some([]))
-        {
+        if optional && matches!(choice.yes.instructions(), Some([Effect::EncounterCopy])) {
             self.question = Some(trace7_cards::TurnQuestion::Instruction(
                 Effect::EncounterCopy,
             ));

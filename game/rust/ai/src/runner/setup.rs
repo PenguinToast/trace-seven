@@ -390,7 +390,7 @@ impl Seat<'_> {
             if self.practice
                 && self.level > APPRENTICE
                 && let Some(quote) =
-                    a.id.and_then(|id| self.install_quote(id, InstallFrom::Standard(0), 0, None))
+                    a.id.and_then(|id| self.install_quote(self.new_install(id), 0, 0))
             {
                 flexible.max(quote.value.min(60))
             } else {
@@ -1316,8 +1316,8 @@ impl Seat<'_> {
     }
 
     /// For a single discounted installation, price the same legal
-    /// purchase twice. The event spends an extra grip card. Use it only
-    /// for meaningful savings that do not consume a needed defense.
+    /// purchase twice. Use the discount only for meaningful savings
+    /// that do not consume a needed defense.
     pub(crate) fn via_discount(
         &self,
         d: &Definition,
@@ -1346,8 +1346,8 @@ impl Seat<'_> {
         {
             return None;
         }
-        // A consumed event costs a grip card. A sponsor stays in play,
-        // but can trigger damage after the new card leaves the grip.
+        // Only a consumed event in the grip costs a card. A sponsor stays
+        // in play but can trigger damage after the new card is installed.
         let extra = if let Some(a) = sponsor {
             let mut damage = 0;
             for e in trace7_rules::cards::effects(a.id?, trace7_rules::Event::SponsoredInstall) {
@@ -1359,7 +1359,9 @@ impl Seat<'_> {
             }
             damage
         } else {
-            1
+            i64::from(
+                launch.is_some_and(|a| self.hand.iter().any(|p| Some(&p.uid) == a.card.as_ref())),
+            )
         };
         self.view
             .offers
@@ -1388,7 +1390,8 @@ impl Seat<'_> {
                         return None;
                     }
                     let saved = cost(o).min(i64::from(*amount)) - cost(event);
-                    let grip = self.hand.len() as i64 - 1 - extra;
+                    let change = self.visible_install(o.id?, o.card.as_deref());
+                    let grip = i64::from(change.entry_grip()) - extra;
                     let cash = self.credits - cost(o) + saved;
                     if saved < 2
                         || grip < 0

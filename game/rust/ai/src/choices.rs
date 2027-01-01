@@ -24,10 +24,8 @@ impl Seat<'_> {
             Reward::Draw(1..) if r.deck > 0 && r.draw_limit != Some(0) => 100,
             Reward::Install { discount }
                 if self
-                    .hand
-                    .iter()
-                    .filter_map(|p| p.id)
-                    .any(|id| self.reward_install_price(id, discount).is_some()) =>
+                    .grip_install_candidates()
+                    .any(|(_, change)| self.reward_install_price(change, discount).is_some()) =>
             {
                 70
             }

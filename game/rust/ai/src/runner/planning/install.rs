@@ -95,6 +95,42 @@ impl Seat<'_> {
         }
     }
 
+    pub(crate) fn held_as_hand(host: &Seen) -> bool {
+        host.live_text()
+            .is_some_and(|d| d.modifiers.contains(&Modifier::HeldAsHand))
+    }
+
+    /// Before a picker exists, a Runner may consider a visible held copy
+    /// only while its host lets it stand in for a card in the grip. Never
+    /// add these to the hand used to pay costs or survive damage.
+    pub(crate) fn grip_install_candidates(&self) -> impl Iterator<Item = (&Seen, InstallMove<'_>)> {
+        let held = self
+            .rig()
+            .filter(|host| Self::held_as_hand(host))
+            .flat_map(|host| &host.held)
+            .filter(|p| p.hosted_condition.is_none());
+        self.hand
+            .iter()
+            .chain(held)
+            .filter(|p| {
+                !self.corp()
+                    && self.retains(p)
+                    && self.projected_install.is_none_or(|tool| tool.uid != p.uid)
+            })
+            .filter_map(|p| Some((p, self.visible_install(p.id?, Some(&p.uid)))))
+    }
+
+    /// Once a picker exists, its offers already describe the legal copies.
+    pub(in crate::runner) fn offered_install<'a>(
+        &'a self,
+        a: &'a Offer,
+    ) -> Option<InstallMove<'a>> {
+        if a.pick_purpose != Some(PickPurpose::Install) || a.play_warning || a.unselect {
+            return None;
+        }
+        Some(self.visible_install(a.id?, Some(a.card.as_deref()?)))
+    }
+
     pub(crate) fn remaining_heap(&self) -> impl DoubleEndedIterator<Item = &Seen> {
         self.view.runner.discard.iter().filter(|p| {
             !self.spent_rig.contains(&p.uid.as_str())
@@ -166,7 +202,7 @@ impl<'a> InstallMove<'a> {
             .chain(self.earlier.tools)
     }
 
-    fn source(&self, discount: i64) -> InstallFrom {
+    pub(in crate::runner) fn source(&self, discount: i64) -> InstallFrom {
         match self.origin {
             Origin::Heap(_) => InstallFrom::Heap(discount),
             _ => InstallFrom::Standard(discount),
@@ -199,8 +235,7 @@ impl<'a> InstallMove<'a> {
             && self.earlier.tools.is_empty()
             && self.earlier.spent.is_empty()
         {
-            self.seat
-                .before_install(matches!(self.origin, Origin::Grip(_)))
+            self.seat.before_install(self.uses_grip())
         } else {
             self.seat
                 .view
@@ -253,7 +288,11 @@ impl<'a> InstallMove<'a> {
             .earlier
             .initial
             .is_some_and(|tool| !s.corp() && s.hand.iter().any(|p| p.uid == tool.uid));
-        n - i16::from(initial) - i16::from(matches!(self.origin, Origin::Grip(_)))
+        n - i16::from(initial) - i16::from(self.uses_grip())
+    }
+
+    pub(in crate::runner) fn uses_grip(&self) -> bool {
+        matches!(self.origin, Origin::Grip(_))
     }
 
     pub(in crate::runner) fn grip(&self) -> i16 {

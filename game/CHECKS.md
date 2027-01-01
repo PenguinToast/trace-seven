@@ -171,6 +171,40 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Smart timing and installs from Bling · January 1, 2027
+
+The [approach cases](rust/rules/src/test_support/board/run_cases/approach/runner.rs)
+start with an empty grip. A program on Bling opens Arissana’s window.
+Pass before the Corp rezzes the ice, reload after the rez and install
+the same copy before the encounter. An unaffordable program or an
+event alone gives no pause. With a card in the grip, the existing
+[bluff check](rust/rules/src/test_support/board/run_cases/approach.rs)
+keeps the timing identical with and without a legal program.
+
+The [optional choice check](rust/cards/src/economy.rs) covers both ways
+of passing for free, a priced decline and choices that do something
+immediately or later. The [Runner scenarios](rust/ai/src/runner/fixtures/actions/development/engines.rs)
+check that installing from Bling leaves the grip available to take
+damage. They also check that a discount on a stored card never applies
+to another copy with the same title.
+
+With the same rules on both sides, 224 Smart deals and a 48-deal manual
+subset ran with the previous AI and with each seat changed separately.
+All 816 games finished. Changing the Corp alone left every move unchanged.
+Changing the Runner altered 57 Smart games and 10 manual games. The Runner
+won six more and lost six more with Smart timing. No manual winners changed.
+With the new hosting decision on both sides, the install changes alone
+affected four Smart games. Three used a program from Bling during a run.
+The fourth declined a purchase with a tag and too few cards in the grip
+to survive retaliation. This small sample does not establish a change
+in playing strength.
+
+All 133 focused rules cases, the free decline check and 322 AI cases
+passed. The local release preview opened and closed in 45 Chromium and
+35 WebKit layouts, including short landscape phones and all ten iPhone
+Duo sizes in each engine. The checks rotated through English and the
+12 translations and reached both bullets. Physical devices were untested.
+
 ### Run ownership and delayed breaches · January 1, 2027
 
 Use the [lifetime inventory](rust/RESOLUTION.md#which-lifetime-owns-a-fact)

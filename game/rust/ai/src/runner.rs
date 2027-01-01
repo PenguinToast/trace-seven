@@ -2683,7 +2683,7 @@ impl Seat<'_> {
         };
         // A mandatory tag can pay for a connection before the run
         // starts. If the live purchase widens this very breach, quote
-        // its real quota, reduced grip and bank instead of a setup bid.
+        // its real quota, remaining grip and bank instead of a setup bid.
         if self.level == ARCHITECT
             && self.opponent.is_some()
             && self.view.phase == "action"
@@ -2692,7 +2692,7 @@ impl Seat<'_> {
             && selected.kind == OfferKind::Ability
             && opening.is_some_and(|step| step.takes_tag())
             && selected.id.and_then(|id| self.alternate(id)).is_some()
-            && let Some((tool, purchase)) = self.first_tag_purchase(
+            && let Some((tool, purchase, grip)) = self.first_tag_purchase(
                 self.credits - fee,
                 self.clicks - runs::entry_clicks(selected),
                 self.hand.len() as i64,
@@ -2705,7 +2705,7 @@ impl Seat<'_> {
         {
             let mut before = self.balances();
             before.cash -= purchase.price;
-            before.grip -= 1;
+            before.grip = grip;
             return self.with_payment(&purchase.paid, |seat| {
                 seat.with_rig(before, &[&tool.uid], Some(tool), |next| {
                     let mut after = None;

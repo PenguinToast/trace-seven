@@ -1336,6 +1336,17 @@ Check the time and money to clear tags and the Corp's affordable
 punishment with the resulting balances. The fallback estimate for
 optional transfers still prices nonlethal exposure in click units.
 
+Use the [physical install](ai/src/runner/planning/install.rs) for a
+discounted purchase or mid-run deployment. Before the picker opens,
+`grip_install_candidates` includes visible cards on active hosts that
+allow their cards to be installed as if in the grip. Once the picker
+opens, `offered_install` uses the exact copies the rules offer. A
+storage discount applies only to a copy on the host granting it.
+Installing a card from Bling leaves the grip intact, even if a second
+copy is in hand. Only actual grip cards protect against damage or pay
+a discard. The Runner accepts the free hosting offer with a click
+left to use the card and at least one more card in the stack to draw.
+
 Use `program_install_price` in [hosted accounts](ai/src/accounts.rs)
 for an immediate purchase or an install through a tutor. Carry the
 restricted spend from the first purchase to the next. First-use

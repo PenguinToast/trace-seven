@@ -49,10 +49,7 @@ impl crate::behavior::Choice {
     /// Corp chooses its losses. Do not speculate about unrelated effects
     /// or treat paid and compulsory choices as free optional benefits.
     pub fn optional_sabotage(&self) -> Option<Sabotage> {
-        if self.side != Side::Runner
-            || !self.yes.is_free()
-            || !matches!(self.no.instructions(), Some([]))
-        {
+        if self.side != Side::Runner || !self.yes.is_free() || !self.no.is_free_pass() {
             return None;
         }
         let mut result = Sabotage::default();
@@ -684,4 +681,29 @@ pub fn rez_draws(id: PrintId) -> usize {
             _ => None,
         })
         .sum()
+}
+
+#[test]
+fn optional_sabotage_requires_a_costless_decline_without_any_other_effect() {
+    use crate::behavior::{Branch, Immediate, Label, Price};
+
+    let esa =
+        crate::definition(trace7_catalog::id("esa_afontov_eco_insurrectionist").unwrap()).unwrap();
+    let Some(crate::TriggerCallback::Optional(offer)) = esa.binding(Event::FirstCore) else {
+        panic!("missing first core damage choice");
+    };
+    let mut choice = offer();
+    let expected = Some(Sabotage { draw: 1, amount: 2 });
+    assert_eq!(choice.optional_sabotage(), expected);
+    choice.no = Branch::pass(Label::Answer);
+    assert_eq!(choice.optional_sabotage(), expected);
+    for alternative in [
+        Branch::pass(Label::Answer).paying(Price::credits(1)),
+        Branch::steps(Label::Answer, &[]).paying(Price::credits(1)),
+        Branch::immediate(Label::Answer, Immediate::TrashSelf),
+        Branch::steps(Label::Answer, &[Effect::Draw(1)]),
+    ] {
+        choice.no = alternative;
+        assert_eq!(choice.optional_sabotage(), None);
+    }
 }

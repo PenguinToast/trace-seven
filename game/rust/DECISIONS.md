@@ -165,6 +165,13 @@ and firing it may use the same scoring method. They retain distinct
 operations in policy input and playback. Stable spellings belong at the
 serialization, sorting and fingerprint boundaries.
 
+The [answer projection](rules/src/observation/offers/choices.rs) reads
+both branches of an optional effect. [A free pass](cards/src/behavior.rs)
+can be an explicit pass or an empty list of instructions. A payment,
+an immediate effect or a reveal makes declining consequential, even if
+there is nothing to queue. This distinction affects how the seat values
+the choice. Each branch keeps its original signed representation.
+
 ## What a copy owns
 
 An instruction to play or install from the grip uses the same
@@ -174,6 +181,12 @@ stays on Bling until selected and retains its real origin through discounts,
 payment and save recovery. Its storage host does not choose the destination
 of the install. Counting, revealing or discarding cards from the grip still
 uses the actual hand.
+
+Smart timing checks the window for an ability the rules already offered.
+It must not infer whether an install is legal from the size of the grip.
+Arissana can install a program from Bling with an empty grip. A nonempty
+grip adds a separate reason to pause even without a legal program, so a
+pass cannot reveal the types of cards in hand.
 
 A Current that copies an agenda still occupies the Current zone. Its
 [active text](rules/src/corp/scoring.rs) determines which abilities to offer,

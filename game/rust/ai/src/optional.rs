@@ -7,10 +7,21 @@ impl Seat<'_> {
     /// Compare the two answers to this question. The optional trace
     /// starts for free and is priced again when the actual bid opens.
     pub(crate) fn voluntary_trigger(&self, a: &Offer) -> Option<i64> {
-        use trace7_rules::cards::TurnQuestion;
+        use trace7_rules::cards::{RunnerEffect, TurnQuestion};
         let answer = a.answer?;
         let take = match a.question? {
             TurnQuestion::RevealTopToGrip | TurnQuestion::RequestExposure if !self.corp() => true,
+            TurnQuestion::Instruction(Effect::Runner(RunnerEffect::HostStack { count }))
+                if !self.corp() =>
+            {
+                // The held card expires this turn and cannot cover damage.
+                // Keep a draw available and a click to use what we reveal.
+                count > 0
+                    && self.view.runner.deck > i64::from(count)
+                    && !self.view.active.is_corp()
+                    && self.clicks > 0
+                    && Self::held_as_hand(self.view.focus.as_ref()?)
+            }
             TurnQuestion::SpendPowerForDraw(_, n) if !self.corp() => {
                 let runner = &self.view.runner;
                 n > 0

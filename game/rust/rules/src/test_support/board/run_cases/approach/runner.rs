@@ -184,6 +184,61 @@ fn a_newly_rezzed_threat_reopens_jack_out_while_an_ordinary_campaign_does_not() 
     }
 }
 
+#[test]
+fn arissana_keeps_a_legal_install_window_with_only_a_hosted_program() {
+    for (print, credits, legal) in [
+        ("cleaver", 5, true),
+        ("cleaver", 0, false),
+        ("sure_gamble", 5, false),
+    ] {
+        let mut g = smart();
+        g.runner.identity.id = id("arissana_rocha_nahu_street_artist").unwrap();
+        let me = g.runner.identity.uid;
+        let bling = put(&mut g, "bling", "");
+        let uid = host(&mut g, bling, print);
+        g.runner.credits = credits;
+        let ice = put(&mut g, "palisade", "hq");
+        approach(&mut g, "hq");
+        until(&mut g, Window::ApproachIce);
+        assert_eq!(g.side, Runner);
+        assert!(g.runner.hand.is_empty());
+        let menu = g.actions();
+        assert_eq!(ability(&menu, me).is_some(), legal);
+        assert_eq!(
+            matches!(
+                priority::policy(&g, &menu, Mode::Smart, true),
+                Decision::Stop
+            ),
+            legal
+        );
+        if !legal {
+            continue;
+        }
+
+        // Pass before the rez. The Runner can still install before the encounter.
+        g.apply(Action::Continue).unwrap();
+        let menu = next_stop(&mut g);
+        g.apply(
+            menu.into_iter()
+                .find(|a| matches!(a, Action::Rez { uid, .. } if *uid == ice))
+                .unwrap(),
+        )
+        .unwrap();
+        let mut g = restore(&g);
+        let menu = next_stop(&mut g);
+        assert!(at(&g, Window::ApproachIce));
+        assert_eq!(g.side, Runner);
+        g.apply(ability(&menu, me).unwrap()).unwrap();
+        if !g.rig.iter().any(|p| p.uid == uid) {
+            select(&mut g, |a| {
+                *a == Action::Runner(crate::runner::Choice::Pick(uid))
+            });
+        }
+        assert!(g.rig.iter().any(|p| p.uid == uid && p.host.is_none()));
+        assert!(!g.hosted.iter().any(|p| p.uid == uid));
+    }
+}
+
 // runnerSmartWindows:66
 #[test]
 fn a_pre_rez_install_changes_the_offer_without_a_private_ice_peek() {

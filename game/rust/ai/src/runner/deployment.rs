@@ -150,11 +150,23 @@ impl Seat<'_> {
         ice: &'a Seen,
         held: &AbilityFunds,
     ) -> Option<(PrintId, LayerCost<'a>)> {
+        self.stored_breaks(ice)
+            .map(|(_, id, price)| (id, price))
+            .min_by_key(|(_, price)| (price.ordinary(held), price.total()))
+    }
+
+    // A discount belongs to this host's stored copies alone. Another
+    // host or an install from the grip can offer the very same print.
+    fn stored_breaks<'a>(
+        &self,
+        ice: &'a Seen,
+    ) -> impl Iterator<Item = (&Seen, PrintId, LayerCost<'a>)> {
         self.rig()
             .filter(|p| !p.suppressed && !p.used.first().copied().unwrap_or(false))
-            .flat_map(|p| &p.stored)
-            .filter_map(|&(id, cost)| {
+            .flat_map(|host| host.stored.iter().map(move |&quote| (host, quote)))
+            .filter_map(move |(host, (id, cost))| {
                 Some((
+                    host,
                     id,
                     self.deployed_bill(ice, self.new_install(id))?.with_install(
                         crate::accounts::InstallCharge {
@@ -164,43 +176,33 @@ impl Seat<'_> {
                     ),
                 ))
             })
-            .min_by_key(|(_, price)| (price.ordinary(held), price.total()))
     }
 
-    fn deploy_from_grip(
+    fn deployment_price(
         &self,
         ice: &Seen,
+        change: InstallMove<'_>,
         discount: i64,
-        budget: i64,
         held: &AbilityFunds,
-    ) -> Option<PrintId> {
-        self.hand
-            .iter()
-            .filter_map(|p| p.id)
-            .filter(|id| id.card().kind == Kind::Program)
-            .filter_map(|id| {
-                let change = self.grip_install(id);
-                let price = if let Some(breaker) = self.deployed_price(ice, change, discount, false)
-                {
-                    breaker.ordinary(held)
-                } else {
-                    let activation = definition(id)?.program_search_fee()?;
-                    let mut after = held.clone();
-                    let cash = after.install(change.charge(discount, false)?);
-                    let answer = self
-                        .remaining_stack()?
-                        .keys()
-                        .filter_map(|&title| {
-                            self.deployed_price(ice, self.new_install(title), 0, true)
-                                .map(|q| q.ordinary(&after))
-                        })
-                        .min()?;
-                    cash + i64::from(activation) + answer
-                };
-                (price <= budget).then_some((id, price))
+    ) -> Option<i64> {
+        if change.id.card().kind != Kind::Program {
+            return None;
+        }
+        if let Some(breaker) = self.deployed_price(ice, change, discount, false) {
+            return Some(breaker.ordinary(held));
+        }
+        let activation = definition(change.id)?.program_search_fee()?;
+        let mut after = held.clone();
+        let cash = after.install(change.charge(discount, false)?);
+        let answer = self
+            .remaining_stack()?
+            .keys()
+            .filter_map(|&title| {
+                self.deployed_price(ice, self.new_install(title), 0, true)
+                    .map(|q| q.ordinary(&after))
             })
-            .min_by_key(|(_, price)| *price)
-            .map(|(id, _)| id)
+            .min()?;
+        Some(cash + i64::from(activation) + answer)
     }
 
     /// An install from grip commits this turn's activation before either
@@ -228,15 +230,13 @@ impl Seat<'_> {
         let run = v.run.as_ref()?;
         let site = self.server(&run.server);
         let funds = self.credits + run.credits - cost(offer);
-        self.hand
-            .iter()
-            .rev()
-            .filter_map(|program| {
-                let id = program.id?;
+        self.grip_install_candidates()
+            .filter_map(|(program, change)| {
+                let id = change.id;
                 let card = id.card();
                 if card.kind != Kind::Program
                     || !card.has_subtype("trojan")
-                    || self.grip_install(id).space() < 0
+                    || change.space() < 0
                     || card.unique && self.installed(id.name())
                 {
                     return None;
@@ -245,8 +245,7 @@ impl Seat<'_> {
                 if d.has_play_restrictions() || !d.pay_extra.is_empty() {
                     return None;
                 }
-                let (price, used) =
-                    self.install_price(id, InstallFrom::Standard((*amount).into()), None, None)?;
+                let (price, used) = change.price((*amount).into(), None)?;
                 if price > funds || run.no_spend && price + used.total() > 0 {
                     return None;
                 }
@@ -254,13 +253,13 @@ impl Seat<'_> {
                     .ice
                     .iter()
                     .filter_map(|ice| {
-                        let score = self.trojan_host(id, site, ice, funds - price, &used)?;
+                        let score = self.trojan_host(change, site, ice, funds - price, &used)?;
                         (score > 0).then_some((score, ice))
                     })
                     .max_by_key(|(score, _)| *score)?;
                 Some(((score, -price), program, host))
             })
-            .max_by_key(|(rank, _, _)| *rank)
+            .min_by_key(|(rank, _, _)| std::cmp::Reverse(*rank))
             .map(|(_, program, host)| (program, host))
     }
 
@@ -296,11 +295,6 @@ impl Seat<'_> {
         {
             return None;
         }
-        let pick = |id| {
-            v.offers
-                .iter()
-                .position(|a| a.pick_purpose == Some(PickPurpose::Install) && a.id == Some(id))
-        };
         if v.phase == "choice" {
             if let Some((id, price)) = self.encounter_install(ice, &accounts.program) {
                 let funded = price.ordinary(&accounts.program) <= available;
@@ -349,21 +343,24 @@ impl Seat<'_> {
                     .min_by_key(|(_, price)| *price)
                     .map(|(i, _)| i);
             }
-            if let Some((id, price)) = self.stored_break(ice, &accounts.program)
-                && price.ordinary(&accounts.program) <= available
-                && let Some(index) = pick(id)
-            {
-                return Some(index);
-            }
-            if v.offers.iter().any(|a| {
-                a.pick_purpose == Some(PickPurpose::Install)
-                    && a.card
-                        .as_ref()
-                        .is_some_and(|uid| self.hand.iter().any(|p| p.uid == *uid))
-            }) {
-                return pick(self.deploy_from_grip(ice, 0, available, &accounts.program)?);
-            }
-            return None;
+            return v
+                .offers
+                .iter()
+                .enumerate()
+                .filter_map(|(i, a)| {
+                    let change = self.offered_install(a)?;
+                    let price = self
+                        .stored_breaks(ice)
+                        .find(|(host, id, _)| {
+                            *id == change.id
+                                && host.held.iter().any(|p| a.card.as_ref() == Some(&p.uid))
+                        })
+                        .map(|(_, _, bill)| bill.ordinary(&accounts.program))
+                        .or_else(|| self.deployment_price(ice, change, 0, &accounts.program))?;
+                    (price <= available).then_some((i, price))
+                })
+                .min_by_key(|(_, price)| *price)
+                .map(|(i, _)| i);
         }
         v.offers.iter().position(|a| {
             if a.kind != OfferKind::Ability {
@@ -376,27 +373,29 @@ impl Seat<'_> {
             if d.heap_install.is_some() {
                 return self.search_during_encounter(a);
             }
+            let stored = || {
+                self.stored_breaks(ice).any(|(host, _, bill)| {
+                    a.card.as_ref() == Some(&host.uid) && bill.ordinary(&accounts.program) <= bank
+                })
+            };
             if d.abilities
                 .iter()
                 .any(|entry| entry.release_discount().is_some())
             {
-                return self
-                    .stored_break(ice, &accounts.program)
-                    .is_some_and(|(_, price)| price.ordinary(&accounts.program) <= bank);
+                return stored();
             }
             d.abilities.iter().any(|entry| match entry.effects() {
-                [Effect::Runner(RunnerEffect::InstallHeld)] => self
-                    .stored_break(ice, &accounts.program)
-                    .is_some_and(|(_, p)| p.ordinary(&accounts.program) <= bank),
+                [Effect::Runner(RunnerEffect::InstallHeld)] => stored(),
                 [
                     Effect::Runner(RunnerEffect::DiscountInstall {
                         cards: GripInstall::ProgramsDuringRun | GripInstall::Programs,
                         amount,
                         ..
                     }),
-                ] => self
-                    .deploy_from_grip(ice, i64::from(*amount), bank, &accounts.program)
-                    .is_some(),
+                ] => self.grip_install_candidates().any(|(_, change)| {
+                    self.deployment_price(ice, change, i64::from(*amount), &accounts.program)
+                        .is_some_and(|price| price <= bank)
+                }),
                 _ => false,
             })
         })

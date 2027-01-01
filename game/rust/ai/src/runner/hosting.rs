@@ -131,12 +131,13 @@ impl Seat<'_> {
     /// answer a newly rezzed guard on an inner layer.
     pub(super) fn trojan_host(
         &self,
-        program: PrintId,
+        change: InstallMove<'_>,
         site: &Server,
         ice: &Seen,
         bank: i64,
         paid: &crate::accounts::InstallSpend,
     ) -> Option<i64> {
+        let program = change.id;
         let run = self.view.run.as_ref()?;
         if bank < 0
             || !eligible(program, ice)
@@ -160,13 +161,8 @@ impl Seat<'_> {
             Some(0)
         } else {
             let held = self.funded_accounts(site, None, None, paid).program;
-            self.row_bill(
-                ice,
-                self.hand.len().saturating_sub(1) as i64,
-                BreakGoal::Pass,
-                &held,
-            )
-            .map(|bill| bill.ordinary(&held))
+            self.row_bill(ice, i64::from(change.grip().max(0)), BreakGoal::Pass, &held)
+                .map(|bill| bill.ordinary(&held))
         };
         let d = definition(program)?;
         let reward = pass_reward(program, d);
@@ -181,7 +177,7 @@ impl Seat<'_> {
         {
             return None;
         }
-        let cost = self.installed_passage(self.grip_install(program), ice, site, paid)?;
+        let cost = self.installed_passage(change, ice, site, paid)?;
         (cost <= bank).then_some(10)
     }
 
