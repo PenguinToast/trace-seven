@@ -2,7 +2,9 @@
 //! reference while a puzzle needs a stable coordinate in the actor's view.
 //! Keep physical IDs here, before either projection, never on the wire.
 use serde::{Deserialize, Serialize};
-use trace7_live::manual::{AccessDecision, Action, Game, RunChoice, TrashMethod};
+use trace7_live::manual::{
+    AccessDecision, Action, Game, RunChoice, TrashMethod, cards::StealCards,
+};
 
 /// A central pick selects the pile being breached. The run can be against
 /// a different server, e.g. Archives when Eru grants an R&D breach.
@@ -83,11 +85,55 @@ pub(super) struct Price {
     pub access_cost: Option<AccessCost>,
 }
 
-/// A public printed requirement, without any selected card or payment source.
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct Requirement {
-    key: String,
+/// Old puzzle selectors include the serialized price. Preserve their exact
+/// bytes for verification and compare the decoded obligation to the live
+/// quote. These frozen spellings are independent of the rendering catalog.
+#[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+pub(super) enum Requirement {
+    Cards(StealCards),
+    Legacy { key: Historical },
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+pub(super) enum Historical {
+    #[serde(rename = "trash 1 installed program")]
+    Program,
+    #[serde(rename = "Trash a card from the grip")]
+    Grip,
+    #[serde(rename = "Shuffle 2 installed cards into the stack")]
+    ShuffleTwo,
+}
+
+impl Requirement {
+    // Until both release and rollback slots can open typed selectors,
+    // record the three previous commands exactly as before.
+    fn record(cards: StealCards) -> Self {
+        let key = match cards {
+            StealCards::TrashInstalledProgram {} => Historical::Program,
+            StealCards::TrashGrip {} => Historical::Grip,
+            StealCards::ShuffleInstalled { count: 2 } => Historical::ShuffleTwo,
+            StealCards::ShuffleInstalled { .. } => return Self::Cards(cards),
+        };
+        Self::Legacy { key }
+    }
+
+    fn cards(self) -> StealCards {
+        match self {
+            Self::Cards(cards) => cards,
+            Self::Legacy { key } => match key {
+                Historical::Program => StealCards::TrashInstalledProgram {},
+                Historical::Grip => StealCards::TrashGrip {},
+                Historical::ShuffleTwo => StealCards::ShuffleInstalled { count: 2 },
+            },
+        }
+    }
+}
+
+impl PartialEq for Requirement {
+    fn eq(&self, other: &Self) -> bool {
+        self.cards() == other.cards()
+    }
 }
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
@@ -136,15 +182,32 @@ impl Price {
         }
     }
 
+    /// Replay moves expose a translated message like other visible labels.
+    /// Keep that projection out of both selector input and durable commands.
+    pub(super) fn replay_steal(&self) -> serde_json::Value {
+        let mut price = serde_json::json!(self);
+        if let Some(AccessCost::Steal {
+            requirement: Some(requirement),
+            ..
+        }) = &self.access_cost
+        {
+            price["accessCost"]["requirement"] =
+                trace7_live::manual::view::steal_card_message(requirement.cards());
+        }
+        price
+    }
+
     fn access(decision: &AccessDecision) -> Self {
         use AccessDecision as D;
         use TrashMethod as T;
         let access_cost = match *decision {
-            D::Steal(ref q) if q.due.net() > 0 || q.due.taxes.grip > 0 || q.due.has_card_cost() => {
+            D::Steal(ref q)
+                if q.due.net() > 0 || q.due.taxes.grip > 0 || q.due.card_cost().is_some() =>
+            {
                 Some(AccessCost::Steal {
                     net: q.due.net(),
                     returned: q.due.taxes.grip,
-                    requirement: q.due.card_cost().map(|key| Requirement { key: key.into() }),
+                    requirement: q.due.card_cost().map(Requirement::record),
                 })
             }
             D::Trash {

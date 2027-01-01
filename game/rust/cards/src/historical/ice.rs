@@ -1,3 +1,4 @@
+use crate::behavior::Immediate;
 use crate::behavior::{
     Branch, Choice, Confirmation, Count, Damage::Net, Decision, Label, Prompt, when,
 };
@@ -512,17 +513,15 @@ pub(crate) const CARDS: crate::Definitions = &[
         "shiro",
         &Definition {
             triggers: &[when(Event::Subroutine, |ctx| {
-                let breach: crate::behavior::Handler =
-                    |g| g.queue(&[Effect::AdditionalBreach(crate::Central::Rd)]);
+                const BREACH_STEPS: &[Effect] = &[Effect::AdditionalBreach(crate::Central::Rd)];
                 if ctx.stats.corp_credits < 1 {
-                    return Decision::Apply(breach);
+                    return Decision::Apply(|g| g.queue(BREACH_STEPS));
                 }
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Message(Number("Pay {0}₡", 1)),
-                    yes: Branch::new(Label::Answer, |_| Ok(()))
-                        .paying(crate::behavior::Price::credits(1)),
-                    no: Branch::new(Label::Answer, breach),
+                    yes: Branch::pass(Label::Answer).paying(crate::behavior::Price::credits(1)),
+                    no: Branch::steps(Label::Answer, BREACH_STEPS),
                 })
             })],
             ..printed(&[
@@ -586,16 +585,15 @@ pub(crate) const CARDS: crate::Definitions = &[
             triggers: &[
                 on(Event::Encountered, order(Orders::GrantByGrip)),
                 when(Event::Subroutine, |g| {
-                    let stop: crate::behavior::Handler =
-                        |g| g.queue(&[Effect::Corp(CorpEffect::EndRun)]);
+                    const STOP_STEPS: &[Effect] = &[Effect::Corp(CorpEffect::EndRun)];
                     if g.cannot_pay_tag {
-                        return Decision::Apply(stop);
+                        return Decision::Apply(|g| g.queue(STOP_STEPS));
                     }
                     Decision::Choose(Choice {
                         side: Side::Runner,
                         prompt: Prompt::Message(Key("Take 1 tag")),
-                        yes: Branch::new(Label::Answer, |g| g.unpreventable_tag(1)),
-                        no: Branch::new(Label::Answer, stop),
+                        yes: Branch::immediate(Label::Answer, Immediate::UnpreventableTag(1)),
+                        no: Branch::steps(Label::Answer, STOP_STEPS),
                     })
                 }),
             ],
@@ -633,23 +631,21 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Source,
-                    yes: Branch::new(
+                    yes: Branch::impact(
                         crate::behavior::BranchChoice::Mode {
                             id: "score",
                             label: Key("Add to your score area for −1 agenda point"),
                             terms: None,
                         },
-                        |g| g.add_to_score(Side::Runner, -1),
+                        crate::combat::Impact::AddToScore(Side::Runner, -1),
                     ),
-                    no: Branch::new(
+                    no: Branch::before(
                         crate::behavior::BranchChoice::EndRun(Text::Join(
                             &Text::Credits("Corp gains {credits}", 4),
                             &Key("End the run"),
                         )),
-                        |g| {
-                            g.gain(Side::Corp, 4)?;
-                            g.queue(&[Effect::Corp(CorpEffect::EndRun)])
-                        },
+                        Immediate::Gain(Side::Corp, 4),
+                        &[Effect::Corp(CorpEffect::EndRun)],
                     ),
                 })
             })],
@@ -1517,10 +1513,11 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Message(Text::Join(&Key("Take 1 tag"), &Key("Bypass"))),
-                    yes: Branch::new(Label::Answer, |g| {
-                        g.queue(&[Effect::UnpreventableTag(1), Effect::Bypass])
-                    }),
-                    no: Branch::new(Label::Answer, |_| Ok(())),
+                    yes: Branch::steps(
+                        Label::Answer,
+                        &[Effect::UnpreventableTag(1), Effect::Bypass],
+                    ),
+                    no: Branch::pass(Label::Answer),
                 })
             })],
             ..printed(&[Gain(2), EndRun])
@@ -2217,21 +2214,21 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Source,
-                    yes: Branch::new(
+                    yes: Branch::immediate(
                         crate::behavior::BranchChoice::Mode {
                             id: "credit",
                             label: crate::ability::Text::Number("Gain {0}₡", 1),
                             terms: None,
                         },
-                        |g| g.gain(Side::Corp, 1),
+                        Immediate::Gain(Side::Corp, 1),
                     ),
-                    no: Branch::new(
+                    no: Branch::steps(
                         crate::behavior::BranchChoice::Mode {
                             id: "draw",
                             label: crate::ability::Text::Key("Draw 1 card"),
                             terms: None,
                         },
-                        |g| g.queue(&[Effect::Draw(1)]),
+                        &[Effect::Draw(1)],
                     ),
                 })
             })],

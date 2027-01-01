@@ -1,6 +1,6 @@
+use crate::behavior::Immediate;
 use crate::behavior::{
-    Actions, Branch, Choice, Confirmation, Count, Damage, Decision, Handler, Label, Prompt,
-    Scoring, when,
+    Actions, Branch, Choice, Confirmation, Count, Damage, Decision, Label, Prompt, Scoring, when,
 };
 use crate::eligibility::Timing;
 use crate::orders::modes::ModeId;
@@ -48,17 +48,18 @@ strengthen!(cyberwalls, "barrier");
 // Return the inspected cards before resolving any resulting trash triggers.
 // Counts in the scheduled effects are fixed at the corresponding decision.
 fn inspect_program(_: &crate::behavior::Context) -> Decision {
+    const LOOK: u8 = 7;
     Decision::Choose(Choice {
         side: Corp,
         prompt: Prompt::Source,
-        yes: Branch::new(Label::Answer, |g| {
-            const LOOK: u8 = 7;
-            g.queue(&[
+        yes: Branch::steps(
+            Label::Answer,
+            &[
                 Effect::Corp(CorpEffect::InspectRd(LOOK)),
                 Effect::Corp(CorpEffect::Batch(Batch::TakeFromRd(LOOK))),
-            ])
-        }),
-        no: Branch::new(Label::Answer, |_| Ok(())),
+            ],
+        ),
+        no: Branch::pass(Label::Answer),
     })
 }
 
@@ -98,12 +99,12 @@ pub(crate) const fn breaking_news<const TAGS: u8>() -> Definition {
     }
 }
 
-fn optional(prompt: &'static str, yes: Handler, no: Handler) -> Decision {
+fn optional(prompt: &'static str, yes: Branch, no: Branch) -> Decision {
     Decision::Choose(Choice {
         side: Corp,
         prompt: Prompt::Message(Key(prompt)),
-        yes: Branch::new(Label::Answer, yes),
-        no: Branch::new(Label::Answer, no),
+        yes,
+        no,
     })
 }
 
@@ -240,7 +241,7 @@ pub(crate) const fn labyrinthine<const POWER: i16>() -> Definition {
                             &[Effect::PreventJackOut],
                         )
                         .spending_power(1),
-                        no: Branch::new(Label::Answer, |_| Ok(())),
+                        no: Branch::pass(Label::Answer),
                     })
                 }),
             ]
@@ -528,7 +529,9 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "degree_mill",
         &Definition {
-            steal_shuffle: Some((2, "Shuffle 2 installed cards into the stack")),
+            steal_requirement: crate::StealRequirement::Cards(
+                crate::StealCards::ShuffleInstalled { count: 2 },
+            ),
             ..Definition::EMPTY
         },
     ),
@@ -939,7 +942,7 @@ pub(crate) const CARDS: crate::Definitions = &[
     (
         "obokata_protocol",
         &Definition {
-            steal_net: 4,
+            steal_requirement: crate::StealRequirement::Net(4),
             ..Definition::EMPTY
         },
     ),
@@ -1042,11 +1045,12 @@ pub(crate) const CARDS: crate::Definitions = &[
                     Decision::Choose(Choice {
                         side: Corp,
                         prompt: Prompt::Source,
-                        yes: Branch::new(Label::AnswerWith(Key("Spend 1 agenda counter")), |g| {
-                            g.spend_agenda_counters(1)?;
-                            g.queue(&[Effect::LoseClicks(Runner, 1)])
-                        }),
-                        no: Branch::new(Label::Answer, |_| Ok(())),
+                        yes: Branch::before(
+                            Label::AnswerWith(Key("Spend 1 agenda counter")),
+                            Immediate::SpendAgendaCounters(1),
+                            &[Effect::LoseClicks(Runner, 1)],
+                        ),
+                        no: Branch::pass(Label::Answer),
                     })
                 }),
             ],
@@ -1110,11 +1114,11 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Corp,
                     prompt: Prompt::Message(Key("Forfeit this agenda")),
-                    yes: Branch::new(Confirmation::Forfeit, |g| {
-                        g.queue(&[Effect::Tag(1), Effect::BadPublicity(1)])?;
-                        g.forfeit_self()
-                    }),
-                    no: Branch::new(Confirmation::Forfeit, |_| Ok(())),
+                    yes: Branch::forfeiting_self(
+                        Confirmation::Forfeit,
+                        [Effect::Tag(1), Effect::BadPublicity(1)],
+                    ),
+                    no: Branch::pass(Confirmation::Forfeit),
                 })
             })],
             ..Definition::EMPTY
@@ -1674,7 +1678,14 @@ pub(crate) const CARDS: crate::Definitions = &[
                     })
                 }),
                 when(Event::Activated, |_| {
-                    optional("1 core damage", |g| g.damage(1, Damage::Core), |_| Ok(()))
+                    optional(
+                        "1 core damage",
+                        Branch::impact(
+                            Label::Answer,
+                            crate::combat::Impact::Damage(Damage::Core, 1),
+                        ),
+                        Branch::pass(Label::Answer),
+                    )
                 }),
             ],
             ..Definition::EMPTY
@@ -1707,14 +1718,19 @@ pub(crate) const CARDS: crate::Definitions = &[
         "illicit_sales",
         &Definition {
             triggers: &[
-                when(Event::Scored, |_| {
+                when(Event::Scored, |ctx| {
                     optional(
                         "Take 1 bad publicity",
-                        |g| g.queue(&[Effect::BadPublicity(1), Effect::Resolve(Event::Activated)]),
-                        sales,
+                        Branch::steps(
+                            Label::Answer,
+                            &[Effect::BadPublicity(1), Effect::Resolve(Event::Activated)],
+                        ),
+                        Branch::immediate(Label::Answer, sales(ctx)),
                     )
                 }),
-                when(Event::Activated, |_| Decision::Apply(sales)),
+                when(Event::Activated, |_| {
+                    Decision::Apply(|g| sales(&g.context()).apply(g))
+                }),
             ],
             ..Definition::EMPTY
         },
@@ -1757,14 +1773,19 @@ pub(crate) const CARDS: crate::Definitions = &[
         "broad_daylight",
         &Definition {
             triggers: &[
-                when(Event::Scored, |_| {
+                when(Event::Scored, |ctx| {
                     optional(
                         "Take 1 bad publicity",
-                        |g| g.queue(&[Effect::BadPublicity(1), Effect::Resolve(Event::Activated)]),
-                        daylight,
+                        Branch::steps(
+                            Label::Answer,
+                            &[Effect::BadPublicity(1), Effect::Resolve(Event::Activated)],
+                        ),
+                        Branch::immediate(Label::Answer, daylight(ctx)),
                     )
                 }),
-                when(Event::Activated, |_| Decision::Apply(daylight)),
+                when(Event::Activated, |_| {
+                    Decision::Apply(|g| daylight(&g.context()).apply(g))
+                }),
             ],
             abilities: &[action(
                 Cost::ClickAgenda(1),
@@ -1777,12 +1798,12 @@ pub(crate) const CARDS: crate::Definitions = &[
     ),
 ];
 
-fn sales(g: &mut dyn Actions) -> crate::behavior::Result {
-    g.gain(Corp, i16::from(g.context().stats.bad_pub) * 3)
+fn sales(ctx: &crate::behavior::Context) -> Immediate {
+    Immediate::Gain(Corp, i16::from(ctx.stats.bad_pub) * 3)
 }
 
-fn daylight(g: &mut dyn Actions) -> crate::behavior::Result {
-    g.add_agenda_counters(Corp, i16::from(g.context().stats.bad_pub))
+fn daylight(ctx: &crate::behavior::Context) -> Immediate {
+    Immediate::AddAgendaCounters(Corp, i16::from(ctx.stats.bad_pub))
 }
 
 pub(crate) const fn beta_test<const COUNT: u8>() -> Definition {

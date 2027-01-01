@@ -1,4 +1,5 @@
 use crate::behavior::Damage;
+use crate::behavior::Immediate;
 use crate::bonuses::{Bonuses, Changes, Spend};
 use crate::prevention::{Cost as PreventionCost, Offer as Prevention};
 use crate::selection::trade::{Area, Trade};
@@ -6,9 +7,12 @@ use crate::shared::prelude::*;
 use trace7_catalog::Kind;
 
 fn tap_jack_out(_: &crate::behavior::Context) -> crate::behavior::Decision {
-    crate::behavior::Decision::runner_confirm(
+    crate::behavior::Decision::runner_offer(
         crate::ability::Text::Source("Trash {0} to jack out?"),
-        |g| g.trash_to(&[Effect::Runner(RunnerEffect::JackOut)]),
+        crate::behavior::Branch::trash_to(
+            crate::behavior::Label::Answer,
+            Effect::Runner(RunnerEffect::JackOut),
+        ),
     )
 }
 
@@ -224,7 +228,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                             },
                             Effect::GainFor(Side::Corp, -3),
                         ),
-                        no: Branch::new(Label::Answer, |_| Ok(())),
+                        no: Branch::pass(Label::Answer),
                     })
                 }),
             ],
@@ -398,17 +402,15 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::AccessedCard,
-                    yes: Branch::new(
+                    yes: Branch::before(
                         Label::AnswerWithDetail {
                             effect: Key("Bottom of R&D"),
                             detail: Key("Take 1 tag"),
                         },
-                        |g| {
-                            g.mark_used()?;
-                            g.queue(&[Effect::Runner(RunnerEffect::BottomAccess), Effect::Tag(1)])
-                        },
+                        Immediate::MarkUsed,
+                        &[Effect::Runner(RunnerEffect::BottomAccess), Effect::Tag(1)],
                     ),
-                    no: Branch::new(Label::Answer, |_| Ok(())),
+                    no: Branch::pass(Label::Answer),
                 })
             })],
             ..Definition::EMPTY
@@ -443,12 +445,14 @@ pub(crate) const CARDS: crate::Definitions = &[
                     Decision::Choose(Choice {
                         side: Side::Runner,
                         prompt: Prompt::Message(Key("Expose")),
-                        yes: Branch::new(Label::Answer, |g| {
-                            g.queue(&[Effect::Runner(RunnerEffect::ExposeApproached)])
-                        }),
-                        no: Branch::new(Label::Answer, |g| {
-                            g.queue(&[Effect::Runner(RunnerEffect::OfferJackOut)])
-                        }),
+                        yes: Branch::steps(
+                            Label::Answer,
+                            &[Effect::Runner(RunnerEffect::ExposeApproached)],
+                        ),
+                        no: Branch::steps(
+                            Label::Answer,
+                            &[Effect::Runner(RunnerEffect::OfferJackOut)],
+                        ),
                     })
                 }),
                 crate::behavior::when(Event::ExposureFinished, tap_jack_out),
@@ -462,25 +466,21 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             triggers: &[crate::behavior::when(Event::FirstFullOuterBreak, |g| {
                 use crate::behavior::{Branch, Choice, Decision, Label, Prompt};
-                let Some((_, id)) = g.encountered else {
+                let Some((uid, id)) = g.encountered else {
                     return Decision::Done;
                 };
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Source,
-                    yes: Branch::new(
+                    yes: Branch::before_resolved(
                         Label::ConfirmCost {
                             effect: crate::ability::Text::Card("Trash {0}", id),
                             cost: Key("Remove from game"),
                         },
-                        |g| {
-                            let (uid, _) =
-                                g.context().encountered.ok_or("Missing encountered ice")?;
-                            g.remove_from_game(crate::Removal::Cleanup)?;
-                            g.queue(&[Effect::TrashBrokenIce(uid)])
-                        },
+                        Immediate::Remove(crate::Removal::Cleanup),
+                        [Effect::TrashBrokenIce(uid)],
                     ),
-                    no: Branch::new(Label::Answer, |_| Ok(())),
+                    no: Branch::pass(Label::Answer),
                 })
             })],
             ..Definition::EMPTY
@@ -499,10 +499,14 @@ pub(crate) const CARDS: crate::Definitions = &[
                 if !g.available {
                     return Decision::Done;
                 }
-                Decision::runner_confirm(Key("Run a server?"), |g| {
-                    g.mark_used()?;
-                    g.queue(&[Effect::StartRun(crate::Run::ANY)])
-                })
+                Decision::runner_offer(
+                    Key("Run a server?"),
+                    crate::behavior::Branch::before(
+                        crate::behavior::Label::Answer,
+                        Immediate::MarkUsed,
+                        &[Effect::StartRun(crate::Run::ANY)],
+                    ),
+                )
             })],
             ..Definition::EMPTY
         },
@@ -611,10 +615,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                         &Number("Gain {0}₡", 1),
                         &Key("Top of stack"),
                     )),
-                    yes: Branch::new(Label::Answer, |g| {
-                        g.queue(&[Effect::Gain(1), Effect::OfferBottomStack])
-                    }),
-                    no: Branch::new(Label::Answer, |_| Ok(())),
+                    yes: Branch::steps(Label::Answer, &[Effect::Gain(1), Effect::OfferBottomStack]),
+                    no: Branch::pass(Label::Answer),
                 })
             })],
             ..Definition::EMPTY
@@ -821,14 +823,15 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Message(Key("Reduce this ice to 0 strength?")),
-                    yes: Branch::new(Label::Answer, |g| {
-                        g.mark_used()?;
-                        g.queue(&[
+                    yes: Branch::before(
+                        Label::Answer,
+                        Immediate::MarkUsed,
+                        &[
                             Effect::ReduceGripUntilNextTurn(1),
                             Effect::ZeroEncounterStrength,
-                        ])
-                    }),
-                    no: Branch::new(Label::Answer, |_| Ok(())),
+                        ],
+                    ),
+                    no: Branch::pass(Label::Answer),
                 })
             })],
             ..Definition::EMPTY
@@ -863,11 +866,12 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Message(Key("Initiate a trace to bypass this ice?")),
-                    yes: Branch::new(Label::Answer, |g| {
-                        g.mark_used()?;
-                        g.queue(&[Effect::Trace(crate::trace::Bid::ABILITY)])
-                    }),
-                    no: Branch::new(Label::Answer, |_| Ok(())),
+                    yes: Branch::before(
+                        Label::Answer,
+                        Immediate::MarkUsed,
+                        &[Effect::Trace(crate::trace::Bid::ABILITY)],
+                    ),
+                    no: Branch::pass(Label::Answer),
                 })
             })],
             trace: Some(&crate::trace::Trace {
@@ -952,11 +956,12 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Message(Number("Draw {0} card?", 1)),
-                    yes: Branch::new(Label::Answer, |g| {
-                        g.mark_used()?;
-                        g.queue(&[Effect::Draw(1), Effect::DrawFor(Side::Corp, 1)])
-                    }),
-                    no: Branch::new(Label::Answer, |g| g.mark_used()),
+                    yes: Branch::before(
+                        Label::Answer,
+                        Immediate::MarkUsed,
+                        &[Effect::Draw(1), Effect::DrawFor(Side::Corp, 1)],
+                    ),
+                    no: Branch::immediate(Label::Answer, Immediate::MarkUsed),
                 })
             })],
             ..Definition::EMPTY
@@ -1003,14 +1008,14 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Source,
-                    yes: Branch::new(
+                    yes: Branch::steps(
                         Label::AnswerTerms {
                             effect: &Key("Prevent 1 tag"),
                             cost: &Key("Trash this card"),
                         },
-                        |g| g.queue(&[Effect::TrashSourceAsCost, Effect::AvoidTags(1)]),
+                        &[Effect::TrashSourceAsCost, Effect::AvoidTags(1)],
                     ),
-                    no: Branch::new(Label::Answer, |_| Ok(())),
+                    no: Branch::pass(Label::Answer),
                 })
             })],
             abilities: &[action(
@@ -1035,19 +1040,17 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Source,
-                    yes: Branch::new(
+                    yes: Branch::steps(
                         Label::AnswerTerms {
                             effect: &Key("Prevent 1 tag"),
                             cost: &Key("Lose 1 click"),
                         },
-                        |g| {
-                            g.queue(&[
-                                Effect::LoseClicks(Side::Runner, 1),
-                                Effect::ShieldNextTags(1),
-                            ])
-                        },
+                        &[
+                            Effect::LoseClicks(Side::Runner, 1),
+                            Effect::ShieldNextTags(1),
+                        ],
                     ),
-                    no: Branch::new(Label::Answer, |_| Ok(())),
+                    no: Branch::pass(Label::Answer),
                 })
             })],
             ..Definition::EMPTY

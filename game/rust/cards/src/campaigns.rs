@@ -1,6 +1,7 @@
 //! Shared public offers and quotes for Corp turn-start effects.
 use crate::ability::Text;
-use crate::behavior::{Branch, Choice, Confirmation, Decision, Handler, Label, Prompt};
+use crate::behavior::Immediate;
+use crate::behavior::{Branch, Choice, Confirmation, Decision, Label, Prompt};
 use crate::reactions::Quote;
 use crate::{CorpEffect, Definition, Effect, Event, behavior::when, on};
 use trace7_catalog::Side;
@@ -16,13 +17,13 @@ pub(crate) const fn remove_publicity_campaign<const CREDITS: i16>() -> Definitio
                     Decision::Choose(Choice {
                         side: Side::Corp,
                         prompt: Prompt::Message(Text::Key("Choose one effect")),
-                        yes: Branch::new(
+                        yes: Branch::immediate(
                             Label::Choice(Text::Number("Gain {0}₡", CREDITS.into())),
-                            |g| g.gain(Side::Corp, CREDITS),
+                            Immediate::Gain(Side::Corp, CREDITS),
                         ),
-                        no: Branch::new(
+                        no: Branch::steps(
                             Label::Choice(Text::Number("Remove {0} bad publicity", 1)),
-                            |g| g.queue(&[Effect::RemoveBadPublicity(1)]),
+                            &[Effect::RemoveBadPublicity(1)],
                         ),
                     })
                 }),
@@ -32,12 +33,12 @@ pub(crate) const fn remove_publicity_campaign<const CREDITS: i16>() -> Definitio
     }
 }
 
-pub(crate) fn public_question(text: Text, yes: Handler) -> Decision {
+pub(crate) fn public_question(text: Text, yes: Branch) -> Decision {
     Decision::Choose(Choice {
         side: Side::Corp,
         prompt: Prompt::Message(text),
-        yes: Branch::new(Label::Answer, yes),
-        no: Branch::new(Label::Answer, |_| Ok(())),
+        yes,
+        no: Branch::pass(Label::Answer),
     })
 }
 

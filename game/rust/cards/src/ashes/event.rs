@@ -1,3 +1,4 @@
+use crate::behavior::Immediate;
 use crate::shared::prelude::*;
 
 use crate::selection::RunnerPile;
@@ -85,9 +86,12 @@ pub(crate) const CARDS: crate::Definitions = &[
             play: &[Effect::StartRun(Run::ANY)],
             run_notes: crate::RunNotes::CHOOSE,
             triggers: &[crate::behavior::when(Event::PlayEnded, |_| {
-                crate::behavior::Decision::runner_confirm(
+                crate::behavior::Decision::runner_offer(
                     Source("Shuffle {0} into the stack?"),
-                    |g| g.shuffle_source_into_deck(),
+                    crate::behavior::Branch::immediate(
+                        crate::behavior::Label::Answer,
+                        Immediate::ShuffleSelf,
+                    ),
                 )
             })],
             ..Definition::EMPTY

@@ -130,7 +130,7 @@ fn thule() -> Choice {
     Choice {
         side: Side::Runner,
         prompt: Prompt::Message(Key("Spend 1 click and 2 credits to avoid 1 core damage?")),
-        yes: Branch::new(Label::Answer, |_| Ok(()))
+        yes: Branch::pass(Label::Answer)
             .paying(THULE_PRICE)
             .avoiding_damage(Damage::Core, THULE_CORE),
         no: Branch::impact(

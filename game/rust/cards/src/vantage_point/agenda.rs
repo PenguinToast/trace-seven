@@ -1,3 +1,4 @@
+use crate::behavior::Immediate;
 use crate::behavior::{Branch, Choice, Damage, Decision, Label as Answer, Prompt, Scoring, when};
 use crate::limits::{TurnLimit, Usage};
 use crate::shared::prelude::*;
@@ -37,12 +38,15 @@ pub(crate) const CARDS: crate::Definitions = &[
                     Decision::Choose(Choice {
                         side: Side::Corp,
                         prompt: Prompt::Message(Key("Remove an advancement to do 1 meat damage?")),
-                        yes: Branch::new(Answer::Answer, |g| {
-                            g.spend_advancement(1)?;
-                            g.mark_used()?;
-                            g.damage(1, Damage::Meat)
-                        }),
-                        no: Branch::new(Answer::Answer, |_| Ok(())),
+                        yes: Branch::immediate(
+                            Answer::Answer,
+                            Immediate::Together(&[
+                                Immediate::SpendAdvancement(1),
+                                Immediate::MarkUsed,
+                                Immediate::Impact(crate::combat::Impact::Damage(Damage::Meat, 1)),
+                            ]),
+                        ),
+                        no: Branch::pass(Answer::Answer),
                     })
                 }),
             ],

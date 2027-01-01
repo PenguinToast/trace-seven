@@ -57,9 +57,7 @@ fn prize(id: PrintId, stage: Stage, equipment: bool) -> bool {
                 || d.requirement.is_some()
                 || d.steal_fee > 0
                 || d.steal_clicks > 0
-                || d.steal_net > 0
-                || d.steal_trash.is_some()
-                || d.steal_shuffle.is_some()
+                || d.steal_requirement != cards::StealRequirement::None
                 || equipment
                     && d.triggers
                         .iter()

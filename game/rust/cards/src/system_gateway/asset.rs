@@ -20,32 +20,28 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Event::TurnStarted,
                 TRASH_FOR_DAMAGE,
                 |source| {
+                    // Freeze the counters before trashing the source.
+                    let yes = Label::Preview(crate::ability::Text::Number(
+                        "Trash to do {0} meat damage",
+                        source.advancement as i32,
+                    ));
+                    let branch = match u16::try_from(source.advancement) {
+                        Ok(n) => {
+                            let hit = TRASH_FOR_DAMAGE
+                                .trash_damage(n)
+                                .expect("meat per advancement");
+                            Branch::resolved_steps(yes, [Effect::TrashSelf, hit])
+                        }
+                        Err(_) => Branch::overflow(yes, "Invalid advancement count"),
+                    };
                     Decision::Choose(Choice {
                         side: Side::Corp,
                         prompt: Prompt::NumberAndSource(
                             "Trash {1} to do {0} meat damage?",
                             source.advancement,
                         ),
-                        yes: Branch::new(
-                            Label::Preview(crate::ability::Text::Number(
-                                "Trash to do {0} meat damage",
-                                source.advancement as i32,
-                            )),
-                            |game| {
-                                // Trashing can open another ability before damage.
-                                // Freeze the counters while the asset is installed.
-                                let amount = u16::try_from(game.context().advancement)
-                                    .map_err(|_| "Invalid advancement count")?;
-                                let hit = TRASH_FOR_DAMAGE
-                                    .trash_damage(amount)
-                                    .ok_or("Invalid damage question")?;
-                                game.queue(&[Effect::TrashSelf, hit])
-                            },
-                        ),
-                        no: Branch::new(
-                            Label::Preview(crate::ability::Text::Key("Decline")),
-                            |_| Ok(()),
-                        ),
+                        yes: branch,
+                        no: Branch::pass(Label::Preview(crate::ability::Text::Key("Decline"))),
                     })
                 },
             )],

@@ -1,4 +1,5 @@
 use crate::ability::Text::Nested;
+use crate::behavior::Immediate;
 use crate::behavior::{
     Branch, Choice, Confirmation, Damage, Decision, Label as Answer, Prompt, when,
 };
@@ -70,15 +71,17 @@ pub(crate) const CARDS: crate::Definitions = &[
                         } else {
                             Key("Purge virus counters?")
                         }),
-                        yes: Branch::new(Confirmation::Purge.caption(Key("Purge")), |g| {
-                            g.queue(&[
+                        yes: Branch::steps(
+                            Confirmation::Purge.caption(Key("Purge")),
+                            &[
                                 Effect::Corp(CorpEffect::Purge),
                                 Effect::Resolve(Event::Activated),
-                            ])
-                        }),
-                        no: Branch::new(Confirmation::Purge.caption(Key("Decline")), |g| {
-                            g.queue(&[Effect::Resolve(Event::Activated)])
-                        }),
+                            ],
+                        ),
+                        no: Branch::steps(
+                            Confirmation::Purge.caption(Key("Decline")),
+                            &[Effect::Resolve(Event::Activated)],
+                        ),
                     })
                 }),
                 crate::combat::Access::Rezzed {
@@ -178,13 +181,11 @@ pub(crate) const CARDS: crate::Definitions = &[
                             },
                             None,
                         )),
-                        yes: Branch::new(
+                        yes: Branch::steps(
                             Confirmation::Optional.caption(Number("Pay {0}₡", credits.into())),
-                            |g| g.queue(&[Effect::Resolve(Event::Activated)]),
+                            &[Effect::Resolve(Event::Activated)],
                         ),
-                        no: Branch::new(Confirmation::Optional.caption(Key("Skip damage")), |_| {
-                            Ok(())
-                        }),
+                        no: Branch::pass(Confirmation::Optional.caption(Key("Skip damage"))),
                     },
                 }
                 .on(Event::AccessedInstalled),
@@ -198,24 +199,25 @@ pub(crate) const CARDS: crate::Definitions = &[
                         prompt: Prompt::Message(Key(
                             "Lose all remaining clicks to prevent 1 core damage?",
                         )),
-                        yes: Branch::new(
+                        yes: Branch::immediate(
                             Answer::PreventForClicks {
                                 clicks,
                                 kind: Damage::Core,
                                 amount: 1,
                             },
-                            |g| {
-                                g.lose_clicks(Side::Runner, g.context().stats.runner_clicks)?;
-                                g.prevented_damage(Side::Runner, 1, Damage::Core)
+                            Immediate::PreventDamage {
+                                clicks,
+                                kind: Damage::Core,
+                                amount: 1,
                             },
                         ),
-                        no: Branch::new(
+                        no: Branch::impact(
                             Answer::AnswerWith(Key(if ctx.stats.grip == 0 {
                                 "Take 1 · flatline"
                             } else {
                                 "Take 1 core damage"
                             })),
-                            |g| g.damage(1, Damage::Core),
+                            crate::combat::Impact::Damage(Damage::Core, 1),
                         ),
                     })
                 }),

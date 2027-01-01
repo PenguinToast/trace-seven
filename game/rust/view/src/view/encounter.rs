@@ -129,8 +129,8 @@ trait Price {
 
 impl Price for run::StealCost {
     fn printed_price(&self) -> Option<Message> {
-        if let Some(key) = self.card_cost() {
-            Some(msg(key))
+        if let Some(cost) = self.card_cost() {
+            Some(required_cards(cost))
         } else if self.printed_net() > 0 {
             Some(number("{0} net damage", self.printed_net()))
         } else {
@@ -168,10 +168,25 @@ fn steal_shortfall(fee: i16, available: i16) -> Message {
 }
 
 fn required_card(id: PrintId) -> Option<Message> {
-    let d = definition(id)?;
-    d.steal_trash
-        .map(|(key, _)| msg(key))
-        .or_else(|| d.steal_shuffle.map(|(_, key)| msg(key)))
+    definition(id)?
+        .steal_requirement
+        .cards()
+        .map(required_cards)
+}
+
+fn required_cards(cost: trace7_cards::StealCards) -> Message {
+    use trace7_cards::StealCards::*;
+    match cost {
+        TrashInstalledProgram {} => msg("trash 1 installed program"),
+        TrashGrip {} => msg("Trash a card from the grip"),
+        ShuffleInstalled { count: 2 } => msg("Shuffle 2 installed cards into the stack"),
+        ShuffleInstalled { count } => number("Shuffle {0} installed cards into the stack", count),
+    }
+}
+
+/// Only the replay presentation receives a localized message.
+pub fn steal_card_message(cost: trace7_cards::StealCards) -> Value {
+    required_cards(cost).fields
 }
 
 fn net_requirement(total: u8) -> Message {
@@ -192,7 +207,8 @@ fn unpaid_costs(id: PrintId, costs: &[run::UnpaidStealCost]) -> Option<Message> 
                     return Some(nested("Additional cost · {0}", click_tax(total)));
                 }
                 Clicks { total, .. } => steal_clicks(total),
-                Card => required_card(id)?,
+                Cards(cards) => required_cards(cards),
+                LegacyCard => required_card(id)?,
             };
             Some(nested("Can’t steal · you must {0}.", requirement))
         }),
@@ -230,8 +246,8 @@ fn restriction(id: PrintId, rule: &run::Restriction) -> Message {
         AdditionalCost => definition(id).map_or_else(prohibited, |d| {
             if let Some(card) = required_card(id) {
                 nested("Can’t steal · you must {0}.", card)
-            } else if d.steal_net > 0 {
-                net_requirement(d.steal_net)
+            } else if d.steal_requirement.net() > 0 {
+                net_requirement(d.steal_requirement.net())
             } else if d.steal_clicks > 0 {
                 nested("Can’t steal · you must {0}.", steal_clicks(d.steal_clicks))
             } else {

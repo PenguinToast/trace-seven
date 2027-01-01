@@ -18,6 +18,69 @@ fn pending() -> ManualMatch {
     pending_event("sure_gamble", 5, &[])
 }
 
+#[test]
+fn funding_an_optional_click_keeps_only_the_accepted_instruction_across_reopen() {
+    use trace7_live::manual::Side::Corp;
+    let mut game = ManualMatch::from_puzzle(&json!({
+        "id":"quoted","target":{"kind":"points"},"side":"corp","clicks":1,"turns":3,
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,"deck":["hedge_fund"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":5,"deck":["sure_gamble"]},
+        "rig":["algernon","mantle"]
+    }))
+    .unwrap();
+    game.set_manual_funding([true; 2]);
+    for _ in 0..24 {
+        let menu = game.menu(game.trusted_game().side);
+        if menu.contains(&Action::Answer(true)) {
+            break;
+        }
+        let next = [Action::Credit, Action::EndTurn, Action::Continue]
+            .into_iter()
+            .find(|a| menu.contains(a))
+            .unwrap_or_else(|| panic!("unexpected menu {menu:?}"));
+        command(&mut game, next);
+    }
+    let balances = |game: &ManualMatch| {
+        let g = game.trusted_game();
+        (g.runner.credits, g.rig[1].credits, g.runner.clicks)
+    };
+    let mut decline = restore(&game, None, Mode::Resume).unwrap();
+    command(&mut decline, Action::Answer(false));
+    assert_eq!(balances(&decline), (5, 1, 4));
+    assert!(decline.trusted_game().funding.is_none());
+    command(&mut game, Action::Answer(true));
+    assert_eq!(balances(&game), (5, 1, 4));
+    assert!(game.menu(Corp).is_empty());
+    let pending = game.trusted_game();
+    let old = json!(pending.payment_v1().unwrap());
+    let current = json!(pending.payment_v2().unwrap());
+    assert_eq!(old["answer"], json!([null, 2, 0, "Ability"]));
+    assert_eq!(
+        current["answer"],
+        json!([null, 2, 0, "Ability", {
+            "immediate":"MarkUsed",
+            "then":[{"GainClicks":1},"DelayUntilTurnEnd"]
+        }])
+    );
+    let mut stale = payment_guard_for(&game, 1).unwrap();
+    stale.version = 2;
+    assert!(restore(&game, Some(stale), Mode::Resume).is_err());
+    for version in [1, 2] {
+        let guard = payment_guard_for(&game, version).unwrap();
+        let mut resumed = restore(&game, Some(guard), Mode::Resume).unwrap();
+        assert_eq!(balances(&resumed), (5, 1, 4));
+        assert_eq!(
+            resumed.menu(Runner),
+            [Action::Funding(1), Action::Funding(0)]
+        );
+        command(&mut resumed, Action::Funding(1));
+        let done = restore(&resumed, None, Mode::Resume).unwrap();
+        assert_eq!(balances(&done), (4, 0, 5));
+        assert!(done.trusted_game().funding.is_none());
+        assert!(!done.menu(Runner).contains(&Action::Answer(true)));
+    }
+}
+
 fn pending_event(print: &str, cost: i16, hardware: &[&str]) -> ManualMatch {
     let mut rig = vec![json!({"id":"mystic_maemi","counters":{"credit":2}})];
     rig.extend(hardware.iter().map(|id| json!({"id": id})));

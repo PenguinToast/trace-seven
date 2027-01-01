@@ -1,3 +1,4 @@
+use crate::behavior::Immediate;
 use crate::behavior::{Branch, Choice, Confirmation, Damage, Decision, Prompt, when};
 use crate::shared::prelude::*;
 
@@ -22,15 +23,16 @@ pub(crate) const CARDS: crate::Definitions = &[
                     Decision::Choose(Choice {
                         side: Side::Corp,
                         prompt: Prompt::Message(Key("Host 1 bad publicity, gain 3 and draw 1?")),
-                        yes: Branch::new(Confirmation::Draw, |g| {
-                            g.change_bad_publicity_counters(1, None)?;
-                            g.queue(&[
+                        yes: Branch::before(
+                            Confirmation::Draw,
+                            Immediate::AddPublicityCounters(1),
+                            &[
                                 Effect::RemoveBadPublicity(1),
                                 Effect::Gain(3),
                                 Effect::Draw(1),
-                            ])
-                        }),
-                        no: Branch::new(Confirmation::Draw, |_| Ok(())),
+                            ],
+                        ),
+                        no: Branch::pass(Confirmation::Draw),
                     })
                 },
             )],

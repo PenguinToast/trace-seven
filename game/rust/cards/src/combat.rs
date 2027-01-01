@@ -1,6 +1,7 @@
 //! Public inputs to printed damage and tag instructions. A forecast resolves
 //! just these quantities. It cannot probe another callback or mutate a game.
 use crate::ability::Text::Number;
+use crate::behavior::Immediate;
 use crate::behavior::{
     Actions, Branch, Choice, Confirmation, Context, Damage, Decision, Price, Prompt, Result,
 };
@@ -186,11 +187,8 @@ impl Instruction {
                     crate::behavior::BranchChoice::TakeTags(terms.tags),
                     self.impact(ctx.into()),
                 ),
-                no: Branch::new(
-                    crate::behavior::BranchChoice::Pay { show_effect: true },
-                    |_| Ok(()),
-                )
-                .paying(Price::credits(terms.credits)),
+                no: Branch::pass(crate::behavior::BranchChoice::Pay { show_effect: true })
+                    .paying(Price::credits(terms.credits)),
             }),
             _ => Decision::Impact(self.impact(ctx.into())),
         }
@@ -404,17 +402,16 @@ impl TagPayoff {
         match self {
             Self::ResourcesOrPublicity => {
                 use crate::ability::Text::Key;
-                let trash = |g: &mut dyn Actions| g.trash_resource_subtypes(&[]);
+                const TRASH: Immediate =
+                    Immediate::TrashRunnerType(trace7_catalog::Kind::Resource, &[]);
                 if ctx.stats.bad_pub == 0 {
-                    return Decision::Apply(trash);
+                    return Decision::Apply(|g| TRASH.apply(g));
                 }
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Message(Key("Remove 1 bad publicity?")),
-                    yes: Branch::new(Confirmation::Optional, |g| {
-                        g.queue(&[Effect::RemoveBadPublicity(1)])
-                    }),
-                    no: Branch::new(Confirmation::Optional, trash),
+                    yes: Branch::steps(Confirmation::Optional, &[Effect::RemoveBadPublicity(1)]),
+                    no: Branch::immediate(Confirmation::Optional, TRASH),
                 })
             }
             Self::RezIcePerTag => Decision::Apply(|g| {

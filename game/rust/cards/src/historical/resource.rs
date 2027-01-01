@@ -1,5 +1,6 @@
 use crate::ability::Text;
 use crate::behavior::Damage;
+use crate::behavior::Immediate;
 use crate::behavior::{Decision, RevealBy, when};
 use crate::bonuses::{Bonuses, Changes, Spend, TrashReason};
 use crate::limits::{TurnLimit, Usage};
@@ -67,14 +68,14 @@ pub(crate) const fn report<const N: u8>() -> Definition {
                     Decision::Choose(Choice {
                         side: Side::Runner,
                         prompt: Prompt::Source,
-                        yes: Branch::new(
+                        yes: Branch::steps(
                             Label::AnswerWith(Text::Join(
                                 &Number("{0} bad publicity", 1),
                                 &Key("Take 1 tag"),
                             )),
-                            |g| g.queue(&[Effect::BadPublicity(1), Effect::Tag(1)]),
+                            &[Effect::BadPublicity(1), Effect::Tag(1)],
                         ),
-                        no: Branch::new(Label::Answer, |_| Ok(())),
+                        no: Branch::pass(Label::Answer),
                     })
                 }),
             ]
@@ -195,13 +196,15 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Message(Text::Card("{0}", id)),
-                    yes: Branch::new(Label::AnswerEffect(Key("Bypass")), |g| {
-                        g.queue(&[Effect::Runner(RunnerEffect::ApproachBypass(true))])
-                    })
+                    yes: Branch::steps(
+                        Label::AnswerEffect(Key("Bypass")),
+                        &[Effect::Runner(RunnerEffect::ApproachBypass(true))],
+                    )
                     .paying_ability(cost),
-                    no: Branch::new(Label::Answer, |g| {
-                        g.queue(&[Effect::Runner(RunnerEffect::ApproachBypass(false))])
-                    }),
+                    no: Branch::steps(
+                        Label::Answer,
+                        &[Effect::Runner(RunnerEffect::ApproachBypass(false))],
+                    ),
                 })
             })],
             ..Definition::EMPTY
@@ -284,7 +287,13 @@ pub(crate) const CARDS: crate::Definitions = &[
         "pad_tap",
         &Definition {
             triggers: &[when(Event::FirstCorpIncome, |_| {
-                Decision::runner_confirm(Number("Gain {0} credits", 1), |g| g.gain(Side::Runner, 1))
+                Decision::runner_offer(
+                    Number("Gain {0} credits", 1),
+                    crate::behavior::Branch::immediate(
+                        crate::behavior::Label::Answer,
+                        Immediate::Gain(Side::Runner, 1),
+                    ),
+                )
             })],
             abilities: &[
                 action(Cost::ClickAndPay(3), &[Effect::TrashSelf], |_| Offer {
@@ -598,10 +607,14 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             reactions: &[Reaction::when(Event::BeforeEncounterAbility, |g| !g.used())],
             triggers: &[when(Event::BeforeEncounterAbility, |_| {
-                Decision::runner_confirm(Key("Prevent encounter ability?"), |g| {
-                    g.mark_used()?;
-                    g.queue(&[Effect::CancelEncounterAbility])
-                })
+                Decision::runner_offer(
+                    Key("Prevent encounter ability?"),
+                    crate::behavior::Branch::before(
+                        crate::behavior::Label::Answer,
+                        Immediate::MarkUsed,
+                        &[Effect::CancelEncounterAbility],
+                    ),
+                )
             })],
             abilities: &[action(
                 Cost::TrashAndPay(0),
@@ -639,9 +652,13 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             triggers: &[
                 when(Event::TurnStarted, |_| {
-                    Decision::runner_confirm(Text::Nested("+{0}", "{0}₡", Some(1)), |g| {
-                        g.queue(&[Effect::Load(1)])
-                    })
+                    Decision::runner_offer(
+                        Text::Nested("+{0}", "{0}₡", Some(1)),
+                        crate::behavior::Branch::steps(
+                            crate::behavior::Label::Answer,
+                            &[Effect::Load(1)],
+                        ),
+                    )
                 }),
                 on(Event::Stolen, Effect::ClaimAndTrash),
                 on(Event::AddedToRunnerScore, Effect::ClaimAndTrash),
@@ -658,9 +675,13 @@ pub(crate) const CARDS: crate::Definitions = &[
                 on(Event::Emptied, Effect::TrashSelf),
                 on(Event::Emptied, Effect::Draw(1)),
                 when(Event::ThreeSuccessesFromHeap, |_| {
-                    Decision::runner_confirm(Text::Source("Install {0}?"), |g| {
-                        g.queue(&[Effect::Runner(RunnerEffect::InstallFromHeapFree)])
-                    })
+                    Decision::runner_offer(
+                        Text::Source("Install {0}?"),
+                        crate::behavior::Branch::steps(
+                            crate::behavior::Label::Answer,
+                            &[Effect::Runner(RunnerEffect::InstallFromHeapFree)],
+                        ),
+                    )
                 }),
             ],
             ..Definition::EMPTY
@@ -808,14 +829,14 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::AccessedCard,
-                    yes: Branch::new(
+                    yes: Branch::steps(
                         Label::ConfirmCost {
                             cost: Key("Reveal"),
                             effect: Number("Gain {0}₡", 1),
                         },
-                        |g| g.queue(&[Effect::Runner(RunnerEffect::RevealAccess), Effect::Gain(1)]),
+                        &[Effect::Runner(RunnerEffect::RevealAccess), Effect::Gain(1)],
                     ),
-                    no: Branch::new(Label::Answer, |_| Ok(())),
+                    no: Branch::pass(Label::Answer),
                 })
             })],
             ..Definition::EMPTY
@@ -1281,24 +1302,22 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Source,
-                    yes: Branch::new(
+                    yes: Branch::steps(
                         Label::AnswerTerms {
                             effect: &Key("Look at the top card of R&D"),
                             cost: &Key("Lose 1 click"),
                         },
-                        |g| {
-                            g.queue(&[
-                                Effect::LoseClicks(Side::Runner, 1),
-                                Effect::LookTop {
-                                    public_count: false,
-                                    revealed: false,
-                                    pile: Side::Corp,
-                                    count: 1,
-                                },
-                            ])
-                        },
+                        &[
+                            Effect::LoseClicks(Side::Runner, 1),
+                            Effect::LookTop {
+                                public_count: false,
+                                revealed: false,
+                                pile: Side::Corp,
+                                count: 1,
+                            },
+                        ],
                     ),
-                    no: Branch::new(Label::Answer, |_| Ok(())),
+                    no: Branch::pass(Label::Answer),
                 })
             })],
             ..Definition::EMPTY
@@ -1317,10 +1336,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                     Decision::Choose(Choice {
                         side: Side::Corp,
                         prompt: Prompt::Message(Number("Draw {0} card", 1)),
-                        yes: Branch::new(Label::Answer, |g| {
-                            g.queue(&[Effect::DrawFor(Side::Corp, 1)])
-                        }),
-                        no: Branch::new(Label::Answer, |_| Ok(())),
+                        yes: Branch::steps(Label::Answer, &[Effect::DrawFor(Side::Corp, 1)]),
+                        no: Branch::pass(Label::Answer),
                     })
                 }),
             ],
@@ -1408,15 +1425,16 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Message(Key("Top of stack")),
-                    yes: Branch::new(Label::Answer, |g| {
-                        g.queue(&[Effect::LookTop {
+                    yes: Branch::steps(
+                        Label::Answer,
+                        &[Effect::LookTop {
                             public_count: false,
                             revealed: false,
                             pile: Side::Runner,
                             count: 1,
-                        }])
-                    }),
-                    no: Branch::new(Label::Answer, |_| Ok(())),
+                        }],
+                    ),
+                    no: Branch::pass(Label::Answer),
                 })
             })],
             ..Definition::EMPTY
@@ -1948,10 +1966,11 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Message(Text::Wrapped("Prevent {0}", &Number("{0} tag", 1))),
-                    yes: Branch::new(Label::AnswerWith(Key("Trash this card")), |g| {
-                        g.queue(&[Effect::TrashSourceAsCost, Effect::AvoidTags(1)])
-                    }),
-                    no: Branch::new(Label::Answer, |_| Ok(())),
+                    yes: Branch::steps(
+                        Label::AnswerWith(Key("Trash this card")),
+                        &[Effect::TrashSourceAsCost, Effect::AvoidTags(1)],
+                    ),
+                    no: Branch::pass(Label::Answer),
                 })
             })],
             ..Definition::EMPTY
@@ -2092,12 +2111,14 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Source,
-                    yes: Branch::new(Label::AnswerWith(Key("Lose 1 credit")), |g| {
-                        g.gain(Side::Runner, -1)
-                    }),
-                    no: Branch::new(Label::AnswerWith(Key("Trash this card")), |g| {
-                        g.trash_source()
-                    }),
+                    yes: Branch::immediate(
+                        Label::AnswerWith(Key("Lose 1 credit")),
+                        Immediate::Gain(Side::Runner, -1),
+                    ),
+                    no: Branch::immediate(
+                        Label::AnswerWith(Key("Trash this card")),
+                        Immediate::TrashSelf,
+                    ),
                 })
             })],
             ..Definition::EMPTY

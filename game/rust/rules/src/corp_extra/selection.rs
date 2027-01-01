@@ -931,7 +931,7 @@ pub(super) fn options(g: &Game, source: Uid, effect: Selection, out: &mut Vec<Ac
         ),
         PayTrash => {
             if let Some(p) = g.piece(source) {
-                out.extend(trash_targets(g, p).map(|p| Action::Select(p.uid)));
+                out.extend(steal_targets(g, p.into()).map(|p| Action::Select(p.uid)));
             }
         }
         Installed { margin } => {
@@ -1050,24 +1050,18 @@ pub fn target(g: &Game, source: Uid) -> Option<&'static Target> {
     g.instruction_text(source)?.target()
 }
 
-pub(crate) fn grip_cost(print: crate::PrintId) -> bool {
-    matches!(
-        definition(print).and_then(|d| d.order_rule),
-        Some(trace7_cards::orders::Rule::TrashFromGrip)
-    )
-}
-
-fn trash_targets<'a>(g: &'a Game, p: &Piece) -> impl Iterator<Item = &'a Piece> {
-    let source = p.uid;
-    let grip = if grip_cost(p.id) {
+pub(crate) fn steal_targets(g: &Game, agenda: crate::Source) -> impl Iterator<Item = &Piece> {
+    use trace7_cards::{StealCards, StealRequirement};
+    let cost = definition(agenda.print).map_or(StealRequirement::None, |d| d.steal_requirement);
+    let grip = if cost.cards() == Some(StealCards::TrashGrip {}) {
         &g.runner.hand[..]
     } else {
         &[][..]
     };
     grip.iter().chain(
-        target(g, source)
+        cost.trash_target()
             .into_iter()
-            .flat_map(move |rule| installed(g, Some(source), rule, 0)),
+            .flat_map(move |rule| installed(g, Some(agenda.uid), rule, 0)),
     )
 }
 
@@ -2162,7 +2156,7 @@ pub(crate) fn apply(
         }
         (PayTrash, Some(Select(uid))) => {
             let card = g.piece(source).ok_or("Missing cost source")?;
-            if !trash_targets(g, card).any(|p| p.uid == uid) {
+            if !steal_targets(g, card.into()).any(|p| p.uid == uid) {
                 return Err("Invalid cost target");
             }
             g.trash_as_cost(uid)

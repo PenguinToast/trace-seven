@@ -180,7 +180,7 @@ impl Access {
             side: Side::Corp,
             prompt: Prompt::PayToTrigger,
             yes: yes.paying(Price::credits(credits)),
-            no: Branch::new(Confirmation::Optional, |_| Ok(())),
+            no: Branch::pass(Confirmation::Optional),
         })
     }
 }

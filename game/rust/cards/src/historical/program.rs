@@ -1,5 +1,6 @@
 use crate::ability::Text;
 use crate::behavior::Damage;
+use crate::behavior::Immediate;
 use crate::behavior::{Branch, Choice, Count, Decision, Label as SelectionLabel, Prompt, when};
 use crate::bonuses::{Bonuses, Spend};
 use crate::ice::{BreakPayment, Interface, InterfaceCost};
@@ -166,9 +167,8 @@ pub(crate) const DARWIN: Definition = Definition {
                 &Number("Pay {0}₡", 1),
                 &Key("Place 1 virus counter here."),
             )),
-            yes: Branch::new(SelectionLabel::Answer, |g| g.queue(&[Effect::AddVirus(1)]))
-                .paying_ability(1),
-            no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
+            yes: Branch::steps(SelectionLabel::Answer, &[Effect::AddVirus(1)]).paying_ability(1),
+            no: Branch::pass(SelectionLabel::Answer),
         })
     })],
     ..Definition::EMPTY
@@ -209,17 +209,17 @@ const PAINTERS: &[Reaction] =
             .only_if(|g| !g.used()),
     ];
 
-fn paint_ice(g: &mut dyn crate::behavior::Actions, class: Class) -> crate::behavior::Result {
-    g.mark_used()?;
-    g.queue(&[Effect::Runner(RunnerEffect::AddEncounterSubtype(class))])
-}
-
-fn paint(label: &'static Text, resolve: crate::behavior::Handler) -> Decision {
+fn paint(label: &'static Text, class: Class) -> Decision {
     Decision::Choose(Choice {
         side: Side::Runner,
         prompt: Prompt::Message(Text::Join(&Number("Pay {0}₡", PAINT_FEE as i32), label)),
-        yes: Branch::new(SelectionLabel::Answer, resolve).paying_ability(PAINT_FEE),
-        no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
+        yes: Branch::before_resolved(
+            SelectionLabel::Answer,
+            Immediate::MarkUsed,
+            [Effect::Runner(RunnerEffect::AddEncounterSubtype(class))],
+        )
+        .paying_ability(PAINT_FEE),
+        no: Branch::pass(SelectionLabel::Answer),
     })
 }
 
@@ -234,11 +234,8 @@ pub(crate) const DEEP_THOUGHT: Definition = Definition {
             Decision::Choose(Choice {
                 side: Side::Runner,
                 prompt: Prompt::Message(Key("Look at the top card")),
-                yes: Branch::new(SelectionLabel::Answer, |g| {
-                    g.runner_look(Side::Corp);
-                    Ok(())
-                }),
-                no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
+                yes: Branch::immediate(SelectionLabel::Answer, Immediate::Look(Side::Corp)),
+                no: Branch::pass(SelectionLabel::Answer),
             })
         }),
     ],
@@ -560,7 +557,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                         },
                         Effect::Predict(crate::selection::Prediction::NameClass),
                     ),
-                    no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
+                    no: Branch::pass(SelectionLabel::Answer),
                 })
             })],
             ..Definition::EMPTY
@@ -610,14 +607,14 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Message(Number("Trace {0}", i32::from(base))),
-                    yes: Branch::new(
+                    yes: Branch::steps(
                         SelectionLabel::ConfirmCost {
                             effect: Number("Trace {0}", 0),
                             cost: Key("Trash this card"),
                         },
-                        |g| g.queue(&[Effect::TrashSourceAsCost, Effect::SetTraceBase(0)]),
+                        &[Effect::TrashSourceAsCost, Effect::SetTraceBase(0)],
                     ),
-                    no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
+                    no: Branch::pass(SelectionLabel::Answer),
                 })
             })],
             ..Definition::EMPTY
@@ -729,20 +726,22 @@ pub(crate) const CARDS: crate::Definitions = &[
                     Decision::Choose(Choice {
                         side: Side::Runner,
                         prompt: Prompt::Message(Key("Reveal the top card of R&D?")),
-                        yes: Branch::new(SelectionLabel::Answer, |g| {
-                            g.queue(&[Effect::RevealRd(1), Effect::Resolve(Event::AfterReveal)])
-                        }),
-                        no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
+                        yes: Branch::steps(
+                            SelectionLabel::Answer,
+                            &[Effect::RevealRd(1), Effect::Resolve(Event::AfterReveal)],
+                        ),
+                        no: Branch::pass(SelectionLabel::Answer),
                     })
                 }),
                 when(Event::AfterReveal, |_| {
                     Decision::Choose(Choice {
                         side: Side::Runner,
                         prompt: Prompt::Message(Key("Have the Corp draw 1 card?")),
-                        yes: Branch::new(SelectionLabel::Answer, |g| {
-                            g.queue(&[Effect::DrawFor(Side::Corp, 1)])
-                        }),
-                        no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
+                        yes: Branch::steps(
+                            SelectionLabel::Answer,
+                            &[Effect::DrawFor(Side::Corp, 1)],
+                        ),
+                        no: Branch::pass(SelectionLabel::Answer),
                     })
                 }),
             ],
@@ -953,18 +952,16 @@ pub(crate) const CARDS: crate::Definitions = &[
                     Decision::Choose(Choice {
                         side: Side::Runner,
                         prompt: Prompt::Source,
-                        yes: Branch::new(
+                        yes: Branch::before(
                             SelectionLabel::AnswerTerms {
                                 effect: &Key("Gain 1 click"),
                                 cost: &Number("Pay {0}₡", 2),
                             },
-                            |g| {
-                                g.mark_used()?;
-                                g.queue(&[Effect::GainClicks(1), Effect::DelayUntilTurnEnd])
-                            },
+                            Immediate::MarkUsed,
+                            &[Effect::GainClicks(1), Effect::DelayUntilTurnEnd],
                         )
                         .paying_ability(2),
-                        no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
+                        no: Branch::pass(SelectionLabel::Answer),
                     })
                 }),
                 on(Event::DelayedTurnEnd, Effect::TrashSelf),
@@ -1013,7 +1010,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             reactions: PAINTERS,
             encounter_subtype_fee: Some(PAINT_FEE),
             triggers: &[when(Event::EncounteredIce, |_| {
-                paint(&Key("barrier"), |g| paint_ice(g, Class::Barrier))
+                paint(&Key("barrier"), Class::Barrier)
             })],
             ..Definition::EMPTY
         },
@@ -1026,7 +1023,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             reactions: PAINTERS,
             encounter_subtype_fee: Some(PAINT_FEE),
             triggers: &[when(Event::EncounteredIce, |_| {
-                paint(&Key("code gate"), |g| paint_ice(g, Class::CodeGate))
+                paint(&Key("code gate"), Class::CodeGate)
             })],
             ..Definition::EMPTY
         },
@@ -1121,10 +1118,11 @@ pub(crate) const CARDS: crate::Definitions = &[
                         "+{0}",
                         &Text::Count("{n} power counter", 1),
                     )),
-                    yes: Branch::new(SelectionLabel::Answer, |g| {
-                        g.queue(&[Effect::Runner(RunnerEffect::Power(1))])
-                    }),
-                    no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
+                    yes: Branch::steps(
+                        SelectionLabel::Answer,
+                        &[Effect::Runner(RunnerEffect::Power(1))],
+                    ),
+                    no: Branch::pass(SelectionLabel::Answer),
                 })
             })],
             abilities: &[encounter(
@@ -1158,8 +1156,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                             "+{0}",
                             &Text::Count("{n} virus counters", 2),
                         )),
-                        yes: Branch::new(SelectionLabel::Answer, |g| g.change_virus(2)),
-                        no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
+                        yes: Branch::immediate(SelectionLabel::Answer, Immediate::ChangeVirus(2)),
+                        no: Branch::pass(SelectionLabel::Answer),
                     })
                 }),
             ],
@@ -1217,11 +1215,12 @@ pub(crate) const CARDS: crate::Definitions = &[
                             "+{0}",
                             &Text::Count("{n} virus counter", 1),
                         )),
-                        yes: Branch::new(SelectionLabel::Answer, |g| {
-                            g.change_virus(1)?;
-                            g.queue(&[Effect::Runner(RunnerEffect::CheckHost)])
-                        }),
-                        no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
+                        yes: Branch::before(
+                            SelectionLabel::Answer,
+                            Immediate::ChangeVirus(1),
+                            &[Effect::Runner(RunnerEffect::CheckHost)],
+                        ),
+                        no: Branch::pass(SelectionLabel::Answer),
                     })
                 }),
             ],
@@ -1360,10 +1359,11 @@ pub(crate) const CARDS: crate::Definitions = &[
                     Decision::Choose(Choice {
                         side: Side::Runner,
                         prompt: Prompt::Message(Key("Expose")),
-                        yes: Branch::new(SelectionLabel::Answer, |g| {
-                            g.queue(&[Effect::Runner(RunnerEffect::ExposeApproached)])
-                        }),
-                        no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
+                        yes: Branch::steps(
+                            SelectionLabel::Answer,
+                            &[Effect::Runner(RunnerEffect::ExposeApproached)],
+                        ),
+                        no: Branch::pass(SelectionLabel::Answer),
                     })
                 }),
                 when(Event::ExposureFinished, |g| {
@@ -1373,10 +1373,11 @@ pub(crate) const CARDS: crate::Definitions = &[
                     Decision::Choose(Choice {
                         side: Side::Runner,
                         prompt: Prompt::Message(Key("Jack out")),
-                        yes: Branch::new(SelectionLabel::Answer, |g| {
-                            g.queue(&[Effect::Runner(RunnerEffect::JackOut)])
-                        }),
-                        no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
+                        yes: Branch::steps(
+                            SelectionLabel::Answer,
+                            &[Effect::Runner(RunnerEffect::JackOut)],
+                        ),
+                        no: Branch::pass(SelectionLabel::Answer),
                     })
                 }),
             ],
@@ -1420,8 +1421,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                     Decision::Choose(Choice {
                         side: Side::Runner,
                         prompt: Prompt::Message(Text::Nested("+{0}", "{0}₡", Some(1))),
-                        yes: Branch::new(SelectionLabel::Answer, |g| g.queue(&[Effect::Load(1)])),
-                        no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
+                        yes: Branch::steps(SelectionLabel::Answer, &[Effect::Load(1)]),
+                        no: Branch::pass(SelectionLabel::Answer),
                     })
                 },
             )],
@@ -1444,17 +1445,17 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Source,
-                    yes: Branch::new(
+                    yes: Branch::immediate(
                         SelectionLabel::AnswerTerms {
                             effect: &Number("Gain {0} clicks", HYPERDRIVER_CLICKS as i32),
                             cost: &Key("Remove from game"),
                         },
-                        |g| {
-                            g.remove_from_game(crate::Removal::Cleanup)?;
-                            g.gain_clicks(Side::Runner, HYPERDRIVER_CLICKS)
-                        },
+                        Immediate::Together(&[
+                            Immediate::Remove(crate::Removal::Cleanup),
+                            Immediate::GainClicks(Side::Runner, HYPERDRIVER_CLICKS),
+                        ]),
                     ),
-                    no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
+                    no: Branch::pass(SelectionLabel::Answer),
                 })
             })],
             ..Definition::EMPTY
@@ -1928,11 +1929,14 @@ pub(crate) const CARDS: crate::Definitions = &[
                         &Key("Take 1 tag"),
                         &Text::Count("{n} virus counters", 2),
                     )),
-                    yes: Branch::new(SelectionLabel::Answer, |g| {
-                        g.unpreventable_tag(1)?;
-                        g.change_virus(2)
-                    }),
-                    no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
+                    yes: Branch::immediate(
+                        SelectionLabel::Answer,
+                        Immediate::Together(&[
+                            Immediate::UnpreventableTag(1),
+                            Immediate::ChangeVirus(2),
+                        ]),
+                    ),
+                    no: Branch::pass(SelectionLabel::Answer),
                 })
             })],
             ..Definition::EMPTY

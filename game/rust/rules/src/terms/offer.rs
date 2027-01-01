@@ -6,6 +6,13 @@ use trace7_cards::behavior::{Branch, Decision};
 
 mod payment;
 
+#[derive(Serialize)]
+#[serde(untagged)]
+enum CardTerm {
+    Presence(bool),
+    Cards(trace7_cards::StealCards),
+}
+
 /// A menu describes what is on offer. Accepting one of its actions also
 /// commits the seat to the applicable choices about how it will be resolved.
 /// Only an authorization crossing a policy refresh needs the latter.
@@ -408,7 +415,7 @@ impl Game {
             review,
             mode,
             self.answer_branch(action)
-                .map(|branch| answer_contract(branch, self.side)),
+                .map(|branch| branch.contract(self.side)),
             (self.order_binding(action), trigger),
             reward,
             steal,
@@ -417,23 +424,34 @@ impl Game {
         ExecutionTerms { offer, consent }
     }
 
-    fn steal_terms(&self, action: &Action) -> Option<(i16, u8, u8, u8, bool)> {
-        if matches!(action, Action::Encounter(run::Choice::Steal)) {
-            self.accessed_card()
-                .and_then(|uid| self.piece(uid))
-                .map(|p| {
-                    let due = self.steal_quote(p).due;
-                    (
-                        due.fee(),
-                        due.clicks(),
-                        due.net(),
-                        due.taxes.grip,
-                        due.has_card_cost(),
-                    )
-                })
-        } else {
-            None
+    fn selected_steal(
+        &self,
+        action: &Action,
+        card_term: impl FnOnce(Option<trace7_cards::StealCards>) -> CardTerm,
+    ) -> Option<impl Serialize> {
+        if !matches!(action, Action::Encounter(run::Choice::Steal)) {
+            return None;
         }
+        let due = self.steal_quote(self.piece(self.accessed_card()?)?).due;
+        Some((
+            due.fee(),
+            due.clicks(),
+            due.net(),
+            due.taxes.grip,
+            card_term(due.card_cost()),
+        ))
+    }
+
+    // Old funding guards recorded only whether a card choice was required.
+    fn steal_terms(&self, action: &Action) -> Option<impl Serialize> {
+        self.selected_steal(action, |cards| CardTerm::Presence(cards.is_some()))
+    }
+
+    fn steal_contract(&self, action: &Action) -> Option<impl Serialize> {
+        // Preserve the signed bytes of all other steals.
+        self.selected_steal(action, |cards| {
+            cards.map_or(CardTerm::Presence(false), CardTerm::Cards)
+        })
     }
 
     /// These prompts select a copy, but also commit to the firing ice,
@@ -562,22 +580,75 @@ impl Game {
     }
 }
 
-/// An uncommitted offer binds its declared consequences. The durable
-/// payment format separately records the terms already accepted.
-fn answer_contract(branch: Branch, side: crate::Side) -> impl Serialize {
-    (
-        branch.mode(),
-        branch.price.credits,
-        branch.price.clicks,
-        branch.payment,
-        branch.into_consequence(side),
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::test_support::{install, table};
+
+    #[test]
+    fn a_paid_ambush_binds_its_limit_even_when_the_fee_is_unchanged() {
+        use trace7_cards::{CorpEffect, orders::Batch};
+
+        let mut g = table();
+        let source = install(&mut g, "neurostasis");
+        let quote = |g: &mut Game, n| {
+            g.piece_mut(source).unwrap().advancement = n;
+            let side = crate::Side::Corp;
+            let (_, Decision::Choose(choice)) = g
+                .card_instruction(source, crate::Event::Accessed, side, None)
+                .unwrap()
+            else {
+                panic!("expected an ambush");
+            };
+            assert_eq!(choice.yes.price.credits, 3);
+            assert_eq!(
+                choice.yes.instructions(),
+                Some([Effect::Corp(CorpEffect::Batch(Batch::ShuffleRig(n as u16)))].as_slice())
+            );
+            assert!(choice.no.is_free());
+            (
+                serde_json::to_vec(&choice.yes.contract(side)).unwrap(),
+                serde_json::to_vec(&choice.no.contract(side)).unwrap(),
+            )
+        };
+        let one = quote(&mut g, 1);
+        let two = quote(&mut g, 2);
+        assert_ne!(one.0, two.0);
+        assert_eq!(one.1, two.1);
+    }
+
+    #[test]
+    fn recorded_subjects_use_visible_copies_and_live_offers_keep_physical_ids() {
+        use crate::Side;
+        use trace7_cards::behavior::Confirmation;
+
+        let answer = |uid| {
+            Branch::forfeiting_self(
+                Confirmation::Forfeit,
+                [
+                    Effect::ReturnFromScore {
+                        side: Side::Runner,
+                        uid,
+                    },
+                    Effect::Gain(5),
+                ],
+            )
+        };
+        let portable = |uid, visible: Option<&str>| {
+            answer(uid)
+                .portable_contract(Side::Corp, |id| {
+                    assert_eq!(id, uid);
+                    visible
+                })
+                .map(|terms| serde_json::to_vec(&terms).unwrap())
+        };
+        let signed = |uid| serde_json::to_vec(&answer(uid).contract(Side::Corp)).unwrap();
+        assert_ne!(signed(7), signed(19));
+        let first = portable(7, Some("runner.scored.1")).unwrap();
+        assert_eq!(first, portable(19, Some("runner.scored.1")).unwrap());
+        assert_ne!(first, portable(7, Some("runner.scored.2")).unwrap());
+        assert!(portable(7, None).is_none());
+    }
 
     #[test]
     fn combat_forecast_binds_the_selected_outcome_and_its_actual_cap() {
@@ -597,8 +668,8 @@ mod tests {
                 panic!("expected a mode selection");
             };
             (
-                serde_json::to_vec(&answer_contract(choice.yes, choice.side)).unwrap(),
-                serde_json::to_vec(&answer_contract(choice.no, choice.side)).unwrap(),
+                serde_json::to_vec(&choice.yes.contract(choice.side)).unwrap(),
+                serde_json::to_vec(&choice.no.contract(choice.side)).unwrap(),
             )
         };
         let one = quote(&mut g, 1);
@@ -626,7 +697,7 @@ mod tests {
         else {
             panic!("expected a power payment");
         };
-        let signed = |branch| serde_json::to_vec(&answer_contract(branch, Side::Runner)).unwrap();
+        let signed = |branch: Branch| serde_json::to_vec(&branch.contract(Side::Runner)).unwrap();
         let old = |spent: i16, drawn| {
             signed(Branch::resolved_steps(
                 Label::Answer,
@@ -644,7 +715,7 @@ mod tests {
     }
 
     #[test]
-    fn a_pending_trash_offer_keeps_its_original_signed_consequences() {
+    fn a_pending_trash_offer_signs_the_cost_and_the_remaining_sequence() {
         use crate::{Event, Side};
         use trace7_cards::{RunnerEffect, behavior::Label, selection::Prediction};
 
@@ -652,19 +723,23 @@ mod tests {
             (
                 "hijacked_router",
                 Event::SuccessfulArchives,
-                Some(Effect::GainFor(Side::Corp, -3)),
+                Effect::GainFor(Side::Corp, -3),
             ),
             (
                 "maglectric_rapid_748_mod",
                 Event::SuccessfulHq,
-                Some(Effect::Runner(RunnerEffect::BoardTarget)),
+                Effect::Runner(RunnerEffect::BoardTarget),
             ),
             (
                 "wari",
                 Event::FirstHqSuccess,
-                Some(Effect::Predict(Prediction::NameClass)),
+                Effect::Predict(Prediction::NameClass),
             ),
-            ("gpi_net_tap", Event::ExposureFinished, None),
+            (
+                "gpi_net_tap",
+                Event::ExposureFinished,
+                Effect::Runner(RunnerEffect::JackOut),
+            ),
         ] {
             let mut g = table();
             let source = install(&mut g, print);
@@ -674,15 +749,10 @@ mod tests {
             else {
                 panic!("expected an optional payment for {print}");
             };
-            let old = match then {
-                Some(effect) => {
-                    Branch::resolved_steps(Label::Answer, [Effect::TrashSourceAsCost, effect])
-                }
-                None => Branch::new(Label::Answer, |_| Ok(())),
-            };
+            let old = Branch::resolved_steps(Label::Answer, [Effect::TrashSourceAsCost, then]);
             assert_eq!(
-                serde_json::to_vec(&answer_contract(choice.yes, choice.side)).unwrap(),
-                serde_json::to_vec(&answer_contract(old, choice.side)).unwrap(),
+                serde_json::to_vec(&choice.yes.contract(choice.side)).unwrap(),
+                serde_json::to_vec(&old.contract(choice.side)).unwrap(),
                 "{print}"
             );
         }
@@ -693,10 +763,9 @@ mod tests {
         use trace7_cards::ability::Text::Key;
 
         let quote = |mode, caption, steps| {
-            serde_json::to_vec(&answer_contract(
-                Branch::named_choice(mode, Key(caption), steps),
-                crate::Side::Runner,
-            ))
+            serde_json::to_vec(
+                &Branch::named_choice(mode, Key(caption), steps).contract(crate::Side::Runner),
+            )
             .unwrap()
         };
         let original = quote("gain", "Gain credits", &[Effect::Gain(2)]);

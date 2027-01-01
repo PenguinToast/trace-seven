@@ -13,9 +13,12 @@ pub(crate) const CARDS: crate::Definitions = &[
             modifiers: &[Modifier::Memory(1), Modifier::HeldAsHand],
             triggers: &[
                 when(Event::ZeroCreditInstall, |_| {
-                    Decision::runner_confirm(
+                    Decision::runner_offer(
                         crate::ability::Text::Source("Host the top stack card on {0}?"),
-                        |g| g.queue(&[Effect::Runner(RunnerEffect::HostStack { count: 1 })]),
+                        crate::behavior::Branch::steps(
+                            crate::behavior::Label::Answer,
+                            &[Effect::Runner(RunnerEffect::HostStack { count: 1 })],
+                        ),
                     )
                 }),
                 on(Event::DiscardEnded, Effect::TrashHosted),
@@ -38,9 +41,12 @@ pub(crate) const CARDS: crate::Definitions = &[
                 crate::limits::Usage::SuccessfulServer("hq"),
             )],
             triggers: &[when(Event::FirstHqSuccess, |_| {
-                Decision::runner_confirm(
+                Decision::runner_offer(
                     crate::ability::Text::Source("Host a random HQ card faceup on {0}?"),
-                    |g| g.queue(&[Effect::HostRandomHq]),
+                    crate::behavior::Branch::steps(
+                        crate::behavior::Label::Answer,
+                        &[Effect::HostRandomHq],
+                    ),
                 )
             })],
             reactions: &[Reaction::optional(Event::FirstHqSuccess, |g| {

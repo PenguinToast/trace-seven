@@ -25,7 +25,7 @@ impl Additional {
 /// again when that instruction resumes. Version the record if these terms
 /// change. Optional extensions encode nothing for unrelated payments.
 #[derive(Serialize)]
-struct PaymentV1<'a, Price, Activation, Answer> {
+struct Payment<'a, Price, Activation, Answer, Steal> {
     action: &'a Action,
     cost: i16,
     price: Price,
@@ -48,7 +48,7 @@ struct PaymentV1<'a, Price, Activation, Answer> {
     #[serde(skip_serializing_if = "Option::is_none")]
     breaks: Option<BreakPayment>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    steal: Option<(i16, u8, u8, u8, bool)>,
+    steal: Option<Steal>,
 }
 
 // A discount can finish after the initial action has already resolved.
@@ -123,12 +123,45 @@ impl Game {
                 cost: pending.cost,
             });
         }
-        Some(Commitment::Action(
-            self.payment_for(pending.committed_action()?, pending.cost),
-        ))
+        let action = pending.committed_action()?;
+        let answer = self.answer_branch(action).map(|branch| {
+            (
+                branch.mode(),
+                branch.price.credits,
+                branch.price.clicks,
+                branch.payment,
+            )
+        });
+        Some(Commitment::Action(self.payment_for(
+            action,
+            pending.cost,
+            answer,
+            self.steal_terms(action),
+        )))
     }
 
-    fn payment_for<'a>(&'a self, action: &'a Action, cost: i16) -> impl Serialize + 'a {
+    /// Only these two commands have richer terms. Other funding prompts
+    /// continue to use v1, including detached installs and events.
+    pub fn payment_v2(&self) -> Option<impl Serialize + '_> {
+        let pending = self.funding.as_ref()?;
+        let action = pending.committed_action()?;
+        let answer = self
+            .answer_branch(action)
+            .map(|branch| branch.contract(self.side));
+        let steal = self.steal_contract(action);
+        if answer.is_none() && steal.is_none() {
+            return None;
+        }
+        Some(self.payment_for(action, pending.cost, answer, steal))
+    }
+
+    fn payment_for<'a>(
+        &'a self,
+        action: &'a Action,
+        cost: i16,
+        answer: Option<impl Serialize + 'a>,
+        steal: Option<impl Serialize + 'a>,
+    ) -> impl Serialize + 'a {
         let source = self.offer_source(action).and_then(|uid| self.piece(uid));
         let terms = self.action_terms(action);
         let breaks = self.run.as_ref().and_then(|run| {
@@ -158,7 +191,7 @@ impl Game {
             Action::Play { .. } => source.and_then(|p| crate::definition(p.id)),
             _ => None,
         };
-        PaymentV1 {
+        Payment {
             action,
             cost,
             price: pay::offered_payment(self, action),
@@ -171,20 +204,13 @@ impl Game {
                 .map(Source::from),
             clicks: terms.clicks,
             activation: self.activation_offer(action, source),
-            answer: self.answer_branch(action).map(|branch| {
-                (
-                    branch.mode(),
-                    branch.price.credits,
-                    branch.price.clicks,
-                    branch.payment,
-                )
-            }),
+            answer,
             play: play.map(|d| d.play),
             additional: play.and_then(Additional::for_play),
             install,
             encounter,
             breaks,
-            steal: self.steal_terms(action),
+            steal,
         }
     }
 }
@@ -204,7 +230,7 @@ mod tests {
         let action = Action::Ability { uid, index: 0 };
         let commitment = |g: &Game| {
             assert!(g.actions().contains(&action));
-            serde_json::to_vec(&g.payment_for(&action, 0)).unwrap()
+            serde_json::to_vec(&g.payment_for(&action, 0, None::<()>, None::<()>)).unwrap()
         };
         g.piece_mut(uid).unwrap().power = 1;
         let one = commitment(&g);

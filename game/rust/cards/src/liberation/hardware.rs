@@ -1,4 +1,4 @@
-use crate::behavior::{Branch, Choice, Decision, Label as Answer, Prompt, when};
+use crate::behavior::{Branch, Choice, Decision, Immediate, Label as Answer, Prompt, when};
 use crate::limits::{TurnLimit, Usage};
 use crate::shared::prelude::*;
 
@@ -32,7 +32,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                         Effect::RemoveFromRig,
                         Effect::DerezTarget(ice),
                     ]),
-                    no: Branch::new(Answer::Answer, |_|Ok(())),
+                    no: Branch::pass(Answer::Answer),
                 })
             })],
             ..Definition::EMPTY
@@ -118,14 +118,16 @@ pub(crate) const CARDS: crate::Definitions = &[
                 crate::Trigger::preview(Event::DiscardEnded, crate::TurnQuestion::ScoreAsAssassination, |_| Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Message(Source("Score {0} as an assassination agenda?")),
-                    yes: Branch::new(Answer::Answer, |g| {
-                        g.add_to_score(Side::Runner, 0)?;
-                        g.scored_victory(Side::Runner, 3, |id| {
-                            id.name() == "jeitinho" || id.card().has_subtype("assassination")
-                        }, "jeitinho");
-                        Ok(())
-                    }),
-                    no: Branch::new(Answer::Answer, |_| Ok(())),
+                    yes: Branch::immediate(Answer::Answer, Immediate::Together(&[
+                        Immediate::Impact(crate::combat::Impact::AddToScore(Side::Runner, 0)),
+                        Immediate::ScoredVictory {
+                            side: Side::Runner,
+                            count: 3,
+                            matches: |id| id.name() == "jeitinho" || id.card().has_subtype("assassination"),
+                            reason: "jeitinho",
+                        },
+                    ])),
+                    no: Branch::pass(Answer::Answer),
                 })),
             ],
             ..Definition::EMPTY

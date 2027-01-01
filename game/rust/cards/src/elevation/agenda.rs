@@ -1,3 +1,4 @@
+use crate::behavior::Immediate;
 use crate::shared::prelude::*;
 
 macro_rules! dividends {
@@ -80,12 +81,12 @@ pub(crate) const CARDS: crate::Definitions = &[
                         prompt: Prompt::Message(Key(
                             "Spend a click to deny the Corp an extra click?",
                         )),
-                        yes: Branch::new(Label::Answer, |_| Ok(())).paying(Price {
+                        yes: Branch::pass(Label::Answer).paying(Price {
                             credits: 0,
                             clicks: 1,
                             power: 0,
                         }),
-                        no: Branch::new(Label::Answer, |g| g.change_next_clicks(1)),
+                        no: Branch::immediate(Label::Answer, Immediate::NextClicks(1)),
                     })
                 },
             )],

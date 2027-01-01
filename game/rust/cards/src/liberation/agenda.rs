@@ -79,12 +79,13 @@ pub(crate) const CARDS: crate::Definitions = &[
                     Decision::Choose(Choice {
                         side: Side::Corp,
                         prompt: Prompt::Message(Key("Recover a card?")),
-                        yes: Branch::new(Label::Answer, |g| {
-                            g.queue(&[Effect::Corp(CorpEffect::ToHq(
+                        yes: Branch::steps(
+                            Label::Answer,
+                            &[Effect::Corp(CorpEffect::ToHq(
                                 crate::orders::Search::FromArchives,
-                            ))])
-                        }),
-                        no: Branch::new(Label::Answer, |_| Ok(())),
+                            ))],
+                        ),
+                        no: Branch::pass(Label::Answer),
                     })
                 }),
             ],
@@ -147,10 +148,11 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Message(Key("Search R&D to install and rez a card?")),
-                    yes: Branch::new(Label::Answer, |g| {
-                        g.queue(&[order(Orders::InstallFrom(Origin::Deck))])
-                    }),
-                    no: Branch::new(Label::Answer, |_| Ok(())),
+                    yes: Branch::steps(
+                        Label::Answer,
+                        const { &[order(Orders::InstallFrom(Origin::Deck))] },
+                    ),
+                    no: Branch::pass(Label::Answer),
                 })
             })],
             abilities: &[action(
@@ -293,7 +295,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     yes: Branch::reveal_then(
                         const { &[order(Orders::PlaceAnywhere(1)), Effect::Gain(2)] },
                     ),
-                    no: Branch::new(Label::Answer, |_| Ok(())),
+                    no: Branch::pass(Label::Answer),
                 }),
             ],
             ..Definition::EMPTY

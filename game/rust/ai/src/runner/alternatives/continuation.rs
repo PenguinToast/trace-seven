@@ -110,8 +110,7 @@ impl Seat<'_> {
                 if value <= 0
                     || !site.ice.is_empty() && variable_breaks
                     || p.suppressed
-                    || d.steal_shuffle.is_some()
-                    || prizes::steal_target(d).is_some()
+                    || d.steal_requirement.requires_installation()
                     || self.breach_reward(&site.id).is_some()
                     || passage::installs_during_passage(site)
                     || self.faceup_tags(site) > 0

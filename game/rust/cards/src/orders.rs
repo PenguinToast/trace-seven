@@ -361,7 +361,6 @@ pub enum Rule {
         eligible: fn(&trace7_catalog::Card) -> bool,
     },
     SearchSubtypes(&'static [&'static str]),
-    TrashFromGrip,
     CardType {
         effect: &'static str,
     },

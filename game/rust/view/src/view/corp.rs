@@ -85,12 +85,15 @@ pub(super) fn prompt(
         }
         SelectCards(PayTrash) => source
             .and_then(|p| {
-                let (_, prompt) = definition(p.id)?.steal_trash?;
-                Some(if prompt.contains("{0}") {
-                    nested(prompt, printed(p.id))
-                } else {
-                    msg(prompt)
-                })
+                use trace7_cards::StealCards::*;
+                match definition(p.id)?.steal_requirement.cards()? {
+                    TrashInstalledProgram {} => Some(nested(
+                        "Trash 1 installed program to steal {0}",
+                        printed(p.id),
+                    )),
+                    TrashGrip {} => Some(msg("Trash a card from the grip")),
+                    ShuffleInstalled { .. } => None,
+                }
             })
             .unwrap_or_else(|| msg("Trash")),
         SelectCards(PenaltyFor(..)) => g

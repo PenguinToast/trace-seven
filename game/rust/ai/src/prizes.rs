@@ -204,7 +204,9 @@ impl super::Seat<'_> {
     /// A faceup program can pay a trash cost even when hosted. A
     /// shuffle uses the rig itself. Both seats see these installations.
     pub(crate) fn steal_rig_shortfall(&self, d: &super::Definition) -> i64 {
-        if steal_target(d).is_some() && !self.rig().any(|p| self.steal_accepts(d, p)) {
+        if d.steal_requirement.trash_target().is_some()
+            && !self.rig().any(|p| self.steal_accepts(d, p))
+        {
             return 1;
         }
         self.shuffle_shortfall(d)
@@ -212,16 +214,16 @@ impl super::Seat<'_> {
 
     /// Check the actual predicate for an installed or proposed payment.
     pub(crate) fn steal_accepts(&self, d: &super::Definition, p: &super::Seen) -> bool {
-        if let Some(target) = steal_target(d) {
+        if let Some(target) = d.steal_requirement.trash_target() {
             return self.rig_candidate(p).is_some_and(target.eligible);
         }
-        d.steal_shuffle.is_some()
+        d.steal_requirement.shuffle_count().is_some()
     }
 
     /// Shuffle-for-steal selects from the rig itself. Hosted cards are
     /// not extra choices, and a program already retired is unavailable.
     pub(crate) fn shuffle_shortfall(&self, d: &super::Definition) -> i64 {
-        let Some((count, _)) = d.steal_shuffle else {
+        let Some(count) = d.steal_requirement.shuffle_count() else {
             return 0;
         };
         let installed = self
@@ -256,30 +258,10 @@ pub(super) fn returnable(p: &super::Seen) -> Option<(usize, trace7_rules::cards:
     Some((prize(id, false).filter(|&n| n > 0)?, ability.cost))
 }
 
-/// The steal prompt's text is for display. As in the live steal quote,
-/// the target rule determines which zone pays. The installed target in
-/// the current pool is a faceup program.
-pub(crate) fn steal_target(
-    d: &super::Definition,
-) -> Option<&trace7_rules::cards::selection::Target> {
-    d.steal_trash?;
-    match d.order_rule? {
-        trace7_rules::cards::orders::Rule::Target(target) => Some(target),
-        _ => None,
-    }
-}
-
 /// Cards needed after entry damage, excluding taxes from other cards.
 /// Discard is a cost even when net damage cannot be suffered.
 pub(crate) fn steal_cards(d: &super::Definition) -> i64 {
-    i64::from(d.steal_net)
-        + i64::from(
-            d.steal_trash.is_some()
-                && matches!(
-                    d.order_rule,
-                    Some(trace7_rules::cards::orders::Rule::TrashFromGrip)
-                ),
-        )
+    i64::from(d.steal_requirement.required_grip())
 }
 
 /// A winning steal still requires surviving access and paying the cost.
@@ -366,7 +348,7 @@ impl SiteTax {
             archives,
             self.copy,
             runner.scored.iter().filter_map(|p| p.id),
-        ) && !((self.net > 0 || text.is_some_and(|d| d.steal_net > 0))
+        ) && !((self.net > 0 || text.is_some_and(|d| d.steal_requirement.net() > 0))
             && window.net_cost_blocked(seat.rig().filter(|p| !p.suppressed).filter_map(|p| p.id)))
     }
 

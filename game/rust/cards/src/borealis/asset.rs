@@ -1,6 +1,6 @@
 use crate::ability::Text;
 use crate::behavior::{
-    Branch, Choice, Context, Damage, Decision, Detail, ModeTerms, Prompt, Victory, when,
+    Branch, Choice, Context, Damage, Decision, Detail, Label, ModeTerms, Prompt, Victory, when,
 };
 use crate::campaigns::{income, public_question};
 use crate::eligibility::Timing;
@@ -177,9 +177,13 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Event::TurnStarted,
                 crate::TurnQuestion::TrashForOperation,
                 |_| {
-                    public_question(Source("Trash {0} to search for an operation?"), |g| {
-                        g.queue(&[Effect::TrashSelf, selection(Selection::SearchMatching)])
-                    })
+                    public_question(
+                        Source("Trash {0} to search for an operation?"),
+                        Branch::steps(
+                            Label::Answer,
+                            const { &[Effect::TrashSelf, selection(Selection::SearchMatching)] },
+                        ),
+                    )
                 },
             )],
             order_rule: Some(&crate::orders::Rule::FindAndReveal {
@@ -308,14 +312,10 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Event::TurnStarted,
                 TRASH_FOR_NET,
                 |_| {
+                    let hit = TRASH_FOR_NET.trash_damage(0).expect("fixed net damage");
                     public_question(
                         Number("Trash to do {0} net damage?", REAPER_DAMAGE.into()),
-                        |g| {
-                            let hit = TRASH_FOR_NET
-                                .trash_damage(0)
-                                .ok_or("Invalid damage question")?;
-                            g.queue(&[Effect::TrashSelf, hit])
-                        },
+                        Branch::resolved_steps(Label::Answer, [Effect::TrashSelf, hit]),
                     )
                 },
             )],

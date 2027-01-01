@@ -1,5 +1,5 @@
 use crate::ability::Text;
-use crate::behavior::{Damage, Decision, when};
+use crate::behavior::{Branch, Damage, Decision, Label, when};
 use crate::campaigns::{income, public_question};
 use crate::reactions::Quote;
 use crate::shared::prelude::*;
@@ -124,18 +124,20 @@ pub(crate) const CARDS: crate::Definitions = &[
                 crate::TurnQuestion::TrashForCreditSwing,
                 |c| {
                     let n = c.advancement as i32;
-                    public_question(
-                        Text::Numbers("Trash to gain {0} and drain {1}?", 3 * n, 2 * n),
-                        |g| {
-                            let n = g.context().advancement;
-                            let gain = i16::try_from(3 * n).map_err(|_| "Credit limit")?;
-                            let drain = i16::try_from(2 * n).map_err(|_| "Credit limit")?;
-                            g.queue(&[
+                    let yes = match (i16::try_from(3 * n), i16::try_from(2 * n)) {
+                        (Ok(gain), Ok(drain)) => Branch::resolved_steps(
+                            Label::Answer,
+                            [
                                 Effect::TrashSelf,
                                 Effect::Gain(gain),
                                 Effect::Corp(CorpEffect::LoseRunnerCredits(drain)),
-                            ])
-                        },
+                            ],
+                        ),
+                        _ => Branch::overflow(Label::Answer, "Credit limit"),
+                    };
+                    public_question(
+                        Text::Numbers("Trash to gain {0} and drain {1}?", 3 * n, 2 * n),
+                        yes,
                     )
                 },
             )],

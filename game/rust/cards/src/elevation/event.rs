@@ -1,3 +1,4 @@
+use crate::behavior::Immediate;
 use crate::behavior::{
     Branch, Choice, Count, Decision, Detail, Label as Answer, ModeTerms, Prompt, when,
 };
@@ -62,11 +63,11 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt,
-                    yes: Branch::new(Answer::AnswerWith(pay), |_| Ok(()))
-                        .revealing_and_trashing_hq(n),
-                    no: Branch::new(Answer::AnswerWith(Key("Let the run continue")), |g| {
-                        g.prevent_run_end()
-                    }),
+                    yes: Branch::pass(Answer::AnswerWith(pay)).revealing_and_trashing_hq(n),
+                    no: Branch::immediate(
+                        Answer::AnswerWith(Key("Let the run continue")),
+                        Immediate::PreventRunEnd,
+                    ),
                 })
             })],
             run_notes: crate::RunNotes {

@@ -222,7 +222,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                             EACH.into(),
                         )),
                         yes: Branch::share_credits(Confirmation::Optional, EACH),
-                        no: Branch::new(Confirmation::Optional, |_| Ok(())),
+                        no: Branch::pass(Confirmation::Optional),
                     }
                 }),
             ],

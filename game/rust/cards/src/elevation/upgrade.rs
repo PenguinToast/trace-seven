@@ -68,10 +68,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                                 ]
                             },
                         ),
-                        no: Branch::new(
-                            Label::Preview(crate::ability::Text::Key("Keep upgrade")),
-                            |_| Ok(()),
-                        ),
+                        no: Branch::pass(Label::Preview(crate::ability::Text::Key("Keep upgrade"))),
                     })
                 },
             )],

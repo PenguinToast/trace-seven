@@ -8,10 +8,11 @@ fn search_and_rez(_: &crate::behavior::Context) -> Decision {
     Decision::Choose(Choice {
         side: Side::Corp,
         prompt: Prompt::Message(Key("Search R&D for ice to install and rez?")),
-        yes: Branch::new(Answer::Answer, |g| {
-            g.queue(&[order(Orders::InstallFrom(Origin::Deck))])
-        }),
-        no: Branch::new(Answer::Answer, |_| Ok(())),
+        yes: Branch::steps(
+            Answer::Answer,
+            const { &[order(Orders::InstallFrom(Origin::Deck))] },
+        ),
+        no: Branch::pass(Answer::Answer),
     })
 }
 
@@ -112,9 +113,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                         crate::combat::Impact::Damage(hit.kind, hit.amount.into()),
                     )
                     .paying(Price::credits(hit.credits)),
-                    no: Branch::new(Confirmation::Optional.caption(Key("Skip damage")), |_| {
-                        Ok(())
-                    }),
+                    no: Branch::pass(Confirmation::Optional.caption(Key("Skip damage"))),
                 }),
             }
             .on(Event::AccessedInstalled)],

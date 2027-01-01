@@ -5,6 +5,10 @@
 //! A pending reaction is identified by the physical source and event.
 //! Functions and UI text never enter a checkpoint.
 use crate::{Effect, Event, ability::Text};
+use std::borrow::Cow;
+
+mod immediate;
+pub(crate) use immediate::Immediate;
 use trace7_catalog::{Kind, PrintId, Side};
 
 pub type Result<T = ()> = std::result::Result<T, &'static str>;
@@ -484,16 +488,12 @@ impl Naming {
 }
 
 impl Decision {
-    pub(crate) fn runner_confirm(question: Text, yes: Handler) -> Self {
-        Self::runner_offer(question, Branch::new(Label::Answer, yes))
-    }
-
     pub(crate) fn runner_offer(question: Text, yes: Branch) -> Self {
         Self::Choose(Choice {
             side: Side::Runner,
             prompt: Prompt::Message(question),
             yes,
-            no: Branch::new(Label::Answer, |_| Ok(())),
+            no: Branch::pass(Label::Answer),
         })
     }
 }
@@ -693,20 +693,38 @@ pub struct Branch {
 
 /// Keep fixed instructions available as data, including the boundary between
 /// a paid cost and the effects that still have to resolve after an interruption.
+#[derive(serde::Serialize)]
+#[serde(untagged)]
 enum Body {
-    Instructions(std::borrow::Cow<'static, [Effect]>),
-    TrashTo(std::borrow::Cow<'static, [Effect]>),
-    Dynamic(Handler),
-    RevealThen(&'static [Effect]),
-    SharedIncome(i16),
-    Impact(Option<crate::Removal>, crate::combat::Impact),
+    Pass,
+    Instructions(Cow<'static, [Effect]>),
+    TrashTo(Cow<'static, [Effect]>),
+    Immediate {
+        immediate: Immediate,
+        then: Cow<'static, [Effect]>,
+    },
+    RevealThen {
+        reveal_then: &'static [Effect],
+    },
+    SharedIncome {
+        each: i16,
+    },
+    Impact(crate::combat::Impact),
+    RemoveThen {
+        remove: crate::Removal,
+        then: crate::combat::Impact,
+    },
+    Overflow {
+        #[serde(skip)]
+        reason: &'static str,
+    },
 }
 
 impl crate::Definition {
     pub fn shared_income(&self) -> Option<i16> {
         let choice = self.optional_choice(Event::Played, Default::default())?;
         match choice.yes.body {
-            Body::SharedIncome(n) if choice.side == Side::Corp => Some(n),
+            Body::SharedIncome { each } if choice.side == Side::Corp => Some(each),
             _ => None,
         }
     }
@@ -716,12 +734,13 @@ impl crate::Definition {
         use crate::{CorpEffect::Orders, Orders::PlaceAnywhere};
         let choice = self.optional_choice(Event::InstalledOutsideHq, Default::default())?;
         match choice.yes.body {
-            Body::RevealThen(
-                [
-                    Effect::Corp(Orders(PlaceAnywhere(n))),
-                    Effect::Gain(credits),
-                ],
-            ) if choice.side == Side::Corp => Some((i64::from(*n), i64::from(*credits))),
+            Body::RevealThen {
+                reveal_then:
+                    [
+                        Effect::Corp(Orders(PlaceAnywhere(n))),
+                        Effect::Gain(credits),
+                    ],
+            } if choice.side == Side::Corp => Some((i64::from(*n), i64::from(*credits))),
             _ => None,
         }
     }
@@ -733,17 +752,22 @@ impl Branch {
     }
 
     pub(crate) fn reveal_then(effects: &'static [Effect]) -> Self {
-        Self::with_body(Label::Answer, Body::RevealThen(effects))
+        Self::with_body(
+            Label::Answer,
+            Body::RevealThen {
+                reveal_then: effects,
+            },
+        )
     }
 
     /// Equal payments are made in printed order, even if a player cannot
     /// gain credits. Neither side's receipt determines the other's amount.
     pub(crate) fn share_credits(purpose: Confirmation, each: i16) -> Self {
-        Self::with_body(purpose, Body::SharedIncome(each))
+        Self::with_body(purpose, Body::SharedIncome { each })
     }
 
     pub(crate) fn impact(choice: impl Into<BranchChoice>, impact: crate::combat::Impact) -> Self {
-        Self::with_body(choice, Body::Impact(None, impact))
+        Self::with_body(choice, Body::Impact(impact))
     }
 
     pub(crate) fn remove_then(
@@ -751,11 +775,55 @@ impl Branch {
         reason: crate::Removal,
         impact: crate::combat::Impact,
     ) -> Self {
-        Self::with_body(choice, Body::Impact(Some(reason), impact))
+        Self::with_body(
+            choice,
+            Body::RemoveThen {
+                remove: reason,
+                then: impact,
+            },
+        )
     }
 
-    pub fn new(choice: impl Into<BranchChoice>, resolve: Handler) -> Self {
-        Self::with_body(choice, Body::Dynamic(resolve))
+    pub fn pass(choice: impl Into<BranchChoice>) -> Self {
+        Self::with_body(choice, Body::Pass)
+    }
+
+    pub(crate) fn overflow(choice: impl Into<BranchChoice>, reason: &'static str) -> Self {
+        Self::with_body(choice, Body::Overflow { reason })
+    }
+
+    pub(crate) fn immediate(choice: impl Into<BranchChoice>, immediate: Immediate) -> Self {
+        Self::before(choice, immediate, &[])
+    }
+
+    /// Preserve the timing of a synchronous operation (e.g. marking the
+    /// activation used) followed by instructions below payment reactions.
+    pub(crate) fn before(
+        choice: impl Into<BranchChoice>,
+        immediate: Immediate,
+        then: &'static [Effect],
+    ) -> Self {
+        Self::with_body(
+            choice,
+            Body::Immediate {
+                immediate,
+                then: Cow::Borrowed(then),
+            },
+        )
+    }
+
+    pub(crate) fn before_resolved<const N: usize>(
+        choice: impl Into<BranchChoice>,
+        immediate: Immediate,
+        then: [Effect; N],
+    ) -> Self {
+        Self::with_body(
+            choice,
+            Body::Immediate {
+                immediate,
+                then: Cow::Owned(then.into()),
+            },
+        )
     }
 
     /// A conditional "you may trash this to..." pays a nested cost.
@@ -767,10 +835,7 @@ impl Branch {
     }
 
     pub fn steps(choice: impl Into<BranchChoice>, effects: &'static [Effect]) -> Self {
-        Self::with_body(
-            choice,
-            Body::Instructions(std::borrow::Cow::Borrowed(effects)),
-        )
+        Self::with_body(choice, Body::Instructions(Cow::Borrowed(effects)))
     }
 
     /// Preserve values known only when the choice opens, such as which
@@ -779,10 +844,7 @@ impl Branch {
         choice: impl Into<BranchChoice>,
         effects: [Effect; N],
     ) -> Self {
-        Self::with_body(
-            choice,
-            Body::Instructions(std::borrow::Cow::Owned(effects.into())),
-        )
+        Self::with_body(choice, Body::Instructions(Cow::Owned(effects.into())))
     }
 
     /// Bind the instructions to the actual copies before paying. The
@@ -823,52 +885,81 @@ impl Branch {
         }
     }
 
-    /// Preserve the existing array or null representation of steps and
-    /// callbacks. A direct impact binds its resolved type and quantity.
-    pub fn into_consequence(self, side: Side) -> impl serde::Serialize {
-        #[derive(serde::Serialize)]
-        #[serde(untagged)]
-        enum Consequence {
-            Steps(std::borrow::Cow<'static, [Effect]>),
-            RevealThen {
-                reveal_then: &'static [Effect],
-            },
-            Impact(crate::combat::Impact),
-            RemoveThen {
-                remove: crate::Removal,
-                then: crate::combat::Impact,
-            },
-            SharedIncome {
-                each: i16,
-            },
+    /// The resolution data itself is the answer contract. Keep the
+    /// historical signed spelling of a source-power debit on a sequence.
+    pub fn contract(mut self, side: Side) -> impl serde::Serialize {
+        if let Body::Instructions(effects) = &mut self.body
+            && self.price.power > 0
+        {
+            let n = -i16::from(self.price.power);
+            let spend = match side {
+                Side::Corp => Effect::Corp(crate::CorpEffect::ChangePower(n)),
+                Side::Runner => Effect::Runner(crate::RunnerEffect::Power(n)),
+            };
+            effects.to_mut().insert(0, spend);
         }
-        match self.body {
-            Body::Instructions(mut effects) if self.price.power > 0 => {
-                // Older open menus signed the source payment as the first
-                // step. Only the signature retains that spelling. Dynamic
-                // callbacks keep their existing null representation below.
-                let n = -i16::from(self.price.power);
-                let spend = match side {
-                    Side::Corp => Effect::Corp(crate::CorpEffect::ChangePower(n)),
-                    Side::Runner => Effect::Runner(crate::RunnerEffect::Power(n)),
-                };
-                effects.to_mut().insert(0, spend);
-                Some(Consequence::Steps(effects))
+        (
+            self.mode(),
+            self.price.credits,
+            self.price.clicks,
+            self.payment,
+            self.body,
+        )
+    }
+
+    /// A recording rebinds physical subjects through the author's visible
+    /// print and location. Static text cannot capture a table handle. Audit
+    /// computed steps explicitly so adding a new one cannot leak an ID.
+    pub fn portable_contract<P: serde::Serialize>(
+        mut self,
+        side: Side,
+        visible: impl Fn(u32) -> Option<P>,
+    ) -> Option<impl serde::Serialize> {
+        use crate::{CorpEffect, RunnerEffect, orders::Batch};
+        let mut subjects = Vec::new();
+        if let Body::Instructions(Cow::Owned(steps))
+        | Body::TrashTo(Cow::Owned(steps))
+        | Body::Immediate {
+            then: Cow::Owned(steps),
+            ..
+        } = &mut self.body
+        {
+            for effect in steps {
+                match effect {
+                    Effect::ReturnFromScore { uid, .. }
+                    | Effect::TrashBrokenIce(uid)
+                    | Effect::DerezTarget(uid) => {
+                        subjects.push(visible(*uid)?);
+                        *uid = 0;
+                    }
+                    Effect::TrashSelf
+                    | Effect::TrashSourceAsCost
+                    | Effect::RemoveFromRig
+                    | Effect::Damage(..)
+                    | Effect::Gain(_)
+                    | Effect::GainFor(..)
+                    | Effect::Predict(crate::selection::Prediction::NameClass)
+                    | Effect::BadPublicity(_)
+                    | Effect::Tag(_)
+                    | Effect::Corp(
+                        CorpEffect::LoseRunnerCredits(_)
+                        | CorpEffect::Batch(Batch::ShuffleRig(_) | Batch::TrashInstalledKind { .. }),
+                    )
+                    | Effect::Runner(
+                        RunnerEffect::AddEncounterSubtype(_)
+                        | RunnerEffect::BoardTarget
+                        | RunnerEffect::JackOut,
+                    ) => {}
+                    _ => return None,
+                }
             }
-            Body::Instructions(effects) | Body::TrashTo(effects) => {
-                Some(Consequence::Steps(effects))
-            }
-            Body::RevealThen(reveal_then) => Some(Consequence::RevealThen { reveal_then }),
-            Body::Impact(None, impact) => Some(Consequence::Impact(impact)),
-            Body::Impact(Some(remove), then) => Some(Consequence::RemoveThen { remove, then }),
-            Body::SharedIncome(each) => Some(Consequence::SharedIncome { each }),
-            Body::Dynamic(_) => None,
         }
+        Some((self.contract(side), subjects))
     }
 
     pub fn immediate_impact(&self) -> Option<crate::combat::Impact> {
         match self.body {
-            Body::Impact(_, impact) => Some(impact),
+            Body::Impact(impact) | Body::RemoveThen { then: impact, .. } => Some(impact),
             _ => None,
         }
     }
@@ -876,9 +967,7 @@ impl Branch {
     pub fn instructions(&self) -> Option<&[Effect]> {
         match &self.body {
             Body::Instructions(effects) | Body::TrashTo(effects) => Some(effects),
-            Body::RevealThen(_) | Body::Dynamic(_) | Body::Impact(..) | Body::SharedIncome(_) => {
-                None
-            }
+            _ => None,
         }
     }
 
@@ -887,18 +976,27 @@ impl Branch {
         match &self.body {
             Body::Instructions(effects) => actions.queue(effects),
             Body::TrashTo(steps) => actions.trash_to(&steps[1..]),
-            Body::RevealThen(effects) => {
+            Body::RevealThen {
+                reveal_then: effects,
+            } => {
                 actions.reveal_source()?;
                 actions.queue(effects)
             }
-            Body::Dynamic(handler) => handler(actions),
-            Body::Impact(remove, impact) => {
-                if let Some(reason) = remove {
-                    actions.remove_from_game(*reason)?;
+            Body::Pass => Ok(()),
+            Body::Overflow { reason } => Err(reason),
+            Body::Immediate { immediate, then } => {
+                immediate.apply(actions)?;
+                if !then.is_empty() {
+                    actions.queue(then)?;
                 }
-                impact.apply(actions)
+                Ok(())
             }
-            Body::SharedIncome(each) => {
+            Body::Impact(impact) => impact.apply(actions),
+            Body::RemoveThen { remove, then } => {
+                actions.remove_from_game(*remove)?;
+                then.apply(actions)
+            }
+            Body::SharedIncome { each } => {
                 actions.gain(Side::Runner, *each)?;
                 actions.gain(Side::Corp, *each)
             }
@@ -999,11 +1097,11 @@ pub enum Detail {
     Count(&'static str, i16),
 }
 
-pub fn paid_trigger(side: Side, credits: i16, effect: Handler) -> Decision {
+pub fn paid_trigger(side: Side, credits: i16, yes: Branch) -> Decision {
     Decision::Choose(Choice {
         side,
         prompt: Prompt::PayToTrigger,
-        yes: Branch::new(Confirmation::Optional, effect).paying(Price::credits(credits)),
-        no: Branch::new(Confirmation::Optional, |_| Ok(())),
+        yes: yes.paying(Price::credits(credits)),
+        no: Branch::pass(Confirmation::Optional),
     })
 }

@@ -169,7 +169,7 @@ pub(super) fn defended_targets(
         }
         let Some(d) = definition(id) else { continue };
         if d.psi.is_some()
-            || d.steal_shuffle.is_some()
+            || d.steal_requirement.shuffle_count().is_some()
             || x.steal_rig_shortfall(d) > 0
             || !local.permits(x, id, archives, Some(d))
         {
@@ -180,7 +180,7 @@ pub(super) fn defended_targets(
         let cost = Cost {
             credits: x.root_entry_fee(site) + due.credits,
             clicks: due.clicks.max(0) as usize,
-            programs: usize::from(crate::prizes::steal_target(d).is_some()),
+            programs: usize::from(d.steal_requirement.trash_target().is_some()),
             cards: tax.grip + grip.required(true),
             saved: grip.required(true) - grip.required(false),
         };
@@ -232,7 +232,7 @@ pub(super) fn targets(x: &Seat<'_>, site: &Server, removed: Option<&Seen>) -> Ve
     let tax = x.taxes_with_local(local);
     let paid = |id| {
         definition(id)
-            .is_some_and(|d| d.steal_fee > 0 || d.steal_clicks > 0 || d.steal_trash.is_some())
+            .is_some_and(|d| d.steal_fee > 0 || d.steal_clicks > 0 || d.steal_requirement.trashes())
     };
     let mut costs = vec![None];
     for id in possible().filter(|&id| paid(id)) {
@@ -249,7 +249,10 @@ pub(super) fn targets(x: &Seat<'_>, site: &Server, removed: Option<&Seen>) -> Ve
             let price = Cost {
                 credits: due.credits,
                 clicks: due.clicks as usize,
-                programs: usize::from(text.and_then(crate::prizes::steal_target).is_some()),
+                programs: usize::from(
+                    text.and_then(|d| d.steal_requirement.trash_target())
+                        .is_some(),
+                ),
                 ..Cost::default()
             };
             let value = |id| {

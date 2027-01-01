@@ -726,7 +726,31 @@ printed mode owns its ID even when the credit or damage amount in the
 explanation changes. Decline scopes survive in the actor's observation
 and portable steps.
 
+The selected [branch](cards/src/behavior.rs) declares its price, payment
+purpose and executable consequence once. A pass has no effect of its own.
+The branch can apply [synchronous operations](cards/src/behavior/immediate.rs)
+and enqueue a sequence below payment reactions. For example, Algernon
+marks its use immediately. The click and delayed instruction still belong
+to the queue. Neurostasis binds the number of cards it can shuffle before
+paying. The later choice of eligible cards remains open. A check that
+depends on an actual result, such as gaining a click or successfully
+deferring a card, still runs when that result exists.
+
+Live offers and [v2 funding commitments](rules/src/terms/offer/payment.rs)
+use the selected branch's contract. A change to the other answer cannot
+change it. A v1 funding proof continues to check the original price and
+payment purpose. Check only the recorded version, even when a v2 proof
+fails. Publish the readers before writing new proofs or selectors.
+
 ## Portable puzzles
+
+An exact card answer binds the same branch as live play. Replace physical
+subjects with the author's visible print and slot, and reject a recording
+if a required subject cannot be identified. Mindscaping at four tags and
+at three tags offers the same capped damage. One tag changes that answer
+but leaves its alternative alone. An authored command without a variant
+asks for the current answer. Older selectors still check the instruction
+and price they originally recorded. Keep these selectors off replay.
 
 New exact encounter selections bind the visible ice and supplier slots,
 row template, occurrence, replacement, operation and, for breaks, the

@@ -1,4 +1,6 @@
-use crate::behavior::{Branch, Choice, Confirmation, Decision, Label as Answer, Prompt, when};
+use crate::behavior::{
+    Branch, Choice, Confirmation, Decision, Immediate, Label as Answer, Prompt, when,
+};
 use crate::limits::{TurnLimit, Usage};
 use crate::orders::{Install, InstallPrice, Rule};
 use crate::selection::{Destination, Target as Pick};
@@ -68,14 +70,18 @@ pub(crate) const CARDS: crate::Definitions = &[
                         } else {
                             "Flip {0} and draw a card?"
                         })),
-                        yes: Branch::new(Answer::Answer, |g| {
-                            if g.flip()? == 0 {
-                                g.queue(&[Effect::Draw(1)])
-                            } else {
-                                g.gain(Side::Runner, 1)
-                            }
-                        }),
-                        no: Branch::new(Answer::Answer, |_| Ok(())),
+                        yes: if ctx.face == 0 {
+                            Branch::immediate(
+                                Answer::Answer,
+                                Immediate::Together(&[
+                                    Immediate::Flip,
+                                    Immediate::Gain(Side::Runner, 1),
+                                ]),
+                            )
+                        } else {
+                            Branch::before(Answer::Answer, Immediate::Flip, &[Effect::Draw(1)])
+                        },
+                        no: Branch::pass(Answer::Answer),
                     })
                 },
             )],
@@ -194,7 +200,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                                 const { &[selection(Selection::FilterRd(FILTER_LOOK))] },
                             )
                             .spending_power(FILTER_COST),
-                            no: Branch::new(Confirmation::Draw, |_| Ok(())),
+                            no: Branch::pass(Confirmation::Draw),
                         })
                     },
                 ),

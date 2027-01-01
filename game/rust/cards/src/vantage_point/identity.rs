@@ -50,10 +50,11 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Message(Key("Search R&D?")),
-                    yes: Branch::new(Label::Answer, |g| {
-                        g.queue(&[selection(Selection::SearchMatching)])
-                    }),
-                    no: Branch::new(Label::Answer, |_| Ok(())),
+                    yes: Branch::steps(
+                        Label::Answer,
+                        const { &[selection(Selection::SearchMatching)] },
+                    ),
+                    no: Branch::pass(Label::Answer),
                 })
             })],
             ..Definition::EMPTY

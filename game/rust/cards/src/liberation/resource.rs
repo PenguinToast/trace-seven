@@ -173,7 +173,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                                 Label::Answer,
                                 &[Effect::TrashSelf, Effect::GainFor(Side::Corp, -10)],
                             ),
-                            no: Branch::new(Label::Answer, |_| Ok(())),
+                            no: Branch::pass(Label::Answer),
                         })
                     },
                 ),

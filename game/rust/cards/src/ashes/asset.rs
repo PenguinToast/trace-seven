@@ -173,8 +173,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Message(Number("Remove {0} bad publicity?", 1)),
-                    yes: Branch::new(Label::Answer, |g| g.queue(&[Effect::RemoveBadPublicity(1)])),
-                    no: Branch::new(Label::Answer, |_| Ok(())),
+                    yes: Branch::steps(Label::Answer, &[Effect::RemoveBadPublicity(1)]),
+                    no: Branch::pass(Label::Answer),
                 })
             })],
             ..Definition::EMPTY

@@ -1025,6 +1025,11 @@ impl Target {
         ..Self::trash(|_| true)
     };
 
+    pub const TRASH_PROGRAM: Self = Self {
+        prompt: "Trash a program",
+        ..Self::trash(|t| t.faceup && t.card.kind == trace7_catalog::Kind::Program)
+    };
+
     pub const fn trash(eligible: fn(Candidate<'_>) -> bool) -> Self {
         Self {
             prompt: "Trash",
