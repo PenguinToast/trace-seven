@@ -26,7 +26,6 @@ use trace7_live::manual::{
 pub(in super::super) struct Menu<'a> {
     pub(in super::super) game: &'a ManualMatch,
     pub(in super::super) seat: Observation,
-    pub(in super::super) write_instructions: bool,
     keys: std::cell::OnceCell<Vec<String>>,
 }
 
@@ -56,7 +55,6 @@ impl<'a> Menu<'a> {
         Some(Self {
             game,
             seat,
-            write_instructions: super::super::WRITE_INSTRUCTIONS,
             keys: Default::default(),
         })
     }

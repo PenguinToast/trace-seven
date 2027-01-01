@@ -8,7 +8,6 @@ struct Node<'a> {
     face: Face<'a>,
     installed: &'a [Card],
     held: &'a [Card],
-    holding: bool,
 }
 
 struct Seat<'a>(&'a Observation);
@@ -24,7 +23,6 @@ impl<'a> Slots for Seat<'a> {
         let v = self.0;
         let player = |s| if s == Side::Corp { &v.corp } else { &v.runner };
         let server = |id: &str| v.servers.iter().find(|s| s.id == id);
-        let mut holding = false;
         let card = match row {
             Identity(s) if i == 0 => {
                 let p = player(s);
@@ -35,7 +33,6 @@ impl<'a> Slots for Seat<'a> {
                     },
                     installed: &[],
                     held: &p.identity_held,
-                    holding: false,
                 });
             }
             Hand(s) if s == v.side => v.hand.get(i)?,
@@ -52,7 +49,6 @@ impl<'a> Slots for Seat<'a> {
                 if let Some(child) = p.installed.get(i) {
                     child
                 } else {
-                    holding = true;
                     p.held.get(i - p.installed.len())?
                 }
             }
@@ -62,7 +58,6 @@ impl<'a> Slots for Seat<'a> {
             face: card.into(),
             installed: &card.hosted,
             held: &card.held,
-            holding,
         })
     }
 }
@@ -78,11 +73,6 @@ impl Menu<'_> {
 
     pub(in super::super) fn slot_of(&self, uid: &str) -> Option<String> {
         Seat(&self.seat).address(|node| node.face.uid == uid)
-    }
-
-    pub(super) fn recorded_slot(&self, uid: &str) -> Option<String> {
-        Seat(&self.seat)
-            .address(|node| node.face.uid == uid && (self.write_instructions || !node.holding))
     }
 
     // Anonymous targets have a three-field wire format. Only direct
@@ -135,10 +125,8 @@ pub(in crate::native::matches) fn check_addresses(
     cold: &super::ManualMatch,
 ) {
     let side = live.trusted_game().side;
-    let mut a = Menu::new(live, side).unwrap();
+    let a = Menu::new(live, side).unwrap();
     let mut b = Menu::new(cold, side).unwrap();
-    a.write_instructions = true;
-    b.write_instructions = true;
     if a.seat.phase == "choice" {
         // Change all answers without changing their owner's address.
         let plan = crate::native::matches::puzzles::Plan::load_scripts(

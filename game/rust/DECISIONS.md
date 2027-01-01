@@ -865,8 +865,9 @@ must still be available on its own terms. Use only the saved edition
 when matching older scripts. One decision may reach several editions
 in different branches. Record one visit, count each matching address
 separately and test each branch’s own answer and conditions. An ineligible
-branch cannot suppress a valid fallback in another edition. Deploy a
-reader for all editions and held locations before recording new solutions.
+branch cannot suppress a valid fallback in another edition. New recordings
+use v2 and can name held copies. Keep a reader for all editions and
+held locations on every rollback target.
 For scripts referencing a prompt template, `matches/puzzles/solution/legacy.rs` reads the
 actor's `promptMessage.key` to locate that question. That adapter also inserts
 an implicit install omitted by older scripts. The answer must still resolve

@@ -130,7 +130,7 @@ impl Menu<'_> {
         let target = self.seat.accessing.as_ref()?;
         let card = Print {
             id: target.id?,
-            uid: self.recorded_slot(&target.uid),
+            uid: self.slot_of(&target.uid),
         };
         let tool = |uid| self.visible_print(&self.game.trusted_game().uid(uid));
         let price = access.price;
@@ -237,7 +237,7 @@ impl Menu<'_> {
                 offer
                     .card
                     .as_deref()
-                    .and_then(|uid| self.recorded_slot(uid))
+                    .and_then(|uid| self.slot_of(uid))
                     .or_else(|| {
                         (offer.card_pick || offer.kind == OfferKind::Select)
                             .then(|| self.pick_slot(i))
@@ -285,7 +285,7 @@ impl Menu<'_> {
             Some(Print {
                 id: p.id?,
                 uid: if distinguish {
-                    self.recorded_slot(&p.uid)
+                    self.slot_of(&p.uid)
                 } else {
                     None
                 },

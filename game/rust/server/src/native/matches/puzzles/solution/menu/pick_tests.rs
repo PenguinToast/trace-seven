@@ -138,9 +138,6 @@ fn the_question_names_the_rez_cost_not_the_first_payment_on_offer() {
     let mixed = archer(true, true);
     let mut menu = Menu::new(&mixed, Corp).unwrap();
     let key = |m: &Menu<'_>| empty.moment(m, Runner).unwrap().display();
-    menu.write_instructions = false;
-    assert_eq!(key(&menu)["question"], "choice/v1/forfeit");
-    menu.write_instructions = true;
     let at = key(&menu);
     assert_eq!(at["question"], "choice/v2/effect/RezPayment");
     let i = index(
@@ -153,10 +150,7 @@ fn the_question_names_the_rez_cost_not_the_first_payment_on_offer() {
     menu.seat.offers.clear();
     assert_eq!(key(&menu), at);
     let old = archer(false, true);
-    let mut one = Menu::new(&old, Corp).unwrap();
-    one.write_instructions = false;
-    assert_eq!(key(&one)["question"], "choice/v1/trash");
-    one.write_instructions = true;
+    let one = Menu::new(&old, Corp).unwrap();
     assert_eq!(key(&one), at);
     let scripted = |game: &ManualMatch, question: Value| {
         let mut plan =
@@ -178,8 +172,7 @@ fn the_question_names_the_rez_cost_not_the_first_payment_on_offer() {
     for (parent, scored) in [(&mixed, 1), (&old, 0)] {
         for mut child in [parent.clone(), restore(parent)] {
             let before = child.trusted_game().corp.credits;
-            let mut here = Menu::new(&child, Corp).unwrap();
-            here.write_instructions = true;
+            let here = Menu::new(&child, Corp).unwrap();
             assert_eq!(key(&here), at);
             assert!(
                 index(&here, selected.clone()).is_some(),

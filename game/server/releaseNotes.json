@@ -3153,5 +3153,13 @@
     "changes": [
       "When you access an agenda, you can host it on Film Critic even if a condition is already attached."
     ]
+  },
+  {
+    "id": "recording-puzzle-solutions",
+    "title": "Recording puzzle solutions",
+    "changes": [
+      "When recording a puzzle solution, you can now choose which of two identical cards on the same host to install.",
+      "New puzzle solutions keep the chosen rez payment when another way to pay becomes available."
+    ]
   }
 ]

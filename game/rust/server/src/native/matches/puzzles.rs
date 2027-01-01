@@ -26,8 +26,6 @@ mod script;
 use condition::Condition;
 mod moments;
 mod solution;
-// Read instruction-based decisions and held copy addresses before publishing them.
-const WRITE_INSTRUCTIONS: bool = false;
 #[cfg(test)]
 pub(in crate::native) use solution::diagnostic_line;
 #[cfg(test)]

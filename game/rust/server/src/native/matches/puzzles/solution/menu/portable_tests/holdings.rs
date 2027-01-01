@@ -22,7 +22,7 @@ fn identical_held_programs_replay_the_selected_copy_only() {
     let copies = g.hosted.iter().map(|p| p.uid).collect::<Vec<_>>();
     assert_eq!(copies.len(), 2);
     let view = parent.view(Runner).unwrap();
-    let mut menu = Menu::new(&parent, Runner).unwrap();
+    let menu = Menu::new(&parent, Runner).unwrap();
     assert!(parent.menu(Corp).is_empty());
     for (position, &uid) in copies.iter().enumerate() {
         let path = format!("rig.1.hosted.{}", position + 1);
@@ -33,9 +33,6 @@ fn identical_held_programs_replay_the_selected_copy_only() {
             .position(|o| o.card.as_deref() == Some(&g.uid(uid)))
             .unwrap();
         assert_eq!(solution::location(&view, &path).unwrap()["uid"], g.uid(uid));
-        menu.write_instructions = false;
-        assert!(menu.record(i).is_none());
-        menu.write_instructions = true;
         let step = menu.record(i).unwrap();
         assert_eq!(json!(step)["card"]["uid"], path);
         assert_eq!(menu.index(&step), Some(i));
@@ -87,21 +84,14 @@ fn a_condition_does_not_renumber_an_existing_installation_on_the_same_host() {
     game.apply(Runner, game.revision(), i).unwrap();
     let game = reach(game, |a| matches!(a, Action::Credit));
     for g in [&game, &restore(&game)] {
-        let mut menu = Menu::new(g, Runner).unwrap();
+        let menu = Menu::new(g, Runner).unwrap();
         let board = g.view(Runner).unwrap();
         assert_eq!(menu.location(installed).unwrap().uid, contact);
         for (path, print) in [(installed, "kati_jones"), (held, "on_the_lam")] {
             let face = menu.location(path).unwrap();
             assert_eq!(face.print.unwrap().name(), print);
             assert_eq!(solution::location(&board, path).unwrap()["uid"], face.uid);
-            let uid = face.uid.to_owned();
-            for writer in [false, true] {
-                menu.write_instructions = writer;
-                assert_eq!(
-                    menu.recorded_slot(&uid).as_deref(),
-                    (writer || path == installed).then_some(path)
-                );
-            }
+            assert_eq!(menu.slot_of(face.uid).as_deref(), Some(path));
         }
     }
 }

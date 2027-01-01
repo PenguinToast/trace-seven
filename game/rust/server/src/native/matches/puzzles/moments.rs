@@ -259,20 +259,12 @@ impl Plan {
     }
     pub(super) fn moment(&self, menu: &Menu<'_>, solver: Side) -> Result<Addresses> {
         let g = menu.game.trusted_game();
-        let mut question = None;
-        if menu.seat.phase == "choice" {
+        let question = if menu.seat.phase == "choice" {
             let (owner, stage) = g.puzzle_question().ok_or(UNAVAILABLE)?;
-            question = Some(format!("choice/v2/{owner}/{stage}"));
-            if !menu.write_instructions
-                && !self
-                    .scripts
-                    .iter()
-                    .flat_map(|s| &s.decisions)
-                    .any(|d| d.at.count.question == question)
-            {
-                question = previous(&menu.seat);
-            }
-        }
+            Some(format!("choice/v2/{owner}/{stage}"))
+        } else {
+            None
+        };
         self.address(
             &menu.seat,
             question,
