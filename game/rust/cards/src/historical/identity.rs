@@ -1,3 +1,4 @@
+use crate::behavior::Immediate;
 use crate::behavior::{Branch, Choice, Confirmation, Decision, Label, Prompt, when};
 use crate::bonuses::{Bonuses, Spend, TrashReason};
 use crate::limits::{TurnLimit, Usage};
@@ -533,11 +534,11 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Message(Key("Jack out before the next subroutine?")),
-                    yes: Branch::new(Label::Answer, |g| {
-                        g.mark_used()?;
-                        g.jack_out()
-                    }),
-                    no: Branch::new(Label::Answer, |_| Ok(())),
+                    yes: Branch::immediate(
+                        Label::Answer,
+                        Immediate::Together(&[Immediate::MarkUsed, Immediate::JackOut]),
+                    ),
+                    no: Branch::pass(Label::Answer),
                 })
             })],
             ..Definition::EMPTY

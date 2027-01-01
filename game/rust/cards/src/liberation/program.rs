@@ -1,4 +1,4 @@
-use crate::behavior::{Branch, Choice, Count, Decision, Label as SelectionLabel, Prompt, when};
+use crate::behavior::{Branch, Choice, Decision, Immediate, Label as SelectionLabel, Prompt, when};
 use crate::limits::{TurnLimit, Usage};
 use crate::shared::prelude::*;
 
@@ -301,14 +301,14 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Message(Source("Gain 1 click from {0}?")),
-                    yes: Branch::new(SelectionLabel::Answer, |g| {
-                        g.gain_clicks(Side::Runner, PASS_GAIN)?;
-                        if g.count(Count::ClickGainsDuringRuns) > i16::from(KEEP_THROUGH) {
-                            g.return_to_hand()?;
-                        }
-                        Ok(())
-                    }),
-                    no: Branch::new(SelectionLabel::Answer, |_| Ok(())),
+                    yes: Branch::immediate(
+                        SelectionLabel::Answer,
+                        Immediate::RunClicks {
+                            gain: PASS_GAIN,
+                            keep_through: KEEP_THROUGH,
+                        },
+                    ),
+                    no: Branch::pass(SelectionLabel::Answer),
                 })
             })],
             ..Definition::EMPTY

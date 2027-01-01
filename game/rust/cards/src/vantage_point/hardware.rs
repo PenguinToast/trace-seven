@@ -12,10 +12,11 @@ fn tag_for_access(g: &crate::behavior::Context) -> Decision {
     Decision::Choose(Choice {
         side: Side::Runner,
         prompt: Prompt::Message(Key("Take 1 tag for an additional access?")),
-        yes: Branch::new(purpose, |g| {
-            g.queue(&[Effect::Tag(1), Effect::Runner(RunnerEffect::ExtraAccess(1))])
-        }),
-        no: Branch::new(purpose, |_| Ok(())),
+        yes: Branch::steps(
+            purpose,
+            &[Effect::Tag(1), Effect::Runner(RunnerEffect::ExtraAccess(1))],
+        ),
+        no: Branch::pass(purpose),
     })
 }
 

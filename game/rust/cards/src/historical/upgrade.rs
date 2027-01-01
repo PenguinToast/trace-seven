@@ -191,9 +191,12 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Source,
-                    yes: Branch::new(Answer::AnswerEffect(Key("Give 1 tag")), |g| g.tag(1))
-                        .paying(crate::behavior::Price::credits(1)),
-                    no: Branch::new(Answer::Answer, |_| Ok(())),
+                    yes: Branch::impact(
+                        Answer::AnswerEffect(Key("Give 1 tag")),
+                        crate::combat::Impact::Tags(1),
+                    )
+                    .paying(crate::behavior::Price::credits(1)),
+                    no: Branch::pass(Answer::Answer),
                 })
             })],
             ..Definition::EMPTY
@@ -571,15 +574,15 @@ pub(crate) const CARDS: crate::Definitions = &[
                     Decision::Choose(Choice {
                         side: Side::Corp,
                         prompt: Prompt::Source,
-                        yes: Branch::new(
+                        yes: Branch::steps(
                             Answer::AnswerTerms {
                                 cost: &Number("Pay {0}₡", 1),
                                 effect: &crate::ability::Text::Nested("+{0}", "{0} power", Some(1)),
                             },
-                            |g| g.queue(&[Effect::Corp(CorpEffect::ChangePower(1))]),
+                            &[Effect::Corp(CorpEffect::ChangePower(1))],
                         )
                         .paying_ability(1),
-                        no: Branch::new(Answer::Answer, |_| Ok(())),
+                        no: Branch::pass(Answer::Answer),
                     })
                 }),
                 on(
@@ -628,11 +631,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Message(Number("Pay {0}₡", i32::from(cost))),
-                    yes: Branch::new(Answer::Answer, |_| Ok(()))
-                        .paying(crate::behavior::Price::credits(cost)),
-                    no: Branch::new(Answer::Answer, |g| {
-                        g.queue(&[Effect::Corp(CorpEffect::EndRun)])
-                    }),
+                    yes: Branch::pass(Answer::Answer).paying(crate::behavior::Price::credits(cost)),
+                    no: Branch::steps(Answer::Answer, &[Effect::Corp(CorpEffect::EndRun)]),
                 })
             })],
             ..Definition::EMPTY
@@ -669,10 +669,14 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Message(Key("Choose one effect")),
-                    yes: Branch::new(Answer::Choice(Key("Take 1 tag")), |g| g.tag(1)),
-                    no: Branch::new(Answer::Choice(Key("End the run")), |g| {
-                        g.queue(&[Effect::Corp(CorpEffect::EndRun)])
-                    }),
+                    yes: Branch::impact(
+                        Answer::Choice(Key("Take 1 tag")),
+                        crate::combat::Impact::Tags(1),
+                    ),
+                    no: Branch::steps(
+                        Answer::Choice(Key("End the run")),
+                        &[Effect::Corp(CorpEffect::EndRun)],
+                    ),
                 })
             })],
             ..Definition::EMPTY
@@ -873,15 +877,17 @@ pub(crate) const CARDS: crate::Definitions = &[
                     Decision::Choose(Choice {
                         side: Side::Runner,
                         prompt: Prompt::Source,
-                        yes: Branch::new(Answer::Choice(Number("Lose {0} clicks", 2)), |_| Ok(()))
-                            .paying(crate::behavior::Price {
+                        yes: Branch::pass(Answer::Choice(Number("Lose {0} clicks", 2))).paying(
+                            crate::behavior::Price {
                                 credits: 0,
                                 clicks: 2,
                                 power: 0,
-                            }),
-                        no: Branch::new(Answer::Choice(Key("Suffer 1 core damage")), |g| {
-                            g.damage(1, Damage::Core)
-                        }),
+                            },
+                        ),
+                        no: Branch::impact(
+                            Answer::Choice(Key("Suffer 1 core damage")),
+                            crate::combat::Impact::Damage(Damage::Core, 1),
+                        ),
                     })
                 }),
             ],

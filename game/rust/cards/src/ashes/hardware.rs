@@ -1,3 +1,4 @@
+use crate::behavior::Immediate;
 use crate::behavior::{Branch, Choice, Decision, Label, Prompt, RevealBy, when};
 use crate::eligibility::Timing;
 use crate::limits::{TurnLimit, Usage};
@@ -79,10 +80,7 @@ pub(crate) const CARDS: crate::Definitions = &[
             reactions:&[Reaction::optional(Event::FirstRunStarted,|g|g.has_stack())],
             triggers:&[when(Event::FirstRunStarted,|g| if !g.available {
                 Decision::Done
-            } else { Decision::runner_confirm(
-                Key("Privately look at the top 2 cards of your stack?"),
-                |g|g.queue(&[Effect::LookTop{pile:Side::Runner,count:2,public_count:false,revealed:true}])
-            ) }),
+            } else { Decision::runner_offer(Key("Privately look at the top 2 cards of your stack?"), crate::behavior::Branch::steps(crate::behavior::Label::Answer, &[Effect::LookTop{pile:Side::Runner,count:2,public_count:false,revealed:true}])) }),
             when(Event::Activated, |_| {
                 Decision::Apply(|g| {
                     use trace7_catalog::Kind::{Hardware, Program};
@@ -134,11 +132,8 @@ pub(crate) const CARDS: crate::Definitions = &[
             triggers: &[when(Event::EncounteredIce, |_| Decision::Choose(Choice {
                 side: Side::Runner,
                 prompt: Prompt::Message(Source("Remove {0} to reduce ice strength by 6 this run?")),
-                yes: Branch::new(Label::Answer, |g| {
-                    g.remove_from_game(crate::Removal::Cleanup)?;
-                    g.change_ice_strength(-CHARM_REDUCTION)
-                }),
-                no: Branch::new(Label::Answer, |_| Ok(())),
+                yes: Branch::immediate(Label::Answer, Immediate::Together(&[Immediate::Remove(crate::Removal::Cleanup),Immediate::IceStrength(-CHARM_REDUCTION)])),
+                no: Branch::pass(Label::Answer),
             }))],
             ..Definition::EMPTY
         },

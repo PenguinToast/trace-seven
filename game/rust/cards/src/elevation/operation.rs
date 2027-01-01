@@ -1,4 +1,5 @@
 use crate::ability::Text::Numbers;
+use crate::behavior::Immediate;
 use crate::behavior::{
     Branch, Choice, Damage, Decision, Detail, Label, ModeTerms, Price, Prompt, when,
 };
@@ -132,15 +133,15 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Message(Key("Add a tag or take credits from the Runner?")),
-                    yes: Branch::new(
+                    yes: Branch::impact(
                         crate::behavior::BranchChoice::Mode {
                             id: "tag",
                             label: Key("Give 1 tag"),
                             terms: None,
                         },
-                        |game| game.tag(1),
+                        crate::combat::Impact::Tags(1),
                     ),
-                    no: Branch::new(
+                    no: Branch::steps(
                         crate::behavior::BranchChoice::Mode {
                             id: "take",
                             label: Key("Remove tags · take up to 5₡ each"),
@@ -154,7 +155,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                                 damage: None,
                             }),
                         },
-                        |game| game.queue(&[order(Orders::ChooseAmount)]),
+                        const { &[order(Orders::ChooseAmount)] },
                     ),
                 })
             })],
@@ -243,13 +244,19 @@ pub(crate) const CARDS: crate::Definitions = &[
                         "Prevent 4 meat damage? You have {0} in grip.",
                         ctx.stats.grip as i32,
                     )),
-                    yes: Branch::new(Label::Prevent(RESPONSE.kind, RESPONSE.amount), |game| {
-                        game.prevented_damage(Side::Runner, RESPONSE.amount.into(), RESPONSE.kind)
-                    })
+                    yes: Branch::immediate(
+                        Label::Prevent(RESPONSE.kind, RESPONSE.amount),
+                        Immediate::PreventDamage {
+                            clicks: 0,
+                            kind: RESPONSE.kind,
+                            amount: RESPONSE.amount,
+                        },
+                    )
                     .paying(Price::credits(RESPONSE.credits)),
-                    no: Branch::new(Label::Prevent(RESPONSE.kind, RESPONSE.amount), |game| {
-                        game.damage(RESPONSE.amount.into(), RESPONSE.kind)
-                    }),
+                    no: Branch::impact(
+                        Label::Prevent(RESPONSE.kind, RESPONSE.amount),
+                        crate::combat::Impact::Damage(RESPONSE.kind, RESPONSE.amount.into()),
+                    ),
                 })
             })],
             ..Definition::EMPTY

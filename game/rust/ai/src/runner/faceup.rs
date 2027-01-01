@@ -325,7 +325,7 @@ impl Seat<'_> {
                 return basic(OfferKind::Draw);
             }
             if let Some(d) = terms.filter(|d| self.steal_rig_shortfall(d) > 0) {
-                if prizes::steal_target(d).is_none() || !wins || self.clicks < 2 {
+                if d.steal_requirement.trash_target().is_none() || !wins || self.clicks < 2 {
                     continue;
                 }
                 return options

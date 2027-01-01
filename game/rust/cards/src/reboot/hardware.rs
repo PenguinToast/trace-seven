@@ -1,5 +1,5 @@
 use crate::ability::Text;
-use crate::behavior::{Count, Damage, Decision, when};
+use crate::behavior::{Count, Damage, Decision, Immediate, when};
 use crate::bonuses::{Balance, Bonuses, Recurring, Spend};
 use crate::selection::trade::{Area, Trade};
 use crate::shared::prelude::*;
@@ -40,19 +40,14 @@ pub(super) const CARDS: crate::Definitions = &[
                     Decision::Choose(Choice {
                         side: Side::Runner,
                         prompt: Prompt::AccessedCard,
-                        yes: Branch::new(
+                        yes: Branch::immediate(
                             Label::AnswerTerms {
                                 effect: &Key("Bottom of R&D"),
                                 cost: &Number("{0} power", 1),
                             },
-                            |g| {
-                                if g.context().power > 0 && g.defer_accessed_rd() {
-                                    g.queue(&[Effect::Countdown])?;
-                                }
-                                Ok(())
-                            },
+                            Immediate::DeferAccessedRd,
                         ),
-                        no: Branch::new(Label::Answer, |_| Ok(())),
+                        no: Branch::pass(Label::Answer),
                     })
                 }),
                 on(Event::Emptied, Effect::TrashSelf),

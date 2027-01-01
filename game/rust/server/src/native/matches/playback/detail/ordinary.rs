@@ -144,7 +144,7 @@ pub(in super::super::super) enum Intent {
     Steal {
         card: Reference,
         #[serde(flatten)]
-        price: Price,
+        price: serde_json::Value,
     },
     Subtypes {
         types: Vec<String>,
@@ -272,7 +272,7 @@ impl Intent {
             return Some(match operation {
                 Operation::Steal => Self::Steal {
                     card: target,
-                    price,
+                    price: price.replay_steal(),
                 },
                 Operation::Trash(source) => Self::Trash {
                     card: target,

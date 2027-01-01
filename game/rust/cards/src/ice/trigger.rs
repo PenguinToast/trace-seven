@@ -1,6 +1,7 @@
 //! Public terms of subroutines gained on encounter or fired on rez.
 //! The encounter snapshots its quantity only when the instruction resolves.
 use super::{Row, Subroutine};
+use crate::behavior::Immediate;
 use crate::behavior::{Actions, Count, Result};
 use crate::{Definition, Effect, Event, Trigger, TriggerCallback};
 
@@ -132,21 +133,21 @@ impl Trigger {
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Source,
-                    yes: Branch::new(
+                    yes: Branch::immediate(
                         crate::behavior::BranchChoice::Mode {
                             id: "virus",
                             label: Key("Spend virus counter"),
                             terms: None,
                         },
-                        |g| g.change_virus(-1),
+                        Immediate::ChangeVirus(-1),
                     ),
-                    no: Branch::new(
+                    no: Branch::immediate(
                         crate::behavior::BranchChoice::Mode {
                             id: "trash",
                             label: Source("Trash {0}"),
                             terms: None,
                         },
-                        |g| g.trash_source(),
+                        Immediate::TrashSelf,
                     ),
                 })
             }),

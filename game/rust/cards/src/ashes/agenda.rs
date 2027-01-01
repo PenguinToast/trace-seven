@@ -92,11 +92,8 @@ pub(crate) const CARDS: crate::Definitions = &[
     }),
     ("sds_drone_deployment", &Definition {
         reactions: &[Reaction::optional(Event::Scored, |g| g.has_target())],
-        order_rule: Some(&Rule::Target(crate::selection::Target {
-            prompt:"Trash a program",
-            ..crate::selection::Target::trash(|t| t.faceup && t.card.kind == trace7_catalog::Kind::Program)
-        })),
-        steal_trash: Some(("trash 1 installed program", "Trash 1 installed program to steal {0}")),
+        order_rule: Some(&Rule::Target(crate::selection::Target::TRASH_PROGRAM)),
+        steal_requirement: crate::StealRequirement::Cards(crate::StealCards::TrashInstalledProgram {}),
         triggers: &[on(Event::Scored, selection(Selection::Installed {margin:0}))],
         ..Definition::EMPTY
     }),
@@ -137,8 +134,8 @@ pub(crate) const CARDS: crate::Definitions = &[
             when(Event::Scored, |_| Decision::Choose(Choice {
                 side: Side::Corp,
                 prompt: Prompt::Message(Key("Purge virus counters?")),
-                yes: Branch::new(Confirmation::Purge, |g| g.queue(&[Effect::Corp(CorpEffect::Purge)])),
-                no: Branch::new(Confirmation::Purge, |_| Ok(())),
+                yes: Branch::steps(Confirmation::Purge, &[Effect::Corp(CorpEffect::Purge)]),
+                no: Branch::pass(Confirmation::Purge),
             })),
             crate::Trigger::ordered(&Reaction::agenda_op_income(Event::Purged), Effect::Gain(4)),
         ],

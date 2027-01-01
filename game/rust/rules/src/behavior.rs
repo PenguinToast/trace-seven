@@ -83,7 +83,10 @@ impl Game {
                 .as_ref()
                 .is_some_and(|r| !r.jack_locked() && r.can_afford_exit(self)),
             can_bypass: event == Event::Encountered && run::can_bypass(self, uid),
-            breached_target: self.run.as_ref().is_some_and(|r| r.breached_target),
+            breached_target: self
+                .run
+                .as_ref()
+                .is_some_and(|r| r.breached_attacked_server()),
             ice_rezzed: self.runner_state.ice_rezzed,
             rd_size: self.corp.deck.len(),
             rd_accessed: self

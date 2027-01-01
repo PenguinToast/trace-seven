@@ -218,7 +218,7 @@ impl Seat<'_> {
         // Keep the hypothetical rig intact for follow-up contests.
         // A winning steal can spend every eligible installed card.
         if !suppressed
-            && (d.steal_shuffle.is_some() || prizes::steal_target(d).is_some())
+            && d.steal_requirement.requires_installation()
             && (!near_win(&self.view.runner, points)
                 || self.steal_rig_shortfall(d) > i64::from(additional_program))
         {

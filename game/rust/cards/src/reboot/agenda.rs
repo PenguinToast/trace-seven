@@ -1,3 +1,4 @@
+use crate::behavior::Immediate;
 use crate::behavior::{
     Branch, Choice, Confirmation, Damage, Decision, Label, Prompt, Scoring, when,
 };
@@ -54,10 +55,11 @@ pub(super) const CARDS: crate::Definitions = &[
                     Decision::Choose(Choice {
                         side: trace7_catalog::Side::Corp,
                         prompt: Prompt::Source,
-                        yes: Branch::new(Label::AnswerWith(Key("Reveal")), |g| {
-                            g.queue(&[Effect::Corp(CorpEffect::RevealInHand)])
-                        }),
-                        no: Branch::new(Label::Answer, |_| Ok(())),
+                        yes: Branch::steps(
+                            Label::AnswerWith(Key("Reveal")),
+                            &[Effect::Corp(CorpEffect::RevealInHand)],
+                        ),
+                        no: Branch::pass(Label::Answer),
                     })
                 }),
                 on(
@@ -134,29 +136,23 @@ pub(super) const CARDS: crate::Definitions = &[
                     Decision::Choose(Choice {
                         side: Side::Runner,
                         prompt: Prompt::Source,
-                        yes: Branch::new(
-                            crate::behavior::BranchChoice::Mode {
-                                id: "click",
-                                label: Key("spend 1 click"),
-                                terms: None,
-                            },
-                            |_| Ok(()),
-                        )
+                        yes: Branch::pass(crate::behavior::BranchChoice::Mode {
+                            id: "click",
+                            label: Key("spend 1 click"),
+                            terms: None,
+                        })
                         .paying(crate::behavior::Price {
                             credits: 0,
                             clicks: 1,
                             power: 0,
                         }),
-                        no: Branch::new(
+                        no: Branch::immediate(
                             crate::behavior::BranchChoice::Mode {
                                 id: "lose",
                                 label: Number("Lose {0}₡", 3),
                                 terms: None,
                             },
-                            |g| {
-                                g.lose_credits(Side::Runner, 3);
-                                Ok(())
-                            },
+                            Immediate::LoseCredits(Side::Runner, 3),
                         ),
                     })
                 }),
@@ -193,8 +189,8 @@ pub(super) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Message(Source("Score {0}?")),
-                    yes: Branch::new(Label::Answer, |g| g.queue(&[Effect::ScoreInstalled])),
-                    no: Branch::new(Label::Answer, |_| Ok(())),
+                    yes: Branch::steps(Label::Answer, &[Effect::ScoreInstalled]),
+                    no: Branch::pass(Label::Answer),
                 })
             })],
             ..Definition::EMPTY
@@ -234,15 +230,15 @@ pub(super) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Source,
-                    yes: Branch::new(
+                    yes: Branch::immediate(
                         Label::AnswerTerms {
                             cost: &Number("Pay {0}₡", 2),
                             effect: &Key("Can’t steal"),
                         },
-                        |g| g.protect_title(),
+                        Immediate::ProtectTitle,
                     )
                     .paying(crate::behavior::Price::credits(2)),
-                    no: Branch::new(Label::Answer, |_| Ok(())),
+                    no: Branch::pass(Label::Answer),
                 })
             })],
             ..Definition::EMPTY
@@ -278,14 +274,14 @@ pub(super) const CARDS: crate::Definitions = &[
                     Decision::Choose(Choice {
                         side: Side::Corp,
                         prompt: Prompt::Source,
-                        yes: Branch::new(
+                        yes: Branch::steps(
                             Label::AnswerEffect(crate::ability::Text::Join(
                                 &crate::ability::Text::Count("Corp draws {n} card", 1),
                                 &crate::ability::Text::Count("Runner draws {n} card", 1),
                             )),
-                            |g| g.queue(&[Effect::DrawTogether(1)]),
+                            &[Effect::DrawTogether(1)],
                         ),
-                        no: Branch::new(Label::Answer, |_| Ok(())),
+                        no: Branch::pass(Label::Answer),
                     })
                 }),
             ],
@@ -315,8 +311,7 @@ pub(super) const CARDS: crate::Definitions = &[
         "reboot_mindmap_optimization",
         &Definition {
             requirement: Some(|s| -i16::from(s.grip <= 2 && s.core > 0)),
-            order_rule: Some(&crate::orders::Rule::TrashFromGrip),
-            steal_trash: Some(("Trash a card from the grip", "Trash a card from the grip")),
+            steal_requirement: crate::StealRequirement::Cards(crate::StealCards::TrashGrip {}),
             ..Definition::EMPTY
         },
     ),
@@ -352,12 +347,14 @@ pub(super) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Message(Key("Trash")),
-                    yes: Branch::new(Label::Choice(Key("Hardware")), |g| {
-                        g.trash_runner_type(trace7_catalog::Kind::Hardware, &[])
-                    }),
-                    no: Branch::new(Label::Choice(Key("Virtual resources only")), |g| {
-                        g.trash_runner_type(trace7_catalog::Kind::Resource, &["virtual"])
-                    }),
+                    yes: Branch::immediate(
+                        Label::Choice(Key("Hardware")),
+                        Immediate::TrashRunnerType(trace7_catalog::Kind::Hardware, &[]),
+                    ),
+                    no: Branch::immediate(
+                        Label::Choice(Key("Virtual resources only")),
+                        Immediate::TrashRunnerType(trace7_catalog::Kind::Resource, &["virtual"]),
+                    ),
                 })
             })],
             ..Definition::EMPTY
@@ -508,10 +505,11 @@ pub(super) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Message(Key("Agenda counter")),
-                    yes: Branch::new(Confirmation::Optional, |g| {
-                        g.add_counters_to_agendas(Side::Corp, 1)
-                    }),
-                    no: Branch::new(Confirmation::Optional, |_| Ok(())),
+                    yes: Branch::immediate(
+                        Confirmation::Optional,
+                        Immediate::AddToAgendas(Side::Corp, 1),
+                    ),
+                    no: Branch::pass(Confirmation::Optional),
                 })
             })],
             ..Definition::EMPTY

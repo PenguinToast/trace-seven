@@ -1,5 +1,6 @@
 pub(crate) mod trace;
 use crate::batches::Plan;
+use crate::behavior::Immediate;
 use crate::condition::Host;
 use crate::economy::{Debit, Income};
 use crate::ice::{Hit, Row, RowLabel};
@@ -290,15 +291,19 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Source,
-                    yes: Branch::new(Label::Choice(Key("Purge virus counters")), |g| {
-                        g.queue(&[
-                            Effect::Corp(CorpEffect::Purge),
-                            order(Orders::TrashStackPerPurged(3)),
-                        ])
-                    }),
-                    no: Branch::new(Label::Choice(Number("Gain {0} credits", 2)), |g| {
-                        g.gain(Side::Corp, 2)
-                    }),
+                    yes: Branch::steps(
+                        Label::Choice(Key("Purge virus counters")),
+                        const {
+                            &[
+                                Effect::Corp(CorpEffect::Purge),
+                                order(Orders::TrashStackPerPurged(3)),
+                            ]
+                        },
+                    ),
+                    no: Branch::immediate(
+                        Label::Choice(Number("Gain {0} credits", 2)),
+                        Immediate::Gain(Side::Corp, 2),
+                    ),
                 })
             })],
             ..Definition::EMPTY
@@ -358,18 +363,18 @@ pub(crate) const CARDS: crate::Definitions = &[
             ai: &[Hint::ClicksUnlessGripTrash(SHORTAGE_CLICKS)],
             triggers: &[when(Event::Played, |ctx| {
                 use crate::behavior::{Branch, Choice, Confirmation, Prompt};
-                let clicks: crate::behavior::Handler =
-                    |g| g.gain_clicks(Side::Corp, SHORTAGE_CLICKS);
+                const CLICKS: Immediate = Immediate::GainClicks(Side::Corp, SHORTAGE_CLICKS);
                 if ctx.stats.grip == 0 {
-                    return Decision::Apply(clicks);
+                    return Decision::Apply(|g| CLICKS.apply(g));
                 }
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Message(Key("Trash a random card?")),
-                    yes: Branch::new(Confirmation::Optional, |g| {
-                        g.trash_random_grip_by(Side::Runner)
-                    }),
-                    no: Branch::new(Confirmation::Optional, clicks),
+                    yes: Branch::immediate(
+                        Confirmation::Optional,
+                        Immediate::TrashRandomGrip(Side::Runner),
+                    ),
+                    no: Branch::immediate(Confirmation::Optional, CLICKS),
                 })
             })],
             ..Definition::EMPTY
@@ -746,10 +751,14 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Message(Key("Choose one effect")),
-                    yes: Branch::new(Label::Choice(Key("Take 1 tag")), |g| g.tag(1)),
-                    no: Branch::new(Label::Choice(Key("Suffer 1 core damage")), |g| {
-                        g.damage(1, Damage::Core)
-                    }),
+                    yes: Branch::impact(
+                        Label::Choice(Key("Take 1 tag")),
+                        crate::combat::Impact::Tags(1),
+                    ),
+                    no: Branch::impact(
+                        Label::Choice(Key("Suffer 1 core damage")),
+                        crate::combat::Impact::Damage(Damage::Core, 1),
+                    ),
                 })
             })],
             ..Definition::EMPTY
@@ -765,12 +774,14 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Source,
-                    yes: Branch::new(Label::Choice(Key("Suffer 1 core damage")), |g| {
-                        g.queue(&[Effect::DamageCost(Damage::Core, 1)])
-                    }),
-                    no: Branch::new(Label::Choice(Key("Lose 3 clicks next turn")), |g| {
-                        g.change_next_clicks(-3)
-                    }),
+                    yes: Branch::steps(
+                        Label::Choice(Key("Suffer 1 core damage")),
+                        &[Effect::DamageCost(Damage::Core, 1)],
+                    ),
+                    no: Branch::immediate(
+                        Label::Choice(Key("Lose 3 clicks next turn")),
+                        Immediate::NextClicks(-3),
+                    ),
                 })
             })],
             ..Definition::EMPTY

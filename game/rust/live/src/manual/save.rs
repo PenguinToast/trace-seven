@@ -95,6 +95,12 @@ impl ManualMatch {
         ciborium::into_writer(&terms, out).expect("typed payment commitment");
         Some(())
     }
+
+    pub fn write_payment_v2(&self, out: impl Write) -> Option<()> {
+        let terms = self.trusted_game().payment_v2()?;
+        ciborium::into_writer(&terms, out).expect("typed payment commitment");
+        Some(())
+    }
 }
 
 /// Private previews of paid windows use the exact same encoding as live

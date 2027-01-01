@@ -450,8 +450,12 @@ pub enum Access {
     None,
     Bottom,
     UnusedMemory(u8),
+    /// An instruction earned on success, for the ensuing breach.
     Extra(u8),
     Virus,
+    /// Bind to the chosen central as the run begins. Each matching
+    /// breach receives the award independently of success or redirection.
+    EachBreach(u8),
 }
 
 impl Access {
@@ -466,7 +470,7 @@ impl Access {
 
     pub fn count(self, unused_memory: i64, viruses: i64) -> i64 {
         match self {
-            Self::Extra(n) => i64::from(n),
+            Self::Extra(n) | Self::EachBreach(n) => i64::from(n),
             Self::UnusedMemory(n) => unused_memory.clamp(0, i64::from(n)),
             Self::Virus => viruses.max(0),
             Self::None | Self::Bottom => 0,
@@ -516,6 +520,80 @@ pub struct ServerStealTax {
     pub net: u8,
     pub grip: u8,
     pub requires_copy: bool,
+}
+
+/// The printed instruction paid in addition to credits, clicks and server
+/// taxes. Damage and a chosen card in the grip use different payment rules.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum StealRequirement {
+    #[default]
+    None,
+    Net(u8),
+    Cards(StealCards),
+}
+
+/// A commitment to a kind and quantity. The Runner chooses actual cards
+/// only when paying. A score ability can share a predicate without making
+/// that ability's optionality or target list part of this cost.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub enum StealCards {
+    // Empty structs keep deny_unknown_fields effective for these tagged
+    // commands. An extra count or historical key must never be ignored.
+    TrashInstalledProgram {},
+    TrashGrip {},
+    ShuffleInstalled { count: u8 },
+}
+
+impl StealRequirement {
+    pub fn net(self) -> u8 {
+        match self {
+            Self::Net(n) => n,
+            Self::None | Self::Cards(_) => 0,
+        }
+    }
+
+    pub fn cards(self) -> Option<StealCards> {
+        match self {
+            Self::Cards(cards) => Some(cards),
+            Self::None | Self::Net(_) => None,
+        }
+    }
+
+    pub fn required_grip(self) -> u8 {
+        match self {
+            Self::Net(n) => n,
+            Self::Cards(StealCards::TrashGrip {}) => 1,
+            Self::None | Self::Cards(_) => 0,
+        }
+    }
+
+    pub fn requires_installation(self) -> bool {
+        self.shuffle_count().is_some() || self.trash_target().is_some()
+    }
+
+    pub fn shuffle_count(self) -> Option<u8> {
+        match self {
+            Self::Cards(StealCards::ShuffleInstalled { count }) => Some(count),
+            _ => None,
+        }
+    }
+
+    pub fn trashes(self) -> bool {
+        matches!(
+            self,
+            Self::Cards(StealCards::TrashGrip {} | StealCards::TrashInstalledProgram {})
+        )
+    }
+
+    pub fn trash_target(self) -> Option<&'static crate::selection::Target> {
+        match self {
+            Self::Cards(StealCards::TrashInstalledProgram {}) => {
+                Some(&crate::selection::Target::TRASH_PROGRAM)
+            }
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

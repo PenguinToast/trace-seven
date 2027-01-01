@@ -709,12 +709,14 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Source,
-                    yes: Branch::new(Answer::AnswerWith(Number("{0} bad publicity", 2)), |g| {
-                        g.queue(&[Effect::BadPublicity(2)])
-                    }),
-                    no: Branch::new(Answer::AnswerWith(Key("Prevent all damage")), |g| {
-                        g.queue(&[Effect::PreventDamageUntilRunnerTurn])
-                    }),
+                    yes: Branch::steps(
+                        Answer::AnswerWith(Number("{0} bad publicity", 2)),
+                        &[Effect::BadPublicity(2)],
+                    ),
+                    no: Branch::steps(
+                        Answer::AnswerWith(Key("Prevent all damage")),
+                        &[Effect::PreventDamageUntilRunnerTurn],
+                    ),
                 })
             })],
             ..Definition::EMPTY
@@ -921,14 +923,16 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Source,
-                    yes: Branch::new(Answer::AnswerWith(Number("Draw {0} cards", 4)), |g| {
-                        g.queue(&[Effect::DrawFor(Side::Corp, 4)])
-                    }),
-                    no: Branch::new(Answer::AnswerWith(Number("Discard {0} cards", 2)), |g| {
-                        g.queue(&[Effect::Corp(CorpEffect::Batch(
+                    yes: Branch::steps(
+                        Answer::AnswerWith(Number("Draw {0} cards", 4)),
+                        &[Effect::DrawFor(Side::Corp, 4)],
+                    ),
+                    no: Branch::steps(
+                        Answer::AnswerWith(Number("Discard {0} cards", 2)),
+                        &[Effect::Corp(CorpEffect::Batch(
                             crate::orders::Batch::DiscardHq(2),
-                        ))])
-                    }),
+                        ))],
+                    ),
                 })
             })],
             ..Definition::EMPTY
@@ -1032,17 +1036,19 @@ pub(crate) const CARDS: crate::Definitions = &[
                     Decision::Apply(|g| g.remove_from_game(crate::Removal::Cleanup))
                 }),
                 when(Event::Activated, |ctx| {
-                    let take =
-                        |g: &mut dyn crate::behavior::Actions| g.queue(&[Effect::BadPublicity(1)]);
+                    const TAKE_STEPS: &[Effect] = &[Effect::BadPublicity(1)];
                     if ctx.stats.corp_credits < 5 {
-                        return Decision::Apply(take);
+                        return Decision::Apply(|g| g.queue(TAKE_STEPS));
                     }
                     Decision::Choose(Choice {
                         side: Side::Corp,
                         prompt: Prompt::Source,
-                        yes: Branch::new(Answer::AnswerWith(Number("Pay {0}₡", 5)), |_| Ok(()))
+                        yes: Branch::pass(Answer::AnswerWith(Number("Pay {0}₡", 5)))
                             .paying(Price::credits(5)),
-                        no: Branch::new(Answer::AnswerWith(Number("{0} bad publicity", 1)), take),
+                        no: Branch::steps(
+                            Answer::AnswerWith(Number("{0} bad publicity", 1)),
+                            TAKE_STEPS,
+                        ),
                     })
                 }),
             ],
@@ -1825,11 +1831,12 @@ pub(crate) const CARDS: crate::Definitions = &[
                     Decision::Choose(Choice {
                         side: Side::Runner,
                         prompt: Prompt::Message(Key("Return a card to the grip")),
-                        yes: Branch::new(Answer::AnswerWith(Number("{0}₡", 1)), |g| {
-                            g.queue(&[Effect::Runner(RunnerEffect::ReturnSelfToGrip)])
-                        })
+                        yes: Branch::steps(
+                            Answer::AnswerWith(Number("{0}₡", 1)),
+                            &[Effect::Runner(RunnerEffect::ReturnSelfToGrip)],
+                        )
                         .paying(Price::credits(1)),
-                        no: Branch::new(Answer::Answer, |_| Ok(())),
+                        no: Branch::pass(Answer::Answer),
                     })
                 }),
             ],

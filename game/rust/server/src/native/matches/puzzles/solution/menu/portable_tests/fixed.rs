@@ -195,8 +195,8 @@ fn a_power_answer_reopens_with_its_price_and_keeps_the_old_selector_readable() {
     let paid = read(record(&game, yes));
     let no = read(record(&game, |a| *a == Action::Answer(false)));
     // Earlier recorders observed only the reward and defaulted to zero.
-    menu.seat.offers[i].counters_spent = 0;
-    let old = menu.record(i).unwrap();
+    let mut old = read(record(&game, yes));
+    old.variant = Some(menu.instruction_v1(&old, i, 0).unwrap());
     assert_ne!(paid.variant, old.variant);
     menu.seat.offers[i].counters_spent = 2;
     assert!(menu.record(i).unwrap().selection(&game).is_err());
@@ -210,5 +210,65 @@ fn a_power_answer_reopens_with_its_price_and_keeps_the_old_selector_readable() {
         assert_eq!(g.runner.hand.len(), before + draw);
         assert_eq!((g.runner.tags, g.runner.credits), (0, 3));
         assert!(!m.menu(Runner).iter().any(yes));
+    }
+}
+
+#[test]
+fn an_exact_damage_answer_binds_only_the_selected_capped_amount() {
+    let position = |tags| {
+        let game = ManualMatch::from_puzzle(&json!({
+            "id":"answer","side":"corp","target":{"kind":"points"},"clicks":3,
+            "corp":{"identity":"the_syndicate_profit_over_principle","credits":9,
+                "hand":["mindscaping"],"deck":["hedge_fund","hedge_fund","hedge_fund"]},
+            "runner":{"identity":"the_catalyst_convention_breaker","credits":5,"tags":tags,
+                "hand":["sure_gamble","diesel","cleaver","fermenter"],"deck":["sure_gamble"]}
+        }))
+        .unwrap();
+        let play = |a: &Action| matches!(a, Action::Play { .. });
+        let mut game = reach(game, play);
+        let i = game.menu(Corp).iter().position(play).unwrap();
+        game.apply(Corp, game.revision(), i).unwrap();
+        reach(game, |a| *a == Action::Answer(false))
+    };
+    let one = position(1);
+    let three = position(3);
+    let more = position(4);
+    let damage = |a: &Action| *a == Action::Answer(false);
+    assert!(one.menu(Runner).is_empty());
+    let wire = record(&three, damage);
+    let menu = Menu::new(&three, Corp).unwrap();
+    let i = menu.actions().iter().position(damage).unwrap();
+    let mut legacy = read(wire.clone());
+    legacy.variant = Some(menu.instruction_v1(&legacy, i, 0).unwrap());
+    let mut exact = read(wire.clone());
+    // Build a new-format recording even on the compatibility reader.
+    exact.variant = Some(String::new());
+    exact.variant = Some(menu.subject(&exact, i).unwrap());
+    assert_ne!(exact.variant, legacy.variant);
+    assert!(exact.selection(&one).is_err());
+    assert!(exact.selection(&three).is_ok());
+    assert!(exact.selection(&more).is_ok());
+    assert_eq!(
+        record(&one, |a| *a == Action::Answer(true)),
+        record(&three, |a| *a == Action::Answer(true))
+    );
+
+    let mut authored = read(wire);
+    authored.variant = None;
+    for (step, start, lost) in [(&exact, &more, 3), (&legacy, &one, 1), (&authored, &one, 1)] {
+        let mut game = restore(start);
+        let selected = step.selection(&game).unwrap();
+        let replay = super::super::super::played_move(
+            &game,
+            &game.view(Corp).unwrap(),
+            &json!(step),
+            &selected,
+        )
+        .unwrap();
+        assert!(replay.get("variant").is_none());
+        selected.apply(&mut game, Corp).unwrap();
+        let done = restore(&game);
+        assert_eq!(done.trusted_game().runner.hand.len(), 4 - lost);
+        assert!(!done.menu(Corp).iter().any(damage));
     }
 }

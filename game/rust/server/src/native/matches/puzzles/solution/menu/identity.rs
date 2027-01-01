@@ -224,6 +224,30 @@ impl Menu<'_> {
     /// The same applies to a choice with no current price. Adding a charge
     /// must not turn an earlier answer into consent to pay.
     fn instruction_variant(&self, step: &Step, i: usize) -> Option<String> {
+        let g = self.game.trusted_game();
+        let action = &self.actions()[i];
+        let counters = self.seat.offers[i].counters_spent;
+        let legacy = self.instruction_v1(step, i, counters)?;
+        let Some(answer) = g.answer_branch(action) else {
+            return Some(legacy);
+        };
+        if step.variant.as_ref() == Some(&legacy) || step.variant.is_none() {
+            return Some(legacy);
+        }
+        // Earlier optional branches exposed the power debit only as an
+        // instruction, so their selector omitted the counter amount.
+        if counters > 0 && answer.price.power > 0 {
+            let old = self.instruction_v1(step, i, 0)?;
+            if step.variant.as_ref() == Some(&old) {
+                return Some(old);
+            }
+        }
+        let contract =
+            answer.portable_contract(self.seat.side, |uid| self.visible_print(&g.uid(uid)))?;
+        selector(b"puzzle/answer/v2", (legacy, contract))
+    }
+
+    pub(super) fn instruction_v1(&self, step: &Step, i: usize, counters: i64) -> Option<String> {
         if !self.requires_instruction(step, i) {
             return None;
         }
@@ -241,35 +265,18 @@ impl Menu<'_> {
             .action_terms(action)
             .ability_cost()
             .filter(|cost| cost.credits().is_none() || price.credits.is_some());
-        let identity = |counters| {
-            selector(
-                b"puzzle/instruction/v1",
-                (
-                    o.copied_ability,
-                    activation,
-                    o.prevention_cost,
-                    o.toll,
-                    o.breach,
-                    o.trash_from_hq,
-                    self.ordinary_terms(i, price.credits, price.clicks, counters)?,
-                ),
-            )
-        };
-        // Earlier optional branches exposed the power debit only as an
-        // instruction, so their selector omitted the counter amount.
-        if o.counters_spent > 0
-            && self
-                .game
-                .trusted_game()
-                .answer_branch(action)
-                .is_some_and(|b| b.price.power > 0)
-        {
-            let old = identity(0)?;
-            if step.variant.as_ref() == Some(&old) {
-                return Some(old);
-            }
-        }
-        identity(o.counters_spent)
+        selector(
+            b"puzzle/instruction/v1",
+            (
+                o.copied_ability,
+                activation,
+                o.prevention_cost,
+                o.toll,
+                o.breach,
+                o.trash_from_hq,
+                self.ordinary_terms(i, price.credits, price.clicks, counters)?,
+            ),
+        )
     }
 
     /// Selecting a rig host can change the displayed base install price.
@@ -372,7 +379,15 @@ impl Menu<'_> {
         {
             return None;
         }
-        selector(b"puzzle/access/v1", price)
+        // The recorded wire spelling can be older than the current writer.
+        // Reuse it only after verifying every term against the live quote.
+        selector(
+            b"puzzle/access/v1",
+            super::Price {
+                access_cost: cost.clone(),
+                ..price
+            },
+        )
     }
 
     pub(super) fn variant(&self, step: &Step, i: usize) -> Option<String> {

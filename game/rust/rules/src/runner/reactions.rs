@@ -91,6 +91,9 @@ impl Trigger {
     }
 
     fn expired(&self, g: &Game) -> bool {
+        if let Some((_, crate::run::AccessGrant::Breach(owner, _))) = self.granted {
+            return !owner.is_live(g);
+        }
         g.access_trigger_expired(self.event, self.target)
             || g.encounter_trigger_expired(self.window(), self.target, self.encounter)
     }
@@ -173,6 +176,18 @@ impl Trigger {
         }
     }
 
+    pub(crate) fn breach(
+        g: &Game,
+        source: crate::Source,
+        owner: crate::run::RunOwner,
+        request: crate::run::BreachRequest,
+    ) -> Self {
+        Self {
+            granted: Some((source, crate::run::AccessGrant::Breach(owner, request))),
+            ..Self::bound(g, source.uid, Event::DelayedBreach, None)
+        }
+    }
+
     pub(crate) fn access(
         g: &Game,
         source: crate::Source,
@@ -194,11 +209,17 @@ impl Trigger {
         }
         g.during_event(self.parent, |g| {
             if let Some((source, grant)) = self.granted {
-                let target = self.target.ok_or(INVALID)?;
-                if source.uid != self.source || g.accessed_card() != Some(target) {
+                if source.uid != self.source {
                     return Err(INVALID);
                 }
                 return g.with_source(crate::Cause::CardOnly(source), |g| {
+                    if let crate::run::AccessGrant::Breach(_, request) = grant {
+                        return request.open(g, source);
+                    }
+                    let target = self.target.ok_or(INVALID)?;
+                    if g.accessed_card() != Some(target) {
+                        return Err(INVALID);
+                    }
                     grant.resolve(g, source.uid, target)
                 });
             }

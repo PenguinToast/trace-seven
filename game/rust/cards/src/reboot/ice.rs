@@ -1,4 +1,5 @@
 use crate::ability::Text;
+use crate::behavior::Immediate;
 use crate::behavior::{Branch, Choice, Count, Damage, Decision, Label as Answer, Prompt, when};
 use crate::combat::Impact;
 use crate::ice::{Hit, Risk};
@@ -46,13 +47,16 @@ pub(super) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Message(Key("Search R&D?")),
-                    yes: Branch::new(Answer::Answer, |g| {
-                        g.queue(&[order(Orders::PlayOperations {
-                            origin: Origin::Deck,
-                            remaining: 1,
-                        })])
-                    }),
-                    no: Branch::new(Answer::Answer, |_| Ok(())),
+                    yes: Branch::steps(
+                        Answer::Answer,
+                        const {
+                            &[order(Orders::PlayOperations {
+                                origin: Origin::Deck,
+                                remaining: 1,
+                            })]
+                        },
+                    ),
+                    no: Branch::pass(Answer::Answer),
                 })
             })],
             ice: Some(ice(&[
@@ -114,21 +118,21 @@ pub(super) const CARDS: crate::Definitions = &[
                     Decision::Apply(|g| g.queue(&[turn_over("reboot_red_carpet")?]))
                 }),
                 when(Event::Subroutine, |g| {
-                    let stop: crate::behavior::Handler =
-                        |g| g.queue(&[Effect::Corp(CorpEffect::EndRun)]);
+                    const STOP_STEPS: &[Effect] = &[Effect::Corp(CorpEffect::EndRun)];
                     if g.cannot_pay_tag {
-                        return Decision::Apply(stop);
+                        return Decision::Apply(|g| g.queue(STOP_STEPS));
                     }
                     Decision::Choose(Choice {
                         side: Side::Runner,
                         prompt: Prompt::Source,
-                        yes: Branch::new(
+                        yes: Branch::steps(
                             crate::behavior::BranchChoice::EndRun(Key("End the run")),
-                            stop,
+                            STOP_STEPS,
                         ),
-                        no: Branch::new(crate::behavior::BranchChoice::Tag, |g| {
-                            g.unpreventable_tag(1)
-                        }),
+                        no: Branch::immediate(
+                            crate::behavior::BranchChoice::Tag,
+                            Immediate::UnpreventableTag(1),
+                        ),
                     })
                 }),
             ],
@@ -147,16 +151,13 @@ pub(super) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Source,
-                    yes: Branch::new(
-                        crate::behavior::BranchChoice::Pay { show_effect: false },
-                        |_| Ok(()),
-                    )
-                    .paying(crate::behavior::Price::credits(
-                        crate::tag_amount(g.stats.effective_tags),
-                    )),
-                    no: Branch::new(
+                    yes: Branch::pass(crate::behavior::BranchChoice::Pay { show_effect: false })
+                        .paying(crate::behavior::Price::credits(crate::tag_amount(
+                            g.stats.effective_tags,
+                        ))),
+                    no: Branch::steps(
                         crate::behavior::BranchChoice::EndRun(Key("End the run")),
-                        |g| g.queue(&[Effect::Corp(CorpEffect::EndRun)]),
+                        &[Effect::Corp(CorpEffect::EndRun)],
                     ),
                 })
             })],

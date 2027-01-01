@@ -242,7 +242,8 @@ impl Seat<'_> {
         };
         if wall.stop
             || wall.no_spend && due.credits > 0
-            || (crate::prizes::steal_target(text).is_some() && self.steal_rig_shortfall(text) > 0)
+            || (text.steal_requirement.trash_target().is_some()
+                && self.steal_rig_shortfall(text) > 0)
         {
             return false;
         }

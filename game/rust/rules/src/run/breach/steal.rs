@@ -1,6 +1,7 @@
 //! A steal has one offer, but a saved payment may start partway through.
 //! Only the outstanding components participate in affordability and debit.
 use super::*;
+use trace7_cards::{StealCards, StealRequirement};
 mod limits;
 pub use limits::{StealLimits, StealWindow};
 
@@ -71,10 +72,19 @@ pub enum StealBlock {
 /// even when the printed text changes or a protecting upgrade leaves play.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum UnpaidStealCost {
-    Clicks { total: u8, additional: u8 },
-    Net { total: u8, additional: u8 },
+    Clicks {
+        total: u8,
+        additional: u8,
+    },
+    Net {
+        total: u8,
+        additional: u8,
+    },
     PreventedNet,
-    Card,
+    /// Older receipts kept only the agenda print.
+    #[serde(rename = "Card")]
+    LegacyCard,
+    Cards(StealCards),
 }
 
 /// Permission and affordability belong to the access decision. A mandatory
@@ -194,7 +204,7 @@ pub struct StealCost {
     agenda: crate::Source,
     pub taxes: Taxes,
     pub printed_clicks: u8,
-    printed: Option<StealPart>,
+    printed: StealRequirement,
 }
 
 impl StealCost {
@@ -211,7 +221,7 @@ impl StealCost {
             agenda: p.into(),
             taxes: Taxes::default(),
             printed_clicks: text.map_or(0, |d| d.steal_clicks),
-            printed: text.and_then(|d| StealPart::printed(p.uid, d)),
+            printed: text.map_or(StealRequirement::None, |d| d.steal_requirement),
         }
     }
 
@@ -224,40 +234,21 @@ impl StealCost {
     }
 
     pub fn printed_net(&self) -> u8 {
-        match self.printed {
-            Some(StealPart::Net(n)) => n,
-            _ => 0,
-        }
+        self.printed.net()
     }
 
     pub fn net(&self) -> u8 {
         self.printed_net().saturating_add(self.taxes.net)
     }
 
-    pub fn has_card_cost(&self) -> bool {
-        matches!(
-            self.printed,
-            Some(StealPart::Shuffle { .. } | StealPart::Trash(_))
-        )
-    }
-
-    pub fn card_cost(&self) -> Option<&'static str> {
-        match self.printed {
-            Some(StealPart::Shuffle { .. }) => {
-                Some(definition(self.agenda.print)?.steal_shuffle?.1)
-            }
-            Some(StealPart::Trash(_)) => Some(definition(self.agenda.print)?.steal_trash?.0),
-            Some(StealPart::Net(_)) | None => None,
-        }
-    }
-
-    fn trash_from_grip(&self) -> bool {
-        matches!(self.printed, Some(StealPart::Trash(_)))
-            && crate::corp_extra::selection::grip_cost(self.agenda.print)
+    pub fn card_cost(&self) -> Option<StealCards> {
+        self.printed.cards()
     }
 
     pub(crate) fn required_grip(&self) -> usize {
-        usize::from(self.taxes.grip) + usize::from(self.net()) + usize::from(self.trash_from_grip())
+        usize::from(self.taxes.grip)
+            + usize::from(self.taxes.net)
+            + usize::from(self.printed.required_grip())
     }
 
     fn has_price(&self) -> bool {
@@ -265,7 +256,7 @@ impl StealCost {
             || self.clicks() > 0
             || self.taxes.net > 0
             || self.taxes.grip > 0
-            || self.printed.is_some()
+            || self.printed != StealRequirement::None
     }
 
     fn shortfall(&self, g: &Game, available: i16) -> Option<StealBlock> {
@@ -289,16 +280,19 @@ impl StealCost {
                 });
             }
         }
-        let missing = match self.printed {
-            Some(StealPart::Shuffle { count, .. }) => g.rig.len() < usize::from(count),
-            Some(StealPart::Trash(_)) if self.trash_from_grip() => self.required_grip() > hand,
-            Some(StealPart::Trash(uid)) => !g
-                .piece(uid)
-                .is_some_and(|p| crate::corp_extra::selection::has_target(g, p)),
-            Some(StealPart::Net(_)) | None => false,
-        };
-        if missing {
-            unpaid.push(UnpaidStealCost::Card);
+        if let Some(cards) = self.card_cost() {
+            let missing = match cards {
+                StealCards::ShuffleInstalled { count } => g.rig.len() < usize::from(count),
+                StealCards::TrashGrip {} => self.required_grip() > hand,
+                StealCards::TrashInstalledProgram {} => {
+                    crate::corp_extra::selection::steal_targets(g, self.agenda)
+                        .next()
+                        .is_none()
+                }
+            };
+            if missing {
+                unpaid.push(UnpaidStealCost::LegacyCard);
+            }
         }
         (credits || grip || !unpaid.is_empty()).then_some(StealBlock::Cost {
             credits,
@@ -334,7 +328,7 @@ impl StealCost {
         }))
         .and(crate::resolution::cost::steal_parts(
             taxes.net,
-            self.printed,
+            StealPart::printed(uid, self.printed),
         ))
         .settle(g)
     }
@@ -350,13 +344,18 @@ pub enum StealPart {
 }
 
 impl StealPart {
-    fn printed(agenda: Uid, text: &trace7_cards::Definition) -> Option<Self> {
-        if let Some((count, _)) = text.steal_shuffle {
-            Some(Self::Shuffle { agenda, count })
-        } else if text.steal_trash.is_some() {
-            Some(Self::Trash(agenda))
-        } else {
-            (text.steal_net > 0).then_some(Self::Net(text.steal_net))
+    fn printed(agenda: Uid, due: StealRequirement) -> Option<Self> {
+        match due {
+            StealRequirement::None => None,
+            StealRequirement::Net(n) => Some(Self::Net(n)),
+            StealRequirement::Cards(StealCards::ShuffleInstalled { count }) => {
+                Some(Self::Shuffle { agenda, count })
+            }
+            // The physical agenda fixes the printed rule through a pause.
+            // Keep the existing saved shape. Eligibility is live at payment.
+            StealRequirement::Cards(
+                StealCards::TrashGrip {} | StealCards::TrashInstalledProgram {},
+            ) => Some(Self::Trash(agenda)),
         }
     }
 

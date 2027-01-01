@@ -24,31 +24,27 @@ pub(super) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Source,
-                    yes: Branch::new(
+                    yes: Branch::steps(
                         crate::behavior::BranchChoice::Mode {
                             id: "deck",
                             label: Key("R&D"),
                             terms: None,
                         },
-                        |g| {
-                            g.queue(&[Effect::Corp(CorpEffect::ToHq(Search::IceUnder {
-                                cost: 6,
-                                archives: false,
-                            }))])
-                        },
+                        &[Effect::Corp(CorpEffect::ToHq(Search::IceUnder {
+                            cost: 6,
+                            archives: false,
+                        }))],
                     ),
-                    no: Branch::new(
+                    no: Branch::steps(
                         crate::behavior::BranchChoice::Mode {
                             id: "discard",
                             label: Key("Archives"),
                             terms: None,
                         },
-                        |g| {
-                            g.queue(&[Effect::Corp(CorpEffect::ToHq(Search::IceUnder {
-                                cost: 6,
-                                archives: true,
-                            }))])
-                        },
+                        &[Effect::Corp(CorpEffect::ToHq(Search::IceUnder {
+                            cost: 6,
+                            archives: true,
+                        }))],
                     ),
                 })
             })],

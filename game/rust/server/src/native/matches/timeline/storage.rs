@@ -181,11 +181,19 @@ struct PaymentGuard {
 }
 
 fn payment_guard(game: &ManualMatch) -> Option<PaymentGuard> {
+    payment_guard_for(game, 1)
+}
+
+fn payment_guard_for(game: &ManualMatch, version: u8) -> Option<PaymentGuard> {
     use sha2::Digest;
     let mut digest = sha2::Sha256::default();
-    game.write_payment_v1(&mut digest)?;
+    match version {
+        1 => game.write_payment_v1(&mut digest)?,
+        2 => game.write_payment_v2(&mut digest)?,
+        _ => return None,
+    }
     Some(PaymentGuard {
-        version: 1,
+        version,
         digest: u128::from_be_bytes(digest.finalize()[..16].try_into().unwrap()),
     })
 }
@@ -353,7 +361,8 @@ impl Match {
         {
             return Err(Failure::Corrupt);
         }
-        // Only payment families with a v1 commitment require this evidence.
+        // V1 still defines which families require evidence. Verify the
+        // recorded version only. Never retry a stale v2 as a weaker v1.
         // A retired price is different from a missing proof, even if the
         // continuation itself also failed to bind.
         match (mode, &facts.payment) {
@@ -361,7 +370,9 @@ impl Match {
             (_, None) if game.trusted_game().payment_v1().is_some() => {
                 return Err(Failure::Corrupt);
             }
-            (Mode::Resume, Some(_)) if facts.payment != payment_guard(&game) => {
+            (Mode::Resume, Some(guard))
+                if facts.payment != payment_guard_for(&game, guard.version) =>
+            {
                 return Err(Failure::Unsupported);
             }
             _ => {}

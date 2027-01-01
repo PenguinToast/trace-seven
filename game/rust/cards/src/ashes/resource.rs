@@ -1,4 +1,5 @@
 use crate::CompanionSpend;
+use crate::behavior::Immediate;
 use crate::behavior::{Branch, Choice, Confirmation, Decision, Label, Price, Prompt, when};
 use crate::limits::{TurnLimit, Usage};
 use crate::shared::prelude::*;
@@ -186,9 +187,13 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             triggers: &[
                 when(Event::SuccessfulRun, |_| {
-                    Decision::runner_confirm(Key("Trash to name an agenda?"), |g| {
-                        g.queue(&[Effect::Resolve(Event::NameAgenda)])
-                    })
+                    Decision::runner_offer(
+                        Key("Trash to name an agenda?"),
+                        crate::behavior::Branch::steps(
+                            crate::behavior::Label::Answer,
+                            &[Effect::Resolve(Event::NameAgenda)],
+                        ),
+                    )
                 }),
                 when(Event::NameAgenda, |_| Decision::Name {
                     hint: crate::behavior::Naming::Agenda,
@@ -231,15 +236,14 @@ pub(crate) const CARDS: crate::Definitions = &[
                             prompt: Prompt::Message(Key(
                                 "Spend 2 virus counters to draw 2? The Corp can stop the draw by trashing the top card of R&D.",
                             )),
-                            yes: Branch::new(Label::AnswerWith(Key("Spend 2 counters")), |g| {
-                                g.queue(&[Effect::Runner(
-                                    RunnerEffect::PayInstalledVirusesForDraw {
-                                        cost: 2,
-                                        requested: 2,
-                                    },
-                                )])
-                            }),
-                            no: Branch::new(Label::AnswerWith(Key("Keep counters")), |_| Ok(())),
+                            yes: Branch::steps(
+                                Label::AnswerWith(Key("Spend 2 counters")),
+                                &[Effect::Runner(RunnerEffect::PayInstalledVirusesForDraw {
+                                    cost: 2,
+                                    requested: 2,
+                                })],
+                            ),
+                            no: Branch::pass(Label::AnswerWith(Key("Keep counters"))),
                         })
                     },
                 ),
@@ -252,12 +256,14 @@ pub(crate) const CARDS: crate::Definitions = &[
                         prompt: Prompt::Message(Key(
                             "Trash the top card of R&D to stop the Runner drawing 2?",
                         )),
-                        yes: Branch::new(Label::AnswerWith(Key("Trash top card")), |g| {
-                            g.queue(&[Effect::PreventDrawByTrashingRd])
-                        }),
-                        no: Branch::new(Label::AnswerWith(Key("Let Runner draw")), |g| {
-                            g.queue(&[Effect::Draw(2)])
-                        }),
+                        yes: Branch::steps(
+                            Label::AnswerWith(Key("Trash top card")),
+                            &[Effect::PreventDrawByTrashingRd],
+                        ),
+                        no: Branch::steps(
+                            Label::AnswerWith(Key("Let Runner draw")),
+                            &[Effect::Draw(2)],
+                        ),
                     })
                 }),
             ],
@@ -425,8 +431,11 @@ pub(crate) const CARDS: crate::Definitions = &[
                             prompt: Prompt::Message(crate::ability::Text::Source(
                                 "Trash a random grip card to keep {0}?",
                             )),
-                            yes: Branch::new(Confirmation::Optional, |g| g.trash_random_grip()),
-                            no: Branch::new(Confirmation::Optional, |g| g.trash_source()),
+                            yes: Branch::immediate(
+                                Confirmation::Optional,
+                                Immediate::TrashRandomGrip(Side::Runner),
+                            ),
+                            no: Branch::immediate(Confirmation::Optional, Immediate::TrashSelf),
                         })
                     },
                 ),
@@ -452,9 +461,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                         Decision::Choose(Choice {
                             side: Side::Runner,
                             prompt: Prompt::NumberAndSource("Pay {0} credit to keep {1}?", 1),
-                            yes: Branch::new(Confirmation::Optional, |_| Ok(()))
-                                .paying(Price::credits(1)),
-                            no: Branch::new(Confirmation::Optional, |g| g.trash_source()),
+                            yes: Branch::pass(Confirmation::Optional).paying(Price::credits(1)),
+                            no: Branch::immediate(Confirmation::Optional, Immediate::TrashSelf),
                         })
                     },
                 ),

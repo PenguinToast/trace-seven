@@ -38,8 +38,8 @@ pub(crate) const CARDS: crate::Definitions = &[
             Decision::Choose(Choice {
                 side:Side::Corp,
                 prompt:Prompt::Message(Number("Do {0} meat damage?",4)),
-                yes:Branch::new(Label::Answer,|g|g.queue(&[Effect::MarkUsed,Effect::Damage(Damage::Meat,4)])),
-                no:Branch::new(Label::Answer,|_|Ok(()))
+                yes:Branch::steps(Label::Answer, &[Effect::MarkUsed,Effect::Damage(Damage::Meat,4)]),
+                no:Branch::pass(Label::Answer)
             })
         })],
         ..Definition::EMPTY

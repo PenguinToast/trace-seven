@@ -280,7 +280,7 @@ impl Seat<'_> {
             })
             || self.opponent.is_some_and(|list| {
                 list.keys()
-                    .any(|id| definition(*id).is_some_and(|d| d.steal_net > 0))
+                    .any(|id| definition(*id).is_some_and(|d| d.steal_requirement.net() > 0))
             })
     }
 

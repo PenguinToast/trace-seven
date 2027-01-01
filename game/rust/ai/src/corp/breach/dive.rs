@@ -101,8 +101,9 @@ impl Seat<'_> {
 
     fn combine_dive(&self, rd: &[f64], removed: Option<&Seen>) -> f64 {
         let free = |id| {
-            definition(id)
-                .is_none_or(|d| d.steal_clicks == 0 && d.steal_fee == 0 && d.steal_trash.is_none())
+            definition(id).is_none_or(|d| {
+                d.steal_clicks == 0 && d.steal_fee == 0 && !d.steal_requirement.trashes()
+            })
         };
         let archives: usize = self
             .view
@@ -243,7 +244,8 @@ impl Seat<'_> {
                     {
                         return false;
                     }
-                    if picks == 2 && (d.steal_fee > 0 || bill > 0 || d.steal_trash.is_some()) {
+                    if picks == 2 && (d.steal_fee > 0 || bill > 0 || d.steal_requirement.trashes())
+                    {
                         return false;
                     }
                     self.steal_rig_shortfall(d) == 0

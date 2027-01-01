@@ -592,7 +592,7 @@ fn finish_run(g: &mut Game, end: End) -> Result<()> {
     }
     let first_remote_no_steal = run.successful
         && !central(&run.server)
-        && run.breached_target
+        && run.breached_attacked_server()
         && !run.stolen
         && g.successful
             .servers()

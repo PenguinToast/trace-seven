@@ -1,3 +1,4 @@
+use crate::behavior::Immediate;
 use crate::behavior::{Decision, when};
 use crate::eligibility::{Pass, Timing, Window};
 use crate::orders::{Benefit, Rule};
@@ -68,11 +69,12 @@ pub(crate) const CARDS: crate::Definitions = &[
                     Decision::Choose(Choice {
                         side: Side::Corp,
                         prompt: Prompt::Message(Key("Remove an advancement to gain 4 and draw 1?")),
-                        yes: Branch::new(Confirmation::Draw, |g| {
-                            g.spend_advancement(1)?;
-                            g.queue(&[Effect::Gain(4), Effect::Draw(1)])
-                        }),
-                        no: Branch::new(Confirmation::Draw, |_| Ok(())),
+                        yes: Branch::before(
+                            Confirmation::Draw,
+                            Immediate::SpendAdvancement(1),
+                            &[Effect::Gain(4), Effect::Draw(1)],
+                        ),
+                        no: Branch::pass(Confirmation::Draw),
                     })
                 },
             )],

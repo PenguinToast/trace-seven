@@ -140,7 +140,7 @@ impl Seat<'_> {
         id: PrintId,
     ) -> Option<(super::budget::Spend, i64, f64)> {
         let d = definition(id)?;
-        if d.steal_shuffle.is_some() || prizes::steal_target(d).is_some() || d.psi.is_some() {
+        if d.steal_requirement.requires_installation() || d.psi.is_some() {
             return None;
         }
         let (credits, clicks, cards) = self.future_steal(site, id)?;

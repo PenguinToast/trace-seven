@@ -1,3 +1,4 @@
+use crate::behavior::Immediate;
 use crate::behavior::{Branch, Choice, Confirmation, Decision, Label, Prompt, when};
 use crate::orders::modes::ModeId;
 use crate::orders::modes::{Benefit, Count, Menu, Progress};
@@ -28,7 +29,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                                 Effect::OfferJackOut { named: true },
                             ],
                         ),
-                        no: Branch::new(Label::AnswerWith(Key("Keep upgrade")), |_| Ok(())),
+                        no: Branch::pass(Label::AnswerWith(Key("Keep upgrade"))),
                     })
                 }),
             ],
@@ -173,10 +174,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                     prompt: Prompt::Message(Key(
                         "Take 1 tag to keep the Corp from removing 1 bad publicity?",
                     )),
-                    yes: Branch::new(Confirmation::Optional, |g| g.unpreventable_tag(1)),
-                    no: Branch::new(Confirmation::Optional, |g| {
-                        g.queue(&[Effect::RemoveBadPublicity(1)])
-                    }),
+                    yes: Branch::immediate(Confirmation::Optional, Immediate::UnpreventableTag(1)),
+                    no: Branch::steps(Confirmation::Optional, &[Effect::RemoveBadPublicity(1)]),
                 })
             })],
             ..Definition::EMPTY

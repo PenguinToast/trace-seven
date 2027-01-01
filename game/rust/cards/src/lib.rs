@@ -38,7 +38,8 @@ pub use ice::{Breaker, Class, Ice, Pump, Subroutine};
 pub use run::{
     Access, AccessAmounts, AlternativeBreach, ApproachOffer, BreakTarget, BypassAt, BypassLimit,
     Central, FollowUp, Initiation, NextServer, PowerChoice, Redirect, RedirectOption, Run,
-    RunNotes, RunOutcome, RunStep, RunSteps, ServerStealTax, StealFee, Target,
+    RunNotes, RunOutcome, RunStep, RunSteps, ServerStealTax, StealCards, StealFee,
+    StealRequirement, Target,
 };
 mod shared;
 pub use registry::{
@@ -191,10 +192,7 @@ pub struct Definition {
     /// Printed credit cost to steal this agenda, including a winning steal.
     pub steal_fee: i16,
     pub steal_clicks: u8,
-    pub steal_net: u8,
-    /// Reuse the card's installed target rule for a mandatory trash cost.
-    pub steal_trash: Option<(&'static str, &'static str)>,
-    pub steal_shuffle: Option<(u8, &'static str)>,
+    pub steal_requirement: StealRequirement,
     /// Paid after credits and before the card becomes active.
     pub pay_extra: &'static [Effect],
     /// Resolve the payment-dependent instruction before the static play body.
@@ -322,9 +320,7 @@ impl Definition {
         scoring: None,
         steal_fee: 0,
         steal_clicks: 0,
-        steal_net: 0,
-        steal_trash: None,
-        steal_shuffle: None,
+        steal_requirement: StealRequirement::None,
         pay_extra: &[],
         after_payment: None,
         remove_after_play: None,
@@ -669,6 +665,7 @@ pub enum Event {
     Exposed,
     CleanBreach,
     AfterAttackedBreach,
+    DelayedBreach,
     ExposureFinished,
     ApproachUnrezzedIce,
     HostRezzed,

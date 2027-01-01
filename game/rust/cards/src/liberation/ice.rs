@@ -1,3 +1,4 @@
+use crate::behavior::{Branch, Immediate};
 use crate::ice::{Alternative, Hit, Trash, TrashTarget};
 use crate::shared::prelude::*;
 
@@ -124,9 +125,10 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Event::TurnStarted,
                 crate::TurnQuestion::ReturnToHand,
                 |_| {
-                    crate::campaigns::public_question(Source("Add {0} to HQ?"), |g| {
-                        g.return_to_hand()
-                    })
+                    crate::campaigns::public_question(
+                        Source("Add {0} to HQ?"),
+                        Branch::immediate(crate::behavior::Label::Answer, Immediate::ReturnToHand),
+                    )
                 },
             )],
             abilities: &[action(

@@ -1,4 +1,5 @@
 use crate::ability::{PassCoverage, cash_out};
+use crate::behavior::Immediate;
 use crate::behavior::{
     Branch, Choice, Confirmation, Damage, Decision, Label, Prompt, paid_trigger, when,
 };
@@ -174,8 +175,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Message(Key("Place 1 advancement counter")),
-                    yes: Branch::new(Label::Answer, |g| g.advance_source(1)),
-                    no: Branch::new(Label::Answer, |_| Ok(())),
+                    yes: Branch::immediate(Label::Answer, Immediate::Advance(1)),
+                    no: Branch::pass(Label::Answer),
                 })
             })],
             abilities: &[cash_out(
@@ -300,14 +301,14 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Message(Number("Pay {0}₡", 3)),
-                    yes: Branch::new(Label::Answer, |g| {
-                        let n = g.context().advancement as u16;
-                        g.queue(&[Effect::Corp(CorpEffect::Batch(
-                            crate::orders::Batch::ShuffleRig(n),
-                        ))])
-                    })
+                    yes: Branch::resolved_steps(
+                        Label::Answer,
+                        [Effect::Corp(CorpEffect::Batch(
+                            crate::orders::Batch::ShuffleRig(g.advancement as u16),
+                        ))],
+                    )
                     .paying_ability(3),
-                    no: Branch::new(Label::Answer, |_| Ok(())),
+                    no: Branch::pass(Label::Answer),
                 })
             })],
             ..Definition::EMPTY
@@ -319,15 +320,20 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             advanceable: true,
             timing: Timing::ADVANCED_AMBUSH,
-            triggers: &[when(Event::AccessedInstalled, |_| {
-                paid_trigger(Side::Corp, 2, |g| {
-                    g.queue(&[Effect::Corp(CorpEffect::Batch(
-                        crate::orders::Batch::TrashInstalledKind {
-                            kind: trace7_catalog::Kind::Program,
-                            max: g.context().advancement as u16,
-                        },
-                    ))])
-                })
+            triggers: &[when(Event::AccessedInstalled, |g| {
+                paid_trigger(
+                    Side::Corp,
+                    2,
+                    Branch::resolved_steps(
+                        Confirmation::Optional,
+                        [Effect::Corp(CorpEffect::Batch(
+                            crate::orders::Batch::TrashInstalledKind {
+                                kind: trace7_catalog::Kind::Program,
+                                max: g.advancement as u16,
+                            },
+                        ))],
+                    ),
+                )
             })],
             ..Definition::EMPTY
         },
@@ -340,14 +346,19 @@ pub(crate) const CARDS: crate::Definitions = &[
                 if g.advancement == 0 {
                     Decision::Done
                 } else {
-                    paid_trigger(Side::Corp, 1, |g| {
-                        g.queue(&[Effect::Corp(CorpEffect::Batch(
-                            crate::orders::Batch::TrashInstalledKind {
-                                kind: trace7_catalog::Kind::Hardware,
-                                max: g.context().advancement as u16,
-                            },
-                        ))])
-                    })
+                    paid_trigger(
+                        Side::Corp,
+                        1,
+                        Branch::resolved_steps(
+                            Confirmation::Optional,
+                            [Effect::Corp(CorpEffect::Batch(
+                                crate::orders::Batch::TrashInstalledKind {
+                                    kind: trace7_catalog::Kind::Hardware,
+                                    max: g.advancement as u16,
+                                },
+                            ))],
+                        ),
+                    )
                 }
             })],
             ..Definition::EMPTY
@@ -824,10 +835,8 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Message(Key("Trace")),
-                    yes: Branch::new(Label::Answer, |g| {
-                        g.queue(&[Effect::Trace(crate::trace::Bid::ABILITY)])
-                    }),
-                    no: Branch::new(Label::Answer, |_| Ok(())),
+                    yes: Branch::steps(Label::Answer, &[Effect::Trace(crate::trace::Bid::ABILITY)]),
+                    no: Branch::pass(Label::Answer),
                 })
             })],
             trace: Some(&crate::trace::Trace {
@@ -1055,15 +1064,16 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Message(Key("Top of stack")),
-                    yes: Branch::new(Confirmation::Optional, |g| {
-                        g.queue(&[Effect::LookTop {
+                    yes: Branch::steps(
+                        Confirmation::Optional,
+                        &[Effect::LookTop {
                             public_count: false,
                             revealed: false,
                             pile: Side::Runner,
                             count: 1,
-                        }])
-                    }),
-                    no: Branch::new(Confirmation::Optional, |_| Ok(())),
+                        }],
+                    ),
+                    no: Branch::pass(Confirmation::Optional),
                 })
             })],
             abilities: &[action(
@@ -1138,12 +1148,14 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Message(Key("Choose an agenda")),
-                    yes: Branch::new(Label::Choice(Key("R&D")), |g| {
-                        g.queue(&[selection(Selection::BottomAgenda { archives: false })])
-                    }),
-                    no: Branch::new(Label::Choice(Key("Archives")), |g| {
-                        g.queue(&[selection(Selection::BottomAgenda { archives: true })])
-                    }),
+                    yes: Branch::steps(
+                        Label::Choice(Key("R&D")),
+                        const { &[selection(Selection::BottomAgenda { archives: false })] },
+                    ),
+                    no: Branch::steps(
+                        Label::Choice(Key("Archives")),
+                        const { &[selection(Selection::BottomAgenda { archives: true })] },
+                    ),
                 })
             })],
             ..Definition::EMPTY
@@ -1196,12 +1208,14 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Message(Key("Choose one effect")),
-                    yes: Branch::new(Label::Choice(Number("{0} meat damage", 2)), |g| {
-                        g.damage(2, Damage::Meat)
-                    }),
-                    no: Branch::new(Label::Choice(Key("Trash a connection")), |g| {
-                        g.queue(&[selection(Selection::Installed { margin: 0 })])
-                    }),
+                    yes: Branch::impact(
+                        Label::Choice(Number("{0} meat damage", 2)),
+                        crate::combat::Impact::Damage(Damage::Meat, 2),
+                    ),
+                    no: Branch::steps(
+                        Label::Choice(Key("Trash a connection")),
+                        const { &[selection(Selection::Installed { margin: 0 })] },
+                    ),
                 })
             })],
             order_rule: Some(&crate::orders::Rule::Target(crate::selection::Target {
@@ -1264,10 +1278,11 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Corp,
                     prompt: Prompt::Message(Number("Draw {0} cards?", UNION_DRAW.into())),
-                    yes: Branch::new(Confirmation::Draw, |g| {
-                        g.queue(&[Effect::Draw(UNION_DRAW), selection(Selection::BottomHq)])
-                    }),
-                    no: Branch::new(Confirmation::Draw, |_| Ok(())),
+                    yes: Branch::steps(
+                        Confirmation::Draw,
+                        const { &[Effect::Draw(UNION_DRAW), selection(Selection::BottomHq)] },
+                    ),
+                    no: Branch::pass(Confirmation::Draw),
                 })
             })],
             ..Definition::EMPTY
@@ -1357,7 +1372,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                             ]
                         },
                     ),
-                    no: Branch::new(Confirmation::Optional, |_| Ok(())),
+                    no: Branch::pass(Confirmation::Optional),
                 })
             })],
             order_rule: Some(&crate::orders::Rule::Install(crate::orders::Install {
@@ -1424,14 +1439,15 @@ pub(crate) const CARDS: crate::Definitions = &[
                 Decision::Choose(Choice {
                     side: Side::Runner,
                     prompt: Prompt::Message(Number("Pay {0}₡", 1)),
-                    yes: Branch::new(Confirmation::Optional, |_| Ok(()))
+                    yes: Branch::pass(Confirmation::Optional)
                         .paying(crate::behavior::Price::credits(1)),
-                    no: Branch::new(Confirmation::Optional, |g| {
-                        g.queue(&[Effect::TrashStack {
+                    no: Branch::steps(
+                        Confirmation::Optional,
+                        &[Effect::TrashStack {
                             by: Side::Runner,
                             count: 1,
-                        }])
-                    }),
+                        }],
+                    ),
                 })
             })],
             ..Definition::EMPTY
@@ -1672,11 +1688,11 @@ pub(crate) const CARDS: crate::Definitions = &[
                     Decision::Choose(Choice {
                         side: Side::Corp,
                         prompt: Prompt::Message(Number("Gain {0} credits", amount)),
-                        yes: Branch::new(Label::Answer, |g| {
-                            let amount = (g.context().stats.grip / 2) as i16;
-                            g.gain(Side::Corp, amount)
-                        }),
-                        no: Branch::new(Label::Answer, |_| Ok(())),
+                        yes: Branch::immediate(
+                            Label::Answer,
+                            Immediate::Gain(Side::Corp, amount as i16),
+                        ),
+                        no: Branch::pass(Label::Answer),
                     })
                 }),
             ],
@@ -1702,7 +1718,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                         },
                         &[Effect::TrashSelf, Effect::Trace(crate::trace::Bid::ABILITY)],
                     ),
-                    no: Branch::new(Label::Answer, |_| Ok(())),
+                    no: Branch::pass(Label::Answer),
                 })
             })],
             ..Definition::EMPTY
@@ -1932,10 +1948,14 @@ pub(crate) const CARDS: crate::Definitions = &[
         &Definition {
             advanceable: true,
             timing: Timing::ADVANCED_AMBUSH,
-            triggers: &[when(Event::AccessedInstalled, |_| {
-                paid_trigger(Side::Corp, 0, |g| {
-                    g.tag(u16::try_from(g.context().advancement).map_err(|_| "Tag limit")?)
-                })
+            triggers: &[when(Event::AccessedInstalled, |g| {
+                let yes = match u16::try_from(g.advancement) {
+                    Ok(tags) => {
+                        Branch::impact(Confirmation::Optional, crate::combat::Impact::Tags(tags))
+                    }
+                    Err(_) => Branch::overflow(Confirmation::Optional, "Tag limit"),
+                };
+                paid_trigger(Side::Corp, 0, yes)
             })],
             ..Definition::EMPTY
         },
@@ -2024,12 +2044,14 @@ pub(crate) const CARDS: crate::Definitions = &[
         "edge_of_world",
         &Definition {
             triggers: &[when(Event::AccessedInstalled, |_| {
-                crate::behavior::paid_trigger(Side::Corp, 3, |g| {
-                    g.damage(
-                        g.count(crate::behavior::Count::ProtectingIce) as usize,
-                        Damage::Core,
-                    )
-                })
+                paid_trigger(
+                    Side::Corp,
+                    3,
+                    Branch::immediate(
+                        Confirmation::Optional,
+                        Immediate::DamagePerProtectingIce(Damage::Core),
+                    ),
+                )
             })],
             ..Definition::EMPTY
         },
@@ -2329,7 +2351,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     side: Side::Corp,
                     prompt: Prompt::Source,
                     yes: Branch::steps(Label::Answer, RASHIDA),
-                    no: Branch::new(Label::Answer, |_| Ok(())),
+                    no: Branch::pass(Label::Answer),
                 })
             })],
             ..Definition::EMPTY
