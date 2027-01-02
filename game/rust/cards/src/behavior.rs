@@ -622,13 +622,13 @@ impl Choice {
             Body::Immediate {
                 immediate:
                     Immediate::PreventDamage {
-                        clicks,
                         kind: prevented,
                         amount: n,
+                        ..
                     },
                 then,
             } if self.yes.is_free() && then.is_empty() && (*prevented, *n) == (kind, amount) => {
-                *clicks
+                self.yes.click_loss()
             }
             _ => return None,
         };
@@ -781,6 +781,18 @@ impl crate::Definition {
 }
 
 impl Branch {
+    /// A consequence of resolving this branch, independent of the cost of
+    /// choosing it. In particular a loss never makes this branch unaffordable.
+    pub fn click_loss(&self) -> u8 {
+        match self.body {
+            Body::Immediate {
+                immediate: Immediate::PreventDamage { clicks, .. },
+                ..
+            } => clicks,
+            _ => 0,
+        }
+    }
+
     pub fn is_free(&self) -> bool {
         matches!(self.payment, Payment::Ordinary) && self.price.affordable(0, 0, 0)
     }

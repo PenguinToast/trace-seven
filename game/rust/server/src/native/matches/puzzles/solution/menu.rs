@@ -127,7 +127,7 @@ impl<'a> Menu<'a> {
                         // An old script may supply only one amount, or omit
                         // both. Preserve its original constraints. In a new
                         // recording a zero and a single click are explicit.
-                        let price = self.selection_price(i, &step.command)?;
+                        let price = self.script_price(i, step)?;
                         // Prior recorders could quote a later bill (such
                         // as an install allowance). Only a legacy selector
                         // can match that displayed estimate.
@@ -302,6 +302,22 @@ impl Menu<'_> {
         })
     }
 
+    /// During the reader-first rollout accept both precise spellings. The
+    /// selector binds these amounts and the complete card branch, including
+    /// any consequence that the previous format mistook for payment.
+    fn script_price(&self, i: usize, step: &Step) -> Option<Price> {
+        let saved = (step.credits, step.clicks);
+        let price = self.selection_price(i, &step.command)?;
+        if price.access_cost.is_none() && (price.credits, price.clicks) != saved {
+            let action = &self.actions()[i];
+            let current = Price::ordinary(self.game.trusted_game(), action);
+            if (current.credits, current.clicks) == saved {
+                return Some(current);
+            }
+        }
+        Some(price)
+    }
+
     /// The rules own fixed amounts. Some choices expose an additional
     /// amount only on the actor's offer. Don't promote a later ability bill
     /// or an install's lower bound into a fixed charge.
@@ -312,7 +328,12 @@ impl Menu<'_> {
         if let Some(access) = Access::capture(g, action) {
             return Some(access.price);
         }
-        let mut price = Price::ordinary(g, action);
+        let (credits, clicks) = g.legacy_selector_price(action);
+        let mut price = Price {
+            credits,
+            clicks,
+            access_cost: None,
+        };
         // Selecting an incoming card with a destination still to choose
         // commits no price, even when the minimum shown is zero.
         if matches!(cmd, Command::Install { .. }) || g.grant_commitment(action).is_some() {

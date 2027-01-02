@@ -522,6 +522,23 @@ impl Game {
         })
     }
 
+    /// A second decision may accept a discount by forfeiting a particular
+    /// agenda. All other additional costs leave the quoted credit price intact.
+    pub(crate) fn rez_payment_price(
+        &self,
+        source: Uid,
+        cost: i16,
+        payment: &Action,
+    ) -> Option<i16> {
+        if matches!(payment, Action::Select(_))
+            && matches!(self.rez_method_for(source).ok()?.0, Method::Discount(_))
+        {
+            self.rez_minimum_for(self.piece(source)?, cost).ok()
+        } else {
+            Some(cost)
+        }
+    }
+
     pub(crate) fn settle_rez(&mut self, source: Uid, cost: i16, payment: Action) -> Result<()> {
         if let Method::Discount(_) = self.rez_method_for(source)?.0 {
             return match payment {
@@ -530,8 +547,9 @@ impl Game {
                 {
                     // The agenda and the remaining credits pay one price
                     // (CR 1.16.2e). Quote before either component moves.
-                    let card = self.piece(source).ok_or("Missing rez target")?;
-                    let paid = self.rez_minimum_for(card, cost)?;
+                    let paid = self
+                        .rez_payment_price(source, cost, &payment)
+                        .ok_or("Missing rez target")?;
                     let mut quote = RezPrice::capture(self, source, cost);
                     quote.extra.push(crate::AdditionalRez::ForfeitDiscount {
                         agenda: self.piece(agenda).ok_or("Missing forfeited agenda")?.id,

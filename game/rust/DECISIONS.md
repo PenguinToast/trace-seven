@@ -820,6 +820,15 @@ but leaves its alternative alone. An authored command without a variant
 asks for the current answer. Older selectors still check the instruction
 and price they originally recorded. Keep these selectors off replay.
 
+Paying a click to bypass commits a price. Losing all remaining clicks
+after preventing core damage is a consequence. Both can reduce the same
+balance. Neither a balance difference nor the displayed button text
+identifies which happened. The rules' [answer terms](rules/src/terms/answer.rs)
+distinguish the two. The puzzle reader checks the saved amounts and
+the branch together, including the quantity lost. Deploy support for
+both price encodings before changing what the recorder writes so a
+rollback can still read solutions made during the rollout.
+
 An [instruction](rules/src/terms/offer.rs) has one set of operands.
 Live offers bind the actual copies. A [portable solution](server/src/native/matches/puzzles/solution/menu/identity.rs)
 uses the acting seat's visible locations for those operands, including

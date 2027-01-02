@@ -302,6 +302,12 @@ pub(super) struct Payment {
     selected: Vec<Uid>,
 }
 
+impl Run {
+    pub(crate) fn corp_toll(&self) -> Option<i16> {
+        (self.phase == Window::CorpToll).then_some(self.toll.as_ref()?.credits)
+    }
+}
+
 pub(super) fn options(g: &Game, r: &Run, out: &mut Vec<Action>) {
     if let Some(payment) = &r.toll {
         out.extend(
@@ -446,8 +452,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
         Action::Answer(false) => current(g)?.toll = None,
         Action::Answer(true) => {
             let r = current(g)?;
-            let toll = r.toll.as_ref().ok_or("Missing toll")?;
-            let price = toll.credits;
+            let price = r.corp_toll().ok_or("Missing toll")?;
             r.phase = Window::CostCards;
             return g.pay(Side::Corp, price);
         }

@@ -211,7 +211,7 @@ impl Menu<'_> {
             return Err("Missing base instruction");
         }
         let price = self
-            .selection_price(i, &step.command)
+            .script_price(i, step)
             .ok_or("Missing selection price")?;
         if (step.credits, step.clicks) != (price.credits, price.clicks) {
             return Err("Changed selection price");
@@ -320,7 +320,7 @@ impl Menu<'_> {
         }
         let action = &self.actions()[i];
         let o = &self.seat.offers[i];
-        let mut price = self.selection_price(i, &step.command)?;
+        let mut price = self.script_price(i, step)?;
         if (step.credits, step.clicks) != (price.credits, price.clicks) {
             // Only a matching old digest may omit a grant's fixed price.
             // An exact recording also checks the current price above.

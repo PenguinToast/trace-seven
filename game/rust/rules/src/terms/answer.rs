@@ -245,3 +245,136 @@ impl Game {
         })
     }
 }
+
+impl Game {
+    /// Some instructions spend directly, without electing a funding account.
+    /// Their operands complete the activated or funded amounts on this edge.
+    /// An amount used as input (X, a deposit, a transfer, or a quantity of
+    /// damage) is a price only if its instruction actually charges it.
+    pub(super) fn instruction_amounts(
+        &self,
+        a: &Action,
+        credits: Option<i16>,
+        clicks: Option<u8>,
+        legacy: bool,
+    ) -> (Option<i16>, Option<u8>) {
+        use trace7_cards::{CorpEffect as C, Orders as O};
+        if self.prevention.is_some() {
+            // A suspended parent prompt cannot bill its interrupt.
+            return (credits, clicks);
+        }
+        let prompt = self.prompt.map(|p| p.effect);
+        if let Some(branch) = self.answer_branch(a) {
+            let price = branch.price;
+            // Earlier portable answers counted clicks lost on prevention
+            // toward the price. Match the precise saved consequence only.
+            let n = if legacy {
+                price.clicks.max(branch.click_loss())
+            } else {
+                price.clicks
+            };
+            return (
+                credits.or((price.credits > 0).then_some(price.credits)),
+                clicks.or((n > 0).then_some(n)),
+            );
+        }
+        match (a, prompt) {
+            (Action::Answer(true), Some(Effect::ClickToBypass)) => {
+                return (
+                    credits,
+                    self.run_bypass()
+                        .and_then(|l| l.click_prompt)
+                        .map(|(n, _)| n),
+                );
+            }
+            (Action::Encounter(run::Choice::Spend(n)), _) => return (credits, Some(*n)),
+            (
+                Action::Answer(true),
+                Some(Effect::Corp(C::Orders(O::PayToSearch(n))) | Effect::RezOrTrash(n)),
+            ) => {
+                return (credits.or((!legacy || n > 0).then_some(n)), clicks);
+            }
+            (Action::CorpChoice(Corp::Pay(n)), _) => {
+                return (credits.or((!legacy || *n > 0).then_some(*n)), clicks);
+            }
+            (_, Some(Effect::Corp(C::Orders(O::SwapIce(Some(n))))))
+                if !legacy && matches!(a, Action::Select(_)) =>
+            {
+                return (credits, Some(n));
+            }
+            _ => {}
+        }
+        if !legacy && credits.is_none() {
+            return (self.direct_charge(a), clicks);
+        }
+        (credits, clicks)
+    }
+
+    fn direct_charge(&self, a: &Action) -> Option<i16> {
+        use crate::corp_extra::{orders, selection};
+        use trace7_cards::{
+            CorpEffect as C, Orders as O, Selection as S,
+            selection::{Destination, Inspection, RunInstruction},
+        };
+        if self.prompt.is_none() && *a == Action::Answer(true) {
+            return self.run.as_ref()?.corp_toll();
+        }
+        let p = self.prompt?;
+        Some(match (a, p.effect) {
+            (
+                Action::Answer(true),
+                Effect::RunInstruction(RunInstruction::Protect { cost, .. }),
+            )
+            | (
+                Action::Answer(true),
+                Effect::Corp(
+                    C::OfferExposure {
+                        prevent: true,
+                        price: cost,
+                        ..
+                    }
+                    | C::SelectCards(S::ReplaceNetWithCore(cost)),
+                ),
+            ) => cost,
+            (Action::Answer(true), Effect::RequireRez(uid)) => {
+                self.discounted_rez_cost(self.piece(uid)?, 0)?
+            }
+            (
+                Action::Answer(true),
+                Effect::Corp(C::SelectCards(S::OptionalRez { uid, discount })),
+            ) => self.discounted_rez_cost(self.piece(uid)?, discount)?,
+            (Action::Answer(_) | Action::Select(_), Effect::RezPayment(cost)) => {
+                self.rez_payment_price(p.source, cost, a)?
+            }
+            (
+                Action::Select(_),
+                Effect::Corp(
+                    C::OptionalPaidAdvance(n) | C::SelectCards(S::OfferPaidRootAdvancement(n)),
+                ),
+            )
+            | (Action::Select(_), Effect::Inspect(Inspection::PlacePaid(n))) => n,
+            (Action::Select(_), Effect::Corp(C::SelectCards(S::Installed { .. }))) => {
+                let Destination::PayToAdvance(n) = selection::target(self, p.source)?.destination
+                else {
+                    return None;
+                };
+                n.into()
+            }
+            (Action::CorpChoice(Corp::Amount(n)), Effect::Corp(C::Orders(O::ChooseAmount)))
+                if self.side.is_corp() =>
+            {
+                let (terms, budget) = orders::amount(self, p.source)?;
+                terms.quote_for(budget, *n)?.pay?
+            }
+            (
+                Action::CorpChoice(Corp::Amount(n)),
+                Effect::Corp(
+                    C::PayToBottomGrip { .. }
+                    | C::SelectCards(S::PayToBoostIce(_))
+                    | C::Orders(O::ChooseAdvancement(_) | O::BuyIcePower),
+                ),
+            ) => *n,
+            _ => return None,
+        })
+    }
+}

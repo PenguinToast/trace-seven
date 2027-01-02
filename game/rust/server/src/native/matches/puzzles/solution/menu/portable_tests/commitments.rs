@@ -422,3 +422,129 @@ fn the_same_install_estimate_and_charge_are_distinct_even_at_zero() {
         }
     }
 }
+
+#[test]
+fn a_prevention_loss_is_part_of_the_branch_even_without_a_click_price() {
+    let pending = |clicks| {
+        let mut game = ManualMatch::from_puzzle(&json!({
+            "id":"loss","side":"runner","clicks":clicks,"target":{"kind":"points"},
+            "corp":{"identity":NORMAL,"credits":9,"hand":["hedge_fund"],"deck":["hedge_fund","hedge_fund"]},
+            "runner":{"identity":"the_catalyst_convention_breaker","credits":8,
+                "hand":["s_dobrado","sure_gamble"],"deck":["overclock"]},
+            "servers":[{"id":"remote1","root":["mr_hendrik"]}]
+        })).unwrap();
+        for _ in 0..48 {
+            let side = game.trusted_game().side;
+            let actions = game.menu(side);
+            if side == Runner && actions.contains(&Action::Answer(true)) {
+                return game;
+            }
+            let index = [
+                Action::Run("remote1".into()),
+                Action::Continue,
+                Action::Answer(true),
+            ]
+            .iter()
+            .find_map(|pick| actions.iter().position(|a| a == pick))
+            .or_else(|| (actions.len() == 1).then_some(0))
+            .unwrap_or_else(|| panic!("{actions:?}"));
+            game.apply(side, game.revision(), index).unwrap();
+        }
+        panic!("No prevention offer")
+    };
+    let game = pending(4);
+    let fewer = pending(3);
+    let menu = Menu::new(&game, Runner).unwrap();
+    let index = menu
+        .actions()
+        .iter()
+        .position(|a| *a == Action::Answer(true))
+        .unwrap();
+    let chosen = menu.record(index).unwrap();
+    assert_eq!(chosen.clicks, Some(3));
+    let mut corrected = read(json!(chosen));
+    corrected.clicks = None;
+    corrected.variant = None;
+    menu.bind_subject(&mut corrected, index).unwrap();
+    assert_ne!(corrected.variant, chosen.variant);
+    assert!(corrected.variant.is_some());
+    for step in [&chosen, &corrected] {
+        let mut saved = restore(&game);
+        let g = saved.trusted_game();
+        assert_eq!((g.runner.clicks, g.runner.core, g.corp.credits), (3, 0, 7));
+        assert_eq!(g.selected_price(&Action::Answer(true)).1, None);
+        assert!(
+            step.selection(&fewer).is_err(),
+            "same price, different loss"
+        );
+        let mut wrong = read(json!(step));
+        wrong.clicks = Some(2);
+        assert!(wrong.selection(&saved).is_err());
+        step.selection(&saved)
+            .unwrap()
+            .apply(&mut saved, Runner)
+            .unwrap();
+        let after = restore(&saved);
+        let g = after.trusted_game();
+        assert_eq!((g.runner.clicks, g.runner.core, g.corp.credits), (0, 0, 7));
+        assert!(step.selection(&after).is_err());
+    }
+    let decline = read(record(&game, |a| *a == Action::Answer(false)));
+    let mut saved = restore(&game);
+    decline
+        .selection(&saved)
+        .unwrap()
+        .apply(&mut saved, Runner)
+        .unwrap();
+    let g = saved.trusted_game();
+    assert_eq!((g.runner.clicks, g.runner.core, g.corp.credits), (3, 1, 7));
+}
+
+#[test]
+fn a_selected_purchase_binds_its_exact_price_even_when_the_sale_is_free() {
+    use trace7_live::manual::CorpChoice;
+    let game = ManualMatch::from_puzzle(&json!({
+        "id":"buy","side":"runner","clicks":4,"target":{"kind":"points"},
+        "corp":{"identity":NORMAL,"credits":5,"deck":["hedge_fund"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":5,"deck":["sure_gamble"]},
+        "servers":[{"id":"rd","root":["reduced_service"]}]
+    }))
+    .unwrap();
+    let mut game = reach(game, |a| matches!(a, Action::Rez { .. }));
+    let root = game.trusted_game().server("rd").unwrap().root[0].uid;
+    let index = game
+        .menu(Corp)
+        .iter()
+        .position(|a| matches!(a, Action::Rez { uid, .. } if *uid == root))
+        .unwrap();
+    game.apply(Corp, game.revision(), index).unwrap();
+    let menu = Menu::new(&game, Corp).unwrap();
+    let before = game.trusted_game().corp.credits;
+    for n in [0, 3] {
+        let pick = Action::CorpChoice(CorpChoice::Amount(n));
+        let index = menu.actions().iter().position(|a| *a == pick).unwrap();
+        assert_eq!(game.trusted_game().selected_price(&pick), (Some(n), None));
+        let old = menu.record(index).unwrap();
+        assert_eq!(old.credits, None);
+        let mut step = read(json!(old));
+        step.credits = Some(n);
+        step.variant = None;
+        menu.bind_subject(&mut step, index).unwrap();
+        assert_ne!(step.variant, old.variant);
+        for quoted in [&old, &step] {
+            let mut saved = restore(&game);
+            let mut stale = read(json!(quoted));
+            stale.credits = Some(n + 1);
+            assert!(stale.selection(&saved).is_err());
+            quoted
+                .selection(&saved)
+                .unwrap()
+                .apply(&mut saved, Corp)
+                .unwrap();
+            let after = restore(&saved);
+            let g = after.trusted_game();
+            assert_eq!(g.corp.credits, before - n);
+            assert_eq!(g.piece(root).unwrap().power, n);
+        }
+    }
+}
