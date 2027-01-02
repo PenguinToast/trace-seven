@@ -183,9 +183,18 @@ pub(super) const CARDS: crate::Definitions = &[
 ];
 
 const HORDE: crate::modes::Menu = {
-    use crate::modes::{Count, Label, Menu, OptionText, Reward};
+    use crate::modes::{Count, Key, Label, Menu, OptionText, Reward};
     Menu {
-        count: Count::PowerCycle("Choose one effect, then remove all power counters."),
+        count: Count::PowerCycle {
+            order: &[
+                Key::Gain,
+                Key::Draw,
+                Key::GainClick,
+                Key::CorpLoss,
+                Key::TrashNextAccess,
+            ],
+            prompt: "Choose one effect, then remove all power counters.",
+        },
         choices: &[
             OptionText::new(
                 "gain",
@@ -196,7 +205,7 @@ const HORDE: crate::modes::Menu = {
             OptionText::new(
                 "click",
                 Reward::Instructions(
-                    crate::modes::Key::GainClick,
+                    Key::GainClick,
                     &[
                         Effect::Damage(crate::behavior::Damage::Net, 1),
                         Effect::GainClicks(1),
@@ -207,7 +216,7 @@ const HORDE: crate::modes::Menu = {
             OptionText::new(
                 "loss",
                 Reward::Instructions(
-                    crate::modes::Key::CorpLoss,
+                    Key::CorpLoss,
                     &[Effect::GainFor(trace7_catalog::Side::Corp, -1)],
                 ),
                 Label::CorpLoss(1),
@@ -215,7 +224,7 @@ const HORDE: crate::modes::Menu = {
             OptionText::new(
                 "trash",
                 Reward::Instructions(
-                    crate::modes::Key::TrashNextAccess,
+                    Key::TrashNextAccess,
                     &[Effect::Runner(crate::RunnerEffect::TrashNextAccess)],
                 ),
                 Label::Text("Trash the next card accessed this run"),

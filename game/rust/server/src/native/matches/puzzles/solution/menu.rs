@@ -108,7 +108,7 @@ impl<'a> Menu<'a> {
                         step.clicks.is_none()
                             && step
                                 .credits
-                                .is_some_and(|v| v >= 0 && o.amount == Some(i64::from(v)))
+                                .is_some_and(|v| v >= 0 && self.declared_amount(i) == Some(v))
                     } else if step.credits.is_none() && step.clicks.is_none() {
                         true
                     } else if matches!(step.command, Command::Install { .. })
@@ -127,7 +127,7 @@ impl<'a> Menu<'a> {
                         // An old script may supply only one amount, or omit
                         // both. Preserve its original constraints. In a new
                         // recording a zero and a single click are explicit.
-                        let price = self.script_price(i, step)?;
+                        let price = self.script_price(i, step);
                         // Prior recorders could quote a later bill (such
                         // as an install allowance). Only a legacy selector
                         // can match that displayed estimate.
@@ -302,54 +302,43 @@ impl Menu<'_> {
         })
     }
 
-    /// During the reader-first rollout accept both precise spellings. The
-    /// selector binds these amounts and the complete card branch, including
-    /// any consequence that the previous format mistook for payment.
-    fn script_price(&self, i: usize, step: &Step) -> Option<Price> {
-        let saved = (step.credits, step.clicks);
-        let price = self.selection_price(i, &step.command)?;
-        if price.access_cost.is_none() && (price.credits, price.clicks) != saved {
-            let action = &self.actions()[i];
-            let current = Price::ordinary(self.game.trusted_game(), action);
-            if (current.credits, current.clicks) == saved {
-                return Some(current);
-            }
+    /// Bid and funding commands commit a declared amount. A wager can
+    /// settle later, and funding assigns part of an already-authorized bill.
+    fn declared_amount(&self, i: usize) -> Option<i16> {
+        let action = &self.actions()[i];
+        match action {
+            Action::Funding(n) => Some(*n),
+            _ => self.game.trusted_game().bid(action).map(|b| b.credits),
         }
-        Some(price)
     }
 
-    /// The rules own fixed amounts. Some choices expose an additional
-    /// amount only on the actor's offer. Don't promote a later ability bill
-    /// or an install's lower bound into a fixed charge.
-    fn selection_price(&self, i: usize, cmd: &Command) -> Option<Price> {
+    fn selection_price(&self, i: usize) -> Price {
         let g = self.game.trusted_game();
         let action = &self.actions()[i];
-        let o = &self.seat.offers[i];
-        if let Some(access) = Access::capture(g, action) {
-            return Some(access.price);
-        }
-        let (credits, clicks) = g.legacy_selector_price(action);
-        let mut price = Price {
-            credits,
-            clicks,
-            access_cost: None,
-        };
-        // Selecting an incoming card with a destination still to choose
-        // commits no price, even when the minimum shown is zero.
-        if matches!(cmd, Command::Install { .. }) || g.grant_commitment(action).is_some() {
-            return Some(price);
-        }
-        if price.credits.is_none()
-            && !matches!(action, Action::Ability { .. } | Action::Install { .. })
-            && o.credit_cost != 0
-            && trace7_live::manual::install_quote(g, action).is_none()
+        Access::capture(g, action)
+            .map(|access| access.price)
+            .unwrap_or_else(|| Price::ordinary(g, action))
+    }
+
+    /// Earlier selectors encoded a few display amounts or omitted a
+    /// direct charge. Recreate exactly that digest only for saved commands.
+    /// A changed branch must still match its full instruction contract.
+    fn script_price(&self, i: usize, step: &Step) -> Price {
+        let saved = (step.credits, step.clicks);
+        let mut price = self.selection_price(i);
+        if step.variant.is_some()
+            && price.access_cost.is_none()
+            && (price.credits, price.clicks) != saved
         {
-            price.credits = Some(o.credit_cost.try_into().ok()?);
+            let previous = self
+                .game
+                .trusted_game()
+                .legacy_selector_price(&self.actions()[i]);
+            if previous == saved {
+                (price.credits, price.clicks) = previous;
+            }
         }
-        if price.clicks.is_none() && o.click_cost != 0 {
-            price.clicks = Some(o.click_cost.try_into().ok()?);
-        }
-        Some(price)
+        price
     }
 
     fn purpose(&self, action: &Action, o: &Offer) -> Option<&'static str> {
@@ -388,6 +377,24 @@ impl Menu<'_> {
                 .or(o.pick_purpose.map(PickPurpose::key)),
         }
     }
+    fn choice_amount(&self, action: &Action, o: &Offer) -> Option<i64> {
+        use trace7_live::manual::{CorpChoice, ReplyValue};
+        // A fixed-price "pay" mode remains that mode. Its price is bound
+        // separately, while authored quantities come from the reply itself.
+        if matches!(action, Action::CorpChoice(CorpChoice::Pay(_))) {
+            return None;
+        }
+        match self
+            .game
+            .trusted_game()
+            .reply(action)
+            .and_then(|r| r.value())
+        {
+            Some(ReplyValue::Amount(n)) => Some(i64::from(n)),
+            _ => o.amount,
+        }
+    }
+
     fn answer(
         &self,
         action: &Action,
@@ -661,7 +668,7 @@ impl Menu<'_> {
                     && why.as_deref() == kind
                     && match (amount, server, mode) {
                         (Some(n), None, None) => {
-                            o.amount == Some(i64::from(*n))
+                            self.choice_amount(action, o) == Some(i64::from(*n))
                                 || tag.as_deref().is_some_and(|s| {
                                     s.len() <= 6
                                         && s.bytes().all(|b| b.is_ascii_digit())
@@ -674,7 +681,7 @@ impl Menu<'_> {
                         (None, None, Some(m)) => tag.as_ref() == Some(m),
                         (None, None, None) => {
                             tag.is_none()
-                                && (o.amount.is_none() || reply.is_some())
+                                && (self.choice_amount(action, o).is_none() || reply.is_some())
                                 && o.sub_index.is_none()
                         }
                         _ => false,

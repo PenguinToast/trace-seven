@@ -17,8 +17,28 @@ fn encounter_bypass_skip_stays_bound_to_the_same_copy_after_a_decline() {
     t.offer(|a| a["mode"] == "skip-encounter");
     t.resume();
     t.apply(&first);
-    assert!(t.menu().iter().all(|a| a["mode"] != "skip-encounter"));
-    t.act("decline");
+    // The copies differ. Declining just the focused copy and explicitly
+    // skipping its title must remain separate choices on the saved menu.
+    let single = t.offer(|a| a["kind"] == "decline" || a["mode"] == "decline");
+    let all = t.offer(|a| a["mode"] == "skip-encounter");
+    assert_ne!(single["key"], all["key"]);
+    let mut skipped = t.cold();
+    let joint = Request::parse(Runner, &json!({"key":all["key"]}))
+        .unwrap()
+        .resolve(&t.meta, &skipped, Runner)
+        .unwrap();
+    joint.apply(&mut skipped, Runner).unwrap();
+    t.timing.clone().settle(&mut skipped).unwrap();
+    assert_eq!(skipped.view(Runner).unwrap()["phase"], "encounter-ice");
+    t.resume();
+    t.apply(&single);
+    assert_ne!(t.view(Runner)["focus"]["uid"], spent);
+    assert!(
+        Request::parse(Runner, &json!({"key":all["key"]}))
+            .unwrap()
+            .resolve(&t.meta, &t.game, Runner)
+            .is_err()
+    );
     assert_eq!(
         t.view(Runner)["focus"]["id"],
         "malandragem",
@@ -28,6 +48,10 @@ fn encounter_bypass_skip_stays_bound_to_the_same_copy_after_a_decline() {
     let skip = t.offer(|a| a["mode"] == "skip-encounter");
     t.private_shortcut(&skip, "Malandragem");
     assert_eq!(t.view(Runner)["phase"], "encounter-ice");
+    for game in [&skipped, &t.game] {
+        let rig = &game.trusted_game().rig;
+        assert_eq!([rig[0].power, rig[1].power, rig[2].power], [1, 2, 2]);
+    }
 }
 
 fn archives(rig: &[&str], discard: &[&str]) -> Table {

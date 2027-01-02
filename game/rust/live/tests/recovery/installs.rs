@@ -68,7 +68,7 @@ impl Pick {
             Self::Mode(mode) => {
                 use trace7_rules::{cards::modes::Reward, runner::resource};
                 let options = trace7_rules::definition(id).unwrap().modes.unwrap();
-                let picked = options.choices.iter().find(|p| p.id == mode).unwrap();
+                let picked = options.named(mode).unwrap();
                 match picked.reward {
                     Reward::Program => Pending::StackInstall {
                         source,

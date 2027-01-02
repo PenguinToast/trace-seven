@@ -199,7 +199,7 @@ pub(crate) fn respond(g: &mut Game, source: Uid, step: Aside, a: Action) -> Resu
                 .ok_or("Missing set-aside cards")?;
             state.current = Some(uid);
             let next = if state.first.is_some() {
-                g.spend(Side::Runner, 1)?;
+                g.spend_instruction(Side::Runner, 1)?;
                 Aside::Finish
             } else {
                 state.first = Some(uid);

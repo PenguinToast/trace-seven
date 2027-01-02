@@ -70,6 +70,7 @@ pub(super) fn menu(m: &Match, game: &ManualMatch, side: Side) -> Vec<Value> {
     }
     let signed = SignedMenu::new(m, game, side);
     let mut offers = manual::view::action_offers(game.trusted_game(), actions);
+    let mut scratch = Vec::new();
     for (i, offer) in offers.iter_mut().enumerate() {
         if offer["keepTurnPass"] == true
             && !m.allow_turn_pass()
@@ -78,6 +79,9 @@ pub(super) fn menu(m: &Match, game: &ManualMatch, side: Side) -> Vec<Value> {
             fields.remove("keepTurnPass");
         }
         offer["key"] = signed.key(i).into();
+        if let Some(identity) = keys::repeat_key(m, game, &actions[i], &mut scratch) {
+            offer["repeatKey"] = identity.into();
+        }
     }
     offers
 }

@@ -235,7 +235,7 @@ fn available(g: &Game, rule: RunnerPile) -> impl Iterator<Item = &Piece> {
                         .is_some()
             }
             TakeHeld | ShuffleHeld(_) => p.host == Some(g.runner.identity.uid) && !p.faceup,
-            ExpiringInstall => g.runner_state.expiring_installs.contains(&p.uid),
+            ExpiringInstall => g.runner_state.expiring_programs().any(|uid| uid == p.uid),
             RemoveFromPair(pair) => pair.contains(&p.uid),
             Look(_) | RecoverOne | Recycle(_) | TrashOne | TrashGrip(_) | TrashBeforeRun(_)
             | RunToll(_) | TrashToWeakenIce(_) => true,

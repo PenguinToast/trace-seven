@@ -1240,7 +1240,7 @@ fn break_offer(
             fields: json!({"key":"{0}₡ + {1}", "args":{"0":price, "1":extra.fields}}),
         },
         Some(extra) => extra,
-        None if clicks > 0 => number("{0}[click]", clicks),
+        None if clicks > 0 => super::behavior::click_loss(clicks),
         None => number("{0}₡", price),
     };
     let live_count = selection
@@ -1251,26 +1251,15 @@ fn break_offer(
         Some(n) => number("Break up to {0}", n as i64),
         None => break_label(rate),
     };
-    let mut row = if clicks > 0 {
-        let key = if clicks == 1 {
-            "{n} click"
-        } else {
-            "{n} clicks"
-        };
-        let label = Message {
-            fields: json!({"key":key,"args":{"n":clicks}}),
-        };
-        effect.clone().join(" · ", label).action("runner-ability")
-    } else {
+    let mut row =
         effect
             .clone()
             .join(" · ", cost.clone())
-            .action(if printed.uid == ice {
+            .action(if clicks > 0 || printed.uid == ice {
                 "runner-ability"
             } else {
                 "ability"
-            })
-    };
+            });
     row["terms"] = json!({"effect":effect.fields,"cost":cost.fields});
     if clicks == 0 && (price > 0 || activation.counter.is_none() && activation.card.is_none()) {
         row["creditCost"] = price.into();

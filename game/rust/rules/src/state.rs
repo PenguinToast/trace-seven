@@ -384,10 +384,15 @@ enum IceSlot {
     Replaced,
 }
 
-enum ClickPayment {
+/// A click can be spent, lost as a trigger cost, or lost to an effect.
+/// Only the last can be partial or refunded by Adjusted Chronotype.
+enum ClickDebit {
+    BreakLoss(Uid),
+    EffectLoss,
     Action,
     Replay,
-    Encounter,
+    Instruction,
+    IncludedInPayment,
     Run(Vec<(crate::Source, u8)>),
 }
 
@@ -1533,19 +1538,24 @@ impl Game {
         Ok(payment)
     }
     pub fn spend(&mut self, side: Side, clicks: u8) -> Result<()> {
-        self.debit_clicks(side, clicks, ClickPayment::Action)
+        self.debit_clicks(side, clicks, ClickDebit::Action)
     }
 
     /// A click to activate a play from a public discard pile has its
     /// own receipt before the play, even if a later effect refunds it.
     pub(crate) fn spend_replay(&mut self, side: Side, clicks: u8) -> Result<()> {
-        self.debit_clicks(side, clicks, ClickPayment::Replay)
+        self.debit_clicks(side, clicks, ClickDebit::Replay)
     }
 
-    /// A paid toll has an independent cost receipt, even when the runner
-    /// chooses it while resolving a Corp instruction.
-    pub(crate) fn spend_toll(&mut self, clicks: u8) -> Result<()> {
-        self.debit_clicks(Side::Runner, clicks, ClickPayment::Encounter)
+    /// A selected instruction pays independently of its caller. A toll,
+    /// bypass or card branch owns a receipt but never re-anchors an activation.
+    pub(crate) fn spend_instruction(&mut self, side: Side, clicks: u8) -> Result<()> {
+        self.debit_clicks(side, clicks, ClickDebit::Instruction)
+    }
+
+    /// The payment itself reports both the credit and click components.
+    pub(crate) fn spend_included_clicks(&mut self, clicks: u8) -> Result<()> {
+        self.debit_clicks(Side::Runner, clicks, ClickDebit::IncludedInPayment)
     }
 
     pub(crate) fn spend_run_clicks(
@@ -1553,7 +1563,7 @@ impl Game {
         clicks: u8,
         sources: Vec<(crate::Source, u8)>,
     ) -> Result<()> {
-        self.debit_clicks(Side::Runner, clicks, ClickPayment::Run(sources))
+        self.debit_clicks(Side::Runner, clicks, ClickDebit::Run(sources))
     }
 
     fn first_runner_click_sources(&self) -> impl Iterator<Item = (Uid, i16)> {
@@ -1575,41 +1585,75 @@ impl Game {
             .fold(0i16, |total, (_, n)| total.saturating_add(n))
     }
 
-    fn debit_clicks(&mut self, side: Side, clicks: u8, cost: ClickPayment) -> Result<()> {
+    pub(crate) fn lose_clicks(&mut self, side: Side, n: u8) -> Result<()> {
+        self.debit_clicks(side, n, ClickDebit::EffectLoss)
+    }
+
+    pub(crate) fn pay_break_clicks(&mut self, source: Uid, n: u8) -> Result<()> {
+        self.debit_clicks(Side::Runner, n, ClickDebit::BreakLoss(source))
+    }
+
+    fn debit_clicks(&mut self, side: Side, clicks: u8, cost: ClickDebit) -> Result<()> {
         let old = self.player(side).clicks;
+        let effect_loss = matches!(cost, ClickDebit::EffectLoss);
+        let clicks = if effect_loss { old.min(clicks) } else { clicks };
         self.player_mut(side).clicks = old.checked_sub(clicks).ok_or("Insufficient clicks")?;
         let source = match &cost {
-            ClickPayment::Run(sources) if sources.len() == 1 => Some(sources[0].0),
+            ClickDebit::Run(sources) if sources.len() == 1 => Some(sources[0].0),
             _ => None,
         };
         self.record_clicks(side, old, source);
-        let debit = if self.activity.is_some()
-            && clicks > 0
-            && (!matches!(cost, ClickPayment::Action) || self.queue.activation_paid(side, clicks))
-        {
+        if clicks == 0 {
+            return Ok(());
+        }
+        let spent = !matches!(cost, ClickDebit::EffectLoss | ClickDebit::BreakLoss(_));
+        let separate = match cost {
+            // The break owns the receipt across selecting and interrupting
+            // its rows, including for native and granted Runner abilities.
+            ClickDebit::BreakLoss(source) => {
+                self.active_run_mut()
+                    .ok_or("Missing encounter")?
+                    .run_effects_mut()
+                    .clicks_to_break = true;
+                self.queue.paid_click_break(source, clicks);
+                false
+            }
+            ClickDebit::IncludedInPayment => false,
+            ClickDebit::Action => {
+                self.activity.is_some() && self.queue.activation_paid(side, clicks)
+            }
+            _ => true,
+        };
+        let debit = if separate && self.activity.is_some() {
             let payment = self.record_occurrence(crate::Occurrence::Clicks {
                 side,
                 amount: -i16::from(clicks),
-                spent: true,
+                spent,
             });
             match cost {
-                ClickPayment::Action | ClickPayment::Replay => {
+                ClickDebit::Action | ClickDebit::Replay => {
                     if let Some(payment) = payment {
                         self.queue.anchor_activation(payment)
                     }
                 }
-                ClickPayment::Run(sources) => {
+                ClickDebit::Run(sources) => {
                     self.record_child(payment, crate::Occurrence::RunToll { sources });
                 }
-                ClickPayment::Encounter => {}
+                ClickDebit::Instruction
+                | ClickDebit::IncludedInPayment
+                | ClickDebit::EffectLoss
+                | ClickDebit::BreakLoss(_) => {}
             }
             payment
         } else {
             None
         };
-        if side == Side::Runner && clicks > 0 {
+        if side == Side::Runner {
             self.during_event(debit, |g| g.after_run_click_loss(clicks, debit))?;
-            if self.first_runner_click_pending() {
+            if effect_loss {
+                self.after_effect_loss(debit)?;
+            }
+            if spent && self.first_runner_click_pending() {
                 self.runner_state.this_turn.first_click_spent = Some(self.serial);
                 let income: Vec<_> = self.first_runner_click_sources().collect();
                 for (uid, amount) in income {
@@ -1620,9 +1664,8 @@ impl Game {
                 }
             }
         }
-        // Paying a click before the action phase also precludes Priority
-        // cards. A lost click is not a payment and does not enter here.
-        if self.active == side && clicks > 0 {
+        // Spending before the action phase also precludes Priority cards.
+        if spent && self.active == side {
             if self.phase == Phase::Action && !self.this_turn.acted {
                 self.this_turn.first_action_open = true;
             }
@@ -1630,33 +1673,19 @@ impl Game {
         }
         Ok(())
     }
-    pub(crate) fn lose_clicks(&mut self, side: Side, n: u8) -> Result<()> {
-        let old = self.player(side).clicks;
-        self.player_mut(side).clicks = old.saturating_sub(n);
-        self.record_clicks(side, old, None);
-        let lost = old.min(n);
-        if lost == 0 {
-            return Ok(());
-        }
-        let loss = self.record_occurrence(crate::Occurrence::Clicks {
-            side,
-            amount: -i16::from(lost),
-            spent: false,
-        });
-        if side == Side::Runner {
-            self.during_event(loss, |g| g.after_run_click_loss(lost, loss))?;
-            self.runner_state.this_turn.click_losses =
-                self.runner_state.this_turn.click_losses.saturating_add(1);
-            if runner::genetics(self, self.runner_state.this_turn.click_losses) {
-                let refunds = runner::modifier_rewards(self, |m| match m {
-                    cards::Modifier::RefundLostClicks(n) => Some(n),
-                    _ => None,
-                });
-                for (source, refund) in refunds {
-                    self.during_event(loss, |g| {
-                        g.with_source(Cause::Card(source), |g| g.gain_clicks(side, refund))
-                    })?;
-                }
+
+    fn after_effect_loss(&mut self, loss: Option<EventRef>) -> Result<()> {
+        self.runner_state.this_turn.click_losses =
+            self.runner_state.this_turn.click_losses.saturating_add(1);
+        if runner::genetics(self, self.runner_state.this_turn.click_losses) {
+            let refunds = runner::modifier_rewards(self, |m| match m {
+                cards::Modifier::RefundLostClicks(n) => Some(n),
+                _ => None,
+            });
+            for (source, refund) in refunds {
+                self.during_event(loss, |g| {
+                    g.with_source(Cause::Card(source), |g| g.gain_clicks(Side::Runner, refund))
+                })?;
             }
         }
         Ok(())

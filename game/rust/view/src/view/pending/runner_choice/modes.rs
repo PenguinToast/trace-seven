@@ -26,7 +26,7 @@ pub(super) fn offer(g: &Game, key: runner::Mode) -> Value {
     };
     if matches!(
         progress.menu(g).map(|m| m.count),
-        Some(Count::PowerCycle(_))
+        Some(Count::PowerCycle { .. })
     ) {
         return label(g, option).action("choice");
     }
@@ -51,13 +51,12 @@ pub(super) fn prompt(g: &Game, progress: runner::Modes, v: &mut DecisionView) ->
     let Some(menu) = progress.menu(g) else {
         return msg("Choose one effect");
     };
-    if let Count::PowerCycle(prompt) = menu.count {
+    if let Count::PowerCycle { prompt, .. } = menu.count {
         return msg(prompt);
     }
     let limit = menu.limit(progress.passed.into());
     let rows = menu
-        .choices
-        .iter()
+        .options()
         .map(|option| {
             let taken = progress.picked.contains(option.reward.key());
             selection::EffectRow {
@@ -78,7 +77,7 @@ pub(super) fn prompt(g: &Game, progress: runner::Modes, v: &mut DecisionView) ->
         rows,
     });
     match (progress.count(), menu.count) {
-        (0, Count::OrderAll(text)) => msg(text),
+        (0, Count::OrderAtThreat { prompt, .. }) => msg(prompt),
         (0, Count::IcePassed { one, many }) => {
             if progress.passed == 1 {
                 msg(one)
@@ -88,7 +87,7 @@ pub(super) fn prompt(g: &Game, progress: runner::Modes, v: &mut DecisionView) ->
         }
         (0, _) if limit == 1 => msg("Choose one effect"),
         (0, _) => msg("Choose what happens first"),
-        _ if progress.count() + 1 == menu.choices.len() => msg("Resolve the last effect"),
+        _ if progress.count() + 1 == menu.options().len() => msg("Resolve the last effect"),
         _ => msg("Choose a different effect"),
     }
 }

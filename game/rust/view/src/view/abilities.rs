@@ -30,6 +30,13 @@ fn clicks(n: u8) -> Message {
     nested("Spend {0}", number("{0}[click]", n))
 }
 
+fn ability_price(ability: &Ability) -> Message {
+    ability
+        .break_click_loss()
+        .map(super::behavior::click_loss)
+        .unwrap_or_else(|| price(ability.cost))
+}
+
 fn price(cost: Cost) -> Message {
     match cost {
         Cost::SelectPayment => msg("Choose a card"),
@@ -178,7 +185,7 @@ impl Terms {
                 Cost::Click(n) if quote.regain_clicks => {
                     nested("Spend and regain {0}", number("{0}[click]", n))
                 }
-                _ => price(ability.cost),
+                _ => ability_price(ability),
             });
         if ability.requirement == Some(trace7_cards::ability::Requirement::ProgramTrade)
             && !counters.trashed_program
@@ -359,37 +366,44 @@ impl Terms {
             }
             _ => (),
         }
-        match (self.quote.quick, ability.cost) {
-            (Some(Quick::Clicks), Cost::Click(n)) => {
-                row["clickCost"] = n.into();
-                row["quickAbility"] = json!({});
+        if self.quote.repeating_quick(ability.cost) {
+            let mut quick = json!({"repeat":true});
+            match (self.quote.quick, ability.cost) {
+                (Some(Quick::SpendForCredits), _) => {
+                    quick["spend"] = terms["boardPrice"]["counter"].clone()
+                }
+                (Some(Quick::Spend), Cost::Virus(n)) => {
+                    quick["spend"] = json!({"type":"virus","count":n})
+                }
+                _ => {}
             }
-            (Some(Quick::Pay), Cost::Pay(_)) => row["quickAbility"] = json!({"repeat":true}),
-            (Some(Quick::SpendForCredits), _) => {
-                row["quickAbility"] = json!({"repeat":true,"spend":terms["boardPrice"]["counter"]});
+            row["quickAbility"] = quick;
+        } else {
+            match (self.quote.quick, ability.cost) {
+                (Some(Quick::Clicks), Cost::Click(n)) => {
+                    row["clickCost"] = n.into();
+                    row["quickAbility"] = json!({});
+                }
+                (Some(Quick::SpendOnce), Cost::Virus(n)) => {
+                    row["quickAbility"] = json!({"spend":{"type":"virus","count":n}});
+                    return row;
+                }
+                (Some(Quick::Pay), Cost::ClickAndAbilityPay(_))
+                | (
+                    Some(
+                        Quick::RemoveSelf
+                        | Quick::Forfeit
+                        | Quick::Trash
+                        | Quick::TrashAndPay
+                        | Quick::RemoveProgram
+                        | Quick::RezPrice
+                        | Quick::TrashAndGrip
+                        | Quick::TrashAndCounter,
+                    ),
+                    _,
+                ) => row["quickAbility"] = json!({}),
+                _ => (),
             }
-            (Some(Quick::SpendOnce), Cost::Virus(n)) => {
-                row["quickAbility"] = json!({"spend":{"type":"virus","count":n}});
-                return row;
-            }
-            (Some(Quick::Spend), Cost::Virus(n)) => {
-                row["quickAbility"] = json!({"repeat":true,"spend":{"type":"virus","count":n}})
-            }
-            (Some(Quick::Pay), Cost::ClickAndAbilityPay(_))
-            | (
-                Some(
-                    Quick::RemoveSelf
-                    | Quick::Forfeit
-                    | Quick::Trash
-                    | Quick::TrashAndPay
-                    | Quick::RemoveProgram
-                    | Quick::RezPrice
-                    | Quick::TrashAndGrip
-                    | Quick::TrashAndCounter,
-                ),
-                _,
-            ) => row["quickAbility"] = json!({}),
-            _ => (),
         }
         row["terms"] = terms;
         row
@@ -551,7 +565,7 @@ pub(super) fn offer(
                 },
                 count as i64,
             );
-            let cost = self::price(ability.cost);
+            let cost = ability_price(ability);
             let terms = json!({"effect":effect.fields,"cost":cost.fields});
             row = effect.join(" · ", cost).action("ability");
             row["terms"] = terms;

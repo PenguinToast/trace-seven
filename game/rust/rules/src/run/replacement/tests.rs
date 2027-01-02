@@ -469,7 +469,24 @@ fn wanton_destruction_counts_live_hq_only_after_spending_the_clicks() {
     attempt(&mut g, "wanton_destruction");
     let clicks = g.runner.clicks;
     // Stop at the instruction boundary to model an intervening HQ change.
+    g.begin_recording();
+    assert_eq!(g.selected_price(&amount(3)).1, Some(3));
     g.advance(amount(3)).unwrap();
+    assert_eq!(
+        g.activity()
+            .events
+            .iter()
+            .filter(|e| matches!(
+                e.fact,
+                crate::Occurrence::Clicks {
+                    side: Runner,
+                    amount: -3,
+                    spent: true
+                }
+            ))
+            .count(),
+        1
+    );
     assert_eq!(g.runner.clicks, clicks - 3);
     assert_eq!(g.corp.hand.len(), 1);
     for _ in 0..3 {

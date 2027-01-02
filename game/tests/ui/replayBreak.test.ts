@@ -236,6 +236,17 @@ test('Shared and chosen virus donors pay for the recorded activation', () => {
   assert(!replayBreak(selected, row.before, { ...paid, boardReceipts: [donation] }).receipt)
 })
 
+test('Selected bioroid rows show the clicks lost across the required activations', () => {
+  const basic = { key: 'break', kind: 'runner-ability', label: '' }
+  const quote = { ice: 'ice', eligible: [0, 1], max: 2, boost: 0, price: 0, per: 1, clicks: 1 }
+  const eli = { ...basic, breakQuote: quote }
+  const ansel = { ...basic, breakQuote: { ...quote, per: 2, clicks: 2 } }
+  assert.equal(english(quotedBreak(eli, 1).price!), 'Lose 1 click')
+  assert.equal(english(quotedBreak(eli, 2).price!), 'Lose 2 clicks')
+  for (const n of [1, 2]) assert.equal(english(quotedBreak(ansel, n).price!), 'Lose 2 clicks')
+  assert.equal(quotedBreak({ ...basic, clickCost: 1 }, 1).price, undefined)
+})
+
 test('Break clicks need an explicit debit, and one counter activation cannot cover a second one', () => {
   const { move, before, after } = recorded('revolver', [0, 1])
   const [a, b] = after.boardReceipts!

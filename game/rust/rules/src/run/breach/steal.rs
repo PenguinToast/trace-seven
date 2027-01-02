@@ -324,7 +324,7 @@ impl StealCost {
             crate::pay::steal(g, fee, purpose, taxes.printed > 0, taxes.credit_sources)
         }))
         .and(optional((clicks > 0).then_some(clicks), |g, n| {
-            g.spend(Side::Runner, n)
+            g.spend_instruction(Side::Runner, n)
         }))
         .and(crate::resolution::cost::steal_parts(
             taxes.net,

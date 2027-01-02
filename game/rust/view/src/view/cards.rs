@@ -463,7 +463,7 @@ impl<'a> Board<'a> {
         if self.seat == owner
             && let Some(d) = definition(p.identity.id)
             && let Some(caption) = d.identity_caption
-            && let Some(ability) = d.abilities.first()
+            && let [ability] = d.abilities
             && !matches!(ability.requirement, Some(trace7_cards::ability::Requirement::Face(face)) if p.identity.face != face)
         {
             let cost = ability.cost.clicks().unwrap_or(0);

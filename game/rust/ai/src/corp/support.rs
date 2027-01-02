@@ -46,18 +46,22 @@ pub(crate) fn placement_play(d: &Definition) -> Option<PlacementPlay> {
         });
     }
     let menu = operation_menu(d)?;
-    let (advance, amount) = menu.rows.iter().find_map(|(mode, benefit)| {
-        let amount = match benefit {
-            Benefit::Advance(_) => 1,
-            Benefit::Targeted {
-                requires: Target::Advanceable,
-                effect,
-                ..
-            } => share(*effect)?,
-            _ => return None,
-        };
-        Some((*mode, amount))
-    })?;
+    let (advance, amount) = menu
+        .rows
+        .iter()
+        .filter_map(|(mode, benefit)| {
+            let amount = match benefit {
+                Benefit::Advance(_) => 1,
+                Benefit::Targeted {
+                    requires: Target::Advanceable,
+                    effect,
+                    ..
+                } => share(*effect)?,
+                _ => return None,
+            };
+            Some((*mode, amount))
+        })
+        .max_by_key(|(id, n)| (*n, id.name()))?;
     // With an optional second benefit, price only the guaranteed counter.
     let (credit, income) = match menu.count {
         Count::TwoDifferent => {
@@ -91,7 +95,8 @@ fn ice_and_income(d: &Definition) -> Option<(ModeId, ModeId, i64)> {
     let (install, _) = menu
         .rows
         .iter()
-        .find(|(_, b)| matches!(b, Benefit::Install { .. }))?;
+        .filter(|(_, b)| matches!(b, Benefit::Install { .. }))
+        .max_by_key(|(id, _)| id.name())?;
     let (gain, cash) = credit_mode(menu)?;
     Some((*install, gain, cash))
 }

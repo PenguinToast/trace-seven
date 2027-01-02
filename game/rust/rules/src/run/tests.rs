@@ -512,6 +512,17 @@ fn free_retry_bypasses_the_previous_encounter_only_once() {
     assert_eq!(g.runner.clicks, 3);
 }
 
+fn bypass_prices(g: &Game, price: u8) {
+    let choices = [Action::Answer(true), Action::Answer(false)];
+    let offers = g.observe(Runner, &choices).unwrap();
+    for ((action, due), offer) in choices.iter().zip([Some(price), None]).zip(offers.offers) {
+        assert!(g.actions().contains(action));
+        assert_eq!(g.selected_price(action), (None, due));
+        assert_eq!(offer.click_cost, i64::from(due.unwrap_or_default()));
+        assert_eq!(offer.credit_cost, 0);
+    }
+}
+
 #[test]
 fn central_event_bypasses_the_first_encounter_then_asks_once_for_a_click() {
     let mut g = table();
@@ -532,7 +543,27 @@ fn central_event_bypasses_the_first_encounter_then_asks_once_for_a_click() {
     let mut g = restore(&g);
     assert_eq!(active(&g).unwrap().run_effects().encounters, 2);
     assert_eq!(g.runner.clicks, 3);
+    bypass_prices(&g, 1);
+    let mut declined = restore(&g);
+    declined.apply(Action::Answer(false)).unwrap();
+    assert_eq!(declined.runner.clicks, 3);
+    assert_eq!(active(&declined).unwrap().passed, 1);
+    g.begin_recording();
     g.apply(Action::Answer(true)).unwrap();
+    let receipts: Vec<_> = g
+        .activity()
+        .events
+        .iter()
+        .filter_map(|e| match e.fact {
+            crate::Occurrence::Clicks {
+                side: Runner,
+                amount,
+                spent,
+            } => Some((amount, spent)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(receipts, [(-1, true)]);
     assert_eq!(g.runner.clicks, 2);
     assert_eq!(active(&g).unwrap().passed, 2);
 }
@@ -2543,6 +2574,72 @@ fn encounter_prevention_cancels_only_the_intrinsic_instruction_and_spends_remain
 }
 
 #[test]
+fn losing_a_break_cost_does_not_spend_the_first_click_or_use_up_a_refund() {
+    use crate::runner::Choice::Confirm;
+    for recording in [false, true] {
+        let mut g = table();
+        install(&mut g, "alarm_clock");
+        install(&mut g, "adjusted_chronotype");
+        install(&mut g, "sundew");
+        let ice = install(&mut g, "eli_1_0");
+        crate::runner::start(&mut g).unwrap();
+        g.settle().unwrap();
+        g.apply(Action::Runner(Confirm(true))).unwrap();
+        pass(&mut g, Window::Bypass);
+        g.apply(Action::Answer(false)).unwrap();
+        pass(&mut g, Window::EncounterIce);
+        let corp = g.corp.credits;
+        let acted = g.this_turn.acted;
+        if recording {
+            g.begin_recording();
+        }
+        g.apply(Encounter(Choice::ClickBreak(1))).unwrap();
+        assert_eq!(g.runner.clicks, 3);
+        assert_eq!(g.corp.credits, corp);
+        assert_eq!(g.this_turn.acted, acted);
+        assert_eq!(g.first_runner_click_income(), 2);
+        let mut g = restore(&g);
+        if recording {
+            g.begin_recording();
+        }
+        g.apply(Encounter(Choice::Sub(1))).unwrap();
+        assert_eq!(g.runner.clicks, 3);
+        assert_eq!(active(&g).unwrap().run_effects().click_lost, 1);
+        if recording {
+            assert_eq!(g.activity().events.iter().filter(|e| matches!(
+                e.fact, crate::Occurrence::Broken { source, clicks: 1, .. } if source.uid == ice
+            )).count(), 1);
+        }
+        // The first ordinary loss can still be refunded. The next actual
+        // spend, and only that spend, must pay Sundew.
+        g.lose_clicks(Runner, 1).unwrap();
+        assert_eq!(g.runner.clicks, 3);
+        assert_eq!(g.corp.credits, corp);
+        g.spend_instruction(Runner, 1).unwrap();
+        assert_eq!(g.runner.clicks, 2);
+        assert_eq!(g.corp.credits, corp + 2);
+        assert_eq!(g.first_runner_click_income(), 0);
+        if recording {
+            assert_eq!(
+                g.activity()
+                    .events
+                    .iter()
+                    .filter_map(|e| match e.fact {
+                        crate::Occurrence::Clicks {
+                            side: Runner,
+                            amount,
+                            spent,
+                        } => Some((amount, spent)),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>(),
+                [(-1, false), (1, false), (-1, true)]
+            );
+        }
+    }
+}
+
+#[test]
 fn only_accepting_the_click_bypass_uses_hardware_during_the_run() {
     use crate::runner::Choice::Confirm;
     let mut g = table();
@@ -2554,6 +2651,7 @@ fn only_accepting_the_click_bypass_uses_hardware_during_the_run() {
     g.apply(Action::Runner(Confirm(true))).unwrap();
     pass(&mut g, Window::Bypass);
     assert_eq!(g.prompt.unwrap().source, clock);
+    bypass_prices(&g, 2);
     assert_eq!(g.piece(reward).unwrap().power, 0);
 
     let mut declined = restore(&g);
@@ -2603,6 +2701,7 @@ fn click_bypass_uses_its_own_runs_first_encounter_and_opens_the_heap_install_win
     let clock = install(&mut g, "alarm_clock");
     install(&mut g, "palisade");
     g.corp.points = 3;
+    install(&mut g, "adjusted_chronotype");
     let mut card = g.runner.deck.pop().unwrap();
     card.id = id("jeitinho").unwrap();
     card.faceup = true;
@@ -2619,7 +2718,31 @@ fn click_bypass_uses_its_own_runs_first_encounter_and_opens_the_heap_install_win
     g.apply(Action::Answer(true)).unwrap();
     assert_eq!(g.runner.clicks, 2);
     let mut g = restore(&g);
-    g.apply(Action::Runner(Confirm(true))).unwrap();
+    let accept = Action::Runner(Confirm(true));
+    let decline = Action::Runner(Confirm(false));
+    assert_eq!(g.selected_price(&accept).1, Some(1));
+    assert_eq!(g.selected_price(&decline), (None, None));
+    let mut declined = restore(&g);
+    declined.apply(decline).unwrap();
+    assert_eq!(declined.runner.clicks, 2);
+    assert!(declined.runner.discard.iter().any(|p| p.uid == replacement));
+    g.begin_recording();
+    g.apply(accept).unwrap();
+    assert_eq!(
+        g.activity()
+            .events
+            .iter()
+            .filter(|e| matches!(
+                e.fact,
+                crate::Occurrence::Clicks {
+                    side: Runner,
+                    amount: -1,
+                    spent: true
+                }
+            ))
+            .count(),
+        1
+    );
     assert!(g.rig.iter().any(|p| p.uid == replacement));
     assert_eq!(g.runner.clicks, 1);
     assert_eq!(active(&g).unwrap().passed, 1);

@@ -116,6 +116,13 @@ impl Piece {
             self.runner_seen = true;
         }
     }
+
+    /// The observing seat need not be the player who learned this face.
+    /// This fact belongs to the installation and never identifies a hidden
+    /// sibling, held card or replacement.
+    pub(crate) fn remembered_by_runner(&self) -> bool {
+        self.runner_seen && self.can_remember_installation()
+    }
 }
 
 pub fn replacement(
@@ -228,11 +235,8 @@ impl<'a> Board<'a> {
     }
 
     pub fn remembered_print(&self, p: &Piece, zone: Zone) -> Option<PrintId> {
-        (self.seat == Side::Runner
-            && zone == Zone::Installed
-            && p.runner_seen
-            && p.can_remember_installation())
-        .then_some(p.id)
+        (self.seat == Side::Runner && zone == Zone::Installed && p.remembered_by_runner())
+            .then_some(p.id)
     }
 
     /// A private question can identify the top of R&D without making it

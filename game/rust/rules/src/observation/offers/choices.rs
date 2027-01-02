@@ -11,7 +11,6 @@ impl Offer {
         let Ok(server) = run::Run::access_central(r.breach_server()) else {
             return;
         };
-        self.credit_cost = cost.into();
         let (covered, extra) = r.useful_accesses(g, count);
         self.interaction = Some(Interaction::PaidAccess {
             server,
@@ -96,9 +95,8 @@ impl Offer {
                 self.pick_purpose = Some(PickPurpose::RevealForCredits);
                 self.amount = Some(i64::from(gain) * i64::from(yes));
             }
-            Some(Effect::Corp(CorpEffect::Orders(Orders::PayToSearch(price)))) => {
+            Some(Effect::Corp(CorpEffect::Orders(Orders::PayToSearch(_)))) => {
                 self.answer = Some(yes);
-                self.credit_cost = i64::from(price) * i64::from(yes);
                 self.pick_purpose = Some(PickPurpose::PayToSearch);
             }
             Some(Effect::Corp(CorpEffect::Build(trace7_cards::orders::Build::OfferSearch(_)))) => {
@@ -186,9 +184,8 @@ impl Offer {
             }
             Some(Effect::ClickToBypass) => {
                 self.answer = Some(yes);
-                if yes && let Some((clicks, _)) = g.run_bypass().and_then(|r| r.click_prompt) {
+                if yes {
                     self.interaction = Some(Interaction::Bypass);
-                    self.click_cost = i64::from(clicks);
                 }
             }
             Some(Effect::ExtraAccessForHost { cost, count }) => {
@@ -215,21 +212,15 @@ impl Offer {
                         {
                             self.paid_access(g, uid, cost, 1, true);
                         }
-                    } else if let run::Window::RootFee { price, .. } = r.phase {
+                    } else if let run::Window::RootFee { .. } = r.phase {
                         self.interaction = Some(Interaction::AccessFee);
-                        self.credit_cost = if yes { i64::from(price) } else { 0 };
                     } else if let Some(rule) = r.bypass(g) {
                         self.pick_purpose = Some(PickPurpose::Optional);
                         if yes {
                             use trace7_cards::ice::BypassCost::*;
                             self.interaction = Some(Interaction::Bypass);
-                            match rule.cost {
-                                Stealth(n) => self.credit_cost = n.into(),
-                                PerSubroutine(unit) => {
-                                    self.credit_cost = r.per_row(unit).unwrap_or_default().into()
-                                }
-                                Power(n) => self.counters_spent = n.into(),
-                                Alternatives(_) | Trash => (),
+                            if let Power(n) = rule.cost {
+                                self.counters_spent = n.into();
                             }
                         }
                     } else if matches!(
@@ -316,8 +307,6 @@ impl Offer {
         if let Some(mode) = branch.mode() {
             self.mode(mode);
         }
-        self.credit_cost = branch.price.credits.into();
-        self.click_cost = branch.price.clicks.into();
         self.counters_spent = branch.price.power.into();
         if let Some([Effect::Gain(amount)]) = branch.instructions() {
             self.interaction = Some(Interaction::GainCredits(*amount));
@@ -425,12 +414,13 @@ impl Offer {
                 _ => None,
             },
         };
-        if let Some((clicks, kind, amount)) = choice.clicks_to_avoid_damage() {
-            self.toll = Some(if yes {
-                self.click_cost = clicks.into();
-                Toll::Spend
-            } else {
+        if let Some((_, kind, amount)) = choice.clicks_to_avoid_damage() {
+            self.toll = Some(if !yes {
                 Toll::damage(kind, amount)
+            } else if branch.click_loss() > 0 {
+                Toll::LoseClicks(branch.click_loss())
+            } else {
+                Toll::Spend
             });
         }
         match branch.choice {
@@ -548,10 +538,7 @@ impl Offer {
                     self.pick_purpose = Some(PickPurpose::PriceSearch);
                 }
             }
-            Pay(n) => {
-                self.mode("pay");
-                self.credit_cost = (*n).into();
-            }
+            Pay(_) => self.mode("pay"),
             TrashFromHand => self.mode("trash"),
             MoveTo(server) if g.moving_upgrade() => {
                 self.pick_purpose = Some(PickPurpose::MoveUpgrade);
@@ -691,12 +678,6 @@ impl Offer {
                     // The tutor already revealed this physical copy. It is
                     // still set aside until the Runner answers the install.
                     self.id = Some(found.id);
-                    if *yes
-                        && let Some((_, price)) =
-                            runner::install_price(g, &crate::Action::Runner(c.clone()))
-                    {
-                        self.credit_cost = i64::from(price);
-                    }
                 }
             }
             Subtype(name) => self.mode(name),
@@ -844,13 +825,6 @@ impl Offer {
                         self.question = Some(TurnQuestion::Instruction(Effect::Runner(
                             RunnerEffect::SearchStack(*search),
                         )));
-                        // The choosing Runner sees the same discounted quote
-                        // on this search result as on the installation menu.
-                        if let Some((_, price)) =
-                            runner::install_price(g, &crate::Action::Runner(c.clone()))
-                        {
-                            self.credit_cost = i64::from(price);
-                        }
                         pick()
                     }
                     Some(Pending::Stack {

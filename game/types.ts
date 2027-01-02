@@ -229,6 +229,8 @@ type ChoicePurpose =
   | 'recycle' | 'returnToDeck' | 'draw' | 'forfeit' | 'psiBid' | 'preventDamage' | 'removeTags' | 'recoverAgenda' | 'purge'
 
 export type Action = {
+  // Comparison only. Commands always use the new decision's key.
+  repeatKey?: string
   earlyAnswer?: true
   labelMessage?: Message
   terms?: import('./engine/actionTerms.ts').ActionTerms

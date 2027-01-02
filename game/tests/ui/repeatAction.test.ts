@@ -11,6 +11,13 @@ const opening = { payout: 0, advance: 3, weaken: 6 }
 function snapshots(scenario: keyof typeof opening, side: Side = 'corp') {
   return (revision: number): Snapshot => {
     const frame = samples.frame('snapshots/frame', opening[scenario] + revision - 1)
+    // These recorded boards predate comparison keys. Give the fixture's
+    // recurring actions stable, opaque comparisons for the browser test.
+    for (const a of frame[side].actions) {
+      if (a.kind === 'credit') a.repeatKey = 'C'.repeat(43)
+      if (a.kind === 'advance' || a.id === 'leech' || a.id === 'regolith_mining_license')
+        a.repeatKey = (a.card ?? '').padEnd(43, 'A')
+    }
     return {
       brief: { id: 'table', revision, title: '', side, branch: 0, at: 1, shared: false, share: false, rematch: false },
       view: frame[side], undo: frame.reversible, step: revision, lastDecisionBy: side,
@@ -43,13 +50,37 @@ test('rapid payouts follow the same copy through changed move keys and stop when
     { ...second, brief: { ...second.brief, branch: 1 } },
     { ...second, undo: false },
     { ...second, view: { ...second.view, phase: 'choice' } },
-    { ...second, view: { ...second.view, actions: [{ ...next, creditCost: 1 }] } },
+    { ...second, view: { ...second.view, actions: [{ ...next, creditCost: 1, repeatKey: 'P'.repeat(43) }] } },
     { ...second, view: { ...second.view, actions: [next, { ...next, key: 'another', secondary: true as const }] } },
   ]) assert.equal(nextRepeat(first, payout, changed), undefined)
   const third = snap(3)
   assert.ok(third.view.actions.some(a => a.card === other.uid))
   assert.equal(nextInspection(second, next, third), undefined) // This copy trashes itself.
   assert.equal(nextRepeat(second, next, third), undefined)
+})
+
+test('repeats require one new signed successor regardless of captions or menu order', () => {
+  const snap = snapshots('payout')
+  const first = snap(1), next = snap(2)
+  const credit = first.view.actions.find(a => a.kind === 'credit')!
+  const fresh = next.view.actions.find(a => a.kind === 'credit')!
+  fresh.label += '.'
+  next.view.actions.reverse()
+  assert.equal(nextRepeat(first, credit, next), fresh)
+  const duplicate = { ...fresh, key: 'another' }
+  next.view.actions.unshift(duplicate)
+  assert.equal(nextRepeat(first, credit, next), undefined)
+  next.view.actions.reverse()
+  assert.equal(nextRepeat(first, credit, next), undefined)
+  next.view.actions.pop()
+  const original = fresh.key
+  fresh.key = credit.key
+  assert.equal(nextRepeat(first, credit, next), undefined)
+  fresh.key = original
+  delete fresh.repeatKey
+  assert.equal(nextRepeat(first, credit, next), undefined)
+  delete credit.repeatKey
+  assert.equal(nextRepeat(first, credit, next), undefined)
 })
 
 test('rapid advances stop when the card offers Score, even if overadvancement is still legal', () => {
@@ -88,6 +119,11 @@ test('paid repeats can spend counters without clicks but cannot switch to differ
   assert.equal(retargeted(down, click), true)
   assert.equal(retargeted({ decision: '1' }, click, next), true)
   assert.equal(retargeted(down, { ...down, key: 'continue' }), true)
+  const bound = next.repeatKey
+  next.repeatKey = 'X'.repeat(43) // Same ice but another encounter.
+  assert.equal(nextRepeat(first, weaken, second), undefined)
+  assert.equal(retargeted(down, click, next), true)
+  next.repeatKey = bound
   second.view.run!.ice = 'other'
   assert.equal(nextInspection(first, weaken, second), undefined)
   assert.equal(nextRepeat(first, weaken, second), undefined)

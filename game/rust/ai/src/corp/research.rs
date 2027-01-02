@@ -560,14 +560,15 @@ impl Seat<'_> {
             && menu.public_trigger.is_none()
             && id.card().kind == Kind::Operation
         {
-            let credits = menu.rows.iter().find_map(|r| match r.1 {
-                Benefit::Credits(n) => Some(n),
-                _ => None,
-            })?;
-            let cards = menu.rows.iter().find_map(|r| match r.1 {
-                Benefit::Draw(n) => Some(n),
-                _ => None,
-            })?;
+            let credits = i16::try_from(crate::income::mode_credits(menu)?).ok()?;
+            let cards = menu
+                .rows
+                .iter()
+                .filter_map(|r| match r.1 {
+                    Benefit::Draw(n) => Some(n),
+                    _ => None,
+                })
+                .max()?;
             let row = menu.rows.iter().find(|r| r.0.name() == mode)?;
             match row.1 {
                 Benefit::Clicks(1..) => return Some(130),

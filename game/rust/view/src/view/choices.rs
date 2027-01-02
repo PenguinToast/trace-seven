@@ -278,16 +278,10 @@ fn temporary_effects(g: &Game, choices: &mut Vec<Value>) {
                 "leavesAtRunEnd":true,"effectMessage":effect.fields}),
         );
     }
-    for &(source, uid) in &g.runner_state.return_programs {
-        if let Some(p) = g.piece(source)
-            && definition(p.id)
-                .is_some_and(|d| d.triggers.iter().any(|t| t.on == crate::Event::OwnRunEnded))
-            && let Some(card) = g.rig.iter().find(|q| q.uid == uid)
-        {
-            let effect = msg("This program returns to the top of the stack when the run ends.");
-            choices.push(json!({"source":g.handle(p),"id":p.id,"card":g.handle(card),
-                    "leavesAtRunEnd":true,"effectMessage":effect.fields}));
-        }
+    for (p, card) in g.returning_after_run() {
+        let effect = msg("This program returns to the top of the stack when the run ends.");
+        choices.push(json!({"source":g.handle(p),"id":p.id,"card":g.handle(card),
+                "leavesAtRunEnd":true,"effectMessage":effect.fields}));
     }
     for &(source, uid) in &g.rez_marks {
         if let (Some(p), Some(ice)) = (g.piece(source), g.piece(uid))

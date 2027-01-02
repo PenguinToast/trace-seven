@@ -444,7 +444,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
             let source = g.piece(uid).ok_or("Missing approach source")?.into();
             crate::pay::demand_for(g, n, crate::PaymentReason::ApproachToll(source))?;
         }
-        Encounter(Choice::Spend(n)) => g.spend_toll(n)?,
+        Encounter(Choice::Spend(n)) => g.spend_instruction(Side::Runner, n)?,
         Encounter(Choice::EndRun) => {
             let uid = active(g)?.focus.ok_or("Missing approach source")?;
             return stop(g, uid);

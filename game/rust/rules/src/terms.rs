@@ -19,6 +19,7 @@ mod names;
 pub use names::{AccessKind, OfferKind, PickPurpose, RowAction};
 mod pick;
 mod price;
+mod repeat;
 pub use price::{HandCost, PriceQuote};
 mod target;
 pub use encounter::{BreakCost, BreakQuote, BreakRate, BreakTerms, FullBreakTerms};

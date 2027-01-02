@@ -288,11 +288,16 @@ fn bypass_shortcuts(g: &Game, r: &Run, out: &mut Vec<Action>) {
         definition(p.id)?.bypass?.decline.map(|_| p.id)
     };
     if let Some(uid) = r.focus {
-        if decline(uid).is_some() && equivalent_bypasses(g, r) {
-            // Older paused games offered an individual decline under a
-            // suspended parent order. Keep that signed answer alongside
-            // the joint shortcut, which still needs its own consent.
-            if !g.preserve_single_bypass_decline() {
+        if let Some(id) = decline(uid)
+            && r.schedule.is_none()
+            && r.offered_instructions(g)
+                .any(|t| decline(t.uid) == Some(id))
+        {
+            // A joint refusal is explicit consent to skip this title.
+            // It remains valid on a saved focus even if an obligation
+            // now distinguishes the copies. Only interchangeable copies
+            // may hide the single refusal. A suspended parent keeps it.
+            if equivalent_bypasses(g, r) && !g.preserve_single_bypass_decline() {
                 out.retain(|a| {
                     !matches!(
                         a,

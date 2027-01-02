@@ -1667,12 +1667,9 @@ impl Game {
     }
 
     pub fn marked_ice(&self, source: Uid) -> Option<&Piece> {
-        let (_, target) = self
-            .runner_state
-            .marked_ice
-            .iter()
-            .find(|(owner, _)| *owner == source)?;
-        let uid = (*target)?;
+        let super::IceMark::Bound(uid) = self.runner_state.ice_mark(source) else {
+            return None;
+        };
         self.installed_ice_cards().find(|ice| ice.uid == uid)
     }
 }

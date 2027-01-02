@@ -468,7 +468,9 @@ pub(crate) fn resume(g: &mut Game, source: Uid, rule: Instead, a: Action) -> Res
         use crate::resolution::cost::optional;
         let credits = terms.outcome.credits().filter(|n| *n > 0);
         let checkpoint = optional(credits, |g, n| pay::ability_pay(g, source, n))
-            .and(optional(terms.outcome.clicks(), |g, n| g.spend(Runner, n)))
+            .and(optional(terms.outcome.clicks(), |g, n| {
+                g.spend_instruction(Runner, n)
+            }))
             .pay(g)?;
         return checkpoint
             .defer_effects(g, |g| g.effects(Runner, source, &terms.outcome.effects()));

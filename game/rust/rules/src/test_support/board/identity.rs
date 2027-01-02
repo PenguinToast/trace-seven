@@ -431,31 +431,36 @@ fn an_rd_steal_runs_the_correct_identity_response_after_scoring() {
 }
 
 #[test]
-fn all_five_horde_rewards_reset_the_sixth_counter() {
-    for i in 0..5 {
+fn the_first_five_horde_rewards_follow_power_without_a_mode_decision() {
+    use trace7_cards::modes::Key::{CorpLoss, Draw, Gain, GainClick, TrashNextAccess};
+    for (power, mode) in [Gain, Draw, GainClick, CorpLoss, TrashNextAccess]
+        .into_iter()
+        .enumerate()
+    {
         let mut b = table();
         identity(&mut b, "reboot_the_horde_defiant_disenfrancistos");
-        b.game.runner.identity.power = 5;
+        b.game.runner.identity.power = power as i16;
         let card = top(&mut b, "hedge_fund");
-        run(&mut b, "rd");
-        through(&mut b, pending);
-        assert_eq!(b.offers().len(), 5);
+        start(&mut b, Runner);
         let grip = b.game.runner.hand.len();
         let clicks = b.game.runner.clicks;
         let runner = b.game.runner.credits;
         let corp = b.game.corp.credits;
-        b.choose_index(i, None);
+        b.run("rd");
         through(&mut b, |t| t.game.run.is_none());
-        assert_eq!(b.game.runner.identity.power, 0);
-        assert_eq!(b.game.runner.credits, runner + 2 * i16::from(i == 0));
+        assert_eq!(b.game.runner.identity.power, power as i16 + 1);
+        assert_eq!(b.game.runner.credits, runner + 2 * i16::from(mode == Gain));
         assert_eq!(
             b.game.runner.hand.len(),
-            grip + usize::from(i == 1) - usize::from(i == 2)
+            grip + usize::from(mode == Draw) - usize::from(mode == GainClick)
         );
-        assert_eq!(b.game.runner.clicks, clicks + u8::from(i == 2));
-        assert_eq!(b.game.corp.credits, corp - i16::from(i == 3));
-        assert_eq!(has(&b.game.corp.discard, card), i == 4);
-        assert_eq!(has(&b.game.corp.deck, card), i != 4);
+        assert_eq!(
+            b.game.runner.clicks,
+            clicks - 1 + u8::from(mode == GainClick)
+        );
+        assert_eq!(b.game.corp.credits, corp - i16::from(mode == CorpLoss));
+        assert_eq!(has(&b.game.corp.discard, card), mode == TrashNextAccess);
+        assert_eq!(has(&b.game.corp.deck, card), mode != TrashNextAccess);
     }
 }
 

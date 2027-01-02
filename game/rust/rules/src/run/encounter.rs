@@ -208,7 +208,7 @@ impl Game {
             .run_bypass()
             .and_then(|l| l.click_prompt)
             .ok_or("Missing bypass offer")?;
-        self.spend(crate::Side::Runner, cost)?;
+        self.spend_instruction(crate::Side::Runner, cost)?;
         routes::pass_bypassed(self, uid)
     }
 }
@@ -551,7 +551,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
             match option {
                 Choice::Pay(cost) => crate::pay::demand(g, cost)?,
                 Choice::Spend(n) if loss => g.lose_clicks(crate::Side::Runner, n)?,
-                Choice::Spend(n) => g.spend_toll(n)?,
+                Choice::Spend(n) => g.spend_instruction(crate::Side::Runner, n)?,
                 Choice::Resolve(penalty) => resolve_penalty(g, source, penalty)?,
                 _ => return Err("Invalid payment"),
             }

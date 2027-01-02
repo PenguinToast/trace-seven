@@ -356,6 +356,14 @@ pub(super) fn fresh_offer(current: &Value, prior: &Value) {
             let (old, key) = (&a["key"], &b["key"]);
             assert!(old.is_string() && key.is_string(), "{path}/{i}");
             assert_ne!(old, key, "{path}/{i}");
+            // Rewinds reissue the comparison on the new branch too. The
+            // set of repeatable actions and all prices must be unchanged.
+            if let Some(prior) = a.get("repeatKey") {
+                let next = &b["repeatKey"];
+                assert!(prior.is_string() && next.is_string(), "{path}/{i}");
+                assert_ne!(next, key, "{path}/{i}");
+                expected.pointer_mut(path).unwrap()[i]["repeatKey"] = next.clone();
+            }
             if expected["pause"]["key"] == *old {
                 expected["pause"]["key"] = key.clone();
             }

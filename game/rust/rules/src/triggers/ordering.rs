@@ -495,9 +495,8 @@ impl Facts for Context<'_> {
     fn expiring_install(&self) -> bool {
         self.game
             .runner_state
-            .expiring_installs
-            .iter()
-            .any(|&uid| self.game.removal_owner(uid).is_none())
+            .expiring_programs()
+            .any(|uid| self.game.removal_owner(uid).is_none())
     }
 
     fn ice_in_hq(&self) -> bool {

@@ -159,14 +159,16 @@ impl Offer {
             }
             Order(uid) | OrderPart(uid, _) => self.target(b, uid),
             InstallIce(uid) => self.pick(b, uid, g.selection_purpose(&Action::Encounter(c))),
-            Pay(n) => {
+            Pay(_) => {
                 self.toll = Some(Toll::Pay);
-                self.credit_cost = n.into();
                 self.mode("pay");
             }
             Spend(n) => {
-                self.toll = Some(Toll::Spend);
-                self.click_cost = n.into();
+                self.toll = Some(if g.encounter_click_loss(n) {
+                    Toll::LoseClicks(n)
+                } else {
+                    Toll::Spend
+                })
             }
             Root(uid) | Archives(uid) => {
                 self.pick_purpose = g.selection_purpose(&Action::Encounter(c));

@@ -8,6 +8,10 @@ use trace7_cards::{
     },
 };
 
+pub fn click_loss_message(n: u8) -> Value {
+    click_loss(n).fields
+}
+
 pub(super) fn click_loss(n: u8) -> Message {
     number(
         if n == 1 {

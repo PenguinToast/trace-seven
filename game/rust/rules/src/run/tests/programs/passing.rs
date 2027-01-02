@@ -287,8 +287,13 @@ fn an_attached_break_uses_the_grant_id_and_pays_from_its_recipient() {
     let target = g.uid(ice);
     assert!(g.apply_break(grant(usize::MAX), &target, vec![1]).is_err());
     assert_eq!(g.runner.clicks, clicks);
+    g.begin_recording();
     g.apply_break(grant(ability), &target, vec![1]).unwrap();
     assert_eq!(g.runner.clicks, clicks - 1);
+    assert!(active(&g).unwrap().run_effects().clicks_to_break);
+    assert!(g.activity().events.iter().any(|e| matches!(
+        e.fact, crate::Occurrence::Broken { source, clicks: 1, .. } if source.uid == host
+    )));
     let subs = &active(&g).unwrap().subs;
     assert!(!subs[0].broken);
     assert_eq!(subs[1].by, Some(host));

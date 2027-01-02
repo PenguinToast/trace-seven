@@ -65,7 +65,6 @@ fn install<'a>(
         if let Some(orientation) = f.orientation {
             p.faceup = orientation == obs::Orientation::Faceup && !p.rezzed;
         }
-        p.runner_seen = f.seen_id.is_some();
     }
     row.next().is_none().then_some(())
 }
@@ -191,7 +190,8 @@ impl Deal {
                 if !piece.faceup || f.id.is_none() {
                     return None;
                 }
-                g.register_prefix(piece.uid, piece.id);
+                // Registration follows the original activation order in
+                // the continuation, not the order we rebuild attachments.
                 g.attach_condition(piece, host).ok()?;
             } else {
                 g.place_stored(piece, host);
@@ -386,7 +386,6 @@ impl Deal {
             for child in &f.hosted {
                 let piece = children.next()?;
                 bind(&mut copies, child, piece)?;
-                piece.runner_seen = child.seen_id.is_some();
             }
             if children.next().is_some() {
                 return None;

@@ -9,6 +9,22 @@ use trace7_live::manual::{Action, ArchiveOffer};
 
 type Digest = [u8; 32];
 
+/// This opaque comparison is deliberately independent of the head. It is
+/// never accepted as a move key. Do not expose the private execution terms.
+pub(super) fn repeat_key(
+    m: &Match,
+    game: &ManualMatch,
+    action: &Action,
+    scratch: &mut Vec<u8>,
+) -> Option<String> {
+    game.write_repeat(action, scratch)?;
+    Some(URL_SAFE_NO_PAD.encode(tag(
+        signing_key(),
+        b"repeat/v1",
+        &[m.id.as_bytes(), &m.branch.to_be_bytes(), scratch],
+    )))
+}
+
 #[cfg(test)]
 mod tests;
 

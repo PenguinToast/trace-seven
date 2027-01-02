@@ -5,6 +5,58 @@ use crate::{Action, Game, Kind, Piece, Result, Side::Runner, Uid};
 use serde::{Deserialize, Serialize};
 use trace7_cards::{Modifier, selection::ProgramArea as Area};
 
+/// A lease belongs to this installation until it departs. A return
+/// additionally identifies the instruction that can collect the card.
+/// The installation lists remain the save representation.
+#[derive(Clone, Copy)]
+pub(crate) enum ProgramLease {
+    Remove,
+    Return(Uid),
+}
+
+impl super::State {
+    pub(crate) fn program_leases(&self) -> impl Iterator<Item = (Uid, ProgramLease)> + '_ {
+        self.expiring_installs
+            .iter()
+            .map(|&target| (target, ProgramLease::Remove))
+            .chain(
+                self.return_programs
+                    .iter()
+                    .map(|&(source, target)| (target, ProgramLease::Return(source))),
+            )
+    }
+
+    pub(crate) fn expiring_programs(&self) -> impl Iterator<Item = Uid> + '_ {
+        self.program_leases()
+            .filter_map(|(target, lease)| matches!(lease, ProgramLease::Remove).then_some(target))
+    }
+}
+
+impl Game {
+    /// A scheduled turn-end return has no run-end reminder. Project
+    /// only public sources and faceup targets for the shared table.
+    pub fn returning_after_run(&self) -> impl Iterator<Item = (&Piece, &Piece)> {
+        self.runner_state
+            .program_leases()
+            .filter_map(|(uid, lease)| {
+                let ProgramLease::Return(source) = lease else {
+                    return None;
+                };
+                let source = self.public_piece(source)?;
+                let rule = crate::definition(source.id)?;
+                if !rule
+                    .triggers
+                    .iter()
+                    .any(|t| t.on == crate::Event::OwnRunEnded)
+                {
+                    return None;
+                }
+                let target = self.rig.iter().find(|p| p.uid == uid && p.faceup)?;
+                Some((source, target))
+            })
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ProgramPrompt {
     ChoosePile,
@@ -150,12 +202,12 @@ pub(super) fn apply(
 }
 
 pub(crate) fn return_program(g: &mut Game, source: Uid, program: Option<Uid>) -> Result<()> {
-    let Some(&(_, uid)) = g
-        .runner_state
-        .return_programs
-        .iter()
-        .find(|&&(s, uid)| s == source && program.is_none_or(|chosen| uid == chosen))
-    else {
+    let returning = g.runner_state.program_leases().find_map(|(uid, lease)| {
+        (matches!(lease, ProgramLease::Return(s) if s == source)
+            && program.is_none_or(|chosen| uid == chosen))
+        .then_some(uid)
+    });
+    let Some(uid) = returning else {
         return Ok(());
     };
     g.runner_state

@@ -117,6 +117,7 @@ pub(in crate::native::matches) fn check(
     }
     let mut reviews = 0;
     let mut suspended = 0;
+    let mut repeats = std::collections::HashSet::new();
     for (i, action) in menu.iter().enumerate() {
         let mut direct = live.clone();
         let mut resumed = cold.clone();
@@ -210,6 +211,34 @@ pub(in crate::native::matches) fn check(
             "silent {action:?}"
         );
         compare_silent(&direct, &silent, action);
+        let repeat = |game: &ManualMatch| {
+            let mut bytes = Vec::new();
+            game.write_repeat(action, &mut bytes)?;
+            Some(bytes)
+        };
+        let before = repeat(live);
+        assert_eq!(before, repeat(cold), "restored repeat {action:?}");
+        if let Some(terms) = before {
+            assert!(repeats.insert(terms.clone()), "ambiguous repeat {action:?}");
+            assert_eq!(repeat(&peer).as_ref(), Some(&terms), "opponent preference");
+            if direct.menu(side).contains(action) {
+                let next = repeat(&direct);
+                assert_eq!(next, repeat(&resumed), "signed repeat {action:?}");
+                assert_eq!(next, repeat(&silent), "silent repeat {action:?}");
+                if next.as_ref() == Some(&terms) {
+                    let old = live.trusted_game();
+                    let new = direct.trusted_game();
+                    assert_eq!(old.serial, new.serial);
+                    assert_eq!(old.selected_price(action), new.selected_price(action));
+                    if let Action::Ability { uid, .. } | Action::Advance(uid) = action {
+                        assert_eq!(
+                            old.piece(*uid).unwrap().installation_id(),
+                            new.piece(*uid).unwrap().installation_id()
+                        );
+                    }
+                }
+            }
+        }
         if !matches!(action, Action::Funding(_)) {
             reviews += usize::from(compare_review(live, side, i, &direct, at));
         }

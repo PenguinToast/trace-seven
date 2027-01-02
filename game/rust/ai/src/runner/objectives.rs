@@ -388,8 +388,7 @@ impl Seat<'_> {
             && Self::mode_draw(via) > 0
         {
             let useful = menu
-                .choices
-                .iter()
+                .options()
                 .filter(|o| self.run_mode_value(o.reward) > 0)
                 .count();
             return payoff + 175 * useful.min(menu.limit(0)) as i64;

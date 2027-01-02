@@ -238,6 +238,10 @@ impl From<PowerBoost> for (Uid, InstallationRef) {
 }
 
 impl PowerBoost {
+    pub(crate) fn involves(self, uid: Uid) -> bool {
+        self.target == uid || self.source.uid() == Some(uid)
+    }
+
     pub(crate) fn new(ice: Uid, source: Uid) -> Self {
         Self {
             target: ice,

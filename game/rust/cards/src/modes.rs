@@ -2,12 +2,23 @@
 //! is still selectable. Warning text and ability eligibility are separate.
 use serde::{Deserialize, Serialize};
 
+#[cfg(test)]
+mod permutations;
+
 #[derive(Clone, Copy, Debug)]
 pub enum Count {
     Fixed(u8),
-    OrderAll(&'static str),
+    /// The trigger supplies the threshold. Below it a single reward
+    /// resolves without an order decision.
+    OrderAtThreat {
+        below: Key,
+        prompt: &'static str,
+    },
     /// Advance one slot per trigger. After the last, choose one and reset.
-    PowerCycle(&'static str),
+    PowerCycle {
+        order: &'static [Key],
+        prompt: &'static str,
+    },
     IcePassed {
         one: &'static str,
         many: &'static str,
@@ -18,7 +29,22 @@ pub enum Count {
 pub struct Menu {
     pub count: Count,
     /// Display order only. A suspended choice keeps its reward key.
-    pub choices: &'static [OptionText],
+    pub(crate) choices: &'static [OptionText],
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum AtThreat {
+    Automatic(&'static OptionText),
+    Order(&'static [OptionText]),
+}
+
+impl AtThreat {
+    pub fn options(self) -> &'static [OptionText] {
+        match self {
+            Self::Automatic(option) => std::slice::from_ref(option),
+            Self::Order(options) => options,
+        }
+    }
 }
 
 pub(crate) const MAX_CHOICES: usize = 8;
@@ -56,20 +82,54 @@ impl<K: Copy + PartialEq> Chosen<K> {
 }
 
 impl Menu {
+    pub fn options(&self) -> impl ExactSizeIterator<Item = &'static OptionText> {
+        self.choices.iter()
+    }
+
+    pub fn named(&self, id: &str) -> Option<&'static OptionText> {
+        self.options().find(|option| option.id == id)
+    }
+
+    pub fn option(&self, key: Key) -> Option<&'static OptionText> {
+        self.options().find(|option| option.reward.key() == key)
+    }
+
+    pub fn at_threat(&self, threshold: u8, threat: i64) -> Option<AtThreat> {
+        let Count::OrderAtThreat { below, .. } = self.count else {
+            return None;
+        };
+        Some(if threat < i64::from(threshold) {
+            AtThreat::Automatic(self.option(below)?)
+        } else {
+            AtThreat::Order(self.choices)
+        })
+    }
+
     /// Power counters identify the next automatic reward. Once the cycle
     /// is full the player chooses a mode, so no single result is forced.
     pub fn next_power_reward(&self, current: usize) -> Option<Reward> {
-        if !matches!(self.count, Count::PowerCycle(_)) {
+        let Count::PowerCycle { order, .. } = self.count else {
             return None;
-        }
-        Some(self.choices.get(current)?.reward)
+        };
+        Some(self.option(*order.get(current)?)?.reward)
     }
 
     /// Verify the correspondence once when constructing the registry.
     pub fn validate(&self) {
         assert!((1..=MAX_CHOICES).contains(&self.choices.len()));
-        if let Count::Fixed(count) = self.count {
-            assert!((1..=self.choices.len()).contains(&usize::from(count)));
+        match self.count {
+            Count::Fixed(count) => assert!((1..=self.choices.len()).contains(&usize::from(count))),
+            Count::OrderAtThreat { below, .. } => assert!(self.option(below).is_some()),
+            Count::PowerCycle { order, .. } => {
+                assert_eq!(order.len(), self.choices.len());
+                for (i, &key) in order.iter().enumerate() {
+                    assert!(
+                        !order[..i].contains(&key) && self.option(key).is_some(),
+                        "Invalid power reward {key:?}"
+                    );
+                }
+            }
+            Count::IcePassed { .. } => {}
         }
         for (i, option) in self.choices.iter().enumerate() {
             assert!(!option.id.is_empty());
@@ -83,24 +143,22 @@ impl Menu {
     pub fn limit(&self, passed: usize) -> usize {
         self.choices.len().min(match self.count {
             Count::Fixed(n) => usize::from(n),
-            Count::OrderAll(_) => self.choices.len(),
-            Count::PowerCycle(_) => 1,
+            Count::OrderAtThreat { .. } => self.choices.len(),
+            Count::PowerCycle { .. } => 1,
             Count::IcePassed { .. } => passed,
         })
     }
 
     pub fn available(&self, used: Chosen<Key>) -> impl Iterator<Item = &'static OptionText> {
-        self.choices
-            .iter()
+        self.options()
             .filter(move |option| !used.contains(option.reward.key()))
     }
 
     pub fn recognizes(&self, used: Chosen<Key>) -> bool {
-        used.0.iter().flatten().all(|key| {
-            self.choices
-                .iter()
-                .any(|option| option.reward.key() == *key)
-        })
+        used.0
+            .iter()
+            .flatten()
+            .all(|&key| self.option(key).is_some())
     }
 }
 
@@ -219,7 +277,10 @@ mod tests {
         const PROGRAM: OptionText = install("program", Kind::Program);
         const RESOURCE: OptionText = install("resource", Kind::Resource);
         let mut menu = Menu {
-            count: Count::OrderAll("Choose"),
+            count: Count::OrderAtThreat {
+                below: RESOURCE.reward.key(),
+                prompt: "Choose",
+            },
             choices: &[PROGRAM, RESOURCE],
         };
         let mut spent = Chosen::EMPTY;

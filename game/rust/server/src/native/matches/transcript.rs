@@ -98,6 +98,14 @@ fn power_check(
 }
 
 fn click_change(side: Side, amount: i16, spent: bool, next: bool, title: Option<Value>) -> Value {
+    row(
+        "economy",
+        Some(side),
+        with_title(click_message_for(side, amount, spent, next), title),
+    )
+}
+
+fn click_message_for(side: Side, amount: i16, spent: bool, next: bool) -> Value {
     let verb = if spent {
         "spends"
     } else if amount > 0 {
@@ -108,8 +116,7 @@ fn click_change(side: Side, amount: i16, spent: bool, next: bool, title: Option<
     let n = amount.unsigned_abs();
     let suffix = if next { " next turn" } else { "" };
     let key = format!("{} {verb} {{clicks}}{suffix}", seat(side));
-    let msg = json!({"key":key,"args":{"clicks":click_message(n)}});
-    row("economy", Some(side), with_title(msg, title))
+    json!({"key":key,"args":{"clicks":click_message(n)}})
 }
 
 fn damage(kind: DamageType, amount: usize) -> (&'static str, Value) {
@@ -2028,27 +2035,15 @@ fn fact(
                             .collect::<Vec<_>>()
                     );
                 }
-                if source.uid == ice.uid && (paid > 0 || *clicks > 0) {
-                    let key = match (*clicks > 0, indices.len() == 1) {
-                        (true, true) => "Runner spends {clicks} and breaks {n} subroutine",
-                        (true, false) => "Runner spends {clicks} and breaks {n} subroutines",
-                        (false, true) => "Runner spends {credits} and breaks {n} subroutine",
-                        (false, false) => "Runner spends {credits} and breaks {n} subroutines",
-                    };
-                    let mut args = json!({"n":indices.len()});
-                    if *clicks > 0 {
-                        args["clicks"] = click_message((*clicks).into());
+                if source.uid == ice.uid && paid > 0 {
+                    let key = if indices.len() == 1 {
+                        "Runner spends {credits} and breaks {n} subroutine"
                     } else {
-                        args["credits"] = credit_message(paid);
-                    }
+                        "Runner spends {credits} and breaks {n} subroutines"
+                    };
+                    let args = json!({"n":indices.len(), "credits":credit_message(paid)});
                     let text = attributed(json!({"key":key,"args":args}), Some(ice.print));
-                    w.record(entry, row("ice", Some(Side::Runner), text), event);
-                    if *clicks > 0 {
-                        w.detail(
-                            json!({"kind":"clicks","side":"runner","amount":-i16::from(*clicks)}),
-                        );
-                    }
-                    return;
+                    return w.record(entry, row("ice", Some(Side::Runner), text), event);
                 }
                 let key = if indices.len() == 1 {
                     "{card} breaks {n} subroutine"
@@ -2061,6 +2056,17 @@ fn fact(
                     title(*source)
                 };
                 let mut message = json!({"key":key,"args":{"card":label,"n":indices.len()}});
+                if *clicks > 0 {
+                    // A printed or granted click break loses its full trigger
+                    // cost once, even when only part of the batch resolves.
+                    let delta = -i16::from(*clicks);
+                    let loss = click_message_for(Side::Runner, delta, false, false);
+                    let title = (source.uid == ice.uid).then_some(ice.print);
+                    let text = attributed(join(vec![loss, message]), title);
+                    w.record(entry, row("ice", Some(Side::Runner), text), event);
+                    w.detail(json!({"kind":"clicks","side":"runner","amount":delta}));
+                    return;
+                }
                 if paid > 0 {
                     message = json!({"key":"@join","args":{"0":message,"separator":" · ",
                         "1":{"key":"{credits}","args":{"credits":credit_message(paid)}}}});

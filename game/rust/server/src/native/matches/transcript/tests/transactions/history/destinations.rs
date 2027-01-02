@@ -277,6 +277,17 @@ fn deep_dive_keeps_the_play_resolving_while_eight_cards_are_aside() {
             assert!(!e.iter().any(|k| matches!(k.as_str(), "resolve" | "remove")));
         }
         let menu = t.game.menu(g.side);
+        for choice in menu {
+            match choice {
+                Action::Select(_) => {
+                    assert_eq!(g.selected_price(choice).1, g.aside_second().then_some(1))
+                }
+                Action::Answer(false) if g.aside_second() => {
+                    assert_eq!(g.selected_price(choice), (None, None))
+                }
+                _ => (),
+            }
+        }
         let a = [
             Action::Continue,
             Action::Answer(false),

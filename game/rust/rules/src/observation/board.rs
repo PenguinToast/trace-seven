@@ -170,13 +170,16 @@ impl<'a> Projection<'a> {
         }
         // Host blanking affects both storage offers and the public status.
         card.suppressed = self.status.suppressed(p.uid);
-        card.expires_after_discard =
-            self.seat == Runner && g.runner_state.expiring_installs.contains(&p.uid);
-        card.returns_to_stack = self.seat == Runner
-            && g.runner_state
-                .return_programs
-                .iter()
-                .any(|&(_, uid)| uid == p.uid);
+        if self.seat == Runner {
+            for (target, lease) in g.runner_state.program_leases() {
+                if target == p.uid {
+                    match lease {
+                        crate::runner::ProgramLease::Remove => card.expires_after_discard = true,
+                        crate::runner::ProgramLease::Return(_) => card.returns_to_stack = true,
+                    }
+                }
+            }
+        }
         let rule = definition(p.id);
         if p.faceup && p.id.card().side == Runner && p.id.card().has_subtype("icebreaker") {
             card.pump_profile = Some(g.pump_profile(p));

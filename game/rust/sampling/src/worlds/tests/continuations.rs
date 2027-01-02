@@ -16,6 +16,158 @@ fn finish_actions(g: &mut Game) {
     play(g, "end-turn", None, None);
 }
 
+fn next_runner_turn(g: &mut Game) {
+    finish_actions(g);
+    for _ in 0..24 {
+        if g.side == Runner && g.phase == Phase::Action {
+            return;
+        }
+        pass(g);
+    }
+    panic!("Runner never received priority");
+}
+
+#[test]
+fn prior_knowledge_survives_changing_the_acting_seat_without_identifying_unseen_copies() {
+    for known in [None, Some(0), Some(1)] {
+        let (mut g, lists) = position(
+            Corp,
+            json!([]),
+            json!([{"id":"hq","ice":[{"id":"eli_1_0","rezzed":false},{"id":"eli_1_0","rezzed":false}]}]),
+            json!([]),
+        );
+        if let Some(i) = known {
+            g.server_mut("hq").unwrap().ice[i].runner_seen = true;
+        }
+        let mut g = reopen_world(&g);
+        let (v, worlds, branch) = sample(&mut g, &lists);
+        // Neither the acting Corp's wire nor its offers carry this bit.
+        let mut changed = g.clone();
+        let ice = &mut changed.server_mut("hq").unwrap().ice[0];
+        assert!(!ice.rezzed && !ice.faceup);
+        ice.runner_seen = !ice.runner_seen;
+        let changed = observe(&changed);
+        assert_eq!(
+            serde_json::to_value(&v).unwrap(),
+            serde_json::to_value(&changed).unwrap()
+        );
+        assert!(!changed.same_deal(&branch.view, &branch.addresses));
+        for mut next in std::iter::once(g).chain(worlds.iter().map(|w| w.branch(&v).unwrap().game))
+        {
+            next_runner_turn(&mut next);
+            let view = observe(&next);
+            let ice = &view.servers.iter().find(|s| s.id == "hq").unwrap().ice;
+            assert_eq!(ice.len(), 2);
+            for (i, card) in ice.iter().enumerate() {
+                assert!(card.id.is_none());
+                assert_eq!(
+                    card.seen_id,
+                    (known == Some(i)).then(|| id("eli_1_0").unwrap())
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_spent_ice_mark_cannot_target_the_next_copy_after_a_deal() {
+    use trace7_rules::run::Window;
+    for mark in [None, Some(0), Some(1)] {
+        let (mut g, lists) = position(
+            Runner,
+            json!([]),
+            json!([{"id":"hq","ice":[{"id":"palisade","rezzed":true}]},
+                {"id":"rd","ice":[{"id":"palisade","rezzed":true}]}]),
+            json!(["boomerang"]),
+        );
+        let target = mark.map(|i: usize| g.server(["hq", "rd"][i]).unwrap().ice[0].uid);
+        g.runner_state.marked_ice.push((g.rig[0].uid, target));
+        let mut g = reopen_world(&g);
+        let (v, worlds, branch) = sample(&mut g, &lists);
+        if mark.is_none() {
+            let mut open = g.clone();
+            open.runner_state.marked_ice.clear();
+            let open = observe(&open);
+            assert_eq!(open.offers, v.offers);
+            assert!(!open.same_deal(&branch.view, &branch.addresses));
+        }
+        for game in std::iter::once(g).chain(worlds.iter().map(|w| w.branch(&v).unwrap().game)) {
+            for (i, server) in ["hq", "rd"].into_iter().enumerate() {
+                let mut next = game.clone();
+                play(&mut next, "run", None, Some(server));
+                let mut offered = false;
+                for _ in 0..16 {
+                    let run = next.run.as_ref().expect("still running");
+                    if run.phase == Window::EncounterIce && next.side == Runner {
+                        offered = observe(&next)
+                            .offers
+                            .iter()
+                            .any(|o| o.id == Some(id("boomerang").unwrap()));
+                        break;
+                    }
+                    if matches!(run.phase, Window::Movement | Window::JackOut) {
+                        break;
+                    }
+                    pass(&mut next);
+                }
+                assert_eq!(offered, mark == Some(i), "{server} {mark:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn grant_chronology_survives_a_deal_while_its_target_is_derezzed() {
+    use trace7_rules::{cards::ice::Subroutine, run::live_subroutines};
+    for warden_last in [false, true] {
+        let (mut g, lists) = position(
+            Corp,
+            json!(["wetwork_refit"]),
+            json!([{"id":"hq","ice":[{"id":"eli_1_0","rezzed":true}]},
+                   {"id":"remote1","root":[{"id":"warden_fatuma","rezzed":!warden_last}]}]),
+            json!([]),
+        );
+        g.corp.credits = 20;
+        play(&mut g, "play", Some("wetwork_refit"), None);
+        let eli = g.server("hq").unwrap().ice[0].uid;
+        if g.actions().contains(&Action::Select(eli)) {
+            g.apply(Action::Select(eli)).unwrap();
+        }
+        if warden_last {
+            play(&mut g, "rez", Some("warden_fatuma"), None);
+        }
+        let check = |game: &Game| {
+            let ice = &game.server("hq").unwrap().ice[0];
+            assert!(ice.rezzed);
+            let mut rows = live_subroutines(game, ice);
+            let first = rows.next().unwrap().instruction;
+            let second = rows.next().unwrap().instruction;
+            let (warden, condition) = if warden_last {
+                (first, second)
+            } else {
+                (second, first)
+            };
+            assert!(matches!(warden, Subroutine::Resolve(_)));
+            assert!(matches!(condition, Subroutine::Damage(_)));
+        };
+        check(&g);
+        // The visible order no longer distinguishes the two histories.
+        let ice = g.piece_mut(eli).unwrap();
+        ice.rezzed = false;
+        ice.faceup = false;
+        ice.runner_seen = true;
+        let mut g = reopen_world(&g);
+        let (v, worlds, _) = sample(&mut g, &lists);
+        for mut next in std::iter::once(g).chain(worlds.iter().map(|w| w.branch(&v).unwrap().game))
+        {
+            next_runner_turn(&mut next);
+            play(&mut next, "run", None, Some("hq"));
+            play(&mut next, "rez", Some("eli_1_0"), None);
+            check(&next);
+        }
+    }
+}
+
 #[test]
 fn flame_out_trashes_its_program_only_for_a_spend_this_turn() {
     for paid in [false, true] {

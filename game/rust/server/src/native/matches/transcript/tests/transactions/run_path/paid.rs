@@ -81,18 +81,24 @@ fn direct_payment_covers_one_activation_even_when_selecting_fewer_subroutines() 
         } else {
             "2 subroutines"
         };
-        for seat in BOTH {
+        let expected = if name == "ansel_2_0" {
+            assert_eq!(
+                offer["terms"]["cost"],
+                json!({"key":"Lose {0} clicks","args":{"0":2}})
+            );
+            format!("Runner loses {price} · Runner breaks {count} · {title}")
+        } else {
+            format!("Runner spends {price} and breaks {count} · {title}")
+        };
+        for seat in ALL {
             let actual = t
                 .lines(seat)
                 .into_iter()
-                .filter(|line| line.contains("spends") || line.contains("breaks"))
+                .filter(|line| {
+                    line.contains("spends") || line.contains("breaks") || line.contains("loses")
+                })
                 .collect::<Vec<_>>();
-            assert_eq!(
-                actual,
-                [format!(
-                    "Runner spends {price} and breaks {count} · {title}"
-                )]
-            );
+            assert_eq!(actual, [expected.as_str()]);
         }
     }
 }

@@ -253,14 +253,12 @@ pub(super) fn success_income(via: Option<PrintId>) -> i64 {
 /// A successful event can grant a distinct income choice per passed
 /// layer. The menu permits each reward only once, even behind more ice.
 pub(super) fn success_income_at(via: Option<PrintId>, layers: usize) -> i64 {
-    use trace7_rules::cards::modes::{Count, Reward};
+    use trace7_rules::cards::modes::{Count, Key, Reward};
     let choice = Seat::success_menu(via)
         .filter(|m| matches!(m.count, Count::IcePassed { .. }) && m.limit(layers) > 0)
-        .and_then(|m| {
-            m.choices.iter().find_map(|o| match o.reward {
-                Reward::Gain(n) => Some(i64::from(n)),
-                _ => None,
-            })
+        .and_then(|m| match m.option(Key::Gain)?.reward {
+            Reward::Gain(n) => Some(i64::from(n)),
+            _ => None,
         });
     success_income(via) + choice.unwrap_or_default()
 }
@@ -423,13 +421,11 @@ impl Seat<'_> {
     }
 
     pub(super) fn mode_draw(id: Option<PrintId>) -> i64 {
-        use trace7_rules::cards::modes::Reward;
+        use trace7_rules::cards::modes::{Key, Reward};
         Self::success_menu(id)
-            .and_then(|m| {
-                m.choices.iter().find_map(|o| match o.reward {
-                    Reward::Draw(n) => Some(i64::from(n)),
-                    _ => None,
-                })
+            .and_then(|m| match m.option(Key::Draw)?.reward {
+                Reward::Draw(n) => Some(i64::from(n)),
+                _ => None,
             })
             .unwrap_or_default()
     }

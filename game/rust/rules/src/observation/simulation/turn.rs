@@ -53,8 +53,7 @@ fn outstanding(g: &Game) -> bool {
         || !r.muted.is_empty()
         || !r.staged_heap.is_empty()
         || !r.tag_windows.is_empty()
-        || !r.expiring_installs.is_empty()
-        || !r.return_programs.is_empty()
+        || r.program_leases().next().is_some()
         || !r.designated.is_empty()
         || !r.declarations.is_empty()
         || !r.server_uses.is_empty()
@@ -230,6 +229,8 @@ struct CorpActions {
 
 #[derive(Clone, Copy, PartialEq)]
 enum CopyFact {
+    Prefix,
+    SpentMark,
     Rezzed,
     Passed,
     Equipped,
@@ -243,6 +244,8 @@ impl CopyFact {
     fn restore(self, g: &mut Game, uid: crate::Uid) -> Option<()> {
         let r = &mut g.runner_state.this_turn;
         match self {
+            Self::Prefix => g.register_prefix(uid, g.piece(uid)?.id),
+            Self::SpentMark => g.runner_state.marked_ice.push((uid, None)),
             Self::Rezzed => r.rezzed_ice.record(uid),
             Self::Passed => r.last_passed.push(uid),
             Self::Equipped => r.equipped.push(uid),
@@ -264,8 +267,9 @@ impl CopyFact {
 // Identity and attachment bindings are supplied by the new inventory.
 progress!(CopyProgress, crate::Piece, {
     credit_spent: i16, publicity: i16, scored_advancement: i16, scored_excess: i16,
+    runner_seen: bool,
 }, current [used, first_advanced, scored_turn], dated [installed, advanced],
-seat [runner_seen, face, rezzed, faceup, score_value, advancement, agenda, credits, power, virus],
+seat [face, rezzed, faceup, score_value, advancement, agenda, credits, power, virus],
 bound [uid, handle, id, incarnation, created, host, condition, hosted_points],
 settled [empty]); // A zero-counter reminder has no rules effect.
 
@@ -282,7 +286,10 @@ impl CopyProgress {
             .chain(&g.runner.scored)
             .chain(g.hosted.iter().filter(|p| p.is_condition()))
             .filter_map(|p| {
-                let progress = Self::observe(p, g.serial);
+                let mut progress = Self::observe(p, g.serial);
+                // The Corp sees its own print regardless of what the Runner
+                // remembers. Carry only the live fact, never a private print.
+                progress.runner_seen = p.remembered_by_runner();
                 (progress != Self::default()).then(|| (g.handle(p), progress))
             })
             .collect()
@@ -293,6 +300,23 @@ impl Continuation {
     fn copies(g: &Game) -> Option<Vec<(CopyFact, String)>> {
         let r = &g.runner_state.this_turn;
         let mut copies = Vec::new();
+        // Activation order spans both rezzes and conditions. A derezzed
+        // ice may show neither ordering until its next rez. Retain only
+        // public sources and leave unstamped setup cards unstamped.
+        for &uid in &g.prefix_order {
+            let source = g
+                .piece(uid)
+                .filter(|p| p.rezzed || p.faceup && p.is_condition())?;
+            copies.push((CopyFact::Prefix, g.handle(source)));
+        }
+        // Live targets have a public link on the board. Without that
+        // link the distinction between a spent and a never-given mark
+        // still changes which ice can be broken in a future encounter.
+        for p in &g.rig {
+            if g.runner_state.ice_mark(p.uid) == crate::runner::IceMark::Spent {
+                copies.push((CopyFact::SpentMark, g.handle(p)));
+            }
+        }
         for (event, ids) in [
             (CopyFact::Rezzed, r.rezzed_ice.known()),
             (CopyFact::Passed, &r.last_passed),

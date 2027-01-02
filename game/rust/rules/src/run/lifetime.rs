@@ -19,6 +19,30 @@ impl Game {
 }
 
 impl Run {
+    /// A suspended caller can still distinguish two copies after this
+    /// decision, even if the current window borrows none of its effects.
+    /// Inspect each window with its own normal lifetime rules.
+    pub(crate) fn distinguishes_copy(&self, p: &crate::Piece) -> bool {
+        let uid = p.uid;
+        std::iter::successors(Some(self), |r| r.suspended.as_deref()).any(|r| {
+            let effects = r.run_effects();
+            r.source == Some(uid)
+                || r.trash_at_end().any(|(_, target)| target == uid)
+                || r.used_this_run(uid)
+                || effects.marked_programs.contains(&uid)
+                || effects.disabled.contains(&uid)
+                || effects.predictions.iter().any(|&(source, _)| source == uid)
+                || effects
+                    .leased
+                    .iter()
+                    .any(|(_, target)| target.uid == uid && target.handle == p.handle)
+                || effects.deferred_rd.iter().any(|&(_, target)| target == uid)
+                || effects.trash_next_access == Some(uid)
+                || r.breach.archive_uses.contains(&p.installation_id().into())
+                || r.has_break_state(uid)
+        })
+    }
+
     /// Only the attack's own arrival can close movement. A breach on
     /// the way in can still satisfy a later condition on that server.
     pub(super) fn note_breach(&mut self) {

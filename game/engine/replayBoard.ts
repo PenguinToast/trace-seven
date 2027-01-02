@@ -120,6 +120,7 @@ const breakQuote = {
   boost: integer, price: integer, per: integer, clicks: opt(integer), otherCost: opt(text), otherCostMessage: opt(object), exact: opt(count),
 }
 const action = shape({
+  repeatKey: opt(v => typeof v === 'string' && /^[A-Za-z0-9_-]{43}$/.test(v)),
   quickAbility: opt(shape({ repeat: opt(v => v === true), spend: counterCost })),
   boostCredits: opt(count), counterBoost: counterCost, breakCounter: counterCost,
   key: text, kind: token, label: caption, labelMessage: opt(object), id: opt(card), card: opt(token), server: opt(token), target: opt(token),

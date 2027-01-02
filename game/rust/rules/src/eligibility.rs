@@ -294,11 +294,12 @@ impl Game {
             Requirement::Rd => !self.corp.deck.is_empty(),
             Requirement::SelectedServer => self.selected_site(source.uid).is_some(),
             Requirement::MarkedIce(_) => self.run.as_ref().and_then(|r| r.ice).is_some_and(|ice| {
-                self.runner_state
-                    .marked_ice
-                    .iter()
-                    .find(|(owner, _)| *owner == source.uid)
-                    .is_none_or(|(_, selected)| *selected == Some(ice))
+                use crate::runner::IceMark;
+                match self.runner_state.ice_mark(source.uid) {
+                    IceMark::Unassigned => true,
+                    IceMark::Spent => false,
+                    IceMark::Bound(target) => target == ice,
+                }
             }),
             Requirement::Grip => !self.runner.hand.is_empty(),
             Requirement::RunnerScoredCard => self.runner.can_forfeit(),

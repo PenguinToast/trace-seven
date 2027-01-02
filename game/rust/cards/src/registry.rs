@@ -138,6 +138,28 @@ impl Definition {
         if let Some(menu) = self.modes {
             menu.validate();
         }
+        let threshold = self.triggers.iter().any(|t| {
+            matches!(
+                t.body,
+                Body::Instruction(
+                    Effect::RunInstruction(selection::RunInstruction::AllModesAtThreat(_)),
+                    _
+                )
+            )
+        });
+        assert_eq!(
+            threshold,
+            self.modes
+                .is_some_and(|menu| matches!(menu.count, modes::Count::OrderAtThreat { .. })),
+            "A threat order needs a default reward for {name}"
+        );
+        if self.identity_caption.is_some() {
+            assert_eq!(
+                self.abilities.len(),
+                1,
+                "Ambiguous identity caption for {name}"
+            );
+        }
         if let Some(crate::orders::Rule::Modes(menu)) = self.order_rule {
             menu.validate();
         }

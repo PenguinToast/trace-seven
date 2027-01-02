@@ -1298,6 +1298,21 @@ fn strongbox_and_heinlein_grid_let_the_runner_pay_for_napd_before_losing_the_poo
         .collect::<Vec<_>>();
     assert_eq!(debits, [(crate::Pool::Run, -1), (crate::Pool::Credits, -3)]);
     assert_eq!((paid.runner.clicks, paid.runner.credits), (2, 0));
+    assert_eq!(
+        paid.activity()
+            .events
+            .iter()
+            .filter(|e| matches!(
+                e.fact,
+                crate::Occurrence::Clicks {
+                    side: Runner,
+                    amount: -1,
+                    spent: true
+                }
+            ))
+            .count(),
+        1
+    );
     assert_eq!(paid.runner.points, 2);
     assert_eq!(paid.runner.scored[0].uid, agenda);
 }

@@ -210,9 +210,7 @@ impl Menu<'_> {
         if previous.is_none() && (self.requires_instruction(step, i) || step.rows().is_some()) {
             return Err("Missing base instruction");
         }
-        let price = self
-            .script_price(i, step)
-            .ok_or("Missing selection price")?;
+        let price = self.script_price(i, step);
         if (step.credits, step.clicks) != (price.credits, price.clicks) {
             return Err("Changed selection price");
         }
@@ -335,7 +333,7 @@ impl Menu<'_> {
         }
         let action = &self.actions()[i];
         let o = &self.seat.offers[i];
-        let mut price = self.script_price(i, step)?;
+        let mut price = self.script_price(i, step);
         if (step.credits, step.clicks) != (price.credits, price.clicks) {
             // Only a matching old digest may omit a grant's fixed price.
             // An exact recording also checks the current price above.
@@ -358,7 +356,14 @@ impl Menu<'_> {
                 o.copied_ability,
                 activation,
                 o.prevention_cost,
-                o.toll,
+                // The original selector called both an actual spend and
+                // an ensuing loss "Spend". The branch retains the amount.
+                match o.toll {
+                    Some(trace7_live::manual::observation::Toll::LoseClicks(_)) => {
+                        Some(trace7_live::manual::observation::Toll::Spend)
+                    }
+                    other => other,
+                },
                 o.breach,
                 o.trash_from_hq,
                 self.ordinary_terms(i, price.credits, price.clicks, counters)?,
@@ -497,7 +502,7 @@ impl Menu<'_> {
         }
         // Original collision and row selectors use the quoted display
         // amounts, including estimates. Preserve their exact encoding.
-        self.ordinary_terms(i, o.credit_cost, o.click_cost, o.counters_spent)
+        self.ordinary_terms(i, o.credit_cost, o.click_impact(), o.counters_spent)
     }
 
     fn ordinary_terms(

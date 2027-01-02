@@ -1598,12 +1598,11 @@ impl Seat<'_> {
     /// A mode commits to an install, not to a particular card. Rank the
     /// offered copies again after any draws or intervening effects.
     pub(crate) fn run_reward_install(&self, a: &Offer) -> Option<i64> {
-        use trace7_rules::cards::modes::Reward;
+        use trace7_rules::cards::modes::{Key, Reward};
         let menu = Self::success_menu(self.view.focus.as_ref()?.id)?;
-        let discount = menu.choices.iter().find_map(|entry| match entry.reward {
-            Reward::Install { discount } => Some(discount),
-            _ => None,
-        })?;
+        let Reward::Install { discount } = menu.option(Key::Install)?.reward else {
+            return None;
+        };
         let change = self.offered_install(a)?;
         let id = change.id;
         let Some((price, paid)) = self.reward_install_price(change, discount) else {
@@ -1819,12 +1818,11 @@ impl Seat<'_> {
             .is_some_and(|s| s > 0)
     }
 
-    /// Match the trigger that grants the heap choices. Before the
-    /// threshold only the first printed option is available.
+    /// Match the trigger that grants the heap choices. Its threshold
+    /// determines the forecast, never a decision already in progress.
     fn tag_install_modes(
-        &self,
         source: PrintId,
-    ) -> Option<&'static [trace7_rules::cards::modes::OptionText]> {
+    ) -> Option<(&'static trace7_rules::cards::modes::Menu, u8)> {
         use trace7_rules::cards::{
             Event, effects,
             selection::{Instead, RunInstruction},
@@ -1837,17 +1835,10 @@ impl Seat<'_> {
             return None;
         }
         let threat = effects(source, Event::OwnTagApplied).find_map(|e| match e {
-            Effect::RunInstruction(RunInstruction::AllModesAtThreat(n)) => Some(i64::from(n)),
+            Effect::RunInstruction(RunInstruction::AllModesAtThreat(n)) => Some(n),
             _ => None,
         })?;
-        let offers = d.modes?.choices;
-        Some(
-            if self.view.runner.points.max(self.view.corp.points) >= threat {
-                offers
-            } else {
-                offers.get(..1)?
-            },
-        )
+        Some((d.modes?, threat))
     }
 
     /// Money needed to remove a fatal tag cannot also buy equipment.
@@ -2075,15 +2066,16 @@ impl Seat<'_> {
         grip: i64,
     ) -> Option<i64> {
         use trace7_rules::cards::modes::Reward;
-        let modes = self.tag_install_modes(source)?;
+        let (menu, threshold) = Self::tag_install_modes(source)?;
         let r = &self.view.runner;
+        let modes = menu.at_threat(threshold, r.points.max(self.view.corp.points))?;
         let bank = self.tag_install_bank(cash, clicks, grip, r.tags + 1);
         if bank < 0 {
             return Some(-1000);
         }
         let mut best = 0;
         if !self.heap_locked() {
-            for mode in modes {
+            for mode in modes.options() {
                 let Reward::InstallFromHeap { kind, discount } = mode.reward else {
                     continue;
                 };
@@ -2161,9 +2153,9 @@ impl Seat<'_> {
     }
 
     fn pick_recovered(&self) -> Option<usize> {
-        use trace7_rules::cards::modes::Reward;
+        use trace7_rules::cards::modes::{Key, Reward};
         let source = self.view.run.as_ref()?.source?;
-        let modes = self.tag_install_modes(source)?;
+        let (menu, _) = Self::tag_install_modes(source)?;
         let r = &self.view.runner;
         // The heap prompt can lack a focus card. Restrict it by the
         // actual run source and offered location, leaving triggered
@@ -2191,12 +2183,11 @@ impl Seat<'_> {
                 if o.play_warning || !r.discard.iter().any(|p| Some(&p.uid) == o.card.as_ref()) {
                     return None;
                 }
-                let discount = modes.iter().find_map(|entry| match entry.reward {
-                    Reward::InstallFromHeap { kind, discount } if kind == id.card().kind => {
-                        Some(discount)
-                    }
-                    _ => None,
-                })?;
+                let Reward::InstallFromHeap { discount, .. } =
+                    menu.option(Key::InstallFromHeap(id.card().kind))?.reward
+                else {
+                    return None;
+                };
                 Some((i, self.recovery_bid(id, discount, bank).unwrap_or_default()))
             })
             .max_by_key(|(_, score)| *score)

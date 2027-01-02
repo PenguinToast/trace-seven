@@ -245,6 +245,23 @@ impl Board<'_> {
         use Action::*;
         let g = self.g;
         let terms = g.action_terms(a);
+        // A reply authorizes its instruction's fixed charge. Keep quotes
+        // for proposed installs and activated abilities on their own edges.
+        let (credits, clicks) = if matches!(
+            a,
+            Answer(_)
+                | CorpChoice(_)
+                | Select(_)
+                | Prevent(_)
+                | Deposit(_)
+                | Both(_)
+                | Runner(_)
+                | Encounter(run::Choice::Spend(_) | run::Choice::Pay(_))
+        ) {
+            g.selection_from(a, &terms)
+        } else {
+            (terms.credits, terms.clicks)
+        };
         let fixed = g.fixed_install(a);
         let servers = g.offered_servers(a);
         let lacks_target = servers.as_ref().is_some_and(Vec::is_empty);
@@ -265,10 +282,10 @@ impl Board<'_> {
             boost_duration: terms.boost_duration,
             early_answer: terms.early_answer,
             secondary: terms.priority != crate::terms::Priority::Ordinary,
-            click_cost: terms.clicks.unwrap_or_default().into(),
+            click_cost: clicks.unwrap_or_default().into(),
             credit_cost: fixed
                 .map(|(_, _, fee)| fee)
-                .or(terms.credits)
+                .or(credits)
                 .unwrap_or_default()
                 .into(),
             full_break_strength: terms.full_break.as_ref().map_or(0, |q| {
@@ -431,7 +448,6 @@ impl Board<'_> {
                 {
                     o.question = Some(trace7_cards::TurnQuestion::Instruction(prompt.effect));
                     if *yes {
-                        o.credit_cost = cost.into();
                         o.rez = self.rez_terms(p, cost);
                     }
                 }

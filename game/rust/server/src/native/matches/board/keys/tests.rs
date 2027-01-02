@@ -39,6 +39,51 @@ fn menu(identity: &str) -> ManualMatch {
 }
 
 #[test]
+fn repeat_comparison_survives_a_payout_but_never_authorizes_a_move() {
+    let mut m = fixture();
+    let mut game = ManualMatch::from_puzzle(&json!({
+        "id":"repeat","side":"corp","clicks":3,"target":{"kind":"points"},
+        "corp":{"identity":"the_syndicate_profit_over_principle","credits":5,"deck":["hedge_fund"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":5},
+        "servers":[{"id":"remote1","root":[{"id":"regolith_mining_license","rezzed":true,"counters":{"credit":6}}]}]
+    })).unwrap();
+    let payout = |m: &Match, game: &ManualMatch| {
+        super::super::menu(m, game, Corp)
+            .into_iter()
+            .find(|v| v["id"] == "regolith_mining_license" && v["kind"] == "ability")
+            .unwrap()
+    };
+    let pass = |game: &mut ManualMatch| {
+        for _ in 0..8 {
+            let seat = game.trusted_game().side;
+            let legal = game.menu(seat);
+            if legal.contains(&Action::Credit) {
+                return;
+            }
+            let i = legal.iter().position(|a| *a == Action::Continue).unwrap();
+            game.apply(seat, game.revision(), i).unwrap();
+        }
+        panic!("no action window")
+    };
+    pass(&mut game);
+    let before = payout(&m, &game);
+    let signed = SignedMenu::new(&m, &game, Corp);
+    let repeat = before["repeatKey"].as_str().unwrap();
+    assert!(signed.authorize(repeat).is_err());
+    let i = signed.authorize(before["key"].as_str().unwrap()).unwrap();
+    game.apply(Corp, game.revision(), i).unwrap();
+    assert_eq!(game.trusted_game().corp.credits, 8);
+    pass(&mut game);
+    m.head += 1;
+    let next = payout(&m, &game);
+    assert_eq!(next["repeatKey"], repeat);
+    assert_ne!(next["key"], before["key"]);
+    assert!(super::super::menu(&m, &game, Runner).is_empty());
+    m.branch += 1;
+    assert_ne!(payout(&m, &game)["repeatKey"], repeat);
+}
+
+#[test]
 fn one_signed_run_survives_reordering_but_fails_on_a_new_toll_or_duplicate() {
     let m = fixture();
     let game = menu("the_syndicate_profit_over_principle");

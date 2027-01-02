@@ -171,6 +171,39 @@ The two mixed-input runs bring the total to 80. In both, `press` clicks with the
 
 ## Results since build 268
 
+### Copy choices, modes, click receipts and repeated inputs · January 1, 2027
+
+Start with a pair of decisions that look the same. Change one fact that
+matters to the rules, then change only the display order or caption.
+Check the choices **and** the consequence after the next decision.
+
+| Family | Independent outcome |
+| --- | --- |
+| [Smart bypasses](rust/rules/src/interchangeable.rs) and [suspended runs](rust/rules/src/run/tests/lifecycle.rs) | Reverse the permanent and temporary copies. Choose either, decline just one or decline both. At run or turn end check the surviving copy and its power. Repeat through a save with Smart and manual timing. |
+| [Reconstructed games](rust/sampling/src/worlds/tests/continuations.rs) | Change seats, re-rez the ice or start another run. Check which installation the Runner remembers, the exact order of granted rows and where a previously assigned program can be used. |
+| [Automatic and chosen modes](rust/cards/src/modes/permutations.rs) | All 288 display permutations of 15 menus preserve the automatic reward, remaining choices and thresholds. Check the first five Horde rewards and both sides of the Privileged Access threshold in play. |
+| [Answers](rust/server/src/native/matches/timeline/consistency.rs), [clicks](rust/rules/src/run/tests.rs) and [puzzles](rust/server/src/native/matches/puzzles/solution/menu/portable_tests/commitments.rs) | Check the charge, refusal, first-spend observer and refund separately. Compare a bypass price, a penalty, a click lost as a trigger cost and an ordinary spend. Check both seats' receipts and the saved choice. |
+| [Repeated inputs](rust/rules/src/terms/repeat.rs) and [browser controls](tests/ui/repeatAction.test.ts) | A payout can leave the same unit price. Reinstallation, a new encounter on the same ice, changed consent, a second matching source or a stale key must stop the repeat. |
+
+Run `TRACE7_TRANSITIONS=1 npm run check:cards` for all offered siblings
+at each sampled decision. Compare restored signed play, direct play,
+the other seat's preferences and recording off. Add `--history` to
+`rust/rules/sweep.mjs` to verify both seats' event references.
+The catalog pass covered 2,709 prints and 24,893 seat events. The paired
+AI comparison found no changed play traces in 32 deals with either seat
+swapped. The targeted cases above exercise differences that those deals
+can miss.
+
+The copy, repeat, trace and receipt passes each covered 45 Chromium
+and 35 WebKit profiles with both hand settings, short landscape phones,
+safe areas, mixed pointers and all Duo layouts. Across them, 3,855 signed
+actions and 960 full-log receipts passed. The separate
+[network test](tests/audit/rapidActions.mjs) passed all 80 profiles.
+An initial 385 × 609 miss did not recur in ten instrumented attempts.
+The two buttons were eight pixels apart. Keep independent gestures
+outside the accidental-tap interval while holding the first request
+of each burst. All layouts used emulation. No physical devices were tested.
+
 ### Score checkpoints, activation prices and puzzle decisions · January 1, 2027
 
 Check the state at the **first decision** and at completion. Agreement

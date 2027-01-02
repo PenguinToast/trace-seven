@@ -51,6 +51,28 @@ terms with `and`, `optional` or `each` before charging. A zero credit
 price can still need authorization. An absent component does no work.
 The declaration is consumed once and never saved.
 
+### What a click means
+
+Affordability, spending and loss are separate questions. The
+[click debit](rules/src/state.rs) checks the amount, updates the balance
+and releases the applicable observers once. A run ability that watches
+both spending and losing sees either. An ability that only watches
+spending cannot claim the first spend on a loss.
+
+| Instruction | Must have the full amount | Counts as a spend | Eligible for a lost-click refund |
+| --- | --- | --- | --- |
+| Take an action, pay a toll, install Jeitinho from the heap or take a second Deep Dive access | Yes | Yes | No |
+| Lose clicks as a trigger cost to break a row | Yes | No | No |
+| Choose a loss instead of another penalty on a successful Tempus or Troll trace | Yes, to choose that alternative | No | Yes |
+| Resolve an unconditional loss | Remove up to the remaining balance | No | Only on an actual loss |
+
+An activation, an independent payment during resolution and a compound
+payment can reduce the same balance. Give the occurrence to the instruction
+that owns the charge. A break carries the cost through row selection. A
+compound payment such as Thule's has one receipt including both amounts.
+An independent payment during access cannot reassign the earlier play's
+receipt. These distinctions also apply with recording disabled.
+
 ### Crossing a release during payment
 
 The ability owns the cost. A payment choice can supply X or a required
@@ -187,6 +209,16 @@ instruction can wait. [Smart ordering](rules/src/triggers/ordering.rs)
 keeps the occurrence with its hint and returns the selected instruction
 directly. A filtered position cannot identify an instruction in another
 list.
+
+[Copy equivalence](rules/src/interchangeable.rs) asks whether substituting
+one installation for another could change a later choice or result.
+Two programs can have the same counters while one owes an end-of-run
+trash or an end-of-turn removal. Check pending installation follow-ups
+before that obligation is registered, then check the owner that will
+settle it. An interrupted encounter can still own the parent's choices.
+An unrelated run does not inherit its caller's marks. If a distinction
+survives, preserve each source and its individual refusal. A joint
+refusal can still be legal. It never authorizes selecting a source.
 
 An ability on a rezzed asset can expire without the card moving. Derezzing
 and rezzing again does not recover it. A card explicitly active while

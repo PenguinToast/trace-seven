@@ -310,6 +310,48 @@ fn a_toll_borrows_its_parent_timing_for_encounter_modifiers() {
     }
 }
 
+/// A nested attack does not inherit its caller's obligations, but
+/// spending from one copy still changes what will be left on return.
+#[test]
+fn smart_sees_a_suspended_program_lease_without_lending_it_to_a_child() {
+    for borrow in [false, true] {
+        let mut g = table();
+        let ice = install(&mut g, "enigma");
+        let copies = [(); 2].map(|_| install(&mut g, "gordian_blade"));
+        g.apply(Action::Run("hq".into())).unwrap();
+        pass(&mut g, Window::EncounterIce);
+        assert!(g.identical_sources(Runner, Some(ice), &copies));
+        let source = g.runner.identity.uid;
+        current(&mut g)
+            .unwrap()
+            .defer_trash(source, copies[1], None);
+        interrupt(
+            &mut g,
+            "rd",
+            false,
+            if borrow {
+                Relation::SameAttack
+            } else {
+                Relation::Standalone
+            },
+        )
+        .unwrap();
+        current(&mut g).unwrap().open(Window::Breach);
+        forced::encounter_ice(&mut g, ice).unwrap();
+        g.settle().unwrap();
+        for child in [restore(&g), g] {
+            let r = active(&child).unwrap();
+            assert_eq!(r.deferred_programs(&child).count(), usize::from(borrow));
+            let outer = r.suspended.as_deref().unwrap();
+            assert_eq!(
+                outer.deferred_programs(&child).next().unwrap().1.uid,
+                copies[1]
+            );
+            assert!(!child.identical_sources(Runner, Some(ice), &copies));
+        }
+    }
+}
+
 /// The same two open windows occur with a direct access during a run
 /// and with a standalone access above a suspended run. Only one borrows
 /// the attack. Keep the encounters identical to isolate that boundary.

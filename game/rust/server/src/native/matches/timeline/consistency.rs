@@ -80,6 +80,41 @@ pub(in crate::native::matches) fn check(
 }
 
 fn terms(g: &trace7_live::manual::Game, a: &Action, o: &Offer, live: &Value, m: &Value) {
+    use trace7_live::manual::{RunChoice, observation::Toll};
+    if g.reply(a).is_some()
+        || matches!(
+            a,
+            Action::Select(_)
+                | Action::Runner(_)
+                | Action::CorpChoice(_)
+                | Action::Encounter(RunChoice::Spend(_) | RunChoice::Pay(_))
+        )
+    {
+        let (credits, clicks) = g.selected_price(a);
+        // A fixed destination can advertise an install estimate until
+        // the replacement review commits its final charge.
+        let shown = g.fixed_install(a).map(|(_, _, fee)| fee).or(credits);
+        assert_eq!(o.credit_cost, i64::from(shown.unwrap_or_default()), "{a:?}");
+        assert_eq!(o.click_cost, i64::from(clicks.unwrap_or_default()), "{a:?}");
+        if g.prevention.is_none()
+            && let Some(branch) = g.answer_branch(a)
+        {
+            assert_eq!(o.credit_cost, i64::from(branch.price.credits), "{a:?}");
+            assert_eq!(o.click_cost, i64::from(branch.price.clicks), "{a:?}");
+            assert_eq!(o.counters_spent, i64::from(branch.price.power), "{a:?}");
+        }
+        if let Some(Toll::LoseClicks(n)) = o.toll {
+            assert_eq!(clicks, None, "{a:?}");
+            match a {
+                Action::Encounter(RunChoice::Spend(count)) => {
+                    assert_eq!(n, *count);
+                    assert!(g.encounter_click_loss(n));
+                    assert!(live.get("clickCost").is_none());
+                }
+                _ => assert_eq!(g.answer_branch(a).unwrap().click_loss(), n, "{a:?}"),
+            }
+        }
+    }
     // Replay records the commitment on this edge. The offer may also
     // advertise a later bill for a proposed move or a split install allowance.
     if matches!(

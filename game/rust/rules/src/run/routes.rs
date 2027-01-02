@@ -530,7 +530,9 @@ fn bypass_for(g: &Game, ice: &Piece, p: &Piece) -> Option<Bypass> {
     let applies = match rule.target {
         BypassTarget::Any | BypassTarget::CorpCreditsAtLeast(_) => true,
         BypassTarget::HostExcept(_) => p.host == Some(ice.uid),
-        BypassTarget::ChosenIce => g.runner_state.marked_ice.contains(&(p.uid, Some(ice.uid))),
+        BypassTarget::ChosenIce => {
+            g.runner_state.ice_mark(p.uid) == crate::runner::IceMark::Bound(ice.uid)
+        }
         BypassTarget::MarkedServer => g
             .run
             .as_ref()

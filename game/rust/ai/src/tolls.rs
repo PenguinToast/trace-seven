@@ -393,7 +393,7 @@ impl Seat<'_> {
                 }
                 120 - (cost(a) - run_credits).clamp(0, 9) * 4
             }
-            Toll::Spend => 115 - a.click_cost.min(4),
+            Toll::Spend | Toll::LoseClicks(_) => 115 - a.click_impact().min(4),
             Toll::LoseCredits(n) => {
                 let loss = self.credits.min(i64::from(n));
                 if let Some(ice) = self.ice()

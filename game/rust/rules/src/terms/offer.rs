@@ -137,18 +137,30 @@ impl Game {
     /// introduce a later payment decision (e.g. choosing a swap target).
     /// An earlier activation can likewise leave a bill on this choice.
     pub fn selected_price(&self, action: &Action) -> (Option<i16>, Option<u8>) {
-        let (credits, clicks) = self.quoted_amounts(action);
+        self.selection_from(action, &self.action_terms(action))
+    }
+
+    pub(crate) fn selection_from(
+        &self,
+        action: &Action,
+        terms: &super::ActionTerms,
+    ) -> (Option<i16>, Option<u8>) {
+        let (credits, clicks) = self.quoted_amounts(action, terms);
         self.instruction_amounts(action, credits, clicks, false)
     }
 
     /// Amounts carried in the original puzzle selector. The old spelling
     /// can only verify an existing recording, never authorize a payment.
     pub fn legacy_selector_price(&self, action: &Action) -> (Option<i16>, Option<u8>) {
-        let (credits, clicks) = self.quoted_amounts(action);
+        let (credits, clicks) = self.quoted_amounts(action, &self.action_terms(action));
         self.instruction_amounts(action, credits, clicks, true)
     }
 
-    fn quoted_amounts(&self, action: &Action) -> (Option<i16>, Option<u8>) {
+    fn quoted_amounts(
+        &self,
+        action: &Action,
+        terms: &super::ActionTerms,
+    ) -> (Option<i16>, Option<u8>) {
         // A run event's destination is an instruction. The next answer
         // accepts its live surcharge without spending another basic click.
         if matches!(action, Action::Runner(_))
@@ -156,7 +168,6 @@ impl Game {
         {
             return (Some(price.credits), Some(price.clicks));
         }
-        let terms = self.action_terms(action);
         let payment = || pay::offered_payment(self, action).map(|(_, n)| n);
         if let Some(install) = self.server_quote(action, 0) {
             return (install.credits, terms.clicks);

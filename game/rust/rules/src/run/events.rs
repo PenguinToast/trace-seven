@@ -84,6 +84,15 @@ impl DelayedTrash {
 }
 
 impl Run {
+    /// Query the obligation independently of the visibility and wording
+    /// of its reminder. Self-trash still distinguishes a copy for Smart.
+    pub(super) fn trash_at_end(&self) -> impl Iterator<Item = (Uid, Uid)> + '_ {
+        self.run_effects()
+            .trash_on_end
+            .iter()
+            .map(|t| (t.source, t.target))
+    }
+
     /// The ability has resolved. The run now owes a reaction on success,
     /// regardless of later blanking, trashing or reinstalling the source.
     pub(crate) fn defer_successful_end(&mut self, source: Uid) {
@@ -96,12 +105,12 @@ impl Run {
         &'a self,
         g: &'a Game,
     ) -> impl Iterator<Item = (&'a crate::Piece, &'a crate::Piece)> + 'a {
-        self.run_effects().trash_on_end.iter().filter_map(move |t| {
-            if t.source == t.target {
+        self.trash_at_end().filter_map(move |(source, target)| {
+            if source == target {
                 return None;
             }
-            let source = g.public_piece(t.source)?;
-            let target = g.rig.iter().find(|p| p.uid == t.target && p.faceup)?;
+            let source = g.public_piece(source)?;
+            let target = g.rig.iter().find(|p| p.uid == target && p.faceup)?;
             (target.id.card().kind == crate::Kind::Program).then_some((source, target))
         })
     }

@@ -35,38 +35,36 @@ impl Game {
         } else {
             return None;
         };
-        let state = &self.runner_state;
         if self
             .hosted
             .iter()
             .chain(&self.rig)
             .chain(self.servers.iter().flat_map(crate::Server::children))
             .any(|p| p.host == Some(uid))
-            || state
+            || self.runner_state.distinguishes_copy(uid)
+            || self.run.as_ref().is_some_and(|r| r.distinguishes_copy(p))
+            || self.selected.contains(&uid)
+            || self.exchange.contains(&uid)
+            || self.prefix_order.contains(&uid)
+            || self.chosen_servers.iter().any(|&(source, _)| source == uid)
+            || self.named_cards.iter().any(|&(source, _)| source == uid)
+            || self
+                .rez_marks
+                .iter()
+                .any(|&(s, target)| s == uid || target == uid)
+            || self.score_locks.iter().any(|lock| lock.target == Some(uid))
+            || self
                 .turn_effects
-                .assignments
+                .power_boosts
                 .iter()
-                .any(|a| a.source == uid)
-            || state.designated.iter().any(|&(source, _)| source == uid)
-            || state
-                .marked_ice
-                .iter()
-                .any(|&(s, target)| s == uid || target == Some(uid))
-            || state
-                .return_programs
-                .iter()
-                .any(|&(s, t)| s == uid || t == uid)
-            || state.turn_effects.strength.iter().any(|&(s, _)| s == uid)
-            || state.turn_effects.pumps.iter().any(|p| p.target == uid)
-            || state.turn_effects.grip.iter().any(|&(s, _)| s == uid)
-            || self.run.as_ref().is_some_and(|r| {
-                r.source == Some(uid)
-                    || r.run_effects().used_breakers.contains(&uid)
-                    || r.run_effects().marked_programs.contains(&uid)
-                    || r.break_lock(uid).is_some()
-                    || r.breach.archive_uses.contains(&p.installation_id().into())
-                    || r.has_strength_effect(uid)
+                .any(|boost| boost.involves(uid))
+            || self.waiting_derezzes().any(|d| {
+                matches!(
+                    &d.target, crate::corp::temporary::DerezTarget::Installation(target)
+                        if target.uid == uid && target.handle == p.handle
+                )
             })
+            || self.pending_target(p)
         {
             return None;
         }
@@ -83,6 +81,32 @@ impl Game {
             copy.advanced = 0;
         }
         Some((place, copy))
+    }
+
+    /// A reaction can pause between placement and the follow-up that
+    /// attaches a condition, awards a counter or registers an expiry.
+    /// The follow-up owns the installation until that handoff.
+    fn pending_target(&self, p: &Piece) -> bool {
+        use runner::After::{AttachInstalled, ChargeInstalled, ExpireProgram};
+        self.offered_runner_group()
+            .iter()
+            .any(|t| t.target == Some(p.uid))
+            || self.queue.iter().any(|task| match task {
+                Task::RunnerAfter(
+                    AttachInstalled { target, .. }
+                    | ChargeInstalled { target, .. }
+                    | ExpireProgram { target, .. },
+                ) => *target == p.installation_id(),
+                _ => {
+                    task.runner_observers()
+                        .iter()
+                        .any(|t| t.target == Some(p.uid))
+                        || task
+                            .corp_observers()
+                            .iter()
+                            .any(|t| t.target.is_some_and(|v| v.uid == p.uid))
+                }
+            })
     }
 
     fn same_sources(&self, side: Side, subject: Option<Uid>, ids: &[Uid]) -> bool {
@@ -240,6 +264,10 @@ mod tests {
 
     fn advance(g: &mut Game, to: &str) {
         g.apply(Action::Run(to.into())).unwrap();
+        continue_until_choice(g);
+    }
+
+    fn continue_until_choice(g: &mut Game) {
         for _ in 0..40 {
             let actions = g.actions();
             if !actions.contains(&Action::Continue) {
@@ -248,6 +276,157 @@ mod tests {
             g.apply(Action::Continue).unwrap();
         }
         panic!("run did not reach a choice");
+    }
+
+    fn leased_bypass(run_end: bool, manual: bool, reverse: bool) -> (Game, Uid, Uid) {
+        use crate::runner::Choice::{Keep, Pick};
+        let mut g = table();
+        g.manual_windows = [manual; 2];
+        g.runner.identity.id = crate::id(if run_end {
+            "arissana_rocha_nahu_street_artist"
+        } else {
+            "kabonesa_wu_netspace_thrillseeker"
+        })
+        .unwrap();
+        install(&mut g, "palisade");
+        let print = crate::id("malandragem").unwrap();
+        g.runner.hand[0].id = print;
+        let permanent = g.runner.hand[0].uid;
+        let card = if run_end {
+            &mut g.runner.hand[1]
+        } else {
+            &mut g.runner.deck[0]
+        };
+        card.id = print;
+        let leased = card.uid;
+        let temporary_first = reverse && !run_end;
+        for grant in [temporary_first, !temporary_first] {
+            if grant {
+                if run_end {
+                    g.apply(Action::Run("hq".into())).unwrap();
+                }
+                let activation = Action::Ability {
+                    uid: g.runner.identity.uid,
+                    index: 0,
+                };
+                for _ in 0..8 {
+                    if g.actions().contains(&activation) {
+                        break;
+                    }
+                    g.apply(Action::Continue).unwrap();
+                }
+                g.apply(activation).unwrap();
+                g.apply(Action::Runner(Pick(leased))).unwrap();
+            } else {
+                let install = g
+                    .actions()
+                    .into_iter()
+                    .find(|a| matches!(a, Action::Install{uid,..} if *uid == permanent))
+                    .unwrap();
+                g.apply(install).unwrap();
+            }
+            if !run_end || !grant {
+                continue_until_choice(&mut g);
+            }
+            if g.actions().contains(&Action::Runner(Keep)) {
+                g.apply(Action::Runner(Keep)).unwrap();
+            }
+            if !run_end || !grant {
+                continue_until_choice(&mut g);
+            }
+        }
+        // Arissana installs during the attack, so reverse the rig before
+        // the encounter. Wu can actually install in either order.
+        if run_end && reverse {
+            g.rig.reverse();
+        }
+        assert_eq!(g.rig.iter().map(|p| p.power).collect::<Vec<_>>(), [2, 2]);
+        if run_end {
+            continue_until_choice(&mut g)
+        } else {
+            advance(&mut g, "hq")
+        }
+        (g, permanent, leased)
+    }
+
+    fn finish_lease(g: &mut Game, leased: Uid) {
+        for _ in 0..50 {
+            if !g.rig.iter().any(|p| p.uid == leased) {
+                return;
+            }
+            let m = g.actions();
+            let action = [
+                Action::Select(leased),
+                Action::Encounter(run::Choice::JackOut),
+                Action::Encounter(run::Choice::Leave),
+                Action::Continue,
+                Action::EndTurn,
+                Action::Credit,
+            ]
+            .into_iter()
+            .find(|a| m.contains(a))
+            .unwrap_or_else(|| panic!("{m:?}"));
+            g.apply(action).unwrap();
+        }
+        panic!("program did not leave")
+    }
+
+    #[test]
+    fn bypass_keeps_the_choice_of_a_leased_program_across_both_expiry_windows() {
+        for run_end in [false, true] {
+            for manual in [false, true] {
+                for reverse in [false, true] {
+                    let (branch, permanent, leased) = leased_bypass(run_end, manual, reverse);
+                    let menu = branch.actions();
+                    assert!(branch.interchangeable(Runner, &menu).is_empty());
+                    for chosen in [leased, permanent] {
+                        let mut h = restore(&branch);
+                        let order = Action::Encounter(Order(chosen));
+                        assert!(
+                            menu.contains(&order),
+                            "{run_end} {manual} {reverse} {menu:?}"
+                        );
+                        h.apply(order).unwrap();
+                        let mut h = restore(&h);
+                        let no = h
+                            .actions()
+                            .into_iter()
+                            .find(|a| {
+                                matches!(
+                                    a,
+                                    Action::Answer(false)
+                                        | Action::Encounter(run::Choice::BypassDecline)
+                                )
+                            })
+                            .expect("can decline just this copy");
+                        let mut declined = h.clone();
+                        declined.apply(no).unwrap();
+                        assert!(declined.rig.iter().all(|p| p.power == 2));
+                        assert!(declined.actions().contains(&Action::Encounter(BypassPower)));
+                        if !manual {
+                            let mut all = restore(&h);
+                            all.apply(Action::Encounter(run::Choice::SkipBypasses(chosen)))
+                                .unwrap();
+                            assert_eq!(all.run.as_ref().unwrap().phase, run::Window::EncounterIce);
+                            assert!(all.rig.iter().all(|p| p.power == 2));
+                        }
+                        h.apply(Action::Encounter(BypassPower)).unwrap();
+                        finish_lease(&mut h, leased);
+                        let destination = if run_end {
+                            &h.runner.discard
+                        } else {
+                            &h.runner.removed
+                        };
+                        assert!(destination.iter().any(|p| p.uid == leased));
+                        assert_eq!(h.rig.len(), 1);
+                        assert_eq!(
+                            (h.rig[0].uid, h.rig[0].power),
+                            (permanent, if chosen == leased { 2 } else { 1 })
+                        );
+                    }
+                }
+            }
+        }
     }
 
     #[test]

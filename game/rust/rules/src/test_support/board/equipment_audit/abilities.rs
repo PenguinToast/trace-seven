@@ -26,6 +26,7 @@ fn always_be_running_spends_two_clicks_on_one_subroutine_once() {
     let run = b.game.run.as_ref().unwrap();
     assert_eq!(run.subs.iter().filter(|s| s.broken).count(), 1);
     assert_eq!(b.game.runner.clicks, 2);
+    assert!(run.run_effects().clicks_to_break);
     assert!(!offered(&b, directive));
 }
 

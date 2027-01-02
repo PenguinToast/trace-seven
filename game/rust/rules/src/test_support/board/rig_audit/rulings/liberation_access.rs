@@ -1,5 +1,31 @@
 use super::*;
 
+#[test]
+fn privileged_access_below_threat_offers_only_a_discounted_resource_or_pass() {
+    for install in [false, true] {
+        let mut b = fixture(Runner);
+        b.game.corp.points = 2;
+        let program = discard(&mut b, "cleaver");
+        let resource = discard(&mut b, "daily_casts");
+        launch(&mut b, "privileged_access");
+        let accept = Action::Runner(Pick::Pick(resource));
+        let decline = Action::Runner(Pick::Pass);
+        until(&mut b, &[Branch(true)], |b| {
+            b.game.actions().contains(&accept)
+        });
+        let actions = b.game.actions();
+        assert!(actions.contains(&decline));
+        assert_eq!(actions.len(), 2);
+        let credits = b.game.runner.credits;
+        exact(&mut b, if install { accept } else { decline });
+        complete(&mut b, &[]);
+        assert_eq!(b.game.runner.credits, credits - i16::from(install));
+        assert!(has(&b.game.runner.discard, program));
+        assert_eq!(has(&b.game.runner.discard, resource), !install);
+        assert_eq!(b.game.rig.iter().any(|p| p.uid == resource), install);
+    }
+}
+
 // Liberation:287
 #[test]
 fn privileged_access_only_installs_after_its_own_tag_and_honors_the_chosen_order() {

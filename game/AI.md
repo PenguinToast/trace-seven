@@ -549,6 +549,7 @@ Keep scenario goals in [Corp strategy](ai/corp/strategy.ts) and [Heist decisions
 
 ### Adding an effect
 
+- Use [declared rewards](rust/cards/src/modes.rs) for the next automatic benefit and for benefits below a threat threshold. A change in display order must preserve the forecast. Use the same distinction for tie breaks between named benefits. In a payment decision, include the consequences of a branch in its evaluation, while checking affordability against its price alone.
 - Start with the [native card declarations](rust/cards/src). Reuse the rule’s cost, trigger, modifier or [public hint](engine/cardHints.ts). Put a missing fact beside its rule, then consume it in the shared evaluator. Describe timing, payment and lifetime explicitly so combinations of known effects work across printings and decks.
 - The engine determines legality and exact prices. Use structured action kinds, purposes, modes, targets and [encounter effects](engine/encounterData.ts). Price remaining subroutines on the actual ice copy in their current order. A translation, caption or change of artwork must leave the move and its supporting observations unchanged.
 - For a reason with parameters, pass [`msg` or `named`](engine/messages.ts) to [`plan`](ai/shared.ts) with the visible card or server reference. The [hint panel](ui/table/DecisionPanel.tsx) translates `reasonMessage` in the active language. [Check the translations](TERMINOLOGY.md#reviewing-a-change) and switch languages with the hint open. Keep offline diagnostics and hidden information out of player messages.

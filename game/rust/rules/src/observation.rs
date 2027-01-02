@@ -1046,6 +1046,7 @@ pub enum Interaction {
 pub enum Toll {
     Pay,
     Spend,
+    LoseClicks(u8),
     LoseCredits(i16),
     Tags(u16),
     Damage(u8),
@@ -1241,6 +1242,16 @@ pub struct Offer {
 pub type ObservedBreak = crate::terms::BreakQuote<(), String, String>;
 
 impl Offer {
+    /// The Runner may want to compare both outcomes, but only click_cost
+    /// is a price that must be affordable before selecting the answer.
+    pub fn click_impact(&self) -> i64 {
+        self.click_cost
+            + match self.toll {
+                Some(Toll::LoseClicks(n)) => i64::from(n),
+                _ => 0,
+            }
+    }
+
     /// A refusal for one card, one encounter or several simultaneous
     /// trashes never authorizes a policy to skip a different scope.
     pub fn decline_scope(&self) -> Option<crate::terms::DeclineScope> {

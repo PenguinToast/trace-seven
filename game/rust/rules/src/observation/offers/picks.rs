@@ -88,10 +88,7 @@ impl Offer {
                 return self.anonymous(g, uid, purpose);
             }
             Some(Effect::Inspect(step)) => match step {
-                Inspection::Save { price, .. } => {
-                    self.credit_cost = i64::from(price);
-                    Some(PickPurpose::PreventTrash)
-                }
+                Inspection::Save { .. } => Some(PickPurpose::PreventTrash),
                 _ => {
                     if let Some(pick) = crate::effects::inspect::hand_pick(g, step, uid) {
                         self.kind = pick.kind;

@@ -8,7 +8,10 @@ use crate::modes::{Count as MenuCount, Label as MenuLabel, Menu, OptionText, Rew
 use crate::selection::{Instead, RunInstruction as Instruction};
 
 const HEAP_INSTALLS: Menu = Menu {
-    count: MenuCount::OrderAll("Choose the order. You can skip either install."),
+    count: MenuCount::OrderAtThreat {
+        below: crate::modes::Key::InstallFromHeap(trace7_catalog::Kind::Resource),
+        prompt: "Choose the order. You can skip either install.",
+    },
     choices: &[
         OptionText::new(
             "install-a-resource",

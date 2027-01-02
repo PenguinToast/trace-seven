@@ -82,6 +82,13 @@ impl ManualMatch {
         write_offer(self.trusted_game(), action, out);
     }
 
+    pub fn write_repeat(&self, action: &Action, out: &mut Vec<u8>) -> Option<()> {
+        let terms = self.trusted_game().repeat_terms(action)?;
+        out.clear();
+        ciborium::into_writer(&terms, out).expect("repeat comparison");
+        Some(())
+    }
+
     pub fn write_execution_terms(&self, action: &Action, removals: usize, out: &mut Vec<u8>) {
         out.clear();
         let terms = self.trusted_game().execution_terms_after(action, removals);

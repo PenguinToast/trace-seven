@@ -527,13 +527,17 @@ impl Resolution<'_> {
             Payment::RevealAndTrashRandomHq(count) => Some(count),
             _ => None,
         };
+        let charge = pay::RunnerCharge::branch(self.source, branch);
         let payment = credits(price.credits, |g, n| match side {
             Side::Corp => g.pay(side, n),
-            Side::Runner => pay::RunnerCharge::branch(self.source, branch).settle(g, self.owner, n),
+            Side::Runner => charge.settle(g, self.owner, n),
         })
         .and(optional(
             (price.clicks > 0).then_some(price.clicks),
-            |g, n| g.spend(side, n),
+            |g, n| match side {
+                Side::Corp => g.spend_instruction(side, n),
+                Side::Runner => charge.settle_clicks(g, n),
+            },
         ))
         .and(optional(
             (price.power > 0).then_some(price.power),

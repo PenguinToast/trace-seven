@@ -265,9 +265,9 @@ impl Menu<'_> {
         let command = self.portable_command(i, distinguish)?;
         let mut step = Step::new(v.side, command);
         match &step.command {
-            Pay { .. } | Bid { .. } => step.credits = Some(o.amount?.try_into().ok()?),
+            Pay { .. } | Bid { .. } => step.credits = Some(self.declared_amount(i)?),
             _ => {
-                let price = self.selection_price(i, &step.command)?;
+                let price = self.selection_price(i);
                 step.credits = price.credits;
                 step.clicks = price.clicks;
             }
@@ -452,8 +452,8 @@ impl Menu<'_> {
         let purpose = self.purpose(a, o);
 
         let (kind, tag, answer) = self.answer(a, o, purpose);
-        let amount = o
-            .amount
+        let amount = self
+            .choice_amount(a, o)
             .filter(|_| answer.is_none())
             .and_then(|n| n.try_into().ok())
             .or_else(|| tag.as_deref()?.parse::<u16>().ok());

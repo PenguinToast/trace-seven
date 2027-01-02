@@ -8,7 +8,7 @@ use trace7_rules::{
     Effect, Side, Uid,
     cards::{
         Access, CorpEffect as Corp, Run, RunnerEffect as Runner,
-        modes::{Count, Key, Reward},
+        modes::{Key, Reward},
         orders::{Build, Orders},
         selection::{
             GripInstall, Instead, RunnerPile, StackChoice,
@@ -574,9 +574,8 @@ impl Commitment {
             }
             Self::AfterDamage => {
                 let menu = trace7_rules::definition(id).unwrap().modes.unwrap();
-                assert!(matches!(menu.count, Count::PowerCycle(_)));
-                let Reward::Instructions(Key::GainClick, [Effect::Damage(_, 1), after]) =
-                    menu.choices[usize::try_from(n.unwrap() - 1).unwrap()].reward
+                let Some(Reward::Instructions(Key::GainClick, [Effect::Damage(_, 1), after])) =
+                    menu.next_power_reward(usize::try_from(n.unwrap() - 1).unwrap())
                 else {
                     panic!("missing post-damage action")
                 };

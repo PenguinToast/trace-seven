@@ -35,6 +35,7 @@ pub use crate::visibility::visit_slots;
 use crate::{Action, Game, Kind, Phase, Piece, PrintId, Side, Uid, card, definition, run, runner};
 pub use abilities::{ability_mode, ability_terms};
 pub use actions::{action, action_offers, archive_terms};
+pub use behavior::click_loss_message;
 use cards::Board;
 pub use cards::stats;
 use encounter::BreakQuote;

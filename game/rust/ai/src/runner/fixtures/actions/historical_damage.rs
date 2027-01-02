@@ -608,8 +608,9 @@ fn give_up_clicks_to_avoid_core_damage_on_access() {
                 .any(|o| { o.answer == Some(false) && o.toll == Some(Toll::CoreDamage(1)) })
         );
         let picked = p.step();
-        assert_eq!(picked.toll, Some(Toll::Spend), "{upgrade}");
-        assert_eq!(picked.click_cost, i64::from(lost));
+        assert_eq!(picked.click_impact(), i64::from(lost));
+        assert_eq!(picked.toll, Some(Toll::LoseClicks(lost as u8)), "{upgrade}");
+        assert_eq!(picked.click_cost, 0);
         assert_eq!(p.game.runner.clicks, spare - lost);
         assert_eq!(p.game.runner.credits, cash);
         assert_eq!(p.game.runner.hand.len(), grip);

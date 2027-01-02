@@ -680,6 +680,15 @@ impl Ability {
         }
     }
 
+    /// The two printed Runner break interfaces lose their trigger clicks.
+    /// The quantity still belongs to the activation for quotes and funding.
+    pub fn break_click_loss(&self) -> Option<u8> {
+        match (self.cost, self.encounter()?) {
+            (Cost::Click(n), Encounter::Break { .. } | Encounter::BreakType { .. }) => Some(n),
+            _ => None,
+        }
+    }
+
     /// The activation, including its full tax, must be funded from stealth.
     pub fn stealth_break(&self) -> Option<(crate::ice::BreakLimit, i16)> {
         let Cost::Stealth(price) = self.cost else {
@@ -1007,6 +1016,17 @@ pub struct Offer {
 }
 
 impl Offer {
+    /// Only direct paid shortcuts with another independent activation can
+    /// accept a second press. The board still needs a unique legal choice.
+    pub fn repeating_quick(&self, cost: Cost) -> bool {
+        matches!(
+            (self.quick, cost),
+            (Some(Quick::Pay), Cost::Pay(_))
+                | (Some(Quick::SpendForCredits), _)
+                | (Some(Quick::Spend), Cost::Virus(_))
+        )
+    }
+
     pub const fn new(effect: Text) -> Self {
         Self {
             effect,

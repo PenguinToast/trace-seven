@@ -266,10 +266,7 @@ pub(crate) const CARDS: crate::Definitions = &[
                     class: crate::ability::BreakClasses::Fixed(Class::Any),
                     count: 1,
                 },
-                |_| Offer {
-                    cost: Some(Key("Lose 1 click")),
-                    ..Offer::new(Key("Break 1"))
-                },
+                |_| Offer::new(Key("Break 1")),
             )],
             ..Definition::EMPTY
         },

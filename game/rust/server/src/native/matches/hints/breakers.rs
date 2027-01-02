@@ -337,7 +337,7 @@ impl Seat<'_> {
             BreakLimit::Fixed(n) => amount("Break {0}", n as u64),
         };
         let cost = match ability {
-            Interface::Clicks(n, _) => clicks(n.into()),
+            Interface::Clicks(n, _) => view::click_loss_message(n),
             Interface::Grip => msg("Trash a card from the grip"),
             Interface::Program(Breaker {
                 payment: BreakPayment::Power(n),

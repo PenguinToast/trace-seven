@@ -57,6 +57,17 @@ impl RunnerCharge {
         available(g, self.purpose())
     }
 
+    pub(crate) fn settle_clicks(self, g: &mut Game, clicks: u8) -> Result<()> {
+        // The payment reason is also the compound receipt. A standalone
+        // click instruction needs its own occurrence instead.
+        match self {
+            Self::Ordinary(PaymentReason::AvoidDamage {
+                clicks: included, ..
+            }) if included == clicks => g.spend_included_clicks(clicks),
+            _ => g.spend_instruction(crate::Side::Runner, clicks),
+        }
+    }
+
     pub(crate) fn settle(self, g: &mut Game, owner: crate::Side, cost: i16) -> Result<()> {
         match self {
             Self::Ability(uid) => ability_pay(g, uid, cost),

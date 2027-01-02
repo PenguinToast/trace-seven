@@ -74,25 +74,29 @@ impl Allowances {
 }
 
 impl Run {
-    /// Smart may group only interchangeable copies. A boost attached to
-    /// one installation still distinguishes it while its caller is parked.
-    pub(crate) fn has_strength_effect(&self, uid: Uid) -> bool {
-        std::iter::successors(Some(self), |r| r.suspended.as_deref()).any(|r| {
-            let history = r.break_history();
-            history.retains_increases(uid)
-                || history
-                    .bonuses
-                    .iter()
-                    .chain(&history.event_bonuses)
-                    .chain(&history.grip_boosts)
-                    .chain(&r.run_effects().retained_boosts)
-                    .chain(
-                        r.encounter_frames().flat_map(|(_, e)| {
-                            e.boosts.iter().chain(&e.allowances.encounter_bonus)
-                        }),
-                    )
-                    .any(|&(source, n)| source == uid && n != 0)
-        })
+    pub(super) fn has_break_state(&self, uid: Uid) -> bool {
+        let history = self.break_history();
+        let effects = self.run_effects();
+        effects.used_breakers.contains(&uid)
+            || self.break_lock(uid).is_some()
+            || history.remembered(uid)
+            || history.retains_increases(uid)
+            || self.encounter_frames().any(|(_, e)| {
+                e.allowances.used.contains(&uid)
+                    || e.assigned.contains(&uid)
+                    || e.subs.iter().any(|s| s.broken_by(uid))
+            })
+            || history
+                .bonuses
+                .iter()
+                .chain(&history.event_bonuses)
+                .chain(&history.grip_boosts)
+                .chain(&effects.retained_boosts)
+                .chain(
+                    self.encounter_frames()
+                        .flat_map(|(_, e)| e.boosts.iter().chain(&e.allowances.encounter_bonus)),
+                )
+                .any(|&(source, n)| source == uid && n != 0)
     }
 }
 
@@ -2240,9 +2244,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
                 Instruction::Select(BreakLimit::Fixed(usize::from(d.break_count))),
             );
             let checkpoint = g.before_cost();
-            g.spend(Side::Runner, cost)?;
-            g.queue.paid_click_break(uid, cost);
-            current(g)?.run_effects_mut().clicks_to_break = true;
+            g.pay_break_clicks(uid, cost)?;
             let text = g
                 .piece(uid)
                 .and_then(|p| definition(p.id))
@@ -2252,7 +2254,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
                     g.change_next_clicks(i16::from(*n))?;
                 }
             }
-            // A reaction to spending the click sees the unbroken rows.
+            // A reaction to losing the click sees the unbroken rows.
             // Carry this activation and any selected batch through it.
             paid.finish(g, checkpoint, uid)?;
         }
@@ -2769,7 +2771,8 @@ pub(super) fn bound_ability(
                 g.trigger(uid, Event::Emptied)?;
             }
         }
-        Cost::Click(n) => g.spend(Side::Runner, n)?,
+        Cost::Click(n) if ability.break_click_loss().is_some() => g.pay_break_clicks(uid, n)?,
+        Cost::Click(n) => g.spend_instruction(Side::Runner, n)?,
         Cost::TakeTags(n) => g.unpreventable_tag(n)?,
         Cost::Pay(n) if matches!(interaction, Interaction::PreventEnd(_)) => {
             let ice = g.public_piece(target).map(Into::into);

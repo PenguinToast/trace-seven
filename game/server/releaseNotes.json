@@ -3184,5 +3184,14 @@
     "changes": [
       "Losing clicks to Tempus or Troll now triggers abilities that refund lost clicks."
     ]
+  },
+  {
+    "id": "smart-temporary-copies",
+    "title": "Card choices and clicks",
+    "changes": [
+      "With Smart timing, you can now choose which copy to use when one will leave play at the end of the run or turn.",
+      "Losing clicks to break subroutines no longer counts as spending your first click of the turn.",
+      "Spending a click to install Jeitinho from the heap no longer triggers abilities that refund lost clicks."
+    ]
   }
 ]

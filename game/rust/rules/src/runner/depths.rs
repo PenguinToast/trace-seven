@@ -11,7 +11,7 @@ use super::resource;
 pub use trace7_cards::modes::Key as Mode;
 use trace7_cards::{
     definition,
-    modes::{Chosen, Menu, OptionText, Reward},
+    modes::{AtThreat, Chosen, Menu, OptionText, Reward},
 };
 
 /// Preserve the run's original count across nested installs and searches.
@@ -58,8 +58,8 @@ impl Modes {
 
     pub fn option(self, g: &Game, key: Mode) -> Option<&'static OptionText> {
         self.menu(g)?
-            .available(self.picked)
-            .find(|option| option.reward.key() == key)
+            .option(key)
+            .filter(|_| !self.picked.contains(key))
     }
 }
 
@@ -274,20 +274,23 @@ pub(crate) fn after(g: &mut Game, next: After) -> Result<()> {
 }
 
 pub(crate) fn threat_modes(g: &mut Game, source: Uid, threshold: u8) -> Result<()> {
-    if g.corp.points.max(g.runner.points) >= i16::from(threshold) {
-        return modes(g, source);
+    let progress = Modes::start(g, source)?;
+    let menu = progress.instruction(g).ok_or(INVALID)?;
+    // Check the threshold once. The ordered continuation owns both
+    // choices even if the first install changes the score.
+    match menu
+        .at_threat(threshold, g.threat().into())
+        .ok_or(INVALID)?
+    {
+        AtThreat::Automatic(option) => resolve_mode(g, source, option.reward),
+        AtThreat::Order(_) => after(g, After::Modes(progress)),
     }
-    let first = Modes::start(g, source)?
-        .instruction(g)
-        .and_then(|menu| menu.choices.first())
-        .ok_or(INVALID)?;
-    resolve_mode(g, source, first.reward)
 }
 
 pub(super) fn modes(g: &mut Game, source: Uid) -> Result<()> {
     let progress = Modes::start(g, source)?;
     let menu = progress.instruction(g).ok_or(INVALID)?;
-    if matches!(menu.count, trace7_cards::modes::Count::PowerCycle(_)) {
+    if matches!(menu.count, trace7_cards::modes::Count::PowerCycle { .. }) {
         let power = g.piece(source).ok_or(INVALID)?.power;
         g.add_power(source, 1)?;
         if let Some(reward) = usize::try_from(power)
@@ -553,7 +556,7 @@ pub(super) fn options(g: &Game, pending: &Pending, out: &mut Vec<Action>) {
         Pending::InstallFromHeap { source, offer } => {
             let eligible = match offer {
                 HeapOffer::Encounter => heap_programs(g).any(|p| p.uid == *source),
-                HeapOffer::LoseClick => heap_installable(g, *source),
+                HeapOffer::SpendClick => heap_installable(g, *source),
                 HeapOffer::Install => reinstallable(g, *source),
             };
             if eligible {
@@ -645,11 +648,11 @@ pub(super) fn resume(g: &mut Game, pending: Pending, choice: &Choice) -> Result<
             install::from_pile(g, source, crate::Location::Discard)
         }
         (Pending::InstallFromHeap { source, offer }, Choice::Confirm(true))
-            if offer == HeapOffer::LoseClick && heap_installable(g, source)
+            if offer == HeapOffer::SpendClick && heap_installable(g, source)
                 || offer == HeapOffer::Install && reinstallable(g, source) =>
         {
-            if offer == HeapOffer::LoseClick {
-                g.lose_clicks(crate::Side::Runner, 1)?;
+            if offer == HeapOffer::SpendClick {
+                g.spend_instruction(crate::Side::Runner, 1)?;
             }
             install::from_pile(g, source, crate::Location::Discard)
         }

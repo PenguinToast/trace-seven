@@ -81,6 +81,9 @@ responsive('Repeated board actions', async ({ server, open, touch, choose, t }) 
   await move(runner, 'undo')
   await move(runner, (await view(runner)).actions.find(a => a.kind === 'run' && a.server === 'hq').key)
   await updated(r, before + 3)
+  // On short phones the encounter button can land under the previous
+  // rig tap. Start a separate gesture after the spill guard expires.
+  await r.waitForTimeout(500)
   await burst(r.locator('.runAbility'), touch, 3, 2)
   const end = await view(runner)
   assert.deepEqual([end.window, end.runner.clicks, end.runner.credits, end.rig[0].counters.power],

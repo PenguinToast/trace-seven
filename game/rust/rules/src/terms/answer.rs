@@ -284,7 +284,7 @@ impl Game {
                     && matches!(
                         self.runner_pending,
                         Some(Pending::InstallFromHeap {
-                            offer: crate::runner::HeapOffer::LoseClick,
+                            offer: crate::runner::HeapOffer::SpendClick,
                             ..
                         })
                     ) =>

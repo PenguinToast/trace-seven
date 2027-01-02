@@ -31,7 +31,7 @@ mod source;
 mod temporary;
 mod trade;
 pub use temporary::ProgramPrompt;
-pub(crate) use temporary::return_program;
+pub(crate) use temporary::{ProgramLease, return_program};
 pub(crate) use trade::TradeTerms;
 pub(crate) mod virus;
 pub(crate) use reactions::{
@@ -131,7 +131,55 @@ pub(crate) struct Departing {
     pub piece: crate::Piece,
 }
 
+/// No assignment (e.g. a preinstalled fixture) is distinct from a
+/// completed instruction whose target was absent or has since departed.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum IceMark {
+    Unassigned,
+    Spent,
+    Bound(Uid),
+}
+
 impl State {
+    pub(crate) fn ice_mark(&self, source: Uid) -> IceMark {
+        match self.marked_ice.iter().find(|(owner, _)| *owner == source) {
+            None => IceMark::Unassigned,
+            Some((_, None)) => IceMark::Spent,
+            Some((_, Some(uid))) => IceMark::Bound(*uid),
+        }
+    }
+
+    /// Only live relationships single out a copy. Detached effect
+    /// provenance (e.g. the sponsor of a removal) is not a permission.
+    pub(crate) fn distinguishes_copy(&self, uid: Uid) -> bool {
+        let turn = &self.turn_effects;
+        self.program_leases().any(|(target, lease)| {
+            target == uid || matches!(lease, ProgramLease::Return(source) if source == uid)
+        }) || self.run_responses.contains(&uid)
+            || self.designated.iter().any(|&(source, _)| source == uid)
+            || self.server_uses.iter().any(|&(source, ..)| source == uid)
+            || self.declarations.iter().any(|&(source, _)| source == uid)
+            || self.ice_mark(uid) != IceMark::Unassigned
+            || self.action_income.contains(&uid)
+            || self.required_trash == Some(uid)
+            || self.this_turn.gained_virus.contains(&uid)
+            || self.this_turn.equipped.contains(&uid)
+            || turn.assignments.iter().any(|a| a.source == uid)
+            || turn.chosen_breach.iter().any(|&(s, ..)| s == uid)
+            || turn.run_targets.iter().any(|&(s, _)| s == uid)
+            || turn.strength.iter().any(|&(s, _)| s == uid)
+            || turn.pumps.iter().any(|p| p.target == uid)
+            || turn.grip.iter().any(|&(s, _)| s == uid)
+            || turn.next_boost.is_some_and(|(_, target, _)| target == uid)
+            || turn
+                .next_main_access
+                .iter()
+                .any(|&(source, ..)| source == uid)
+            || turn.no_access.contains(&uid)
+            || turn.no_rez.contains(&uid)
+            || turn.extra_rez.iter().any(|&(target, ..)| target == uid)
+    }
+
     /// Forget turn-long permissions and restrictions for this installation.
     /// An obligation owned by another copy survives losing its source.
     pub(crate) fn forget_installation(&mut self, uid: Uid) {
@@ -305,7 +353,7 @@ pub struct State {
     #[serde(flatten)]
     pub(crate) installation: install::Terms,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub(crate) expiring_installs: Vec<Uid>,
+    expiring_installs: Vec<Uid>,
     /// A UI preselection is a hint, never authority to spend a program.
     pub program_target: Option<(Uid, Uid)>,
     /// Persistent program-install stop, independent of manual timing.
@@ -325,10 +373,11 @@ pub struct State {
     pub(crate) installed_resource: Option<u32>,
 }
 
-/// A discard trigger may impose a click loss or group same-print offers.
+/// A discard trigger may require spending a click or group same-print offers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum HeapOffer {
-    LoseClick,
+    #[serde(rename = "LoseClick")]
+    SpendClick,
     Encounter,
     Install,
 }
@@ -2384,7 +2433,7 @@ pub fn effect(g: &mut Game, uid: Uid, effect: RunnerEffect) -> Result<()> {
                     g,
                     Pending::InstallFromHeap {
                         source: uid,
-                        offer: HeapOffer::LoseClick,
+                        offer: HeapOffer::SpendClick,
                     },
                 )?;
             }

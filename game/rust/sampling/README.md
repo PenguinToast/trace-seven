@@ -227,6 +227,16 @@ A different grant, such as skipping discard at turn end, can change later
 play without changing the current offers. Those decisions are ineligible
 until the grant can be restored.
 
+Check what the *next* player can see and do. The Corp always sees its
+ice, even when only one copy is remembered by the Runner. The private
+[continuation](../rules/src/observation/simulation/turn.rs) carries that
+fact on the installation, the activation order of surviving subroutine
+grants and spent ice assignments. Rebind them by the deal's handles.
+Never infer the order of grants from attachment order, or treat a lost
+assignment as permission to use the program on any ice. These facts
+need no new public fields. A later rez, run or change of priority tests
+them even when today's offers are identical.
+
 Compare both players' visible facts, the full projected card trees and
 every typed offer after translating handles. A different price, prior
 count or grant fails the comparison even if the menu labels are unchanged.

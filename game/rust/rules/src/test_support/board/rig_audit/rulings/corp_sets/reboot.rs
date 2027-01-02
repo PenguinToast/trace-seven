@@ -293,7 +293,8 @@ fn usable(b: &Board, uid: Uid) -> bool {
 // rebootRunner:228
 #[test]
 fn the_sixth_central_access_repeats_one_selected_reward_then_stays_spent_on_hq() {
-    for i in 0..5 {
+    use trace7_cards::modes::Key::{CorpLoss, Draw, Gain, GainClick, TrashNextAccess};
+    for mode in [Gain, Draw, GainClick, CorpLoss, TrashNextAccess] {
         let mut b = desk();
         identity(&mut b, "reboot_the_horde_defiant_disenfrancistos");
         b.game.runner.identity.power = 5;
@@ -303,17 +304,17 @@ fn the_sixth_central_access_repeats_one_selected_reward_then_stays_spent_on_hq()
         top(&mut b, "diesel");
         start_run(&mut b, "rd");
         until(&mut b, &[], |b| b.game.actions().len() == 5);
-        b.choose_index(i, None);
+        exact(&mut b, Action::Runner(crate::runner::Choice::Mode(mode)));
         complete(&mut b, &[]);
-        assert_eq!(b.game.runner.credits, 30 + 2 * i16::from(i == 0));
+        assert_eq!(b.game.runner.credits, 30 + 2 * i16::from(mode == Gain));
         assert_eq!(
             b.game.runner.hand.len(),
-            1 + usize::from(i == 1) - usize::from(i == 2)
+            1 + usize::from(mode == Draw) - usize::from(mode == GainClick)
         );
-        assert_eq!(b.game.runner.clicks, 4 + u8::from(i == 2));
-        assert_eq!(b.game.corp.credits, 30 - i16::from(i == 3));
-        assert_eq!(has(&b.game.corp.discard, target), i == 4);
-        assert_eq!(has(&b.game.corp.deck, target), i != 4);
+        assert_eq!(b.game.runner.clicks, 4 + u8::from(mode == GainClick));
+        assert_eq!(b.game.corp.credits, 30 - i16::from(mode == CorpLoss));
+        assert_eq!(has(&b.game.corp.discard, target), mode == TrashNextAccess);
+        assert_eq!(has(&b.game.corp.deck, target), mode != TrashNextAccess);
         assert_eq!(b.game.runner.identity.power, 0);
         attack(&mut b, "hq", &[]);
         assert_eq!(b.game.runner.identity.power, 0);

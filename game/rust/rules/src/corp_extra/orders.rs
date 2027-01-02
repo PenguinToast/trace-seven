@@ -1620,7 +1620,7 @@ pub(super) fn apply(
         }
         (SwapIce(cost), Some(Select(other))) => {
             if let Some(clicks) = cost {
-                g.spend(Corp, clicks)?;
+                g.spend_instruction(Corp, clicks)?;
             }
             crate::runner::swap_ice(g, crate::Side::Corp, source, other)?;
         }

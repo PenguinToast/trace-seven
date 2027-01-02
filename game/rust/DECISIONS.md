@@ -664,6 +664,7 @@ choice into another decision.
 | Decision | Identity and owner | Reordering check |
 | --- | --- | --- |
 | Direct, prepared, queued or early response | The acting seat authorizes one offer. A future action must still match when its own window opens. | Changing the cost, effect, seat or parent invalidates the shortcut. Sorting buttons leaves it usable. |
+| Repeated board action | [Repeat terms](rules/src/terms/repeat.rs) compare the same activation, installation, price, consent and timing on a single branch. Only the acting menu gets an opaque comparison value. | Require a unique match on each side of a one-move receipt, an undoable result and a new signed key. A new caption or smaller supply can leave the choice intact. A new encounter with the same ice stops the repeat. |
 | Ordered triggers and Collect | The rules bind each pending instruction. The seat sees a source and, for repeated instructions, a relative part among visible siblings. The server accepts ordered actions. | A repeated source needs distinct parts. Collect follows the payout subsequence of the reviewed order. Each binding is rechecked after an interruption. |
 | Smart and Archives | The pending group or breach supplies the order of equivalent choices. The requested tool takes priority among live quoted tools. | Moving a joint decline to the top cannot replace a single reaction. An unresolved choice still stops play. |
 | Lesson and puzzle | Match the action, copy, targets and terms. Guided identical hand copies use the first eligible hand slot. | Reverse the menu. Ambiguity between different activations must remain unresolved. |
@@ -673,6 +674,13 @@ Printed ability numbers, row order, positions in a deck or server and
 explicit player order carry meaning. Moving the top card of R&D changes
 an access. Moving its button does not. Even a singleton needs a rule or
 a player policy authorizing automatic selection.
+
+[Mode declarations](cards/src/modes.rs) separate the reward from its
+display position. A threshold names the automatic reward. A power
+cycle names its progression. A player who already selected one reward
+retains that key through an interruption. The [permutation checks](cards/src/modes/permutations.rs)
+exercise the declarations in every display order, including the
+remaining rewards and both sides of an automatic threshold.
 
 One offer takes at most one selection. In a [MovePlan](../types.ts) the
 field itself identifies the selection. For example, `{}` supplies no

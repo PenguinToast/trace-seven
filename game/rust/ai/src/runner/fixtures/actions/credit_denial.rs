@@ -83,6 +83,27 @@ fn replace_an_empty_archives_visit_with_a_discounted_heap_install() {
     assert_eq!(p.game.runner.tags, 1);
 }
 
+#[test]
+fn privileged_access_prices_a_program_only_at_threat_three() {
+    let p = position(
+        json!({
+            "clicks":2,
+            "runner":{"credits":8,"hand":["privileged_access","mimic","mimic"],"discard":["cleaver"]},
+            "servers":[{"id":"hq","ice":[{"id":"ice_wall","rezzed":true}]}]
+        }),
+        &[("hedge_fund", 8)],
+    );
+    let source = id("privileged_access").unwrap();
+    let mut v = p.observe();
+    for (runner, corp, useful) in [(2, 2, false), (3, 2, true), (2, 3, true)] {
+        v.runner.points = runner;
+        v.corp.points = corp;
+        let seat = Seat::new(&v, &p.memory, p.context());
+        let bid = seat.tagged_recovery(source, 8, 1, 3).unwrap();
+        assert_eq!(bid > 0, useful, "{runner} / {corp}: {bid}");
+    }
+}
+
 // creditDenial:9
 #[test]
 fn a_viper_trace_draws_down_the_credits_that_siphon_could_take() {

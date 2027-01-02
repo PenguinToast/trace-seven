@@ -1,7 +1,7 @@
 import { cardPaymentMessage } from '../../engine/gameplayMessages.ts'
 import { breakCost } from '../../engine/breakPlan.ts'
 import { counter } from '../../engine/logMessages.ts'
-import { joinMessages, msg, named, type Message } from '../../engine/messages.ts'
+import { joinMessages, msg, type Message } from '../../engine/messages.ts'
 import type { Action, CounterCost } from '../../types.ts'
 
 export function trashesBreaker(a: Action) {
@@ -44,7 +44,9 @@ export function quotedBreak(a: Action, selected = 0): BreakQuoteDisplay {
   if (q?.otherCost) return { parts: [], price: msg('@legacy', q.otherCost) }
   const cost = q && breakCost(q, selected)
   const clicks = cost?.clicks
-  if (clicks) return { parts: [], price: named(clicks === 1 ? '{n} click' : '{n} clicks', { n: clicks }) }
+  // Bioroid quotes lose clicks per activation. Recalculate the total for
+  // the selected rows, leaving other actions' click prices untouched.
+  if (clicks) return { parts: [], price: msg(clicks === 1 ? 'Lose {0} click' : 'Lose {0} clicks', clicks) }
   const { counterBoost, breakCounter } = cost ?? a
   const boost = q ? q.boost : a.boostCredits ?? 0
   const total = cost?.credits ?? a.creditCost

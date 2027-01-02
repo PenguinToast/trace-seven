@@ -460,12 +460,11 @@ fn a_prevention_loss_is_part_of_the_branch_even_without_a_click_price() {
         .iter()
         .position(|a| *a == Action::Answer(true))
         .unwrap();
-    let chosen = menu.record(index).unwrap();
-    assert_eq!(chosen.clicks, Some(3));
-    let mut corrected = read(json!(chosen));
-    corrected.clicks = None;
-    corrected.variant = None;
-    menu.bind_subject(&mut corrected, index).unwrap();
+    let corrected = menu.record(index).unwrap();
+    assert_eq!(corrected.clicks, None);
+    let mut chosen = read(json!(corrected));
+    chosen.clicks = Some(3);
+    menu.bind_subject(&mut chosen, index).unwrap();
     assert_ne!(corrected.variant, chosen.variant);
     assert!(corrected.variant.is_some());
     for step in [&chosen, &corrected] {
@@ -524,12 +523,16 @@ fn a_selected_purchase_binds_its_exact_price_even_when_the_sale_is_free() {
         let pick = Action::CorpChoice(CorpChoice::Amount(n));
         let index = menu.actions().iter().position(|a| *a == pick).unwrap();
         assert_eq!(game.trusted_game().selected_price(&pick), (Some(n), None));
-        let old = menu.record(index).unwrap();
-        assert_eq!(old.credits, None);
-        let mut step = read(json!(old));
-        step.credits = Some(n);
-        step.variant = None;
-        menu.bind_subject(&mut step, index).unwrap();
+        let step = menu.record(index).unwrap();
+        assert_eq!(step.credits, Some(n));
+        let mut stale = Menu::new(&game, Corp).unwrap();
+        stale.seat.offers[index].credit_cost = 9;
+        stale.seat.offers[index].click_cost = 9;
+        stale.seat.offers[index].amount = Some(9);
+        assert_eq!(json!(stale.record(index).unwrap()), json!(step));
+        let mut old = read(json!(step));
+        old.credits = None;
+        menu.bind_subject(&mut old, index).unwrap();
         assert_ne!(step.variant, old.variant);
         for quoted in [&old, &step] {
             let mut saved = restore(&game);
@@ -617,7 +620,7 @@ fn tempus_keeps_its_signed_answer_and_restores_both_encodings_of_the_loss() {
     let r = &damaged.trusted_game().runner;
     assert_eq!((r.clicks, r.core), (2, 1));
     let recorded = menu.record(index).unwrap();
-    assert_eq!(recorded.clicks, Some(2));
+    assert_eq!(recorded.clicks, None);
     for clicks in [Some(2), None] {
         let mut command = read(json!(recorded));
         command.clicks = clicks;
@@ -671,7 +674,7 @@ fn a_troll_trace_loses_the_click_before_returning_to_the_same_encounter() {
         assert_eq!(g.runner.clicks, 2);
         assert_eq!(g.selected_price(&lose), (None, None));
         let recorded = menu.record(i).unwrap();
-        assert_eq!(recorded.clicks, Some(1));
+        assert_eq!(recorded.clicks, None);
         let ice = g.run.as_ref().unwrap().ice;
         for clicks in [Some(1), None] {
             let mut command = read(json!(recorded));

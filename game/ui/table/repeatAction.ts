@@ -6,10 +6,10 @@ import type { Action, Face, View } from '../../types.ts'
 import { corpShortcut } from './board.ts'
 import { quickAbility } from './cardIntent.ts'
 
-// Keys belong to a single decision. Match the copy, mode and complete
-// public quote, then use only the replacement decision's own key.
+// A key authorizes one move. Only the rules can tell whether an offer in
+// another decision belongs to the same installation and rules step.
 export function sameOffer(a: Action, b: Action) {
-  return a === b || (a.kind === b.kind && a.card === b.card && sameJSON({ ...a, key: b.key }, b))
+  return a === b || (!!a.repeatKey && a.repeatKey === b.repeatKey && a.kind === b.kind && a.card === b.card)
 }
 
 // Advancing the opponent's presentation can never authorize a game move.
@@ -128,7 +128,15 @@ export function nextInspection(from: Snapshot, a: Action, to: Snapshot) {
 
 export function nextRepeat(from: Snapshot, action: Action, to: Snapshot) {
   const v = to.view
-  if (!to.undo || !sameWindow(from, to) || v[v.side].clicks !== from.view[v.side].clicks - clicks(action)) return
-  const next = v.actions.find(a => sameOffer(action, a))
-  return next && canBuffer(v, next) ? next : undefined
+  if (!action.repeatKey || !to.undo || !sameWindow(from, to) ||
+      v[v.side].clicks !== from.view[v.side].clicks - clicks(action)) return
+  // Neither menu may be ambiguous, even when one of the matching controls
+  // happens to be hidden or secondary.
+  const unique = (view: View) => {
+    const candidates = view.actions.filter(a => a.repeatKey === action.repeatKey)
+    return candidates.length === 1 ? candidates[0] : undefined
+  }
+  if (unique(from.view) !== action) return
+  const next = unique(v)
+  return next && next.key !== action.key && sameOffer(action, next) && canBuffer(v, next) ? next : undefined
 }

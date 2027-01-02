@@ -51,6 +51,13 @@ fn tempus_allows_voluntary_core_damage_with_four_clicks() {
     let root = hand(&mut b, "tempus");
     run::access_random_hq(&mut b.game).unwrap();
     b.game.settle().unwrap();
+    question(&mut b, root);
+    let mut paid = b.reopen();
+    assert_eq!(paid.game.selected_price(&Answer(true)).1, None);
+    assert_eq!(paid.game.selected_price(&Answer(false)).1, None);
+    explicit(&mut paid, Answer(true));
+    assert_eq!((paid.game.runner.clicks, paid.game.runner.core), (2, 0));
+    assert_eq!(reply_clicks(&paid.game), [(-2, false)]);
     answer(&mut b, root, false);
     finish(&mut b);
     assert!(has(&b.game.runner.discard, grip));
@@ -71,6 +78,12 @@ fn tori_hanzo_gets_only_one_replacement_chance_even_after_declining() {
         b.game.settle().unwrap();
         if n == 2 {
             assert_eq!(b.game.side, Corp);
+            assert_eq!(b.game.selected_price(&Answer(true)), (Some(2), None));
+            assert_eq!(b.game.selected_price(&Answer(false)), (None, None));
+            let mut paid = b.reopen();
+            explicit(&mut paid, Answer(true));
+            assert_eq!(paid.game.corp.credits, 28);
+            assert_eq!(paid.game.runner.core, 1);
             explicit(&mut b, Answer(false));
         }
         assert!(b.game.run.is_some());
@@ -206,6 +219,21 @@ fn sysops_can_stay_then_move_without_advancing_the_new_ice() {
     }
 }
 
+fn reply_clicks(g: &crate::Game) -> Vec<(i16, bool)> {
+    g.activity()
+        .events
+        .iter()
+        .filter_map(|e| match e.fact {
+            crate::Occurrence::Clicks {
+                side: Runner,
+                amount,
+                spent,
+            } => Some((amount, spent)),
+            _ => None,
+        })
+        .collect()
+}
+
 #[test]
 fn hendrik_costs_two_whether_the_runner_loses_clicks_or_suffers_core_damage() {
     for prevent in [true, false] {
@@ -214,8 +242,14 @@ fn hendrik_costs_two_whether_the_runner_loses_clicks_or_suffers_core_damage() {
         let grip = hand(&mut b, "diesel");
         run::access_root(&mut b.game, root).unwrap();
         b.game.settle().unwrap();
+        assert_eq!(b.game.selected_price(&Answer(true)).0, Some(2));
         answer(&mut b, root, true);
-        answer(&mut b, root, prevent);
+        assert_eq!(b.game.selected_price(&Answer(true)).1, None);
+        explicit(&mut b, Answer(prevent));
+        assert_eq!(
+            reply_clicks(&b.game),
+            if prevent { vec![(-4, false)] } else { vec![] }
+        );
         let r = &b.game.runner;
         assert_eq!(b.game.corp.credits, 28);
         assert_eq!(r.clicks, if prevent { 0 } else { 4 });

@@ -924,7 +924,7 @@ pub(in crate::view) fn runner_choice(g: &Game, a: &Choice) -> Value {
             }
             if let Some(Pending::InstallFromHeap {
                 source,
-                offer: HeapOffer::LoseClick,
+                offer: HeapOffer::SpendClick,
             }) = &g.runner_pending
                 && let Some(p) = g.piece(*source)
             {
@@ -1032,7 +1032,7 @@ impl Board<'_> {
             }
             Pending::InstallFromHeap {
                 source,
-                offer: HeapOffer::LoseClick,
+                offer: HeapOffer::SpendClick,
             } => {
                 let Some(p) = g.piece(*source) else { return };
                 (nested("Install {0} from the heap?", printed(p.id)), Some(p))
