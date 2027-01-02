@@ -7,7 +7,7 @@ use crate::native::spans::Span;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio_postgres::{GenericClient, Transaction, types::Json};
-const PAGE: usize = 30;
+pub(super) const PAGE: usize = 30;
 
 #[track_caller]
 pub(super) fn database(error: tokio_postgres::Error) -> String {
@@ -220,7 +220,44 @@ impl Match {
 /// Never serialize this row. The opponent id is a lookup key only.
 pub(super) struct Entry {
     pub brief: Value,
-    pub opponent: String,
+    opponent: String,
+    pending_raid: Option<Box<Match>>,
+}
+
+impl Entry {
+    pub(super) fn projected(brief: Value, opponent: String) -> Self {
+        Self {
+            brief,
+            opponent,
+            pending_raid: None,
+        }
+    }
+
+    fn is_heist(&self) -> bool {
+        self.pending_raid.is_some() || self.brief["heist"].is_object()
+    }
+
+    // A job's public details require its signed result or a restored position.
+    // Page boundaries and lobby milestones only need to know it is a job.
+    async fn project(&mut self, db: &(impl GenericClient + Sync)) -> Result<()> {
+        if let Some(m) = self.pending_raid.take() {
+            let route = m.attempt(db).await?;
+            m.project_heist(&mut self.brief, &route);
+        }
+        Ok(())
+    }
+}
+
+async fn briefs(
+    db: &(impl GenericClient + Sync),
+    entries: impl IntoIterator<Item = Entry>,
+) -> Result<Vec<Value>> {
+    let mut out = Vec::new();
+    for mut entry in entries {
+        entry.project(db).await?;
+        out.push(entry.brief);
+    }
+    Ok(out)
 }
 
 async fn games(
@@ -247,16 +284,13 @@ async fn games(
         m.check_result()?;
         m.resume_solo_level(time);
         let mut b = m.brief(side);
-        if m.is_heist() && side == super::Side::Runner {
-            let route = m.attempt(db).await?;
-            m.project_heist(&mut b, &route);
-        }
         if !m.active(time) {
             b["openExpired"] = true.into();
         }
         out.push(Entry {
             brief: b,
             opponent: m.owner(side.other()).into(),
+            pending_raid: (m.is_heist() && side == super::Side::Runner).then(|| Box::new(m)),
         });
     }
     for mut entry in super::legacy::games(db, owner, through, completed).await? {
@@ -288,7 +322,8 @@ pub(in crate::native) async fn lobby(
     owner: &str,
 ) -> Result<Vec<Value>> {
     let at = now();
-    Ok(lobby::select(games(db, owner, at, true).await?, at))
+    let selected = lobby::select(games(db, owner, at, true).await?, at);
+    briefs(db, selected).await
 }
 
 pub(super) async fn listing(
@@ -301,26 +336,26 @@ pub(super) async fn listing(
         let run = crate::native::commands::identifier(&p["runId"]).ok_or(INVALID)?;
         let chapter = p["chapter"].as_u64().ok_or(INVALID)?;
         crate::native::rooms::campaign::chapter(chapter, &Value::Null).ok_or(INVALID)?;
-        return Ok(games(tx, owner, now(), true)
-            .await?
-            .into_iter()
-            .map(|e| e.brief)
-            .find(|b| {
-                b["room"].is_null()
-                    && b["openExpired"] != true
-                    && b["campaign"] == "second-shift"
-                    && b["runId"] == run
-                    && b["chapter"] == chapter
-            })
-            .unwrap_or(Value::Null));
+        let attempt = games(tx, owner, now(), true).await?.into_iter().find(|e| {
+            let b = &e.brief;
+            b["room"].is_null()
+                && b["openExpired"] != true
+                && b["campaign"] == "second-shift"
+                && b["runId"] == run
+                && b["chapter"] == chapter
+        });
+        let Some(mut entry) = attempt else {
+            return Ok(Value::Null);
+        };
+        entry.project(tx).await?;
+        return Ok(entry.brief);
     }
     if op == "openMatches" {
-        return Ok(games(tx, owner, now(), false)
+        let open = games(tx, owner, now(), false)
             .await?
             .into_iter()
-            .map(|e| e.brief)
-            .filter(|b| b["winner"].is_null() && b["openExpired"] != true)
-            .collect());
+            .filter(|e| e.brief["winner"].is_null() && e.brief["openExpired"] != true);
+        return Ok(Value::Array(briefs(tx, open).await?));
     }
     let query = search::normalize(
         p["query"]
@@ -340,7 +375,12 @@ pub(super) async fn listing(
     let as_of = as_of.min(now());
     let mut counts = [0usize; 4];
     let mut hits = Vec::new();
-    for entry in games(tx, owner, as_of, true).await? {
+    for mut entry in games(tx, owner, as_of, true).await? {
+        // Text search includes the visible job name and abandonment status.
+        // Exact result counts need those labels even outside the requested page.
+        if !query.is_empty() {
+            entry.project(tx).await?;
+        }
         let b = &entry.brief;
         // Current puzzle attempts belong to their puzzle, not the archive.
         // Expired attempts remain accessible under the expired filter.
@@ -375,7 +415,7 @@ pub(super) async fn listing(
         .map(|e| (e.opponent.as_str(), &mut e.brief["opponent"]))
         .collect();
     crate::native::rooms::resolve_links(tx, seats).await?;
-    let results: Vec<_> = results.into_iter().map(|e| e.brief).collect();
+    let results = briefs(tx, results).await?;
     Ok(json!({"counts":counts,"page":page,"asOf":as_of,"games":results}))
 }
 

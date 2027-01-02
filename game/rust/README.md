@@ -325,6 +325,12 @@ including changes made while a replica is delayed.
   current rules. If an authenticated pending decision can no longer be
   resolved, only the owner can view the paused raid and concede. The server
   still rejects damaged frames and invalid signatures.
+  The [lobby](server/src/native/matches/store/lobby.rs) selects games from
+  seat metadata before restoring Heist jobs. It keeps the latest job even
+  beyond the first history page. [Listings](server/src/native/matches/store.rs)
+  verify the signed result or position for each job they show. A text search
+  also checks jobs outside the page because visible job names and abandonment
+  affect matches and counts.
 * Two local Rust processes can share a PostgreSQL database. They coordinate
   room membership, table revisions, retries, reconnects and revocations.
   The [replica check](checkReplicas.mjs) exercises races over real sockets,

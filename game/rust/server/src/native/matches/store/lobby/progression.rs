@@ -12,12 +12,9 @@ fn lobby(games: &[Value]) -> Vec<Value> {
     let entries = games
         .iter()
         .cloned()
-        .map(|brief| Entry {
-            brief,
-            opponent: String::new(),
-        })
+        .map(|brief| Entry::projected(brief, String::new()))
         .collect();
-    select(entries, 10)
+    select(entries, 10).into_iter().map(|e| e.brief).collect()
 }
 fn first_page(fields: Value) -> Vec<Value> {
     (0..PAGE)

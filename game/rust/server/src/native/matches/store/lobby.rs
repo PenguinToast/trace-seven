@@ -2,6 +2,7 @@
 //! ongoing games, and evidence needed by the home screen and progression.
 use super::{Entry, PAGE};
 use crate::native::rooms::course;
+#[cfg(test)]
 use serde_json::Value;
 use std::collections::HashSet;
 
@@ -17,10 +18,11 @@ struct Progress {
 }
 
 impl Progress {
-    fn retain(&mut self, g: &Value, now: u64) -> bool {
-        if !g["heist"].is_null() {
+    fn retain(&mut self, entry: &Entry, now: u64) -> bool {
+        if entry.is_heist() {
             return !std::mem::replace(&mut self.heist, true);
         }
+        let g = &entry.brief;
         if let Some(puzzle) = g["puzzle"].as_str() {
             let attempt = self.attempts.insert(puzzle.into());
             let solve = g["solved"] == true && self.solves.insert(puzzle.into());
@@ -55,24 +57,24 @@ impl Progress {
     }
 }
 
-pub(super) fn select(games: Vec<Entry>, now: u64) -> Vec<Value> {
+pub(super) fn select(games: Vec<Entry>, now: u64) -> Vec<Entry> {
     let mut seen = Progress::default();
     // Only the latest job anchors an abandoned attempt. Never revive an
     // older completed prep when a later entry expires.
     let mut heist_seen = false;
     games
         .into_iter()
-        .map(|e| e.brief)
-        .filter(|g| {
-            let latest = g["heist"].is_object() && !std::mem::replace(&mut heist_seen, true);
+        .filter(|entry| {
+            let g = &entry.brief;
+            let latest = entry.is_heist() && !std::mem::replace(&mut heist_seen, true);
             g["openExpired"] != true || latest || (g["puzzle"].is_string() && g["solved"] == true)
         })
         .enumerate()
-        .filter_map(|(i, g)| {
+        .filter_map(|(i, entry)| {
             // Observe the whole first page before deciding which older games
             // still add evidence. A game can complete a lesson and be a win.
-            let milestone = seen.retain(&g, now);
-            (i < PAGE || g["winner"].is_null() || milestone).then_some(g)
+            let milestone = seen.retain(&entry, now);
+            (i < PAGE || entry.brief["winner"].is_null() || milestone).then_some(entry)
         })
         .collect()
 }
@@ -80,10 +82,7 @@ pub(super) fn select(games: Vec<Entry>, now: u64) -> Vec<Value> {
 #[test]
 fn an_expired_solo_does_not_mask_a_playable_rematch_or_older_course_progress() {
     use serde_json::json;
-    let row = |brief| Entry {
-        brief,
-        opponent: String::new(),
-    };
+    let row = |brief| Entry::projected(brief, String::new());
     let mut games = (0..PAGE)
         .map(|_| row(json!({"room":"table","side":"corp","winner":"runner"})))
         .collect::<Vec<_>>();
@@ -98,7 +97,7 @@ fn an_expired_solo_does_not_mask_a_playable_rematch_or_older_course_progress() {
     let lobby = select(games, 100);
     let remaining: Vec<_> = lobby[PAGE..]
         .iter()
-        .map(|g| g["id"].as_str().unwrap())
+        .map(|g| g.brief["id"].as_str().unwrap())
         .collect();
     assert_eq!(remaining, ["last", "lesson", "offer"]);
 }

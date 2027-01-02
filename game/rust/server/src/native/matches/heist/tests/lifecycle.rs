@@ -37,6 +37,69 @@ fn check_restart(fresh: &Stage, warehouse: &Stage) {
 
 #[tokio::test]
 #[ignore = "requires checkout-local PostgreSQL"]
+async fn only_listed_jobs_and_searchable_labels_require_the_signed_raid() {
+    testdb::isolated(|mut db| async move {
+        registered(&db).await;
+        let (first, request) = prep(&mut db, OWNER).await;
+        let id = start(&mut db, OWNER, request).await.unwrap();
+        let lab = Stage::concede(&mut db, OWNER, &id).await;
+
+        // Put both completed jobs beyond page one. The lobby still needs the
+        // latest job, and a text search can still match the earlier one.
+        let recent = json!({
+            "title":"Result","at":now(),"winner":"runner","replayExpired":true,
+            "revision":1,"branch":0,"head":-1,"seed":"","score":{},
+            "seats":{"corp":{"owner":OWNER,"name":"Member","account":true},
+                     "runner":{"owner":"AI","name":"AI","account":false}}
+        });
+        db.execute(
+            "INSERT INTO native_matches(id,data,owners,updated)
+             SELECT id,$1::jsonb || jsonb_build_object('id',id),ARRAY[$2::text],0
+             FROM (SELECT 'recent-' || n AS id FROM generate_series(1,$3::int) n) recent",
+            &[&recent, &OWNER, &(store::PAGE as i32)],
+        )
+        .await
+        .unwrap();
+        let older = json!({"query":"","page":1,"status":0});
+        let page = command(&mut db, OWNER, "matchHistory", older.clone())
+            .await
+            .unwrap();
+        assert_eq!(page["games"][0]["heist"], lab.brief()["heist"]);
+        assert_eq!(page["games"][1]["heist"], first.brief()["heist"]);
+        let found = history(&mut db, "warehouse").await;
+        assert_eq!(found["counts"][0], 1);
+        assert_eq!(found["games"][0]["id"], first.m.id);
+
+        // An unreadable old job must not block an unrelated board update.
+        // Directly listing it or searching its labels still fails closed.
+        db.execute("DELETE FROM native_steps WHERE id=$1", &[&first.m.id])
+            .await
+            .unwrap();
+        let lobby = store::lobby(&db, OWNER).await.unwrap();
+        assert_eq!(lobby.len(), store::PAGE + 1);
+        assert_eq!(latest(&lobby, &id)["heist"], lab.brief()["heist"]);
+        assert_eq!(history(&mut db, "").await["counts"][0], store::PAGE + 2);
+        assert_eq!(
+            command(&mut db, OWNER, "openMatches", json!({}))
+                .await
+                .unwrap(),
+            json!([])
+        );
+        denied(&mut db, OWNER, "matchHistory", older, ARCHIVE).await;
+        denied(
+            &mut db,
+            OWNER,
+            "matchHistory",
+            json!({"query":"warehouse","page":0,"status":0}),
+            ARCHIVE,
+        )
+        .await;
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "requires checkout-local PostgreSQL"]
 async fn a_late_revision_may_retire_the_same_branch_but_never_the_next_attempt() {
     testdb::isolated(retire_latest).await;
 }

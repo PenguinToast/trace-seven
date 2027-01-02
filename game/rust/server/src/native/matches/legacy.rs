@@ -179,10 +179,10 @@ pub(super) async fn games(
     for row in rows {
         if let Some(Recording { brief: b, .. }) = recording(&row, owner, at as i64)? {
             let seat = if b["side"] == "corp" { "r" } else { "c" };
-            games.push(super::store::Entry {
-                brief: b,
-                opponent: row.try_get(seat).map_err(database)?,
-            });
+            games.push(super::store::Entry::projected(
+                b,
+                row.try_get(seat).map_err(database)?,
+            ));
         }
     }
     Ok(games)
