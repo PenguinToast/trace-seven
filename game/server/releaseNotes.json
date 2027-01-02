@@ -3170,5 +3170,12 @@
       "The Corp now wins immediately if it has enough agenda points when The Black File loses its abilities.",
       "In the puzzle editor, you can now put programs on NetChip and ice on Awakening Center."
     ]
+  },
+  {
+    "id": "end-of-turn-flatline",
+    "title": "End-of-turn flatline",
+    "changes": [
+      "If the Runner ends their turn with a maximum hand size below zero, they now flatline without being asked to discard."
+    ]
   }
 ]

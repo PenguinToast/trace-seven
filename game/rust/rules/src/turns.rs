@@ -9,6 +9,13 @@ pub use decision::Snapshot as DecisionSnapshot;
 pub use decision::{DecisionMode, DecisionPoint, Selection as DecisionSelection};
 pub use facts::{LastRunnerTurn, TurnEffects, TurnFacts};
 
+enum DiscardStep {
+    Skip,
+    Flatline(i16),
+    Choose(usize),
+    Finish,
+}
+
 pub(crate) enum Batch {
     Single,
     ImplicitPass,
@@ -925,6 +932,40 @@ impl Game {
             .filter(|p| !self.selected.contains(&p.uid))
     }
 
+    // Use the same decision for a bundled End turn and the actual discard
+    // step. A negative Grip limit ends the game before any cards move.
+    fn turn_discard(&self) -> DiscardStep {
+        if self.turn_effects.skip_discard {
+            return DiscardStep::Skip;
+        }
+        let limit = match self.active {
+            Corp => self.hand_limit(Corp),
+            Runner => match runner::grip_limit(self) {
+                n if n < 0 => return DiscardStep::Flatline(n),
+                n => n as usize,
+            },
+        };
+        let hand = self.player(self.active).hand.len();
+        match hand.saturating_sub(limit + self.selected.len()) {
+            0 => DiscardStep::Finish,
+            remaining => DiscardStep::Choose(remaining),
+        }
+    }
+
+    pub fn discard_count(&self, action: &Action) -> Option<usize> {
+        if !matches!(action, Action::Discard(_) | Action::EndTurn) {
+            return None;
+        }
+        let DiscardStep::Choose(count) = self.turn_discard() else {
+            return None;
+        };
+        // Wait for any action-phase-end effects before quoting this hand.
+        if *action == Action::EndTurn && self.has_end_action_observer() {
+            return None;
+        }
+        Some(count)
+    }
+
     // Bind the signed first choice and all further handles against the same hand.
     // Provisional selections stay in hand until the complete ordered group commits.
     pub fn check_discards(&self, action: &Action, ids: &[String]) -> Result<Vec<Uid>> {
@@ -998,21 +1039,16 @@ impl Game {
 
     pub(crate) fn discard_step(&mut self) -> Result<()> {
         self.start_interrupted = false;
-        let side = self.active;
-        if self.turn_effects.skip_discard {
-            self.phase = Phase::End;
-            return Ok(());
+        match self.turn_discard() {
+            DiscardStep::Skip => self.phase = Phase::End,
+            DiscardStep::Flatline(limit) => self.fatal_hand_size(limit),
+            DiscardStep::Choose(_) => self.phase = Phase::Discard,
+            DiscardStep::Finish => {
+                self.phase = Phase::End;
+                self.discard_selected(self.active)?;
+            }
         }
-        if side == Runner && runner::grip_limit(self) < 0 {
-            self.fatal_hand_size(runner::grip_limit(self));
-            return Ok(());
-        }
-        if self.player(side).hand.len() > self.hand_limit(side) + self.selected.len() {
-            self.phase = Phase::Discard;
-            return Ok(());
-        }
-        self.phase = Phase::End;
-        self.discard_selected(side)
+        Ok(())
     }
 
     /// All cards leave the hand together. Reactions to discard run only

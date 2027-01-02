@@ -102,6 +102,34 @@ fn an_ordered_discard_rejects_incomplete_and_duplicate_handles_and_protects_the_
 }
 
 #[test]
+fn only_a_zero_grip_limit_offers_the_whole_hand_before_ending_the_turn() {
+    for damage in [5, 6] {
+        let mut t = open(Runner, json!([]), json!([]), damage);
+        let g = t.game.trusted_game();
+        let ids: Vec<_> = g.runner.hand.iter().map(|p| g.handle(p)).collect();
+        let end = Action::EndTurn;
+        let offer = view::action(g, &end);
+        if damage == 5 {
+            assert_eq!(offer["discardCount"], ids.len());
+            confirm(&mut t, end, &ids);
+            let g = t.game.trusted_game();
+            assert!(g.winner.is_none());
+            assert!(g.runner.hand.is_empty());
+            assert_eq!(g.runner.discard.len(), ids.len());
+        } else {
+            assert!(offer.get("discardCount").is_none());
+            reject(&mut t, &end, &ids);
+            t.apply(end);
+            let g = t.game.trusted_game();
+            assert_eq!(g.winner, Some(Corp));
+            assert_eq!(g.reason.as_deref(), Some("flatline"));
+            assert_eq!(g.runner.hand.len(), ids.len());
+            assert!(g.runner.discard.is_empty());
+        }
+    }
+}
+
+#[test]
 fn a_phase_end_install_must_finish_before_the_reduced_discard_is_quoted() {
     let mut t = open(
         Corp,

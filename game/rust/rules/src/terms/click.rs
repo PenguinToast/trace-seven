@@ -175,29 +175,6 @@ impl Game {
         (notes.commitment.is_none() || quote.servers.is_empty()).then_some(quote)
     }
 
-    pub fn discard_count(&self, action: &Action) -> Option<usize> {
-        if !matches!(action, Action::Discard(_) | Action::EndTurn) {
-            return None;
-        }
-        let count = self
-            .player(self.side)
-            .hand
-            .len()
-            .saturating_sub(self.hand_limit(self.side) + self.selected.len());
-        match action {
-            Action::Discard(_) => Some(count),
-            // An action-phase-end trigger can still change the hand or limit.
-            Action::EndTurn
-                if count > 0
-                    && !self.turn_effects.skip_discard
-                    && !self.has_end_action_observer() =>
-            {
-                Some(count)
-            }
-            _ => None,
-        }
-    }
-
     pub fn install_destination(&self, p: &Piece) -> Option<Uid> {
         match self.prompt?.effect {
             Effect::Corp(CorpEffect::Orders(Orders::DestinationFor { source, .. }))

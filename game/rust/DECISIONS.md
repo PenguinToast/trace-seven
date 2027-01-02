@@ -699,6 +699,13 @@ each pick.
 
 ### The meaning of a selection
 
+[End-turn discards](rules/src/turns.rs) use the same discard step for the
+offer and the move. Only a step that needs a selection can ask the player
+to mark cards. Wait for action-phase-end effects before quoting the count.
+At a maximum hand size of zero the Runner discards the entire grip. Below
+zero the Runner flatlines as the step begins, with the grip intact. A
+skipped discard step does neither.
+
 [Selected prices](rules/src/terms/offer.rs) cover the amounts the player
 authorizes in this decision. Zero credits and one click are real values.
 A run event can still lead to a separate server choice and then a toll.
