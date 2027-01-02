@@ -829,6 +829,14 @@ the branch together, including the quantity lost. Deploy support for
 both price encodings before changing what the recorder writes so a
 rollback can still read solutions made during the rollout.
 
+A trace can offer a choice between losing clicks and another penalty.
+Tempus and Troll require enough clicks to resolve that alternative.
+A loss can trigger a refund. It does not count toward the first spend.
+The legacy Tempus signature and Troll encounter command still use their
+original encodings. Reconstruct the exact printed alternative from
+the [answer](rules/src/terms/offer.rs) or the [trace](cards/src/trace.rs).
+The spelling of the command cannot decide which debit to apply.
+
 An [instruction](rules/src/terms/offer.rs) has one set of operands.
 Live offers bind the actual copies. A [portable solution](server/src/native/matches/puzzles/solution/menu/identity.rs)
 uses the acting seat's visible locations for those operands, including

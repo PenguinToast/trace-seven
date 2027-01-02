@@ -297,7 +297,11 @@ impl Replacement {
     }
 
     pub fn cost(&self) -> i16 {
-        (self.undiscounted() - self.allowance.unwrap_or_default()).max(self.minimum)
+        self.cost_with_allowance(self.allowance.unwrap_or_default())
+    }
+
+    pub(crate) fn cost_with_allowance(&self, allowance: i16) -> i16 {
+        (self.undiscounted() - allowance).max(self.minimum)
     }
 
     fn alternatives<'a>(&'a self, g: &'a Game) -> Result<impl Iterator<Item = &'a Piece>> {

@@ -532,7 +532,7 @@ impl Game {
             payment,
             review,
             mode,
-            self.answer_branch(action)
+            self.signed_answer_branch(action)
                 .map(|branch| branch.contract(self.side)),
             (self.order_binding(action), trigger),
             reward,
@@ -679,6 +679,31 @@ impl Game {
             return None;
         };
         Some(if yes { choice.yes } else { choice.no })
+    }
+
+    /// The original Tempus key bound the printed choice to lose two clicks
+    /// using a price and an empty instruction. Reproduce only that exact
+    /// digest for live keys and old scripts. Never execute this encoding.
+    pub fn signed_answer_branch(&self, action: &Action) -> Option<Branch> {
+        let branch = self.answer_branch(action)?;
+        if matches!(action, Action::Answer(true))
+            && branch.is_free()
+            && matches!(
+                branch.instructions(),
+                Some([Effect::LoseClicks(crate::Side::Runner, 2)])
+            )
+            && let Some((source, crate::Event::Activated)) = self.answer_origin()
+            && let Some(card) = self.piece(source)
+            && self.ability_print(card).name() == "tempus"
+        {
+            return Some(
+                Branch::pass(branch.choice).paying(trace7_cards::behavior::Price {
+                    clicks: branch.click_loss(),
+                    ..Default::default()
+                }),
+            );
+        }
+        Some(branch)
     }
 
     fn offer_source(&self, action: &Action) -> Option<Uid> {

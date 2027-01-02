@@ -317,18 +317,18 @@ pub(crate) const fn toll_on_encounter<const BASE: i16>() -> Definition {
     Definition {
         trace: Some(
             const {
-                &Contest::new(
-                    BASE,
-                    Text::Separated(
-                        " / ",
-                        &Key("The Runner loses [click]."),
-                        &Key("End the run"),
-                    ),
-                    &[Effect::SpendOr {
-                        clicks: 1,
-                        penalty: Penalty::EndRun,
-                    }],
-                )
+                &Contest {
+                    on_success: Some(crate::trace::Consequence::LoseClicksOrEnd(1)),
+                    ..Contest::new(
+                        BASE,
+                        Text::Separated(
+                            " / ",
+                            &Key("The Runner loses [click]."),
+                            &Key("End the run"),
+                        ),
+                        &[],
+                    )
+                }
             },
         ),
         triggers: const {

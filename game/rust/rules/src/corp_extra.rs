@@ -426,7 +426,7 @@ pub(crate) fn pass_discount(g: &Game) -> Option<(&'static str, i16)> {
 
 /// A discounted rez still requires all additional costs. In particular the
 /// quote can disappear while the triggering ice's reactions are pending.
-fn discounted_rezzes(g: &Game) -> impl Iterator<Item = (Uid, i16)> + '_ {
+pub(crate) fn discounted_rezzes(g: &Game) -> impl Iterator<Item = (Uid, i16)> + '_ {
     let discount = pass_discount(g);
     g.corp_targets().filter_map(move |p| {
         let (kind, amount) = discount?;

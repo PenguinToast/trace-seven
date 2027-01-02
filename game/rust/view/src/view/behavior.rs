@@ -8,6 +8,17 @@ use trace7_cards::{
     },
 };
 
+pub(super) fn click_loss(n: u8) -> Message {
+    number(
+        if n == 1 {
+            "Lose {0} click"
+        } else {
+            "Lose {0} clicks"
+        },
+        n,
+    )
+}
+
 pub(super) fn question(
     g: &Game,
     uid: Uid,
@@ -264,14 +275,7 @@ pub(super) fn choice_answer(
             kind,
             amount,
         } => {
-            let cost = number(
-                if clicks == 1 {
-                    "Lose {0} click"
-                } else {
-                    "Lose {0} clicks"
-                },
-                clicks,
-            );
+            let cost = click_loss(clicks);
             let name = match kind {
                 Damage::Core => "core",
                 Damage::Meat => "meat",

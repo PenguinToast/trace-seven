@@ -295,7 +295,22 @@ impl Menu<'_> {
         let action = &self.actions()[i];
         let counters = self.seat.offers[i].counters_spent;
         let legacy = self.instruction_v1(step, i, counters)?;
-        let Some(answer) = g.answer_branch(action) else {
+        // A loss used to occupy the price field. Only that spelling
+        // reads the frozen branch used for earlier live signatures.
+        let answer = if step.clicks.is_some() {
+            g.signed_answer_branch(action)
+        } else {
+            g.answer_branch(action)
+        };
+        let Some(answer) = answer else {
+            // A trace consequence has no answer branch to bind its
+            // quantity. Keep the old quantity in the price on readback.
+            if let Action::Encounter(RunChoice::Spend(n)) = action
+                && step.clicks.is_none()
+                && g.encounter_click_loss(*n)
+            {
+                return selector(b"puzzle/encounter-loss/v1", (legacy, n));
+            }
             return Some(legacy);
         };
         if step.variant.as_ref() == Some(&legacy) {

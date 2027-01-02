@@ -548,3 +548,146 @@ fn a_selected_purchase_binds_its_exact_price_even_when_the_sale_is_free() {
         }
     }
 }
+
+#[test]
+fn tempus_keeps_its_signed_answer_and_restores_both_encodings_of_the_loss() {
+    use crate::native::{
+        KEY,
+        matches::{Match, board::SignedMenu, test_seats},
+    };
+    KEY.get_or_init(|| [42; 32]);
+    let table: Match = serde_json::from_value(json!({
+        "id":"loss","title":"test","seed":"test","at":10,
+        "revision":5,"branch":0,"head":5,"score":{},"seats":test_seats()
+    }))
+    .unwrap();
+    let mut game = ManualMatch::from_puzzle(&json!({
+        "id":"loss","side":"runner","clicks":3,"target":{"kind":"points"},
+        "corp":{"identity":NORMAL,"credits":5,"deck":["hedge_fund"]},
+        "runner":{"identity":"the_catalyst_convention_breaker","credits":5,
+            "hand":["sure_gamble"],"deck":["overclock"]},
+        "rig":["adjusted_chronotype"],"servers":[{"id":"remote1","root":["tempus"]}]
+    }))
+    .unwrap();
+    let lose = Action::Answer(true);
+    for _ in 0..48 {
+        let side = game.trusted_game().side;
+        let actions = game.menu(side);
+        if side == Runner && actions.contains(&lose) {
+            break;
+        }
+        let i = [
+            Action::Run("remote1".into()),
+            Action::Continue,
+            Action::Bid(0),
+        ]
+        .iter()
+        .find_map(|pick| actions.iter().position(|a| a == pick))
+        .or_else(|| (actions.len() == 1).then_some(0))
+        .unwrap_or_else(|| panic!("{actions:?}"));
+        game.apply(side, game.revision(), i).unwrap();
+    }
+    let menu = Menu::new(&game, Runner).unwrap();
+    let index = menu.actions().iter().position(|a| *a == lose).unwrap();
+    let g = game.trusted_game();
+    assert_eq!(g.runner.clicks, 2);
+    assert_eq!(g.selected_price(&lose).1, None);
+    assert_eq!(
+        json!(g.signed_answer_branch(&lose).unwrap().contract(Runner)),
+        json!([null, 0, 2, "Ordinary", null])
+    );
+    let key = SignedMenu::new(&table, &game, Runner).key(index);
+    let saved = restore(&game);
+    let i = SignedMenu::new(&table, &saved, Runner)
+        .authorize(&key)
+        .unwrap();
+    assert_eq!(saved.menu(Runner)[i], lose);
+    assert!(
+        SignedMenu::new(&table, &saved, Corp)
+            .authorize(&key)
+            .is_err()
+    );
+    let mut damaged = restore(&saved);
+    let decline = read(record(&saved, |a| *a == Action::Answer(false)));
+    decline
+        .selection(&damaged)
+        .unwrap()
+        .apply(&mut damaged, Runner)
+        .unwrap();
+    let r = &damaged.trusted_game().runner;
+    assert_eq!((r.clicks, r.core), (2, 1));
+    let recorded = menu.record(index).unwrap();
+    assert_eq!(recorded.clicks, Some(2));
+    for clicks in [Some(2), None] {
+        let mut command = read(json!(recorded));
+        command.clicks = clicks;
+        menu.bind_subject(&mut command, index).unwrap();
+        let mut stale = read(json!(command));
+        stale.clicks = if clicks.is_some() { None } else { Some(2) };
+        assert!(stale.selection(&saved).is_err());
+        let mut copy = restore(&saved);
+        command
+            .selection(&copy)
+            .unwrap()
+            .apply(&mut copy, Runner)
+            .unwrap();
+        let after = restore(&copy);
+        let r = &after.trusted_game().runner;
+        // Lose two, then Adjusted Chronotype refunds exactly one. A spend
+        // leaves zero, even though the undiscounted totals look identical.
+        assert_eq!((r.clicks, r.core), (1, 0));
+        assert!(command.selection(&after).is_err());
+    }
+}
+
+#[test]
+fn a_troll_trace_loses_the_click_before_returning_to_the_same_encounter() {
+    for print in ["troll", "reboot_troll"] {
+        let mut game = ManualMatch::from_puzzle(&json!({
+            "id":"toll","side":"runner","clicks":3,"target":{"kind":"points"},
+            "corp":{"identity":NORMAL,"credits":5,"deck":["hedge_fund"]},
+            "runner":{"identity":"the_catalyst_convention_breaker","credits":5,
+                "hand":["sure_gamble"],"deck":["overclock"]},
+            "rig":["adjusted_chronotype"],"servers":[{"id":"rd","ice":[{"id":print,"rezzed":true}]}]
+        }))
+        .unwrap();
+        let lose = Action::Encounter(RunChoice::Spend(1));
+        for _ in 0..32 {
+            let side = game.trusted_game().side;
+            let actions = game.menu(side);
+            if actions.contains(&lose) {
+                break;
+            }
+            let i = [Action::Run("rd".into()), Action::Continue, Action::Bid(0)]
+                .iter()
+                .find_map(|pick| actions.iter().position(|a| a == pick))
+                .or_else(|| (actions.len() == 1).then_some(0))
+                .unwrap_or_else(|| panic!("{print}: {actions:?}"));
+            game.apply(side, game.revision(), i).unwrap();
+        }
+        let menu = Menu::new(&game, Runner).unwrap();
+        let i = menu.actions().iter().position(|a| *a == lose).unwrap();
+        let g = game.trusted_game();
+        assert_eq!(g.runner.clicks, 2);
+        assert_eq!(g.selected_price(&lose), (None, None));
+        let recorded = menu.record(i).unwrap();
+        assert_eq!(recorded.clicks, Some(1));
+        let ice = g.run.as_ref().unwrap().ice;
+        for clicks in [Some(1), None] {
+            let mut command = read(json!(recorded));
+            command.clicks = clicks;
+            menu.bind_subject(&mut command, i).unwrap();
+            let mut copy = restore(&game);
+            command
+                .selection(&copy)
+                .unwrap()
+                .apply(&mut copy, Runner)
+                .unwrap();
+            let after = restore(&copy);
+            let g = after.trusted_game();
+            assert_eq!(g.runner.clicks, 2, "the loss is refunded exactly once");
+            assert_eq!(g.run.as_ref().unwrap().ice, ice);
+            assert!(!after.menu(Runner).contains(&lose));
+        }
+    }
+}

@@ -279,6 +279,23 @@ impl Game {
             );
         }
         match (a, prompt) {
+            (Action::Runner(Runner::Confirm(true)), _)
+                if !legacy
+                    && matches!(
+                        self.runner_pending,
+                        Some(Pending::InstallFromHeap {
+                            offer: crate::runner::HeapOffer::LoseClick,
+                            ..
+                        })
+                    ) =>
+            {
+                return (credits, Some(1));
+            }
+            (Action::Select(_), Some(Effect::Aside(trace7_cards::selection::Aside::Pick)))
+                if !legacy && self.aside_second() =>
+            {
+                return (credits, Some(1));
+            }
             (Action::Answer(true), Some(Effect::ClickToBypass)) => {
                 return (
                     credits,
@@ -287,7 +304,12 @@ impl Game {
                         .map(|(n, _)| n),
                 );
             }
-            (Action::Encounter(run::Choice::Spend(n)), _) => return (credits, Some(*n)),
+            (Action::Encounter(run::Choice::Spend(n)), _) => {
+                return (
+                    credits,
+                    (legacy || !self.encounter_click_loss(*n)).then_some(*n),
+                );
+            }
             (
                 Action::Answer(true),
                 Some(Effect::Corp(C::Orders(O::PayToSearch(n))) | Effect::RezOrTrash(n)),
@@ -314,7 +336,8 @@ impl Game {
         use crate::corp_extra::{orders, selection};
         use trace7_cards::{
             CorpEffect as C, Orders as O, Selection as S,
-            selection::{Destination, Inspection, RunInstruction},
+            orders::{RezWaiver, modes::Benefit},
+            selection::{Destination, Inspection, Passing, RunInstruction, RunnerPile},
         };
         if self.prompt.is_none() && *a == Action::Answer(true) {
             return self.run.as_ref()?.corp_toll();
@@ -336,6 +359,25 @@ impl Game {
                     | C::SelectCards(S::ReplaceNetWithCore(cost)),
                 ),
             ) => cost,
+            (Action::Answer(true), Effect::Corp(C::Orders(O::PayOrAccess { fee, .. }))) => fee,
+            (
+                Action::Answer(true),
+                Effect::Corp(C::Orders(O::RezAndIntercept) | C::SelectCards(S::InterruptRez)),
+            ) => self.discounted_rez_cost(self.piece(p.source)?, 0)?,
+            (Action::Answer(true), Effect::Corp(C::Orders(O::ConfirmAdditionalRez(n)))) => {
+                self.discounted_rez_cost(self.piece(p.source)?, n)?
+            }
+            (Action::Answer(true), Effect::Corp(C::Orders(O::OfferRez))) => {
+                self.waived_rez(self.piece(p.source)?, RezWaiver::CreditCosts)?
+                    .cost
+            }
+            (
+                Action::Answer(true),
+                Effect::OnPass {
+                    ice,
+                    offer: Passing::RezOrReturn,
+                },
+            ) => run::at_pass::quote(self, ice)?,
             (Action::Answer(true), Effect::RequireRez(uid)) => {
                 self.discounted_rez_cost(self.piece(uid)?, 0)?
             }
@@ -343,6 +385,26 @@ impl Game {
                 Action::Answer(true),
                 Effect::Corp(C::SelectCards(S::OptionalRez { uid, discount })),
             ) => self.discounted_rez_cost(self.piece(uid)?, discount)?,
+            (
+                Action::Select(uid),
+                Effect::Corp(
+                    C::Orders(O::RezForDiscount(n) | O::DiscountIceRez(n))
+                    | C::SelectCards(
+                        S::ChooseRez(n) | S::WakeIce(n) | S::DiscountedIce { discount: n, .. },
+                    ),
+                ),
+            ) => self.discounted_rez_cost(self.piece(*uid)?, n)?,
+            (Action::Select(uid), Effect::Corp(C::DenyRunWithRez { selected: None })) => {
+                self.discounted_rez_cost(self.piece(*uid)?, 0)?
+            }
+            (Action::Select(uid), Effect::Corp(C::DiscountedSubtypeRez)) => {
+                crate::corp_extra::discounted_rezzes(self)
+                    .find(|(id, _)| id == uid)?
+                    .1
+            }
+            (Action::Select(uid), Effect::RunnerPile(RunnerPile::CorpRez)) => {
+                self.waived_rez(self.piece(*uid)?, RezWaiver::RezCost)?.cost
+            }
             (Action::Answer(_) | Action::Select(_), Effect::RezPayment(cost)) => {
                 self.rez_payment_price(p.source, cost, a)?
             }
@@ -360,6 +422,21 @@ impl Game {
                 };
                 n.into()
             }
+            (Action::CorpChoice(Corp::Mode(id)), Effect::Corp(C::Orders(O::Modes(_)))) => {
+                let Benefit::PayToPurge(n) = orders::modes::menu(self, p.source)?.benefit(*id)?
+                else {
+                    return None;
+                };
+                (self.corp.credits >= n).then_some(n)?
+            }
+            (
+                Action::CorpChoice(Corp::Amount(paid)),
+                Effect::Corp(C::SelectCards(S::ExposureCost(cost))),
+            ) if *paid != 0 => cost,
+            (
+                Action::CorpChoice(Corp::Amount(n)),
+                Effect::Corp(C::Orders(O::DivideDiscount { .. })),
+            ) => self.replacement.as_ref()?.cost_with_allowance(*n),
             (Action::CorpChoice(Corp::Amount(n)), Effect::Corp(C::Orders(O::ChooseAmount)))
                 if self.side.is_corp() =>
             {

@@ -3177,5 +3177,12 @@
     "changes": [
       "If the Runner ends their turn with a maximum hand size below zero, they now flatline without being asked to discard."
     ]
+  },
+  {
+    "id": "trace-click-loss",
+    "title": "Lost clicks",
+    "changes": [
+      "Losing clicks to Tempus or Troll now triggers abilities that refund lost clicks."
+    ]
   }
 ]

@@ -172,6 +172,25 @@ pub(super) fn enter(g: &mut Game) -> Result<()> {
 }
 
 impl Game {
+    /// Historical saves use the same encounter command for a required
+    /// loss and an actual spend. Read the originating trace, never the
+    /// currently approached ice or the caption on the button.
+    pub fn encounter_click_loss(&self, clicks: u8) -> bool {
+        use trace7_cards::trace::Consequence;
+        let Some(run) = self
+            .run
+            .as_ref()
+            .filter(|r| r.phase == Window::EncounterToll)
+        else {
+            return false;
+        };
+        let stake = run
+            .focus
+            .and_then(|uid| self.piece(uid))
+            .and_then(|card| definition(card.id)?.trace?.on_success);
+        matches!(stake, Some(Consequence::LoseClicksOrEnd(n)) if n == clicks)
+    }
+
     pub fn run_bypass(&self) -> Option<&'static trace7_cards::BypassLimit> {
         let r = self.run.as_ref()?.effect_owner();
         let p = r.instruction_source(self)?;
@@ -522,6 +541,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
     match (active(g)?.phase, a) {
         (phase @ (IceToll | EncounterToll), Encounter(option)) => {
             let source = active(g)?.focus.ok_or("Missing toll source")?;
+            let loss = matches!(option, Choice::Spend(n) if g.encounter_click_loss(n));
             let (window, side) = current(g)?.toll_resume.take().unwrap_or((
                 if phase == IceToll { Fire } else { EncounterIce },
                 Side::Runner,
@@ -530,6 +550,7 @@ pub(super) fn apply(g: &mut Game, a: Action) -> Result<()> {
             g.side = side;
             match option {
                 Choice::Pay(cost) => crate::pay::demand(g, cost)?,
+                Choice::Spend(n) if loss => g.lose_clicks(crate::Side::Runner, n)?,
                 Choice::Spend(n) => g.spend_toll(n)?,
                 Choice::Resolve(penalty) => resolve_penalty(g, source, penalty)?,
                 _ => return Err("Invalid payment"),

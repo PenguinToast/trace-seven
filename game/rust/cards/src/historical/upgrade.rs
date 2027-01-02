@@ -869,12 +869,11 @@ pub(crate) const CARDS: crate::Definitions = &[
                     Decision::Choose(Choice {
                         side: Side::Runner,
                         prompt: Prompt::Source,
-                        yes: Branch::pass(Answer::Choice(Number("Lose {0} clicks", 2))).paying(
-                            crate::behavior::Price {
-                                credits: 0,
-                                clicks: 2,
-                                power: 0,
-                            },
+                        // CR 9.12.3c requires a fully resolvable choice. The
+                        // result is a loss, never a spend (CR 1.11.3b).
+                        yes: Branch::steps(
+                            Answer::Choice(Number("Lose {0} clicks", 2)),
+                            &[Effect::LoseClicks(Side::Runner, 2)],
                         ),
                         no: Branch::impact(
                             Answer::Choice(Key("Suffer 1 core damage")),

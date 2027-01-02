@@ -619,6 +619,12 @@ impl Choice {
             {
                 self.yes.price.clicks
             }
+            Body::Instructions(steps)
+                if self.yes.is_free()
+                    && matches!(steps.as_ref(), [Effect::LoseClicks(Side::Runner, _)]) =>
+            {
+                self.yes.click_loss()
+            }
             Body::Immediate {
                 immediate:
                     Immediate::PreventDamage {
@@ -784,6 +790,9 @@ impl Branch {
     /// A consequence of resolving this branch, independent of the cost of
     /// choosing it. In particular a loss never makes this branch unaffordable.
     pub fn click_loss(&self) -> u8 {
+        if let Some([Effect::LoseClicks(Side::Runner, clicks)]) = self.instructions() {
+            return *clicks;
+        }
         match self.body {
             Body::Immediate {
                 immediate: Immediate::PreventDamage { clicks, .. },

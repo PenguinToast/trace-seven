@@ -162,7 +162,7 @@ pub(super) fn notify(g: &mut Game, pass: Passage) -> Result<()> {
     runner::passed_ice(g, pass, event, first_broken_outer)
 }
 
-fn quote(g: &Game, ice: Uid) -> Option<i16> {
+pub(crate) fn quote(g: &Game, ice: Uid) -> Option<i16> {
     let mut offers = Vec::new();
     g.rez_options(&mut offers, Some(ice));
     offers.into_iter().find_map(|a| match a {

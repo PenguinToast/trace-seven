@@ -1852,6 +1852,13 @@ pub(super) fn choice(g: &Game, a: Choice) -> Value {
             row["subEffect"] = risk;
             row
         }
+        Spend(n) if g.encounter_click_loss(n) => {
+            // Preserve the command spelling used by earlier rooms.
+            let loss = super::behavior::click_loss(n);
+            let mut row = mode(loss.clone(), "spend");
+            row["terms"]["effect"] = loss.fields;
+            row
+        }
         Spend(n) => {
             let key = if n == 1 { "{n} click" } else { "{n} clicks" };
             let amount = Message {

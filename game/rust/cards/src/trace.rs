@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug)]
 pub enum Consequence {
     TagPerPoint,
+    LoseClicksOrEnd(u8),
     ByMargin(fn(i32) -> Result<Effect, &'static str>),
 }
 
@@ -13,6 +14,12 @@ impl Consequence {
     pub fn effect(self, margin: i32) -> Result<Effect, &'static str> {
         match self {
             Self::TagPerPoint => Ok(Effect::Tag(u16::try_from(margin).map_err(|_| "Tag limit")?)),
+            // The existing saved instruction and signed choice call both
+            // alternatives Spend. The trace owns the actual consequence.
+            Self::LoseClicksOrEnd(clicks) => Ok(Effect::SpendOr {
+                clicks,
+                penalty: crate::ice::Penalty::EndRun,
+            }),
             Self::ByMargin(resolve) => resolve(margin),
         }
     }
